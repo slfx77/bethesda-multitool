@@ -58,7 +58,7 @@ public class CreatureProfileParityTests
 
             var typed = Serialize(RecordDetailBuilders.BuildCreature(creature, resolver));
             var profiled = Serialize(profile.Build(
-                formId, creature.EditorId, creature.FullName, tree, BethesdaGame.FalloutNewVegas, resolver));
+                formId, creature.EditorId, creature.FullName, tree, BethesdaGame.FalloutNewVegas, resolver, result.Records));
 
             compared++;
             if (typed != profiled && mismatches.Count < 5)
