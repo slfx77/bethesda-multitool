@@ -2,11 +2,11 @@
 // JimmyPCTool / AweMultitool (https://github.com/slfx77/JimmyPCTool, MIT licence) —
 // src/AweMultitool/App/Tabs/ThumbnailLoader.cs. Retargeted onto AssetBrowseSession + ThumbnailCache.
 
-using System.Collections.Concurrent;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Imaging;
 using Microsoft.UI.Dispatching;
+using Slfx77.Multitool.Core.Browsing;
 
 namespace BethesdaMultitool;
 
@@ -35,6 +35,7 @@ internal sealed class AssetThumbnailLoader : IDisposable
     private bool _disposed;
     private Session? _session;
 
+    /// <summary>Creates a UI-dispatched thumbnail loader using the caller's bounded cache and target cell dimensions.</summary>
     public AssetThumbnailLoader(DispatcherQueue dispatcher, ThumbnailCache cache, int cellPixels, double deviceScale)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -46,6 +47,7 @@ internal sealed class AssetThumbnailLoader : IDisposable
         _deviceScale = deviceScale;
     }
 
+    /// <summary>Cancels and drains the active worker before clearing cached payloads; repeated calls are harmless.</summary>
     public void Dispose()
     {
         if (_disposed)
@@ -55,27 +57,22 @@ internal sealed class AssetThumbnailLoader : IDisposable
 
         _disposed = true;
         Interlocked.Exchange(ref _session, null)?.Dispose();
+        _cache.Clear();
     }
 
     /// <summary>Abandons the previous session and starts one reading through <paramref name="source" />.</summary>
-    public void BeginSession(AssetBrowseSession source)
+    public void BeginSession(AssetBrowseSession source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var session = new Session(source);
+        var session = new Session(source, this, cancellationToken);
 
         // Publish before cancelling, so a worker checking whether it is current cannot see the old
         // session as the live one.
         var previous = Interlocked.Exchange(ref _session, session);
         previous?.Dispose();
-
-        if (_disposed)
-        {
-            session.Dispose();
-            return;
-        }
-
-        session.Start(this);
+        _cache.Clear();
     }
 
     /// <summary>Queues a realized tile. UI thread only.</summary>
@@ -95,39 +92,22 @@ internal sealed class AssetThumbnailLoader : IDisposable
         }
 
         item.IsRequested = true;
-        session.Pending.Push(item);
-        session.Signal.Release();
+        if (!session.Worker.Enqueue(item)) item.IsRequested = false;
     }
 
-    private void Work(Session session)
+    /// <summary>Skips tiles that were unrealized before decoding and renders the remaining request within its source session.</summary>
+    private void Work(Session session, AssetGalleryItem item)
     {
-        while (!session.Token.IsCancellationRequested)
+        // A tile may scroll away before its request reaches the worker.
+        if (!item.IsRealized)
         {
-            try
-            {
-                session.Signal.Wait(session.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            if (!session.Pending.TryPop(out var item))
-            {
-                continue;
-            }
-
-            // The tile may have scrolled away between being queued and being reached.
-            if (!item.IsRealized)
-            {
-                item.IsRequested = false;
-                continue;
-            }
-
-            Render(session, item);
+            item.IsRequested = false;
+            return;
         }
+        Render(session, item);
     }
 
+    /// <summary>Uses positive or negative cached results, then attaches a bitmap only if the source and realized tile remain current.</summary>
     private void Render(Session session, AssetGalleryItem item)
     {
         byte[]? bgra = null;
@@ -136,9 +116,17 @@ internal sealed class AssetThumbnailLoader : IDisposable
 
         try
         {
-            var key = new ThumbnailKey(session.Source.SourcePath, item.Node.VirtualPath, _cellPixels);
-            var fitted = _cache.GetOrAdd(
-                key, () => AssetThumbnailSource.TryRender(session.Source, item.Node, _cellPixels, session.Token));
+            var key = new ThumbnailKey(session.Id, item.Node.VirtualPath, _cellPixels);
+            var fitted = _cache.GetOrAdd(key, () =>
+            {
+                try { return AssetThumbnailSource.TryRender(session.Source, item.Node, _cellPixels, session.Token); }
+                catch (Exception exception) when (exception is InvalidDataException or ArgumentException
+                    or OverflowException or IOException or IndexOutOfRangeException)
+                {
+                    // Remember unreadable assets too; scrolling should not repeatedly decode them.
+                    return null;
+                }
+            });
 
             if (fitted is { Rgba: not null } thumbnail)
             {
@@ -149,6 +137,7 @@ internal sealed class AssetThumbnailLoader : IDisposable
         }
         catch (OperationCanceledException)
         {
+            item.IsRequested = false;
             return;
         }
         catch (Exception e) when (e is InvalidDataException or ArgumentException or OverflowException
@@ -160,15 +149,16 @@ internal sealed class AssetThumbnailLoader : IDisposable
 
         if (session.Token.IsCancellationRequested)
         {
+            item.IsRequested = false;
             return;
         }
 
         var caption = bgra is null ? "no preview" : $"{width}×{height}";
-        _dispatcher.TryEnqueue(() =>
+        if (!_dispatcher.TryEnqueue(() =>
         {
             // Both checks are required: the session may have been replaced, and the tile may have
             // been recycled, since this callback was queued.
-            if (!ReferenceEquals(Volatile.Read(ref _session), session) || !item.IsRealized)
+            if (session.Token.IsCancellationRequested || !ReferenceEquals(Volatile.Read(ref _session), session) || !item.IsRealized)
             {
                 item.IsRequested = false;
                 return;
@@ -177,71 +167,46 @@ internal sealed class AssetThumbnailLoader : IDisposable
             item.SetCaption(caption);
             item.SetThumbnail(bgra is null ? null : AssetBitmapFactory.FromPremultipliedBgra(width, height, bgra),
                 _deviceScale);
-        });
+        })) item.IsRequested = false;
     }
 
     /// <summary>One source's worth of decoding, cancelled as a unit.</summary>
     private sealed class Session : IDisposable
     {
-        private readonly CancellationTokenSource _cts = new();
-        private bool _disposed;
-        private Task? _worker;
+        private readonly CancellationTokenRegistration _sourceCancellation;
 
-        public Session(AssetBrowseSession source)
+        /// <summary>Creates a bounded worker and connects browser retirement to cancellation of its pending thumbnail requests.</summary>
+        public Session(AssetBrowseSession source, AssetThumbnailLoader owner, CancellationToken cancellationToken)
         {
             Source = source;
-            Token = _cts.Token;
+            Worker = new NewestFirstWorker<AssetGalleryItem>((item, _) => owner.Work(this, item),
+                capacity: 512, discard: static item => item.IsRequested = false);
+            _sourceCancellation = cancellationToken.Register(Worker.Cancel);
         }
 
+        /// <summary>Gets the fresh thumbnail identity that prevents cache reuse after a same-path source reload.</summary>
+        public Guid Id { get; } = Guid.NewGuid();
+
+        /// <summary>Gets the borrowed native source, whose owner must outlive this worker's drain.</summary>
         public AssetBrowseSession Source { get; }
 
-        public ConcurrentStack<AssetGalleryItem> Pending { get; } = new();
+        /// <summary>Gets the newest-first worker owning this session's pending requests and cancellation state.</summary>
+        public NewestFirstWorker<AssetGalleryItem> Worker { get; }
 
-        public SemaphoreSlim Signal { get; } = new(0);
+        /// <summary>Returns the retained cancellation token, which remains readable after the worker is disposed.</summary>
+        public CancellationToken Token => Worker.CancellationToken;
 
-        public CancellationToken Token { get; }
-
+        /// <summary>Detaches browser cancellation, drains decoding, and reports isolated worker failures before the borrowed source can close.</summary>
         public void Dispose()
         {
-            if (_disposed)
+            // Source ownership stays with the browser. No decoder may survive its lease.
+            _sourceCancellation.Dispose();
+            Worker.Dispose();
+            if (Worker.Failures > 0)
             {
-                return;
+                Logger.Instance.Warn("[AssetBrowser] Thumbnail worker isolated {0} failure(s): {1}",
+                    Worker.Failures, Worker.LastError);
             }
-
-            _disposed = true;
-            try
-            {
-                try
-                {
-                    _cts.Cancel();
-                    Signal.Release();
-                }
-                finally
-                {
-                    // The worker only posts UI callbacks; it never waits for them. Drain it before
-                    // the caller can release its file system or thumbnail cache.
-                    _worker?.GetAwaiter().GetResult();
-                }
-            }
-            catch (OperationCanceledException) when (Token.IsCancellationRequested)
-            {
-                // Cancellation is the normal way this worker stops.
-            }
-            catch (Exception ex)
-            {
-                Logger.Instance.Warn("[AssetBrowser] Thumbnail worker failed during shutdown: {0}", ex.Message);
-            }
-            finally
-            {
-                Signal.Dispose();
-                _cts.Dispose();
-            }
-        }
-
-        public void Start(AssetThumbnailLoader owner)
-        {
-            _worker = Task.Factory.StartNew(
-                () => owner.Work(this), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
     }
 }

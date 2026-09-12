@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
@@ -331,8 +331,8 @@ public sealed partial class SingleFileTab
             {
                 ParseProgressBar.Visibility = Visibility.Visible;
                 ParseProgressBar.IsIndeterminate = true;
-                ParseStatusText.Text = Strings.Status_BuildingNavIndex;
-                StatusTextBlock.Text = Strings.Status_BuildingNavIndex;
+                RuntimeLocalization.SetText(ParseStatusText, "Status_BuildingNavIndex");
+                MainWindow.Instance?.SetLocalizedStatus("Status_BuildingNavIndex");
                 try
                 {
                     await _formIdBuildTask;
@@ -341,7 +341,7 @@ public sealed partial class SingleFileTab
                 {
                     ParseProgressBar.Visibility = Visibility.Collapsed;
                     ParseProgressBar.IsIndeterminate = false;
-                    ParseStatusText.Text = "";
+                    RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "");
                     StatusTextBlock.Text = "";
                 }
             }
@@ -365,7 +365,7 @@ public sealed partial class SingleFileTab
         if (_formIdNodeIndex == null || !_formIdNodeIndex.TryGetValue(formId, out var entry))
         {
             // Show brief status for records not in the data browser tree
-            SelectedRecordTitle.Text = $"Record 0x{formId:X8} is not available in Records";
+            RuntimeLocalization.SetRaw(SelectedRecordTitle, TextBlock.TextProperty, $"Record 0x{formId:X8} is not available in Records");
             return;
         }
 

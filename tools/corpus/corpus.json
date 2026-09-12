@@ -1,0 +1,1720 @@
+{
+  "schemaVersion": 1,
+  "project": "BethesdaMultitool",
+  "roots": {
+    "repo": "${configDir}/../..",
+    "sample": "${roots.repo}/Sample",
+    "builds": "${roots.sample}/Builds",
+    "media": "${roots.sample}/Media",
+    "catalog": "${roots.sample}/Catalog",
+    "research": "${env:LOCALAPPDATA}/Temp/CorpusTool/BethesdaMultitool"
+  },
+  "search": {
+    "media": [
+      "${env:USERPROFILE}/Downloads",
+      "${env:USERPROFILE}/Documents/MEGA downloads",
+      "*:/PS2",
+      "${env:USERPROFILE}/Desktop/sigh/digitoxin_20260111_164642/CD"
+    ],
+    "depth": 3,
+    "steamLibraries": "auto"
+  },
+  "tools": {
+    "sevenZip": "7z",
+    "chdman": "C:/dev/mame-src/chdman.exe",
+    "repoCli": "${roots.repo}/src/BethesdaMultitool/bin/Release/net10.0/BethesdaMultitool.exe"
+  },
+  "extractors": {
+    "sevenZip": {
+      "builtin": "sevenZip",
+      "acceptExit": [
+        0
+      ]
+    },
+    "repoCli": {
+      "exe": "${tools.repoCli}",
+      "args": [
+        "archive",
+        "extract",
+        "{input}",
+        "-o",
+        "{output}"
+      ],
+      "env": {
+        "BETHESDA_STEAM_DEPOT_KEYS": "${roots.catalog}/steam_depot_keys.txt"
+      },
+      "acceptExit": [
+        0
+      ]
+    }
+  },
+  "defaultExtractors": {
+    "iso9660": "sevenZip",
+    "udf": "sevenZip",
+    "umd": "sevenZip",
+    "fatImage": "sevenZip",
+    "zip": "sevenZip",
+    "jar": "sevenZip",
+    "sevenZip": "sevenZip",
+    "rar": "sevenZip",
+    "cueBin": "repoCli",
+    "xdvdfs": "repoCli",
+    "installShieldCab": "repoCli",
+    "steamSim": "repoCli"
+  },
+  "naming": {
+    "dated": "{game} ({date}, {platform} - {kind})",
+    "undated": "{game} ({platform} - {kind})",
+    "dateRange": [
+      1993,
+      2027
+    ]
+  },
+  "vocabulary": {
+    "platforms": [
+      "PC",
+      "Steam",
+      "Steam Disc",
+      "PC Floppy",
+      "X360",
+      "PS3",
+      "PS2",
+      "Xbox",
+      "PSP",
+      "J2ME",
+      "N-Gage"
+    ],
+    "kinds": [
+      "Final",
+      "Prototype",
+      "v1.04"
+    ]
+  },
+  "storePolicy": {
+    "optical": "chd",
+    "zip": "keep",
+    "jar": "keep",
+    "fatImage": "keep",
+    "cartridge": "keep",
+    "verifyAfterStore": true,
+    "deleteOriginalAfterVerify": true
+  },
+  "copyRules": [
+    {
+      "name": "symbols",
+      "match": [
+        "**/*.pdb",
+        "**/*.map",
+        "**/*.xex",
+        "{mainExecutable}"
+      ],
+      "to": "${roots.sample}/DebugSymbols/{buildName}/{relative}",
+      "skipIfSameSize": true
+    },
+    {
+      "name": "re-binaries-new-vegas-pc",
+      "from": "${roots.repo}/tools/GhidraProject",
+      "match": [
+        "runtime_dump/FalloutNV_runtime_image.bin",
+        "FalloutNV_PC.exe",
+        "Geck.exe"
+      ],
+      "to": "${roots.sample}/ReverseEngineering/Fallout - New Vegas (PC)/{fileName}",
+      "skipIfSameSize": true,
+      "forBuilds": [
+        "fallout-new-vegas-steam"
+      ]
+    },
+    {
+      "name": "re-binaries-fallout-3-pc",
+      "from": "${roots.repo}/tools/GhidraProject",
+      "match": [
+        "Fallout3_PC.exe"
+      ],
+      "to": "${roots.sample}/ReverseEngineering/Fallout 3 (PC)/{fileName}",
+      "skipIfSameSize": true,
+      "forBuilds": [
+        "fallout-3-steam"
+      ]
+    },
+    {
+      "name": "re-binaries-new-vegas-x360",
+      "from": "${roots.repo}/tools/GhidraProject",
+      "match": [
+        "Fallout_Debug.exe",
+        "Fallout_Release_MemDebug.exe"
+      ],
+      "to": "${roots.sample}/ReverseEngineering/Fallout - New Vegas (X360)/{fileName}",
+      "skipIfSameSize": true,
+      "forBuilds": [
+        "fallout-new-vegas-x360-final"
+      ]
+    }
+  ],
+  "auditRules": {
+    "markers": [
+      {
+        "pattern": "nvse_loader.exe",
+        "meaning": "xNVSE (New Vegas Script Extender)"
+      },
+      {
+        "pattern": "nvse_steam_loader.dll",
+        "meaning": "xNVSE (New Vegas Script Extender)"
+      },
+      {
+        "pattern": "obse_loader.exe",
+        "meaning": "OBSE (Oblivion Script Extender)"
+      },
+      {
+        "pattern": "obse_1_*.dll",
+        "meaning": "OBSE (Oblivion Script Extender)"
+      },
+      {
+        "pattern": "skse_loader.exe",
+        "meaning": "SKSE (Skyrim Script Extender)"
+      },
+      {
+        "pattern": "skse64_loader.exe",
+        "meaning": "SKSE64 (Skyrim Special Edition Script Extender)"
+      },
+      {
+        "pattern": "f4se_loader.exe",
+        "meaning": "F4SE (Fallout 4 Script Extender)"
+      },
+      {
+        "pattern": "sfall-readme.txt",
+        "meaning": "sfall"
+      },
+      {
+        "pattern": "MWSE.dll",
+        "meaning": "MWSE (Morrowind Script Extender)"
+      },
+      {
+        "pattern": "MGEXEgui.exe",
+        "meaning": "MGE (Morrowind Graphics Extender)"
+      },
+      {
+        "pattern": "ddraw.dll",
+        "meaning": "DirectDraw wrapper",
+        "rootOnly": true
+      }
+    ],
+    "orphanFiles": [
+      "*.dmp",
+      "*.orig"
+    ],
+    "largeAddressAware": "record"
+  },
+  "excluded": [
+    {
+      "game": "Fallout 4",
+      "location": "steamapps\\common\\Fallout 4",
+      "approximateGigabytes": 35.7,
+      "reason": "PC title after Skyrim Special Edition; mirroring it would duplicate the install for no gain."
+    },
+    {
+      "game": "Fallout 76",
+      "location": "steamapps\\common\\Fallout76",
+      "approximateGigabytes": 103.3,
+      "reason": "PC title after Skyrim Special Edition."
+    },
+    {
+      "game": "Starfield",
+      "location": "steamapps\\common\\Starfield",
+      "approximateGigabytes": 145,
+      "reason": "PC title after Skyrim Special Edition."
+    },
+    {
+      "game": "The Elder Scrolls IV - Oblivion Remastered",
+      "location": "steamapps\\common\\Oblivion Remastered",
+      "approximateGigabytes": 119.2,
+      "reason": "PC title after Skyrim Special Edition."
+    }
+  ],
+  "builds": [
+    {
+      "id": "arena-floppy-v1-04",
+      "game": "The Elder Scrolls - Arena",
+      "dateSource": "none",
+      "platform": "PC Floppy",
+      "kind": "v1.04",
+      "notes": "Eight 1.44M FAT12 images. No date is claimed: the images' own FAT timestamps are the 2026 repack's, and the release month is not settled. The installer container is a split 96-byte directory plus one LZHUF block stream; this A.EXE is a second exe build with the same string pools at shifted offsets.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Arena_Floppy_v1.04"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 1) [!].ima"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 2) [!].ima"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 3) [!].ima"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 4) [!].ima"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 5) [!].ima"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 6) [!].ima"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 7) [!].ima"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Elder Scrolls, The - Arena (1994) (v1.04) (Bethesda Softworks LLC) (1.44M) (Disk 8) [!].ima"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "fatImage",
+          "extract": "package",
+          "extractTo": "Disks"
+        }
+      ]
+    },
+    {
+      "id": "arena-cd-1994",
+      "game": "The Elder Scrolls - Arena",
+      "date": "1994-10-18",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 1994-10-18 16:04:06 -07:00 = 1994-10-18 23:04:06 UTC, volume 'ARENA_CD', raw sector 16 (+16, MODE1); measured 2026-09-09 from Elder Scrolls, The - Chapter One - Arena (USA).chd.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "The v1.07 CD. Its Arena data is byte-identical to the current Steam root, which Steam's 2026-08-31 depot update populated from this disc, so there is no separate Steam entry. The disc additionally carries two non-Arena demos.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Arena_Disc"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaSet",
+          "hint": "Elder Scrolls, The - Chapter One - Arena (USA).cue"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "2efc6442e3c8a60007a98c4648f5c7767d7f4520"
+        }
+      ]
+    },
+    {
+      "id": "daggerfall-cd-1996",
+      "game": "The Elder Scrolls II - Daggerfall",
+      "date": "1996-9-6",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 1996-09-06 01:03:28 +00:00 = 1996-09-06 01:03:28 UTC, volume 'Daggerfall', raw sector 16 (+16, MODE1); measured 2026-09-09 from Elder Scrolls, The - Chapter II - Daggerfall (USA).chd.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "The 1.0 press (Build #165). ARCH3D.BSA and DAGGER.SND exist only imploded inside PACKED.DAT on this disc, which is why it is kept beside the patched Steam install.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Daggerfall_Disc"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaSet",
+          "hint": "Elder Scrolls, The - Chapter II - Daggerfall (USA).cue"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "1231cb654d730c8e97c8a4fa0f1ede3e6da1eb93"
+        }
+      ]
+    },
+    {
+      "id": "daggerfall-steam",
+      "game": "The Elder Scrolls II - Daggerfall",
+      "date": "2026-8-31",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "steamAppId": "1812390",
+      "notes": "Patched Steam build (v1.07.213), distinct from the 1.0 disc. Steam depot buildid 8808522, repackaged 2026-08-31. DOS-era, so there is no COFF timestamp to read.",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "The Elder Scrolls Daggerfall"
+        }
+      ]
+    },
+    {
+      "id": "battlespire-cd-1997",
+      "game": "An Elder Scrolls Legend - Battlespire",
+      "date": "1997-11-13",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 1997-11-13 16:13:17 +00:00 = 1997-11-13 16:13:17 UTC, volume 'Battlespire', raw sector 16 (+16, MODE1); measured 2026-09-09 from Elder Scrolls Legend, An - Battlespire (USA).chd.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Track 1 is the data track; tracks 2-9 are Redbook audio.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Battlespire_Disc"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaSet",
+          "hint": "Elder Scrolls Legend, An - Battlespire (USA).cue"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "27bf94e30c4cb19c53aa4da639741a07bacfcbc2"
+        }
+      ]
+    },
+    {
+      "id": "battlespire-steam",
+      "game": "An Elder Scrolls Legend - Battlespire",
+      "date": "2026-8-31",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "steamAppId": "1812420",
+      "notes": "Steam depot buildid 8808329, repackaged 2026-08-31. Ships its own raw-sector Battlespire.bin CD image that DOSBox mounts: build content, NOT media.",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "An Elder Scrolls Legend Battlespire"
+        }
+      ]
+    },
+    {
+      "id": "redguard-cd-1998",
+      "game": "The Elder Scrolls Adventures - Redguard",
+      "date": "1998-7-24",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 1998-07-24 16:43:19 +00:00 = 1998-07-24 16:43:19 UTC, volume 'Redguard', raw sector 16 (+16, MODE1); measured 2026-09-09 from Elder Scrolls Adventures, The - Redguard (USA) (Disc 1) (Install Disc).chd.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Both discs under one build. Disc 1 is the install tree; its DATA1.CAB is the whole install (1,664 files, 481 MB) including the fxart TEXBSI 3dfx art the Steam release omits. Disc 2 is the movies and seven audio tracks.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Redguard_Disc1",
+          "to": "Disc 1 (Install)"
+        },
+        {
+          "path": "Full_Builds\\Redguard_Disc1_iso",
+          "to": "Disc 1 (Install)\\iso"
+        },
+        {
+          "path": "Full_Builds\\Redguard_Disc1_extracted",
+          "to": "Disc 1 (Install)\\extracted"
+        },
+        {
+          "path": "Full_Builds\\Redguard_Disc2",
+          "to": "Disc 2 (Play)"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaSet",
+          "hint": "Elder Scrolls Adventures, The - Redguard (USA) (Disc 1) (Install Disc).cue",
+          "to": "Disc 1 (Install)"
+        },
+        {
+          "kind": "mediaSet",
+          "hint": "Elder Scrolls Adventures, The - Redguard (USA) (Disc 2) (Play Disc).cue",
+          "to": "Disc 2 (Play)"
+        }
+      ],
+      "media": [
+        {
+          "path": "Disc 1 (Install)",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": "Disc 1 (Install)\\iso",
+          "store": "chd",
+          "expectedSha1": "60d530553224cf1d297179e9103bb578835b0d3a"
+        },
+        {
+          "path": "Disc 2 (Play)",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": "Disc 2 (Play)",
+          "store": "chd",
+          "expectedSha1": "553bb83b38ba17945b0a20aff1bbb3b8447be5bc"
+        },
+        {
+          "path": "Disc 1 (Install)\\iso\\DATA1.CAB",
+          "format": "installShieldCab",
+          "extract": "expandInPlace",
+          "extractTo": "Disc 1 (Install)\\extracted"
+        }
+      ]
+    },
+    {
+      "id": "redguard-steam",
+      "game": "The Elder Scrolls Adventures - Redguard",
+      "date": "2026-8-31",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "steamAppId": "1812410",
+      "notes": "Steam depot buildid 8762689, repackaged 2026-08-31. Omits the 3dfx fxart the install disc carries. Ships its own raw-sector REDGUARD.bin CD image that DOSBox mounts: build content, NOT media.",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "The Elder Scrolls Adventures Redguard"
+        }
+      ]
+    },
+    {
+      "id": "morrowind-steam",
+      "game": "The Elder Scrolls III - Morrowind",
+      "date": "2026-6-15",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "Morrowind.exe",
+      "steamAppId": "22320",
+      "notes": "Steam depot buildid 1510067, last updated 2026-06-15. Morrowind.exe's COFF timestamp reads 2030-10-02: impossible for a 2002 title, and not used for anything.",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Morrowind"
+        }
+      ]
+    },
+    {
+      "id": "oblivion-steam",
+      "game": "The Elder Scrolls IV - Oblivion",
+      "date": "2022-6-18",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "Oblivion.exe",
+      "steamAppId": "22330",
+      "notes": "Steam depot buildid 1510065, last updated 2022-06-18. Oblivion.exe itself stamps 2007-04-16 (patch 1.2).",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Oblivion"
+        }
+      ]
+    },
+    {
+      "id": "skyrim-steam",
+      "game": "The Elder Scrolls V - Skyrim",
+      "date": "2026-6-16",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "TESV.exe",
+      "steamAppId": "72850",
+      "notes": "Steam depot buildid 15039560, last updated 2026-06-16. TESV.exe itself stamps 2013-03-15 (patch 1.9). Carries the official HighResTexturePack ESPs.",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Skyrim"
+        }
+      ]
+    },
+    {
+      "id": "skyrim-se-steam",
+      "game": "The Elder Scrolls V - Skyrim Special Edition",
+      "date": "2026-8-31",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "SkyrimSE.exe",
+      "steamAppId": "489830",
+      "notes": "Steam depot buildid 24914197, last updated 2026-08-31. SkyrimSE.exe itself stamps 2026-08-24. The newest PC title in the corpus; everything after it is excluded.",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Skyrim Special Edition"
+        }
+      ]
+    },
+    {
+      "id": "stormhold-j2me",
+      "game": "The Elder Scrolls Travels - Stormhold",
+      "dateSource": "none",
+      "platform": "J2ME",
+      "kind": "Final",
+      "notes": "A J2ME title IS its JAR; the analyzer mounts it directly. BIG-endian. The v1.0.10 release JAR and its (a) sibling unpack to byte-identical trees, as did the removed test_stormhold_176x208_eng.jar (md5 a5309c38...), so one build stands for all three; the (a) JAR is kept as media only.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Stormhold (J2ME)"
+        },
+        {
+          "path": "Full_Builds\\test_stormhold_176x208_eng.jar"
+        },
+        {
+          "path": "Full_Builds\\The-Elder-Scrolls-Travels-Stormhold_J2ME_EN_v1010.zip"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "The Elder Scrolls (2003)(Vir2L Studios)(v1.0.10).jar"
+        }
+      ],
+      "media": [
+        {
+          "path": "The Elder Scrolls (2003)(Vir2L Studios)(v1.0.10).jar",
+          "format": "jar",
+          "extract": "package",
+          "extractTo": "."
+        },
+        {
+          "path": "The Elder Scrolls (2003)(Vir2L Studios)(v1.0.10)(a).jar",
+          "format": "jar",
+          "extract": "keepPacked"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls Travels - Stormhold (J2ME - Variants)"
+      ]
+    },
+    {
+      "id": "dawnstar-j2me",
+      "game": "The Elder Scrolls Travels - Dawnstar",
+      "dateSource": "none",
+      "platform": "J2ME",
+      "kind": "Final",
+      "notes": "BIG-endian J2ME. Tables live in datfiles.lmp, 43 PNG in imgfiles.lmp. Dawnstar.jar (173,494 B) is the build; test_dawnstar_176x208_eng.jar (173,796 B) is a byte-distinct sibling kept as media.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\test_dawnstar_176x208_eng.jar"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "Dawnstar.jar"
+        }
+      ],
+      "media": [
+        {
+          "path": "Dawnstar.jar",
+          "format": "jar",
+          "extract": "package",
+          "extractTo": "."
+        },
+        {
+          "path": "test_dawnstar_176x208_eng.jar",
+          "format": "jar",
+          "extract": "keepPacked"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls Travels - Dawnstar (J2ME - Variants)"
+      ]
+    },
+    {
+      "id": "shadowkey-ngage",
+      "game": "The Elder Scrolls Travels - Shadowkey",
+      "dateSource": "none",
+      "platform": "N-Gage",
+      "kind": "Final",
+      "notes": "LITTLE-endian, unlike the three J2ME titles. The application root is system\\apps\\6R51; 21 zones x 12 per-zone formats. Re-staged 2026-09-08 from the clean dump: the cracked dump's 6R51.APP had ENGAGE! overwriting the NOKIAFC copy-protection import with BX LR stubs.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Shadowkey (N-Gage)"
+        },
+        {
+          "path": "Full_Builds\\The-Elder-Scrolls-Travels-Shadowkey_N-Gage_EN.zip"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "The-Elder-Scrolls-Travels-Shadowkey_N-Gage_EN (clean dump).zip",
+          "to": "The Elder Scrolls Travels - Shadowkey",
+          "subdir": "Shadowkey"
+        }
+      ],
+      "media": [
+        {
+          "path": "The-Elder-Scrolls-Travels-Shadowkey_N-Gage_EN (clean dump).zip",
+          "format": "zip",
+          "extract": "keepPacked"
+        }
+      ]
+    },
+    {
+      "id": "oblivion-j2me",
+      "game": "The Elder Scrolls Travels - Oblivion",
+      "dateSource": "none",
+      "platform": "J2ME",
+      "kind": "Final",
+      "notes": "BIG-endian J2ME (Superscape build system, MIDlet 'Elder Scrolls' v1.0.10, blt.Main). .jtm/.cml/.scr plus lang_N.txt. Undated: every JAR entry is stamped 2018-10-31, the repack date, not the build's.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\oblivion-repaired.jar"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "oblivion-repaired.jar"
+        }
+      ],
+      "media": [
+        {
+          "path": "oblivion-repaired.jar",
+          "format": "jar",
+          "extract": "package",
+          "extractTo": "Unpacked"
+        }
+      ]
+    },
+    {
+      "id": "oblivion-j2me-china",
+      "game": "The Elder Scrolls Travels - Oblivion (China)",
+      "date": "2007-9-10",
+      "dateSource": "directoryRecord",
+      "dateFile": "META-INF/MANIFEST.MF",
+      "dateEvidence": "JAR entry timestamps: 2007-04-24 and 2007-08-31 for the assets, 2007-09-10 12:34:54 for META-INF/MANIFEST.MF, the newest entry and the build's own manifest.",
+      "platform": "J2ME",
+      "kind": "Final",
+      "notes": "MIDlet-Name 上古卷轴IV湮灭, vendor 空中猛犸, v1.0, MIDP-1.0/CLDC-1.0, built with Ant 1.6.5 on Java 1.5.0_06. A DIFFERENT PROGRAM from the Superscape game: eleven classes in the default package (Main), PNG and WAV assets only, a cmcc.png (China Mobile). Not a localisation.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "OblivionJ2ME.jar"
+        }
+      ],
+      "media": [
+        {
+          "path": "OblivionJ2ME.jar",
+          "format": "jar",
+          "extract": "package",
+          "extractTo": "Unpacked"
+        }
+      ]
+    },
+    {
+      "id": "oblivion-psp-2006-06-09",
+      "game": "The Elder Scrolls Travels - Oblivion",
+      "date": "2006-6-9",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2006-06-09 12:54:43 +00:00 = 2006-06-09 12:54:43 UTC, volume 'UCUS12345', logical sector 16; measured 2026-09-09 from iND-TESTO090606.chd.",
+      "platform": "PSP",
+      "kind": "Prototype",
+      "notes": "Cancelled PSP title; same title as the J2ME game, a different game. The untagged June 2006 revision: GR.ARC has no 'A2.0' tag and stores payload offsets RELATIVE to the data area.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "iND-TESTO090606.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "iND-TESTO090606.iso",
+          "format": "umd",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "1ce631cc40b6e2491e86d1a0e672172a81a6e241"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls IV - Oblivion (2006-6-9, PSP - Prototype)"
+      ]
+    },
+    {
+      "id": "oblivion-psp-2006-11-21",
+      "game": "The Elder Scrolls Travels - Oblivion",
+      "date": "2006-11-21",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2006-11-21 23:19:53 +00:00 = 2006-11-21 23:19:53 UTC, volume 'OBLIVION', logical sector 16; measured 2026-09-09 from iND-TESTO211106.chd.",
+      "platform": "PSP",
+      "kind": "Prototype",
+      "notes": "Cancelled PSP title; same title as the J2ME game, a different game.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "iND-TESTO211106.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "iND-TESTO211106.iso",
+          "format": "umd",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "761b786f15475ca6b790a34b8befe5dfc869f939"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls IV - Oblivion (2006-11-21, PSP - Prototype)"
+      ]
+    },
+    {
+      "id": "oblivion-psp-2007-01-11",
+      "game": "The Elder Scrolls Travels - Oblivion",
+      "date": "2007-1-11",
+      "dateSource": "buildLabel",
+      "dateEvidence": "The leak's own label 'jan 11th 07Oblivion 2'. The image's PVD creation reads 2022-06-30 07:25:21 (volume '06_30_2022'): this one was re-mastered by whoever leaked it, so the descriptor dates the remaster, not the build.",
+      "platform": "PSP",
+      "kind": "Prototype",
+      "notes": "Cancelled PSP title; same title as the J2ME game, a different game.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "jan 11th 07Oblivion 2.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "jan 11th 07Oblivion 2.iso",
+          "format": "umd",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "2e0d8f948dddc41ab0bb096eea8abfa709c1de3f"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls IV - Oblivion (2007-1-11, PSP - Prototype)"
+      ]
+    },
+    {
+      "id": "oblivion-psp-2007-01-31",
+      "game": "The Elder Scrolls Travels - Oblivion",
+      "date": "2007-1-31",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2007-01-31 12:50:35 +00:00 = 2007-01-31 12:50:35 UTC, volume 'OBLIVION', logical sector 16; measured 2026-09-09 from iND-TESTO310107.chd.",
+      "platform": "PSP",
+      "kind": "Prototype",
+      "notes": "Cancelled PSP title; same title as the J2ME game, a different game.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "iND-TESTO310107.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "iND-TESTO310107.iso",
+          "format": "umd",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "8762fa6877b95941037889e401191698b2c0e018"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls IV - Oblivion (2007-1-31, PSP - Prototype)"
+      ]
+    },
+    {
+      "id": "oblivion-psp-2007-02-01",
+      "game": "The Elder Scrolls Travels - Oblivion",
+      "date": "2007-2-1",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2007-02-01 11:18:58 +00:00 = 2007-02-01 11:18:58 UTC, volume 'OBLIVION', logical sector 16; measured 2026-09-09 from iND-TESTO010207.chd.",
+      "platform": "PSP",
+      "kind": "Prototype",
+      "notes": "Cancelled PSP title; same title as the J2ME game, a different game. A fan-modified repack of this build was dropped from the corpus 2026-09-08.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "iND-TESTO010207.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "iND-TESTO010207.iso",
+          "format": "umd",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "968146a5c7136f9fc56281ec4d7c3fe1e07cfba9"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls IV - Oblivion (2007-2-1, PSP - Prototype)"
+      ]
+    },
+    {
+      "id": "oblivion-psp-2007-04-27",
+      "game": "The Elder Scrolls Travels - Oblivion",
+      "date": "2007-4-27",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2007-04-27 17:54:07 +00:00 = 2007-04-27 17:54:07 UTC, volume 'OBLIVION', logical sector 16; measured 2026-09-09 from iND-TESTO270407.chd.",
+      "platform": "PSP",
+      "kind": "Prototype",
+      "notes": "Cancelled PSP title; same title as the J2ME game, a different game. The latest of the six dated betas.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "iND-TESTO270407.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "iND-TESTO270407.iso",
+          "format": "umd",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "d8dce3c53cd8ca300665f27ac9556fb0e4067e44"
+        }
+      ],
+      "previousNames": [
+        "The Elder Scrolls IV - Oblivion (2007-4-27, PSP - Prototype)"
+      ]
+    },
+    {
+      "id": "fallout-steam",
+      "game": "Fallout",
+      "date": "2023-6-13",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "FALLOUTW.EXE",
+      "steamAppId": "38400",
+      "notes": "Steam depot buildid 300289, last updated 2023-06-13. FALLOUTW.EXE itself stamps 1997-11-11. The Steam release SHIPS sfall's ddraw.dll, proven by a fresh redownload on 2026-09-07 still carrying it: not a user mod, but not the CD release either. Loose DATA overrides the DATs.",
+      "shippedExtras": [
+        "DirectDraw wrapper"
+      ],
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Fallout"
+        }
+      ]
+    },
+    {
+      "id": "fallout-2-steam",
+      "game": "Fallout 2",
+      "date": "2022-7-1",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "FALLOUT2.EXE",
+      "steamAppId": "38410",
+      "notes": "Steam depot buildid 303136, last updated 2022-07-01. FALLOUT2.EXE itself stamps 1998-12-12. The Steam release SHIPS sfall (ddraw.dll + sfall-readme.txt), proven by a fresh redownload on 2026-09-07 still carrying both. Precedence: loose > f2_res > patch* > critter > master.",
+      "shippedExtras": [
+        "DirectDraw wrapper",
+        "sfall"
+      ],
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Fallout 2"
+        }
+      ]
+    },
+    {
+      "id": "fallout-tactics-steam",
+      "game": "Fallout Tactics - Brotherhood of Steel",
+      "date": "2023-6-13",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "BOS.exe",
+      "steamAppId": "38420",
+      "notes": "Steam depot buildid 304255, last updated 2023-06-13. BOS.exe itself stamps 2001-06-01. 40 .bos archives, all plain PKZIP.",
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Fallout Tactics"
+        }
+      ]
+    },
+    {
+      "id": "fallout-cd-1997",
+      "game": "Fallout",
+      "date": "1997-9-30",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 1997-09-30 17:53:34 +01:00 = 1997-09-30 16:53:34 UTC, volume 'FALLOUT', raw sector 16 (+16, MODE1); measured 2026-09-09 from Fallout (USA).chd.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Original Interplay CD, redump MODE1/2352. The true vanilla reference: the Steam re-release ships sfall.",
+      "sources": [
+        {
+          "kind": "mediaSet",
+          "hint": "Fallout (USA).cue"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "72a3aa4266a383f693459265122ac06cdf8986d6"
+        }
+      ]
+    },
+    {
+      "id": "fallout-2-cd-1998",
+      "game": "Fallout 2",
+      "date": "1998-10-22",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 1998-10-22 03:40:32 +01:00 = 1998-10-22 02:40:32 UTC, volume 'FALLOUT2', raw sector 16 (+16, MODE1); measured 2026-09-09 from Fallout 2 (USA).chd.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Original Interplay CD, redump MODE1/2352. The true vanilla reference: the Steam re-release ships sfall.",
+      "sources": [
+        {
+          "kind": "mediaSet",
+          "hint": "Fallout 2 (USA).cue"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "20a93ecaa68e7a79e3822fd819ab45fc3a9e761b"
+        }
+      ]
+    },
+    {
+      "id": "fallout-tactics-cd-2001",
+      "game": "Fallout Tactics - Brotherhood of Steel",
+      "date": "2001-3-7",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2001-03-07 16:05:01 +00:00 = 2001-03-07 16:05:01 UTC, volume 'FOT_1', raw sector 16 (+16, MODE1); measured 2026-09-09 from Fallout Tactics - Brotherhood of Steel (USA) (Disc 1).chd.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Original Interplay 3-CD release. Disc 3 is MODE2/2352 while discs 1 and 2 are MODE1/2352, so its ISO 9660 descriptor sits at sector offset +24 rather than +16; a MODE1 reader reports no CD001 on it.",
+      "sources": [
+        {
+          "kind": "mediaSet",
+          "hint": "Fallout Tactics - Brotherhood of Steel (USA) (Disc 1).cue",
+          "to": "Disc 1"
+        },
+        {
+          "kind": "mediaSet",
+          "hint": "Fallout Tactics - Brotherhood of Steel (USA) (Disc 2).cue",
+          "to": "Disc 2"
+        },
+        {
+          "kind": "mediaSet",
+          "hint": "Fallout Tactics - Brotherhood of Steel (USA) (Disc 3).cue",
+          "to": "Disc 3"
+        }
+      ],
+      "media": [
+        {
+          "path": "Disc 1",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": "Disc 1",
+          "store": "chd",
+          "expectedSha1": "d01ecf77af33174a3011afc13a269e832d9b481b"
+        },
+        {
+          "path": "Disc 2",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": "Disc 2",
+          "store": "chd",
+          "expectedSha1": "7d7e9ec0339615719ccc9ab963e1a1cc88789ab5"
+        },
+        {
+          "path": "Disc 3",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": "Disc 3",
+          "store": "chd",
+          "expectedSha1": "1fed1c2be245b745f29b89b66a85a69d303a23b5"
+        }
+      ]
+    },
+    {
+      "id": "bos-ps2",
+      "game": "Fallout - Brotherhood of Steel",
+      "date": "2003-10-1",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2003-10-01 19:15:00 +09:00 = 2003-10-01 10:15:00 UTC, volume 'FALLOUTBOS', logical sector 16; measured 2026-09-09 from FALLOUTBOS.chd.",
+      "platform": "PS2",
+      "kind": "Final",
+      "notes": "352 files; the .CLP container is solved (magic 'CLMP' read little-endian).",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "FALLOUTBOS.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "FALLOUTBOS.iso",
+          "format": "iso9660",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "50d273adfebea25e143a0346057dfcbf8b13642e"
+        }
+      ]
+    },
+    {
+      "id": "bos-xbox",
+      "game": "Fallout - Brotherhood of Steel",
+      "date": "2003-10-4",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "xdvdfs volume descriptor FILETIME 0x01C38A2023DA6E10 = 2003-10-04 02:35:14 UTC, partition base 0x0; measured 2026-09-09 from Fallout - Brotherhood of Steel (USA).chd.",
+      "platform": "Xbox",
+      "kind": "Final",
+      "notes": "Holds the tree extracted from the XGD1 disc under extracted/. The disc image is stored as CHD. Renamed 2026-09-08 from the 2004-1-13 US release date to the disc's own descriptor date.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\BOS_Xbox"
+        }
+      ],
+      "previousNames": [
+        "Fallout - Brotherhood of Steel (2004-1-13, Xbox - Final)"
+      ],
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "Fallout - Brotherhood of Steel (USA).iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "Fallout - Brotherhood of Steel (USA).iso",
+          "format": "xdvdfs",
+          "extract": "package",
+          "extractTo": "extracted",
+          "extractor": "repoCli",
+          "store": "chd",
+          "expectedSha1": "acd8da64c117458ec5704fc85ae3e3bcb0c98172"
+        }
+      ]
+    },
+    {
+      "id": "van-buren",
+      "game": "Van Buren",
+      "date": "2003-12-9",
+      "dateSource": "buildLabel",
+      "dateEvidence": "The leak's own label: shipped publicly as 'Fallout 3 (Dec 9, 2003 prototype)'.",
+      "platform": "PC",
+      "kind": "Prototype",
+      "notes": "The cancelled Black Isle Fallout 3 tech demo. CURATED: the tree was staged by hand from the leak's F3_Demo.rar; the release zip kept in Media is a bundle of that rar plus fonts, videos, documents and IRC logs, not the tree itself.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Van Buren (Dec 9 2003)"
+        },
+        {
+          "path": "Full_Builds\\Fallout 3 (Dec 9, 2003 prototype).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": "Fallout 3 (Dec 9, 2003 prototype).zip",
+          "format": "zip",
+          "extract": "keepPacked"
+        }
+      ],
+      "curated": true
+    },
+    {
+      "id": "fallout-3-steam",
+      "game": "Fallout 3",
+      "date": "2026-2-15",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "Fallout3.exe",
+      "steamAppId": "22370",
+      "notes": "Steam depot buildid 14365463, last updated 2026-02-15. Fallout3.exe itself stamps 2021-05-21 (the 2021 repack). Verified byte-identical to the older staged 'PC Final' tree on 2026-09-07, so it is sourced from Steam directly.",
+      "legacyNames": [
+        "Fallout 3 (PC Final)"
+      ],
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Fallout 3 goty"
+        }
+      ]
+    },
+    {
+      "id": "fallout-new-vegas-steam-disc",
+      "game": "Fallout - New Vegas",
+      "date": "2010-9-16",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "iso9660-pvd creation record 2010-09-16 09:36:00 -04:00 = 2010-09-16 13:36:00 UTC, volume 'FALLOUTNEWVEGAS', logical sector 16; measured 2026-09-09 from FalloutNewVegas.chd.",
+      "platform": "Steam Disc",
+      "kind": "Final",
+      "mainExecutable": "FalloutNV\\FalloutNV.exe",
+      "notes": "The retail PC DVD is a STEAM retail disc: SteamService.exe, SteamInstall_English.msi, a .sis naming appID 22380, and five AES-256 .sid depot payloads (6.38 GB). The build is the unpacked disc plus FalloutNV/, the 431 files decrypted out of the .sid with the per-depot legacy key read from Catalog/steam_depot_keys.txt (never checked in). The only true October-2010 1.0 tree in the corpus: FalloutNV.exe 16,397,640 B (exists on no Steam depot) and FalloutNV.esm 245,491,701 B.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "FalloutNewVegas.iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "FalloutNewVegas.iso",
+          "format": "iso9660",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "dee9b4b2ac0d03087c30cfee45c7de05dd1cf479"
+        },
+        {
+          "path": "Fallout- New Vegas_disk1.sim",
+          "format": "steamSim",
+          "extract": "expandInPlace",
+          "extractTo": "FalloutNV"
+        }
+      ]
+    },
+    {
+      "id": "fallout-new-vegas-steam",
+      "game": "Fallout - New Vegas",
+      "date": "2022-5-24",
+      "dateSource": "steamDepot",
+      "platform": "Steam",
+      "kind": "Final",
+      "mainExecutable": "FalloutNV.exe",
+      "steamAppId": "22380",
+      "notes": "Steam depot buildid 1510068, last updated 2022-05-24 (app 22380). FalloutNV.exe itself stamps 2011-07-01 (patch 1.4). Vanilla: no script extender, LAA bit clear. Re-sourced from Steam 2026-09-07 after the staged copy was found carrying xNVSE and an LAA-patched exe. This build was briefly dated 2026-1-19 / buildid 52174: that is app 22480, the GECK, which installs into the SAME directory. Match an appmanifest by appid, never by installdir.",
+      "legacyNames": [
+        "Fallout New Vegas (PC Final)"
+      ],
+      "sources": [
+        {
+          "kind": "steamGame",
+          "hint": "Fallout New Vegas"
+        }
+      ]
+    },
+    {
+      "id": "fallout-new-vegas-x360-final",
+      "game": "Fallout - New Vegas",
+      "date": "2010-8-22",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "xdvdfs volume descriptor FILETIME 0x01CB41E92E024701 = 2010-08-22 11:00:06 UTC, partition base 0xFD90000; measured 2026-09-09 from Fallout - New Vegas (USA, Europe).chd.",
+      "platform": "X360",
+      "kind": "Final",
+      "mainExecutable": "default.xex",
+      "notes": "The retail 360 disc (XGD2, 7,838,695,424 B), extracted to the build root so Data\\ is one level down like every other extracted build. Named from the 2010-10-19 US release date until 2026-09-08, when the generator had no XDVDFS reader.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Fallout New Vegas (360 Final)"
+        }
+      ],
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "Fallout - New Vegas (USA, Europe).iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "Fallout - New Vegas (USA, Europe).iso",
+          "format": "xdvdfs",
+          "extract": "package",
+          "extractTo": ".",
+          "extractor": "repoCli",
+          "store": "chd",
+          "expectedSha1": "0712e025d06b92f8a125d0b41bf573fe9deb88d6"
+        }
+      ],
+      "previousNames": [
+        "Fallout - New Vegas (2010-10-19, X360 - Final)"
+      ]
+    },
+    {
+      "id": "fallout-new-vegas-ps3",
+      "game": "Fallout - New Vegas",
+      "date": "2010-9-5",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "udf-bridge-pvd creation record 2010-09-05 23:04:32 +00:00 = 2010-09-05 23:04:32 UTC, volume 'PS3VOLUME', logical sector 16; measured 2026-09-09 from Fallout - New Vegas (USA, Brazil).chd.",
+      "platform": "PS3",
+      "kind": "Final",
+      "notes": "UDF 2.50 Blu-ray image (10,470,555,648 B). 7z exits 2 ('Headers Error') on it while extracting every file, so the extraction is judged by the listing count. Named from the 2010-10-19 US release date until 2026-09-08, when the generator had no UDF reader.",
+      "sources": [
+        {
+          "kind": "mediaFile",
+          "hint": "Fallout - New Vegas (USA, Brazil).iso"
+        }
+      ],
+      "media": [
+        {
+          "path": "Fallout - New Vegas (USA, Brazil).iso",
+          "format": "udf",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "4b093f4c91b8a93d62fa76944d8c64c97ca94911"
+        }
+      ],
+      "previousNames": [
+        "Fallout - New Vegas (2010-10-19, PS3 - Final)"
+      ]
+    },
+    {
+      "id": "fallout-new-vegas-x360-2010-04-17",
+      "game": "Fallout - New Vegas",
+      "date": "2010-4-17",
+      "dateSource": "buildLabel",
+      "dateEvidence": "The leak's own label: 'Fallout New Vegas (April 17, 2010 partial data)'.",
+      "platform": "X360",
+      "kind": "Prototype",
+      "notes": "Partial data only: four BSAs and Credits.txt, no executable. CURATED: staged from the leak by hand; no re-sourceable origin.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Fallout New Vegas (April 17, 2010 partial data)"
+        }
+      ],
+      "curated": true
+    },
+    {
+      "id": "fallout-new-vegas-x360-2010-07-21",
+      "game": "Fallout - New Vegas",
+      "date": "2010-7-21",
+      "dateSource": "buildLabel",
+      "dateEvidence": "The leak's own label: 'Fallout New Vegas (July 21, 2010)'.",
+      "platform": "X360",
+      "kind": "Prototype",
+      "notes": "CURATED: staged from the leak by hand; no re-sourceable origin.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Fallout New Vegas (July 21, 2010)"
+        }
+      ],
+      "curated": true
+    },
+    {
+      "id": "fallout-new-vegas-x360-2010-08-22",
+      "game": "Fallout - New Vegas",
+      "date": "2010-8-22",
+      "dateSource": "buildLabel",
+      "dateEvidence": "The leak's own label: 'Fallout New Vegas (Aug 22, 2010)', tree Diskuild_1.0.0.252. The retail X360 disc's XDVDFS descriptor is stamped the same day.",
+      "platform": "X360",
+      "kind": "Prototype",
+      "notes": "CURATED: staged from the leak by hand; no re-sourceable origin.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Fallout New Vegas (Aug 22, 2010)"
+        }
+      ],
+      "curated": true
+    },
+    {
+      "id": "fallout-new-vegas-x360-2011-02-15",
+      "game": "Fallout - New Vegas",
+      "date": "2011-2-15",
+      "dateSource": "buildLabel",
+      "dateEvidence": "The leak's own label: 'Fallout New Vegas (Feb 15, 2011)', from the 'Christmas New Vegas DLC' drop.",
+      "platform": "X360",
+      "kind": "Prototype",
+      "notes": "The post-release DLC-era build. Ships with a Xenia-patched executable beside it under XeniaPatch/.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Fallout New Vegas (Feb 15, 2011).7z"
+        },
+        {
+          "kind": "mediaFile",
+          "hint": "Fallout_Release_Beta.XeniaPatch.xex",
+          "to": "XeniaPatch"
+        }
+      ]
+    },
+    {
+      "id": "fallout-new-vegas-x360-textures-bsa",
+      "game": "Fallout - New Vegas",
+      "dateSource": "none",
+      "platform": "X360",
+      "kind": "Prototype",
+      "notes": "A single manually recovered Fallout - Textures.bsa. No date is claimed: the build it came from is not established. CURATED.",
+      "legacySources": [
+        {
+          "path": "Full_Builds\\Manually recovered textures BSA (Unknown date)"
+        }
+      ],
+      "curated": true
+    },
+    {
+      "id": "daggerfall-cd-1997-rerelease",
+      "game": "The Elder Scrolls II - Daggerfall",
+      "date": "1997-6-26",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 1997-06-26 18:43 +00:00 = 1997-06-26 UTC, volume 'Daggerfall' (redump '(Rerelease) (1997-06-26)'), read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The 1997 re-press, distinct from the 1996-9-6 1.0 press already in the corpus.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls, The - Chapter II - Daggerfall (USA) (Rerelease) (1997-06-26).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "9b12d2287b7f8e7734995c5ff75aa6be7f0f0778"
+        }
+      ]
+    },
+    {
+      "id": "tes-construction-set-2002",
+      "game": "The Elder Scrolls Construction Set",
+      "date": "2002-4-18",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2002-04-18 18:53 -04:00 = 2002-04-18 22:53 UTC, volume 'TES_CS', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The Morrowind editor disc.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls Construction Set, The (USA).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "e8ff5348bdde59150c0c5ced70c0f45f812c3c0d"
+        }
+      ]
+    },
+    {
+      "id": "tes-construction-set-2002-rerelease",
+      "game": "The Elder Scrolls Construction Set",
+      "date": "2002-9-9",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2002-09-09 14:24 -04:00 = 2002-09-09 18:24 UTC, volume 'TES_CS', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The re-pressed editor disc.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls Construction Set, The (USA) (Rerelease).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "cd46ae42635945417ff5a0d147bb9dc53a10582c"
+        }
+      ]
+    },
+    {
+      "id": "morrowind-cd-2002",
+      "game": "The Elder Scrolls III - Morrowind",
+      "date": "2002-4-26",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2002-04-26 16:02 +00:00 = 2002-04-26 UTC, volume 'MORROWIND', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The original May 2002 retail CD; the first Morrowind disc release in the corpus.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls III, The - Morrowind (USA).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "527b1827174425d06814eaf09bc47442efda2b2f"
+        }
+      ]
+    },
+    {
+      "id": "morrowind-cd-2003-rerelease",
+      "game": "The Elder Scrolls III - Morrowind",
+      "date": "2003-9-10",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2003-09-10 09:50 -04:00 = 2003-09-10 13:50 UTC, volume 'MORROWIND', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). Re-press mastered the same day as the Bloodmoon re-press.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls III, The - Morrowind (USA) (Rerelease) (2003-09-10).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "4567b85fe6f9bc03d6a5c55bd890bbcf20edf205"
+        }
+      ]
+    },
+    {
+      "id": "morrowind-cd-2004-rerelease",
+      "game": "The Elder Scrolls III - Morrowind",
+      "date": "2004-8-11",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2004-08-11 15:12 -04:00 = 2004-08-11 19:12 UTC, volume 'MORROWIND', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The 2004 re-press.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls III, The - Morrowind (USA) (Rerelease) (2004-08-11).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "f5973b5a47efc5bc283cf3dbce4ef5b2ca7f8150"
+        }
+      ]
+    },
+    {
+      "id": "tribunal-cd-2002",
+      "game": "The Elder Scrolls III - Tribunal",
+      "date": "2002-10-30",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2002-10-30 14:34 -05:00 = 2002-10-30 19:34 UTC, volume 'NEW', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). ",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls III, The - Tribunal (USA).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "e7b071bcd11f112c4a04a06f5127d00be58dfa24"
+        }
+      ]
+    },
+    {
+      "id": "tribunal-cd-2003-rerelease",
+      "game": "The Elder Scrolls III - Tribunal",
+      "date": "2003-9-12",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2003-09-12 11:41 -04:00 = 2003-09-12 15:41 UTC, volume 'TRIBUNAL', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The 2003 re-press.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls III, The - Tribunal (USA) (Rerelease).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "6b299c870480de7b6a9ae7dc775f1ef3891d0877"
+        }
+      ]
+    },
+    {
+      "id": "bloodmoon-cd-2003",
+      "game": "The Elder Scrolls III - Bloodmoon",
+      "date": "2003-5-1",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2003-05-01 14:36 -04:00 = 2003-05-01 18:36 UTC, volume 'NEW', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The (Rerelease) zip beside it is CORRUPT (its .bin fails to inflate) and is not imported.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls III, The - Bloodmoon (USA).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "4366a71cbf420379dfb18257df1f8830a7550063"
+        }
+      ]
+    },
+    {
+      "id": "oblivion-dvd-2006",
+      "game": "The Elder Scrolls IV - Oblivion",
+      "date": "2006-5-4",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2006-05-04 16:23:26 -04:00 = 2006-05-04 20:23 UTC (UDF PVD agrees), volume 'Oblivion', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). The complete 4,464,803,840-byte DVD image (the copy in Downloads was a truncated download). Installer cabinets are not expanded yet; the disc holds the install tree in InstallShield form.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls IV, The - Oblivion (USA).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "iso9660",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "c4230c00974b9d59e4b29ce8be2427ea983a5bb3"
+        }
+      ]
+    },
+    {
+      "id": "oblivion-goty-dvd-2007",
+      "game": "The Elder Scrolls IV - Oblivion - Game of the Year Edition",
+      "date": "2007-8-21",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "UDF primary volume descriptor recording time 2007-08-21 14:15:11 -05:00 = 2007-08-21 19:15 UTC ('Oblivion GOTY 1'); Disc 2 14:45:07 -05:00 same day ('Oblivion GOTY 2'). Pure UDF: no ISO 9660 bridge descriptor.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). Two-disc GOTY release: Disc 1 the game, Disc 2 Shivering Isles + Knights of the Nine.",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls IV, The - Oblivion - Game of the Year Edition (USA) (Disc 1).zip",
+          "to": "Disc 1"
+        },
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls IV, The - Oblivion - Game of the Year Edition (USA) (Disc 2) (Shivering Isles-Knights of the Nine).zip",
+          "to": "Disc 2"
+        }
+      ],
+      "media": [
+        {
+          "path": "Disc 1",
+          "format": "udf",
+          "extract": "package",
+          "extractTo": "Disc 1",
+          "store": "chd",
+          "expectedSha1": "6f0074c5c152c00dd1c0c97c09efc669066d2d2e"
+        },
+        {
+          "path": "Disc 2",
+          "format": "udf",
+          "extract": "package",
+          "extractTo": "Disc 2",
+          "store": "chd",
+          "expectedSha1": "103db99fc58edda49f132215247c0b9462f58213"
+        }
+      ]
+    },
+    {
+      "id": "shivering-isles-dvd-2007",
+      "game": "The Elder Scrolls IV - Shivering Isles",
+      "date": "2007-3-5",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2007-03-05 15:15 -05:00 = 2007-03-05 20:15 UTC, volume 'SHIVERINGISLES', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). ",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls IV, The - Shivering Isles (USA).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "iso9660",
+          "extract": "package",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "bfacbe78858b1602da15f7a1862185dd1fa7cc79"
+        }
+      ]
+    },
+    {
+      "id": "knights-of-the-nine-cd-2006",
+      "game": "The Elder Scrolls IV - Knights of the Nine",
+      "date": "2006-9-26",
+      "dateSource": "volumeDescriptor",
+      "dateEvidence": "PVD creation record 2006-09-26 18:03 -04:00 = 2006-09-26 22:03 UTC, volume 'KNIGHTS', read from inside the zip.",
+      "platform": "PC",
+      "kind": "Final",
+      "notes": "Redump zip in Desktop/sigh/digitoxin_20260111_164642/CD (sourced 2026-09-08). ",
+      "sources": [
+        {
+          "kind": "mediaArchive",
+          "hint": "Elder Scrolls IV, The - Knights of the Nine (USA).zip"
+        }
+      ],
+      "media": [
+        {
+          "path": ".",
+          "format": "cueBin",
+          "extract": "rawDisc",
+          "extractTo": ".",
+          "store": "chd",
+          "expectedSha1": "8557c512a00e2a9a2058fef2a921a5c822b81fd6"
+        }
+      ]
+    }
+  ]
+}

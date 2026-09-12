@@ -114,7 +114,13 @@ internal static class ClassicLevelPreviewSource
                 return null;
             }
 
-            var meshDirectory = Path.GetDirectoryName(Path.GetFullPath(session.SourcePath));
+            // A session opened on a game root has a DIRECTORY source path, and taking its parent
+            // walks above the install so 3dart is never found and nothing resolves. Only a
+            // file-backed source (an archive or a single map) needs its containing directory.
+            var fullSourcePath = Path.GetFullPath(session.SourcePath);
+            var meshDirectory = Directory.Exists(fullSourcePath)
+                ? fullSourcePath
+                : Path.GetDirectoryName(fullSourcePath);
             if (meshDirectory is null)
             {
                 return null;

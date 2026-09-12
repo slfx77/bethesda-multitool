@@ -2,6 +2,21 @@ This file contains the license texts for third-party components included in
 this repository and distributed with release binaries.
 
 ================================================================================
+libchdr - CHD v5 container: behaviour reference only, nothing copied
+================================================================================
+
+Source: https://github.com/rtissera/libchdr
+License: BSD-3-Clause
+
+Core/Formats/DiscImage/Chd/ reads MAME's CHD v5 container natively. It was written from the
+format's behaviour as libchdr documents it - the header field order, the two-pass Huffman and
+delta coding of the hunk map, the per-hunk CRC-16, the 'L'/'B' marker on a FLAC hunk and the
+[ecc bitmap][sector data][subcode] framing of a CD hunk - together with the public LZMA
+specification, RFC 9639 (FLAC) and ECMA-130 Annex A (CD-ROM ECC). No libchdr source was copied,
+and MAME's own CHD sources (GPL-2.0-or-later) were never opened. chdman remains a separate
+process where the corpus tooling needs it.
+
+================================================================================
 DDXConv - DDX to DDS texture conversion
 ================================================================================
 
@@ -164,22 +179,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-NeversoftMultitool - Sample corpus generator; 2D level view seam; RenderWare 3.x chunk walk
-and BINMESH plugin reader
+NeversoftMultitool - Sample corpus generator (removed 2026-09-09); 2D level view seam; RenderWare
+3.x chunk walk and BINMESH plugin reader
 ================================================================================
 
 Source: https://github.com/slfx77/NeversoftMultitool
 License: MIT
 
-The Sample/Builds corpus generator is ported from it:
-  tools/corpus/SampleGenerator/ <- tools/corpus/SampleGenerator/ (commit a524525a, 2026-09-07)
-The build-directory naming convention ("Game Name (yyyy-M-d, Platform - Kind)"), the
-media-root/research-cache/sample-output model, the mirror-then-repopulate pipeline and
-SampleGeneratorPathSafety (destination canonicalization, strict-descendant checks and
-reparse-point rejection) come from there essentially unchanged. What is new here: a catalog whose
-entries name their own scattered sources instead of one media root; multi-part builds, so a build
-can hold a disc image beside the tree extracted from it; measured date provenance recorded per
-build; and the one-way migration off this repository's older Sample/Full_Builds layout.
+The Sample/Builds corpus generator was ported from it (tools/corpus/SampleGenerator/ <-
+tools/corpus/SampleGenerator/, commit a524525a, 2026-09-07) and REMOVED from this repository on
+2026-09-09: the corpus is now built by the sibling CorpusTool repository from tools/corpus/corpus.json,
+and CorpusTool's own THIRD_PARTY_LICENSES records what it took from that port (the build-directory
+naming convention "Game Name (yyyy-M-d, Platform - Kind)", the media-root/research-cache/sample-output
+model and the path-safety rules). Nothing of the port remains in this tree;
+`git log -- tools/corpus/SampleGenerator` has its history.
 
 The RenderWare 3.x chunk walk and BINMESH plugin reader are also ported from it:
   Core/Formats/RenderWare/RwChunk.cs   <- Core/Formats/Mesh/RenderWare/RwChunkReader.cs

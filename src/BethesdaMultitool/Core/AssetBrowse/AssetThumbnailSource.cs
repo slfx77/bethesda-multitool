@@ -1,4 +1,4 @@
-using BethesdaMultitool.CLI.Rendering.Sprite;
+using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Core.Formats.Dds;
 
 namespace BethesdaMultitool.Core.AssetBrowse;

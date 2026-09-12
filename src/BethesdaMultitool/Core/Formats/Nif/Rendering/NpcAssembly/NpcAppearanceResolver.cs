@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
@@ -74,18 +75,19 @@ internal sealed class NpcAppearanceResolver
         return new NpcAppearanceResolver(index);
     }
 
-    /// <summary>Resolves the head-only appearance of a single NPC by FormID, or <c>null</c> if not found.</summary>
+    /// <summary>Resolves an NPC by FormID, using exact generated inventory when supplied, or returns null for a missing NPC.</summary>
     public NpcAppearance? ResolveHeadOnly(
         uint formId,
         string pluginName,
-        ushort? previewPlayerLevel = null)
+        ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null)
     {
         if (!_index.Npcs.TryGetValue(formId, out var npc))
         {
             return null;
         }
 
-        return _appearanceFactory.Build(formId, npc, pluginName, previewPlayerLevel);
+        return _appearanceFactory.Build(formId, npc, pluginName, previewPlayerLevel, generation);
     }
 
     /// <summary>Resolves the head-only appearance of every NPC, optionally skipping unnamed ones.</summary>

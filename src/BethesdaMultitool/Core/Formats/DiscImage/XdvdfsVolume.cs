@@ -210,7 +210,9 @@ internal sealed class XdvdfsVolume
     {
         ArgumentNullException.ThrowIfNull(path);
         var extension = Path.GetExtension(path);
-        if (!extension.Equals(".iso", StringComparison.OrdinalIgnoreCase) &&
+        var isChd = extension.Equals(".chd", StringComparison.OrdinalIgnoreCase);
+        if (!isChd &&
+            !extension.Equals(".iso", StringComparison.OrdinalIgnoreCase) &&
             !extension.Equals(".xiso", StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -218,10 +220,29 @@ internal sealed class XdvdfsVolume
 
         try
         {
+            if (isChd)
+            {
+                // The corpus stores its XGD images as DVD-shaped CHDs; the descriptor is probed
+                // through the decoded stream, so the same offsets and the same gate apply.
+                if (!Chd.ChdFile.IsChd(path))
+                {
+                    return false;
+                }
+
+                using var chd = Chd.ChdFile.Open(path);
+                if (chd.IsCdShaped)
+                {
+                    return false;
+                }
+
+                using var chdStream = new Chd.ChdStream(chd, ownsFile: false);
+                return TryReadDescriptor(chdStream, out _, out _, out _, out _);
+            }
+
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             return TryReadDescriptor(stream, out _, out _, out _, out _);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or InvalidDataException)
         {
             return false;
         }

@@ -140,7 +140,7 @@ internal static class GlbWriter
                StarfieldMaterialShaderRoute.Deferred;
     }
 
-    private static void NormalizeWinding(RenderableSubmesh submesh)
+    internal static void NormalizeWinding(RenderableSubmesh submesh)
     {
         if (submesh.Normals == null || submesh.TriangleCount == 0)
         {
@@ -405,7 +405,7 @@ internal static class GlbWriter
             submesh.Positions[offset + 2]));
     }
 
-    private static Vector3 ReadNormal(RenderableSubmesh submesh, int vertexIndex)
+    internal static Vector3 ReadNormal(RenderableSubmesh submesh, int vertexIndex)
     {
         if (submesh.Normals == null)
         {

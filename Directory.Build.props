@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <RestorePackagesWithLockFile Condition="!$(MSBuildProjectFullPath.Contains('DDXConv'))">true</RestorePackagesWithLockFile>
     <!-- Enable .NET analyzers -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>

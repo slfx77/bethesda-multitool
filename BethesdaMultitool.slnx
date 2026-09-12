@@ -20,4 +20,10 @@
   <Project Path="src/BethesdaMap2DProfiler/BethesdaMap2DProfiler.csproj">
     <Platform Project="x64" />
   </Project>
+  <Folder Name="/Shared/">
+    <Project Path="shared/Multitool.Shared/third_party/SharpGLTF/SharpGLTF.Core.csproj" />
+    <Project Path="shared/Multitool.Shared/src/Slfx77.Multitool.Core/Slfx77.Multitool.Core.csproj" />
+    <Project Path="shared/Multitool.Shared/src/Slfx77.Multitool.Media/Slfx77.Multitool.Media.csproj" />
+    <Project Path="shared/Multitool.Shared/src/Slfx77.Multitool.WinUI/Slfx77.Multitool.WinUI.csproj" />
+  </Folder>
 </Solution>

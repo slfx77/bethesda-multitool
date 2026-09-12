@@ -1,13 +1,13 @@
+using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.WinUI.Localization;
+using Slfx77.Multitool.WinUI.Settings;
 using Windows.Graphics;
-using Windows.UI;
-using Microsoft.UI;
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
+using BethesdaMultitool.Localization;
 
 namespace BethesdaMultitool;
 
@@ -16,9 +16,27 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
+    private Slfx77.Multitool.WinUI.Shell.WindowChrome? _windowChrome;
+    private Task? _shutdownTask;
+    private bool _isClosing;
+
+    /// <summary>The shared navigation owning implemented application destinations.</summary>
+    private NavigationView NavView => ApplicationFrame.Navigation;
+    /// <summary>The shared Explore parent of this application's supported views.</summary>
+    private NavigationViewItem ExploreNavigationItem => ApplicationFrame.ExploreNavigationItem;
+    /// <summary>The shared status display for the application's current operation.</summary>
+    private TextBlock GlobalStatusTextBlock => ApplicationFrame.StatusElement;
+
+
+    /// <summary>The display language owned by this window.</summary>
+    public DisplayLanguage DisplayLanguage { get; } = new(BethesdaMultitool.Localization.MrtStringCatalog.Create);
+    /// <summary>The common binding owner for this window's retained controls.</summary>
+    public LocalizationController Localization { get; }
+
     public MainWindow()
     {
         Instance = this;
+        Localization = new LocalizationController(DisplayLanguage, BethesdaMultitool.Core.Localization.EnglishResources.All.Keys);
         try
         {
             // GuiEntryPoint.ConfigureDiagnostics opens the per-process GUI log BEFORE
@@ -49,7 +67,17 @@ public sealed partial class MainWindow : Window
 
             Console.WriteLine("[MainWindow] Constructor starting...");
             InitializeComponent();
+        ApplicationFrame.BindLocalization(Localization);
+        NavView.SelectionChanged += NavView_SelectionChanged;
+        ApplicationFrame.SettingsNavigationItem.Tag = "Settings";
+        ExploreNavigationItem.Tag = "Explore";
+            Slfx77.Multitool.WinUI.Localization.Localization.SetContext((FrameworkElement)Content, Localization);
+            RecoveryFileTabContent.ConfigureWorkspaceHost(recovery: true);
+            InitializeExploreNavigation();
+            Strings.Display.Changed += OnDisplayLanguageChanged;
+            SettingsTabContent.InitializePreferences(Content as FrameworkElement);
             Closed += MainWindow_Closed;
+            AppWindow.Closing += MainWindow_Closing;
             Console.WriteLine("[MainWindow] InitializeComponent complete");
 
             // Memory budget hygiene: periodic CPU-cache budget checks (FALLOUT_MEMORY_BUDGET_MB,
@@ -72,28 +100,9 @@ public sealed partial class MainWindow : Window
                 appWindow.Move(centeredPosition);
             }
 
-            // Apply Mica backdrop
-            TrySetMicaBackdrop();
+            _windowChrome = new Slfx77.Multitool.WinUI.Shell.WindowChrome(this, ApplicationFrame);
 
-            // Extend content into title bar and set up drag region
-            SetupTitleBar();
 
-            // Title bar lives in the same parent grid as the NavigationView so its
-            // children (the Back/Forward buttons) are hit-testable on top of the
-            // NavView's transparent header strip. When the pane expands the drawer
-            // needs to visually cover the title and arrows instead, so we drop the
-            // title bar below the NavView in z-order whenever the pane is open.
-            NavView.RegisterPropertyChangedCallback(
-                NavigationView.IsPaneOpenProperty, OnNavPaneOpenChanged);
-            ApplyAppTitleBarZIndex();
-
-            // --asset-source: land on the Asset Browser with the given source open, through the
-            // same funnel the Open flyout uses and with no picker involved. Hooked on Loaded so
-            // the NavigationView has realised its items before one is selected.
-            if (!string.IsNullOrWhiteSpace(Program.AutoAssetSource))
-            {
-                NavView.Loaded += OnNavViewLoadedForAutoAssetSource;
-            }
 
             Console.WriteLine("[MainWindow] Constructor complete");
         }
@@ -107,119 +116,83 @@ public sealed partial class MainWindow : Window
 
     public static MainWindow? Instance { get; private set; }
 
-    private void MainWindow_Closed(object sender, WindowEventArgs args)
+    /// <summary>Keeps the native tree mounted until its asynchronous owners finish teardown.</summary>
+    /// <param name="sender">The native window receiving a system close request.</param>
+    /// <param name="args">The cancelable close request.</param>
+    private void MainWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        Closed -= MainWindow_Closed;
-        AssetBrowserTabContent.Dispose();
-    }
-
-    private async void OnNavViewLoadedForAutoAssetSource(object sender, RoutedEventArgs e)
-    {
-        NavView.Loaded -= OnNavViewLoadedForAutoAssetSource;
-        var source = Program.AutoAssetSource;
-        if (string.IsNullOrWhiteSpace(source))
+        args.Cancel = true;
+        if (_isClosing)
         {
             return;
         }
-
-        var item = NavView.MenuItems.OfType<NavigationViewItem>()
-            .FirstOrDefault(i => string.Equals(i.Tag?.ToString(), "AssetBrowser", StringComparison.Ordinal));
-        if (item is not null)
-        {
-            NavView.SelectedItem = item;
-        }
-
-        await AssetBrowserTabContent.OpenFromLaunchArgumentAsync(source);
+        _isClosing = true;
+        ApplicationFrame.IsEnabled = false;
+        _shutdownTask = DisposeWindowOwnersAsync();
+        _ = CompleteCloseAsync(_shutdownTask);
     }
 
-    private void TrySetMicaBackdrop()
+    /// <summary>Closes the window once cleanup completes and the original close notification has returned.</summary>
+    /// <param name="shutdown">The single retained owner-cleanup operation.</param>
+    private async Task CompleteCloseAsync(Task shutdown)
     {
-        if (MicaController.IsSupported())
-        {
-            SystemBackdrop = new MicaBackdrop { Kind = MicaKind.BaseAlt };
-            Console.WriteLine("[MainWindow] Mica backdrop applied");
-        }
-        else if (DesktopAcrylicController.IsSupported())
-        {
-            SystemBackdrop = new DesktopAcrylicBackdrop();
-            Console.WriteLine("[MainWindow] Acrylic backdrop applied (Mica not supported)");
-        }
-        else
-        {
-            Console.WriteLine("[MainWindow] No system backdrop supported");
-        }
+        // Even synchronous cleanup must not destroy the window inside its canceled Closing event.
+        await Task.Yield();
+        try { await shutdown; }
+        catch (Exception exception) { Logger.Instance.Warn("[MainWindow] Teardown failed: {0}", exception); }
+        try { Close(); }
+        catch (Exception exception) { Logger.Instance.Warn("[MainWindow] Final close failed: {0}", exception); }
     }
 
-    private void SetupTitleBar()
+    /// <summary>Observes the existing cleanup task, with one fallback for direct programmatic closure.</summary>
+    /// <param name="sender">The closing native window.</param>
+    /// <param name="args">The native close notification.</param>
+    private async void MainWindow_Closed(object sender, WindowEventArgs args)
     {
-        // Extend content into the title bar
-        ExtendsContentIntoTitleBar = true;
-
-        // Set the custom title bar as the drag region
-        SetTitleBar(AppTitleBar);
-
-        // Hide the default system icon from the title bar
-        AppWindow.TitleBar.IconShowOptions = IconShowOptions.HideIconAndSystemMenu;
-
-        // Configure caption button colors based on theme
-        UpdateCaptionButtonColors();
-
-        // Listen for theme changes
-        if (Content is FrameworkElement rootElement)
-            rootElement.ActualThemeChanged += (s, e) => UpdateCaptionButtonColors();
-
-        Console.WriteLine("[MainWindow] Title bar extended with custom drag region");
+        Closed -= MainWindow_Closed;
+        AppWindow.Closing -= MainWindow_Closing;
+        _isClosing = true;
+        try { await (_shutdownTask ??= DisposeWindowOwnersAsync()); }
+        catch (Exception exception) { Logger.Instance.Warn("[MainWindow] Teardown failed: {0}", exception); }
     }
 
-    private void UpdateCaptionButtonColors()
+    /// <summary>Attempts every owner cleanup while releasing preview leases before their source owner.</summary>
+    /// <returns>Completion after all owners have been visited and collected failures have been logged.</returns>
+    private async Task DisposeWindowOwnersAsync()
     {
-        var titleBar = AppWindow.TitleBar;
-        if (titleBar == null) return;
-
-        // Detect current theme
-        var isDark = (Content as FrameworkElement)?.ActualTheme == ElementTheme.Dark
-                     || ((Content as FrameworkElement)?.ActualTheme == ElementTheme.Default
-                         && Application.Current.RequestedTheme == ApplicationTheme.Dark);
-
-        if (isDark)
+        Strings.Display.Changed -= OnDisplayLanguageChanged;
+        List<Exception> failures = [];
+        try { await SettingsTabContent.DisposeAsync(); }
+        catch (Exception exception) { failures.Add(exception); }
+        try { await ExploreTabContent.DisposeAsync(); }
+        catch (Exception exception) { failures.Add(exception); }
+        try { _windowChrome?.Dispose(); }
+        catch (Exception exception) { failures.Add(exception); }
+        try { Localization.Dispose(); }
+        catch (Exception exception) { failures.Add(exception); }
+        foreach (var exception in failures)
         {
-            // Dark theme - light buttons
-            titleBar.ButtonForegroundColor = Colors.White;
-            titleBar.ButtonHoverForegroundColor = Colors.White;
-            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF);
-            titleBar.ButtonPressedForegroundColor = Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF);
-            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF);
-            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF);
+            Logger.Instance.Warn("[MainWindow] Teardown failed: {0}", exception);
         }
-        else
-        {
-            // Light theme - dark buttons
-            titleBar.ButtonForegroundColor = Colors.Black;
-            titleBar.ButtonHoverForegroundColor = Colors.Black;
-            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(0x20, 0x00, 0x00, 0x00);
-            titleBar.ButtonPressedForegroundColor = Color.FromArgb(0xC0, 0x00, 0x00, 0x00);
-            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(0x10, 0x00, 0x00, 0x00);
-            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(0x80, 0x00, 0x00, 0x00);
-        }
-
-        // Transparent backgrounds for both themes (Mica shows through)
-        titleBar.ButtonBackgroundColor = Colors.Transparent;
-        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
     }
 
-    // ── Title bar / pane z-order coordination ──
-
-    private void OnNavPaneOpenChanged(DependencyObject sender, DependencyProperty dp)
+    /// <summary>Refreshes text on persistent viewers without reopening sources or changing navigation.</summary>
+    /// <param name="sender">The display-language service.</param>
+    /// <param name="args">The applied language notification.</param>
+    private void OnDisplayLanguageChanged(object? sender, EventArgs args)
     {
-        ApplyAppTitleBarZIndex();
+        Title = Strings.Get("AppTitle.Text");
+        ApplicationFrame.Title = Title;
+        ExploreTabContent.RefreshLocalization();
+        RecoveryFileTabContent.RefreshLocalization();
+        NifConverterTabContent.RefreshLocalization();
     }
 
-    private void ApplyAppTitleBarZIndex()
-    {
-        // Pane closed → title bar above the NavView so the Back/Forward buttons are hit-testable.
-        // Pane open    → title bar below the NavView so the drawer covers the icon/title.
-        Canvas.SetZIndex(AppTitleBar, NavView.IsPaneOpen ? -1 : 1);
-    }
+    /// <summary>Publishes a keyed global status that can be reformatted without rerunning its operation.</summary>
+    /// <param name="key">The UI resource identifier.</param>
+    /// <param name="arguments">Immutable status arguments.</param>
+    internal void SetLocalizedStatus(string key, params object?[] arguments)
+        => RuntimeLocalization.SetText(GlobalStatusTextBlock, key, arguments);
 
     // ── Global keyboard shortcuts ──
 
@@ -237,7 +210,15 @@ public sealed partial class MainWindow : Window
 
     private async Task ShowShortcutsDialogAsync()
     {
-        var dialog = new KeyboardShortcutsDialog { XamlRoot = Content.XamlRoot };
+        if (_isClosing)
+        {
+            return;
+        }
+        var dialog = new KeyboardShortcutsDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            RequestedTheme = ((FrameworkElement)Content).ActualTheme
+        };
         try
         {
             await dialog.ShowAsync();
@@ -254,12 +235,12 @@ public sealed partial class MainWindow : Window
 
     private void NavBack_Click(object sender, RoutedEventArgs e)
     {
-        SingleFileTabContent.UnifiedBack_Click(sender, e);
+        ExploreTabContent.Records.UnifiedBack_Click(sender, e);
     }
 
     private void NavForward_Click(object sender, RoutedEventArgs e)
     {
-        SingleFileTabContent.UnifiedForward_Click(sender, e);
+        ExploreTabContent.Records.UnifiedForward_Click(sender, e);
     }
 
     internal void SetNavButtonStates(bool backEnabled, bool forwardEnabled)
@@ -270,47 +251,44 @@ public sealed partial class MainWindow : Window
 
     private void UpdateNavButtonVisibility(string? tag)
     {
-        NavButtonPanel.Visibility = tag == "SingleFile" ? Visibility.Visible : Visibility.Collapsed;
+        NavButtonPanel.Visibility = tag == "Explore" ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    /// <summary>Mounts shared views once in the sidebar and follows view changes only while Explore is active.</summary>
+    private void InitializeExploreNavigation()
     {
-        if (args.InvokedItemContainer is NavigationViewItem { Tag: "Settings" })
+        foreach (var item in ExploreTabContent.NavigationItems) ExploreNavigationItem.MenuItems.Add(item);
+        ExploreTabContent.SelectedViewChanged += OnExploreViewChanged;
+        NavView.SelectedItem = ExploreTabContent.SelectedNavigationItem;
+    }
+
+    /// <summary>Reflects record/map links and source-driven view changes without leaving an active recovery workflow.</summary>
+    private void OnExploreViewChanged(object? sender, string view)
+    {
+        if (_isClosing)
         {
-            GetActiveSettingsDrawerTab()?.ToggleSettingsDrawer();
+            return;
         }
+        if (ExploreTabContent.Visibility != Visibility.Visible) return;
+        ExploreNavigationItem.IsExpanded = true;
+        if (!ReferenceEquals(NavView.SelectedItem, ExploreTabContent.SelectedNavigationItem))
+            NavView.SelectedItem = ExploreTabContent.SelectedNavigationItem;
     }
 
-    private IHasSettingsDrawer? GetActiveSettingsDrawerTab()
-    {
-        if (SingleFileTabContent.Visibility == Visibility.Visible) return SingleFileTabContent;
-        if (BatchModeTabContent.Visibility == Visibility.Visible) return BatchModeTabContent;
-        if (NifConverterTabContent.Visibility == Visibility.Visible) return NifConverterTabContent;
-        if (DdxConverterTabContent.Visibility == Visibility.Visible) return DdxConverterTabContent;
-        if (BsaExtractorTabContent.Visibility == Visibility.Visible) return BsaExtractorTabContent;
-        if (RepackerTabContent.Visibility == Visibility.Visible) return RepackerTabContent;
-        if (DmpToEsmConverterTabContent.Visibility == Visibility.Visible) return DmpToEsmConverterTabContent;
-        return null;
-    }
-
+    /// <summary>Selects a sidebar view while retaining all existing workspace and recovery instances.</summary>
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_isClosing)
+        {
+            return;
+        }
         if (args.SelectedItem is NavigationViewItem selectedItem)
         {
-            var tag = selectedItem.Tag?.ToString();
-
-            // Close any open settings drawers before switching tabs
-            SingleFileTabContent.CloseSettingsDrawer();
-            BatchModeTabContent.CloseSettingsDrawer();
-            NifConverterTabContent.CloseSettingsDrawer();
-            DdxConverterTabContent.CloseSettingsDrawer();
-            BsaExtractorTabContent.CloseSettingsDrawer();
-            RepackerTabContent.CloseSettingsDrawer();
-            DmpToEsmConverterTabContent.CloseSettingsDrawer();
+            var tag = ExploreTabContent.TrySelectNavigation(selectedItem) ? "Explore" : selectedItem.Tag?.ToString();
 
             // Hide all content
-            SingleFileTabContent.Visibility = Visibility.Collapsed;
-            AssetBrowserTabContent.Visibility = Visibility.Collapsed;
+            ExploreTabContent.Visibility = Visibility.Collapsed;
+            RecoveryFileTabContent.Visibility = Visibility.Collapsed;
             BatchModeTabContent.Visibility = Visibility.Collapsed;
             NifConverterTabContent.Visibility = Visibility.Collapsed;
             DdxConverterTabContent.Visibility = Visibility.Collapsed;
@@ -318,6 +296,7 @@ public sealed partial class MainWindow : Window
             RepackerTabContent.Visibility = Visibility.Collapsed;
             DmpToEsmConverterTabContent.Visibility = Visibility.Collapsed;
             DiagnosticsTabContent.Visibility = Visibility.Collapsed;
+            SettingsTabContent.Visibility = Visibility.Collapsed;
 
             // Clear status bar when switching tabs
             SetStatus("");
@@ -328,11 +307,11 @@ public sealed partial class MainWindow : Window
             // Show selected content
             switch (tag)
             {
-                case "SingleFile":
-                    SingleFileTabContent.Visibility = Visibility.Visible;
+                case "Explore":
+                    ExploreTabContent.Visibility = Visibility.Visible;
                     break;
-                case "AssetBrowser":
-                    AssetBrowserTabContent.Visibility = Visibility.Visible;
+                case "RecoveryFile":
+                    RecoveryFileTabContent.Visibility = Visibility.Visible;
                     break;
                 case "BatchMode":
                     BatchModeTabContent.Visibility = Visibility.Visible;
@@ -355,6 +334,9 @@ public sealed partial class MainWindow : Window
                 case "Diagnostics":
                     DiagnosticsTabContent.Visibility = Visibility.Visible;
                     break;
+                case "Settings":
+                    SettingsTabContent.Visibility = Visibility.Visible;
+                    break;
             }
 
             Console.WriteLine($"[MainWindow] Navigated to: {tag}");
@@ -366,6 +348,6 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public void SetStatus(string message)
     {
-        GlobalStatusTextBlock.Text = message;
+        RuntimeLocalization.SetRaw(GlobalStatusTextBlock, TextBlock.TextProperty, message);
     }
 }

@@ -4,6 +4,7 @@
   x:Class="BethesdaMultitool.DmpToEsmConverterTab"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:local="using:BethesdaMultitool">
   <UserControl.Resources>
     <DataTemplate x:Key="SecondaryFolderRowTemplate" x:DataType="local:SecondaryFolderEntry">
@@ -76,13 +77,17 @@
   </UserControl.Resources>
 
   <Grid VerticalAlignment="Stretch">
-    <!--  Settings drawer  -->
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <!--  Options for this workflow remain visible beside its inputs.  -->
     <Border
-      x:Name="SettingsDrawer"
-      Style="{StaticResource SettingsDrawerBorderStyle}">
+      x:Name="ToolOptionsPanel" Grid.Column="1"
+      Style="{StaticResource ToolOptionsBorderStyle}">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
-          <TextBlock Text="Settings" Style="{StaticResource SubtitleTextBlockStyle}"
+          <TextBlock live:RuntimeLocalization.Uid="Workflow_Options" Style="{StaticResource SubtitleTextBlockStyle}"
                      AutomationProperties.HeadingLevel="Level2" />
 
           <StackPanel Spacing="8">

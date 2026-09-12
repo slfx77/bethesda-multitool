@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -45,11 +46,13 @@ internal sealed class NpcAppearanceFactory
             index.LeveledItemRecords);
     }
 
+    /// <summary>Assembles head/body appearance and selects equipment from the supplied concrete generation or legacy inventory.</summary>
     internal NpcAppearance Build(
         uint formId,
         NpcScanEntry npc,
         string pluginName,
-        ushort? previewPlayerLevel = null)
+        ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null)
     {
         var race = ResolveRace(npc.RaceFormId);
         var headModelPath = SelectGenderValue(
@@ -143,14 +146,18 @@ internal sealed class NpcAppearanceFactory
         var hair = ResolveHair(npc.HairFormId);
         var eyeTexturePath = ResolveEyeTexture(
             ResolveEffectiveEyesFormId(npc.EyesFormId, race, headModelPath), race);
-        var inventoryItems = _inventoryResolver.ResolveInventoryItems(npc);
+        var inventoryItems = generation is null
+            ? _inventoryResolver.ResolveInventoryItems(npc)
+            : generation.Items.ToList();
         var equippedItems = _equipmentResolver.Resolve(
             inventoryItems,
-            npc.IsFemale);
+            npc.IsFemale,
+            concreteInventoryOnly: generation is not null);
         var weaponVisual = _weaponResolver.Resolve(
             npc,
             inventoryItems,
-            previewPlayerLevel: previewPlayerLevel);
+            previewPlayerLevel: generation?.Level ?? previewPlayerLevel,
+            concreteInventoryOnly: generation is not null);
         var symmetricCoefficients = NpcFaceGenCoefficientMerger.Merge(
             npc.FaceGenSymmetric,
             SelectGenderValue(

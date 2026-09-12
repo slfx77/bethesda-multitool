@@ -45,7 +45,11 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
     public void TextureCacheRetiresEveryPublishedPersistentSlotExactlyOnceAtTeardown()
     {
         var cache = D3D12Source("Gpu", "D3D12", "GpuTextureCache12.cs");
-        var dispose = SourceContract.Extract(cache, "public void Dispose()", "public string ResourceName");
+        // Teardown moved onto the shared RetiredResourceDisposal staging: Dispose now runs ordered
+        // prerequisites and CollectRetiredResources freezes the post-drain graph, where a HashSet
+        // makes "exactly once" structural rather than a guard inside each retirement call.
+        var dispose = SourceContract.Extract(
+            cache, "private void CollectRetiredResources()", "private static void ReportRetirementFailure");
         var retire = SourceContract.Extract(
             cache,
             "private void RetirePersistentSlot(",
@@ -56,15 +60,11 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             "internal GpuTextureCache12.Entry CreateEntry(",
             "/// <summary>\n    ///     Records + submits");
 
-        Assert.Contains("var retiredPersistentSlots = new HashSet<uint>();", dispose,
-            StringComparison.Ordinal);
+        Assert.Contains("var slots = new HashSet<uint>();", dispose, StringComparison.Ordinal);
         Assert.Contains("foreach (var node in _cache.Values)", dispose, StringComparison.Ordinal);
-        Assert.Contains("RetirePersistentSlot(wp.BindlessIndex, retiredPersistentSlots);", dispose,
-            StringComparison.Ordinal);
-        Assert.Contains("RetirePersistentSlot(fn.BindlessIndex, retiredPersistentSlots);", dispose,
-            StringComparison.Ordinal);
-        Assert.Contains("RetirePersistentSlot(ws.BindlessIndex, retiredPersistentSlots);", dispose,
-            StringComparison.Ordinal);
+        Assert.Contains("slots.Add(wp.BindlessIndex);", dispose, StringComparison.Ordinal);
+        Assert.Contains("slots.Add(fn.BindlessIndex);", dispose, StringComparison.Ordinal);
+        Assert.Contains("slots.Add(ws.BindlessIndex);", dispose, StringComparison.Ordinal);
         Assert.Contains("foreach (var synthetic in _syntheticEntries.Values)", dispose,
             StringComparison.Ordinal);
         Assert.Contains("!retiredSlots.Add(slot)", retire, StringComparison.Ordinal);

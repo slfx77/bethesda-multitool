@@ -91,9 +91,6 @@ tools/TextureAnalyzer/obj/
 tools/EsmAnalyzer/bin/
 tools/EsmAnalyzer/obj/
 !tools/corpus/
-!tools/corpus/SampleGenerator/
-tools/corpus/SampleGenerator/bin/
-tools/corpus/SampleGenerator/obj/
 !tools/MinidumpAnalyzer/
 tools/MinidumpAnalyzer/bin/
 tools/MinidumpAnalyzer/obj/
@@ -131,6 +128,8 @@ tools/EsmSchemaGen.Tests/obj/
 tools/scripts/*
 !tools/scripts/esm_asset_path_audit.py
 !tools/scripts/esm_bsa_crosscheck.py
+!tools/scripts/build.ps1
+!tools/scripts/coverage.ps1
 
 # Python remnants (if any)
 .venv/

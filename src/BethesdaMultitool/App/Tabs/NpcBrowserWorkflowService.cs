@@ -211,7 +211,8 @@ internal static class NpcBrowserWorkflowService
                         options.NoEquip,
                         options.NoWeapon,
                         options.BindPose,
-                        options.PreviewPlayerLevel);
+                        options.PreviewPlayerLevel,
+                        options.Generation);
                 timer.Stop();
                 Log.Info(
                     "NPC Browser actor-scene assembly completed formId=0x{0:X8} outcome={1} " +
@@ -278,7 +279,8 @@ internal static class NpcBrowserWorkflowService
                     spriteSize,
                     azimuth,
                     elevation,
-                    options.PreviewPlayerLevel));
+                    options.PreviewPlayerLevel,
+                    options.Generation));
 
             if (pngBytes != null)
             {
@@ -309,14 +311,3 @@ internal static class NpcBrowserWorkflowService
         return selected.Count > 0 ? selected : null;
     }
 }
-
-/// <summary>
-///     NPC render/export options, including the explicit player level used to resolve leveled
-///     equipment. A null level intentionally leaves level-dependent equipment unresolved.
-/// </summary>
-internal sealed record NpcRenderOptions(
-    bool HeadOnly,
-    bool NoEquip,
-    bool NoWeapon,
-    bool BindPose,
-    ushort? PreviewPlayerLevel = null);

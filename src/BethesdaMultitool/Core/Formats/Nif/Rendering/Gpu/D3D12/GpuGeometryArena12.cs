@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using Vortice.Direct3D12;
@@ -40,6 +41,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     private readonly GpuGeometryStagingRing12? _stagingRing;
     private long _committedBytes;
     private bool _disposed;
+    private RetiredResourceDisposal? _retiredResources;
     private ResourceRegistration? _registration;
 
     public GpuGeometryArena12(
@@ -99,37 +101,32 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///     owner must idle the GPU first, as the reference-cache teardown already does. Pending copy
     ///     retirement handles become harmless no-ops after disposal.
     /// </summary>
+    /// <summary>Retires owned children after caller-proven GPU completion and retains partial releases for retry.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (_retiredResources is null)
         {
-            return;
-        }
-
-        _disposed = true;
-        _registration?.Dispose();
-        _registration = null;
-        _stagingRing?.Dispose();
-        for (var i = 0; i < _blockResources.Count; i++)
-        {
-            // Null when ReleaseEmptyBlocks already returned this block's memory.
-            if (_blockResources[i] is not { } resource)
+            _disposed = true;
+            _retiredResources = new RetiredResourceDisposal();
+            _retiredResources.Add(_registration, "resource registration");
+            _registration = null;
+            _retiredResources.Add(_stagingRing, "staging ring");
+            for (var i = 0; i < _blockResources.Count; i++)
             {
-                continue;
+                if (_blockResources[i] is not { } resource) { continue; }
+                var mapped = BackingMode == GpuGeometryArenaBackingMode.UploadHeap;
+                _retiredResources.Add(() =>
+                {
+                    if (mapped) { resource.Unmap(0); mapped = false; }
+                    resource.Dispose();
+                }, "geometry block");
             }
-
-            if (BackingMode == GpuGeometryArenaBackingMode.UploadHeap)
-            {
-                resource.Unmap(0);
-            }
-
-            resource.Dispose();
+            _blockResources.Clear();
+            _blockPointers.Clear();
+            _pendingBlockCopies.Clear();
+            PendingCopyCount = 0;
         }
-
-        _blockResources.Clear();
-        _blockPointers.Clear();
-        _pendingBlockCopies.Clear();
-        PendingCopyCount = 0;
+        _retiredResources.Dispose();
     }
 
     public string ResourceName => nameof(GpuGeometryArena12);
@@ -651,8 +648,8 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
                 return;
             }
 
-            _freed = true;
             arena.Free(allocation);
+            _freed = true;
         }
     }
 
@@ -661,30 +658,22 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///     readable until the copy drains, and the destination block remains committed even if its
     ///     sub-allocation was rejected and freed before submission.
     /// </summary>
-    private sealed class CopyRetirement(
-        GpuGeometryArena12 arena,
-        int blockIndex,
-        IDisposable stagingRelease) : IDisposable
+    private sealed class CopyRetirement : IDisposable
     {
-        private bool _retired;
+        private readonly RetiredResourceDisposal _retirement = new();
 
-        public void Dispose()
+        /// <summary>Owns independent staging release and exactly-once copy bookkeeping after the copy fence.</summary>
+        /// <param name="arena">Arena whose block remains pinned until this completed copy is recorded.</param>
+        /// <param name="blockIndex">Exact copied block.</param>
+        /// <param name="stagingRelease">Owned staging release, retained when its first disposal fails.</param>
+        internal CopyRetirement(GpuGeometryArena12 arena, int blockIndex, IDisposable stagingRelease)
         {
-            if (_retired)
-            {
-                return;
-            }
-
-            _retired = true;
-            try
-            {
-                stagingRelease.Dispose();
-            }
-            finally
-            {
-                arena.CompleteCopy(blockIndex);
-            }
+            _retirement.Add(stagingRelease, "geometry copy staging");
+            _retirement.Add(() => arena.CompleteCopy(blockIndex), "geometry copy completion");
         }
+
+        /// <summary>Attempts both completed-copy releases; retries only the actions that failed.</summary>
+        public void Dispose() => _retirement.Dispose();
     }
 }
 

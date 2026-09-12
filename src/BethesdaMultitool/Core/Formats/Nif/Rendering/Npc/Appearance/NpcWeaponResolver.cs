@@ -68,11 +68,13 @@ internal sealed class NpcWeaponResolver
         _handToHandAddonsByPath = BuildHandToHandAddonLookup(armorAddons);
     }
 
+    /// <summary>Selects a visible weapon, restricting generated previews to positive-count concrete inventory members.</summary>
     internal WeaponVisual Resolve(
         NpcScanEntry npc,
         List<InventoryItem>? inventoryItems,
         RuntimeWeaponSelection? runtimeSelection = null,
-        ushort? previewPlayerLevel = null)
+        ushort? previewPlayerLevel = null,
+        bool concreteInventoryOnly = false)
     {
         if (runtimeSelection is { HasRuntimeTarget: true })
         {
@@ -100,14 +102,18 @@ internal sealed class NpcWeaponResolver
 
         foreach (var package in resolvedPackages)
         {
-            if (package.Type != 16 || !package.UseWeaponFormId.HasValue)
+            if (package.Type != 16 || !package.UseWeaponFormId.HasValue ||
+                (concreteInventoryOnly && inventoryItems?.Any(item =>
+                    item.Count > 0 && item.ItemFormId == package.UseWeaponFormId.Value) != true))
             {
                 continue;
             }
 
             if (TryBuildVisual(
                     package.UseWeaponFormId.Value,
-                    WeaponVisualSourceKind.EsmPackage,
+                    concreteInventoryOnly
+                        ? WeaponVisualSourceKind.GeneratedPreviewInventory
+                        : WeaponVisualSourceKind.EsmPackage,
                     null,
                     npc.IsFemale,
                     null,
@@ -123,6 +129,7 @@ internal sealed class NpcWeaponResolver
             npc,
             inventoryItems,
             previewPlayerLevel,
+            concreteInventoryOnly,
             out var leveledResolutionFailure);
         if (bestWeapon == null)
         {
@@ -151,10 +158,12 @@ internal sealed class NpcWeaponResolver
         return packages;
     }
 
+    /// <summary>Ranks renderable weapons using the existing heuristic, optionally bypassing all leveled-list expansion.</summary>
     private WeaponVisual? SelectBestWeapon(
         NpcScanEntry npc,
         List<InventoryItem>? inventoryItems,
         ushort? previewPlayerLevel,
+        bool concreteInventoryOnly,
         out WeaponVisual? leveledResolutionFailure)
     {
         leveledResolutionFailure = null;
@@ -166,6 +175,7 @@ internal sealed class NpcWeaponResolver
         var expandedInventory = ExpandInventory(
             inventoryItems,
             previewPlayerLevel,
+            concreteInventoryOnly,
             out var leveledTrace);
         if (!previewPlayerLevel.HasValue && leveledTrace != null)
         {
@@ -259,7 +269,9 @@ internal sealed class NpcWeaponResolver
         {
             if (!TryBuildVisual(
                     formId,
-                    WeaponVisualSourceKind.EsmBestWeapon,
+                    concreteInventoryOnly
+                        ? WeaponVisualSourceKind.GeneratedPreviewInventory
+                        : WeaponVisualSourceKind.EsmBestWeapon,
                     null,
                     npc.IsFemale,
                     trace,
@@ -304,15 +316,23 @@ internal sealed class NpcWeaponResolver
         return WeaponRestriction.None;
     }
 
+    /// <summary>Adapts concrete generated leaves directly or expands legacy authored lists with the existing game policy.</summary>
     private List<ExpandedInventoryItem> ExpandInventory(
         List<InventoryItem> inventoryItems,
         ushort? previewPlayerLevel,
+        bool concreteInventoryOnly,
         out WeaponLeveledListTrace? leveledTrace)
     {
         var expanded = new List<ExpandedInventoryItem>();
         leveledTrace = null;
         foreach (var inventoryItem in inventoryItems)
         {
+            if (concreteInventoryOnly)
+            {
+                expanded.Add(new ExpandedInventoryItem(inventoryItem.ItemFormId, inventoryItem.Count, null));
+                continue;
+            }
+
             ExpandInventoryItem(
                 inventoryItem.ItemFormId,
                 inventoryItem.Count,

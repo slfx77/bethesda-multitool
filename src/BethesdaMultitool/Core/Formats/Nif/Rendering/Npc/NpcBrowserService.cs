@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
@@ -475,11 +476,12 @@ internal sealed class NpcBrowserService : IDisposable
         bool noEquip,
         bool noWeapon,
         bool bindPose = false,
-        ushort? previewPlayerLevel = null)
+        ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null)
     {
         using var operation = _operationGate.Enter();
 
-        var appearance = ResolveAppearance(npcFormId, previewPlayerLevel);
+        var appearance = ResolveAppearance(npcFormId, previewPlayerLevel, generation);
         if (appearance == null)
         {
             return null;
@@ -517,7 +519,7 @@ internal sealed class NpcBrowserService : IDisposable
 
             var viewerScene = BethesdaViewerSceneGlbAdapter.FromGlbScene(
                 exportScene,
-                BuildNpcSourceLabel(appearance),
+                BuildNpcSourceLabel(appearance, generation),
                 BethesdaViewerScenePurpose.NpcAppearance,
                 game: _game,
                 textureSourcePaths: _textureSourcePaths);
@@ -618,7 +620,8 @@ internal sealed class NpcBrowserService : IDisposable
     /// <summary>Composes and exports an NPC to GLB bytes, or <c>null</c> if the NPC can't be resolved.</summary>
     public byte[]? BuildGlb(uint npcFormId, bool headOnly, bool noEquip, bool noWeapon,
         bool bindPose = false,
-        ushort? previewPlayerLevel = null)
+        ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null)
     {
         using var operation = _operationGate.Enter();
 
@@ -628,7 +631,8 @@ internal sealed class NpcBrowserService : IDisposable
             noEquip,
             noWeapon,
             bindPose,
-            previewPlayerLevel);
+            previewPlayerLevel,
+            generation);
         return scene == null ? null : ExportViewerSceneToGlb(scene);
     }
 
@@ -650,11 +654,12 @@ internal sealed class NpcBrowserService : IDisposable
         int spriteSize,
         float azimuth,
         float elevation,
-        ushort? previewPlayerLevel = null)
+        ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null)
     {
         using var operation = _operationGate.Enter();
 
-        var appearance = ResolveAppearance(npcFormId, previewPlayerLevel);
+        var appearance = ResolveAppearance(npcFormId, previewPlayerLevel, generation);
         if (appearance == null)
         {
             return null;
@@ -876,16 +881,23 @@ internal sealed class NpcBrowserService : IDisposable
         }, ct);
     }
 
+    /// <summary>Resolves plugin appearance from a captured generation, preserving authoritative DMP appearance and rejecting simulated overrides there.</summary>
     private NpcAppearance? ResolveAppearance(
         uint npcFormId,
-        ushort? previewPlayerLevel = null)
+        ushort? previewPlayerLevel = null,
+        ActorInventoryGeneration? generation = null)
     {
         if (_dmpAppearances != null)
         {
+            if (generation is not null)
+            {
+                throw new InvalidOperationException("Generated inventory previews require a plugin NPC source.");
+            }
+
             return _dmpAppearances.GetValueOrDefault(npcFormId);
         }
 
-        return _resolver.ResolveHeadOnly(npcFormId, _pluginName, previewPlayerLevel);
+        return _resolver.ResolveHeadOnly(npcFormId, _pluginName, previewPlayerLevel, generation);
     }
 
     private void CaptureReferencedGeneratedTextures(
@@ -921,7 +933,13 @@ internal sealed class NpcBrowserService : IDisposable
         }
     }
 
-    private static string BuildNpcSourceLabel(NpcAppearance appearance)
+    /// <summary>Labels the actor and the supplied preview context without presenting generated equipment as observed runtime state.</summary>
+    /// <param name="appearance">Resolved actor identity and any authored leveled-weapon context.</param>
+    /// <param name="generation">The exact retained inventory preview, or null for authored equipment resolution.</param>
+    /// <returns>A display label describing actor identity and supplied preview provenance.</returns>
+    private static string BuildNpcSourceLabel(
+        NpcAppearance appearance,
+        ActorInventoryGeneration? generation)
     {
         var actorName = appearance.FullName ?? appearance.EditorId ?? $"0x{appearance.NpcFormId:X8}";
         var variant = string.IsNullOrWhiteSpace(appearance.RenderVariantLabel)
@@ -936,7 +954,13 @@ internal sealed class NpcBrowserService : IDisposable
                 : $" [weapon LVLI 0x{leveledWeapon.ListFormId:X8} omitted: preview level required]";
         }
 
-        return $"{actorName}{variant} (NPC_ 0x{appearance.NpcFormId:X8}){weaponContext}";
+        var generatedContext = string.Empty;
+        if (generation is not null)
+        {
+            var suffix = generation.Complete ? "]" : ", incomplete]";
+            generatedContext = $" [generated inventory seed {generation.Seed}, preview level {generation.Level}{suffix}";
+        }
+        return $"{actorName}{variant} (NPC_ 0x{appearance.NpcFormId:X8}){weaponContext}{generatedContext}";
     }
 
     private static string BuildCreatureSourceLabel(uint creatureFormId, CreatureScanEntry creature)

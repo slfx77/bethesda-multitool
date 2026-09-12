@@ -1,4 +1,4 @@
-﻿using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -119,7 +119,7 @@ public sealed partial class SingleFileTab
             var semantic = _session.SemanticResult;
             if (semantic == null)
             {
-                WorldMapStatusText.Text = Strings.Status_NoWorldData;
+                RuntimeLocalization.SetText(WorldMapStatusText, "Status_NoWorldData");
                 return false;
             }
 
@@ -136,7 +136,7 @@ public sealed partial class SingleFileTab
             var filePath = _session.FilePath;
             var useMasterTerrain = _useMasterTerrainPreview;
 
-            WorldMapStatusText.Text = Strings.Status_BuildingWorldIndex;
+            RuntimeLocalization.SetText(WorldMapStatusText, "Status_BuildingWorldIndex");
 
             // Merge the load order + build world data on a background thread.
             var esmWorldData = await Task.Run(() =>
@@ -946,7 +946,7 @@ public sealed partial class SingleFileTab
         ViewCellInDetailButton.Visibility = Visibility.Collapsed;
         WorldMapPlaceholder.Visibility = Visibility.Visible;
         WorldMapProgressBar.Visibility = Visibility.Collapsed;
-        WorldMapStatusText.Text = Strings.Empty_RunAnalysisForWorldMap;
+        RuntimeLocalization.SetText(WorldMapStatusText, "Empty_RunAnalysisForWorldMap");
         WorldMapContent.Visibility = Visibility.Collapsed;
         WorldMapControl.TopDownProvider = null;
         WorldMapControl?.Reset();

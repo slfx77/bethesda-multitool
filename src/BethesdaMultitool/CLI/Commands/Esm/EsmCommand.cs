@@ -74,6 +74,7 @@ public static class EsmCommand
 
         command.Subcommands.Add(PackagesCommand.Create());
         command.Subcommands.Add(NpcInventoryCommand.CreateEsmCommand());
+        command.Subcommands.Add(EsmActorDetailsCommand.Create());
         command.Subcommands.Add(reportsCommand);
         command.Subcommands.Add(EsmStatsCommand.CreateStatsCommand());
         command.Subcommands.Add(EsmCoverageCommand.CreateCoverageCommand());

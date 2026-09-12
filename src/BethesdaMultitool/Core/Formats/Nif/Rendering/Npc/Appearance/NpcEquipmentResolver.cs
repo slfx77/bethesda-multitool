@@ -27,17 +27,19 @@ internal sealed class NpcEquipmentResolver
         _game = game;
     }
 
+    /// <summary>Selects renderable armor while optionally forbidding recursive expansion of generated inventory references.</summary>
     internal List<EquippedItem>? Resolve(
         List<InventoryItem>? inventoryItems,
         bool isFemale,
-        ResolutionMode mode = ResolutionMode.StaticDefault)
+        ResolutionMode mode = ResolutionMode.StaticDefault,
+        bool concreteInventoryOnly = false)
     {
         if (inventoryItems is not { Count: > 0 })
         {
             return null;
         }
 
-        var armorChoices = ResolveRenderableArmorChoices(inventoryItems, isFemale);
+        var armorChoices = ResolveRenderableArmorChoices(inventoryItems, isFemale, concreteInventoryOnly);
         var useOblivionDefaultWornSelection =
             _game == BethesdaGame.Oblivion && mode == ResolutionMode.StaticDefault;
         if (useOblivionDefaultWornSelection)
@@ -89,9 +91,11 @@ internal sealed class NpcEquipmentResolver
         return equippedItems.Count > 0 ? equippedItems : null;
     }
 
+    /// <summary>Resolves positive-count armor entries without expanding lists when the caller already generated concrete items.</summary>
     private List<ResolvedArmorChoice> ResolveRenderableArmorChoices(
         List<InventoryItem> inventoryItems,
-        bool isFemale)
+        bool isFemale,
+        bool concreteInventoryOnly)
     {
         var choices = new List<ResolvedArmorChoice>();
 
@@ -103,7 +107,9 @@ internal sealed class NpcEquipmentResolver
                 continue;
             }
 
-            var armor = ResolveArmor(inventoryItem.ItemFormId);
+            var armor = concreteInventoryOnly
+                ? _armors.GetValueOrDefault(inventoryItem.ItemFormId)
+                : ResolveArmor(inventoryItem.ItemFormId);
             if (armor == null || armor.BipedFlags == 0 || !HasRenderableVisual(armor, isFemale))
             {
                 continue;

@@ -80,7 +80,7 @@ public sealed class GpuGeometryArenaReclamationSourceContractTests
             "_pendingBlockCopies[blockIndex]--;",
             "PendingCopyCount--;",
             "AdvanceReclamationGeneration();");
-        Assert.Contains("arena.CompleteCopy(blockIndex);", source, StringComparison.Ordinal);
+        Assert.Contains("_retirement.Add(() => arena.CompleteCopy(blockIndex),", source, StringComparison.Ordinal);
     }
 
     private static int CountOccurrences(string source, string value)

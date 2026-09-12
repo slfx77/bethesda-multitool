@@ -425,9 +425,9 @@ internal static class CreatureCompositionPlanner
             return NormalizeMeshPath(bodyPath);
         }
 
-        var skeletonDirectory = Path.GetDirectoryName(skeletonNifPath);
+        var skeletonDirectory = CreatureAssetPath.GetDirectoryName(skeletonNifPath);
         return !string.IsNullOrEmpty(skeletonDirectory)
-            ? Path.Combine(skeletonDirectory, bodyPath)
+            ? CreatureAssetPath.Combine(skeletonDirectory, bodyPath)
             : NormalizeMeshPath(bodyPath);
     }
 
@@ -444,9 +444,7 @@ internal static class CreatureCompositionPlanner
 
     private static string NormalizeMeshPath(string path)
     {
-        return path.StartsWith("meshes\\", StringComparison.OrdinalIgnoreCase)
-            ? path
-            : "meshes\\" + path.TrimStart('\\');
+        return CreatureAssetPath.NormalizeMeshPath(path);
     }
 
     private sealed record CreatureAnimationResolution(

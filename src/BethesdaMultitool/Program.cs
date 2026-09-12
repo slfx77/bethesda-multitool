@@ -34,6 +34,7 @@ public static class Program
         "ba2",
         "btd",
         "dialogue",
+        "assets",
         "papyrus",
         "world",
         "repack",
@@ -44,6 +45,8 @@ public static class Program
         "sprite",
         "classic",
         "audio",
+        "lip",
+        "tri",
         "video",
         "export",
         "analyze",
@@ -185,6 +188,7 @@ public static class Program
         rootCommand.Subcommands.Add(Ba2Command.Create()); // deprecated alias of 'archive'
         rootCommand.Subcommands.Add(BtdCommand.Create());
         rootCommand.Subcommands.Add(DialogueCommand.Create());
+        rootCommand.Subcommands.Add(CLI.Commands.Assets.AssetsCommand.Create());
         rootCommand.Subcommands.Add(PapyrusCommand.Create());
         rootCommand.Subcommands.Add(WorldCommand.Create());
         rootCommand.Subcommands.Add(RepackCommand.Create());
@@ -195,6 +199,8 @@ public static class Program
         rootCommand.Subcommands.Add(SpriteCommand.Create());
         rootCommand.Subcommands.Add(ClassicCommand.Create());
         rootCommand.Subcommands.Add(AudioCommand.Create());
+        rootCommand.Subcommands.Add(LipCommand.Create());
+        rootCommand.Subcommands.Add(BethesdaMultitool.CLI.Commands.FaceGen.TriCommand.Create());
         rootCommand.Subcommands.Add(VideoCommand.Create());
         rootCommand.Subcommands.Add(ExportCommand.Create());
         rootCommand.Subcommands.Add(AnalyzeCommand.Create());

@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -62,7 +63,6 @@ public sealed partial class NifConverterTab : NifFileConverterBase
     protected override FontIcon SizeSortIcon => NifSizeSortIcon;
     protected override FontIcon FormatSortIcon => NifFormatSortIcon;
     protected override FontIcon StatusSortIcon => NifStatusSortIcon;
-    protected override Border SettingsDrawerElement => SettingsDrawer;
 
     private void ReorderTabsForModelWorkflow()
     {
@@ -71,6 +71,10 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         NifTabView.TabItems.Add(NifBatchConvertTab);
         NifTabView.SelectedItem = NifViewerTab;
     }
+
+    /// <summary>Refreshes compatibility-viewer labels without changing its model, camera, animation, or native host.</summary>
+    internal void RefreshLocalization()
+        => _ = CompatibilityViewerLocalization.RefreshAsync(NifModelViewer, "Viewer_SelectNif");
 
     private async void NifConverterTab_Loaded(object sender, RoutedEventArgs e)
     {
@@ -367,7 +371,8 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             {
                 try
                 {
-                    await NifModelViewer.ExecuteScriptAsync("setStatus('Select a NIF file to view')");
+                    await CompatibilityViewerLocalization.RefreshAsync(NifModelViewer, "Viewer_SelectNif");
+                    await NifModelViewer.ExecuteScriptAsync("setLocalizedStatus('Viewer_SelectNif')");
                 }
                 catch
                 {
@@ -791,7 +796,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
                         ShowNifViewerCompatibilityHost();
                         try
                         {
-                            await NifModelViewer.ExecuteScriptAsync("setStatus('Loading compatibility model...')");
+                            await NifModelViewer.ExecuteScriptAsync("setLocalizedStatus('Viewer_LoadingCompatibility')");
                             var compatibilityGlb = await Task.Run(
                                 () => service.ExportViewerSceneToGlb(result.Scene),
                                 cancellationToken);

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <!-- Multi-target: cross-platform CLI + Windows GUI -->
@@ -12,6 +12,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>preview</LangVersion>
+    <!-- DDXConv is an executable referenced for its managed library API. Its
+         standalone deployment settings are independent of this application's. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
     <!-- Large-dump analysis routinely builds multi-GB heaps: a ~900 MB Xbox 360 memory
          dump fully extracts to ~12 GB / 100M+ live objects. Workstation GC (the default)
          collects gen2 single-threaded, so a collection over that graph is a multi-hundred-
@@ -75,8 +78,6 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
-    <!-- DDXConv is an Exe project used as a library; suppress NETSDK1150 -->
-    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableMsixTooling>true</EnableMsixTooling>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN;WINDOWS_GUI</DefineConstants>
@@ -91,8 +92,14 @@
     <!-- Note: WinUI 3 does not support IL trimming -->
   </PropertyGroup>
 
-  <!-- Shared packages -->
+  <!-- Shared projects from the pinned submodule -->
   <ItemGroup>
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.Core/Slfx77.Multitool.Core.csproj"
+                      AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.Media/Slfx77.Multitool.Media.csproj"
+                      AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
     <PackageReference Include="Magick.NET-Q16-AnyCPU" />
     <PackageReference Include="BCnEncoder.Net" />
     <PackageReference Include="SharpGLTF.Toolkit" />
@@ -105,6 +112,9 @@
 
   <!-- Windows GUI packages -->
   <ItemGroup Condition="$(TargetFramework.Contains('windows'))">
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.WinUI/Slfx77.Multitool.WinUI.csproj"
+                      AdditionalProperties="TargetFramework=net10.0-windows10.0.19041.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" />
@@ -117,11 +127,13 @@
 
   <!-- DDXConv library (compiled-in, no subprocess needed) -->
   <ItemGroup>
-    <ProjectReference Include="..\DDXConv\DDXConv\DDXConv.csproj" />
+    <ProjectReference Include="..\DDXConv\DDXConv\DDXConv.csproj"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
   </ItemGroup>
 
   <!-- Embedded resources -->
   <ItemGroup>
+    <EmbeddedResource Include="Strings\en-US\Resources.resw" LogicalName="BethesdaMultitool.Localization.en-US.resw" WithCulture="false" />
     <EmbeddedResource Include="Core\Formats\Nif\nif.xml" LogicalName="BethesdaMultitool.nif.xml" />
     <EmbeddedResource Include="Core\Formats\Esm\Runtime\pdb_layouts.json"
                       LogicalName="BethesdaMultitool.pdb_layouts.json" />

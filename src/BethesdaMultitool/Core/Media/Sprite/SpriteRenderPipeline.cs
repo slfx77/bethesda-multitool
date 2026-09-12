@@ -13,7 +13,7 @@ using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Formats.Travels.Stormhold;
 using BethesdaMultitool.Core.Imaging;
 
-namespace BethesdaMultitool.CLI.Rendering.Sprite;
+namespace BethesdaMultitool.Core.Media.Sprite;
 
 /// <summary>
 ///     Which classic game's decoders the sprite pipeline should apply. Arena and Daggerfall share

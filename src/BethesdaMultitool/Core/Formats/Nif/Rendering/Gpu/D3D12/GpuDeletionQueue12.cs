@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Diagnostics;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -22,6 +23,7 @@ internal sealed class GpuDeletionQueue12 : ITrackableResource, IDisposable
     private readonly int _framesToHold;
     private readonly Queue<PendingDeletion> _pending = new();
     private bool _disposed;
+    private readonly RetiredResourceDisposal _retiredResources = new();
     private ResourceRegistration? _registration;
 
     public GpuDeletionQueue12(int framesToHold)
@@ -43,14 +45,17 @@ internal sealed class GpuDeletionQueue12 : ITrackableResource, IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        _registration?.Dispose();
-        _registration = null;
-        while (_pending.TryDequeue(out var p))
+        if (!_disposed)
         {
-            p.Resource.Dispose();
+            _disposed = true;
+            _retiredResources.Add(_registration, "resource registration");
+            _registration = null;
         }
+        while (_pending.TryDequeue(out var pending))
+        {
+            _retiredResources.Add(pending.Resource, "deferred GPU resource");
+        }
+        _retiredResources.Dispose();
     }
 
     public string ResourceName => nameof(GpuDeletionQueue12);
@@ -101,8 +106,9 @@ internal sealed class GpuDeletionQueue12 : ITrackableResource, IDisposable
         while (_pending.TryPeek(out var head) && head.SafeFrame <= CurrentFrame)
         {
             _pending.Dequeue();
-            head.Resource.Dispose();
+            _retiredResources.Add(head.Resource, "completed GPU resource");
         }
+        _retiredResources.Dispose();
     }
 
     private readonly record struct PendingDeletion(IDisposable Resource, uint SafeFrame);

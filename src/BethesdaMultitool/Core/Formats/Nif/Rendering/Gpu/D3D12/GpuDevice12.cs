@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using System.Globalization;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Resources;
@@ -33,6 +34,8 @@ internal sealed class GpuDevice12 : IDisposable
 
     private readonly ID3D12InfoQueue? _infoQueue;
     private bool _disposed;
+    private bool _removalProven;
+    private RetiredResourceDisposal? _retiredResources;
     private GpuVideoMemoryMonitor12? _videoMemory;
     private IDXGIAdapter3? _videoMemoryAdapter;
     private bool _videoMemoryAdapterResolved;
@@ -122,23 +125,25 @@ internal sealed class GpuDevice12 : IDisposable
     /// </summary>
     public GpuVideoMemoryMonitor12 VideoMemory => _videoMemory ??= new GpuVideoMemoryMonitor12(this);
 
+    /// <summary>Releases device wrappers only after caller-proven retirement, retaining failed child releases.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (_retiredResources is null)
         {
-            return;
+            _disposed = true;
+            _retiredResources = new RetiredResourceDisposal(
+                (name, exception) => Log.Warn("GpuDevice12: {0} teardown failed: {1}", name, exception.Message));
+            // The monitor unregisters through its adapter, which must remain alive on retry.
+            _retiredResources.Add(_videoMemory, "video-memory monitor");
+            _videoMemory = null;
+            _retiredResources.Add(_videoMemoryAdapter, "video-memory adapter", 1);
+            _videoMemoryAdapter = null;
+            _retiredResources.Add(_infoQueue, "D3D12 info queue", 1);
+            _retiredResources.Add(FrameFence, "frame fence", 1);
+            _retiredResources.Add(DirectQueue, "direct queue", 1);
+            _retiredResources.Add(Device, "D3D12 device", 2);
         }
-
-        _disposed = true;
-        // Before the adapter: the monitor's watcher unregisters its notification through it.
-        DisposeNoThrow(_videoMemory, "video-memory monitor");
-        _videoMemory = null;
-        DisposeNoThrow(_videoMemoryAdapter, "video-memory adapter");
-        _videoMemoryAdapter = null;
-        DisposeNoThrow(_infoQueue, "D3D12 info queue");
-        DisposeNoThrow(FrameFence, "frame fence");
-        DisposeNoThrow(DirectQueue, "direct queue");
-        DisposeNoThrow(Device, "D3D12 device");
+        _retiredResources.Dispose();
     }
 
     /// <summary>
@@ -148,15 +153,14 @@ internal sealed class GpuDevice12 : IDisposable
     /// </summary>
     internal bool TryForceDeviceRemoval(string context)
     {
-        if (_disposed)
-        {
-            return true;
-        }
+        if (_removalProven) { return true; }
+        if (_disposed) { return false; }
 
         try
         {
             if (Device.DeviceRemovedReason.Failure)
             {
+                _removalProven = true;
                 return true;
             }
         }
@@ -176,29 +180,13 @@ internal sealed class GpuDevice12 : IDisposable
             }
 
             device5.RemoveDevice();
+            _removalProven = true;
             return true;
         }
         catch (Exception ex)
         {
             Log.Warn("GpuDevice12: forced device removal failed ({0}): {1}", context, ex.Message);
             return false;
-        }
-    }
-
-    private static void DisposeNoThrow(IDisposable? resource, string resourceName)
-    {
-        if (resource is null)
-        {
-            return;
-        }
-
-        try
-        {
-            resource.Dispose();
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("GpuDevice12: {0} teardown failed: {1}", resourceName, ex.Message);
         }
     }
 

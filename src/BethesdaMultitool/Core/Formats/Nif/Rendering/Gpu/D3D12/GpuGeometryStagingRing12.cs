@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Diagnostics;
 using Vortice.Direct3D12;
 
@@ -40,6 +41,7 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
     private ID3D12Resource? _buffer;
     private byte* _cpu;
     private bool _disposed;
+    private RetiredResourceDisposal? _retiredResources;
     private IDisposable? _footprint;
     private ResourceRegistration? _registration;
 
@@ -58,27 +60,31 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
 
     public long OverflowCount { get; private set; }
 
+    /// <summary>Retires staging allocation state while retaining each incomplete child release for retry.</summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (_retiredResources is null)
         {
-            return;
+            _disposed = true;
+            _retiredResources = new RetiredResourceDisposal();
+            _retiredResources.Add(_registration, "resource registration");
+            _registration = null;
+            _retiredResources.Add(_footprint, "staging accounting");
+            _footprint = null;
+            if (_buffer is { } buffer)
+            {
+                var mapped = true;
+                _retiredResources.Add(() =>
+                {
+                    if (mapped) { buffer.Unmap(0); mapped = false; }
+                    buffer.Dispose();
+                }, "staging buffer");
+                _buffer = null;
+            }
+            _cpu = null;
+            _allocator = null;
         }
-
-        _disposed = true;
-        _registration?.Dispose();
-        _registration = null;
-        _footprint?.Dispose();
-        _footprint = null;
-        if (_buffer is not null)
-        {
-            _buffer.Unmap(0);
-            _buffer.Dispose();
-            _buffer = null;
-        }
-
-        _cpu = null;
-        _allocator = null;
+        _retiredResources.Dispose();
     }
 
     public string ResourceName => nameof(GpuGeometryStagingRing12);
@@ -228,8 +234,8 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
                 return;
             }
 
-            _released = true;
             ring.Release(sequence);
+            _released = true;
         }
     }
 }

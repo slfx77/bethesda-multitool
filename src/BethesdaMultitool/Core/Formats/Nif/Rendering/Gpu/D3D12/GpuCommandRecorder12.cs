@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using Vortice.Direct3D12;
@@ -42,6 +43,8 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     private readonly GpuDevice12 _gpu;
     private readonly List<IDisposable> _unfencedSubmissionRetirements = new();
     private bool _disposed;
+    private RetiredResourceDisposal? _retiredResources;
+    private readonly RetiredResourceDisposal _retiredFenceResources = new();
 
     // True once this frame slot's wait counters have been reset, so a wait split across
     // WaitForFrameSlot + BeginFrame reports one total rather than only the second half.
@@ -109,50 +112,30 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         DisposeCore(false);
     }
 
+    /// <summary>Retires recorder ownership after proven queue completion or actual device removal.</summary>
+    /// <param name="waitForGpuIdle">False only when the enclosing graphics owner already proved retirement.</param>
     private void DisposeCore(bool waitForGpuIdle)
     {
-        if (_disposed) return;
         _disposed = true;
-
-        if (waitForGpuIdle)
+        if (_retiredResources is null)
         {
-            try
+            if (waitForGpuIdle)
             {
-                WaitForGpuIdle();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"GpuCommandRecorder12: GPU idle wait during teardown failed: {ex}");
-                if (!_gpu.TryForceDeviceRemoval("command-recorder-teardown"))
+                try { WaitForGpuIdle(); }
+                catch
                 {
-                    // An owner cannot safely release allocator/retirement state after an unfenced
-                    // wait failure. The supported Windows runtime exposes RemoveDevice; keep the
-                    // same terminal queue/device-release fallback as the shared viewer context.
-                    _gpu.Dispose();
+                    if (!_gpu.TryForceDeviceRemoval("command-recorder-teardown")) { throw; }
                 }
             }
+            _retiredResources = new RetiredResourceDisposal();
+            _retiredResources.Add(() => { if (_frameOpen) { AbortFrame(); } }, "abandoned frame");
+            // RetireAllFenceResources retains failed resources and is safe after the proof above.
+            _retiredResources.Add(() => RetireAllFenceResources(), "fence-owned resources");
+            _retiredResources.Add(CommandList, "command list", 1);
+            foreach (var allocator in _allocators) { _retiredResources.Add(allocator, "command allocator", 1); }
+            _retiredResources.Add(_fenceEvent, "fence event", 1);
         }
-
-        if (_frameOpen)
-        {
-            try
-            {
-                AbortFrame();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"GpuCommandRecorder12: abandoning the final open frame failed: {ex}");
-            }
-        }
-
-        RetireAllFenceResources();
-        DisposeNoThrow(CommandList, "command list");
-        foreach (var allocator in _allocators)
-        {
-            DisposeNoThrow(allocator, "command allocator");
-        }
-
-        DisposeNoThrow(_fenceEvent, "fence event");
+        _retiredResources.Dispose();
     }
 
     /// <summary>
@@ -388,8 +371,27 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         var signalValue = _nextFenceValue++;
         _gpu.DirectQueue.Signal(_gpu.FrameFence, signalValue).CheckError();
         D3D12FenceWaiter.WaitForFence(_gpu.FrameFence, signalValue, _fenceEvent);
+        var completed = _gpu.FrameFence.CompletedValue;
+        if (completed == ulong.MaxValue || completed < signalValue)
+        {
+            throw new InvalidOperationException("The direct queue did not establish ordinary completion for the requested fence.");
+        }
         Array.Clear(_frameFenceValues);
-        RetireAllFenceResources();
+        RetireResourcesAfterProvenIdle();
+    }
+
+    /// <summary>Contains child cleanup errors after proven idle so callers do not mistake them for fence failure.</summary>
+    /// <remarks>Every failed action remains owned; actual recorder disposal reports any unfinished release.</remarks>
+    private void RetireResourcesAfterProvenIdle()
+    {
+        try { RetireAllFenceResources(); }
+        catch (Exception exception)
+        {
+            try { Debug.WriteLine($"GpuCommandRecorder12: proven-idle retirement remains pending: {exception}"); }
+#pragma warning disable RCS1075 // Diagnostic sinks cannot invalidate established ownership or GPU retirement proof.
+            catch (Exception) { /* Diagnostics cannot invalidate an already-established GPU fence. */ }
+#pragma warning restore RCS1075
+        }
     }
 
     private void RetireCompletedFenceResources()
@@ -398,29 +400,29 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         while (_fenceRetirements.TryPeek(out var head) && head.FenceValue <= completed)
         {
             _fenceRetirements.Dequeue();
-            head.Resource.Dispose();
+            _retiredFenceResources.Add(head.Resource, "completed fence resource");
         }
+        _retiredFenceResources.Dispose();
     }
 
+    /// <summary>Drains all resource references after queue retirement, preserving individual failures for retry.</summary>
     private void RetireAllFenceResources()
     {
         while (_fenceRetirements.TryDequeue(out var pending))
         {
-            DisposeNoThrow(pending.Resource, "fence retirement");
+            _retiredFenceResources.Add(pending.Resource, "fence retirement");
         }
-
         foreach (var resource in _currentFrameRetirements)
         {
-            DisposeNoThrow(resource, "current-frame retirement");
+            _retiredFenceResources.Add(resource, "current-frame retirement");
         }
-
         _currentFrameRetirements.Clear();
         foreach (var resource in _unfencedSubmissionRetirements)
         {
-            DisposeNoThrow(resource, "unfenced-submission retirement");
+            _retiredFenceResources.Add(resource, "unfenced-submission retirement");
         }
-
         _unfencedSubmissionRetirements.Clear();
+        _retiredFenceResources.Dispose();
     }
 
     private GpuCommandSubmissionOutcome12 FinalizeFailedSubmission(
@@ -465,7 +467,10 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         }
     }
 
-    private static void DisposeNoThrow(IDisposable resource, string resourceKind)
+    /// <summary>Contains frame-abandonment release errors while retaining the exact resource for proven teardown.</summary>
+    /// <param name="resource">Resource from a command list that never reached the GPU.</param>
+    /// <param name="resourceKind">Diagnostic label.</param>
+    private void DisposeNoThrow(IDisposable resource, string resourceKind)
     {
         try
         {
@@ -473,6 +478,7 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         }
         catch (Exception ex)
         {
+            _retiredFenceResources.Add(resource, resourceKind);
             Debug.WriteLine($"GpuCommandRecorder12: disposing {resourceKind} failed: {ex}");
         }
     }

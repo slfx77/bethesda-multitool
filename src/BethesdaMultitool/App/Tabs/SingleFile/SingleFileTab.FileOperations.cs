@@ -66,7 +66,7 @@ public sealed partial class SingleFileTab
             cancellationToken.ThrowIfCancellationRequested();
             if (_session.SemanticResult == null) return;
 
-            StatusTextBlock.Text = Strings.Status_GeneratingReports;
+            MainWindow.Instance?.SetLocalizedStatus("Status_GeneratingReports");
 
             // Extract string pool data for minidump files (requires coverage + accessor)
             if ((_session.StringPool == null || _session.StringOwnership == null) && !_session.IsEsmFile

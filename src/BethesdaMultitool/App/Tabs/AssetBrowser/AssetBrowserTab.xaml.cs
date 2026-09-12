@@ -4,12 +4,17 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.WinUI.Layout;
+using Slfx77.Multitool.WinUI.Playback;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -18,18 +23,18 @@ namespace BethesdaMultitool;
 ///     Browses one opened source — a loose folder, a single archive, or a whole classic game
 ///     install — as a tree, with panes for records, maps and raw assets.
 ///     <para>
-///         The tab owns exactly one <see cref="AssetBrowseSession" /> at a time and disposes the
-///         previous one when a new source is opened, because a session owns its filesystem (and
-///         therefore its archive handles and memory maps). Opening parses archive tables and walks
-///         every entry, so it runs off the UI thread.
+///         The tab retains a shared source snapshot. Independent opening creates a private browser
+///         session with the same lease policy, so replaced sources remain readable until outstanding
+///         preparation completes. Opening parses archive tables and walks entries off the UI thread.
 ///     </para>
 /// </summary>
-public sealed partial class AssetBrowserTab : UserControl, IDisposable
+public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDisposable
 {
     /// <summary>Longest edge of a decoded thumbnail, in DEVICE pixels.</summary>
     private const int ThumbnailCellPixels = 96;
 
-    private readonly LatestOnlyJob _audioLoad = new();
+    private readonly NativeMediaSession _audioSession;
+    private readonly PresentationActivity _mediaActivity;
 
     private readonly ObservableCollection<AssetGalleryItem> _gallery = [];
     private readonly LatestOnlyJob _levelLoad = new();
@@ -37,11 +42,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
     private readonly LatestOnlyJob _skyLoad = new();
     private readonly ThumbnailCache _thumbnails = new ThumbnailCache().RegisterWith(ResourceRegistry.Instance);
     private readonly LatestOnlyJob _videoLoad = new();
-    private AssetAudioPlayer? _audio;
+    private long _audioSelectionVersion;
+    private long _audioFailureVersion = -1;
+    private Task? _disposeTask;
+    private BrowserSession? _standaloneSourceOwner;
     private bool _disposed;
     private AssetThumbnailLoader? _loader;
     private BethesdaSceneViewerControl? _meshViewer;
-    private (byte[] Riff, string Key)? _pendingAudio;
     private UnifiedAnalysisResult? _records;
     private AssetBrowseSession? _session;
     private int _sourceGeneration;
@@ -55,9 +62,16 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
         RecordTreeView.SelectionChanged += RecordTreeView_SelectionChanged;
 
-        _audio = new AssetAudioPlayer(DispatcherQueue);
-        _audio.Progressed += (_, _) => UpdateTransport();
-        _audio.Failed += (_, message) => AudioStatusText.Text = message;
+        _audioSession = new NativeMediaSession(NativeAudioPreview);
+        _audioSession.Failed += AudioSession_Failed;
+        _mediaActivity = new PresentationActivity(AudioTransportPanel, StopHiddenPlayback);
+    }
+
+    /// <summary>Stops frame-based video when its transport is hidden, retaining the selected decoded clip.</summary>
+    private void StopHiddenPlayback()
+    {
+        if (_disposed) return;
+        _video?.Stop();
     }
 
     private async void OpenFolder_Click(object sender, RoutedEventArgs e)
@@ -171,19 +185,19 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
                 return;
             }
 
-            CloseSource();
+            var owner = new BrowserSession();
+            try
+            {
+                await owner.ReplaceAsync(new BethesdaBrowseSource(session));
+                await AttachWorkspaceSourceAsync(owner.Current!);
+                _standaloneSourceOwner = owner;
+            }
+            catch
+            {
+                await owner.DisposeAsync();
+                throw;
+            }
             generation = _sourceGeneration;
-            _session = session;
-            SourcePathTextBox.Text = path;
-
-            // The loader's session cancels every in-flight decode, so it must be replaced with the
-            // browse session it reads through — never after it.
-            _loader = new AssetThumbnailLoader(
-                DispatcherQueue, _thumbnails, ThumbnailCellPixels, XamlRoot?.RasterizationScale ?? 1.0);
-            _loader.BeginSession(session);
-
-            ShowTree(session);
-            ShowGallery(session.Root);
             _ = LoadRecordsAsync(path, session);
         }
         catch (Exception ex)
@@ -203,12 +217,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         }
     }
 
+    /// <summary>Shows the completed source tree and its adapter's cached eligible-file count.</summary>
     private void ShowTree(AssetBrowseSession session)
     {
         AssetTreeView.RootNodes.Clear();
         AssetTreeView.RootNodes.Add(BuildTreeNode(session.Root));
 
-        var files = CountFiles(session.Root);
+        var files = _selection!.FileCount;
         AssetTreeStatusText.Text = $"{session.SourceLabel} — {files:N0} file(s)";
     }
 
@@ -254,9 +269,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
             : $"{shown:N0} previewable, {skipped:N0} other";
     }
 
+    /// <summary>Admits only current fixed-tree objects before changing gallery scope or preview focus.</summary>
     private void AssetTreeView_SelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs args)
     {
-        if (_session is null || sender.SelectedNode?.Content is not AssetNode node)
+        if (sender.SelectedNode?.Content is not AssetNode node || !IsCurrentAssetNode(node))
         {
             return;
         }
@@ -286,7 +302,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
             return;
         }
 
-        _ = _skyLoad.RunAsync(
+        _ = RunPreviewAsync(_skyLoad,
             token => ClassicSkySource.TryLoadFrame(session, node, 0, 0, token),
             texture =>
             {
@@ -326,7 +342,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
             return;
         }
 
-        _ = _levelLoad.RunAsync(
+        _ = RunPreviewAsync(_levelLoad,
             token => AssetLevel2DSource.TryOpen(session, node, token),
             source =>
             {
@@ -367,7 +383,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
 
         AudioStatusText.Text = "Decoding movie...";
         AudioTransportPanel.Visibility = Visibility.Visible;
-        _ = _videoLoad.RunAsync(
+        _ = RunPreviewAsync(_videoLoad,
             token => ClassicVideoClip.TryOpenAnyVideo(session, node, token),
             clip =>
             {
@@ -407,79 +423,127 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
     }
 
     /// <summary>
-    ///     Loads and plays a single-sound asset, or hides the transport for anything else.
-    ///     <para>
-    ///         Selection does NOT auto-play: the decode happens on selection so the duration is
-    ///         known, but sound only starts when the user presses play. A browser that shouts at you
-    ///         for arrow-keying down a list of 459 Daggerfall effects is not a browser.
-    ///     </para>
+    ///     Prepares the selected single-sound asset for native playback without starting it.
+    ///     Each selection retires the previous prepared input, including unsupported or failed selections.
     /// </summary>
     private void ShowAudio(AssetNode node)
     {
-        var session = _session;
-        if (session is null || !AssetAudioSource.CanPlay(node))
+        var version = ++_audioSelectionVersion;
+        AudioTransportPanel.Visibility = Visibility.Collapsed;
+        if (_sourceSnapshot is not { } snapshot || !AssetAudioSource.CanPlay(node))
         {
-            _audioLoad.Cancel();
-            _audio?.Stop();
-            AudioTransportPanel.Visibility = Visibility.Collapsed;
+            NativeAudioPanel.Visibility = Visibility.Collapsed;
+            _ = ClearAudioAsync();
             return;
         }
 
-        AudioStatusText.Text = "Loading...";
-        AudioTransportPanel.Visibility = Visibility.Visible;
-        _ = _audioLoad.RunAsync(
-            token => AssetAudioSource.TryLoad(session, node, token),
-            sound =>
-            {
-                if (sound is not { } playable)
-                {
-                    AudioStatusText.Text = "Not a playable sound";
-                    return;
-                }
-
-                _pendingAudio = (playable.Riff, $"{session.SourceLabel}|{node.VirtualPath}");
-                AudioStatusText.Text = playable.SampleRate > 0
-                    ? $"{playable.SampleRate:N0} Hz · {playable.BitsPerSample}-bit"
-                    : node.Name;
-            });
+        NativeAudioPanel.Visibility = Visibility.Visible;
+        RuntimeLocalization.SetText(NativeAudioStatus, "Status_LoadingFile");
+        _ = PrepareAudioAsync(snapshot, node, version);
     }
 
+    /// <summary>Retains the selected source through decoding and transfers its lease with the prepared native input.</summary>
+    /// <param name="snapshot">The exact source opening which owns the selected asset.</param>
+    /// <param name="node">The single-sound asset whose existing decoder and container policy are preserved.</param>
+    /// <param name="version">The selection generation allowed to update the status after preparation.</param>
+    private async Task PrepareAudioAsync(BrowserSnapshot snapshot, AssetNode node, long version)
+    {
+        var sampleRate = 0;
+        var bitsPerSample = 0;
+        try
+        {
+            await _audioSession.ReplaceAsync(async cancellationToken =>
+            {
+                BrowserLease? lease = snapshot.AcquireLease();
+                try
+                {
+                    var source = (BethesdaBrowseSource)snapshot.Source;
+                    var sound = await Task.Run(() => AssetAudioSource.TryLoad(source.Session, node, cancellationToken),
+                        cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (sound is not { } playable)
+                    {
+                        throw new InvalidDataException(Strings.Get("AssetAudio_NotPlayable"));
+                    }
+                    sampleRate = playable.SampleRate;
+                    bitsPerSample = playable.BitsPerSample;
+                    var input = await PreparedMediaInput.FromBytesAsync(playable.Riff,
+                        AudioContainerFormat.ExtensionFor(playable.Riff), cancellationToken, lease);
+                    lease = null;
+                    return input;
+                }
+                finally
+                {
+                    if (lease is not null)
+                    {
+                        await lease.DisposeAsync();
+                    }
+                }
+            }, autoPlay: false, cancellationToken: snapshot.CancellationToken);
+            if (_disposed || version != _audioSelectionVersion || !ReferenceEquals(snapshot, _sourceSnapshot) ||
+                _audioSession.Player is null || _audioFailureVersion == version)
+            {
+                return;
+            }
+            if (sampleRate > 0)
+            {
+                RuntimeLocalization.SetText(NativeAudioStatus, "AssetAudio_Format", sampleRate, bitsPerSample);
+            }
+            else
+            {
+                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, node.Name);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A retired source or selection cannot publish status or resume playback.
+        }
+        catch (Exception exception)
+        {
+            if (!_disposed && version == _audioSelectionVersion && ReferenceEquals(snapshot, _sourceSnapshot))
+            {
+                RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, exception.Message);
+            }
+        }
+    }
+
+    /// <summary>Retires audio immediately and observes asynchronous preparation cleanup.</summary>
+    private async Task ClearAudioAsync()
+    {
+        try { await _audioSession.ClearAsync(); }
+        catch (Exception exception)
+        {
+            Logger.Instance.Warn("[AssetBrowser] Audio cleanup failed: {0}", exception.Message);
+        }
+    }
+
+    /// <summary>Displays an error from the shared session's current native player.</summary>
+    private void AudioSession_Failed(object? sender, string message)
+    {
+        if (!_disposed)
+        {
+            _audioFailureVersion = _audioSelectionVersion;
+            RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, message);
+        }
+    }
+
+    /// <summary>Toggles the retained frame-based video preview while its pane is active.</summary>
     private void AudioPlayPause_Click(object sender, RoutedEventArgs e)
     {
-        if (_video is not null)
-        {
-            _video.TogglePause();
-            return;
-        }
-
-        if (_audio is null)
+        if (!_mediaActivity.IsActive)
         {
             return;
         }
-
-        if (_audio.HasSound)
-        {
-            _audio.TogglePause();
-            return;
-        }
-
-        if (_pendingAudio is { } pending)
-        {
-            _audio.Play(pending.Riff, pending.Key);
-        }
+        _video?.TogglePause();
     }
 
+    /// <summary>Stops the existing video preview and resets its first frame.</summary>
     private void AudioStop_Click(object sender, RoutedEventArgs e)
     {
-        if (_video is not null)
-        {
-            _video.Stop();
-            return;
-        }
-
-        _audio?.Stop();
+        _video?.Stop();
     }
 
+    /// <summary>Seeks the frame-based video only for an actual transport value change.</summary>
     private void AudioPosition_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         // The timer writes this slider as playback advances; only a real user drag should seek.
@@ -491,13 +555,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         if (_video is not null)
         {
             _video.Seek(e.NewValue / 1000.0);
-            return;
         }
-
-        _audio?.Seek(e.NewValue / 1000.0);
     }
 
-    /// <summary>Reflects whichever medium is live into the shared transport.</summary>
+    /// <summary>Reflects the frame-based video preview in its existing transport.</summary>
     private void UpdateTransport()
     {
         double fraction;
@@ -507,12 +568,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         {
             playing = video.IsPlaying;
             fraction = video.FrameCount > 1 ? (double)video.FrameIndex / (video.FrameCount - 1) : 0;
-        }
-        else if (_audio is { } audio)
-        {
-            playing = audio.IsPlaying;
-            var duration = audio.Duration;
-            fraction = duration > TimeSpan.Zero ? audio.Position / duration : 0;
         }
         else
         {
@@ -552,7 +607,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         }
 
         AssetGalleryStatusText.Text = isLevel ? $"Assembling {node.Name}..." : $"Loading {node.Name}...";
-        _ = _meshLoad.RunAsync(
+        _ = RunPreviewAsync(_meshLoad,
             token => isLevel
                 ? ClassicLevelPreviewSource.TryLoad(session, node, token)
                 : ClassicMeshPreviewSource.TryLoad(session, node, token),
@@ -582,7 +637,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
     }
 
     /// <summary>
-    ///     Queues a decode as each tile is realized, and marks recycled tiles so their in-flight
+    ///     Admits current-source nodes before queuing each realized tile's decode, and marks recycled tiles so their in-flight
     ///     result is dropped rather than applied to whatever the container now shows.
     /// </summary>
     private void AssetGalleryView_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -599,6 +654,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
             return;
         }
 
+        if (!IsCurrentAssetNode(item.Node)) return;
         item.IsRealized = true;
         _loader?.Request(item);
     }
@@ -707,20 +763,24 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         return treeNode;
     }
 
-    private static int CountFiles(AssetNode node)
-    {
-        return node.Children.Count == 0 ? 1 : node.Children.Sum(CountFiles);
-    }
-
-    /// <summary>Releases the open source while keeping the tab available for another source.</summary>
-    public void CloseSource()
+    /// <summary>Clears source identity immediately, then releases media before the source's retained ownership.</summary>
+    /// <returns>Completion of current native media and source cleanup; canceled reads retain their own leases.</returns>
+    public async ValueTask CloseSourceAsync()
     {
         _sourceGeneration++;
+        _audioSelectionVersion++;
+        var lease = _sourceLease;
+        var session = _session;
+        var standaloneOwner = _standaloneSourceOwner;
+        _sourceLease = null;
+        _sourceSnapshot = null;
+        _selection = null;
+        _session = null;
+        _standaloneSourceOwner = null;
         // Loader first: it reads through the session, so tearing the session down under a running
         // decode is what would fault.
         _loader?.Dispose();
         _loader = null;
-        _audioLoad.Cancel();
         _videoLoad.Cancel();
         _levelLoad.Cancel();
         _skyLoad.Cancel();
@@ -729,15 +789,12 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         Level2dMap.SetSource(null);
         Level2dMap.Visibility = Visibility.Collapsed;
         MapViewerPlaceholder.Visibility = Visibility.Visible;
-        _audio?.Stop();
         DisposeVideo();
-        _pendingAudio = null;
+        NativeAudioPanel.Visibility = Visibility.Collapsed;
+        RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, string.Empty);
         AudioTransportPanel.Visibility = Visibility.Collapsed;
         _meshLoad.Cancel();
         _meshViewer?.ClearScene();
-        _session?.Dispose();
-        _session = null;
-
         _records?.Dispose();
         _records = null;
         RecordTreeView.RootNodes.Clear();
@@ -752,27 +809,87 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable
         AssetTreeStatusText.Text = "No source opened.";
         AssetGalleryStatusText.Text = string.Empty;
         SourcePathTextBox.Text = string.Empty;
+        try
+        {
+            await _audioSession.ClearAsync();
+        }
+        finally
+        {
+            try
+            {
+                if (lease is not null)
+                {
+                    await lease.DisposeAsync();
+                }
+                else
+                {
+                    session?.Dispose();
+                }
+            }
+            finally
+            {
+                if (standaloneOwner is not null)
+                {
+                    await standaloneOwner.DisposeAsync();
+                }
+            }
+        }
     }
 
-    /// <summary>Releases the tab's workers, playback and rendering resources at window shutdown.</summary>
+    /// <summary>Begins asynchronous teardown for callers using the existing synchronous control contract.</summary>
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
+        _ = DisposeAndReportAsync();
+    }
 
+    /// <summary>Releases media and preparation leases before the owning window retires its source.</summary>
+    /// <returns>The same completion task for every teardown request.</returns>
+    public ValueTask DisposeAsync() => new(_disposeTask ??= DisposeCoreAsync());
+
+    /// <summary>Observes asynchronous teardown failures for synchronous disposal callers.</summary>
+    private async Task DisposeAndReportAsync()
+    {
+        try { await DisposeAsync(); }
+        catch (Exception exception)
+        {
+            Logger.Instance.Warn("[AssetBrowser] Teardown failed: {0}", exception.Message);
+        }
+    }
+
+    /// <summary>Detaches UI observers, drains native audio ownership, and releases the remaining previews.</summary>
+    private async Task DisposeCoreAsync()
+    {
         _disposed = true;
-        _audioLoad.Dispose();
+        _mediaActivity.Dispose();
         _videoLoad.Dispose();
         _levelLoad.Dispose();
         _skyLoad.Dispose();
         _meshLoad.Dispose();
-        CloseSource();
-        _audio?.Dispose();
-        _audio = null;
-        _meshViewer?.Dispose();
-        _meshViewer = null;
-        _thumbnails.Dispose();
+        _audioSession.Failed -= AudioSession_Failed;
+        try
+        {
+            try
+            {
+                if (_exportCancellation is { } cancellation)
+                {
+                    await cancellation.CancelAsync();
+                }
+            }
+            finally
+            {
+                await CloseSourceAsync();
+            }
+        }
+        finally
+        {
+            try { await _audioSession.DisposeAsync(); }
+            finally
+            {
+                NativeAudioPreview.Dispose();
+                _meshViewer?.Dispose();
+                _meshViewer = null;
+                _thumbnails.Dispose();
+            }
+        }
     }
 }

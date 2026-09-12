@@ -6,7 +6,8 @@ namespace BethesdaMultitool.Tests.Helpers;
 ///     Maps the pre-2026-09-07 <c>Sample/Full_Builds/…</c> fixture paths onto the generated
 ///     <c>Sample/Builds/…</c> corpus.
 ///     <para>
-///         <c>tools/corpus/SampleGenerator</c> renamed every build to
+///         The corpus generator (today the sibling CorpusTool repo, driven by
+///         <c>tools/corpus/corpus.json</c>) renamed every build to
 ///         <c>Game Name (yyyy-M-d, Platform - Kind)</c> and regrouped the non-build fixtures
 ///         (<c>MemoryDump</c> → <c>MemoryDumps</c>, <c>PDB</c> → <c>DebugSymbols/…</c>). Rather than
 ///         hard-coding that rename table a second time here — where it would drift from the

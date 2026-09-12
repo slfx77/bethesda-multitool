@@ -420,7 +420,7 @@ public sealed partial class SingleFileTab
         // Ensure all children are loaded before filtering (lazy loading)
         if (!_flatListBuilt)
         {
-            StatusTextBlock.Text = Strings.Status_BuildingSearchIndex;
+            MainWindow.Instance?.SetLocalizedStatus("Status_BuildingSearchIndex");
             var resolver = _session.EffectiveResolver;
             var tree = _esmBrowserTree;
             var allRecords = _session.SemanticResult;

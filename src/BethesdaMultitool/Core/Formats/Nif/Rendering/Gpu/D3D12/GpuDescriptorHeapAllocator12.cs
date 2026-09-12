@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Diagnostics;
 using Vortice.Direct3D12;
 
@@ -46,7 +47,7 @@ internal sealed class GpuDescriptorHeapAllocator12 : ITrackableResource, IDispos
     private uint _bumpOffset;
     private int _currentFrame;
     private uint _currentFrameStart;
-    private bool _disposed;
+    private RetiredResourceDisposal? _retiredResources;
     private uint _persistentBump;
     private ResourceRegistration? _registration;
 
@@ -123,13 +124,17 @@ internal sealed class GpuDescriptorHeapAllocator12 : ITrackableResource, IDispos
     public GpuDescriptorHandle BindlessHeapStartGpu =>
         new(Heap.GetGPUDescriptorHandleForHeapStart(), 0, _descriptorSize);
 
+    /// <summary>Retires owned children after caller-proven GPU completion and retains partial releases for retry.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        _registration?.Dispose();
-        _registration = null;
-        Heap.Dispose();
+        if (_retiredResources is null)
+        {
+            _retiredResources = new RetiredResourceDisposal();
+            _retiredResources.Add(_registration, "resource registration");
+            _registration = null;
+            _retiredResources.Add(Heap, "descriptor heap");
+        }
+        _retiredResources.Dispose();
     }
 
     public string ResourceName => nameof(GpuDescriptorHeapAllocator12);

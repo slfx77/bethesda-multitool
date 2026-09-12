@@ -16,7 +16,7 @@ var outputPath = args.Length > 2
     : Path.Combine(repoRoot, "tools", "GhidraProject", "shader_probe_report.txt");
 var shaderPackagePath = args.Length > 3
     ? Path.GetFullPath(args[3])
-    : Path.Combine(repoRoot, "Sample", "Builds", "Fallout - New Vegas (2010-10-19, X360 - Final)", "Data", "Shaders", "shaderpackage.sdp");
+    : Path.Combine(repoRoot, "Sample", "Builds", "Fallout - New Vegas (2010-8-22, X360 - Final)", "Data", "Shaders", "shaderpackage.sdp");
 
 if (!File.Exists(dumpPath))
 {

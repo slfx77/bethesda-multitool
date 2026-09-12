@@ -79,8 +79,8 @@ internal sealed class GpuRootSignature12 : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
         RootSignature.Dispose();
+        _disposed = true;
     }
 
     /// <summary>
