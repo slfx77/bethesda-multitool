@@ -31,7 +31,7 @@ internal static class NifNeutralSceneAdapter
 {
     /// <summary>Copies an eligible scene or reports the Bethesda capability that requires the existing writer.</summary>
     /// <param name="source">The assembled scene graph, already prepared by the exporter.</param>
-    /// <param name="textureResolver">Resolves diffuse texture paths to decoded pixels.</param>
+    /// <param name="textureResolver">Resolves the same source textures and material policy used by the native writer.</param>
     /// <param name="name">The document label, normally the source stem.</param>
     /// <param name="scene">The neutral snapshot when this returns true.</param>
     /// <param name="unsupportedReason">The declining capability when this returns false.</param>
@@ -54,6 +54,27 @@ internal static class NifNeutralSceneAdapter
         unsupportedReason = UnsupportedReason(source, textureResolver, cancellationToken);
         if (unsupportedReason is not null) return false;
 
+        var preparedCache = new Dictionary<NifMaterialCacheKey, NifPreparedMaterial>();
+        var preparedBySubmesh = new Dictionary<RenderableSubmesh, NifPreparedMaterial>(ReferenceEqualityComparer.Instance);
+        foreach (var part in Drawable(source, textureResolver))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var projection = StarfieldGlbVertexLerpProjection.Resolve(part.Submesh);
+            if (projection.IsUnsupported || projection.RequiresViewerShader)
+            {
+                unsupportedReason = "A specialized vertex-color projection retains the native material writer.";
+                return false;
+            }
+            var prepared = NifMaterialPreparation.Prepare(part.Submesh, textureResolver, preparedCache, projection);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (PreparedMaterialReason(prepared) is { } reason)
+            {
+                unsupportedReason = reason;
+                return false;
+            }
+            preparedBySubmesh[part.Submesh] = prepared;
+        }
+
         // One mesh per owning node holding that node's parts as primitives. Grouping by node rather than
         // emitting a mesh per part keeps a node that draws several submeshes a single instance, which is
         // what the hierarchy means.
@@ -73,7 +94,8 @@ internal static class NifNeutralSceneAdapter
         var images = new List<SceneImage>();
         var samplers = new List<SceneSampler>();
         var materials = new List<SceneMaterial>();
-        var imageByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var imageByIdentity = new Dictionary<NifPreparedImage, int>(ReferenceEqualityComparer.Instance);
+        var materialByKey = new Dictionary<NifMaterialCacheKey, int>();
         var meshes = new List<SceneMesh>(partsByNode.Count);
         var skins = new List<SceneSkin>();
         var meshIndexByNode = new Dictionary<int, int>(partsByNode.Count);
@@ -88,9 +110,10 @@ internal static class NifNeutralSceneAdapter
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 GlbWriter.NormalizeWinding(part.Submesh);
-                var materialIndex = Material(part.Submesh, textureResolver, images, samplers, materials,
-                    imageByPath, cancellationToken);
-                primitives.Add(Primitive(part, materialIndex, cancellationToken));
+                var prepared = preparedBySubmesh[part.Submesh];
+                var materialIndex = Material(prepared, images, samplers, materials,
+                    imageByIdentity, materialByKey, cancellationToken);
+                primitives.Add(Primitive(part, prepared, materialIndex, cancellationToken));
 
                 if (part.Skin is { } binding && !skinIndexByNode.ContainsKey(nodeIndex))
                 {
@@ -170,7 +193,7 @@ internal static class NifNeutralSceneAdapter
     }
 
     /// <summary>Copies one part's geometry across the basis, carrying tangents and full skin influences.</summary>
-    private static ScenePrimitive Primitive(GlbMeshPart part, int? materialIndex,
+    private static ScenePrimitive Primitive(GlbMeshPart part, NifPreparedMaterial prepared, int? materialIndex,
         CancellationToken cancellationToken)
     {
         var submesh = part.Submesh;
@@ -186,7 +209,7 @@ internal static class NifNeutralSceneAdapter
                     submesh.Positions[offset + 1],
                     submesh.Positions[offset + 2])),
                 GlbWriter.ReadNormal(submesh, index),
-                Color(submesh, index),
+                GlbWriter.ReadVertexColor(submesh, index, prepared.Key.StarfieldVertexLerpProjection),
                 TexCoord(submesh, index));
         }
 
@@ -203,20 +226,23 @@ internal static class NifNeutralSceneAdapter
             materialIndex,
             SceneColorEncoding.FloatingPoint,
             skinInfluences: Influences(part, vertexCount, cancellationToken),
-            tangents: Tangents(submesh, vertexCount, cancellationToken));
+            tangents: prepared.NormalImage is not null
+                ? LitTangents(submesh, vertexCount, cancellationToken)
+                : Tangents(submesh, vertexCount, cancellationToken));
     }
 
-    /// <summary>Reads a vertex colour, defaulting to opaque white when the source authored none.</summary>
-    private static Vector4 Color(RenderableSubmesh submesh, int vertexIndex)
+    /// <summary>Uses the legacy tangent builder and output basis for newly admitted normal-mapped surfaces.</summary>
+    private static SceneTangents LitTangents(RenderableSubmesh submesh, int vertexCount, CancellationToken cancellationToken)
     {
-        if (submesh.VertexColors == null) return Vector4.One;
-        var offset = vertexIndex * 4;
-        if (offset + 3 >= submesh.VertexColors.Length) return Vector4.One;
-        return new Vector4(
-            submesh.VertexColors[offset] / 255f,
-            submesh.VertexColors[offset + 1] / 255f,
-            submesh.VertexColors[offset + 2] / 255f,
-            submesh.VertexColors[offset + 3] / 255f);
+        cancellationToken.ThrowIfCancellationRequested();
+        var built = NpcGlbTangentBuilder.BuildTangents(submesh);
+        var values = new Vector4[vertexCount];
+        for (var index = 0; index < vertexCount; index++)
+        {
+            if ((index & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
+            values[index] = GlbWriter.ReadTangent(submesh, built, index);
+        }
+        return new SceneTangents(values);
     }
 
     /// <summary>Reads a UV pair, defaulting to the origin when the source authored none.</summary>
@@ -297,49 +323,77 @@ internal static class NifNeutralSceneAdapter
         return new SceneSkinInfluences(widest, joints, weights);
     }
 
-    /// <summary>Emits the diffuse image, its sampler and the material, reusing one image per distinct path.</summary>
+    /// <summary>Transports the already prepared surface into shared channels using the legacy cache identity.</summary>
     private static int Material(
-        RenderableSubmesh submesh,
-        NifTextureResolver textureResolver,
+        NifPreparedMaterial prepared,
         List<SceneImage> images,
         List<SceneSampler> samplers,
         List<SceneMaterial> materials,
-        Dictionary<string, int> imageByPath,
+        Dictionary<NifPreparedImage, int> imageByIdentity,
+        Dictionary<NifMaterialCacheKey, int> materialByKey,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        SceneTextureBinding? binding = null;
-        var path = submesh.DiffuseTexturePath;
-        if (!string.IsNullOrWhiteSpace(path))
+        if (materialByKey.TryGetValue(prepared.Key, out var existing)) return existing;
+        var samplerIndex = samplers.Count;
+        if (prepared.BaseColorImage is not null || prepared.NormalImage is not null ||
+            prepared.MetallicRoughnessImage is not null || prepared.SpecularImage is not null ||
+            prepared.OcclusionImage is not null)
         {
-            if (!imageByPath.TryGetValue(path, out var imageIndex))
-            {
-                imageIndex = -1;
-                if (textureResolver.GetTexture(path) is { } decoded)
-                {
-                    imageIndex = images.Count;
-                    images.Add(new SceneImage(path, NpcGlbTextureEncoder.EncodePng(decoded)));
-                }
-
-                imageByPath[path] = imageIndex;
-            }
-
-            if (imageIndex >= 0)
-            {
-                binding = new SceneTextureBinding(imageIndex, samplers.Count);
-                samplers.Add(new SceneSampler(
-                    submesh.ClampTextureU ? SceneTextureWrap.ClampToEdge : SceneTextureWrap.Repeat,
-                    submesh.ClampTextureV ? SceneTextureWrap.ClampToEdge : SceneTextureWrap.Repeat));
-            }
+            samplers.Add(new SceneSampler(
+                prepared.ClampU ? SceneTextureWrap.ClampToEdge : SceneTextureWrap.Repeat,
+                prepared.ClampV ? SceneTextureWrap.ClampToEdge : SceneTextureWrap.Repeat,
+                SceneTextureFilter.Linear, SceneTextureFilter.Linear));
         }
+        var material = new SceneMaterial(prepared.Name, prepared.BaseColor,
+            Binding(prepared.BaseColorImage, samplerIndex, images, imageByIdentity),
+            prepared.AlphaMode, prepared.AlphaCutoff, prepared.DoubleSided, prepared.Unlit,
+            prepared.Extras?.ToJsonString())
+        {
+            NormalTexture = Binding(prepared.NormalImage, samplerIndex, images, imageByIdentity),
+            NormalScale = prepared.NormalScale,
+            MetallicRoughnessTexture = Binding(prepared.MetallicRoughnessImage, samplerIndex, images, imageByIdentity),
+            MetallicFactor = prepared.MetallicFactor,
+            RoughnessFactor = prepared.RoughnessFactor,
+            SpecularTexture = Binding(prepared.SpecularImage, samplerIndex, images, imageByIdentity),
+            SpecularFactor = prepared.SpecularFactor,
+            OcclusionTexture = Binding(prepared.OcclusionImage, samplerIndex, images, imageByIdentity),
+            OcclusionStrength = prepared.OcclusionStrength
+        };
+        var index = materials.Count;
+        materials.Add(material);
+        materialByKey.Add(prepared.Key, index);
+        return index;
+    }
 
-        materials.Add(new SceneMaterial(
-            submesh.LegacyMaterialName ?? submesh.ShapeName ?? "material",
-            Vector4.One,
-            binding,
-            doubleSided: false,
-            unlit: true));
-        return materials.Count - 1;
+    /// <summary>Retains exact prepared image occurrences; equal display names never alias different image bytes.</summary>
+    private static SceneTextureBinding? Binding(NifPreparedImage? image, int samplerIndex,
+        List<SceneImage> images, Dictionary<NifPreparedImage, int> imageByIdentity)
+    {
+        if (image is null) return null;
+        if (!imageByIdentity.TryGetValue(image, out var imageIndex))
+        {
+            imageIndex = images.Count;
+            images.Add(new SceneImage(image.Name, image.Png));
+            imageByIdentity.Add(image, imageIndex);
+        }
+        return new SceneTextureBinding(imageIndex, samplerIndex);
+    }
+
+    /// <summary>Declines actual prepared channels that the pinned shared material contract cannot carry.</summary>
+    private static string? PreparedMaterialReason(NifPreparedMaterial prepared)
+    {
+        if (prepared.HasEmission)
+            return "Emissive material channels retain the native material writer.";
+        if (prepared.IndexOfRefraction is not null || prepared.Transmission is not null ||
+            prepared.ClearCoat is not null || prepared.ClearCoatRoughness is not null)
+            return "Water optical material channels retain the native material writer.";
+        if (prepared.Extras is { Count: > 0 })
+            return "A specialized material viewer extension retains the native material writer.";
+        var effect = prepared.Key.StarfieldEffectPolicy;
+        if (effect.IsResolved && effect.HasEffectSettings && effect.IsGlass && !prepared.Key.HasStarfieldEffectAlpha)
+            return "Unrepresented Starfield effect composition retains the native material writer.";
+        return null;
     }
 
     /// <summary>
@@ -429,13 +483,12 @@ internal static class NifNeutralSceneAdapter
     }
 
     /// <summary>
-    ///     The Bethesda material states a neutral document cannot express. Carried over from the earlier attempt
-    ///     recorded under <c>docs/failed-attempts/</c>, whose census of these states was the part worth keeping.
+    ///     Source semantics that remain outside the shared material contract. The prepared-output check also
+    ///     rejects channels resolved from metadata, including emission and specialized water optics.
     /// </summary>
     private static string? MaterialReason(RenderableSubmesh submesh)
     {
-        if (submesh.NormalMapTexturePath is not null ||
-            submesh.SpecularMapTexturePath is not null ||
+        if (submesh.SpecularMapTexturePath is not null ||
             submesh.GradientMapTexturePath is not null ||
             submesh.BgsmGlowMapTexturePath is not null ||
             submesh.EnvironmentMapTexturePath is not null ||

@@ -275,9 +275,9 @@ public sealed class NifNeutralSceneAdapterTests
     };
 
     [Fact]
-    public void MapsBeyondDiffuse_Decline()
+    public void UnrepresentedSeparateSpecularMap_Declines()
     {
-        var reason = Decline(Triangle(mutate: submesh => submesh.NormalMapTexturePath = "n.dds"));
+        var reason = Decline(Triangle(mutate: submesh => submesh.SpecularMapTexturePath = "s.dds"));
         Assert.Equal("Maps beyond diffuse retain the native material writer.", reason);
     }
 
