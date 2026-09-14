@@ -51,12 +51,13 @@ internal static class NifNeutralSceneAdapter
         cancellationToken.ThrowIfCancellationRequested();
 
         scene = null;
-        unsupportedReason = UnsupportedReason(source, textureResolver, cancellationToken);
+        var drawable = Drawable(source, textureResolver);
+        unsupportedReason = UnsupportedReason(source, drawable, cancellationToken);
         if (unsupportedReason is not null) return false;
 
         var preparedCache = new Dictionary<NifMaterialCacheKey, NifPreparedMaterial>();
         var preparedBySubmesh = new Dictionary<RenderableSubmesh, NifPreparedMaterial>(ReferenceEqualityComparer.Instance);
-        foreach (var part in Drawable(source, textureResolver))
+        foreach (var (_, part) in drawable)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var projection = StarfieldGlbVertexLerpProjection.Resolve(part.Submesh);
@@ -75,13 +76,14 @@ internal static class NifNeutralSceneAdapter
             preparedBySubmesh[part.Submesh] = prepared;
         }
 
-        // One mesh per owning node holding that node's parts as primitives. Grouping by node rather than
-        // emitting a mesh per part keeps a node that draws several submeshes a single instance, which is
-        // what the hierarchy means.
+        // Rigid geometry retains its existing owning-node grouping. The legacy writer adds each skin
+        // independently from its palette and inverse binds; the optional mesh-part NodeIndex is not
+        // a skin transform. Skinned occurrences therefore receive separate neutral placements below.
         var partsByNode = new SortedDictionary<int, List<GlbMeshPart>>();
-        foreach (var part in Drawable(source, textureResolver))
+        foreach (var (_, part) in drawable)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (part.Skin is not null) continue;
             if (!partsByNode.TryGetValue(part.NodeIndex!.Value, out var list))
             {
                 list = [];
@@ -99,7 +101,7 @@ internal static class NifNeutralSceneAdapter
         var meshes = new List<SceneMesh>(partsByNode.Count);
         var skins = new List<SceneSkin>();
         var meshIndexByNode = new Dictionary<int, int>(partsByNode.Count);
-        var skinIndexByNode = new Dictionary<int, int>();
+        var skinPlacements = new List<NifNeutralSkinPlacement>();
 
         foreach (var entry in partsByNode)
         {
@@ -109,28 +111,30 @@ internal static class NifNeutralSceneAdapter
             foreach (var part in entry.Value)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                GlbWriter.NormalizeWinding(part.Submesh);
                 var prepared = preparedBySubmesh[part.Submesh];
                 var materialIndex = Material(prepared, images, samplers, materials,
                     imageByIdentity, materialByKey, cancellationToken);
                 primitives.Add(Primitive(part, prepared, materialIndex, cancellationToken));
-
-                if (part.Skin is { } binding && !skinIndexByNode.ContainsKey(nodeIndex))
-                {
-                    skinIndexByNode[nodeIndex] = skins.Count;
-                    skins.Add(new SceneSkin(
-                        part.Name,
-                        binding.JointNodeIndices,
-                        binding.InverseBindMatrices.Select(GltfCoordinateAdapter.ConvertMatrix),
-                        GlbScene.RootNodeIndex));
-                }
             }
 
             meshIndexByNode[nodeIndex] = meshes.Count;
             meshes.Add(new SceneMesh(source.Nodes[nodeIndex].Name, primitives));
         }
 
-        var nodes = Nodes(source, meshIndexByNode, skinIndexByNode, cancellationToken);
+        foreach (var (ordinal, part) in drawable)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (part.Skin is not { } binding) continue;
+            var prepared = preparedBySubmesh[part.Submesh];
+            var materialIndex = Material(prepared, images, samplers, materials,
+                imageByIdentity, materialByKey, cancellationToken);
+            skinPlacements.Add(new NifNeutralSkinPlacement(ordinal, part, meshes.Count, skins.Count));
+            meshes.Add(new SceneMesh(part.Name, [Primitive(part, prepared, materialIndex, cancellationToken)]));
+            skins.Add(new SceneSkin(part.Name, binding.JointNodeIndices,
+                binding.InverseBindMatrices.Select(GltfCoordinateAdapter.ConvertMatrix), GlbScene.RootNodeIndex));
+        }
+
+        var nodes = Nodes(source, meshIndexByNode, skinPlacements, cancellationToken);
         scene = new SceneDocument(
             "nif",
             name,
@@ -145,25 +149,34 @@ internal static class NifNeutralSceneAdapter
         return true;
     }
 
-    /// <summary>Enumerates the parts the native writer would draw, applying its own no-draw rule.</summary>
-    private static List<GlbMeshPart> Drawable(GlbScene source, NifTextureResolver textureResolver)
+    /// <summary>Retains original part ordinals while applying the native writer's empty and no-draw rules.</summary>
+    /// <param name="source">The unmodified source part table; repeated part objects remain separate occurrences.</param>
+    /// <param name="textureResolver">The same material resolver used by the writer.</param>
+    /// <returns>Drawable occurrences in source order, without cloning or renumbering their original ordinals.</returns>
+    private static List<(int Ordinal, GlbMeshPart Part)> Drawable(GlbScene source, NifTextureResolver textureResolver)
     {
-        var drawable = new List<GlbMeshPart>(source.MeshParts.Count);
-        foreach (var part in source.MeshParts)
+        var drawable = new List<(int Ordinal, GlbMeshPart Part)>(source.MeshParts.Count);
+        for (var ordinal = 0; ordinal < source.MeshParts.Count; ordinal++)
         {
+            var part = source.MeshParts[ordinal];
             if (part.Submesh.TriangleCount == 0 || part.Submesh.VertexCount == 0) continue;
             if (GlbWriter.ShouldSkipStarfieldNoDrawSubmesh(part.Submesh, textureResolver)) continue;
-            drawable.Add(part);
+            drawable.Add((ordinal, part));
         }
 
         return drawable;
     }
 
-    /// <summary>Mirrors the source hierarchy, inverting parent pointers into ordered child lists.</summary>
+    /// <summary>Preserves source node indices and transforms, then appends independently identified skin placements.</summary>
+    /// <param name="source">The unmodified source hierarchy.</param>
+    /// <param name="meshIndexByNode">Existing rigid mesh attachments by original node index.</param>
+    /// <param name="skinPlacements">Independent skin occurrences in original mesh-part order.</param>
+    /// <param name="cancellationToken">Cancels node and placement construction.</param>
+    /// <returns>All original nodes followed by identity-transform skin nodes attached to the scene root.</returns>
     private static SceneNode[] Nodes(
         GlbScene source,
         Dictionary<int, int> meshIndexByNode,
-        Dictionary<int, int> skinIndexByNode,
+        List<NifNeutralSkinPlacement> skinPlacements,
         CancellationToken cancellationToken)
     {
         var children = new List<int>[source.Nodes.Count];
@@ -177,7 +190,14 @@ internal static class NifNeutralSceneAdapter
             }
         }
 
-        var nodes = new SceneNode[source.Nodes.Count];
+        var nodes = new SceneNode[checked(source.Nodes.Count + skinPlacements.Count)];
+        for (var index = 0; index < skinPlacements.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var nodeIndex = source.Nodes.Count + index;
+            children[GlbScene.RootNodeIndex].Add(nodeIndex);
+            nodes[nodeIndex] = skinPlacements[index].CreateNode();
+        }
         for (var index = 0; index < source.Nodes.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -185,18 +205,24 @@ internal static class NifNeutralSceneAdapter
                 source.Nodes[index].Name,
                 GltfCoordinateAdapter.ConvertMatrix(source.Nodes[index].LocalTransform),
                 children[index],
-                meshIndexByNode.TryGetValue(index, out var mesh) ? mesh : null,
-                skinIndex: skinIndexByNode.TryGetValue(index, out var skin) ? skin : null);
+                meshIndexByNode.TryGetValue(index, out var mesh) ? mesh : null);
         }
 
         return nodes;
     }
 
-    /// <summary>Copies one part's geometry across the basis, carrying tangents and full skin influences.</summary>
+    /// <summary>Normalizes an owned geometry copy before crossing the basis and retaining all skin influences.</summary>
+    /// <param name="part">The original mesh occurrence; its source buffers are never modified.</param>
+    /// <param name="prepared">The already resolved material and vertex-color policy.</param>
+    /// <param name="materialIndex">The corresponding neutral material index.</param>
+    /// <param name="cancellationToken">Cancels vertex, tangent and influence traversal.</param>
+    /// <returns>An independently owned primitive with the legacy winding and basis conversion.</returns>
     private static ScenePrimitive Primitive(GlbMeshPart part, NifPreparedMaterial prepared, int? materialIndex,
         CancellationToken cancellationToken)
     {
-        var submesh = part.Submesh;
+        cancellationToken.ThrowIfCancellationRequested();
+        var submesh = RenderableSubmeshCloner.DeepClone(part.Submesh);
+        GlbWriter.NormalizeWinding(submesh);
         var vertexCount = submesh.Positions.Length / 3;
         var vertices = new SceneVertex[vertexCount];
         for (var index = 0; index < vertexCount; index++)
@@ -400,18 +426,22 @@ internal static class NifNeutralSceneAdapter
     ///     Identifies unsupported semantics before any source array is copied or discarded. Every Bethesda state the
     ///     neutral document cannot express is a decline reason here, never a silently dropped field.
     /// </summary>
-    private static string? UnsupportedReason(GlbScene source, NifTextureResolver textureResolver,
+    /// <param name="source">The original node and part domain.</param>
+    /// <param name="drawable">Original ordinals and parts surviving the native no-draw rule.</param>
+    /// <param name="cancellationToken">Cancels validation before output publication.</param>
+    /// <returns>An explicit unsupported capability, or null when the adapter can preserve every drawable part.</returns>
+    private static string? UnsupportedReason(GlbScene source, List<(int Ordinal, GlbMeshPart Part)> drawable,
         CancellationToken cancellationToken)
     {
         if (source.Nodes.Count == 0) return "An empty scene retains the native empty-result behavior.";
 
-        var drawable = Drawable(source, textureResolver);
         if (drawable.Count == 0) return "Empty geometry retains the native empty-result behavior.";
 
-        foreach (var part in drawable)
+        foreach (var (_, part) in drawable)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (part.NodeIndex is not { } nodeIndex || (uint)nodeIndex >= (uint)source.Nodes.Count)
+            if ((part.NodeIndex is { } nodeIndex && (uint)nodeIndex >= (uint)source.Nodes.Count) ||
+                (part.NodeIndex is null && part.Skin is null))
                 return "A mesh part with no resolved owning node retains the native writer.";
 
             var submesh = part.Submesh;

@@ -1,9 +1,12 @@
+using System.Numerics;
+using System.Text.Json;
 using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Tests.Helpers;
 using SharpGLTF.Schema2;
+using Slfx77.Multitool.Core.Models;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
@@ -24,6 +27,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 ///     </para>
 /// </remarks>
 [Trait("Category", BucketBTestGuard.Category)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifNeutralSceneCorpusTests
 {
     /// <summary>How many corpus files one run inspects. The corpus holds tens of thousands; this keeps the gate quick.</summary>
@@ -44,6 +48,7 @@ public sealed class NifNeutralSceneCorpusTests
             .ToArray();
     }
 
+    /// <summary>Compares retained geometry and exact source-node and skin correspondence against eligible corpus exports.</summary>
     [Fact]
     public void EveryAdaptedFileAgreesWithTheNativeWriterOnGeometry()
     {
@@ -104,10 +109,7 @@ public sealed class NifNeutralSceneCorpusTests
             Assert.True(neutralTriangles == nativeTriangles,
                 $"{path}: neutral kept {neutralTriangles} triangles, native kept {nativeTriangles}.");
 
-            // Node identity is what lets a caller correlate the two documents. The neutral path mirrors
-            // the source hierarchy exactly, including the synthetic root.
-            Assert.True(neutral.Nodes.Count == scene.Nodes.Count,
-                $"{path}: neutral has {neutral.Nodes.Count} nodes against the source's {scene.Nodes.Count}.");
+            AssertOriginalNodesAndSkinPlacements(scene, neutral, resolver);
 
             foreach (var mesh in neutral.Meshes)
             {
@@ -134,6 +136,66 @@ public sealed class NifNeutralSceneCorpusTests
         foreach (var entry in declineReasons)
         {
             TestContext.Current.TestOutputHelper?.WriteLine($"  declined {entry.Value}x: {entry.Key}");
+        }
+    }
+
+    /// <summary>Checks the exact retained source hierarchy and every additional independent skin occurrence.</summary>
+    /// <param name="source">The assembled source scene also supplied to the unchanged native writer.</param>
+    /// <param name="neutral">The actual adapted document.</param>
+    /// <param name="resolver">The material resolver defining the writer's no-draw rule.</param>
+    private static void AssertOriginalNodesAndSkinPlacements(GlbScene source, SceneDocument neutral,
+        NifTextureResolver resolver)
+    {
+        var skinParts = source.MeshParts.Select((part, ordinal) => (Part: part, Ordinal: ordinal))
+            .Where(item => item.Part.Skin is not null && item.Part.Submesh.TriangleCount > 0 &&
+                item.Part.Submesh.VertexCount > 0 &&
+                !GlbWriter.ShouldSkipStarfieldNoDrawSubmesh(item.Part.Submesh, resolver)).ToArray();
+        Assert.Equal(source.Nodes.Count + skinParts.Length, neutral.Nodes.Count);
+        Assert.Equal(skinParts.Length, neutral.Skins.Count);
+        var expectedChildren = new List<int>[source.Nodes.Count];
+        for (var index = 0; index < expectedChildren.Length; index++) expectedChildren[index] = [];
+        for (var index = 0; index < source.Nodes.Count; index++)
+            if (source.Nodes[index].ParentIndex is { } parent) expectedChildren[parent].Add(index);
+        expectedChildren[GlbScene.RootNodeIndex].AddRange(Enumerable.Range(source.Nodes.Count, skinParts.Length));
+        for (var index = 0; index < source.Nodes.Count; index++)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            var original = source.Nodes[index];
+            var retained = neutral.Nodes[index];
+            Assert.Equal(original.Name, retained.Name);
+            Assert.Equal(GltfCoordinateAdapter.ConvertMatrix(original.LocalTransform), retained.LocalTransform);
+            Assert.Null(retained.SkinIndex);
+            Assert.Equal(expectedChildren[index], retained.Children);
+        }
+
+        var generatedMeshes = new HashSet<int>();
+        var generatedSkins = new HashSet<int>();
+        for (var index = 0; index < skinParts.Length; index++)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            var (part, ordinal) = skinParts[index];
+            var placement = neutral.Nodes[source.Nodes.Count + index];
+            Assert.Equal(Matrix4x4.Identity, placement.LocalTransform);
+            Assert.Empty(placement.Children);
+            Assert.Equal(part.Name, placement.Name);
+            Assert.NotNull(placement.MeshIndex);
+            Assert.NotNull(placement.SkinIndex);
+            Assert.True(generatedMeshes.Add(placement.MeshIndex.Value));
+            Assert.True(generatedSkins.Add(placement.SkinIndex.Value));
+            var primitive = Assert.Single(neutral.Meshes[placement.MeshIndex.Value].Primitives);
+            Assert.NotNull(primitive.SkinInfluences);
+            var skin = neutral.Skins[placement.SkinIndex.Value];
+            Assert.Equal(part.Skin!.JointNodeIndices, skin.JointNodeIndices);
+            Assert.Equal(part.Skin.InverseBindMatrices.Select(GltfCoordinateAdapter.ConvertMatrix), skin.InverseBindMatrices);
+            Assert.Equal(GlbScene.RootNodeIndex, skin.SkeletonRootNodeIndex);
+            using var metadata = JsonDocument.Parse(placement.ExtrasJson!);
+            var provenance = metadata.RootElement.GetProperty("bethesdaNifSkinPlacement");
+            Assert.Equal(ordinal, provenance.GetProperty("meshPartOrdinal").GetInt32());
+            var sourceNode = provenance.GetProperty("sourceNodeIndex");
+            Assert.Equal(part.NodeIndex, sourceNode.ValueKind == JsonValueKind.Null ? (int?)null : sourceNode.GetInt32());
+            var sourceBlock = provenance.GetProperty("sourceBlockIndex");
+            Assert.Equal(part.Submesh.SourceBlockIndex >= 0 ? (int?)part.Submesh.SourceBlockIndex : null,
+                sourceBlock.ValueKind == JsonValueKind.Null ? (int?)null : sourceBlock.GetInt32());
         }
     }
 
