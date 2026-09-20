@@ -54,14 +54,7 @@ public static class AssetExportService
                     }
                     var outputRelative = mode == AssetExportMode.DdxToDds ? Path.ChangeExtension(normalized, ".dds") : normalized;
                     destination = ResolveDestination(outputRoot, outputRelative);
-                    var stat = source.TryStat(path);
-                    if (stat is not null && Path.IsPathFullyQualified(stat.Source) &&
-                        (Path.GetFullPath(stat.Source).Equals(destination, StringComparison.OrdinalIgnoreCase) ||
-                         Directory.Exists(stat.Source) && Path.GetFullPath(Path.Combine(stat.Source,
-                             normalized.Replace('/', Path.DirectorySeparatorChar))).Equals(destination, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        throw new IOException("An export cannot replace its original input.");
-                    }
+                    ThrowIfInputReplacement(source.TryStat(path), normalized, destination);
                     if (!overwrite && File.Exists(destination)) { throw new IOException("The output already exists."); }
                     var read = source.TryReadAllBytesBounded(path, MaximumPayloadBytes)
                                ?? throw new InvalidDataException("The asset is unavailable, unreadable, or exceeds the 512 MiB read limit.");
@@ -71,6 +64,9 @@ public static class AssetExportService
                         throw new InvalidDataException("The resolved source layer did not supply this payload. Refresh or select its actual provenance explicitly.");
                     }
                     cancellationToken.ThrowIfCancellationRequested();
+                    // A layered read can fall through an unreadable override. Protect the source
+                    // that actually supplied the bytes as well as the earlier metadata winner.
+                    ThrowIfInputReplacement(read.Entry, normalized, destination);
                     var data = read.Data;
                     if (mode == AssetExportMode.DdxToDds)
                     {
@@ -109,6 +105,21 @@ public static class AssetExportService
             }
             return results;
         }, cancellationToken);
+    }
+
+    /// <summary>Protects either a containing archive or a loose-file payload from becoming its own output.</summary>
+    /// <param name="entry">Metadata from the selected layer or the layer that actually supplied the bytes.</param>
+    /// <param name="normalized">The original normalized virtual path, before any output extension change.</param>
+    /// <param name="destination">The already resolved output path.</param>
+    private static void ThrowIfInputReplacement(GameFileEntry? entry, string normalized, string destination)
+    {
+        if (entry is not null && Path.IsPathFullyQualified(entry.Source) &&
+            (Path.GetFullPath(entry.Source).Equals(destination, StringComparison.OrdinalIgnoreCase) ||
+             Directory.Exists(entry.Source) && Path.GetFullPath(Path.Combine(entry.Source,
+                 normalized.Replace('/', Path.DirectorySeparatorChar))).Equals(destination, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new IOException("An export cannot replace its original input.");
+        }
     }
 
     /// <summary>Resolves a destination within its root and rejects unsafe host paths and linked components.</summary>
