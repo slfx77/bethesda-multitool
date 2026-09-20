@@ -131,6 +131,11 @@ tools/scripts/*
 !tools/scripts/build.ps1
 !tools/scripts/coverage.ps1
 
+# Reproducible GLB export-render comparison; captures remain under TestOutput.
+!tools/validation/
+tools/validation/*
+!tools/validation/compare_glb_renders.py
+
 # Python remnants (if any)
 .venv/
 __pycache__/

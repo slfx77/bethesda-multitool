@@ -3,6 +3,10 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.SpeedTree;
 using BethesdaMultitool.Tests.Helpers;
+using BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
+using SharpGLTF.Schema2;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Media.Models;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.SpeedTree;
@@ -15,8 +19,15 @@ namespace BethesdaMultitool.Tests.Core.Formats.SpeedTree;
 ///     the NIF export path already turns that into the scene the NIF adapter consumes. These cases pin that the
 ///     composition holds and that the behaviours a neutral scene cannot hold are refused with a reason.
 /// </remarks>
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class SptNeutralSceneExportTests
 {
+    private static readonly string[] RetailTreeNames =
+    [
+        "euonymusbush01", "oasiselm01", "oasiselm02", "oasistreetop01", "pine01",
+        "sugarmaple01", "sycamore01", "wastelandshrub01", "wastelandundergrowth01", "whiteoak01"
+    ];
+
     private static NifTextureResolver Resolver() => new(static _ => null);
 
     /// <summary>A minimal scene carrying one submesh whose vegetation state the caller sets.</summary>
@@ -116,14 +127,15 @@ public sealed class SptNeutralSceneExportTests
     public void RealExtractedTrees_RouteThroughTheNeutralPathOrDeclineWithAReason()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var trees = Path.Combine(SourceContract.RepoRoot, "TestOutput", "fnv_spt", "trees");
-        Assert.SkipUnless(Directory.Exists(trees), "Extracted SpeedTree fixtures not present.");
+        var trees = FindExtractedTrees();
+        Assert.SkipWhen(trees is null, "Extracted SpeedTree fixtures not present; set BETHESDA_TEST_DATA_ROOT " +
+            "to a repository containing TestOutput/fnv_spt/trees or to that directory.");
 
-        var files = Directory.GetFiles(trees, "*.spt").OrderBy(static path => path, StringComparer.Ordinal)
-            .ToArray();
-        Assert.SkipWhen(files.Length == 0, "No extracted SpeedTree fixtures.");
+        var textures = RealAssetPaths.SampleDirectory("Unpacked_Builds/PC_Final_Unpacked/Data");
+        Assert.SkipWhen(textures is null, RealAssetPaths.SkipMessage("FNV extracted texture data"));
+        var files = RetailTreeNames.Select(name => Path.Combine(trees, name + ".spt")).ToArray();
 
-        using var resolver = Resolver();
+        using var resolver = new NifTextureResolver(textures);
         var carried = 0;
         var declined = 0;
         var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -131,14 +143,24 @@ public sealed class SptNeutralSceneExportTests
         foreach (var path in files)
         {
             TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
-            SptModel model;
-            try
+            Assert.True(File.Exists(path), $"Named SpeedTree fixture missing: {path}");
+            Assert.InRange(new FileInfo(path).Length, 1, 1024 * 1024);
+            var model = SptFile.Parse(File.ReadAllBytes(path));
+            var name = Path.GetFileNameWithoutExtension(path);
+            var renderable = SptGeometryBuilder.Build(model, 1);
+            var source = Assert.IsType<GlbScene>(NifExportSceneBuilder.BuildRenderableModel(renderable, name));
+            var missingTextures = renderable.Submeshes
+                .SelectMany(static part => new[] { part.DiffuseTexturePath, part.NormalMapTexturePath })
+                .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(texture => resolver.GetTexture(texture) is null).Order(StringComparer.Ordinal).ToArray();
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"{name}: missing authored texture paths [{string.Join(", ", missingTextures)}]");
+            var completeTextureFixture = name is "wastelandshrub01" or "wastelandundergrowth01";
+            if (completeTextureFixture)
             {
-                model = SptFile.Parse(File.ReadAllBytes(path));
-            }
-            catch (Exception)
-            {
-                continue;
+                Assert.True(missingTextures.Length == 0,
+                    $"{name}: complete-texture fixture gap; missing authored texture paths " +
+                    $"[{string.Join(", ", missingTextures)}]");
             }
 
             var built = SptNeutralSceneExport.TryBuild(model, seed: 1, resolver,
@@ -149,6 +171,26 @@ public sealed class SptNeutralSceneExportTests
             {
                 Assert.NotNull(document);
                 Assert.Null(reason);
+                Assert.NotEmpty(document.Images);
+                Assert.Contains(document.Materials, static material => material.Texture is not null);
+                Assert.Contains(document.Materials, static material => material.NormalTexture is not null);
+                if (completeTextureFixture)
+                {
+                    Assert.Contains(document.Materials, static material => material.Name == "spt:leaves" &&
+                        material.AlphaMode == SceneAlphaMode.Mask && material.Texture is not null);
+                    Assert.Contains(document.Materials, static material => material.Name == "spt:bark" &&
+                        material.Texture is not null && material.NormalTexture is not null);
+                }
+                var nativeBytes = GlbWriter.WriteToBytes(source, resolver);
+                var native = ModelRoot.ParseGLB(nativeBytes);
+                var encoded = GltfExporter.Encode(SceneGltfBuilder.Build(document, GltfExportIntent.Interchange,
+                    TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+                NifCorpusExportAssertions.Equivalent(native, ModelRoot.ParseGLB(encoded), source, resolver);
+                TestContext.Current.TestOutputHelper?.WriteLine(
+                    $"{name}: compared {document.Meshes.Sum(static mesh => mesh.Primitives.Sum(static part => part.Indices.Count / 3))} " +
+                    $"static triangles, {document.Images.Count} images; legacy degenerate drops 0");
+                if (completeTextureFixture)
+                    WriteCompleteTextureFixture(name, nativeBytes, encoded);
                 carried++;
             }
             else
@@ -177,17 +219,43 @@ public sealed class SptNeutralSceneExportTests
             Assert.Contains(entry.Key, known);
         }
 
-        // Recorded state, asserted so it cannot drift unnoticed: the retail trees all carry maps beyond
-        // diffuse, so the material census refuses them before any vegetation rule is reached. The neutral
-        // route therefore carries no real SpeedTree model today, and the binding constraint is multi-map
-        // material support in the shared scene, not the vegetation semantics this route was written for.
-        Assert.Equal(0, carried);
-        Assert.Equal(files.Length, declined);
+        // This is the existing default static export, with crossed leaf cards and default wind.
+        // Actual texture/channel and geometry comparison above is required before recording admission.
+        // Unresolved dev-era leaf paths remain explicit; this is not live billboard/wind/LOD parity.
         TestContext.Current.TestOutputHelper?.WriteLine(
             $"trees {files.Length}, carried {carried}, declined {declined}");
         foreach (var entry in reasons)
         {
             TestContext.Current.TestOutputHelper?.WriteLine($"  {entry.Value}x {entry.Key}");
         }
+        Assert.Equal(files.Length, carried);
+        Assert.Equal(0, declined);
+    }
+
+    /// <summary>Optionally retains only the two complete-texture exports for independent validator and render checks.</summary>
+    private static void WriteCompleteTextureFixture(string name, byte[] nativeBytes, byte[] sharedBytes)
+    {
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"{name}: complete authored textures; native {nativeBytes.Length} bytes, shared {sharedBytes.Length} bytes");
+        var output = Environment.GetEnvironmentVariable("BMT_NEUTRAL_CORPUS_OUTPUT");
+        if (string.IsNullOrWhiteSpace(output)) return;
+        var directory = Path.Combine(output, "speedtree");
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(Path.Combine(directory, name + ".native.glb"), nativeBytes);
+        File.WriteAllBytes(Path.Combine(directory, name + ".shared.glb"), sharedBytes);
+    }
+
+    /// <summary>Finds existing private extracted fixtures without copying them into this checkout.</summary>
+    private static string? FindExtractedTrees()
+    {
+        var external = Environment.GetEnvironmentVariable(RealAssetPaths.RootVariable);
+        if (!string.IsNullOrWhiteSpace(external))
+        {
+            var nested = Path.Combine(external, "TestOutput", "fnv_spt", "trees");
+            if (Directory.Exists(nested)) return nested;
+            if (Directory.Exists(external) && Directory.EnumerateFiles(external, "*.spt").Any()) return external;
+        }
+        var local = Path.Combine(SourceContract.RepoRoot, "TestOutput", "fnv_spt", "trees");
+        return Directory.Exists(local) ? local : null;
     }
 }

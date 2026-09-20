@@ -35,8 +35,8 @@ public sealed class NifNeutralSceneCorpusTests
 
     private static string[] CorpusFiles()
     {
-        var root = Path.Combine(SourceContract.RepoRoot, "Sample", "Builds");
-        if (!Directory.Exists(root)) return [];
+        var root = RealAssetPaths.SampleDirectory("Builds");
+        if (root is null) return [];
 
         // Ordered so the selection is the same on every run: a gate that inspects a different set each
         // time cannot be compared with its own previous result.
@@ -60,6 +60,10 @@ public sealed class NifNeutralSceneCorpusTests
         var adapted = 0;
         var declined = 0;
         var compared = 0;
+        var parseErrors = 0;
+        var noParsedModel = 0;
+        var noScene = 0;
+        var legacyRepeatedPositionDrops = 0;
         var declineReasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
         foreach (var path in files)
@@ -73,16 +77,29 @@ public sealed class NifNeutralSceneCorpusTests
                 data = File.ReadAllBytes(path);
                 nif = NifParser.Parse(data);
             }
-            catch (Exception)
+            catch (Exception error)
             {
                 // A file this reader cannot parse at all is not this gate's subject.
+                parseErrors++;
+                TestContext.Current.TestOutputHelper?.WriteLine(
+                    $"{path}: pre-adapter read/parse error {error.GetType().Name}: {error.Message}");
                 continue;
             }
 
-            if (nif is null) continue;
+            if (nif is null)
+            {
+                noParsedModel++;
+                TestContext.Current.TestOutputHelper?.WriteLine($"{path}: parser returned no model");
+                continue;
+            }
 
             var scene = NifExportSceneBuilder.Build(data, nif, Path.GetFileName(path));
-            if (scene is null) continue;
+            if (scene is null)
+            {
+                noScene++;
+                TestContext.Current.TestOutputHelper?.WriteLine($"{path}: scene builder returned no renderable scene");
+                continue;
+            }
 
             if (!NifNeutralSceneAdapter.TryAdapt(scene, resolver, Path.GetFileNameWithoutExtension(path),
                     out var neutral, out var reason, TestContext.Current.CancellationToken))
@@ -93,6 +110,10 @@ public sealed class NifNeutralSceneCorpusTests
             }
 
             adapted++;
+            var sourceTriangles = scene.MeshParts
+                .Where(part => !GlbWriter.ShouldSkipStarfieldNoDrawSubmesh(part.Submesh, resolver))
+                .Sum(static part => part.Submesh.TriangleCount);
+            var repeatedPositions = NifCorpusLegacyTriangles.RepeatedPositions(scene, resolver);
 
             // The native writer is the thing being agreed with. Parsing its output is the only way to
             // compare what actually survived rather than what the builders intended.
@@ -106,8 +127,14 @@ public sealed class NifNeutralSceneCorpusTests
                 .SelectMany(static mesh => mesh.Primitives)
                 .Sum(static primitive => primitive.GetIndices().Count / 3);
 
-            Assert.True(neutralTriangles == nativeTriangles,
-                $"{path}: neutral kept {neutralTriangles} triangles, native kept {nativeTriangles}.");
+            Assert.Equal(sourceTriangles, neutralTriangles);
+            Assert.Equal(repeatedPositions, NifCorpusLegacyTriangles.RepeatedPositions(neutral));
+            Assert.True(neutralTriangles - repeatedPositions == nativeTriangles,
+                $"{path}: neutral kept {neutralTriangles} triangles, native kept {nativeTriangles}; " +
+                $"source has {repeatedPositions} exact repeated-position triangles rejected by the legacy writer.");
+            legacyRepeatedPositionDrops += repeatedPositions;
+            if (repeatedPositions > 0)
+                TestContext.Current.TestOutputHelper?.WriteLine($"{path}: legacy repeated-position drops {repeatedPositions}");
 
             AssertOriginalNodesAndSkinPlacements(scene, neutral, resolver);
 
@@ -132,7 +159,9 @@ public sealed class NifNeutralSceneCorpusTests
         Assert.True(compared > 0, "No corpus file was compared against the native writer.");
 
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"inspected {files.Length}, adapted {adapted}, compared {compared}, declined {declined}");
+            $"inspected {files.Length}, adapted {adapted}, compared {compared}, declined {declined}, " +
+            $"pre-adapter read/parse errors {parseErrors}, no parsed model {noParsedModel}, no renderable scene {noScene}, " +
+            $"legacy repeated-position drops {legacyRepeatedPositionDrops}");
         foreach (var entry in declineReasons)
         {
             TestContext.Current.TestOutputHelper?.WriteLine($"  declined {entry.Value}x: {entry.Key}");
@@ -143,7 +172,7 @@ public sealed class NifNeutralSceneCorpusTests
     /// <param name="source">The assembled source scene also supplied to the unchanged native writer.</param>
     /// <param name="neutral">The actual adapted document.</param>
     /// <param name="resolver">The material resolver defining the writer's no-draw rule.</param>
-    private static void AssertOriginalNodesAndSkinPlacements(GlbScene source, SceneDocument neutral,
+    internal static void AssertOriginalNodesAndSkinPlacements(GlbScene source, SceneDocument neutral,
         NifTextureResolver resolver)
     {
         var skinParts = source.MeshParts.Select((part, ordinal) => (Part: part, Ordinal: ordinal))
@@ -184,6 +213,20 @@ public sealed class NifNeutralSceneCorpusTests
             Assert.True(generatedSkins.Add(placement.SkinIndex.Value));
             var primitive = Assert.Single(neutral.Meshes[placement.MeshIndex.Value].Primitives);
             Assert.NotNull(primitive.SkinInfluences);
+            var retainedInfluences = primitive.SkinInfluences;
+            for (var vertex = 0; vertex < part.Skin!.PerVertexInfluences.Length; vertex++)
+            {
+                var originalInfluences = part.Skin.PerVertexInfluences[vertex];
+                Assert.True(retainedInfluences.InfluencesPerVertex >= originalInfluences.Length);
+                for (var slot = 0; slot < retainedInfluences.InfluencesPerVertex; slot++)
+                {
+                    var offset = vertex * retainedInfluences.InfluencesPerVertex + slot;
+                    Assert.Equal(slot < originalInfluences.Length ? originalInfluences[slot].BoneIdx : 0,
+                        retainedInfluences.JointIndices[offset]);
+                    Assert.Equal(slot < originalInfluences.Length ? originalInfluences[slot].Weight : 0f,
+                        retainedInfluences.Weights[offset]);
+                }
+            }
             var skin = neutral.Skins[placement.SkinIndex.Value];
             Assert.Equal(part.Skin!.JointNodeIndices, skin.JointNodeIndices);
             Assert.Equal(part.Skin.InverseBindMatrices.Select(GltfCoordinateAdapter.ConvertMatrix), skin.InverseBindMatrices);

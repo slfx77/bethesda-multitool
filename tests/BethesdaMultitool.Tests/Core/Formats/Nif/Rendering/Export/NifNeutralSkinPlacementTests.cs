@@ -87,7 +87,11 @@ public sealed class NifNeutralSkinPlacementTests
         var expected = new Vector3(8, 30, -21);
         AssertNear(expected, WorldPosition(document, document.Nodes.Count - 1));
         using var resolver = new NifTextureResolver(_ => null);
-        AssertNear(expected, EncodedSingleJointPosition(ModelRoot.ParseGLB(GlbWriter.WriteToBytes(source, resolver))));
+        var native = ModelRoot.ParseGLB(GlbWriter.WriteToBytes(source, resolver));
+        AssertNear(expected, EncodedSingleJointPosition(native));
+        Assert.Equal(2, native.LogicalNodes.Count(node => node.Name == "same"));
+        Assert.Equal("same", source.Nodes[parent].Name);
+        Assert.Equal("same", source.Nodes[joint].Name);
         AssertNear(expected, EncodedSingleJointPosition(Shared(document)));
     }
 
@@ -223,6 +227,67 @@ public sealed class NifNeutralSkinPlacementTests
         Assert.Equal(5, binding.PerVertexInfluences[0].Length);
     }
 
+    /// <summary>Sampled joint poses preserve bind-before-child-before-parent order and every authored influence.</summary>
+    /// <param name="time">The sample in a one-second translation of the fifth joint.</param>
+    /// <param name="allInfluences">Whether all five joints contribute instead of only the moving joint.</param>
+    [Theory]
+    [InlineData(0f, false)]
+    [InlineData(0.5f, false)]
+    [InlineData(1f, false)]
+    [InlineData(0f, true)]
+    [InlineData(0.5f, true)]
+    [InlineData(1f, true)]
+    public void SampledJointPosesRetainHierarchyAndCompleteInfluences(float time, bool allInfluences)
+    {
+        var source = new GlbScene();
+        var parentTransform = Matrix4x4.CreateRotationZ(MathF.PI / 2f) * Matrix4x4.CreateTranslation(10, 20, 30);
+        var parent = AddNode(source, "same", parentTransform);
+        var joints = new int[5];
+        for (var index = 0; index < joints.Length; index++)
+        {
+            var translation = 2 * (index + 1) + (index == 4 ? 10 * time : 0);
+            var local = Matrix4x4.CreateScale(2, 3, 4) * Matrix4x4.CreateTranslation(translation, 0, 0);
+            joints[index] = source.AddNode("same", parent, local, local * parentTransform,
+                GlbNodeKind.Skeleton, "same");
+        }
+
+        var inverseBind = Matrix4x4.CreateTranslation(0, -1, 0);
+        var binding = Skin(joints, Enumerable.Repeat(inverseBind, 5).ToArray());
+        binding.PerVertexInfluences[0] = allInfluences
+            ? [(0, 0.2f), (1, 0.2f), (2, 0.2f), (3, 0.2f), (4, 0.2f)]
+            : [(4, 1f)];
+        var part = Part(null, binding);
+        part.Submesh.Positions[0] = 1;
+        part.Submesh.Positions[1] = 1;
+        source.MeshParts.Add(part);
+        var originalPositions = part.Submesh.Positions.ToArray();
+        var originalNormals = part.Submesh.Normals!.ToArray();
+        var originalInfluences = binding.PerVertexInfluences[0].ToArray();
+        var originalTransforms = source.Nodes.Select(node => node.LocalTransform).ToArray();
+        var document = Adapt(source);
+
+        // Bind moves (1,1,0) to (1,0,0), child scale makes (2,0,0), then child
+        // translations average to 6+2t (or 10+10t for joint five alone). Parent
+        // rotation maps X to Y before translation; the final basis maps (x,y,z) to (x,z,-y).
+        var expected = new Vector3(10, 30, allInfluences ? -28 - 2 * time : -32 - 10 * time);
+        AssertNear(expected, WorldPosition(document, document.Nodes.Count - 1));
+        AssertNear(expected, EncodedCompleteInfluencePosition(Shared(document)));
+        if (!allInfluences)
+        {
+            using var resolver = new NifTextureResolver(_ => null);
+            var native = ModelRoot.ParseGLB(GlbWriter.WriteToBytes(source, resolver));
+            AssertNear(expected, EncodedCompleteInfluencePosition(native));
+            Assert.Equal(6, native.LogicalNodes.Count(node => node.Name == "same"));
+        }
+
+        Assert.Equal(originalPositions, part.Submesh.Positions);
+        Assert.Equal(originalNormals, part.Submesh.Normals);
+        Assert.Equal(originalInfluences, binding.PerVertexInfluences[0]);
+        Assert.Equal(originalTransforms, source.Nodes.Select(node => node.LocalTransform));
+        Assert.All(source.Nodes.Skip(1), node => Assert.Equal("same", node.Name));
+        Assert.All(binding.InverseBindMatrices, value => Assert.Equal(inverseBind, value));
+    }
+
     /// <summary>Previously supported rigid grouping, node order and normalized winding remain unchanged without mutating source buffers.</summary>
     [Fact]
     public void RigidGroupingAndWindingStayCompatibleWhileSourceArraysRemainUntouched()
@@ -242,7 +307,7 @@ public sealed class NifNeutralSkinPlacementTests
         Assert.Empty(document.Skins);
         Assert.Equal(2, Assert.Single(document.Meshes).Primitives.Count);
         Assert.Equal(0, document.Nodes[owner].MeshIndex);
-        Assert.Equal(new[] { 0, 1, 2 }, document.Meshes[0].Primitives[0].Indices);
+        Assert.Equal([0, 1, 2], document.Meshes[0].Primitives[0].Indices);
         Assert.Equal(new ushort[] { 0, 2, 1 }, first.Submesh.Triangles);
         Assert.Equal(positions, first.Submesh.Positions);
         Assert.Equal(normals, first.Submesh.Normals);
@@ -328,7 +393,7 @@ public sealed class NifNeutralSkinPlacementTests
     /// <param name="model">The legacy or shared GLB artifact.</param><returns>World-space vertex zero.</returns>
     private static Vector3 EncodedSingleJointPosition(ModelRoot model)
     {
-        var node = Assert.Single(model.LogicalNodes.Where(node => node.Mesh is not null && node.Skin is not null));
+        var node = Assert.Single(model.LogicalNodes, node => node.Mesh is not null && node.Skin is not null);
         Assert.Equal(1, node.Skin!.JointsCount);
         var primitive = Assert.Single(node.Mesh!.Primitives);
         Assert.Equal(0f, primitive.GetVertexAccessor("JOINTS_0").AsVector4Array()[0].X);
@@ -336,6 +401,29 @@ public sealed class NifNeutralSkinPlacementTests
         var joint = node.Skin.GetJoint(0);
         return Vector3.Transform(primitive.GetVertexAccessor("POSITION").AsVector3Array()[0],
             joint.InverseBindMatrix * joint.Joint.WorldMatrix);
+    }
+
+    /// <summary>Evaluates every serialized joint/weight set without inheriting the legacy four-influence limit.</summary>
+    /// <param name="model">The actual native or shared GLB with one skin occurrence.</param>
+    /// <returns>Vertex zero after complete bind-pose linear skinning.</returns>
+    private static Vector3 EncodedCompleteInfluencePosition(ModelRoot model)
+    {
+        var node = Assert.Single(model.LogicalNodes, node => node.Mesh is not null && node.Skin is not null);
+        var primitive = Assert.Single(node.Mesh!.Primitives);
+        var position = primitive.GetVertexAccessor("POSITION").AsVector3Array()[0];
+        var result = Vector3.Zero;
+        for (var set = 0; primitive.GetVertexAccessor($"JOINTS_{set}") is { } jointAccessor; set++)
+        {
+            var joints = jointAccessor.AsVector4Array()[0];
+            var weights = primitive.GetVertexAccessor($"WEIGHTS_{set}").AsVector4Array()[0];
+            for (var component = 0; component < 4; component++)
+            {
+                if (weights[component].Equals(0f)) continue;
+                var joint = node.Skin!.GetJoint((int)joints[component]);
+                result += Vector3.Transform(position, joint.InverseBindMatrix * joint.Joint.WorldMatrix) * weights[component];
+            }
+        }
+        return result;
     }
 
     /// <summary>Reads the stable original occurrence ordinal from generated placement metadata.</summary>

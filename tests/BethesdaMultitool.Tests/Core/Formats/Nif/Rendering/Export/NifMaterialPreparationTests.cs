@@ -138,6 +138,43 @@ public sealed class NifMaterialPreparationTests
         }
     }
 
+    /// <summary>Different baked tints must not collide in the inherited path-based cache; identical tints still reuse it.</summary>
+    /// <param name="neutral">Whether to inspect the neutral exporter instead of the native writer.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedDiffusePath_DifferentTintsKeepIndependentPixelsAndSameTintReuse(bool neutral)
+    {
+        byte[] sourcePixels = [100, 120, 140, 255, 200, 80, 40, 255];
+        var texture = Texture(sourcePixels);
+        using var resolver = new NifTextureResolver(_ => texture);
+        var first = Surface("surface.dds", name: "first-tint");
+        first.TintColor = (0.25f, 0.125f, 0.5f);
+        var second = Surface("surface.dds", name: "second-tint");
+        second.TintColor = (0.5f, 0.25f, 0.125f);
+        var repeated = Surface("surface.dds", name: "repeated-tint");
+        repeated.TintColor = first.TintColor;
+        var scene = Scene(first, second, repeated);
+
+        var model = neutral ? Shared(Adapt(scene, resolver)) : Native(scene, resolver);
+
+        Assert.Equal(new byte[] { 100, 120, 140, 255, 200, 80, 40, 255 }, sourcePixels);
+        Assert.Equal(new byte[] { 100, 120, 140, 255, 200, 80, 40, 255 }, texture.Pixels);
+        var firstMaterial = MaterialFor("first-tint");
+        var secondMaterial = MaterialFor("second-tint");
+        Assert.Same(firstMaterial, MaterialFor("repeated-tint"));
+        AssertChannel(firstMaterial, "BaseColor", [50, 30, 140, 255, 100, 20, 40, 255]);
+        AssertChannel(secondMaterial, "BaseColor", [100, 60, 35, 255, 200, 40, 10, 255]);
+        Assert.NotSame(firstMaterial, secondMaterial);
+        Assert.Equal(2, model.LogicalMaterials.Count);
+
+        Material MaterialFor(string name)
+        {
+            var node = Assert.Single(model.LogicalNodes, candidate => candidate.Name == name && candidate.Mesh is not null);
+            return Assert.IsType<Material>(Assert.Single(node.Mesh!.Primitives).Material);
+        }
+    }
+
     /// <summary>An identical source key reuses the first result, including its label; addressing separates keys.</summary>
     [Fact]
     public void Cache_PreservesReuseAndAddressingIdentity()

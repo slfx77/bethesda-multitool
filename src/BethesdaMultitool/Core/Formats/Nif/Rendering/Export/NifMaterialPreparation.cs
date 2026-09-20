@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 /// <summary>Applies the existing Bethesda export material policy once for both output paths.</summary>
 internal static class NifMaterialPreparation
 {
-    /// <summary>Resolves and packs a surface while retaining the legacy cache key and cache-hit boundary.</summary>
+    /// <summary>Resolves and packs a surface with tint-aware identity at the legacy cache-hit boundary.</summary>
     /// <param name="submesh">The same prepared source geometry used by the legacy writer.</param>
     /// <param name="textureResolver">The export's source and material resolver.</param>
     /// <param name="materialCache">Results retained for this export only.</param>
@@ -34,6 +34,9 @@ internal static class NifMaterialPreparation
                              !string.IsNullOrWhiteSpace(submesh.DiffuseTexturePath)
             ? textureResolver.GetTexture(submesh.DiffuseTexturePath!)
             : null;
+        // Textured tint is baked into pixels while the later base-color factor becomes white.
+        // Retain that input separately so different baked images cannot share the legacy path key.
+        var bakedDiffuseTint = diffuseTexture is not null ? submesh.TintColor : null;
         diffuseTexture = NpcGlbTintColorEncoder.BakeDiffuseTexture(submesh, diffuseTexture);
         if (vertexLerpProjection.OmitDiffuseTexture)
         {
@@ -291,7 +294,8 @@ internal static class NifMaterialPreparation
             starfieldOrm.Texture is not null,
             starfieldOrm.HasAmbientOcclusion,
             vertexLerpProjection,
-            baseColor);
+            baseColor,
+            bakedDiffuseTint);
 
         if (materialCache.TryGetValue(key, out var material))
         {

@@ -7,11 +7,11 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 /// <summary>Collects the resolved export surface once, independently of either output implementation.</summary>
 /// <remarks>Only NifMaterialPreparation populates this result. Images and factors already include
 /// Bethesda packing and fallback policy; consumers translate channels without resolving game inputs.</remarks>
-/// <param name="key">The exact legacy source/profile identity for this export.</param>
+/// <param name="key">The source/profile identity, including tint baked into resolved diffuse pixels.</param>
 /// <param name="name">The selected material label, including any approximation diagnostics.</param>
 internal sealed class NifPreparedMaterial(NifMaterialCacheKey key, string name)
 {
-    /// <summary>The unchanged source/profile cache identity.</summary>
+    /// <summary>The source/profile cache identity including baked diffuse tint.</summary>
     internal NifMaterialCacheKey Key { get; } = key;
     /// <summary>The legacy label, including explicit approximation diagnostics.</summary>
     internal string Name { get; set; } = name;

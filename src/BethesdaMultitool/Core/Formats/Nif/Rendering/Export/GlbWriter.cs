@@ -99,6 +99,15 @@ internal static class GlbWriter
             }
         }
 
+        // SharpGLTF.Toolkit 1.0.6 rejects duplicate non-null armature names while
+        // registering skins. Names are presentation labels, so keep the temporary
+        // builders unnamed until registration is complete, then restore every label
+        // before conversion (which associates joints by NodeBuilder identity).
+        foreach (var (nodeIndex, nodeBuilder) in nodeBuilders)
+        {
+            nodeBuilder.Name = scene.Nodes[nodeIndex].Name;
+        }
+
         return sceneBuilder.ToGltf2();
     }
 
@@ -160,8 +169,8 @@ internal static class GlbWriter
             var node = scene.Nodes[index];
             builders[index] = node.ParentIndex is int parentIndex &&
                               builders.TryGetValue(parentIndex, out var parentBuilder)
-                ? parentBuilder.CreateNode(node.Name)
-                : new NodeBuilder(node.Name);
+                ? parentBuilder.CreateNode()
+                : new NodeBuilder();
             builders[index].LocalMatrix = GltfCoordinateAdapter.ConvertMatrix(node.LocalTransform);
         }
 
