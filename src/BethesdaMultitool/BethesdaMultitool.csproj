@@ -5,6 +5,10 @@
     <!-- Use -p:BuildTestsOnly=true to skip the Windows GUI TFM for fast test builds -->
     <TargetFrameworks Condition="'$(BuildTestsOnly)' != 'true'">net10.0;net10.0-windows10.0.19041.0</TargetFrameworks>
     <TargetFrameworks Condition="'$(BuildTestsOnly)' == 'true'">net10.0</TargetFrameworks>
+    <!-- NuGet locked restore requires an exact target-framework graph. Keep the full
+         CLI/GUI lock for ordinary builds and a separate lock for portable builds,
+         so tests-only restore cannot replace the Windows graph. -->
+    <NuGetLockFilePath Condition="'$(NuGetLockFilePath)' == '' and '$(TargetFrameworks)' == 'net10.0'">packages.net10.0.lock.json</NuGetLockFilePath>
     <OutputType>Exe</OutputType>
     <RootNamespace>BethesdaMultitool</RootNamespace>
     <AssemblyName>BethesdaMultitool</AssemblyName>
