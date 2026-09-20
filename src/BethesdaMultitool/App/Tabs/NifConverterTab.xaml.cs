@@ -291,6 +291,9 @@ public sealed partial class NifConverterTab : NifFileConverterBase
     private void NifTabView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var viewerSelected = ReferenceEquals(NifTabView.SelectedItem, NifViewerTab);
+        ToolOptionsPanel.Visibility = ReferenceEquals(NifTabView.SelectedItem, NifBatchConvertTab)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         NifSceneViewer.SetPresentationActive(viewerSelected);
         if (!viewerSelected) return;
 

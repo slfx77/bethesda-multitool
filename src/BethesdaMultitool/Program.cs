@@ -36,6 +36,7 @@ public static class Program
         "dialogue",
         "assets",
         "papyrus",
+        "pex",
         "world",
         "repack",
         "rtti",
