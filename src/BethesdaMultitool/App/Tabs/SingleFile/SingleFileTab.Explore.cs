@@ -2,6 +2,8 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace BethesdaMultitool;
 
@@ -11,6 +13,7 @@ public sealed partial class SingleFileTab
     private bool _exploreHost;
     private bool _recoveryHost;
     private bool _exploreMaps;
+    private Grid? _exploreTabStrip;
     private AnalysisSubTab _lastExploreDataTab = AnalysisSubTab.Summary;
 
     internal event EventHandler<bool>? ExploreMapSelected;
@@ -33,10 +36,17 @@ public sealed partial class SingleFileTab
         DocumentLayout.Padding = new Thickness(recovery ? 16 : 0);
         SourceInputPanel.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
         ToolOptionsPanel.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
+        ToolOptionsColumn.MinWidth = recovery ? 220 : 0;
+        ToolOptionsColumn.Width = new GridLength(recovery ? 280 : 0);
+        ToolOptionsSplitterColumn.Width = new GridLength(recovery ? 8 : 0);
+        ToolOptionsSplitter.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
+        LoadOrderButton.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
+        LoadOrderStatusText.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
         ConfigureSubTabsForFileType(_session.FileType);
+        UpdateExploreTabStrip();
     }
 
-    /// <summary>Selects Data or Maps without moving or recreating the native render surfaces.</summary>
+    /// <summary>Selects Data or Maps through the existing TabView content and render-surface lifecycle.</summary>
     internal void ShowExploreMaps(bool maps)
     {
         if (!_exploreHost || _exploreMaps == maps) return;
@@ -45,6 +55,45 @@ public sealed partial class SingleFileTab
         _exploreMaps = maps;
         ConfigureSubTabsForFileType(_session.FileType);
         if (!maps) TrySelectSubTab(_lastExploreDataTab);
+        UpdateExploreTabStrip();
+    }
+
+    /// <summary>Hides only the redundant Maps strip after the TabView template has been applied.</summary>
+    private void ExploreSubTabView_Loaded(object sender, RoutedEventArgs args)
+    {
+        UpdateExploreTabStrip();
+        if (_exploreTabStrip is null)
+        {
+            SubTabView.LayoutUpdated -= ExploreSubTabView_LayoutUpdated;
+            SubTabView.LayoutUpdated += ExploreSubTabView_LayoutUpdated;
+        }
+    }
+
+    /// <summary>Retires the template lookup when the owning view is unloaded.</summary>
+    private void ExploreSubTabView_Unloaded(object sender, RoutedEventArgs args)
+    {
+        SubTabView.LayoutUpdated -= ExploreSubTabView_LayoutUpdated;
+        _exploreTabStrip = null;
+    }
+
+    /// <summary>Retries only until the current TabView has created its template parts.</summary>
+    private void ExploreSubTabView_LayoutUpdated(object? sender, object args) => UpdateExploreTabStrip();
+
+    /// <summary>Preserves selected-content ownership while collapsing the pinned WinUI template's Auto strip row.</summary>
+    private void UpdateExploreTabStrip()
+    {
+        if (_exploreTabStrip is null && VisualTreeHelper.GetChildrenCount(SubTabView) > 0 &&
+            VisualTreeHelper.GetChild(SubTabView, 0) is Grid templateRoot &&
+            templateRoot.Children.OfType<ContentPresenter>().Any(child => child.Name == "TabContentPresenter"))
+        {
+            // WinUI 2.3.6: these are sibling parts in Auto,* rows. Do not search nested map controls.
+            _exploreTabStrip = templateRoot.Children.OfType<Grid>()
+                .FirstOrDefault(child => child.Name == "TabContainerGrid");
+        }
+        if (_exploreTabStrip is not { } strip) return;
+        var visibility = _exploreHost && _exploreMaps ? Visibility.Collapsed : Visibility.Visible;
+        if (strip.Visibility != visibility) strip.Visibility = visibility;
+        SubTabView.LayoutUpdated -= ExploreSubTabView_LayoutUpdated;
     }
 
     /// <summary>Quiesces derived work before clearing the previous Explore document.</summary>

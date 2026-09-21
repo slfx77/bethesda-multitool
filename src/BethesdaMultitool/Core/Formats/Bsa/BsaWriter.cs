@@ -94,8 +94,10 @@ public sealed class BsaWriter : IDisposable
         foreach (var file in files)
         {
             var normalized = file.Replace('/', '\\').TrimStart('\\');
-            var ext = Path.GetExtension(normalized).ToLowerInvariant();
-            var dir = Path.GetDirectoryName(normalized)?.ToLowerInvariant() ?? "";
+            // BSA paths use backslashes on every host, including Linux.
+            var separator = normalized.LastIndexOf('\\');
+            var ext = Path.GetExtension(normalized[(separator + 1)..]).ToLowerInvariant();
+            var dir = separator >= 0 ? normalized[..separator].ToLowerInvariant() : "";
 
             // Folder-based detection first (like BSArchPro)
             if (dir.StartsWith("meshes\\", StringComparison.Ordinal) || dir == "meshes")

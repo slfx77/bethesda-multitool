@@ -21,6 +21,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
 {
     private readonly NifConverterViewModel _nifViewer = new();
     private bool _dependencyCheckDone;
+    private GridLength _batchOptionsWidth = new(280);
 
     // NIF Viewer state
     private NifBrowserService? _nifBrowserService;
@@ -47,6 +48,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         InitializeComponent();
         ReorderTabsForModelWorkflow();
         SetupTextBoxContextMenus();
+        NifSceneViewer.EmptySceneMessage = Strings.Get("Viewer_SelectNif");
         NifSceneViewer.RenderStateChanged += NifSceneViewer_RenderStateChanged;
         NifSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         Loaded += NifConverterTab_Loaded;
@@ -74,7 +76,10 @@ public sealed partial class NifConverterTab : NifFileConverterBase
 
     /// <summary>Refreshes compatibility-viewer labels without changing its model, camera, animation, or native host.</summary>
     internal void RefreshLocalization()
-        => _ = CompatibilityViewerLocalization.RefreshAsync(NifModelViewer, "Viewer_SelectNif");
+    {
+        NifSceneViewer.EmptySceneMessage = Strings.Get("Viewer_SelectNif");
+        _ = CompatibilityViewerLocalization.RefreshAsync(NifModelViewer, "Viewer_SelectNif");
+    }
 
     private async void NifConverterTab_Loaded(object sender, RoutedEventArgs e)
     {
@@ -291,9 +296,19 @@ public sealed partial class NifConverterTab : NifFileConverterBase
     private void NifTabView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var viewerSelected = ReferenceEquals(NifTabView.SelectedItem, NifViewerTab);
-        ToolOptionsPanel.Visibility = ReferenceEquals(NifTabView.SelectedItem, NifBatchConvertTab)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        var batchSelected = ReferenceEquals(NifTabView.SelectedItem, NifBatchConvertTab);
+        var optionsVisible = ToolOptionsPanel.Visibility == Visibility.Visible;
+        if (optionsVisible != batchSelected)
+        {
+            // Retain the user's resized options width while Viewer uses the whole row.
+            if (optionsVisible) _batchOptionsWidth = ToolOptionsColumn.Width;
+            ToolOptionsPanel.Visibility = batchSelected ? Visibility.Visible : Visibility.Collapsed;
+            ToolOptionsColumn.MinWidth = batchSelected ? 220 : 0;
+            ToolOptionsColumn.Width = batchSelected ? _batchOptionsWidth : new GridLength(0);
+            ToolOptionsSplitterColumn.Width = new GridLength(batchSelected ? 8 : 0);
+            ToolOptionsSplitter.Visibility = batchSelected ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         NifSceneViewer.SetPresentationActive(viewerSelected);
         if (!viewerSelected) return;
 
@@ -367,7 +382,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             }
 
             // Set initial status after page loads. The WebView2 page renders its own
-            // "Select a NIF file to view" message via setStatus. Visibility remains owned by
+            // localized empty-selection message via setStatus. Visibility remains owned by
             // the exact faulted-scene path; successful Chromium startup alone must not place a
             // transparent WebView over the native renderer.
             NifModelViewer.CoreWebView2.NavigationCompleted += async (_, _) =>

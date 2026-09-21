@@ -10,12 +10,13 @@
 
   <Grid VerticalAlignment="Stretch">
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*" />
-      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="*" MinWidth="400" />
+      <ColumnDefinition Width="8" />
+      <ColumnDefinition Width="280" MinWidth="220" />
     </Grid.ColumnDefinitions>
     <!--  Options for this workflow remain visible beside its inputs.  -->
     <Border
-      x:Name="ToolOptionsPanel" Grid.Column="1"
+      x:Name="ToolOptionsPanel" Grid.Column="2" Width="Auto" HorizontalAlignment="Stretch"
       Style="{StaticResource ToolOptionsBorderStyle}">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
@@ -91,6 +92,8 @@
         </StackPanel>
       </ScrollViewer>
     </Border>
+
+    <ctk:GridSplitter Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}" />
 
     <!--  Main content  -->
     <Grid Padding="16"

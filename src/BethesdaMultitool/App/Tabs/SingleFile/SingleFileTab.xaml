@@ -13,11 +13,12 @@
   <Grid VerticalAlignment="Stretch">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" />
-      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition x:Name="ToolOptionsSplitterColumn" Width="8" />
+      <ColumnDefinition x:Name="ToolOptionsColumn" Width="280" MinWidth="220" />
     </Grid.ColumnDefinitions>
     <!--  Options for this workflow remain visible beside its inputs.  -->
     <Border
-      x:Name="ToolOptionsPanel" Grid.Column="1"
+      x:Name="ToolOptionsPanel" Grid.Column="2" Width="Auto" HorizontalAlignment="Stretch"
       Style="{StaticResource ToolOptionsBorderStyle}">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="16">
@@ -62,6 +63,9 @@
       </ScrollViewer>
     </Border>
 
+    <toolkit:GridSplitter x:Name="ToolOptionsSplitter" Grid.Column="1"
+                          Style="{StaticResource MultitoolColumnSplitterStyle}" />
+
     <!--  Main content  -->
     <Grid x:Name="DocumentLayout" Padding="16"
           VerticalAlignment="Stretch">
@@ -76,6 +80,7 @@
                         VerticalAlignment="Stretch"
                         IsAddTabButtonVisible="False" TabWidthMode="SizeToContent"
                         CanDragTabs="False" CanReorderTabs="False"
+                        Loaded="ExploreSubTabView_Loaded" Unloaded="ExploreSubTabView_Unloaded"
                         SelectionChanged="SubTabView_SelectionChanged">
         <controls:TabView.TabStripFooter>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
@@ -111,11 +116,10 @@
 
             <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
 
-            <!--  Files Table + Filter + carve output  -->
+            <!--  Files Table + Filter  -->
             <Grid Grid.Column="2">
               <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
 
@@ -285,39 +289,6 @@
                 </DropDownButton.Flyout>
               </DropDownButton>
 
-              <!--
-                Carve output directory. It lives here rather than in the window's shared
-                Input/Output section because it drives carving alone, so the sub-tab policy that
-                hides Raw View for an ESM or a save now hides this with it.
-              -->
-              <Grid Grid.Row="2" Margin="0,8,0,0">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock live:RuntimeLocalization.Uid="Label_OutputDirectory"
-                           Grid.Column="0"
-                           Style="{StaticResource IoLabelStyle}" />
-                <TextBox x:Name="OutputPathTextBox"
-                         live:RuntimeLocalization.Uid="Input_OutputPath"
-                         Grid.Column="1"
-                         Style="{StaticResource IoTextBoxStyle}"
-                         AllowDrop="True"
-                         TextChanged="OutputPathTextBox_TextChanged" />
-                <Button live:RuntimeLocalization.Uid="Button_Browse"
-                        Grid.Column="2"
-                        Click="BrowseOutputButton_Click" />
-                <Button x:Name="ExtractButton"
-                        live:RuntimeLocalization.Uid="Button_Extract"
-                        Grid.Column="3"
-                        MinWidth="120"
-                        Margin="8,0,0,0"
-                        Click="ExtractButton_Click"
-                        IsEnabled="False"
-                        Style="{StaticResource AccentButtonStyle}" />
-              </Grid>
             </Grid>
           </Grid>
         </controls:TabViewItem>
@@ -883,6 +854,9 @@
                         AutomationProperties.Name="Classic game actors"
                         SelectionMode="Single"
                         SelectionChanged="ClassicActorList_SelectionChanged" />
+
+              <toolkit:GridSplitter Grid.Row="1" Grid.Column="1"
+                                    Style="{StaticResource MultitoolColumnSplitterStyle}" />
 
               <ListView x:Name="ClassicActorStats" Grid.Row="1" Grid.Column="2"
                         AutomationProperties.Name="Selected actor statistics"
@@ -1537,6 +1511,7 @@
         Style="{StaticResource IoSectionGridStyle}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
@@ -1548,6 +1523,7 @@
 
         <!--  Minidump Path  -->
         <TextBlock
+          x:Name="MinidumpPathLabel"
           live:RuntimeLocalization.Uid="Label_MinidumpPath"
           Grid.Row="0"
           Grid.Column="0"
@@ -1559,6 +1535,7 @@
           Grid.Column="1"
           Style="{StaticResource IoTextBoxStyle}"
           AllowDrop="True"
+          AutomationProperties.LabeledBy="{Binding ElementName=MinidumpPathLabel}"
           TextChanged="MinidumpPathTextBox_TextChanged" />
         <Button
           live:RuntimeLocalization.Uid="Button_Browse"
@@ -1585,7 +1562,29 @@
           IsEnabled="False"
           Style="{StaticResource AccentButtonStyle}" />
 
-        <!--  The output directory row moved into the Raw View tab's carve column (G3).  -->
+        <!--  File Carver output stays available below its source across recovery views.  -->
+        <TextBlock x:Name="OutputPathLabel"
+                   live:RuntimeLocalization.Uid="Label_OutputDirectory"
+                   Grid.Row="1" Grid.Column="0"
+                   Style="{StaticResource IoLabelStyle}" />
+        <TextBox x:Name="OutputPathTextBox"
+                 live:RuntimeLocalization.Uid="Input_OutputPath"
+                 Grid.Row="1" Grid.Column="1"
+                 Style="{StaticResource IoTextBoxStyle}"
+                 AllowDrop="True"
+                 AutomationProperties.LabeledBy="{Binding ElementName=OutputPathLabel}"
+                 TextChanged="OutputPathTextBox_TextChanged" />
+        <Button live:RuntimeLocalization.Uid="Button_Browse"
+                Grid.Row="1" Grid.Column="2"
+                Click="BrowseOutputButton_Click" />
+        <Button x:Name="ExtractButton"
+                live:RuntimeLocalization.Uid="Button_Extract"
+                Grid.Row="1" Grid.Column="4"
+                MinWidth="120"
+                Margin="8,0,0,0"
+                Click="ExtractButton_Click"
+                IsEnabled="False"
+                Style="{StaticResource AccentButtonStyle}" />
 
       </Grid>
     </Grid>

@@ -7,6 +7,7 @@ using Windows.Graphics;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Localization;
@@ -25,6 +26,7 @@ public sealed partial class MainWindow : Window
     private Task? _shutdownTask;
     private Direct3D12Graphics? _nativeGraphics;
     private bool _isClosing;
+    private readonly Dictionary<string, SolidColorBrush> _captionShortcutBrushes = new(StringComparer.Ordinal);
 
     /// <summary>The shared navigation owning implemented application destinations.</summary>
     private NavigationView NavView => ApplicationFrame.Navigation;
@@ -73,6 +75,14 @@ public sealed partial class MainWindow : Window
 
             Console.WriteLine("[MainWindow] Constructor starting...");
             InitializeComponent();
+            // Bind attached properties directly: the pinned UID vocabulary does not include
+            // the namespace-qualified AutomationProperties.HelpText resource suffix.
+            Localization.Bind(HelpShortcutsButton, Microsoft.UI.Xaml.Automation.AutomationProperties.NameProperty,
+                "HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name");
+            Localization.Bind(HelpShortcutsButton, Microsoft.UI.Xaml.Automation.AutomationProperties.HelpTextProperty,
+                "HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText");
+            Localization.Bind(HelpShortcutsButton, ToolTipService.ToolTipProperty,
+                "HelpShortcuts.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip");
         ApplicationFrame.BindLocalization(Localization);
         NavView.SelectionChanged += NavView_SelectionChanged;
         ApplicationFrame.SettingsNavigationItem.Tag = "Settings";
@@ -111,9 +121,9 @@ public sealed partial class MainWindow : Window
             }
 
             _windowChrome = new Slfx77.Multitool.WinUI.Shell.WindowChrome(this, ApplicationFrame);
-
-
-
+            ApplicationFrame.TitleBar.LayoutUpdated += CaptionShortcut_LayoutUpdated;
+            ApplicationFrame.ActualThemeChanged += CaptionShortcut_ThemeChanged;
+            UpdateCaptionShortcutColors();
             Console.WriteLine("[MainWindow] Constructor complete");
         }
         catch (Exception ex)
@@ -198,6 +208,8 @@ public sealed partial class MainWindow : Window
             }
         }
         Strings.Display.Changed -= OnDisplayLanguageChanged;
+        ApplicationFrame.TitleBar.LayoutUpdated -= CaptionShortcut_LayoutUpdated;
+        ApplicationFrame.ActualThemeChanged -= CaptionShortcut_ThemeChanged;
         try { _windowChrome?.Dispose(); }
         catch (Exception exception) { failures.Add(exception); }
         try { Localization.Dispose(); }
@@ -235,6 +247,55 @@ public sealed partial class MainWindow : Window
         => RuntimeLocalization.SetText(GlobalStatusTextBlock, key, arguments);
 
     // ── Global keyboard shortcuts ──
+
+    /// <summary>Matches the shortcut to the native caption geometry after layout or display-scale changes.</summary>
+    /// <param name="sender">The title bar completing layout.</param>
+    /// <param name="args">The layout notification.</param>
+    private void CaptionShortcut_LayoutUpdated(object? sender, object args)
+    {
+        if (_isClosing || ApplicationFrame.TitleBar.XamlRoot is not { } root) return;
+        var titleBar = AppWindow.TitleBar;
+        // This window retains the three standard system buttons. Insets are physical pixels; XAML uses DIPs.
+        var width = Math.Max(titleBar.LeftInset, titleBar.RightInset) / (3 * root.RasterizationScale);
+        var height = titleBar.Height / root.RasterizationScale;
+        if (width > 0 && (!double.IsFinite(HelpShortcutsButton.Width) || Math.Abs(HelpShortcutsButton.Width - width) > 0.01))
+            HelpShortcutsButton.Width = width;
+        if (height > 0 && (!double.IsFinite(HelpShortcutsButton.Height) || Math.Abs(HelpShortcutsButton.Height - height) > 0.01))
+            HelpShortcutsButton.Height = height;
+    }
+
+    /// <summary>Reuses the caption colors already selected by the shared window chrome for the new theme.</summary>
+    /// <param name="sender">The shell whose theme changed.</param>
+    /// <param name="args">The theme notification.</param>
+    private void CaptionShortcut_ThemeChanged(FrameworkElement sender, object args) => UpdateCaptionShortcutColors();
+
+    /// <summary>Applies the native neutral caption hover and press colors to the standard accessible button template.</summary>
+    private void UpdateCaptionShortcutColors()
+    {
+        var titleBar = AppWindow.TitleBar;
+        SetCaptionShortcutBrush("ButtonForeground", titleBar.ButtonForegroundColor);
+        SetCaptionShortcutBrush("ButtonForegroundPointerOver", titleBar.ButtonHoverForegroundColor);
+        SetCaptionShortcutBrush("ButtonForegroundPressed", titleBar.ButtonPressedForegroundColor);
+        SetCaptionShortcutBrush("ButtonBackgroundPointerOver", titleBar.ButtonHoverBackgroundColor);
+        SetCaptionShortcutBrush("ButtonBackgroundPressed", titleBar.ButtonPressedBackgroundColor);
+    }
+
+    /// <summary>Updates a retained brush so theme changes also reach an already loaded button template.</summary>
+    /// <param name="key">The standard Button theme-resource key.</param>
+    /// <param name="color">The color supplied by the shared native window chrome.</param>
+    private void SetCaptionShortcutBrush(string key, Windows.UI.Color? color)
+    {
+        if (color is not { } value) return;
+        // Resource lookup may return a protected framework brush. Mutate only brushes this window created.
+        if (_captionShortcutBrushes.TryGetValue(key, out var brush))
+            brush.Color = value;
+        else
+        {
+            brush = new SolidColorBrush(value);
+            _captionShortcutBrushes.Add(key, brush);
+            HelpShortcutsButton.Resources[key] = brush;
+        }
+    }
 
     private async void F1_ShortcutsDialog_Invoked(
         Microsoft.UI.Xaml.Input.KeyboardAccelerator sender,

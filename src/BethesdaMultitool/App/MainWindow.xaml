@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:live="using:BethesdaMultitool.Localization" xmlns:tabs="using:BethesdaMultitool" x:Class="BethesdaMultitool.MainWindow" Title="Bethesda Multitool" xmlns:shell="using:Slfx77.Multitool.WinUI.Shell">
   <shell:ApplicationShell x:Name="ApplicationFrame" Title="Bethesda Multitool" KeyboardAcceleratorPlacementMode="Hidden">
+    <shell:ApplicationShell.Resources>
+      <!-- The trailing shortcut is adjacent to the system caption buttons; the title remains draggable. -->
+      <x:Double x:Key="TitleBarMinDragRegionWidth">0</x:Double>
+    </shell:ApplicationShell.Resources>
     <shell:ApplicationShell.IconSource>
       <BitmapIconSource UriSource="ms-appx:///Assets/AppIcon.png" ShowAsMonochrome="False"/>
     </shell:ApplicationShell.IconSource>
@@ -39,8 +43,6 @@
           <FontIcon Glyph=""/>
         </NavigationViewItem.Icon>
       </NavigationViewItem>
-      <NavigationViewItemSeparator/>
-      <NavigationViewItemHeader live:RuntimeLocalization.Uid="NavHeader_MemoryDumps"/>
       <NavigationViewItem live:RuntimeLocalization.Uid="Nav_BatchMode" Tag="BatchMode">
         <NavigationViewItem.Icon>
           <FontIcon Glyph=""/>
@@ -68,7 +70,12 @@
         </StackPanel>
     </shell:ApplicationShell.TitleActions>
     <shell:ApplicationShell.TrailingTitleActions>
-        <Button x:Name="HelpShortcutsButton" Width="28" Height="24" Padding="0" Margin="8,0,0,0" VerticalAlignment="Center" Click="HelpShortcuts_Click" ToolTipService.ToolTip="Keyboard shortcuts (F1)" AutomationProperties.Name="Keyboard shortcuts" AutomationProperties.HelpText="Show the keyboard shortcuts cheat sheet (F1)" Background="Transparent" BorderBrush="Transparent">
+        <Button x:Name="HelpShortcutsButton" AutomationProperties.Name="Keyboard shortcuts"
+                AutomationProperties.HelpText="Show keyboard shortcuts (F1)" ToolTipService.ToolTip="Keyboard shortcuts (F1)"
+                MinWidth="0" MinHeight="0" Padding="0" Margin="0" CornerRadius="0"
+                VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                Click="HelpShortcuts_Click" UseSystemFocusVisuals="True"
+                Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
           <FontIcon Glyph="" FontSize="11"/>
         </Button>
     </shell:ApplicationShell.TrailingTitleActions>

@@ -232,8 +232,8 @@ public sealed partial class BethesdaSceneViewerControl
             return;
         }
 
-        StatusText.Text = _scene is null && _renderState == BethesdaSceneViewerRenderState.Ready
-            ? "No Bethesda scene selected."
+        StatusText.Text = _scene is null && _renderState != BethesdaSceneViewerRenderState.Faulted
+            ? _emptySceneMessage
             : _renderStatusMessage ?? "Preparing native Bethesda renderer…";
         StatusPanel.Visibility = Visibility.Visible;
     }

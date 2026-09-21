@@ -243,7 +243,16 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     ///         falls back to Summary when it does not.
     ///     </para>
     /// </summary>
+    private bool _configuringSubTabs;
+
     private void ConfigureSubTabsForFileType(AnalysisFileType fileType)
+    {
+        _configuringSubTabs = true;
+        try { ConfigureSubTabsCore(fileType); }
+        finally { _configuringSubTabs = false; }
+    }
+
+    private void ConfigureSubTabsCore(AnalysisFileType fileType)
     {
         var previous = SubTabOf(SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem)
                        ?? AnalysisSubTab.Summary;
@@ -333,7 +342,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// </summary>
     private void TrySelectSubTab(AnalysisSubTab tab)
     {
-        if (_exploreHost && tab is not (AnalysisSubTab.RawView or AnalysisSubTab.Coverage) &&
+        if (!_configuringSubTabs && _exploreHost && tab is not (AnalysisSubTab.RawView or AnalysisSubTab.Coverage) &&
             AnalysisSubTabPolicy.VisibleFor(_session.FileType).Contains(tab) &&
             _exploreMaps != (tab == AnalysisSubTab.World))
             ShowExploreMaps(tab == AnalysisSubTab.World);
@@ -344,7 +353,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         }
 
         SubTabView.SelectedItem = item;
-        if (_exploreHost) ExploreMapSelected?.Invoke(this, tab == AnalysisSubTab.World);
+        if (_exploreHost && !_configuringSubTabs) ExploreMapSelected?.Invoke(this, tab == AnalysisSubTab.World);
 
         // Clearing and rebuilding TabItems can leave SelectedItem pointing at the same
         // TabViewItem instance. Reassigning that instance does not necessarily raise
@@ -793,6 +802,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             // be a DIRECTORY; FileTypeDetector recognizes both shapes.
             if (!File.Exists(filePath) && !Directory.Exists(filePath))
             {
+                if (_exploreHost) throw new FileNotFoundException($"Not found: {filePath}", filePath);
                 await ShowDialogAsync("Analysis Failed", $"Not found: {filePath}");
                 return;
             }
@@ -800,6 +810,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             var fileType = FileTypeDetector.Detect(filePath);
             if (fileType == AnalysisFileType.Unknown)
             {
+                if (_exploreHost) throw new NotSupportedException($"Unknown file type: {filePath}");
                 await ShowDialogAsync("Analysis Failed", $"Unknown file type: {filePath}");
                 return;
             }
@@ -915,7 +926,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             // disposed the previous LoadOrder — entries staged earlier would have been wiped) and
             // BEFORE AutoPopulateCurrentTabAsync (populates read _session.LoadOrder at populate
             // time, so the first build sees the merged view without a double rebuild).
-            await ApplyPendingLoadOrderAsync(filePath);
+            await ApplyPendingLoadOrderAsync(filePath, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
             if (fileType != AnalysisFileType.SaveFile)

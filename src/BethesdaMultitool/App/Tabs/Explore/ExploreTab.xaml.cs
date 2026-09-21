@@ -18,11 +18,12 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private readonly AppBarButton _openWorkspaceButton;
     private readonly AppBarButton _reloadWorkspaceButton;
     private readonly AppBarButton _cancelWorkspaceButton;
+    private readonly AppBarButton _loadOrderWorkspaceButton;
     private readonly BrowserSession _browser = new();
     private readonly SemaphoreSlim _sourceGate = new(1, 1);
     private CancellationTokenSource? _openCancellation;
     private ExploreSourcePlan? _plan;
-    private bool _changingSelection;
+    private bool _allowLoadNavigation;
     private bool _hasRecords;
     private bool _presentationActive;
     private Task? _disposeTask;
@@ -49,10 +50,13 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _openWorkspaceButton.Flyout = openMenu;
         _reloadWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Reload.Content", "ReloadWorkspaceButton", new SymbolIcon(Symbol.Refresh), Reload_Click);
         _reloadWorkspaceButton.IsEnabled = false;
+        _loadOrderWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_LoadOrder.Content", "WorkspaceLoadOrderButton", new SymbolIcon(Symbol.List), LoadOrder_Click);
+        _loadOrderWorkspaceButton.IsEnabled = false;
         _cancelWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Cancel.Content", "CancelWorkspaceButton", new SymbolIcon(Symbol.Cancel), Cancel_Click);
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
         AssetsBrowser.ConfigureWorkspaceHost();
+        AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
         DataBrowser.ExploreMapSelected += OnDataMapSelected;
         DataBrowser.BusyChanged += OnDataBusyChanged;
         UpdateView();
@@ -146,6 +150,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         if (_openCancellation is { } cancellation) await cancellation.CancelAsync();
     }
 
+    /// <summary>Opens an original loose archive through the workspace's normal replacement ownership.</summary>
+    private async void OnArchiveOpenRequested(AssetArchiveOpenRequest request)
+    {
+        if (_disposed || _openCancellation is not null || DataBrowser.IsBusy ||
+            !ReferenceEquals(request.Snapshot, _browser.Current) ||
+            request.Snapshot.CancellationToken.IsCancellationRequested) return;
+        await OpenSourceAsync(request.Path);
+    }
+
     /// <summary>Opens off-thread and serializes publication with record loading and source replacement.</summary>
     internal async Task OpenSourceAsync(string path, bool autoOpen = false)
     {
@@ -164,6 +177,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             ShowLocalizedStatus("Explore_Opening", InfoBarSeverity.Informational);
             var plan = await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token);
             var sameSource = string.Equals(_plan?.SourcePath, plan.SourcePath, StringComparison.OrdinalIgnoreCase);
+            var initialSource = _plan is null;
             if (sameSource && _plan?.AnalysisPath is { } previousPrimary &&
                 plan.RecordCandidates.Contains(previousPrimary, StringComparer.OrdinalIgnoreCase))
                 plan = plan with { AnalysisPath = previousPrimary, AnalysisType = AnalysisFileType.EsmFile };
@@ -179,7 +193,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!);
             DataBrowser.AttachDialogueAudioSource(_browser.Current!);
             WorkspaceSourceToolbar.SourcePath = plan.SourcePath;
-            PopulateRecordCandidates(plan);
+            UpdateRecordSourceSummary();
             if (plan.AnalysisPath is null)
             {
                 RuntimeLocalization.SetText(RecordPlaceholder, plan.RecordCandidates.Count > 1
@@ -188,6 +202,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             }
             else
             {
+                if (initialSource && WorkspaceShell.SelectedView != "maps") WorkspaceShell.SelectedView = "data";
                 await LoadRecordsAsync(plan.AnalysisPath, autoOpen, cancellation.Token);
             }
             cancellation.Token.ThrowIfCancellationRequested();
@@ -217,37 +232,56 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         }
     }
 
-    /// <summary>Lists candidates without silently merging unrelated plugins.</summary>
-    private void PopulateRecordCandidates(ExploreSourcePlan plan)
+    /// <summary>Shows the selected primary; discovery and ordering share the Load Order dialog.</summary>
+    private void UpdateRecordSourceSummary()
     {
-        _changingSelection = true;
-        try
-        {
-            RecordSourceSelector.Items.Clear();
-            foreach (var candidate in plan.RecordCandidates)
-                RecordSourceSelector.Items.Add(new ComboBoxItem { Content = Path.GetFileName(candidate), Tag = candidate });
-            RecordSourceSelector.SelectedItem = RecordSourceSelector.Items.OfType<ComboBoxItem>()
-                .FirstOrDefault(item => string.Equals(item.Tag as string, plan.AnalysisPath, StringComparison.OrdinalIgnoreCase));
-            RecordSourceSelector.Visibility = plan.RecordCandidates.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        finally { _changingSelection = false; }
+        RecordSourceSummary.Text = _plan?.AnalysisPath is { } primary
+            ? Path.GetFileName(primary) : string.Empty;
+        RecordSourceSummary.Visibility = string.IsNullOrEmpty(RecordSourceSummary.Text)
+            ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>Serializes loading an explicitly selected primary plugin while retaining the current asset source.</summary>
-    private async void RecordSource_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>Combines discovered primaries and supplementary ordering without changing the current pane.</summary>
+    private async void LoadOrder_Click(object sender, RoutedEventArgs e)
     {
-        if (_changingSelection || _disposed || _openCancellation is not null ||
-            RecordSourceSelector.SelectedItem is not ComboBoxItem { Tag: string path }) return;
+        if (_disposed || _openCancellation is not null || DataBrowser.IsBusy || _plan is not { } sourcePlan) return;
+        var result = await LoadOrderDialogService.ShowAsync(XamlRoot, DataBrowser.CreateExploreLoadOrderEntries(),
+            new LoadOrderDialogOptions
+            {
+                Title = Strings.Get("LoadOrder_Title"),
+                IntroText = Strings.Get("LoadOrder_ExploreIntro"),
+                RecordCandidates = sourcePlan.RecordCandidates,
+                PrimaryFilePath = sourcePlan.AnalysisPath,
+                AllowedExtensions = [".esm", ".esp", ".esl", ".dmp"],
+                AllowSubtitleCsv = true,
+                SubtitleCsvPath = DataBrowser.ExploreSubtitleCsvPath
+            });
+        if (result.Action == LoadOrderDialogAction.Cancel || _disposed ||
+            !ReferenceEquals(_plan, sourcePlan) || _openCancellation is not null) return;
+        var path = result.Action == LoadOrderDialogAction.ClearAll
+            ? sourcePlan.AnalysisPath
+            : result.PrimaryFilePath ?? sourcePlan.AnalysisPath;
+        if (path is null) return;
         using var cancellation = new CancellationTokenSource();
         _openCancellation = cancellation;
-        await _sourceGate.WaitAsync();
+        var entered = false;
         try
         {
+            await _sourceGate.WaitAsync(cancellation.Token);
+            entered = true;
             SetBusy(true);
-            await DataBrowser.ClearExploreSourceAsync();
-            _hasRecords = false;
-            await LoadRecordsAsync(path, autoOpen: false, cancellationToken: cancellation.Token);
-            if (_plan is { } plan) _plan = plan with { AnalysisPath = path, AnalysisType = DataBrowser.SourceType };
+            if (_hasRecords && string.Equals(path, sourcePlan.AnalysisPath, StringComparison.OrdinalIgnoreCase))
+                await DataBrowser.ApplyExploreLoadOrderAsync(result, cancellation.Token);
+            else
+            {
+                DataBrowser.StageExploreLoadOrder(result);
+                await DataBrowser.ClearExploreSourceAsync(preserveLoadOrder: true);
+                _hasRecords = false;
+                await LoadRecordsAsync(path, autoOpen: false, cancellationToken: cancellation.Token);
+                _plan = sourcePlan with { AnalysisPath = path, AnalysisType = DataBrowser.SourceType };
+                UpdateRecordSourceSummary();
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
             WorkspaceStatus.IsOpen = false;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -257,14 +291,14 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         catch (Exception exception) { ShowStatus(exception.Message, InfoBarSeverity.Error); }
         finally
         {
-            _sourceGate.Release();
+            if (entered) _sourceGate.Release();
             if (ReferenceEquals(_openCancellation, cancellation)) _openCancellation = null;
             SetBusy(false);
             UpdateView();
         }
     }
 
-    /// <summary>Loads the rich record host and shows Data unless the user already selected Maps.</summary>
+    /// <summary>Loads records while retaining the selected workspace pane and honoring explicit startup navigation.</summary>
     /// <param name="path">The primary plugin, save, dump, or supported classic data path.</param>
     /// <param name="autoOpen">Applies startup view arguments during the initial command-line opening.</param>
     /// <param name="cancellationToken">Cancels record analysis for a superseded opening.</param>
@@ -272,10 +306,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     {
         ShowLocalizedStatus("Explore_LoadingRecords", InfoBarSeverity.Informational);
         RecordPlaceholder.Visibility = Visibility.Collapsed;
-        await DataBrowser.LoadExploreSourceAsync(path, cancellationToken, autoOpen);
+        _allowLoadNavigation = autoOpen;
+        try { await DataBrowser.LoadExploreSourceAsync(path, cancellationToken, autoOpen); }
+        finally { _allowLoadNavigation = false; }
         _hasRecords = DataBrowser.SourceType != AnalysisFileType.Unknown;
-        if (WorkspaceShell.SelectedView != "maps")
-            WorkspaceShell.SelectedView = "data";
         UpdateView();
     }
 
@@ -288,6 +322,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Reflects native record/map navigation in the shared shell's selected view.</summary>
     private void OnDataMapSelected(object? sender, bool maps)
     {
+        if (_openCancellation is not null && !_allowLoadNavigation) return;
         WorkspaceShell.SelectedView = maps ? "maps" : "data";
     }
 
@@ -319,7 +354,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     {
         _openWorkspaceButton.IsEnabled = !busy;
         _reloadWorkspaceButton.IsEnabled = !busy && _plan is not null;
-        RecordSourceSelector.IsEnabled = !busy;
+        _loadOrderWorkspaceButton.IsEnabled = !busy &&
+            (_plan?.AnalysisPath is not null || _plan?.RecordCandidates.Count > 0);
         _cancelWorkspaceButton.Visibility = busy && _openCancellation is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -367,6 +403,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private async Task DisposeCoreAsync()
     {
         _disposed = true;
+        AssetsBrowser.ArchiveOpenRequested -= OnArchiveOpenRequested;
         _presentationActive = false;
         List<Exception>? failures = null;
         try { AssetsBrowser.SetShadowkeyPresentationActive(false); }

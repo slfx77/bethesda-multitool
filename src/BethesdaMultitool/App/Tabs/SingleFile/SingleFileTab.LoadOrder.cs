@@ -19,6 +19,26 @@ public sealed partial class SingleFileTab
     private List<LoadOrderEntry>? _pendingLoadOrderEntries;
     private string? _pendingSubtitleCsvPath;
 
+    /// <summary>Copies the applied or staged supplementary selection for the combined Explore dialog.</summary>
+    internal ObservableCollection<LoadOrderEntry> CreateExploreLoadOrderEntries() =>
+        LoadOrderDialogService.CreateWorkingEntries(_session.IsAnalyzed
+            ? _session.LoadOrder.Entries : _pendingLoadOrderEntries ?? Enumerable.Empty<LoadOrderEntry>());
+
+    /// <summary>The subtitle selection belonging to the current record document.</summary>
+    internal string? ExploreSubtitleCsvPath => _session.IsAnalyzed
+        ? _session.LoadOrder.SubtitleCsvPath : _pendingSubtitleCsvPath;
+
+    /// <summary>Retains explicit choices for application after a different primary document opens.</summary>
+    internal void StageExploreLoadOrder(LoadOrderDialogResult result)
+    {
+        _pendingLoadOrderEntries = result.Action == LoadOrderDialogAction.ClearAll || result.Entries.Count == 0
+            ? null : result.Entries.ToList();
+        var csvPath = result.SubtitleCsvPath?.Trim();
+        _pendingSubtitleCsvPath = result.Action != LoadOrderDialogAction.ClearAll &&
+            !string.IsNullOrEmpty(csvPath) && File.Exists(csvPath) ? csvPath : null;
+        UpdateLoadOrderStatusText();
+    }
+
     private async void LoadOrderButton_Click(object sender, RoutedEventArgs e)
     {
         if (!_session.IsAnalyzed)
@@ -40,6 +60,14 @@ public sealed partial class SingleFileTab
                 PrimaryFilePath = _session.FilePath
             });
 
+        await ApplyExploreLoadOrderAsync(dialogResult);
+    }
+
+    /// <summary>Applies supplementary choices to the current primary without moving the selected pane.</summary>
+    internal async Task ApplyExploreLoadOrderAsync(LoadOrderDialogResult dialogResult, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
         switch (dialogResult.Action)
         {
             case LoadOrderDialogAction.Cancel:
@@ -55,11 +83,12 @@ public sealed partial class SingleFileTab
         var csvPath = dialogResult.SubtitleCsvPath?.Trim();
         var hasEntries = dialogResult.Entries.Count > 0;
         var hasCsv = !string.IsNullOrEmpty(csvPath) && File.Exists(csvPath);
-        // Mirror the applied selection into the stash so a later re-Load keeps it.
-        _pendingLoadOrderEntries = hasEntries ? dialogResult.Entries.ToList() : null;
-        _pendingSubtitleCsvPath = hasCsv ? csvPath : null;
         if (!hasEntries && !hasCsv)
         {
+            _pendingLoadOrderEntries = null;
+            _pendingSubtitleCsvPath = null;
+            _session.LoadOrder.Dispose();
+            await OnLoadOrderChanged();
             return;
         }
 
@@ -73,7 +102,13 @@ public sealed partial class SingleFileTab
                 _session.LoadOrder,
                 dialogResult.Entries,
                 csvPath,
-                status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status));
+                status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status),
+                cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            // Only successful publication changes the selection retained for a later reload.
+            _pendingLoadOrderEntries = hasEntries ? dialogResult.Entries.ToList() : null;
+            _pendingSubtitleCsvPath = hasCsv ? csvPath : null;
 
             // Switch back to Idle before OnLoadOrderChanged so the re-triggered tab handler
             // actually runs. SubTabView_SelectionChanged guards on `_pipelinePhase == Idle`
@@ -85,6 +120,10 @@ public sealed partial class SingleFileTab
 
             await OnLoadOrderChanged();
             StatusTextBlock.Text = "Load order data loaded.";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -149,7 +188,7 @@ public sealed partial class SingleFileTab
     ///     entries are re-filtered against the FINAL primary path (the dialog only dedups against the
     ///     textbox at add time; the user can change the primary afterwards).
     /// </summary>
-    private async Task ApplyPendingLoadOrderAsync(string primaryFilePath)
+    private async Task ApplyPendingLoadOrderAsync(string primaryFilePath, CancellationToken cancellationToken)
     {
         if (_pendingLoadOrderEntries is not { Count: > 0 } && _pendingSubtitleCsvPath is null)
         {
@@ -164,7 +203,8 @@ public sealed partial class SingleFileTab
             _session.LoadOrder,
             entries,
             _pendingSubtitleCsvPath,
-            status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status));
+            status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status),
+            cancellationToken);
         UpdateLoadOrderStatusText();
     }
 

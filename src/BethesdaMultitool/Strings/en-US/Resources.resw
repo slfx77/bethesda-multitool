@@ -89,10 +89,10 @@
     <value>Model Tools</value>
   </data>
   <data name="Nav_DdxConverter.Content" xml:space="preserve">
-    <value>Texture Tools</value>
+    <value>DDX to DDS Converter</value>
   </data>
   <data name="Nav_BsaExtractor.Content" xml:space="preserve">
-    <value>Archive Browser</value>
+    <value>Archive Extractor</value>
   </data>
   <data name="Nav_Repacker.Content" xml:space="preserve">
     <value>Game Repacker</value>
@@ -639,7 +639,7 @@
 
   <!-- ===== DdxConverterTab (x:Uid) ===== -->
   <data name="Header_DdxConverter.Text" xml:space="preserve">
-    <value>Texture Tools</value>
+    <value>DDX to DDS Converter</value>
   </data>
   <data name="Subtitle_DdxConvBy.Text" xml:space="preserve">
     <value>Uses DDXConv by kran27</value>
@@ -694,7 +694,7 @@
 
   <!-- ===== BsaExtractorTab (x:Uid) ===== -->
   <data name="Header_BsaExtractor.Text" xml:space="preserve">
-    <value>Archive Browser</value>
+    <value>Archive Extractor</value>
   </data>
   <data name="Subtitle_BsaExtractor.Text" xml:space="preserve">
     <value>Extract files from Bethesda archives — BSA and BA2 (PC and Xbox 360).</value>
@@ -865,7 +865,7 @@
   <data name="Explore_RecordSource.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Primary record source</value></data>
   <data name="Explore_Empty.Text" xml:space="preserve"><value>Open a source to explore its records and maps.</value></data>
   <data name="Explore_Opening" xml:space="preserve"><value>Opening source...</value></data>
-  <data name="Explore_ChoosePlugin" xml:space="preserve"><value>Choose a plugin above to populate Data and Maps. Assets are ready to browse.</value></data>
+  <data name="Explore_ChoosePlugin" xml:space="preserve"><value>Choose a primary plugin in Load Order to populate Data and Maps. Assets are ready to browse.</value></data>
   <data name="Explore_NoRecords" xml:space="preserve"><value>This source has no recognized record file. Its assets are available in Assets.</value></data>
   <data name="Explore_LoadCanceled" xml:space="preserve"><value>Loading canceled. You can reload or open another source.</value></data>
   <data name="Explore_RecordsCanceled" xml:space="preserve"><value>Record loading canceled.</value></data>
@@ -1078,7 +1078,7 @@
   <data name="Settings_Pseudo.Content" xml:space="preserve"><value>Pseudo-localization (layout test)</value></data>
   <data name="Settings_ApplyFailed" xml:space="preserve"><value>Could not apply display language: {0}</value></data>
   <data name="Viewer_SelectNpc" xml:space="preserve"><value>Select an NPC to view</value></data>
-  <data name="Viewer_SelectNif" xml:space="preserve"><value>Select a NIF file to view</value></data>
+  <data name="Viewer_SelectNif" xml:space="preserve"><value>Selected mesh will be shown here</value></data>
   <data name="Viewer_LoadingModel" xml:space="preserve"><value>Loading model...</value></data>
   <data name="Viewer_LoadingCompatibility" xml:space="preserve"><value>Loading compatibility model...</value></data>
   <data name="Viewer_BuildingCompatibility" xml:space="preserve"><value>Building compatibility model...</value></data>
@@ -1128,4 +1128,23 @@ Type: {2}
   <data name="AssetGallery_CacheClearing" xml:space="preserve"><value>Clearing thumbnail cache...</value></data>
   <data name="AssetGallery_CacheCleared" xml:space="preserve"><value>Stored thumbnails cleared. Browsing may store new thumbnails.</value></data>
   <data name="AssetGallery_CacheClearFailed" xml:space="preserve"><value>Could not clear the thumbnail cache.</value></data>
+  <data name="Explore_LoadOrder.Content" xml:space="preserve"><value>Load Order...</value></data>
+  <data name="LoadOrder_Title" xml:space="preserve"><value>Load Order</value></data>
+  <data name="LoadOrder_ExploreIntro" xml:space="preserve"><value>Choose the primary plugin and any supplementary files. Files later in the list override records from earlier files.</value></data>
+  <data name="LoadOrder_PrimaryPlugin" xml:space="preserve"><value>Primary plugin</value></data>
+  <data name="LoadOrder_ChoosePrimaryPlugin" xml:space="preserve"><value>Select a primary plugin</value></data>
+  <data name="LoadOrder_DiscoveredPlugins" xml:space="preserve"><value>Discovered supplementary plugins</value></data>
+  <data name="LoadOrder_ChooseSupplementaryPlugin" xml:space="preserve"><value>Select a plugin to add</value></data>
+  <data name="LoadOrder_AddSelected" xml:space="preserve"><value>Add</value></data>
+  <data name="LoadOrder_SubtitleCsv" xml:space="preserve"><value>Subtitles CSV (provides dialogue text, speaker, quest names for memory dumps):</value></data>
+  <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts</value></data>
+  <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve"><value>Show keyboard shortcuts (F1)</value></data>
+  <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Keyboard shortcuts (F1)</value></data>
+  <data name="LoadOrder_AddDiscoveredPlugin" xml:space="preserve"><value>Add selected supplementary plugin</value></data>
+  <data name="LoadOrder_NoSupplementaryFiles" xml:space="preserve"><value>No supplementary files added.</value></data>
+  <data name="LoadOrder_AddFiles" xml:space="preserve"><value>Add Files...</value></data>
+  <data name="LoadOrder_SubtitlePlaceholder" xml:space="preserve"><value>Path to transcriber CSV export</value></data>
+  <data name="LoadOrder_Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="LoadOrder_ClearAll" xml:space="preserve"><value>Clear All</value></data>
+  <data name="Assets_OpenArchive.Content" xml:space="preserve"><value>Open archive</value></data>
 </root>

@@ -21,6 +21,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
     // collision, cell navigation, or fly/walk state leaks into the asset viewer.
     private uint? _capturedPointerId;
     private bool _disposed;
+    private string _emptySceneMessage = "No Bethesda scene selected.";
     private string? _hostFaultMessage;
     private bool _isAnimationPlaying;
     private BethesdaSceneViewerRenderState? _lastNotifiedRenderState;
@@ -60,6 +61,20 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
     internal BethesdaSceneViewerRenderState RenderState => _renderState;
 
     internal string? RenderStatusMessage => _renderStatusMessage;
+
+    /// <summary>Lets each scene owner describe its empty selection without replacing renderer diagnostics.</summary>
+    internal string EmptySceneMessage
+    {
+        get => _emptySceneMessage;
+        set
+        {
+            VerifyUiThread();
+            ArgumentNullException.ThrowIfNull(value);
+            if (string.Equals(_emptySceneMessage, value, StringComparison.Ordinal)) { return; }
+            _emptySceneMessage = value;
+            ApplyRenderStateVisuals();
+        }
+    }
 
     internal bool IsAnimationPlaying
     {

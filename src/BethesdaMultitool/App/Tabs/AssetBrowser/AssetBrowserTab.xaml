@@ -201,6 +201,7 @@
                 <Grid.RowDefinitions>
                   <RowDefinition Height="*" />
                   <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TreeView
                   x:Name="AssetTreeView"
@@ -225,6 +226,14 @@
                   Margin="8"
                   Style="{StaticResource TabSubtitleStyle}"
                   Text="No source opened." />
+
+                <Button x:Name="OpenSelectedArchiveButton"
+                        Grid.Row="2"
+                        Margin="8,0,8,8"
+                        HorizontalAlignment="Stretch"
+                        live:RuntimeLocalization.Uid="Assets_OpenArchive"
+                        IsEnabled="False"
+                        Click="OpenSelectedArchive_Click" />
 
               </Grid>
             </Border>

@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -221,7 +222,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private void ShowTree(AssetBrowseSession session)
     {
         AssetTreeView.RootNodes.Clear();
-        AssetTreeView.RootNodes.Add(BuildTreeNode(session.Root));
+        var root = BuildTreeNode(session.Root);
+        root.IsExpanded = session.FileSystem is ArchiveFileSystem;
+        AssetTreeView.RootNodes.Add(root);
+        UpdateArchiveOpenCommand();
 
         var files = _selection!.FileCount;
         AssetTreeStatusText.Text = $"{session.SourceLabel} — {files:N0} file(s)";
@@ -230,6 +234,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     /// <summary>Admits only current fixed-tree objects before changing gallery scope or preview focus.</summary>
     private void AssetTreeView_SelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs args)
     {
+        UpdateArchiveOpenCommand();
         if (sender.SelectedNode?.Content is not AssetNode node || !IsCurrentAssetNode(node))
         {
             return;
@@ -771,6 +776,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         RecordStatusText.Text = string.Empty;
 
         AssetTreeView.RootNodes.Clear();
+        OpenSelectedArchiveButton.IsEnabled = false;
         AssetTreeStatusText.Text = "No source opened.";
         AssetGalleryStatusText.Text = string.Empty;
         SourcePathTextBox.Text = string.Empty;
