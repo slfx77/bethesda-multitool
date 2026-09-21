@@ -269,6 +269,16 @@
     </ItemGroup>
   </Target>
 
+  <!-- Framework notice inputs keep their own relative paths and remain readable beside single-file publishes. -->
+  <Target Name="KeepDistributionNoticesOutsideSingleFile" BeforeTargets="_ComputeFilesToBundle"
+          Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('notices/'))">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
   <!-- Keep the pack beside a published single-file executable. Bundling it into the executable
        would make AppContext.BaseDirectory lookup fail; this metadata deliberately keeps it physical. -->
   <Target Name="IncludeShaderBytecodePackInPublish"

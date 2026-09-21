@@ -99,7 +99,7 @@ internal sealed class DataFolderResolver
         }
 
         // Fuzzy fallback: collect all basename-equal candidates across every secondary.
-        var basename = Path.GetFileName(normalizedPath);
+        var basename = AssetPathRules.GetVirtualFileName(normalizedPath);
         if (string.IsNullOrEmpty(basename))
         {
             return Miss(normalizedPath);
@@ -399,7 +399,7 @@ internal sealed class DataFolderResolver
         const int MinStemLength = 6;
         const int MaxLengthDelta = 6;
 
-        var basename = Path.GetFileName(normalizedPath);
+        var basename = AssetPathRules.GetVirtualFileName(normalizedPath);
         var requestedStem = AssetPathRules.ComputeLooseBasename(basename);
         if (requestedStem.Length < MinStemLength)
         {
@@ -436,7 +436,7 @@ internal sealed class DataFolderResolver
                 }
 
                 var candidateStem = AssetPathRules.ComputeLooseBasename(
-                    Path.GetFileName(candidate.NormalizedPath));
+                    AssetPathRules.GetVirtualFileName(candidate.NormalizedPath));
                 if (candidateStem.Length < MinStemLength)
                 {
                     continue;
@@ -514,7 +514,7 @@ internal sealed class DataFolderResolver
     {
         const int MinContainmentStem = 6;
 
-        var basename = Path.GetFileName(normalizedPath);
+        var basename = AssetPathRules.GetVirtualFileName(normalizedPath);
         var requestedStem = AssetPathRules.ComputeLooseBasename(basename);
         if (requestedStem.Length < MinContainmentStem)
         {
@@ -550,7 +550,7 @@ internal sealed class DataFolderResolver
                 }
 
                 var candidateStem = AssetPathRules.ComputeLooseBasename(
-                    Path.GetFileName(candidate.NormalizedPath));
+                    AssetPathRules.GetVirtualFileName(candidate.NormalizedPath));
                 if (candidateStem.Length < MinContainmentStem)
                 {
                     continue;

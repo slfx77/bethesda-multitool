@@ -122,6 +122,71 @@ internal sealed class MeshArchiveSet : IDisposable
         return new MeshArchiveSet(paths, enableFuzzy, includeLooseFiles, pathRenames);
     }
 
+    /// <summary>Uses the existing source-resolution order while bounding stored and decoded reads for optional proof inputs.</summary>
+    /// <param name="virtualPath">The requested virtual path, including any configured fallback policy.</param>
+    /// <param name="maximumBytes">Maximum encoded and decoded bytes accepted before allocation.</param>
+    /// <param name="data">Owned decoded source bytes on success.</param>
+    /// <param name="archivePath">The actual backing archive or loose-file path.</param>
+    /// <param name="resolvedPath">The actual resolved virtual path.</param>
+    /// <returns>False when the existing resolver finds no source.</returns>
+    internal bool TryExtractFileBounded(string virtualPath, int maximumBytes, out byte[] data,
+        out string archivePath, out string resolvedPath)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        var normalized = Normalize(virtualPath);
+        var resolution = Resolve(normalized);
+        if (resolution.Source is null)
+        {
+            data = [];
+            archivePath = string.Empty;
+            resolvedPath = string.Empty;
+            return false;
+        }
+        data = ReadSourceBounded(resolution.Source, maximumBytes);
+        archivePath = ArchivePathOf(resolution.Source);
+        resolvedPath = resolution.ResolvedPath ?? normalized;
+        return true;
+    }
+
+    /// <summary>Reuses bounded BSA extraction and checks BA2 or loose-file lengths before their data allocations.</summary>
+    private static byte[] ReadSourceBounded(AssetSource source, int maximumBytes)
+    {
+        byte[] data;
+        switch (source)
+        {
+            case BsaAssetSource bsa:
+                data = bsa.Extractor.ExtractFileBounded(bsa.Record, maximumBytes);
+                break;
+            case Ba2AssetSource ba2 when ba2.Record.Kind == Ba2HeaderType.General &&
+                                        ba2.Record.RealSize <= maximumBytes &&
+                                        ba2.Record.PackedSize <= maximumBytes:
+                data = ba2.Extractor.ExtractFile(ba2.Record);
+                break;
+            case LooseFileAssetSource loose:
+                using (var stream = new FileStream(loose.AbsolutePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (stream.Length > maximumBytes)
+                    {
+                        throw new InvalidDataException("Loose head proof source exceeds its byte limit.");
+                    }
+                    data = new byte[checked((int)stream.Length)];
+                    stream.ReadExactly(data);
+                    if (stream.ReadByte() != -1)
+                    {
+                        throw new IOException("Loose head proof source changed length during its read.");
+                    }
+                }
+                break;
+            default:
+                throw new NotSupportedException("Head proof source lacks a bounded general-file read.");
+        }
+        if (data.Length > maximumBytes)
+        {
+            throw new InvalidDataException("Head proof source exceeds its decoded byte limit.");
+        }
+        return data;
+    }
+
     public bool TryExtractFile(string virtualPath, out byte[] data, out string archivePath)
     {
         return TryExtractFile(virtualPath, out data, out archivePath, out _);

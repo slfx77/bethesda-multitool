@@ -364,6 +364,9 @@ internal static class NpcCompositionPlanner
             BaseHeadNifPath = npc.BaseHeadNifPath,
             FaceGenNifPath = npc.FaceGenNifPath,
             HeadPreSkinMorphDeltas = headPreSkinMorphDeltas,
+            HeadPreSkinMorphTarget = npc.BaseHeadNifPath is { } headPath
+                ? NpcHeadMorphTargetLoader.Load(headPath, npc.BaseHeadTriPath, headPreSkinMorphDeltas, meshArchives)
+                : null,
             EffectiveHeadTexturePath = effectiveHeadTexturePath,
             EffectiveHeadTextureSource = headTexture.Source,
             AuthoredSkinAlbedo = headTexture.AuthoredAlbedo,
