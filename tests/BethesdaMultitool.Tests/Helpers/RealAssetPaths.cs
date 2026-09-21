@@ -753,8 +753,12 @@ internal static class RealAssetPaths
         /// <summary>The Shadowkey application directory (holds 6R51.APP, the 21 zones and the packs).</summary>
         public static string? ShadowkeyRoot()
         {
-            return SampleDirectory(
-                @"Builds\The Elder Scrolls Travels - Shadowkey (N-Gage - Final)\The Elder Scrolls Travels - Shadowkey\system\apps\6R51");
+            return SampleDirectory(Path.Combine("Builds",
+                       "The Elder Scrolls Travels - Shadowkey (N-Gage - Final)",
+                       "The Elder Scrolls Travels - Shadowkey", "system", "apps", "6R51"))
+                   ?? SampleDirectory(Path.Combine("Builds",
+                       "The Elder Scrolls Travels - Shadowkey (2004-10-27, N-Gage - Final)",
+                       "The Elder Scrolls Travels - Shadowkey", "system", "apps", "6r51"));
         }
 
         /// <summary>The Shadowkey N-Gage release zip as shipped (the archive-level fixture).</summary>
@@ -785,7 +789,8 @@ internal static class RealAssetPaths
         /// <summary>One dated PSP prototype build (<paramref name="date" /> as <c>yyyy-M-d</c>), or null when it is not staged.</summary>
         public static string? OblivionPspBuild(string date)
         {
-            return SampleDirectory($@"Builds\The Elder Scrolls Travels - Oblivion ({date}, PSP - Prototype)");
+            return SampleDirectory(Path.Combine("Builds",
+                $"The Elder Scrolls Travels - Oblivion ({date}, PSP - Prototype)"));
         }
     }
 }

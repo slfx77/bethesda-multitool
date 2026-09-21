@@ -70,9 +70,14 @@ attachment. The first formal run passed all 48 synthetic cases and nine retail
 cases; the authored NaNs exposed the original census test's incorrect universal
 success expectation. The exact-decline correction passes all 58 cases on Windows,
 without skips. The 48 synthetic cases and 61 existing leaf-reader cases also pass
-on Ubuntu using the same portable binaries. The first Linux retail attempt could
-not locate the dated build folders and failed its fail-skips gate; it does not
-establish Linux corpus acceptance. Private payloads stay external.
+on Ubuntu using the same portable binaries. The first Linux retail attempt failed
+its fail-skips gate because the dated-build locator embedded a Windows backslash;
+all six build folders and their GR.ARC files are present under the configured Linux
+corpus root. The locator now uses platform-native path construction, with two
+synthetic resolver cases covering a corpus root and its Sample child. The focused
+Linux rerun passes all 208 cases, including all ten PSP retail cases. It executes
+the Windows-built portable DLL in WSL over NTFS; this is Linux runtime evidence,
+not a Linux source build or publish. Private payloads stay external.
 
 Further work must establish coordinate basis, texture resolution and material
 semantics, then preserve original frames, geometry occurrences and provenance in
