@@ -40,7 +40,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private readonly LatestOnlyJob _levelLoad = new();
     private readonly LatestOnlyJob _meshLoad = new();
     private readonly LatestOnlyJob _skyLoad = new();
-    private readonly ThumbnailCache _thumbnails = new ThumbnailCache().RegisterWith(ResourceRegistry.Instance);
+    private readonly ThumbnailCacheObservation _thumbnailObservation = new(ResourceRegistry.Instance);
     private readonly LatestOnlyJob _videoLoad = new();
     private long _audioSelectionVersion;
     private long _audioFailureVersion = -1;
@@ -58,7 +58,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     public AssetBrowserTab()
     {
         InitializeComponent();
-        AssetGalleryView.ItemsSource = _gallery;
+        InitializeGallery(MainWindow.Instance!.Localization);
         AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
         RecordTreeView.SelectionChanged += RecordTreeView_SelectionChanged;
 
@@ -225,48 +225,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         var files = _selection!.FileCount;
         AssetTreeStatusText.Text = $"{session.SourceLabel} — {files:N0} file(s)";
-    }
-
-    /// <summary>
-    ///     Fills the gallery with the previewable files directly under <paramref name="folder" />.
-    ///     <para>
-    ///         Direct children only, deliberately: a game root holds tens of thousands of assets and
-    ///         a flattened gallery would be neither navigable nor cheap. The tree is how you choose
-    ///         scope; the gallery shows what that scope contains.
-    ///     </para>
-    /// </summary>
-    private void ShowGallery(AssetNode folder)
-    {
-        foreach (var item in _gallery)
-        {
-            item.IsRealized = false;
-        }
-
-        _gallery.Clear();
-
-        var shown = 0;
-        var skipped = 0;
-        foreach (var child in folder.Children)
-        {
-            if (child.Kind == AssetNodeKind.Folder)
-            {
-                continue;
-            }
-
-            if (AssetThumbnailSource.CanRender(child))
-            {
-                _gallery.Add(new AssetGalleryItem { Node = child });
-                shown++;
-            }
-            else
-            {
-                skipped++;
-            }
-        }
-
-        AssetGalleryStatusText.Text = shown == 0 && skipped == 0
-            ? string.Empty
-            : $"{shown:N0} previewable, {skipped:N0} other";
     }
 
     /// <summary>Admits only current fixed-tree objects before changing gallery scope or preview focus.</summary>
@@ -637,29 +595,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     }
 
     /// <summary>
-    ///     Admits current-source nodes before queuing each realized tile's decode, and marks recycled tiles so their in-flight
-    ///     result is dropped rather than applied to whatever the container now shows.
-    /// </summary>
-    private void AssetGalleryView_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
-    {
-        if (args.Item is not AssetGalleryItem item)
-        {
-            return;
-        }
-
-        if (args.InRecycleQueue)
-        {
-            item.IsRealized = false;
-            item.Reset();
-            return;
-        }
-
-        if (!IsCurrentAssetNode(item.Node)) return;
-        item.IsRealized = true;
-        _loader?.Request(item);
-    }
-
-    /// <summary>
     ///     Loads the synthesized record set for a classic install into the Data Explorer.
     ///     <para>
     ///         Classic games have no plugin file, so the records come from
@@ -800,6 +735,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private async Task CloseSourceCoreAsync(int generation)
     {
         await ClearShadowkeySourceAsync();
+        // Retain all source fields until Shared's worker has actually stopped reading their bytes.
+        // A failed drain remains observable on this loader and must never release its prerequisite lease.
+        await RetireGalleryLoaderAsync();
+        ClearGallerySource();
         var lease = _sourceLease;
         var session = _session;
         var standaloneOwner = _standaloneSourceOwner;
@@ -808,10 +747,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _selection = null;
         _session = null;
         _standaloneSourceOwner = null;
-        // Loader first: it reads through the session, so tearing the session down under a running
-        // decode is what would fault.
-        _loader?.Dispose();
-        _loader = null;
         _videoLoad.Cancel();
         _levelLoad.Cancel();
         _skyLoad.Cancel();
@@ -835,7 +770,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         DataExplorerPlaceholder.Visibility = Visibility.Visible;
         RecordStatusText.Text = string.Empty;
 
-        _gallery.Clear();
         AssetTreeView.RootNodes.Clear();
         AssetTreeStatusText.Text = "No source opened.";
         AssetGalleryStatusText.Text = string.Empty;
@@ -911,6 +845,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         _disposed = true;
         List<Exception> failures = [];
+        // Cancel and drain this independent application-cache action before native/localization teardown.
+        try { _thumbnailCacheClearJob.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { await _thumbnailCacheClearWork; }
+        catch (Exception failure) { failures.Add(failure); }
         try { _mediaActivity.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
         try { _videoLoad.Dispose(); }
@@ -923,6 +862,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         _audioSession.Failed -= AudioSession_Failed;
         try { if (_exportCancellation is { } cancellation) await cancellation.CancelAsync(); }
+        catch (Exception failure) { failures.Add(failure); }
+        // This drain is independent of native retirement: a failed native clear still cancels thumbnail work.
+        try { await RetireGalleryLoaderAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         try { await _sourceCloseWork; }
         catch (Exception failure) { failures.Add(failure); }
@@ -941,7 +883,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         try { _meshViewer?.Dispose(); _meshViewer = null; }
         catch (Exception failure) { failures.Add(failure); }
-        try { _thumbnails.Dispose(); }
+        try { await DisposeGalleryAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         if (failures.Count != 0) throw new AggregateException("Asset browser retirement failed.", failures);
     }

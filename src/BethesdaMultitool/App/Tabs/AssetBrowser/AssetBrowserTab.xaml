@@ -7,6 +7,7 @@
   xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:controls="using:Microsoft.UI.Xaml.Controls"
   xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
+  xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing"
   xmlns:playback="using:Slfx77.Multitool.WinUI.Playback"
   xmlns:shared="using:Slfx77.Multitool.WinUI.Controls"
   xmlns:local="using:BethesdaMultitool"
@@ -237,78 +238,31 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <!--  Thumbnail gallery. Tiles decode lazily as they are realized; see AssetThumbnailLoader.  -->
-                <GridView
-                  x:Name="AssetGalleryView"
-                  Grid.Row="0"
-                  AutomationProperties.Name="Asset thumbnails"
-                  ContainerContentChanging="AssetGalleryView_ContainerContentChanging"
-                  IsItemClickEnabled="False"
-                  SelectionMode="Single"
-                  VerticalAlignment="Stretch">
-                  <GridView.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <ItemsWrapGrid Orientation="Horizontal" ItemWidth="128" ItemHeight="152" />
-                    </ItemsPanelTemplate>
-                  </GridView.ItemsPanel>
-                  <GridView.ItemContainerStyle>
-                    <!--  Zero the container's own padding so ItemWrapGrid's cell size IS the tile size.  -->
-                    <Style TargetType="GridViewItem">
-                      <Setter Property="Margin" Value="0" />
-                      <Setter Property="Padding" Value="0" />
-                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                      <Setter Property="VerticalContentAlignment" Value="Stretch" />
-                    </Style>
-                  </GridView.ItemContainerStyle>
-                  <GridView.ItemTemplate>
-                    <DataTemplate x:DataType="local:AssetGalleryItem">
-                      <Grid
-                        Width="124"
-                        Height="148"
-                        Padding="4"
-                        AutomationProperties.Name="{x:Bind DisplayName}"
-                        ToolTipService.ToolTip="{x:Bind VirtualPath}">
-                        <Grid.RowDefinitions>
-                          <RowDefinition Height="*" />
-                          <RowDefinition Height="Auto" />
-                          <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0">
-                          <FontIcon
-                            FontSize="24"
-                            Glyph="{x:Bind PlaceholderGlyph, Mode=OneWay}"
-                            Opacity="0.45"
-                            Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}" />
-                          <Image
-                            Width="{x:Bind ThumbnailWidth, Mode=OneWay}"
-                            Height="{x:Bind ThumbnailHeight, Mode=OneWay}"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Source="{x:Bind Thumbnail, Mode=OneWay}"
-                            Stretch="None" />
-                          <CheckBox shared:CheckBoxState.Value="{Binding Node.IsChecked, Mode=OneWay}"
-                                    Tag="{x:Bind Node}" Loaded="AssetCheckBox_Loaded" Click="AssetCheckBox_Click"
-                                    IsThreeState="False" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                    MinWidth="0" AutomationProperties.Name="{x:Bind DisplayName}" />
-                        </Grid>
-
-                        <TextBlock
-                          Grid.Row="1"
-                          FontSize="11"
-                          MaxLines="1"
-                          Text="{x:Bind DisplayName}"
-                          TextTrimming="CharacterEllipsis" />
-                        <TextBlock
-                          Grid.Row="2"
-                          FontSize="10"
-                          Opacity="0.6"
-                          Text="{x:Bind Caption, Mode=OneWay}"
-                          TextTrimming="CharacterEllipsis" />
-                      </Grid>
-                    </DataTemplate>
-                  </GridView.ItemTemplate>
-                </GridView>
+                <!-- Shared retains the native layouts, search and per-mode scrolling. -->
+                <Grid Grid.Row="0" RowSpacing="4">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                  </Grid.RowDefinitions>
+                  <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Row="0"
+                      Visibility="{Binding Visibility, ElementName=AssetGalleryView}"
+                      AutomationProperties.AutomationId="Assets.Images.Filter">
+                    <browsing:BrowserFilterToolbar.Filters>
+                      <StackPanel Spacing="8" MinWidth="208" MaxWidth="320">
+                        <Button x:Name="ClearThumbnailCacheButton" HorizontalAlignment="Stretch"
+                            Click="ClearThumbnailCache_Click"
+                            live:RuntimeLocalization.Uid="AssetGallery_ClearThumbnailCache"
+                            AutomationProperties.AutomationId="Assets.Images.ClearThumbnailCache" />
+                        <TextBlock x:Name="ThumbnailCacheStatusText" TextWrapping="Wrap"
+                            IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"
+                            AutomationProperties.AutomationId="Assets.Images.ThumbnailCacheStatus" />
+                      </StackPanel>
+                    </browsing:BrowserFilterToolbar.Filters>
+                  </browsing:BrowserFilterToolbar>
+                  <browsing:ThumbnailGallery x:Name="AssetGalleryView" Grid.Row="1"
+                      live:RuntimeLocalization.Uid="AssetGallery_View"
+                      AutomationProperties.AutomationId="Assets.Images.Gallery" />
+                </Grid>
 
                 <Grid x:Name="ShadowkeyPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
                   <Grid.RowDefinitions>

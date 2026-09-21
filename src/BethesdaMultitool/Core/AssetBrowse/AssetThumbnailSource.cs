@@ -40,7 +40,8 @@ internal static class AssetThumbnailSource
     ///     </para>
     /// </summary>
     public static RgbaThumbnail? TryRender(
-        AssetBrowseSession session, AssetNode node, int cellPixels, CancellationToken cancellationToken = default)
+        AssetBrowseSession session, AssetNode node, int cellPixels, CancellationToken cancellationToken = default,
+        DdsThumbnailProducer? persistentDds = null, double deviceScale = 1)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
@@ -52,6 +53,11 @@ internal static class AssetThumbnailSource
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (persistentDds is not null && node.Kind == AssetNodeKind.Texture && IsDdsName(node.Name))
+        {
+            return persistentDds.TryRender(session, node, cellPixels, deviceScale, cancellationToken, out _);
+        }
 
         var texture = TryDecode(session, node);
         if (texture is null || texture.Width <= 0 || texture.Height <= 0)

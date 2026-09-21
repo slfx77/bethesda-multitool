@@ -1110,4 +1110,22 @@
   <data name="Shadowkey_Ready" xml:space="preserve"><value>Slot {0} · frame {1} · skin {2}</value></data>
   <data name="Shadowkey_Failed" xml:space="preserve"><value>Model preview failed: {0}</value></data>
   <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>The native preview could not finish closing. The window remains open to protect its resources. See the diagnostic log.</value></data>
+  <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Image and sprite assets</value></data>
+  <data name="AssetGallery_Bytes" xml:space="preserve"><value>{0:N0} bytes</value></data>
+  <data name="AssetGallery_SizeAndPreview" xml:space="preserve"><value>{0:N0} bytes; thumbnail {1:N0} × {2:N0} pixels</value></data>
+  <data name="AssetGallery_Metadata" xml:space="preserve"><value>Name: {0}
+Path: {1}
+Type: {2}
+{3}</value></data>
+  <data name="AssetGallery_Texture" xml:space="preserve"><value>Texture</value></data>
+  <data name="AssetGallery_Sprite" xml:space="preserve"><value>Sprite</value></data>
+  <data name="AssetGallery_NoPreview" xml:space="preserve"><value>No preview is available for this asset.</value></data>
+  <data name="AssetGallery_Counts" xml:space="preserve"><value>{0:N0} of {1:N0} previewable, {2:N0} other</value></data>
+  <data name="AssetGallery_SettingsFailed" xml:space="preserve"><value>The view preference could not be saved or restored.</value></data>
+  <data name="AssetGallery_ClearThumbnailCache.Content" xml:space="preserve"><value>Clear thumbnail cache</value></data>
+  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear thumbnail cache</value></data>
+  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear stored DDS/DDX thumbnails. Current previews stay open. Browsing may store new thumbnails.</value></data>
+  <data name="AssetGallery_CacheClearing" xml:space="preserve"><value>Clearing thumbnail cache...</value></data>
+  <data name="AssetGallery_CacheCleared" xml:space="preserve"><value>Stored thumbnails cleared. Browsing may store new thumbnails.</value></data>
+  <data name="AssetGallery_CacheClearFailed" xml:space="preserve"><value>Could not clear the thumbnail cache.</value></data>
 </root>

@@ -1,0 +1,194 @@
+using BethesdaMultitool.Core.AssetBrowse;
+using Slfx77.Multitool.Core.Browsing;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.AssetBrowse;
+
+/// <summary>Exercises the actual app projection against original source trees and their shared export-check owner.</summary>
+public sealed class AssetGalleryProjectionTests
+{
+    /// <summary>Folder scope preserves the existing image/sprite admission and builder order without recursive flattening.</summary>
+    [Fact]
+    public async Task DirectChildren_KeepOriginalOrderAndExistingEligibility()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("nested/hidden.dds", 1), ("z.dds", 2), ("a.frm", 3), ("b.nif", 4), ("archive.bsa", 5));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var selection = new AssetTreeSelection(browser.Current!);
+        using var gallery = new AssetGalleryProjection(selection, "");
+
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        Assert.Equal(new[] { "a.frm", "z.dds" }, gallery.Items.Select(node => node.Name));
+        Assert.Equal(2, gallery.OtherCount);
+        Assert.Equal(gallery.Items, gallery.VisibleItems);
+        Assert.All(gallery.Items, node => Assert.Contains(node, source.Session.Root.Children));
+        Assert.Empty(selection.CaptureSelected(browser.Current!));
+    }
+
+    /// <summary>Name and relative-path search retain exact nodes and case-insensitive literal matching.</summary>
+    [Fact]
+    public async Task Search_MatchesNamesAndRelativePathsWithoutChangingOrder()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("Textures/Alpha.dds", 1), ("Textures/Beta.dds", 2));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "");
+        Assert.True(gallery.TryShowFolder(Assert.Single(source.Session.Root.Children)));
+        var first = gallery.Items[0];
+        Assert.True(gallery.TrySetQuery("ALPHA"));
+        Assert.Same(first, Assert.Single(gallery.VisibleItems));
+        Assert.True(gallery.TrySetQuery(@"TEXTURES\"));
+        Assert.Equal(gallery.Items, gallery.VisibleItems);
+        Assert.True(gallery.TrySetQuery(" Alpha"));
+        Assert.Empty(gallery.VisibleItems);
+        Assert.True(gallery.TrySetQuery("  "));
+        Assert.Same(first, gallery.VisibleItems[0]);
+    }
+
+    /// <summary>A hidden gallery row and checks outside its folder remain in the same operation-owned export capture.</summary>
+    [Fact]
+    public async Task Filtering_PreservesHiddenChecksAndSourceWideExport()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("shown/a.dds", 1), ("shown/b.dds", 2), ("elsewhere/c.bin", 3));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var snapshot = browser.Current!;
+        var selection = new AssetTreeSelection(snapshot);
+        using var gallery = new AssetGalleryProjection(selection, "");
+        var outside = source.Session.Root.Children[0].Children[0];
+        Assert.True(gallery.TryShowFolder(source.Session.Root.Children[1]));
+        var hidden = gallery.Items[0];
+        Assert.True(gallery.TrySetChecked(hidden, true));
+        selection.SetChecked(snapshot, outside, true);
+        Assert.True(gallery.TrySetQuery("b.dds"));
+        Assert.DoesNotContain(hidden, gallery.VisibleItems);
+        Assert.Equal(new[] { outside, hidden }, selection.CaptureSelected(snapshot));
+        Assert.True(hidden.IsChecked);
+        Assert.False(gallery.TrySetChecked(outside, false));
+        Assert.Equal(2, selection.Checks.SelectedCount);
+    }
+
+    /// <summary>Search hides native row selection without losing logical focus or selecting a replacement row.</summary>
+    [Fact]
+    public async Task HiddenFocus_ReturnsWhenSearchClearsWithoutTouchingChecks()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("a.dds", 1), ("b.dds", 2));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var selection = new AssetTreeSelection(browser.Current!);
+        using var gallery = new AssetGalleryProjection(selection, "");
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        var focused = gallery.Items[0];
+        Assert.True(gallery.TryFocus(focused));
+        Assert.True(gallery.TrySetQuery("b.dds"));
+        Assert.Null(gallery.VisibleFocus);
+        Assert.Same(focused, gallery.Focus);
+        Assert.False(gallery.TryFocus(focused));
+        Assert.True(gallery.TrySetQuery(""));
+        Assert.Same(focused, gallery.VisibleFocus);
+        Assert.Empty(selection.CaptureSelected(browser.Current!));
+    }
+
+    /// <summary>Repeated sibling selection preserves folder/tile references; equal labels in another folder are different occurrences.</summary>
+    [Fact]
+    public async Task FolderNavigation_RetainsSameFolderAndDistinguishesDuplicateLabels()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("first/same.dds", 1), ("second/same.dds", 2));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "same");
+        var first = source.Session.Root.Children[0];
+        Assert.True(gallery.TryShowFolder(first));
+        var items = gallery.Items;
+        var focused = Assert.Single(items);
+        Assert.True(gallery.TryFocus(focused));
+        Assert.False(gallery.TryShowFolder(first));
+        Assert.Same(items, gallery.Items);
+        Assert.Same(focused, gallery.Focus);
+        Assert.True(gallery.TryShowFolder(source.Session.Root.Children[1]));
+        Assert.Null(gallery.Focus);
+        var replacement = Assert.Single(gallery.VisibleItems);
+        Assert.Equal(focused.Name, replacement.Name);
+        Assert.NotSame(focused, replacement);
+        Assert.False(gallery.TrySetChecked(focused, true));
+        Assert.False(replacement.IsChecked);
+    }
+
+    /// <summary>A same-path source replacement rejects obsolete commands even while the original filesystem remains leased.</summary>
+    [Fact]
+    public async Task SourceReplacement_RejectsRetiredRowsAndPreservesExactNewIdentity()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("same.dds", 1));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var firstSnapshot = browser.Current!;
+        await using var oldLease = firstSnapshot.AcquireLease();
+        using var oldGallery = new AssetGalleryProjection(new AssetTreeSelection(firstSnapshot), "same");
+        Assert.True(oldGallery.TryShowFolder(source.Session.Root));
+        var oldNode = Assert.Single(oldGallery.Items);
+        Assert.True(oldGallery.TryFocus(oldNode));
+        var replacement = CreateSource(("same.dds", 2));
+        await browser.ReplaceAsync(replacement, TestContext.Current.CancellationToken);
+        using var currentGallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "same");
+        Assert.True(currentGallery.TryShowFolder(replacement.Session.Root));
+        Assert.False(oldGallery.TrySetChecked(oldNode, true));
+        Assert.False(oldGallery.TryFocus(oldNode));
+        Assert.False(oldGallery.TrySetQuery(""));
+        Assert.False(currentGallery.TrySetChecked(oldNode, true));
+        Assert.NotSame(oldNode, Assert.Single(currentGallery.VisibleItems));
+        Assert.False(currentGallery.Items[0].IsChecked);
+        Assert.Null(currentGallery.Focus);
+    }
+
+    /// <summary>Matching generation numbers and labels from another browser do not admit a foreign folder or row.</summary>
+    [Fact]
+    public async Task ForeignSource_DoesNotChangeTheCurrentProjection()
+    {
+        await using var browser = new BrowserSession();
+        await using var foreignBrowser = new BrowserSession();
+        var source = CreateSource(("same.dds", 1));
+        var foreign = CreateSource(("same.dds", 1));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        await foreignBrowser.ReplaceAsync(foreign, TestContext.Current.CancellationToken);
+        Assert.Equal(browser.Current!.Generation, foreignBrowser.Current!.Generation);
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current), "");
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        Assert.False(gallery.TryShowFolder(foreign.Session.Root));
+        Assert.False(gallery.TryFocus(foreign.Session.Root.Children[0]));
+        Assert.False(gallery.TrySetChecked(foreign.Session.Root.Children[0], true));
+        Assert.Same(source.Session.Root, gallery.Folder);
+        Assert.Same(source.Session.Root.Children[0], Assert.Single(gallery.VisibleItems));
+    }
+
+    /// <summary>Disposing presentation prevents delayed commands without clearing source checks or retiring its filesystem.</summary>
+    [Fact]
+    public async Task Disposal_ClosesPresentationAdmissionAndLeavesOperationChecksIntact()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("same.dds", 1));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var snapshot = browser.Current!;
+        var selection = new AssetTreeSelection(snapshot);
+        using var gallery = new AssetGalleryProjection(selection, "");
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        var node = Assert.Single(gallery.Items);
+        Assert.True(gallery.TrySetChecked(node, true));
+        gallery.Dispose();
+        Assert.Empty(gallery.Items);
+        Assert.Empty(gallery.VisibleItems);
+        Assert.Null(gallery.Folder);
+        Assert.False(gallery.TrySetChecked(node, false));
+        Assert.False(gallery.TryShowFolder(source.Session.Root));
+        Assert.Same(node, Assert.Single(selection.CaptureSelected(snapshot)));
+        Assert.False(snapshot.CancellationToken.IsCancellationRequested);
+    }
+
+    /// <summary>Transfers the existing in-memory VFS through the real builder and source ownership seam.</summary>
+    /// <param name="entries">Bounded synthetic paths and lengths; no private payloads.</param>
+    /// <returns>A fresh owned Bethesda source and exact completed tree.</returns>
+    private static BethesdaBrowseSource CreateSource(params (string Path, long Size)[] entries)
+    {
+        var filesystem = new FakeGameFileSystem(entries);
+        return new BethesdaBrowseSource(new AssetBrowseSession(filesystem, "gallery", "gallery", AssetTreeBuilder.Build(filesystem, "gallery")));
+    }
+}

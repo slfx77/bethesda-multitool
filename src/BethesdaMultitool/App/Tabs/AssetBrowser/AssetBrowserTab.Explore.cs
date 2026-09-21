@@ -65,9 +65,10 @@ public sealed partial class AssetBrowserTab
             _session = source.Session;
             _selection = new AssetTreeSelection(snapshot);
             SourcePathTextBox.Text = source.Session.SourcePath;
-            _loader = new AssetThumbnailLoader(DispatcherQueue, _thumbnails, ThumbnailCellPixels,
-                XamlRoot?.RasterizationScale ?? 1.0);
+            _loader = new AssetThumbnailLoader(DispatcherQueue, ThumbnailCellPixels,
+                XamlRoot?.RasterizationScale ?? 1.0, _thumbnailObservation);
             _loader.BeginSession(_session, snapshot.CancellationToken);
+            AttachGallerySource();
             ShowTree(_session);
             ShowGallery(_session.Root);
         }
