@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     private Direct3D12Graphics? _nativeGraphics;
     private bool _isClosing;
     private readonly Dictionary<string, SolidColorBrush> _captionShortcutBrushes = new(StringComparer.Ordinal);
+    private bool _captionShortcutLayoutPending;
 
     /// <summary>The shared navigation owning implemented application destinations.</summary>
     private NavigationView NavView => ApplicationFrame.Navigation;
@@ -255,13 +256,61 @@ public sealed partial class MainWindow : Window
     {
         if (_isClosing || ApplicationFrame.TitleBar.XamlRoot is not { } root) return;
         var titleBar = AppWindow.TitleBar;
+        var layoutChanged = UpdateCaptionInsets(root.RasterizationScale);
         // This window retains the three standard system buttons. Insets are physical pixels; XAML uses DIPs.
         var width = Math.Max(titleBar.LeftInset, titleBar.RightInset) / (3 * root.RasterizationScale);
         var height = titleBar.Height / root.RasterizationScale;
         if (width > 0 && (!double.IsFinite(HelpShortcutsButton.Width) || Math.Abs(HelpShortcutsButton.Width - width) > 0.01))
+        {
             HelpShortcutsButton.Width = width;
+            layoutChanged = true;
+        }
         if (height > 0 && (!double.IsFinite(HelpShortcutsButton.Height) || Math.Abs(HelpShortcutsButton.Height - height) > 0.01))
+        {
             HelpShortcutsButton.Height = height;
+            layoutChanged = true;
+        }
+        if (layoutChanged)
+            _captionShortcutLayoutPending = true;
+        else if (_captionShortcutLayoutPending)
+        {
+            _captionShortcutLayoutPending = false;
+            // Refresh the passthrough rectangles only after the relocated header has been arranged.
+            if (ApplicationFrame.TitleBar is TitleBar control) control.RecomputeDragRegions();
+            var bounds = HelpShortcutsButton.TransformToVisual(null).TransformBounds(
+                new Windows.Foundation.Rect(0, 0, HelpShortcutsButton.ActualWidth, HelpShortcutsButton.ActualHeight));
+            Logger.Instance.Debug("[TitleBar] Arranged shortcut: left={0:F2}, right={1:F2}, native content bounds={2:F2}..{3:F2}, scale={4:F2}.",
+                bounds.Left, bounds.Right, titleBar.LeftInset / root.RasterizationScale,
+                root.Size.Width - titleBar.RightInset / root.RasterizationScale, root.RasterizationScale);
+        }
+    }
+
+    /// <summary>Refreshes the pinned TitleBar template's reserved system-button space after native metrics change.</summary>
+    /// <param name="scale">The current physical-pixel to XAML scale.</param>
+    /// <returns>Whether padding changed and needs another layout pass.</returns>
+    private bool UpdateCaptionInsets(double scale)
+    {
+        var control = ApplicationFrame.TitleBar;
+        // WindowChrome can select Tall after the template's initial inset calculation.
+        // Keep the actual reservation current; the optional drag spacer is not caption padding.
+        if (VisualTreeHelper.GetChildrenCount(control) != 1
+            || VisualTreeHelper.GetChild(control, 0) is not Grid { Name: "PART_LayoutRoot" } layout
+            || layout.FindName("LeftPaddingColumn") is not ColumnDefinition left
+            || layout.FindName("RightPaddingColumn") is not ColumnDefinition right
+            || !layout.ColumnDefinitions.Contains(left) || !layout.ColumnDefinitions.Contains(right)) return false;
+
+        var native = AppWindow.TitleBar;
+        var rtl = control.FlowDirection == FlowDirection.RightToLeft;
+        var leftWidth = (rtl ? native.RightInset : native.LeftInset) / scale;
+        var rightWidth = (rtl ? native.LeftInset : native.RightInset) / scale;
+        if (Math.Abs(left.Width.Value - leftWidth) <= 0.01 && Math.Abs(right.Width.Value - rightWidth) <= 0.01)
+            return false;
+
+        Logger.Instance.Debug("[TitleBar] Refresh caption padding: left={0:F2}->{1:F2}, right={2:F2}->{3:F2}, scale={4:F2}.",
+            left.Width.Value, leftWidth, right.Width.Value, rightWidth, scale);
+        left.Width = new GridLength(leftWidth);
+        right.Width = new GridLength(rightWidth);
+        return true;
     }
 
     /// <summary>Reuses the caption colors already selected by the shared window chrome for the new theme.</summary>
