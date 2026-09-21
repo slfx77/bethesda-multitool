@@ -41,7 +41,7 @@ public sealed partial class SingleFileTab
         var level = NpcPreviewPlayerLevelNumberBox.Value;
         ushort? previewLevel = double.IsFinite(level) ? (ushort)Math.Clamp(level, 1, ushort.MaxValue) : null;
         var npc = NpcListView.SelectedItem as NpcListItem;
-        if (!CanGenerateActorInventory() || previewLevel is null || Math.Truncate(level) != level ||
+        if (!CanGenerateActorInventory() || previewLevel is null || !Math.Truncate(level).Equals(level) ||
             !ReferenceEquals(_actorGeneratedInspector, _actorInspector) ||
             _actorGeneratedInspection?.FormId != npc?.FormId)
         {
@@ -115,12 +115,12 @@ public sealed partial class SingleFileTab
         if (!CanGenerateActorInventory() || NpcListView.SelectedItem is not NpcListItem npc) return;
         var rawLevel = NpcPreviewPlayerLevelNumberBox.Value;
         var rawSeed = ActorInventorySeedNumberBox.Value;
-        if (!double.IsFinite(rawLevel) || rawLevel < 1 || rawLevel > ushort.MaxValue || Math.Truncate(rawLevel) != rawLevel)
+        if (!double.IsFinite(rawLevel) || rawLevel < 1 || rawLevel > ushort.MaxValue || !Math.Truncate(rawLevel).Equals(rawLevel))
         {
             RuntimeLocalization.Set(ActorInventoryNotice, TextBlock.TextProperty, "ActorInventory_LevelRequired");
             return;
         }
-        if (!double.IsFinite(rawSeed) || rawSeed < 0 || rawSeed > uint.MaxValue || Math.Truncate(rawSeed) != rawSeed)
+        if (!double.IsFinite(rawSeed) || rawSeed < 0 || rawSeed > uint.MaxValue || !Math.Truncate(rawSeed).Equals(rawSeed))
         {
             RuntimeLocalization.Set(ActorInventoryNotice, TextBlock.TextProperty, "ActorInventory_SeedRequired");
             return;

@@ -247,9 +247,13 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     {
         var previous = SubTabOf(SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem)
                        ?? AnalysisSubTab.Summary;
-        var visibleTabs = _exploreHost ? ExplorePanePolicy.ForExplore(fileType, _exploreMaps)
-            : _recoveryHost ? ExplorePanePolicy.ForRecovery(fileType)
-            : AnalysisSubTabPolicy.VisibleFor(fileType);
+        IReadOnlyList<AnalysisSubTab> visibleTabs;
+        if (_exploreHost)
+            visibleTabs = ExplorePanePolicy.ForExplore(fileType, _exploreMaps);
+        else if (_recoveryHost)
+            visibleTabs = ExplorePanePolicy.ForRecovery(fileType);
+        else
+            visibleTabs = AnalysisSubTabPolicy.VisibleFor(fileType);
         var visibleItems = visibleTabs.Select(SubTabItem).ToArray();
         var selectedItem = SubTabView.SelectedItem as Microsoft.UI.Xaml.Controls.TabViewItem;
         var retainSelected = selectedItem is not null &&

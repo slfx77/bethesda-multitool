@@ -280,7 +280,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // A file's own folder is the useful scope when a leaf is picked, so the gallery keeps
         // showing its siblings rather than emptying.
         ShowGallery(node.Kind == AssetNodeKind.Folder ? node : node.Parent ?? node);
-        ShowMeshOrGallery(node);
+        if (!SelectShadowkeyPack(node)) ShowMeshOrGallery(node);
         ShowAudio(node);
         ShowVideo(node);
         ShowLevel2D(node);
@@ -763,12 +763,43 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         return treeNode;
     }
 
-    /// <summary>Clears source identity immediately, then releases media before the source's retained ownership.</summary>
-    /// <returns>Completion of current native media and source cleanup; canceled reads retain their own leases.</returns>
-    public async ValueTask CloseSourceAsync()
+    /// <summary>Revokes source admission immediately and serializes complete source retirement before another attachment.</summary>
+    /// <returns>The captured close attempt; failure retains native prerequisites and blocks later attachment.</returns>
+    public ValueTask CloseSourceAsync()
     {
-        _sourceGeneration++;
+        var generation = ++_sourceGeneration;
         _audioSelectionVersion++;
+        _shadowkeySourceClosing = true;
+        var previous = _sourceCloseWork;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _sourceCloseWork = completion.Task;
+        _ = CloseSourceObservedAsync(previous, generation, completion);
+        return new ValueTask(completion.Task);
+    }
+
+    /// <summary>Settles the predecessor before touching source fields, preserving each attachment's generation check.</summary>
+    /// <param name="previous">The preceding source retirement; a failed native clear is not retried implicitly.</param>
+    /// <param name="generation">The identity synchronously claimed by this close caller.</param>
+    /// <param name="completion">The already published result observed by attachment and disposal.</param>
+    /// <returns>Completion after this exact close result is published.</returns>
+    private async Task CloseSourceObservedAsync(Task previous, int generation, TaskCompletionSource completion)
+    {
+        await Task.Yield();
+        try
+        {
+            await previous;
+            await CloseSourceCoreAsync(generation);
+            completion.TrySetResult();
+        }
+        catch (Exception failure) { completion.TrySetException(failure); }
+    }
+
+    /// <summary>Clears native work before releasing the old source, with parallel closes excluded by the task chain.</summary>
+    /// <param name="generation">Only this latest close may reopen source admission.</param>
+    /// <returns>Complete media and source cleanup; a native clear failure leaves owned source fields retained.</returns>
+    private async Task CloseSourceCoreAsync(int generation)
+    {
+        await ClearShadowkeySourceAsync();
         var lease = _sourceLease;
         var session = _session;
         var standaloneOwner = _standaloneSourceOwner;
@@ -834,6 +865,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 }
             }
         }
+        if (generation == _sourceGeneration) _shadowkeySourceClosing = false;
     }
 
     /// <summary>Begins asynchronous teardown for callers using the existing synchronous control contract.</summary>
@@ -842,9 +874,25 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _ = DisposeAndReportAsync();
     }
 
-    /// <summary>Releases media and preparation leases before the owning window retires its source.</summary>
-    /// <returns>The same completion task for every teardown request.</returns>
-    public ValueTask DisposeAsync() => new(_disposeTask ??= DisposeCoreAsync());
+    /// <summary>Publishes one teardown result before callbacks can reenter native retirement.</summary>
+    /// <returns>The same complete retirement result for every caller.</returns>
+    public ValueTask DisposeAsync()
+    {
+        if (_disposeTask is not null) return new ValueTask(_disposeTask);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _disposeTask = completion.Task;
+        _ = DisposeAssetBrowserObservedAsync(completion);
+        return new ValueTask(completion.Task);
+    }
+
+    /// <summary>Observes the complete staged retirement and forwards its original failure to every caller.</summary>
+    /// <param name="completion">The already published disposal result.</param>
+    /// <returns>Completion after the retained disposal result is settled.</returns>
+    private async Task DisposeAssetBrowserObservedAsync(TaskCompletionSource completion)
+    {
+        try { await DisposeCoreAsync(); completion.TrySetResult(); }
+        catch (Exception failure) { completion.TrySetException(failure); }
+    }
 
     /// <summary>Observes asynchronous teardown failures for synchronous disposal callers.</summary>
     private async Task DisposeAndReportAsync()
@@ -856,40 +904,45 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
     }
 
-    /// <summary>Detaches UI observers, drains native audio ownership, and releases the remaining previews.</summary>
+    /// <summary>Attempts every independent cleanup stage while retaining prerequisites of an unretired native view.</summary>
+    /// <returns>Completion after caller tasks and native owners have attempted retirement.</returns>
+    /// <exception cref="AggregateException">One or more stages failed; native proof determines window/source retention.</exception>
     private async Task DisposeCoreAsync()
     {
         _disposed = true;
-        _mediaActivity.Dispose();
-        _videoLoad.Dispose();
-        _levelLoad.Dispose();
-        _skyLoad.Dispose();
-        _meshLoad.Dispose();
+        List<Exception> failures = [];
+        try { _mediaActivity.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _videoLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _levelLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _skyLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _meshLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
         _audioSession.Failed -= AudioSession_Failed;
-        try
+        try { if (_exportCancellation is { } cancellation) await cancellation.CancelAsync(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { await _sourceCloseWork; }
+        catch (Exception failure) { failures.Add(failure); }
+        try { await DisposeShadowkeyAsync(); }
+        catch (Exception failure) { failures.Add(failure); }
+        if (NativeResourcesRetired)
         {
-            try
-            {
-                if (_exportCancellation is { } cancellation)
-                {
-                    await cancellation.CancelAsync();
-                }
-            }
-            finally
-            {
-                await CloseSourceAsync();
-            }
+            // Native retirement succeeded; a prior clear failure no longer retains a native dependency.
+            _sourceCloseWork = Task.CompletedTask;
+            try { await CloseSourceAsync(); }
+            catch (Exception failure) { failures.Add(failure); }
         }
-        finally
-        {
-            try { await _audioSession.DisposeAsync(); }
-            finally
-            {
-                NativeAudioPreview.Dispose();
-                _meshViewer?.Dispose();
-                _meshViewer = null;
-                _thumbnails.Dispose();
-            }
-        }
+        try { await _audioSession.DisposeAsync(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { NativeAudioPreview.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _meshViewer?.Dispose(); _meshViewer = null; }
+        catch (Exception failure) { failures.Add(failure); }
+        try { _thumbnails.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        if (failures.Count != 0) throw new AggregateException("Asset browser retirement failed.", failures);
     }
 }

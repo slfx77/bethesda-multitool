@@ -5,6 +5,16 @@ owner's existing [decoded-session and native-bridge design][design]. It proposes
 neither a competing contract nor an application timer replacement. No decoder,
 native playback, corpus or release acceptance was performed for this document.
 
+The Shared owner's later checkpoint `fd4fc9a` implements decoded track/session
+ownership and the native bridge described in
+[decoded media playback](C:/dev/Multitool/Multitool.Shared/.worktrees/media-process-v1/docs/decoded-media-playback.md).
+Its recorded synthetic native probes cover replay, overlapping seeks, pause,
+departure, replacement and shutdown. BMT remains pinned to `88326240`; no classic
+codec adapter or timer replacement has adopted that checkpoint. The requirements
+below remain the consumer acceptance criteria. Native buffers retained after a
+seek add memory beyond active-generation reservations, and track changes require
+a newly prepared input in that implementation.
+
 ## Existing capabilities and limits
 
 | Family and source | Timing, geometry and palette behavior to retain | Audio capability and admission limits |

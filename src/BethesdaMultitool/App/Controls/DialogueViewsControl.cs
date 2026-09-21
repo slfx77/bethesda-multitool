@@ -109,7 +109,9 @@ public sealed class DialogueViewsControl : UserControl
     internal async Task LoadPathAsync(string path)
     {
         var generation = ++_generation;
+#pragma warning disable S6966 // Cancel synchronously before replacing the load owner; awaiting here would allow a newer load to publish its owner first.
         _loading?.Cancel();
+#pragma warning restore S6966
         using var cancellation = new CancellationTokenSource();
         _loading = cancellation;
         _open.IsEnabled = _folder.IsEnabled = false;
@@ -121,7 +123,10 @@ public sealed class DialogueViewsControl : UserControl
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Loaded", documents.Count);
             if (documents.Count > 0) { _documents.SelectedIndex = 0; }
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // Superseded/reset loads finish without publishing their obsolete result.
+        }
         finally
         {
             if (ReferenceEquals(_loading, cancellation))

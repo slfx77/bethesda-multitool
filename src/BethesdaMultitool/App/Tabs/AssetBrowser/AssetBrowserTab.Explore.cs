@@ -47,6 +47,7 @@ public sealed partial class AssetBrowserTab
     /// <returns>Completion after the prior audio input is retired and this source is attached.</returns>
     internal async Task AttachWorkspaceSourceAsync(BrowserSnapshot snapshot)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (snapshot.Source is not BethesdaBrowseSource source)
             throw new ArgumentException("The workspace source is not a Bethesda filesystem.", nameof(snapshot));
         var lease = snapshot.AcquireLease();

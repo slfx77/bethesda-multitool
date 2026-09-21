@@ -6,6 +6,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.WinUI.Direct3D12;
+using Slfx77.Multitool.WinUI.Workflows;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -22,6 +24,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private ExploreSourcePlan? _plan;
     private bool _changingSelection;
     private bool _hasRecords;
+    private bool _presentationActive;
+    private Task? _disposeTask;
     private bool _disposed;
 
     /// <summary>Creates persistent data and asset hosts and connects their navigation and busy state to the shared shell.</summary>
@@ -53,6 +57,30 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         DataBrowser.BusyChanged += OnDataBusyChanged;
         UpdateView();
         Loaded += OnLoaded;
+    }
+
+    /// <summary>Borrows the containing window's native graphics and workflow services for the retained asset pane.</summary>
+    /// <param name="graphics">Window-owned graphics retained until NativeResourcesRetired is true.</param>
+    /// <param name="window">The same window's borrowed localization, picker and diagnostic services.</param>
+    /// <remarks>The asset pane's matching implementation must track and drain Shadowkey preparation/adoption,
+    /// then await its presenter before publishing NativeResourcesRetired. This bridge owns no second presenter.</remarks>
+    internal void EnableShadowkeyPreview(Direct3D12Graphics graphics, IWindowWorkflowServices window)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        AssetsBrowser.EnableShadowkeyPreview(graphics, window);
+        AssetsBrowser.SetShadowkeyPresentationActive(_presentationActive && WorkspaceShell.SelectedView == "assets");
+    }
+
+    /// <summary>Publishes native retirement independently of unrelated data or source cleanup failures.</summary>
+    internal bool NativeResourcesRetired => AssetsBrowser.NativeResourcesRetired;
+
+    /// <summary>Stops native activity on outer navigation while retaining the selected asset and camera.</summary>
+    /// <param name="active">Whether this Explore workspace is the window's presented destination.</param>
+    internal void SetPresentationActive(bool active)
+    {
+        if (_disposed) return;
+        _presentationActive = active;
+        AssetsBrowser.SetShadowkeyPresentationActive(active && WorkspaceShell.SelectedView == "assets");
     }
 
     /// <summary>The rich browser retains its record/world navigation history.</summary>
@@ -160,7 +188,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             }
             else
             {
-                await LoadRecordsAsync(plan.AnalysisPath, cancellation.Token, autoOpen);
+                await LoadRecordsAsync(plan.AnalysisPath, autoOpen, cancellation.Token);
             }
             cancellation.Token.ThrowIfCancellationRequested();
             WorkspaceStatus.IsOpen = false;
@@ -218,7 +246,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             SetBusy(true);
             await DataBrowser.ClearExploreSourceAsync();
             _hasRecords = false;
-            await LoadRecordsAsync(path, cancellation.Token, autoOpen: false);
+            await LoadRecordsAsync(path, autoOpen: false, cancellationToken: cancellation.Token);
             if (_plan is { } plan) _plan = plan with { AnalysisPath = path, AnalysisType = DataBrowser.SourceType };
             WorkspaceStatus.IsOpen = false;
         }
@@ -238,9 +266,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
 
     /// <summary>Loads the rich record host and shows Data unless the user already selected Maps.</summary>
     /// <param name="path">The primary plugin, save, dump, or supported classic data path.</param>
-    /// <param name="cancellationToken">Cancels record analysis for a superseded opening.</param>
     /// <param name="autoOpen">Applies startup view arguments during the initial command-line opening.</param>
-    private async Task LoadRecordsAsync(string path, CancellationToken cancellationToken, bool autoOpen)
+    /// <param name="cancellationToken">Cancels record analysis for a superseded opening.</param>
+    private async Task LoadRecordsAsync(string path, bool autoOpen, CancellationToken cancellationToken)
     {
         ShowLocalizedStatus("Explore_LoadingRecords", InfoBarSeverity.Informational);
         RecordPlaceholder.Visibility = Visibility.Collapsed;
@@ -281,6 +309,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         DataBrowser.Visibility = assets || classicMap ? Visibility.Collapsed : Visibility.Visible;
         if (assets || classicMap) AssetsBrowser.ShowWorkspaceMaps(classicMap);
         else DataBrowser.ShowExploreMaps(maps);
+        AssetsBrowser.SetShadowkeyPresentationActive(_presentationActive && assets);
         RecordPlaceholder.Visibility = !assets && !classicMap && !_hasRecords
             ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -315,11 +344,33 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Cancels opening and releases viewers before retiring their shared source.</summary>
     /// <returns>Completion after every viewer and the shared source have attempted teardown.</returns>
     /// <exception cref="AggregateException">One or more owner cleanup operations failed.</exception>
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (_disposeTask is not null) return new ValueTask(_disposeTask);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _disposeTask = completion.Task;
+        _ = DisposeExploreObservedAsync(completion);
+        return new ValueTask(completion.Task);
+    }
+
+    /// <summary>Publishes complete retirement to the result retained before callbacks can reenter disposal.</summary>
+    /// <param name="completion">The already published disposal result shared by all callers.</param>
+    /// <returns>Completion after the original retirement outcome is forwarded without implicit retry.</returns>
+    private async Task DisposeExploreObservedAsync(TaskCompletionSource completion)
+    {
+        try { await DisposeCoreAsync(); completion.TrySetResult(); }
+        catch (Exception failure) { completion.TrySetException(failure); }
+    }
+
+    /// <summary>Retains one teardown result and preserves source prerequisites when native retirement fails.</summary>
+    /// <returns>Completion after the pending source operation and each dependent viewer retire.</returns>
+    private async Task DisposeCoreAsync()
+    {
         _disposed = true;
+        _presentationActive = false;
         List<Exception>? failures = null;
+        try { AssetsBrowser.SetShadowkeyPresentationActive(false); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
         if (_openCancellation is { } cancellation)
         {
             try { await cancellation.CancelAsync(); }
@@ -334,8 +385,16 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             catch (Exception exception) { (failures ??= []).Add(exception); }
             try { await DataBrowser.DisposeAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
-            try { await _browser.DisposeAsync(); }
-            catch (Exception exception) { (failures ??= []).Add(exception); }
+            if (NativeResourcesRetired)
+            {
+                try { await _browser.DisposeAsync(); }
+                catch (Exception exception) { (failures ??= []).Add(exception); }
+            }
+            else
+            {
+                (failures ??= []).Add(new InvalidOperationException(
+                    "The workspace retains its source because native scene retirement is incomplete."));
+            }
             if (failures is { Count: > 0 })
             {
                 throw new AggregateException("Workspace owner cleanup failed.", failures);

@@ -104,7 +104,7 @@
     <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.Media/Slfx77.Multitool.Media.csproj"
                       AdditionalProperties="TargetFramework=net10.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
                       GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
-    <PackageReference Include="Magick.NET-Q16-AnyCPU" />
+    <PackageReference Include="Magick.NET-Q16-AnyCPU" GeneratePathProperty="true" />
     <PackageReference Include="BCnEncoder.Net" />
     <PackageReference Include="SharpGLTF.Toolkit" />
     <PackageReference Include="System.CommandLine" />
@@ -116,6 +116,9 @@
 
   <!-- Windows GUI packages -->
   <ItemGroup Condition="$(TargetFramework.Contains('windows'))">
+    <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.WinUI.Direct3D12/Slfx77.Multitool.WinUI.Direct3D12.csproj"
+                      AdditionalProperties="TargetFramework=net10.0-windows10.0.19041.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
+                      GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
     <ProjectReference Include="../../shared/Multitool.Shared/src/Slfx77.Multitool.WinUI/Slfx77.Multitool.WinUI.csproj"
                       AdditionalProperties="TargetFramework=net10.0-windows10.0.19041.0;TargetFrameworks=;RuntimeIdentifier=;RuntimeIdentifiers=;SelfContained=false;PublishSingleFile=false"
                       GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSingleFile" />
@@ -162,6 +165,27 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Assets\MapMarkers\*.png" />
   </ItemGroup>
+
+  <!-- Keep distribution notices readable beside both CLI and GUI single-file publishes. -->
+  <ItemGroup>
+    <None Include="../../LICENSE" Link="LICENSE" TargetPath="LICENSE"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="../../THIRD_PARTY_LICENSES" Link="THIRD_PARTY_LICENSES" TargetPath="THIRD_PARTY_LICENSES"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <!-- Preserve the exact notice shipped with the restored, centrally pinned native image package. -->
+  <ItemGroup Condition="'$(PkgMagick_NET-Q16-AnyCPU)' != '' and Exists('$(PkgMagick_NET-Q16-AnyCPU)/Notice.txt')">
+    <None Include="$(PkgMagick_NET-Q16-AnyCPU)/Notice.txt"
+          Link="licenses/Magick.NET-Q16-AnyCPU/Notice.txt"
+          TargetPath="licenses/Magick.NET-Q16-AnyCPU/Notice.txt"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="RequireMagickDistributionNotice" BeforeTargets="ComputeFilesToPublish"
+          Condition="'$(IsCrossTargetingBuild)' != 'true'">
+    <Error Condition="'$(PkgMagick_NET-Q16-AnyCPU)' == '' or !Exists('$(PkgMagick_NET-Q16-AnyCPU)/Notice.txt')"
+           Text="The restored Magick.NET-Q16-AnyCPU Notice.txt is required for publishing. Run the coordinated locked restore to generate its package path." />
+  </Target>
 
   <!-- Runtime data files used by both CLI and GUI builds. -->
   <ItemGroup>

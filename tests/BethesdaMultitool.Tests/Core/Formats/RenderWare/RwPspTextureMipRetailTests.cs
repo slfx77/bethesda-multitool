@@ -43,6 +43,27 @@ public sealed class RwPspTextureMipRetailTests
         Assert.Equal("DF228FDCFAE01F1B089BC7D34F43699E896F4BCADDF9F4C0F65CF68609DF6DFE",
             Hash(bytes.AsSpan(resource.PayloadOffset, resource.PayloadLength)));
 
+        var origin = new RwPspTextureDictionaryOrigin("original:OblivionPSP:2007-1-11:GR.ARC",
+            87, "Hub_1", 98032192, bytes.Length, 0, resource.PayloadOffset, resource.AuthoringPath);
+        var dictionary = RwPspTextureDictionaryReader.TryRead(
+            bytes.AsSpan(resource.PayloadOffset, resource.PayloadLength), origin, 4 * 1024 * 1024, out var dictionaryError);
+        Assert.Null(dictionaryError);
+        Assert.NotNull(dictionary);
+        Assert.Equal(0x1C020065u, dictionary.LibraryId);
+        Assert.Equal(0x00090040u, dictionary.RawStructureWord);
+        Assert.Equal(64, dictionary.Rasters.Count);
+        var candidates = dictionary.FindExactName("ob_Rock2");
+        Assert.Equal(RwPspTextureCandidateStatus.Unique, candidates.Status);
+        var selectedRaster = Assert.Single(candidates.Occurrences);
+        Assert.Same(dictionary.Rasters[21], selectedRaster);
+        Assert.Equal(21, selectedRaster.Ordinal);
+        Assert.Equal((124652, 124664), (selectedRaster.Chunk.HeaderOffset, selectedRaster.Structure.HeaderOffset));
+        Assert.Equal(BodyHash, Hash(selectedRaster.Structure.Payload.Span));
+        var selectedTexture = selectedRaster.TryDecode(1024 * 1024, out var decodeError);
+        Assert.Null(decodeError);
+        Assert.NotNull(selectedTexture);
+        AssertAuthoredMips(selectedTexture);
+
         var bodyHeader = PinnedRasterBody(bytes, resource);
         var body = bytes.AsSpan(bodyHeader.PayloadOffset, bodyHeader.Size);
         Assert.Equal(BodyHash, Hash(body));
@@ -60,9 +81,12 @@ public sealed class RwPspTextureMipRetailTests
         // The source entry can be released or reused after parsing without changing any level.
         Array.Fill(bytes, (byte)0);
         AssertAuthoredMips(texture);
+        AssertAuthoredMips(selectedTexture);
+        Assert.Equal("DF228FDCFAE01F1B089BC7D34F43699E896F4BCADDF9F4C0F65CF68609DF6DFE", Hash(dictionary.Source.Span));
+        Assert.Equal(BodyHash, Hash(selectedRaster.Structure.Payload.Span));
     }
 
-    /// <summary>Reads only the fixed Hub_1 entry, never the full 180 MiB pack.</summary>
+    /// <summary>Reads only the fixed Hub_1 entry, never the full pack.</summary>
     /// <returns>The bounded original entry after exact metadata and content checks.</returns>
     private static byte[] ReadPinnedEntry()
     {

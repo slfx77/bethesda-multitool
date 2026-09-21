@@ -43,6 +43,7 @@ public static class Program
         "save",
         "dmp",
         "render",
+        "capture-shadowkey-native",
         "sprite",
         "classic",
         "audio",
@@ -197,6 +198,7 @@ public static class Program
         rootCommand.Subcommands.Add(SaveCommand.Create());
         rootCommand.Subcommands.Add(DmpCommand.Create());
         rootCommand.Subcommands.Add(RenderCommand.Create());
+        rootCommand.Subcommands.Add(ShadowkeyNativeCaptureCommand.Create());
         rootCommand.Subcommands.Add(SpriteCommand.Create());
         rootCommand.Subcommands.Add(ClassicCommand.Create());
         rootCommand.Subcommands.Add(AudioCommand.Create());

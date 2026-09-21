@@ -1093,4 +1093,21 @@
   <data name="AssetAudio_NotPlayable" xml:space="preserve"><value>Not a playable sound</value></data>
   <data name="AssetAudio_Format" xml:space="preserve"><value>{0:N0} Hz · {1}-bit</value></data>
   <data name="DialogueAudio_UnsupportedContainer" xml:space="preserve"><value>This voice container cannot be played by the native preview.</value></data>
+  <data name="Shadowkey_Slots.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model pack slots</value></data>
+  <data name="Shadowkey_Frame.Header" xml:space="preserve"><value>Frame (zero-based)</value></data>
+  <data name="Shadowkey_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey frame, zero-based</value></data>
+  <data name="Shadowkey_Skin.Header" xml:space="preserve"><value>Skin (zero-based)</value></data>
+  <data name="Shadowkey_Skin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey alternative skin, zero-based</value></data>
+  <data name="Shadowkey_Magenta.Content" xml:space="preserve"><value>Treat magenta as transparent</value></data>
+  <data name="Shadowkey_Magenta.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Optional color-key hypothesis. Off preserves opaque source colors; this is not an established game rule.</value></data>
+  <data name="Shadowkey_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model preview status</value></data>
+  <data name="Shadowkey_Opening" xml:space="preserve"><value>Opening model pack: {0}</value></data>
+  <data name="Shadowkey_SelectSlot" xml:space="preserve"><value>Select a model slot. The pack contains {0:N0} slots.</value></data>
+  <data name="Shadowkey_WholeNumbers" xml:space="preserve"><value>Choose whole-number frame and skin indices.</value></data>
+  <data name="Shadowkey_Preparing" xml:space="preserve"><value>Preparing slot {0}...</value></data>
+  <data name="Shadowkey_Unsupported" xml:space="preserve"><value>Slot {0} cannot be previewed: {1}</value></data>
+  <data name="Shadowkey_NativeUnavailable" xml:space="preserve"><value>The native preview could not present this slot. See the diagnostic log.</value></data>
+  <data name="Shadowkey_Ready" xml:space="preserve"><value>Slot {0} · frame {1} · skin {2}</value></data>
+  <data name="Shadowkey_Failed" xml:space="preserve"><value>Model preview failed: {0}</value></data>
+  <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>The native preview could not finish closing. The window remains open to protect its resources. See the diagnostic log.</value></data>
 </root>

@@ -9,7 +9,8 @@
   xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
   xmlns:playback="using:Slfx77.Multitool.WinUI.Playback"
   xmlns:shared="using:Slfx77.Multitool.WinUI.Controls"
-  xmlns:local="using:BethesdaMultitool">
+  xmlns:local="using:BethesdaMultitool"
+  xmlns:native="using:Slfx77.Multitool.WinUI.Direct3D12.Scenes">
 
   <Grid x:Name="BrowserLayout" Padding="16" VerticalAlignment="Stretch">
     <Grid.RowDefinitions>
@@ -308,6 +309,50 @@
                     </DataTemplate>
                   </GridView.ItemTemplate>
                 </GridView>
+
+                <Grid x:Name="ShadowkeyPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <ListView x:Name="ShadowkeySlots" Grid.Row="0" MaxHeight="170"
+                            SelectionMode="Single" SelectionChanged="ShadowkeySlots_SelectionChanged"
+                            live:RuntimeLocalization.Uid="Shadowkey_Slots"
+                            AutomationProperties.AutomationId="Assets.Shadowkey.Slots">
+                    <ListView.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                          <TextBlock Text="{Binding Index}" MinWidth="36" />
+                          <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListView.ItemTemplate>
+                  </ListView>
+                  <ctk:WrapPanel Grid.Row="1" Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="8">
+                    <NumberBox x:Name="ShadowkeyFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
+                               IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
+                               live:RuntimeLocalization.Uid="Shadowkey_Frame"
+                               ValueChanged="ShadowkeyOption_ValueChanged"
+                               AutomationProperties.AutomationId="Assets.Shadowkey.Frame" />
+                    <NumberBox x:Name="ShadowkeySkin" Minimum="0" Maximum="0" Value="0" SmallChange="1"
+                               IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
+                               live:RuntimeLocalization.Uid="Shadowkey_Skin"
+                               ValueChanged="ShadowkeyOption_ValueChanged"
+                               AutomationProperties.AutomationId="Assets.Shadowkey.Skin" />
+                    <CheckBox x:Name="ShadowkeyMagenta" IsChecked="False" IsEnabled="False"
+                              VerticalAlignment="Bottom" live:RuntimeLocalization.Uid="Shadowkey_Magenta"
+                              Checked="ShadowkeyMagenta_Changed" Unchecked="ShadowkeyMagenta_Changed"
+                              AutomationProperties.AutomationId="Assets.Shadowkey.MagentaKey" />
+                  </ctk:WrapPanel>
+                  <native:NativeScenePreview x:Name="ShadowkeyNativePreview" Grid.Row="2" MinHeight="240"
+                                             AutomationPrefix="Assets.Shadowkey.Native" />
+                  <TextBlock x:Name="ShadowkeyStatus" Grid.Row="3" TextWrapping="Wrap"
+                             live:RuntimeLocalization.Uid="Shadowkey_Status"
+                             AutomationProperties.LiveSetting="Polite"
+                             AutomationProperties.AutomationId="Assets.Shadowkey.Status" />
+                </Grid>
 
                 <!--  Sky backdrop. A classic sky is a flat scrolling image, not geometry, so it sits
                       BEHIND the 3D surface rather than going through the native NIF sky pass.  -->

@@ -1,6 +1,8 @@
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.WinUI.Localization;
 using Slfx77.Multitool.WinUI.Settings;
+using Slfx77.Multitool.WinUI.Direct3D12;
+using Slfx77.Multitool.WinUI.Workflows;
 using Windows.Graphics;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -14,10 +16,14 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     Main application window with NavigationView sidebar.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
+    Justification = "WinUI owns the window lifetime. AppWindow.Closing awaits DisposeWindowOwnersAsync and retains " +
+                    "graphics, chrome and HWND when native retirement fails; a separate IDisposable path would bypass that barrier.")]
 public sealed partial class MainWindow : Window
 {
     private Slfx77.Multitool.WinUI.Shell.WindowChrome? _windowChrome;
     private Task? _shutdownTask;
+    private Direct3D12Graphics? _nativeGraphics;
     private bool _isClosing;
 
     /// <summary>The shared navigation owning implemented application destinations.</summary>
@@ -73,6 +79,10 @@ public sealed partial class MainWindow : Window
         ExploreNavigationItem.Tag = "Explore";
             Slfx77.Multitool.WinUI.Localization.Localization.SetContext((FrameworkElement)Content, Localization);
             RecoveryFileTabContent.ConfigureWorkspaceHost(recovery: true);
+            var nativeWindow = new WindowWorkflowServices(this, Localization,
+                SetStatus, SetLocalizedStatus, ReportNativeWorkflowFailure);
+            _nativeGraphics = new Direct3D12Graphics();
+            ExploreTabContent.EnableShadowkeyPreview(_nativeGraphics, nativeWindow);
             InitializeExploreNavigation();
             Strings.Display.Changed += OnDisplayLanguageChanged;
             SettingsTabContent.InitializePreferences(Content as FrameworkElement);
@@ -140,6 +150,13 @@ public sealed partial class MainWindow : Window
         await Task.Yield();
         try { await shutdown; }
         catch (Exception exception) { Logger.Instance.Warn("[MainWindow] Teardown failed: {0}", exception); }
+        if (_nativeGraphics is not null)
+        {
+            // Shared retains the same faulted retirement task. There is no supported release retry:
+            // retain the native prerequisites and disabled tree instead of recreating or closing them.
+            SetLocalizedStatus("ShadowkeyNative_CloseBlocked.Text");
+            return;
+        }
         try { Close(); }
         catch (Exception exception) { Logger.Instance.Warn("[MainWindow] Final close failed: {0}", exception); }
     }
@@ -160,12 +177,27 @@ public sealed partial class MainWindow : Window
     /// <returns>Completion after all owners have been visited and collected failures have been logged.</returns>
     private async Task DisposeWindowOwnersAsync()
     {
-        Strings.Display.Changed -= OnDisplayLanguageChanged;
         List<Exception> failures = [];
         try { await SettingsTabContent.DisposeAsync(); }
         catch (Exception exception) { failures.Add(exception); }
         try { await ExploreTabContent.DisposeAsync(); }
         catch (Exception exception) { failures.Add(exception); }
+        if (_nativeGraphics is { } graphics)
+        {
+            try
+            {
+                if (!ExploreTabContent.NativeResourcesRetired)
+                    throw new InvalidOperationException("Native scene retirement is incomplete; its window resources remain retained.");
+                graphics.Dispose();
+                _nativeGraphics = null;
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+                throw new AggregateException("Native scene teardown failed; window closure remains blocked.", failures);
+            }
+        }
+        Strings.Display.Changed -= OnDisplayLanguageChanged;
         try { _windowChrome?.Dispose(); }
         catch (Exception exception) { failures.Add(exception); }
         try { Localization.Dispose(); }
@@ -174,6 +206,14 @@ public sealed partial class MainWindow : Window
         {
             Logger.Instance.Warn("[MainWindow] Teardown failed: {0}", exception);
         }
+    }
+
+    /// <summary>Logs native failures while the exact source owner controls its own visible status.</summary>
+    /// <param name="workflow">The shared workflow reporting the failure.</param>
+    /// <param name="exception">The original preparation, presentation or capture error.</param>
+    private static void ReportNativeWorkflowFailure(string workflow, Exception exception)
+    {
+        Logger.Instance.Warn("[{0}] {1}", workflow, exception);
     }
 
     /// <summary>Refreshes text on persistent viewers without reopening sources or changing navigation.</summary>
@@ -339,6 +379,7 @@ public sealed partial class MainWindow : Window
                     break;
             }
 
+            ExploreTabContent.SetPresentationActive(tag == "Explore");
             Console.WriteLine($"[MainWindow] Navigated to: {tag}");
         }
     }

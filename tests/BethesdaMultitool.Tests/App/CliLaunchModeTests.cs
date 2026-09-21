@@ -10,6 +10,7 @@ public sealed class CliLaunchModeTests
     [InlineData("archive")]
     [InlineData("ARCHIVE")]
     [InlineData("render")]
+    [InlineData("capture-shadowkey-native")]
     [InlineData("esm")]
     [InlineData("build-shader-bytecode-pack")]
     public void Registered_root_command_selects_cli_without_legacy_flag(string command)

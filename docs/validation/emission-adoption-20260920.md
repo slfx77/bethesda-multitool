@@ -157,12 +157,11 @@ historical, and missing authored appearance, wind and LOD remain unaccepted.
 
 ## Outstanding current-pin gates
 
-- Current-pin Windows GUI build, renderer-profiler build and self-contained
-  publish evidence must be recorded separately. The earlier successful Windows
-  build/publish used Shared `2d498be3` and does not validate this pin.
-- Current-pin native Bethesda framebuffer/capture and actual viewport input
-  behavior remain pending. Pointer/focus source-contract passes and imported GLB
-  renders are not substitutes for native renderer execution or GUI workflows.
+- The later [native neon receipt](native-neon-20260920.md) records current-pin
+  Windows application/profiler compilation and two actual Bethesda framebuffer
+  captures. Its exact source boundary precedes three subsequent UI analyzer
+  corrections. Current self-contained publish and interactive viewport input
+  remain pending; the earlier publish used Shared `2d498be3`.
 - The test-only Shadowkey locator rebuild passed with 71 inherited warnings and
   no errors. Its Windows baseline batch passed 18/18 without skips (11 adapter,
   seven fixture helpers). The retail pack reached 226 records: 193 carried and

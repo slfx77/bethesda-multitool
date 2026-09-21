@@ -116,7 +116,7 @@ internal static class DialogueLipInspector
         {
             if (!double.IsFinite(args.NewValue)) return;
             var normalized = Math.Clamp(Math.Round(args.NewValue), 0, timeline.FrameCount - 1);
-            if (normalized != args.NewValue) { frame.Value = normalized; return; }
+            if (!normalized.Equals(args.NewValue)) { frame.Value = normalized; return; }
             UpdateFrame(timeline, normalized, time, values);
         };
         UpdateFrame(timeline, 0, time, values);

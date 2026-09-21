@@ -27,6 +27,11 @@ public sealed class LocalizedTextValueTests
         Assert.DoesNotContain("restart", EnglishResources.All["Settings_LanguageHelp.Text"], StringComparison.OrdinalIgnoreCase);
         Assert.NotEmpty(EnglishResources.All["Explore_SourcePath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
         Assert.NotEmpty(EnglishResources.All["Viewer_SelectNpc"]);
+        Assert.NotEmpty(EnglishResources.All["ShadowkeyNative_CloseBlocked.Text"]);
+        Assert.NotEmpty(EnglishResources.All["Shadowkey_Slots.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+        Assert.NotEmpty(EnglishResources.All["Shadowkey_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+        Assert.NotEmpty(EnglishResources.All["Shadowkey_Skin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
+        Assert.NotEmpty(EnglishResources.All["Shadowkey_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"]);
     }
 
 }

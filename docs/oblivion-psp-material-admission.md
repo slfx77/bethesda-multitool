@@ -110,8 +110,12 @@ global, first-match or last-match precedence from names or authoring paths.
   [SceneImage](../shared/Multitool.Shared/src/Slfx77.Multitool.Core/Models/SceneImage.cs)
   can retain authored mips. None supplies missing PSP semantics.
 
-The next bounded prerequisite is a source-scoped texture-dictionary reader and
-candidate resolver with exact provenance, explicit missing/ambiguous outcomes,
-bounded reads and source nonmutation checks. Cross-entry dependency interpretation,
+The [source-scoped texture-dictionary reader](oblivion-psp-texture-dictionary.md)
+and candidate resolver are now applied, with explicit missing, ambiguous and
+incomplete-name outcomes, bounded admission and source nonmutation checks.
+Their compiled checks and five original-fixture material-binding cases pass on
+Windows and Ubuntu WSL in the [152-case receipt](validation/shadowkey-native-preview-20260920.md).
+Those cases establish explicit dictionary candidates, raw material slots and
+unchanged prelit/UV/pixel data. Cross-entry dependency interpretation,
 coordinate proof and material admission remain separate work before a faithful
 normalized adapter can be enabled.
