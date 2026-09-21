@@ -364,7 +364,7 @@ internal static class NifNeutralSceneAdapter
         var samplerIndex = samplers.Count;
         if (prepared.BaseColorImage is not null || prepared.NormalImage is not null ||
             prepared.MetallicRoughnessImage is not null || prepared.SpecularImage is not null ||
-            prepared.OcclusionImage is not null)
+            prepared.OcclusionImage is not null || prepared.EmissiveImage is not null)
         {
             samplers.Add(new SceneSampler(
                 prepared.ClampU ? SceneTextureWrap.ClampToEdge : SceneTextureWrap.Repeat,
@@ -384,7 +384,10 @@ internal static class NifNeutralSceneAdapter
             SpecularTexture = Binding(prepared.SpecularImage, samplerIndex, images, imageByIdentity),
             SpecularFactor = prepared.SpecularFactor,
             OcclusionTexture = Binding(prepared.OcclusionImage, samplerIndex, images, imageByIdentity),
-            OcclusionStrength = prepared.OcclusionStrength
+            OcclusionStrength = prepared.OcclusionStrength,
+            EmissiveTexture = Binding(prepared.EmissiveImage, samplerIndex, images, imageByIdentity),
+            EmissiveFactor = prepared.EmissiveFactor,
+            EmissiveStrength = prepared.EmissiveStrength
         };
         var index = materials.Count;
         materials.Add(material);
@@ -409,8 +412,8 @@ internal static class NifNeutralSceneAdapter
     /// <summary>Declines actual prepared channels that the pinned shared material contract cannot carry.</summary>
     private static string? PreparedMaterialReason(NifPreparedMaterial prepared)
     {
-        if (prepared.HasEmission)
-            return "Emissive material channels retain the native material writer.";
+        if (prepared.Unlit && prepared.HasEmission)
+            return "Emission on a prepared unlit surface retains the native material writer.";
         if (prepared.IndexOfRefraction is not null || prepared.Transmission is not null ||
             prepared.ClearCoat is not null || prepared.ClearCoatRoughness is not null)
             return "Water optical material channels retain the native material writer.";
@@ -514,20 +517,18 @@ internal static class NifNeutralSceneAdapter
 
     /// <summary>
     ///     Source semantics that remain outside the shared material contract. The prepared-output check also
-    ///     rejects channels resolved from metadata, including emission and specialized water optics.
+    ///     rejects specialized channels resolved from metadata, including water optics.
     /// </summary>
     private static string? MaterialReason(RenderableSubmesh submesh)
     {
         if (submesh.SpecularMapTexturePath is not null ||
             submesh.GradientMapTexturePath is not null ||
-            submesh.BgsmGlowMapTexturePath is not null ||
             submesh.EnvironmentMapTexturePath is not null ||
             submesh.ClassicEnvironmentMapTexturePath is not null ||
             submesh.ClassicEnvironmentMaskTexturePath is not null ||
             submesh.ClassicParallaxHeightMapTexturePath is not null)
             return "Maps beyond diffuse retain the native material writer.";
-        if (submesh.UsesExternalEmittance || submesh.BgsmEmissionColor != Vector3.Zero)
-            return "Emissive and external-emittance state retains the native material writer.";
+        if (EmissionReason(submesh) is { } emission) return emission;
         if (submesh.IsDecal)
             return "Decal behavior retains the native material writer.";
         if (submesh.EffectFalloff is not null)
@@ -538,6 +539,22 @@ internal static class NifNeutralSceneAdapter
             return "Authored Oblivion shader inputs retain the native material writer.";
         if (submesh.StarfieldMaterialColor != default || submesh.StarfieldMaterialAlpha != default)
             return "Starfield material render state retains the native material writer.";
+        return null;
+    }
+
+    /// <summary>Retains dynamic, malformed and unlit BGSM emission states that preparation cannot transport as lit emission.</summary>
+    /// <param name="submesh">The original source material state before export preparation.</param>
+    /// <returns>The unsupported emission state, or null when preparation can preserve its selected channel.</returns>
+    private static string? EmissionReason(RenderableSubmesh submesh)
+    {
+        if (submesh.UsesExternalEmittance)
+            return "Emissive and external-emittance state retains the native material writer.";
+        if (submesh.IsEmissive &&
+            (submesh.BgsmGlowMapTexturePath is not null || submesh.BgsmEmissionColor != Vector3.Zero))
+            return "BGSM emission on an unlit surface retains the native material writer.";
+        if (submesh.BgsmEmissionColor != Vector3.Zero &&
+            !NifMaterialPreparation.TryEncodeGltfEmission(submesh.BgsmEmissionColor, out _, out _))
+            return "Malformed BGSM emission retains the native material writer.";
         return null;
     }
 }

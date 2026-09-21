@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -261,9 +262,9 @@ public sealed class NifMaterialPreparationTests
         }
     }
 
-    /// <summary>Constant HDR emission remains a native channel and cannot disappear during neutral adaptation.</summary>
+    /// <summary>Constant HDR emission retains its exact factor and separate strength through both encoded outputs.</summary>
     [Fact]
-    public void ConstantEmission_IsPreparedAndExplicitlyDeclinedByNeutralAdapter()
+    public void ConstantEmission_ReachesBothWritersWithExactHdrStrength()
     {
         using var resolver = new NifTextureResolver(_ => null);
         var part = Surface();
@@ -272,34 +273,222 @@ public sealed class NifMaterialPreparationTests
         Assert.True(prepared.HasEmission);
         Assert.Equal(new Vector3(0.5f, 0.25f, 1f), prepared.EmissiveFactor);
         Assert.Equal(4f, prepared.EmissiveStrength);
-        var material = Assert.Single(Native(Scene(part), resolver).LogicalMaterials);
-        Assert.Equal(new Vector3(0.5f, 0.25f, 1f), new Vector3(Channel(material, "Emissive").Color.X,
-            Channel(material, "Emissive").Color.Y, Channel(material, "Emissive").Color.Z));
-        Assert.Equal(4f, Channel(material, "Emissive").GetFactor("EmissiveStrength"));
-        Assert.False(NifNeutralSceneAdapter.TryAdapt(Scene(part), resolver, "fixture", out var document,
-            out var reason, TestContext.Current.CancellationToken));
-        Assert.Null(document);
-        Assert.Contains("Emissive", reason);
+        var source = Scene(part);
+        var original = new NifCorpusSourceSnapshot(source);
+        var document = Adapt(source, resolver);
+        original.AssertUnchanged(source);
+        var neutral = Assert.Single(document.Materials);
+        Assert.Equal(new Vector3(0.5f, 0.25f, 1f), neutral.EmissiveFactor);
+        Assert.Equal(4f, neutral.EmissiveStrength);
+        Assert.Null(neutral.EmissiveTexture);
+        Assert.Empty(document.Images);
+        Assert.Empty(document.Samplers);
+        foreach (var model in new[] { Native(source, resolver), Shared(document) })
+        {
+            Assert.Contains("KHR_materials_emissive_strength", model.ExtensionsUsed);
+            var material = Assert.Single(model.LogicalMaterials);
+            AssertEmission(material, new Vector3(0.5f, 0.25f, 1f), 4f);
+            Assert.Null(Channel(material, "Emissive").Texture);
+        }
     }
 
-    /// <summary>A resolved inline glow reaches preparation before its unsupported shared channel is declined.</summary>
-    [Fact]
-    public void InlineGlow_IsDeclinedAfterPreparationRatherThanDropped()
+    /// <summary>An emission-only image owns a valid sampler and preserves both addressing axes and source pixels.</summary>
+    /// <param name="clampU">Whether horizontal sampling clamps instead of repeating.</param>
+    /// <param name="clampV">Whether vertical sampling clamps instead of repeating.</param>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void InlineGlowOnly_RetainsPixelsAndIndependentSamplerAddressing(bool clampU, bool clampV)
     {
-        using var resolver = new NifTextureResolver(_ => Texture([11, 22, 33, 255]));
+        var texture = Texture([11, 22, 33, 74, 41, 52, 63, 198]);
+        var originalPixels = texture.Pixels.ToArray();
+        using var resolver = new NifTextureResolver(_ => texture);
         var part = Surface(metadata: new NifShaderTextureMetadata
         {
             TextureSlots = [null, null, "glow.dds"]
         });
+        part.ClampTextureU = clampU;
+        part.ClampTextureV = clampV;
         var prepared = Prepare(part, resolver);
         Assert.True(prepared.HasEmission);
-        Assert.Equal(new byte[] { 11, 22, 33, 255 }, Pixels(prepared.EmissiveImage!.Png));
-        var material = Assert.Single(Native(Scene(part), resolver).LogicalMaterials);
-        AssertChannel(material, "Emissive", [11, 22, 33, 255]);
-        Assert.False(NifNeutralSceneAdapter.TryAdapt(Scene(part), resolver, "fixture", out var document,
+        Assert.Equal(originalPixels, Pixels(prepared.EmissiveImage!.Png));
+        var source = Scene(part);
+        var original = new NifCorpusSourceSnapshot(source);
+        var document = Adapt(source, resolver);
+        original.AssertUnchanged(source);
+        var neutral = Assert.Single(document.Materials);
+        Assert.Null(neutral.Texture);
+        Assert.Null(neutral.NormalTexture);
+        Assert.NotNull(neutral.EmissiveTexture);
+        Assert.Equal(0, neutral.EmissiveTexture.Value.SamplerIndex);
+        Assert.Single(document.Images);
+        var sampler = Assert.Single(document.Samplers);
+        Assert.Equal(clampU ? SceneTextureWrap.ClampToEdge : SceneTextureWrap.Repeat, sampler.WrapU);
+        Assert.Equal(clampV ? SceneTextureWrap.ClampToEdge : SceneTextureWrap.Repeat, sampler.WrapV);
+        foreach (var model in new[] { Native(source, resolver), Shared(document) })
+        {
+            Assert.DoesNotContain("KHR_materials_emissive_strength", model.ExtensionsUsed);
+            var material = Assert.Single(model.LogicalMaterials);
+            AssertEmission(material, Vector3.One, 1f);
+            AssertChannel(material, "Emissive", [11, 22, 33, 74, 41, 52, 63, 198]);
+            var encodedSampler = Channel(material, "Emissive").TextureSampler!;
+            Assert.Equal(clampU ? TextureWrapMode.CLAMP_TO_EDGE : TextureWrapMode.REPEAT, encodedSampler.WrapS);
+            Assert.Equal(clampV ? TextureWrapMode.CLAMP_TO_EDGE : TextureWrapMode.REPEAT, encodedSampler.WrapT);
+            Assert.Equal(TextureMipMapFilter.LINEAR, encodedSampler.MinFilter);
+            Assert.Equal(TextureInterpolationFilter.LINEAR, encodedSampler.MagFilter);
+        }
+        Assert.Equal(originalPixels, texture.Pixels);
+    }
+
+    /// <summary>BGSM HDR emission keeps its selected RGB/strength even when its glow image uses the constant fallback.</summary>
+    /// <param name="resolveGlow">Whether the authored glow image is available to the resolver.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BgsmHdrEmission_PreservesTextureOrMissingImageFallback(bool resolveGlow)
+    {
+        var texture = Texture([23, 54, 87, 90, 122, 153, 186, 219]);
+        var originalPixels = texture.Pixels.ToArray();
+        using var resolver = new NifTextureResolver(_ => resolveGlow ? texture : null);
+        var part = Surface();
+        part.BgsmEmissionColor = new Vector3(2f, 4f, 8f);
+        part.BgsmGlowMapTexturePath = "glow.dds";
+        var source = Scene(part);
+        var original = new NifCorpusSourceSnapshot(source);
+        var document = Adapt(source, resolver);
+        original.AssertUnchanged(source);
+        var neutral = Assert.Single(document.Materials);
+        Assert.Equal(new Vector3(0.25f, 0.5f, 1f), neutral.EmissiveFactor);
+        Assert.Equal(8f, neutral.EmissiveStrength);
+        Assert.Equal(resolveGlow, neutral.EmissiveTexture is not null);
+        Assert.Equal(resolveGlow ? 1 : 0, document.Images.Count);
+        Assert.Equal(resolveGlow ? 1 : 0, document.Samplers.Count);
+        foreach (var model in new[] { Native(source, resolver), Shared(document) })
+        {
+            Assert.Contains("KHR_materials_emissive_strength", model.ExtensionsUsed);
+            var material = Assert.Single(model.LogicalMaterials);
+            AssertEmission(material, new Vector3(0.25f, 0.5f, 1f), 8f);
+            if (resolveGlow)
+                AssertChannel(material, "Emissive", [23, 54, 87, 90, 122, 153, 186, 219]);
+            else
+                Assert.Null(Channel(material, "Emissive").Texture);
+        }
+        Assert.Equal(originalPixels, texture.Pixels);
+    }
+
+    /// <summary>Equal normalized RGB does not alias distinct HDR strengths; exactly repeated surfaces still share one material.</summary>
+    [Fact]
+    public void EmissionCache_DistinguishesStrengthAndReusesIdenticalMaterials()
+    {
+        using var resolver = new NifTextureResolver(_ => Texture([17, 34, 51, 255]));
+        var first = Surface(name: "first");
+        var brighter = Surface(name: "brighter");
+        var repeated = Surface(name: "repeated");
+        foreach (var part in new[] { first, brighter, repeated }) part.BgsmGlowMapTexturePath = "glow.dds";
+        first.BgsmEmissionColor = repeated.BgsmEmissionColor = new Vector3(2f, 1f, 0f);
+        brighter.BgsmEmissionColor = new Vector3(4f, 2f, 0f);
+        var cache = new Dictionary<NifMaterialCacheKey, NifPreparedMaterial>();
+        var firstPrepared = NifMaterialPreparation.Prepare(first, resolver, cache, default);
+        var brighterPrepared = NifMaterialPreparation.Prepare(brighter, resolver, cache, default);
+        var repeatedPrepared = NifMaterialPreparation.Prepare(repeated, resolver, cache, default);
+        Assert.Same(firstPrepared, repeatedPrepared);
+        Assert.NotSame(firstPrepared, brighterPrepared);
+        Assert.Equal(2, cache.Count);
+        var source = Scene(first, brighter, repeated);
+        var original = new NifCorpusSourceSnapshot(source);
+        var document = Adapt(source, resolver);
+        original.AssertUnchanged(source);
+        Assert.Equal(2, document.Materials.Count);
+        Assert.Equal(0, document.Meshes[0].Primitives[0].MaterialIndex);
+        Assert.Equal(1, document.Meshes[1].Primitives[0].MaterialIndex);
+        Assert.Equal(0, document.Meshes[2].Primitives[0].MaterialIndex);
+        foreach (var model in new[] { Native(source, resolver), Shared(document) })
+        {
+            Assert.Contains("KHR_materials_emissive_strength", model.ExtensionsUsed);
+            var materials = model.LogicalMaterials.OrderBy(material => Channel(material, "Emissive").GetFactor("EmissiveStrength")).ToArray();
+            Assert.Equal(2, materials.Length);
+            AssertEmission(materials[0], new Vector3(1f, 0.5f, 0f), 2f);
+            AssertEmission(materials[1], new Vector3(1f, 0.5f, 0f), 4f);
+        }
+    }
+
+    /// <summary>Invalid authored emission remains a whole-scene decline rather than disappearing during preparation.</summary>
+    /// <param name="component">The malformed red component, with finite nonnegative green and blue controls.</param>
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    [InlineData(-0.25f)]
+    public void MalformedBgsmEmission_RetainsNativeWriter(float component)
+    {
+        using var resolver = new NifTextureResolver(_ => null);
+        var part = Surface();
+        part.BgsmEmissionColor = new Vector3(component, 0.5f, 1f);
+        Assert.False(NifNeutralSceneAdapter.TryAdapt(Scene(Surface(name: "ordinary"), part), resolver,
+            "fixture", out var document, out var reason, TestContext.Current.CancellationToken));
+        Assert.Null(document);
+        Assert.Equal("Malformed BGSM emission retains the native material writer.", reason);
+    }
+
+    /// <summary>An unlit source with BGSM lit-emission state is still declined before preparation suppresses it.</summary>
+    /// <param name="constant">Whether the unsupported state is a constant HDR term or a glow map.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BgsmEmissionOnUnlitSurface_RetainsNativeWriter(bool constant)
+    {
+        using var resolver = new NifTextureResolver(_ => null);
+        var part = Surface();
+        part.IsEmissive = true;
+        if (constant) part.BgsmEmissionColor = new Vector3(2f, 1f, 4f);
+        else part.BgsmGlowMapTexturePath = "glow.dds";
+        var source = Scene(Surface(name: "ordinary"), part);
+        var original = new NifCorpusSourceSnapshot(source);
+        Assert.False(NifNeutralSceneAdapter.TryAdapt(source, resolver, "fixture", out var document,
             out var reason, TestContext.Current.CancellationToken));
         Assert.Null(document);
-        Assert.Equal("Emissive material channels retain the native material writer.", reason);
+        Assert.Equal("BGSM emission on an unlit surface retains the native material writer.", reason);
+        original.AssertUnchanged(source);
+    }
+
+    /// <summary>A prepared static-looking emission term cannot admit source state driven by external emittance.</summary>
+    [Fact]
+    public void ExternalEmittanceWithHdrEmission_RetainsNativeWriter()
+    {
+        using var resolver = new NifTextureResolver(_ => Texture([11, 22, 33, 255]));
+        var part = Surface();
+        part.BgsmGlowMapTexturePath = "glow.dds";
+        part.BgsmEmissionColor = new Vector3(2f, 1f, 4f);
+        part.UsesExternalEmittance = true;
+        Assert.True(Prepare(part, resolver).HasEmission);
+        var source = Scene(Surface(name: "ordinary"), part);
+        var original = new NifCorpusSourceSnapshot(source);
+        Assert.False(NifNeutralSceneAdapter.TryAdapt(source, resolver, "fixture", out var document,
+            out var reason, TestContext.Current.CancellationToken));
+        Assert.Null(document);
+        Assert.Equal("Emissive and external-emittance state retains the native material writer.", reason);
+        original.AssertUnchanged(source);
+    }
+
+    /// <summary>A material policy that forces unlit presentation cannot silently suppress its prepared emission.</summary>
+    [Fact]
+    public void AuthoredSkyWithPreparedEmission_RetainsNativeWriter()
+    {
+        using var resolver = new NifTextureResolver(_ => null);
+        var part = Surface(colors: [255, 128, 64, 255, 255, 128, 64, 255, 255, 128, 64, 255]);
+        part.SkyType = SkyObjectType.Sky;
+        part.BgsmEmissionColor = new Vector3(2f, 1f, 4f);
+        Assert.False(part.IsEmissive);
+        var prepared = Prepare(part, resolver);
+        Assert.True(prepared.Unlit);
+        Assert.True(prepared.HasEmission);
+        var source = Scene(Surface(name: "ordinary"), part);
+        var original = new NifCorpusSourceSnapshot(source);
+        Assert.False(NifNeutralSceneAdapter.TryAdapt(source, resolver, "fixture", out var document,
+            out var reason, TestContext.Current.CancellationToken));
+        Assert.Null(document);
+        Assert.Equal("Emission on a prepared unlit surface retains the native material writer.", reason);
+        original.AssertUnchanged(source);
     }
 
     /// <summary>An inactive regular BGSM must still suppress a stale inline glow slot.</summary>
@@ -328,7 +517,10 @@ public sealed class NifMaterialPreparationTests
     public void UnlitSurface_RetainsItsExistingChannelSelection()
     {
         using var resolver = new NifTextureResolver(_ => Texture([11, 22, 33, 255]));
-        var part = Surface("surface.dds", "surface_n.dds");
+        var part = Surface("surface.dds", "surface_n.dds", new NifShaderTextureMetadata
+        {
+            TextureSlots = [null, null, "inline_glow.dds"]
+        });
         part.IsEmissive = true;
         var prepared = Prepare(part, resolver);
         Assert.True(prepared.Unlit);
@@ -490,6 +682,18 @@ public sealed class NifMaterialPreparationTests
 
     /// <summary>Requires a named output channel to exist.</summary>
     private static MaterialChannel Channel(Material material, string name) => material.FindChannel(name)!.Value;
+
+    /// <summary>Requires the encoded lit emission factor and HDR scalar to equal independent expected values.</summary>
+    /// <param name="material">The material parsed from an actual encoded GLB.</param>
+    /// <param name="factor">The independently expected bounded linear RGB factor.</param>
+    /// <param name="strength">The independently expected HDR multiplier.</param>
+    private static void AssertEmission(Material material, Vector3 factor, float strength)
+    {
+        Assert.False(material.Unlit);
+        var emissive = Channel(material, "Emissive");
+        Assert.Equal(factor, new Vector3(emissive.Color.X, emissive.Color.Y, emissive.Color.Z));
+        Assert.Equal(strength, emissive.GetFactor("EmissiveStrength"));
+    }
 
     /// <summary>Requires the actual image bytes attached to a channel to match independently supplied RGBA.</summary>
     private static void AssertChannel(Material material, string name, byte[] expected) =>
