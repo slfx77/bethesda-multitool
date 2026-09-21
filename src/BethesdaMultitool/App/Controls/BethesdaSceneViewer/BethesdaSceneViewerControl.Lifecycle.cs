@@ -47,7 +47,7 @@ public sealed partial class BethesdaSceneViewerControl
         ResetPointerGesture();
     }
 
-    /// <summary>Attaches unchanged camera and keyboard gestures to the actual shared panel.</summary>
+    /// <summary>Attaches camera gestures to the shared panel and keyboard gestures to its focusable viewport.</summary>
     private void SubscribePanelEvents()
     {
         RenderPanel.PointerPressed += OnRenderPanelPointerPressed;
@@ -55,7 +55,7 @@ public sealed partial class BethesdaSceneViewerControl
         RenderPanel.PointerReleased += OnRenderPanelPointerReleased;
         RenderPanel.PointerCaptureLost += OnRenderPanelPointerCaptureLost;
         RenderPanel.PointerWheelChanged += OnRenderPanelPointerWheelChanged;
-        RenderPanel.KeyDown += OnRenderPanelKeyDown;
+        Viewport.KeyDown += OnRenderPanelKeyDown;
         RenderPanel.DoubleTapped += OnRenderPanelDoubleTapped;
     }
 
@@ -67,7 +67,7 @@ public sealed partial class BethesdaSceneViewerControl
         RenderPanel.PointerReleased -= OnRenderPanelPointerReleased;
         RenderPanel.PointerCaptureLost -= OnRenderPanelPointerCaptureLost;
         RenderPanel.PointerWheelChanged -= OnRenderPanelPointerWheelChanged;
-        RenderPanel.KeyDown -= OnRenderPanelKeyDown;
+        Viewport.KeyDown -= OnRenderPanelKeyDown;
         RenderPanel.DoubleTapped -= OnRenderPanelDoubleTapped;
     }
 
