@@ -89,8 +89,9 @@ global, first-match or last-match precedence from names or authoring paths.
   originally validated encoded mip-chain byte counts but exposed only decoded
   base pixels. The authored-mip continuation now decodes every admitted level
   and retains them through `ToDecodedTexture`, without generating replacements.
-  Its focused synthetic and original-raster checks are pending compilation and
-  execution. A future normalized adapter must also retain these levels through
+  Its eight synthetic and one original-raster checks pass on Windows and Ubuntu
+  WSL; the [receipt](validation/travels-fidelity-20260920.md) keeps Linux runtime
+  evidence distinct from source-build acceptance. A future normalized adapter must also retain these levels through
   the existing Shared image contract before claiming texture export fidelity.
 - The sibling NMT [RwGeometryWriter](C:/dev/Multitool/NeversoftMultitool/src/NeversoftMultitool/Core/Formats/Mesh/Conversion/RwGeometryWriter.cs)
   applies a THPS3 DFF Z-up rotation and uses

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Text.Json;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using Slfx77.Multitool.Core.Models;
 
@@ -45,6 +46,8 @@ internal static class ShadowkeyNeutralSceneAdapter
     /// <param name="scene">The neutral snapshot when this returns true.</param>
     /// <param name="unsupportedReason">The declining capability when this returns false.</param>
     /// <param name="cancellationToken">Cancels a large walk.</param>
+    /// <param name="sourceIdentity">Optional exact source occurrence supplied by the caller, including pack and slot when known; never inferred from the mesh label.</param>
+    /// <param name="magentaIsTransparent">Explicitly enables the decoder's hypothetical magenta color key and matching mask material. The default retains opaque source colors.</param>
     /// <returns>True when the frame was snapshotted; false otherwise.</returns>
     internal static bool TryAdapt(
         ShadowkeyMesh mesh,
@@ -52,7 +55,9 @@ internal static class ShadowkeyNeutralSceneAdapter
         int skin,
         [NotNullWhen(true)] out SceneDocument? scene,
         out string? unsupportedReason,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? sourceIdentity = null,
+        bool magentaIsTransparent = false)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         cancellationToken.ThrowIfCancellationRequested();
@@ -81,15 +86,25 @@ internal static class ShadowkeyNeutralSceneAdapter
             }
         }
 
-        var image = new SceneImage($"{mesh.Name}.skin{skin}", Png(mesh, skin));
+        var image = new SceneImage($"{mesh.Name}.skin{skin}", Png(mesh, skin, magentaIsTransparent));
+        cancellationToken.ThrowIfCancellationRequested();
         var material = new SceneMaterial(
             $"{mesh.Name}.skin{skin}",
             Vector4.One,
             new SceneTextureBinding(0, 0),
+            alphaMode: magentaIsTransparent ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque,
             unlit: true);
 
         var primitive = new ScenePrimitive($"{mesh.Name}.frame{frame}", vertices, triangles.Indices, 0);
-        var node = new SceneNode(mesh.Name, Matrix4x4.Identity, meshIndex: 0);
+        var metadata = JsonSerializer.Serialize(new
+        {
+            sourceIdentity,
+            selectedFrame = frame,
+            selectedSkin = skin,
+            sourceFrameCount = mesh.FrameCount,
+            magentaIsTransparent
+        });
+        var node = new SceneNode(mesh.Name, Matrix4x4.Identity, meshIndex: 0, extrasJson: metadata);
 
         scene = new SceneDocument(
             "shadowkey",
@@ -100,7 +115,9 @@ internal static class ShadowkeyNeutralSceneAdapter
             [material],
             [image],
             // UVs legitimately exceed the 0 to 1 range and the game wraps, so the sampler must wrap too.
-            [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)]);
+            [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)],
+            sourceIdentity: sourceIdentity,
+            extrasJson: metadata);
         SceneValidation.Validate(scene, cancellationToken);
         return true;
     }
@@ -126,9 +143,9 @@ internal static class ShadowkeyNeutralSceneAdapter
     }
 
     /// <summary>Resolves one alternative skin to PNG bytes through the format's own decoder.</summary>
-    private static byte[] Png(ShadowkeyMesh mesh, int skin)
+    private static byte[] Png(ShadowkeyMesh mesh, int skin, bool magentaIsTransparent)
     {
-        return NpcGlbTextureEncoder.EncodePng(mesh.DecodeSkin(skin).ToDecodedTexture());
+        return NpcGlbTextureEncoder.EncodePng(mesh.DecodeSkin(skin, magentaIsTransparent).ToDecodedTexture());
     }
 
     /// <summary>Identifies what this snapshot cannot express before any array is copied.</summary>
