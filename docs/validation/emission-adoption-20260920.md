@@ -167,7 +167,9 @@ historical, and missing authored appearance, wind and LOD remain unaccepted.
   no errors. Its Windows baseline batch passed 18/18 without skips (11 adapter,
   seven fixture helpers). The retail pack reached 226 records: 193 carried and
   33 declined for unrecorded animation timing. This predates the subsequent
-  Shadowkey material-policy work. Linux baseline execution remains pending.
+  Shadowkey material-policy work. Ubuntu baseline execution also passed 18/18
+  without skips using the same portable binaries in WSL over NTFS; this does
+  not validate the subsequent adapter changes or a Linux source build.
   `assembly-correspondence-shadowkey-lookup.json` binds this test-only rebuild;
   the application and Shared binary hashes remain unchanged.
 - Linux source-build/publish and physically mixed-case corpus lookup on a
