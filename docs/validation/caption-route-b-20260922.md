@@ -1,9 +1,14 @@
 # Caption shortcut route B: native caption input, September 22, 2026
 
 Status: accepted by the user on 2026-09-22 on the eighth build ("The ? glyph is smaller than I'd like but
-otherwise all looks good"); the glyph size is an open cosmetic follow-up (the overlay uses the caption icon
-font at size 10; a later App-only build can raise it), deliberately not rebuilt now so the completion program
-continues. This record continues [the retry validation](asset-caption-retry-20260922.md), whose
+otherwise all looks good"); the glyph size is an open cosmetic follow-up, deliberately not rebuilt now so the
+completion program continues. Measured on that instance (PrintWindow of its own window, ink boxes of bright
+pixels in the top-right 260x48 strip at scale 1.00): the ? glyph (caption icon font, size 10) inks 6x9 px at
+y=20..28, the Maximize and Close glyphs ink 10x10 px at y=19..28, Minimize is a 10x1 px line at y=23, and all
+four glyph centers sit on the same 48 px pitch (x=1273.5, 1321.5, 1369.5, 1417.5 in window coordinates), so
+centering is right and only the em size differs. A ? occupies about 0.9 em in height and 0.6 em in width,
+so size 12 would ink about 7x11 px, matching the caption glyphs' height; that is the value to try when the
+next App-only publish happens. This record continues [the retry validation](asset-caption-retry-20260922.md), whose
 fourth attempt is the accepted evidence for the asset check crash repair and for the 8-pixel native strip
 that fixed the simultaneous help/Minimize hover. The user confirmed that fix ("too far away to both be
 highlighted at once now") and reported four cosmetic points on the strip build: the ? glyph is not centered
