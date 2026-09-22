@@ -46,7 +46,12 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     public override bool IsChecked
     {
         get => Node.IsChecked == true;
-        set { _setChecked?.Invoke(Node, value); NotifyCheckStateChanged(); }
+        set
+        {
+            if (value == IsChecked) return;
+            _setChecked?.Invoke(Node, value);
+            NotifyCheckStateChanged();
+        }
     }
     /// <summary>Full untruncated row metadata exposed by Shared tooltips and accessibility help in both modes.</summary>
     public override string Metadata => _catalog.Format("AssetGallery_Metadata", DisplayName, Node.VirtualPath,

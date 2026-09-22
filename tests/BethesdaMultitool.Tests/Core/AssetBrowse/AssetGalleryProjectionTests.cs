@@ -68,6 +68,106 @@ public sealed class AssetGalleryProjectionTests
         Assert.Equal(2, selection.Checks.SelectedCount);
     }
 
+    /// <summary>Native checkbox feedback observes committed checks without reentering selection notifications.</summary>
+    [Fact]
+    public async Task CheckFeedback_PreservesTreeGalleryAndExportSynchronization()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("a.dds", 1), ("b.dds", 2));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var snapshot = browser.Current!;
+        var selection = new AssetTreeSelection(snapshot);
+        using var gallery = new AssetGalleryProjection(selection, "a.dds");
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        var first = gallery.Items[0];
+        var second = gallery.Items[1];
+        Assert.DoesNotContain(second, gallery.VisibleItems);
+        var feedbackCount = 0;
+        var batches = 0;
+        selection.Checks.Changed += (_, _) => batches++;
+        foreach (var node in gallery.Items)
+            node.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(AssetNode.IsChecked)) return;
+                feedbackCount++;
+                Assert.True(gallery.TrySetChecked(node, node.IsChecked == true));
+            };
+
+        selection.SetChecked(snapshot, source.Session.Root, true);
+        Assert.Equal(new[] { first, second }, selection.CaptureSelected(snapshot));
+        Assert.True(source.Session.Root.IsChecked);
+        Assert.True(gallery.TrySetChecked(first, false));
+        Assert.Same(second, Assert.Single(selection.CaptureSelected(snapshot)));
+        Assert.Null(source.Session.Root.IsChecked);
+        selection.SetChecked(snapshot, source.Session.Root, false);
+        Assert.Empty(selection.CaptureSelected(snapshot));
+        Assert.False(source.Session.Root.IsChecked);
+        Assert.True(gallery.TrySetChecked(first, true));
+        Assert.Same(first, Assert.Single(selection.CaptureSelected(snapshot)));
+        Assert.Null(source.Session.Root.IsChecked);
+        Assert.Equal(1, selection.Checks.SelectedCount);
+        Assert.Equal(4, batches);
+        Assert.Equal(5, feedbackCount);
+    }
+
+    /// <summary>Feedback can arrive before a later node's mirror catches up with the atomic committed batch.</summary>
+    [Fact]
+    public async Task CheckFeedback_UsesCommittedStateBeforeAllMirrorsUpdate()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("a.dds", 1), ("b.dds", 2));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var snapshot = browser.Current!;
+        var selection = new AssetTreeSelection(snapshot);
+        using var gallery = new AssetGalleryProjection(selection, "");
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        var later = gallery.Items[1];
+        var observed = false;
+        source.Session.Root.PropertyChanged += (_, _) =>
+        {
+            observed = true;
+            Assert.False(later.IsChecked);
+            Assert.True(selection.Checks.GetState(later));
+            Assert.True(gallery.TrySetChecked(later, true));
+        };
+
+        selection.SetChecked(snapshot, source.Session.Root, true);
+
+        Assert.True(observed);
+        Assert.True(later.IsChecked);
+        Assert.Equal(gallery.Items, selection.CaptureSelected(snapshot));
+        Assert.Equal(2, selection.Checks.SelectedCount);
+    }
+
+    /// <summary>Only equal feedback is ignored; a real nested mutation still meets the owner's reentrancy guard.</summary>
+    [Fact]
+    public async Task CheckFeedback_DoesNotSuppressConflictingReentrantCommands()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("a.dds", 1));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var snapshot = browser.Current!;
+        var selection = new AssetTreeSelection(snapshot);
+        using var gallery = new AssetGalleryProjection(selection, "");
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        var node = Assert.Single(gallery.Items);
+        var rejected = 0;
+        node.PropertyChanged += (_, _) =>
+        {
+            if (node.IsChecked != true) return;
+            Assert.Throws<InvalidOperationException>(() => gallery.TrySetChecked(node, false));
+            rejected++;
+        };
+
+        selection.SetChecked(snapshot, node, true);
+
+        Assert.Equal(1, rejected);
+        Assert.Same(node, Assert.Single(selection.CaptureSelected(snapshot)));
+        Assert.True(gallery.TrySetChecked(node, false));
+        Assert.Empty(selection.CaptureSelected(snapshot));
+        Assert.False(node.IsChecked);
+    }
+
     /// <summary>Search hides native row selection without losing logical focus or selecting a replacement row.</summary>
     [Fact]
     public async Task HiddenFocus_ReturnsWhenSearchClearsWithoutTouchingChecks()
@@ -132,9 +232,11 @@ public sealed class AssetGalleryProjectionTests
         using var currentGallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "same");
         Assert.True(currentGallery.TryShowFolder(replacement.Session.Root));
         Assert.False(oldGallery.TrySetChecked(oldNode, true));
+        Assert.False(oldGallery.TrySetChecked(oldNode, false));
         Assert.False(oldGallery.TryFocus(oldNode));
         Assert.False(oldGallery.TrySetQuery(""));
         Assert.False(currentGallery.TrySetChecked(oldNode, true));
+        Assert.False(currentGallery.TrySetChecked(oldNode, false));
         Assert.NotSame(oldNode, Assert.Single(currentGallery.VisibleItems));
         Assert.False(currentGallery.Items[0].IsChecked);
         Assert.Null(currentGallery.Focus);
@@ -156,6 +258,7 @@ public sealed class AssetGalleryProjectionTests
         Assert.False(gallery.TryShowFolder(foreign.Session.Root));
         Assert.False(gallery.TryFocus(foreign.Session.Root.Children[0]));
         Assert.False(gallery.TrySetChecked(foreign.Session.Root.Children[0], true));
+        Assert.False(gallery.TrySetChecked(foreign.Session.Root.Children[0], false));
         Assert.Same(source.Session.Root, gallery.Folder);
         Assert.Same(source.Session.Root.Children[0], Assert.Single(gallery.VisibleItems));
     }
@@ -178,6 +281,7 @@ public sealed class AssetGalleryProjectionTests
         Assert.Empty(gallery.VisibleItems);
         Assert.Null(gallery.Folder);
         Assert.False(gallery.TrySetChecked(node, false));
+        Assert.False(gallery.TrySetChecked(node, true));
         Assert.False(gallery.TryShowFolder(source.Session.Root));
         Assert.Same(node, Assert.Single(selection.CaptureSelected(snapshot)));
         Assert.False(snapshot.CancellationToken.IsCancellationRequested);

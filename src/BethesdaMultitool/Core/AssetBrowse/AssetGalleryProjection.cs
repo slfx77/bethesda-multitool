@@ -85,6 +85,9 @@ internal sealed class AssetGalleryProjection : IDisposable
     internal bool TrySetChecked(AssetNode node, bool isChecked)
     {
         if (!IsCurrent || !_members.Contains(node)) return false;
+        // Two-way native bindings echo committed checks while the tree is notifying.
+        // Read the owner: another node's display mirror may not have been updated yet.
+        if (_selection.Checks.GetState(node) == isChecked) return true;
         _selection.SetChecked(_selection.Checks.Snapshot, node, isChecked);
         return true;
     }

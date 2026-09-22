@@ -1,5 +1,11 @@
 # Caption hitbox correction — September 21, 2026
 
+Subsequent manual review **failed**: the user still observed simultaneous help
+and minimize hover, leaving minimize highlighted. PID 63888 also crashed while
+checking assets. The geometry and startup evidence below remains historical;
+it does not establish pointer correctness. See the
+[follow-up investigation](asset-caption-regression-20260921.md).
+
 Status: normal Windows publication, artifact checks, actual CLI help and GUI
 startup passed. Runtime measurements confirmed and corrected a six-pixel caption
 reservation deficit. Visible hover/click acceptance remains pending.
