@@ -127,7 +127,38 @@ Symbols verified in `Microsoft.InteractiveExperiences.Projection` 2.1.6 before t
   arranged at 1242..1290 DIP (gap 0), Minimize at x=1290 width 48 height 48, no Passthrough rectangle, and
   the two new lines the review asked for: the Caption rectangle `x=0, y=0, width=1434, height=48` and the
   overlay's physical bounds `x=1242, y=0, width=48, height=47`, which the analyzer confirms lie inside it
-  (`shortcutInsideCaption: true`). The window is open for the user's review; no press, tap or hover has
-  been exercised by this session, so the pressed-state ordering and the rendered hover remain the user's
-  to judge, with `analyze-hover-log.ps1 -ProcessId 32452` afterwards for the event order (its new
-  `pressSequences` field lists how each press on the shortcut ended).
+  (`shortcutInsideCaption: true`). **That review instance then crashed while idle** (dump
+  `BethesdaMultitool.exe.32452.dmp`, 1,005,562,978 bytes, written 14:07:24 local; no `[CRASH]` or `[ERR]`
+  line, no pointer, press or tap event in its log, no Application-log or WER record). Its last log line,
+  at 14:07:15, one second after a native Minimize region change (the only activity since a matching change
+  at 14:04:14), is `Refresh caption padding: ... right=144.00->-8.00`: the queued native-metric refresh read
+  a right inset of -8 physical pixels, most plausibly while the window was being restored, and applied a
+  negative `GridLength`. **Proven from the dump** (`dotnet-dump analyze`, `dumpheap -type
+  System.ArgumentException` then `pe`): the heap holds exactly one `System.ArgumentException`, "Invalid
+  argument." (HRESULT 0x80070057), thrown by `Microsoft.UI.Xaml.GridLength..ctor(Double, GridUnitType)`
+  from `MainWindow.UpdateCaptionInsets` from `MainWindow.UpdateCaptionShortcutGeometry`, invoked through
+  `ABI.Microsoft.UI.Dispatching.DispatcherQueueHandler.Do_Abi_Invoke`: the queued native-metric refresh.
+  A dispatcher-queue callback's exception is not routed through `Application.UnhandledException` (hence no
+  `[CRASH]` line); the ABI boundary turned it into a failed HRESULT and the process was terminated. The
+  seventh attempt's native-metric refresh (a review item) made that transient reachable outside a XAML
+  layout pass; the arithmetic was equally unguarded in every earlier attempt. The dump is preserved.
+- Eighth attempt (`TestOutput/asset-caption-retry8-20260922`): the geometry refresh skips a minimized
+  presenter and any pass whose scale, caption height or insets are unusable (logged as "Skipped caption
+  metrics", at most eight times), the padding refresh refuses a negative or non-finite width, and the queued
+  refresh catches an argument or state failure and logs a warning instead of ending the process. Its
+  helpers were rebound from `e38d0e30` to the checkpoint `b34ac0e7` before the freeze (recorded in its
+  `recipe-derivation.json`; the source hashes it compares are unaffected). Freeze: 48 inputs, 9 helpers,
+  delta exactly the two App files. Accessibility: Windows 2 of 2, WSL 2 of 2, no skips. Windows publication:
+  exit 0 in 510 s, no error, exactly the six inherited warning lines, no copy-lock line. Published executable
+  `publish/windows-asset-caption-retry8/BethesdaMultitool.exe`, SHA-256
+  `d4e60419648ea227ca04f91c0a48243d4c96dfffc95ba1bbe54c93f7f71c4361`. Seven PDB audits passed with the same
+  document counts; correspondence binds 48 frozen inputs, fourteen producer/consumer groups and that hash;
+  the published-output audit passed with the actual `--no-gui --help` returning 0 in 2.23 s and unchanged
+  bytes. Candidate crash replay (`replay-candidate-r8.json`): all twelve actions survived with consistent,
+  expected states, exit 0. Startup observation with verbose diagnostics (`startup-and-caption-regions-r8.json`,
+  process 67532): startup smoke passed, the shortcut arranged at 1242..1290 DIP (gap 0), Minimize at x=1290
+  width 48 height 48, no Passthrough rectangle, overlay physical bounds `x=1242, y=0, width=48, height=47`.
+  The window is open for the user's review. Not exercised by this session: hover, press, tap, drag,
+  minimize/restore (the seventh attempt's crash path; the guard now logs "Skipped caption metrics" when
+  it fires) and the rendered look, all of which the user's review and `analyze-hover-log.ps1 -ProcessId
+  67532` cover afterwards.

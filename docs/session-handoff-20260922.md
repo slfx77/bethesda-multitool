@@ -65,14 +65,19 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 - **Cosmetics led to route B** (user choice, "Route B now"): the ? is an overlay in the
   native caption region driven by `InputNonClientPointerSource`; no passthrough at all.
   Record: `docs/validation/caption-route-b-20260922.md`. Attempts five (crashed on a null
-  region array), six (null guards; audited, replayed, observed) and seven (review fixes:
-  the pressed-state machine, UI-thread dispatch, RTL placement, native-metric refresh,
-  input diagnostics, tab order) are under `TestOutput/asset-caption-retry{5,6,7}-20260922`.
-  Seventh executable: `TestOutput/asset-caption-retry7-20260922/publish/windows-asset-caption-retry7/BethesdaMultitool.exe`,
-  SHA-256 `35ea97fe43c8a146aa8ef71475a71147493bfa652f7fe3e7446d25720448e394`.
-- **Open for the user:** the visual review of the seventh build (glyph centered with the
+  region array), six (null guards; audited, replayed, observed), seven (review fixes: the
+  pressed-state machine, UI-thread dispatch, RTL placement, native-metric refresh, input
+  diagnostics, tab order; **its idle review instance crashed**: the queued native-metric
+  refresh read a right inset of -8 after a restore and `GridLength` threw, proven from dump
+  `BethesdaMultitool.exe.32452.dmp`) and eight (unusable caption metrics skipped, negative
+  widths refused, the queued refresh guarded) are under `TestOutput/asset-caption-retry{5,6,7,8}-20260922`.
+  Eighth executable: `TestOutput/asset-caption-retry8-20260922/publish/windows-asset-caption-retry8/BethesdaMultitool.exe`,
+  SHA-256 `d4e60419648ea227ca04f91c0a48243d4c96dfffc95ba1bbe54c93f7f71c4361`; audited, replayed
+  (twelve actions), observed at startup (process 67532, geometry as intended).
+- **Open for the user:** the visual review of the eighth build (glyph centered with the
   caption glyphs, glyph color, no gap, same hover height; ? to Minimize both ways,
-  Minimize alone, a click on ?, a press-drag); then
+  Minimize alone, a click on ?, a press-drag, and a minimize plus restore, the seventh
+  attempt's crash path); then
   `analyze-hover-log.ps1 -ProcessId <pid>` for the event order and press sequences.
   Accepted costs of route B: double-click on ? maximizes, press-drag moves the window,
   no hover tooltip.
