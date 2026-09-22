@@ -1,6 +1,9 @@
 # Caption shortcut route B: native caption input, September 22, 2026
 
-Status: in progress. This record continues [the retry validation](asset-caption-retry-20260922.md), whose
+Status: accepted by the user on 2026-09-22 on the eighth build ("The ? glyph is smaller than I'd like but
+otherwise all looks good"); the glyph size is an open cosmetic follow-up (the overlay uses the caption icon
+font at size 10; a later App-only build can raise it), deliberately not rebuilt now so the completion program
+continues. This record continues [the retry validation](asset-caption-retry-20260922.md), whose
 fourth attempt is the accepted evidence for the asset check crash repair and for the 8-pixel native strip
 that fixed the simultaneous help/Minimize hover. The user confirmed that fix ("too far away to both be
 highlighted at once now") and reported four cosmetic points on the strip build: the ? glyph is not centered

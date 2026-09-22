@@ -46,10 +46,10 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
   every 2026-09-22 evidence freeze binds.
 - Shared: `20e4e2c0fb2d304ed60c05e48d8c97a9a730b684` (retained reviewed pin, unchanged).
 - DDXConv: `805ef26b605be360ff0ca25aa9a54435be51bcfe`.
-- **Still dirty on purpose:** `src/BethesdaMultitool/App/MainWindow.xaml` and
-  `MainWindow.xaml.cs` carry the route B caption overlay (seventh attempt). They are
-  built, published, audited and replayed, but the user's visual review is pending, so
-  they stay uncommitted until that review. Preserve them.
+- The route B caption overlay (eighth attempt) was accepted by the user on 2026-09-22 and
+  is committed; the working tree is clean apart from ignored evidence. Open cosmetic
+  follow-up: the ? glyph reads smaller than the user would like (caption icon font, size
+  10); raise it in a later App-only build rather than now.
 
 ## Immediate UI work: crash and caption hover (state on 2026-09-22 evening)
 
@@ -74,11 +74,8 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
   Eighth executable: `TestOutput/asset-caption-retry8-20260922/publish/windows-asset-caption-retry8/BethesdaMultitool.exe`,
   SHA-256 `d4e60419648ea227ca04f91c0a48243d4c96dfffc95ba1bbe54c93f7f71c4361`; audited, replayed
   (twelve actions), observed at startup (process 67532, geometry as intended).
-- **Open for the user:** the visual review of the eighth build (glyph centered with the
-  caption glyphs, glyph color, no gap, same hover height; ? to Minimize both ways,
-  Minimize alone, a click on ?, a press-drag, and a minimize plus restore, the seventh
-  attempt's crash path); then
-  `analyze-hover-log.ps1 -ProcessId <pid>` for the event order and press sequences.
+- **User review of the eighth build (2026-09-22):** accepted, "The ? glyph is smaller than
+  I'd like but otherwise all looks good." The glyph size stays an open cosmetic item.
   Accepted costs of route B: double-click on ? maximizes, press-drag moves the window,
   no hover tooltip.
 - **Shared follow-up to propose through the mailbox:** `ThumbnailGallery.xaml` binds
