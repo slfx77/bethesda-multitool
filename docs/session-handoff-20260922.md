@@ -1,0 +1,173 @@
+# BMT goal and UI continuation — September 22, 2026
+
+Resume the existing full BMT program. Finish the immediate UI/crash correction
+batch first, then continue the remaining program; this handoff does not replace
+the goal or reduce its acceptance gates. No build or GUI launch was started while
+preparing this handoff.
+
+## Start here and preserve ownership
+
+1. Read the **current canonical**
+   `C:/dev/Multitool/Multitool.Shared/INTER-SESSION.md`.
+2. Read `C:/dev/Multitool/Multitool.Shared/docs/completion-program-2026-09-12.md`,
+   its linked requirement/workflow ledgers and the original
+   `docs/bethesda-session-handoff.md`. The latter's checkout table is historical;
+   use the current state below and the live mailbox, not its older commit/pin.
+3. Read this checkout's `docs/validation/asset-caption-regression-20260921.md`,
+   `caption-hitboxes-20260921.md`, `ui-feedback-20260921.md` and
+   `gallery-media-20260921.md`.
+4. Register only the new **root** session and start notifications:
+
+```powershell
+python C:/dev/Multitool/Multitool.Shared/tools/scripts/inter_session.py register --role bethesda
+python C:/dev/Multitool/Multitool.Shared/tools/scripts/inter_session.py start
+Set-Location C:/dev/Multitool-worktrees/bmt-material-preparation-20260912
+git status --short
+git submodule status
+```
+
+This session owns BMT. The other session owns Shared/AWE. Coordinate Shared
+contract/source changes before editing, and adopt exact reviewed commits only
+with focused BMT validation. Current foundation commits must be read from the
+mailbox; they do not authorize moving BMT's pin.
+
+The user authorized this parallel BMT continuation. Preserve the dirty primary
+`C:/dev/Multitool/BethesdaMultitool`, historical checkouts, their indexes,
+intentional deletions, dumps and all existing evidence. Reuse this continuation
+worktree. No reset/clean, routine clone/worktree/backup or private payload copies.
+
+## Exact current source
+
+- Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
+- Branch: `work/bmt-material-preparation-20260912`.
+- HEAD: `a373d931ad4a104867cc4c78bed11c46a8fd4de6` (local checkpoint of 2026-09-22, not pushed):
+  the asset check crash repair, its three regression cases, the two app lock profiles
+  (ILLink.Tasks 10.0.12) and the validation records. Its parent `e38d0e30` is the base
+  every 2026-09-22 evidence freeze binds.
+- Shared: `20e4e2c0fb2d304ed60c05e48d8c97a9a730b684` (retained reviewed pin, unchanged).
+- DDXConv: `805ef26b605be360ff0ca25aa9a54435be51bcfe`.
+- **Still dirty on purpose:** `src/BethesdaMultitool/App/MainWindow.xaml` and
+  `MainWindow.xaml.cs` carry the route B caption overlay (seventh attempt). They are
+  built, published, audited and replayed, but the user's visual review is pending, so
+  they stay uncommitted until that review. Preserve them.
+
+## Immediate UI work: crash and caption hover (state on 2026-09-22 evening)
+
+- **Crash on checking assets: fixed and validated.** Cause and fix as recorded in
+  `docs/validation/asset-caption-retry-20260922.md`: the gallery two-way binding echoed a
+  tree check back into the shared selection. Portable build, 19 focused + 2 accessibility
+  cases on Windows and WSL, publish, PDB/correspondence/bundle audits, and a UI Automation
+  replay pair (old build reaches the crash path; fixed build survives twelve actions) all
+  passed; replays r6 and r7 on the route B builds passed too.
+- **Simultaneous help/Minimize hover: fixed and user-confirmed** on the 8-pixel native
+  strip build (fourth attempt): "They're too far away to both be highlighted at once now.
+  That is fixed." Cause: a passthrough region suppresses the native caption leave.
+- **Cosmetics led to route B** (user choice, "Route B now"): the ? is an overlay in the
+  native caption region driven by `InputNonClientPointerSource`; no passthrough at all.
+  Record: `docs/validation/caption-route-b-20260922.md`. Attempts five (crashed on a null
+  region array), six (null guards; audited, replayed, observed) and seven (review fixes:
+  the pressed-state machine, UI-thread dispatch, RTL placement, native-metric refresh,
+  input diagnostics, tab order) are under `TestOutput/asset-caption-retry{5,6,7}-20260922`.
+  Seventh executable: `TestOutput/asset-caption-retry7-20260922/publish/windows-asset-caption-retry7/BethesdaMultitool.exe`,
+  SHA-256 `35ea97fe43c8a146aa8ef71475a71147493bfa652f7fe3e7446d25720448e394`.
+- **Open for the user:** the visual review of the seventh build (glyph centered with the
+  caption glyphs, glyph color, no gap, same hover height; ? to Minimize both ways,
+  Minimize alone, a click on ?, a press-drag); then
+  `analyze-hover-log.ps1 -ProcessId <pid>` for the event order and press sequences.
+  Accepted costs of route B: double-click on ? maximizes, press-drag moves the window,
+  no hover tooltip.
+- **Shared follow-up to propose through the mailbox:** `ThumbnailGallery.xaml` binds
+  `IsChecked` two-way at two sites; the `CheckBoxState` one-way + Click pattern the tree
+  uses would remove the echo at its source. Foundation-owned; not changed here.
+- Small follow-ups: companion-app lock profiles still pin ILLink 10.0.11; the comment at
+  `AssetBrowserTab.xaml.cs:141` names the wrong `--asset-source` consumer.
+
+## Validation history
+
+The 2026-09-21 attempt timed out at the 4 GiB admission gate (preserved in
+`TestOutput/asset-caption-regression-20260921`). On 2026-09-22 the user ruled the
+coordinator bypassed (`-MinFreeGB 0`, everything else retained) and the fresh attempts
+ran: one lost to a VS Installer SDK removal mid-build, one to the resulting locked-restore
+failure, one to a shell misfire, then the accepted fourth. Details and receipts:
+`docs/validation/asset-caption-retry-20260922.md`.
+
+## Earlier UI corrections already in the checkpoint
+
+`12498100` implemented the twelve-item feedback batch; `e38d0e30` added the first
+caption inset correction. Preserve their behavior while repairing the regressions:
+
+1. Caption-style keyboard shortcut button and F1 behavior.
+2. Missing pane resize bars.
+3. File Carver output directory below file path on all tabs.
+4. Texture Tools renamed DDX to DDS Converter.
+5. Batch Dump Analysis moved under Recovery.
+6. Model Tools pane alignment/background/card, understandable empty prompt and
+   equal directory/texture input lengths.
+7. Archive Browser renamed Archive Extractor.
+8. Maps' redundant single World tab hidden.
+9. Explore automatic source discovery combined with Load Order.
+10. Subtitle CSV label specifies its use for memory dumps.
+11. Physical BSA open action in Assets, retaining source/provenance checks.
+12. Selected ESM changes retain the active Explore pane.
+
+The previous UI batch has 39+2 Windows/WSL checks. The old caption publication
+passed startup, normal build/audits and CLI help, but failed manual hover and
+then crashed. Do not describe those old receipts as acceptance of the new repairs.
+
+## Full goal remains active
+
+The full approved completion program, original requirement IDs, **M1–M6 and
+TB1–TB6**, implementation/integration/release distinctions and unavailable-fixture
+gaps remain. The architecture survey is already complete; maintain affected
+entries instead of restarting it. The goal tool was last recorded as `blocked`,
+not complete; this does not cancel the authorized scope.
+
+Original feedback: `C:/dev/Multitool/Feedback/npc/_thumbs.txt` and
+`C:/dev/Multitool/Feedback/BMT-NMT-AMT/_Notes.txt`.
+
+After the immediate UI batch, continue the approved sequence against actual
+current receipts, without repeating work already accepted:
+
+- Normalized NIF, SpeedTree, Shadowkey and Oblivion PSP adoption; preserve Granny
+  paths and native direct normalized consumption. Unsupported fidelity retains
+  its working route. Material/skin synthetic success does not finish M2.1.
+- Shared shell/context/status, retained browsers/tables/filters/galleries and
+  controls, preserving Data/Maps/Assets, saves, navigation and recovery ownership.
+- List/Thumbnail/search, accessible metadata, persistent cache, artwork/posters
+  and waveforms; coordinate decoded-media transport before classic-video timer
+  replacement, preserving timestamps, palettes, tracks, seeking and buffer life.
+- Bethesda rendering, animation, camera, picking, maps and capture with reusable
+  components; map focus retains generation/world/cell/coordinates/units/placement.
+  Portraits use the inspector's resolved actor/equipment/seed/idle pose.
+- Shared records/characters/dialogue presentation; EGM rendering/CLI; FO3/FNV
+  synchronized facial/body/audio playback; Skyrim FUZ/audio/LIP and DialogueViews.
+- Shared GUI/CLI operations with original bytes, donor ordering, provenance,
+  cancellation and partial success; localization, layering/analyzers, dependency
+  graphs, complexity, documentation, measured performance and licensing.
+- Actual changed GUI/CLI workflows, replacement/cancellation/shutdown/localization,
+  current Windows GUI/publish and portable platform release evidence remain gates.
+
+Retained evidence is in material-resume, emission-adoption, travels-fidelity,
+gallery-media and UI receipts. Latest earlier gallery/media acceptance includes
+424+2 Windows/WSL cases and 105 original FLC frame hashes. Historical corpus:
+NIF 119/120 compared; SpeedTree ten carried, zero declined, eight missing textures,
+historical 0/10 unchanged; Shadowkey 237 slots = 193 carried, 33 animation declines,
+11 empty. Keep these exact limitations. Legacy NIF production dispatch and classic
+video timers remain.
+
+Reviewed **unapplied** candidates remain under TestOutput: FLC native Stage A,
+gallery/window retirement, PSP resource bounds and analyzer drafts. FLC Stage B
+is a paused incomplete text draft. Inspect their own receipts and current overlap
+before applying; do not confuse patch existence with integrated implementation.
+These ignored candidates require retaining this worktree. FLC's 47 prerequisite
+cases passed in the earlier 424+2 batch; Stage A's 15 cases/native probe remain
+unrun. Do not reapply already-integrated gallery/FLC adapter/cache candidates.
+Current WSL runtime evidence is separate from the older Linux source/publish
+evidence bound to `5caf8ee3` / Shared `88326240`.
+
+Settled defaults: same-source reload retains primary plugin/load order in-session;
+cross-session restoration requires an explicitly saved workspace. Persistent cache
+512 MiB; cached head-and-shoulders idle portraits; established label fallbacks;
+waveform seeking uses the existing media clock. Game records/codecs/inventory/
+voice resolution remain BMT adapters. Public pushes/releases, PS3 repacking,
+OTV reconstruction and CorpusTool redesign remain outside this continuation.
