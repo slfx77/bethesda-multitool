@@ -215,10 +215,15 @@ public sealed class FlicDecodedMediaDecoderTests
         Assert.Equal(0, owner.Calls);
         await using var decoder = new FlicDecodedMediaDecoder(input, "cancel.flc", "one",
             retainedInput: owner, cancellationToken: TestContext.Current.CancellationToken);
-        await Assert.ThrowsAsync<OperationCanceledException>(() => decoder.ReadVideoAsync(canceled.Token).AsTask());
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+        {
+            var canceledRead = decoder.ReadVideoAsync(canceled.Token);
+            return canceledRead.AsTask();
+        });
         await Assert.ThrowsAsync<OperationCanceledException>(() => decoder.SeekAsync(
             new DecodedMediaSeekRequest(TimeSpan.MaxValue, decoder.Selection), canceled.Token).AsTask());
-        Assert.Equal(TimeSpan.Zero, (await decoder.ReadVideoAsync(TestContext.Current.CancellationToken))!.Timestamp);
+        var firstRead = decoder.ReadVideoAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(TimeSpan.Zero, (await firstRead)!.Timestamp);
     }
 
     /// <summary>Pending retirement rejects calls and reuses its one task until the exact input owner finishes.</summary>
@@ -229,14 +234,17 @@ public sealed class FlicDecodedMediaDecoderTests
         var owner = new InputOwner(completion.Task);
         var decoder = new FlicDecodedMediaDecoder(FlicMediaFixture.Create(), "a.flc", "one", retainedInput: owner,
             cancellationToken: TestContext.Current.CancellationToken);
-        var retirement = decoder.DisposeAsync().AsTask();
+        var retirementRequest = decoder.DisposeAsync();
+        var retirement = retirementRequest.AsTask();
         Assert.False(retirement.IsCompleted);
-        Assert.Same(retirement, decoder.DisposeAsync().AsTask());
+        var repeatedRequest = decoder.DisposeAsync();
+        Assert.Same(retirement, repeatedRequest.AsTask());
         Assert.Equal(1, owner.Calls);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => decoder.ReadVideoAsync(TestContext.Current.CancellationToken).AsTask());
         completion.SetResult();
         await retirement;
-        await decoder.DisposeAsync();
+        var completedRequest = decoder.DisposeAsync();
+        await completedRequest;
         Assert.Equal(1, owner.Calls);
     }
 
@@ -248,9 +256,11 @@ public sealed class FlicDecodedMediaDecoderTests
         var owner = new InputOwner(Task.FromException(failure));
         var decoder = new FlicDecodedMediaDecoder(FlicMediaFixture.Create(), "a.flc", "one", retainedInput: owner,
             cancellationToken: TestContext.Current.CancellationToken);
-        var retirement = decoder.DisposeAsync().AsTask();
+        var retirementRequest = decoder.DisposeAsync();
+        var retirement = retirementRequest.AsTask();
         Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => retirement));
-        Assert.Same(retirement, decoder.DisposeAsync().AsTask());
+        var repeatedRequest = decoder.DisposeAsync();
+        Assert.Same(retirement, repeatedRequest.AsTask());
         Assert.Equal(1, owner.Calls);
     }
 

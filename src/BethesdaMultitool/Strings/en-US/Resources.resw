@@ -1147,4 +1147,5 @@ Type: {2}
   <data name="LoadOrder_Apply" xml:space="preserve"><value>Apply</value></data>
   <data name="LoadOrder_ClearAll" xml:space="preserve"><value>Clear All</value></data>
   <data name="Assets_OpenArchive.Content" xml:space="preserve"><value>Open archive</value></data>
+  <data name="WindowResources_CloseBlocked.Text" xml:space="preserve"><value>A preview could not finish closing. The window remains open to protect its resources. See the diagnostic log.</value></data>
 </root>

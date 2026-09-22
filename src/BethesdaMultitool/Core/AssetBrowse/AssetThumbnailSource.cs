@@ -40,8 +40,8 @@ internal static class AssetThumbnailSource
     ///     </para>
     /// </summary>
     public static RgbaThumbnail? TryRender(
-        AssetBrowseSession session, AssetNode node, int cellPixels, CancellationToken cancellationToken = default,
-        DdsThumbnailProducer? persistentDds = null, double deviceScale = 1)
+        AssetBrowseSession session, AssetNode node, int cellPixels, DdsThumbnailProducer? persistentDds = null,
+        double deviceScale = 1, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);

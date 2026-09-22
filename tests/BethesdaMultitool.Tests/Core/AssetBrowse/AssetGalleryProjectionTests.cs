@@ -7,6 +7,8 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Exercises the actual app projection against original source trees and their shared export-check owner.</summary>
 public sealed class AssetGalleryProjectionTests
 {
+    private static readonly string[] ExpectedDirectChildNames = ["a.frm", "z.dds"];
+
     /// <summary>Folder scope preserves the existing image/sprite admission and builder order without recursive flattening.</summary>
     [Fact]
     public async Task DirectChildren_KeepOriginalOrderAndExistingEligibility()
@@ -18,7 +20,7 @@ public sealed class AssetGalleryProjectionTests
         using var gallery = new AssetGalleryProjection(selection, "");
 
         Assert.True(gallery.TryShowFolder(source.Session.Root));
-        Assert.Equal(new[] { "a.frm", "z.dds" }, gallery.Items.Select(node => node.Name));
+        Assert.Equal(ExpectedDirectChildNames, gallery.Items.Select(node => node.Name));
         Assert.Equal(2, gallery.OtherCount);
         Assert.Equal(gallery.Items, gallery.VisibleItems);
         Assert.All(gallery.Items, node => Assert.Contains(node, source.Session.Root.Children));

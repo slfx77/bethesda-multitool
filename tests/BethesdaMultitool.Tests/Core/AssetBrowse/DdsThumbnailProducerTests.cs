@@ -252,12 +252,12 @@ public sealed class DdsThumbnailProducerTests
         fixture.Write("source", "COLOR.PAL", red);
         using var session = fixture.Open();
         var first = AssetThumbnailSource.TryRender(session, Node(session, "ART.FRM"), 2,
-            TestContext.Current.CancellationToken, fixture.Producer());
+            persistentDds: fixture.Producer(), cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(first.HasValue);
         AssertSolid(first.Value, 0, 255);
         fixture.Write("source", "ART.PAL", red);
         var second = AssetThumbnailSource.TryRender(session, Node(session, "ART.FRM"), 2,
-            TestContext.Current.CancellationToken, fixture.Producer());
+            persistentDds: fixture.Producer(), cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(second.HasValue);
         AssertSolid(second.Value, 255, 0);
         Assert.False(Directory.Exists(fixture.CachePath));

@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <remarks>Owns only observation delegates and scalar completed-source counters, never a cache or decoded pixels.
 /// Source attachment and successful retirement run on the browser thread. Queries and trimming may run on any thread.
 /// The caller must drain Shared's loader before completing an observation; failed drains remain observable.</remarks>
-internal sealed class ThumbnailCacheObservation : IDisposable, IMemoryPressureParticipant
+internal sealed class ThumbnailCacheObservation : IMemoryPressureParticipant
 {
     private readonly Lock _gate = new();
     private ResourceRegistration? _registration;
@@ -95,9 +95,10 @@ internal sealed class ThumbnailCacheObservation : IDisposable, IMemoryPressurePa
         return source?.TrimToBytes(level == TrimLevel.Aggressive ? 0 : source.Statistics().Bytes / 2) ?? 0;
     }
 
-    /// <summary>Unregisters final cumulative diagnostics only after the source owner has proved retirement.</summary>
+    /// <summary>Completes browser observation only after the source owner has proved retirement.</summary>
+    /// <remarks>This explicit completion keeps an undrained source registered and rejects premature retirement.</remarks>
     /// <exception cref="InvalidOperationException">An attached or failed source must remain observable.</exception>
-    public void Dispose()
+    internal void CompleteBrowserRetirement()
     {
         ResourceRegistration? registration;
         lock (_gate)

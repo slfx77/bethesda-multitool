@@ -20,7 +20,7 @@ namespace BethesdaMultitool;
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable",
     Justification = "WinUI owns the window lifetime. AppWindow.Closing awaits DisposeWindowOwnersAsync and retains " +
-                    "graphics, chrome and HWND when native retirement fails; a separate IDisposable path would bypass that barrier.")]
+                    "graphics, localization, chrome and HWND when scene or thumbnail retirement fails; a separate IDisposable path would bypass that barrier.")]
 public sealed partial class MainWindow : Window
 {
     private Slfx77.Multitool.WinUI.Shell.WindowChrome? _windowChrome;
@@ -176,11 +176,11 @@ public sealed partial class MainWindow : Window
         await Task.Yield();
         try { await shutdown; }
         catch (Exception exception) { Logger.Instance.Warn("[MainWindow] Teardown failed: {0}", exception); }
-        if (_nativeGraphics is not null)
+        if (!ExploreTabContent.WindowResourcesRetired || _nativeGraphics is not null)
         {
-            // Shared retains the same faulted retirement task. There is no supported release retry:
-            // retain the native prerequisites and disabled tree instead of recreating or closing them.
-            SetLocalizedStatus("ShadowkeyNative_CloseBlocked.Text");
+            // A failed scene or thumbnail drain retains the same terminal ownership boundary.
+            // Keep its source/window prerequisites and disabled tree; do not imply a release retry.
+            SetLocalizedStatus("WindowResources_CloseBlocked.Text");
             return;
         }
         try { Close(); }
@@ -208,12 +208,15 @@ public sealed partial class MainWindow : Window
         catch (Exception exception) { failures.Add(exception); }
         try { await ExploreTabContent.DisposeAsync(); }
         catch (Exception exception) { failures.Add(exception); }
+        if (!ExploreTabContent.WindowResourcesRetired)
+        {
+            failures.Add(new InvalidOperationException("Scene or thumbnail retirement is incomplete; its source and window resources remain retained."));
+            throw new AggregateException("Preview teardown failed; window closure remains blocked.", failures);
+        }
         if (_nativeGraphics is { } graphics)
         {
             try
             {
-                if (!ExploreTabContent.NativeResourcesRetired)
-                    throw new InvalidOperationException("Native scene retirement is incomplete; its window resources remain retained.");
                 graphics.Dispose();
                 _nativeGraphics = null;
             }

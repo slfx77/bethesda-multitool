@@ -19,6 +19,10 @@ public sealed partial class AssetBrowserTab
     private bool _updatingGallery;
     private bool _gallerySettingsFailed;
 
+    /// <summary>Preserves source and window prerequisites until both scene and thumbnail owners have drained.</summary>
+    /// <remarks>A failed loader retains its source, gallery and observation. Native scene proof alone cannot release them.</remarks>
+    internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null;
+
     /// <summary>Connects retained native controls once using the window's existing localization owner.</summary>
     /// <param name="localization">The borrowed window controller, retained through gallery shutdown.</param>
     private void InitializeGallery(LocalizationController localization)
@@ -213,7 +217,7 @@ public sealed partial class AssetBrowserTab
                     ClearGallerySource();
                     AssetGalleryView.Dispose();
                 }
-                finally { _thumbnailObservation.Dispose(); }
+                finally { _thumbnailObservation.CompleteBrowserRetirement(); }
             }
             _galleryLanguage = null;
         }

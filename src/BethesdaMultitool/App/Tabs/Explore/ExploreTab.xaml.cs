@@ -78,6 +78,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Publishes native retirement independently of unrelated data or source cleanup failures.</summary>
     internal bool NativeResourcesRetired => AssetsBrowser.NativeResourcesRetired;
 
+    /// <summary>Publishes the complete scene/thumbnail prerequisite before workspace or window owners can retire.</summary>
+    internal bool WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired;
+
     /// <summary>Stops native activity on outer navigation while retaining the selected asset and camera.</summary>
     /// <param name="active">Whether this Explore workspace is the window's presented destination.</param>
     internal void SetPresentationActive(bool active)
@@ -422,7 +425,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             catch (Exception exception) { (failures ??= []).Add(exception); }
             try { await DataBrowser.DisposeAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
-            if (NativeResourcesRetired)
+            if (WindowResourcesRetired)
             {
                 try { await _browser.DisposeAsync(); }
                 catch (Exception exception) { (failures ??= []).Add(exception); }
@@ -430,7 +433,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             else
             {
                 (failures ??= []).Add(new InvalidOperationException(
-                    "The workspace retains its source because native scene retirement is incomplete."));
+                    "The workspace retains its source because scene or thumbnail retirement is incomplete."));
             }
             if (failures is { Count: > 0 })
             {

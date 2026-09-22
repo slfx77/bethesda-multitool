@@ -13,7 +13,7 @@ public sealed class ThumbnailCacheObservationTests
     public void RegistryReflectsRealCacheAndPressureReleasesActualBytes()
     {
         var registry = new ResourceRegistry();
-        using var observed = new ThumbnailCacheObservation(registry);
+        var observed = new ThumbnailCacheObservation(registry);
         var cache = NewCache();
         var identity = new object();
         observed.Attach(identity, () => cache.Statistics, cache.TrimToBytes);
@@ -37,6 +37,7 @@ public sealed class ThumbnailCacheObservationTests
         Assert.Equal(1, observed.Trim(TrimLevel.Aggressive));
         Assert.Equal(0, observed.GetStats().EntryCount);
         observed.CompleteRetirement(identity);
+        observed.CompleteBrowserRetirement();
     }
 
     /// <summary>Source changes keep one live row and cumulative real counters, including evictions and negative hits.</summary>
@@ -44,7 +45,7 @@ public sealed class ThumbnailCacheObservationTests
     public void SuccessfulSourcesBecomeCumulativeScalarHistory()
     {
         var registry = new ResourceRegistry();
-        using var observed = new ThumbnailCacheObservation(registry);
+        var observed = new ThumbnailCacheObservation(registry);
         var first = NewCache();
         var firstIdentity = new object();
         observed.Attach(firstIdentity, () => first.Statistics, first.TrimToBytes);
@@ -68,6 +69,7 @@ public sealed class ThumbnailCacheObservationTests
         second.Clear();
         observed.CompleteRetirement(secondIdentity);
         Assert.Equal(0, observed.Trim(TrimLevel.Aggressive));
+        observed.CompleteBrowserRetirement();
     }
 
     /// <summary>Failed or incomplete retirement cannot erase diagnostics, replace its source, or unregister the row.</summary>
@@ -75,18 +77,19 @@ public sealed class ThumbnailCacheObservationTests
     public void UndrainedSourceRemainsObservableAndBlocksReplacement()
     {
         var registry = new ResourceRegistry();
-        using var observed = new ThumbnailCacheObservation(registry);
+        var observed = new ThumbnailCacheObservation(registry);
         var cache = NewCache();
         var identity = new object();
         observed.Attach(identity, () => cache.Statistics, cache.TrimToBytes);
         cache.Set(1, new byte[8]);
         Assert.Throws<InvalidOperationException>(() => observed.CompleteRetirement(identity));
         Assert.Throws<InvalidOperationException>(() => observed.Attach(new object(), () => default, _ => 0));
-        Assert.Throws<InvalidOperationException>(observed.Dispose);
+        Assert.Throws<InvalidOperationException>(observed.CompleteBrowserRetirement);
         Assert.Equal(8, Assert.Single(registry.GetSnapshot()).Stats.EstimatedBytes);
         Assert.Equal(8, observed.Trim(TrimLevel.Aggressive));
-        Assert.Throws<InvalidOperationException>(observed.Dispose);
+        Assert.Throws<InvalidOperationException>(observed.CompleteBrowserRetirement);
         observed.CompleteRetirement(identity);
+        observed.CompleteBrowserRetirement();
     }
 
     /// <summary>A query captured before retirement sees final counters once, while later queries see scalar history once.</summary>
@@ -94,7 +97,7 @@ public sealed class ThumbnailCacheObservationTests
     public async Task QueryAndRetirementCannotDoubleCountHistory()
     {
         var registry = new ResourceRegistry();
-        using var observed = new ThumbnailCacheObservation(registry);
+        var observed = new ThumbnailCacheObservation(registry);
         var cache = NewCache();
         cache.Set(1, null);
         Assert.True(cache.TryGet(1, out _));
@@ -121,11 +124,12 @@ public sealed class ThumbnailCacheObservationTests
         }
         finally { release.Set(); }
         Assert.Equal(1, (await query).Hits);
+        observed.CompleteBrowserRetirement();
     }
 
-    /// <summary>Unregistration captures final history and repeat disposal cannot invent additional lookups or trims.</summary>
+    /// <summary>Unregistration captures final history and repeat retirement cannot invent additional lookups or trims.</summary>
     [Fact]
-    public void FinalDisposalPreservesActualCountersAndRejectsNewSources()
+    public void FinalRetirementPreservesActualCountersAndRejectsNewSources()
     {
         var registry = new ResourceRegistry();
         var observed = new ThumbnailCacheObservation(registry);
@@ -134,8 +138,8 @@ public sealed class ThumbnailCacheObservationTests
         observed.Attach(identity, () => cache.Statistics, cache.TrimToBytes);
         Assert.False(cache.TryGet(1, out _));
         observed.CompleteRetirement(identity);
-        observed.Dispose();
-        observed.Dispose();
+        observed.CompleteBrowserRetirement();
+        observed.CompleteBrowserRetirement();
         Assert.Empty(registry.GetSnapshot());
         var retired = Assert.Single(registry.GetRetiredSnapshot());
         Assert.Equal("AssetBrowserThumbnails", retired.DisplayName);
