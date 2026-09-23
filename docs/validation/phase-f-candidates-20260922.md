@@ -234,7 +234,10 @@ cases (`AssetThumbnailSourceTests`: a three-frame 6 x 4 FRM thumbnails into a 2-
 a 4 x 4 DDS is 4 x 4 x 1; a non-picture node describes nothing). Portable build through the gated wrapper 65 s,
 0 errors; focused run **148 of 148** (AssetThumbnailSource, DdsThumbnailProducer, AssetGalleryProjection, AssetNode,
 AssetTreeBuilder, SpriteDecodeBytes, ThumbnailScaler, ClassicVideoRoute), no skips. The App side (caption, loader,
-glyph) is compiled by the next Windows build; no GUI launch was made, per the user's ruling. (4) A requirement, in the
+glyph) compiled in a gated Windows build of the main project (`TestOutput/phase-f-caption-fix-20260922/windows-build.log`,
+8.52 GB free, one node, compiler server, analyzers skipped): 158 s, 0 errors, 3 warnings none in the changed files; the
+review binary is the same bin path (`BethesdaMultitool.dll` SHA-256 `73ed7999…`). No GUI launch was made, per the
+user's ruling. (4) A requirement, in the
 user's words: "when an asset is clicked in the browser, it opens a full view of it in a preview pane on the right. The
 pane can be collapsed, which is generally a requirement for left and right panes / panels in the 3-column layouts."
 Recorded in the plan and relayed to the foundation through the mailbox together with the asset type filter; the two
