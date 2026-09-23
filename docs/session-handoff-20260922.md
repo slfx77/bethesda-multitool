@@ -40,7 +40,13 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 
 - Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
 - Branch: `work/bmt-material-preparation-20260912`.
-- HEAD: `0ea55151` (local, not pushed): Stage B native FLC playback with integer pixel scaling in the asset browser,
+- HEAD: `6f131b64` (local, not pushed): the user-feedback batch, gallery caption = kind + full size + frames
+  (`AssetImageInfo`), help glyph size 14; over `c4a274f8` (handoff) and `0ea55151` (Stage B). NEXT BATCH designed before
+  implementation: Assets pane as tree | gallery | preview with collapsible left/right panes, click opens the FULL view
+  in the right pane, asset TYPE filter in the toolbar's Filters slot applied to tree and gallery (user requirements
+  2026-09-22 late, relayed in the mailbox). ⚠ `inter_session.py publish --input` writes the WHOLE document: publish
+  the full file with only the Bethesda section edited (a section-only publish wiped the other sections once).
+- Previous: `0ea55151` (local, not pushed): Stage B native FLC playback with integer pixel scaling in the asset browser,
   Shared pin `6f35ffc` = the scaling commit on `bethesda/decoded-eos-presentation-v1` (two commits over `20e4e2c`:
   the end-of-stream hold `71e738cf`, then integer scaling `6f35ffc`; both live only in this worktree's submodule
   checkout and are announced in the mailbox). Companion lock files refreshed to ILLink.Tasks 10.0.12. Review build
