@@ -40,7 +40,24 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 
 - Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
 - Branch: `work/bmt-material-preparation-20260912`.
-- HEAD: `a373d931ad4a104867cc4c78bed11c46a8fd4de6` (local checkpoint of 2026-09-22, not pushed):
+- HEAD: `29d4c2a8` (local, not pushed), on top of `ed0b76c0` (hardened FLC probe), `f76d3d26` (Phase F record),
+  `67736939` (FLC Stage A), `1a0135f1` (PSP bounds), `a89a568d` (analyzer fixes + window retirement gate),
+  `8e324dc5` (route B caption overlay) and `a373d931` (asset check crash fix). Shared pin `71e738cf` =
+  `bethesda/decoded-eos-presentation-v1` (one commit over `20e4e2c`, the end-of-stream hold; lives only in this
+  worktree's submodule checkout; announced in the mailbox for the foundation to merge). DDXConv `805ef26b`.
+  Working tree clean apart from ignored evidence.
+- **Phase F item 1 is done** (`docs/validation/phase-f-candidates-20260922.md`): the four reviewed candidates were
+  rebased, verified, built and tested (427+2 then 474+2 on Windows and WSL, publishes audited), the FLC native
+  probe found a real shared-bridge defect (end-of-stream published before the pipeline drained) which is fixed and
+  probe-verified 13/13.
+- **Machine crash 2026-09-22 ~17:45:** a build admitted at 1.64 GB free with the coordinator's gate bypassed
+  crashed the machine. Rule from then on: default 4 GiB gate, one MSBuild node, one build at a time, sub-agents
+  never build. Builds also run with the compiler server and `SkipAnalyzers=true` per the owner's ruling;
+  analyzers return as the milestone gate (four test-file warnings in `FlicPreviewPreparationTests.cs` are owed).
+- **In progress:** integer (pixel-art) scaling for native video in the core with a Filtering toggle like the image
+  viewer, plus Stage B (`.flc`/`.cel` in the asset browser through the native consumer) so the owner can review
+  several Arena videos. Plan: the judged `mergedPlan` in workflow `wf_55eb9af9-abc` (28 steps).
+- (older) HEAD `a373d931ad4a104867cc4c78bed11c46a8fd4de6` (local checkpoint of 2026-09-22, not pushed):
   the asset check crash repair, its three regression cases, the two app lock profiles
   (ILLink.Tasks 10.0.12) and the validation records. Its parent `e38d0e30` is the base
   every 2026-09-22 evidence freeze binds.
