@@ -530,6 +530,14 @@ internal static class EnvironmentVariables
     {
         public const string EsmOutputPath = "ESM_OUTPUT_PATH";
         public const string GltfValidatorExecutable = "GLTF_VALIDATOR_EXE";
+
+        /// <summary>
+        ///     GLB writer preference for NIF export: <c>native</c>, <c>auto</c> or <c>normalized</c>
+        ///     (case-insensitive). Read only by callers of <c>NifGlbExportRouting.ResolvePreference</c>, where an
+        ///     explicit command-line option wins over it and it wins over the call site's default. An
+        ///     unrecognized value is ignored. No call site reads it yet.
+        /// </summary>
+        public const string GlbWriter = "BMT_GLB_WRITER";
     }
 
     /// <summary>Environment-variable names for the memory budget coordinator's cache-budget knobs.</summary>
