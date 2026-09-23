@@ -134,7 +134,10 @@ ending at 1,071 ms (the true end plus one poll) instead of about 770 ms, and the
 13 ms, the full 1,065 ms period, with seven native seek completions instead of nineteen. The bridge's own trace,
 captured by the probe's new listener, reads `DecodedEnd published track=video lastEnd=10650000 clock=10709814
 heldRunning=301 polls=19`: the end was held for the 300 ms the pipeline still had queued and released once the
-clock passed the last sample. This closes the native probe gate for FLC Stage A.
+clock passed the last sample. This closes the native probe gate for FLC Stage A. The gate's nine cases plus the
+four buffer-budget cases pass (13 of 13, `Slfx77.Multitool.Core.Tests` built through the gated wrapper on one
+node; the wrapper's `--` separator did not reach the runner, so the executable was run directly). Shared commit
+`71e738cf4aed6eb543f2e421897ddeddbf9c1589` on `bethesda/decoded-eos-presentation-v1`; BMT's submodule pin moves to it.
 
 ## Follow-ups recorded by the verifiers (not in these batches)
 
