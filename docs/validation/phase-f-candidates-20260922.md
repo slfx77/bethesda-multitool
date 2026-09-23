@@ -77,7 +77,64 @@ Focused tests: 474 passed, 0 failed, 0 skipped on Windows and the same 474 under
 entry): exit 0 in 505 s, no copy-lock line, warning lines exactly batch 1's (S3264 x1, WIN2D0001 x3), no new
 App-side diagnostic.
 
-Publish audits, profiler build and native probe: pending.
+Publish audits passed (seven PDB receipts, correspondence, published audit with `--no-gui --help` in 2.04 s). Profiler
+build (`-Full -Isolated`, normal analyzers): exit 0 in 162 s, eight PDB receipts, correspondence with the profiler
+executable `c621f753…`.
+
+**Native FLC probe: not accepted.** The recipe's launcher (`run-native-probe.ps1`, inherited from the candidate)
+timed out at 130 s with an empty report (`native-flc/`). Two manual runs behaved the same, so the hidden window
+style the launcher uses was not the cause. A heap dump of a hung instance (`dotnet-dump collect --type Heap`,
+then `dumpheap -type Exception`, `pe`, and `dumpvc` on the async state machines) showed: the probe had played
+MAGE.CEL through the finite and replay checks, its `WaitAsync("loop end approach")` had timed out, and on cleanup
+`StopObserving` had called `MediaPlayer.PlaybackSession` on the player the consumer had already retired
+(`COMException` E_ABORT), so `RetireAsync` threw, the shared `WindowLifetime` deferred the close ("Window closure
+remains deferred while native resources require the mounted window.") and the report writer in `OnClosed` never
+ran. The probe was hardened (commit pending with the FLC work): the observer detaches before cancellation and
+tolerates a retired player, a deferred close still writes the report and ends the process, and every wait samples
+the native clock into a `trace` field. Rebuilt with the compiler server and analyzers skipped (the user's ruling of
+2026-09-22) in 184 s and rerun (`TestOutput/phase-f-flc-probe-20260922/p1`): 14.9 s, exit 1, report written.
+
+The report isolates a real playback defect, not a probe timing assumption: with looping enabled after the first
+end of stream, the native clock wraps every 700 to 750 ms instead of at the clip's 1,065 ms (positions 112 ->
+363 -> 74 -> 318 -> 559 -> 34 -> 300 -> 543 -> 222 …, nineteen native seek completions in twelve seconds), which
+is about ten of the fifteen frames per loop. The first, non-looping playthrough ended correctly at 1,065 ms.
+A nine-agent investigation (three angles, six adversarial verifications) converged on one surviving cause: the shared
+bridge answers the native sample request that follows the last frame with end-of-stream immediately
+(`DecodedMediaStreamSource.PublishEnd`, ungated), while Media Foundation has already pulled four to six samples
+ahead of its presentation clock and ends or loops the presentation on the source's end without presenting the
+samples it still holds. It is not loop-specific: the finite run's `MediaEnded` also arrived at a clock of about
+760 to 777 ms and the reported 1,065 ms was the end snap. Refuted along the way: the FLC decoder (returns null
+only after frame 14; seek to 0 resets exactly), the buffer budget (`Processed` fires at ingestion, so the 2-sample
+budget is a memory bound, not a presentation bound), the missing frame-rate hint, the zero `BufferTime`, and a
+sink-side marker theory (indistinguishable from the engine-side one from outside Windows).
+
+Fix (Shared branch `bethesda/decoded-eos-presentation-v1` from the pin `20e4e2c`, in this worktree's submodule
+checkout): the bridge records the end of the last sample it published per track, the owning `NativeMediaSession`
+lends it the player's `MediaPlaybackSession` (attached after the seek coordinator, detached on retirement), and
+the request that would carry end-of-stream is held until the presentation clock has passed that end, bounded by a
+pure `NativeEndOfStreamGate` (remaining presentation plus 250 ms of slack, at most 5 s of running clock; a paused
+clock holds until the request is retired by seek, stop or shutdown). The gate is linked into the Core tests like
+the buffer budget and pinned by six cases.
+
+**Resource-starvation crash (2026-09-22, about 17:45 local).** The verification cycle `p2` started the profiler build
+through the wrapper with the admission gate bypassed (the owner's afternoon ruling, applied to every build that day),
+the compiler server and two MSBuild nodes, at 1.64 GB free; the machine ran out of memory and crashed. The owner
+reported it after the reboot. Both repositories pass `git fsck` and every edited file is intact; `p2` holds only
+the partial build log. From that point this session runs every build, test and publish through the wrapper's
+default 4 GiB gate, on one MSBuild node, one at a time, and never lets a sub-agent build; the bypass ruling is
+treated as withdrawn. The cycle was rerun as `p3` under those settings.
+
+**`p3` (profiler build 275 s, gated at 9.07 GB free, one node; probe 7.2 s, exit 0): all thirteen checks passed**
+(`native-metadata-MAGE.CEL`, `initial-paused-clock`, `consumer-default-loops`, `finite-input-ended`,
+`loop-restarts-and-advances`, `half-frame-seek`, `overlap-pause-cancels-resume`, `pane-return-does-not-resume`,
+`native-metadata-KING.FLC`, `source-replacement-retired-first`, `blocked-source-retained`,
+`canceled-source-never-adopts`, `clear-has-no-current-player`), released, window closed, seven original reads of
+6,293,084 bytes as the recipe requires, every source disposed exactly once. The clock trace shows the finite run
+ending at 1,071 ms (the true end plus one poll) instead of about 770 ms, and the loop wrapping from 1,022 ms to
+13 ms, the full 1,065 ms period, with seven native seek completions instead of nineteen. The bridge's own trace,
+captured by the probe's new listener, reads `DecodedEnd published track=video lastEnd=10650000 clock=10709814
+heldRunning=301 polls=19`: the end was held for the 300 ms the pipeline still had queued and released once the
+clock passed the last sample. This closes the native probe gate for FLC Stage A.
 
 ## Follow-ups recorded by the verifiers (not in these batches)
 

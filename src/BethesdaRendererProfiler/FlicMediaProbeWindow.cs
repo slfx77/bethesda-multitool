@@ -44,6 +44,8 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
     private bool _complete;
     private bool _released;
     private bool _finalHashesChecked;
+    private bool _reported;
+    private readonly List<object> _trace = [];
 
     /// <summary>Mounts the same consumer intended for the browser, using the existing profiler window factory.</summary>
     internal FlicMediaProbeWindow(string magePath, string kingPath, string reportPath)
@@ -51,6 +53,9 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
         _magePath = System.IO.Path.GetFullPath(magePath);
         _kingPath = System.IO.Path.GetFullPath(kingPath);
         _report = new FileStream(System.IO.Path.GetFullPath(reportPath), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        // The shared bridge and seek coordinator write System.Diagnostics.Trace lines; keep them beside the report.
+        Trace.Listeners.Add(new TextWriterTraceListener(System.IO.Path.GetFullPath(reportPath) + ".trace.log"));
+        Trace.AutoFlush = true;
         var language = new DisplayLanguage(BethesdaMultitool.Localization.MrtStringCatalog.Create);
         _localization = new LocalizationController(language, BethesdaMultitool.Core.Localization.EnglishResources.All.Keys);
         Slfx77.Multitool.WinUI.Localization.Localization.SetContext(_root, _localization);
@@ -73,6 +78,12 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
         _run = RunAsync();
         await _run;
         await _lifetime.CloseAsync();
+        if (_lifetime.IsCloseDeferred)
+        {
+            // Retained native prerequisites keep the window mounted by design; the probe still reports and ends.
+            WriteReport(windowClosed: false);
+            Environment.Exit(3);
+        }
     }
 
     /// <summary>Runs finite-input and looping-consumer checks separately, including replacement and canceled source preparation.</summary>
@@ -224,8 +235,24 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
     {
         if (_observed is not { } player) { return; }
         _observed = null;
-        player.MediaEnded -= OnEnded;
-        player.PlaybackSession.SeekCompleted -= OnSeek;
+        try
+        {
+            player.MediaEnded -= OnEnded;
+            player.PlaybackSession.SeekCompleted -= OnSeek;
+        }
+        catch (Exception failure) when (failure is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException)
+        {
+            // A retired native player rejects the detach; the handlers die with it.
+            _trace.Add(new { at = "stop-observing", failure = failure.GetType().Name, message = failure.Message });
+        }
+    }
+    /// <summary>Records the observed native clock without touching a retired player.</summary>
+    private void Sample(string at, long elapsedMs)
+    {
+        long? ticks = null; string? state = null;
+        try { if (_observed is { } player) { ticks = player.PlaybackSession.Position.Ticks; state = player.PlaybackSession.PlaybackState.ToString(); } }
+        catch (Exception failure) when (failure is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException) { state = failure.GetType().Name; }
+        _trace.Add(new { at, elapsedMs, nativePositionTicks = ticks, state });
     }
     private void OnEnded(MediaPlayer sender, object args) => Interlocked.Increment(ref _nativeEnds);
     private void OnSeek(MediaPlaybackSession sender, object args) => Interlocked.Increment(ref _nativeSeeks);
@@ -244,20 +271,23 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
     private async Task WaitAsync(Func<bool> ready, string description)
     {
         var elapsed = Stopwatch.StartNew();
+        var sampled = -1L;
         while (!ready())
         {
             if (_failures.Count != 0) { throw new InvalidOperationException(_failures[^1]); }
-            if (elapsed.Elapsed > TimeSpan.FromSeconds(12)) { throw new TimeoutException(description); }
+            if (elapsed.ElapsedMilliseconds / 250 != sampled) { sampled = elapsed.ElapsedMilliseconds / 250; Sample(description, elapsed.ElapsedMilliseconds); }
+            if (elapsed.Elapsed > TimeSpan.FromSeconds(12)) { Sample(description + " (timeout)", elapsed.ElapsedMilliseconds); throw new TimeoutException(description); }
             await Task.Delay(20, _stop.Token);
         }
+        Sample(description + " (ready)", elapsed.ElapsedMilliseconds);
     }
 
     /// <summary>Retires native prerequisites before source owners, final original hashes, controls and localization.</summary>
     private async Task RetireAsync()
     {
+        StopObserving();
         await _stop.CancelAsync();
         if (_run is not null) { await _run; }
-        StopObserving();
         try { await _consumer.DisposeAsync(); }
         catch (Exception failure) { ReportFailure(failure); }
         if (!_consumer.NativeResourcesRetired) { throw new InvalidOperationException("Native FLC prerequisites remain retained."); }
@@ -295,17 +325,26 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
     private void OnClosed(object sender, WindowEventArgs args)
     {
         Closed -= OnClosed;
-        var passed = _complete && _released && _finalHashesChecked && _failures.Count == 0;
+        WriteReport(windowClosed: true);
+    }
+
+    /// <summary>Writes the report once; a deferred close reports the retained state instead of nothing.</summary>
+    /// <param name="windowClosed">Whether the native window actually closed.</param>
+    private void WriteReport(bool windowClosed)
+    {
+        if (_reported) { return; }
+        _reported = true;
+        var passed = windowClosed && _complete && _released && _finalHashesChecked && _failures.Count == 0;
         var report = new
         {
             schema = "bmt-flc-native-consumer-v1", passed, completed = _complete, released = _released,
-            windowClosed = true, originalFinalHashesChecked = _finalHashesChecked,
+            windowClosed, closeDeferred = _lifetime.IsCloseDeferred, originalFinalHashesChecked = _finalHashesChecked,
             originalReadCount = _inputs?.OriginalReadCount, originalBytesRead = _inputs?.OriginalBytesRead,
             originalReadCap = FlicMediaProbeInput.MaximumOriginalBytesRead,
             nativeEndEvents = Volatile.Read(ref _nativeEnds), nativeSeekCompletions = Volatile.Read(ref _nativeSeeks),
             sourceDisposalCounts = _sources.Select(source => source.DisposalCount).ToArray(), checks = _checks,
             assemblyEvidence = "The external launcher binds the actual executable and adjacent managed files before and after this run.",
-            failures = _failures,
+            failures = _failures, trace = _trace,
             remainingGaps = new[] { "Browser dispatch is unchanged", "Rendered pixel readback",
                 "Native failure injection", "Keyboard/screen-reader acceptance", "Release publication" }
         };
