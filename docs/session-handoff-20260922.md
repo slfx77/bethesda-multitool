@@ -40,6 +40,14 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 
 - Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
 - Branch: `work/bmt-material-preparation-20260912`.
+- 2026-09-23 ~05:00: the Shared glTF validator extraction is committed and handed to the foundation: Shared `95913d4`
+  plus the Python probe follow-up `f8fa5c7` the foundation asked for (bounded output, whole-tree retirement), both on
+  `bethesda/gltf-validator-v1` in `C:/dev/Multitool-worktrees/shared-gltf-validator-20260923`. BMT adopts it only after
+  the foundation integrates, migrating `GltfValidatorRunner` and `NifGlbKhronosValidator`. UNCOMMITTED in this worktree:
+  the M2.1 router's `BMT_GLB_WRITER` environment override and option precedence are removed (standing owner ruling: no
+  flags to test a feature; a flip is a row in `NifGlbExportDefaults` plus admissions, then the owner tests). Roslyn
+  parse is clean and nothing references the removed members, but the build was denied by the auto-mode classifier, so
+  a gated build and the focused `NifGlbExport*` tests are owed before that change is committed.
 - HEAD: `41c7dda9` (local, not pushed), M2.1 steps 1-5: `72f7d822` assembly refactor, `d3cff251` normalized GLB router
   (unused: every call site native, no family admitted), `c7aa842e` adapter declines + native tangent builder,
   `87d48f25` Magick pixel-collection leak fix, `41c7dda9` per-vertex parity gate. All 12 corpus strata pass with 0
