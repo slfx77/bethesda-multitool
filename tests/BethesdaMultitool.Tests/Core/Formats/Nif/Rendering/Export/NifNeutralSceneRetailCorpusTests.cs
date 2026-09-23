@@ -217,7 +217,8 @@ public sealed class NifNeutralSceneRetailCorpusTests
         using var image = new MagickImage(png);
         Assert.Equal(512u, image.Width);
         Assert.Equal(128u, image.Height);
-        var rgba = Assert.IsType<byte[]>(image.GetPixels().ToByteArray(PixelMapping.RGBA));
+        using var pixelView = image.GetPixels();
+        var rgba = Assert.IsType<byte[]>(pixelView.ToByteArray(PixelMapping.RGBA));
         Assert.Equal(NeonGlowPixels, Convert.ToHexString(SHA256.HashData(rgba)));
     }
 }

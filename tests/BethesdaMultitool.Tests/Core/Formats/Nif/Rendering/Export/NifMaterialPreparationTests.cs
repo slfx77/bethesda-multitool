@@ -668,7 +668,8 @@ public sealed class NifMaterialPreparationTests
     private static byte[] Pixels(byte[] png)
     {
         using var decoded = new MagickImage(png);
-        return Assert.IsType<byte[]>(decoded.GetPixels().ToByteArray(PixelMapping.RGBA));
+        using var pixelView = decoded.GetPixels();
+        return Assert.IsType<byte[]>(pixelView.ToByteArray(PixelMapping.RGBA));
     }
 
     /// <summary>Checks an independently known rotated tangent while allowing the float rotation's tiny cosine residue.</summary>

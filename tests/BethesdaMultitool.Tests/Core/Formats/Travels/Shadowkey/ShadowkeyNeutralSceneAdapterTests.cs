@@ -339,7 +339,8 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
     private static byte[] Pixels(byte[] png)
     {
         using var decoded = new MagickImage(png);
-        return Assert.IsType<byte[]>(decoded.GetPixels().ToByteArray(PixelMapping.RGBA));
+        using var pixelView = decoded.GetPixels();
+        return Assert.IsType<byte[]>(pixelView.ToByteArray(PixelMapping.RGBA));
     }
 
     private static void AssertEncodedRepeatSampler(ModelRoot encoded)
