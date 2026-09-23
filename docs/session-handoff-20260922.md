@@ -40,7 +40,14 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 
 - Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
 - Branch: `work/bmt-material-preparation-20260912`.
-- HEAD: `6f131b64` (local, not pushed): the user-feedback batch, gallery caption = kind + full size + frames
+- HEAD: the browser layout batch commit (local, not pushed): three-column Assets pane (tree | gallery | preview) on
+  Shared `CollapsiblePanel`, full-view preview pane (image/mesh/video/audio/sky/Shadowkey), asset TYPE filter
+  (BMT interim block in the toolbar's Filters slot over Core `AssetKindFilter`), kind glyph tiles for every leaf
+  kind. Record: `docs/validation/phase-f-candidates-20260922.md` ("Browser layout batch"). NEXT: deliberate pin
+  bump to Shared `9d32ace` (foundation's merge of `6f35ffc` + its `BrowserTypeFilterControl` + Playback fixes;
+  native checks 8/8 there) and swap the interim filter block for the shared control (removal checklist in the
+  plan file); rerun the FLC probe on the new pin. Then M2.1, shell/context, TB1-TB6 remainder.
+- Previous: `6f131b64` (local, not pushed): the user-feedback batch, gallery caption = kind + full size + frames
   (`AssetImageInfo`), help glyph size 14; over `c4a274f8` (handoff) and `0ea55151` (Stage B). NEXT BATCH designed before
   implementation: Assets pane as tree | gallery | preview with collapsible left/right panes, click opens the FULL view
   in the right pane, asset TYPE filter in the toolbar's Filters slot applied to tree and gallery (user requirements

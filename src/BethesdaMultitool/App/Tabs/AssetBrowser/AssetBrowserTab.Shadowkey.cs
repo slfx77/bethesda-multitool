@@ -43,15 +43,15 @@ public sealed partial class AssetBrowserTab
         _shadowkeyWindow = window;
         _shadowkeyPresenter = new NativeScenePresenter(ShadowkeyNativePreview, graphics, window);
         _shadowkeyPresenter.PresentationFailed += ShadowkeyPresentationFailed;
-        _shadowkeyPresenter.SetPresentationActive(_shadowkeyActive);
+        _shadowkeyPresenter.SetPresentationActive(_shadowkeyActive && !_previewCollapsed);
     }
 
-    /// <summary>Suspends shared presentation when Explore or its Assets pane is hidden.</summary>
+    /// <summary>Suspends shared presentation when Explore or its Assets pane is hidden, or the preview pane is collapsed.</summary>
     /// <param name="active">Whether this exact pane is visible in the containing window.</param>
     public void SetShadowkeyPresentationActive(bool active)
     {
         _shadowkeyActive = active;
-        _shadowkeyPresenter?.SetPresentationActive(active);
+        _shadowkeyPresenter?.SetPresentationActive(active && !_previewCollapsed);
     }
 
     /// <summary>Selects only a real current models.huge leaf without changing its tree or export checks.</summary>
@@ -71,7 +71,6 @@ public sealed partial class AssetBrowserTab
         _meshLoad.Cancel();
         _meshViewer?.ClearScene();
         if (_meshViewer is not null) _meshViewer.Visibility = Visibility.Collapsed;
-        AssetGalleryView.Visibility = Visibility.Collapsed;
         ShadowkeyPanel.Visibility = Visibility.Visible;
         RuntimeLocalization.SetText(ShadowkeyStatus, "Shadowkey_Opening", node.VirtualPath);
         var generation = _sourceGeneration;
@@ -221,7 +220,7 @@ public sealed partial class AssetBrowserTab
             RuntimeLocalization.SetText(ShadowkeyStatus, "Shadowkey_NativeUnavailable");
             return;
         }
-        _shadowkeyPresenter.SetPresentationActive(_shadowkeyActive);
+        _shadowkeyPresenter.SetPresentationActive(_shadowkeyActive && !_previewCollapsed);
         RuntimeLocalization.SetText(ShadowkeyStatus, "Shadowkey_Ready", selection.Slot, selection.Frame, selection.Skin);
     }
 

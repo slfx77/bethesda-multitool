@@ -1,6 +1,5 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Settings;
@@ -56,10 +55,10 @@ public sealed partial class AssetBrowserTab
         catch (Exception failure) { GallerySettingsFailed(this, failure); }
     }
 
-    /// <summary>Creates one source projection while retaining the native search text and existing shared check owner.</summary>
+    /// <summary>Creates one source projection while retaining the native search text, the type filter and the shared check owner.</summary>
     private void AttachGallerySource()
     {
-        _galleryProjection = new AssetGalleryProjection(_selection!, AssetGalleryFilter.Query);
+        _galleryProjection = new AssetGalleryProjection(_selection!, AssetGalleryFilter.Query, _kindFilter);
     }
 
     /// <summary>Reuses tiles within one folder and changes scope only to original current-source direct children.</summary>
@@ -102,16 +101,31 @@ public sealed partial class AssetBrowserTab
     {
         if (CurrentAssetSelection is null || _galleryProjection?.TrySetQuery(AssetGalleryFilter.Query) != true) return;
         SynchronizeGallery();
-        if (AssetGalleryView.Visibility == Visibility.Visible) UpdateGalleryStatus();
+        UpdateGalleryStatus();
     }
 
-    /// <summary>Retains gallery focus independently from preview ownership, ignoring filter-induced selection resets.</summary>
+    /// <summary>
+    ///     Focuses a clicked or keyboard-selected tile, previews it, and mirrors the selection into the
+    ///     tree silently. Filter-induced selection resets are ignored, so gallery focus stays independent
+    ///     of the tree while the tree stays in step with what the user chose.
+    /// </summary>
     /// <param name="sender">The existing Shared native ItemsView.</param>
     /// <param name="args">The native selection change.</param>
     private void GallerySelectionChanged(object sender, SelectionChangedEventArgs args)
     {
-        if (!_updatingGallery && CurrentAssetSelection is not null && AssetGalleryView.ItemsView.SelectedItem is AssetGalleryItem item)
-            _galleryProjection?.TryFocus(item.Node);
+        if (_updatingGallery || CurrentAssetSelection is null || AssetGalleryView.ItemsView.SelectedItem is not AssetGalleryItem item ||
+            _galleryProjection?.TryFocus(item.Node) != true) return;
+        if (_treeNodes.TryGetValue(item.Node, out var treeNode))
+        {
+            _mirroringTreeSelection = true;
+            try { AssetTreeView.SelectedNode = treeNode; }
+            finally { _mirroringTreeSelection = false; }
+            UpdateArchiveOpenCommand();
+        }
+
+        if (ReferenceEquals(item.Node, _previewNode)) return;
+        ShowLevel2D(item.Node);
+        ShowPreview(item.Node);
     }
 
     /// <summary>Forwards checks through exact current-source and current-tile gates before touching the source-wide owner.</summary>
@@ -138,7 +152,8 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed || _galleryLanguage is null) return;
         foreach (var tile in _galleryTiles.Values) tile.Refresh(_galleryLanguage.Catalog);
-        if (AssetGalleryView.Visibility == Visibility.Visible) UpdateGalleryStatus();
+        RefreshKindOptionLabels();
+        UpdateGalleryStatus();
     }
 
     /// <summary>Reports a recoverable view-setting failure without disabling search or changing the current mode.</summary>
@@ -149,10 +164,10 @@ public sealed partial class AssetBrowserTab
         Logger.Instance.Warn("[AssetBrowser] Gallery view setting failed: {0}", failure.Message);
         if (_disposed) return;
         _gallerySettingsFailed = true;
-        if (AssetGalleryView.Visibility == Visibility.Visible) UpdateGalleryStatus();
+        UpdateGalleryStatus();
     }
 
-    /// <summary>Displays filtered and full direct-child counts without overwriting an unrelated active preview.</summary>
+    /// <summary>Displays the shown, total and type-filtered direct-child counts; preview messages live in the preview pane.</summary>
     private void UpdateGalleryStatus()
     {
         if (_galleryLanguage is null) return;

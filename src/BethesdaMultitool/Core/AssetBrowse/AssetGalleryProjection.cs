@@ -3,9 +3,11 @@ using Slfx77.Multitool.Core.Browsing;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
-/// <summary>Projects the current folder's original image nodes without changing export checks or preview ownership.</summary>
+/// <summary>Projects the current folder's original leaf nodes without changing export checks or preview ownership.</summary>
 /// <remarks>The presentation thread owns this adapter. Its caller retains the exact source snapshot and
-/// stops admitting native events before source retirement. Filtering never opens files or acquires leases.</remarks>
+/// stops admitting native events before source retirement. Filtering never opens files or acquires leases.
+/// Every non-folder child is an item; picture kinds get artwork, the rest a kind glyph. The name search and
+/// the type filter combine as AND, and both hide rows without touching checks or the retained focus.</remarks>
 internal sealed class AssetGalleryProjection : IDisposable
 {
     private readonly AssetTreeSelection _selection;
@@ -13,28 +15,33 @@ internal sealed class AssetGalleryProjection : IDisposable
     private readonly HashSet<AssetNode> _members = new(ReferenceEqualityComparer.Instance);
     private bool _disposed;
 
-    /// <summary>Retains the existing check owner and restores the browser's current query without changing checks.</summary>
+    /// <summary>Retains the existing check owner and restores the browser's current query and type filter without changing checks.</summary>
     /// <param name="selection">The exact attached source's check owner.</param>
     /// <param name="query">The retained native search text, independent of the source generation.</param>
-    internal AssetGalleryProjection(AssetTreeSelection selection, string query)
+    /// <param name="kinds">The retained type filter, independent of the source generation.</param>
+    internal AssetGalleryProjection(AssetTreeSelection selection, string query, AssetKindFilter kinds)
     {
         ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(kinds);
         _selection = selection;
-        _filter.SetFilter(query);
+        Kinds = kinds;
+        _filter.SetFilter(query, Admits);
     }
 
-    /// <summary>The original direct children in builder order, before filtering.</summary>
+    /// <summary>The original direct leaf children in builder order, before filtering.</summary>
     internal IReadOnlyList<AssetNode> Items { get; private set; } = Array.Empty<AssetNode>();
     /// <summary>The shared filter's retained collection of original nodes.</summary>
     internal ReadOnlyObservableCollection<AssetNode> VisibleItems => _filter.VisibleItems;
     /// <summary>The exact folder currently projected; null before navigation and after disposal.</summary>
     internal AssetNode? Folder { get; private set; }
-    /// <summary>The retained gallery focus, including when search hides it; separate from the tree's preview.</summary>
+    /// <summary>The retained gallery focus, including when a filter hides it; separate from the tree's preview.</summary>
     internal AssetNode? Focus { get; private set; }
-    /// <summary>The focused row if visible; hidden focus remains available when the query is cleared.</summary>
+    /// <summary>The focused row if visible; hidden focus remains available when the query or filter admits it again.</summary>
     internal AssetNode? VisibleFocus => Focus is { } node && VisibleItems.Contains(node) ? node : null;
-    /// <summary>The count of direct files outside the existing Texture/Sprite thumbnail scope.</summary>
-    internal int OtherCount { get; private set; }
+    /// <summary>The type filter currently applied, retained across folders.</summary>
+    internal AssetKindFilter Kinds { get; private set; }
+    /// <summary>The count of direct files the type filter excludes; zero when no kind is excluded.</summary>
+    internal int OtherCount => Items.Count(node => !Kinds.Admits(node.Kind));
     /// <summary>Whether the borrowed source still admits commands.</summary>
     private bool IsCurrent => !_disposed && !_selection.Checks.Snapshot.CancellationToken.IsCancellationRequested;
 
@@ -47,12 +54,11 @@ internal sealed class AssetGalleryProjection : IDisposable
         if (!IsCurrent || folder.Kind != AssetNodeKind.Folder || ReferenceEquals(Folder, folder) ||
             !_selection.ContainsCurrentNode(_selection.Checks.Snapshot, folder)) return false;
         var eligible = folder.Children.Where(node =>
-            _selection.ContainsCurrentNode(_selection.Checks.Snapshot, node) && AssetThumbnailSource.CanRender(node)).ToArray();
+            node.Kind != AssetNodeKind.Folder && _selection.ContainsCurrentNode(_selection.Checks.Snapshot, node)).ToArray();
         _filter.ReplaceItems(eligible);
         Items = Array.AsReadOnly(eligible);
         _members.Clear();
         _members.UnionWith(eligible);
-        OtherCount = folder.Children.Count(node => node.Kind != AssetNodeKind.Folder && !AssetThumbnailSource.CanRender(node));
         Folder = folder;
         Focus = null;
         return true;
@@ -64,7 +70,19 @@ internal sealed class AssetGalleryProjection : IDisposable
     internal bool TrySetQuery(string query)
     {
         if (!IsCurrent) return false;
-        _filter.SetFilter(query);
+        _filter.SetFilter(query, Admits);
+        return true;
+    }
+
+    /// <summary>Applies a type filter to this and every later folder, keeping the query, the checks and the focus.</summary>
+    /// <param name="kinds">The kinds to admit; hidden rows stay members and keep their checks.</param>
+    /// <returns>Whether the source still admitted the filter.</returns>
+    internal bool TrySetKinds(AssetKindFilter kinds)
+    {
+        ArgumentNullException.ThrowIfNull(kinds);
+        if (!IsCurrent) return false;
+        Kinds = kinds;
+        _filter.SetFilter(_filter.Query, Admits);
         return true;
     }
 
@@ -79,7 +97,7 @@ internal sealed class AssetGalleryProjection : IDisposable
     }
 
     /// <summary>Forwards an exact gallery occurrence to the existing source-wide check owner, even if hidden.</summary>
-    /// <param name="node">An original image node in this folder.</param>
+    /// <param name="node">An original leaf node in this folder.</param>
     /// <param name="isChecked">The native boolean check command.</param>
     /// <returns>Whether the source and occurrence admitted the command.</returns>
     internal bool TrySetChecked(AssetNode node, bool isChecked)
@@ -101,7 +119,9 @@ internal sealed class AssetGalleryProjection : IDisposable
         Focus = null;
         Items = Array.Empty<AssetNode>();
         _members.Clear();
-        OtherCount = 0;
         _filter.Dispose();
     }
+
+    /// <summary>The shared filter's eligibility predicate: the retained type filter, read at evaluation time.</summary>
+    private bool Admits(AssetNode node) => Kinds.Admits(node.Kind);
 }

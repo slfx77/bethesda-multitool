@@ -1088,8 +1088,40 @@
   <data name="Status_ExternalPhase" xml:space="preserve"><value>{0}...</value></data>
   <data name="Status_SaveLoaded" xml:space="preserve"><value>Save file loaded — {0:N0} changed forms</value></data>
   <data name="Status_ParsingSave" xml:space="preserve"><value>Parsing save file...</value></data>
-  <data name="Assets_ResizePanes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the asset tree and preview panels</value></data>
+  <data name="Assets_TreePanel" xml:space="preserve"><value>Asset tree</value></data>
+  <data name="Assets_PreviewPanel" xml:space="preserve"><value>Preview</value></data>
+  <data name="Assets_ResizeTree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the asset tree panel</value></data>
+  <data name="Assets_ResizePreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the preview panel</value></data>
   <data name="Data_ResizePanes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the record tree and fields panels</value></data>
+  <data name="AssetTypeFilter_Heading.Text" xml:space="preserve"><value>Asset types</value></data>
+  <data name="AssetTypeFilter_Option" xml:space="preserve"><value>{0} ({1:N0})</value></data>
+  <data name="AssetTypeFilter_All.Content" xml:space="preserve"><value>All types</value></data>
+  <data name="AssetTypeFilter_All.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>All types</value></data>
+  <data name="AssetTypeFilter_None.Content" xml:space="preserve"><value>No types</value></data>
+  <data name="AssetTypeFilter_None.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>No types</value></data>
+  <data name="AssetTypeFilter_TreeStatus" xml:space="preserve"><value>{0}: {1:N0} of {2:N0} file(s) match the type filter</value></data>
+  <data name="AssetKind_Folder" xml:space="preserve"><value>Folder</value></data>
+  <data name="AssetKind_Archive" xml:space="preserve"><value>Archive</value></data>
+  <data name="AssetKind_Plugin" xml:space="preserve"><value>Plugin</value></data>
+  <data name="AssetKind_Texture" xml:space="preserve"><value>Texture</value></data>
+  <data name="AssetKind_Model" xml:space="preserve"><value>Model</value></data>
+  <data name="AssetKind_Audio" xml:space="preserve"><value>Audio</value></data>
+  <data name="AssetKind_Video" xml:space="preserve"><value>Video</value></data>
+  <data name="AssetKind_Sprite" xml:space="preserve"><value>Sprite</value></data>
+  <data name="AssetKind_Map" xml:space="preserve"><value>Map</value></data>
+  <data name="AssetKind_Text" xml:space="preserve"><value>Text</value></data>
+  <data name="AssetKind_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="AssetKind_Raw" xml:space="preserve"><value>Other</value></data>
+  <data name="AssetPreview_Empty.Text" xml:space="preserve"><value>Select an asset to preview it.</value></data>
+  <data name="AssetPreview_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset preview status</value></data>
+  <data name="AssetPreview_NoPreview" xml:space="preserve"><value>{0}: {1}; no preview</value></data>
+  <data name="AssetPreview_ShownInMaps" xml:space="preserve"><value>{0}: shown in the Maps view</value></data>
+  <data name="AssetPreview_Decoding" xml:space="preserve"><value>Decoding {0}...</value></data>
+  <data name="AssetPreview_ImageFormat" xml:space="preserve"><value>{0:N0} × {1:N0} pixels</value></data>
+  <data name="AssetPreview_ImageFrames" xml:space="preserve"><value>{0:N0} × {1:N0} pixels; frame {2:N0} of {3:N0} (zero-based)</value></data>
+  <data name="AssetPreview_TooLarge" xml:space="preserve"><value>{0}: too large to preview ({1:N0} × {2:N0})</value></data>
+  <data name="AssetPreview_Frame.Header" xml:space="preserve"><value>Frame (zero-based)</value></data>
+  <data name="AssetPreview_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview frame, zero-based</value></data>
   <data name="AssetAudio_NotPlayable" xml:space="preserve"><value>Not a playable sound</value></data>
   <data name="AssetAudio_Format" xml:space="preserve"><value>{0:N0} Hz · {1}-bit</value></data>
   <data name="DialogueAudio_UnsupportedContainer" xml:space="preserve"><value>This voice container cannot be played by the native preview.</value></data>
@@ -1110,7 +1142,7 @@
   <data name="Shadowkey_Ready" xml:space="preserve"><value>Slot {0} · frame {1} · skin {2}</value></data>
   <data name="Shadowkey_Failed" xml:space="preserve"><value>Model preview failed: {0}</value></data>
   <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>The native preview could not finish closing. The window remains open to protect its resources. See the diagnostic log.</value></data>
-  <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Image and sprite assets</value></data>
+  <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Assets in the selected folder</value></data>
   <data name="AssetGallery_Bytes" xml:space="preserve"><value>{0:N0} bytes</value></data>
   <data name="AssetGallery_KindAndBytes" xml:space="preserve"><value>{0}; {1:N0} bytes</value></data>
   <data name="AssetGallery_KindSizeAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} bytes</value></data>
@@ -1119,10 +1151,8 @@
 Path: {1}
 Type: {2}
 {3}</value></data>
-  <data name="AssetGallery_Texture" xml:space="preserve"><value>Texture</value></data>
-  <data name="AssetGallery_Sprite" xml:space="preserve"><value>Sprite</value></data>
   <data name="AssetGallery_NoPreview" xml:space="preserve"><value>No preview is available for this asset.</value></data>
-  <data name="AssetGallery_Counts" xml:space="preserve"><value>{0:N0} of {1:N0} previewable, {2:N0} other</value></data>
+  <data name="AssetGallery_Counts" xml:space="preserve"><value>{0:N0} of {1:N0} file(s) shown; {2:N0} excluded by the type filter</value></data>
   <data name="AssetGallery_SettingsFailed" xml:space="preserve"><value>The view preference could not be saved or restored.</value></data>
   <data name="AssetGallery_ClearThumbnailCache.Content" xml:space="preserve"><value>Clear thumbnail cache</value></data>
   <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear thumbnail cache</value></data>

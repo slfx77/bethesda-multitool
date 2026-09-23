@@ -7,7 +7,11 @@ using Slfx77.Multitool.WinUI.Images;
 
 namespace BethesdaMultitool;
 
-/// <summary>Adapts an original Bethesda image node to the shared tile without owning checks, artwork or source lifetime.</summary>
+/// <summary>
+///     Adapts an original Bethesda leaf node of any kind to the shared tile without owning checks,
+///     artwork or source lifetime. Picture kinds request a decoded thumbnail; every other kind shows
+///     its kind glyph and never asks the worker for artwork.
+/// </summary>
 internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 {
     private IStringCatalog _catalog;
@@ -32,7 +36,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 
     /// <summary>The exact original node retained by both native layouts.</summary>
     internal AssetNode Node => Reference;
-    /// <summary>What the asset is (texture or sprite) with its full decoded size and frame count once known, then its size on disk.</summary>
+    /// <summary>What the asset is, with its full decoded size and frame count once a picture is decoded, then its size on disk.</summary>
     public override string Caption => _imageInfo switch
     {
         null => _catalog.Format("AssetGallery_KindAndBytes", KindLabel, Node.Size),
@@ -40,9 +44,24 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
             info.FrameCount, Node.Size),
         var info => _catalog.Format("AssetGallery_KindSizeAndBytes", KindLabel, info.Width, info.Height, Node.Size)
     };
-    /// <summary>The current-language name of the node's picture kind.</summary>
-    private string KindLabel =>
-        _catalog.GetString(Node.Kind == AssetNodeKind.Texture ? "AssetGallery_Texture" : "AssetGallery_Sprite");
+    /// <summary>The current-language name of the node's kind, for every kind the tree lists.</summary>
+    private string KindLabel => _catalog.GetString(AssetKindFilterOption.KeyFor(Node.Kind));
+    /// <summary>Only picture kinds ask the worker for artwork; every other kind keeps its glyph without a decode attempt.</summary>
+    public override bool CanRequestThumbnail => AssetThumbnailSource.CanRender(Node);
+    /// <summary>A Segoe Fluent Icons glyph naming the kind, shown until (or instead of) decoded artwork.</summary>
+    public override string NoArtworkGlyph => Node.Kind switch
+    {
+        AssetNodeKind.Video => "",
+        AssetNodeKind.Audio => "",
+        AssetNodeKind.Model => "",
+        AssetNodeKind.Map => "",
+        AssetNodeKind.Archive => "",
+        AssetNodeKind.Plugin => "",
+        AssetNodeKind.Text => "",
+        AssetNodeKind.Save => "",
+        AssetNodeKind.Raw => "",
+        _ => base.NoArtworkGlyph
+    };
     /// <summary>The source-relative path and size shown in the native compact row.</summary>
     public override string ListCaption => Node.VirtualPath + " - " + Caption;
     /// <summary>No provenance badge is fabricated from a display label or path.</summary>

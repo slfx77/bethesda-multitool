@@ -247,6 +247,61 @@ Mailbox incident: the first relay passed only the Bethesda section to `inter_ses
 input as the whole document, so the foundation's sections were missing for about 25 minutes; the document was
 rebuilt from the tracked HEAD plus the foundation's uncommitted bullet and republished (all four headings present).
 
+## Browser layout batch: three columns, preview pane, asset type filter (2026-09-22 late evening)
+
+Requirements (user, verbatim in the plan file): filtering assets by type, and "when an asset is clicked in the browser,
+it opens a full view of it in a preview pane on the right. The pane can be collapsed, which is generally a requirement
+for left and right panes / panels in the 3-column layouts." Design: one planning agent over the current code and the
+Shared controls, revised after the foundation's 22:02 mailbox update (reuse Shared `CollapsiblePanel` +
+`PanelCollapseController`; the type-filter control is a foundation extraction, so BMT builds only the consumer side
+behind a marked interim checkbox block). Coordinator decisions D1-D10 in
+`scratchpad/browser-layout-plan.md` (copied into this record's evidence directory): the gallery lists every leaf kind
+with kind glyph tiles; Select all stays source-wide; the name search stays gallery-only; a gallery click mirrors the
+tree silently; pane widths and collapsed flags persist through the workflow store; the audio waveform stays off.
+
+Implementation: two agents in parallel (Core, App), no agent built anything. Core: `AssetKindFilter` (immutable
+excluded-kind set with `WithIncluded(present, included)`), `AssetKindCount`, `AssetKindCensus`,
+`AssetTreeVisibility`, `AssetPreviewSurface` + `AssetPreviewRouting` (byte-free, content probe last),
+`AssetImageFrame`/`AssetImagePreview`/`AssetImageDecoding`/`AssetImagePreviewSource` (full-frame decode through the
+same two families as thumbnails, 16,777,216-pixel cap), `Core/Ui/AssetPaneLayout` (parse/clamp/persist), the
+projection's kinds filter and every-leaf scope, two shortcut rows. App: `AssetColumns` five-column grid (tree 280/180,
+gap, gallery */240, gap, preview 420/320) with `TreePanel`/`PreviewPanel` Shared collapsible panels
+(`Assets.TreePanel.Collapse/.Expand`, `Assets.PreviewPanel.Collapse/.Expand`), `PanelWidthClamp`, Ctrl+Shift+T/P,
+`AssetBrowserTab.Layout.cs`/`.Preview.cs`/`.TypeFilter.cs`, `AssetKindFilterOption`, the preview surfaces moved into
+the pane with their names, events, ids and lifetime rules intact, `ImagePreviewControl` for the full image view (whole
+scale by default, the control's own Filtering toggle), kind glyph tiles, 34 new resource keys.
+
+Verification. Portable build through the gated wrapper: 177 s, 0 errors. Focused run over 18 classes
+(`TestOutput/phase-f-browser-layout-20260922/browser-layout-focused-1.junit.xml`): **254 of 255 passed**, the one
+skip being the accessibility ratchet's opt-in gap dump; the ratchet itself and `LocalizedTextValueTests` pass on the
+new XAML and strings. Adversarial review (read-only agent over the whole diff against the actual Shared sources):
+no compile error found; one blocker, that collapsing the preview pane left the two Direct3D 12 surfaces rendering
+because neither the mesh viewer nor the Shadowkey presenter observes ancestor visibility (the implementer had dropped
+the planned calls on that assumption) - fixed by pausing both from `PreviewPanel_CollapsedChanged` and gating the
+Shadowkey presenter on the collapsed flag; also applied: clamp-forced widths are no longer persisted (only a resize
+that leaves the gallery above its minimum is a drag), the tree status claims a filter only when it hides something,
+and a failed sky read shows the placeholder. The reviewer's claim that the new files were LF-only was refuted by a
+byte count (every new file is CRLF, no BOM). Windows builds through the gated wrapper: 298 s, then 260 s with the
+review fixes, then 218 s with the expansion fix; 0 errors each, 3 warnings (unchanged count).
+
+The single announced GUI launch (`TestOutput/phase-f-browser-layout-20260922/layout1`, DLL `beb18be1...`, before the
+expansion fix; UI Automation patterns only, exit 0, no `[CRASH]`/`[ERR]` line): the captures show the three columns
+with collapse buttons on both side panels; MAGE.CEL plays in the preview pane through the native host; LOGBOOK.IMG
+opens as a full 320 x 200 view with "Zoom to fit", the Filtering toggle and a checkerboard; gallery captions read
+`Sprite; 89 x 58 pixels; ...`; collapsing the preview pane leaves a 36-pixel strip and the gallery widens to seven
+columns; with Video unchecked the tree status reads "2,787 of 2,807 file(s) match the type filter" and the gallery
+"2,611 of 2,631 file(s) shown; 20 excluded by the type filter". Four of the eight scripted checks failed by locator,
+not by behaviour: `ImagePreviewControl` exposes no automation peer of its own (find `Image.ZoomMode` next time), and
+the filter-restore check found no rows because the root had collapsed. That last one was a real defect: clearing and
+re-adding a node's children collapses it in WinUI, so `ApplyTreeFilter` now restores each folder's expansion; the fix
+is compiled (DLL `d1716e56...`) but not launched again, per the one-launch rule.
+
+Review build for the user: `src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.exe`
+(not published). Follow-ups: the standalone (TabView) host's 16-pixel padding is not subtracted by the clamp; Audio
+leaves row 0 blank; the layout store writes four keys per save; a gallery click mirrors a tree row whose ancestors
+may be collapsed; replace the interim type-filter block with Shared `BrowserTypeFilterControl` when the pin moves to
+`9d32ace`; propose an automation peer for `ImagePreviewControl` and an active-filter indicator on the Filters button.
+
 ## Follow-ups recorded by the verifiers (not in these batches)
 
 - Pin the new `WindowResources_CloseBlocked.Text` key in `LocalizedTextValueTests` beside the existing

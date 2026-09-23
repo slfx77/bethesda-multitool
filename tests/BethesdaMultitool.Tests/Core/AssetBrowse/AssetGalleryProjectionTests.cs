@@ -7,23 +7,25 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>Exercises the actual app projection against original source trees and their shared export-check owner.</summary>
 public sealed class AssetGalleryProjectionTests
 {
-    private static readonly string[] ExpectedDirectChildNames = ["a.frm", "z.dds"];
+    private static readonly string[] ExpectedDirectChildNames = ["a.frm", "archive.bsa", "b.nif", "z.dds"];
 
-    /// <summary>Folder scope preserves the existing image/sprite admission and builder order without recursive flattening.</summary>
+    /// <summary>Folder scope admits every direct leaf in builder order, folders excluded, without recursive flattening.</summary>
     [Fact]
-    public async Task DirectChildren_KeepOriginalOrderAndExistingEligibility()
+    public async Task DirectChildren_KeepOriginalOrderAndAdmitEveryLeafKind()
     {
         await using var browser = new BrowserSession();
         var source = CreateSource(("nested/hidden.dds", 1), ("z.dds", 2), ("a.frm", 3), ("b.nif", 4), ("archive.bsa", 5));
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var selection = new AssetTreeSelection(browser.Current!);
-        using var gallery = new AssetGalleryProjection(selection, "");
+        using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All);
 
         Assert.True(gallery.TryShowFolder(source.Session.Root));
         Assert.Equal(ExpectedDirectChildNames, gallery.Items.Select(node => node.Name));
-        Assert.Equal(2, gallery.OtherCount);
+        Assert.Equal(0, gallery.OtherCount);
         Assert.Equal(gallery.Items, gallery.VisibleItems);
         Assert.All(gallery.Items, node => Assert.Contains(node, source.Session.Root.Children));
+        Assert.DoesNotContain(gallery.Items, node => node.Kind == AssetNodeKind.Folder);
+        Assert.Same(AssetKindFilter.All, gallery.Kinds);
         Assert.Empty(selection.CaptureSelected(browser.Current!));
     }
 
@@ -34,7 +36,7 @@ public sealed class AssetGalleryProjectionTests
         await using var browser = new BrowserSession();
         var source = CreateSource(("Textures/Alpha.dds", 1), ("Textures/Beta.dds", 2));
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
-        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "");
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "", AssetKindFilter.All);
         Assert.True(gallery.TryShowFolder(Assert.Single(source.Session.Root.Children)));
         var first = gallery.Items[0];
         Assert.True(gallery.TrySetQuery("ALPHA"));
@@ -56,7 +58,7 @@ public sealed class AssetGalleryProjectionTests
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var snapshot = browser.Current!;
         var selection = new AssetTreeSelection(snapshot);
-        using var gallery = new AssetGalleryProjection(selection, "");
+        using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All);
         var outside = source.Session.Root.Children[0].Children[0];
         Assert.True(gallery.TryShowFolder(source.Session.Root.Children[1]));
         var hidden = gallery.Items[0];
@@ -79,7 +81,7 @@ public sealed class AssetGalleryProjectionTests
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var snapshot = browser.Current!;
         var selection = new AssetTreeSelection(snapshot);
-        using var gallery = new AssetGalleryProjection(selection, "a.dds");
+        using var gallery = new AssetGalleryProjection(selection, "a.dds", AssetKindFilter.All);
         Assert.True(gallery.TryShowFolder(source.Session.Root));
         var first = gallery.Items[0];
         var second = gallery.Items[1];
@@ -121,7 +123,7 @@ public sealed class AssetGalleryProjectionTests
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var snapshot = browser.Current!;
         var selection = new AssetTreeSelection(snapshot);
-        using var gallery = new AssetGalleryProjection(selection, "");
+        using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All);
         Assert.True(gallery.TryShowFolder(source.Session.Root));
         var later = gallery.Items[1];
         var observed = false;
@@ -150,7 +152,7 @@ public sealed class AssetGalleryProjectionTests
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var snapshot = browser.Current!;
         var selection = new AssetTreeSelection(snapshot);
-        using var gallery = new AssetGalleryProjection(selection, "");
+        using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All);
         Assert.True(gallery.TryShowFolder(source.Session.Root));
         var node = Assert.Single(gallery.Items);
         var rejected = 0;
@@ -178,7 +180,7 @@ public sealed class AssetGalleryProjectionTests
         var source = CreateSource(("a.dds", 1), ("b.dds", 2));
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var selection = new AssetTreeSelection(browser.Current!);
-        using var gallery = new AssetGalleryProjection(selection, "");
+        using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All);
         Assert.True(gallery.TryShowFolder(source.Session.Root));
         var focused = gallery.Items[0];
         Assert.True(gallery.TryFocus(focused));
@@ -198,7 +200,7 @@ public sealed class AssetGalleryProjectionTests
         await using var browser = new BrowserSession();
         var source = CreateSource(("first/same.dds", 1), ("second/same.dds", 2));
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
-        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "same");
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "same", AssetKindFilter.All);
         var first = source.Session.Root.Children[0];
         Assert.True(gallery.TryShowFolder(first));
         var items = gallery.Items;
@@ -225,18 +227,19 @@ public sealed class AssetGalleryProjectionTests
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var firstSnapshot = browser.Current!;
         await using var oldLease = firstSnapshot.AcquireLease();
-        using var oldGallery = new AssetGalleryProjection(new AssetTreeSelection(firstSnapshot), "same");
+        using var oldGallery = new AssetGalleryProjection(new AssetTreeSelection(firstSnapshot), "same", AssetKindFilter.All);
         Assert.True(oldGallery.TryShowFolder(source.Session.Root));
         var oldNode = Assert.Single(oldGallery.Items);
         Assert.True(oldGallery.TryFocus(oldNode));
         var replacement = CreateSource(("same.dds", 2));
         await browser.ReplaceAsync(replacement, TestContext.Current.CancellationToken);
-        using var currentGallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "same");
+        using var currentGallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "same", AssetKindFilter.All);
         Assert.True(currentGallery.TryShowFolder(replacement.Session.Root));
         Assert.False(oldGallery.TrySetChecked(oldNode, true));
         Assert.False(oldGallery.TrySetChecked(oldNode, false));
         Assert.False(oldGallery.TryFocus(oldNode));
         Assert.False(oldGallery.TrySetQuery(""));
+        Assert.False(oldGallery.TrySetKinds(AssetKindFilter.All));
         Assert.False(currentGallery.TrySetChecked(oldNode, true));
         Assert.False(currentGallery.TrySetChecked(oldNode, false));
         Assert.NotSame(oldNode, Assert.Single(currentGallery.VisibleItems));
@@ -255,7 +258,7 @@ public sealed class AssetGalleryProjectionTests
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         await foreignBrowser.ReplaceAsync(foreign, TestContext.Current.CancellationToken);
         Assert.Equal(browser.Current!.Generation, foreignBrowser.Current!.Generation);
-        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current), "");
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current), "", AssetKindFilter.All);
         Assert.True(gallery.TryShowFolder(source.Session.Root));
         Assert.False(gallery.TryShowFolder(foreign.Session.Root));
         Assert.False(gallery.TryFocus(foreign.Session.Root.Children[0]));
@@ -274,7 +277,7 @@ public sealed class AssetGalleryProjectionTests
         await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
         var snapshot = browser.Current!;
         var selection = new AssetTreeSelection(snapshot);
-        using var gallery = new AssetGalleryProjection(selection, "");
+        using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All);
         Assert.True(gallery.TryShowFolder(source.Session.Root));
         var node = Assert.Single(gallery.Items);
         Assert.True(gallery.TrySetChecked(node, true));
@@ -282,11 +285,125 @@ public sealed class AssetGalleryProjectionTests
         Assert.Empty(gallery.Items);
         Assert.Empty(gallery.VisibleItems);
         Assert.Null(gallery.Folder);
+        Assert.Equal(0, gallery.OtherCount);
         Assert.False(gallery.TrySetChecked(node, false));
         Assert.False(gallery.TrySetChecked(node, true));
         Assert.False(gallery.TryShowFolder(source.Session.Root));
+        Assert.False(gallery.TrySetKinds(AssetKindFilter.All.With(AssetNodeKind.Texture, false)));
         Assert.Same(node, Assert.Single(selection.CaptureSelected(snapshot)));
         Assert.False(snapshot.CancellationToken.IsCancellationRequested);
+    }
+
+    /// <summary>The type filter hides rows like search does: members, checks and the retained focus are untouched.</summary>
+    [Fact]
+    public async Task TypeFilter_HidesRowsWithoutTouchingChecksOrFocus()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("a.frm", 1), ("z.dds", 2));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var snapshot = browser.Current!;
+        var selection = new AssetTreeSelection(snapshot);
+        using var gallery = new AssetGalleryProjection(selection, "", AssetKindFilter.All);
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+        var sprite = gallery.Items[0];
+        var texture = gallery.Items[1];
+        Assert.Equal(AssetNodeKind.Sprite, sprite.Kind);
+        Assert.True(gallery.TryFocus(sprite));
+        Assert.True(gallery.TrySetChecked(sprite, true));
+        var noSprites = AssetKindFilter.All.With(AssetNodeKind.Sprite, false);
+
+        Assert.True(gallery.TrySetKinds(noSprites));
+
+        Assert.Same(noSprites, gallery.Kinds);
+        Assert.Same(texture, Assert.Single(gallery.VisibleItems));
+        Assert.Equal(2, gallery.Items.Count);
+        Assert.Equal(1, gallery.OtherCount);
+        Assert.Same(sprite, gallery.Focus);
+        Assert.Null(gallery.VisibleFocus);
+        Assert.False(gallery.TryFocus(sprite));
+        Assert.Same(sprite, Assert.Single(selection.CaptureSelected(snapshot)));
+        Assert.True(sprite.IsChecked);
+        Assert.True(gallery.TrySetChecked(sprite, false));
+        Assert.Empty(selection.CaptureSelected(snapshot));
+
+        Assert.True(gallery.TrySetKinds(AssetKindFilter.All));
+        Assert.Equal(gallery.Items, gallery.VisibleItems);
+        Assert.Same(sprite, gallery.VisibleFocus);
+        Assert.Equal(0, gallery.OtherCount);
+    }
+
+    /// <summary>A type filter set on one folder still applies after navigating to another.</summary>
+    [Fact]
+    public async Task TypeFilter_PersistsAcrossFolders()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("first/a.frm", 1), ("first/b.dds", 2), ("second/c.frm", 3), ("second/d.dds", 4));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "", AssetKindFilter.All);
+        var noSprites = AssetKindFilter.All.With(AssetNodeKind.Sprite, false);
+        Assert.True(gallery.TryShowFolder(source.Session.Root.Children[0]));
+        Assert.True(gallery.TrySetKinds(noSprites));
+        Assert.Equal(new[] { "b.dds" }, gallery.VisibleItems.Select(node => node.Name));
+
+        Assert.True(gallery.TryShowFolder(source.Session.Root.Children[1]));
+
+        Assert.Same(noSprites, gallery.Kinds);
+        Assert.Equal(new[] { "c.frm", "d.dds" }, gallery.Items.Select(node => node.Name));
+        Assert.Equal(new[] { "d.dds" }, gallery.VisibleItems.Select(node => node.Name));
+        Assert.Equal(1, gallery.OtherCount);
+    }
+
+    /// <summary>The constructor's filter applies to the first folder, combines with the query as AND, and dies with the projection.</summary>
+    [Fact]
+    public async Task TypeFilter_CombinesWithTheQueryAndIsAppliedFromConstruction()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("Alpha.frm", 1), ("Alpha.dds", 2), ("Beta.dds", 3));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var noSprites = AssetKindFilter.All.With(AssetNodeKind.Sprite, false);
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "alpha", noSprites);
+
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+
+        Assert.Equal(new[] { "Alpha.dds", "Alpha.frm", "Beta.dds" }, gallery.Items.Select(node => node.Name));
+        Assert.Equal(new[] { "Alpha.dds" }, gallery.VisibleItems.Select(node => node.Name));
+        Assert.Equal(1, gallery.OtherCount);
+        Assert.True(gallery.TrySetQuery(""));
+        Assert.Equal(new[] { "Alpha.dds", "Beta.dds" }, gallery.VisibleItems.Select(node => node.Name));
+        Assert.True(gallery.TrySetKinds(AssetKindFilter.All));
+        Assert.Equal(gallery.Items, gallery.VisibleItems);
+        Assert.True(gallery.TrySetQuery("beta"));
+        Assert.True(gallery.TrySetKinds(noSprites));
+        Assert.Equal(new[] { "Beta.dds" }, gallery.VisibleItems.Select(node => node.Name));
+
+        gallery.Dispose();
+        Assert.False(gallery.TrySetKinds(AssetKindFilter.All));
+        Assert.False(gallery.TrySetQuery(""));
+    }
+
+    /// <summary>Every leaf kind is a tile, and the "other" count is only what the type filter hides, never what the query hides.</summary>
+    [Fact]
+    public async Task EveryLeafKindIsAnItem_AndOtherCountIsOnlyTheTypeFilter()
+    {
+        await using var browser = new BrowserSession();
+        var source = CreateSource(("nested/hidden.dds", 1), ("z.dds", 2), ("a.frm", 3), ("b.nif", 4), ("archive.bsa", 5), ("notes.txt", 6));
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(browser.Current!), "", AssetKindFilter.All);
+
+        Assert.True(gallery.TryShowFolder(source.Session.Root));
+
+        Assert.Equal(new[] { "a.frm", "archive.bsa", "b.nif", "notes.txt", "z.dds" }, gallery.Items.Select(node => node.Name));
+        Assert.Contains(gallery.Items, node => node.Kind == AssetNodeKind.Model && !AssetThumbnailSource.CanRender(node));
+        Assert.Contains(gallery.Items, node => node.Kind == AssetNodeKind.Archive && !AssetThumbnailSource.CanRender(node));
+        Assert.Equal(0, gallery.OtherCount);
+
+        Assert.True(gallery.TrySetKinds(AssetKindFilter.All.With(AssetNodeKind.Model, false).With(AssetNodeKind.Archive, false)));
+        Assert.Equal(2, gallery.OtherCount);
+        Assert.Equal(new[] { "a.frm", "notes.txt", "z.dds" }, gallery.VisibleItems.Select(node => node.Name));
+
+        Assert.True(gallery.TrySetQuery("z"));
+        Assert.Equal(new[] { "z.dds" }, gallery.VisibleItems.Select(node => node.Name));
+        Assert.Equal(2, gallery.OtherCount);
     }
 
     /// <summary>Transfers the existing in-memory VFS through the real builder and source ownership seam.</summary>

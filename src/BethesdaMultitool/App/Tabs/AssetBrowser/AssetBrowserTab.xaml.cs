@@ -64,7 +64,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     public AssetBrowserTab()
     {
         InitializeComponent();
-        InitializeGallery(MainWindow.Instance!.Localization);
+        var localization = MainWindow.Instance!.Localization;
+        InitializeGallery(localization);
+        InitializeTypeFilter();
+        InitializePaneLayout(localization);
+        // The image surface sits inside a Shared content slot; bind its captions explicitly rather
+        // than waiting for the inherited context so they localize before the first load.
+        ImagePreview.SetLocalization(localization);
         AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
         RecordTreeView.SelectionChanged += RecordTreeView_SelectionChanged;
 
@@ -168,7 +174,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 () => AssetBrowseSession.TryOpenGameArchive(path) ?? AssetBrowseSession.OpenArchive(path));
         }
 
-        AssetTreeStatusText.Text = $"Could not open: not found: {path}";
+        RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, $"Could not open: not found: {path}");
         Logger.Instance.Warn("[AssetBrowser] --asset-source not found: {0}", path);
         return Task.CompletedTask;
     }
@@ -183,7 +189,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var generation = ++_sourceGeneration;
         SourcePathTextBox.Text = path;
         OpenSourceButton.IsEnabled = false;
-        AssetTreeStatusText.Text = "Opening...";
+        RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, "Opening...");
         try
         {
             var session = await Task.Run(open);
@@ -213,7 +219,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             if (!_disposed && generation == _sourceGeneration)
             {
                 AssetTreeView.RootNodes.Clear();
-                AssetTreeStatusText.Text = $"Could not open: {ex.Message}";
+                RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, $"Could not open: {ex.Message}");
             }
         }
         finally
@@ -225,24 +231,39 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
     }
 
-    /// <summary>Shows the completed source tree and its adapter's cached eligible-file count.</summary>
+    /// <summary>
+    ///     Shows the completed source tree, registers every node for the type filter, applies a retained
+    ///     active filter before the tree is attached, and shows the adapter's cached eligible-file count.
+    /// </summary>
     private void ShowTree(AssetBrowseSession session)
     {
         AssetTreeView.RootNodes.Clear();
+        _treeNodes.Clear();
         var root = BuildTreeNode(session.Root);
         root.IsExpanded = session.FileSystem is ArchiveFileSystem;
+        RefreshKindOptions(session.Root);
+        if (_kindFilter.IsActive)
+        {
+            ApplyTreeFilter();
+        }
+        else
+        {
+            _treeVisibility = null;
+            UpdateTreeStatus();
+        }
+
         AssetTreeView.RootNodes.Add(root);
         UpdateArchiveOpenCommand();
-
-        var files = _selection!.FileCount;
-        AssetTreeStatusText.Text = $"{session.SourceLabel} — {files:N0} file(s)";
     }
 
-    /// <summary>Admits only current fixed-tree objects before changing gallery scope or preview focus.</summary>
+    /// <summary>
+    ///     Admits only current fixed-tree objects before changing gallery scope or preview focus. A
+    ///     selection the gallery or the type filter mirrors silently changes nothing else.
+    /// </summary>
     private void AssetTreeView_SelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs args)
     {
         UpdateArchiveOpenCommand();
-        if (sender.SelectedNode?.Content is not AssetNode node || !IsCurrentAssetNode(node))
+        if (_mirroringTreeSelection || sender.SelectedNode?.Content is not AssetNode node || !IsCurrentAssetNode(node))
         {
             return;
         }
@@ -250,18 +271,17 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // A file's own folder is the useful scope when a leaf is picked, so the gallery keeps
         // showing its siblings rather than emptying.
         ShowGallery(node.Kind == AssetNodeKind.Folder ? node : node.Parent ?? node);
-        if (!SelectShadowkeyPack(node)) ShowMeshOrGallery(node);
-        ShowAudio(node);
-        ShowVideo(node);
+        // A tree re-projection re-selects the node the preview already shows; do not decode it again.
+        if (ReferenceEquals(node, _previewNode)) return;
         ShowLevel2D(node);
-        ShowSky(node);
+        ShowPreview(node);
     }
 
     /// <summary>
-    ///     Shows a Daggerfall sky set as the backdrop behind the level view.
+    ///     Shows a Daggerfall sky set as the backdrop in the preview pane, or hides it for anything else.
     ///     <para>
     ///         Frame 0 of the first half is used. Which set maps to which region or weather is NOT
-    ///         established, so nothing here claims one — the set is whichever file was selected.
+    ///         established, so nothing here claims one: the set is whichever file was selected.
     ///     </para>
     /// </summary>
     private void ShowSky(AssetNode node)
@@ -269,6 +289,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var session = _session;
         if (session is null || !ClassicSkySource.IsSky(node))
         {
+            _skyLoad.Cancel();
+            SkyBackdropImage.Source = null;
+            SkyBackdropImage.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -279,14 +302,15 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 if (texture is null)
                 {
                     SkyBackdropImage.Visibility = Visibility.Collapsed;
+                    ShowNoPreview(node);
+                    SetPreviewStatus($"{node.Name} - could not be read as a sky set");
                     return;
                 }
 
                 SkyBackdropImage.Source = AssetBitmapFactory.FromPremultipliedBgra(
                     texture.Width, texture.Height, PremultipliedBgra.FromRgba(texture.Pixels));
                 SkyBackdropImage.Visibility = Visibility.Visible;
-                AssetGalleryView.Visibility = Visibility.Collapsed;
-                AssetGalleryStatusText.Text = $"{node.Name} — sky backdrop {texture.Width}x{texture.Height}";
+                SetPreviewStatus($"{node.Name} - sky backdrop {texture.Width}x{texture.Height}");
             });
     }
 
@@ -303,9 +327,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         if (session is null || !AssetLevel2DSource.CanOpen(node))
         {
             _levelLoad.Cancel();
-            _skyLoad.Cancel();
-            SkyBackdropImage.Source = null;
-            SkyBackdropImage.Visibility = Visibility.Collapsed;
             Level2dMap.SetSource(null);
             Level2dMap.Visibility = Visibility.Collapsed;
             MapViewerPlaceholder.Visibility = Visibility.Visible;
@@ -355,9 +376,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             DisposeVideo();
             VideoPreviewImage.Visibility = Visibility.Collapsed;
             AudioTransportPanel.Visibility = Visibility.Collapsed;
-            AssetGalleryView.Visibility = Visibility.Collapsed;
             NativeVideoPreview.Visibility = Visibility.Visible;
-            AssetGalleryStatusText.Text = "Decoding movie...";
+            SetPreviewStatus("Decoding movie...");
             _nativeVideoShown = true;
             _ = ShowNativeVideoAsync(current, node, version);
             return;
@@ -406,7 +426,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         VideoPreviewImage.Source = _video.Surface;
         VideoPreviewImage.Visibility = Visibility.Visible;
-        AssetGalleryView.Visibility = Visibility.Collapsed;
         AudioStatusText.Text = $"{clip.Width}×{clip.Height} · {clip.FrameCount:N0} frames";
         UpdateTransport();
     }
@@ -437,7 +456,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 // Strict decline: these frames were decoded from the bytes preparation already read.
                 _nativeVideoShown = false;
                 NativeVideoPreview.Visibility = Visibility.Collapsed;
-                UpdateGalleryStatus();
+                SetPreviewStatus(string.Empty);
                 AudioTransportPanel.Visibility = Visibility.Visible;
                 ShowLegacyClip(node, clip);
                 return;
@@ -445,13 +464,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
             if (_flic.CurrentVideoFormat is { } format)
             {
-                AssetGalleryStatusText.Text = $"{format.StoredWidth}×{format.StoredHeight} · {DescribeDuration(_flic.CurrentDuration)}";
+                SetPreviewStatus($"{format.StoredWidth}×{format.StoredHeight} · {DescribeDuration(_flic.CurrentDuration)}");
                 return;
             }
 
-            // Neither decoder accepted the bytes: nothing is presented, so the gallery returns behind the status.
+            // Neither decoder accepted the bytes: nothing is presented, so only the status remains.
             AbandonNativeVideo();
-            AssetGalleryStatusText.Text = $"{node.Name} — {prepared.StrictDeclineReason ?? "could not be read as a movie"}";
+            SetPreviewStatus($"{node.Name} - {prepared.StrictDeclineReason ?? "could not be read as a movie"}");
         }
         catch (OperationCanceledException)
         {
@@ -465,7 +484,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             }
 
             AbandonNativeVideo();
-            AssetGalleryStatusText.Text = exception.Message;
+            SetPreviewStatus(exception.Message);
         }
     }
 
@@ -475,12 +494,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private bool IsCurrentVideoSelection(BrowserSnapshot snapshot, long version) =>
         !_disposed && version == _videoSelectionVersion && ReferenceEquals(snapshot, _sourceSnapshot);
 
-    /// <summary>Collapses the native surface after a preparation that adopted nothing and shows the gallery again.</summary>
+    /// <summary>Collapses the native surface after a preparation that adopted nothing; the status line explains why.</summary>
     private void AbandonNativeVideo()
     {
         _nativeVideoShown = false;
         NativeVideoPreview.Visibility = Visibility.Collapsed;
-        AssetGalleryView.Visibility = Visibility.Visible;
     }
 
     /// <summary>Formats a movie length for the status line.</summary>
@@ -516,7 +534,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         if (!_disposed)
         {
-            AssetGalleryStatusText.Text = message;
+            SetPreviewStatus(message);
         }
     }
 
@@ -687,31 +705,26 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     }
 
     /// <summary>
-    ///     Swaps the right-hand pane between the gallery and the 3D viewer, and loads the mesh off
-    ///     the UI thread.
+    ///     Asks the mesh and level probes (the only readers of a file head in routing) and loads an
+    ///     accepted mesh or level into the 3D viewer off the UI thread; a rejected node shows the
+    ///     placeholder instead.
     ///     <para>
     ///         The decode runs through <see cref="LatestOnlyJob" /> so that clicking down a list of
     ///         meshes cannot leave a slow earlier one painting over a faster later one.
     ///     </para>
     /// </summary>
-    private void ShowMeshOrGallery(AssetNode node)
+    private void ShowMeshOrLevel(AssetNode node)
     {
         var session = _session;
         var isLevel = session is not null && ClassicLevelPreviewSource.CanPreview(session, node);
         if (session is null || (!isLevel && !ClassicMeshPreviewSource.CanPreview(session, node)))
         {
-            _meshLoad.Cancel();
-            _meshViewer?.ClearScene();
-            if (_meshViewer is not null)
-            {
-                _meshViewer.Visibility = Visibility.Collapsed;
-            }
-
-            AssetGalleryView.Visibility = Visibility.Visible;
+            HideMesh();
+            ShowNoPreview(node);
             return;
         }
 
-        AssetGalleryStatusText.Text = isLevel ? $"Assembling {node.Name}..." : $"Loading {node.Name}...";
+        SetPreviewStatus(isLevel ? $"Assembling {node.Name}..." : $"Loading {node.Name}...");
         _ = RunPreviewAsync(_meshLoad,
             token => isLevel
                 ? ClassicLevelPreviewSource.TryLoad(session, node, token)
@@ -720,9 +733,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             {
                 if (scene is null)
                 {
-                    AssetGalleryStatusText.Text = isLevel
-                        ? $"{node.Name} — resolved no geometry against the meshes beside it"
-                        : $"{node.Name} — could not be read as a mesh";
+                    ShowNoPreview(node);
+                    SetPreviewStatus(isLevel
+                        ? $"{node.Name} - resolved no geometry against the meshes beside it"
+                        : $"{node.Name} - could not be read as a mesh");
                     return;
                 }
 
@@ -730,14 +744,16 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 _meshViewer ??= FindName(nameof(MeshSceneViewer)) as BethesdaSceneViewerControl;
                 if (_meshViewer is null)
                 {
-                    AssetGalleryStatusText.Text = "3D viewer unavailable.";
+                    SetPreviewStatus("3D viewer unavailable.");
                     return;
                 }
 
-                AssetGalleryView.Visibility = Visibility.Collapsed;
+                // The viewer observes no ancestor visibility; a collapsed preview pane keeps it paused.
+                _meshViewer.SetPresentationActive(!_previewCollapsed);
+                AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
                 _meshViewer.Visibility = Visibility.Visible;
                 _meshViewer.SetScene(scene);
-                AssetGalleryStatusText.Text = $"{node.Name} — {scene.Nodes.Count:N0} node(s)";
+                SetPreviewStatus($"{node.Name} - {scene.Nodes.Count:N0} node(s)");
             });
     }
 
@@ -834,9 +850,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         RecordStatusText.Text = RecordBrowserModel.DescribeRecord(record);
     }
 
-    private static TreeViewNode BuildTreeNode(AssetNode node)
+    /// <summary>Builds one node and its subtree, registering every instance so the type filter can reuse it.</summary>
+    private TreeViewNode BuildTreeNode(AssetNode node)
     {
         var treeNode = new TreeViewNode { Content = node };
+        _treeNodes[node] = treeNode;
         foreach (var child in node.Children)
         {
             treeNode.Children.Add(BuildTreeNode(child));
@@ -908,8 +926,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         NativeAudioPanel.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetRaw(NativeAudioStatus, TextBlock.TextProperty, string.Empty);
         AudioTransportPanel.Visibility = Visibility.Collapsed;
-        _meshLoad.Cancel();
-        _meshViewer?.ClearScene();
+        HideMesh();
+        ClearPreview();
+        ClearTypeFilterSource();
         _records?.Dispose();
         _records = null;
         RecordTreeView.RootNodes.Clear();
@@ -921,7 +940,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         AssetTreeView.RootNodes.Clear();
         OpenSelectedArchiveButton.IsEnabled = false;
-        AssetTreeStatusText.Text = "No source opened.";
+        RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, "No source opened.");
         AssetGalleryStatusText.Text = string.Empty;
         SourcePathTextBox.Text = string.Empty;
         try
@@ -1017,6 +1036,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         try { _meshLoad.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
+        try { _imageLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
         _audioSession.Failed -= AudioSession_Failed;
         _flic.Failed -= FlicPreview_Failed;
         try { if (_exportCancellation is { } cancellation) await cancellation.CancelAsync(); }
@@ -1045,6 +1066,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { NativeVideoPreview.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
         try { _meshViewer?.Dispose(); _meshViewer = null; }
+        catch (Exception failure) { failures.Add(failure); }
+        try { await DisposePaneLayoutAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         try { await DisposeGalleryAsync(); }
         catch (Exception failure) { failures.Add(failure); }
