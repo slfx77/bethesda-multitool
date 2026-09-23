@@ -216,6 +216,34 @@ sprite, texture, model, audio) is recorded as the framework requirement that wou
 Publish for the user's review: not run; the review build is the rebuilt
 `src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.exe` from `p5`.
 
+## User feedback batch after the review build (2026-09-22 late)
+
+The user reviewed the Stage B build and reported four things. (1) "The ? glyph is still small": the caption help
+overlay's `FontIcon` (Segoe Fluent Icons U+E897) goes from size 10, which inked 6 x 9 px, to size 14. (2) "Is Arena a
+flat structure mainly? Would opening a different game present the user with a filetree browser?": yes to both. The tree
+is synthesized from the virtual paths of the merged source (`AssetTreeBuilder`), so any source whose paths carry
+directories (New Vegas `Data` with its BSA-internal meshes/textures/sound folders, Daggerfall's ARENA2) shows a
+folder hierarchy; Arena's install is flat and its GLOBAL.BSA stores no directories, so the 2,807 entries collapse into
+one folder. (3) "Why are Arena's sprites listed as 'thumbnail'?": the gallery caption was
+`{bytes}; thumbnail {w} x {h} pixels` and quoted the realized thumbnail bitmap's size, not the asset's. Now the
+thumbnail worker publishes `AssetImageInfo` (first-frame stored size + frame count) on the node before its artwork
+crosses to the dispatcher, and the caption reads `Sprite; 64 x 64 pixels; 6 frames; 1,234 bytes` (frames only when
+more than one; `Texture; ...` for textures; kind plus bytes before decode). The DDS persistent path describes the
+texture from its header (height +12, width +16) so a cache hit needs no decode; DDX stays undescribed. Three new Core
+cases (`AssetThumbnailSourceTests`: a three-frame 6 x 4 FRM thumbnails into a 2-pixel cell yet is described 6 x 4 x 3;
+a 4 x 4 DDS is 4 x 4 x 1; a non-picture node describes nothing). Portable build through the gated wrapper 65 s,
+0 errors; focused run **148 of 148** (AssetThumbnailSource, DdsThumbnailProducer, AssetGalleryProjection, AssetNode,
+AssetTreeBuilder, SpriteDecodeBytes, ThumbnailScaler, ClassicVideoRoute), no skips. The App side (caption, loader,
+glyph) is compiled by the next Windows build; no GUI launch was made, per the user's ruling. (4) A requirement, in the
+user's words: "when an asset is clicked in the browser, it opens a full view of it in a preview pane on the right. The
+pane can be collapsed, which is generally a requirement for left and right panes / panels in the 3-column layouts."
+Recorded in the plan and relayed to the foundation through the mailbox together with the asset type filter; the two
+form the next batch (tree | gallery | preview, collapsible panes, type filter), designed before implementation.
+
+Mailbox incident: the first relay passed only the Bethesda section to `inter_session.py publish`, which writes its
+input as the whole document, so the foundation's sections were missing for about 25 minutes; the document was
+rebuilt from the tracked HEAD plus the foundation's uncommitted bullet and republished (all four headings present).
+
 ## Follow-ups recorded by the verifiers (not in these batches)
 
 - Pin the new `WindowResources_CloseBlocked.Text` key in `LocalizedTextValueTests` beside the existing

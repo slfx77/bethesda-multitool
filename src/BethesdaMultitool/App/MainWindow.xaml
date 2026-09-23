@@ -13,7 +13,7 @@
             HorizontalAlignment="Right" VerticalAlignment="Top" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
             IsHitTestVisible="False" Click="HelpShortcuts_Click" UseSystemFocusVisuals="True"
             Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
-      <FontIcon Glyph="" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="10"/>
+      <FontIcon Glyph="" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="14"/>
     </Button>
   <shell:ApplicationShell x:Name="ApplicationFrame" Title="Bethesda Multitool" KeyboardAcceleratorPlacementMode="Hidden">
     <shell:ApplicationShell.Resources>

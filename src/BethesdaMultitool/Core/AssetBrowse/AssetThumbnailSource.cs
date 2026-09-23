@@ -41,11 +41,22 @@ internal static class AssetThumbnailSource
     /// </summary>
     public static RgbaThumbnail? TryRender(
         AssetBrowseSession session, AssetNode node, int cellPixels, DdsThumbnailProducer? persistentDds = null,
-        double deviceScale = 1, CancellationToken cancellationToken = default)
+        double deviceScale = 1, CancellationToken cancellationToken = default) =>
+        TryRender(session, node, cellPixels, persistentDds, deviceScale, cancellationToken, out _);
+
+    /// <summary>
+    ///     Decodes and scales one node exactly as the shorter overload does, and also reports what was
+    ///     decoded: the full first-frame size and the frame count, for a caption that describes the
+    ///     asset rather than its thumbnail. <paramref name="imageInfo" /> is null whenever the result is.
+    /// </summary>
+    public static RgbaThumbnail? TryRender(
+        AssetBrowseSession session, AssetNode node, int cellPixels, DdsThumbnailProducer? persistentDds,
+        double deviceScale, CancellationToken cancellationToken, out AssetImageInfo? imageInfo)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellPixels);
+        imageInfo = null;
 
         if (!CanRender(node))
         {
@@ -56,44 +67,46 @@ internal static class AssetThumbnailSource
 
         if (persistentDds is not null && node.Kind == AssetNodeKind.Texture && IsDdsName(node.Name))
         {
-            return persistentDds.TryRender(session, node, cellPixels, deviceScale, cancellationToken, out _);
+            return persistentDds.TryRender(session, node, cellPixels, deviceScale, cancellationToken, out _, out imageInfo);
         }
 
-        var texture = TryDecode(session, node);
+        var (texture, frameCount) = TryDecode(session, node);
         if (texture is null || texture.Width <= 0 || texture.Height <= 0)
         {
             return null;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        imageInfo = new AssetImageInfo(texture.Width, texture.Height, frameCount);
         return ThumbnailScaler.Fit(new RgbaThumbnail(texture.Width, texture.Height, texture.Pixels), cellPixels);
     }
 
-    private static DecodedTexture? TryDecode(AssetBrowseSession session, AssetNode node)
+    /// <summary>The first frame's texture and the total frame count, or (null, 0) when the node has no picture.</summary>
+    private static (DecodedTexture? Texture, int FrameCount) TryDecode(AssetBrowseSession session, AssetNode node)
     {
         try
         {
             if (node.Kind == AssetNodeKind.Texture && IsDdsName(node.Name))
             {
                 var dds = session.FileSystem.TryReadAllBytes(node.VirtualPath);
-                return dds is null ? null : DdsTextureDecoder.Decode(dds);
+                return dds is null ? (null, 0) : (DdsTextureDecoder.Decode(dds), 1);
             }
 
             var bytes = session.FileSystem.TryReadAllBytes(node.VirtualPath);
             if (bytes is null)
             {
-                return null;
+                return (null, 0);
             }
 
             var decoded = SpriteRenderPipeline.DecodeBytes(bytes, node.Name, name => FindPalette(session, name));
-            return decoded.Frames.Count == 0 ? null : decoded.Frames[0].Texture;
+            return decoded.Frames.Count == 0 ? (null, 0) : (decoded.Frames[0].Texture, decoded.Frames.Count);
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException or IOException
                                       or FileNotFoundException or ArgumentException)
         {
             // Undecodable-for-now is the normal case over a retail install, not an error worth
             // surfacing per file. The node still lists and still extracts.
-            return null;
+            return (null, 0);
         }
     }
 

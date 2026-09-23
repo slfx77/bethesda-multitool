@@ -1112,7 +1112,9 @@
   <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>The native preview could not finish closing. The window remains open to protect its resources. See the diagnostic log.</value></data>
   <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Image and sprite assets</value></data>
   <data name="AssetGallery_Bytes" xml:space="preserve"><value>{0:N0} bytes</value></data>
-  <data name="AssetGallery_SizeAndPreview" xml:space="preserve"><value>{0:N0} bytes; thumbnail {1:N0} × {2:N0} pixels</value></data>
+  <data name="AssetGallery_KindAndBytes" xml:space="preserve"><value>{0}; {1:N0} bytes</value></data>
+  <data name="AssetGallery_KindSizeAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} bytes</value></data>
+  <data name="AssetGallery_KindFramesAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:N0} bytes</value></data>
   <data name="AssetGallery_Metadata" xml:space="preserve"><value>Name: {0}
 Path: {1}
 Type: {2}

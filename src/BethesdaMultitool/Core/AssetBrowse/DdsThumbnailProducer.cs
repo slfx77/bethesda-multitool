@@ -31,8 +31,19 @@ internal sealed class DdsThumbnailProducer
     /// <param name="cacheHit">True only when fresh pixels came from persistent storage, for scoped diagnostics.</param>
     /// <returns>The existing decoded/scaled result, or null for an unavailable/unsupported primary.</returns>
     internal RgbaThumbnail? TryRender(AssetBrowseSession session, AssetNode node, int cellPixels,
-        double deviceScale, CancellationToken cancellationToken, out bool cacheHit)
+        double deviceScale, CancellationToken cancellationToken, out bool cacheHit) =>
+        TryRender(session, node, cellPixels, deviceScale, cancellationToken, out cacheHit, out _);
+
+    /// <summary>
+    ///     Renders exactly as the shorter overload does and also describes the texture from the bytes it
+    ///     read: a plain <c>DDS </c> header states the full size at its fixed offsets, so a cache hit
+    ///     can be described without decoding. A DDX or an unreadable header leaves the description null.
+    /// </summary>
+    /// <param name="imageInfo">The texture's full stored size with one frame, or null when unknown or when nothing renders.</param>
+    internal RgbaThumbnail? TryRender(AssetBrowseSession session, AssetNode node, int cellPixels,
+        double deviceScale, CancellationToken cancellationToken, out bool cacheHit, out AssetImageInfo? imageInfo)
     {
+        imageInfo = null;
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellPixels);
@@ -60,6 +71,7 @@ internal sealed class DdsThumbnailProducer
         {
             return null;
         }
+        imageInfo = DescribeDdsHeader(read.Data);
         var key = TryCreateKey(session.SourcePath, node.VirtualPath, read, cellPixels, deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
         var storage = key is null ? null : _cache.TryOpen(cancellationToken);
@@ -171,5 +183,22 @@ internal sealed class DdsThumbnailProducer
         {
             return null;
         }
+    }
+
+    /// <summary>
+    ///     The full size a plain DDS header states (height at +12, width at +16, little-endian), or null
+    ///     when the bytes do not open with the DDS magic or are too short to hold those fields.
+    /// </summary>
+    private static AssetImageInfo? DescribeDdsHeader(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 20 || data[0] != (byte)'D' || data[1] != (byte)'D' || data[2] != (byte)'S' || data[3] != (byte)' ')
+        {
+            return null;
+        }
+        var height = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data[12..]);
+        var width = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data[16..]);
+        return width == 0 || height == 0 || width > int.MaxValue || height > int.MaxValue
+            ? null
+            : AssetImageInfo.Single((int)width, (int)height);
     }
 }

@@ -51,7 +51,10 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         _started = true;
         _loader.BeginContentSession((node, pixels, token) =>
         {
-            var thumbnail = AssetThumbnailSource.TryRender(source, node, pixels, _persistentDds, _deviceScale, token);
+            var thumbnail = AssetThumbnailSource.TryRender(source, node, pixels, _persistentDds, _deviceScale, token,
+                out var imageInfo);
+            // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.
+            node.ImageInfo = imageInfo;
             return thumbnail is { } image
                 ? new ThumbnailContent(new DecodedImage(image.Width, image.Height, image.Rgba))
                 : new ThumbnailContent(null, [DocumentText.Resource("AssetGallery_NoPreview")]);

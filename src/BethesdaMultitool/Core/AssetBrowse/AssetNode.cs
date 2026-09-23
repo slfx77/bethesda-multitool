@@ -29,6 +29,14 @@ public sealed class AssetNode : INotifyPropertyChanged
     /// <summary>Display name (file or folder segment; the builder's label for the root).</summary>
     public string Name { get; }
 
+    /// <summary>
+    ///     The decoded picture's full size and frame count, published by the thumbnail worker once it has
+    ///     decoded this node, or null before that (and for nodes that are not pictures). Written before the
+    ///     worker hands its artwork to the dispatcher and read by the presenting thread after that artwork
+    ///     arrives, so no change notification is raised for it.
+    /// </summary>
+    public AssetImageInfo? ImageInfo { get; internal set; }
+
     /// <summary>Normalized VFS path (backslash separators); empty for the root.</summary>
     public string VirtualPath { get; }
 
