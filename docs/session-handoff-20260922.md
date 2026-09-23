@@ -40,12 +40,25 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 
 - Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
 - Branch: `work/bmt-material-preparation-20260912`.
-- HEAD: `29d4c2a8` (local, not pushed), on top of `ed0b76c0` (hardened FLC probe), `f76d3d26` (Phase F record),
+- HEAD: `0ea55151` (local, not pushed): Stage B native FLC playback with integer pixel scaling in the asset browser,
+  Shared pin `6f35ffc` = the scaling commit on `bethesda/decoded-eos-presentation-v1` (two commits over `20e4e2c`:
+  the end-of-stream hold `71e738cf`, then integer scaling `6f35ffc`; both live only in this worktree's submodule
+  checkout and are announced in the mailbox). Companion lock files refreshed to ILLink.Tasks 10.0.12. Review build
+  for the user = `src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.exe`
+  (profiler cycle `p5`; DLL SHA-256 `a3b5f220…`); not published. Evidence: `TestOutput/phase-f-flc-probe-20260922/p5`
+  (probe 18/18), `TestOutput/phase-f-flc-gui-20260922/gui6` (three Arena movies through the native host, Filtering
+  on and off, captures), record `docs/validation/phase-f-candidates-20260922.md`.
+- **User rulings 2026-09-22 late:** UIA GUI checks are too slow and steal focus while the user works; at most one
+  announced launch when a check is unavoidable, prefer the headless probe. Filtering assets by TYPE (video, sprite,
+  texture, model, audio) is a framework requirement the user names; it joins TB1 ahead of the cosmetic items. Analyzers
+  are a milestone gate (four `FlicPreviewPreparationTests` lines and the new families are owed before the milestone
+  closes); every build keeps the default 4 GiB gate, one node, one at a time, agents never build.
+- Previous HEAD: `29d4c2a8` (local, not pushed), on top of `ed0b76c0` (hardened FLC probe), `f76d3d26` (Phase F record),
   `67736939` (FLC Stage A), `1a0135f1` (PSP bounds), `a89a568d` (analyzer fixes + window retirement gate),
   `8e324dc5` (route B caption overlay) and `a373d931` (asset check crash fix). Shared pin `71e738cf` =
   `bethesda/decoded-eos-presentation-v1` (one commit over `20e4e2c`, the end-of-stream hold; lives only in this
   worktree's submodule checkout; announced in the mailbox for the foundation to merge). DDXConv `805ef26b`.
-  Working tree clean apart from ignored evidence.
+  Working tree clean apart from evidence directories under `TestOutput/`.
 - **Phase F item 1 is done** (`docs/validation/phase-f-candidates-20260922.md`): the four reviewed candidates were
   rebased, verified, built and tested (427+2 then 474+2 on Windows and WSL, publishes audited), the FLC native
   probe found a real shared-bridge defect (end-of-stream published before the pipeline drained) which is fixed and
