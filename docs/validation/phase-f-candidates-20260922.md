@@ -302,6 +302,38 @@ leaves row 0 blank; the layout store writes four keys per save; a gallery click 
 may be collapsed; replace the interim type-filter block with Shared `BrowserTypeFilterControl` when the pin moves to
 `9d32ace`; propose an automation peer for `ImagePreviewControl` and an active-filter indicator on the Filters button.
 
+## Shared pin 9d32ace and the shared asset-type filter (2026-09-22/23 night)
+
+The foundation merged BMT's scaling commit `6f35ffc` into Shared production as `8be814f`, fixed the follow-ups BMT's
+review had recorded (retirement before decoder release, isolated `PlayerReplaced` observer failures, no resize
+restoration after a pane departure, the two presentation types in matching files), added
+`BrowserTypeFilterControl` over Core `BrowserTypeFilterOption`/`BrowserTypeFilterSelection` (`7668c82`), and
+published `9d32ace` as available for deliberate adoption (its native scaling checks 8 of 8). BMT's submodule branch
+`bethesda/decoded-eos-presentation-v1` was fast-forwarded to `9d32ace` (it contains `6f35ffc`), so the pin moves
+without a merge. API check before building: `PlayerReplaced` is still an `EventHandler`; the refactored thumbnail
+disk cache keeps its members as forwards; `VideoPresentationOptions`/`VideoPresentationPlan` moved into their own
+files unchanged; the toolbar gained an optional `Actions` slot.
+
+The interim BMT checkbox block is gone. `AssetKindLabels` (Core, four tests) maps kinds to Shared options (identity
+= enum member name; Shared plural `Browser.AssetType.*` labels, `AssetTypeFilter_Saves` as the one application
+fallback, Raw = "Other"); the tab hosts `BrowserTypeFilterControl` (`Assets.Types`, rows `Assets.Types.Type.<Kind>`)
+over a retained `BrowserTypeFilterSelection` and derives `AssetKindFilter` from it on every change. Semantics now
+follow the Shared selection: a kind the next source also contains keeps its decision, a kind new to it arrives
+checked (pinned through the real selection in `AssetKindLabelsTests`). Six interim resource keys and
+`AssetKindFilterOption.cs` were removed.
+
+Verification: portable build 75 s, 0 errors, no lock-file change; focused run over 22 classes
+(`TestOutput/phase-f-pin-9d32ace-20260923/pin-9d32ace-focused-1.junit.xml`) **293 of 294**, the skip being the
+accessibility ratchet's opt-in gap dump. Profiler build 229 s and the FLC native probe `p6`
+(`TestOutput/phase-f-flc-probe-20260922/p6`): **18 of 18** on the foundation's reworked `NativeMediaSession`, six
+player replacements, seven reads of 6,293,084 bytes. Windows App build 131 s, 0 errors, 3 warnings (unchanged count), no locked-copy warning; review binary DLL SHA-256 `fcb65990...`. No GUI launch was made for this step.
+
+Kept as local workarounds until the foundation's announced repairs land: BMT pauses the mesh viewer and the Shadowkey
+presenter itself when the preview pane collapses (foundation will make `NativeViewport` observe ancestor collapse
+through `PresentationActivity`), and scripts locate the image viewer through its inner `Image.ZoomMode` (foundation
+will add a group automation peer). Follow-up: move the thumbnail-cache button into the toolbar's new `Actions` slot
+through the Shared `ThumbnailCacheControl`, as AWE did.
+
 ## Follow-ups recorded by the verifiers (not in these batches)
 
 - Pin the new `WindowResources_CloseBlocked.Text` key in `LocalizedTextValueTests` beside the existing

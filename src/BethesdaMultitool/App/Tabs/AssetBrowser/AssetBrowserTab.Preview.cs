@@ -220,7 +220,7 @@ public sealed partial class AssetBrowserTab
         else
         {
             RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_NoPreview", node.Name,
-                new ResourceArgument(AssetKindFilterOption.KeyFor(node.Kind)));
+                new ResourceArgument(AssetKindLabels.CaptionKey(node.Kind)));
         }
 
         SetPreviewStatus(string.Empty);

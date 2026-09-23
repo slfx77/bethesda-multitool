@@ -1093,12 +1093,7 @@
   <data name="Assets_ResizeTree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the asset tree panel</value></data>
   <data name="Assets_ResizePreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the preview panel</value></data>
   <data name="Data_ResizePanes.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the record tree and fields panels</value></data>
-  <data name="AssetTypeFilter_Heading.Text" xml:space="preserve"><value>Asset types</value></data>
-  <data name="AssetTypeFilter_Option" xml:space="preserve"><value>{0} ({1:N0})</value></data>
-  <data name="AssetTypeFilter_All.Content" xml:space="preserve"><value>All types</value></data>
-  <data name="AssetTypeFilter_All.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>All types</value></data>
-  <data name="AssetTypeFilter_None.Content" xml:space="preserve"><value>No types</value></data>
-  <data name="AssetTypeFilter_None.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>No types</value></data>
+  <data name="AssetTypeFilter_Saves" xml:space="preserve"><value>Saves</value></data>
   <data name="AssetTypeFilter_TreeStatus" xml:space="preserve"><value>{0}: {1:N0} of {2:N0} file(s) match the type filter</value></data>
   <data name="AssetKind_Folder" xml:space="preserve"><value>Folder</value></data>
   <data name="AssetKind_Archive" xml:space="preserve"><value>Archive</value></data>

@@ -1,109 +1,85 @@
-using System.Collections.ObjectModel;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Localization;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.WinUI.Localization;
 
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Owns the asset-type filter: which leaf kinds the tree and gallery admit, the checkbox list that
-///     edits it, and the tree re-projection that hides a folder with no visible leaf.
+///     Owns the asset-type filter: which leaf kinds the tree and gallery admit, and the tree re-projection
+///     that hides a folder with no visible leaf.
 ///     <para>
-///         INTERIM (coordinator decision D8): the checkbox list in the toolbar's Filters slot is
-///         BMT-owned until the shared category checkbox-list control replaces it. That control will
-///         hand back a set of selected ordinal ids, which is exactly what
-///         <see cref="ApplySelectedKinds" /> takes, so its Changed handler will be one line. The logic
-///         behind the list lives in <see cref="AssetKindFilter" /> and <see cref="AssetTreeVisibility" />
-///         and stays.
+///         The checkboxes are the Shared <see cref="Slfx77.Multitool.WinUI.Browsing.BrowserTypeFilterControl" />
+///         over a borrowed <see cref="BrowserTypeFilterSelection" />; BMT supplies the kinds present with their
+///         counts (<see cref="AssetKindCensus" />, <see cref="AssetKindLabels" />) and derives the predicate,
+///         <see cref="AssetKindFilter" />, from the selection on every change. Following the Shared selection, a
+///         kind the next source also contains keeps its decision and a kind new to it arrives checked.
 ///     </para>
 ///     <para>
-///         The filter is retained across sources like the search query: a kind that appears in a new
-///         source is admitted unless the user excluded it earlier. Checks live in the source selection,
-///         not in the tree, so hiding and re-showing a node never loses its export check.
+///         Checks live in the source selection, not in the tree, so hiding and re-showing a node never loses
+///         its export check.
 ///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
-    private readonly ObservableCollection<AssetKindFilterOption> _kindOptions = [];
+    private readonly BrowserTypeFilterSelection _assetTypes = new();
     private readonly Dictionary<AssetNode, TreeViewNode> _treeNodes = new(ReferenceEqualityComparer.Instance);
+    private AssetNodeKind[] _presentKinds = [];
     private AssetKindFilter _kindFilter = AssetKindFilter.All;
     private AssetTreeVisibility? _treeVisibility;
+    private bool _replacingKindOptions;
 
-    /// <summary>Connects the option list once; the filter itself outlives every source.</summary>
-    private void InitializeTypeFilter() => AssetTypeOptions.ItemsSource = _kindOptions;
+    /// <summary>Connects the Shared control to the retained selection once; the selection outlives every source.</summary>
+    /// <param name="localization">The window's localization owner, which captions the control.</param>
+    private void InitializeTypeFilter(LocalizationController localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        _assetTypes.Changed += AssetTypes_Changed;
+        AssetTypeFilters.Initialize(_assetTypes, localization, "Assets.Types");
+    }
 
-    /// <summary>Lists the kinds present in the opened source, checked according to the retained filter.</summary>
+    /// <summary>Lists the kinds present in the opened source and derives the predicate without re-projecting yet.</summary>
     /// <param name="root">The opened source's tree root.</param>
+    /// <remarks>The caller applies the result: the tree is not attached yet, so a re-projection here would be wasted.</remarks>
     private void RefreshKindOptions(AssetNode root)
     {
-        _kindOptions.Clear();
-        if (_galleryLanguage is not { } language) return;
-        foreach (var count in AssetKindCensus.Present(root))
-        {
-            _kindOptions.Add(new AssetKindFilterOption(count.Kind, count.Count, _kindFilter.Admits(count.Kind),
-                language.Catalog));
-        }
+        var census = AssetKindCensus.Present(root);
+        _presentKinds = census.Select(entry => entry.Kind).ToArray();
+        _replacingKindOptions = true;
+        try { _assetTypes.ReplaceOptions(AssetKindLabels.CreateFilterOptions(census)); }
+        finally { _replacingKindOptions = false; }
+        _kindFilter = DeriveKindFilter();
     }
 
-    /// <summary>Re-renders the option captions after a live language change without touching the filter.</summary>
-    private void RefreshKindOptionLabels()
+    /// <summary>Applies a user's checkbox change to the tree and gallery.</summary>
+    /// <param name="sender">The retained selection.</param>
+    /// <param name="args">The committed-state notification.</param>
+    private void AssetTypes_Changed(object? sender, EventArgs args)
     {
-        if (_galleryLanguage is not { } language) return;
-        foreach (var option in _kindOptions) option.Refresh(language.Catalog);
+        if (_disposed || _replacingKindOptions) return;
+        SetKindFilter(DeriveKindFilter());
     }
 
-    /// <summary>Applies one checkbox as a command and restores its final value (one-way binding plus Click).</summary>
-    /// <param name="sender">The option checkbox; its Tag is the row.</param>
-    /// <param name="args">The native activation.</param>
-    private void AssetTypeOption_Click(object sender, RoutedEventArgs args)
+    /// <summary>The predicate the current selection describes: a present kind that is not selected is excluded.</summary>
+    /// <returns>A filter over the kinds the current source lists.</returns>
+    private AssetKindFilter DeriveKindFilter() =>
+        AssetKindFilter.All.WithIncluded(_presentKinds, AssetKindLabels.SelectedKinds(_assetTypes.SelectedIds));
+
+    /// <summary>Detaches the selection and retires the Shared control's bindings.</summary>
+    private void DisposeTypeFilter()
     {
-        if (_disposed || sender is not CheckBox { Tag: AssetKindFilterOption option } checkBox) return;
-        var include = checkBox.IsChecked == true;
-        ApplySelectedKinds(_kindOptions
-            .Where(candidate => ReferenceEquals(candidate, option) ? include : candidate.IsIncluded)
-            .Select(candidate => candidate.Id));
-        checkBox.IsChecked = option.IsIncluded;
+        _assetTypes.Changed -= AssetTypes_Changed;
+        AssetTypeFilters.Dispose();
     }
 
-    /// <summary>Admits every kind the current source lists.</summary>
-    /// <param name="sender">The All button.</param>
-    /// <param name="args">The native activation.</param>
-    private void AssetTypeAll_Click(object sender, RoutedEventArgs args)
-    {
-        if (!_disposed) ApplySelectedKinds(_kindOptions.Select(option => option.Id));
-    }
-
-    /// <summary>Excludes every kind the current source lists.</summary>
-    /// <param name="sender">The None button.</param>
-    /// <param name="args">The native activation.</param>
-    private void AssetTypeNone_Click(object sender, RoutedEventArgs args)
-    {
-        if (!_disposed) ApplySelectedKinds([]);
-    }
-
-    /// <summary>
-    ///     The seam the shared filter control will feed: the selected ordinal ids among the kinds the
-    ///     current source lists. A listed kind outside the set is excluded; a kind the source does not
-    ///     list keeps its earlier decision.
-    /// </summary>
-    /// <param name="selectedIds">The ordinal <see cref="AssetNodeKind" /> values the user wants shown.</param>
-    private void ApplySelectedKinds(IEnumerable<int> selectedIds)
-    {
-        ArgumentNullException.ThrowIfNull(selectedIds);
-        var present = _kindOptions.Select(option => option.Kind).ToArray();
-        var included = selectedIds.Select(id => (AssetNodeKind)id).Where(kind => present.Contains(kind)).ToArray();
-        SetKindFilter(_kindFilter.WithIncluded(present, included));
-    }
-
-    /// <summary>Replaces the retained filter, mirrors it into the options and re-projects tree and gallery.</summary>
+    /// <summary>Replaces the retained filter and re-projects tree and gallery.</summary>
     /// <param name="next">The replacement filter; an equal filter is a no-op.</param>
     private void SetKindFilter(AssetKindFilter next)
     {
         ArgumentNullException.ThrowIfNull(next);
         if (next.Equals(_kindFilter)) return;
         _kindFilter = next;
-        foreach (var option in _kindOptions) option.IsIncluded = next.Admits(option.Kind);
         ApplyKindFilter();
     }
 
@@ -191,11 +167,14 @@ public sealed partial class AssetBrowserTab
             $"{session.SourceLabel} - {selection.FileCount:N0} file(s)");
     }
 
-    /// <summary>Drops the per-source tree registry and options; the filter itself is retained.</summary>
+    /// <summary>
+    ///     Drops the per-source tree registry. The Shared selection keeps its options so the next source's
+    ///     refresh retains the decisions for the kinds it shares with this one.
+    /// </summary>
     private void ClearTypeFilterSource()
     {
         _treeNodes.Clear();
         _treeVisibility = null;
-        _kindOptions.Clear();
+        _presentKinds = [];
     }
 }

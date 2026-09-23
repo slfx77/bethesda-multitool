@@ -45,7 +45,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
         var info => _catalog.Format("AssetGallery_KindSizeAndBytes", KindLabel, info.Width, info.Height, Node.Size)
     };
     /// <summary>The current-language name of the node's kind, for every kind the tree lists.</summary>
-    private string KindLabel => _catalog.GetString(AssetKindFilterOption.KeyFor(Node.Kind));
+    private string KindLabel => _catalog.GetString(AssetKindLabels.CaptionKey(Node.Kind));
     /// <summary>Only picture kinds ask the worker for artwork; every other kind keeps its glyph without a decode attempt.</summary>
     public override bool CanRequestThumbnail => AssetThumbnailSource.CanRender(Node);
     /// <summary>A Segoe Fluent Icons glyph naming the kind, shown until (or instead of) decoded artwork.</summary>

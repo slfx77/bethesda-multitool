@@ -66,7 +66,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         InitializeComponent();
         var localization = MainWindow.Instance!.Localization;
         InitializeGallery(localization);
-        InitializeTypeFilter();
+        InitializeTypeFilter(localization);
         InitializePaneLayout(localization);
         // The image surface sits inside a Shared content slot; bind its captions explicitly rather
         // than waiting for the inherited context so they localize before the first load.
@@ -1037,6 +1037,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { _meshLoad.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }
         try { _imageLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { DisposeTypeFilter(); }
         catch (Exception failure) { failures.Add(failure); }
         _audioSession.Failed -= AudioSession_Failed;
         _flic.Failed -= FlicPreview_Failed;

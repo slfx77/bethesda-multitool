@@ -152,7 +152,6 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed || _galleryLanguage is null) return;
         foreach (var tile in _galleryTiles.Values) tile.Refresh(_galleryLanguage.Catalog);
-        RefreshKindOptionLabels();
         UpdateGalleryStatus();
     }
 

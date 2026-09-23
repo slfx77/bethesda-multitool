@@ -269,27 +269,9 @@
                 <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Row="0"
                     AutomationProperties.AutomationId="Assets.Images.Filter">
                   <browsing:BrowserFilterToolbar.Filters>
-                    <StackPanel Spacing="8" MinWidth="208" MaxWidth="320">
-                      <!--  INTERIM (D8): BMT-owned type filter until the shared category checkbox list lands.  -->
-                      <TextBlock x:Name="AssetTypeFilterHeading"
-                                 live:RuntimeLocalization.Uid="AssetTypeFilter_Heading"
-                                 Style="{StaticResource BodyStrongTextBlockStyle}" />
-                      <ItemsControl x:Name="AssetTypeOptions"
-                                    AutomationProperties.LabeledBy="{x:Bind AssetTypeFilterHeading}">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <CheckBox MinWidth="0" Content="{Binding Label}" IsChecked="{Binding IsIncluded, Mode=OneWay}"
-                                      Tag="{Binding}" Click="AssetTypeOption_Click"
-                                      AutomationProperties.Name="{Binding Label}" />
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="AssetTypeAllButton" live:RuntimeLocalization.Uid="AssetTypeFilter_All"
-                                Click="AssetTypeAll_Click" AutomationProperties.AutomationId="Assets.Types.All" />
-                        <Button x:Name="AssetTypeNoneButton" live:RuntimeLocalization.Uid="AssetTypeFilter_None"
-                                Click="AssetTypeNone_Click" AutomationProperties.AutomationId="Assets.Types.None" />
-                      </StackPanel>
+                    <StackPanel Spacing="8" MinWidth="208" MaxWidth="400">
+                      <!--  Shared asset-type visibility filter; BMT supplies the kinds and counts and owns the predicate.  -->
+                      <browsing:BrowserTypeFilterControl x:Name="AssetTypeFilters" />
                       <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                       <Button x:Name="ClearThumbnailCacheButton" HorizontalAlignment="Stretch"
                           Click="ClearThumbnailCache_Click"
