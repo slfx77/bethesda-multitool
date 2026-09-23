@@ -26,6 +26,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 ///         joint vertex; <see cref="SceneSkinInfluences" /> has no such limit, so this path is strictly more
 ///         faithful on that axis and must not be written down to match the cap.
 ///     </para>
+///     <para>
+///         Every state <see cref="SceneValidation" /> rejects is declined here first, with its own reason, using
+///         the validator's own tests on the values it would inspect. A caller choosing between the writers
+///         therefore receives a decline rather than an <see cref="InvalidDataException" /> for any source the
+///         native writer still accepts; the validator keeps running afterwards as the backstop.
+///     </para>
 /// </remarks>
 internal static class NifNeutralSceneAdapter
 {
@@ -114,7 +120,14 @@ internal static class NifNeutralSceneAdapter
                 var prepared = preparedBySubmesh[part.Submesh];
                 var materialIndex = Material(prepared, images, samplers, materials,
                     imageByIdentity, materialByKey, cancellationToken);
-                primitives.Add(Primitive(part, prepared, materialIndex, cancellationToken));
+                var primitive = Primitive(part, prepared, materialIndex, cancellationToken);
+                if (PrimitiveReason(primitive, cancellationToken) is { } geometry)
+                {
+                    unsupportedReason = geometry;
+                    return false;
+                }
+
+                primitives.Add(primitive);
             }
 
             meshIndexByNode[nodeIndex] = meshes.Count;
@@ -128,8 +141,15 @@ internal static class NifNeutralSceneAdapter
             var prepared = preparedBySubmesh[part.Submesh];
             var materialIndex = Material(prepared, images, samplers, materials,
                 imageByIdentity, materialByKey, cancellationToken);
+            var primitive = Primitive(part, prepared, materialIndex, cancellationToken);
+            if (PrimitiveReason(primitive, cancellationToken) is { } geometry)
+            {
+                unsupportedReason = geometry;
+                return false;
+            }
+
             skinPlacements.Add(new NifNeutralSkinPlacement(ordinal, part, meshes.Count, skins.Count));
-            meshes.Add(new SceneMesh(part.Name, [Primitive(part, prepared, materialIndex, cancellationToken)]));
+            meshes.Add(new SceneMesh(MeshPartName(part), [primitive]));
             skins.Add(new SceneSkin(part.Name, binding.JointNodeIndices,
                 binding.InverseBindMatrices.Select(GltfCoordinateAdapter.ConvertMatrix), GlbScene.RootNodeIndex));
         }
@@ -246,18 +266,96 @@ internal static class NifNeutralSceneAdapter
         }
 
         return new ScenePrimitive(
-            part.Name,
+            MeshPartName(part),
             vertices,
             indices,
             materialIndex,
             SceneColorEncoding.FloatingPoint,
             skinInfluences: Influences(part, vertexCount, cancellationToken),
-            tangents: prepared.NormalImage is not null
+            tangents: prepared.NormalImage is not null || HasAuthoredTangents(submesh)
                 ? LitTangents(submesh, vertexCount, cancellationToken)
-                : Tangents(submesh, vertexCount, cancellationToken));
+                : null);
     }
 
-    /// <summary>Uses the legacy tangent builder and output basis for newly admitted normal-mapped surfaces.</summary>
+    /// <summary>Names a part's geometry exactly as the native writer names that part's mesh.</summary>
+    /// <remarks>
+    ///     <see cref="GlbWriter" /> appends <see cref="AuthoredSkyGlbPreviewProjection.NameSuffix" /> to the mesh of an
+    ///     authored-sky part, so the fallback palette is labeled on the geometry as well as on its material. The
+    ///     native writer emits one mesh per part, so the matching place here is the part's primitive and, for a
+    ///     skinned part, its one-primitive mesh. A rigid mesh is named after its owning node and a skin after its
+    ///     part; the native writer puts no suffix on either.
+    /// </remarks>
+    /// <param name="part">The original source occurrence.</param>
+    /// <returns>The part name, with the authored-sky suffix where the native writer adds it.</returns>
+    private static string MeshPartName(GlbMeshPart part) =>
+        AuthoredSkyGlbPreviewProjection.AppliesTo(part.Submesh)
+            ? part.Name + AuthoredSkyGlbPreviewProjection.NameSuffix
+            : part.Name;
+
+    /// <summary>
+    ///     Declines a built primitive whose projected vertex values or tangent basis the shared validator rejects.
+    /// </summary>
+    /// <remarks>
+    ///     This inspects the primitive after projection rather than the source arrays, because the projection is
+    ///     what produces the rejected values: the basis rotation can carry a finite source position to infinity,
+    ///     and an infinite source normal or tangent normalizes to zero. Each test is the validator's own, so a
+    ///     primitive passes here exactly when it passes there. The vertex-color test cannot fire through today's
+    ///     projections, which divide a byte by 255 or clamp; it stays so a future projection cannot reach the
+    ///     validator first.
+    /// </remarks>
+    /// <param name="primitive">A primitive built by this adapter.</param>
+    /// <param name="cancellationToken">Cancels the vertex and tangent walk.</param>
+    /// <returns>The first unportable value's reason, or null when every vertex and tangent is portable.</returns>
+    internal static string? PrimitiveReason(ScenePrimitive primitive, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(primitive);
+        for (var index = 0; index < primitive.Vertices.Count; index++)
+        {
+            if ((index & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var vertex = primitive.Vertices[index];
+            if (!IsFinite(vertex.Position))
+                return "A non-finite vertex position retains the native writer.";
+            if (!IsFinite(vertex.Normal) || MathF.Abs(vertex.Normal.LengthSquared() - 1f) > 0.0001f)
+                return "A vertex normal that is not a finite unit vector retains the native writer.";
+            if (!IsUnitColor(vertex.Color))
+                return "A projected vertex color outside the unit range retains the native writer.";
+            if (!float.IsFinite(vertex.TexCoord.X) || !float.IsFinite(vertex.TexCoord.Y))
+                return "A non-finite texture coordinate retains the native writer.";
+        }
+
+        if (primitive.Tangents is not { } tangents) return null;
+        const string tangentReason =
+            "A tangent that is not a finite unit direction with unit handedness retains the native writer.";
+        if (tangents.Values.Count != primitive.Vertices.Count) return tangentReason;
+        for (var index = 0; index < tangents.Values.Count; index++)
+        {
+            if ((index & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var tangent = tangents.Values[index];
+            var direction = new Vector3(tangent.X, tangent.Y, tangent.Z);
+            if (!IsFinite(direction) || !float.IsFinite(tangent.W) ||
+                MathF.Abs(direction.LengthSquared() - 1f) > 0.0001f || tangent.W is not (1f or -1f))
+                return tangentReason;
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether the source authored a tangent array, of any length.</summary>
+    /// <remarks>
+    ///     Such surfaces take <see cref="LitTangents" /> even without a normal map, so the normalized tangents equal
+    ///     <see cref="GlbWriter" />'s in every case: the native builder uses a complete authored array (with its own
+    ///     near-zero cutoff and cross-product fallback) and generates tangents from texture coordinates for an
+    ///     incomplete one. The adapter's former separate conversion disagreed on near-zero tangents (measured by the
+    ///     M2.1 parity gate on the Xbox 360 stratum) and indexed a short array without a bounds check.
+    /// </remarks>
+    /// <param name="submesh">The source part.</param>
+    /// <returns>True when the source authored tangents.</returns>
+    internal static bool HasAuthoredTangents(RenderableSubmesh submesh) => submesh.Tangents is not null;
+
+    /// <summary>
+    ///     Uses the native tangent builder and output basis for normal-mapped surfaces and for every surface with
+    ///     authored tangents, so the normalized tangents equal <see cref="GlbWriter" />'s.
+    /// </summary>
     private static SceneTangents LitTangents(RenderableSubmesh submesh, int vertexCount, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -278,49 +376,6 @@ internal static class NifNeutralSceneAdapter
         var offset = vertexIndex * 2;
         if (offset + 1 >= submesh.UVs.Length) return Vector2.Zero;
         return new Vector2(submesh.UVs[offset], submesh.UVs[offset + 1]);
-    }
-
-    /// <summary>
-    ///     Carries authored tangents across the basis. glTF stores handedness in w, and a source that authored no
-    ///     bitangent has a sign chosen here rather than smuggled through as zero, which the validator rejects.
-    /// </summary>
-    private static SceneTangents? Tangents(RenderableSubmesh submesh, int vertexCount,
-        CancellationToken cancellationToken)
-    {
-        if (submesh.Tangents == null) return null;
-        var values = new Vector4[vertexCount];
-        for (var index = 0; index < vertexCount; index++)
-        {
-            if ((index & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
-            var offset = index * 3;
-            var tangent = new Vector3(
-                submesh.Tangents[offset],
-                submesh.Tangents[offset + 1],
-                submesh.Tangents[offset + 2]);
-            var direction = tangent.LengthSquared() > 0.0001f
-                ? GltfCoordinateAdapter.ConvertDirection(Vector3.Normalize(tangent))
-                : Vector3.UnitX;
-            values[index] = new Vector4(direction, Handedness(submesh, index, direction));
-        }
-
-        return new SceneTangents(values);
-    }
-
-    /// <summary>Derives the bitangent sign from the authored bitangent, defaulting to +1 when absent.</summary>
-    private static float Handedness(RenderableSubmesh submesh, int vertexIndex, Vector3 tangent)
-    {
-        if (submesh.Bitangents == null) return 1f;
-        var offset = vertexIndex * 3;
-        if (offset + 2 >= submesh.Bitangents.Length) return 1f;
-        var bitangent = new Vector3(
-            submesh.Bitangents[offset],
-            submesh.Bitangents[offset + 1],
-            submesh.Bitangents[offset + 2]);
-        if (bitangent.LengthSquared() <= 0.0001f) return 1f;
-        var normal = GlbWriter.ReadNormal(submesh, vertexIndex);
-        var expected = Vector3.Cross(normal, tangent);
-        var authored = GltfCoordinateAdapter.ConvertDirection(Vector3.Normalize(bitangent));
-        return Vector3.Dot(expected, authored) < 0f ? -1f : 1f;
     }
 
     /// <summary>Carries every authored influence. The native writer's four-influence cap is not reproduced here.</summary>
@@ -410,9 +465,16 @@ internal static class NifNeutralSceneAdapter
     }
 
     /// <summary>Declines actual prepared channels that the pinned shared material contract cannot carry.</summary>
+    /// <remarks>
+    ///     The checks after the Starfield glass case mirror the shared material validator on the values the
+    ///     adapter copies into <see cref="SceneMaterial" />. An authored sky is forced unlit yet can still pack
+    ///     occlusion, metallic-roughness or specular maps, and a non-finite authored material alpha or glossiness
+    ///     reaches the base color or roughness as NaN, because preparation's clamps pass NaN through.
+    /// </remarks>
     private static string? PreparedMaterialReason(NifPreparedMaterial prepared)
     {
-        if (prepared.Unlit && prepared.HasEmission)
+        if (prepared.Unlit && (prepared.HasEmission || prepared.EmissiveFactor != Vector3.Zero ||
+                               prepared.EmissiveStrength is not 1f))
             return "Emission on a prepared unlit surface retains the native material writer.";
         if (prepared.IndexOfRefraction is not null || prepared.Transmission is not null ||
             prepared.ClearCoat is not null || prepared.ClearCoatRoughness is not null)
@@ -422,8 +484,31 @@ internal static class NifNeutralSceneAdapter
         var effect = prepared.Key.StarfieldEffectPolicy;
         if (effect.IsResolved && effect.HasEffectSettings && effect.IsGlass && !prepared.Key.HasStarfieldEffectAlpha)
             return "Unrepresented Starfield effect composition retains the native material writer.";
+        if (prepared.Unlit && HasLightingMaps(prepared))
+            return "Lighting maps on a prepared unlit surface retain the native material writer.";
+        if (!IsUnitColor(prepared.BaseColor) || !Enum.IsDefined(prepared.AlphaMode) ||
+            !IsUnitFactor(prepared.AlphaCutoff))
+            return "A base color or alpha cutoff outside the unit range retains the native material writer.";
+        if (!HasPortableFactors(prepared))
+            return "A material factor outside its portable range retains the native material writer.";
         return null;
     }
+
+    /// <summary>Whether a prepared surface binds any map that only a lit shading model consumes.</summary>
+    /// <remarks>Each prepared image maps to exactly one <see cref="SceneMaterial.HasLightingMaps" /> binding.</remarks>
+    private static bool HasLightingMaps(NifPreparedMaterial prepared) =>
+        prepared.NormalImage is not null || prepared.MetallicRoughnessImage is not null ||
+        prepared.SpecularImage is not null || prepared.OcclusionImage is not null ||
+        prepared.EmissiveImage is not null;
+
+    /// <summary>Whether every copied scalar factor is finite and inside the range the shared validator requires.</summary>
+    /// <remarks>The specular color factor is not copied; the shared default of one is always portable.</remarks>
+    private static bool HasPortableFactors(NifPreparedMaterial prepared) =>
+        IsUnitFactor(prepared.MetallicFactor) && IsUnitFactor(prepared.RoughnessFactor) &&
+        IsUnitFactor(prepared.SpecularFactor) && IsUnitFactor(prepared.OcclusionStrength) &&
+        IsUnitFactor(prepared.EmissiveFactor.X) && IsUnitFactor(prepared.EmissiveFactor.Y) &&
+        IsUnitFactor(prepared.EmissiveFactor.Z) && float.IsFinite(prepared.NormalScale) &&
+        float.IsFinite(prepared.EmissiveStrength) && prepared.EmissiveStrength >= 0f;
 
     /// <summary>
     ///     Identifies unsupported semantics before any source array is copied or discarded. Every Bethesda state the
@@ -439,6 +524,13 @@ internal static class NifNeutralSceneAdapter
         if (source.Nodes.Count == 0) return "An empty scene retains the native empty-result behavior.";
 
         if (drawable.Count == 0) return "Empty geometry retains the native empty-result behavior.";
+
+        // The neutral hierarchy follows in-range parent links only, exactly as Nodes builds it. A cycle
+        // among them, or a parent above the scene root, is a graph the shared validator rejects.
+        if (NodeRoots(source, cancellationToken) is not { } roots ||
+            roots[GlbScene.RootNodeIndex] != GlbScene.RootNodeIndex)
+            return "A cyclic node hierarchy or a parented scene root retains the native writer.";
+        if (NodeTransformReason(source, cancellationToken) is { } transform) return transform;
 
         foreach (var (_, part) in drawable)
         {
@@ -483,6 +575,9 @@ internal static class NifNeutralSceneAdapter
                             return "A skin influence outside the joint palette retains the native writer.";
                     }
                 }
+
+                if (JointPaletteReason(source, binding, roots, cancellationToken) is { } palette) return palette;
+                if (SkinWeightReason(binding, cancellationToken) is { } weights) return weights;
             }
 
             if (VegetationReason(submesh) is { } vegetation) return vegetation;
@@ -491,6 +586,159 @@ internal static class NifNeutralSceneAdapter
 
         return null;
     }
+
+    /// <summary>
+    ///     Resolves each source node's topological root through in-range parent links, the same links
+    ///     <see cref="Nodes" /> turns into child lists, or reports that those links form a cycle.
+    /// </summary>
+    /// <param name="source">The original node table; a parent index outside it is treated as absent.</param>
+    /// <param name="cancellationToken">Cancels the walk over a large hierarchy.</param>
+    /// <returns>The root index of every node, or null when any parent chain loops.</returns>
+    private static int[]? NodeRoots(GlbScene source, CancellationToken cancellationToken)
+    {
+        const int unresolved = -1;
+        const int onPath = -2;
+        var count = source.Nodes.Count;
+        var roots = new int[count];
+        Array.Fill(roots, unresolved);
+        var path = new List<int>();
+        for (var start = 0; start < count; start++)
+        {
+            if ((start & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
+            if (roots[start] != unresolved) continue;
+            path.Clear();
+            var current = start;
+            int root;
+            while (true)
+            {
+                if (roots[current] >= 0)
+                {
+                    root = roots[current];
+                    break;
+                }
+
+                // Reaching a node already on this walk means the parent links loop.
+                if (roots[current] == onPath) return null;
+                roots[current] = onPath;
+                path.Add(current);
+                if (source.Nodes[current].ParentIndex is not { } parent || (uint)parent >= (uint)count)
+                {
+                    root = current;
+                    break;
+                }
+
+                current = parent;
+            }
+
+            foreach (var node in path) roots[node] = root;
+        }
+
+        return roots;
+    }
+
+    /// <summary>Declines a node whose converted local transform the shared validator rejects.</summary>
+    /// <param name="source">The original node table.</param>
+    /// <param name="cancellationToken">Cancels the walk over a large hierarchy.</param>
+    /// <returns>The decline reason, or null when every converted transform is a finite affine matrix.</returns>
+    private static string? NodeTransformReason(GlbScene source, CancellationToken cancellationToken)
+    {
+        foreach (var node in source.Nodes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!IsFiniteAffine(GltfCoordinateAdapter.ConvertMatrix(node.LocalTransform)))
+                return "A node transform that is not a finite affine matrix retains the native writer.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Declines a joint palette the shared skin validator rejects.</summary>
+    /// <remarks>
+    ///     Every neutral skin names the scene root as its skeleton root, so each joint must descend from it.
+    ///     The palette and inverse-bind lengths are already known to agree. A joint is bounded by the source node
+    ///     table rather than the document's: an index just past it would otherwise bind to one of the skin
+    ///     placements appended after the source nodes, which the validator accepts and the native writer cannot
+    ///     resolve.
+    /// </remarks>
+    /// <param name="source">The original node table the joints index.</param>
+    /// <param name="binding">The part's palette, inverse binds and influences.</param>
+    /// <param name="roots">Each node's topological root, from an acyclic hierarchy.</param>
+    /// <param name="cancellationToken">Cancels the walk over a large palette.</param>
+    /// <returns>The decline reason, or null when the palette is portable.</returns>
+    private static string? JointPaletteReason(GlbScene source, GlbSkinBinding binding, int[] roots,
+        CancellationToken cancellationToken)
+    {
+        if (binding.JointNodeIndices.Length == 0)
+            return "An empty joint palette retains the native writer.";
+        var seen = new HashSet<int>();
+        for (var index = 0; index < binding.JointNodeIndices.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var joint = binding.JointNodeIndices[index];
+            if ((uint)joint >= (uint)source.Nodes.Count)
+                return "A joint outside the node table retains the native writer.";
+            if (!seen.Add(joint))
+                return "A joint palette that repeats a node retains the native writer.";
+            if (!IsFiniteAffine(GltfCoordinateAdapter.ConvertMatrix(binding.InverseBindMatrices[index])))
+                return "A non-finite inverse bind matrix retains the native writer.";
+            if (roots[joint] != GlbScene.RootNodeIndex)
+                return "A joint outside the scene root's hierarchy retains the native writer.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Declines per-vertex skin weights the shared skin validator rejects.</summary>
+    /// <remarks>
+    ///     <see cref="Influences" /> copies each vertex's influences in order and pads the rest with zero weights,
+    ///     which add nothing to a sum and are never repeats, so testing the unpadded lists is the validator's test.
+    ///     A vertex with no influence sums to zero; that is also how a part with no influences at all, which
+    ///     would reach the validator with no skin attributes, is declined.
+    /// </remarks>
+    /// <param name="binding">The part's per-vertex influences, already known to match the vertex count.</param>
+    /// <param name="cancellationToken">Cancels the walk over a large mesh.</param>
+    /// <returns>The decline reason, or null when every vertex's weights are portable.</returns>
+    private static string? SkinWeightReason(GlbSkinBinding binding, CancellationToken cancellationToken)
+    {
+        var weightedJoints = new HashSet<int>();
+        for (var vertex = 0; vertex < binding.PerVertexInfluences.Length; vertex++)
+        {
+            if ((vertex & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
+            weightedJoints.Clear();
+            double sum = 0;
+            foreach (var (joint, weight) in binding.PerVertexInfluences[vertex])
+            {
+                if (!float.IsFinite(weight) || weight < 0f || (weight > 0f && !weightedJoints.Add(joint)))
+                    return "A negative, non-finite or repeated skin weight retains the native writer.";
+                sum += weight;
+            }
+
+            if (Math.Abs(sum - 1) > 0.0001)
+                return "Skin weights that do not sum to one retain the native writer.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Checks all vector components, as the shared validator does, without normalizing them.</summary>
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+
+    /// <summary>Checks a color against the shared validator's unit range; NaN and infinities fall outside it.</summary>
+    private static bool IsUnitColor(Vector4 value) =>
+        value.X is >= 0f and <= 1f && value.Y is >= 0f and <= 1f &&
+        value.Z is >= 0f and <= 1f && value.W is >= 0f and <= 1f;
+
+    /// <summary>Checks a scalar factor against the shared validator's finite unit range.</summary>
+    private static bool IsUnitFactor(float value) => float.IsFinite(value) && value is >= 0f and <= 1f;
+
+    /// <summary>Checks a converted matrix exactly as the shared validator checks node and inverse-bind transforms.</summary>
+    private static bool IsFiniteAffine(Matrix4x4 matrix) =>
+        IsFinite(new Vector3(matrix.M11, matrix.M12, matrix.M13)) &&
+        IsFinite(new Vector3(matrix.M21, matrix.M22, matrix.M23)) &&
+        IsFinite(new Vector3(matrix.M31, matrix.M32, matrix.M33)) &&
+        IsFinite(new Vector3(matrix.M41, matrix.M42, matrix.M43)) &&
+        matrix.M14 is 0f && matrix.M24 is 0f && matrix.M34 is 0f && matrix.M44 is 1f;
 
     /// <summary>
     ///     The SpeedTree vegetation semantics a neutral document cannot express.
