@@ -139,6 +139,83 @@ four buffer-budget cases pass (13 of 13, `Slfx77.Multitool.Core.Tests` built thr
 node; the wrapper's `--` separator did not reach the runner, so the executable was run directly). Shared commit
 `71e738cf4aed6eb543f2e421897ddeddbf9c1589` on `bethesda/decoded-eos-presentation-v1`; BMT's submodule pin moves to it.
 
+## Integer (pixel-art) video scaling and Stage B (in progress)
+
+User request of 2026-09-22 evening: disable resampling for pixel-art movies with an integer-scaling toggle like the
+core image viewer's, in the core ("the scaling piece ... needs to become part of the core"), and let the user judge
+several Arena videos through the native path. Design: two readers and a judge (`wf_55eb9af9-abc`) settled on a
+28-step plan: pure Core helpers (`NearestNeighborUpscaler`, `VideoPresentationFit`, `VideoPresentationPlanner`),
+a bridge pre-upscale by a presentation scale fixed at construction, `NativeMediaSession.PresentDecodedAsync`
+re-presenting the retained decoded session at a new scale on resize, `NativeMediaPreview.FilteringEnabled` with
+a code-built toolbar checkbox mirroring `ImagePreviewControl`, `NativeVideoLayout` presenter sizing in device
+pixels, and in BMT `ClassicVideoRouting` sending `.flc`/`.cel` to `AssetFlicPreview` hosted in a
+`NativeMediaPreview` in the asset browser (other classic movies keep the timer path), with the probe extended.
+
+Shared Core helpers: implemented on the branch (seven files: three helpers, three test classes, the
+`Playback.FilteringHelp` resource line), all parse-clean; the Core test project built through the gated wrapper on
+one node in 15 s and **37 of 37** cases pass (24 new: 6 upscaler, 9 fit, 8 planner and one defaults case; plus the
+9 gate and 4 budget regressions). Implementer deviations, all additive: `Int128` clamp arithmetic, explicit
+rasterization-scale validation on every planner path, spelled-out parameter names, two extra tests; one open item
+is that `VideoPresentationPlanner.cs` holds three types where the repository keeps one per file.
+
+Shared Playback: implemented (seven Playback files rewritten or edited plus `NativeDecodedPresentation.cs`); the
+shared WinUI project compiles through the gated wrapper (21.8 s, 0 errors, one new CA1068 on the reordered private
+helper). Adversarial review: no compile break (every WinRT member checked against the restored XML docs), two
+behavioural blockers sent back for repair: the Filtering toolbar showed on every non-audio host even where nothing
+scales (now gated by a `ShowFilteringToggle` property the pixel-scaling hosts set), and play intent was lost when the
+first measured layout re-presented an autoplaying movie still in the Opening state (the coordinator now tracks a
+requested play). Also sent back: the `SeekKind.None` early return, the `MediaOpened` race in the position restore,
+replaying notifications dropped while the pane was inactive, the audio-track budget carve-out, the CA1068 and the
+dead `PreparedMediaInput.PresentationScale`. Follow-ups recorded: per-frame allocation growing with k squared (an
+array pool through the Processed hook), fixed-row hosts, consumer exceptions from `PlayerReplaced`, and the
+pixel-perfect claim itself, which only a capture at 100, 125 and 150 percent can settle.
+
+Review fixes applied to Playback (all nine items, plus a correction of the implementer's own line-ending mistake back
+to LF). BMT Stage B implemented: `ClassicVideoRoute`/`ClassicVideoRouting` (Native for Arena or unclassified
+`.flc`/`.cel` leaves, Legacy for every other classic movie, None otherwise) with ten routing cases; the browser hosts
+a `NativeMediaPreview` named `NativeVideoPreview` (automation id `Assets.Video.Playback`) beside the legacy image
+surface; `ShowVideo` routes through it with the legacy body kept for the other formats; `AssetFlicPreview` adopts
+`PresentDecodedAsync` (loop and scaling owned by Shared), publishes the decoded format and duration, forwards
+`PlayerReplaced`, and turns on the Filtering row; the window-close gate also waits for the FLC preview; the probe
+gains five checks (pixel-perfect fit, re-presentation on the Filtering toggle both ways, on a window resize with
+position kept, and no second read), schema v2 with a `playerReplacements` count. Portable build through the gated
+wrapper with the compiler server and analyzers skipped: **100 s** (against 661 to 731 s before), 0 errors; focused
+run **85 of 85** (10 routing, 16 preparation, 28 decoder, 11 gallery, 20 PSP bounds), no skips.
+
+Windows compile of the whole stack (profiler build `p4` through the gated wrapper at 8.11 GB free, one node, compiler
+server, analyzers skipped): 211 s, 0 errors. Extended probe (`TestOutput/phase-f-flc-probe-20260922/p4`, 10.6 s,
+exit 0): **18 of 18 checks passed**, schema v2, six player replacements, seven original reads of 6,293,084 bytes,
+every source disposed once. Measured: MAGE.CEL presents at whole scale 3 in the 720x540 probe window and at 7 after
+the window is resized to 1440x1080, the Filtering toggle re-presents at scale 1 and back at 3, each re-presentation
+settles in about 230 ms and keeps the 284 ms position paused, the resize re-presentation reads no original bytes
+again, and KING.FLC replaces it at scale 1 (its 640x400 double does not fit the probe window's video row).
+
+BMT review: one blocker (the post-adoption `Player is null` guard raced a re-presentation begun inside the
+adoption; replaced by an adoption counter captured before `PresentDecodedAsync`) and four follow-ups (stale
+selection guard by version, failure UI restored when neither decoder accepts, the retired-player
+`ObjectDisposedException` only swallowed after the preview's own disposal, the probe settling the player after the
+pane return) applied. Rebuilt through the gated wrapper (`p5`, 8.91 GB free, one node, compiler server, analyzers
+skipped): 176 s, 0 errors, no locked-copy warnings; probe **18 of 18** again in 10.8 s (six player replacements,
+seven reads of 6,293,084 bytes). The Windows compile re-evaluated the two companion lock files
+(`BethesdaAudioTranscriber`, `BethesdaMap2DProfiler`) to ILLink.Tasks 10.0.12 and the Shared WinUI project's
+ImageSharp edge, the same refresh the profiler and main locks already carry; both are committed with this batch.
+
+GUI check (`TestOutput/phase-f-flc-gui-20260922/gui6`, UI Automation patterns only on the harness-launched process,
+`--asset-source` = the Arena Steam data root, `BethesdaMultitool.dll` SHA-256 `a3b5f220…`): MAGE.CEL, KING.FLC and
+INTRO.FLC each selected in the asset tree, the native host (`Assets.Video.Playback`) shown on screen with the
+Filtering row and the stock transport, playback started, Filtering toggled on and back off, nine PrintWindow
+captures at 1450 x 900, no `[CRASH]`/`[ERR]` line, exit 0. Measured on the captures: with Filtering off MAGE.CEL
+(110 x 119) presents as a 4x box and the two 320 x 200 movies as 2x boxes (640 x 400; 3x would not fit the
+555-pixel video row), crisp pixel edges; with Filtering on the element fills the row and the video is a uniform,
+resampled fit (MAGE.CEL content 519 x 555, aspect 0.935 against the stored 0.924, so no non-uniform stretch).
+Three earlier launches (`gui3`..`gui5`) found no movie row: the toolbar's search box filters the gallery, not the
+tree, so the run pages the virtualized tree with the Scroll pattern instead. The user then ruled the GUI
+automation too slow and focus-stealing; no further launches this session, and an asset TYPE filter (video,
+sprite, texture, model, audio) is recorded as the framework requirement that would make such a check trivial.
+
+Publish for the user's review: not run; the review build is the rebuilt
+`src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.exe` from `p5`.
+
 ## Follow-ups recorded by the verifiers (not in these batches)
 
 - Pin the new `WindowResources_CloseBlocked.Text` key in `LocalizedTextValueTests` beside the existing

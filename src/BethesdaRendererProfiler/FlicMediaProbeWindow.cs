@@ -16,7 +16,9 @@ namespace BethesdaRendererProfiler;
 
 /// <summary>Exercises the actual BMT FLC preparation and consumer on two pinned originals through native playback.</summary>
 /// <remarks>Diagnostic polling observes native state; it never drives a presentation clock. A launcher must enforce
-/// a process deadline. Failed cleanup retains prerequisites and is never recorded as successful retirement.</remarks>
+/// a process deadline. Failed cleanup retains prerequisites and is never recorded as successful retirement.
+/// Shared re-presents a decoded session in a new player whenever the whole-scale fit changes, so every player
+/// reference is taken after the presentation has settled and native observation follows PlayerReplaced.</remarks>
 internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
 {
     private readonly string _magePath;
@@ -41,6 +43,7 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
     private MediaPlayer? _observed;
     private int _nativeEnds;
     private int _nativeSeeks;
+    private int _playerReplacements;
     private bool _complete;
     private bool _released;
     private bool _finalHashesChecked;
@@ -65,6 +68,7 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
         AppWindow.Resize(new SizeInt32(720, 540));
         _consumer = new AssetFlicPreview(_view);
         _consumer.Failed += OnFailed;
+        _consumer.PlayerReplaced += OnPlayerReplaced;
         _lifetime = new WindowLifetime(this, _root, RetireAsync, ReportFailure,
             () => _consumer.NativeResourcesRetired && _sources.All(source => source.DisposalCount == 1));
         _root.Loaded += OnLoaded;
@@ -100,7 +104,7 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
             await WaitAsync(() => _view.IsLoaded && _view.IsPresentationActive, "native preview active");
             var first = await MountAsync(_inputs.Mage);
             var prepared = await ShowAsync();
-            var player = _consumer.Player ?? throw new InvalidOperationException("No native FLC player adopted.");
+            var player = await SettledPlayerAsync("initial presentation");
             Observe(player);
             await OpenedAsync(_inputs.Mage, prepared, player);
             var paused = player.PlaybackSession.Position;
@@ -154,12 +158,67 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
             await Task.Delay(200, _stop.Token);
             Check("pane-return-does-not-resume", player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused &&
                 player.PlaybackSession.Position == TimeSpan.Zero, player);
+            // Reactivation re-plans; a re-presentation there must not leave the probe holding a retired player.
+            player = await SettledPlayerAsync("pane return");
+
+            // Re-presentation: Shared re-wraps the same decoded session at another whole scale after the Filtering
+            // toggle or a resize, replacing the player and restoring its position; the original is never read again.
+            var readsBeforeRepresentation = _inputs.OriginalReadCount;
+            var frame = TimeSpan.FromMilliseconds(_inputs.Mage.Milliseconds);
+            seeks = Volatile.Read(ref _nativeSeeks);
+            _consumer.Seek(TimeSpan.FromMilliseconds(300));
+            await WaitAsync(() => Volatile.Read(ref _nativeSeeks) > seeks, "pre-toggle seek");
+            var scaleBefore = _consumer.PresentationScale;
+            var positionBefore = player.PlaybackSession.Position;
+            Check("pixel-perfect-fit-before-toggle", scaleBefore > 1 &&
+                player.PlaybackSession.NaturalVideoWidth == _inputs.Mage.Width * scaleBefore &&
+                player.PlaybackSession.NaturalVideoHeight == _inputs.Mage.Height * scaleBefore, player);
+            var replacements = Volatile.Read(ref _playerReplacements);
+            _view.FilteringEnabled = true;
+            await WaitAsync(() => Volatile.Read(ref _playerReplacements) > replacements, "filtering toggle re-presentation");
+            player = await SettledPlayerAsync("filtering on");
+            await WaitAsync(() => (player.PlaybackSession.Position - positionBefore).Duration() <= frame, "position restored after toggle");
+            Check("represent-on-filtering-toggle", _consumer.PresentationScale == 1 &&
+                player.PlaybackSession.NaturalVideoWidth == _inputs.Mage.Width &&
+                player.PlaybackSession.NaturalVideoHeight == _inputs.Mage.Height &&
+                player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing, player);
+
+            replacements = Volatile.Read(ref _playerReplacements);
+            _view.FilteringEnabled = false;
+            await WaitAsync(() => Volatile.Read(ref _playerReplacements) > replacements, "filtering off re-presentation");
+            player = await SettledPlayerAsync("filtering off");
+            await WaitAsync(() => (player.PlaybackSession.Position - positionBefore).Duration() <= frame, "position restored after filtering off");
+            var scaleSmall = _consumer.PresentationScale;
+            Check("filtering-off-restores-whole-scale", scaleSmall == scaleBefore &&
+                player.PlaybackSession.NaturalVideoWidth == _inputs.Mage.Width * scaleSmall, player);
+
+            positionBefore = player.PlaybackSession.Position;
+            replacements = Volatile.Read(ref _playerReplacements);
+            var resizeClock = Stopwatch.StartNew();
+            AppWindow.Resize(new SizeInt32(1440, 1080));
+            await WaitAsync(() => Volatile.Read(ref _playerReplacements) > replacements, "resize re-presentation");
+            var resizeMs = resizeClock.ElapsedMilliseconds;
+            player = await SettledPlayerAsync("resized");
+            await WaitAsync(() => (player.PlaybackSession.Position - positionBefore).Duration() <= frame, "position restored after resize");
+            var scaleLarge = _consumer.PresentationScale;
+            _trace.Add(new { at = "resize-re-presentation", elapsedMs = resizeMs, scaleSmall, scaleLarge });
+            Check("represent-on-resize-preserves-position", resizeMs <= 2000 && scaleLarge > scaleSmall &&
+                player.PlaybackSession.NaturalVideoWidth == _inputs.Mage.Width * scaleLarge &&
+                player.PlaybackSession.NaturalVideoHeight == _inputs.Mage.Height * scaleLarge &&
+                player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing, player);
+
+            replacements = Volatile.Read(ref _playerReplacements);
+            AppWindow.Resize(new SizeInt32(720, 540));
+            await WaitAsync(() => Volatile.Read(ref _playerReplacements) > replacements, "resize back re-presentation");
+            player = await SettledPlayerAsync("resized back");
+            Check("represent-does-not-reread", _inputs.OriginalReadCount == readsBeforeRepresentation &&
+                _consumer.PresentationScale == scaleSmall, player);
 
             StopObserving();
             var firstSnapshot = _browser.Current!;
             var second = await MountAsync(_inputs.King);
             prepared = await ShowAsync();
-            var replacement = _consumer.Player ?? throw new InvalidOperationException("No replacement native player.");
+            var replacement = await SettledPlayerAsync("replacement presentation");
             Observe(replacement);
             await OpenedAsync(_inputs.King, prepared, replacement);
             Check("source-replacement-retired-first", firstSnapshot.CancellationToken.IsCancellationRequested &&
@@ -211,15 +270,18 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
         ?? throw new InvalidOperationException("The current native selection was unexpectedly canceled.");
 
     /// <summary>Checks actual native metadata independently from the exact decoded-clock/pixel prerequisite tests.</summary>
+    /// <remarks>The bridge declares its canvas at the presentation scale, so the natural size is that multiple of the stored size.</remarks>
     private async Task OpenedAsync(FlicMediaProbeInput.Fixture fixture, FlicPreviewPreparation prepared, MediaPlayer player)
     {
         if (prepared.StrictDeclineReason is not null) { throw new InvalidOperationException(prepared.StrictDeclineReason); }
         await WaitAsync(() => player.PlaybackSession.NaturalDuration > TimeSpan.Zero &&
             player.PlaybackSession.NaturalVideoWidth > 0, "native FLC opening");
+        var scale = _consumer.PresentationScale;
+        _trace.Add(new { at = "opened-" + fixture.Name, presentationScale = scale });
         Check("native-metadata-" + fixture.Name,
             player.PlaybackSession.NaturalDuration == fixture.Duration &&
-            player.PlaybackSession.NaturalVideoWidth == fixture.Width &&
-            player.PlaybackSession.NaturalVideoHeight == fixture.Height &&
+            player.PlaybackSession.NaturalVideoWidth == fixture.Width * scale &&
+            player.PlaybackSession.NaturalVideoHeight == fixture.Height * scale &&
             prepared.EncodedSha256.Equals(fixture.Sha256, StringComparison.OrdinalIgnoreCase) &&
             prepared.Provenance.Source == System.IO.Path.GetDirectoryName(fixture.Path), player);
     }
@@ -246,6 +308,40 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
             _trace.Add(new { at = "stop-observing", failure = failure.GetType().Name, message = failure.Message });
         }
     }
+
+    /// <summary>Counts every adoption and moves native observation to the player Shared adopted for a re-presentation.</summary>
+    private void OnPlayerReplaced(object? sender, EventArgs args)
+    {
+        Interlocked.Increment(ref _playerReplacements);
+        if (_observed is null) { return; }
+        StopObserving();
+        if (_consumer.Player is { } player) { Observe(player); }
+    }
+
+    /// <summary>Waits until no adoption has replaced the player for a quiet interval, then returns the opened current player.</summary>
+    /// <param name="description">Names the wait in the trace.</param>
+    /// <remarks>The first measured layout may re-present a freshly adopted session at its whole-scale fit; player references
+    /// are taken only after that has settled. Adoption counts are real native events, never a fabricated clock.</remarks>
+    private async Task<MediaPlayer> SettledPlayerAsync(string description)
+    {
+        var elapsed = Stopwatch.StartNew();
+        var quiet = Stopwatch.StartNew();
+        var seen = Volatile.Read(ref _playerReplacements);
+        while (quiet.ElapsedMilliseconds < 600)
+        {
+            if (_failures.Count != 0) { throw new InvalidOperationException(_failures[^1]); }
+            if (elapsed.Elapsed > TimeSpan.FromSeconds(12)) { throw new TimeoutException(description + " never settled"); }
+            var replacements = Volatile.Read(ref _playerReplacements);
+            if (replacements != seen) { seen = replacements; quiet.Restart(); }
+            await Task.Delay(20, _stop.Token);
+        }
+        var player = _consumer.Player ?? throw new InvalidOperationException("No native FLC player is current: " + description);
+        await WaitAsync(() => player.PlaybackSession.NaturalVideoWidth > 0, description + " opened");
+        _trace.Add(new { at = description + " (settled)", elapsedMs = elapsed.ElapsedMilliseconds, playerReplacements = seen,
+            presentationScale = _consumer.PresentationScale });
+        return player;
+    }
+
     /// <summary>Records the observed native clock without touching a retired player.</summary>
     private void Sample(string at, long elapsedMs)
     {
@@ -315,6 +411,7 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
             finally { inputs.Dispose(); }
         }
         _consumer.Failed -= OnFailed;
+        _consumer.PlayerReplaced -= OnPlayerReplaced;
         _view.Dispose();
         _localization.Dispose();
         _stop.Dispose();
@@ -337,11 +434,12 @@ internal sealed class FlicMediaProbeWindow : Window, IAsyncDisposable
         var passed = windowClosed && _complete && _released && _finalHashesChecked && _failures.Count == 0;
         var report = new
         {
-            schema = "bmt-flc-native-consumer-v1", passed, completed = _complete, released = _released,
+            schema = "bmt-flc-native-consumer-v2", passed, completed = _complete, released = _released,
             windowClosed, closeDeferred = _lifetime.IsCloseDeferred, originalFinalHashesChecked = _finalHashesChecked,
             originalReadCount = _inputs?.OriginalReadCount, originalBytesRead = _inputs?.OriginalBytesRead,
             originalReadCap = FlicMediaProbeInput.MaximumOriginalBytesRead,
             nativeEndEvents = Volatile.Read(ref _nativeEnds), nativeSeekCompletions = Volatile.Read(ref _nativeSeeks),
+            playerReplacements = Volatile.Read(ref _playerReplacements),
             sourceDisposalCounts = _sources.Select(source => source.DisposalCount).ToArray(), checks = _checks,
             assemblyEvidence = "The external launcher binds the actual executable and adjacent managed files before and after this run.",
             failures = _failures, trace = _trace,

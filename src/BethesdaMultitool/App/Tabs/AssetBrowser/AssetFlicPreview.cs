@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.WinUI.Playback;
 using Windows.Media.Playback;
 
@@ -8,9 +9,14 @@ namespace BethesdaMultitool;
 
 /// <summary>Owns one retained native FLC preview without changing the browser's existing dispatch.</summary>
 /// <remarks>Use on the view dispatcher. Selection preparation, native retirement and the borrowed view have
-/// distinct lifetimes. The application policy loops finite FLC input; the native probe verifies that behavior.</remarks>
+/// distinct lifetimes. The application policy loops finite FLC input; the native probe verifies that behavior.
+/// Shared owns the transferred decoded session and re-wraps that same session in a new bridge and player whenever
+/// the view's whole-scale fit changes (a resize or the Filtering toggle), so <see cref="Player" /> must be re-read
+/// after <see cref="PlayerReplaced" />; the stored geometry published here does not change across that.</remarks>
 internal sealed class AssetFlicPreview : IAsyncDisposable
 {
+    /// <summary>Two decoded samples ahead of the clock, the default enlarged-frame ceiling, and looping on every player Shared creates.</summary>
+    private static readonly VideoPresentationOptions Options = new(MaximumBufferedSamples: 2, Loop: true);
     private readonly NativeMediaPreview _view;
     private readonly NativeMediaSession _media;
     private readonly List<object> _failedOwners = [];
@@ -19,10 +25,11 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
     private Task? _shutdown;
     private Exception? _retirementFailure;
     private long _revision;
+    private int _adoptions;
     private bool _disposed;
     private bool _nativeRetired;
 
-    /// <summary>Borrows the retained view, configured with exact canvas fit and no invented audio presentation.</summary>
+    /// <summary>Borrows the retained view, configured with exact canvas fit, the Filtering toggle and no invented audio presentation.</summary>
     internal AssetFlicPreview(NativeMediaPreview view)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -30,18 +37,29 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
         _view.Stretch = Stretch.Uniform;
         _view.IsAudioOnly = false;
         _view.ShowAudioWaveform = false;
+        _view.ShowFilteringToggle = true; // Shared shows the pixel-perfect/filtering row only for hosts that present decoded video.
         _media = new NativeMediaSession(view);
         _media.Failed += OnFailed;
+        _media.PlayerReplaced += OnPlayerReplaced;
     }
 
     /// <summary>The borrowed current player, for native observations rather than direct playback commands.</summary>
+    /// <remarks>Re-read after <see cref="PlayerReplaced" />: a re-presentation replaces the player without any call here.</remarks>
     internal MediaPlayer? Player => _media.Player;
+    /// <summary>The whole factor by which Shared enlarges each stored frame for the current player; 1 while nothing is presented.</summary>
+    internal int PresentationScale => _media.PresentationScale;
     /// <summary>Exact adopted source metadata; no session remains owned by this transferred result.</summary>
     internal FlicPreviewPreparation? Current { get; private set; }
+    /// <summary>The stored geometry of the current native movie, captured before transfer because the transferred result holds no session.</summary>
+    internal DecodedVideoFormat? CurrentVideoFormat { get; private set; }
+    /// <summary>The known length of the current native movie, or null while nothing is presented or the decoder states none.</summary>
+    internal TimeSpan? CurrentDuration { get; private set; }
     /// <summary>Successful session retirement is required before the caller disposes its borrowed view.</summary>
     internal bool NativeResourcesRetired => _nativeRetired && _retirementFailure is null && _failedOwners.Count == 0;
     /// <summary>Reports only the current native player's actual failure on the owning dispatcher.</summary>
     internal event EventHandler<string>? Failed;
+    /// <summary>Raised on the owning dispatcher after every player adoption, including a re-presentation of the same session.</summary>
+    internal event EventHandler? PlayerReplaced;
 
     /// <summary>Replaces exact source selection, returning detached legacy metadata only when still current.</summary>
     /// <param name="snapshot">Exact source opening retained through preparation and adopted decoded samples.</param>
@@ -137,17 +155,20 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
             if (!IsCurrent(revision, selection, snapshot)) { await RetirePreparationAsync(prepared); completion.TrySetResult(null); return; }
             if (prepared.DecodedSession is { } session)
             {
+                // Captured before transfer: after TakeDecodedSession the result holds no session to read geometry from.
                 var format = session.Description.Tracks[0].Video!;
+                var duration = session.Description.Duration;
                 nativeAttempted = true;
-                await _media.ReplaceAsync(token =>
+                // PlayerReplaced is raised inside Shared's adoption, before the synchronous re-plan that ends
+                // PresentDecodedAsync; a re-presentation begun there has already bumped this count while Player reads null.
+                var adoptions = _adoptions;
+                await _media.PresentDecodedAsync(token =>
                 {
                     token.ThrowIfCancellationRequested();
                     if (!IsCurrent(revision, selection, snapshot)) { throw new OperationCanceledException(selection.Token); }
-                    var input = PreparedMediaInput.FromDecoded(session, maximumBufferedSamples: 2,
-                        maximumBufferedBytes: checked(2L * format.StoredWidth * format.StoredHeight * 8));
-                    prepared.TakeDecodedSession(); // The successful bridge now owns the entire source-lease chain.
-                    return Task.FromResult(input);
-                }, autoPlay: false, cancellationToken: selection.Token);
+                    // Shared owns the session, and with it the entire source-lease chain, from the moment this returns.
+                    return Task.FromResult(prepared.TakeDecodedSession());
+                }, Options, autoPlay: false, cancellationToken: selection.Token);
                 if (!IsCurrent(revision, selection, snapshot))
                 {
                     await ClearNativeAsync();
@@ -155,9 +176,10 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
                     completion.TrySetResult(null);
                     return;
                 }
-                if (_media.Player is not { } player) { throw new InvalidOperationException("FLC native adoption produced no player."); }
-                player.IsLoopingEnabled = true;
+                if (_adoptions == adoptions) { throw new InvalidOperationException("FLC native adoption produced no player."); }
                 Current = prepared;
+                CurrentVideoFormat = format;
+                CurrentDuration = duration;
             }
             await RetirePreparationAsync(prepared); // Transferred or legacy results contain no live prerequisites.
             completion.TrySetResult(prepared);
@@ -197,8 +219,16 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
     private async Task ClearNativeAsync()
     {
         ThrowRetirementFailure();
-        try { await _media.ClearAsync(); Current = null; }
+        try { await _media.ClearAsync(); ClearCurrent(); }
         catch (Exception failure) { _retirementFailure = failure; throw; }
+    }
+
+    /// <summary>Forgets the transferred result and its published geometry once nothing native is current.</summary>
+    private void ClearCurrent()
+    {
+        Current = null;
+        CurrentVideoFormat = null;
+        CurrentDuration = null;
     }
 
     /// <summary>Observes one preparation's terminal cleanup and retains failures without retrying its prerequisite.</summary>
@@ -239,7 +269,8 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
         if (_nativeRetired)
         {
             _media.Failed -= OnFailed;
-            Current = null;
+            _media.PlayerReplaced -= OnPlayerReplaced;
+            ClearCurrent();
         }
         if (_retirementFailure is { } retained) { failure = Combine(failure, retained); }
         if (failure is not null) { completion.TrySetException(failure); return; }
@@ -258,6 +289,13 @@ internal sealed class AssetFlicPreview : IAsyncDisposable
 
     /// <summary>Forwards only current-player failures supplied by Shared on the owning dispatcher.</summary>
     private void OnFailed(object? sender, string message) { if (!_disposed) { Failed?.Invoke(this, message); } }
+
+    /// <summary>Counts every adoption Shared performs and forwards it, so observers move to the replacement player.</summary>
+    private void OnPlayerReplaced(object? sender, EventArgs args)
+    {
+        _adoptions++;
+        if (!_disposed) { PlayerReplaced?.Invoke(this, EventArgs.Empty); }
+    }
 
     /// <summary>Rejects foreign-thread mutation of native controls and selection ownership.</summary>
     private void VerifyAccess()

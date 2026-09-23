@@ -61,7 +61,7 @@ public sealed class FlicDecodedMediaDecoderTests
         Assert.Equal(ticks, frame.Duration.Ticks);
     }
 
-    /// <summary>Seeking floors to an actual display boundary, preserves palette preroll, reaches EOF, and replays from zero.</summary>
+    /// <summary>Seeking floors to an actual display boundary, preserves palette preroll, reaches EOF, and replays frame zero at timestamp zero.</summary>
     [Fact]
     public async Task IndexedSeekEndAndReplayPreservePaletteState()
     {
@@ -77,8 +77,10 @@ public sealed class FlicDecodedMediaDecoderTests
         Assert.Equal(decoder.Description.Duration, actual.Position);
         Assert.Null(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
         await decoder.SeekAsync(new DecodedMediaSeekRequest(TimeSpan.Zero, decoder.Selection), TestContext.Current.CancellationToken);
-        Assert.Equal(new byte[] { 7, 248, 21, 255, 7, 248, 21, 255 },
-            (await decoder.ReadVideoAsync(TestContext.Current.CancellationToken))!.Image.Pixels.ToArray());
+        // A re-presentation seeks the session back to its origin after EOF and expects frame 0 at timestamp 0.
+        var replayed = Assert.IsType<VideoFrame>(await decoder.ReadVideoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TimeSpan.Zero, replayed.Timestamp);
+        Assert.Equal(new byte[] { 7, 248, 21, 255, 7, 248, 21, 255 }, replayed.Image.Pixels.ToArray());
     }
 
     /// <summary>Preparation detaches pixels/palettes; absent audio neither writes PCM nor consumes a video slot.</summary>

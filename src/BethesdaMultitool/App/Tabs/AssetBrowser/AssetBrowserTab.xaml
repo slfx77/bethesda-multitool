@@ -342,6 +342,18 @@
                   Stretch="Uniform"
                   Visibility="Collapsed" />
 
+                <!--  Native video surface. An admitted Arena FLC/CEL plays through Shared's decoded
+                      bridge and the stock transport. Stretch-aligned so its ActualWidth/Height are the
+                      pane; Shared sizes the pixel-perfect presenter box inside it.  -->
+                <playback:NativeMediaPreview
+                  x:Name="NativeVideoPreview"
+                  Grid.Row="0"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  IsAudioOnly="False"
+                  Visibility="Collapsed"
+                  AutomationProperties.AutomationId="Assets.Video.Playback" />
+
                 <StackPanel x:Name="NativeAudioPanel" Grid.Row="1" Margin="0,8,0,0"
                             Spacing="4" Visibility="Collapsed">
                   <playback:NativeMediaPreview x:Name="NativeAudioPreview" IsAudioOnly="True"

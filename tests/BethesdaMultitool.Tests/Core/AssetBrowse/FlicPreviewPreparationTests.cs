@@ -231,6 +231,36 @@ public sealed class FlicPreviewPreparationTests
         Assert.Equal(1, filesystem.DisposalCount);
     }
 
+    /// <summary>A re-presentation seeks the transferred session back to its origin and replays frame zero without another source read.</summary>
+    [Fact]
+    public async Task DecodedSessionRealignsToOriginForRepresentationWithoutASecondRead()
+    {
+        var filesystem = new MemoryFileSystem(FlicMediaFixture.Create());
+        await using var mounted = await MountAsync(filesystem);
+        var prepared = await OpenAsync(mounted);
+        await using var session = prepared.TakeDecodedSession();
+        await prepared.DisposeAsync();
+        for (var index = 0; index < 2; index++)
+        {
+            var consumed = Assert.IsType<DecodedVideoSample>(await session.ReadVideoAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(TimeSpan.FromMilliseconds(142L * index), consumed.Timestamp);
+            await consumed.DisposeAsync();
+        }
+
+        var generation = session.Generation;
+        var origin = session.Description.TimelineOrigin;
+        var realigned = await session.SeekAsync(new DecodedMediaSeekRequest(origin, session.Selection),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(origin, realigned.Position);
+        Assert.True(session.Generation > generation);
+        Assert.Equal(session.Generation, realigned.Generation);
+        await using var replayed = Assert.IsType<DecodedVideoSample>(
+            await session.ReadVideoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TimeSpan.Zero, replayed.Timestamp);
+        Assert.Equal(FirstPixels, replayed.Image.Pixels.ToArray());
+        Assert.Equal(1, filesystem.ReadCount);
+    }
+
     /// <summary>Both success routes detach their palettes and index buffers without mutating the borrowed payload.</summary>
     /// <param name="legacy">Whether a supported legacy-only palette declaration forces the fallback route.</param>
     [Theory]
