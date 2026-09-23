@@ -334,6 +334,22 @@ through `PresentationActivity`), and scripts locate the image viewer through its
 will add a group automation peer). Follow-up: move the thumbnail-cache button into the toolbar's new `Actions` slot
 through the Shared `ThumbnailCacheControl`, as AWE did.
 
+## Shared ef4f8d6: viewport ancestor visibility and image automation identity (2026-09-23)
+
+The foundation fixed both gaps BMT reported from the browser layout batch in one commit on top of `9d32ace`:
+`NativeViewport` now suspends through `PresentationActivity` when an ancestor collapses (expansion redraws without
+restarting animation; an explicit inactive request survives expansion), and `ImagePreviewControl` exposes its outer
+automation identity through a group peer. The submodule fast-forwarded to `ef4f8d6` (no merge). Its only surface
+change BMT reads is `NativeViewport.IsPresentationActive`, now also false while an ancestor is hidden; BMT reads it
+only to gate capture, which already requires effective visibility. BMT's explicit pause of the mesh viewer and the
+Shadowkey presenter on preview collapse stays for now: it is compatible (collapse requests inactive, expand requests
+active) and retiring it needs a consumer check in the running GUI. Gated App build 221 s, 0 errors; its 15 distinct
+warning sites are all in Shared or the third-party SharpGLTF copy, none in BMT sources.
+
+Record correction: `build.ps1` writes MSBuild's output to the console, so the `*> <name>.log` files named in this
+record for the caption, layout and pin builds hold only a stub. The real build output of each is saved beside it as
+`<name>.console.log` (copied from the session's background-task output).
+
 ## Follow-ups recorded by the verifiers (not in these batches)
 
 - Pin the new `WindowResources_CloseBlocked.Text` key in `LocalizedTextValueTests` beside the existing

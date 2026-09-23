@@ -40,7 +40,9 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 
 - Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
 - Branch: `work/bmt-material-preparation-20260912`.
-- HEAD: the Shared pin bump to `9d32ace` (local, not pushed): foundation's merge of BMT `6f35ffc` with its Playback
+- HEAD: Shared pin `ef4f8d6` (foundation's viewport ancestor-visibility + image automation-peer repair over `9d32ace`),
+  local, not pushed. BMT's explicit D3D pause on preview collapse is kept until a GUI consumer check retires it.
+- Previous: the Shared pin bump to `9d32ace` (local, not pushed): foundation's merge of BMT `6f35ffc` with its Playback
   fixes and `BrowserTypeFilterControl`; BMT's interim type-filter block replaced by the shared control. Probe p6 18/18,
   focused 293/294. NEXT: M2.1 normalized adoption; optional: thumbnail-cache button into the toolbar `Actions` slot
   via Shared `ThumbnailCacheControl`; drop BMT's D3D collapse workaround once foundation's `NativeViewport` repair lands.
