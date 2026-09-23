@@ -40,7 +40,15 @@ worktree. No reset/clean, routine clone/worktree/backup or private payload copie
 
 - Worktree: `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`.
 - Branch: `work/bmt-material-preparation-20260912`.
-- HEAD: Shared pin `ef4f8d6` (foundation's viewport ancestor-visibility + image automation-peer repair over `9d32ace`),
+- HEAD: `41c7dda9` (local, not pushed), M2.1 steps 1-5: `72f7d822` assembly refactor, `d3cff251` normalized GLB router
+  (unused: every call site native, no family admitted), `c7aa842e` adapter declines + native tangent builder,
+  `87d48f25` Magick pixel-collection leak fix, `41c7dda9` per-vertex parity gate. All 12 corpus strata pass with 0
+  comparison failures and 0 Khronos errors/warnings; record `docs/validation/nif-normalized-parity-20260923.md`.
+  NEXT (owner decisions first): per-family admission + call-site flips (CLI `export nif`, GUI export), output size,
+  `export spt`, full-FNV run. In parallel: the Shared glTF validator extraction ASSIGNED to BMT by the foundation, in
+  worktree `C:/dev/Multitool-worktrees/shared-gltf-validator-20260923` (branch `bethesda/gltf-validator-v1` from
+  `7bc6903`). ⚠ Long test runs go through a memory watchdog runner (heap cap + kill below 2.5 GB free).
+- Earlier: Shared pin `ef4f8d6` (foundation's viewport ancestor-visibility + image automation-peer repair over `9d32ace`),
   local, not pushed. BMT's explicit D3D pause on preview collapse is kept until a GUI consumer check retires it.
 - Previous: the Shared pin bump to `9d32ace` (local, not pushed): foundation's merge of BMT `6f35ffc` with its Playback
   fixes and `BrowserTypeFilterControl`; BMT's interim type-filter block replaced by the shared control. Probe p6 18/18,
