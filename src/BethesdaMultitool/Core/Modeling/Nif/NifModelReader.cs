@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling.Nif;
@@ -40,7 +41,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         through <see cref="INifTextureCodec" />.
 ///     </para>
 /// </remarks>
-public sealed class NifModelReader : IModelSourceReader
+public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
     /// <summary>The largest NIF the reader loads; larger inputs are refused before any allocation beyond it.</summary>
     public const int MaximumSourceBytes = 256 * 1024 * 1024;
@@ -82,6 +83,9 @@ public sealed class NifModelReader : IModelSourceReader
     ///     block relayout is allowed during inspection (plan decisions, 2026-09-24).
     /// </remarks>
     public bool SupportsInspectionWithoutPixelDecoding => true;
+
+    /// <inheritdoc />
+    public ModelSourceFormatMetadata FormatMetadata => NifModelFormatMetadata.Description;
 
     /// <inheritdoc />
     public ModelProbeResult Probe(ModelSourceCandidate candidate)

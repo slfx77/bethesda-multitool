@@ -1,6 +1,10 @@
+using System.Globalization;
+using System.Runtime.ExceptionServices;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Modeling.Nif;
 using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -29,6 +33,13 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         its companion resolver. Without a data root the Shared default resolver applies (basenames within the input's
 ///         own source). The workflow owns that source and disposes it after the operation and every returned handle.
 ///     </para>
+///     <para>
+///         Debug commands (plan section 5, "Debug commands"): <see cref="ValidateAsync" /> and
+///         <see cref="FidelityAsync" /> go through the Shared inspection operation like <see cref="InfoAsync" />, and
+///         <see cref="ReadDocumentAsync" /> is BMT's own read path (probe, cache, read and structural validation inside the
+///         memory gate) shared by <c>mesh dump</c> and <see cref="PackageAsync" />, because the Shared read lifetime is
+///         internal to Shared.
+///     </para>
 /// </remarks>
 public static class BethesdaModelWorkflow
 {
@@ -37,6 +48,9 @@ public static class BethesdaModelWorkflow
 
     /// <summary>The writer and preparation workspace reserved per item on top of the source and companions.</summary>
     public const long WriterWorkspaceBytes = 512L * 1024 * 1024;
+
+    /// <summary>The registered Blender writer format.</summary>
+    private const string BlendFormat = "blend";
 
     /// <summary>Creates the registry of BMT model readers.</summary>
     public static ModelSourceRegistry CreateReaders()
@@ -50,6 +64,18 @@ public static class BethesdaModelWorkflow
     public static ModelWriterRegistry CreateWriters(ExternalToolSettings? settings = null)
     {
         return new ModelWriterRegistry([new ModelGlbWriter(), new ModelBlendWriter(settings)]);
+    }
+
+    /// <summary>
+    ///     Captures the registered readers' and writers' static descriptions for <c>mesh formats</c>, without probing,
+    ///     reading, preflighting or locating any tool.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels between registrations.</param>
+    /// <returns>The Shared catalog in registration order.</returns>
+    /// <exception cref="InvalidDataException">A registration changed identity or the catalog exceeds its text budget.</exception>
+    public static ModelFormatCatalog CreateFormatCatalog(CancellationToken cancellationToken = default)
+    {
+        return ModelFormatCatalog.Capture(CreateReaders(), CreateWriters(), cancellationToken);
     }
 
     /// <summary>Estimates one item's memory: its source length, the companion allowance and writer workspace.</summary>
@@ -80,6 +106,59 @@ public static class BethesdaModelWorkflow
         return options;
     }
 
+    /// <summary>The inspection request <c>mesh info</c> uses: every registered writer planned with its defaults.</summary>
+    /// <param name="item">The planned input; its source stays owned by the caller.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <returns>A pixel-free inspection request.</returns>
+    public static ModelInfoRequest CreateInspectionRequest(ModelInputItem item, string? game,
+        ModelCompanionResolver? resolver = null)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
+            appOptions: CreateAppOptions(game), companionResolver: resolver);
+    }
+
+    /// <summary>
+    ///     The request <c>mesh validate</c> uses: the same pixel-free read and structural validation, with no writer
+    ///     planned (AWE's pattern).
+    /// </summary>
+    /// <param name="item">The planned input; its source stays owned by the caller.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <returns>An inspection request with an empty writer list.</returns>
+    /// <remarks>
+    ///     Success validates the normalized document's structure, not that every source byte is supported (coverage says
+    ///     that), that encoded pixels decode, or that a writer can preserve the model.
+    /// </remarks>
+    public static ModelInfoRequest CreateValidationRequest(ModelInputItem item, string? game,
+        ModelCompanionResolver? resolver = null)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
+            writers: Array.Empty<ModelConvertOptions>(), appOptions: CreateAppOptions(game),
+            companionResolver: resolver);
+    }
+
+    /// <summary>
+    ///     The request <c>mesh fidelity</c> uses: one writer, with its plan resolved through the writer's own preparation
+    ///     (the read runs with the conversion purpose; no model is written and no tool is started).
+    /// </summary>
+    /// <param name="item">The planned input; its source stays owned by the caller.</param>
+    /// <param name="options">The selected writer and scale.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <returns>A fidelity-resolving inspection request.</returns>
+    public static ModelInfoRequest CreateFidelityRequest(ModelInputItem item, ModelConvertOptions options,
+        string? game, ModelCompanionResolver? resolver = null)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(options);
+        return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
+            writers: [options], appOptions: CreateAppOptions(game), companionResolver: resolver,
+            resolveFidelity: true);
+    }
+
     /// <summary>Inspects one model: a loose file, or one entry of a Bethesda archive.</summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
@@ -88,19 +167,192 @@ public static class BethesdaModelWorkflow
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and writer planning.</param>
     /// <returns>The Shared inspection result, with any unretired handles already retired.</returns>
-    public static async Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game,
+    public static Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game,
         IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
         CancellationToken cancellationToken = default)
     {
-        await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
-        await using var companions = OpenTextureCompanions(input, dataRoots);
-        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
-        var request = new ModelInfoRequest(opened.Item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            appOptions: CreateAppOptions(game), companionResolver: resolver);
-        var result = await new ModelInfoOperation(CreateReaders(), CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
-            .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
-        await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
-        return result;
+        return InspectAsync(input, entry, dataRoots, memory,
+            (item, resolver) => CreateInspectionRequest(item, game, resolver), cancellationToken);
+    }
+
+    /// <summary>Validates one model's normalized structure without planning any writer (<c>mesh validate</c>).</summary>
+    /// <param name="input">The model file or archive.</param>
+    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="cancellationToken">Cancels probing, admission, reading and validation.</param>
+    /// <returns>The Shared inspection result with no writer rows; its exit code is 0 or 1 (130 on cancellation).</returns>
+    public static Task<ModelInfoResult> ValidateAsync(string input, string? entry, string? game,
+        IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
+        CancellationToken cancellationToken = default)
+    {
+        return InspectAsync(input, entry, dataRoots, memory,
+            (item, resolver) => CreateValidationRequest(item, game, resolver), cancellationToken);
+    }
+
+    /// <summary>Resolves one writer's complete fidelity without writing a model (<c>mesh fidelity</c>).</summary>
+    /// <param name="input">The model file or archive.</param>
+    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="format">The registered writer: <c>glb</c> or <c>blend</c>.</param>
+    /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="cancellationToken">Cancels probing, admission, reading, preparation and resolution.</param>
+    /// <returns>The Shared inspection result carrying the one writer's resolved report.</returns>
+    public static Task<ModelInfoResult> FidelityAsync(string input, string? entry, string format, double scale,
+        string? game, IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
+        CancellationToken cancellationToken = default)
+    {
+        var options = new ModelConvertOptions(format, scale);
+        return InspectAsync(input, entry, dataRoots, memory,
+            (item, resolver) => CreateFidelityRequest(item, options, game, resolver), cancellationToken);
+    }
+
+    /// <summary>
+    ///     Reads one model through BMT's own read path, for <c>mesh dump</c> and <c>mesh package</c>: probe through the
+    ///     registry, then, inside the memory gate, a fresh cache, the opened input, <see cref="ModelReadContext" />, the
+    ///     reader's Read and <see cref="SceneValidation.ValidateStructure" />.
+    /// </summary>
+    /// <param name="input">The model file or archive.</param>
+    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
+    /// <param name="nativeDetail">The native-state retention requested from the reader.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="cancellationToken">Cancels probing, admission and reading.</param>
+    /// <returns>The read, owning every handle until it is disposed.</returns>
+    /// <exception cref="InvalidDataException">
+    ///     No reader or several readers recognized the input, or the read or validation failed.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The input is recognized but outside the reader's scope.</exception>
+    /// <exception cref="IOException">Memory admission timed out or the watchdog stopped the read.</exception>
+    /// <remarks>
+    ///     The read uses <see cref="ModelReadPurpose.Conversion" />, so the document is exactly what a writer receives.
+    ///     On any failure the input stream, the cache, the companion source and the input's source are retired, in that
+    ///     order, before the failure propagates. A failure the read raised as IO, access, argument, not-supported or
+    ///     invalid data keeps its type; any other is reported as <see cref="InvalidDataException" />.
+    /// </remarks>
+    public static async Task<BethesdaModelRead> ReadDocumentAsync(string input, string? entry, string? game,
+        IReadOnlyList<string>? dataRoots = null, ModelNativeDetail nativeDetail = ModelNativeDetail.Metadata,
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(nativeDetail))
+        {
+            throw new ArgumentOutOfRangeException(nameof(nativeDetail));
+        }
+
+        var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
+        var handles = new ReadHandles();
+        BethesdaTextureCompanions? companions = null;
+        try
+        {
+            companions = OpenTextureCompanions(input, dataRoots);
+            var item = opened.Item;
+            var candidate = await ModelSourceCandidate.CreateAsync(item.Source, cancellationToken).ConfigureAwait(false);
+            var match = SelectReader(CreateReaders().Probe(candidate, cancellationToken), item);
+            var reader = match.Registration.Reader;
+            var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
+            var appOptions = CreateAppOptions(game);
+            var run = await (memory ?? ModelProcessMemoryObserver.CreateGate()).RunAsync(EstimateMemory(item),
+                token => ReadGatedAsync(item.Source, reader, handles, nativeDetail, appOptions, resolver, token),
+                cancellationToken).ConfigureAwait(false);
+            var read = Completed(run, cancellationToken);
+            return new BethesdaModelRead(item, read, match.Result.Evidence?.Description, handles.Input!,
+                handles.Cache!, companions, opened.Source);
+        }
+        catch
+        {
+            try
+            {
+                await BethesdaModelRead.RetireAsync(handles.Input, handles.Cache, companions, opened.Source)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception retirement) when (retirement is not (OutOfMemoryException or StackOverflowException
+                                                   or AccessViolationException))
+            {
+                // The read's own failure is the one reported; a handle that also failed to close cannot change it.
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Writes the Blender package (<c>package.zip</c> v2 or v3: manifest, streams, images) for one model without
+    ///     running Blender (<c>mesh package</c>): <see cref="ReadDocumentAsync" />, then the registry's Blender preflight
+    ///     and plan, then <see cref="ModelBlendWriter.WritePackageAsync" />.
+    /// </summary>
+    /// <param name="input">The model file or archive.</param>
+    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="output">The zip to publish.</param>
+    /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
+    /// <param name="overwrite">Whether an existing zip may be replaced.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="toolSettings">The external tool settings preflight reads; null uses the default store.</param>
+    /// <param name="cancellationToken">Cancels reading, planning and packaging.</param>
+    /// <returns>The published package.</returns>
+    /// <exception cref="IOException">
+    ///     The output exists and <paramref name="overwrite" /> is false (checked before reading, and again when
+    ///     publishing), or the output names a directory.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    ///     The Blender preflight rejected an explicit or saved selection, or an installed Blender whose version is unknown
+    ///     or below 5.0 (the only way a missing executable is not simply planned around).
+    /// </exception>
+    /// <remarks>
+    ///     A missing Blender does not block packaging: preflight returns an environment without an executable, planning is
+    ///     pure, and the static package entry point neither locates nor runs Blender. The package is staged beside the
+    ///     output under a unique hidden name and moved into place, so a failed write never leaves a partial output, and
+    ///     the staging file is removed on every outcome.
+    /// </remarks>
+    public static async Task<BethesdaModelPackage> PackageAsync(string input, string? entry, string output,
+        double scale, bool overwrite, string? game, IReadOnlyList<string>? dataRoots = null,
+        ModelMemoryGate? memory = null, ExternalToolSettings? toolSettings = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(output);
+        var destination = Path.GetFullPath(output);
+        if (Directory.Exists(destination))
+        {
+            throw new IOException($"The package path '{destination}' is a directory.");
+        }
+
+        if (!overwrite && File.Exists(destination))
+        {
+            throw new IOException($"The package '{destination}' already exists; pass --overwrite to replace it.");
+        }
+
+        var folder = Path.GetDirectoryName(destination)
+                     ?? throw new ArgumentException("The package path has no directory.", nameof(output));
+        var options = new ModelConvertOptions(BlendFormat, scale);
+        await using var read = await ReadDocumentAsync(input, entry, game, dataRoots, ModelNativeDetail.Metadata, memory,
+            cancellationToken).ConfigureAwait(false);
+        var writers = CreateWriters(toolSettings);
+        var environment = await writers.PreflightAsync(options, cancellationToken).ConfigureAwait(false);
+        var plan = writers.Plan(read.Document, environment, options, cancellationToken);
+        Directory.CreateDirectory(folder);
+        var staging = Path.Combine(folder,
+            "." + Path.GetFileName(destination) + "." + Guid.NewGuid().ToString("N") + ".partial");
+        try
+        {
+            await ModelBlendWriter.WritePackageAsync(plan, staging, cancellationToken).ConfigureAwait(false);
+            File.Move(staging, destination, overwrite);
+        }
+        catch (IOException) when (!overwrite && File.Exists(destination))
+        {
+            throw new IOException($"The package '{destination}' already exists; pass --overwrite to replace it.");
+        }
+        finally
+        {
+            DeleteStaging(staging);
+        }
+
+        return new BethesdaModelPackage(destination, new FileInfo(destination).Length, plan.Fidelity,
+            environment.ExecutablePath is not null);
     }
 
     /// <summary>Converts a model file, a directory of models, or archive entries through the Shared operation.</summary>
@@ -229,6 +481,123 @@ public static class BethesdaModelWorkflow
                string.Equals(extension, ".ba2", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    ///     Runs one Shared inspection of a single explicitly named model: opens it and its companion source, builds the
+    ///     request, executes it and retires the returned handles before the sources close.
+    /// </summary>
+    private static async Task<ModelInfoResult> InspectAsync(string input, string? entry,
+        IReadOnlyList<string>? dataRoots, ModelMemoryGate? memory,
+        Func<ModelInputItem, ModelCompanionResolver?, ModelInfoRequest> createRequest,
+        CancellationToken cancellationToken)
+    {
+        await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
+        await using var companions = OpenTextureCompanions(input, dataRoots);
+        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
+        var request = createRequest(opened.Item, resolver);
+        var result = await new ModelInfoOperation(CreateReaders(), CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
+            .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+        await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>Selects the one supported reader or explains why there is none.</summary>
+    private static ModelSourceMatch SelectReader(ModelSourceSelection selection, ModelInputItem item)
+    {
+        var path = item.Source.Reference.Path;
+        switch (selection.Kind)
+        {
+            case ModelSourceSelectionKind.Supported:
+                return selection.Matches[0];
+            case ModelSourceSelectionKind.NotAModel:
+                throw new InvalidDataException($"No registered model reader recognized '{path}'.");
+            case ModelSourceSelectionKind.Ambiguous:
+                throw new InvalidDataException($"Several model readers recognized '{path}': " +
+                                               string.Join(", ", selection.Matches.Select(match => match.FormatId)) +
+                                               ".");
+            default:
+                var unsupported = selection.Matches[0];
+                throw new NotSupportedException(
+                    $"'{path}' is recognized as {unsupported.FormatId} but not supported: " +
+                    (unsupported.Result.Reason ?? "the reader gave no reason."));
+        }
+    }
+
+    /// <summary>
+    ///     The gated part of <see cref="ReadDocumentAsync" />, in the Shared read lifetime's order: a fresh cache, the
+    ///     opened input, the context, the read, the coverage identity check and structural validation. Every handle is
+    ///     recorded as soon as it exists, so the caller retires it on any outcome.
+    /// </summary>
+    private static async Task<ModelReadResult> ReadGatedAsync(ModelSourceItem item, IModelSourceReader reader,
+        ReadHandles handles, ModelNativeDetail nativeDetail, IReadOnlyDictionary<string, string> appOptions,
+        ModelCompanionResolver? resolver, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var cache = BethesdaModelRegistration.CreateCache();
+        handles.Cache = cache;
+        var input = await item.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        handles.Input = input;
+        var context = new ModelReadContext(item, input, cache, nativeDetail, appOptions, resolver,
+            ModelReadPurpose.Conversion);
+        var read = reader.Read(item, context, cancellationToken)
+                   ?? throw new InvalidDataException("The model reader returned no document.");
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!read.Coverage.Source.Equals(item.Reference))
+        {
+            throw new InvalidDataException("The model reader substituted the source coverage occurrence.");
+        }
+
+        SceneValidation.ValidateStructure(read.Document, cancellationToken);
+        return read;
+    }
+
+    /// <summary>Maps the memory gate's accounting to the read's result or to the failure the shell reports.</summary>
+    private static ModelReadResult Completed(ModelMemoryRunResult<ModelReadResult> run,
+        CancellationToken cancellationToken)
+    {
+        if (run.Canceled)
+        {
+            throw new OperationCanceledException("The model read was canceled.", cancellationToken);
+        }
+
+        if (run.MemoryPressure)
+        {
+            throw new IOException(run.Admitted
+                ? "The memory watchdog stopped the model read: available physical memory fell below the reserve."
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"Memory admission timed out before the model read: {run.Usage.Estimate.RequiredAvailableBytes} " +
+                    $"bytes of available physical memory are required."));
+        }
+
+        if (run.Failure is { } failure)
+        {
+            if (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException
+                or InvalidDataException)
+            {
+                ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+
+            throw new InvalidDataException(failure.Message, failure);
+        }
+
+        return run.Result ?? throw new InvalidDataException("The model read produced no document.");
+    }
+
+    /// <summary>Removes a package staging file; a leftover is harmless and never replaces the write's own outcome.</summary>
+    private static void DeleteStaging(string staging)
+    {
+        try
+        {
+            if (File.Exists(staging))
+            {
+                File.Delete(staging);
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // The package outcome stands; a staging file that cannot be removed now is removed by the next cleanup.
+        }
+    }
+
     /// <summary>Opens one explicitly named model: a loose file in its folder, or one archive entry.</summary>
     private static async Task<OpenedModel> OpenSingleAsync(string input, string? entry, CancellationToken cancellationToken)
     {
@@ -323,5 +692,18 @@ public static class BethesdaModelWorkflow
         {
             return Source.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    ///     The handles the gated read opens, recorded as they appear so that the caller can retire them after the gate
+    ///     returns, on success (through <see cref="BethesdaModelRead" />) or failure.
+    /// </summary>
+    private sealed class ReadHandles
+    {
+        /// <summary>The per-item cache, once created.</summary>
+        public IModelReadCacheScope? Cache { get; set; }
+
+        /// <summary>The opened input stream, once opened.</summary>
+        public Stream? Input { get; set; }
     }
 }

@@ -10,8 +10,9 @@ namespace BethesdaMultitool.CLI.Commands.Mesh;
 
 /// <summary>
 ///     The shared <c>mesh</c> command (design section 3): <c>mesh info</c> inspects one model and <c>mesh convert</c>
-///     converts models to GLB or <c>.blend</c> through the Shared operations. Legacy <c>export nif</c> and
-///     <c>classic mesh export</c> are unchanged.
+///     converts models to GLB or <c>.blend</c> through the Shared operations; the debug commands <c>validate</c>,
+///     <c>fidelity</c>, <c>formats</c>, <c>dump</c> and <c>package</c> live in <see cref="MeshDebugCommands" /> (plan
+///     section 5). Legacy <c>export nif</c> and <c>classic mesh export</c> are unchanged.
 /// </summary>
 internal static class MeshCommand
 {
@@ -21,6 +22,11 @@ internal static class MeshCommand
         var command = new Command("mesh", "Inspect and convert models through the shared model workflow");
         command.Subcommands.Add(CreateInfo());
         command.Subcommands.Add(CreateConvert());
+        command.Subcommands.Add(MeshDebugCommands.CreateValidate());
+        command.Subcommands.Add(MeshDebugCommands.CreateFidelity());
+        command.Subcommands.Add(MeshDebugCommands.CreateFormats());
+        command.Subcommands.Add(MeshDebugCommands.CreateDump());
+        command.Subcommands.Add(MeshDebugCommands.CreatePackage());
         return command;
     }
 
@@ -56,13 +62,7 @@ internal static class MeshCommand
         var dataRoot = CreateDataRootOption();
         var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
         format.AcceptOnlyFromAmong("glb", "blend");
-        var scale = new Option<double>("--scale")
-        {
-            Description = "Finite positive multiplier applied after conversion to meters",
-            DefaultValueFactory = _ => 1d,
-            Arity = ArgumentArity.ExactlyOne,
-            CustomParser = result => ParsePositiveNumber(result, "--scale")
-        };
+        var scale = CreateScaleOption();
         var overwrite = new Option<bool>("--overwrite") { Description = "Replace existing model outputs; reports are never overwritten" };
         var command = new Command("convert", "Convert models through the shared GLB or Blender writer");
         command.Arguments.Add(input);
@@ -79,14 +79,14 @@ internal static class MeshCommand
         return command;
     }
 
-    /// <summary>The archive entry option shared by both subcommands.</summary>
-    private static Option<string?> CreateEntryOption(string description)
+    /// <summary>The archive entry option shared by the subcommands.</summary>
+    internal static Option<string?> CreateEntryOption(string description)
     {
         return new Option<string?>("--entry", "-e") { Description = description };
     }
 
     /// <summary>The game option: which game's world units apply (default: not established, FNV's value assumed).</summary>
-    private static Option<string?> CreateGameOption()
+    internal static Option<string?> CreateGameOption()
     {
         return new Option<string?>("--game")
         {
@@ -98,7 +98,7 @@ internal static class MeshCommand
     ///     The data-root option: Bethesda Data folders textures resolve from, earlier first (repeatable). Omitted, the
     ///     nearest ancestor of the input holding a <c>textures</c> folder is used (an archive input's own folder).
     /// </summary>
-    private static Option<string[]?> CreateDataRootOption()
+    internal static Option<string[]?> CreateDataRootOption()
     {
         return new Option<string[]?>("--data-root")
         {
@@ -109,8 +109,20 @@ internal static class MeshCommand
         };
     }
 
+    /// <summary>The scale option: a finite positive multiplier applied after conversion to meters (default 1).</summary>
+    internal static Option<double> CreateScaleOption()
+    {
+        return new Option<double>("--scale")
+        {
+            Description = "Finite positive multiplier applied after conversion to meters",
+            DefaultValueFactory = _ => 1d,
+            Arity = ArgumentArity.ExactlyOne,
+            CustomParser = result => ParsePositiveNumber(result, "--scale")
+        };
+    }
+
     /// <summary>Parses a finite positive invariant-culture number.</summary>
-    private static double ParsePositiveNumber(ArgumentResult result, string optionName)
+    internal static double ParsePositiveNumber(ArgumentResult result, string optionName)
     {
         if (result.Tokens.Count == 1 && double.TryParse(result.Tokens[0].Value, NumberStyles.Float,
                 CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) && value > 0)
