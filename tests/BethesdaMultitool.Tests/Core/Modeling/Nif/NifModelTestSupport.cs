@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Assets;
@@ -35,6 +36,34 @@ internal static class NifModelTestSupport
             var context = new ModelReadContext(item, input, new NifModelReadCache(), detail, options);
             return new NifModelReader().Read(item, context, CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    ///     Reads a built fixture with an explicit companion resolver, purpose and texture codec (the counting seam). When
+    ///     <paramref name="source" /> is given the fixture is added to it at <paramref name="path" />, so Shared's default
+    ///     resolver (a null <paramref name="resolver" />) searches that source.
+    /// </summary>
+    public static ModelReadResult ReadWith(byte[] bytes, ModelCompanionResolver? resolver,
+        ModelReadPurpose purpose = ModelReadPurpose.Conversion, INifTextureCodec? codec = null,
+        InMemoryAssetSource? source = null, string path = DefaultPath, NifModelReadCache? cache = null,
+        IReadOnlyDictionary<string, string>? options = null)
+    {
+        source ??= new InMemoryAssetSource(SourceId);
+        var item = new ModelSourceItem(source, source.Add(path, bytes));
+        using var input = new MemoryStream(bytes, false);
+        var context = new ModelReadContext(item, input, cache ?? new NifModelReadCache(), ModelNativeDetail.Metadata,
+            options, resolver, purpose);
+        var reader = codec is null ? new NifModelReader() : new NifModelReader(codec);
+        return reader.Read(item, context, CancellationToken.None);
+    }
+
+    /// <summary>
+    ///     A companion resolver over <see cref="BethesdaMultitool.Core.Modeling.BethesdaTextureCompanions" /> and an
+    ///     in-memory game file system holding <paramref name="files" /> (virtual path, bytes).
+    /// </summary>
+    public static BethesdaTextureCompanions Companions(params (string Path, byte[] Bytes)[] files)
+    {
+        return new BethesdaTextureCompanions(new MemoryGameFileSystem("memory-data", files), "memory-data");
     }
 
     /// <summary>Creates a retained item over the bytes and opens its input stream.</summary>
@@ -109,11 +138,12 @@ internal static class NifModelTestSupport
     ///     Material Needs Update bool since 20.2.0.7); Shader Property and Alpha Property are BS &gt; 34 only.
     /// </summary>
     public static int AddTriShape(NifTestFileBuilder builder, int nameIndex, int data = -1, int controller = -1,
-        int skinInstance = -1)
+        int skinInstance = -1, int[]? properties = null)
     {
         var bs = builder.BsVersion;
         return builder.AddBlock("NiTriShape",
-            w => NifTestBlockLayouts.GeometryShape(w, bs, nameIndex, data, skinInstance, controller));
+            w => NifTestBlockLayouts.GeometryShape(w, bs, nameIndex, data, skinInstance, controller,
+                properties: properties));
     }
 
     /// <summary>Adds a NiTriStrips (the same NiGeometry layout as <see cref="AddTriShape" />).</summary>

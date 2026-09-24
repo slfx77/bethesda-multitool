@@ -138,7 +138,11 @@ public sealed class NifModelGeometryOracleTests
         Assert.NotNull(FirstMismatch(controlSubmesh.Positions, moved, "control"));
     }
 
-    /// <summary>The reader's primitive and its native facts per geometry block, from the bmt.nif.primitive rows.</summary>
+    /// <summary>
+    ///     The reader's primitive and its native facts per geometry block, from the bmt.nif.primitive rows. A geometry
+    ///     placed under parents with different effective materials has one primitive per material (slice 5); they share
+    ///     the geometry block's streams, so the first stands for all of them here.
+    /// </summary>
     private static Dictionary<int, (ScenePrimitive Primitive, JsonObject Payload)> PrimitivesByGeometryBlock(
         ModelDocument document)
     {
@@ -147,7 +151,7 @@ public sealed class NifModelGeometryOracleTests
         {
             var payload = JsonNode.Parse(row.PayloadJson)!.AsObject();
             var mesh = row.Target.Index!.Value;
-            result.Add((int)payload["geometryBlock"]!, (document.Meshes[mesh].Primitives[0], payload));
+            result.TryAdd((int)payload["geometryBlock"]!, (document.Meshes[mesh].Primitives[0], payload));
         }
 
         return result;

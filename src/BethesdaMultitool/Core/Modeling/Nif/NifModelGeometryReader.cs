@@ -7,12 +7,17 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     Types the geometry of every placed NiTriShape, BSSegmentedTriShape and NiTriStrips block (plan section 3,
-///     "Geometry"; section 6, slice 3): one <see cref="SceneMesh" /> per geometry block with one
-///     <see cref="ScenePrimitive" />, in geometry-block order, which every occurrence of the block places through its
-///     node's mesh index. Streams follow <see cref="NifModelGeometryData" />, triangles
-///     <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.
+///     "Geometry"; section 6, slice 3): one <see cref="SceneMesh" /> with one <see cref="ScenePrimitive" /> per geometry
+///     block and effective material, in geometry-block order. Streams follow <see cref="NifModelGeometryData" />,
+///     triangles <see cref="NifStripTriangulator" />, morphs <see cref="NifModelMorphReader" />.
 /// </summary>
 /// <remarks>
+///     <para>
+///         Materials (slice 5): the caller's material callback gives each placed occurrence its material index (null when
+///         no property is effective on it). Occurrences sharing a material share one mesh; a geometry instanced under
+///         parents whose properties differ gets one mesh per distinct material, each placing its own occurrences, because
+///         the material index lives on the primitive. The vertex data is read once per geometry block.
+///     </para>
 ///     <para>
 ///         Scope: stored (inline) streams in either byte order, which the decoder has already put in host order.
 ///         Geometry whose data names a BSPackedAdditionalGeometryData (the console packed layout) is not guessed: the
@@ -21,10 +26,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         the additional block stays NativeOnly <see cref="NifModelCoverage.AdditionalGeometryReason" />.
 ///     </para>
 ///     <para>
-///         Later slices own the rest: the material index stays null (slice 5) and the skin index stays null (slice 7),
-///         while skinned geometry still gets its stored streams. A geometry that yields no triangle or no vertex emits
-///         no primitive (Shared rejects empty primitives); it and its data are NativeOnly
-///         <see cref="NifModelCoverage.EmptyGeometryReason" /> and its node stays placed without a mesh.
+///         The skin index stays null (slice 7), while skinned geometry still gets its stored streams. A geometry that
+///         yields no triangle or no vertex emits no primitive (Shared rejects empty primitives); it and its data are
+///         NativeOnly <see cref="NifModelCoverage.EmptyGeometryReason" /> and its node stays placed without a mesh.
 ///     </para>
 ///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" />: a geometry whose Data link names a block of the
@@ -67,14 +71,22 @@ internal static class NifModelGeometryReader
     }
 
     /// <summary>Reads the geometry of every placed geometry block.</summary>
+    /// <param name="state">The read state.</param>
+    /// <param name="graph">The walked hierarchy.</param>
+    /// <param name="materialFor">
+    ///     The material of one placed occurrence (node index) of drawable geometry, or null for none; null when the
+    ///     caller types no materials.
+    /// </param>
+    /// <param name="cancellationToken">Observed per block and per occurrence.</param>
     /// <exception cref="InvalidDataException">See the type remarks.</exception>
     public static NifModelGeometryResult Read(NifModelReadState state, NifModelNodeGraph graph,
-        CancellationToken cancellationToken)
+        Func<int, NifModelGeometryData, int?>? materialFor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
         var meshes = new List<SceneMesh>();
         var meshByGeometry = new Dictionary<int, int>();
+        var meshByNode = new Dictionary<int, int>();
         var meshByFed = new Dictionary<int, int>();
         var dispositions = new Dictionary<int, NifModelBlockDisposition>();
         var rows = new List<NifModelPrimitiveRow>();
@@ -110,40 +122,74 @@ internal static class NifModelGeometryReader
                 continue;
             }
 
+            var groups = GroupByMaterial(graph.OccurrencesByBlock[index], data, materialFor, cancellationToken);
             var morph = NifModelMorphReader.Read(state, shape, data, diagnostics);
             var name = graph.FactsByBlock.TryGetValue(index, out var facts) ? facts.Name : "";
-            var primitive = new ScenePrimitive(NifModelCoverage.Identity(data.BlockIndex), data.Vertices,
-                data.Triangulation!.Indices, materialIndex: null, colorEncoding: SceneColorEncoding.FloatingPoint,
-                morphTargets: morph.Targets, tangents: data.Tangents,
-                additionalTextureCoordinates: data.AdditionalTextureCoordinates, normalMode: data.NormalMode)
+            for (var variant = 0; variant < groups.Count; variant++)
             {
-                Attributes = data.Attributes,
-                PrimaryColorAttributeIndex = data.PrimaryColorAttributeIndex,
-                NormalProvenance = data.NormalProvenance
-            };
+                var (material, nodes) = groups[variant];
+                var primitive = new ScenePrimitive(NifModelCoverage.Identity(data.BlockIndex), data.Vertices,
+                    data.Triangulation!.Indices, material, SceneColorEncoding.FloatingPoint, morph.Targets,
+                    tangents: data.Tangents, additionalTextureCoordinates: data.AdditionalTextureCoordinates,
+                    normalMode: data.NormalMode)
+                {
+                    Attributes = data.Attributes,
+                    PrimaryColorAttributeIndex = data.PrimaryColorAttributeIndex,
+                    NormalProvenance = data.NormalProvenance
+                };
 
-            var meshIndex = meshes.Count;
-            meshes.Add(new SceneMesh(name, [primitive]));
-            meshByGeometry.Add(index, meshIndex);
-            meshByFed.TryAdd(data.BlockIndex, meshIndex);
+                var meshIndex = meshes.Count;
+                meshes.Add(new SceneMesh(name, [primitive]));
+                meshByGeometry.TryAdd(index, meshIndex);
+                meshByFed.TryAdd(data.BlockIndex, meshIndex);
+                foreach (var node in nodes)
+                {
+                    meshByNode[node] = meshIndex;
+                }
+
+                if (morph.TypedDataBlock is { } morphData)
+                {
+                    meshByFed.TryAdd(morphData, meshIndex);
+                }
+
+                rows.Add(new NifModelPrimitiveRow(meshIndex, data.BlockIndex,
+                    PrimitivePayload(state, shape, data, morph, nodes, material, variant, groups.Count)));
+            }
+
             Mark(dispositions, index, NifModelBlockDisposition.Typed);
             Mark(dispositions, data.BlockIndex, NifModelBlockDisposition.Typed);
             foreach (var (block, disposition) in morph.Dispositions)
             {
                 Mark(dispositions, block, disposition);
             }
-
-            if (morph.TypedDataBlock is { } morphData)
-            {
-                meshByFed.TryAdd(morphData, meshIndex);
-            }
-
-            rows.Add(new NifModelPrimitiveRow(meshIndex, data.BlockIndex,
-                PrimitivePayload(state, shape, data, morph, graph.OccurrencesByBlock[index])));
         }
 
-        return new NifModelGeometryResult(meshes.AsReadOnly(), meshByGeometry, meshByFed, dispositions,
+        return new NifModelGeometryResult(meshes.AsReadOnly(), meshByGeometry, meshByNode, meshByFed, dispositions,
             rows.AsReadOnly(), diagnostics.ToList());
+    }
+
+    /// <summary>The occurrences of one geometry grouped by material, in first-occurrence order.</summary>
+    private static List<(int? Material, List<int> Nodes)> GroupByMaterial(IReadOnlyList<int> occurrences,
+        NifModelGeometryData data, Func<int, NifModelGeometryData, int?>? materialFor,
+        CancellationToken cancellationToken)
+    {
+        var groups = new List<(int? Material, List<int> Nodes)>();
+        foreach (var node in occurrences)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var material = materialFor?.Invoke(node, data);
+            var group = groups.FindIndex(g => g.Material == material);
+            if (group < 0)
+            {
+                groups.Add((material, new List<int> { node }));
+            }
+            else
+            {
+                groups[group].Nodes.Add(node);
+            }
+        }
+
+        return groups;
     }
 
     /// <summary>
@@ -203,7 +249,8 @@ internal static class NifModelGeometryReader
     }
 
     private static JsonObject PrimitivePayload(NifModelReadState state, NifDecodedBlock shape,
-        NifModelGeometryData data, NifModelMorphResult morph, IReadOnlyList<int> occurrences)
+        NifModelGeometryData data, NifModelMorphResult morph, IReadOnlyList<int> occurrences, int? material,
+        int variant, int variants)
     {
         var payload = new JsonObject
         {
@@ -231,8 +278,11 @@ internal static class NifModelGeometryReader
             payload["primaryColor"] = "none: the stored colors are not finite";
         }
 
-        payload["morph"] = morph.Facts;
-        payload["material"] = "not typed yet (slice 5)";
+        payload["morph"] = morph.Facts?.DeepClone();
+        payload["material"] = material is { } index
+            ? JsonValue.Create(index)
+            : JsonValue.Create("none: no property is effective on these placements");
+        payload["materialVariant"] = new JsonObject { ["ordinal"] = variant, ["count"] = variants };
         return payload;
     }
 }

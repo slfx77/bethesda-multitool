@@ -9,6 +9,7 @@ internal sealed class NifModelGeometryResult
     public NifModelGeometryResult(
         IReadOnlyList<SceneMesh> meshes,
         IReadOnlyDictionary<int, int> meshByGeometryBlock,
+        IReadOnlyDictionary<int, int> meshByNode,
         IReadOnlyDictionary<int, int> meshByFedBlock,
         IReadOnlyDictionary<int, NifModelBlockDisposition> dispositions,
         IReadOnlyList<NifModelPrimitiveRow> primitiveRows,
@@ -16,17 +17,24 @@ internal sealed class NifModelGeometryResult
     {
         Meshes = meshes;
         MeshByGeometryBlock = meshByGeometryBlock;
+        MeshByNode = meshByNode;
         MeshByFedBlock = meshByFedBlock;
         Dispositions = dispositions;
         PrimitiveRows = primitiveRows;
         Diagnostics = diagnostics;
     }
 
-    /// <summary>The document meshes, one per placed geometry block that yielded a primitive, in block order.</summary>
+    /// <summary>
+    ///     The document meshes: one per placed geometry block and distinct material among its placements (slice 5), in
+    ///     block order, each with one primitive.
+    /// </summary>
     public IReadOnlyList<SceneMesh> Meshes { get; }
 
-    /// <summary>For each placed geometry block that yielded a primitive, its mesh index.</summary>
+    /// <summary>For each placed geometry block that yielded a primitive, its first mesh.</summary>
     public IReadOnlyDictionary<int, int> MeshByGeometryBlock { get; }
+
+    /// <summary>For each node occurrence of a geometry block that yielded a primitive, the mesh it places.</summary>
+    public IReadOnlyDictionary<int, int> MeshByNode { get; }
 
     /// <summary>For each data or morph data block that fed a mesh, the first mesh it fed (native-state targeting).</summary>
     public IReadOnlyDictionary<int, int> MeshByFedBlock { get; }

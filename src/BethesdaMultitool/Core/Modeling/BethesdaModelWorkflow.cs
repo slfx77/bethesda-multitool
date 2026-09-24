@@ -17,10 +17,18 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     operation and any returned unretired handles are finished, and never routes through a legacy exporter.
 /// </summary>
 /// <remarks>
-///     Inputs: a loose model file (its folder is the source), a directory of loose files (conversion only), or a
-///     Bethesda archive (<c>.bsa</c>/<c>.ba2</c>) with an entry path; an archive without an entry converts every
-///     model entry the readers recognize. Texture companions arrive with the texture slice; until then the Shared
-///     default resolver applies.
+///     <para>
+///         Inputs: a loose model file (its folder is the source), a directory of loose files (conversion only), or a
+///         Bethesda archive (<c>.bsa</c>/<c>.ba2</c>) with an entry path; an archive without an entry converts every
+///         model entry the readers recognize.
+///     </para>
+///     <para>
+///         Texture companions (plan section 4, "Resolution"): the given data roots, else a Data root inferred by walking
+///         up from the input to a folder holding <c>textures</c> (an archive input uses the archive's own folder), are
+///         mounted as <see cref="BethesdaTextureCompanions" /> (loose files over archives) and handed to the operation as
+///         its companion resolver. Without a data root the Shared default resolver applies (basenames within the input's
+///         own source). The workflow owns that source and disposes it after the operation and every returned handle.
+///     </para>
 /// </remarks>
 public static class BethesdaModelWorkflow
 {
@@ -76,15 +84,19 @@ public static class BethesdaModelWorkflow
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and writer planning.</param>
     /// <returns>The Shared inspection result, with any unretired handles already retired.</returns>
     public static async Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+        IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
+        CancellationToken cancellationToken = default)
     {
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
+        await using var companions = OpenTextureCompanions(input, dataRoots);
+        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
         var request = new ModelInfoRequest(opened.Item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            appOptions: CreateAppOptions(game));
+            appOptions: CreateAppOptions(game), companionResolver: resolver);
         var result = await new ModelInfoOperation(CreateReaders(), CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
@@ -97,12 +109,13 @@ public static class BethesdaModelWorkflow
     /// <param name="output">A destination directory, or an exact file name for a single input.</param>
     /// <param name="options">The Shared writer, scale and overwrite options.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels planning, reading, writing and external execution.</param>
     /// <returns>The Shared per-item results; returned handles are retired before the sources close.</returns>
     public static async Task<ModelConvertResult> ConvertAsync(string input, string? entry, string output,
-        ModelConvertOptions options, string? game, ModelMemoryGate? memory = null,
-        CancellationToken cancellationToken = default)
+        ModelConvertOptions options, string? game, IReadOnlyList<string>? dataRoots = null,
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentNullException.ThrowIfNull(options);
@@ -136,10 +149,13 @@ public static class BethesdaModelWorkflow
 
         await using (source.ConfigureAwait(false))
         {
+            await using var companions = OpenTextureCompanions(full, dataRoots);
+            var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
             var request = new ModelConvertRequest(
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false),
-                _ => BethesdaModelRegistration.CreateCache(), EstimateMemory, appOptions: CreateAppOptions(game));
+                _ => BethesdaModelRegistration.CreateCache(), EstimateMemory, appOptions: CreateAppOptions(game),
+                companionResolver: resolver);
             var writers = CreateWriters();
             var result = await new ModelConvertOperation(new ModelOutputPlanner(CreateReaders(), writers), writers,
                 memory ?? ModelProcessMemoryObserver.CreateGate()).ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
@@ -172,6 +188,35 @@ public static class BethesdaModelWorkflow
         {
             throw new AggregateException("Model input retirement failed.", failures);
         }
+    }
+
+    /// <summary>
+    ///     Opens the texture companion source for an input: the explicit data roots, else the inferred one (an archive's own
+    ///     folder, or the nearest ancestor of a loose input holding a <c>textures</c> folder), else none.
+    /// </summary>
+    /// <param name="input">The model file, directory or archive.</param>
+    /// <param name="dataRoots">Explicit data roots, or null or empty to infer.</param>
+    /// <returns>The companion source the caller owns and disposes, or null when no data root applies.</returns>
+    /// <exception cref="DirectoryNotFoundException">An explicit data root does not exist.</exception>
+    public static BethesdaTextureCompanions? OpenTextureCompanions(string input, IReadOnlyList<string>? dataRoots)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(input);
+        if (dataRoots is { Count: > 0 })
+        {
+            return BethesdaTextureCompanions.OpenDataRoots(dataRoots);
+        }
+
+        var full = Path.GetFullPath(input);
+        if (IsArchive(full) && File.Exists(full))
+        {
+            return Path.GetDirectoryName(full) is { Length: > 0 } folder
+                ? BethesdaTextureCompanions.OpenDataRoots([folder])
+                : null;
+        }
+
+        return BethesdaTextureCompanions.TryInferDataRoot(full, out var root)
+            ? BethesdaTextureCompanions.OpenDataRoots([root])
+            : null;
     }
 
     /// <summary>Whether a path names a Bethesda archive by extension (the archive itself is opened by content).</summary>

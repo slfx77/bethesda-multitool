@@ -17,7 +17,8 @@ public class NifModelCoverageTests
 {
     /// <summary>
     ///     0 NiNode root (properties [2], children [1, 3]); 1 NiNode child; 2 NiAlphaProperty on the root; 3 NiTriShape
-    ///     child with no data link; 4 NiNode orphan; 5 NiAlphaProperty orphan.
+    ///     child with no data link; 4 NiNode orphan; 5 NiAlphaProperty orphan. The root's alpha is reachable but no
+    ///     drawable geometry inherits it (the only shape has no data), so it stays NativeOnly with that reason.
     /// </summary>
     private static readonly (string Identity, string Kind)[] IndependentCensus =
     [
@@ -59,7 +60,7 @@ public class NifModelCoverageTests
 
         AssertRow(coverage, "block:0", ModelSourceCoverageKind.Typed, null);
         AssertRow(coverage, "block:1", ModelSourceCoverageKind.Typed, null);
-        AssertRow(coverage, "block:2", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.MaterialReason);
+        AssertRow(coverage, "block:2", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.UninheritedPropertyReason);
         AssertRow(coverage, "block:3", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.EmptyGeometryReason);
         AssertRow(coverage, "block:4", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.UnreachableReason);
         AssertRow(coverage, "block:5", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.UnreachableReason);
@@ -135,12 +136,12 @@ public class NifModelCoverageTests
     [InlineData("BSDismemberSkinInstance", NifModelCoverage.SkinReason)]
     [InlineData("NiSkinData", NifModelCoverage.SkinReason)]
     [InlineData("NiSkinPartition", NifModelCoverage.SkinReason)]
-    [InlineData("NiAlphaProperty", NifModelCoverage.MaterialReason)]
-    [InlineData("BSShaderPPLightingProperty", NifModelCoverage.MaterialReason)]
-    [InlineData("BSShaderTextureSet", NifModelCoverage.MaterialReason)]
+    [InlineData("NiAlphaProperty", NifModelCoverage.UninheritedPropertyReason)]
+    [InlineData("BSShaderPPLightingProperty", NifModelCoverage.UninheritedPropertyReason)]
+    [InlineData("BSShaderTextureSet", NifModelCoverage.UnboundTextureReason)]
     [InlineData("WaterShaderProperty", NifModelCoverage.WaterReason)]
     [InlineData("NiFogProperty", NifModelCoverage.NoVocabularyReason)]
-    [InlineData("NiSourceTexture", NifModelCoverage.TextureReason)]
+    [InlineData("NiSourceTexture", NifModelCoverage.UnboundTextureReason)]
     [InlineData("NiPixelData", NifModelCoverage.PixelDataReason)]
     [InlineData("NiCamera", NifModelCoverage.CameraLightReason)]
     [InlineData("NiPointLight", NifModelCoverage.CameraLightReason)]

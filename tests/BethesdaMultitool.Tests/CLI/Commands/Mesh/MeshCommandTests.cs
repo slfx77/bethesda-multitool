@@ -124,6 +124,29 @@ public sealed class MeshCommandTests : IDisposable
         Assert.Equal(1, missingExit);
     }
 
+    /// <summary>
+    ///     An explicit --data-root that does not exist exits 1 naming it, for both subcommands; control: the same model
+    ///     without the option succeeds (no data root is inferred from the private temporary directory).
+    /// </summary>
+    [Fact]
+    public async Task MissingDataRoot_ExitsOneWithAMessage()
+    {
+        var model = WriteNif("model.nif");
+        var missing = Path.Combine(_directory, "no-such-data");
+        var error = new StringWriter();
+
+        var info = await MeshCommand.ExecuteInfoAsync(model, null, "fnv", false, false, new StringWriter(),
+            new MemoryStream(), error, TestContext.Current.CancellationToken, AmpleMemory(), [missing]);
+        var convert = await MeshCommand.ExecuteConvertAsync(model, Path.Combine(_directory, "out"), null, "fnv", "glb",
+            1, false, new StringWriter(), error, TestContext.Current.CancellationToken, AmpleMemory(), [missing]);
+        var (control, _, _) = await InfoAsync(model, null, json: false);
+
+        Assert.Equal(1, info);
+        Assert.Equal(1, convert);
+        Assert.Contains("no-such-data", error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, control);
+    }
+
     /// <summary>A gate whose every sample reports 64 GiB available, so admission never waits on the host.</summary>
     private static ModelMemoryGate AmpleMemory()
     {

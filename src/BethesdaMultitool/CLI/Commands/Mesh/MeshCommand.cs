@@ -30,17 +30,19 @@ internal static class MeshCommand
         var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
         var entry = CreateEntryOption("The model's path inside an archive input");
         var game = CreateGameOption();
+        var dataRoot = CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the invariant model information JSON" };
         var verbose = new Option<bool>("--verbose", "-v") { Description = "Include source metadata and every writer fidelity row" };
         var command = new Command("info", "Inspect a model: structure, units, textures and each writer's fidelity plan");
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(dataRoot);
         command.Options.Add(json);
         command.Options.Add(verbose);
         command.SetAction((parse, token) => ExecuteInfoAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(json), parse.GetValue(verbose), Console.Out,
-            Console.OpenStandardOutput(), Console.Error, token));
+            Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot)));
         return command;
     }
 
@@ -51,6 +53,7 @@ internal static class MeshCommand
         var output = new Argument<string>("output_path") { Description = "An output directory, or an exact file name for one input" };
         var entry = CreateEntryOption("For an archive input, one entry to convert; omit to convert every model in it");
         var game = CreateGameOption();
+        var dataRoot = CreateDataRootOption();
         var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
         format.AcceptOnlyFromAmong("glb", "blend");
         var scale = new Option<double>("--scale")
@@ -66,12 +69,13 @@ internal static class MeshCommand
         command.Arguments.Add(output);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(dataRoot);
         command.Options.Add(format);
         command.Options.Add(scale);
         command.Options.Add(overwrite);
         command.SetAction((parse, token) => ExecuteConvertAsync(parse.GetValue(input)!, parse.GetValue(output)!,
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale),
-            parse.GetValue(overwrite), Console.Out, Console.Error, token));
+            parse.GetValue(overwrite), Console.Out, Console.Error, token, dataRoots: parse.GetValue(dataRoot)));
         return command;
     }
 
@@ -87,6 +91,21 @@ internal static class MeshCommand
         return new Option<string?>("--game")
         {
             Description = "The game whose world units apply (fnv, fo3, or auto); omitted means not established"
+        };
+    }
+
+    /// <summary>
+    ///     The data-root option: Bethesda Data folders textures resolve from, earlier first (repeatable). Omitted, the
+    ///     nearest ancestor of the input holding a <c>textures</c> folder is used (an archive input's own folder).
+    /// </summary>
+    private static Option<string[]?> CreateDataRootOption()
+    {
+        return new Option<string[]?>("--data-root")
+        {
+            Description = "A Data folder to resolve textures from (loose files over archives); repeat for more. " +
+                          "Omitted: the nearest ancestor of the input holding a textures folder",
+            Arity = ArgumentArity.OneOrMore,
+            AllowMultipleArgumentsPerToken = false
         };
     }
 
@@ -107,11 +126,11 @@ internal static class MeshCommand
     /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
     internal static async Task<int> ExecuteInfoAsync(string input, string? entry, string? game, bool json, bool verbose,
         TextWriter textOutput, Stream jsonOutput, TextWriter error, CancellationToken cancellationToken,
-        ModelMemoryGate? memory = null)
+        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null)
     {
         try
         {
-            var result = await BethesdaModelWorkflow.InfoAsync(input, entry, game, memory, cancellationToken)
+            var result = await BethesdaModelWorkflow.InfoAsync(input, entry, game, dataRoots, memory, cancellationToken)
                 .ConfigureAwait(false);
             var outputToken = result.ExitCode == 130 ? CancellationToken.None : cancellationToken;
             if (json)
@@ -143,12 +162,13 @@ internal static class MeshCommand
     /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
     internal static async Task<int> ExecuteConvertAsync(string input, string output, string? entry, string? game,
         string format, double scale, bool overwrite, TextWriter standardOutput, TextWriter error,
-        CancellationToken cancellationToken, ModelMemoryGate? memory = null)
+        CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null)
     {
         try
         {
             var result = await BethesdaModelWorkflow.ConvertAsync(input, entry, output,
-                new ModelConvertOptions(format, scale, overwrite), game, memory, cancellationToken).ConfigureAwait(false);
+                new ModelConvertOptions(format, scale, overwrite), game, dataRoots, memory, cancellationToken)
+                .ConfigureAwait(false);
             ModelConvertTextFormatter.Write(standardOutput, result,
                 result.ExitCode == 130 ? CancellationToken.None : cancellationToken);
             return result.ExitCode;

@@ -17,8 +17,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Names are the Latin-1 text of the header string-table entry (NifParser's ASCII decoding is lossy); the raw bytes
 ///     stay available through <see cref="NifModelNodeFacts.NameValue" /> for native state. Transforms follow
 ///     <see cref="NifModelTransform" />. Roles: Transform for NiNode subclasses and geometry placements, Helper for
-///     particles, cameras, lights and any other NiAVObject. Geometry occurrences get their mesh index afterwards, from
-///     <see cref="WithMeshes" /> once the geometry reader has run. Joint roles (skin bones), billboards, switch and LOD
+///     particles, cameras, lights and any other NiAVObject. Geometry occurrences get their mesh index afterwards, per
+///     occurrence, from <see cref="WithMeshes" /> once the geometry and material readers have run. Joint roles (skin bones), billboards, switch and LOD
 ///     layer sets and hidden layer sets are later slices; the hidden flag is kept in native state and reported by a
 ///     diagnostic until then. Only the hierarchy reachable from the footer roots is walked, so a cycle among
 ///     unreachable blocks is not reported (those blocks feed nothing and are NativeOnly).
@@ -101,29 +101,37 @@ internal static class NifModelNodeReader
     }
 
     /// <summary>
-    ///     Places a mesh on every occurrence of each geometry block that yielded one (slice 3). Nodes are immutable, so each
-    ///     affected occurrence is rebuilt by the same <see cref="CreateNode" /> the walk used, keeping its children.
+    ///     Places each occurrence's mesh (slices 3 and 5): a geometry block's occurrences usually share one mesh, but
+    ///     placements with different effective materials place different meshes, so the mapping is per node occurrence.
+    ///     Nodes are immutable, so each affected occurrence is rebuilt by the same <see cref="CreateNode" /> the walk used,
+    ///     keeping its children.
     /// </summary>
     /// <param name="graph">The walked hierarchy.</param>
-    /// <param name="meshByBlock">The mesh index of each geometry block that yielded a primitive.</param>
+    /// <param name="meshByNode">The mesh index of each node occurrence whose geometry yielded a primitive.</param>
     /// <returns>The graph with mesh indices set, or <paramref name="graph" /> itself when there are no meshes.</returns>
-    public static NifModelNodeGraph WithMeshes(NifModelNodeGraph graph, IReadOnlyDictionary<int, int> meshByBlock)
+    public static NifModelNodeGraph WithMeshes(NifModelNodeGraph graph, IReadOnlyDictionary<int, int> meshByNode)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        ArgumentNullException.ThrowIfNull(meshByBlock);
-        if (meshByBlock.Count == 0)
+        ArgumentNullException.ThrowIfNull(meshByNode);
+        if (meshByNode.Count == 0)
         {
             return graph;
         }
 
-        var nodes = graph.Nodes.ToArray();
-        foreach (var (block, mesh) in meshByBlock)
+        var blockByNode = new int[graph.Nodes.Count];
+        for (var block = 0; block < graph.OccurrencesByBlock.Count; block++)
         {
-            var facts = graph.FactsByBlock[block];
             foreach (var nodeIndex in graph.OccurrencesByBlock[block])
             {
-                nodes[nodeIndex] = CreateNode(facts, nodes[nodeIndex].Children, mesh);
+                blockByNode[nodeIndex] = block;
             }
+        }
+
+        var nodes = graph.Nodes.ToArray();
+        foreach (var (nodeIndex, mesh) in meshByNode)
+        {
+            var facts = graph.FactsByBlock[blockByNode[nodeIndex]];
+            nodes[nodeIndex] = CreateNode(facts, nodes[nodeIndex].Children, mesh);
         }
 
         return new NifModelNodeGraph(nodes, graph.RootNodeIndices, graph.OccurrencesByBlock, graph.FactsByBlock,

@@ -16,12 +16,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <remarks>
 ///     Precedence: a sub-reader's decision for a block it visited (<see cref="NifModelBlockDisposition" />) comes first,
 ///     because only it knows whether the block fed typed state (the geometry reader decides every placed geometry block,
-///     its data and its morph data). Otherwise a block that produced no node and is not reachable from the footer roots
+///     its data and its morph data; the material reader every property and texture set a drawable placement inherits;
+///     the texture source every NiSourceTexture it resolved). Otherwise a block that produced no node and is not reachable from the footer roots
 ///     through block references (<c>Ref</c> links; back pointers are not followed) is NativeOnly
 ///     <see cref="UnreachableReason" />; an NiAVObject that is referenced but not placed through Children is NativeOnly
 ///     <see cref="OutsideHierarchyReason" />; the node types of the plan's node table are Typed when they produced a
 ///     node; and every other type is NativeOnly with its category reason. Categories whose typed reader is a later slice
-///     of cut 1a say so ("not typed yet (slice N: ...)"), so the census stays complete while the reader grows.
+///     of cut 1a say so ("not typed yet (slice N: ...)"), so the census stays complete while the reader grows. A property
+///     or texture of a typed kind that reaches this table fed no material, so its reason says so.
 /// </remarks>
 internal static class NifModelCoverage
 {
@@ -58,11 +60,15 @@ internal static class NifModelCoverage
     /// <summary>Reason for the morph data of a second morpher controller on one geometry.</summary>
     public const string ExtraMorpherReason = "second morpher controller on the same geometry: not typed";
 
-    /// <summary>Interim reason for material and property blocks until slice 5.</summary>
-    public const string MaterialReason = "not typed yet (slice 5: materials)";
+    /// <summary>
+    ///     Reason for a property of a typed kind that no drawable placed geometry inherits (it sits on a subtree without
+    ///     drawable geometry, or every placement below it overrides it with a nearer property of the same slot).
+    /// </summary>
+    public const string UninheritedPropertyReason =
+        "unreferenced by reachable geometry: no drawable placed geometry inherits this property";
 
-    /// <summary>Interim reason for texture blocks until slice 6.</summary>
-    public const string TextureReason = "not typed yet (slice 6: textures)";
+    /// <summary>Reason for a texture set or NiSourceTexture that no typed material binds.</summary>
+    public const string UnboundTextureReason = "unreferenced by reachable geometry: no typed material binds this texture";
 
     /// <summary>Interim reason for skin blocks until slice 7.</summary>
     public const string SkinReason = "not typed yet (slice 7: skin)";
@@ -135,11 +141,18 @@ internal static class NifModelCoverage
         "NiSkinInstance", "BSDismemberSkinInstance", "NiSkinData", "NiSkinPartition"
     };
 
+    /// <summary>The property types the material reader types when a drawable placement inherits them (slice 5).</summary>
     private static readonly HashSet<string> MaterialTypes = new(StringComparer.Ordinal)
     {
         "NiAlphaProperty", "NiStencilProperty", "NiZBufferProperty", "NiVertexColorProperty", "NiMaterialProperty",
         "BSShaderPPLightingProperty", "Lighting30ShaderProperty", "BSShaderNoLightingProperty", "SkyShaderProperty",
-        "TileShaderProperty", "TallGrassShaderProperty", "BSShaderTextureSet", "NiTexturingProperty"
+        "TileShaderProperty", "TallGrassShaderProperty", "NiTexturingProperty"
+    };
+
+    /// <summary>The texture blocks a typed material binds (slice 6).</summary>
+    private static readonly HashSet<string> TextureTypes = new(StringComparer.Ordinal)
+    {
+        "BSShaderTextureSet", "NiSourceTexture"
     };
 
     private static readonly HashSet<string> AnimationDataTypes = new(StringComparer.Ordinal)
@@ -332,7 +345,12 @@ internal static class NifModelCoverage
 
         if (MaterialTypes.Contains(type))
         {
-            return MaterialReason;
+            return UninheritedPropertyReason;
+        }
+
+        if (TextureTypes.Contains(type))
+        {
+            return UnboundTextureReason;
         }
 
         if (string.Equals(type, "WaterShaderProperty", StringComparison.Ordinal))
@@ -343,11 +361,6 @@ internal static class NifModelCoverage
         if (string.Equals(type, "NiFogProperty", StringComparison.Ordinal))
         {
             return NoVocabularyReason;
-        }
-
-        if (string.Equals(type, "NiSourceTexture", StringComparison.Ordinal))
-        {
-            return TextureReason;
         }
 
         if (string.Equals(type, "NiPixelData", StringComparison.Ordinal))

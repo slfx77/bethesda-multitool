@@ -15,21 +15,29 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Slices 2 and 3: the node hierarchy with names, roles and the TRS rule, units and basis, the stored geometry
-///         and morph targets of every placed NiTriShape, BSSegmentedTriShape and NiTriStrips
-///         (<see cref="NifModelGeometryReader" />), native state for the header, every block and every primitive, and
-///         complete coverage. Materials, textures, skins, billboards, layer sets and console packed geometry are later
-///         slices; their blocks are classified NativeOnly with a reason naming the slice, and nothing is fabricated for
-///         them. Geometry blocks placed in the hierarchy always become nodes (with their transforms), with a mesh when
-///         their geometry was typed.
+///         Slices 2 to 6: the node hierarchy with names, roles and the TRS rule, units and basis, the stored geometry and
+///         morph targets of every placed NiTriShape, BSSegmentedTriShape and NiTriStrips
+///         (<see cref="NifModelGeometryReader" />), the effective material of every placement
+///         (<see cref="NifModelMaterialReader" />) with its textures (<see cref="NifModelTextureSource" />: companions
+///         resolved through the read context, DDS descriptors, the DDX gate), native state for the header, every block,
+///         every primitive, material and image, and complete coverage. Skins, billboards, layer sets and console packed
+///         geometry are later slices; their blocks are classified NativeOnly with a reason naming the slice, and nothing is
+///         fabricated for them. Geometry blocks placed in the hierarchy always become nodes (with their transforms), with a
+///         mesh when their geometry was typed.
 ///     </para>
 ///     <para>
 ///         Reading: the bytes are read once under <see cref="MaximumSourceBytes" /> and hashed, parsed by NifParser,
 ///         checked against the cut-1a key, decoded once per block by <see cref="NifBlockDecoder" /> (strict for NiNode
-///         subclasses and the geometry, geometry-data and morph-data types, which this reader types; tolerant for the
-///         rest, with any failure reported as a diagnostic and kept in native state), and checked for layout and footer
-///         before anything is built. Corrupt input throws <see cref="InvalidDataException" />; an out-of-scope key or
-///         animation root throws <see cref="NotSupportedException" />.
+///         subclasses and the geometry, geometry-data and morph-data types; tolerant for the rest, with any failure
+///         reported as a diagnostic and kept in native state; a property or texture block the material reader types must
+///         nevertheless have decoded exactly), and checked for layout and footer before anything is built. Corrupt input
+///         throws <see cref="InvalidDataException" />; an out-of-scope key or animation root throws
+///         <see cref="NotSupportedException" />.
+///     </para>
+///     <para>
+///         Inspection (<see cref="ModelReadPurpose.Inspection" />) reads exactly what conversion reads: no stage of this
+///         reader decodes a pixel. Image work is header inspection, the BC1 selector scan and the DDX block relayout, all
+///         through <see cref="INifTextureCodec" />.
 ///     </para>
 /// </remarks>
 public sealed class NifModelReader : IModelSourceReader
@@ -40,8 +48,8 @@ public sealed class NifModelReader : IModelSourceReader
     /// <summary>
     ///     The most blocks one file may declare: one native-state row per block plus the header row must fit
     ///     <see cref="ModelDocument.MaximumNativeStates" />, which also keeps the census inside
-    ///     <see cref="ModelSourceCoverage.MaximumElements" />. The per-primitive rows are checked once the geometry is
-    ///     read, and a file whose blocks and primitives together exceed the row budget is not supported.
+    ///     <see cref="ModelSourceCoverage.MaximumElements" />. The per-primitive, per-material and per-image rows are
+    ///     checked once they are known, and a file whose rows together exceed the budget is not supported.
     /// </summary>
     public const int MaximumBlocks = ModelDocument.MaximumNativeStates - 1;
 
@@ -50,11 +58,29 @@ public sealed class NifModelReader : IModelSourceReader
 
     private const int MaximumDecodeDiagnostics = 256;
 
+    private readonly INifTextureCodec _codec;
+
+    /// <summary>Creates the reader with the production texture codec.</summary>
+    public NifModelReader()
+        : this(NifTextureCodec.Instance)
+    {
+    }
+
+    /// <summary>Creates the reader with an explicit texture codec (a counting seam for tests).</summary>
+    internal NifModelReader(INifTextureCodec codec)
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+        _codec = codec;
+    }
+
     /// <inheritdoc />
     public string FormatId => "bmt.nif";
 
     /// <inheritdoc />
-    /// <remarks>Slices 2 and 3 decode no image; later slices keep inspection free of pixel decoding (plan section 4).</remarks>
+    /// <remarks>
+    ///     No stage decodes pixels: DDS descriptors come from header inspection and the BC1 selector scan, and a DDX's
+    ///     block relayout is allowed during inspection (plan decisions, 2026-09-24).
+    /// </remarks>
     public bool SupportsInspectionWithoutPixelDecoding => true;
 
     /// <inheritdoc />
@@ -116,16 +142,27 @@ public sealed class NifModelReader : IModelSourceReader
         state.Diagnostics.AddRange(graph.Diagnostics);
         AddDecodeDiagnostics(state);
 
-        var geometry = NifModelGeometryReader.Read(state, graph, cancellationToken);
+        var textures = new NifModelTextureSource(state, context, cache, _codec, cancellationToken);
+        var materials = new NifModelMaterialReader(state, graph, textures, cancellationToken);
+        var geometry = NifModelGeometryReader.Read(state, graph, materials.Resolve, cancellationToken);
+        var materialResult = materials.Complete();
+        var textureResult = textures.Complete();
         state.Diagnostics.AddRange(geometry.Diagnostics);
-        graph = NifModelNodeReader.WithMeshes(graph, geometry.MeshByGeometryBlock);
-        if (1L + blocks.Length + geometry.PrimitiveRows.Count > ModelDocument.MaximumNativeStates)
+        state.Diagnostics.AddRange(materialResult.Diagnostics);
+        state.Diagnostics.AddRange(textureResult.Diagnostics);
+        graph = NifModelNodeReader.WithMeshes(graph, geometry.MeshByNode);
+        var rowCount = 1L + blocks.Length + geometry.PrimitiveRows.Count + materialResult.NativeRows.Count +
+                       textureResult.NativeRows.Count;
+        if (rowCount > ModelDocument.MaximumNativeStates)
         {
             throw new NotSupportedException(
-                $"The NIF's {blocks.Length} blocks and {geometry.PrimitiveRows.Count} primitives need more native-state " +
-                $"rows than the {ModelDocument.MaximumNativeStates} a document allows.");
+                $"The NIF's {blocks.Length} blocks, {geometry.PrimitiveRows.Count} primitives, " +
+                $"{materialResult.NativeRows.Count} materials and {textureResult.NativeRows.Count} images need more " +
+                $"native-state rows than the {ModelDocument.MaximumNativeStates} a document allows.");
         }
 
+        var dispositions = MergeDispositions(geometry.Dispositions, materialResult.Dispositions,
+            textureResult.Dispositions);
         var reachable = NifModelCoverage.ReferenceReachability(blocks, footer.Roots, cancellationToken);
         var classifications = new ModelSourceClassification[blocks.Length];
         for (var i = 0; i < classifications.Length; i++)
@@ -133,15 +170,17 @@ public sealed class NifModelReader : IModelSourceReader
             cancellationToken.ThrowIfCancellationRequested();
             classifications[i] = NifModelCoverage.Classify(schema, i, blocks[i].Type,
                 graph.OccurrencesByBlock[i].Count > 0, reachable[i],
-                geometry.Dispositions.TryGetValue(i, out var disposition) ? disposition : null);
+                dispositions.TryGetValue(i, out var disposition) ? disposition : null);
         }
 
-        var nativeStates = NifModelNativeState.Build(state, graph, geometry, cancellationToken);
+        var appearanceRows = materialResult.NativeRows.Concat(textureResult.NativeRows).ToArray();
+        var nativeStates = NifModelNativeState.Build(state, graph, geometry, appearanceRows,
+            AppearanceTargets(materialResult, textureResult), cancellationToken);
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
         var document = new ModelDocument(FormatId, name, [new SceneDefinition(name, graph.RootNodeIndices)],
-            graph.Nodes, geometry.Meshes, sourceIdentity: item.Reference.ToString(),
-            diagnostics: state.Diagnostics, units: units, sourceBasis: NifModelUnits.Basis,
-            nativeStates: nativeStates)
+            graph.Nodes, geometry.Meshes, materialResult.Materials, textureResult.Images, materialResult.Samplers,
+            sourceIdentity: item.Reference.ToString(), diagnostics: state.Diagnostics, units: units,
+            sourceBasis: NifModelUnits.Basis, nativeStates: nativeStates)
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256)
         };
@@ -177,6 +216,46 @@ public sealed class NifModelReader : IModelSourceReader
 
         cancellationToken.ThrowIfCancellationRequested();
         return output.ToArray();
+    }
+
+    /// <summary>
+    ///     Merges the sub-readers' coverage decisions. They decide disjoint block kinds (geometry, properties and texture
+    ///     sets, source textures); should two ever decide the same block, Typed wins.
+    /// </summary>
+    private static Dictionary<int, NifModelBlockDisposition> MergeDispositions(
+        params IReadOnlyDictionary<int, NifModelBlockDisposition>[] decisions)
+    {
+        var merged = new Dictionary<int, NifModelBlockDisposition>();
+        foreach (var decision in decisions)
+        {
+            foreach (var (block, disposition) in decision)
+            {
+                if (!merged.TryGetValue(block, out var existing) || (!existing.IsTyped && disposition.IsTyped))
+                {
+                    merged[block] = disposition;
+                }
+            }
+        }
+
+        return merged;
+    }
+
+    /// <summary>The element each property, texture set and source texture block fed: its first material, else image.</summary>
+    private static Dictionary<int, SceneElementRef> AppearanceTargets(NifModelMaterialResult materials,
+        NifModelTextureResult textures)
+    {
+        var targets = new Dictionary<int, SceneElementRef>();
+        foreach (var (block, material) in materials.MaterialByFedBlock)
+        {
+            targets.TryAdd(block, new SceneElementRef(SceneElementKind.Material, material));
+        }
+
+        foreach (var (block, image) in textures.ImageByFedBlock)
+        {
+            targets.TryAdd(block, new SceneElementRef(SceneElementKind.Image, image));
+        }
+
+        return targets;
     }
 
     /// <summary>
