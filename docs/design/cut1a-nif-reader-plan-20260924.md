@@ -40,6 +40,49 @@ re-walk ended exactly at its block size.
 - **Has Vertex Weights = 0**: X360 4,231 of 4,239 skins and PS3 789 of 812, none on PC, so console weights come from
   the partitions (slice 10).
 
+### Measured 2026-09-24: the console packed-stream layouts (supersedes the W-component and sentinel notes in section 7)
+
+Census (`TestOutput/packed-layout-census-20260924/`, the probe over the retail X360 Final and PS3 Final Meshes BSAs):
+12,307 of 18,840 X360 files and 12,068 of 18,735 PS3 files carry `BSPackedAdditionalGeometryData`, in exactly the
+same SIX layouts on both platforms, keyed by the ordered (stream type, unit size) list and the stride. Semantics
+(`TestOutput/packed-semantics-20260924/README.md`, `results.json`): 191 X360 files (1,088 shapes, 473,323 vertices)
+and 35 PS3 files paired with the PC Steam Final file of the same path, shapes by ordinal, every stream scored against
+every PC array (runner-up = the best score against any other array). All values big-endian.
+
+| Layout | stride | offsets and encodings | X360 / PS3 blocks |
+|---|---|---|---|
+| L1 static + color | 40 | 0 position half4, 8 normal half4, 16 color D3DCOLOR, 20 uv half2, 24 bitangent half4, 32 tangent half4 | 33,682 / 33,474 |
+| L2 static | 36 | 0 position, 8 normal, 16 uv, 20 bitangent, 28 tangent | 8,501 / 8,389 |
+| L3 skinned | 48 | 0 position, 8 bone weights half4 (partition slots 0..3), 16 bone indices ubyte4, 20 normal, 28 uv, 32 bitangent, 40 tangent | 3,777 / 3,657 |
+| L4 skinned + color | 52 | 0 position, 8 weights, 16 indices, 20 normal, 28 color, 32 uv, 36 bitangent, 44 tangent | 467 / 465 |
+| L5 interface | 48 | 0 position half4, 8 normal float3, 20 uv half2, 24 bitangent float3, 36 tangent float3 | 27 / 27 |
+| L6 interface + color | 52 | 0 position, 8 normal float3, 20 color, 24 uv, 28 bitangent float3, 40 tangent float3 | 22 / 22 |
+
+- Positions, normals, UVs, bitangents and tangents: 1.00000 of vertices within one half ulp of the PC value on every
+  layout and platform (positions are the exact half rounding of the PC float on 99.997-100%); runner-ups <= 0.0027;
+  little-endian readings <= 0.15% with infinite errors; the swapped bitangent/tangent assignment scores <= 0.002.
+- half4's fourth half is a constant 1.0 on 100% of vertices: NOT the bitangent sign (PC handedness is -1 on 27,474 of
+  79,486 L1 vertices while it stays 1.0). W components carry nothing.
+- Vertex color = bytes / 255. **X360 memory order A,R,G,B; PS3 A,G,B,R** (the only platform difference; both share the
+  header key `20.2.0.7/uv11/bs34/BE`, so there is no in-file discriminator). On rows with R != B: X360 ARGB 12,982/12,982
+  (L1) and 22,062/22,062 (L4), every other order <= 0.0032; PS3 AGBR 1,700/1,700 and 958/958, ARGB 0.0094.
+- Bone indices: slot k = byte[3 - k] of the ubyte4, indexing the owning partition's bone list: 100% of 325,532 X360 and
+  34,673 PS3 vertex slots; memory order scores 16.7-32.1%.
+- Weights: four halves = partition slots 0..3, every used PC slot within one half ulp (514,846 of 514,846 X360;
+  max 2.44e-4). **Sentinel:** a slot-3 value of exactly 1.0 whose three siblings sum to 1 (within 2e-3) reads as 0
+  (901 + 110 X360 and 59 + 11 PS3 vertices; PC never uses slot 3 there). Reading it as 0 reproduces PC slot 3 within
+  2^-11 on 325,532 / 325,532 X360 and 34,673 / 34,673 PS3; a genuine 4-slot vertex (6,188 + 485) keeps its fourth
+  weight (equal to PC within 1e-3). Never renormalize. Slots are stored slot-for-slot: two retail vertices use slot 3
+  with slots 1-2 empty. Best explanation of the 1.0 (not proven): a negative float32 residual `1 - (w0+w1+w2)` rounded
+  to half; the small positive fourth halves equal that residual on 99.63%.
+- Vertex order: static = identity (the console index buffers are byte-identical to PC: 340 + 3 / 143 + 1 / 27 / 22
+  shapes); skinned = the concatenated NiSkinPartition vertex maps (console partitions equal PC's in count, vertex maps,
+  bone lists and faces on 400/400 L3 and 152/152 L4 X360, 49/49 and 19/19 PS3; packed count == the partition sum).
+- Format loss: positions above 8,192 have a half ulp of 8 (L2 max error 6.8), unrecoverable. 0.02-1.3% of halves are
+  not the rounding of the PC float because PC snaps near-zero values; all within 2^-12.
+- Open: the sentinel's cause; L6's color order is inferred from L1/L4 (every sampled L6 vertex is white); PS3 alpha
+  (three distinct values in the sample); second UV sets (no layout has one); DLC-only files (none in the sample).
+
 ---
 
 # Cut-1a NIF model reader and `mesh` command: implementation plan
