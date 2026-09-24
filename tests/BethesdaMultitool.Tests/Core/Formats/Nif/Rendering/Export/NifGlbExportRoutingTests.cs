@@ -3,7 +3,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 
-/// <summary>Pins the pure NIF GLB routing rules: the full decision table and preference precedence.</summary>
+/// <summary>Pins the pure NIF GLB routing rule: the full decision table.</summary>
 public sealed class NifGlbExportRoutingTests
 {
     private const string Probe = "probe reason";
@@ -99,81 +99,6 @@ public sealed class NifGlbExportRoutingTests
         Assert.False(declined.IsEligible);
         Assert.Equal(NifGlbDeclineStage.Scope, declined.Stage);
         Assert.Equal(Probe, declined.Reason);
-    }
-
-    /// <summary>
-    ///     Precedence is option, then environment, then call-site default. Each row is chosen so a different
-    ///     precedence would produce a different answer: every default is Native, so an environment value that won
-    ///     over an explicit Native, or a default that won over the environment, changes the result.
-    /// </summary>
-    [Theory]
-    [InlineData(NifGlbWriterPreference.Native, "normalized", NifGlbWriterPreference.Native)]
-    [InlineData(NifGlbWriterPreference.Auto, "normalized", NifGlbWriterPreference.Auto)]
-    [InlineData(NifGlbWriterPreference.Normalized, "native", NifGlbWriterPreference.Normalized)]
-    [InlineData(NifGlbWriterPreference.Auto, null, NifGlbWriterPreference.Auto)]
-    [InlineData(NifGlbWriterPreference.Auto, "not-a-writer", NifGlbWriterPreference.Auto)]
-    internal void ResolvePreference_AnExplicitOptionWinsOverTheEnvironment(
-        NifGlbWriterPreference explicitOption,
-        string? environmentValue,
-        NifGlbWriterPreference expected)
-    {
-        Assert.Equal(expected, NifGlbExportRouting.ResolvePreference(
-            explicitOption, environmentValue, NifGlbExportCallSite.CliExportNif));
-    }
-
-    /// <summary>With no explicit option, a recognized environment value (trimmed, any case) overrides the Native default.</summary>
-    [Theory]
-    [InlineData("auto", NifGlbWriterPreference.Auto)]
-    [InlineData("AUTO", NifGlbWriterPreference.Auto)]
-    [InlineData(" Normalized ", NifGlbWriterPreference.Normalized)]
-    [InlineData("normalized", NifGlbWriterPreference.Normalized)]
-    [InlineData("native", NifGlbWriterPreference.Native)]
-    internal void ResolvePreference_TheEnvironmentWinsOverTheCallSiteDefault(
-        string environmentValue,
-        NifGlbWriterPreference expected)
-    {
-        Assert.Equal(expected, NifGlbExportRouting.ResolvePreference(
-            null, environmentValue, NifGlbExportCallSite.GuiNifViewerExport));
-    }
-
-    /// <summary>
-    ///     An unrecognized value is ignored, so the call-site default (Native) applies. "2" is the discriminating
-    ///     row: a lenient enum parse would read it as Normalized.
-    /// </summary>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("normalised")]
-    [InlineData("shared")]
-    [InlineData("1")]
-    [InlineData("2")]
-    public void ResolvePreference_IgnoresAnUnrecognizedEnvironmentValue(string? environmentValue)
-    {
-        Assert.Equal(NifGlbWriterPreference.Native, NifGlbExportRouting.ResolvePreference(
-            null, environmentValue, NifGlbExportCallSite.CliExportNif));
-        Assert.False(NifGlbExportRouting.TryParsePreference(environmentValue, out _));
-    }
-
-    /// <summary>The three preference names parse regardless of case and surrounding whitespace.</summary>
-    [Theory]
-    [InlineData("native", NifGlbWriterPreference.Native)]
-    [InlineData("Auto", NifGlbWriterPreference.Auto)]
-    [InlineData("\tNORMALIZED\n", NifGlbWriterPreference.Normalized)]
-    internal void TryParsePreference_AcceptsTheThreeNamesOnly(string value, NifGlbWriterPreference expected)
-    {
-        Assert.True(NifGlbExportRouting.TryParsePreference(value, out var parsed));
-        Assert.Equal(expected, parsed);
-    }
-
-    /// <summary>An undefined explicit option or call site is an argument error.</summary>
-    [Fact]
-    public void ResolvePreference_RejectsUndefinedInputs()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => NifGlbExportRouting.ResolvePreference(
-            (NifGlbWriterPreference)7, null, NifGlbExportCallSite.CliExportNif));
-        Assert.Throws<ArgumentOutOfRangeException>(() => NifGlbExportRouting.ResolvePreference(
-            null, null, (NifGlbExportCallSite)7));
     }
 
     /// <summary>A refused decision never counts as the normalized route, even though its route names it.</summary>

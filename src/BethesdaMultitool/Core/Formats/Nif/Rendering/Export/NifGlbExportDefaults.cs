@@ -5,9 +5,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 ///     change to this table and nothing else.
 /// </summary>
 /// <remarks>
-///     Every call site is <see cref="NifGlbWriterPreference.Native" /> until an owner ruling admits it.
-///     <see cref="NifGlbExportCallSite.ViewerCompatibilityPreview" /> is additionally pinned: neither an explicit
-///     option nor the environment can move it off the native writer.
+///     Every call site is <see cref="NifGlbWriterPreference.Native" /> until an owner ruling admits it. There is no
+///     option or environment override: a flip is an edit here that the owner then tests.
+///     <see cref="NifGlbExportCallSite.ViewerCompatibilityPreview" /> is pinned: its row must stay native, and a
+///     test holds every pinned row to that.
 /// </remarks>
 internal static class NifGlbExportDefaults
 {
@@ -20,7 +21,7 @@ internal static class NifGlbExportDefaults
         [NifGlbExportCallSite.ViewerCompatibilityPreview] = NifGlbWriterPreference.Native
     };
 
-    /// <summary>The writer preference a call site uses when neither an option nor the environment chooses one.</summary>
+    /// <summary>The writer preference a call site uses.</summary>
     /// <param name="callSite">The production entry point.</param>
     /// <returns>The call site's default preference.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The call site is not defined.</exception>
@@ -31,7 +32,7 @@ internal static class NifGlbExportDefaults
             : throw new ArgumentOutOfRangeException(nameof(callSite), callSite, "Unknown GLB export call site.");
     }
 
-    /// <summary>Whether a call site always uses the native writer regardless of any option or environment value.</summary>
+    /// <summary>Whether a call site must always use the native writer, so its row may never be flipped.</summary>
     /// <param name="callSite">The production entry point.</param>
     /// <returns>True for the WebView compatibility preview.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The call site is not defined.</exception>

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 /// <param name="Name">The document label, normally the source stem.</param>
 /// <param name="Family">The source's stream family, normally from <see cref="NifExportFamilies.FromHeader" />.</param>
 /// <param name="ConvertedFromBigEndian">Whether the source was converted from an Xbox 360 big-endian stream.</param>
-/// <param name="Preference">The resolved writer preference, normally from <see cref="NifGlbExportRouting.ResolvePreference" />.</param>
+/// <param name="Preference">The writer preference, normally the call site's row in <see cref="NifGlbExportDefaults" />.</param>
 internal sealed record NifGlbExportRequest(
     string Name,
     NifExportFamily Family,
