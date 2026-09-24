@@ -15,19 +15,21 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         This is the reader skeleton (slice 2): the node hierarchy with names, roles and the TRS rule, units and
-///         basis, native state for the header and every block, and complete coverage. Geometry, materials, textures,
-///         skins, billboards and layer sets are later slices; their blocks are classified NativeOnly with an interim
-///         reason naming the slice, and nothing is fabricated for them. Geometry blocks placed in the hierarchy still
-///         become nodes (with their transforms) so the hierarchy is complete.
+///         Slices 2 and 3: the node hierarchy with names, roles and the TRS rule, units and basis, the stored geometry
+///         and morph targets of every placed NiTriShape, BSSegmentedTriShape and NiTriStrips
+///         (<see cref="NifModelGeometryReader" />), native state for the header, every block and every primitive, and
+///         complete coverage. Materials, textures, skins, billboards, layer sets and console packed geometry are later
+///         slices; their blocks are classified NativeOnly with a reason naming the slice, and nothing is fabricated for
+///         them. Geometry blocks placed in the hierarchy always become nodes (with their transforms), with a mesh when
+///         their geometry was typed.
 ///     </para>
 ///     <para>
 ///         Reading: the bytes are read once under <see cref="MaximumSourceBytes" /> and hashed, parsed by NifParser,
 ///         checked against the cut-1a key, decoded once per block by <see cref="NifBlockDecoder" /> (strict for NiNode
-///         subclasses, whose hierarchy this reader types; tolerant for the rest, with any failure reported as a
-///         diagnostic and kept in native state), and checked for layout and footer before anything is built. Corrupt
-///         input throws <see cref="InvalidDataException" />; an out-of-scope key or animation root throws
-///         <see cref="NotSupportedException" />.
+///         subclasses and the geometry, geometry-data and morph-data types, which this reader types; tolerant for the
+///         rest, with any failure reported as a diagnostic and kept in native state), and checked for layout and footer
+///         before anything is built. Corrupt input throws <see cref="InvalidDataException" />; an out-of-scope key or
+///         animation root throws <see cref="NotSupportedException" />.
 ///     </para>
 /// </remarks>
 public sealed class NifModelReader : IModelSourceReader
@@ -38,7 +40,8 @@ public sealed class NifModelReader : IModelSourceReader
     /// <summary>
     ///     The most blocks one file may declare: one native-state row per block plus the header row must fit
     ///     <see cref="ModelDocument.MaximumNativeStates" />, which also keeps the census inside
-    ///     <see cref="ModelSourceCoverage.MaximumElements" />.
+    ///     <see cref="ModelSourceCoverage.MaximumElements" />. The per-primitive rows are checked once the geometry is
+    ///     read, and a file whose blocks and primitives together exceed the row budget is not supported.
     /// </summary>
     public const int MaximumBlocks = ModelDocument.MaximumNativeStates - 1;
 
@@ -51,7 +54,7 @@ public sealed class NifModelReader : IModelSourceReader
     public string FormatId => "bmt.nif";
 
     /// <inheritdoc />
-    /// <remarks>Slice 2 decodes no image; later slices keep inspection free of pixel decoding (plan section 4).</remarks>
+    /// <remarks>Slices 2 and 3 decode no image; later slices keep inspection free of pixel decoding (plan section 4).</remarks>
     public bool SupportsInspectionWithoutPixelDecoding => true;
 
     /// <inheritdoc />
@@ -113,19 +116,30 @@ public sealed class NifModelReader : IModelSourceReader
         state.Diagnostics.AddRange(graph.Diagnostics);
         AddDecodeDiagnostics(state);
 
+        var geometry = NifModelGeometryReader.Read(state, graph, cancellationToken);
+        state.Diagnostics.AddRange(geometry.Diagnostics);
+        graph = NifModelNodeReader.WithMeshes(graph, geometry.MeshByGeometryBlock);
+        if (1L + blocks.Length + geometry.PrimitiveRows.Count > ModelDocument.MaximumNativeStates)
+        {
+            throw new NotSupportedException(
+                $"The NIF's {blocks.Length} blocks and {geometry.PrimitiveRows.Count} primitives need more native-state " +
+                $"rows than the {ModelDocument.MaximumNativeStates} a document allows.");
+        }
+
         var reachable = NifModelCoverage.ReferenceReachability(blocks, footer.Roots, cancellationToken);
         var classifications = new ModelSourceClassification[blocks.Length];
         for (var i = 0; i < classifications.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             classifications[i] = NifModelCoverage.Classify(schema, i, blocks[i].Type,
-                graph.OccurrencesByBlock[i].Count > 0, reachable[i]);
+                graph.OccurrencesByBlock[i].Count > 0, reachable[i],
+                geometry.Dispositions.TryGetValue(i, out var disposition) ? disposition : null);
         }
 
-        var nativeStates = NifModelNativeState.Build(state, graph, cancellationToken);
+        var nativeStates = NifModelNativeState.Build(state, graph, geometry, cancellationToken);
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
         var document = new ModelDocument(FormatId, name, [new SceneDefinition(name, graph.RootNodeIndices)],
-            graph.Nodes, Array.Empty<SceneMesh>(), sourceIdentity: item.Reference.ToString(),
+            graph.Nodes, geometry.Meshes, sourceIdentity: item.Reference.ToString(),
             diagnostics: state.Diagnostics, units: units, sourceBasis: NifModelUnits.Basis,
             nativeStates: nativeStates)
         {
@@ -195,7 +209,8 @@ public sealed class NifModelReader : IModelSourceReader
         for (var i = 0; i < blocks.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var mode = schema.Inherits(info.Blocks[i].TypeName, "NiNode")
+            var type = info.Blocks[i].TypeName;
+            var mode = schema.Inherits(type, "NiNode") || NifModelGeometryReader.IsStrictType(type)
                 ? NifDecodeMode.Strict
                 : NifDecodeMode.Tolerant;
             try

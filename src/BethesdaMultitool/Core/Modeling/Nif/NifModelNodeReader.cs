@@ -17,8 +17,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Names are the Latin-1 text of the header string-table entry (NifParser's ASCII decoding is lossy); the raw bytes
 ///     stay available through <see cref="NifModelNodeFacts.NameValue" /> for native state. Transforms follow
 ///     <see cref="NifModelTransform" />. Roles: Transform for NiNode subclasses and geometry placements, Helper for
-///     particles, cameras, lights and any other NiAVObject. Joint roles (skin bones), billboards, switch and LOD layer
-///     sets and hidden layer sets are later slices; the hidden flag is kept in native state and reported by a
+///     particles, cameras, lights and any other NiAVObject. Geometry occurrences get their mesh index afterwards, from
+///     <see cref="WithMeshes" /> once the geometry reader has run. Joint roles (skin bones), billboards, switch and LOD
+///     layer sets and hidden layer sets are later slices; the hidden flag is kept in native state and reported by a
 ///     diagnostic until then. Only the hierarchy reachable from the footer roots is walked, so a cycle among
 ///     unreachable blocks is not reported (those blocks feed nothing and are NativeOnly).
 /// </remarks>
@@ -99,11 +100,41 @@ internal static class NifModelNodeReader
             Diagnostics(state, walk.Facts));
     }
 
-    private static SceneNode CreateNode(NifModelNodeFacts facts, List<int> children)
+    /// <summary>
+    ///     Places a mesh on every occurrence of each geometry block that yielded one (slice 3). Nodes are immutable, so each
+    ///     affected occurrence is rebuilt by the same <see cref="CreateNode" /> the walk used, keeping its children.
+    /// </summary>
+    /// <param name="graph">The walked hierarchy.</param>
+    /// <param name="meshByBlock">The mesh index of each geometry block that yielded a primitive.</param>
+    /// <returns>The graph with mesh indices set, or <paramref name="graph" /> itself when there are no meshes.</returns>
+    public static NifModelNodeGraph WithMeshes(NifModelNodeGraph graph, IReadOnlyDictionary<int, int> meshByBlock)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(meshByBlock);
+        if (meshByBlock.Count == 0)
+        {
+            return graph;
+        }
+
+        var nodes = graph.Nodes.ToArray();
+        foreach (var (block, mesh) in meshByBlock)
+        {
+            var facts = graph.FactsByBlock[block];
+            foreach (var nodeIndex in graph.OccurrencesByBlock[block])
+            {
+                nodes[nodeIndex] = CreateNode(facts, nodes[nodeIndex].Children, mesh);
+            }
+        }
+
+        return new NifModelNodeGraph(nodes, graph.RootNodeIndices, graph.OccurrencesByBlock, graph.FactsByBlock,
+            graph.Diagnostics);
+    }
+
+    private static SceneNode CreateNode(NifModelNodeFacts facts, IEnumerable<int> children, int? meshIndex = null)
     {
         return facts.Transform.Trs is { } trs
-            ? new SceneNode(facts.Name, trs, children) { Role = facts.Role }
-            : new SceneNode(facts.Name, facts.Transform.Matrix, children) { Role = facts.Role };
+            ? new SceneNode(facts.Name, trs, children, meshIndex) { Role = facts.Role }
+            : new SceneNode(facts.Name, facts.Transform.Matrix, children, meshIndex) { Role = facts.Role };
     }
 
     private static List<SceneDiagnostic> Diagnostics(NifModelReadState state,

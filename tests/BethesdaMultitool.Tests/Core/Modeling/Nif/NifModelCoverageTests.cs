@@ -17,7 +17,7 @@ public class NifModelCoverageTests
 {
     /// <summary>
     ///     0 NiNode root (properties [2], children [1, 3]); 1 NiNode child; 2 NiAlphaProperty on the root; 3 NiTriShape
-    ///     child (no data yet); 4 NiNode orphan; 5 NiAlphaProperty orphan.
+    ///     child with no data link; 4 NiNode orphan; 5 NiAlphaProperty orphan.
     /// </summary>
     private static readonly (string Identity, string Kind)[] IndependentCensus =
     [
@@ -60,7 +60,7 @@ public class NifModelCoverageTests
         AssertRow(coverage, "block:0", ModelSourceCoverageKind.Typed, null);
         AssertRow(coverage, "block:1", ModelSourceCoverageKind.Typed, null);
         AssertRow(coverage, "block:2", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.MaterialReason);
-        AssertRow(coverage, "block:3", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.GeometryReason);
+        AssertRow(coverage, "block:3", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.EmptyGeometryReason);
         AssertRow(coverage, "block:4", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.UnreachableReason);
         AssertRow(coverage, "block:5", ModelSourceCoverageKind.NativeOnly, NifModelCoverage.UnreachableReason);
         Assert.Equal(6, coverage.TotalCount);
@@ -68,7 +68,7 @@ public class NifModelCoverageTests
         Assert.Equal(4, coverage.NativeOnlyCount);
         Assert.Equal(0, coverage.DroppedCount);
 
-        // The geometry block is still placed (NativeOnly means its geometry is not typed yet, not that it vanished),
+        // The geometry block is still placed (NativeOnly means it yields no drawable triangles, not that it vanished),
         // and every fixture layout decoded exactly.
         var document = result.Document;
         Assert.Equal(["Root", "Child", "Shape"], document.Nodes.Select(n => n.Name));
@@ -107,7 +107,11 @@ public class NifModelCoverageTests
         Assert.Equal(NifModelCoverage.UnreachableReason, coverage.GetClassification("block:5").Reason);
     }
 
-    /// <summary>The category table: each row pins a distinct reason, and the plan's node types are Typed (null).</summary>
+    /// <summary>
+    ///     The category table: each row pins a distinct reason, and the plan's node types are Typed (null). The three
+    ///     geometry types are null here because the geometry reader decides each placed block (Typed, or NativeOnly with
+    ///     its own reason); the data rows name data that no placed geometry uses.
+    /// </summary>
     [Theory]
     [InlineData("NiNode", null)]
     [InlineData("BSFadeNode", null)]
@@ -118,13 +122,14 @@ public class NifModelCoverageTests
     [InlineData("NiSwitchNode", NifModelCoverage.SwitchReason)]
     [InlineData("NiLODNode", NifModelCoverage.SwitchReason)]
     [InlineData("BSTreeNode", NifModelCoverage.OtherNodeReason)]
-    [InlineData("NiTriShape", NifModelCoverage.GeometryReason)]
-    [InlineData("NiTriStrips", NifModelCoverage.GeometryReason)]
-    [InlineData("BSSegmentedTriShape", NifModelCoverage.GeometryReason)]
-    [InlineData("NiTriShapeData", NifModelCoverage.GeometryReason)]
-    [InlineData("NiTriStripsData", NifModelCoverage.GeometryReason)]
-    [InlineData("BSPackedAdditionalGeometryData", NifModelCoverage.GeometryReason)]
-    [InlineData("NiMorphData", NifModelCoverage.GeometryReason)]
+    [InlineData("NiTriShape", null)]
+    [InlineData("NiTriStrips", null)]
+    [InlineData("BSSegmentedTriShape", null)]
+    [InlineData("BSLODTriShape", NifModelCoverage.OtherGeometryReason)]
+    [InlineData("NiTriShapeData", NifModelCoverage.UnusedGeometryDataReason)]
+    [InlineData("NiTriStripsData", NifModelCoverage.UnusedGeometryDataReason)]
+    [InlineData("BSPackedAdditionalGeometryData", NifModelCoverage.PackedGeometryReason)]
+    [InlineData("NiMorphData", NifModelCoverage.UnusedGeometryDataReason)]
     [InlineData("NiAdditionalGeometryData", NifModelCoverage.AdditionalGeometryReason)]
     [InlineData("NiSkinInstance", NifModelCoverage.SkinReason)]
     [InlineData("BSDismemberSkinInstance", NifModelCoverage.SkinReason)]

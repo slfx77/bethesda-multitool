@@ -14,12 +14,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     NativeOnly with a reason; the reader emits no Dropped rows.
 /// </summary>
 /// <remarks>
-///     Precedence: a block that produced no node and is not reachable from the footer roots through block references
-///     (<c>Ref</c> links; back pointers are not followed) is NativeOnly <see cref="UnreachableReason" />. An NiAVObject
-///     that is referenced but not placed through Children is NativeOnly <see cref="OutsideHierarchyReason" />. Otherwise
-///     the node types of the plan's node table are Typed when they produced a node, and every other type is NativeOnly
-///     with its category reason. Categories whose typed reader is a later slice of cut 1a say so ("not typed yet
-///     (slice N: ...)"), so the census stays complete while the reader grows.
+///     Precedence: a sub-reader's decision for a block it visited (<see cref="NifModelBlockDisposition" />) comes first,
+///     because only it knows whether the block fed typed state (the geometry reader decides every placed geometry block,
+///     its data and its morph data). Otherwise a block that produced no node and is not reachable from the footer roots
+///     through block references (<c>Ref</c> links; back pointers are not followed) is NativeOnly
+///     <see cref="UnreachableReason" />; an NiAVObject that is referenced but not placed through Children is NativeOnly
+///     <see cref="OutsideHierarchyReason" />; the node types of the plan's node table are Typed when they produced a
+///     node; and every other type is NativeOnly with its category reason. Categories whose typed reader is a later slice
+///     of cut 1a say so ("not typed yet (slice N: ...)"), so the census stays complete while the reader grows.
 /// </remarks>
 internal static class NifModelCoverage
 {
@@ -29,8 +31,32 @@ internal static class NifModelCoverage
     /// <summary>Reason for an NiAVObject that is referenced but never placed through a Children link.</summary>
     public const string OutsideHierarchyReason = "not reachable from footer roots through Children links (no node placed)";
 
-    /// <summary>Interim reason for geometry blocks until slice 3.</summary>
-    public const string GeometryReason = "not typed yet (slice 3: geometry)";
+    /// <summary>Reason for a placed geometry, and its data, that yields no triangle or no vertex (no primitive).</summary>
+    public const string EmptyGeometryReason = "no drawable triangles";
+
+    /// <summary>Reason for console packed geometry: the packed block, and geometry whose streams live in it.</summary>
+    public const string PackedGeometryReason = "later-cut slice 10: packed console geometry";
+
+    /// <summary>Reason for a geometry type outside the cut-1a geometry table (its node is still placed).</summary>
+    public const string OtherGeometryReason = "geometry type outside the cut-1a geometry table; the node is placed";
+
+    /// <summary>Reason for geometry or morph data that no placed geometry references.</summary>
+    public const string UnusedGeometryDataReason = "unreferenced by placed geometry";
+
+    /// <summary>Reason for morph data whose vertex count differs from its geometry's.</summary>
+    public const string MorphVertexCountReason = "morph vertex count does not match its geometry";
+
+    /// <summary>Reason for morph data holding a non-finite target vector.</summary>
+    public const string MorphNonFiniteReason = "non-finite morph vectors";
+
+    /// <summary>Reason for morph data whose Relative Targets value is neither 0 nor 1.</summary>
+    public const string MorphRelativeTargetsReason = "Relative Targets value: semantics not established";
+
+    /// <summary>Reason for morph data with no morph beyond the base (morph 0).</summary>
+    public const string NoMorphTargetsReason = "no morph targets beyond the base (morph 0)";
+
+    /// <summary>Reason for the morph data of a second morpher controller on one geometry.</summary>
+    public const string ExtraMorpherReason = "second morpher controller on the same geometry: not typed";
 
     /// <summary>Interim reason for material and property blocks until slice 5.</summary>
     public const string MaterialReason = "not typed yet (slice 5: materials)";
@@ -101,7 +127,7 @@ internal static class NifModelCoverage
 
     private static readonly HashSet<string> GeometryDataTypes = new(StringComparer.Ordinal)
     {
-        "NiTriShapeData", "NiTriStripsData", "BSPackedAdditionalGeometryData", "NiMorphData"
+        "NiTriShapeData", "NiTriStripsData", "NiMorphData"
     };
 
     private static readonly HashSet<string> SkinTypes = new(StringComparer.Ordinal)
@@ -187,11 +213,22 @@ internal static class NifModelCoverage
     }
 
     /// <summary>Classifies one block (see the type remarks for the precedence).</summary>
+    /// <param name="schema">The nif.xml definitions.</param>
+    /// <param name="blockIndex">The block.</param>
+    /// <param name="type">Its type name.</param>
+    /// <param name="producedNode">Whether the block was placed as at least one node.</param>
+    /// <param name="referenceReachable">Whether the block is reachable from the footer roots through Ref links.</param>
+    /// <param name="disposition">A sub-reader's decision for the block, which takes precedence when present.</param>
     public static ModelSourceClassification Classify(NifSchema schema, int blockIndex, string type, bool producedNode,
-        bool referenceReachable)
+        bool referenceReachable, NifModelBlockDisposition? disposition = null)
     {
         ArgumentNullException.ThrowIfNull(schema);
         var identity = Identity(blockIndex);
+        if (disposition is { } decided)
+        {
+            return new ModelSourceClassification(identity, decided.Kind, decided.Reason);
+        }
+
         if (!producedNode)
         {
             if (!referenceReachable)
@@ -213,8 +250,10 @@ internal static class NifModelCoverage
     }
 
     /// <summary>
-    ///     The NativeOnly reason for a block type, or null for the plan's typed node types. Order matters: Havok and
-    ///     particle controllers are checked before the generic controller rule, particles before geometry.
+    ///     The NativeOnly reason for a block type, or null for the plan's typed node types and the geometry types the
+    ///     geometry reader decides per block. Order matters: Havok and particle controllers are checked before the generic
+    ///     controller rule, particles before geometry. A geometry, data or morph data block the geometry reader visited
+    ///     never reaches this table (its disposition wins), so the data rows here name data nothing placed references.
     /// </summary>
     public static string? CategoryReason(NifSchema schema, string type)
     {
@@ -261,9 +300,24 @@ internal static class NifModelCoverage
             return CameraLightReason;
         }
 
-        if (schema.Inherits(type, "NiTriBasedGeom") || GeometryDataTypes.Contains(type))
+        if (NifModelGeometryReader.IsGeometryType(type))
         {
-            return GeometryReason;
+            return null;
+        }
+
+        if (schema.Inherits(type, "NiTriBasedGeom"))
+        {
+            return OtherGeometryReason;
+        }
+
+        if (GeometryDataTypes.Contains(type))
+        {
+            return UnusedGeometryDataReason;
+        }
+
+        if (string.Equals(type, NifModelGeometryReader.PackedAdditionalDataType, StringComparison.Ordinal))
+        {
+            return PackedGeometryReason;
         }
 
         if (string.Equals(type, "NiAdditionalGeometryData", StringComparison.Ordinal))

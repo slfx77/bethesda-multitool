@@ -1,10 +1,13 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
+using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 
@@ -105,19 +108,70 @@ internal static class NifModelTestSupport
     ///     below BS 100: Data (Ref), Skin Instance (Ref), Material Data (Num Materials uint = 0, Active Material int = -1,
     ///     Material Needs Update bool since 20.2.0.7); Shader Property and Alpha Property are BS &gt; 34 only.
     /// </summary>
-    public static int AddTriShape(NifTestFileBuilder builder, int nameIndex, int data = -1)
+    public static int AddTriShape(NifTestFileBuilder builder, int nameIndex, int data = -1, int controller = -1,
+        int skinInstance = -1)
     {
         var bs = builder.BsVersion;
-        return builder.AddBlock("NiTriShape", w =>
+        return builder.AddBlock("NiTriShape",
+            w => NifTestBlockLayouts.GeometryShape(w, bs, nameIndex, data, skinInstance, controller));
+    }
+
+    /// <summary>Adds a NiTriStrips (the same NiGeometry layout as <see cref="AddTriShape" />).</summary>
+    public static int AddTriStrips(NifTestFileBuilder builder, int nameIndex, int data = -1, int controller = -1)
+    {
+        var bs = builder.BsVersion;
+        return builder.AddBlock("NiTriStrips",
+            w => NifTestBlockLayouts.GeometryShape(w, bs, nameIndex, data, controller: controller));
+    }
+
+    /// <summary>Adds a NiTriShapeData with the given streams and stored triangle list.</summary>
+    public static int AddTriShapeData(NifTestFileBuilder builder, NifTestGeometryStreams streams,
+        ushort[] triangleIndices, bool hasTriangles = true, ushort[][]? matchGroups = null)
+    {
+        return builder.AddBlock("NiTriShapeData", w =>
         {
-            NifTestBlockLayouts.ObjectNet(w, nameIndex);
-            NifTestBlockLayouts.AvObject(w, bs, 0x0E, (0f, 0f, 0f), NifTestBlockLayouts.Identity, 1f);
-            w.Ref(data);
-            w.Ref(-1);
-            w.U32(0);
-            w.I32(-1);
-            w.Bool(false);
+            NifTestBlockLayouts.GeometryData(w, streams);
+            NifTestBlockLayouts.TriShapeDataTail(w, triangleIndices, hasTriangles, matchGroups);
         });
+    }
+
+    /// <summary>Adds a NiTriStripsData with the given streams and strips.</summary>
+    public static int AddTriStripsData(NifTestFileBuilder builder, NifTestGeometryStreams streams, ushort[][] strips)
+    {
+        return builder.AddBlock("NiTriStripsData", w =>
+        {
+            NifTestBlockLayouts.GeometryData(w, streams);
+            NifTestBlockLayouts.TriStripsDataTail(w, strips);
+        });
+    }
+
+    /// <summary>
+    ///     Builds the common geometry fixture: 0 NiNode "Root" [1], 1 NiTriShape "Shape" (data 2), 2 NiTriShapeData.
+    /// </summary>
+    public static byte[] SingleTriShape(NifTestGeometryStreams streams, ushort[] triangleIndices, bool bigEndian = false,
+        uint bs = 34)
+    {
+        var builder = new NifTestFileBuilder(bigEndian, bs);
+        AddNode(builder, builder.AddString("Root"), [1]);
+        AddTriShape(builder, builder.AddString("Shape"), 2);
+        AddTriShapeData(builder, streams, triangleIndices);
+        return builder.Build();
+    }
+
+    /// <summary>The single primitive of the mesh placed by the node named <paramref name="nodeName" />.</summary>
+    public static ScenePrimitive PrimitiveOf(ModelDocument document, string nodeName)
+    {
+        var node = document.Nodes.Single(n => n.Name == nodeName);
+        var mesh = Assert.IsType<int>(node.MeshIndex);
+        return Assert.Single(document.Meshes[mesh].Primitives);
+    }
+
+    /// <summary>The parsed payload of the <c>bmt.nif.primitive</c> row for one mesh.</summary>
+    public static JsonObject PrimitivePayload(ModelDocument document, int meshIndex)
+    {
+        var row = Rows(document, NifModelGeometryReader.PrimitiveKind)
+            .Single(r => r.Target.Kind == SceneElementKind.Primitive && r.Target.Index == meshIndex);
+        return JsonNode.Parse(row.PayloadJson)!.AsObject();
     }
 
     /// <summary>Adds a NiAlphaProperty (nif.xml:5449-5470): NiObjectNET, Flags (ushort), Threshold (byte).</summary>
@@ -142,6 +196,12 @@ internal static class NifModelTestSupport
         var row = Rows(document, NifModelNativeState.BlockKind)
             .Single(r => r.SourceLocation?.ElementIdentity == $"block:{blockIndex}");
         return JsonNode.Parse(row.PayloadJson)!.AsObject();
+    }
+
+    /// <summary>A diagnostic's text (the reader emits raw text, which resolves unchanged in any catalog).</summary>
+    public static string DiagnosticText(SceneDiagnostic diagnostic)
+    {
+        return diagnostic.Message.Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
     }
 
     /// <summary>An ASCII string as raw bytes.</summary>

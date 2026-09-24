@@ -10,11 +10,13 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     Builds the NIF native-state rows (plan section 3, "Common to every block" and "Document and header"): one
-///     <see cref="HeaderKind" /> row for the document and one <see cref="BlockKind" /> row per census block, each at
-///     payload version <see cref="PayloadVersion" />. A block row targets the first node the block produced, or the
-///     document when it produced none; its payload holds the block's index, type, offset, size, name, decode outcome,
-///     node facts (flags, transform analysis, occurrences, null-child ordinals) and decoded fields.
+///     Builds the NIF native-state rows (plan section 3, "Common to every block", "Document and header" and
+///     "Geometry"): one <see cref="HeaderKind" /> row for the document, one <see cref="BlockKind" /> row per census block,
+///     each at payload version <see cref="PayloadVersion" />, and one <see cref="NifModelGeometryReader.PrimitiveKind" />
+///     row per emitted primitive. A block row targets the first node the block produced, else the first mesh it fed (a
+///     geometry data or morph data block), else the document; its payload holds the block's index, type, offset, size,
+///     name, decode outcome, node facts (flags, transform analysis, occurrences, null-child ordinals) and decoded fields.
+///     A primitive row targets primitive 0 of its mesh and is located at its data block.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -25,10 +27,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     </para>
 ///     <para>
 ///         The document budget (<see cref="ModelDocument.MaximumNativePayloadBytes" />, counting two bytes per payload
-///         character plus raw bytes) is kept by reserving, before any row is written, the exact size of a minimal row
-///         (index, type, offset, size) for every block. Each block then gets its full row, its full row without raw
-///         bytes, or its minimal row, whichever is the first to fit beside the reserve for the rows after it; each
-///         downgrade is stated in the row. The caller bounds the row count (one header row plus one row per block).
+///         character plus raw bytes) is kept by reserving, before any block row is written, the header row, every
+///         primitive row (small: its arrays are summarized the same way) and the exact size of a minimal row (index,
+///         type, offset, size) for every block. Each block then gets its full row, its full row without raw bytes, or its
+///         minimal row, whichever is the first to fit beside the reserve for the rows after it; each downgrade is stated
+///         in the row. The caller bounds the row count (one header row, one row per block and one per primitive).
 ///     </para>
 /// </remarks>
 internal static class NifModelNativeState
@@ -51,19 +54,33 @@ internal static class NifModelNativeState
     /// <summary>The BSStreamHeader export strings present below BS 103, in file order.</summary>
     private static readonly string[] StreamHeaderFields = ["author", "processScript", "exportScript"];
 
-    /// <summary>Builds the header row and one row per block.</summary>
+    /// <summary>Builds the header row, one row per block and one row per primitive.</summary>
     /// <exception cref="NotSupportedException">Even minimal rows for every block exceed the document budget.</exception>
     public static IReadOnlyList<SceneNativeState> Build(NifModelReadState state, NifModelNodeGraph graph,
-        CancellationToken cancellationToken)
+        NifModelGeometryResult geometry, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(geometry);
         var full = state.NativeDetail == ModelNativeDetail.Full;
         var blocks = state.Blocks;
-        var rows = new List<SceneNativeState>(blocks.Count + 1);
+        var rows = new List<SceneNativeState>(blocks.Count + geometry.PrimitiveRows.Count + 1);
 
         var (headerJson, headerRaw) = HeaderRow(state, full);
         long used = Bytes(headerJson, headerRaw);
+
+        var primitiveRows = new List<SceneNativeState>(geometry.PrimitiveRows.Count);
+        foreach (var primitive in geometry.PrimitiveRows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var payload = PrimitivePayload(primitive);
+            used += 2L * payload.Length;
+            var data = blocks[primitive.DataBlockIndex];
+            primitiveRows.Add(new SceneNativeState(
+                new SceneElementRef(SceneElementKind.Primitive, primitive.MeshIndex, 0),
+                NifModelGeometryReader.PrimitiveKind, NifModelGeometryReader.PrimitivePayloadVersion, payload,
+                Location(state, NifModelCoverage.Identity(primitive.DataBlockIndex), data.Offset, data.Size)));
+        }
 
         var minimal = new string[blocks.Count];
         long reserve = 0;
@@ -90,11 +107,33 @@ internal static class NifModelNativeState
             var (payload, raw) = BlockRow(state, graph, i, full, available, minimal[i]);
             used += Bytes(payload, raw);
             var block = blocks[i];
-            rows.Add(new SceneNativeState(Target(graph, i), BlockKind, PayloadVersion, payload,
+            rows.Add(new SceneNativeState(Target(graph, geometry, i), BlockKind, PayloadVersion, payload,
                 Location(state, NifModelCoverage.Identity(i), block.Offset, block.Size), raw));
         }
 
+        rows.AddRange(primitiveRows);
         return rows;
+    }
+
+    /// <summary>
+    ///     A primitive row's payload. Its arrays are already bounded (summarized over 64 elements), so it stays far below
+    ///     the per-row limit; should a pathological row exceed it, the row keeps its identity and says it was summarized.
+    /// </summary>
+    private static string PrimitivePayload(NifModelPrimitiveRow primitive)
+    {
+        var text = primitive.Payload.ToJsonString();
+        if (text.Length <= SceneNativeState.MaximumPayloadCharacters)
+        {
+            return text;
+        }
+
+        return new JsonObject
+        {
+            ["geometryBlock"] = primitive.Payload["geometryBlock"]?.DeepClone(),
+            ["dataBlock"] = primitive.DataBlockIndex,
+            ["summarized"] = string.Create(CultureInfo.InvariantCulture,
+                $"the primitive facts exceed {SceneNativeState.MaximumPayloadCharacters} characters")
+        }.ToJsonString();
     }
 
     private static (string Payload, ReadOnlyMemory<byte>? Raw) BlockRow(NifModelReadState state,
@@ -381,11 +420,16 @@ internal static class NifModelNativeState
         return table;
     }
 
-    private static SceneElementRef Target(NifModelNodeGraph graph, int blockIndex)
+    private static SceneElementRef Target(NifModelNodeGraph graph, NifModelGeometryResult geometry, int blockIndex)
     {
         var occurrences = graph.OccurrencesByBlock[blockIndex];
-        return occurrences.Count > 0
-            ? new SceneElementRef(SceneElementKind.Node, occurrences[0])
+        if (occurrences.Count > 0)
+        {
+            return new SceneElementRef(SceneElementKind.Node, occurrences[0]);
+        }
+
+        return geometry.MeshByFedBlock.TryGetValue(blockIndex, out var mesh)
+            ? new SceneElementRef(SceneElementKind.Mesh, mesh)
             : new SceneElementRef(SceneElementKind.Document);
     }
 
