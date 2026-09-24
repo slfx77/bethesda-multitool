@@ -182,6 +182,59 @@ public class NifModelGeometryTests
     }
 
     /// <summary>
+    ///     A UV set holding NaN or infinity (measured in 4 FNV and 5 FO3 retail files, e.g. nv_thetops_pool.nif with 2 of
+    ///     766 components) keeps its exact bits in a UInt32 x2 attribute and gets a diagnostic; only the non-finite
+    ///     components read as 0, the other vertices keep their coordinates, and the document validates. With finite
+    ///     colors beside them (the retail shape, scolbld06georgetown01.nif) the primary color index still names the
+    ///     color attribute, not the raw UV one added before it. Control: the finite fixture yields no raw attribute, no
+    ///     diagnostic and a zero count.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Uvs_NonFinite_KeepTheirBits_InARawAttribute_WithZeroedComponentsAndADiagnostic(bool bigEndian)
+    {
+        uint[] uvBits =
+        [
+            Bit(0.25f), Bit(0.1f),
+            0xFFC00000u, Bit(0.1f),
+            Bit(0.25f), 0x7F800000u,
+            Bit(1.5f), Bit(-0.5f)
+        ];
+        var streams = new NifTestGeometryStreams
+        {
+            Vertices = QuadVertices, Normals = QuadNormals, Colors = QuadColors, UvBits = uvBits
+        };
+
+        var document = Read(SingleTriShape(streams, QuadTriangles, bigEndian)).Document;
+        var primitive = PrimitiveOf(document, "Shape");
+
+        Assert.Equal(new Vector2(0.25f, 0.1f), primitive.Vertices[0].TexCoord);
+        Assert.Equal(new Vector2(0f, 0.1f), primitive.Vertices[1].TexCoord);
+        Assert.Equal(new Vector2(0.25f, 0f), primitive.Vertices[2].TexCoord);
+        Assert.Equal(new Vector2(1.5f, -0.5f), primitive.Vertices[3].TexCoord);
+        Assert.Equal(2, primitive.Attributes.Count);
+        var stream = Assert.Single(primitive.Attributes,
+            a => a.Name == NifModelGeometryData.RawTexCoordAttribute + "0.raw");
+        Assert.Equal(NifModelGeometryData.VertexColorAttribute,
+            primitive.Attributes[Assert.IsType<int>(primitive.PrimaryColorAttributeIndex)].Name);
+        Assert.Equal(SceneAttributeComponentType.UInt32, stream.ComponentType);
+        Assert.Equal(2, stream.Components);
+        Assert.Equal(LittleEndian(uvBits), stream.CopyContent());
+        var diagnostic = Assert.Single(document.Diagnostics,
+            d => d.Code == NifModelGeometryData.NonFiniteTexCoordDiagnostic);
+        Assert.Contains("Block 2 (NiTriShapeData): 2 texture-coordinate component(s) of UV set 0", DiagnosticText(diagnostic));
+        Assert.Equal(2, (int)PrimitivePayload(document, 0)["texCoordNonFiniteComponents"]!);
+        SceneValidation.ValidateStructure(document);
+
+        var control = Read(SingleTriShape(Quad(QuadNormals, uvs: QuadUvs), QuadTriangles, bigEndian)).Document;
+        var controlPrimitive = PrimitiveOf(control, "Shape");
+        Assert.DoesNotContain(controlPrimitive.Attributes, a => a.Name.StartsWith(NifModelGeometryData.RawTexCoordAttribute, StringComparison.Ordinal));
+        Assert.DoesNotContain(control.Diagnostics, d => d.Code == NifModelGeometryData.NonFiniteTexCoordDiagnostic);
+        Assert.Equal(0, (int)PrimitivePayload(control, 0)["texCoordNonFiniteComponents"]!);
+    }
+
+    /// <summary>
     ///     UV set 0 is copied with no V flip (NIF, the document and DDS are all top-left origin). Control: the fixture is
     ///     asymmetric, so the flipped reading 1 - v differs on every vertex.
     /// </summary>

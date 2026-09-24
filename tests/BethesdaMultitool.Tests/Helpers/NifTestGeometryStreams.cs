@@ -40,6 +40,9 @@ internal sealed class NifTestGeometryStreams
     /// <summary>UV set 0, two floats per vertex; setting it sets BS Data Flags bit 0.</summary>
     public float[]? Uvs { get; init; }
 
+    /// <summary>UV set 0 as exact IEEE bits (NaN payloads), two per vertex; overrides <see cref="Uvs" />.</summary>
+    public uint[]? UvBits { get; init; }
+
     /// <summary>The Additional Data link (-1 for none).</summary>
     public int AdditionalData { get; init; } = -1;
 
@@ -53,5 +56,6 @@ internal sealed class NifTestGeometryStreams
     public ushort VertexCount => NumVertices ?? (ushort)(Vertices.Length / 3);
 
     /// <summary>The BS Data Flags value written: bit 0 for UV set 0, bit 12 for tangents.</summary>
-    public ushort BsDataFlags => (ushort)((Uvs is null ? 0 : 0x0001) | (Tangents is null ? 0 : 0x1000));
+    public ushort BsDataFlags =>
+        (ushort)((Uvs is null && UvBits is null ? 0 : 0x0001) | (Tangents is null ? 0 : 0x1000));
 }

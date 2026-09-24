@@ -226,14 +226,45 @@ internal static class NifModelOracleSupport
             return $"{where}: the oracle has {expected.Length / 2} UVs, the reader {primitive.Vertices.Count}.";
         }
 
+        // The reader neutralizes a NaN or infinite component to 0 and keeps the set's exact bits in a raw attribute;
+        // the oracle keeps the stored value. Both are checked where they differ, so the comparison stays exact.
+        var raw = primitive.Attributes.FirstOrDefault(a =>
+            a.Name == NifModelGeometryData.RawTexCoordAttribute + "0.raw")?.CopyContent();
         for (var i = 0; i < primitive.Vertices.Count; i++)
         {
             var uv = primitive.Vertices[i].TexCoord;
-            if (BitConverter.SingleToUInt32Bits(expected[i * 2]) != BitConverter.SingleToUInt32Bits(uv.X) ||
-                BitConverter.SingleToUInt32Bits(expected[i * 2 + 1]) != BitConverter.SingleToUInt32Bits(uv.Y))
+            for (var c = 0; c < 2; c++)
             {
-                return string.Create(CultureInfo.InvariantCulture,
-                    $"{where}: UV {i}: oracle ({expected[i * 2]:R}, {expected[i * 2 + 1]:R}), reader ({uv.X:R}, {uv.Y:R}).");
+                var stored = expected[i * 2 + c];
+                var read = c == 0 ? uv.X : uv.Y;
+                if (float.IsFinite(stored))
+                {
+                    if (BitConverter.SingleToUInt32Bits(stored) != BitConverter.SingleToUInt32Bits(read))
+                    {
+                        return string.Create(CultureInfo.InvariantCulture,
+                            $"{where}: UV {i} component {c}: oracle {stored:R}, reader {read:R}.");
+                    }
+
+                    continue;
+                }
+
+                if (BitConverter.SingleToUInt32Bits(read) != 0)
+                {
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"{where}: UV {i} component {c}: the stored value is not finite, the reader gives {read:R} instead of 0.");
+                }
+
+                if (raw is null)
+                {
+                    return $"{where}: UV {i} component {c}: the stored value is not finite and no raw attribute keeps its bits.";
+                }
+
+                var rawBits = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan((i * 2 + c) * 4));
+                if (rawBits != BitConverter.SingleToUInt32Bits(stored))
+                {
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"{where}: UV {i} component {c}: raw bits 0x{rawBits:X8} differ from the stored 0x{BitConverter.SingleToUInt32Bits(stored):X8}.");
+                }
             }
         }
 

@@ -167,7 +167,14 @@ internal static class NifTestBlockLayouts
             w.F32s(streams.Colors);
         }
 
-        if (streams.Uvs is not null)
+        if (streams.UvBits is not null)
+        {
+            foreach (var bits in streams.UvBits)
+            {
+                w.U32(bits);
+            }
+        }
+        else if (streams.Uvs is not null)
         {
             w.F32s(streams.Uvs);
         }

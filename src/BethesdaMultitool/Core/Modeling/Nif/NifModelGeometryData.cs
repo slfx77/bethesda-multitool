@@ -23,11 +23,18 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         non-primary <see cref="RawVertexColorAttribute" /> (UInt32 x4, because Shared rejects non-finite Float32
 ///         attributes), neutral portable colors and a diagnostic. Tangents: the stored "Tangents" xyz, with
 ///         w = sign(dot(cross(N, T), B)) and +1 where that is zero or not finite (counted, Assumed); the stored
-///         bitangents stay in native state. Triangles: see <see cref="NifStripTriangulator" />.
+///         bitangents stay in native state. Triangles: see <see cref="NifStripTriangulator" />. Texture coordinates
+///         holding NaN or infinity (measured 2026-09-24: 5 blocks in 4 FNV and 7 blocks in 5 FO3 retail files, e.g.
+///         nv_hooverdam_aagun.nif with 152 of 208 components, nv_thetops_pool.nif with 2 of 766) keep the set's exact
+///         bits in a <see cref="RawTexCoordAttribute" /> UInt32 x2 attribute and a diagnostic; only the non-finite
+///         components read as 0 in the portable coordinates, per component, so the finite vertices of the same set keep
+///         their texturing (unlike colors, which are neutralized as a whole block, a bad coordinate poisons only its own
+///         vertex).
 ///     </para>
 ///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" /> naming the block, field, element and offset: a
-///         triangle or strip index at or beyond Num Vertices, or a non-finite position, normal or texture coordinate.
+///         triangle or strip index at or beyond Num Vertices, or a non-finite position or normal (neither occurs in any
+///         retail PC file: 0 of 14,880 FNV and 10,988 FO3 meshes).
 ///     </para>
 /// </remarks>
 internal sealed class NifModelGeometryData
@@ -51,6 +58,15 @@ internal sealed class NifModelGeometryData
 
     /// <summary>Diagnostic code for a color array holding a non-finite value.</summary>
     public const string NonFiniteColorDiagnostic = "bmt.nif.non-finite-vertex-colors";
+    /// <summary>
+    ///     The attribute name prefix that keeps a non-finite texture-coordinate set's exact bits; the set index follows
+    ///     (<c>nif.texCoord0.raw</c>).
+    /// </summary>
+    public const string RawTexCoordAttribute = "nif.texCoord";
+    /// <summary>The semantic declared for a <see cref="RawTexCoordAttribute" /> attribute.</summary>
+    public const string RawTexCoordSemantic = "bmt.nif.texture-coordinate-float-bits";
+    /// <summary>Diagnostic code for a texture-coordinate set holding a non-finite value.</summary>
+    public const string NonFiniteTexCoordDiagnostic = "bmt.nif.non-finite-texture-coordinates";
 
     /// <summary>Diagnostic code for a tangent array holding a non-finite value.</summary>
     public const string NonFiniteTangentDiagnostic = "bmt.nif.non-finite-tangents";
@@ -62,6 +78,7 @@ internal sealed class NifModelGeometryData
     private readonly NifDecodedBlock _block;
     private readonly NifFloatArrayValue? _bitangents;
     private readonly int _colorNonFinite;
+    private readonly int _texCoordNonFinite;
     private readonly int _colorOutOfUnitRange;
     private readonly int _handednessNegative;
     private readonly int _handednessPositive;
@@ -84,7 +101,7 @@ internal sealed class NifModelGeometryData
         IReadOnlyList<SceneVertex> vertices, NifTriangulation triangulation, bool normalsAuthored,
         SceneTangents? tangents, NifFloatArrayValue? bitangents, (int Positive, int Negative, int Undetermined) handedness,
         IReadOnlyList<SceneTextureCoordinates> additional, int uvSetCount, IReadOnlyList<SceneAttributeStream> attributes,
-        int? primaryColor, int colorNonFinite, int colorOutOfUnitRange, bool hasTangentArrays)
+        int? primaryColor, int colorNonFinite, int colorOutOfUnitRange, bool hasTangentArrays, int texCoordNonFinite)
     {
         _block = block;
         VertexCount = vertexCount;
@@ -105,6 +122,7 @@ internal sealed class NifModelGeometryData
         PrimaryColorAttributeIndex = primaryColor;
         _colorNonFinite = colorNonFinite;
         _colorOutOfUnitRange = colorOutOfUnitRange;
+        _texCoordNonFinite = texCoordNonFinite;
         HasTangentArrays = hasTangentArrays;
     }
 
@@ -218,6 +236,29 @@ internal sealed class NifModelGeometryData
         var (colorNonFinite, colorOutOfRange) = colors is null ? (0, 0) : ColorCensus(colors);
         var attributes = new List<SceneAttributeStream>();
         int? primaryColor = null;
+        var texCoordNonFinite = 0;
+        for (var set = 0; set < uvSets.Count; set++)
+        {
+            var first = FirstNonFinite(uvSets[set]);
+            if (first < 0)
+            {
+                continue;
+            }
+
+            var count = CountNonFinite(uvSets[set]);
+            texCoordNonFinite += count;
+            attributes.Add(new SceneAttributeStream(
+                string.Create(CultureInfo.InvariantCulture, $"{RawTexCoordAttribute}{set}.raw"), RawTexCoordSemantic,
+                SceneAttributeDomain.Vertex, SceneAttributeComponentType.UInt32, 2, vertexCount,
+                LittleEndianBits(uvSets[set])));
+            diagnostics.Add(NonFiniteTexCoordDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                $"Block {block.Index} ({block.Type}): {count} texture-coordinate component(s) of UV set {set} are NaN " +
+                $"or infinite (first at element {first / 2}, offset " +
+                $"0x{ElementOffset(block, "UV Sets", set * vertexCount * 2 + first, 4):X}). Those components read as 0 " +
+                $"in the portable coordinates; the set's exact bits are kept in the '{RawTexCoordAttribute}{set}.raw' " +
+                $"attribute and native state."));
+        }
+
         if (colors is not null)
         {
             var bytes = LittleEndianBits(colors);
@@ -227,7 +268,7 @@ internal sealed class NifModelGeometryData
                     SceneAttributeDomain.Vertex, SceneAttributeComponentType.Float32, 4, vertexCount, bytes,
                     colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
                     colorSpaceEvidence: ColorSpaceEvidence));
-                primaryColor = 0;
+                primaryColor = attributes.Count - 1;
             }
             else
             {
@@ -272,7 +313,7 @@ internal sealed class NifModelGeometryData
             var color = colors is null || colorNonFinite > 0
                 ? Vector4.One
                 : new Vector4(colors.Get(i, 0), colors.Get(i, 1), colors.Get(i, 2), colors.Get(i, 3));
-            var uv = uv0 is null ? Vector2.Zero : new Vector2(uv0.Get(i, 0), uv0.Get(i, 1));
+            var uv = uv0 is null ? Vector2.Zero : new Vector2(Finite(uv0.Get(i, 0)), Finite(uv0.Get(i, 1)));
             vertices[i] = new SceneVertex(
                 new Vector3(positions.Get(i, 0), positions.Get(i, 1), positions.Get(i, 2)), normal, color, uv);
         }
@@ -283,7 +324,7 @@ internal sealed class NifModelGeometryData
             var values = new Vector2[vertexCount];
             for (var i = 0; i < vertexCount; i++)
             {
-                values[i] = new Vector2(uvSets[set].Get(i, 0), uvSets[set].Get(i, 1));
+                values[i] = new Vector2(Finite(uvSets[set].Get(i, 0)), Finite(uvSets[set].Get(i, 1)));
             }
 
             additional.Add(new SceneTextureCoordinates(values, cancellationToken));
@@ -291,7 +332,7 @@ internal sealed class NifModelGeometryData
 
         return new NifModelGeometryData(block, vertexCount, positions, vertices, triangulation, normals is not null,
             tangents, bitangents, handedness, additional.AsReadOnly(), uvSets.Count, attributes.AsReadOnly(),
-            primaryColor, colorNonFinite, colorOutOfRange, tangentValues is not null);
+            primaryColor, colorNonFinite, colorOutOfRange, tangentValues is not null, texCoordNonFinite);
     }
 
     /// <summary>
@@ -328,6 +369,7 @@ internal sealed class NifModelGeometryData
             ? "authored"
             : "absent: normals are (0, 0, 0) with NormalMode Flat and Flat provenance";
         facts["uvSets"] = UvSetCount;
+        facts["texCoordNonFiniteComponents"] = _texCoordNonFinite;
         facts["uvVFlip"] = false;
         facts["vertexColors"] = ColorFacts(root);
         facts["triangles"] = TriangleFacts(root);
@@ -550,7 +592,6 @@ internal sealed class NifModelGeometryData
                 throw Shape(block, "UV Sets", row);
             }
 
-            RequireFinite(block, set, "UV Sets", sets.Count * vertexCount * 2);
             sets.Add(set);
         }
 
@@ -608,6 +649,27 @@ internal sealed class NifModelGeometryData
             $"NIF block {block.Index} ({block.Type}), field '{field}' element {element} component " +
             $"{index % values.ComponentsPerElement} at offset 0x{ElementOffset(block, field, baseComponent + index, 4):X}: " +
             $"the value 0x{bits:X8} is not finite."));
+    }
+
+    /// <summary>A stored component, or 0 when it is NaN or infinite (the portable value of a non-finite coordinate).</summary>
+    private static float Finite(float value)
+    {
+        return float.IsFinite(value) ? value : 0f;
+    }
+
+    /// <summary>The number of NaN or infinite components in the array.</summary>
+    private static int CountNonFinite(NifFloatArrayValue values)
+    {
+        var count = 0;
+        foreach (var bits in values.Bits)
+        {
+            if (!float.IsFinite(BitConverter.UInt32BitsToSingle(bits)))
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private static int FirstNonFinite(NifFloatArrayValue values)
