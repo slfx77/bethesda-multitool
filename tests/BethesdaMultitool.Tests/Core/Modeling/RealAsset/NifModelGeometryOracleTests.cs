@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
 using Xunit;
@@ -40,12 +41,17 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         triangle (combat armor go.nif), a skinned shape (upperbody), a landscape LOD block with NiAdditionalGeometryData
 ///         and stitching triangles, and two geometry-morph meshes (a flag and an effect with NiTexturingProperty).
 ///     </para>
+///     <para>
+///         Each file is read from the unpacked PC final tree when it is present, else from the Steam final build's
+///         archives (<see cref="GameFileSystem.OpenDataFolder" />); the pinned SHA-256 proves both are the same bytes.
+///     </para>
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifModelGeometryOracleTests
 {
-    private const string DataDirectory = "Unpacked_Builds/PC_Final_Unpacked/Data";
+    private const string LooseDataDirectory = "Unpacked_Builds/PC_Final_Unpacked/Data";
+    private const string ArchiveDataDirectory = "Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data";
 
     [Theory]
     [InlineData("meshes/clutter/junk/tincan01.nif",
@@ -65,11 +71,7 @@ public sealed class NifModelGeometryOracleTests
     public void Geometry_MatchesTheBindPoseExtractor_BitForBit(string relativePath, string sha256)
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var dataDirectory = RealAssetPaths.SampleDirectory(DataDirectory);
-        Assert.SkipWhen(dataDirectory is null, RealAssetPaths.SkipMessage(DataDirectory));
-        var path = Path.Combine(dataDirectory, relativePath);
-        Assert.True(File.Exists(path), $"The named retail fixture is missing: {path}");
-        var bytes = File.ReadAllBytes(path);
+        var bytes = ReadFixture(relativePath);
         Assert.Equal(sha256, Convert.ToHexStringLower(SHA256.HashData(bytes)));
 
         var document = Read(bytes, path: relativePath).Document;
@@ -136,6 +138,23 @@ public sealed class NifModelGeometryOracleTests
         var moved = controlPrimitive.Vertices.Select(v => v.Position).ToList();
         moved[^1] = moved[^1] with { X = MathF.BitIncrement(moved[^1].X) };
         Assert.NotNull(FirstMismatch(controlSubmesh.Positions, moved, "control"));
+    }
+
+    /// <summary>Reads a fixture from the unpacked tree, else from the Steam final build's archives.</summary>
+    private static byte[] ReadFixture(string relativePath)
+    {
+        if (RealAssetPaths.SampleDirectory(LooseDataDirectory) is { } loose &&
+            File.Exists(Path.Combine(loose, relativePath)))
+        {
+            return File.ReadAllBytes(Path.Combine(loose, relativePath));
+        }
+
+        var data = RealAssetPaths.SampleDirectory(ArchiveDataDirectory);
+        Assert.SkipWhen(data is null, RealAssetPaths.SkipMessage(ArchiveDataDirectory));
+        using var files = GameFileSystem.OpenDataFolder(data);
+        var bytes = files.TryReadAllBytes(relativePath);
+        Assert.True(bytes is not null, $"The named retail fixture is missing from {data}: {relativePath}");
+        return bytes;
     }
 
     /// <summary>
