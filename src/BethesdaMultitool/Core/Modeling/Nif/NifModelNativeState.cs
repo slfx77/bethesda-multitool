@@ -10,16 +10,17 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     Builds the NIF native-state rows (plan section 3, "Common to every block", "Document and header", "Geometry" and
-///     "Materials and properties"): one <see cref="HeaderKind" /> row for the document, one <see cref="BlockKind" /> row
-///     per census block, each at payload version <see cref="PayloadVersion" />, one
-///     <see cref="NifModelGeometryReader.PrimitiveKind" /> row per emitted primitive, and the appearance rows the
-///     material reader and texture source built (<c>bmt.nif.material</c> per material, <c>bmt.nif.texture</c> per
-///     image). A block row targets the first node the block produced, else the first mesh it fed (a geometry data or
-///     morph data block), else the first material or image it fed (a property, texture set or NiSourceTexture), else the
-///     document; its payload holds the block's index, type, offset, size, name, decode outcome, node facts (flags,
-///     transform analysis, occurrences, null-child ordinals) and decoded fields. A primitive row targets primitive 0 of
-///     its mesh and is located at its data block.
+///     Builds the NIF native-state rows (plan section 3, "Common to every block", "Document and header", "Geometry",
+///     "Skin" and "Materials and properties"): one <see cref="HeaderKind" /> row for the document, one
+///     <see cref="BlockKind" /> row per census block, each at payload version <see cref="PayloadVersion" />, one
+///     <see cref="NifModelGeometryReader.PrimitiveKind" /> row per emitted primitive, and the rows the sub-readers built
+///     already (<c>bmt.nif.material</c> per material, <c>bmt.nif.texture</c> per image, <c>bmt.nif.skin</c> per skin). A
+///     block row targets the first node the block produced, else the first mesh it fed (a geometry data or morph data
+///     block), else the first element it fed (a property, texture set or NiSourceTexture: its material or image; a skin
+///     instance, skin data or partition: its skin; a LOD data block: its LOD node), else the document; its payload holds
+///     the block's index, type, offset, size, name, decode outcome, node facts (flags, transform analysis, occurrences,
+///     null-child ordinals, palette name, and the switch, LOD, hidden and billboard facts of the layer reader) and
+///     decoded fields. A primitive row targets primitive 0 of its mesh and is located at its data block.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -31,7 +32,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <para>
 ///         The document budget (<see cref="ModelDocument.MaximumNativePayloadBytes" />, counting two bytes per payload
 ///         character plus raw bytes) is kept by reserving, before any block row is written, the header row, every
-///         primitive and appearance row (small: their arrays are summarized the same way) and the exact size of a minimal
+///         primitive and prebuilt row (small: their arrays are summarized the same way) and the exact size of a minimal
 ///         row (index,
 ///         type, offset, size) for every block. Each block then gets its full row, its full row without raw bytes, or its
 ///         minimal row, whichever is the first to fit beside the reserve for the rows after it; each downgrade is stated
@@ -58,30 +59,39 @@ internal static class NifModelNativeState
     /// <summary>The BSStreamHeader export strings present below BS 103, in file order.</summary>
     private static readonly string[] StreamHeaderFields = ["author", "processScript", "exportScript"];
 
-    /// <summary>Builds the header row, one row per block, one row per primitive and the appearance rows.</summary>
+    /// <summary>Builds the header row, one row per block, one row per primitive and the prebuilt rows.</summary>
     /// <param name="state">The read state.</param>
-    /// <param name="graph">The walked hierarchy.</param>
+    /// <param name="graph">The hierarchy with its placements applied.</param>
     /// <param name="geometry">The geometry reader's result.</param>
-    /// <param name="appearanceRows">The material and texture rows, already built (no raw bytes).</param>
-    /// <param name="appearanceTargets">For each property, texture set or texture block, the element it fed.</param>
+    /// <param name="prebuiltRows">The material, texture and skin rows, already built (no raw bytes).</param>
+    /// <param name="fedTargets">
+    ///     For each property, texture set, texture, skin or LOD data block, the element it fed (the target of its block
+    ///     row when it produced no node and fed no mesh).
+    /// </param>
+    /// <param name="nodeExtras">
+    ///     Per placed block, extra node facts merged into its row's <c>node</c> object (the layer reader's switch, LOD,
+    ///     hidden and billboard facts).
+    /// </param>
     /// <param name="cancellationToken">Observed per row.</param>
     /// <exception cref="NotSupportedException">Even minimal rows for every block exceed the document budget.</exception>
     public static IReadOnlyList<SceneNativeState> Build(NifModelReadState state, NifModelNodeGraph graph,
-        NifModelGeometryResult geometry, IReadOnlyList<SceneNativeState> appearanceRows,
-        IReadOnlyDictionary<int, SceneElementRef> appearanceTargets, CancellationToken cancellationToken)
+        NifModelGeometryResult geometry, IReadOnlyList<SceneNativeState> prebuiltRows,
+        IReadOnlyDictionary<int, SceneElementRef> fedTargets, IReadOnlyDictionary<int, JsonObject> nodeExtras,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(geometry);
-        ArgumentNullException.ThrowIfNull(appearanceRows);
-        ArgumentNullException.ThrowIfNull(appearanceTargets);
+        ArgumentNullException.ThrowIfNull(prebuiltRows);
+        ArgumentNullException.ThrowIfNull(fedTargets);
+        ArgumentNullException.ThrowIfNull(nodeExtras);
         var full = state.NativeDetail == ModelNativeDetail.Full;
         var blocks = state.Blocks;
-        var rows = new List<SceneNativeState>(blocks.Count + geometry.PrimitiveRows.Count + appearanceRows.Count + 1);
+        var rows = new List<SceneNativeState>(blocks.Count + geometry.PrimitiveRows.Count + prebuiltRows.Count + 1);
 
         var (headerJson, headerRaw) = HeaderRow(state, full);
         long used = Bytes(headerJson, headerRaw);
-        foreach (var row in appearanceRows)
+        foreach (var row in prebuiltRows)
         {
             used += 2L * row.PayloadJson.Length + row.RawByteLength;
         }
@@ -121,15 +131,15 @@ internal static class NifModelNativeState
             cancellationToken.ThrowIfCancellationRequested();
             reserve -= 2L * minimal[i].Length;
             var available = ModelDocument.MaximumNativePayloadBytes - used - reserve;
-            var (payload, raw) = BlockRow(state, graph, i, full, available, minimal[i]);
+            var (payload, raw) = BlockRow(state, graph, nodeExtras, i, full, available, minimal[i]);
             used += Bytes(payload, raw);
             var block = blocks[i];
-            rows.Add(new SceneNativeState(Target(graph, geometry, appearanceTargets, i), BlockKind, PayloadVersion,
+            rows.Add(new SceneNativeState(Target(graph, geometry, fedTargets, i), BlockKind, PayloadVersion,
                 payload, Location(state, NifModelCoverage.Identity(i), block.Offset, block.Size), raw));
         }
 
         rows.AddRange(primitiveRows);
-        rows.AddRange(appearanceRows);
+        rows.AddRange(prebuiltRows);
         return rows;
     }
 
@@ -155,10 +165,11 @@ internal static class NifModelNativeState
     }
 
     private static (string Payload, ReadOnlyMemory<byte>? Raw) BlockRow(NifModelReadState state,
-        NifModelNodeGraph graph, int index, bool full, long available, string minimal)
+        NifModelNodeGraph graph, IReadOnlyDictionary<int, JsonObject> nodeExtras, int index, bool full, long available,
+        string minimal)
     {
         var block = state.Blocks[index];
-        var payload = BlockPayload(state, graph, index);
+        var payload = BlockPayload(state, graph, nodeExtras, index);
         if (full)
         {
             if (block.Size > SceneNativeState.MaximumRawBytes)
@@ -189,7 +200,8 @@ internal static class NifModelNativeState
             : (minimal, null);
     }
 
-    private static JsonObject BlockPayload(NifModelReadState state, NifModelNodeGraph graph, int index)
+    private static JsonObject BlockPayload(NifModelReadState state, NifModelNodeGraph graph,
+        IReadOnlyDictionary<int, JsonObject> nodeExtras, int index)
     {
         var block = state.Blocks[index];
         var payload = new JsonObject
@@ -207,7 +219,16 @@ internal static class NifModelNativeState
         payload["decode"] = DecodePayload(block);
         if (graph.FactsByBlock.TryGetValue(index, out var facts))
         {
-            payload["node"] = NodePayload(facts, graph.OccurrencesByBlock[index]);
+            var node = NodePayload(facts, graph.OccurrencesByBlock[index], graph.Nodes);
+            if (nodeExtras.TryGetValue(index, out var extras))
+            {
+                foreach (var (key, value) in extras)
+                {
+                    node[key] = value?.DeepClone();
+                }
+            }
+
+            payload["node"] = node;
         }
 
         payload["fields"] = FieldsPayload(block.Root);
@@ -247,13 +268,20 @@ internal static class NifModelNativeState
         return decode;
     }
 
-    private static JsonObject NodePayload(NifModelNodeFacts facts, IReadOnlyList<int> occurrences)
+    /// <summary>
+    ///     The node facts of one placed block. <c>role</c> is the typed role of the block's first occurrence (the row's
+    ///     target); <c>jointOccurrences</c> lists the occurrences a typed skin made joints, since only the occurrence a
+    ///     skin resolves to is one.
+    /// </summary>
+    private static JsonObject NodePayload(NifModelNodeFacts facts, IReadOnlyList<int> occurrences,
+        IReadOnlyList<SceneNode> nodes)
     {
         var transform = facts.Transform;
+        var joints = occurrences.Where(o => nodes[o].Role == SceneNodeRole.Joint).ToList();
         var node = new JsonObject
         {
             ["occurrences"] = NifModelNativeValues.Integers(occurrences),
-            ["role"] = facts.Role.ToString(),
+            ["role"] = (nodes[occurrences[0]].Role ?? facts.Role).ToString(),
             ["nameSource"] = facts.NameSource,
             ["nameIndex"] = facts.NameValue.Index
         };
@@ -270,6 +298,22 @@ internal static class NifModelNativeState
                     Convert.ToHexStringLower(SHA256.HashData(raw)),
                     NifModelNativeValues.RawBytesEncoding);
             }
+        }
+
+        if (facts.Palette is { } palette)
+        {
+            node["palette"] = new JsonObject
+            {
+                ["block"] = palette.PaletteBlock,
+                ["name"] = NifModelNativeValues.Text(palette.RawName.Span),
+                ["usedAsDisplayName"] = string.Equals(facts.NameSource, NifModelPaletteNames.PaletteNameSource,
+                    StringComparison.Ordinal)
+            };
+        }
+
+        if (joints.Count > 0)
+        {
+            node["jointOccurrences"] = NifModelNativeValues.Integers(joints);
         }
 
         node["flags"] = JsonValue.Create(facts.Flags.RawBits);
@@ -439,7 +483,7 @@ internal static class NifModelNativeState
     }
 
     private static SceneElementRef Target(NifModelNodeGraph graph, NifModelGeometryResult geometry,
-        IReadOnlyDictionary<int, SceneElementRef> appearanceTargets, int blockIndex)
+        IReadOnlyDictionary<int, SceneElementRef> fedTargets, int blockIndex)
     {
         var occurrences = graph.OccurrencesByBlock[blockIndex];
         if (occurrences.Count > 0)
@@ -452,8 +496,8 @@ internal static class NifModelNativeState
             return new SceneElementRef(SceneElementKind.Mesh, mesh);
         }
 
-        return appearanceTargets.TryGetValue(blockIndex, out var appearance)
-            ? appearance
+        return fedTargets.TryGetValue(blockIndex, out var fed)
+            ? fed
             : new SceneElementRef(SceneElementKind.Document);
     }
 

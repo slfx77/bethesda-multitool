@@ -124,7 +124,7 @@ internal static class NifModelFormatMetadata
                 string.Create(culture,
                     $"More than {NifModelReader.MaximumSourceBytes} source bytes, more than " +
                     $"{NifModelReader.MaximumBlocks} blocks, or more native-state rows (header, blocks, primitives, " +
-                    $"materials and images) than the {ModelDocument.MaximumNativeStates} a document allows"),
+                    $"materials, images and skins) than the {ModelDocument.MaximumNativeStates} a document allows"),
                 "Not supported: refused before the allocation it would need, or as soon as the row count is known."),
             new ModelStaticAdmissionRule("corrupt-input",
                 "A header, block layout or footer inconsistent with the file, or a strictly decoded block (NiNode " +
@@ -133,8 +133,8 @@ internal static class NifModelFormatMetadata
             new ModelStaticAdmissionRule("partial-decode",
                 "Any other block that decodes only partially",
                 string.Create(culture,
-                    $"Kept as native state with a {NifModelReader.DecodeIncompleteDiagnostic} diagnostic. A property or " +
-                    $"texture block that the material reader types must still decode exactly.")),
+                    $"Kept as native state with a {NifModelReader.DecodeIncompleteDiagnostic} diagnostic. A property, " +
+                    $"texture or skin block that the reader types must still decode exactly.")),
             new ModelStaticAdmissionRule("geometry",
                 "NiTriShape, BSSegmentedTriShape and NiTriStrips placed in the hierarchy",
                 "Typed: stored positions, normals, colors, texture coordinates, triangles (strips triangulated with " +
@@ -155,12 +155,28 @@ internal static class NifModelFormatMetadata
                     $"The inline streams are typed; the additional block is native only " +
                     $"(\"{NifModelCoverage.AdditionalGeometryReason}\").")),
             new ModelStaticAdmissionRule("skin",
-                "NiSkinInstance, BSDismemberSkinInstance, NiSkinData and NiSkinPartition",
-                "Native only until slice 7 (skin): skinned geometry keeps its stored streams, and no skin is attached."),
+                "NiSkinInstance, BSDismemberSkinInstance, NiSkinData and NiSkinPartition on placed geometry",
+                string.Create(culture,
+                    $"Typed: one skin per skinned shape, its bones as joints (Joint role) under the skeleton root, " +
+                    $"inverse binds exactly S*R^T*T per bone (never orthonormalized) and influences as authored in " +
+                    $"NiSkinData (padded to the widest vertex, never normalized), else from the partitions. The overall " +
+                    $"skin transform stays native state with a diagnostic when it is not the identity. Dismember body " +
+                    $"parts become face streams when the partitions reproduce the triangles exactly. Not typed, with a " +
+                    $"reason: no vertex weights anywhere (\"{NifModelCoverage.SkinNoInfluencesReason}\"), a null or " +
+                    $"unplaced bone (\"{NifModelCoverage.SkinUnplacedBoneReason}\"), too many influences per vertex " +
+                    $"(\"{NifModelCoverage.SkinStrideReason}\"), non-finite " +
+                    $"values (\"{NifModelCoverage.SkinNonFiniteReason}\"), joints under several roots " +
+                    $"(\"{NifModelCoverage.SkinRootsReason}\"), and packed console skins " +
+                    $"(\"{NifModelCoverage.PackedGeometryReason}\"). A repeated or ambiguous bone fails the read.")),
             new ModelStaticAdmissionRule("billboard-switch-lod",
-                "NiBillboardNode, NiSwitchNode and NiLODNode subclasses",
-                "The node is placed with its transform; the billboard mode and the switch and LOD layer sets stay " +
-                "native state until slice 8."),
+                "NiBillboardNode, NiSwitchNode, NiLODNode and hidden nodes",
+                string.Create(culture,
+                    $"Typed: billboard modes 0-5 and 9 become an aim with Front, Up and Roll left unknown (the NIF " +
+                    $"convention is not established); any other mode keeps its raw value with no aim and a diagnostic. " +
+                    $"A switch is one exclusive group of layer sets, one per child ordinal, with the stored child on " +
+                    $"(null children keep their ordinals); " +
+                    $"an LOD node puts its finest level on and keeps its ranges native " +
+                    $"(\"{NifModelCoverage.LodDataReason}\"); a hidden node is in a default-off set.")),
             new ModelStaticAdmissionRule("other-node",
                 "Any other NiNode subclass",
                 string.Create(culture, $"Native only (\"{NifModelCoverage.OtherNodeReason}\").")),
@@ -172,7 +188,7 @@ internal static class NifModelFormatMetadata
                 "a mesh",
                 string.Create(culture,
                     $"Native only (\"{NifModelCoverage.AnimationReason}\"): kept as native state for cut 1b; no clip " +
-                    $"is created.")),
+                    $"is created. An object palette that names an otherwise unnamed node is Typed for that name.")),
             new ModelStaticAdmissionRule("particles-cameras-lights",
                 "Particle systems and their modifiers, cameras and lights",
                 string.Create(culture,
@@ -197,7 +213,10 @@ internal static class NifModelFormatMetadata
                 "Typed into one material per placement, with the render state, the texture layers and the source " +
                 string.Create(culture,
                     $"scalars; a property no drawable placement inherits is native only " +
-                    $"(\"{NifModelCoverage.UninheritedPropertyReason}\").")),
+                    $"(\"{NifModelCoverage.UninheritedPropertyReason}\"). With a typed Bethesda shader and no " +
+                    $"NiVertexColorProperty, vertex colors modulate ambient and diffuse and vertex alpha is opacity " +
+                    $"(TallGrass: a wind weight), whatever SF2 bit 5 says (Assumed; BMT's renderer policy); with " +
+                    $"neither, the material declares no vertex-color use.")),
             new ModelStaticAdmissionRule("textures",
                 "A texture-set slot or NiSourceTexture path bound by a typed material",
                 "Resolved through the data roots (--data-root, else the nearest ancestor of the input holding a " +

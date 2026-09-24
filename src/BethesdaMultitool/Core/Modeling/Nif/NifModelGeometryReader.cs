@@ -26,9 +26,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         the additional block stays NativeOnly <see cref="NifModelCoverage.AdditionalGeometryReason" />.
 ///     </para>
 ///     <para>
-///         The skin index stays null (slice 7), while skinned geometry still gets its stored streams. A geometry that
-///         yields no triangle or no vertex emits no primitive (Shared rejects empty primitives); it and its data are
-///         NativeOnly <see cref="NifModelCoverage.EmptyGeometryReason" /> and its node stays placed without a mesh.
+///         Skins (slice 7): the caller's <see cref="NifModelSkinReader" /> types the skin of each drawable geometry once;
+///         every material variant's primitive carries the same influences, and a dismember skin's faces and Face-domain
+///         streams (appended after the geometry's own attributes, so the primary color index is unchanged). The skin
+///         reader records each occurrence's skin index for the node. A geometry that yields no primitive hands its skin
+///         blocks its own NativeOnly reason. A geometry that yields no triangle or no vertex emits no primitive (Shared
+///         rejects empty primitives); it and its data are NativeOnly <see cref="NifModelCoverage.EmptyGeometryReason" />
+///         and its node stays placed without a mesh.
 ///     </para>
 ///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" />: a geometry whose Data link names a block of the
@@ -77,10 +81,12 @@ internal static class NifModelGeometryReader
     ///     The material of one placed occurrence (node index) of drawable geometry, or null for none; null when the
     ///     caller types no materials.
     /// </param>
+    /// <param name="skins">The skin reader, or null when the caller types no skins.</param>
     /// <param name="cancellationToken">Observed per block and per occurrence.</param>
-    /// <exception cref="InvalidDataException">See the type remarks.</exception>
+    /// <exception cref="InvalidDataException">See the type remarks and <see cref="NifModelSkinReader.Read" />.</exception>
     public static NifModelGeometryResult Read(NifModelReadState state, NifModelNodeGraph graph,
-        Func<int, NifModelGeometryData, int?>? materialFor, CancellationToken cancellationToken)
+        Func<int, NifModelGeometryData, int?>? materialFor, NifModelSkinReader? skins,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
@@ -106,7 +112,7 @@ internal static class NifModelGeometryReader
             var dataIndex = DataLink(state, shape, expectedDataType);
             if (dataIndex is null)
             {
-                MarkUntyped(state, shape, null, NifModelCoverage.EmptyGeometryReason, dispositions);
+                MarkUntyped(state, shape, null, NifModelCoverage.EmptyGeometryReason, dispositions, skins);
                 continue;
             }
 
@@ -118,22 +124,27 @@ internal static class NifModelGeometryReader
 
             if (data.UntypedReason is { } reason)
             {
-                MarkUntyped(state, shape, data.BlockIndex, reason, dispositions);
+                MarkUntyped(state, shape, data.BlockIndex, reason, dispositions, skins);
                 continue;
             }
 
             var groups = GroupByMaterial(graph.OccurrencesByBlock[index], data, materialFor, cancellationToken);
             var morph = NifModelMorphReader.Read(state, shape, data, diagnostics);
+            var skin = skins?.Read(shape, data, graph.OccurrencesByBlock[index]) ?? NifModelShapeSkin.None;
+            var attributes = skin.FaceAttributes.Count == 0
+                ? data.Attributes
+                : data.Attributes.Concat(skin.FaceAttributes).ToArray();
             var name = graph.FactsByBlock.TryGetValue(index, out var facts) ? facts.Name : "";
             for (var variant = 0; variant < groups.Count; variant++)
             {
                 var (material, nodes) = groups[variant];
                 var primitive = new ScenePrimitive(NifModelCoverage.Identity(data.BlockIndex), data.Vertices,
                     data.Triangulation!.Indices, material, SceneColorEncoding.FloatingPoint, morph.Targets,
-                    tangents: data.Tangents, additionalTextureCoordinates: data.AdditionalTextureCoordinates,
-                    normalMode: data.NormalMode)
+                    skinInfluences: skin.Influences, tangents: data.Tangents,
+                    additionalTextureCoordinates: data.AdditionalTextureCoordinates, normalMode: data.NormalMode)
                 {
-                    Attributes = data.Attributes,
+                    Faces = skin.Faces,
+                    Attributes = attributes,
                     PrimaryColorAttributeIndex = data.PrimaryColorAttributeIndex,
                     NormalProvenance = data.NormalProvenance
                 };
@@ -153,7 +164,7 @@ internal static class NifModelGeometryReader
                 }
 
                 rows.Add(new NifModelPrimitiveRow(meshIndex, data.BlockIndex,
-                    PrimitivePayload(state, shape, data, morph, nodes, material, variant, groups.Count)));
+                    PrimitivePayload(state, shape, data, morph, skin, nodes, material, variant, groups.Count)));
             }
 
             Mark(dispositions, index, NifModelBlockDisposition.Typed);
@@ -206,12 +217,13 @@ internal static class NifModelGeometryReader
     }
 
     /// <summary>
-    ///     A geometry that yields no primitive: it, its data and the morph data its controllers link are NativeOnly with the
-    ///     same reason (unless another geometry typed them).
+    ///     A geometry that yields no primitive: it, its data, the morph data its controllers link and its skin blocks are
+    ///     NativeOnly with the same reason (unless another geometry typed them).
     /// </summary>
     private static void MarkUntyped(NifModelReadState state, NifDecodedBlock shape, int? dataBlock, string reason,
-        Dictionary<int, NifModelBlockDisposition> dispositions)
+        Dictionary<int, NifModelBlockDisposition> dispositions, NifModelSkinReader? skins)
     {
+        skins?.MarkUntyped(shape, reason);
         var disposition = NifModelBlockDisposition.NativeOnly(reason);
         Mark(dispositions, shape.Index, disposition);
         if (dataBlock is { } data)
@@ -249,8 +261,8 @@ internal static class NifModelGeometryReader
     }
 
     private static JsonObject PrimitivePayload(NifModelReadState state, NifDecodedBlock shape,
-        NifModelGeometryData data, NifModelMorphResult morph, IReadOnlyList<int> occurrences, int? material,
-        int variant, int variants)
+        NifModelGeometryData data, NifModelMorphResult morph, NifModelShapeSkin skin, IReadOnlyList<int> occurrences,
+        int? material, int variant, int variants)
     {
         var payload = new JsonObject
         {
@@ -263,13 +275,13 @@ internal static class NifModelGeometryReader
             payload[key] = value?.DeepClone();
         }
 
-        if (shape.Root.TryGet("Skin Instance", out var skin) && skin is NifRefValue skinLink)
+        if (shape.Root.TryGet("Skin Instance", out var skinValue) && skinValue is NifRefValue skinLink)
         {
             payload["skinInstance"] = skinLink.Index;
             if (!skinLink.IsNone)
             {
                 payload["skinInstanceType"] = state.Blocks[skinLink.Index].Type;
-                payload["skin"] = "not typed yet (slice 7): the geometry is stored as authored, unskinned";
+                payload["skin"] = skin.Facts?.DeepClone();
             }
         }
 

@@ -21,7 +21,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         NiMaterialProperty becomes base color (diffuse below BS 26, else white, with the stored alpha), ambient,
 ///         specular, glossiness, emissive color and the separate Emit Mult (above BS 21), lighting model Blinn-Phong
 ///         (Assumed). NiStencilProperty, NiZBufferProperty and NiVertexColorProperty become stencil, depth and vertex-color
-///         use; without them, depth and vertex-color use come from the Bethesda shader flags (Assumed; RE-11).
+///         use. Without NiZBufferProperty, depth comes from the Bethesda shader flags (Assumed). Without
+///         NiVertexColorProperty, vertex colors always modulate ambient and diffuse, and vertex alpha is opacity except on
+///         TallGrassShaderProperty, whose alpha is a wind weight (Assumed; RE-11): BMT's accepted renderer and GLB
+///         exporter use exactly this policy, and SF2 bit 5 (Vertex_Colors) cannot be the switch, because the probe census
+///         of 2026-09-23 finds it set in 0 of 20,309 shaded FNV files (28 of 10,765 FO3) while 12,268 of those FNV files
+///         store color arrays the engine visibly applies.
 ///         BSShaderPPLightingProperty and Lighting30ShaderProperty bind texture-set slots 0-5 (base color, normal with
 ///         NormalGreen Down Assumed per RE-13, glow, parallax, environment with the Env Map Scale as its constant,
 ///         environment mask) through one sampler from Texture Clamp Mode (Assumed), plus a specular layer from the
@@ -363,11 +368,15 @@ internal sealed class NifModelMaterialReader
 
         if (build.Properties.Get(NifPropertySlot.VertexColor) is null)
         {
-            build.VertexColorUse = new SceneVertexColorUse(
-                view.VertexColors ? SceneVertexColorSource.AmbientDiffuse : SceneVertexColorSource.Ignore,
-                SceneVertexLightingMode.EmissiveAmbientDiffuse, Vector4.One, view.VertexAlpha);
-            build.Assume("vertex colors from SF2 bit 5 (Vertex_Colors) and vertex alpha from SF1 bit 3 " +
-                         "(Vertex_Alpha), lighting emissive + ambient + diffuse (Assumed; RE-11)");
+            var tallGrass = string.Equals(type, NifShaderPropertyView.TallGrassType, StringComparison.Ordinal);
+            build.VertexColorUse = new SceneVertexColorUse(SceneVertexColorSource.AmbientDiffuse,
+                SceneVertexLightingMode.EmissiveAmbientDiffuse, Vector4.One, !tallGrass);
+            build.Assume(tallGrass
+                ? "vertex colors modulate ambient and diffuse; vertex alpha is the grass wind weight, not opacity; " +
+                  "lighting emissive + ambient + diffuse (Assumed; RE-11; BMT renderer policy)"
+                : "vertex colors modulate ambient and diffuse and vertex alpha is opacity, whatever SF2 bit 5 " +
+                  "(Vertex_Colors) and SF1 bit 3 (Vertex_Alpha) say; lighting emissive + ambient + diffuse (Assumed; " +
+                  "RE-11; BMT renderer policy; SF2 bit 5 is set in 0 of 20,309 shaded FNV files)");
         }
 
         var sampler = ShaderSampler(build, view, block);

@@ -306,11 +306,13 @@ public class NifModelMaterialReaderTests
     }
 
     /// <summary>
-    ///     Without NiVertexColorProperty, SF2 Vertex_Colors and SF1 Vertex_Alpha give the vertex-color use (Assumed,
-    ///     RE-11); with it, its Source Vertex Mode and Lighting Mode win. Control: SF2 bit 5 clear ignores vertex RGB.
+    ///     Without NiVertexColorProperty, vertex colors modulate ambient and diffuse and vertex alpha is opacity whatever
+    ///     SF2 bit 5 and SF1 bit 3 say (Assumed, RE-11; BMT's renderer policy, and a bit set in 0 of 20,309 shaded FNV
+    ///     files cannot gate colors); TallGrass alpha is a wind weight; with the property, its Source Vertex Mode and
+    ///     Lighting Mode win. Control: flags clear and flags set give the same use, and only TallGrass differs.
     /// </summary>
     [Fact]
-    public void VertexColorUse_FromThePropertyOrTheShaderFlags()
+    public void VertexColorUse_FromThePropertyOrTheShaderFamily()
     {
         static byte[] Shader(uint sf1, uint sf2)
         {
@@ -318,16 +320,22 @@ public class NifModelMaterialReaderTests
                 w => NifTestBlockLayouts.PerPixelLightingProperty(w, 34, sf1, sf2, 1f, 3, -1)));
         }
 
-        var colors = MaterialOf(Read(Shader(0x8u, 0x20u)).Document).RenderState!.VertexColorUse!;
-        var none = MaterialOf(Read(Shader(0u, 0u)).Document).RenderState!.VertexColorUse!;
+        var flagged = MaterialOf(Read(Shader(0x8u, 0x20u)).Document).RenderState!.VertexColorUse!;
+        var clear = MaterialOf(Read(Shader(0u, 0u)).Document).RenderState!.VertexColorUse!;
+        var grass = MaterialOf(Read(Shape(34, [3], b => b.AddBlock("TallGrassShaderProperty",
+            w => NifTestBlockLayouts.TallGrassProperty(w, @"textures\landscape\grass.dds")))).Document)
+            .RenderState!.VertexColorUse!;
         var property = MaterialOf(Read(Shape(34, [3], b => b.AddBlock("NiVertexColorProperty",
             w => NifTestBlockLayouts.VertexColorProperty(w, (ushort)((1 << 4) | (0 << 3)))))).Document)
             .RenderState!.VertexColorUse!;
 
-        Assert.Equal(SceneVertexColorSource.AmbientDiffuse, colors.Source);
-        Assert.True(colors.UseAlphaForOpacity);
-        Assert.Equal(SceneVertexColorSource.Ignore, none.Source);
-        Assert.False(none.UseAlphaForOpacity);
+        Assert.Equal(SceneVertexColorSource.AmbientDiffuse, flagged.Source);
+        Assert.True(flagged.UseAlphaForOpacity);
+        Assert.Equal(flagged.Source, clear.Source);
+        Assert.Equal(flagged.Lighting, clear.Lighting);
+        Assert.Equal(flagged.UseAlphaForOpacity, clear.UseAlphaForOpacity);
+        Assert.Equal(SceneVertexColorSource.AmbientDiffuse, grass.Source);
+        Assert.False(grass.UseAlphaForOpacity);
         Assert.Equal(SceneVertexColorSource.Emissive, property.Source);
         Assert.Equal(SceneVertexLightingMode.Emissive, property.Lighting);
         Assert.False(property.UseAlphaForOpacity);

@@ -97,13 +97,37 @@ internal static class NifModelTransform
                 ReconstructionError(quaternion, rotation));
         }
 
-        double s = scale;
-        var matrix = new Matrix4x4(
-            (float)(s * stored[0]), (float)(s * stored[3]), (float)(s * stored[6]), 0f,
-            (float)(s * stored[1]), (float)(s * stored[4]), (float)(s * stored[7]), 0f,
-            (float)(s * stored[2]), (float)(s * stored[5]), (float)(s * stored[8]), 0f,
-            translation.X, translation.Y, translation.Z, 1f);
+        var matrix = ComposeMatrix(translation, rowMajorRotation, scale);
         return new NifModelTransformResult(NifModelTransformKind.Matrix, null, matrix, error, determinant, null);
+    }
+
+    /// <summary>
+    ///     S R^T T for one stored NiTransform, with no orthonormality analysis: the row-vector matrix whose linear part
+    ///     is the scale times the transposed stored rotation and whose translation row is the stored translation. Each
+    ///     linear element is the product computed in double and rounded to Float32 once, which equals the Float32
+    ///     product because a product of two Float32 values is exact in double; every element is therefore a bit-exact
+    ///     copy of the stored float when s = 1. The matrix nodes of <see cref="Resolve" /> and the NiSkinData inverse
+    ///     binds (<see cref="NifModelSkinReader" />) both use it, so the two can never disagree.
+    /// </summary>
+    /// <param name="translation">The stored Translation.</param>
+    /// <param name="rowMajorRotation">The nine stored Matrix33 floats in file order (row-major R).</param>
+    /// <param name="scale">The stored uniform Scale.</param>
+    /// <returns>The composed matrix; an element may overflow to infinity, which callers check.</returns>
+    /// <exception cref="ArgumentException">The rotation does not have nine elements.</exception>
+    internal static Matrix4x4 ComposeMatrix(Vector3 translation, ReadOnlySpan<float> rowMajorRotation, float scale)
+    {
+        if (rowMajorRotation.Length != 9)
+        {
+            throw new ArgumentException(
+                $"A Matrix33 has nine elements, not {rowMajorRotation.Length}.", nameof(rowMajorRotation));
+        }
+
+        double s = scale;
+        return new Matrix4x4(
+            (float)(s * rowMajorRotation[0]), (float)(s * rowMajorRotation[3]), (float)(s * rowMajorRotation[6]), 0f,
+            (float)(s * rowMajorRotation[1]), (float)(s * rowMajorRotation[4]), (float)(s * rowMajorRotation[7]), 0f,
+            (float)(s * rowMajorRotation[2]), (float)(s * rowMajorRotation[5]), (float)(s * rowMajorRotation[8]), 0f,
+            translation.X, translation.Y, translation.Z, 1f);
     }
 
     /// <summary>E = max |R R^T - I| over a row-major 3x3 matrix, in double.</summary>

@@ -17,13 +17,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Precedence: a sub-reader's decision for a block it visited (<see cref="NifModelBlockDisposition" />) comes first,
 ///     because only it knows whether the block fed typed state (the geometry reader decides every placed geometry block,
 ///     its data and its morph data; the material reader every property and texture set a drawable placement inherits;
-///     the texture source every NiSourceTexture it resolved). Otherwise a block that produced no node and is not reachable from the footer roots
-///     through block references (<c>Ref</c> links; back pointers are not followed) is NativeOnly
-///     <see cref="UnreachableReason" />; an NiAVObject that is referenced but not placed through Children is NativeOnly
-///     <see cref="OutsideHierarchyReason" />; the node types of the plan's node table are Typed when they produced a
-///     node; and every other type is NativeOnly with its category reason. Categories whose typed reader is a later slice
-///     of cut 1a say so ("not typed yet (slice N: ...)"), so the census stays complete while the reader grows. A property
-///     or texture of a typed kind that reaches this table fed no material, so its reason says so.
+///     the texture source every NiSourceTexture it resolved; the skin reader every skin instance, skin data and skin
+///     partition of placed geometry; the layer reader every LOD data block of a placed LOD node; the palette names every
+///     NiDefaultAVObjectPalette that supplied a display name). Otherwise a block that produced no node and is not
+///     reachable from the footer roots through block references (<c>Ref</c> links; back pointers are not followed) is
+///     NativeOnly <see cref="UnreachableReason" />; an NiAVObject that is referenced but not placed through Children is
+///     NativeOnly <see cref="OutsideHierarchyReason" />; the node types of the plan's node table (including
+///     NiBillboardNode, NiSwitchNode and NiLODNode, whose billboards and layer sets slice 8 types) are Typed when they
+///     produced a node; and every other type is NativeOnly with its category reason. A property, texture or skin block of
+///     a typed kind that reaches this table fed nothing typed, so its reason says so.
 /// </remarks>
 internal static class NifModelCoverage
 {
@@ -36,7 +38,10 @@ internal static class NifModelCoverage
     /// <summary>Reason for a placed geometry, and its data, that yields no triangle or no vertex (no primitive).</summary>
     public const string EmptyGeometryReason = "no drawable triangles";
 
-    /// <summary>Reason for console packed geometry: the packed block, and geometry whose streams live in it.</summary>
+    /// <summary>
+    ///     Reason for console packed geometry: the packed block, geometry whose streams live in it, and that geometry's
+    ///     skin instance, skin data and skin partition (packed partitions are slice 10 too).
+    /// </summary>
     public const string PackedGeometryReason = "later-cut slice 10: packed console geometry";
 
     /// <summary>Reason for a geometry type outside the cut-1a geometry table (its node is still placed).</summary>
@@ -70,14 +75,49 @@ internal static class NifModelCoverage
     /// <summary>Reason for a texture set or NiSourceTexture that no typed material binds.</summary>
     public const string UnboundTextureReason = "unreferenced by reachable geometry: no typed material binds this texture";
 
-    /// <summary>Interim reason for skin blocks until slice 7.</summary>
-    public const string SkinReason = "not typed yet (slice 7: skin)";
+    /// <summary>Reason for a skin instance, skin data or skin partition that no drawable placed geometry uses.</summary>
+    public const string UnusedSkinReason = "unreferenced by drawable placed geometry: no typed skin uses this block";
 
-    /// <summary>Interim reason for billboard nodes until slice 8 (the node itself is placed).</summary>
-    public const string BillboardReason = "not typed yet (slice 8: billboard mode); the node is placed";
+    /// <summary>
+    ///     Reason for the skin blocks of geometry whose skin has no vertex weights (NiSkinData stores none and no
+    ///     partition carries them): influences are not established, so no skin is typed and the geometry stays unskinned.
+    /// </summary>
+    public const string SkinNoInfluencesReason =
+        "no vertex weights in NiSkinData or its partitions: influences not established";
 
-    /// <summary>Interim reason for switch and LOD nodes until slice 8 (the node itself is placed).</summary>
-    public const string SwitchReason = "not typed yet (slice 8: switch and LOD layer sets); the node is placed";
+    /// <summary>Reason for the skin blocks of a skin whose inverse bind or weight is not finite (Shared rejects it).</summary>
+    public const string SkinNonFiniteReason = "non-finite skin bind or weight: kept as native state";
+
+    /// <summary>
+    ///     Reason for the skin blocks of a skin with a null bone link or a bone block that is not placed in the scene
+    ///     graph: its joints cannot all be established, so no skin is typed and the geometry stays unskinned (BMT's
+    ///     renderer tolerates such bones by falling back to the bone block's own transform).
+    /// </summary>
+    public const string SkinUnplacedBoneReason =
+        "a skin bone link is null or names a block outside the scene: joints not established";
+
+    /// <summary>
+    ///     Reason for the skin blocks of a skin whose influence table would exceed the reader's bound (more than
+    ///     <see cref="NifModelSkinInfluences.MaximumStride" /> influences per vertex).
+    /// </summary>
+    public const string SkinStrideReason =
+        "more influences per vertex than the reader types: kept as native state";
+
+    /// <summary>Reason for the skin blocks of a skin whose joints lie under different scene roots.</summary>
+    public const string SkinRootsReason =
+        "skin joints span several scene roots: Shared requires one common ancestor";
+
+    /// <summary>
+    ///     Reason for a PC NiSkinPartition whose content feeds no typed state: the typed influences come from NiSkinData
+    ///     and the instance is not a dismember instance (or its faces could not be typed); the partitions are checked
+    ///     against the typed skin and kept as native state.
+    /// </summary>
+    public const string PartitionNativeReason =
+        "hardware skin partitions: native state only; the typed influences come from NiSkinData";
+
+    /// <summary>Reason for NiLODData blocks: their center and ranges (or proportions) have no typed vocabulary.</summary>
+    public const string LodDataReason =
+        "LOD selection data: no typed vocabulary (the LOD node's finest level is the default-on layer); native state";
 
     /// <summary>Reason for NiNode subclasses outside the plan's node table.</summary>
     public const string OtherNodeReason =
@@ -136,6 +176,7 @@ internal static class NifModelCoverage
         "NiTriShapeData", "NiTriStripsData", "NiMorphData"
     };
 
+    /// <summary>The skin block types the skin reader types when drawable placed geometry uses them (slice 7).</summary>
     private static readonly HashSet<string> SkinTypes = new(StringComparer.Ordinal)
     {
         "NiSkinInstance", "BSDismemberSkinInstance", "NiSkinData", "NiSkinPartition"
@@ -263,10 +304,11 @@ internal static class NifModelCoverage
     }
 
     /// <summary>
-    ///     The NativeOnly reason for a block type, or null for the plan's typed node types and the geometry types the
-    ///     geometry reader decides per block. Order matters: Havok and particle controllers are checked before the generic
-    ///     controller rule, particles before geometry. A geometry, data or morph data block the geometry reader visited
-    ///     never reaches this table (its disposition wins), so the data rows here name data nothing placed references.
+    ///     The NativeOnly reason for a block type, or null for the plan's typed node types (NiBillboardNode, NiSwitchNode
+    ///     and NiLODNode included) and the geometry types the geometry reader decides per block. Order matters: Havok and
+    ///     particle controllers are checked before the generic controller rule, particles before geometry. A geometry,
+    ///     data, morph data or skin block a sub-reader visited never reaches this table (its disposition wins), so the
+    ///     data and skin rows here name blocks nothing placed and drawable references.
     /// </summary>
     public static string? CategoryReason(NifSchema schema, string type)
     {
@@ -277,14 +319,9 @@ internal static class NifModelCoverage
             return null;
         }
 
-        if (schema.Inherits(type, "NiBillboardNode"))
+        if (schema.Inherits(type, "NiBillboardNode") || schema.Inherits(type, "NiSwitchNode"))
         {
-            return BillboardReason;
-        }
-
-        if (schema.Inherits(type, "NiSwitchNode"))
-        {
-            return SwitchReason;
+            return null;
         }
 
         if (schema.Inherits(type, "NiNode"))
@@ -340,7 +377,12 @@ internal static class NifModelCoverage
 
         if (SkinTypes.Contains(type))
         {
-            return SkinReason;
+            return UnusedSkinReason;
+        }
+
+        if (schema.Inherits(type, "NiLODData"))
+        {
+            return LodDataReason;
         }
 
         if (MaterialTypes.Contains(type))

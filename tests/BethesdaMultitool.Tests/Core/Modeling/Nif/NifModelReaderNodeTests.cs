@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 /// <summary>
 ///     The reader skeleton's node hierarchy: document identity and provenance, one node per occurrence from the footer
 ///     roots (instancing), cycles rejected, null children dropped with their ordinals kept, Latin-1 names with raw
-///     bytes, the TRS rule applied per node, and the root-transform and hidden-flag diagnostics.
+///     bytes, the TRS rule applied per node, the root-transform diagnostic and the native hidden flag.
 /// </summary>
 public class NifModelReaderNodeTests
 {
@@ -239,8 +239,13 @@ public class NifModelReaderNodeTests
         Assert.Equal(new Vector3(0f, 0f, 5f), movedDocument.Nodes[0].LocalTransform.Translation);
     }
 
+    /// <summary>
+    ///     The hidden flag is kept in native state with every other flag bit, and (slice 8) becomes a default-off layer
+    ///     set; <see cref="NifModelHiddenLayerTests" /> covers the set. Control: a visible node is neither flagged nor in
+    ///     any set.
+    /// </summary>
     [Fact]
-    public void Read_HiddenFlag_IsKeptNatively_AndReportedUntilLayerSetsArrive()
+    public void Read_HiddenFlag_IsKeptNatively_AndBecomesADefaultOffLayerSet()
     {
         var hidden = new NifTestFileBuilder(false, 34);
         AddNode(hidden, -1, [1]);
@@ -252,11 +257,13 @@ public class NifModelReaderNodeTests
         var hiddenDocument = Read(hidden.Build()).Document;
         var shownDocument = Read(shown.Build()).Document;
 
-        Assert.Contains(hiddenDocument.Diagnostics, d => d.Code == NifModelNodeReader.HiddenFlagDiagnostic);
         Assert.True((bool)BlockPayload(hiddenDocument, 1)["node"]!["hidden"]!);
         Assert.Equal(0x0Fu, (uint)BlockPayload(hiddenDocument, 1)["node"]!["flags"]!);
-        Assert.DoesNotContain(shownDocument.Diagnostics, d => d.Code == NifModelNodeReader.HiddenFlagDiagnostic);
+        var set = Assert.Single(hiddenDocument.LayerSets);
+        Assert.False(set.DefaultOn);
+        Assert.Equal([1], set.Members);
         Assert.False((bool)BlockPayload(shownDocument, 1)["node"]!["hidden"]!);
+        Assert.Empty(shownDocument.LayerSets);
     }
 
     [Fact]

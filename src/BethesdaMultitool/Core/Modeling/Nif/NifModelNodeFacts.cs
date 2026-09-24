@@ -25,7 +25,8 @@ internal sealed class NifModelNodeFacts
         NifModelTransformResult transform,
         IReadOnlyList<int> childBlocks,
         IReadOnlyList<int> nullChildOrdinals,
-        int childSlotCount)
+        int childSlotCount,
+        NifModelPaletteEntry? palette = null)
     {
         BlockIndex = blockIndex;
         TypeName = typeName;
@@ -41,6 +42,7 @@ internal sealed class NifModelNodeFacts
         ChildBlocks = childBlocks;
         NullChildOrdinals = nullChildOrdinals;
         ChildSlotCount = childSlotCount;
+        Palette = palette;
     }
 
     /// <summary>The block's index in the header block table.</summary>
@@ -49,17 +51,33 @@ internal sealed class NifModelNodeFacts
     /// <summary>The block's type name.</summary>
     public string TypeName { get; }
 
-    /// <summary>The node role: Transform for nodes and geometry placements, Helper for cameras, lights and particles.</summary>
+    /// <summary>
+    ///     The node role from the block type: Transform for nodes and geometry placements, Helper for cameras, lights and
+    ///     particles. A skin joint's occurrence becomes Joint when placements are applied.
+    /// </summary>
     public SceneNodeRole Role { get; }
 
     /// <summary>The decoded NiObjectNET Name (string-table index plus raw bytes).</summary>
     public NifStringValue NameValue { get; }
 
-    /// <summary>The display name: the Latin-1 text of the string-table entry, or empty for a null or unresolved index.</summary>
+    /// <summary>
+    ///     The display name: the Latin-1 text of the string-table entry, else the palette name (see
+    ///     <see cref="NameSource" />), else empty.
+    /// </summary>
     public string Name { get; }
 
-    /// <summary>Where the name came from: <c>stringTable</c>, <c>none</c> (index -1) or <c>unresolved</c>.</summary>
+    /// <summary>
+    ///     Where the display name came from: <c>stringTable</c>, <c>none</c> (index -1), <c>unresolved</c>, or
+    ///     <see cref="NifModelPaletteNames.PaletteNameSource" /> when the node's own name is null, unresolved or empty and
+    ///     an NiDefaultAVObjectPalette names the block.
+    /// </summary>
     public string NameSource { get; }
+
+    /// <summary>
+    ///     The NiDefaultAVObjectPalette entry that names this block, or null. It is the display name only when
+    ///     <see cref="NameSource" /> says so; otherwise it is kept in native state beside the node's own name.
+    /// </summary>
+    public NifModelPaletteEntry? Palette { get; }
 
     /// <summary>The NiAVObject Flags exactly as stored (ushort below BS 27, uint from BS 27).</summary>
     public NifIntegerValue Flags { get; }

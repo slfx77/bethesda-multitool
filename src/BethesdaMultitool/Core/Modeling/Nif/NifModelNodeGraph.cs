@@ -35,6 +35,6 @@ internal sealed class NifModelNodeGraph
     /// <summary>The facts of every block that produced at least one node, keyed by block index.</summary>
     public IReadOnlyDictionary<int, NifModelNodeFacts> FactsByBlock { get; }
 
-    /// <summary>Diagnostics about the hierarchy (non-identity roots, hidden flags awaiting their layer sets).</summary>
+    /// <summary>Diagnostics about the hierarchy (non-identity roots).</summary>
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }
 }

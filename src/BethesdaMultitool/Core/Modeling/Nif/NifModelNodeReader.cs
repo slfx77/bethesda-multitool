@@ -15,13 +15,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 /// <remarks>
 ///     Names are the Latin-1 text of the header string-table entry (NifParser's ASCII decoding is lossy); the raw bytes
-///     stay available through <see cref="NifModelNodeFacts.NameValue" /> for native state. Transforms follow
-///     <see cref="NifModelTransform" />. Roles: Transform for NiNode subclasses and geometry placements, Helper for
-///     particles, cameras, lights and any other NiAVObject. Geometry occurrences get their mesh index afterwards, per
-///     occurrence, from <see cref="WithMeshes" /> once the geometry and material readers have run. Joint roles (skin bones), billboards, switch and LOD
-///     layer sets and hidden layer sets are later slices; the hidden flag is kept in native state and reported by a
-///     diagnostic until then. Only the hierarchy reachable from the footer roots is walked, so a cycle among
-///     unreachable blocks is not reported (those blocks feed nothing and are NativeOnly).
+///     stay available through <see cref="NifModelNodeFacts.NameValue" /> for native state. When a node's own name is
+///     null, unresolved or empty and an NiDefaultAVObjectPalette names the block (<see cref="NifModelPaletteNames" />),
+///     that name is the display name and the name source says so; otherwise the node's own name stays authoritative.
+///     Transforms follow <see cref="NifModelTransform" />. Roles: Transform for NiNode subclasses and geometry
+///     placements, Helper for particles, cameras, lights and any other NiAVObject. After the sub-readers have run,
+///     <see cref="WithPlacements" /> gives occurrences their mesh and skin indices, the Joint role for skin bones and
+///     their billboards; switch, LOD and hidden layer sets are document-level (<see cref="NifModelLayerReader" />), and
+///     the hidden flag also stays in native state. Only the hierarchy reachable from the footer roots is walked, so a
+///     cycle among unreachable blocks is not reported (those blocks feed nothing and are NativeOnly).
 /// </remarks>
 internal static class NifModelNodeReader
 {
@@ -31,28 +33,32 @@ internal static class NifModelNodeReader
     /// <summary>Diagnostic code for a footer root whose stored transform is not the identity.</summary>
     public const string RootTransformDiagnostic = "bmt.nif.root-transform";
 
-    /// <summary>Diagnostic code for NiAVObject hidden flags that are kept in native state only (slice 8 types them).</summary>
-    public const string HiddenFlagDiagnostic = "bmt.nif.hidden-flag";
-
     private const string AvObjectType = "NiAVObject";
     private const string NodeType = "NiNode";
 
     /// <summary>
     ///     Matrix33's field names in file order (nif.xml:5932-5980). Position k is row-major element k: "m21" is
-    ///     documented as member (1,2), so the names read transposed but the storage is row-major.
+    ///     documented as member (1,2), so the names read transposed but the storage is row-major. Shared with the
+    ///     NiTransform reader (<see cref="NifSkinTransformView" />).
     /// </summary>
-    private static readonly string[] RotationFields = ["m11", "m21", "m31", "m12", "m22", "m32", "m13", "m23", "m33"];
+    internal static readonly IReadOnlyList<string> Matrix33Fields =
+        Array.AsReadOnly(new[] { "m11", "m21", "m31", "m12", "m22", "m32", "m13", "m23", "m33" });
 
     /// <summary>Walks the hierarchy from the footer roots.</summary>
+    /// <param name="state">The read state.</param>
+    /// <param name="palette">The palette names that may supply display names for unnamed nodes.</param>
+    /// <param name="cancellationToken">Observed per occurrence.</param>
     /// <exception cref="InvalidDataException">
     ///     A cycle, a placed block that is not an NiAVObject or did not decode through its transform, a non-finite
     ///     transform value, or more than <see cref="MaximumNodeOccurrences" /> occurrences.
     /// </exception>
-    public static NifModelNodeGraph Read(NifModelReadState state, CancellationToken cancellationToken)
+    public static NifModelNodeGraph Read(NifModelReadState state, NifModelPaletteNames palette,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(palette);
         var blockCount = state.Blocks.Count;
-        var walk = new Walk(state, blockCount);
+        var walk = new Walk(state, palette, blockCount);
         var roots = new List<int>(state.Footer.Roots.Count);
 
         foreach (var root in state.Footer.Roots)
@@ -101,19 +107,21 @@ internal static class NifModelNodeReader
     }
 
     /// <summary>
-    ///     Places each occurrence's mesh (slices 3 and 5): a geometry block's occurrences usually share one mesh, but
-    ///     placements with different effective materials place different meshes, so the mapping is per node occurrence.
-    ///     Nodes are immutable, so each affected occurrence is rebuilt by the same <see cref="CreateNode" /> the walk used,
-    ///     keeping its children.
+    ///     Applies what the sub-readers placed on occurrences (slices 3, 5, 7 and 8): mesh indices (a geometry block's
+    ///     occurrences usually share one mesh, but placements with different effective materials place different
+    ///     meshes), skin indices, the Joint role for skin bones, and billboards. Nodes are immutable, so each touched
+    ///     occurrence is rebuilt by the same <see cref="CreateNode" /> the walk used, keeping its children, transform and
+    ///     name.
     /// </summary>
     /// <param name="graph">The walked hierarchy.</param>
-    /// <param name="meshByNode">The mesh index of each node occurrence whose geometry yielded a primitive.</param>
-    /// <returns>The graph with mesh indices set, or <paramref name="graph" /> itself when there are no meshes.</returns>
-    public static NifModelNodeGraph WithMeshes(NifModelNodeGraph graph, IReadOnlyDictionary<int, int> meshByNode)
+    /// <param name="placements">The per-occurrence placements.</param>
+    /// <returns>The graph with the placements applied, or <paramref name="graph" /> itself when there are none.</returns>
+    public static NifModelNodeGraph WithPlacements(NifModelNodeGraph graph, NifModelNodePlacements placements)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        ArgumentNullException.ThrowIfNull(meshByNode);
-        if (meshByNode.Count == 0)
+        ArgumentNullException.ThrowIfNull(placements);
+        var touched = placements.TouchedNodes.ToList();
+        if (touched.Count == 0)
         {
             return graph;
         }
@@ -128,21 +136,35 @@ internal static class NifModelNodeReader
         }
 
         var nodes = graph.Nodes.ToArray();
-        foreach (var (nodeIndex, mesh) in meshByNode)
+        foreach (var nodeIndex in touched)
         {
             var facts = graph.FactsByBlock[blockByNode[nodeIndex]];
-            nodes[nodeIndex] = CreateNode(facts, nodes[nodeIndex].Children, mesh);
+            int? mesh = placements.MeshByNode.TryGetValue(nodeIndex, out var meshIndex) ? meshIndex : null;
+            int? skin = placements.SkinByNode.TryGetValue(nodeIndex, out var skinIndex) ? skinIndex : null;
+            SceneNodeRole? role = placements.JointNodes.Contains(nodeIndex) ? SceneNodeRole.Joint : null;
+            var billboard = placements.BillboardByNode.GetValueOrDefault(nodeIndex);
+            nodes[nodeIndex] = CreateNode(facts, nodes[nodeIndex].Children, mesh, skin, role, billboard);
         }
 
         return new NifModelNodeGraph(nodes, graph.RootNodeIndices, graph.OccurrencesByBlock, graph.FactsByBlock,
             graph.Diagnostics);
     }
 
-    private static SceneNode CreateNode(NifModelNodeFacts facts, IEnumerable<int> children, int? meshIndex = null)
+    private static SceneNode CreateNode(NifModelNodeFacts facts, IEnumerable<int> children, int? meshIndex = null,
+        int? skinIndex = null, SceneNodeRole? role = null, SceneBillboard? billboard = null)
     {
+        var nodeRole = role ?? facts.Role;
         return facts.Transform.Trs is { } trs
-            ? new SceneNode(facts.Name, trs, children, meshIndex) { Role = facts.Role }
-            : new SceneNode(facts.Name, facts.Transform.Matrix, children, meshIndex) { Role = facts.Role };
+            ? new SceneNode(facts.Name, trs, children, meshIndex, skinIndex: skinIndex)
+            {
+                Role = nodeRole,
+                Billboard = billboard
+            }
+            : new SceneNode(facts.Name, facts.Transform.Matrix, children, meshIndex, skinIndex: skinIndex)
+            {
+                Role = nodeRole,
+                Billboard = billboard
+            };
     }
 
     private static List<SceneDiagnostic> Diagnostics(NifModelReadState state,
@@ -165,17 +187,6 @@ internal static class NifModelNodeReader
                 "it is kept as authored. FO3-era and later placement replaces the root transform in game.")));
         }
 
-        var hidden = facts.Values.Where(f => f.IsHidden).Select(f => f.BlockIndex).Order().ToList();
-        if (hidden.Count > 0)
-        {
-            var listed = string.Join(", ", hidden.Take(16).Select(i => i.ToString(CultureInfo.InvariantCulture)));
-            var more = hidden.Count > 16 ? ", ..." : "";
-            diagnostics.Add(new SceneDiagnostic(HiddenFlagDiagnostic, DocumentText.Raw(
-                $"{hidden.Count} placed block(s) set the NiAVObject hidden flag (bit 0): {listed}{more}. " +
-                "The flag is kept in native state; the reader does not yet express it as a default-off layer set, " +
-                "so these nodes are not hidden in the document.")));
-        }
-
         return diagnostics;
     }
 
@@ -184,7 +195,7 @@ internal static class NifModelNodeReader
         return string.Create(CultureInfo.InvariantCulture, $"({value.X:R}, {value.Y:R}, {value.Z:R})");
     }
 
-    private static NifModelNodeFacts ReadFacts(NifModelReadState state, int blockIndex)
+    private static NifModelNodeFacts ReadFacts(NifModelReadState state, NifModelPaletteNames palette, int blockIndex)
     {
         var block = state.Blocks[blockIndex];
         var type = block.Type;
@@ -219,7 +230,7 @@ internal static class NifModelNodeReader
         var rotation = new float[9];
         for (var i = 0; i < rotation.Length; i++)
         {
-            rotation[i] = RequireFinite(block, rotationStruct, "Rotation", RotationFields[i]);
+            rotation[i] = RequireFinite(block, rotationStruct, "Rotation", Matrix33Fields[i]);
         }
 
         var scale = scaleFloat.Value;
@@ -252,8 +263,18 @@ internal static class NifModelNodeReader
             (text, source) = ("", "unresolved");
         }
 
+        NifModelPaletteEntry? paletteEntry = null;
+        if (palette.TryGet(blockIndex, out var entry))
+        {
+            paletteEntry = entry;
+            if (text.Length == 0)
+            {
+                (text, source) = (entry.Name, NifModelPaletteNames.PaletteNameSource);
+            }
+        }
+
         return new NifModelNodeFacts(blockIndex, type, RoleFor(state, type), name, text, source, flags, translation,
-            rotation, scale, transform, childBlocks, nullOrdinals, slots);
+            rotation, scale, transform, childBlocks, nullOrdinals, slots, paletteEntry);
     }
 
     private static (IReadOnlyList<int> Children, IReadOnlyList<int> NullOrdinals, int Slots) ReadChildren(
@@ -350,11 +371,13 @@ internal static class NifModelNodeReader
     /// <summary>The mutable state of one hierarchy walk.</summary>
     private sealed class Walk
     {
+        private readonly NifModelPaletteNames _palette;
         private readonly NifModelReadState _state;
 
-        public Walk(NifModelReadState state, int blockCount)
+        public Walk(NifModelReadState state, NifModelPaletteNames palette, int blockCount)
         {
             _state = state;
+            _palette = palette;
             OnPath = new bool[blockCount];
             Occurrences = new List<int>?[blockCount];
         }
@@ -381,7 +404,7 @@ internal static class NifModelNodeReader
 
             if (!Facts.TryGetValue(block, out var facts))
             {
-                facts = ReadFacts(_state, block);
+                facts = ReadFacts(_state, _palette, block);
                 Facts.Add(block, facts);
             }
 

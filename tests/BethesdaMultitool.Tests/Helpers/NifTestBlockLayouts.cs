@@ -451,6 +451,17 @@ internal static class NifTestBlockLayouts
     }
 
     /// <summary>
+    ///     TallGrassShaderProperty (nif.xml:14266-14273): NiObjectNET, NiShadeProperty Flags and the BSShaderProperty run
+    ///     (Shader Type 0, SHADER_TALL_GRASS), without a Texture Clamp Mode, then the File Name.
+    /// </summary>
+    public static void TallGrassProperty(NifTestBlockWriter w, string fileName)
+    {
+        ObjectNet(w, -1);
+        w.U16(1).U32(0).U32(0x82000000).U32(1).F32(1f);
+        w.SizedString(fileName);
+    }
+
+    /// <summary>
     ///     NiSourceTexture (nif.xml:12218-12265) at 20.2.0.7: NiObjectNET, Use External, File Name (string index), Pixel
     ///     Data (Ref), Format Prefs (three uints), Is Static (byte), Direct Render (bool), Persist Render Data (bool).
     /// </summary>
@@ -505,6 +516,240 @@ internal static class NifTestBlockLayouts
         w.Bool(false); // Has Bump Map Texture (Texture Count > 5)
         Map(w, normalMap); // Has Normal Texture (Texture Count > 6, since 20.2.0.5)
         w.U32(0); // Num Shader Textures
+    }
+
+    /// <summary>
+    ///     NiTransform (nif.xml: Rotation Matrix33, Translation Vector3, Scale float): nine rotation floats row by row,
+    ///     the translation, then the scale.
+    /// </summary>
+    public static void Transform(NifTestBlockWriter w, float[] rotation, (float X, float Y, float Z) translation,
+        float scale)
+    {
+        w.F32s(rotation);
+        w.F32s(translation.X, translation.Y, translation.Z);
+        w.F32(scale);
+    }
+
+    /// <summary>
+    ///     NiSkinInstance at 20.2.0.7 (nif.xml:12128-12150): Data (Ref), Skin Partition (Ref, since 10.1.0.101), Skeleton
+    ///     Root (Ptr), Num Bones (uint), Bones (Ptr each).
+    /// </summary>
+    public static void SkinInstance(NifTestBlockWriter w, int data, int partition, int skeletonRoot, int[] bones)
+    {
+        w.Ref(data).Ref(partition).Ref(skeletonRoot);
+        w.U32((uint)bones.Length);
+        foreach (var bone in bones)
+        {
+            w.Ref(bone);
+        }
+    }
+
+    /// <summary>
+    ///     The BSDismemberSkinInstance tail after its NiSkinInstance fields (nif.xml:16084-16090, BodyPartList
+    ///     7724-7731): Num Partitions (uint), then per partition Part Flag (BSPartFlag, written LITTLE-endian in every
+    ///     file, the retail quirk) and Body Part (ushort, body order).
+    /// </summary>
+    public static void DismemberTail(NifTestBlockWriter w, (ushort PartFlag, ushort BodyPart)[] parts)
+    {
+        w.U32((uint)parts.Length);
+        foreach (var (partFlag, bodyPart) in parts)
+        {
+            w.U16Le(partFlag);
+            w.U16(bodyPart);
+        }
+    }
+
+    /// <summary>
+    ///     NiSkinData at 20.2.0.7 (nif.xml:12102-12126): the overall Skin Transform (NiTransform), Num Bones (uint), Has
+    ///     Vertex Weights (bool, since 4.2.1.0; the Skin Partition link is until 10.1.0.0 only), then per bone a BoneData
+    ///     (nif.xml:6986-7009): Skin Transform, Bounding Sphere (center, radius), Num Vertices (ushort), and, only when Has
+    ///     Vertex Weights is set, that many (Index ushort, Weight float) pairs.
+    /// </summary>
+    public static void SkinData(NifTestBlockWriter w, float[] overallRotation,
+        (float X, float Y, float Z) overallTranslation, float overallScale, bool hasVertexWeights,
+        NifTestSkinBone[] bones)
+    {
+        Transform(w, overallRotation, overallTranslation, overallScale);
+        w.U32((uint)bones.Length);
+        w.Bool(hasVertexWeights);
+        foreach (var bone in bones)
+        {
+            Transform(w, bone.Rotation, bone.Translation, bone.Scale);
+            w.F32s(bone.BoundingSphere);
+            w.U16((ushort)bone.Weights.Length);
+            if (!hasVertexWeights)
+            {
+                continue;
+            }
+
+            foreach (var (vertex, weight) in bone.Weights)
+            {
+                w.U16(vertex).F32(weight);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     NiSkinPartition for BS 34 and below (nif.xml:12176-12194, SkinPartition 6681-6781): Num Partitions (uint), then
+    ///     per partition Num Vertices, Num Triangles (the kept count nif.xml calculates: strip points minus two, or the
+    ///     triangle count), Num Bones, Num Strips, Num Weights Per Vertex (ushorts), Bones, Has Vertex Map + Vertex Map, Has
+    ///     Vertex Weights + Vertex Weights, Strip Lengths, Has Faces + Strips or Triangles, Has Bone Indices + Bone
+    ///     Indices. LOD Level and Global VB are BS &gt; 34 only.
+    /// </summary>
+    public static void SkinPartition(NifTestBlockWriter w, NifTestSkinPartition[] partitions)
+    {
+        w.U32((uint)partitions.Length);
+        foreach (var partition in partitions)
+        {
+            var strips = partition.Strips ?? Array.Empty<ushort[]>();
+            var triangles = partition.Strips is null
+                ? partition.Triangles ?? Array.Empty<ushort>()
+                : Array.Empty<ushort>();
+            var triangleCount = partition.Strips is null
+                ? triangles.Length / 3
+                : strips.Sum(strip => Math.Max(0, strip.Length - 2));
+            w.U16(partition.VertexCount);
+            w.U16((ushort)triangleCount);
+            w.U16((ushort)partition.Bones.Length);
+            w.U16((ushort)strips.Length);
+            w.U16(partition.WeightsPerVertex);
+            foreach (var bone in partition.Bones)
+            {
+                w.U16(bone);
+            }
+
+            w.Bool(partition.VertexMap is not null);
+            foreach (var vertex in partition.VertexMap ?? Array.Empty<ushort>())
+            {
+                w.U16(vertex);
+            }
+
+            w.Bool(partition.Weights is not null);
+            foreach (var row in partition.Weights ?? Array.Empty<float[]>())
+            {
+                w.F32s(row);
+            }
+
+            foreach (var strip in strips)
+            {
+                w.U16((ushort)strip.Length);
+            }
+
+            var hasFaces = strips.Length > 0 || triangles.Length > 0;
+            w.Bool(hasFaces);
+            if (hasFaces)
+            {
+                foreach (var point in strips.SelectMany(strip => strip))
+                {
+                    w.U16(point);
+                }
+
+                foreach (var index in triangles)
+                {
+                    w.U16(index);
+                }
+            }
+
+            w.Bool(partition.BoneIndices is not null);
+            foreach (var row in partition.BoneIndices ?? Array.Empty<byte[]>())
+            {
+                w.Bytes(row);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A complete NiNode-subclass body: NiObjectNET, NiAVObject with the given flags and transform, the NiNode tail,
+    ///     then the subclass fields <paramref name="tail" /> writes.
+    /// </summary>
+    public static void NodeWithTail(NifTestBlockWriter w, uint bsVersion, int nameIndex, int[] children,
+        Action<NifTestBlockWriter> tail, uint flags = 0x0E, (float X, float Y, float Z)? translation = null,
+        float[]? rotation = null, float scale = 1f, int controller = -1)
+    {
+        ObjectNet(w, nameIndex, controller: controller);
+        AvObject(w, bsVersion, flags, translation ?? (0f, 0f, 0f), rotation ?? Identity, scale);
+        NodeTail(w, children);
+        tail(w);
+    }
+
+    /// <summary>NiSwitchNode's own fields from 10.1.0.0 (nif.xml:11021-11028): Switch Node Flags (ushort), Index (uint).</summary>
+    public static void SwitchTail(NifTestBlockWriter w, ushort flags, uint index)
+    {
+        w.U16(flags).U32(index);
+    }
+
+    /// <summary>
+    ///     NiLODNode's fields from 10.1.0.0 (nif.xml:11030-11040): the NiSwitchNode fields, then LOD Level Data (Ref);
+    ///     LOD Center and LOD Levels are until 10.0.1.0 only.
+    /// </summary>
+    public static void LodTail(NifTestBlockWriter w, ushort flags, uint index, int lodData)
+    {
+        SwitchTail(w, flags, index);
+        w.Ref(lodData);
+    }
+
+    /// <summary>
+    ///     NiRangeLODData (nif.xml:12063-12071): LOD Center (Vector3), Num LOD Levels (uint), then per level Near Extent and
+    ///     Far Extent (floats; LODRange's Unknown Ints are until 3.1).
+    /// </summary>
+    public static void RangeLodData(NifTestBlockWriter w, (float X, float Y, float Z) center,
+        (float Near, float Far)[] levels)
+    {
+        w.F32s(center.X, center.Y, center.Z);
+        w.U32((uint)levels.Length);
+        foreach (var (near, far) in levels)
+        {
+            w.F32(near).F32(far);
+        }
+    }
+
+    /// <summary>
+    ///     NiScreenLODData (nif.xml:12073-12083): Bounding Sphere and World Bounding Sphere (NiBound: center, radius), Num
+    ///     Proportions (uint), Proportion Levels (floats).
+    /// </summary>
+    public static void ScreenLodData(NifTestBlockWriter w, float[] proportions)
+    {
+        w.F32s(0f, 0f, 0f, 1f);
+        w.F32s(0f, 0f, 0f, 1f);
+        w.U32((uint)proportions.Length);
+        w.F32s(proportions);
+    }
+
+    /// <summary>NiBillboardNode's own field from 10.1.0.0 (nif.xml:10988-10999): Billboard Mode (ushort).</summary>
+    public static void BillboardTail(NifTestBlockWriter w, ushort mode)
+    {
+        w.U16(mode);
+    }
+
+    /// <summary>
+    ///     NiDefaultAVObjectPalette (nif.xml:10660-10675): Scene (Ptr), Num Objs (uint), then per object an AVObject
+    ///     (nif.xml:6165-6175): Name (SizedString) and AV Object (Ptr).
+    /// </summary>
+    public static void DefaultAvObjectPalette(NifTestBlockWriter w, int scene, (string Name, int Target)[] objects)
+    {
+        w.Ref(scene);
+        w.U32((uint)objects.Length);
+        foreach (var (name, target) in objects)
+        {
+            w.SizedString(name);
+            w.Ref(target);
+        }
+    }
+
+    /// <summary>
+    ///     NiControllerManager at 20.2.0.7 (nif.xml:10566-10581): the NiTimeController fields (Next Controller Ref, Flags
+    ///     ushort, Frequency, Phase, Start Time, Stop Time floats, Target Ptr), then Cumulative (bool), Num Controller
+    ///     Sequences (uint) with no sequences, and Object Palette (Ref).
+    /// </summary>
+    public static void ControllerManager(NifTestBlockWriter w, int target, int objectPalette)
+    {
+        w.Ref(-1);
+        w.U16(0x000C);
+        w.F32s(1f, 0f, 0f, 0f);
+        w.Ref(target);
+        w.Bool(false);
+        w.U32(0);
+        w.Ref(objectPalette);
     }
 
     private static void Map(NifTestBlockWriter w, Action<NifTestBlockWriter>? map)
