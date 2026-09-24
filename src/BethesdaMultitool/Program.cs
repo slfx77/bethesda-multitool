@@ -51,6 +51,7 @@ public static class Program
         "tri",
         "video",
         "export",
+        "mesh",
         "analyze",
         "report",
         "version-track",
@@ -206,6 +207,7 @@ public static class Program
         rootCommand.Subcommands.Add(BethesdaMultitool.CLI.Commands.FaceGen.TriCommand.Create());
         rootCommand.Subcommands.Add(VideoCommand.Create());
         rootCommand.Subcommands.Add(ExportCommand.Create());
+        rootCommand.Subcommands.Add(CLI.Commands.Mesh.MeshCommand.Create());
         rootCommand.Subcommands.Add(AnalyzeCommand.Create());
         rootCommand.Subcommands.Add(ReportCommand.Create());
         rootCommand.Subcommands.Add(VersionTrackCommand.Create());

@@ -1,0 +1,167 @@
+using System.CommandLine;
+using System.CommandLine.Parsing;
+using System.Globalization;
+using System.Text.Json;
+using BethesdaMultitool.Core.Modeling;
+using Slfx77.Multitool.Core.Models.Export;
+using Slfx77.Multitool.Core.Models.Inspection;
+
+namespace BethesdaMultitool.CLI.Commands.Mesh;
+
+/// <summary>
+///     The shared <c>mesh</c> command (design section 3): <c>mesh info</c> inspects one model and <c>mesh convert</c>
+///     converts models to GLB or <c>.blend</c> through the Shared operations. Legacy <c>export nif</c> and
+///     <c>classic mesh export</c> are unchanged.
+/// </summary>
+internal static class MeshCommand
+{
+    /// <summary>Creates the <c>mesh</c> command group.</summary>
+    public static Command Create()
+    {
+        var command = new Command("mesh", "Inspect and convert models through the shared model workflow");
+        command.Subcommands.Add(CreateInfo());
+        command.Subcommands.Add(CreateConvert());
+        return command;
+    }
+
+    /// <summary>Creates <c>mesh info</c>.</summary>
+    private static Command CreateInfo()
+    {
+        var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
+        var entry = CreateEntryOption("The model's path inside an archive input");
+        var game = CreateGameOption();
+        var json = new Option<bool>("--json") { Description = "Write the invariant model information JSON" };
+        var verbose = new Option<bool>("--verbose", "-v") { Description = "Include source metadata and every writer fidelity row" };
+        var command = new Command("info", "Inspect a model: structure, units, textures and each writer's fidelity plan");
+        command.Arguments.Add(input);
+        command.Options.Add(entry);
+        command.Options.Add(game);
+        command.Options.Add(json);
+        command.Options.Add(verbose);
+        command.SetAction((parse, token) => ExecuteInfoAsync(parse.GetValue(input)!, parse.GetValue(entry),
+            parse.GetValue(game), parse.GetValue(json), parse.GetValue(verbose), Console.Out,
+            Console.OpenStandardOutput(), Console.Error, token));
+        return command;
+    }
+
+    /// <summary>Creates <c>mesh convert</c>.</summary>
+    private static Command CreateConvert()
+    {
+        var input = new Argument<string>("input") { Description = "A model file, a directory of models, or a .bsa/.ba2 archive" };
+        var output = new Argument<string>("output_path") { Description = "An output directory, or an exact file name for one input" };
+        var entry = CreateEntryOption("For an archive input, one entry to convert; omit to convert every model in it");
+        var game = CreateGameOption();
+        var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
+        format.AcceptOnlyFromAmong("glb", "blend");
+        var scale = new Option<double>("--scale")
+        {
+            Description = "Finite positive multiplier applied after conversion to meters",
+            DefaultValueFactory = _ => 1d,
+            Arity = ArgumentArity.ExactlyOne,
+            CustomParser = result => ParsePositiveNumber(result, "--scale")
+        };
+        var overwrite = new Option<bool>("--overwrite") { Description = "Replace existing model outputs; reports are never overwritten" };
+        var command = new Command("convert", "Convert models through the shared GLB or Blender writer");
+        command.Arguments.Add(input);
+        command.Arguments.Add(output);
+        command.Options.Add(entry);
+        command.Options.Add(game);
+        command.Options.Add(format);
+        command.Options.Add(scale);
+        command.Options.Add(overwrite);
+        command.SetAction((parse, token) => ExecuteConvertAsync(parse.GetValue(input)!, parse.GetValue(output)!,
+            parse.GetValue(entry), parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale),
+            parse.GetValue(overwrite), Console.Out, Console.Error, token));
+        return command;
+    }
+
+    /// <summary>The archive entry option shared by both subcommands.</summary>
+    private static Option<string?> CreateEntryOption(string description)
+    {
+        return new Option<string?>("--entry", "-e") { Description = description };
+    }
+
+    /// <summary>The game option: which game's world units apply (default: not established, FNV's value assumed).</summary>
+    private static Option<string?> CreateGameOption()
+    {
+        return new Option<string?>("--game")
+        {
+            Description = "The game whose world units apply (fnv, fo3, or auto); omitted means not established"
+        };
+    }
+
+    /// <summary>Parses a finite positive invariant-culture number.</summary>
+    private static double ParsePositiveNumber(ArgumentResult result, string optionName)
+    {
+        if (result.Tokens.Count == 1 && double.TryParse(result.Tokens[0].Value, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) && value > 0)
+        {
+            return value;
+        }
+
+        result.AddError($"{optionName} requires a finite positive number using a decimal point.");
+        return 0;
+    }
+
+    /// <summary>Runs <c>mesh info</c> and writes the Shared text or JSON result.</summary>
+    /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
+    internal static async Task<int> ExecuteInfoAsync(string input, string? entry, string? game, bool json, bool verbose,
+        TextWriter textOutput, Stream jsonOutput, TextWriter error, CancellationToken cancellationToken,
+        ModelMemoryGate? memory = null)
+    {
+        try
+        {
+            var result = await BethesdaModelWorkflow.InfoAsync(input, entry, game, memory, cancellationToken)
+                .ConfigureAwait(false);
+            var outputToken = result.ExitCode == 130 ? CancellationToken.None : cancellationToken;
+            if (json)
+            {
+                await using var writer = new Utf8JsonWriter(jsonOutput, new JsonWriterOptions { Indented = true });
+                ModelInfoJsonFormatter.Write(writer, result, verbose, outputToken);
+                await writer.FlushAsync(outputToken).ConfigureAwait(false);
+            }
+            else
+            {
+                ModelInfoTextFormatter.Write(textOutput, result, verbose, outputToken);
+            }
+
+            return result.ExitCode;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 130;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException
+                                            or NotSupportedException or InvalidDataException)
+        {
+            await error.WriteLineAsync(failure.Message).ConfigureAwait(false);
+            return 1;
+        }
+    }
+
+    /// <summary>Runs <c>mesh convert</c> and writes the Shared per-item accounting.</summary>
+    /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
+    internal static async Task<int> ExecuteConvertAsync(string input, string output, string? entry, string? game,
+        string format, double scale, bool overwrite, TextWriter standardOutput, TextWriter error,
+        CancellationToken cancellationToken, ModelMemoryGate? memory = null)
+    {
+        try
+        {
+            var result = await BethesdaModelWorkflow.ConvertAsync(input, entry, output,
+                new ModelConvertOptions(format, scale, overwrite), game, memory, cancellationToken).ConfigureAwait(false);
+            ModelConvertTextFormatter.Write(standardOutput, result,
+                result.ExitCode == 130 ? CancellationToken.None : cancellationToken);
+            return result.ExitCode;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 130;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException
+                                            or NotSupportedException or InvalidDataException)
+        {
+            await error.WriteLineAsync(failure.Message).ConfigureAwait(false);
+            return 1;
+        }
+    }
+}
