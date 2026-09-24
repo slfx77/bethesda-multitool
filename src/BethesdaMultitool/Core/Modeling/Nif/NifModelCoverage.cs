@@ -1,0 +1,398 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Nif.Decoding;
+using BethesdaMultitool.Core.Formats.Nif.Schema;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Models.Sources;
+
+namespace BethesdaMultitool.Core.Modeling.Nif;
+
+/// <summary>
+///     The NIF source census and its classification (plan section 3, "Common to every block", and the block tables).
+///     The census is the header block table itself (<see cref="NifHeaderLayout.BlockTypeIndices" /> into
+///     <see cref="NifHeaderLayout.BlockTypeNames" />), one element <c>block:{i}</c> per block with the type name as its
+///     kind, independent of what the reader managed to type. Every block is classified exactly once, as Typed or
+///     NativeOnly with a reason; the reader emits no Dropped rows.
+/// </summary>
+/// <remarks>
+///     Precedence: a block that produced no node and is not reachable from the footer roots through block references
+///     (<c>Ref</c> links; back pointers are not followed) is NativeOnly <see cref="UnreachableReason" />. An NiAVObject
+///     that is referenced but not placed through Children is NativeOnly <see cref="OutsideHierarchyReason" />. Otherwise
+///     the node types of the plan's node table are Typed when they produced a node, and every other type is NativeOnly
+///     with its category reason. Categories whose typed reader is a later slice of cut 1a say so ("not typed yet
+///     (slice N: ...)"), so the census stays complete while the reader grows.
+/// </remarks>
+internal static class NifModelCoverage
+{
+    /// <summary>Reason for a block that feeds nothing reachable from the footer roots.</summary>
+    public const string UnreachableReason = "not reachable from footer roots";
+
+    /// <summary>Reason for an NiAVObject that is referenced but never placed through a Children link.</summary>
+    public const string OutsideHierarchyReason = "not reachable from footer roots through Children links (no node placed)";
+
+    /// <summary>Interim reason for geometry blocks until slice 3.</summary>
+    public const string GeometryReason = "not typed yet (slice 3: geometry)";
+
+    /// <summary>Interim reason for material and property blocks until slice 5.</summary>
+    public const string MaterialReason = "not typed yet (slice 5: materials)";
+
+    /// <summary>Interim reason for texture blocks until slice 6.</summary>
+    public const string TextureReason = "not typed yet (slice 6: textures)";
+
+    /// <summary>Interim reason for skin blocks until slice 7.</summary>
+    public const string SkinReason = "not typed yet (slice 7: skin)";
+
+    /// <summary>Interim reason for billboard nodes until slice 8 (the node itself is placed).</summary>
+    public const string BillboardReason = "not typed yet (slice 8: billboard mode); the node is placed";
+
+    /// <summary>Interim reason for switch and LOD nodes until slice 8 (the node itself is placed).</summary>
+    public const string SwitchReason = "not typed yet (slice 8: switch and LOD layer sets); the node is placed";
+
+    /// <summary>Reason for NiNode subclasses outside the plan's node table.</summary>
+    public const string OtherNodeReason =
+        "node subclass outside the cut-1a node table: the node is placed, its subclass fields are native state";
+
+    /// <summary>Reason for controllers, interpolators, sequences and animation data.</summary>
+    public const string AnimationReason = "later-cut(1b): animation";
+
+    /// <summary>Reason for particle systems placed as helper nodes.</summary>
+    public const string ParticleNodeReason = "particles: no typed vocabulary";
+
+    /// <summary>Reason for particle data, modifiers, emitters, colliders and controllers.</summary>
+    public const string ParticleReason = "particles";
+
+    /// <summary>Reason for Havok blocks.</summary>
+    public const string HavokReason = "Havok (later-cut 2)";
+
+    /// <summary>Reason for cameras and lights.</summary>
+    public const string CameraLightReason = "later-cut(2): cameras and lights";
+
+    /// <summary>Reason for multibound culling blocks.</summary>
+    public const string MultiBoundReason = "multibound culling data";
+
+    /// <summary>Reason for extra data without a typed carrier.</summary>
+    public const string ExtraDataReason = "other extra data";
+
+    /// <summary>Reason for furniture markers.</summary>
+    public const string MarkerReason = "markers (later-cut 2)";
+
+    /// <summary>Reason for embedded pixel data.</summary>
+    public const string PixelDataReason = "later-cut(2): embedded pixel data";
+
+    /// <summary>Reason for PC additional geometry streams.</summary>
+    public const string AdditionalGeometryReason = "additional geometry streams: semantics not established";
+
+    /// <summary>Reason for water shading.</summary>
+    public const string WaterReason = "water shading: no typed vocabulary (later-cut 2)";
+
+    /// <summary>Reason for properties without a typed vocabulary.</summary>
+    public const string NoVocabularyReason = "no typed vocabulary";
+
+    /// <summary>Reason for any block type the cut-1a tables do not name.</summary>
+    public const string FallbackReason = "not typed in cut 1a";
+
+    private const string AvObjectType = "NiAVObject";
+
+    /// <summary>The plan's node table: NiNode subclasses whose semantics are the typed node alone.</summary>
+    private static readonly HashSet<string> TypedNodeTypes = new(StringComparer.Ordinal)
+    {
+        "NiNode", "BSFadeNode", "BSValueNode", "BSOrderedNode", "BSMultiBoundNode", "BSRangeNode", "BSBlastNode",
+        "BSDamageStage", "BSDebrisNode", "BSMasterParticleSystem"
+    };
+
+    private static readonly HashSet<string> GeometryDataTypes = new(StringComparer.Ordinal)
+    {
+        "NiTriShapeData", "NiTriStripsData", "BSPackedAdditionalGeometryData", "NiMorphData"
+    };
+
+    private static readonly HashSet<string> SkinTypes = new(StringComparer.Ordinal)
+    {
+        "NiSkinInstance", "BSDismemberSkinInstance", "NiSkinData", "NiSkinPartition"
+    };
+
+    private static readonly HashSet<string> MaterialTypes = new(StringComparer.Ordinal)
+    {
+        "NiAlphaProperty", "NiStencilProperty", "NiZBufferProperty", "NiVertexColorProperty", "NiMaterialProperty",
+        "BSShaderPPLightingProperty", "Lighting30ShaderProperty", "BSShaderNoLightingProperty", "SkyShaderProperty",
+        "TileShaderProperty", "TallGrassShaderProperty", "BSShaderTextureSet", "NiTexturingProperty"
+    };
+
+    private static readonly HashSet<string> AnimationDataTypes = new(StringComparer.Ordinal)
+    {
+        "NiFloatData", "NiPosData", "NiBoolData", "NiColorData", "NiBSplineData", "NiBSplineBasisData",
+        "NiTextKeyExtraData", "BSAnimNotes", "BSAnimNote", "NiStringPalette", "NiUVData", "NiVisData"
+    };
+
+    private static readonly HashSet<string> ParticleSupportTypes = new(StringComparer.Ordinal)
+    {
+        "BSParentVelocityModifier", "BSWindModifier", "BSStripPSysData"
+    };
+
+    /// <summary>The census element identity for a block.</summary>
+    public static string Identity(int blockIndex)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"block:{blockIndex}");
+    }
+
+    /// <summary>
+    ///     The census, straight from the header block table: <c>block:{i}</c> with the type name each block's stored
+    ///     type index names.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A type index is outside the type table or names a blank type.</exception>
+    public static IReadOnlyList<ModelSourceElement> Census(NifHeaderLayout header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        var elements = new ModelSourceElement[header.BlockCount];
+        for (var i = 0; i < elements.Length; i++)
+        {
+            var typeIndex = header.BlockTypeIndices[i];
+            if (typeIndex >= header.BlockTypeNames.Count)
+            {
+                throw new InvalidDataException(
+                    $"NIF block {i} names block type {typeIndex}, but the header declares " +
+                    $"{header.BlockTypeNames.Count} types.");
+            }
+
+            var type = header.BlockTypeNames[typeIndex];
+            if (string.IsNullOrWhiteSpace(type))
+            {
+                throw new InvalidDataException($"NIF block type {typeIndex} (used by block {i}) has a blank name.");
+            }
+
+            elements[i] = new ModelSourceElement(Identity(i), type);
+        }
+
+        return elements;
+    }
+
+    /// <summary>
+    ///     The census evidence, for example
+    ///     <c>NIF header block table: 12 blocks, 5 types (20.2.0.7/11/34, BE)</c>.
+    /// </summary>
+    public static string CensusEvidence(NifHeaderLayout header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"NIF header block table: {header.BlockCount} blocks, {header.BlockTypeNames.Count} types " +
+            $"({NifModelProbe.FormatVersion(header.Version)}/{header.UserVersion}/{header.BsVersion}, " +
+            $"{(header.IsBigEndian ? "BE" : "LE")})");
+    }
+
+    /// <summary>Builds the coverage from the census and one classification per census element.</summary>
+    /// <exception cref="ArgumentException">A classification is missing, repeated or names an undeclared element.</exception>
+    public static ModelSourceCoverage Build(AssetReference source, NifHeaderLayout header,
+        IReadOnlyList<ModelSourceElement> census, IReadOnlyList<ModelSourceClassification> classifications,
+        CancellationToken cancellationToken)
+    {
+        return new ModelSourceCoverage(source, CensusEvidence(header), census, classifications, cancellationToken);
+    }
+
+    /// <summary>Classifies one block (see the type remarks for the precedence).</summary>
+    public static ModelSourceClassification Classify(NifSchema schema, int blockIndex, string type, bool producedNode,
+        bool referenceReachable)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        var identity = Identity(blockIndex);
+        if (!producedNode)
+        {
+            if (!referenceReachable)
+            {
+                return new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, UnreachableReason);
+            }
+
+            if (schema.Inherits(type, AvObjectType))
+            {
+                return new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly,
+                    OutsideHierarchyReason);
+            }
+        }
+
+        var reason = CategoryReason(schema, type);
+        return reason is null
+            ? new ModelSourceClassification(identity, ModelSourceCoverageKind.Typed)
+            : new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, reason);
+    }
+
+    /// <summary>
+    ///     The NativeOnly reason for a block type, or null for the plan's typed node types. Order matters: Havok and
+    ///     particle controllers are checked before the generic controller rule, particles before geometry.
+    /// </summary>
+    public static string? CategoryReason(NifSchema schema, string type)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentNullException.ThrowIfNull(type);
+        if (TypedNodeTypes.Contains(type))
+        {
+            return null;
+        }
+
+        if (schema.Inherits(type, "NiBillboardNode"))
+        {
+            return BillboardReason;
+        }
+
+        if (schema.Inherits(type, "NiSwitchNode"))
+        {
+            return SwitchReason;
+        }
+
+        if (schema.Inherits(type, "NiNode"))
+        {
+            return OtherNodeReason;
+        }
+
+        if (type.StartsWith("bhk", StringComparison.Ordinal) ||
+            string.Equals(type, "hkPackedNiTriStripsData", StringComparison.Ordinal))
+        {
+            return HavokReason;
+        }
+
+        if (schema.Inherits(type, "NiParticles"))
+        {
+            return ParticleNodeReason;
+        }
+
+        if (IsParticleSupport(schema, type))
+        {
+            return ParticleReason;
+        }
+
+        if (schema.Inherits(type, "NiCamera") || schema.Inherits(type, "NiLight"))
+        {
+            return CameraLightReason;
+        }
+
+        if (schema.Inherits(type, "NiTriBasedGeom") || GeometryDataTypes.Contains(type))
+        {
+            return GeometryReason;
+        }
+
+        if (string.Equals(type, "NiAdditionalGeometryData", StringComparison.Ordinal))
+        {
+            return AdditionalGeometryReason;
+        }
+
+        if (SkinTypes.Contains(type))
+        {
+            return SkinReason;
+        }
+
+        if (MaterialTypes.Contains(type))
+        {
+            return MaterialReason;
+        }
+
+        if (string.Equals(type, "WaterShaderProperty", StringComparison.Ordinal))
+        {
+            return WaterReason;
+        }
+
+        if (string.Equals(type, "NiFogProperty", StringComparison.Ordinal))
+        {
+            return NoVocabularyReason;
+        }
+
+        if (string.Equals(type, "NiSourceTexture", StringComparison.Ordinal))
+        {
+            return TextureReason;
+        }
+
+        if (string.Equals(type, "NiPixelData", StringComparison.Ordinal))
+        {
+            return PixelDataReason;
+        }
+
+        if (schema.Inherits(type, "BSMultiBound") || schema.Inherits(type, "BSMultiBoundData"))
+        {
+            return MultiBoundReason;
+        }
+
+        if (schema.Inherits(type, "NiTimeController") || schema.Inherits(type, "NiInterpolator") ||
+            schema.Inherits(type, "NiSequence") || schema.Inherits(type, "NiAVObjectPalette") ||
+            schema.Inherits(type, "NiKeyframeData") || AnimationDataTypes.Contains(type))
+        {
+            return AnimationReason;
+        }
+
+        if (schema.Inherits(type, "BSFurnitureMarker"))
+        {
+            return MarkerReason;
+        }
+
+        return schema.Inherits(type, "NiExtraData") ? ExtraDataReason : FallbackReason;
+    }
+
+    /// <summary>
+    ///     Which blocks are reachable from the footer roots through <c>Ref</c> links (back pointers, <c>Ptr</c>, are not
+    ///     followed). Links are read from each block's decoded value tree; a tolerant decode that stopped early
+    ///     contributes the links it decoded.
+    /// </summary>
+    public static bool[] ReferenceReachability(IReadOnlyList<NifDecodedBlock> blocks, IReadOnlyList<int> roots,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        ArgumentNullException.ThrowIfNull(roots);
+        var reachable = new bool[blocks.Count];
+        var pending = new Stack<int>();
+        foreach (var root in roots)
+        {
+            if ((uint)root < (uint)reachable.Length && !reachable[root])
+            {
+                reachable[root] = true;
+                pending.Push(root);
+            }
+        }
+
+        var links = new List<int>();
+        while (pending.TryPop(out var index))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            links.Clear();
+            CollectLinks(blocks[index].Root, links);
+            foreach (var target in links)
+            {
+                if ((uint)target < (uint)reachable.Length && !reachable[target])
+                {
+                    reachable[target] = true;
+                    pending.Push(target);
+                }
+            }
+        }
+
+        return reachable;
+    }
+
+    private static bool IsParticleSupport(NifSchema schema, string type)
+    {
+        return type.StartsWith("NiPSys", StringComparison.Ordinal) ||
+               type.StartsWith("BSPSys", StringComparison.Ordinal) ||
+               ParticleSupportTypes.Contains(type) ||
+               schema.Inherits(type, "NiParticlesData") ||
+               schema.Inherits(type, "NiPSysModifier") ||
+               schema.Inherits(type, "NiPSysCollider") ||
+               schema.Inherits(type, "NiPSysEmitterCtlr");
+    }
+
+    private static void CollectLinks(NifValue value, List<int> links)
+    {
+        switch (value)
+        {
+            case NifRefValue { IsPointer: false, IsNone: false } reference:
+                links.Add(reference.Index);
+                break;
+            case NifStructValue structure:
+                foreach (var field in structure.Fields)
+                {
+                    CollectLinks(field.Value, links);
+                }
+
+                break;
+            case NifArrayValue array:
+                foreach (var item in array.Items)
+                {
+                    CollectLinks(item, links);
+                }
+
+                break;
+        }
+    }
+}

@@ -1,0 +1,77 @@
+using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Tests.Core.Modeling.Nif;
+using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Sources;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Modeling;
+
+/// <summary>
+///     BMT's model composition root: the explicit reader registration, selection through Shared's registry (with the
+///     probe evidence Shared's info formatter prints), and a document that passes Shared's structure validation.
+/// </summary>
+public class BethesdaModelRegistrationTests
+{
+    private static byte[] TwoNodes()
+    {
+        var builder = new NifTestFileBuilder(false, 34);
+        NifModelTestSupport.AddNode(builder, builder.AddString("Scene Root"), [1]);
+        NifModelTestSupport.AddNode(builder, -1, []);
+        return builder.Build();
+    }
+
+    private static ModelSourceCandidate Candidate(byte[] bytes)
+    {
+        return new ModelSourceCandidate(new AssetEntry(new AssetReference("memory", "any/name.dat"), bytes.Length),
+            bytes, true);
+    }
+
+    [Fact]
+    public void CreateReaders_RegistersTheNifReader_AndSelectsItForNifContent()
+    {
+        var registry = BethesdaModelRegistration.CreateReaders();
+
+        var registration = Assert.Single(registry.Registrations);
+        Assert.Equal("bmt.nif", registration.FormatId);
+        var reader = Assert.IsType<NifModelReader>(registry.GetReader("bmt.nif"));
+        Assert.True(reader.SupportsInspectionWithoutPixelDecoding);
+
+        var selection = registry.Probe(Candidate(TwoNodes()));
+        Assert.Equal(ModelSourceSelectionKind.Supported, selection.Kind);
+        Assert.Same(reader, selection.Reader);
+        Assert.Equal("NIF 20.2.0.7, user 11, BS 34, little-endian", selection.Matches[0].Result.Evidence!.Description);
+
+        // Control: non-NIF content selects nothing.
+        var png = registry.Probe(Candidate([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
+        Assert.Equal(ModelSourceSelectionKind.NotAModel, png.Kind);
+    }
+
+    [Fact]
+    public void RegisteredReader_WithTheRegistrationsCache_ProducesAStructurallyValidDocument()
+    {
+        var bytes = TwoNodes();
+        var registry = BethesdaModelRegistration.CreateReaders();
+        var reader = registry.Probe(Candidate(bytes)).Reader!;
+        var (item, input) = NifModelTestSupport.Open(bytes);
+        using var owned = input;
+
+        var cache = BethesdaModelRegistration.CreateCache();
+        var result = reader.Read(item, new ModelReadContext(item, input, cache, purpose: ModelReadPurpose.Inspection),
+            CancellationToken.None);
+
+        Assert.IsType<NifModelReadCache>(cache);
+        Assert.Equal(item.Reference, result.Coverage.Source);
+        Assert.Equal(2, result.Coverage.TotalCount);
+        SceneValidation.ValidateStructure(result.Document);
+    }
+
+    [Fact]
+    public void AppOptionKeys_AreTheDocumentedNames()
+    {
+        Assert.Equal("bmt.game", BethesdaModelRegistration.GameOption);
+        Assert.Equal("bmt.game-evidence", BethesdaModelRegistration.GameEvidenceOption);
+    }
+}
