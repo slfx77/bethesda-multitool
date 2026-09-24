@@ -135,6 +135,7 @@ tools/scripts/*
 !tools/scripts/nif_feature_probe.py
 !tools/scripts/nif_cover.py
 !tools/scripts/nif_cover.README.md
+!tools/scripts/nif_cover_expectations.py
 
 # Reproducible GLB export-render comparison; captures remain under TestOutput.
 !tools/validation/

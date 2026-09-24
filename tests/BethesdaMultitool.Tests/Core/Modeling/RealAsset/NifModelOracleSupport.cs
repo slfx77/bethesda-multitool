@@ -1,0 +1,313 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Nif.Decoding;
+using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Schema;
+using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Tests.Core.Modeling.Nif;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Sources;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
+
+/// <summary>
+///     Shared plumbing for the manifest-driven oracle hops (plan section 6, slice 11): reading a cover file through the
+///     reader contract, the native-state rows by block, the skip rules every little-endian hop applies, the header block
+///     table comparison of hop A2, and the bit-for-bit geometry comparisons hop A3 inherited from the first geometry
+///     oracle test.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Skip rules (never early returns): a declined control and a <c>.kf</c> animation stream are hop A2's (the
+///         reader must decline them); a big-endian file is slice 10's, whether or not it carries
+///         BSPackedAdditionalGeometryData (the reader keeps packed geometry native and the console layout is not
+///         established), so hops A1 and A3 compare little-endian files only for now.
+///     </para>
+///     <para>
+///         JSON readers: the reader's native-state payloads and the expectations are both parsed with
+///         <see cref="JsonNode" />; floats are compared by their IEEE bits after a double-to-single cast, which is exact
+///         for both sides (the probe writes the exact double value of each stored single; the reader writes the single
+///         through <see cref="NifModelNativeValues.Float" />). A non-finite value is written as a hex string by the
+///         reader and as <c>NaN</c>/<c>Infinity</c> by the probe; <see cref="TryFloat" /> reports both as unreadable.
+///     </para>
+/// </remarks>
+internal static class NifModelOracleSupport
+{
+    /// <summary>The tag the probe sets on a file with BSPackedAdditionalGeometryData.</summary>
+    public const string PackedGeometryTag = "packedgeom=1";
+
+    /// <summary>The probe's orthonormality tolerance (rot=nonorthonormal), transcribed from the probe (ROT_TOL).</summary>
+    public const double ProbeRotationTolerance = 1e-3;
+
+    /// <summary>Reads a cover file through the reader contract, optionally with a texture companion resolver.</summary>
+    public static ModelReadResult Read(byte[] bytes, Cut1aCoverFile file, ModelCompanionResolver? resolver = null)
+    {
+        return NifModelTestSupport.ReadWith(bytes, resolver, path: file.DataRelativePath);
+    }
+
+    /// <summary>Skips a theory row that a little-endian hop cannot compare, with the reason.</summary>
+    public static void SkipUnlessLittleEndianModel(Cut1aCoverFile file, JsonObject expectation)
+    {
+        var declined = expectation["declined"];
+        Assert.SkipWhen(file.IsDeclinedControl || declined is not null,
+            $"{file}: the probe declines it ({declined}); hop A2 asserts the reader declines it too.");
+        Assert.SkipWhen(file.IsAnimationStream,
+            $"{file}: a .kf animation stream, which the reader declines until cut 1b; hop A2 asserts the decline.");
+        Assert.SkipWhen(file.IsBigEndian, HasTag(expectation, PackedGeometryTag)
+            ? $"{file}: big-endian with BSPackedAdditionalGeometryData; console packed geometry and its skin are " +
+              "slice 10 (not done), so the reader keeps them native and this hop compares little-endian files only."
+            : $"{file}: big-endian; the console layout is established by slice 10 (not done), so this hop compares " +
+              "little-endian files only.");
+    }
+
+    /// <summary>True when the probe tagged the file with <paramref name="tag" />.</summary>
+    public static bool HasTag(JsonObject expectation, string tag)
+    {
+        return expectation["tags"] is JsonArray tags &&
+               tags.Any(t => string.Equals(t?.GetValue<string>(), tag, StringComparison.Ordinal));
+    }
+
+    /// <summary>The <c>bmt.nif.block</c> row payloads by block index.</summary>
+    public static Dictionary<int, JsonObject> BlockRows(ModelDocument document)
+    {
+        var rows = new Dictionary<int, JsonObject>();
+        foreach (var row in NifModelTestSupport.Rows(document, NifModelNativeState.BlockKind))
+        {
+            var payload = JsonNode.Parse(row.PayloadJson)!.AsObject();
+            rows.Add(payload["index"]!.GetValue<int>(), payload);
+        }
+
+        return rows;
+    }
+
+    /// <summary>The rows of one kind with their target element index (material, image, skin, mesh).</summary>
+    public static List<(int Index, JsonObject Payload)> IndexedRows(ModelDocument document, string kind)
+    {
+        return NifModelTestSupport.Rows(document, kind)
+            .Select(row => (row.Target.Index!.Value, JsonNode.Parse(row.PayloadJson)!.AsObject()))
+            .ToList();
+    }
+
+    /// <summary>
+    ///     The reader's primitive and its native facts per geometry block, from the bmt.nif.primitive rows. A geometry
+    ///     placed under parents with different effective materials has one primitive per material (slice 5); they share
+    ///     the geometry block's streams, so the first stands for all of them here.
+    /// </summary>
+    public static Dictionary<int, (ScenePrimitive Primitive, JsonObject Payload)> PrimitivesByGeometryBlock(
+        ModelDocument document)
+    {
+        var result = new Dictionary<int, (ScenePrimitive, JsonObject)>();
+        foreach (var row in NifModelTestSupport.Rows(document, NifModelGeometryReader.PrimitiveKind))
+        {
+            var payload = JsonNode.Parse(row.PayloadJson)!.AsObject();
+            var mesh = row.Target.Index!.Value;
+            result.TryAdd(payload["geometryBlock"]!.GetValue<int>(), (document.Meshes[mesh].Primitives[0], payload));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     The first difference between the reader's block census (type per index) and the probe's header block table
+    ///     (<c>blockTypeNames</c> indexed by <c>blockTypeIndices</c>), or null when they agree element for element.
+    /// </summary>
+    public static string? FirstBlockTableMismatch(IReadOnlyList<string> readerTypes, JsonObject expectation)
+    {
+        var names = expectation["blockTypeNames"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+        var indices = expectation["blockTypeIndices"]!.AsArray().Select(n => n!.GetValue<int>()).ToList();
+        if (indices.Count != readerTypes.Count)
+        {
+            return $"the probe's block table has {indices.Count} blocks, the reader's census {readerTypes.Count}.";
+        }
+
+        for (var i = 0; i < indices.Count; i++)
+        {
+            var expected = names[indices[i]];
+            if (!string.Equals(expected, readerTypes[i], StringComparison.Ordinal))
+            {
+                return $"block {i}: the probe says {expected}, the reader {readerTypes[i]}.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     The reader's own census (<see cref="NifModelCoverage.Census" /> over the decoded header) without a read, for
+    ///     a cut-1a key the read declines (a .kf stream).
+    /// </summary>
+    public static IReadOnlyList<string> ReaderCensusTypes(byte[] bytes)
+    {
+        var info = NifParser.Parse(bytes);
+        Assert.True(info is not null, "NifParser could not parse the header the probe listed a block table for.");
+        var decoder = new NifBlockDecoder(NifSchema.LoadEmbedded(), info!, bytes);
+        return NifModelCoverage.Census(decoder.Header).Select(e => e.Kind).ToList();
+    }
+
+    /// <summary>
+    ///     The header block table as NifParser reads it, for a key outside cut 1a (20.0.0.4 has no block sizes, which
+    ///     the cut-1a decoder requires) whose table the probe still listed.
+    /// </summary>
+    public static IReadOnlyList<string> ParserBlockTypes(byte[] bytes)
+    {
+        var info = NifParser.Parse(bytes);
+        Assert.True(info is not null, "NifParser could not parse the header the probe listed a block table for.");
+        return info!.Blocks.Select(b => b.TypeName).ToList();
+    }
+
+    /// <summary>True when the shape's own property list holds a NiTexturingProperty (the oracle bakes its transform).</summary>
+    public static bool HasTexturingProperty(NifBlockDecoder decoder, NifInfo nif, int shape)
+    {
+        var root = decoder.Decode(shape, NifDecodeMode.Tolerant).Root;
+        if (!root.TryGet("Properties", out var value) || value is not NifArrayValue properties)
+        {
+            return false;
+        }
+
+        return properties.Items.OfType<NifRefValue>().Any(reference =>
+            !reference.IsNone && (uint)reference.Index < (uint)nif.Blocks.Count &&
+            nif.Blocks[reference.Index].TypeName == "NiTexturingProperty");
+    }
+
+    /// <summary>The oracle's triangles minus those repeating an index (the reader's list rule), and how many that removed.</summary>
+    public static List<int> WithoutRepeatedIndices(ushort[] triangles, out int repeated)
+    {
+        var kept = new List<int>(triangles.Length);
+        repeated = 0;
+        for (var t = 0; t + 2 < triangles.Length; t += 3)
+        {
+            int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
+            if (a == b || b == c || a == c)
+            {
+                repeated++;
+                continue;
+            }
+
+            kept.Add(a);
+            kept.Add(b);
+            kept.Add(c);
+        }
+
+        return kept;
+    }
+
+    /// <summary>The first component whose bits differ, or a count difference, described; null when all match.</summary>
+    public static string? FirstMismatch(float[] expected, IReadOnlyList<Vector3> actual, string where)
+    {
+        if (expected.Length != actual.Count * 3)
+        {
+            return $"{where}: the oracle has {expected.Length / 3} elements, the reader {actual.Count}.";
+        }
+
+        for (var i = 0; i < actual.Count; i++)
+        {
+            float[] components = [actual[i].X, actual[i].Y, actual[i].Z];
+            for (var c = 0; c < 3; c++)
+            {
+                if (BitConverter.SingleToUInt32Bits(expected[i * 3 + c]) !=
+                    BitConverter.SingleToUInt32Bits(components[c]))
+                {
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"{where}: element {i} component {c}: oracle {expected[i * 3 + c]:R}, reader {components[c]:R}.");
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The first UV whose bits differ, or a count difference, described; null when all match.</summary>
+    public static string? FirstUvMismatch(float[] expected, ScenePrimitive primitive, string where)
+    {
+        if (expected.Length != primitive.Vertices.Count * 2)
+        {
+            return $"{where}: the oracle has {expected.Length / 2} UVs, the reader {primitive.Vertices.Count}.";
+        }
+
+        for (var i = 0; i < primitive.Vertices.Count; i++)
+        {
+            var uv = primitive.Vertices[i].TexCoord;
+            if (BitConverter.SingleToUInt32Bits(expected[i * 2]) != BitConverter.SingleToUInt32Bits(uv.X) ||
+                BitConverter.SingleToUInt32Bits(expected[i * 2 + 1]) != BitConverter.SingleToUInt32Bits(uv.Y))
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{where}: UV {i}: oracle ({expected[i * 2]:R}, {expected[i * 2 + 1]:R}), reader ({uv.X:R}, {uv.Y:R}).");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A JSON number as a single, or false for a missing or non-finite (string-encoded) value.</summary>
+    public static bool TryFloat(JsonNode? node, out float value)
+    {
+        value = float.NaN;
+        if (node is not JsonValue json || !json.TryGetValue<double>(out var number))
+        {
+            return false;
+        }
+
+        value = (float)number;
+        return true;
+    }
+
+    /// <summary>A JSON number as a single; throws when it is missing or not finite.</summary>
+    public static float Float(JsonNode? node)
+    {
+        return TryFloat(node, out var value)
+            ? value
+            : throw new InvalidDataException($"Expected a finite JSON number, found {node?.ToJsonString() ?? "null"}.");
+    }
+
+    /// <summary>A JSON number as a double.</summary>
+    public static double Double(JsonNode? node)
+    {
+        return node!.GetValue<double>();
+    }
+
+    /// <summary>A JSON number as an int.</summary>
+    public static int Int(JsonNode? node)
+    {
+        return node!.GetValue<int>();
+    }
+
+    /// <summary>A JSON number as a long.</summary>
+    public static long Long(JsonNode? node)
+    {
+        return node!.GetValue<long>();
+    }
+
+    /// <summary>A JSON boolean.</summary>
+    public static bool Bool(JsonNode? node)
+    {
+        return node!.GetValue<bool>();
+    }
+
+    /// <summary>A JSON string, or null for a JSON null.</summary>
+    public static string? Text(JsonNode? node)
+    {
+        return node?.GetValue<string>();
+    }
+
+    /// <summary>True when two singles have the same bits.</summary>
+    public static bool SameBits(float expected, float actual)
+    {
+        return BitConverter.SingleToUInt32Bits(expected) == BitConverter.SingleToUInt32Bits(actual);
+    }
+
+    /// <summary>True when every component of a Vector3 has the bits of the probe's three numbers.</summary>
+    public static bool SameBits(JsonNode? triple, Vector3 actual)
+    {
+        var array = triple!.AsArray();
+        return SameBits(Float(array[0]), actual.X) && SameBits(Float(array[1]), actual.Y) &&
+               SameBits(Float(array[2]), actual.Z);
+    }
+
+    /// <summary>A Vector3 as text for a message.</summary>
+    public static string Show(Vector3 value)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"({value.X:R}, {value.Y:R}, {value.Z:R})");
+    }
+}

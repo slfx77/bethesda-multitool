@@ -1,0 +1,172 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Tests.Core.Modeling.Nif;
+using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Models.Sources;
+using Xunit;
+using static BethesdaMultitool.Tests.Core.Modeling.RealAsset.NifModelOracleSupport;
+
+namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
+
+/// <summary>
+///     Hop A2 (design section 7.2; plan section 6, slices 2 and 11) over the whole cut-1a cover manifest, big-endian
+///     files included: the reader's <see cref="ModelSourceCoverage" /> census equals the header block table the
+///     independent Python probe recorded (count and the type name of every block index), every census element is
+///     classified Typed or NativeOnly with a reason and nothing is Dropped; a file the probe declines is declined by the
+///     reader's probe in the same category (<c>later-cut(1b)</c> for the BS 24-33 streams, <c>later-cut(2)</c> for
+///     20.0.0.4, <c>other version</c> for the NetImmerse 3.x/4.x markers) and refused by its read; a <c>.kf</c> animation
+///     stream at a supported key is declined as <c>later-cut(1b)</c> while its header block table still matches.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Control: dropping one element from the reader's census is detected by the same block-table comparison, and
+///         Shared's own coverage constructor rejects a classification list one element short. For a declined file with
+///         no block table (NetImmerse 3.x/4.x) the control is the decline category: the reader's reason must not start
+///         with a different category.
+///     </para>
+///     <para>
+///         Fixtures resolve through <see cref="Cut1aFixtureResolver" /> (source, alsoIn, then the Steam Final build and
+///         installed Steam Data folders, each verified by SHA-256) and the expectations through
+///         <see cref="Cut1aProbeExpectations" />.
+///     </para>
+/// </remarks>
+[Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
+public sealed class NifModelCoverageOracleTests
+{
+    private const string LaterCutOneB = "later-cut(1b)";
+    private const string LaterCutTwo = "later-cut(2)";
+    private const string OtherVersion = "other version";
+
+    [Theory]
+    [MemberData(nameof(Cut1aCoverManifest.Rows), MemberType = typeof(Cut1aCoverManifest))]
+    public void Coverage_MatchesTheProbeBlockTable(string entry, string sha256)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var file = Cut1aCoverManifest.Require(sha256);
+        Assert.Equal(entry, file.Entry);
+        var expectation = Cut1aProbeExpectations.Require(file);
+        var bytes = Cut1aFixtureResolver.Require(file);
+        Assert.Equal(sha256, Cut1aFixtureResolver.Sha256(bytes));
+
+        if (Text(expectation["declined"]) is { } declined)
+        {
+            AssertDeclined(file, bytes, expectation, declined);
+        }
+        else if (file.IsAnimationStream)
+        {
+            AssertAnimationStreamDeclined(file, bytes, expectation);
+        }
+        else
+        {
+            AssertCoverage(file, bytes, expectation);
+        }
+    }
+
+    /// <summary>The probe declines the file: the reader's probe declines it in the same category and its read refuses it.</summary>
+    private static void AssertDeclined(Cut1aCoverFile file, byte[] bytes, JsonObject expectation, string declined)
+    {
+        Assert.True(file.IsDeclinedControl, $"{file}: the probe declines a manifest cover file ({declined}).");
+        var category = DeclineCategory(declined);
+        var probe = NifModelTestSupport.Probe(bytes);
+        Assert.Equal(ModelProbeKind.Unsupported, probe.Kind);
+        Assert.NotNull(probe.Reason);
+        Assert.StartsWith(category, probe.Reason, StringComparison.Ordinal);
+
+        var failure = Record.Exception(() => Read(bytes, file));
+        Assert.True(failure is NotSupportedException or InvalidDataException,
+            $"{file}: the read of a declined file threw {failure?.GetType().Name ?? "nothing"}: {failure?.Message}");
+
+        var names = expectation["blockTypeNames"]!.AsArray();
+        if (names.Count > 0)
+        {
+            var types = ParserBlockTypes(bytes);
+            Assert.Null(FirstBlockTableMismatch(types, expectation));
+            Assert.NotNull(FirstBlockTableMismatch(types.Take(types.Count - 1).ToList(), expectation));
+        }
+        else
+        {
+            // No block table to compare (NetImmerse 3.x/4.x): the control is the category itself.
+            var wrong = string.Equals(category, OtherVersion, StringComparison.Ordinal) ? LaterCutOneB : OtherVersion;
+            Assert.False(probe.Reason.StartsWith(wrong, StringComparison.Ordinal),
+                $"{file}: the decline category comparison cannot discriminate ('{probe.Reason}').");
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"{file}: declined by both ({category}); {names.Count} block types.");
+    }
+
+    /// <summary>A .kf stream at a supported key: declined as cut 1b, its header block table still matching the probe's.</summary>
+    private static void AssertAnimationStreamDeclined(Cut1aCoverFile file, byte[] bytes, JsonObject expectation)
+    {
+        var probe = NifModelTestSupport.Probe(bytes);
+        Assert.Equal(ModelProbeKind.Unsupported, probe.Kind);
+        Assert.StartsWith(LaterCutOneB, probe.Reason, StringComparison.Ordinal);
+        var failure = Assert.Throws<NotSupportedException>(() => Read(bytes, file));
+        Assert.StartsWith(LaterCutOneB, failure.Message, StringComparison.Ordinal);
+
+        var types = ReaderCensusTypes(bytes);
+        Assert.Null(FirstBlockTableMismatch(types, expectation));
+        Assert.Equal(Int(expectation["header"]!["blockCount"]), types.Count);
+
+        // Control: one element dropped from the census is detected by the same comparison.
+        Assert.NotNull(FirstBlockTableMismatch(types.Take(types.Count - 1).ToList(), expectation));
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"{file}: animation stream declined ({LaterCutOneB}); {types.Count} blocks match the probe's table.");
+    }
+
+    /// <summary>A supported model: the reader's coverage census equals the probe's block table and is fully classified.</summary>
+    private static void AssertCoverage(Cut1aCoverFile file, byte[] bytes, JsonObject expectation)
+    {
+        var result = Read(bytes, file);
+        var coverage = result.Coverage;
+        var types = coverage.Elements.Select(e => e.Kind).ToList();
+        Assert.Null(FirstBlockTableMismatch(types, expectation));
+        Assert.Equal(Int(expectation["header"]!["blockCount"]), coverage.TotalCount);
+        for (var i = 0; i < coverage.Elements.Count; i++)
+        {
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"block:{i}"), coverage.Elements[i].Identity);
+        }
+
+        Assert.Equal(0, coverage.DroppedCount);
+        Assert.Equal(coverage.TotalCount, coverage.TypedCount + coverage.NativeOnlyCount);
+        foreach (var classification in coverage.Classifications)
+        {
+            Assert.True(classification.Kind is ModelSourceCoverageKind.Typed or ModelSourceCoverageKind.NativeOnly,
+                $"{file}: {classification.ElementIdentity} is {classification.Kind}.");
+            if (classification.Kind == ModelSourceCoverageKind.NativeOnly)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(classification.Reason),
+                    $"{file}: {classification.ElementIdentity} is NativeOnly without a reason.");
+            }
+        }
+
+        if (file.IsBigEndian && HasTag(expectation, PackedGeometryTag))
+        {
+            Assert.Contains(coverage.Classifications, c =>
+                string.Equals(c.Reason, NifModelCoverage.PackedGeometryReason, StringComparison.Ordinal));
+        }
+
+        // Control 1: one element dropped from the census is detected by the same comparison.
+        Assert.NotNull(FirstBlockTableMismatch(types.Take(types.Count - 1).ToList(), expectation));
+
+        // Control 2: Shared's coverage refuses a classification list that omits one census element.
+        Assert.Throws<ArgumentException>(() => new ModelSourceCoverage(coverage.Source, coverage.CensusEvidence,
+            coverage.Elements, coverage.Classifications.Take(coverage.Classifications.Count - 1)));
+
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{file}: {coverage.TotalCount} blocks match the probe's table; {coverage.TypedCount} typed, " +
+            $"{coverage.NativeOnlyCount} native-only, {result.Document.Diagnostics.Count} diagnostic(s)."));
+    }
+
+    /// <summary>The reader's decline category that the probe's decline reason predicts.</summary>
+    private static string DeclineCategory(string declined)
+    {
+        if (declined.Contains("BS version", StringComparison.Ordinal))
+        {
+            return LaterCutOneB;
+        }
+
+        return declined.Contains("20.0.0.4", StringComparison.Ordinal) ? LaterCutTwo : OtherVersion;
+    }
+}
