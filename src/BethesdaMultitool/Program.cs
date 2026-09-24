@@ -214,7 +214,8 @@ public static class Program
         rootCommand.Subcommands.Add(
             BuildShaderBytecodePackCommand.Create());
 
-        var exitCode = rootCommand.Parse(args).Invoke();
+        var parseResult = rootCommand.Parse(args);
+        var exitCode = CLI.Commands.Mesh.MeshCommand.MapUsageExitCode(parseResult, parseResult.Invoke());
 
         // Single hook covering every command: print the resource table after the command finishes,
         // when opted in and anything actually registered during the run.

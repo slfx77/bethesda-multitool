@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Text;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Commands.Mesh;
@@ -145,6 +146,25 @@ public sealed class MeshCommandTests : IDisposable
         Assert.Equal(1, convert);
         Assert.Contains("no-such-data", error.ToString(), StringComparison.Ordinal);
         Assert.Equal(0, control);
+    }
+
+    /// <summary>
+    ///     A parse error inside <c>mesh</c> (a missing argument, a format outside glb/blend) exits 2, the model shells'
+    ///     usage code. Controls: a valid parse keeps its own code, and a parse error in another command keeps 1.
+    /// </summary>
+    [Fact]
+    public void UsageErrors_InsideMesh_ExitTwo()
+    {
+        var root = new RootCommand();
+        root.Subcommands.Add(MeshCommand.Create());
+        var other = new Command("other");
+        other.Arguments.Add(new Argument<string>("value"));
+        root.Subcommands.Add(other);
+
+        Assert.Equal(2, MeshCommand.MapUsageExitCode(root.Parse(["mesh", "convert"]), 1));
+        Assert.Equal(2, MeshCommand.MapUsageExitCode(root.Parse(["mesh", "convert", "a.nif", "out", "--format", "fbx"]), 1));
+        Assert.Equal(0, MeshCommand.MapUsageExitCode(root.Parse(["mesh", "info", "a.nif"]), 0));
+        Assert.Equal(1, MeshCommand.MapUsageExitCode(root.Parse(["other"]), 1));
     }
 
     /// <summary>A gate whose every sample reports 64 GiB available, so admission never waits on the host.</summary>

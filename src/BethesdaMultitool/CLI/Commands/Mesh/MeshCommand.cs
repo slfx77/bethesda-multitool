@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Globalization;
 using System.Text.Json;
@@ -16,6 +17,35 @@ namespace BethesdaMultitool.CLI.Commands.Mesh;
 /// </summary>
 internal static class MeshCommand
 {
+    /// <summary>The exit code for a usage error on a <c>mesh</c> command, the shared model shells' convention.</summary>
+    public const int UsageExitCode = 2;
+
+    /// <summary>
+    ///     Maps a parse error on a <c>mesh</c> command to <see cref="UsageExitCode" />, as AWE's model shell does;
+    ///     System.CommandLine returns 1 for every parse error, and other commands keep that.
+    /// </summary>
+    /// <param name="parseResult">The root parse result.</param>
+    /// <param name="exitCode">The exit code the invocation returned.</param>
+    /// <returns><see cref="UsageExitCode" /> for a parse error inside <c>mesh</c>, else <paramref name="exitCode" />.</returns>
+    internal static int MapUsageExitCode(ParseResult parseResult, int exitCode)
+    {
+        ArgumentNullException.ThrowIfNull(parseResult);
+        if (parseResult.Action is not ParseErrorAction)
+        {
+            return exitCode;
+        }
+
+        for (SymbolResult? current = parseResult.CommandResult; current is not null; current = current.Parent)
+        {
+            if (current is CommandResult { Command.Name: "mesh" })
+            {
+                return UsageExitCode;
+            }
+        }
+
+        return exitCode;
+    }
+
     /// <summary>Creates the <c>mesh</c> command group.</summary>
     public static Command Create()
     {
