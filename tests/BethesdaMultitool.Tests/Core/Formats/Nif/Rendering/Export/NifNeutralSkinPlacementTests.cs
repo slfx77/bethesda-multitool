@@ -363,7 +363,7 @@ public sealed class NifNeutralSkinPlacementTests
 
     /// <summary>Runs the actual adapter with an explicit texture-free resolver and the test lifetime token.</summary>
     /// <param name="source">The assembled export-boundary fixture.</param><returns>The complete validated neutral document.</returns>
-    private static SceneDocument Adapt(GlbScene source)
+    private static ModelDocument Adapt(GlbScene source)
     {
         using var resolver = new NifTextureResolver(_ => null);
         Assert.True(NifNeutralSceneAdapter.TryAdapt(source, resolver, "fixture", out var document,
@@ -374,7 +374,7 @@ public sealed class NifNeutralSkinPlacementTests
     /// <summary>Samples the shared rest pose and reads vertex zero of the exact node's first primitive.</summary>
     /// <param name="document">The neutral document.</param><param name="nodeIndex">An exact node identity, never a label.</param>
     /// <returns>The evaluated world position.</returns>
-    private static Vector3 WorldPosition(SceneDocument document, int nodeIndex)
+    private static Vector3 WorldPosition(ModelDocument document, int nodeIndex)
     {
         var evaluator = new ScenePoseEvaluator(document, TestContext.Current.CancellationToken);
         var workspace = evaluator.CreateWorkspace(0, TestContext.Current.CancellationToken);
@@ -385,7 +385,7 @@ public sealed class NifNeutralSkinPlacementTests
 
     /// <summary>Encodes and parses the shared GLB so assertions inspect serialized skin state.</summary>
     /// <param name="document">The actual adapter result.</param><returns>The strictly encoded, parsed GLB.</returns>
-    private static ModelRoot Shared(SceneDocument document) => ModelRoot.ParseGLB(GltfExporter.Encode(
+    private static ModelRoot Shared(ModelDocument document) => ModelRoot.ParseGLB(GltfExporter.Encode(
         SceneGltfBuilder.Build(document, GltfExportIntent.Interchange, TestContext.Current.CancellationToken),
         TestContext.Current.CancellationToken));
 

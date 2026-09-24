@@ -276,7 +276,7 @@ public sealed class NifCorpusExportAssertionsTests
             primitives.Add(new ScenePrimitive("surface", vertices, indices, 0, skinInfluences: influences,
                 tangents: tangentData));
         }
-        var document = new SceneDocument("synthetic", "corpus oracle",
+        var document = new ModelDocument("synthetic", "corpus oracle",
             [new SceneDefinition("scene", roots)], nodes,
             [new SceneMesh("mesh", primitives)], materials,
             [new SceneImage("same image", pixel.ToByteArray(MagickFormat.Png))],

@@ -159,7 +159,7 @@ public sealed class NifNeutralSceneRetailCorpusTests
     /// <param name="source">The complete source hierarchy and draw occurrences.</param>
     /// <param name="neutral">The full immutable snapshot being accepted.</param>
     /// <param name="resolver">The source material resolver used by the writer's drawable predicate.</param>
-    private static void AssertNeonPlacementsAndMaterials(GlbScene source, SceneDocument neutral, NifTextureResolver resolver)
+    private static void AssertNeonPlacementsAndMaterials(GlbScene source, ModelDocument neutral, NifTextureResolver resolver)
     {
         Assert.Equal(19, source.Nodes.Count);
         Assert.Equal(11, source.MeshParts.Count);

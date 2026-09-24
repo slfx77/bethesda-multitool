@@ -278,7 +278,7 @@ public sealed class NifGlbParityOracleTests
         var plan = NifGlbParityCorpus.PlanNormalized(scene, resolver, Request(), Token);
         Assert.True(plan.Decision.IsNormalized, $"{plan.Decision.Stage}: {plan.Decision.Reason}");
 
-        var mapping = NifGlbSourceParity.Check(scene, plan.SceneDocument!, resolver, Token);
+        var mapping = NifGlbSourceParity.Check(scene, plan.ModelDocument!, resolver, Token);
         Assert.Equal(1, mapping.Count);
         Assert.True(mapping.TryGetPartOrdinal(0, 0, out var ordinal));
         Assert.Equal(0, ordinal);
@@ -286,7 +286,7 @@ public sealed class NifGlbParityOracleTests
         Assert.True(mapping.HasAuthoredTangentsOrUnknown(0, 1));
 
         scene.MeshParts[0].Submesh.Positions[0] += 0.5f;
-        Assert.ThrowsAny<XunitException>(() => NifGlbSourceParity.Check(scene, plan.SceneDocument!, resolver, Token));
+        Assert.ThrowsAny<XunitException>(() => NifGlbSourceParity.Check(scene, plan.ModelDocument!, resolver, Token));
     }
 
     /// <summary>Selection orders by the SHA-256 of the lower-cased forward-slash path, independent of spelling.</summary>
@@ -437,7 +437,7 @@ public sealed class NifGlbParityOracleTests
         var vertexColor = color ?? Vector4.One;
         var vertices = (positions ?? [Vector3.Zero, Vector3.UnitX, Vector3.UnitY])
             .Select(position => new SceneVertex(position, Vector3.UnitZ, vertexColor, Vector2.Zero));
-        var document = new SceneDocument("synthetic", "parity oracle",
+        var document = new ModelDocument("synthetic", "parity oracle",
             [new SceneDefinition("scene", [0])],
             [new SceneNode("placement", placement ?? Matrix4x4.Identity, meshIndex: 0)],
             [new SceneMesh("mesh", [new ScenePrimitive("surface", vertices, [0, 1, 2], 0, encoding)])],

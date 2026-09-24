@@ -170,7 +170,7 @@ internal static class ShadowkeyNativeCapture
     /// <param name="scene">The already admitted immutable document, used directly.</param>
     /// <param name="token">Native preparation cancellation.</param>
     /// <returns>One native-owned input, including ownership of its source lease.</returns>
-    private static async Task<NativeSceneInput> AcquireAsync(BrowserSnapshot snapshot, SceneDocument scene,
+    private static async Task<NativeSceneInput> AcquireAsync(BrowserSnapshot snapshot, ModelDocument scene,
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -190,7 +190,7 @@ internal static class ShadowkeyNativeCapture
     /// <param name="request">Fixed bounded output, camera, appearance, and allocation policy.</param>
     /// <param name="token">Cooperative cancellation; disposal itself is not canceled.</param>
     /// <returns>The detached RGBA image after successful capture-owner disposal.</returns>
-    private static async Task<DecodedImage> CaptureAsync(BrowserSnapshot snapshot, SceneDocument scene,
+    private static async Task<DecodedImage> CaptureAsync(BrowserSnapshot snapshot, ModelDocument scene,
         NativeSceneCaptureRequest request, CancellationToken token)
     {
         var capture = new NativeSceneCapture();

@@ -6,7 +6,7 @@ using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 
-/// <summary>Snapshots one Shadowkey mesh frame as a shared <see cref="SceneDocument" />.</summary>
+/// <summary>Snapshots one Shadowkey mesh frame as a shared <see cref="ModelDocument" />.</summary>
 /// <remarks>
 ///     <para>
 ///         Shadowkey differs from the NIF path in three ways that matter, each measured from the format rather
@@ -53,7 +53,7 @@ internal static class ShadowkeyNeutralSceneAdapter
         ShadowkeyMesh mesh,
         int frame,
         int skin,
-        [NotNullWhen(true)] out SceneDocument? scene,
+        [NotNullWhen(true)] out ModelDocument? scene,
         out string? unsupportedReason,
         CancellationToken cancellationToken,
         string? sourceIdentity = null,
@@ -106,7 +106,7 @@ internal static class ShadowkeyNeutralSceneAdapter
         });
         var node = new SceneNode(mesh.Name, Matrix4x4.Identity, meshIndex: 0, extrasJson: metadata);
 
-        scene = new SceneDocument(
+        scene = new ModelDocument(
             "shadowkey",
             mesh.Name,
             [new SceneDefinition(mesh.Name, [0])],

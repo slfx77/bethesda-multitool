@@ -105,7 +105,7 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         return ShadowkeyMesh.Parse(bytes.ToArray(), "fixture");
     }
 
-    private static SceneDocument Adapt(ShadowkeyMesh mesh, int frame = 0, int skin = 0,
+    private static ModelDocument Adapt(ShadowkeyMesh mesh, int frame = 0, int skin = 0,
         string? sourceIdentity = null, bool magentaIsTransparent = false)
     {
         Assert.True(ShadowkeyNeutralSceneAdapter.TryAdapt(mesh, frame, skin, out var document, out var reason,
@@ -332,7 +332,7 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         Assert.Equal(before, JsonSerializer.Serialize(mesh));
     }
 
-    private static ModelRoot Shared(SceneDocument document) => ModelRoot.ParseGLB(GltfExporter.Encode(
+    private static ModelRoot Shared(ModelDocument document) => ModelRoot.ParseGLB(GltfExporter.Encode(
         SceneGltfBuilder.Build(document, GltfExportIntent.Interchange, TestContext.Current.CancellationToken),
         TestContext.Current.CancellationToken));
 

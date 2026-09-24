@@ -731,7 +731,7 @@ public sealed class NifMaterialPreparationTests
     }
 
     /// <summary>Requires successful adaptation; a capability decline fails this fixture.</summary>
-    private static SceneDocument Adapt(GlbScene scene, NifTextureResolver resolver)
+    private static ModelDocument Adapt(GlbScene scene, NifTextureResolver resolver)
     {
         Assert.True(NifNeutralSceneAdapter.TryAdapt(scene, resolver, "fixture", out var document,
             out var reason, TestContext.Current.CancellationToken), reason);
@@ -743,7 +743,7 @@ public sealed class NifMaterialPreparationTests
         ModelRoot.ParseGLB(GlbWriter.WriteToBytes(scene, resolver));
 
     /// <summary>Reads the shared writer's encoded artifact to exercise final channel serialization.</summary>
-    private static ModelRoot Shared(SceneDocument document) => ModelRoot.ParseGLB(GltfExporter.Encode(
+    private static ModelRoot Shared(ModelDocument document) => ModelRoot.ParseGLB(GltfExporter.Encode(
         SceneGltfBuilder.Build(document, GltfExportIntent.Interchange, TestContext.Current.CancellationToken),
         TestContext.Current.CancellationToken));
 

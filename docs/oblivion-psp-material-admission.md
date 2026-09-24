@@ -101,7 +101,7 @@ global, first-match or last-match precedence from names or authoring paths.
 - [OblivionPspResourceReader](../src/BethesdaMultitool/Core/Formats/Travels/OblivionPsp/OblivionPspResourceReader.cs)
   supplies source payload offsets and diagnostic authoring paths, not runtime
   dependency precedence. Current Shared
-  [SceneDocument](../shared/Multitool.Shared/src/Slfx77.Multitool.Core/Models/SceneDocument.cs)
+  [ModelDocument](../shared/Multitool.Shared/src/Slfx77.Multitool.Core/Models/ModelDocument.cs)
   accepts exact graph and source identity;
   [SceneMaterial](../shared/Multitool.Shared/src/Slfx77.Multitool.Core/Models/SceneMaterial.cs)
   requires already-prepared application policy,

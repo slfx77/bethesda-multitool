@@ -211,4 +211,4 @@ internal sealed class ShadowkeyPackSelection
 
 /// <summary>One preparation result, including honest empty/unsupported status and available selection ranges.</summary>
 internal sealed record ShadowkeyPackPreview(
-    ShadowkeyPackSelection Selection, int FrameCount, int SkinCount, SceneDocument? Scene, string? UnsupportedReason);
+    ShadowkeyPackSelection Selection, int FrameCount, int SkinCount, ModelDocument? Scene, string? UnsupportedReason);

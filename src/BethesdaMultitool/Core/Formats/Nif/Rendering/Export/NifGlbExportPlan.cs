@@ -16,7 +16,7 @@ internal sealed class NifGlbExportPlan
     /// <param name="gltfDocument">The built shared glTF graph, required only for the normalized route.</param>
     /// <exception cref="ArgumentNullException">The decision is null.</exception>
     /// <exception cref="ArgumentException">The documents do not match the decision's route.</exception>
-    public NifGlbExportPlan(NifGlbExportDecision decision, SceneDocument? sceneDocument, GltfDocument? gltfDocument)
+    public NifGlbExportPlan(NifGlbExportDecision decision, ModelDocument? sceneDocument, GltfDocument? gltfDocument)
     {
         ArgumentNullException.ThrowIfNull(decision);
         var normalized = decision.IsNormalized;
@@ -31,7 +31,7 @@ internal sealed class NifGlbExportPlan
         }
 
         Decision = decision;
-        SceneDocument = sceneDocument;
+        ModelDocument = sceneDocument;
         GltfDocument = gltfDocument;
     }
 
@@ -39,7 +39,7 @@ internal sealed class NifGlbExportPlan
     public NifGlbExportDecision Decision { get; }
 
     /// <summary>The neutral snapshot for the normalized route; null otherwise.</summary>
-    public SceneDocument? SceneDocument { get; }
+    public ModelDocument? ModelDocument { get; }
 
     /// <summary>The built shared glTF graph for the normalized route; null otherwise.</summary>
     public GltfDocument? GltfDocument { get; }

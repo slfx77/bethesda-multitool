@@ -94,7 +94,7 @@ public sealed class NifNeutralSceneAdapterTests
     private static string? DeclineWithoutThrowing(GlbScene scene, NifTextureResolver resolver)
     {
         var adapted = true;
-        SceneDocument? document = null;
+        ModelDocument? document = null;
         string? reason = null;
         var escaped = Record.Exception(() =>
         {
@@ -112,7 +112,7 @@ public sealed class NifNeutralSceneAdapterTests
     private static NifPreparedMaterial Prepare(RenderableSubmesh submesh, NifTextureResolver resolver) =>
         NifMaterialPreparation.Prepare(submesh, resolver, [], StarfieldGlbVertexLerpProjection.Resolve(submesh));
 
-    private static SceneDocument Adapt(GlbScene scene)
+    private static ModelDocument Adapt(GlbScene scene)
     {
         using var resolver = Resolver();
         Assert.True(NifNeutralSceneAdapter.TryAdapt(scene, resolver, "fixture", out var document,

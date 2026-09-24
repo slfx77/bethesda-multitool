@@ -172,7 +172,7 @@ public sealed class NifNeutralSceneCorpusTests
     /// <param name="source">The assembled source scene also supplied to the unchanged native writer.</param>
     /// <param name="neutral">The actual adapted document.</param>
     /// <param name="resolver">The material resolver defining the writer's no-draw rule.</param>
-    internal static void AssertOriginalNodesAndSkinPlacements(GlbScene source, SceneDocument neutral,
+    internal static void AssertOriginalNodesAndSkinPlacements(GlbScene source, ModelDocument neutral,
         NifTextureResolver resolver)
     {
         var skinParts = source.MeshParts.Select((part, ordinal) => (Part: part, Ordinal: ordinal))

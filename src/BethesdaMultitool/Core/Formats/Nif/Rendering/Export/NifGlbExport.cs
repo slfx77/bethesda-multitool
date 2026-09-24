@@ -80,7 +80,7 @@ internal static class NifGlbExport
         NifTextureResolver textureResolver,
         NifGlbExportRequest request,
         Func<NifExportFamily, bool, bool> isAdmitted,
-        Func<SceneDocument, GltfExportIntent, CancellationToken, GltfDocument> build,
+        Func<ModelDocument, GltfExportIntent, CancellationToken, GltfDocument> build,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -114,7 +114,7 @@ internal static class NifGlbExport
             return WithoutDocuments(request, NifGlbEligibility.Declined(NifGlbDeclineStage.Scope, scopeReason));
         }
 
-        SceneDocument sceneDocument;
+        ModelDocument sceneDocument;
         try
         {
             if (!NifNeutralSceneAdapter.TryAdapt(scene, textureResolver, request.Name, out var adapted,

@@ -206,7 +206,7 @@ internal static class NifGlbParityCorpus
     {
         Assert.True(plan.Decision.IsNormalized, $"The plan took the {plan.Decision.Route} route.");
         snapshot?.AssertUnchanged(scene);
-        var mapping = NifGlbSourceParity.Check(scene, plan.SceneDocument!, resolver, cancellationToken);
+        var mapping = NifGlbSourceParity.Check(scene, plan.ModelDocument!, resolver, cancellationToken);
         snapshot?.AssertUnchanged(scene);
         var repeated = NifCorpusLegacyTriangles.RepeatedPositions(scene, resolver);
         var sharedBytes = NifGlbExport.WriteToBytes(plan, scene, resolver, cancellationToken);

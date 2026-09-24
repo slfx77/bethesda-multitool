@@ -31,8 +31,8 @@ public sealed class ShadowkeyPackPreviewSourceTests
         Assert.Equal("shadowkey-slot:0", first.Reference.OccurrenceId);
         Assert.Equal("shadowkey-slot:1", second.Reference.OccurrenceId);
         Assert.Equal(mounted.Snapshot.Source.Id, second.Reference.SourceId);
-        var firstScene = Assert.IsType<SceneDocument>(source.Prepare(first, TestContext.Current.CancellationToken).Scene);
-        var secondScene = Assert.IsType<SceneDocument>(source.Prepare(second, TestContext.Current.CancellationToken).Scene);
+        var firstScene = Assert.IsType<ModelDocument>(source.Prepare(first, TestContext.Current.CancellationToken).Scene);
+        var secondScene = Assert.IsType<ModelDocument>(source.Prepare(second, TestContext.Current.CancellationToken).Scene);
         Assert.NotEqual(firstScene.SourceIdentity, secondScene.SourceIdentity);
         using var identity = JsonDocument.Parse(secondScene.SourceIdentity!);
         Assert.Equal(mounted.Snapshot.Generation, identity.RootElement.GetProperty("sourceGeneration").GetInt64());
@@ -49,7 +49,7 @@ public sealed class ShadowkeyPackPreviewSourceTests
         Assert.Null(source.NamesProvenance);
         Assert.Null(Assert.Single(source.Entries).FileName);
         var result = source.Prepare(source.CreateSelection(0), TestContext.Current.CancellationToken);
-        Assert.Equal("models.huge[0]", Assert.IsType<SceneDocument>(result.Scene).Name);
+        Assert.Equal("models.huge[0]", Assert.IsType<ModelDocument>(result.Scene).Name);
         Assert.Equal("nested/models.huge", result.Selection.Reference.Path);
     }
 
@@ -124,7 +124,7 @@ public sealed class ShadowkeyPackPreviewSourceTests
             Array.Clear(pair.Value);
         }
         // The seam deliberately returned shared arrays. Later caller mutation must not corrupt the catalog.
-        var scene = Assert.IsType<SceneDocument>(source.Prepare(source.CreateSelection(0), TestContext.Current.CancellationToken).Scene);
+        var scene = Assert.IsType<ModelDocument>(source.Prepare(source.CreateSelection(0), TestContext.Current.CancellationToken).Scene);
         Assert.Equal(new Vector3(10, 0, 0), scene.Meshes[0].Primitives[0].Vertices[1].Position);
         Assert.Equal("same.bin", scene.Name);
     }
@@ -234,7 +234,7 @@ public sealed class ShadowkeyPackPreviewSourceTests
         Assert.Same(choice, preview.Selection);
         Assert.Equal(2, preview.FrameCount);
         Assert.Equal(2, preview.SkinCount);
-        var scene = Assert.IsType<SceneDocument>(preview.Scene);
+        var scene = Assert.IsType<ModelDocument>(preview.Scene);
         Assert.Equal(SceneAlphaMode.Mask, Assert.Single(scene.Materials).AlphaMode);
         Assert.Equal(new Vector3(0, 0, 3), scene.Meshes[0].Primitives[0].Vertices[0].Position);
         Assert.EndsWith(".skin1", Assert.Single(scene.Images).Name);

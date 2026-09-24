@@ -37,7 +37,7 @@ internal static class SptNeutralSceneExport
         uint seed,
         NifTextureResolver textureResolver,
         string name,
-        out SceneDocument? scene,
+        out ModelDocument? scene,
         out string? unsupportedReason,
         CancellationToken cancellationToken,
         SptGeometryOptions? options = null)

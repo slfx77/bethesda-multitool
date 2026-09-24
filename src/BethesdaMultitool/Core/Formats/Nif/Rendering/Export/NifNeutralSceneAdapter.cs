@@ -5,7 +5,7 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
 /// <summary>
-///     Snapshots an assembled <see cref="GlbScene" /> as a shared <see cref="SceneDocument" />, or reports the
+///     Snapshots an assembled <see cref="GlbScene" /> as a shared <see cref="ModelDocument" />, or reports the
 ///     Bethesda capability that keeps <see cref="GlbWriter" /> responsible for it.
 /// </summary>
 /// <remarks>
@@ -47,7 +47,7 @@ internal static class NifNeutralSceneAdapter
         GlbScene source,
         NifTextureResolver textureResolver,
         string name,
-        [NotNullWhen(true)] out SceneDocument? scene,
+        [NotNullWhen(true)] out ModelDocument? scene,
         out string? unsupportedReason,
         CancellationToken cancellationToken)
     {
@@ -159,7 +159,7 @@ internal static class NifNeutralSceneAdapter
         }
 
         var nodes = Nodes(source, meshIndexByNode, skinPlacements, cancellationToken);
-        scene = new SceneDocument(
+        scene = new ModelDocument(
             "nif",
             name,
             [new SceneDefinition(name, [GlbScene.RootNodeIndex])],

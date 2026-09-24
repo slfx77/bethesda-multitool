@@ -17,7 +17,7 @@ internal static class NifCorpusLegacyTriangles
             part.Submesh.Triangles.Select(static index => (int)index).ToArray()));
 
     /// <summary>Counts the same authored representational triangles retained by the immutable neutral snapshot.</summary>
-    internal static int RepeatedPositions(SceneDocument scene) => scene.Meshes
+    internal static int RepeatedPositions(ModelDocument scene) => scene.Meshes
         .SelectMany(static mesh => mesh.Primitives)
         .Sum(static part => Count(part.Vertices.Select(static vertex => vertex.Position).ToArray(), part.Indices));
 

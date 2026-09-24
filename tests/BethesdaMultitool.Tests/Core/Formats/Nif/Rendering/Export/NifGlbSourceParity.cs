@@ -9,7 +9,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 
 /// <summary>
-///     Layer A of the M2.1 parity gate: exact checks that a neutral <see cref="SceneDocument" /> holds precisely
+///     Layer A of the M2.1 parity gate: exact checks that a neutral <see cref="ModelDocument" /> holds precisely
 ///     what the native writer's own helpers derive from the source <see cref="GlbScene" />, part by part.
 /// </summary>
 /// <remarks>
@@ -37,7 +37,7 @@ internal static class NifGlbSourceParity
     /// <param name="resolver">The same texture resolver the adapter used.</param>
     /// <param name="cancellationToken">Cancels the per-vertex walk.</param>
     /// <returns>The mapping from normalized (mesh, primitive) to source part ordinal.</returns>
-    internal static NifGlbSourceMapping Check(GlbScene source, SceneDocument document, NifTextureResolver resolver,
+    internal static NifGlbSourceMapping Check(GlbScene source, ModelDocument document, NifTextureResolver resolver,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -191,7 +191,7 @@ internal static class NifGlbSourceParity
 
     /// <summary>Checks that one prepared key owns exactly one material row carrying the prepared values.</summary>
     private static void CheckMaterial(int ordinal, GlbMeshPart part, ScenePrimitive primitive,
-        NifPreparedMaterial material, SceneDocument document, Dictionary<NifMaterialCacheKey, int> rowByKey,
+        NifPreparedMaterial material, ModelDocument document, Dictionary<NifMaterialCacheKey, int> rowByKey,
         Dictionary<int, NifMaterialCacheKey> keyByRow)
     {
         Assert.True(primitive.MaterialIndex is not null, $"Part {ordinal} '{part.Name}' has no material row.");
@@ -230,7 +230,7 @@ internal static class NifGlbSourceParity
     }
 
     /// <summary>Reads each skin placement node's source part ordinal from its provenance extras.</summary>
-    private static Dictionary<int, int> SkinPlacementNodes(GlbScene source, SceneDocument document)
+    private static Dictionary<int, int> SkinPlacementNodes(GlbScene source, ModelDocument document)
     {
         var placements = new Dictionary<int, int>();
         for (var index = source.Nodes.Count; index < document.Nodes.Count; index++)

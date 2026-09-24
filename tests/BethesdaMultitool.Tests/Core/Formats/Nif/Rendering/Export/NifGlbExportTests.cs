@@ -41,12 +41,12 @@ public sealed class NifGlbExportTests
         original.AssertUnchanged(scene);
         Assert.Equal(new NifGlbExportDecision(NifGlbExportRoute.Normalized, preference, NifGlbDeclineStage.None,
             null, false), plan.Decision);
-        Assert.NotNull(plan.SceneDocument);
+        Assert.NotNull(plan.ModelDocument);
         Assert.NotNull(plan.GltfDocument);
         Assert.Equal(GltfExportIntent.Interchange, plan.GltfDocument.Intent);
-        Assert.Equal(Label, plan.SceneDocument.Name);
-        Assert.Single(plan.SceneDocument.Images);
-        Assert.NotNull(Assert.Single(plan.SceneDocument.Materials).Texture);
+        Assert.Equal(Label, plan.ModelDocument.Name);
+        Assert.Single(plan.ModelDocument.Images);
+        Assert.NotNull(Assert.Single(plan.ModelDocument.Materials).Texture);
 
         var bytes = NifGlbExport.WriteToBytes(plan, scene, resolver, token);
 
@@ -80,7 +80,7 @@ public sealed class NifGlbExportTests
 
         Assert.Equal(new NifGlbExportDecision(NifGlbExportRoute.Native, NifGlbWriterPreference.Auto,
             NifGlbDeclineStage.FamilyNotAdmitted, reason, false), plan.Decision);
-        Assert.Null(plan.SceneDocument);
+        Assert.Null(plan.ModelDocument);
         Assert.Null(plan.GltfDocument);
         Assert.Equal(GlbWriter.WriteToBytes(Scene(Surface(Diffuse)), resolver),
             NifGlbExport.WriteToBytes(plan, scene, resolver, token));
@@ -100,7 +100,7 @@ public sealed class NifGlbExportTests
         Assert.Equal(new NifGlbExportDecision(NifGlbExportRoute.Normalized, NifGlbWriterPreference.Normalized,
             NifGlbDeclineStage.FamilyNotAdmitted, "The Skyrim family is not admitted to the normalized GLB writer.",
             true), plan.Decision);
-        Assert.Null(plan.SceneDocument);
+        Assert.Null(plan.ModelDocument);
         Assert.Null(plan.GltfDocument);
         Assert.Throws<InvalidOperationException>(() => NifGlbExport.WriteToBytes(plan, scene, resolver, token));
     }
@@ -154,7 +154,7 @@ public sealed class NifGlbExportTests
         original.AssertUnchanged(scene);
         Assert.Equal(new NifGlbExportDecision(NifGlbExportRoute.Native, NifGlbWriterPreference.Auto, stage, reason,
             false), plan.Decision);
-        Assert.Null(plan.SceneDocument);
+        Assert.Null(plan.ModelDocument);
         Assert.Null(plan.GltfDocument);
         Assert.Equal(GlbWriter.WriteToBytes(Ineligible(shape), resolver),
             NifGlbExport.WriteToBytes(plan, scene, resolver, token));
@@ -179,7 +179,7 @@ public sealed class NifGlbExportTests
         var token = TestContext.Current.CancellationToken;
         using var resolver = TexturedResolver();
         var scene = Scene(Surface(Diffuse));
-        SceneDocument? built = null;
+        ModelDocument? built = null;
 
         var plan = NifGlbExport.Plan(scene, resolver, Request(preference), AdmitAll,
             (document, intent, _) =>
@@ -195,7 +195,7 @@ public sealed class NifGlbExportTests
         Assert.Equal(Label, built.Name);
         Assert.Equal(new NifGlbExportDecision(route, preference, NifGlbDeclineStage.SharedBuild,
             "probe: the shared build declined", refused), plan.Decision);
-        Assert.Null(plan.SceneDocument);
+        Assert.Null(plan.ModelDocument);
         Assert.Null(plan.GltfDocument);
     }
 
@@ -223,7 +223,7 @@ public sealed class NifGlbExportTests
 
         Assert.Equal(new NifGlbExportDecision(route, preference, NifGlbDeclineStage.SharedValidation,
             "Invalid default scene index 5 for 1 entries.", refused), plan.Decision);
-        Assert.Null(plan.SceneDocument);
+        Assert.Null(plan.ModelDocument);
         Assert.Null(plan.GltfDocument);
     }
 
@@ -256,7 +256,7 @@ public sealed class NifGlbExportTests
         using var resolver = new NifTextureResolver(_ => null);
         var scene = Scene(Surface(normalZ: -1f));
         var original = new NifCorpusSourceSnapshot(scene);
-        SceneDocument? planned = null;
+        ModelDocument? planned = null;
 
         var plan = NifGlbExport.Plan(scene, resolver, Request(NifGlbWriterPreference.Auto), AdmitAll,
             (document, _, _) =>
@@ -485,7 +485,7 @@ public sealed class NifGlbExportTests
     }
 
     /// <summary>Copies a document with a default scene index the shared validation must reject.</summary>
-    private static SceneDocument WithOutOfRangeDefaultScene(SceneDocument document) => new(
+    private static ModelDocument WithOutOfRangeDefaultScene(ModelDocument document) => new(
         document.SourceFormat,
         document.Name,
         document.Scenes,
