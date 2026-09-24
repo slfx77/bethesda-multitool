@@ -724,8 +724,8 @@ public sealed class NifNeutralSceneAdapterTests
         var primitive = Assert.Single(mesh.Primitives);
         Assert.Equal("Shape" + AuthoredSkyGlbPreviewProjection.NameSuffix, primitive.Name);
         Assert.Equal(Assert.Single(native.LogicalMeshes).Name, primitive.Name);
-        // A rigid mesh is named after its owning node, which neither writer suffixes.
-        Assert.Equal("Shape", mesh.Name);
+        // The owning node holds this one part, so the mesh takes the part's suffixed name, as the native mesh does.
+        Assert.Equal(Assert.Single(native.LogicalMeshes).Name, mesh.Name);
         // Control: an ordinary surface keeps its bare part name, so the suffix is not applied unconditionally.
         Assert.Equal("Shape", Adapt(Triangle()).Meshes[0].Primitives[0].Name);
     }

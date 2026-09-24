@@ -631,6 +631,92 @@ public sealed class NifMaterialPreparationTests
         StarfieldMaterialAlpha = alpha
     };
 
+    /// <summary>
+    ///     A part whose material differs only by a glow map re-prepares the diffuse texture it shares with another part.
+    ///     The two byte-identical prepared images are stored once, as the native writer's glTF library stores them, and
+    ///     the glow's different bytes stay a separate image. Before this, the retail neon sign's shared GLB carried
+    ///     2.2 MB of second copies.
+    /// </summary>
+    [Fact]
+    public void ByteIdenticalPreparedImages_AreStoredOnceAndDifferentBytesStaySeparate()
+    {
+        var diffuse = Texture([200, 100, 50, 255, 10, 20, 30, 255]);
+        var glow = Texture([1, 2, 3, 255, 250, 240, 230, 255]);
+        using var resolver = new NifTextureResolver(path =>
+            path.Contains("glow", StringComparison.OrdinalIgnoreCase) ? glow : diffuse);
+        var plain = Surface("shared.dds", name: "plain");
+        var glowing = Surface("shared.dds", name: "glowing", metadata: new NifShaderTextureMetadata
+        {
+            TextureSlots = [null, null, "glow.dds"]
+        });
+        var source = Scene(plain, glowing);
+
+        var document = Adapt(source, resolver);
+
+        Assert.Equal(2, document.Materials.Count);
+        var plainBase = Assert.NotNull(document.Materials[0].Texture);
+        var glowingBase = Assert.NotNull(document.Materials[1].Texture);
+        var emissive = Assert.NotNull(document.Materials[1].EmissiveTexture);
+        Assert.Equal(plainBase.ImageIndex, glowingBase.ImageIndex);
+        Assert.NotEqual(glowingBase.ImageIndex, emissive.ImageIndex);
+        Assert.Equal(2, document.Images.Count);
+        Assert.Equal([200, 100, 50, 255, 10, 20, 30, 255], Pixels(document.Images[plainBase.ImageIndex].CopyContent()));
+        Assert.Equal([1, 2, 3, 255, 250, 240, 230, 255], Pixels(document.Images[emissive.ImageIndex].CopyContent()));
+        Assert.Equal(Native(source, resolver).LogicalImages.Count, Shared(document).LogicalImages.Count);
+    }
+
+    /// <summary>
+    ///     A NIF vertex color is already 8-bit when read, so the shared writer stores normalized unsigned bytes exactly as
+    ///     the native writer does, not floats holding the same values in four times the space.
+    /// </summary>
+    [Fact]
+    public void VertexColors_AreNormalizedBytesWithTheNativeValues()
+    {
+        using var resolver = new NifTextureResolver(_ => null);
+        var source = Scene(Surface(colors: [255, 0, 0, 255, 0, 128, 255, 64, 17, 34, 51, 0], useVertexColors: true));
+
+        var document = Adapt(source, resolver);
+
+        Assert.Equal(SceneColorEncoding.UnsignedByteNormalized, document.Meshes[0].Primitives[0].ColorEncoding);
+        var native = Native(source, resolver).LogicalMeshes[0].Primitives[0].GetVertexAccessor("COLOR_0");
+        var shared = Shared(document).LogicalMeshes[0].Primitives[0].GetVertexAccessor("COLOR_0");
+        Assert.Equal(EncodingType.UNSIGNED_BYTE, shared.Encoding);
+        Assert.True(shared.Normalized);
+        Vector4[] expected =
+        [
+            new(1f, 0f, 0f, 1f),
+            new(0f, 128 / 255f, 1f, 64 / 255f),
+            new(17 / 255f, 34 / 255f, 51 / 255f, 0f)
+        ];
+        Assert.Equal(expected, shared.AsVector4Array().ToArray());
+        Assert.Equal(expected, native.AsVector4Array().ToArray());
+    }
+
+    /// <summary>
+    ///     On the classic export route each rigid part has its own attachment node, named with a block suffix. The shared
+    ///     mesh takes the part's name, as the native writer names its mesh, while a node grouping several parts keeps its
+    ///     own name.
+    /// </summary>
+    [Fact]
+    public void RigidMeshes_TakeThePartNameAsTheNativeWriterDoes()
+    {
+        using var resolver = new NifTextureResolver(_ => null);
+        var scene = new GlbScene();
+        var single = scene.AddNode("Shape05:0_61", GlbScene.RootNodeIndex, Matrix4x4.Identity, Matrix4x4.Identity,
+            GlbNodeKind.Attachment, "Shape05:0_61");
+        scene.MeshParts.Add(new GlbMeshPart { Name = "Shape05:0", Submesh = Surface(name: "Shape05:0"), NodeIndex = single });
+        var grouped = scene.AddNode("Group_7", GlbScene.RootNodeIndex, Matrix4x4.Identity, Matrix4x4.Identity,
+            GlbNodeKind.Attachment, "Group_7");
+        scene.MeshParts.Add(new GlbMeshPart { Name = "first", Submesh = Surface(name: "first"), NodeIndex = grouped });
+        scene.MeshParts.Add(new GlbMeshPart { Name = "second", Submesh = Surface(name: "second"), NodeIndex = grouped });
+
+        var document = Adapt(scene, resolver);
+
+        Assert.Equal(["Shape05:0", "Group_7"], document.Meshes.Select(static mesh => mesh.Name));
+        Assert.Contains("Shape05:0", Native(scene, resolver).LogicalMeshes.Select(static mesh => mesh.Name));
+        Assert.Contains("Shape05:0", Shared(document).LogicalMeshes.Select(static mesh => mesh.Name));
+    }
+
     /// <summary>Gives every fixture surface an explicit owning node so the adapter cannot decline on geometry identity.</summary>
     private static GlbScene Scene(params RenderableSubmesh[] parts)
     {

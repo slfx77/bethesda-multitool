@@ -102,7 +102,7 @@ internal static class NifNeutralSceneAdapter
         var images = new List<SceneImage>();
         var samplers = new List<SceneSampler>();
         var materials = new List<SceneMaterial>();
-        var imageByIdentity = new Dictionary<NifPreparedImage, int>(ReferenceEqualityComparer.Instance);
+        var imageByContent = new Dictionary<NifPreparedImage, int>(NifPreparedImageContentComparer.Instance);
         var materialByKey = new Dictionary<NifMaterialCacheKey, int>();
         var meshes = new List<SceneMesh>(partsByNode.Count);
         var skins = new List<SceneSkin>();
@@ -119,7 +119,7 @@ internal static class NifNeutralSceneAdapter
                 cancellationToken.ThrowIfCancellationRequested();
                 var prepared = preparedBySubmesh[part.Submesh];
                 var materialIndex = Material(prepared, images, samplers, materials,
-                    imageByIdentity, materialByKey, cancellationToken);
+                    imageByContent, materialByKey, cancellationToken);
                 var primitive = Primitive(part, prepared, materialIndex, cancellationToken);
                 if (PrimitiveReason(primitive, cancellationToken) is { } geometry)
                 {
@@ -131,7 +131,11 @@ internal static class NifNeutralSceneAdapter
             }
 
             meshIndexByNode[nodeIndex] = meshes.Count;
-            meshes.Add(new SceneMesh(source.Nodes[nodeIndex].Name, primitives));
+            // A node that owns one part (every part on the classic export route has its own attachment node, named
+            // with a block suffix such as "Shape05:0_61") names its mesh after that part, as the native writer does.
+            // A node that groups several parts keeps its own name.
+            meshes.Add(new SceneMesh(
+                entry.Value.Count == 1 ? MeshPartName(entry.Value[0]) : source.Nodes[nodeIndex].Name, primitives));
         }
 
         foreach (var (ordinal, part) in drawable)
@@ -140,7 +144,7 @@ internal static class NifNeutralSceneAdapter
             if (part.Skin is not { } binding) continue;
             var prepared = preparedBySubmesh[part.Submesh];
             var materialIndex = Material(prepared, images, samplers, materials,
-                imageByIdentity, materialByKey, cancellationToken);
+                imageByContent, materialByKey, cancellationToken);
             var primitive = Primitive(part, prepared, materialIndex, cancellationToken);
             if (PrimitiveReason(primitive, cancellationToken) is { } geometry)
             {
@@ -270,7 +274,9 @@ internal static class NifNeutralSceneAdapter
             vertices,
             indices,
             materialIndex,
-            SceneColorEncoding.FloatingPoint,
+            // A NIF color is read as bytes (NifGeometryDataReader), and the native writer stores normalized unsigned
+            // bytes; floats would hold the same values in four times the space.
+            SceneColorEncoding.UnsignedByteNormalized,
             skinInfluences: Influences(part, vertexCount, cancellationToken),
             tangents: prepared.NormalImage is not null || HasAuthoredTangents(submesh)
                 ? LitTangents(submesh, vertexCount, cancellationToken)
@@ -282,8 +288,9 @@ internal static class NifNeutralSceneAdapter
     ///     <see cref="GlbWriter" /> appends <see cref="AuthoredSkyGlbPreviewProjection.NameSuffix" /> to the mesh of an
     ///     authored-sky part, so the fallback palette is labeled on the geometry as well as on its material. The
     ///     native writer emits one mesh per part, so the matching place here is the part's primitive and, for a
-    ///     skinned part, its one-primitive mesh. A rigid mesh is named after its owning node and a skin after its
-    ///     part; the native writer puts no suffix on either.
+    ///     skinned part, its one-primitive mesh. A rigid node that owns exactly one part also names its mesh with
+    ///     this, suffix included, matching the native mesh name; a node grouping several parts keeps the node name.
+    ///     A skin is named after its part without the suffix, as the native writer names it.
     /// </remarks>
     /// <param name="part">The original source occurrence.</param>
     /// <returns>The part name, with the authored-sky suffix where the native writer adds it.</returns>
@@ -410,7 +417,7 @@ internal static class NifNeutralSceneAdapter
         List<SceneImage> images,
         List<SceneSampler> samplers,
         List<SceneMaterial> materials,
-        Dictionary<NifPreparedImage, int> imageByIdentity,
+        Dictionary<NifPreparedImage, int> imageByContent,
         Dictionary<NifMaterialCacheKey, int> materialByKey,
         CancellationToken cancellationToken)
     {
@@ -427,20 +434,20 @@ internal static class NifNeutralSceneAdapter
                 SceneTextureFilter.Linear, SceneTextureFilter.Linear));
         }
         var material = new SceneMaterial(prepared.Name, prepared.BaseColor,
-            Binding(prepared.BaseColorImage, samplerIndex, images, imageByIdentity),
+            Binding(prepared.BaseColorImage, samplerIndex, images, imageByContent),
             prepared.AlphaMode, prepared.AlphaCutoff, prepared.DoubleSided, prepared.Unlit,
             prepared.Extras?.ToJsonString())
         {
-            NormalTexture = Binding(prepared.NormalImage, samplerIndex, images, imageByIdentity),
+            NormalTexture = Binding(prepared.NormalImage, samplerIndex, images, imageByContent),
             NormalScale = prepared.NormalScale,
-            MetallicRoughnessTexture = Binding(prepared.MetallicRoughnessImage, samplerIndex, images, imageByIdentity),
+            MetallicRoughnessTexture = Binding(prepared.MetallicRoughnessImage, samplerIndex, images, imageByContent),
             MetallicFactor = prepared.MetallicFactor,
             RoughnessFactor = prepared.RoughnessFactor,
-            SpecularTexture = Binding(prepared.SpecularImage, samplerIndex, images, imageByIdentity),
+            SpecularTexture = Binding(prepared.SpecularImage, samplerIndex, images, imageByContent),
             SpecularFactor = prepared.SpecularFactor,
-            OcclusionTexture = Binding(prepared.OcclusionImage, samplerIndex, images, imageByIdentity),
+            OcclusionTexture = Binding(prepared.OcclusionImage, samplerIndex, images, imageByContent),
             OcclusionStrength = prepared.OcclusionStrength,
-            EmissiveTexture = Binding(prepared.EmissiveImage, samplerIndex, images, imageByIdentity),
+            EmissiveTexture = Binding(prepared.EmissiveImage, samplerIndex, images, imageByContent),
             EmissiveFactor = prepared.EmissiveFactor,
             EmissiveStrength = prepared.EmissiveStrength
         };
@@ -450,16 +457,23 @@ internal static class NifNeutralSceneAdapter
         return index;
     }
 
-    /// <summary>Retains exact prepared image occurrences; equal display names never alias different image bytes.</summary>
+    /// <summary>Stores each distinct prepared image once, keyed by its exact PNG bytes.</summary>
+    /// <remarks>
+    ///     Equal display names never alias different bytes, and identical bytes are stored once whatever their names
+    ///     (<see cref="NifPreparedImageContentComparer" />). A material that misses the preparation cache, for example
+    ///     one that differs only by its glow map, re-prepares images another material already holds; keeping each
+    ///     occurrence stored those bytes twice (2.2 MB of the retail neon sign's 2.24 MB growth, measured
+    ///     2026-09-23), where the native writer's glTF library stores them once.
+    /// </remarks>
     private static SceneTextureBinding? Binding(NifPreparedImage? image, int samplerIndex,
-        List<SceneImage> images, Dictionary<NifPreparedImage, int> imageByIdentity)
+        List<SceneImage> images, Dictionary<NifPreparedImage, int> imageByContent)
     {
         if (image is null) return null;
-        if (!imageByIdentity.TryGetValue(image, out var imageIndex))
+        if (!imageByContent.TryGetValue(image, out var imageIndex))
         {
             imageIndex = images.Count;
             images.Add(new SceneImage(image.Name, image.Png));
-            imageByIdentity.Add(image, imageIndex);
+            imageByContent.Add(image, imageIndex);
         }
         return new SceneTextureBinding(imageIndex, samplerIndex);
     }
