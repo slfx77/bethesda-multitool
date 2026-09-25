@@ -35,13 +35,38 @@ INDEPENDENCE
     so that the C# side and this side look up the same key, and the comparison that matters -- the bytes'
     SHA-256 -- comes from this reader, not from the code under test.
 
+SCOPE AND PAYLOADS (2026-09-25, cut 1b)
+    --scope cut1a|cut1b (default cut1a) is passed to every probe call (probe_bytes, parse_header, walk), and
+    --payloads to probe_bytes and walk. The default writes exactly the cut-1a record, byte for byte (the
+    checked-in cut1a-probe-expectations.jsonl regenerates identically). Any other choice adds two members to
+    every record, probeScope and probePayloads, so a reader can refuse expectations generated for another scope.
+    With --payloads each walked record also carries:
+      A0  payloads   every decoded payload of the file, as the probe gives it ({i, type, payload} per block,
+                     every float with its IEEE-754 bits: see nif_feature_probe.py PAYLOADS);
+      A0  animation  {i: fields} for every parsed controller, interpolator, sequence, palette, anim-note,
+                     NiTextKeyExtraData and payload-bearing data block: the probe's block fields (clock fields,
+                     flags, refs, controlled-block strings, text keys, ...) with the payload left out, and every
+                     float field given a sibling <name>Bits (lists of floats a list of bits) reconstructed from the
+                     probe's float by packing it as a binary32: exact for every non-NaN value.
+    At scope cut1b the tags include the probe's anim:* cover vocabulary when --payloads is given.
+
+VERIFY-ONLY
+    --no-fallback limits the chain to the manifest's own candidates (source, then alsoIn), in both modes.
+    --verify-only resolves every manifest file through the same candidate chain and checks its SHA-256 and size,
+    probing nothing and writing no expectations: one line per file (resolved step, or UNRESOLVED with every
+    candidate tried and why it was rejected), then the totals; exit 1 when any file is unresolved. A candidate whose
+    bytes differ from the pinned digest is rejected as "sha mismatch", never read.
+
 USAGE
     python nif_cover_expectations.py --manifest <manifest.json> --out <expectations.jsonl>
-        [--sample <Sample dir>] [--probe-dir <tools/scripts>] [--limit N]
+        [--sample <Sample dir>] [--probe-dir <tools/scripts>] [--limit N] [--scope cut1a|cut1b] [--payloads]
+    python nif_cover_expectations.py --manifest <manifest.json> --verify-only [--sample ...]
     Prints the resolver coverage (resolved / unresolved with the unresolved list) and the output size.
 """
 import argparse
+import gzip
 import hashlib
+import io
 import json
 import os
 import string
@@ -159,8 +184,10 @@ def read_data_folder(cache, data_dir, relative):
     return None, None
 
 
-def resolve_file(cache, sample, libraries, rec):
-    """The first candidate whose bytes reproduce the pinned SHA-256: (bytes, label, step) or (None, tried)."""
+def resolve_file(cache, sample, libraries, rec, fallback=True):
+    """The first candidate whose bytes reproduce the pinned SHA-256: (bytes, label, step) or (None, tried).
+    fallback=False (--no-fallback) stops after the manifest's own candidates (source, then alsoIn): the file must
+    come out of the container the manifest names."""
     tried = []
     candidates = [(rec['source'], rec['entry'], 'source')]
     candidates += [(a['source'], a['entry'], 'alsoIn') for a in rec.get('alsoIn', [])]
@@ -173,6 +200,8 @@ def resolve_file(cache, sample, libraries, rec):
             tried.append('sha mismatch: ' + label)
             continue
         return data, label, step
+    if not fallback:
+        return None, tried, None
     relative = data_relative(rec['entry'])
     folders = [('steamFinalBuild', sample_path(sample, FNV_STEAM_FINAL_DATA))]
     for lib in libraries:
@@ -383,14 +412,58 @@ def packed_facts(b):
                         'totalSize': blk['totalSize']} for blk in b['blocks']]}
 
 
-def build_record(p, rec, data, label, step):
-    probe = p.probe_bytes(data, want_details=True, platform='auto', source=rec['source'])
+ANIMATION_KINDS = frozenset(('controller', 'interpolator', 'sequence', 'palette', 'animnotes', 'animnote'))
+BLOCK_BOOKKEEPING = frozenset(('i', 'offset', 'size', 'parsed', 'payload'))
+
+
+def float_bits(value):
+    """The IEEE-754 binary32 bits of a float the probe read from a float32 field (exact for every non-NaN value)."""
+    return struct.unpack('<I', struct.pack('<f', value))[0]
+
+
+def with_bits(value):
+    """A probe block field with every float given its bits: a dict gains <name>Bits beside each float or list of
+    floats, recursively; a list of dicts is walked element by element."""
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            out[k] = with_bits(v)
+            if isinstance(v, float):
+                out[k + 'Bits'] = float_bits(v)
+            elif isinstance(v, (list, tuple)) and v and all(isinstance(x, float) for x in v):
+                out[k + 'Bits'] = [float_bits(x) for x in v]
+        return out
+    if isinstance(value, (list, tuple)):
+        return [with_bits(v) for v in value]
+    return value
+
+
+def animation_facts(p, blocks, scope):
+    """{i: fields} for every parsed animation block (see SCOPE AND PAYLOADS), payloads left out."""
+    facts = {}
+    for b in blocks:
+        if not b.get('parsed'):
+            continue
+        t = b['type']
+        if p.kind_of(t, scope) in ANIMATION_KINDS or t == 'NiTextKeyExtraData' or 'payload' in b:
+            fields = {k: v for k, v in b.items() if k not in BLOCK_BOOKKEEPING}
+            fields['kind'] = p.kind_of(t, scope)
+            facts[str(b['i'])] = with_bits(fields)
+    return facts
+
+
+def build_record(p, rec, data, label, step, scope='cut1a', payloads=False):
+    probe = p.probe_bytes(data, want_details=True, platform='auto', source=rec['source'], payloads=payloads,
+                          scope=scope)
     out = {'sha256': rec['sha256'], 'entry': rec['entry'], 'role': rec['role'], 'key': probe['keyString'],
            'size': len(data), 'resolvedFrom': label, 'resolvedStep': step, 'declined': probe['declined'],
            'platform': probe['platform'], 'tags': probe['tags'], 'errors': probe['errors']}
+    if scope != 'cut1a' or payloads:
+        out['probeScope'] = scope
+        out['probePayloads'] = bool(payloads)
     header = None
     try:
-        header = p.parse_header(data)
+        header = p.parse_header(data, scope)
     except p.Decline:
         header = p.partial_header(data)
     except Exception as e:  # noqa: BLE001
@@ -403,7 +476,7 @@ def build_record(p, rec, data, label, step):
         out['blockTypeIndices'] = header['typeIndex']
     if probe['declined'] is not None:
         return out, []
-    blocks, _errors = p.walk(data, header)
+    blocks, _errors = p.walk(data, header, payloads, scope)
     out['unparsedTypes'] = probe['details'].get('unparsedTypes', [])
     av, alpha, materials, stencil, zbuffer, vcolor, shaders, sets, texturing = {}, {}, {}, {}, {}, {}, {}, {}, {}
     geometry, skins, morphs, morphers, sources, packed = {}, {}, {}, {}, {}, {}
@@ -487,7 +560,46 @@ def build_record(p, rec, data, label, step):
     out.update(avObjects=av, alpha=alpha, materials=materials, stencil=stencil, zbuffer=zbuffer, vertexColor=vcolor,
                shaders=shaders, textureSets=sets, texturing=texturing, sourceTextures=sources, geometryData=geometry,
                skins=skins, morphData=morphs, morphers=morphers, packed=packed)
+    if payloads:
+        out['animation'] = animation_facts(p, blocks, scope)
+        out['payloads'] = [{'i': b['i'], 'type': b['type'], 'payload': b['payload']} for b in blocks if 'payload' in b]
     return out, blocks
+
+
+def bits_only(value):
+    """Drop every float member that has an exact-bits sibling (<name> beside <name>Bits), recursively.
+
+    The probe gives every decoded float twice: as the Python float and as its IEEE-754 binary32 pattern. The
+    pattern alone is lossless (the float is struct.unpack of it), so the checked-in cut-1b expectations carry only
+    the bits: that halves the file, and the oracle compares bits anyway. Used only with --payloads."""
+    if isinstance(value, dict):
+        return {k: bits_only(v) for k, v in value.items() if (k + 'Bits') not in value}
+    if isinstance(value, list):
+        return [bits_only(v) for v in value]
+    return value
+
+
+class _GzipText(io.TextIOWrapper):
+    """UTF-8 text over a gzip stream whose header carries no file name and mtime 0, so the same records give the same
+    bytes whatever the output is called. GzipFile does not close a file object it was handed; this closes it."""
+
+    def __init__(self, path):
+        self._file = open(path, 'wb')
+        super().__init__(gzip.GzipFile(filename='', mode='wb', compresslevel=9, mtime=0, fileobj=self._file),
+                         encoding='utf-8', newline='\n')
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            self._file.close()
+
+
+def open_output(path):
+    """A text writer for the expectations; a path ending in .gz is written gzip-compressed and reproducibly."""
+    if path.endswith('.gz'):
+        return _GzipText(path)
+    return open(path, 'w', encoding='utf-8', newline='\n')
 
 
 def finite(value):
@@ -505,15 +617,46 @@ def finite(value):
     return value
 
 
+def verify_only(cache, sample, libraries, files, fallback=True):
+    """--verify-only: every manifest file resolved and digest-checked, nothing probed (see VERIFY-ONLY)."""
+    t0 = time.perf_counter()
+    steps = {}
+    unresolved = []
+    for rec in files:
+        data, label, step = resolve_file(cache, sample, libraries, rec, fallback)
+        if data is None or len(data) != rec['size']:
+            unresolved.append((rec, label if data is None else ['size %d, pinned %d' % (len(data), rec['size'])]))
+            print('UNRESOLVED %s %s %s :: %s' % (rec['key'], rec['role'], rec['sha256'], rec['entry']))
+            for t in unresolved[-1][1]:
+                print('    tried: %s' % t)
+            continue
+        steps[step] = steps.get(step, 0) + 1
+        print('resolved  %-8s %s %s :: %s' % (step, rec['sha256'][:16], rec['key'], label))
+    cache.close()
+    print('verify-only: %d of %d manifest files reproduce their SHA-256 and size (%s), %d unresolved, %.1f s' % (
+        len(files) - len(unresolved), len(files), ', '.join('%s=%d' % kv for kv in sorted(steps.items())),
+        len(unresolved), time.perf_counter() - t0))
+    return 1 if unresolved else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--manifest', required=True)
-    ap.add_argument('--out', required=True)
+    ap.add_argument('--out')
     ap.add_argument('--sample', default=os.environ.get('BETHESDA_TEST_DATA_ROOT') or
                     os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Sample'))
     ap.add_argument('--probe-dir', default=os.path.dirname(os.path.abspath(__file__)))
     ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--scope', choices=('cut1a', 'cut1b'), default='cut1a',
+                    help='the probe scope (see SCOPE AND PAYLOADS; default cut1a, the cut-1a record byte for byte)')
+    ap.add_argument('--payloads', action='store_true', help='decode the animation payloads (see SCOPE AND PAYLOADS)')
+    ap.add_argument('--no-fallback', action='store_true',
+                    help="resolve through the manifest's own source and alsoIn candidates only, never a Data folder")
+    ap.add_argument('--verify-only', action='store_true',
+                    help='resolve and check every SHA-256 only; no probe, no output file (see VERIFY-ONLY)')
     args = ap.parse_args(argv)
+    if not args.verify_only and not args.out:
+        ap.error('--out is required unless --verify-only is given')
     sys.path.insert(0, args.probe_dir)
     import nif_feature_probe as p  # noqa: E402
 
@@ -524,14 +667,16 @@ def main(argv=None):
         files = files[:args.limit]
     libraries = steam_library_roots()
     cache = BsaCache(p)
+    if args.verify_only:
+        return verify_only(cache, args.sample, libraries, files, not args.no_fallback)
     t0 = time.perf_counter()
     resolved = unresolved = 0
     unresolved_list = []
     steps = {}
     textures_total = textures_resolved = 0
-    with open(args.out, 'w', encoding='utf-8', newline='\n') as out:
+    with open_output(args.out) as out:
         for n, rec in enumerate(files, 1):
-            data, label, step = resolve_file(cache, args.sample, libraries, rec)
+            data, label, step = resolve_file(cache, args.sample, libraries, rec, not args.no_fallback)
             if data is None:
                 unresolved += 1
                 unresolved_list.append((rec['key'], rec['role'], rec['source'], rec['entry'], label))
@@ -540,13 +685,15 @@ def main(argv=None):
             else:
                 resolved += 1
                 steps[step] = steps.get(step, 0) + 1
-                line, blocks = build_record(p, rec, data, label, step)
+                line, blocks = build_record(p, rec, data, label, step, args.scope, args.payloads)
                 if rec['entry'].lower().endswith('.nif') and line['declined'] is None:
                     tex = texture_expectations(cache, args.sample, rec, blocks)
                     if tex is not None:
                         line['textures'] = tex
                         textures_total += len(tex['entries'])
                         textures_resolved += sum(1 for e in tex['entries'].values() if e['sha256'])
+            if args.payloads:
+                line = bits_only(line)
             out.write(json.dumps(finite(line), separators=(',', ':'), allow_nan=False) + '\n')
             if n % 25 == 0:
                 print('  %d/%d files (%.1f s)' % (n, len(files), time.perf_counter() - t0), file=sys.stderr)

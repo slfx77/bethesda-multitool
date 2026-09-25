@@ -212,6 +212,45 @@ TAGS (sorted, unique, "name=value")
     furniture=N              BSFurnitureMarker positions
     texeffect=clamp:MODE/type:N  NiTextureEffect
 
+ANIMATION TAGS (scope 'cut1b' with payloads ONLY; 2026-09-25, the cut-1b cover vocabulary)
+    probe_bytes(..., scope='cut1b', payloads=True) (CLI: --scope cut1b --payloads) adds the tags of
+    animation_tags() to a walked file whose header lists a controller type or NiControllerSequence
+    (is_animated). Every one starts with ANIMATION_TAG_PREFIX ('anim:'), so no other tag can collide with
+    them; at any other scope or without payloads no such tag is emitted and every record is unchanged. The
+    vocabulary is the plan's slice-0 item list (docs/design/cut1b-nif-animation-reader-plan-20260925.md,
+    "Slice 0 detail"), transcribed from the seed cover scripts cut1b_cover_seed.py and
+    review2_cover_seed.py so that a cover over these tags covers the seed's items:
+    anim:animated                      the marker: every file the vocabulary describes carries it
+    anim:key:<block>/<channel>/<KEY_TYPE>  a non-empty key group (channel rotation, xyz, translation,
+                                       scale, data or uv); anim:key:negTime when a group's first time < 0
+    anim:tbc:<channel>                 a TBC group; anim:tbc:<channel>:cneb when some key's second and third
+                                       floats (continuity, bias; TBC ORDER) differ numerically
+    anim:quad:<block>/<channel>:fneb   a QUADRATIC group of 2+ keys where some Forward != Backward numerically
+    anim:quat:nonUnit                  a rotation key with | |q|^2 - 1 | > 1e-4 (double)
+    anim:quat:dotNeg / anim:quat:ge170  adjacent LINEAR rotation keys with dot < 0 / 170 degrees or more
+                                       between them; the ':unit' forms only in a group whose every key is unit
+    anim:bspline:<type>/<channel>/handle|absent   a B-spline interpolator channel and its handle state
+    anim:state:<type>/<channel>/<state>  the plan's section 1.3 channel state of every translation, rotation and
+                                       scale channel of a transform interpolator (NiTransformInterpolator,
+                                       BSRotAccumTransfInterpolator, NiBSplineTransformInterpolator,
+                                       NiBSplineCompTransformInterpolator): keyed+fallback (keys with a valid
+                                       static), keyed (keys, static #INV_FLT#), constant (no keys, valid static),
+                                       notDriven (no keys, static #INV_FLT#) or mixed (some static components
+                                       #INV_FLT#, some not). Keys means a non-empty key group in the NiTransformData
+                                       (rotation: the quaternion group or any XYZ axis group) or a B-spline handle
+                                       other than 0xFFFF; #INV_FLT# is -FLT_MAX (bits 0xFF7FFFFF, the only float32
+                                       of that value, so the value test is the bit test)
+    anim:ctrl:<type>|cycle=<c>|active=<0|1>|mgr=<0|1>   every NiTimeController by its flags
+    anim:clock:sentinel | negStart | zeroLen | phase!=0   NiTimeController clock classes (sentinel =
+                                       start +FLT_MAX with stop -FLT_MAX)
+    anim:seq:cycle=<c>, anim:seq:multi, anim:seq:dupTarget   NiControllerSequence cycle, more than one
+                                       sequence in the file, a node named twice under NiTransformController
+    anim:seq:cb=<controller type>|<interpolator type>|ctrlRef=y|n   controlled-block pairs
+    anim:seq:ctrlId=<controller type>|<id class>   controller IDs of controlled blocks with no controller ref
+    anim:morph:embedded=<shape>, anim:seq:morph=<shape>   morph-weight shapes (same, differ,
+                                       keyedPlusConst, allConst, none, other:<types>), Base excluded
+    anim:text:crlf | twoEvents | empty  NiTextKeyExtraData key text shapes
+
 CLI
     probe   <file.nif|.kf|.bsa> [--entry <path-in-bsa>] [--json] [--platform auto|x360|ps3|pc] [--payloads]
                                         [--scope cut1a|cut1b]
@@ -244,9 +283,12 @@ Run time: a few milliseconds per little-endian loose file; files are read whole 
 small) and BSA entries are read one at a time.
 """
 import argparse
+import collections
 import hashlib
 import json
+import math
 import os
+import re
 import struct
 import sys
 import time
@@ -2631,6 +2673,240 @@ def extract_tags(blocks, h, platform='unknown'):
 
 
 # =====================================================================================================
+# Cut-1b animation vocabulary (scope 'cut1b' with payloads only; see ANIMATION TAGS)
+# =====================================================================================================
+
+ANIMATION_TAG_PREFIX = 'anim:'
+ANIMATION_MARKER_TAG = ANIMATION_TAG_PREFIX + 'animated'
+FLT_MAX_F32 = 3.4028234663852886e+38  # 0x7F7FFFFF as a double: the +FLT_MAX / -FLT_MAX clock sentinel
+ANGLE_170_DEGREES = 170.0
+UNIT_QUATERNION_TOL = 1e-4  # |q|^2 - 1, the Shared unit-rotation bound (the plan's D2), evaluated in double here
+INV_FLT = -FLT_MAX_F32  # nif.xml #INV_FLT# (bits 0xFF7FFFFF): a static channel value that is not driven
+KEYFRAME_STATE_TYPES = ('NiTransformInterpolator', 'BSRotAccumTransfInterpolator')  # static + NiTransformData keys
+BSPLINE_STATE_TYPES = ('NiBSplineTransformInterpolator', 'NiBSplineCompTransformInterpolator')  # static + handles
+CHANNEL_STATES = {(True, 'valid'): 'keyed+fallback', (True, 'sentinel'): 'keyed', (False, 'valid'): 'constant',
+                  (False, 'sentinel'): 'notDriven'}  # plan section 1.3: (has keys, static class) -> state
+
+
+def is_animated(h, scope='cut1b'):
+    """A file the cut-1b vocabulary describes: its header lists a controller type or NiControllerSequence."""
+    return any(kind_of(tn, scope) == 'controller' or tn == 'NiControllerSequence' for tn in h['typeNames'])
+
+
+def animation_groups(b):
+    """(channel, decoded key group) for every key group in a block's payload (see PAYLOADS)."""
+    t = b['type']
+    pl = b.get('payload')
+    if pl is None:
+        return
+    if t in ('NiTransformData', 'NiKeyframeData'):
+        yield 'rotation', pl.get('rotation')
+        for ax, g in enumerate(pl.get('xyzRotations') or []):
+            yield 'xyz%d' % ax, g
+        yield 'translation', pl.get('translations')
+        yield 'scale', pl.get('scales')
+    elif t in ('NiFloatData', 'NiPosData', 'NiBoolData', 'NiColorData', 'NiVisData'):
+        yield 'data', pl
+    elif t == 'NiUVData':
+        for k, g in enumerate(pl.get('groups') or []):
+            yield 'uv%d' % k, g
+
+
+def _controller_id_class(s):
+    """An NiControllerSequence controlled block's Controller ID, classed: the 'N-N-TT_' particle ids keep only
+    their tail, long ids fold into 'other'."""
+    if s is None:
+        return 'null'
+    if re.match(r'^\d+-\d+-TT_', s):
+        return re.sub(r'^\d+-\d+-', 'N-N-', s)
+    return s if len(s) < 24 else 'other'
+
+
+def _float_signature(by, iref):
+    """The weight curve of a morph interpolator: its type, or (key type, key time bits) of its NiFloatData."""
+    ib = by.get(iref)
+    if ib is None:
+        return ('none',)
+    if ib['type'] != 'NiFloatInterpolator':
+        return (ib['type'],)
+    db = by.get(ib.get('data', -1))
+    if db is None or 'payload' not in db:
+        return ('const',)
+    g = db['payload']
+    return (g['keyTypeName'], tuple(k['timeBits'] for k in g['keys']))
+
+
+def _morph_shape(sig):
+    """How the non-Base morph weights of one target set share their keys: same, differ, keyedPlusConst,
+    allConst, none, or other:<interpolator types>."""
+    if not sig:
+        return 'none'
+    keyed = [x for x in sig if len(x) == 2]
+    other = [x for x in sig if len(x) == 1 and x[0] != 'const']
+    consts = [x for x in sig if x[0] == 'const']
+    if other:
+        return 'other:' + ','.join(sorted(set(x[0] for x in other)))
+    if not keyed:
+        return 'allConst'
+    if consts:
+        return 'keyedPlusConst'
+    return 'same' if len(set(keyed)) == 1 else 'differ'
+
+
+def _pair_angle_degrees(a, c, dot):
+    na = math.sqrt(sum(v * v for v in a)) * math.sqrt(sum(v * v for v in c))
+    if not na:
+        return None
+    return math.degrees(2 * math.acos(max(-1.0, min(1.0, abs(dot) / na))))
+
+
+def _key_group_items(add, t, ch, g):
+    chn = 'xyz' if ch.startswith('xyz') else ('uv' if ch.startswith('uv') else ch)
+    kt = g['keyTypeName']
+    keys = g['keys']
+    add('key:%s/%s/%s' % (t, chn, kt))
+    if keys[0]['time'] < 0:
+        add('key:negTime')
+    if kt == 'TBC_KEY':
+        add('tbc:' + chn)
+        if any(k['tbc'][1] != k['tbc'][2] for k in keys):
+            add('tbc:%s:cneb' % chn)
+    if kt == 'QUADRATIC_KEY' and 'forward' in keys[0] and len(keys) >= 2 and \
+            any(k['forward'] != k['backward'] for k in keys):
+        add('quad:%s/%s:fneb' % (t, chn))
+    if ch != 'rotation':
+        return
+    # Both tests are written so that a NaN component is neither unit nor non-unit, as the seed measured them.
+    deviations = [abs(sum(v * v for v in k['value']) - 1) for k in keys]
+    if any(d > UNIT_QUATERNION_TOL for d in deviations):
+        add('quat:nonUnit')
+    unit = all(d <= UNIT_QUATERNION_TOL for d in deviations)
+    if kt != 'LINEAR_KEY':
+        return
+    for i in range(1, len(keys)):
+        a, c = keys[i - 1]['value'], keys[i]['value']
+        dot = sum(a[j] * c[j] for j in range(4))
+        angle = _pair_angle_degrees(a, c, dot)
+        if dot < 0:
+            add('quat:dotNeg')
+            if unit:
+                add('quat:dotNeg:unit')
+        if angle is not None and angle >= ANGLE_170_DEGREES:
+            add('quat:ge170')
+            if unit:
+                add('quat:ge170:unit')
+
+
+def _static_class(value):
+    """'sentinel' when every component of a static channel value is #INV_FLT#, 'mixed' when some are, else 'valid'
+    (a NaN component is not #INV_FLT#)."""
+    comps = value if isinstance(value, (list, tuple)) else [value]
+    hits = [v == INV_FLT for v in comps]
+    return 'sentinel' if all(hits) else ('mixed' if any(hits) else 'valid')
+
+
+def _channel_state(keyed, value):
+    cls = _static_class(value)
+    return 'mixed' if cls == 'mixed' else CHANNEL_STATES[(bool(keyed), cls)]
+
+
+def _channel_state_items(add, b, by):
+    """The plan's section 1.3 state of each transform channel (see ANIMATION TAGS, anim:state)."""
+    t = b['type']
+    if t in KEYFRAME_STATE_TYPES and 'transform' in b:
+        db = by.get(b.get('data', -1))
+        pl = (db or {}).get('payload') or {}
+        rotation = pl.get('rotation') or {}
+        keyed = {'translation': (pl.get('translations') or {}).get('numKeys'),
+                 'rotation': rotation.get('numKeys') or any((g or {}).get('numKeys')
+                                                            for g in (pl.get('xyzRotations') or [])),
+                 'scale': (pl.get('scales') or {}).get('numKeys')}
+        for ch in TRANSFORM_CHANNELS:
+            add('state:%s/%s/%s' % (t, ch, _channel_state(keyed[ch], b['transform'][ch])))
+    elif t in BSPLINE_STATE_TYPES and 'payload' in b:
+        pl = b['payload']
+        for ch in TRANSFORM_CHANNELS:
+            keyed = pl['channels'][ch]['handle'] not in (0xFFFF, NULL_REF)
+            add('state:%s/%s/%s' % (t, ch, _channel_state(keyed, pl['transform'][ch])))
+
+
+def _controller_items(add, b, by):
+    t = b['type']
+    add('ctrl:%s|cycle=%s|active=%d|mgr=%d' % (t, b['cycleType'], b['active'], b['managerControlled']))
+    if b['phase'] != 0:
+        add('clock:phase!=0')
+    if b['startTime'] == FLT_MAX_F32 and b['stopTime'] == -FLT_MAX_F32:
+        add('clock:sentinel')
+    else:
+        if b['startTime'] < 0:
+            add('clock:negStart')
+        if b['startTime'] == b['stopTime']:
+            add('clock:zeroLen')
+    if t == 'NiGeomMorpherController':
+        sig = [_float_signature(by, x['interpolator']) for x in b['interpolators']][1:]
+        add('morph:embedded=' + _morph_shape(sig))
+
+
+def _sequence_items(add, b, by):
+    add('seq:cycle=' + b['cycleType'])
+    targets = collections.Counter()
+    morph = {}
+    for cb in b['controlledBlocks']:
+        ib = by.get(cb['interpolator'])
+        add('seq:cb=%s|%s|ctrlRef=%s' % (cb['controllerType'], ib['type'] if ib else 'none',
+                                         'y' if cb['controller'] >= 0 else 'n'))
+        if cb['controller'] < 0 and cb['controllerType'] != 'NiTransformController':
+            add('seq:ctrlId=%s|%s' % (cb['controllerType'], _controller_id_class(cb['controllerId'])))
+        if cb['controllerType'] == 'NiTransformController':
+            targets[cb['nodeName']] += 1
+        if cb['controllerType'] == 'NiGeomMorpherController':
+            morph.setdefault(cb['nodeName'], []).append(cb)
+    if any(v > 1 for v in targets.values()):
+        add('seq:dupTarget')
+    for lst in morph.values():
+        sig = [_float_signature(by, cb['interpolator']) for cb in lst if cb['interpolatorId'] != 'Base']
+        add('seq:morph=' + _morph_shape(sig))
+
+
+def animation_tags(blocks, h):
+    """The cut-1b cover vocabulary of one walked file (see ANIMATION TAGS): ANIMATION_MARKER_TAG plus one
+    ANIMATION_TAG_PREFIX tag per item, for a file is_animated() admits; nothing for any other file. Needs the
+    payload walk (walk(..., payloads=True)): the key-group, B-spline and morph items read 'payload'."""
+    if not is_animated(h):
+        return []
+    items = set()
+    add = items.add
+    by = {b['i']: b for b in blocks}
+    for b in blocks:
+        if not b.get('parsed'):
+            continue
+        t = b['type']
+        for ch, g in animation_groups(b):
+            if g and g.get('numKeys'):
+                _key_group_items(add, t, ch, g)
+        if t.startswith('NiBSpline') and t.endswith('Interpolator') and 'payload' in b:
+            for chn, ch in b['payload']['channels'].items():
+                add('bspline:%s/%s/%s' % (t, chn, 'absent' if ch['handle'] in (0xFFFF, NULL_REF) else 'handle'))
+        _channel_state_items(add, b, by)
+        if 'cycleType' in b and 'frequency' in b and 'phase' in b:
+            _controller_items(add, b, by)
+        if t == 'NiTextKeyExtraData':
+            for k in b['textKeys']:
+                v = k['value'] or ''
+                if v == '':
+                    add('text:empty')
+                if '\r\n' in v.rstrip('\r\n'):
+                    add('text:twoEvents')
+                elif v.endswith('\r\n'):
+                    add('text:crlf')
+        if t == 'NiControllerSequence':
+            _sequence_items(add, b, by)
+    if sum(1 for b in blocks if b['type'] == 'NiControllerSequence') > 1:
+        add('seq:multi')
+    return [ANIMATION_MARKER_TAG] + sorted(ANIMATION_TAG_PREFIX + i for i in items)
+
+
+# =====================================================================================================
 # Per-file driver
 # =====================================================================================================
 
@@ -2669,6 +2945,10 @@ def probe_bytes(data, want_details=True, platform='auto', source='', payloads=Fa
     if rec['declined'] is None:
         blocks, errors = walk(data, h, payloads, scope)
         tags, det = extract_tags(blocks, h, rec['platform'])
+        if scope == 'cut1b' and payloads:
+            # The cut-1b cover vocabulary (see ANIMATION TAGS): only at this scope and only with payloads, so every
+            # record of the default scope, and of scope 'cut1b' without payloads, is unchanged.
+            tags = sorted(set(tags).union(animation_tags(blocks, h)))
         rec['tags'] = tags
         rec['errors'] = errors
         unparsed = sorted({b['type'] for b in blocks if b.get('parsed') is None})

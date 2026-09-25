@@ -20,14 +20,50 @@ Input contract, output shape, the game/platform mapping and the validation recor
 tools/scripts/nif_cover.README.md. Memory: the input is streamed twice and never loaded whole; the
 per-key state is one bitmask per distinct item set, so a 300 MB census stays well under 1 GB.
 
+SCOPES (2026-09-25, the cut-1b sample; docs/design/cut1b-nif-animation-reader-plan-20260925.md, slice 0):
+  --scope cut1a (the default) is the tool exactly as before: every tag is an item and the manifest is byte for byte
+  what it was (the checked-in cut1a-cover-manifest.json and report regenerate identically with --path-alias). A
+  record carrying a cut-1b animation tag (anim:*) is refused, so a cut-1a cover is never built from that vocabulary.
+  --scope cut1b --payloads (the pair is required: the vocabulary is payload-derived and the probe emits it only for a
+  census run with --scope cut1b --payloads) covers the animation vocabulary instead:
+    * candidates are the records carrying the probe's anim:animated marker, plus declined .kf records (the decline
+      controls of the cut-1b reader); every other record is counted as outOfScope;
+    * the version key gains the file kind as a sixth element ('20.2.0.7/uv11/bs34/LE/.kf', manifest 'fileKind'), so
+      .nif and .kf are covered separately;
+    * the items are the block types and the anim:* tags only; every cut-1a tag is dropped;
+    * every manifest .kf (cover, floor or pinned; not a decline control) gets its skeleton companion: the nearest
+      ancestor skeleton.nif in its primary source's (game, platform) namespace (first record per path in input
+      order, which is the census's archive order), with no compatibility gate; an FNV .kf with none there resolves
+      through FO3/PC's namespace (rule 'fo3-fallback', what the reader's --skeleton gives). The .kf carries
+      'skeleton' {sha256, source, entry, gamePlatform, rule} (or null and 'skeletonMissing'), the skeleton is added
+      with role 'skeleton' and 'skeletonFor' [.kf SHA-256], and same-path skeletons with different bytes in one
+      namespace are listed under additions.skeletons.namespaceConflicts;
+    * a skeleton path that has more than one distinct copy in that namespace is pinned PROVISIONALLY: census order
+      is archive-name order, not established as the engine's archive override order (plan slice 3 settles it), so
+      the .kf's 'skeleton' also carries 'provisional' (the reason) and 'alternatives' [{sha256, source, entry,
+      gamePlatform}] (every other copy), each alternative is a manifest file (role 'skeleton') listing the .kf in
+      'skeletonCandidateFor', and additions.skeletons.provisional lists the .kf;
+    * every decline control carries 'declined', the probe's decline reason verbatim, whether the key's own decline
+      control or a pinned one (a cut-1a manifest without pins keeps its exact shape).
+  --pin pins.json (either scope) adds named controls by SHA-256 (role 'control' or 'declined-control', see
+  load_pins); a pin already in the manifest is annotated ('controls'), never duplicated, and a pin that is in no
+  input record, not at its entry and source, or of another size stops the run. Absent options (scope, payloads,
+  pins) are not written, so a cut-1a manifest keeps its exact shape.
+  verify re-derives each key's universe from the census and checks the manifest independently of the solver (see
+  run_verify); --drop is its control.
+
 Usage:
   nif_cover.py cover <probe.jsonl...> --out manifest.json --report report.txt
                      [--milp-seconds 120] [--key 20.2.0.7/11/34/LE ...] [--tie-order sha|input]
                      [--include-errors] [--include-declined] [--no-floor] [--merge-keys]
-                     [--source-map census_spec.json]
+                     [--source-map census_spec.json] [--scope cut1a|cut1b] [--payloads] [--pin pins.json]
+                     [--path-alias OLD=NEW ...]
+  nif_cover.py verify <probe.jsonl...> --manifest manifest.json [--scope cut1a|cut1b] [--payloads]
+                     [--drop SHA256 ...] [--json-out result.json]
   nif_cover.py keys <probe.jsonl...>          # list the version keys and record counts only
   nif_cover.py selftest                       # synthetic regression fixtures (probe shape, declined,
-                                              # census error record, BOM, MILP vs greedy, determinism)
+                                              # census error record, BOM, MILP vs greedy, determinism,
+                                              # and the scope-cut1b rules B1-B15)
 """
 from __future__ import annotations
 
@@ -35,6 +71,7 @@ import argparse
 import collections
 import json
 import os
+import posixpath
 import re
 import sys
 from typing import Iterable, Iterator
@@ -46,8 +83,23 @@ TAG_PREFIX = 'tag:'
 ROLE_COVER = 'cover'
 ROLE_FLOOR = 'floor'
 ROLE_DECLINED = 'declined-control'
+ROLE_SKELETON = 'skeleton'  # scope cut1b: the skeleton companion of a manifest .kf
+ROLE_CONTROL = 'control'  # a named control pinned by --pin
+PIN_ROLES = (ROLE_CONTROL, ROLE_DECLINED)
 IDENTITY_SHA = 'sha256'
 IDENTITY_PATH = 'path+size'
+
+# --------------------------------------------------------------------------- scope (see SCOPES in the docstring)
+SCOPES = ('cut1a', 'cut1b')
+DEFAULT_SCOPE = 'cut1a'
+ANIM_TAG_PREFIX = 'anim:'  # nif_feature_probe.py ANIMATION_TAG_PREFIX: emitted only at --scope cut1b --payloads
+ANIM_MARKER_ITEM = TAG_PREFIX + ANIM_TAG_PREFIX + 'animated'  # ANIMATION_MARKER_TAG as a cover item
+ANIM_ITEM_PREFIX = TAG_PREFIX + ANIM_TAG_PREFIX
+KF_KIND = '.kf'
+SKELETON_NAME = 'skeleton.nif'
+SKELETON_RULE_WALK_UP = 'walk-up'  # the nearest ancestor skeleton.nif in the .kf's own (game, platform) namespace
+SKELETON_RULE_FO3 = 'fo3-fallback'  # none in an FNV namespace: the same walk-up through FO3/PC (reader: --skeleton)
+SKELETON_FALLBACK_GP = 'FO3/PC'
 
 # --------------------------------------------------------------------------- game / platform mapping
 # Census format: the `src` label written by nif_census.py, matched by prefix (first hit wins).
@@ -143,12 +195,23 @@ UNREADABLE_KEY = ('(unreadable)', 0, 0, 0, 0)  # an error record that carries no
 
 
 def key_label(key) -> str:
-    if key == MERGED_KEY:
-        return 'merged'
-    if key == UNREADABLE_KEY:
-        return 'unreadable'
-    _hs, ver, uv, bs, be = key
-    return '%s/uv%d/bs%d/%s' % (version_str(ver), uv, bs, 'BE' if be else 'LE')
+    """'20.2.0.7/uv11/bs34/LE'; a scope-cut1b key carries the file kind as a sixth element: '.../LE/.kf'."""
+    if key[:5] == MERGED_KEY:
+        return 'merged' + ('/' + key[5] if len(key) > 5 else '')
+    if key[:5] == UNREADABLE_KEY:
+        return 'unreadable' + ('/' + key[5] if len(key) > 5 else '')
+    _hs, ver, uv, bs, be = key[:5]
+    return '%s/uv%d/bs%d/%s' % (version_str(ver), uv, bs, 'BE' if be else 'LE') + ('/' + key[5] if len(key) > 5 else '')
+
+
+def key_order(key):
+    """Manifest key order: version, user, BS, endianness, header, then (scope cut1b) the file kind."""
+    return (key[1], key[2], key[3], key[4], key[0]) + tuple(key[5:])
+
+
+def file_kind(entry: str) -> str:
+    """The scope-cut1b key's sixth element: the entry's extension, lower case ('.nif', '.kf')."""
+    return os.path.splitext(str(entry))[1].lower()
 
 
 def standard_header(ver: int) -> str:
@@ -344,7 +407,7 @@ def stream(paths: Iterable[str], source_map: dict | None) -> Iterator[tuple[int,
 class Group:
     """All candidate files sharing one item set, represented by the smallest (size, tie) member."""
     __slots__ = ('mask', 'size', 'tie', 'index', 'source', 'entry', 'sha', 'identity', 'identity_kind', 'count',
-                 'nitems')
+                 'nitems', 'declined')
 
     def __init__(self, mask, size, tie, index, rec: Rec):
         self.mask = mask
@@ -358,6 +421,7 @@ class Group:
         self.identity_kind = rec.identity_kind
         self.count = 1
         self.nitems = mask.bit_count()
+        self.declined = rec.declined
 
 
 class KeyState:
@@ -405,6 +469,78 @@ class KeyState:
         return names
 
 
+# --------------------------------------------------------------------------- scope
+def check_scope_args(scope: str, payloads: bool) -> None:
+    """The valid pairs: the default (cut1a, no --payloads) and (cut1b, --payloads). The cut-1b vocabulary is derived
+    from the animation payloads and the probe emits it only for a census run with --scope cut1b --payloads, so the
+    other two pairs would silently cover something else."""
+    if scope not in SCOPES:
+        raise SystemExit('--scope %r: expected one of %s' % (scope, ', '.join(SCOPES)))
+    if scope == 'cut1b' and not payloads:
+        raise SystemExit('--scope cut1b needs --payloads: the cut-1b vocabulary (anim:* tags) exists only in a probe '
+                         'census run with --scope cut1b --payloads')
+    if scope == 'cut1a' and payloads:
+        raise SystemExit('--payloads needs --scope cut1b: the cut-1a cover takes no payload-derived item')
+
+
+def apply_scope(rec: Rec, scope: str) -> bool:
+    """Scope the record in place and say whether it is a candidate record of the scope.
+
+    cut1a (the default): the record is left exactly as it was read; a record carrying a cut-1b animation tag is
+    refused, since a cut-1a cover must never be built from the cut-1b vocabulary by accident.
+    cut1b: the key gains the file kind (the entry's extension) as a sixth element, the items keep the block types
+    and the anim:* tags only (every cut-1a tag is dropped), and the record is in scope when it is animated (the
+    probe's anim:animated marker) or, declined by the probe, a .kf (the decline controls of the cut-1b reader).
+    """
+    if scope == DEFAULT_SCOPE:
+        if any(it.startswith(ANIM_ITEM_PREFIX) for it in rec.items):
+            raise SystemExit('%s :: %s carries cut-1b animation tags (anim:*); cover it with --scope cut1b --payloads'
+                             % (rec.source, rec.entry))
+        return True
+    kind = file_kind(rec.entry)
+    rec.key = tuple(rec.key[:5]) + (kind,)
+    animated = ANIM_MARKER_ITEM in rec.items
+    rec.items = [it for it in rec.items if it.startswith(TYPE_PREFIX) or it.startswith(ANIM_ITEM_PREFIX)]
+    if rec.declined:
+        return kind == KF_KIND
+    return animated
+
+
+class Side:
+    """Side tables filled in pass 1 from EVERY record, in scope or not: the records of the --pin SHA-256s and, at
+    scope cut1b, every skeleton.nif (the namespace the .kf walk-up searches, first record per (game, platform) and
+    path in input order, which is the census's archive order)."""
+
+    def __init__(self, pin_shas=()):
+        self.pin_shas = set(pin_shas)
+        self.pinned: dict[str, list[Rec]] = collections.defaultdict(list)
+        self.namespace: dict[str, dict[str, Rec]] = collections.defaultdict(dict)
+        self.skeleton_copies: dict[str, list[Rec]] = collections.defaultdict(list)
+        self.path_copies: dict[tuple[str, str], dict[str, Rec]] = collections.defaultdict(dict)  # first per SHA
+        self.conflicts: list[dict] = []
+        self.animated_records = 0
+
+    def note(self, rec: Rec, scope: str) -> None:
+        if rec.sha and rec.sha in self.pin_shas:
+            self.pinned[rec.sha].append(rec)
+        if scope != 'cut1b':
+            return
+        if ANIM_MARKER_ITEM in rec.items:
+            self.animated_records += 1
+        path = rec.entry.replace('\\', '/').lower()
+        if os.path.basename(path) != SKELETON_NAME or not rec.sha:
+            return
+        self.skeleton_copies[rec.sha].append(rec)
+        self.path_copies[(rec.gp, path)].setdefault(rec.sha, rec)
+        ns = self.namespace[rec.gp]
+        first = ns.get(path)
+        if first is None:
+            ns[path] = rec
+        elif first.sha != rec.sha:
+            self.conflicts.append({'gamePlatform': rec.gp, 'entry': path, 'kept': first.sha, 'keptSource': first.source,
+                                   'shadowed': rec.sha, 'shadowedSource': rec.source})
+
+
 def tie_of(order: str, index: int, rec: Rec) -> tuple[str, str, str]:
     """The third greedy tie-break: SHA-256 (else stripped entry, source), or first-seen order as a fixed-width string."""
     if order == 'input':
@@ -413,17 +549,25 @@ def tie_of(order: str, index: int, rec: Rec) -> tuple[str, str, str]:
 
 
 def pass1(paths, order: str, include_errors: bool, source_map, key_filter, merge: bool = False,
-          include_declined: bool = False) -> tuple[dict, dict]:
+          include_declined: bool = False, scope: str = DEFAULT_SCOPE, side: Side | None = None) -> tuple[dict, dict]:
     keys: dict[tuple, KeyState] = {}
     stats = {'records': 0, 'skippedErrors': 0, 'skippedDeclined': 0, 'filteredOut': 0,
              'unmappedSources': collections.Counter()}
+    if scope != DEFAULT_SCOPE:
+        stats['outOfScope'] = 0
     for index, rec in stream(paths, source_map):
         stats['records'] += 1
+        in_scope = apply_scope(rec, scope)
+        if side is not None:
+            side.note(rec, scope)
         if key_filter and not key_filter(rec.key):
             stats['filteredOut'] += 1
             continue
+        if not in_scope:
+            stats['outOfScope'] += 1
+            continue
         if merge:
-            rec.key = MERGED_KEY
+            rec.key = MERGED_KEY + tuple(rec.key[5:])
         st = keys.get(rec.key)
         if st is None:
             st = keys[rec.key] = KeyState()
@@ -629,7 +773,8 @@ def solve_key(st: KeyState, seconds: float) -> dict:
 
 
 # --------------------------------------------------------------------------- pass 2: sources of the chosen files
-def pass2(paths, keys: dict, solved: dict, source_map, key_filter, merge: bool = False) -> dict:
+def pass2(paths, keys: dict, solved: dict, source_map, key_filter, merge: bool = False,
+          scope: str = DEFAULT_SCOPE) -> dict:
     wanted: dict[tuple, dict] = {}
     for key, st in keys.items():
         want = {}
@@ -641,10 +786,12 @@ def pass2(paths, keys: dict, solved: dict, source_map, key_filter, merge: bool =
             want.setdefault(st.declined_best.identity, [])
         wanted[key] = want
     for _index, rec in stream(paths, source_map):
+        if not apply_scope(rec, scope):
+            continue
         if key_filter and not key_filter(rec.key):
             continue
         if merge:
-            rec.key = MERGED_KEY
+            rec.key = MERGED_KEY + tuple(rec.key[5:])
         want = wanted.get(rec.key)
         if not want:
             continue
@@ -679,91 +826,285 @@ def file_entry(st: KeyState, g: Group, role: str, sources: list, source_map_used
     return e
 
 
-def build_manifest(paths, keys, solved, wanted, stats, args) -> dict:
-    out_keys = []
+def key_entry(key, st: KeyState, r: dict, want: dict, args) -> tuple[dict, list, list, str | None]:
+    """One key's manifest entry: its cover files, its floor and its decline control. Returns the entry with the
+    cover files, the floor files and the decline control's entry (None when the key has a cover)."""
+    files = []
+    covered_gp = set()
+    chosen_ids = set()
+    for g in r['chosen']:
+        fe = file_entry(st, g, ROLE_COVER, want.get(g.identity, []), args.source_map is not None)
+        files.append(fe)
+        covered_gp.update(fe['gamePlatforms'])
+        chosen_ids.add(g.identity)
+    floor = {}
+    floor_unavailable = []
+    declined_control = None
+    if not st.groups and st.declined_best is not None:
+        # Every walkable record of this key was declined: one decline control, no cover, no floor.
+        g = st.declined_best
+        fe = file_entry(st, g, ROLE_DECLINED, want.get(g.identity, []), args.source_map is not None)
+        if args.scope != DEFAULT_SCOPE or args.pin:
+            fe['declined'] = g.declined  # the same member a pinned decline control carries (added_file_entry)
+        files.append(fe)
+        declined_control = fe['entry']
+    elif not args.no_floor:
+        for gp in sorted(st.gp_records):
+            if gp in covered_gp:
+                floor[gp] = None
+                continue
+            g = st.floor_best.get(gp)
+            if g is None:  # every record of this game/platform carried probe errors or was declined
+                floor[gp] = None
+                floor_unavailable.append(gp)
+                continue
+            if g.identity in chosen_ids:
+                floor[gp] = None
+                continue
+            fe = file_entry(st, g, ROLE_FLOOR, want.get(g.identity, []), args.source_map is not None)
+            fe['floorFor'] = gp
+            files.append(fe)
+            chosen_ids.add(g.identity)
+            covered_gp.update(fe['gamePlatforms'])
+            floor[gp] = fe['entry']
+    n_types = sum(1 for it in st.items if it.startswith(TYPE_PREFIX))
+    n_tags = len(st.items) - n_types
+    ex = r['exact']
+    cover_files = [f for f in files if f['role'] == ROLE_COVER]
+    floor_files = [f for f in files if f['role'] == ROLE_FLOOR]
+    exact_count = len(ex['chosen']) if ex['chosen'] is not None else None
+    entry = {
+        'key': key_label(key),
+        'merged': key[:5] == MERGED_KEY,
+        'header': key[0],
+        'version': version_str(key[1]),
+        'versionInt': key[1],
+        'userVersion': key[2],
+        'bsVersion': key[3],
+        'endianness': 'BE' if key[4] else 'LE',
+    }
+    if len(key) > 5:
+        entry['fileKind'] = key[5]
+    entry.update({
+        'records': st.records,
+        'recordsWithErrorsSkipped': st.errors,
+        'recordsDeclined': st.declined,
+        'uniqueFiles': len(st.identities),
+        'distinctItemSets': len(st.groups),
+        'items': {'blockTypes': n_types, 'tags': n_tags, 'total': len(st.items)},
+        'gamePlatforms': dict(sorted(st.gp_records.items())),
+        'sources': dict(sorted(st.sources.items())),
+        'cover': {
+            'method': r['method'],
+            'count': len(cover_files),
+            'bytes': sum(f['size'] for f in cover_files),
+            'greedy': {'count': len(r['greedy']), 'bytes': sum(g.size for g in r['greedy'])},
+            'greedyPruned': {'count': len(r['greedyPruned']), 'bytes': sum(g.size for g in r['greedyPruned'])},
+            'milp': {k: v for k, v in ex.items() if k != 'chosen'} | {
+                'count': exact_count,
+                'bytes': sum(g.size for g in ex['chosen']) if ex['chosen'] is not None else None},
+        },
+        'floor': floor,
+        'floorUnavailable': floor_unavailable,
+        'floorFiles': len(floor_files),
+        'declinedControl': declined_control,
+        'files': files,
+    })
+    return entry, cover_files, floor_files, declined_control
+
+
+def load_pins(path: str | None) -> list[dict]:
+    """--pin <pins.json>: {"schema": 1, "pins": [{"name", "sha256", "role", ["size"], ["entry"], ["sourceHint"],
+    ["note"]}]}. role is 'control' (a named control) or 'declined-control' (a decline control beyond the key's
+    automatic one). Every pin must be found in the input; see apply_additions."""
+    if not path:
+        return []
+    with open(path, encoding='utf-8-sig') as f:
+        spec = json.load(f)
+    pins = spec['pins'] if isinstance(spec, dict) else spec
+    for p in pins:
+        if p.get('role') not in PIN_ROLES:
+            raise SystemExit('--pin %s: pin %r has role %r; expected one of %s' % (path, p.get('name'), p.get('role'),
+                                                                                  ', '.join(PIN_ROLES)))
+        if not p.get('name') or len(str(p.get('sha256', ''))) != 64:
+            raise SystemExit('--pin %s: every pin needs a name and a 64-digit sha256 (%r)' % (path, p))
+        p['sha256'] = p['sha256'].lower()
+    return pins
+
+
+def walk_up(namespace: dict, entry: str):
+    """The nearest ancestor skeleton.nif of `entry` in a namespace {lower-case path: Rec}: the entry's own
+    directory first, then each parent, then the root. No compatibility gate: the nearest one wins."""
+    d = posixpath.dirname(entry.replace('\\', '/').lower())
+    while True:
+        rec = namespace.get(posixpath.join(d, SKELETON_NAME) if d else SKELETON_NAME)
+        if rec is not None:
+            return rec
+        if not d:
+            return None
+        d = posixpath.dirname(d)
+
+
+def added_file_entry(recs: list, primary: Rec, role: str) -> dict:
+    """A manifest file that is not a cover candidate (a pinned control, a skeleton companion): the same fields as
+    file_entry, its items those of its primary record (scoped), identicalItemSetFiles 0."""
+    srcs = sorted({(r.source, r.entry, r.gp) for r in recs}, key=lambda s: (s[0], s[1]))
+    names = sorted(set(primary.items))
+    e = {
+        'role': role,
+        'source': primary.source,
+        'entry': primary.entry,
+        'sha256': primary.sha,
+        'identity': primary.identity_kind,
+        'size': primary.size,
+        'gamePlatforms': sorted({s[2] for s in srcs}) or [primary.gp],
+        'itemCount': len(names),
+        'blockTypes': [n[len(TYPE_PREFIX):] for n in names if n.startswith(TYPE_PREFIX)],
+        'tags': [n[len(TAG_PREFIX):] for n in names if n.startswith(TAG_PREFIX)],
+        'identicalItemSetFiles': 0,
+        'alsoIn': [{'source': s[0], 'entry': s[1], 'gamePlatform': s[2], 'identity': primary.identity_kind}
+                   for s in srcs if (s[0], s[1]) != (primary.source, primary.entry)],
+    }
+    if primary.declined:
+        e['declined'] = primary.declined
+    return e
+
+
+def pin_primary(recs: list, pin: dict) -> tuple[Rec | None, list[str]]:
+    """The record a pin names (its entry, in a source containing its sourceHint), and the problems found."""
+    problems = []
+    want_entry = str(pin.get('entry') or '').replace('\\', '/').lower()
+    hint = str(pin.get('sourceHint') or '').replace('\\', '/').lower()
+    matches = [r for r in recs if (not want_entry or r.entry.replace('\\', '/').lower() == want_entry)
+               and (not hint or hint in r.source.replace('\\', '/').lower())]
+    if not matches:
+        problems.append('pin %r: SHA-256 %s is in the input, but not at entry %r in a source containing %r (found at: '
+                        '%s)' % (pin['name'], pin['sha256'], pin.get('entry'), pin.get('sourceHint'),
+                                 '; '.join(sorted({'%s :: %s' % (r.source, r.entry) for r in recs}))))
+    primary = matches[0] if matches else recs[0]
+    if pin.get('size') is not None and int(pin['size']) != primary.size:
+        problems.append('pin %r: size %d, the input record has %d' % (pin['name'], int(pin['size']), primary.size))
+    return primary, problems
+
+
+def apply_additions(entries: dict, keys: dict, side: Side, pins: list, args) -> dict:
+    """Adds the pinned controls and (scope cut1b) the skeleton companions of every manifest .kf to the per-key
+    entries, creating an entry for a key that holds added files only. A file already in the manifest is annotated,
+    never duplicated: every SHA-256 appears once. Returns the manifest's 'additions' summary.
+
+    Pins fail closed: a pin whose SHA-256 is not in the input, or is not at the entry and source the pin names, or
+    whose size differs, stops the run with the list of problems."""
+    by_sha = {}
+    for key, e in entries.items():
+        for f in e['files']:
+            if f['sha256']:
+                by_sha.setdefault(f['sha256'], (key, f))
+
+    def entry_for(key):
+        if key not in entries:
+            st = KeyState()
+            r = solve_key(st, args.milp_seconds)
+            e, _c, _f, _d = key_entry(key, st, r, {}, args)
+            e['cover']['method'] = 'none'
+            e['addedFilesOnly'] = True
+            entries[key] = e
+            keys[key] = st
+        return entries[key]
+
+    def add(recs, primary, role):
+        f = added_file_entry(recs, primary, role)
+        entry_for(primary.key)['files'].append(f)
+        by_sha[primary.sha] = (primary.key, f)
+        return f
+
+    summary = {'pins': [], 'skeletons': None}
+    problems = []
+    for pin in pins:
+        recs = side.pinned.get(pin['sha256'], [])
+        if not recs:
+            problems.append('pin %r: SHA-256 %s is in no input record' % (pin['name'], pin['sha256']))
+            continue
+        primary, issues = pin_primary(recs, pin)
+        problems.extend(issues)
+        hit = by_sha.get(pin['sha256'])
+        f = hit[1] if hit is not None else add(recs, primary, pin['role'])
+        control = {'name': pin['name']}
+        if pin.get('note'):
+            control['note'] = pin['note']
+        f.setdefault('controls', []).append(control)
+        summary['pins'].append({'name': pin['name'], 'sha256': pin['sha256'], 'role': f['role'],
+                                'key': key_label(by_sha[pin['sha256']][0]), 'source': f['source'], 'entry': f['entry'],
+                                'addedByPin': hit is None})
+    if problems:
+        raise SystemExit('--pin: %d problem(s):\n  %s' % (len(problems), '\n  '.join(problems)))
+    if args.scope != 'cut1b':
+        return summary
+    kf_files = [f for key in sorted(entries, key=key_order) if len(key) > 5 and key[5] == KF_KIND
+                for f in entries[key]['files'] if f['role'] != ROLE_DECLINED]
+    counts = collections.Counter()
+    missing = []
+    provisional = []
+
+    def skeleton_file(rec):
+        hit = by_sha.get(rec.sha)
+        return hit[1] if hit is not None else add(side.skeleton_copies.get(rec.sha) or [rec], rec, ROLE_SKELETON)
+    for f in kf_files:
+        gp = '%s/%s' % game_platform_from_path(f['source'])
+        rec = walk_up(side.namespace.get(gp, {}), f['entry'])
+        rule = SKELETON_RULE_WALK_UP
+        if rec is None and gp.startswith('FNV/'):
+            rec = walk_up(side.namespace.get(SKELETON_FALLBACK_GP, {}), f['entry'])
+            rule = SKELETON_RULE_FO3
+        if rec is None:
+            f['skeleton'] = None
+            f['skeletonMissing'] = 'no ancestor %s in %s%s' % (
+                SKELETON_NAME, gp, ' or %s' % SKELETON_FALLBACK_GP if gp.startswith('FNV/') else '')
+            missing.append({'sha256': f['sha256'], 'entry': f['entry'], 'gamePlatform': gp})
+            counts['missing'] += 1
+            continue
+        counts[rule] += 1
+        f['skeleton'] = {'sha256': rec.sha, 'source': rec.source, 'entry': rec.entry, 'gamePlatform': rec.gp,
+                         'rule': rule}
+        s = skeleton_file(rec)
+        if f['sha256'] not in s.setdefault('skeletonFor', []):
+            s['skeletonFor'].append(f['sha256'])
+        copies = side.path_copies.get((rec.gp, rec.entry.replace('\\', '/').lower()), {})
+        alternatives = [r for sha, r in sorted(copies.items(), key=lambda kv: (kv[1].source, kv[0])) if sha != rec.sha]
+        if alternatives:
+            f['skeleton']['provisional'] = (
+                '%d distinct copies of %s in the %s namespace; the census-order (archive-name) pick is pinned, and that '
+                'order is not established as the engine\'s archive override order (plan slice 3 settles it); every '
+                'other copy is pinned under alternatives' % (len(copies), rec.entry, rec.gp))
+            f['skeleton']['alternatives'] = [{'sha256': r.sha, 'source': r.source, 'entry': r.entry,
+                                              'gamePlatform': r.gp} for r in alternatives]
+            for r in alternatives:
+                a = skeleton_file(r)
+                if f['sha256'] not in a.setdefault('skeletonCandidateFor', []):
+                    a['skeletonCandidateFor'].append(f['sha256'])
+            provisional.append({'sha256': f['sha256'], 'entry': f['entry'], 'skeleton': rec.entry,
+                                'gamePlatform': rec.gp, 'pinned': rec.sha,
+                                'alternatives': [r.sha for r in alternatives]})
+    summary['skeletons'] = {'kfFiles': len(kf_files), 'walkUp': counts[SKELETON_RULE_WALK_UP],
+                            'fo3Fallback': counts[SKELETON_RULE_FO3], 'missing': missing,
+                            'skeletonFiles': sum(1 for _k, f in by_sha.values() if f['role'] == ROLE_SKELETON),
+                            'provisional': provisional, 'namespaceConflicts': side.conflicts}
+    return summary
+
+
+def build_manifest(paths, keys, solved, wanted, stats, args, side: Side | None = None,
+                   pins: list | None = None) -> dict:
+    entries = {}
     totals = collections.Counter()
     proved = 0
     bytes_proved = 0
-    for key in sorted(keys, key=lambda k: (k[1], k[2], k[3], k[4], k[0])):
+    for key in sorted(keys, key=key_order):
         st = keys[key]
         r = solved[key]
-        want = wanted[key]
-        files = []
-        covered_gp = set()
-        chosen_ids = set()
-        for g in r['chosen']:
-            fe = file_entry(st, g, ROLE_COVER, want.get(g.identity, []), args.source_map is not None)
-            files.append(fe)
-            covered_gp.update(fe['gamePlatforms'])
-            chosen_ids.add(g.identity)
-        floor = {}
-        floor_unavailable = []
-        declined_control = None
-        if not st.groups and st.declined_best is not None:
-            # Every walkable record of this key was declined: one decline control, no cover, no floor.
-            g = st.declined_best
-            fe = file_entry(st, g, ROLE_DECLINED, want.get(g.identity, []), args.source_map is not None)
-            files.append(fe)
-            declined_control = fe['entry']
-        elif not args.no_floor:
-            for gp in sorted(st.gp_records):
-                if gp in covered_gp:
-                    floor[gp] = None
-                    continue
-                g = st.floor_best.get(gp)
-                if g is None:  # every record of this game/platform carried probe errors or was declined
-                    floor[gp] = None
-                    floor_unavailable.append(gp)
-                    continue
-                if g.identity in chosen_ids:
-                    floor[gp] = None
-                    continue
-                fe = file_entry(st, g, ROLE_FLOOR, want.get(g.identity, []), args.source_map is not None)
-                fe['floorFor'] = gp
-                files.append(fe)
-                chosen_ids.add(g.identity)
-                covered_gp.update(fe['gamePlatforms'])
-                floor[gp] = fe['entry']
-        n_types = sum(1 for it in st.items if it.startswith(TYPE_PREFIX))
-        n_tags = len(st.items) - n_types
+        entry, cover_files, floor_files, declined_control = key_entry(key, st, r, wanted[key], args)
+        files = entry['files']
         ex = r['exact']
-        cover_files = [f for f in files if f['role'] == ROLE_COVER]
-        floor_files = [f for f in files if f['role'] == ROLE_FLOOR]
         exact_count = len(ex['chosen']) if ex['chosen'] is not None else None
-        entry = {
-            'key': key_label(key),
-            'merged': key == MERGED_KEY,
-            'header': key[0],
-            'version': version_str(key[1]),
-            'versionInt': key[1],
-            'userVersion': key[2],
-            'bsVersion': key[3],
-            'endianness': 'BE' if key[4] else 'LE',
-            'records': st.records,
-            'recordsWithErrorsSkipped': st.errors,
-            'recordsDeclined': st.declined,
-            'uniqueFiles': len(st.identities),
-            'distinctItemSets': len(st.groups),
-            'items': {'blockTypes': n_types, 'tags': n_tags, 'total': len(st.items)},
-            'gamePlatforms': dict(sorted(st.gp_records.items())),
-            'sources': dict(sorted(st.sources.items())),
-            'cover': {
-                'method': r['method'],
-                'count': len(cover_files),
-                'bytes': sum(f['size'] for f in cover_files),
-                'greedy': {'count': len(r['greedy']), 'bytes': sum(g.size for g in r['greedy'])},
-                'greedyPruned': {'count': len(r['greedyPruned']), 'bytes': sum(g.size for g in r['greedyPruned'])},
-                'milp': {k: v for k, v in ex.items() if k != 'chosen'} | {
-                    'count': exact_count,
-                    'bytes': sum(g.size for g in ex['chosen']) if ex['chosen'] is not None else None},
-            },
-            'floor': floor,
-            'floorUnavailable': floor_unavailable,
-            'floorFiles': len(floor_files),
-            'declinedControl': declined_control,
-            'files': files,
-        }
-        out_keys.append(entry)
+        entries[key] = entry
         totals['keys'] += 1
         totals['coverFiles'] += len(cover_files)
         totals['floorFiles'] += len(floor_files)
@@ -778,20 +1119,72 @@ def build_manifest(paths, keys, solved, wanted, stats, args) -> dict:
             bytes_proved += 1 if ex['bytesProved'] else 0
         elif st.groups:
             totals['exactUnprovedKeys'] += 1
-    return {
+    scoped = args.scope != DEFAULT_SCOPE
+    additions = None
+    if pins or scoped:
+        n_keys = len(entries)
+        additions = apply_additions(entries, keys, side or Side(), pins or [], args)
+        totals['keys'] += len(entries) - n_keys
+        every = [f for e in entries.values() for f in e['files']]
+        totals['files'] = len(every)
+        totals['bytes'] = sum(f['size'] for f in every)
+        totals['controlFiles'] = sum(1 for f in every if f['role'] == ROLE_CONTROL)
+        totals['pinnedFiles'] = sum(1 for f in every if f.get('controls'))
+        totals['declinedControlFiles'] = sum(1 for f in every if f['role'] == ROLE_DECLINED)
+        if scoped:
+            totals['skeletonFiles'] = sum(1 for f in every if f['role'] == ROLE_SKELETON)
+    options = {'milpSeconds': args.milp_seconds, 'tieOrder': args.tie_order, 'includeErrors': args.include_errors,
+               'includeDeclined': args.include_declined, 'floor': not args.no_floor, 'keyFilter': args.key or [],
+               'sourceMap': args.source_map, 'mergeKeys': args.merge_keys}
+    if scoped:
+        options.update(scope=args.scope, payloads=args.payloads)
+    if pins:
+        options['pins'] = os.path.abspath(args.pin).replace('\\', '/')
+    man_input = {'records': stats['records'], 'filteredOut': stats['filteredOut'],
+                 'skippedErrors': stats['skippedErrors'], 'skippedDeclined': stats['skippedDeclined'],
+                 'unmappedSources': dict(sorted(stats['unmappedSources'].items()))}
+    if 'outOfScope' in stats:
+        man_input['outOfScope'] = stats['outOfScope']
+    man = {
         'tool': TOOL,
         'manifestSchema': MANIFEST_SCHEMA,
         'inputs': [os.path.abspath(p).replace('\\', '/') for p in paths],
-        'options': {'milpSeconds': args.milp_seconds, 'tieOrder': args.tie_order, 'includeErrors': args.include_errors,
-                    'includeDeclined': args.include_declined, 'floor': not args.no_floor, 'keyFilter': args.key or [],
-                    'sourceMap': args.source_map, 'mergeKeys': args.merge_keys},
-        'input': {'records': stats['records'], 'filteredOut': stats['filteredOut'],
-                  'skippedErrors': stats['skippedErrors'], 'skippedDeclined': stats['skippedDeclined'],
-                  'unmappedSources': dict(sorted(stats['unmappedSources'].items()))},
+        'options': options,
+        'input': man_input,
         'totals': dict(totals) | {'provedOptimalKeys': proved, 'bytesProvedKeys': bytes_proved,
                                   'exactTotal': totals['exactTotal'], 'exactUnprovedKeys': totals['exactUnprovedKeys']},
-        'keys': out_keys,
+        'keys': [entries[k] for k in sorted(entries, key=key_order)],
     }
+    if additions is not None:
+        man['additions'] = additions
+    return man
+
+
+def apply_path_aliases(value, aliases: list[tuple[str, str]]):
+    """--path-alias OLD=NEW: every string (and dict key) starting with OLD starts with NEW instead, first match
+    wins. Used to write machine-independent sources ('Sample/...', '<evidence>/...') into a checked-in manifest."""
+    if not aliases:
+        return value
+    if isinstance(value, str):
+        for old, new in aliases:
+            if value.startswith(old):
+                return new + value[len(old):]
+        return value
+    if isinstance(value, dict):
+        return {apply_path_aliases(k, aliases): apply_path_aliases(v, aliases) for k, v in value.items()}
+    if isinstance(value, list):
+        return [apply_path_aliases(v, aliases) for v in value]
+    return value
+
+
+def parse_path_aliases(specs: list[str] | None) -> list[tuple[str, str]]:
+    out = []
+    for spec in specs or []:
+        if '=' not in spec:
+            raise SystemExit('--path-alias %r: use OLD=NEW' % spec)
+        old, new = spec.split('=', 1)
+        out.append((old.replace('\\', '/'), new))
+    return out
 
 
 def exact_column(c: dict) -> str:
@@ -817,6 +1210,24 @@ def write_report(man: dict, path: str) -> None:
                      t['keys'], t['coverFiles'], t['greedyTotal'], t['greedyPrunedTotal'], t['exactTotal'],
                      t['provedOptimalKeys'], t['keys'], t['exactUnprovedKeys'], t['bytesProvedKeys'],
                      t['floorFiles'], t.get('declinedControlFiles', 0), t['files'], t['bytes'] / 1e6))
+    if 'additions' in man:
+        a = man['additions']
+        lines.append('additions: %d pinned control(s) (%d added by the pin, the rest already in the cover), '
+                     'control files %d, skeleton files %d, declined controls %d' % (
+                         len(a['pins']), sum(1 for p in a['pins'] if p['addedByPin']), t.get('controlFiles', 0),
+                         t.get('skeletonFiles', 0), t.get('declinedControlFiles', 0)))
+        if a.get('skeletons'):
+            sk = a['skeletons']
+            lines.append('skeletons: %d manifest .kf, walk-up %d, %s fallback %d, missing %d, namespace conflicts %d, '
+                         'provisional %d' % (sk['kfFiles'], sk['walkUp'], SKELETON_FALLBACK_GP, sk['fo3Fallback'],
+                                             len(sk['missing']), len(sk['namespaceConflicts']),
+                                             len(sk.get('provisional', []))))
+            for p in sk.get('provisional', []):
+                lines.append('  PROVISIONAL skeleton for %s: %s %s (pinned %s, alternatives %s)' % (
+                    p['entry'], p['gamePlatform'], p['skeleton'], p['pinned'][:16],
+                    ', '.join(a[:16] for a in p['alternatives'])))
+            for m in sk['missing']:
+                lines.append('  NO SKELETON %s %s (%s)' % (m['gamePlatform'], m['entry'], m['sha256'][:16]))
     lines.append('')
     lines.append('%-22s %-3s %8s %8s %8s %6s %5s %4s %6s %6s %-11s %-14s %5s %5s %s' % (
         'key', 'end', 'records', 'declined', 'unique', 'sets', 'types', 'tags', 'greedy', 'pruned', 'exact', 'method',
@@ -831,7 +1242,10 @@ def write_report(man: dict, path: str) -> None:
             ', '.join('%s:%d' % kv for kv in k['gamePlatforms'].items())))
     for k in man['keys']:
         lines.append('')
-        if k['declinedControl']:
+        if k.get('addedFilesOnly'):
+            lines.append('== %s  (%s)  no cover: added files only (pinned controls, skeleton companions)' % (
+                k['key'], k['header']))
+        elif k['declinedControl']:
             lines.append('== %s  (%s)  every record declined by the probe (%d): one decline control, no cover' % (
                 k['key'], k['header'], k['recordsDeclined']))
         else:
@@ -846,6 +1260,21 @@ def write_report(man: dict, path: str) -> None:
             if f['alsoIn']:
                 lines.append('        also in (%s): %s' % (f['identity'], '; '.join('%s :: %s' % (a['source'], a['entry']) for a in f['alsoIn'][:6]))
                              + (' (+%d more)' % (len(f['alsoIn']) - 6) if len(f['alsoIn']) > 6 else ''))
+            for c in f.get('controls', []):
+                lines.append('        control: %s' % c['name'])
+            if 'skeleton' in f:
+                sk = f['skeleton']
+                lines.append('        skeleton: %s' % ('%s %s :: %s (%s)' % (sk['rule'], sk['source'], sk['entry'], sk['sha256'][:16])
+                                                     if sk else 'NONE (%s)' % f.get('skeletonMissing')))
+                for a in (sk or {}).get('alternatives', []):
+                    lines.append('        PROVISIONAL, alternative skeleton: %s :: %s (%s)' % (
+                        a['source'], a['entry'], a['sha256'][:16]))
+            if f.get('declined') and f['role'] == ROLE_DECLINED:
+                lines.append('        declined: %s' % f['declined'])
+            if f.get('skeletonFor'):
+                lines.append('        skeleton for %d manifest .kf' % len(f['skeletonFor']))
+            if f.get('skeletonCandidateFor'):
+                lines.append('        alternative skeleton for %d manifest .kf' % len(f['skeletonCandidateFor']))
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
 
@@ -883,14 +1312,20 @@ def load_source_map(path: str | None) -> dict | None:
 
 
 def run_cover(args) -> dict:
+    check_scope_args(args.scope, args.payloads)
     key_filter = make_key_filter(args.key)
     source_map = load_source_map(args.source_map)
+    pins = load_pins(args.pin)
+    side = Side(p['sha256'] for p in pins)
     keys, stats = pass1(args.inputs, args.tie_order, args.include_errors, source_map, key_filter, args.merge_keys,
-                        args.include_declined)
+                        args.include_declined, args.scope, side)
+    if args.scope == 'cut1b' and not side.animated_records:
+        raise SystemExit('--scope cut1b: no input record carries %s; run the census with nif_feature_probe.py census '
+                         '--scope cut1b --payloads' % ANIM_MARKER_ITEM[len(TAG_PREFIX):])
     if not keys:
         raise SystemExit('no records selected')
     solved = {}
-    for key in sorted(keys, key=lambda k: (k[1], k[2], k[3], k[4], k[0])):
+    for key in sorted(keys, key=key_order):
         st = keys[key]
         solved[key] = r = solve_key(st, args.milp_seconds)
         ex = r['exact']
@@ -900,8 +1335,8 @@ def run_cover(args) -> dict:
                 len(r['greedy']), len(r['greedyPruned']), len(ex['chosen']) if ex['chosen'] is not None else '-',
                 ('optimal' + ('' if ex['bytesProved'] else ' (count only)')) if ex['provedOptimal']
                 else ('[%s]' % ex['message'])), flush=True)
-    wanted = pass2(args.inputs, keys, solved, source_map, key_filter, args.merge_keys)
-    return build_manifest(args.inputs, keys, solved, wanted, stats, args)
+    wanted = pass2(args.inputs, keys, solved, source_map, key_filter, args.merge_keys, args.scope)
+    return build_manifest(args.inputs, keys, solved, wanted, stats, args, side, pins)
 
 
 def cmd_cover(args) -> int:
@@ -912,6 +1347,7 @@ def cmd_cover(args) -> int:
             print('no records selected', file=sys.stderr)
             return 2
         raise
+    man = apply_path_aliases(man, parse_path_aliases(args.path_alias))
     with open(args.out, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(man, f, indent=1)
         f.write('\n')
@@ -932,12 +1368,99 @@ def cmd_keys(args) -> int:
         counts[rec.key][rec.gp] += 1
         if rec.declined:
             declined[rec.key] += 1
-    for key in sorted(counts, key=lambda k: (k[1], k[2], k[3], k[4], k[0])):
+    for key in sorted(counts, key=key_order):
         c = counts[key]
         print('%-24s %-42s %8d %8s  %s' % (key_label(key), key[0][:42], sum(c.values()),
                                            ('declined %d' % declined[key]) if declined[key] else '',
                                            ', '.join('%s:%d' % kv for kv in sorted(c.items()))))
     return 0
+
+
+# --------------------------------------------------------------------------- verify
+def manifest_items(f: dict) -> frozenset:
+    """The items a manifest file is credited with: its recorded block types and tags."""
+    return frozenset([TYPE_PREFIX + t for t in f.get('blockTypes', [])] + [TAG_PREFIX + t for t in f.get('tags', [])])
+
+
+def run_verify(inputs, manifest: dict, scope: str, drops=()) -> dict:
+    """Re-derives every key's item universe from the census (the candidate records of the scope, as pass 1 selects
+    them) and checks the manifest against it, independently of the solver:
+
+      * every manifest file's recorded items are the scoped item set of some census record with the same SHA-256
+        under the same key label (the credit is real, not merely claimed);
+      * the union of the manifest files' items covers the key's universe; the items it does not are listed.
+
+    `drops` removes files by SHA-256 before the union is taken, so the items a dropped file alone covered are
+    reported as uncovered: the control that the check can fail."""
+    drops = {d.lower() for d in drops}
+    universe: dict[str, set] = collections.defaultdict(set)
+    census_sets: dict[tuple, set] = collections.defaultdict(set)
+    for _i, rec in stream(inputs, None):
+        in_scope = apply_scope(rec, scope)
+        if rec.errors or not rec.sha:
+            continue
+        label = key_label(rec.key)
+        items = frozenset(rec.items)
+        census_sets[(label, rec.sha)].add(items)
+        if in_scope and not rec.declined:
+            universe[label] |= items
+    out = {'scope': scope, 'drops': sorted(drops), 'keys': [], 'uncovered': 0, 'unverifiedFiles': 0,
+           'droppedFound': []}
+    manifest_labels = set()
+    for k in manifest['keys']:
+        label = k['key']
+        manifest_labels.add(label)
+        covered = set()
+        unverified = []
+        for f in k['files']:
+            if f['sha256'] in drops:
+                out['droppedFound'].append({'key': label, 'sha256': f['sha256'], 'entry': f['entry'], 'role': f['role']})
+                continue
+            items = manifest_items(f)
+            if not items:
+                continue  # a decline control is credited with nothing, so there is nothing to verify
+            if items not in census_sets.get((label, f['sha256']), ()):
+                unverified.append({'sha256': f['sha256'], 'entry': f['entry'], 'role': f['role']})
+                continue
+            covered |= items
+        missing = sorted(universe.get(label, set()) - covered)
+        out['keys'].append({'key': label, 'universe': len(universe.get(label, ())), 'covered':
+                            len(universe.get(label, set()) & covered), 'uncovered': missing, 'unverified': unverified})
+        out['uncovered'] += len(missing)
+        out['unverifiedFiles'] += len(unverified)
+    absent = sorted(set(universe) - manifest_labels)
+    for label in absent:  # a key with candidate records and no manifest entry at all
+        out['keys'].append({'key': label, 'universe': len(universe[label]), 'covered': 0,
+                            'uncovered': sorted(universe[label]), 'unverified': [], 'absentFromManifest': True})
+        out['uncovered'] += len(universe[label])
+    return out
+
+
+def cmd_verify(args) -> int:
+    check_scope_args(args.scope, args.payloads)
+    with open(args.manifest, encoding='utf-8-sig') as f:
+        manifest = json.load(f)
+    r = run_verify(args.inputs, manifest, args.scope, args.drop or [])
+    for k in r['keys']:
+        state = 'OK' if not k['uncovered'] and not k['unverified'] else 'FAIL'
+        print('%-4s %-28s universe %4d covered %4d uncovered %3d unverified files %d%s' % (
+            state, k['key'], k['universe'], k['covered'], len(k['uncovered']), len(k['unverified']),
+            '  (key absent from the manifest)' if k.get('absentFromManifest') else ''))
+        for it in k['uncovered']:
+            print('       UNCOVERED %s' % it)
+        for u in k['unverified']:
+            print('       UNVERIFIED %s %s %s' % (u['role'], u['sha256'], u['entry']))
+    for d in r['droppedFound']:
+        print('dropped: %s %s %s (%s)' % (d['key'], d['role'], d['entry'], d['sha256']))
+    missing_drops = sorted(set(r['drops']) - {d['sha256'] for d in r['droppedFound']})
+    for d in missing_drops:
+        print('DROP NOT IN MANIFEST: %s' % d)
+    print('verify: %d keys, %d uncovered items, %d unverified files' % (len(r['keys']), r['uncovered'],
+                                                                      r['unverifiedFiles']))
+    if args.json_out:
+        with open(args.json_out, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(r, f, indent=1)
+    return 1 if r['uncovered'] or r['unverifiedFiles'] or missing_drops else 0
 
 
 # --------------------------------------------------------------------------- selftest
@@ -953,6 +1476,10 @@ class _Args:
         self.merge_keys = False
         self.quiet = True
         self.inputs = []
+        self.scope = DEFAULT_SCOPE
+        self.payloads = False
+        self.pin = None
+        self.path_alias = None
         self.__dict__.update(kw)
 
 
@@ -1066,8 +1593,141 @@ def cmd_selftest(_args) -> int:
     # Report writer runs on every role.
     write_report(man, os.path.join(tmp, 't5_report.txt'))
     check(os.path.getsize(os.path.join(tmp, 't5_report.txt')) > 0, 'report written')
+    selftest_cut1b(tmp, check, sha)
     print('selftest: %d failures (fixtures under %s)' % (len(fails), tmp))
     return 1 if fails else 0
+
+
+def _raises(fn, needle: str) -> bool:
+    """True when fn() stops the run with a SystemExit whose message contains needle."""
+    try:
+        fn()
+    except SystemExit as e:
+        return needle in str(e)
+    return False
+
+
+def selftest_cut1b(tmp: str, check, sha) -> None:
+    """Scope cut1b: argument pairs, the animated filter, the file-kind key, the dropped cut-1a tags, the declined
+    .kf decline controls, the nearest-wins skeleton walk-up and its FO3 fallback, pins, verify and its drop
+    control, the cut-1a refusal of anim:* records and --path-alias."""
+    fnv = 'C:/corpus/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa'
+    fo3 = 'C:/corpus/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa'
+    seq = {'NiControllerSequence': 1, 'NiTransformInterpolator': 1, 'NiTransformData': 1}
+    recs = [
+        _probe_rec('meshes/creatures/dog/idle.kf', fnv, sha('k1'), 900, seq,
+                   ['anim:animated', 'anim:key:NiTransformData/rotation/LINEAR_KEY', 'cycle=CLAMP']),
+        _probe_rec('meshes/creatures/dog/walk.kf', fnv, sha('k2'), 800, seq,
+                   ['anim:animated', 'anim:tbc:rotation', 'cycle=CLAMP']),
+        _probe_rec('meshes/creatures/dog/skeleton.nif', fnv, sha('s1'), 5000, {'NiNode': 3}, ['normals=1']),
+        _probe_rec('meshes/creatures/skeleton.nif', fnv, sha('s2'), 4000, {'NiNode': 2}, ['normals=1']),
+        _probe_rec('meshes/dlc04/creatures/x/attack.kf', fnv, sha('k3'), 700, seq,
+                   ['anim:animated', 'anim:quat:dotNeg:unit']),
+        _probe_rec('meshes/dlc04/creatures/x/skeleton.nif', fo3, sha('s3'), 3000, {'NiNode': 2}, []),
+        _probe_rec('meshes/effects/fx.nif', fnv, sha('n1'), 2000, {'BSFadeNode': 1, 'NiTransformController': 1},
+                   ['anim:animated', 'anim:ctrl:NiTransformController|cycle=CLAMP|active=1|mgr=0', 'blend=ONE/ONE']),
+        _probe_rec('meshes/clutter/cup.nif', fnv, sha('n2'), 1000, {'BSFadeNode': 1}, ['normals=1']),
+        _probe_rec('meshes/characters/eatidle.kf', fnv, sha('d1'), 600, {'NiControllerSequence': 1}, [],
+                   key='20.0.0.4/uv10/bs11/LE', declined='version 20.0.0.4: outside cuts 1a and 1b'),
+        _probe_rec('meshes/triggers/box.nif', fnv, sha('d2'), 500, {'NiNode': 1}, [],
+                   key='20.0.0.4/uv10/bs11/LE', declined='version 20.0.0.4: outside cuts 1a and 1b'),
+    ]
+    path = os.path.join(tmp, 'cut1b.jsonl')
+    with open(path, 'w', encoding='utf-8') as f:
+        for r in recs:
+            f.write(json.dumps(r) + '\n')
+    check(_raises(lambda: check_scope_args('cut1b', False), 'needs --payloads')
+          and _raises(lambda: check_scope_args('cut1a', True), 'needs --scope cut1b'),
+          'B1 --scope cut1b needs --payloads and --payloads needs --scope cut1b')
+    check(_raises(lambda: run_cover(_Args(inputs=[path])), 'carries cut-1b animation tags'),
+          'B2 the default scope refuses a record carrying anim:* tags')
+    man = run_cover(_Args(inputs=[path], scope='cut1b', payloads=True))
+    keys = {k['key']: k for k in man['keys']}
+    check(sorted(keys) == ['20.0.0.4/uv10/bs11/LE/.kf', '20.2.0.7/uv11/bs34/LE/.kf', '20.2.0.7/uv11/bs34/LE/.nif'],
+          'B3 keys split by file kind; the declined .nif and the unanimated .nif are out of scope: %s' % sorted(keys))
+    nif = keys.get('20.2.0.7/uv11/bs34/LE/.nif', {'files': [], 'records': -1})
+    check(nif['records'] == 1 and man['input'].get('outOfScope') == 5
+          and all(not t.startswith('blend=') for f in nif['files'] for t in f['tags']),
+          'B4 only animated records are candidates and cut-1a tags are no items (records %d, out of scope %s)' % (
+              nif['records'], man['input'].get('outOfScope')))
+    files = {f['entry']: f for k in man['keys'] for f in k['files']}
+    idle = files.get('meshes/creatures/dog/idle.kf', {})
+    check((idle.get('skeleton') or {}).get('entry') == 'meshes/creatures/dog/skeleton.nif'
+          and idle['skeleton']['rule'] == SKELETON_RULE_WALK_UP,
+          'B5 walk-up: the nearest ancestor skeleton.nif wins over a farther one')
+    skel = files.get('meshes/creatures/dog/skeleton.nif', {})
+    check(skel.get('role') == ROLE_SKELETON and sha('k1') in skel.get('skeletonFor', [])
+          and 'meshes/creatures/skeleton.nif' not in files, 'B6 the skeleton is added with role skeleton and skeletonFor')
+    attack = files.get('meshes/dlc04/creatures/x/attack.kf', {})
+    check((attack.get('skeleton') or {}).get('rule') == SKELETON_RULE_FO3
+          and 'Fallout 3 (' in attack['skeleton']['source'],
+          'B7 an FNV .kf with no FNV skeleton resolves through the FO3 namespace')
+    check(keys.get('20.0.0.4/uv10/bs11/LE/.kf', {}).get('declinedControl') == 'meshes/characters/eatidle.kf',
+          'B8 a declined .kf is the decline control of its cut-1b key')
+    pins_path = os.path.join(tmp, 'pins.json')
+
+    def write_pins(pins):
+        with open(pins_path, 'w', encoding='utf-8') as f:
+            json.dump({'schema': 1, 'pins': pins}, f)
+    write_pins([{'name': 'cup', 'sha256': sha('n2'), 'role': ROLE_CONTROL, 'entry': 'meshes/clutter/cup.nif',
+                 'size': 1000, 'sourceHint': 'Steam - Final)/Data/Fallout - Meshes.bsa'},
+                {'name': 'idle', 'sha256': sha('k1'), 'role': ROLE_CONTROL}])
+    man2 = run_cover(_Args(inputs=[path], scope='cut1b', payloads=True, pin=pins_path))
+    files2 = {f['entry']: f for k in man2['keys'] for f in k['files']}
+    cup = files2.get('meshes/clutter/cup.nif', {})
+    check(cup.get('role') == ROLE_CONTROL and [c['name'] for c in cup.get('controls', [])] == ['cup']
+          and [c['name'] for c in files2['meshes/creatures/dog/idle.kf'].get('controls', [])] == ['idle']
+          and files2['meshes/creatures/dog/idle.kf']['role'] == ROLE_COVER,
+          'B9 a pin adds an out-of-scope file as a control and annotates a cover file without duplicating it')
+    write_pins([{'name': 'cup', 'sha256': sha('n2'), 'role': ROLE_CONTROL, 'entry': 'meshes/clutter/mug.nif'}])
+    check(_raises(lambda: run_cover(_Args(inputs=[path], scope='cut1b', payloads=True, pin=pins_path)), 'not at entry'),
+          'B10 a pin at the wrong entry stops the run')
+    write_pins([{'name': 'ghost', 'sha256': sha('none'), 'role': ROLE_CONTROL}])
+    check(_raises(lambda: run_cover(_Args(inputs=[path], scope='cut1b', payloads=True, pin=pins_path)), 'in no input'),
+          'B11 a pin in no input record stops the run')
+    r = run_verify([path], man, 'cut1b')
+    r_drop = run_verify([path], man, 'cut1b', [sha('k1')])
+    dropped = [it for k in r_drop['keys'] for it in k['uncovered']]
+    check(r['uncovered'] == 0 and r['unverifiedFiles'] == 0
+          and dropped == ['tag:anim:key:NiTransformData/rotation/LINEAR_KEY'],
+          'B12 verify: every item covered; dropping idle.kf uncovers exactly the item it alone covers (%s)' % dropped)
+    aliased = apply_path_aliases(man, parse_path_aliases(['C:/corpus/=Sample/']))
+    check(all(f['source'].startswith('Sample/') for k in aliased['keys'] for f in k['files']),
+          'B13 --path-alias rewrites every source')
+    write_pins([{'name': 'box', 'sha256': sha('d2'), 'role': ROLE_DECLINED, 'entry': 'meshes/triggers/box.nif'}])
+    man3 = run_cover(_Args(inputs=[path], scope='cut1b', payloads=True, pin=pins_path))
+    declined = [f for k in man3['keys'] for f in k['files'] if f['role'] == ROLE_DECLINED]
+    path_plain = os.path.join(tmp, 'cut1b_plain.jsonl')
+    _write_jsonl(path_plain, [r for r in recs if not any(t.startswith('anim:') for t in r['tags'])])
+    plain = run_cover(_Args(inputs=[path_plain]))
+    plain_declined = [f for k in plain['keys'] for f in k['files'] if f['role'] == ROLE_DECLINED]
+    check(len(declined) == 2 and all(f.get('declined') == 'version 20.0.0.4: outside cuts 1a and 1b' for f in declined)
+          and plain_declined and all('declined' not in f for f in plain_declined),
+          'B14 every decline control of a scoped manifest carries the probe reason (the key\'s own and a pinned one); '
+          'a cut-1a manifest without pins keeps its shape')
+    other = 'C:/corpus/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/OldWorldBlues - Main.bsa'
+    conflict = recs + [_probe_rec('meshes/creatures/dog/skeleton.nif', other, sha('s1b'), 5100, {'NiNode': 3}, [])]
+    path4 = os.path.join(tmp, 'cut1b_conflict.jsonl')
+    _write_jsonl(path4, conflict)
+    man4 = run_cover(_Args(inputs=[path4], scope='cut1b', payloads=True))
+    files4 = {(f['entry'], f['sha256']): f for k in man4['keys'] for f in k['files']}
+    idle4 = files4.get(('meshes/creatures/dog/idle.kf', sha('k1')), {})
+    sk4 = idle4.get('skeleton') or {}
+    alt = files4.get(('meshes/creatures/dog/skeleton.nif', sha('s1b')), {})
+    prov = man4['additions']['skeletons']['provisional']
+    check(sk4.get('sha256') == sha('s1') and sk4.get('provisional')
+          and [a['sha256'] for a in sk4.get('alternatives', [])] == [sha('s1b')]
+          and alt.get('role') == ROLE_SKELETON and set(alt.get('skeletonCandidateFor', [])) == {sha('k1'), sha('k2')}
+          and 'skeletonFor' not in alt and {p['sha256'] for p in prov} == {sha('k1'), sha('k2')}
+          and 'provisional' not in (files.get('meshes/creatures/dog/idle.kf', {}).get('skeleton') or {}),
+          'B15 a skeleton path with two distinct copies in one namespace is pinned provisionally for every .kf that '
+          'resolves to it, the other copy is pinned as an alternative; with one copy nothing is marked')
+
+
+def _write_jsonl(path: str, recs: list) -> None:
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        for r in recs:
+            f.write(json.dumps(r) + '\n')
 
 
 def main(argv=None) -> int:
@@ -1090,10 +1750,30 @@ def main(argv=None) -> int:
                    help='ignore the version key and cover all records as one universe (cross-key comparisons only)')
     c.add_argument('--source-map', help='census_spec.json: resolves census source labels to archive/tree paths')
     c.add_argument('--quiet', action='store_true', help='no per-key progress line')
+    c.add_argument('--scope', choices=SCOPES, default=DEFAULT_SCOPE,
+                   help='cut1a (default): every tag is an item, exactly as before; cut1b: animated records only, keys '
+                        'split by file kind, items = block types + the anim:* vocabulary, plus skeleton companions '
+                        '(needs --payloads; see SCOPES)')
+    c.add_argument('--payloads', action='store_true',
+                   help='the census was run with --payloads, so the payload-derived anim:* vocabulary is present '
+                        '(required with --scope cut1b, refused with cut1a)')
+    c.add_argument('--pin', help='pins.json: named controls and decline controls to add, each by SHA-256 (see load_pins)')
+    c.add_argument('--path-alias', action='append',
+                   help='OLD=NEW: write every path starting with OLD with NEW instead (repeatable), e.g. '
+                        '"C:/.../Sample/=Sample/"')
     c.set_defaults(func=cmd_cover)
     k = sub.add_parser('keys', help='list version keys with record counts per game/platform')
     k.add_argument('inputs', nargs='+')
     k.set_defaults(func=cmd_keys)
+    v = sub.add_parser('verify', help='check a manifest against the census: every item of every key covered, every '
+                                      'file credited only with items a census record of it carries')
+    v.add_argument('inputs', nargs='+', help='the probe JSONL the manifest was built from')
+    v.add_argument('--manifest', required=True)
+    v.add_argument('--scope', choices=SCOPES, default=DEFAULT_SCOPE)
+    v.add_argument('--payloads', action='store_true')
+    v.add_argument('--drop', action='append', help='SHA-256 of a manifest file to leave out (repeatable): the control')
+    v.add_argument('--json-out', help='write the full result as JSON')
+    v.set_defaults(func=cmd_verify)
     s = sub.add_parser('selftest', help='synthetic regression fixtures')
     s.set_defaults(func=cmd_selftest)
     args = ap.parse_args(argv)
