@@ -87,11 +87,12 @@ Retail FNV sequences (start 0, frequency 1, no phase) take this path unless thei
 | Feature | Outcome | Reason code | Notes |
 | --- | --- | --- | --- |
 | `animation/clock`, `animation/transform-tracks/N/clock`, `animation/morph-tracks/N/clock` | Exact | `animation.clock-identity` | keys unchanged |
-| same | Converted | `animation.clock-retimed` | bound: maximum output key-time rounding, seconds, budget 1e-5 s |
+| same | Converted | `animation.clock-retimed` | bound: output key time, unit ulp (Float32 steps at the emitted time), budget 2; a Loop wrap moves one key by one step |
 | `animation/cycle` | Metadata | `animation.cycle-metadata` | repeating clip; W and commensurability stated |
 | same features | Degraded | `animation.clock-unsupported` | matrix-track clocks (unchanged) |
 | `animation/clock` | Degraded | `animation.clock-duration-unsupported` | a clocked clip that also declares DurationSeconds (ambiguous interval) |
 | same features | Degraded | `animation.clock-budget-exceeded` | window or derived keys exceed the document key budget |
+| same features | Degraded | `animation.clock-unrepresentable` | the window or a retimed key time is not a finite Float32, or two authored keys collapse onto one output time |
 
 Negative frequency needs no refusal: its pieces descend, which the same key rules cover. The cut-1b plan's
 "frequency <= 0 refuses" is superseded. f == 0 and zero-length intervals are holds (Converted, or Exact when the held
@@ -124,6 +125,15 @@ Tests and docs:
 - `tests/Slfx77.Multitool.Media.Tests/Models/ModelGltfClockLoweringTests.cs` (new)
 - `docs/scene-animation-clock-lowering.md` (new)
 - `docs/scene-gamebryo-rotation.md` (one sentence: clocks are now lowered by the clock stage)
+
+Amended the same day, before any edit to them: the shared quaternion emitter and the Gamebryo stage require a
+nonnegative timeline, but 12,950 retail key groups start before 0 under a clock. Document validation already rejects
+signed times on clock-free tracks (`SceneAnimationValidation`, "negative source times require an explicit clock"),
+so the clock stage hands these stages signed intermediate timelines and only the stage's own output must be
+nonnegative. The sign check is removed from:
+- `src/Slfx77.Multitool.Media/Models/ModelGltfQuaternionSpline.cs`
+- `src/Slfx77.Multitool.Media/Models/ModelGltfGamebryoCurve.cs`
+- `src/Slfx77.Multitool.Media/Models/ModelGltfGamebryoRotation.cs`
 
 Nothing in Core changes; `SceneAnimationClock` and the sampler are used as they are.
 
