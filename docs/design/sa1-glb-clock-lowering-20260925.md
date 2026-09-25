@@ -1,6 +1,6 @@
 # SA1: GLB clip and track clock lowering
 
-Status: implemented 2026-09-25 (Shared `4e0ea99`); specification below. Owner: bethesda (assigned by the foundation, Shared `a5f9e1b`). Implemented on
+Status: implemented 2026-09-25 (Shared `51ef128`); specification below. Owner: bethesda (assigned by the foundation, Shared `a5f9e1b`). Implemented on
 a `bethesda/` Shared branch under the file claim in section 8, then handed to the foundation for integration.
 
 Why: the Shared GLB writer refuses every clip or track clock (`Slfx77.Multitool.Media/Models/ModelGltfAnimationMetadata.cs`
@@ -135,7 +135,7 @@ nonnegative. The sign check is removed from:
 - `src/Slfx77.Multitool.Media/Models/ModelGltfGamebryoCurve.cs`
 - `src/Slfx77.Multitool.Media/Models/ModelGltfGamebryoRotation.cs`
 
-Delivered 2026-09-25 as Shared `4e0ea99` on branch `bethesda/animation-clock-lowering-v1` (base main `bb68986`).
+Delivered 2026-09-25 as Shared `51ef128` on branch `bethesda/animation-clock-lowering-v1` (rebased onto main `dacc231`; first committed as `4e0ea99` on `bb68986`).
 Differences from the claim, all inside the claimed folders:
 - `ModelGltfSplineTimeline.cs` was modified too: its own comment said it rejected signed timelines until a
   clock-lowering policy existed. A clock-free signed spline is still refused, now in `ModelGltfTransformChannels`
