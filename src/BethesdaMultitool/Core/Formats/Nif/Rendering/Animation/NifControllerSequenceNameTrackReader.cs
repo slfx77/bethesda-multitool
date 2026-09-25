@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
@@ -22,6 +23,9 @@ internal static class NifControllerSequenceNameTrackReader
     private const int TransformInterpolatorSize = 36;
     private const int MaxControlledBlocks = 4096;
     private const int MaxInlineStringBytes = 512;
+
+    // NiQuatTransform carries TRS Valid flags until 10.1.0.109; the interpolator view reads the later layout only.
+    private const uint LastVersionWithTrsValidFlags = 0x0A01006D;
 
     // Oblivion 20.0.0.4/.5, BS11. The priority byte deliberately leaves every following
     // uint unaligned: Interpolator @0, Controller @4, Priority @8, Palette ref @9, then five
@@ -72,6 +76,155 @@ internal static class NifControllerSequenceNameTrackReader
         }
 
         return clips.ToArray();
+    }
+
+    /// <summary>
+    ///     Reads a 20.2.0.7 NiControllerSequence losslessly (<see cref="NifControllerSequenceView" />): name and every
+    ///     controlled block with its refs, Priority byte and five string indices, then Weight, Text Keys, the raw Cycle Type,
+    ///     the clock as raw bits, Manager, Accum Root Name and the BS-dependent anim-note refs. Controlled blocks are 29 bytes
+    ///     on a Bethesda stream (Priority present, BS &gt; 0) and 28 otherwise. Only what bounds the read is checked; exact
+    ///     consumption is reported (<see cref="NifControllerSequenceView.TailExact" />). <see cref="ReadAll" />, the
+    ///     renderer's clip reader, is unchanged.
+    /// </summary>
+    internal static bool TryReadSequenceView(
+        byte[] data,
+        NifInfo nif,
+        BlockInfo sequence,
+        [NotNullWhen(true)] out NifControllerSequenceView? view)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(nif);
+        ArgumentNullException.ThrowIfNull(sequence);
+        view = null;
+        if (sequence.TypeName != "NiControllerSequence" ||
+            nif.BinaryVersion != NifVersions.Gamebryo202007 ||
+            nif.HasInlineStrings ||
+            !HasReadableSpan(data, sequence, ModernControlledBlockTableOffset + SequenceTailSize))
+        {
+            return false;
+        }
+
+        var be = nif.IsBigEndian;
+        var start = sequence.DataOffset;
+        var end = (long)sequence.DataOffset + sequence.Size;
+        var nameIndex = BinaryUtils.ReadInt32(data, start, be);
+        var controlledBlockCount = BinaryUtils.ReadUInt32(data, start + 4, be);
+        var arrayGrowBy = BinaryUtils.ReadUInt32(data, start + 8, be);
+        var hasPriority = nif.BsVersion > 0;
+        var stride = hasPriority ? ModernControlledBlockStride : ModernControlledBlockStride - 1;
+        var tailLong = start + (long)ModernControlledBlockTableOffset + controlledBlockCount * (long)stride;
+        if (tailLong + SequenceTailSize > end)
+        {
+            return false;
+        }
+
+        var controlledBlocks = new NifControlledBlockView[controlledBlockCount];
+        for (var index = 0; index < controlledBlocks.Length; index++)
+        {
+            var blockStart = start + ModernControlledBlockTableOffset + index * stride;
+            var names = blockStart + (hasPriority ? ModernNodeNameFieldOffset : ModernNodeNameFieldOffset - 1);
+            controlledBlocks[index] = new NifControlledBlockView(
+                blockStart,
+                BinaryUtils.ReadInt32(data, blockStart, be),
+                BinaryUtils.ReadInt32(data, blockStart + 4, be),
+                hasPriority ? data[blockStart + 8] : null,
+                BinaryUtils.ReadInt32(data, names, be),
+                BinaryUtils.ReadInt32(data, names + 4, be),
+                BinaryUtils.ReadInt32(data, names + 8, be),
+                BinaryUtils.ReadInt32(data, names + 12, be),
+                BinaryUtils.ReadInt32(data, names + 16, be));
+        }
+
+        var tail = (int)tailLong;
+        var coreEnd = tailLong + SequenceTailSize;
+        int? animNotesRef = null;
+        int[]? animNoteArrayRefs = null;
+        var tailEnd = coreEnd;
+        if (nif.BsVersion is >= 24 and <= 28)
+        {
+            if (coreEnd + 4 > end)
+            {
+                return false;
+            }
+
+            animNotesRef = BinaryUtils.ReadInt32(data, (int)coreEnd, be);
+            tailEnd = coreEnd + 4;
+        }
+        else if (nif.BsVersion > 28)
+        {
+            if (coreEnd + 2 > end)
+            {
+                return false;
+            }
+
+            var noteArrayCount = BinaryUtils.ReadUInt16(data, (int)coreEnd, be);
+            if (coreEnd + 2 + noteArrayCount * 4L > end)
+            {
+                return false;
+            }
+
+            animNoteArrayRefs = new int[noteArrayCount];
+            for (var index = 0; index < animNoteArrayRefs.Length; index++)
+            {
+                animNoteArrayRefs[index] = BinaryUtils.ReadInt32(data, (int)coreEnd + 2 + index * 4, be);
+            }
+
+            tailEnd = coreEnd + 2 + noteArrayCount * 4L;
+        }
+
+        view = new NifControllerSequenceView(
+            nameIndex,
+            arrayGrowBy,
+            controlledBlocks,
+            BinaryUtils.ReadUInt32(data, tail, be),
+            BinaryUtils.ReadInt32(data, tail + 4, be),
+            BinaryUtils.ReadUInt32(data, tail + 8, be),
+            BinaryUtils.ReadUInt32(data, tail + 12, be),
+            BinaryUtils.ReadUInt32(data, tail + 16, be),
+            BinaryUtils.ReadUInt32(data, tail + 20, be),
+            BinaryUtils.ReadInt32(data, tail + 24, be),
+            BinaryUtils.ReadInt32(data, tail + 28, be),
+            animNotesRef,
+            animNoteArrayRefs,
+            tailEnd == end);
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads an NiTransformInterpolator or BSRotAccumTransfInterpolator losslessly
+    ///     (<see cref="NifTransformInterpolatorView" />): the static transform as raw bits in file order (translation,
+    ///     rotation w, x, y, z, scale) and the Data ref. Versions up to 10.1.0.109 store TRS Valid flags and are refused.
+    /// </summary>
+    internal static bool TryReadTransformInterpolatorView(
+        byte[] data,
+        NifInfo nif,
+        BlockInfo interpolator,
+        out NifTransformInterpolatorView view)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(nif);
+        ArgumentNullException.ThrowIfNull(interpolator);
+        view = default;
+        if (interpolator.TypeName is not ("NiTransformInterpolator" or "BSRotAccumTransfInterpolator") ||
+            nif.BinaryVersion <= LastVersionWithTrsValidFlags ||
+            !HasReadableSpan(data, interpolator, TransformInterpolatorSize))
+        {
+            return false;
+        }
+
+        var be = nif.IsBigEndian;
+        var pos = interpolator.DataOffset;
+        view = new NifTransformInterpolatorView(
+            BinaryUtils.ReadUInt32(data, pos, be),
+            BinaryUtils.ReadUInt32(data, pos + 4, be),
+            BinaryUtils.ReadUInt32(data, pos + 8, be),
+            BinaryUtils.ReadUInt32(data, pos + 12, be),
+            BinaryUtils.ReadUInt32(data, pos + 16, be),
+            BinaryUtils.ReadUInt32(data, pos + 20, be),
+            BinaryUtils.ReadUInt32(data, pos + 24, be),
+            BinaryUtils.ReadUInt32(data, pos + 28, be),
+            BinaryUtils.ReadInt32(data, pos + InterpolatorDataRefOffset, be));
+        return true;
     }
 
     private static bool TryReadModernSequence(
