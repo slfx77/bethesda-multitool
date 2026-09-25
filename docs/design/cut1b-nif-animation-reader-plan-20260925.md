@@ -47,6 +47,27 @@ This pass was read-only. Nothing was built, tested, launched or edited. The only
 | D13 | **Pin.** | Bump to the tip of canonical main (owner policy), at least 03ac991. That docs-only commit corrects the 66bf702 mailbox, which says GLB refuses B-splines while the code converts them. |
 | D14 | **A `.kf` whose sequences all stay NativeOnly.** Under D12 its document is the skeleton alone, and no writer refuses it: the GLB writer refuses only on limitations (M/ModelGlbPlan.cs:53), and a node-only document raises none. Up to 5,176 of 5,760 `.kf` carry a blocked transform interpolator at the pinned Shared with RE-18 unsettled [M review_typable_rel18; an upper bound, because D3 exempts tracks on absent targets]. A single-sequence file among them types no clip. | The reader answers Unsupported ('no clip expressible at the pinned Shared: <first blocking reasons>') for such a `.kf`, instead of a skeleton-only document. `.kf` admission lands in slice 10 with the switch-over, so no build ever exports a node-only `.kf` GLB. |
 
+### Owner rulings (2026-09-25), superseding the recommendations above where they differ
+
+| # | Ruling |
+|---|---|
+| D1 | As recommended: SA1 first, then one switch-over slice with no option. |
+| D2 | The alternative: the reader normalizes non-unit rotation keys, and RE-17 is done as part of it so the normalization matches what the engine does. SA2 is then needed only if RE-17 shows the engine does not normalize. |
+| D3 | Neither whole-sequence NativeOnly nor partial clips: **close the gaps first**. Every vocabulary gap that would block a clip (Euler SA3, property and visibility tracks SA4, per-target morphs SA5, quaternion TBC SA6, component TBC via RE-19, Hermite via RE-18, duplicate targets via RE-21) is closed before the switch-over. |
+| D4 | SA8 first, then re-evaluate the skeleton-less `.kf`. |
+| D5 | **The design route**: extend the runtime `NifKeyGroupReader` and its siblings so one decode path serves the renderer and the ModelDocument reader. Reducing total code is the point of Shared. The independent oracle stays the Python probe's payloads. |
+| D6 | RE-22 first. |
+| D7 | RE-21 first. |
+| D8 | RE-19 first. |
+| D9 | RE-18 first. |
+| D10 | RE-22 first. |
+| D11 | Not the lossy route (extras that both writers drop). Typed fields first (SA7), so priority, weight and accumulation root survive export. |
+| D12 | As recommended. |
+| D13 | As recommended (latest main). |
+| D14 | As recommended. |
+
+Consequence for the slice order: the RE items (RE-17 to RE-23) come first, then the Shared asks the rulings make prerequisites (SA1, SA3 to SA8, and SA2 only if RE-17 requires it), then the reader slices, rebuilt on the extended runtime readers (D5), then the switch-over.
+
 ## Receipts (SCR/, read-only, scripts beside their outputs)
 
 | Script | Output and what it holds |
