@@ -1,6 +1,6 @@
 # SA1: GLB clip and track clock lowering
 
-Status: specification, 2026-09-25. Owner: bethesda (assigned by the foundation, Shared `a5f9e1b`). Implemented on
+Status: implemented 2026-09-25 (Shared `4e0ea99`); specification below. Owner: bethesda (assigned by the foundation, Shared `a5f9e1b`). Implemented on
 a `bethesda/` Shared branch under the file claim in section 8, then handed to the foundation for integration.
 
 Why: the Shared GLB writer refuses every clip or track clock (`Slfx77.Multitool.Media/Models/ModelGltfAnimationMetadata.cs`
@@ -134,6 +134,19 @@ nonnegative. The sign check is removed from:
 - `src/Slfx77.Multitool.Media/Models/ModelGltfQuaternionSpline.cs`
 - `src/Slfx77.Multitool.Media/Models/ModelGltfGamebryoCurve.cs`
 - `src/Slfx77.Multitool.Media/Models/ModelGltfGamebryoRotation.cs`
+
+Delivered 2026-09-25 as Shared `4e0ea99` on branch `bethesda/animation-clock-lowering-v1` (base main `bb68986`).
+Differences from the claim, all inside the claimed folders:
+- `ModelGltfSplineTimeline.cs` was modified too: its own comment said it rejected signed timelines until a
+  clock-lowering policy existed. A clock-free signed spline is still refused, now in `ModelGltfTransformChannels`
+  with the same feature and reason code.
+- `ModelGltfClockKeyList.cs` is a fifth new file (the emitter's key bookkeeping; Shared keeps one type per file).
+- `tests/Slfx77.Multitool.Media.Tests/Models/ModelGltfQuaternionSplineTests.cs`: its "negative time" refusal case
+  became a test that a signed domain emits keys in its own source time.
+- `ModelGltfLowering.cs` needed no change.
+- Two rules were refined while testing. Keys with different values that round onto one Float32 time keep both
+  (the earlier moves one step back), and a channel refuses when that is impossible. Dropping either key would
+  reshape a segment. A one-key CUBICSPLINE result (a hold) is written as STEP, because CUBICSPLINE needs two keys.
 
 Nothing in Core changes; `SceneAnimationClock` and the sampler are used as they are.
 
