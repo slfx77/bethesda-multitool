@@ -22,8 +22,31 @@ SCOPE
     BS stream versions 14, 21, 26, 32 and 34, little- and big-endian (the header's endian
     byte; X360/PS3 files are big-endian from the block-type table onward, while the user
     version, block count and BS version words stay little-endian). .nif and .kf alike.
+
+    Animation walk (cut 1b, 2026-09-25): 20.2.0.7 / user 11 / BS 24, 25, 27, 28, 30, 31 and 33 are
+    walked ONLY when every block in the file is one of ANIMATION_BS_TYPES: the 14 block types of
+    the 505 FO3/FNV .kf at those streams (NiControllerSequence, NiTextKeyExtraData, the transform,
+    B-spline, bool, float and point3 interpolators and their data, BSAnimNotes) plus BSAnimNote,
+    BSRotAccumTransfInterpolator and BSTreadTransfInterpolator. Every field those types reach in
+    nif.xml was evaluated at each BS value; the only BS-dependent ones are NiControllerSequence
+    Anim Notes (vercond "(#BSVER# #GTE# 24) #AND# (#BSVER# #LTE# 28)"), Num Anim Note Arrays and
+    Anim Note Arrays (vercond "#BSVER# #GT# 28") and ControlledBlock Priority (vercond
+    "#BSSTREAM#"), and the parsers below honor all four. A file at those streams holding any
+    other block type (every .nif: an NiNode at least) is DECLINED: nif.xml gives BS 24 and 25 an
+    NiMaterialProperty layout no supported stream has (Ambient/Diffuse "#BSVER# #LT# 26" together
+    with Emissive Mult "#BSVER# #GT# 21"), and the corpus holds no .nif at any of the seven.
     Every other key (3.3.0.13, 4.x, 10.x, 20.0.0.4, 20.0.0.5, bs 83+, ...) is DECLINED with
     a reason; its block-type table is still listed when the header carries one.
+
+    Scope parameter (2026-09-25). parse_header, walk and probe_bytes take scope='cut1a' (the DEFAULT)
+    or 'cut1b'. 'cut1a' reproduces the cut-1a probe (sha256 b959692b...) exactly, so every existing
+    caller and the checked-in cut1a-probe-expectations.jsonl are unchanged: BS 24, 25, 27, 28, 30, 31
+    and 33 are declined with the cut-1a message, BSAnimNotes, BSAnimNote, BSRotAccumTransfInterpolator
+    and BSTreadTransfInterpolator are skipped by size (unparsed), BSAnimNotes and BSAnimNote are of kind
+    'unknown', and NiControllerSequence's anim-note refs take the cut-1a kinds. 'cut1b' is the widened
+    walk described above (TestOutput/probe-widen-20260925/REPORT.md) and must be asked for explicitly.
+    No environment variable selects the scope. Pass the SAME scope to parse_header and walk
+    (probe_bytes does). CLI: --scope on every subcommand.
 
     Every parsed block must end exactly on its header-declared size, every reference must stay
     inside the block table, never point at the block itself and, where the field's type is
@@ -45,9 +68,86 @@ SCOPE
     BSShaderTextureSet), lights, NiCamera, NiTextureEffect, extra data (BSXFlags, strings,
     BSBound, BSFurnitureMarker, NiTextKeyExtraData, ...), every controller in the FNV corpus
     (NiTimeController base + the per-type tails), every interpolator, the key data blocks,
-    NiControllerManager / NiControllerSequence / NiDefaultAVObjectPalette, and the
+    NiControllerManager / NiControllerSequence / NiDefaultAVObjectPalette, BSAnimNotes /
+    BSAnimNote, BSRotAccumTransfInterpolator, BSTreadTransfInterpolator, and the
     bhk*CollisionObject wrappers. Havok shapes/bodies/constraints and particle modifiers are
     skipped by their declared size (no tags come from them).
+
+PAYLOADS (opt-in, the cut-1b oracle, 2026-09-25)
+    walk(data, h, payloads=True) and probe_bytes(..., payloads=True) (CLI: --payloads on probe and
+    census) decode the animation payloads the default walk validates and skips. Each block below then
+    carries ONE extra key, 'payload'; every other key of every block dict is exactly what the default
+    walk produces. With payloads off (the default) the walk and every block dict are those of the
+    cut-1a probe at the default scope, and those of the widened probe
+    (TestOutput/probe-widen-20260925/nif_feature_probe.py) at scope='cut1b' (see SCOPE). Every float is given twice:
+    as the Python float struct.unpack makes of the float32, and as its bits ('timeBits',
+    'valueBits', ...): the IEEE-754 binary32 pattern as an unsigned integer, read in the file's byte
+    order, so equal bits mean equal floats on every platform (a NaN payload need not survive a float
+    round trip; the bits do). Byte values are integers and carry no bits. Layouts, transcribed from
+    nif.xml (src/BethesdaMultitool/Core/Formats/Nif/nif.xml) at 20.2.0.7:
+      key group  KeyGroup<T> (line 6424): Num Keys (uint, 6426); Interpolation (KeyType, 6428, present
+                 only when Num Keys != 0; enum at 678: 1 LINEAR, 2 QUADRATIC, 3 TBC, 4 XYZ_ROTATION,
+                 5 CONST); Keys (Key<T> x Num Keys, arg Interpolation, 6432). A Key<T> (6401) is Time
+                 (float, 6406) and Value (#T#, 6409), then Forward and Backward (#T#, 6411 and 6414, cond
+                 "#ARG# == 2") or TBC (6418, cond "#ARG# == 3"; struct TBC at 6388: t, b, c floats at
+                 6390, 6394, 6395). #T# is byte, float, Vector3 (x y z, 5782) or Color4 (r g b a, 5691).
+                 A LINEAR or CONST key is Time + Value. Payload of a group: {numKeys, keyType
+                 (0 when Num Keys is 0: no Interpolation field), keyTypeName, valueType, keys: [{time,
+                 timeBits, value, valueBits, then forward, forwardBits, backward, backwardBits (type 2)
+                 or tbc, tbcBits (type 3: the three TBC floats in FILE order, see TBC ORDER)}]}.
+      quat keys  QuatKey<Quaternion> (6437) at 20.2.0.7, type != 4: Time (float, 6444, since 10.1.0.106),
+                 Value (6448; Quaternion w x y z in that order, 5883/5887/5891/5893), TBC (6452) when the
+                 type is 3. "Never has tangents" (6438): a QUADRATIC quaternion key is Time + Value.
+      NiTransformData / NiKeyframeData (12556 / 10805): Num Rotation Keys (10809), Rotation Type (10814),
+                 Quaternion Keys (10820, cond "Rotation Type != 4") or XYZ Rotations (10827, three
+                 KeyGroup<float>, cond "Rotation Type == 4"; Order, 10825, is until 10.1.0.0 and absent),
+                 Translations (KeyGroup<Vector3>, 10832), Scales (KeyGroup<float>, 10836). Payload:
+                 {rotation, xyzRotations (type 4 only: X, Y, Z in file order), translations, scales}. For
+                 type 4 no quaternion key is stored (10820), so 'rotation' is {numKeys 0,
+                 storedNumRotationKeys (the stored Num Rotation Keys, which 10809-10812 say must be 1),
+                 keyType 4, keyTypeName, valueType, keys []}: numKeys == len(keys) for EVERY group of
+                 every payload, and a loop over numKeys never indexes past the list.
+      NiFloatData (10697), NiPosData (11473), NiBoolData (10365), NiColorData (10556): one Data
+                 KeyGroup of float, Vector3, byte, Color4; the payload is that group. NiUVData (12724):
+                 four KeyGroup<float>, payload {groups}. NiVisData (12771): Num Keys (12774) and Keys
+                 (Key<byte>, arg 1, 12776): time + byte value, reported as a group of keyType 1.
+      NiBSplineData (10473): Float Control Points (float x Num, 10476-10477) and Compact Control Points
+                 (short x Num, 10482-10483), both arrays whole: {floatControlPoints,
+                 floatControlPointsBits, compactControlPoints}. NiBSplineBasisData (10378):
+                 {numControlPoints} (Num Control Points, 10382).
+      B-spline interpolators (NiBSplineInterpolator, 9019): Start Time (9023) and Stop Time (9027) with
+                 bits; the static value with bits: NiBSplineFloatInterpolator Value (10391),
+                 NiBSplinePoint3Interpolator Value (10413) or NiBSplineTransformInterpolator Transform
+                 (10436, an NiQuatTransform, 6834: Translation, Rotation w x y z, Scale; TRS Valid is
+                 until 10.1.0.109 and absent); per channel its Handle (10396, 10418; 10438, 10442,
+                 10447) and, on the compact forms, its Offset and Half Range with bits
+                 (NiBSplineCompFloatInterpolator 10405/10407, NiBSplineCompPoint3Interpolator
+                 10427/10429, NiBSplineCompTransformInterpolator 10456/10458, 10459/10461,
+                 10463/10465). Channels: {float} | {position} | {translation, rotation, scale}.
+    The probe does NOT dequantize a compact control point or resolve a handle: nif.xml says only that
+    the shorts are "scaled by SHRT_MAX" (10483) and that a handle is a "Handle into the data" (10438),
+    so the arithmetic is the consumer's reading, not a transcription. The ORDER of the interpolator's
+    fields (Offset before Half Range, the channels translation, rotation, scale, a static rotation's w x y
+    z) is invisible to the size check, since the candidates are equal-size floats; it is checked
+    semantically instead (control_d_discrimination.py part 2: every driven channel's Half Range is
+    positive, dequantized rotation control points are unit quaternions, handles tile the data block, and
+    the static rotation of an undriven channel matches the skeleton's bind pose).
+
+    TBC ORDER. 'tbc' lists the three floats of nif.xml's TBC struct (6388) in FILE order and names none
+    of them. nif.xml calls them t, b, c (Tension 6390, Bias 6394, Continuity 6395); the engines read
+    them as TENSION, CONTINUITY, BIAS. NiTCBFloatKey / NiTCBPosKey / NiTCBRotKey::LoadBinary store the
+    three floats into consecutive members, and those members are named tension, continuity, bias by
+    Fallout 4's own getters (NiTCBFloatKey::GetTension +8, GetContinuity +0xC, GetBias +0x10) and by a
+    numeric emulation of CalculateDVals against the Kochanek-Bartels tangents, which passes for that
+    assignment alone out of all six (Fallout 4 float and pos keys, Skyrim, the FNV runtime image and
+    the FNV GECK): TestOutput/probe-payloads-20260925/tbc_engine_oracle.py and .json. So tbc[1] is
+    CONTINUITY and tbc[2] is BIAS, and nif.xml's labels for the second and third float are swapped.
+    TBC_FILE_ORDER names them. The rotation keys' three members are read the same way (+0x14, +0x18,
+    +0x1C, consecutive) but their names rest on the float and pos keys' layout, not on a formula check.
+    With payloads on, the key arrays and control-point arrays are read field by field through the
+    bounded cursor instead of skipped by the stride table, so the block-size check (every block ends on
+    its declared size) tests the decoded layout itself. The stride table still rejects an unknown key
+    type and still feeds check_times, exactly as with payloads off.
 
 TAGS (sorted, unique, "name=value")
     blend=SRC/DST            NiAlphaProperty blend enabled, source/destination factors
@@ -113,9 +213,14 @@ TAGS (sorted, unique, "name=value")
     texeffect=clamp:MODE/type:N  NiTextureEffect
 
 CLI
-    probe   <file.nif|.kf|.bsa> [--entry <path-in-bsa>] [--json] [--platform auto|x360|ps3|pc]
+    probe   <file.nif|.kf|.bsa> [--entry <path-in-bsa>] [--json] [--platform auto|x360|ps3|pc] [--payloads]
+                                        [--scope cut1a|cut1b]
+            --payloads decodes the animation payloads (see PAYLOADS); with --json they are listed in
+            details.payloads as {i, type, payload} per block that has one. --scope: see SCOPE (default:
+            cut1a); census and control take it too.
     census  <dir|.bsa> --out <jsonl> [--key-filter <substr> ...] [--ext .nif,.kf]
                                      [--no-details] [--limit N] [--platform auto|x360|ps3|pc]
+                                     [--payloads]
             one JSON line per file: path (RELATIVE to source), source, platform, sha256, size, key,
             keyString, blockCount, blockTypes ({name: count}), tags, details, errors, declined, ms.
             --key-filter matches the key string "20.2.0.7/uv11/bs34/LE" (or "declined"); files are
@@ -164,6 +269,10 @@ APPLY_MODE = ['REPLACE', 'DECAL', 'MODULATE', 'HILIGHT', 'HILIGHT2']
 SOURCE_VERTEX_MODE = ['SRC_IGNORE', 'SRC_EMISSIVE', 'SRC_AMB_DIF']
 LIGHTING_MODE = ['E', 'E_A_D']
 CYCLE_TYPE = ['LOOP', 'REVERSE', 'CLAMP']
+# nif.xml enum KeyType (line 678) and the #T# sizes the key parsers are called with (payload value types).
+KEY_TYPE = {1: 'LINEAR_KEY', 2: 'QUADRATIC_KEY', 3: 'TBC_KEY', 4: 'XYZ_ROTATION_KEY', 5: 'CONST_KEY'}
+KEY_VALUE_TYPE = {1: 'byte', 4: 'float', 12: 'Vector3', 16: 'Color4'}
+TRANSFORM_CHANNELS = ('translation', 'rotation', 'scale')
 TRANSFORM_MEMBER = ['TRANSLATE_U', 'TRANSLATE_V', 'ROTATE', 'SCALE_U', 'SCALE_V']
 MATERIAL_COLOR = ['AMBIENT', 'DIFFUSE', 'SPECULAR', 'SELF_ILLUM']
 LIGHT_COLOR = ['DIFFUSE', 'AMBIENT']
@@ -194,6 +303,23 @@ SHADER_FAMILY = {'BSShaderPPLightingProperty': 'PP', 'Lighting30ShaderProperty':
 SUPPORTED_VERSION = 0x14020007  # 20.2.0.7
 SUPPORTED_USER_VERSION = 11
 SUPPORTED_BS = (14, 21, 26, 32, 34)
+# Streams walked for animation-only files (see SCOPE). nif.xml's own version table groups them as
+# V20_2_0_7__11_4 (24), __11_5 (25), __11_7 (27 28) and __11_8 (30 31 32 33).
+ANIMATION_BS = (24, 25, 27, 28, 30, 31, 33)
+ANIMATION_BS_TYPES = frozenset((
+    'NiControllerSequence', 'NiTextKeyExtraData', 'NiTransformInterpolator', 'NiTransformData',
+    'NiBSplineCompTransformInterpolator', 'NiBSplineData', 'NiBSplineBasisData', 'NiBoolInterpolator', 'NiBoolData',
+    'NiFloatInterpolator', 'NiFloatData', 'NiPoint3Interpolator', 'NiPosData', 'BSAnimNotes', 'BSAnimNote',
+    'BSRotAccumTransfInterpolator', 'BSTreadTransfInterpolator'))
+ANIM_NOTE_TYPE = ['ANT_INVALID', 'ANT_GRABIK', 'ANT_LOOKIK']
+# Scope (see SCOPE): 'cut1a' (the default) reproduces the cut-1a probe exactly; 'cut1b' is the widened walk.
+SCOPES = ('cut1a', 'cut1b')
+DEFAULT_SCOPE = 'cut1a'
+CUT1B_PARSED_TYPES = frozenset(('BSAnimNotes', 'BSAnimNote', 'BSRotAccumTransfInterpolator',
+                                'BSTreadTransfInterpolator'))  # no parser at scope 'cut1a'
+CUT1B_KIND_TYPES = frozenset(('BSAnimNotes', 'BSAnimNote'))  # kind 'unknown' at scope 'cut1a'
+# The three floats of a TBC key in file order, as the engines read them (see TBC ORDER); nif.xml 6388 says t, b, c.
+TBC_FILE_ORDER = ('tension', 'continuity', 'bias')
 NULL_REF = 0xFFFFFFFF
 UNLIT_SHADERS = {'BSShaderNoLightingProperty', 'SkyShaderProperty', 'TileShaderProperty'}
 ROT_TOL = 1e-3
@@ -209,6 +335,14 @@ def name_of(table, value, prefix=''):
 
 def vstr(v):
     return '%d.%d.%d.%d' % ((v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255)
+
+
+def resolve_scope(scope=None):
+    """The walk's scope (see SCOPE): `scope`, else DEFAULT_SCOPE ('cut1a'). One of SCOPES."""
+    s = scope or DEFAULT_SCOPE
+    if s not in SCOPES:
+        raise ValueError('scope %r: expected one of %s' % (s, ', '.join(SCOPES)))
+    return s
 
 
 class ProbeError(Exception):
@@ -282,6 +416,30 @@ class Cur:
         self.p += 4
         return v
 
+    def f32b(self):
+        """Payload read: one float and its bits (the binary32 pattern as a uint32 in the file's byte order)."""
+        self.need(4)
+        v = self.S_f.unpack_from(self.d, self.p)[0]
+        b = self.S_u32.unpack_from(self.d, self.p)[0]
+        self.p += 4
+        return v, b
+
+    def fnb(self, n):
+        """Payload read: n consecutive floats and their bits, as two lists."""
+        self.need(4 * n)
+        e = '>' if self.ctx.be else '<'
+        v = list(struct.unpack_from('%s%df' % (e, n), self.d, self.p))
+        b = list(struct.unpack_from('%s%dI' % (e, n), self.d, self.p))
+        self.p += 4 * n
+        return v, b
+
+    def i16n(self, n):
+        """Payload read: n consecutive signed shorts, as a list."""
+        self.need(2 * n)
+        v = list(struct.unpack_from('%s%dh' % ('>' if self.ctx.be else '<', n), self.d, self.p))
+        self.p += 2 * n
+        return v
+
     def v2(self):
         self.need(8)
         v = self.S_v2.unpack_from(self.d, self.p)
@@ -324,7 +482,7 @@ class Cur:
         if v == self.ctx.block_index:
             raise ProbeError('ref %d points at the block itself' % v)
         if kind is not None:
-            k = kind_of(self.ctx.types[v])
+            k = kind_of(self.ctx.types[v], self.ctx.scope)
             if k != 'unknown' and k != kind and not (isinstance(kind, tuple) and k in kind):
                 raise ProbeError('ref %d -> %s is %s, expected %s' % (v, self.ctx.types[v], k, kind))
         return v
@@ -371,6 +529,8 @@ class Ctx:
         self.block_start = 0
         self.block_index = -1
         self.bs = 0
+        self.payloads = False  # walk(..., payloads=True): the parsers add a 'payload' key (see PAYLOADS)
+        self.scope = DEFAULT_SCOPE  # walk(..., scope=...): see SCOPE
         self.S_u16 = struct.Struct(e + 'H')
         self.S_i16 = struct.Struct(e + 'h')
         self.S_u32 = struct.Struct(e + 'I')
@@ -387,9 +547,11 @@ class Ctx:
 # Header
 # =====================================================================================================
 
-def parse_header(data):
+def parse_header(data, scope=None):
     """Generic header reader. Returns a dict; raises Decline for keys outside the walk's scope
-    (after filling in what the header offers: version key and, where present, block types)."""
+    (after filling in what the header offers: version key and, where present, block types).
+    `scope` selects the gate (see SCOPE; None: 'cut1a')."""
+    scope = resolve_scope(scope)
     h = {'headerString': None, 'version': 0, 'userVersion': 0, 'bsVersion': 0, 'bigEndian': False,
          'blockCount': 0, 'typeNames': [], 'typeIndex': [], 'sizes': [], 'strings': [], 'dataStart': 0}
     nl = data.find(b'\n', 0, 80)
@@ -482,8 +644,16 @@ def parse_header(data):
     h['dataStart'] = pos
     if uv != SUPPORTED_USER_VERSION:
         raise Decline('user version %d: outside cut 1a (only 11 is walked)' % uv)
-    if bs not in SUPPORTED_BS:
-        raise Decline('BS version %d: outside cut 1a (only 14, 21, 26, 32, 34 are walked)' % bs)
+    if bs in ANIMATION_BS and scope == 'cut1b':
+        other = sorted({names[i] for i in idx} - ANIMATION_BS_TYPES)
+        if other:
+            raise Decline('BS version %d: walked only for animation files; %s is not an animation block checked '
+                          'against nif.xml at this stream' % (bs, other[0]))
+    elif bs not in SUPPORTED_BS:
+        if scope == 'cut1a':
+            raise Decline('BS version %d: outside cut 1a (only 14, 21, 26, 32, 34 are walked)' % bs)
+        raise Decline('BS version %d: outside cuts 1a and 1b (14, 21, 26, 32, 34 are walked, and 24, 25, 27, 28, '
+                      '30, 31, 33 for animation files)' % bs)
     return h
 
 
@@ -505,12 +675,13 @@ AV_TYPES = {'BSDamageStage', 'NiCollisionSwitch', 'NiBone', 'NiCamera', 'NiTextu
 KIND_TYPES = {'BSShaderTextureSet': 'textureset', 'NiSourceTexture': 'texture', 'NiSkinInstance': 'skininst',
               'BSDismemberSkinInstance': 'skininst', 'NiSkinPartition': 'skinpart', 'NiControllerSequence': 'sequence',
               'NiDefaultAVObjectPalette': 'palette', 'NiStringPalette': 'palette', 'NiSequenceStreamHelper': 'av',
-              'NiPSysColliderManager': 'psysmod', 'BSMultiBound': 'bound'}
+              'NiPSysColliderManager': 'psysmod', 'BSMultiBound': 'bound', 'BSAnimNotes': 'animnotes',
+              'BSAnimNote': 'animnote'}
 
 
-def kind_of(t):
+def kind_of(t, scope=DEFAULT_SCOPE):
     k = KIND_TYPES.get(t)
-    if k:
+    if k and not (scope == 'cut1a' and t in CUT1B_KIND_TYPES):
         return k
     if t in AV_TYPES:
         return 'av'
@@ -723,8 +894,73 @@ def quat_transform(c):
     return {'translation': c.v3(), 'rotation': c.v4(), 'scale': c.f32()}
 
 
-def key_group(c, tsize):
-    """KeyGroup<T>: returns (numKeys, keyType). T occupies tsize bytes."""
+def read_key_value(c, tsize):
+    """Payload read of one #T# (nif.xml Key Value, line 6409): byte (a u8, no bits), float, Vector3 (x y z,
+    line 5782) or Color4 (r g b a, line 5691). Returns (value, bits); bits is None for a byte."""
+    if tsize == 1:
+        return c.u8(), None
+    if tsize == 4:
+        return c.f32b()
+    return c.fnb(tsize // 4)
+
+
+def read_tbc(c):
+    """Payload read of nif.xml TBC (line 6388): three floats, (values, bits) in FILE order. nif.xml labels them
+    t (6390), b (6394), c (6395); the engines read tension, continuity, bias (TBC ORDER, TBC_FILE_ORDER)."""
+    return c.fnb(3)
+
+
+def decode_keys(c, n, kt, tsize):
+    """Payload read of n Key<T> (nif.xml line 6401) of key type kt, field by field through the cursor:
+    Time (float, 6406), Value (#T#, 6409), then Forward and Backward (#T#, 6411 and 6414, cond "#ARG# == 2")
+    or TBC (6418, cond "#ARG# == 3"). LINEAR (1) and CONST (5) keys are Time + Value."""
+    keys = []
+    for _ in range(n):
+        t, tb = c.f32b()
+        v, vb = read_key_value(c, tsize)
+        k = {'time': t, 'timeBits': tb, 'value': v}
+        if vb is not None:
+            k['valueBits'] = vb
+        if kt == 2:
+            f, fb = read_key_value(c, tsize)
+            b, bb = read_key_value(c, tsize)
+            k['forward'] = f
+            if fb is not None:
+                k['forwardBits'] = fb
+            k['backward'] = b
+            if bb is not None:
+                k['backwardBits'] = bb
+        elif kt == 3:
+            k['tbc'], k['tbcBits'] = read_tbc(c)
+        keys.append(k)
+    return keys
+
+
+def decode_quat_keys(c, n, kt):
+    """Payload read of n QuatKey<Quaternion> (nif.xml line 6437) at 20.2.0.7 for a type other than 4:
+    Time (float, 6444), Value (Quaternion w x y z, 6448; struct at 5881), TBC (6452) when the type is 3.
+    A QuatKey "Never has tangents" (6438), so a QUADRATIC quaternion key is Time + Value."""
+    keys = []
+    for _ in range(n):
+        t, tb = c.f32b()
+        v, vb = c.fnb(4)
+        k = {'time': t, 'timeBits': tb, 'value': v, 'valueBits': vb}
+        if kt == 3:
+            k['tbc'], k['tbcBits'] = read_tbc(c)
+        keys.append(k)
+    return keys
+
+
+def group_payload(n, kt, value_type, keys):
+    """One decoded key group (see PAYLOADS). keyTypeName is None when the group is empty."""
+    return {'numKeys': n, 'keyType': kt, 'keyTypeName': KEY_TYPE.get(kt) if n else None, 'valueType': value_type,
+            'keys': keys}
+
+
+def key_group(c, tsize, decoded=None):
+    """KeyGroup<T>: returns (numKeys, keyType). T occupies tsize bytes. With payloads on the caller passes
+    a list as `decoded`: the keys are then read field by field (decode_keys) rather than skipped, and the
+    decoded group (group_payload) is appended to the list, an empty group included."""
     n = c.u32()
     kt = 0
     if n:
@@ -738,12 +974,21 @@ def key_group(c, tsize):
         else:
             raise ProbeError('key type %d' % kt)
         kpos = c.p
-        c.skip(c.count(n, ks) * ks)
+        if decoded is None:
+            c.skip(c.count(n, ks) * ks)
+        else:
+            c.count(n, ks)
+            decoded.append(group_payload(n, kt, KEY_VALUE_TYPE[tsize], decode_keys(c, n, kt, tsize)))
         check_times(c, kpos, n, ks)
+    elif decoded is not None:
+        decoded.append(group_payload(0, 0, KEY_VALUE_TYPE[tsize], []))
     return n, kt
 
 
 def keyframe_data(c, out):
+    """NiKeyframeData / NiTransformData (nif.xml 10805 / 12556); with payloads on, out['payload'] holds
+    rotation, xyzRotations (type 4 only), translations and scales (see PAYLOADS)."""
+    pl = {} if c.ctx.payloads else None
     n = c.u32()
     out['numRotationKeys'] = n
     kt = 0
@@ -751,16 +996,33 @@ def keyframe_data(c, out):
         kt = c.u32()
         out['rotationType'] = kt
         if kt == 4:
-            out['xyzRotations'] = [key_group(c, 4) for _ in range(3)]
+            dec = [] if pl is not None else None
+            out['xyzRotations'] = [key_group(c, 4, dec) for _ in range(3)]
+            if pl is not None:
+                # No quaternion key is stored for type 4 (10820): numKeys 0 keeps numKeys == len(keys) for every
+                # group; the stored Num Rotation Keys (1 by 10809-10812) is kept apart.
+                pl['rotation'] = {'numKeys': 0, 'storedNumRotationKeys': n, 'keyType': kt,
+                                  'keyTypeName': KEY_TYPE[kt], 'valueType': 'Quaternion', 'keys': []}
+                pl['xyzRotations'] = dec
         elif kt in (1, 2, 3, 5):
             ks = 32 if kt == 3 else 20
             kpos = c.p
-            c.skip(c.count(n, ks) * ks)
+            if pl is None:
+                c.skip(c.count(n, ks) * ks)
+            else:
+                c.count(n, ks)
+                pl['rotation'] = group_payload(n, kt, 'Quaternion', decode_quat_keys(c, n, kt))
             check_times(c, kpos, n, ks)
         else:
             raise ProbeError('rotation key type %d' % kt)
-    out['translations'] = key_group(c, 12)
-    out['scales'] = key_group(c, 4)
+    elif pl is not None:
+        pl['rotation'] = group_payload(0, 0, 'Quaternion', [])
+    dec = [] if pl is not None else None
+    out['translations'] = key_group(c, 12, dec)
+    out['scales'] = key_group(c, 4, dec)
+    if pl is not None:
+        pl['translations'], pl['scales'] = dec
+        out['payload'] = pl
 
 
 def blend_interpolator(c, out):
@@ -791,6 +1053,43 @@ def bspline_interpolator(c, out):
     out['stopTime'] = c.f32()
     out['splineData'] = c.ref('data')
     out['basisData'] = c.ref('data')
+
+
+def bspline_payload(c, p0, static, channels, compact):
+    """Payload of an NiBSpline*Interpolator: re-reads the bytes its parser just consumed, [p0, c.p), with a
+    second bounded cursor, keeping every float's bits. NiBSplineInterpolator (nif.xml 9019): Start Time
+    (9023), Stop Time (9027), Spline Data and Basis Data refs (9031, 9032; already in the block dict). Then
+    the static value: 'float' (NiBSplineFloatInterpolator Value, 10391), 'Vector3' (NiBSplinePoint3Interpolator
+    Value, 10413) or 'transform' (NiBSplineTransformInterpolator Transform, 10436: NiQuatTransform, 6834,
+    Translation Vector3, Rotation Quaternion w x y z, Scale float). Then one uint Handle per channel (10396,
+    10418; 10438, 10442, 10447), then on the compact forms an Offset and a Half Range per channel in channel
+    order (10405/10407, 10427/10429, 10456/10458, 10459/10461, 10463/10465)."""
+    r = Cur(c.d, p0, c.p, c.ctx)
+    pl = {}
+    pl['startTime'], pl['startTimeBits'] = r.f32b()
+    pl['stopTime'], pl['stopTimeBits'] = r.f32b()
+    r.skip(8)
+    if static == 'transform':
+        tr = {}
+        tr['translation'], tr['translationBits'] = r.fnb(3)
+        tr['rotation'], tr['rotationBits'] = r.fnb(4)
+        tr['scale'], tr['scaleBits'] = r.f32b()
+        pl['transform'] = tr
+    elif static == 'Vector3':
+        pl['value'], pl['valueBits'] = r.fnb(3)
+    else:
+        pl['value'], pl['valueBits'] = r.f32b()
+    ch = {}
+    for name in channels:
+        ch[name] = {'handle': r.u32()}
+    if compact:
+        for name in channels:
+            ch[name]['offset'], ch[name]['offsetBits'] = r.f32b()
+            ch[name]['halfRange'], ch[name]['halfRangeBits'] = r.f32b()
+    pl['channels'] = ch
+    if r.p != c.p:
+        raise ProbeError('payload re-read ended at +%d, the parser at +%d' % (r.p - p0, c.p - p0))
+    return pl
 
 
 def extra_data(c, out):
@@ -1544,15 +1843,24 @@ def p_ctlmanager(c, o):
 
 @parser('NiControllerSequence')
 def p_sequence(c, o):
+    """NiSequence + NiControllerSequence at 20.2.0.7. The BS-dependent fields (nif.xml, evaluated by
+    nifxml_bs_conditions.py): ControlledBlock Priority, vercond "#BSSTREAM#" (BS > 0, so present on
+    every stream walked here); Anim Notes, a Ref to BSAnimNotes, vercond "(#BSVER# #GTE# 24) #AND#
+    (#BSVER# #LTE# 28)"; Num Anim Note Arrays (ushort) and Anim Note Arrays (Ref x Num), vercond
+    "#BSVER# #GT# 28". Every other field of NiSequence, NiControllerSequence and ControlledBlock in
+    range at 20.2.0.7 carries no vercond."""
     o['name'] = c.string()
     n = c.u32()
     o['arrayGrowBy'] = c.u32()
-    c.count(n, 29)
+    c.count(n, 28 if c.ctx.bs == 0 else 29)
     blocks = []
     for _ in range(n):
-        blocks.append({'interpolator': c.ref('interpolator'), 'controller': c.ref('controller'), 'priority': c.u8(), 'nodeName': c.string(),
-                       'propertyType': c.string(), 'controllerType': c.string(), 'controllerId': c.string(),
-                       'interpolatorId': c.string()})
+        b = {'interpolator': c.ref('interpolator'), 'controller': c.ref('controller')}
+        if c.ctx.bs > 0:  # #BSSTREAM#
+            b['priority'] = c.u8()
+        b.update(nodeName=c.string(), propertyType=c.string(), controllerType=c.string(), controllerId=c.string(),
+                 interpolatorId=c.string())
+        blocks.append(b)
     o['controlledBlocks'] = blocks
     o['weight'] = c.f32()
     o['textKeys'] = c.ref('extra')
@@ -1563,11 +1871,35 @@ def p_sequence(c, o):
     o['manager'] = c.ref('controller')
     o['accumRootName'] = c.string()
     bs = c.ctx.bs
+    cut1a = c.ctx.scope == 'cut1a'  # the cut-1a probe's ref kinds (see SCOPE)
     if 24 <= bs <= 28:
-        o['animNotes'] = c.ref()
+        o['animNotes'] = c.ref(None if cut1a else 'animnotes')
     elif bs > 28:
         n = c.u16()
-        o['animNoteArrays'] = c.refs(c.count(n, 4), 'unknown')
+        o['animNoteArrays'] = c.refs(c.count(n, 4), 'unknown' if cut1a else 'animnotes')
+
+
+@parser('BSAnimNotes')
+def p_animnotes(c, o):
+    """nif.xml BSAnimNotes (versions #FO3_AND_LATER#): Num Anim Notes (ushort), Anim Notes (Ref to
+    BSAnimNote x Num). No vercond."""
+    n = c.u16()
+    o['animNotes'] = c.refs(c.count(n, 4), 'animnote')
+
+
+@parser('BSAnimNote')
+def p_animnote(c, o):
+    """nif.xml BSAnimNote (versions #FO3_AND_LATER#): Type (AnimNoteType, storage uint), Time (float),
+    Arm (uint, cond "Type == 1"), Gain (float) and State (uint), both cond "Type == 2". No vercond."""
+    t = c.u32()
+    o['noteType'] = t
+    o['noteTypeName'] = name_of(ANIM_NOTE_TYPE, t, 'ANT_')
+    o['time'] = c.f32()
+    if t == 1:
+        o['arm'] = c.u32()
+    if t == 2:
+        o['gain'] = c.f32()
+        o['state'] = c.u32()
 
 
 @parser('bhkBlendController')
@@ -1653,9 +1985,24 @@ def p_uvctl(c, o):
 
 
 # ---- interpolators
-@parser('NiTransformInterpolator')
+@parser('NiTransformInterpolator', 'BSRotAccumTransfInterpolator')
 def p_transforminterp(c, o):
+    # BSRotAccumTransfInterpolator: nif.xml inherit="NiTransformInterpolator", versions="#BETHESDA#",
+    # no fields of its own, so its layout is NiTransformInterpolator's (Transform, Data).
     o['transform'] = quat_transform(c)
+    o['data'] = c.ref('data')
+
+
+@parser('BSTreadTransfInterpolator')
+def p_treadtransf(c, o):
+    """nif.xml BSTreadTransfInterpolator (inherit NiInterpolator, versions #FO3_AND_LATER#): Num Tread
+    Transforms (uint), Tread Transforms (BSTreadTransform x Num), Data (Ref to NiFloatData). A
+    BSTreadTransform (size="68") is Name (NiFixedString) + Transform 1 + Transform 2 (NiQuatTransform,
+    32 bytes each at 20.2.0.7: TRS Valid is until="10.1.0.109"). No field carries a vercond."""
+    n = c.u32()
+    c.count(n, 68)
+    o['treadTransforms'] = [{'name': c.string(), 'transform1': quat_transform(c), 'transform2': quat_transform(c)}
+                            for _ in range(n)]
     o['data'] = c.ref('data')
 
 
@@ -1722,33 +2069,49 @@ def p_blendtransform(c, o):
     blend_interpolator(c, o)
 
 
-@parser('NiBSplineTransformInterpolator')
-def p_bsplinetransform(c, o):
+def bspline_transform_fields(c, o):
     bspline_interpolator(c, o)
     o['transform'] = quat_transform(c)
     o['handles'] = [c.u32(), c.u32(), c.u32()]
 
 
+@parser('NiBSplineTransformInterpolator')
+def p_bsplinetransform(c, o):
+    p0 = c.p
+    bspline_transform_fields(c, o)
+    if c.ctx.payloads:
+        o['payload'] = bspline_payload(c, p0, 'transform', TRANSFORM_CHANNELS, False)
+
+
 @parser('NiBSplineCompTransformInterpolator')
 def p_bsplinecomptransform(c, o):
-    p_bsplinetransform(c, o)
+    p0 = c.p
+    bspline_transform_fields(c, o)
     o['offsets'] = [c.f32() for _ in range(6)]
+    if c.ctx.payloads:
+        o['payload'] = bspline_payload(c, p0, 'transform', TRANSFORM_CHANNELS, True)
 
 
 @parser('NiBSplineCompFloatInterpolator')
 def p_bsplinecompfloat(c, o):
+    p0 = c.p
     bspline_interpolator(c, o)
     o['value'] = c.f32()
     o['handle'] = c.u32()
     o['offsets'] = [c.f32(), c.f32()]
+    if c.ctx.payloads:
+        o['payload'] = bspline_payload(c, p0, 'float', ('float',), True)
 
 
 @parser('NiBSplineCompPoint3Interpolator')
 def p_bsplinecomppoint3(c, o):
+    p0 = c.p
     bspline_interpolator(c, o)
     o['value'] = c.v3()
     o['handle'] = c.u32()
     o['offsets'] = [c.f32(), c.f32()]
+    if c.ctx.payloads:
+        o['payload'] = bspline_payload(c, p0, 'Vector3', ('position',), True)
 
 
 # ---- animation data
@@ -1757,38 +2120,56 @@ def p_transformdata(c, o):
     keyframe_data(c, o)
 
 
+def single_key_group(c, o, tsize):
+    """One Data KeyGroup<T> (NiFloatData 10697, NiPosData 11473, NiBoolData 10365, NiColorData 10556);
+    with payloads on, o['payload'] is the decoded group."""
+    dec = [] if c.ctx.payloads else None
+    o['keys'] = key_group(c, tsize, dec)
+    if dec is not None:
+        o['payload'] = dec[0]
+
+
 @parser('NiFloatData')
 def p_floatdata(c, o):
-    o['keys'] = key_group(c, 4)
+    single_key_group(c, o, 4)
 
 
 @parser('NiPosData')
 def p_posdata(c, o):
-    o['keys'] = key_group(c, 12)
+    single_key_group(c, o, 12)
 
 
 @parser('NiBoolData')
 def p_booldata(c, o):
-    o['keys'] = key_group(c, 1)
+    single_key_group(c, o, 1)
 
 
 @parser('NiColorData')
 def p_colordata(c, o):
-    o['keys'] = key_group(c, 16)
+    single_key_group(c, o, 16)
 
 
 @parser('NiVisData')
 def p_visdata(c, o):
+    """nif.xml NiVisData (12771): Num Keys (12774), Keys (Key<byte>, arg 1, 12776: Time + Value). With
+    payloads on, o['payload'] is a group of keyType 1 (0 when empty)."""
     n = c.u32()
     o['numKeys'] = n
     kpos = c.p
-    c.skip(c.count(n, 5) * 5)
+    if c.ctx.payloads:
+        c.count(n, 5)
+        o['payload'] = group_payload(n, 1 if n else 0, 'byte', decode_keys(c, n, 1, 1))
+    else:
+        c.skip(c.count(n, 5) * 5)
     check_times(c, kpos, n, 5)
 
 
 @parser('NiUVData')
 def p_uvdata(c, o):
-    o['groups'] = [key_group(c, 4) for _ in range(4)]
+    dec = [] if c.ctx.payloads else None
+    o['groups'] = [key_group(c, 4, dec) for _ in range(4)]
+    if dec is not None:
+        o['payload'] = {'groups': dec}
 
 
 @parser('NiMorphData')
@@ -1807,17 +2188,32 @@ def p_morphdata(c, o):
 
 @parser('NiBSplineData')
 def p_bsplinedata(c, o):
+    """nif.xml NiBSplineData (10473): Num Float Control Points (uint, 10476), Float Control Points (float x
+    Num, 10477), Num Compact Control Points (uint, 10482), Compact Control Points (short x Num, 10483).
+    With payloads on both arrays are read whole into o['payload']."""
+    pl = c.ctx.payloads
     n = c.u32()
     o['numFloatControlPoints'] = n
-    c.skip(c.count(n, 4) * 4)
+    if pl:
+        c.count(n, 4)
+        fv, fb = c.fnb(n)
+    else:
+        c.skip(c.count(n, 4) * 4)
     n = c.u32()
     o['numCompactControlPoints'] = n
-    c.skip(c.count(n, 2) * 2)
+    if pl:
+        c.count(n, 2)
+        o['payload'] = {'floatControlPoints': fv, 'floatControlPointsBits': fb, 'compactControlPoints': c.i16n(n)}
+    else:
+        c.skip(c.count(n, 2) * 2)
 
 
 @parser('NiBSplineBasisData')
 def p_bsplinebasis(c, o):
+    """nif.xml NiBSplineBasisData (10378): Num Control Points (uint, 10382)."""
     o['numControlPoints'] = c.u32()
+    if c.ctx.payloads:
+        o['payload'] = {'numControlPoints': o['numControlPoints']}
 
 
 @parser('NiStringPalette')
@@ -1843,12 +2239,16 @@ def p_seqstreamhelper(c, o):
 # Walk
 # =====================================================================================================
 
-def walk(data, h):
-    """Parse every block by the header's size table. Returns (blocks, errors)."""
+def walk(data, h, payloads=False, scope=None):
+    """Parse every block by the header's size table. Returns (blocks, errors). payloads=True makes the
+    animation parsers decode their payloads into a 'payload' key (see PAYLOADS); off, nothing changes.
+    `scope` as for parse_header (see SCOPE); pass the one the header was read with."""
     nb = h['blockCount']
     names = h['typeNames']
     ctx = Ctx(h['bigEndian'], nb, h['strings'], [names[i] for i in h['typeIndex']])
     ctx.bs = h['bsVersion']
+    ctx.payloads = bool(payloads)
+    ctx.scope = resolve_scope(scope)
     blocks = []
     errors = []
     pos = h['dataStart']
@@ -1865,7 +2265,7 @@ def walk(data, h):
             blocks.extend({'i': j, 'type': names[h['typeIndex'][j]], 'offset': None, 'size': h['sizes'][j],
                            'truncated': True} for j in range(i + 1, nb))
             return blocks, errors
-        fn = P.get(tn)
+        fn = None if ctx.scope == 'cut1a' and tn in CUT1B_PARSED_TYPES else P.get(tn)
         if fn is not None:
             ctx.block_start = pos
             ctx.block_index = i
@@ -2234,16 +2634,20 @@ def extract_tags(blocks, h, platform='unknown'):
 # Per-file driver
 # =====================================================================================================
 
-def probe_bytes(data, want_details=True, platform='auto', source=''):
+def probe_bytes(data, want_details=True, platform='auto', source='', payloads=False, scope=None):
     """Probe one NIF/KF held in memory. Returns the record dict (without path/source). `platform`
-    is 'auto' (derived from `source` and the endian byte, see platform_of) or an explicit name."""
+    is 'auto' (derived from `source` and the endian byte, see platform_of) or an explicit name.
+    payloads=True walks with payload decoding; with want_details the decoded payloads are listed in
+    details.payloads as {i, type, payload}. Off (the default), the record is the cut-1a probe's at the
+    default scope and the widened probe's at scope='cut1b' (see SCOPE; None: 'cut1a')."""
+    scope = resolve_scope(scope)
     t0 = time.perf_counter()
     rec = {'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data), 'key': None, 'keyString': None,
            'blockTypes': {}, 'blockCount': 0, 'tags': [], 'details': {}, 'errors': [], 'declined': None,
            'platform': None}
     h = None
     try:
-        h = parse_header(data)
+        h = parse_header(data, scope)
     except Decline as e:
         rec['declined'] = str(e)
     except Exception as e:  # noqa: BLE001 - a garbled header is reported, not raised
@@ -2263,7 +2667,7 @@ def probe_bytes(data, want_details=True, platform='auto', source=''):
         rec['blockTypes'] = counts
         rec['platform'] = platform_of(platform, source, h['bigEndian'])
     if rec['declined'] is None:
-        blocks, errors = walk(data, h)
+        blocks, errors = walk(data, h, payloads, scope)
         tags, det = extract_tags(blocks, h, rec['platform'])
         rec['tags'] = tags
         rec['errors'] = errors
@@ -2272,6 +2676,9 @@ def probe_bytes(data, want_details=True, platform='auto', source=''):
             det['unparsedTypes'] = unparsed
             det['blocks'] = [{'i': b['i'], 'type': b['type'], 'name': b.get('name'), 'size': b['size'],
                               'parsed': b.get('parsed')} for b in blocks]
+            if payloads:
+                det['payloads'] = [{'i': b['i'], 'type': b['type'], 'payload': b['payload']} for b in blocks
+                                   if 'payload' in b]
             rec['details'] = det
         else:
             rec['details'] = {'unparsedTypes': unparsed}
@@ -2480,7 +2887,8 @@ def load_one(path, entry=None):
 
 def cmd_probe(args):
     data = load_one(args.file, args.entry)
-    rec = probe_bytes(data, want_details=True, platform=args.platform, source=args.file)
+    rec = probe_bytes(data, want_details=True, platform=args.platform, source=args.file, payloads=args.payloads,
+                      scope=args.scope)
     rec['path'] = (args.entry or args.file).replace('\\', '/')
     rec['source'] = args.file.replace('\\', '/')
     if args.json:
@@ -2498,6 +2906,9 @@ def cmd_probe(args):
         print('skipped   %s' % ', '.join(rec['details']['unparsedTypes']))
     for t in rec['tags']:
         print('tag       %s' % t)
+    if args.payloads:
+        print('payloads  %d blocks decoded (their values are in --json output, details.payloads)' % len(
+            rec['details'].get('payloads', [])))
     for e in rec['errors']:
         print('ERROR     %s' % e)
     return 1 if rec['errors'] else 0
@@ -2533,7 +2944,8 @@ def cmd_census(args):
                     ks = key_string(ph) if ph else 'unknown'
                     if not any(k in ks.lower() for k in filters):
                         continue
-                rec = probe_bytes(data, want_details=not args.no_details, platform=args.platform, source=source)
+                rec = probe_bytes(data, want_details=not args.no_details, platform=args.platform, source=source,
+                                  payloads=args.payloads, scope=args.scope)
                 rec['path'] = path
                 rec['source'] = source
             if rec['declined']:
@@ -2571,11 +2983,11 @@ def control_verdict(base, mut, expect_tag=None):
 
 def cmd_control(args):
     data = bytearray(load_one(args.file, args.entry))
-    base = probe_bytes(bytes(data), want_details=False, platform=args.platform, source=args.file)
+    base = probe_bytes(bytes(data), want_details=False, platform=args.platform, source=args.file, scope=args.scope)
     if base['declined']:
         print('base file is declined (%s); the control needs a walkable file' % base['declined'])
         return 2
-    h = parse_header(bytes(data))
+    h = parse_header(bytes(data), args.scope)
     bi = args.block if args.block is not None else 0
     if bi >= h['blockCount']:
         raise SystemExit('block %d beyond %d blocks' % (bi, h['blockCount']))
@@ -2596,7 +3008,7 @@ def cmd_control(args):
         end = min(off + args.length, start + h['sizes'][bi])
         data[off:end] = b'\0' * (end - off)
         what = 'zeroed %d bytes' % (end - off)
-    mut = probe_bytes(bytes(data), want_details=False, platform=args.platform, source=args.file)
+    mut = probe_bytes(bytes(data), want_details=False, platform=args.platform, source=args.file, scope=args.scope)
     print('control   %s: %s at +%d of block %d (%s)' % (
         args.entry or args.file, what, args.offset, bi, h['typeNames'][h['typeIndex'][bi]]))
     print('base      errors=%d tags=%d' % (len(base['errors']), len(base['tags'])))
@@ -2621,6 +3033,8 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
     p.add_argument('--platform', choices=PLATFORMS, default='auto',
                    help='the platform the file shipped on (auto: x360/ps3 token in the source path, else pc/unknown)')
+    p.add_argument('--payloads', action='store_true', help='decode the animation payloads (see PAYLOADS)')
+    p.add_argument('--scope', choices=SCOPES, default=None, help='see SCOPE (default: %s)' % DEFAULT_SCOPE)
     p.set_defaults(fn=cmd_probe)
     c = sub.add_parser('census', help='probe every file under a directory or inside a BSA')
     c.add_argument('source')
@@ -2632,6 +3046,8 @@ def main(argv=None):
     c.add_argument('--progress', type=int, default=0, help='print a progress line every N files')
     c.add_argument('--platform', choices=PLATFORMS, default='auto',
                    help='the platform every file of this source shipped on (auto: token in the source path)')
+    c.add_argument('--payloads', action='store_true', help='decode the animation payloads (see PAYLOADS)')
+    c.add_argument('--scope', choices=SCOPES, default=None, help='see SCOPE (default: %s)' % DEFAULT_SCOPE)
     c.set_defaults(fn=cmd_census)
     k = sub.add_parser('control', help='mutate bytes inside a block and re-probe the copy')
     k.add_argument('file')
@@ -2644,6 +3060,7 @@ def main(argv=None):
     k.add_argument('--expect-tag', help='oracle A1 rule: CAUGHT only when this tag, reported on the original, '
                                         'is no longer reported on the mutant')
     k.add_argument('--platform', choices=PLATFORMS, default='auto')
+    k.add_argument('--scope', choices=SCOPES, default=None, help='see SCOPE (default: %s)' % DEFAULT_SCOPE)
     k.set_defaults(fn=cmd_control)
     args = ap.parse_args(argv)
     return args.fn(args)
