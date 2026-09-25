@@ -296,6 +296,42 @@ internal static class NifTestBlockLayouts
     }
 
     /// <summary>
+    ///     BSPackedAdditionalGeometryData (nif.xml:16482-16496) with one data block: Num Vertices (ushort), Num Block
+    ///     Infos (uint) then per NiAGDDataStream (nif.xml:16435-16455) Type, Unit Size, Total Size (= Num Vertices x Unit
+    ///     Size), Stride, Block Index, Block Offset (uints) and Flags (byte); Num Blocks (uint 1); NiAGDDataBlocks Has
+    ///     Data (bool 1) then the NiAGDDataBlock (nif.xml:16457-16467): Block Size (uint, the payload length), Num Blocks
+    ///     (uint 1), Block Offsets (uint 0), Num Data + Data Sizes (uints), Data (Block Size bytes: the payload is Block
+    ///     Size bytes, decoder quirk 3), Shader Index and Total Size (= the stride; the arg 1 fields). Every
+    ///     retail block has one data block, Block Index 0 and Flags 2; the parameters let a control break each.
+    /// </summary>
+    public static void PackedAdditionalGeometryData(NifTestBlockWriter w, ushort numVertices,
+        (uint Type, uint UnitSize, uint Offset)[] streams, uint stride, byte[] payload, uint shaderIndex,
+        uint[]? dataSizes = null, uint blockIndex = 0, byte flags = 2, uint? blockSize = null,
+        uint? blockTotalSize = null)
+    {
+        dataSizes ??= [];
+        w.U16(numVertices);
+        w.U32((uint)streams.Length);
+        foreach (var (type, unitSize, offset) in streams)
+        {
+            w.U32(type).U32(unitSize).U32(numVertices * unitSize).U32(stride).U32(blockIndex).U32(offset).U8(flags);
+        }
+
+        w.U32(1);
+        w.Bool(true);
+        w.U32(blockSize ?? (uint)payload.Length);
+        w.U32(1).U32(0);
+        w.U32((uint)dataSizes.Length);
+        foreach (var size in dataSizes)
+        {
+            w.U32(size);
+        }
+
+        w.Bytes(payload);
+        w.U32(shaderIndex).U32(blockTotalSize ?? stride);
+    }
+
+    /// <summary>
     ///     The NiShadeProperty + BSShaderProperty + BSShaderLightingProperty run (nif.xml:12095-12100, 13966-13989)
     ///     for BS &lt;= 34: Flags (ShadeFlags ushort), Shader Type (uint), Shader Flags (uint), Shader Flags 2 (uint),
     ///     Environment Map Scale (float), Texture Clamp Mode (uint).

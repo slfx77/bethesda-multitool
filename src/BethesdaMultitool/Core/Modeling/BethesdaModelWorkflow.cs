@@ -93,14 +93,24 @@ public static class BethesdaModelWorkflow
     /// <summary>Builds the app options the BMT readers interpret.</summary>
     /// <param name="game">A game name (<c>fnv</c>, <c>fo3</c>, ...), <c>auto</c>, or null.</param>
     /// <param name="gameEvidence">How the game was established, quoted in the unit evidence.</param>
+    /// <param name="platform">
+    ///     The console a big-endian NIF was shipped for (<c>x360</c> or <c>ps3</c>), or null when not established (the
+    ///     reader then assumes X360 and says so).
+    /// </param>
     /// <returns>The immutable option bag.</returns>
-    public static IReadOnlyDictionary<string, string> CreateAppOptions(string? game, string? gameEvidence = null)
+    public static IReadOnlyDictionary<string, string> CreateAppOptions(string? game, string? gameEvidence = null,
+        string? platform = null)
     {
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(game) && !string.Equals(game, "auto", StringComparison.OrdinalIgnoreCase))
         {
             options[BethesdaModelRegistration.GameOption] = game;
             options[BethesdaModelRegistration.GameEvidenceOption] = gameEvidence ?? "--game " + game;
+        }
+
+        if (!string.IsNullOrWhiteSpace(platform))
+        {
+            options[BethesdaModelRegistration.PlatformOption] = platform;
         }
 
         return options;
@@ -110,13 +120,14 @@ public static class BethesdaModelWorkflow
     /// <param name="item">The planned input; its source stays owned by the caller.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <returns>A pixel-free inspection request.</returns>
     public static ModelInfoRequest CreateInspectionRequest(ModelInputItem item, string? game,
-        ModelCompanionResolver? resolver = null)
+        ModelCompanionResolver? resolver = null, string? platform = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            appOptions: CreateAppOptions(game), companionResolver: resolver);
+            appOptions: CreateAppOptions(game, platform: platform), companionResolver: resolver);
     }
 
     /// <summary>
@@ -126,17 +137,18 @@ public static class BethesdaModelWorkflow
     /// <param name="item">The planned input; its source stays owned by the caller.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <returns>An inspection request with an empty writer list.</returns>
     /// <remarks>
     ///     Success validates the normalized document's structure, not that every source byte is supported (coverage says
     ///     that), that encoded pixels decode, or that a writer can preserve the model.
     /// </remarks>
     public static ModelInfoRequest CreateValidationRequest(ModelInputItem item, string? game,
-        ModelCompanionResolver? resolver = null)
+        ModelCompanionResolver? resolver = null, string? platform = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            writers: Array.Empty<ModelConvertOptions>(), appOptions: CreateAppOptions(game),
+            writers: Array.Empty<ModelConvertOptions>(), appOptions: CreateAppOptions(game, platform: platform),
             companionResolver: resolver);
     }
 
@@ -148,14 +160,15 @@ public static class BethesdaModelWorkflow
     /// <param name="options">The selected writer and scale.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <returns>A fidelity-resolving inspection request.</returns>
     public static ModelInfoRequest CreateFidelityRequest(ModelInputItem item, ModelConvertOptions options,
-        string? game, ModelCompanionResolver? resolver = null)
+        string? game, ModelCompanionResolver? resolver = null, string? platform = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(options);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            writers: [options], appOptions: CreateAppOptions(game), companionResolver: resolver,
+            writers: [options], appOptions: CreateAppOptions(game, platform: platform), companionResolver: resolver,
             resolveFidelity: true);
     }
 
@@ -163,32 +176,34 @@ public static class BethesdaModelWorkflow
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and writer planning.</param>
     /// <returns>The Shared inspection result, with any unretired handles already retired.</returns>
-    public static Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game,
+    public static Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game, string? platform,
         IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
         CancellationToken cancellationToken = default)
     {
         return InspectAsync(input, entry, dataRoots, memory,
-            (item, resolver) => CreateInspectionRequest(item, game, resolver), cancellationToken);
+            (item, resolver) => CreateInspectionRequest(item, game, resolver, platform), cancellationToken);
     }
 
     /// <summary>Validates one model's normalized structure without planning any writer (<c>mesh validate</c>).</summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and validation.</param>
     /// <returns>The Shared inspection result with no writer rows; its exit code is 0 or 1 (130 on cancellation).</returns>
-    public static Task<ModelInfoResult> ValidateAsync(string input, string? entry, string? game,
+    public static Task<ModelInfoResult> ValidateAsync(string input, string? entry, string? game, string? platform,
         IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
         CancellationToken cancellationToken = default)
     {
         return InspectAsync(input, entry, dataRoots, memory,
-            (item, resolver) => CreateValidationRequest(item, game, resolver), cancellationToken);
+            (item, resolver) => CreateValidationRequest(item, game, resolver, platform), cancellationToken);
     }
 
     /// <summary>Resolves one writer's complete fidelity without writing a model (<c>mesh fidelity</c>).</summary>
@@ -197,17 +212,18 @@ public static class BethesdaModelWorkflow
     /// <param name="format">The registered writer: <c>glb</c> or <c>blend</c>.</param>
     /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading, preparation and resolution.</param>
     /// <returns>The Shared inspection result carrying the one writer's resolved report.</returns>
     public static Task<ModelInfoResult> FidelityAsync(string input, string? entry, string format, double scale,
-        string? game, IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
+        string? game, string? platform, IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
         CancellationToken cancellationToken = default)
     {
         var options = new ModelConvertOptions(format, scale);
         return InspectAsync(input, entry, dataRoots, memory,
-            (item, resolver) => CreateFidelityRequest(item, options, game, resolver), cancellationToken);
+            (item, resolver) => CreateFidelityRequest(item, options, game, resolver, platform), cancellationToken);
     }
 
     /// <summary>
@@ -218,6 +234,7 @@ public static class BethesdaModelWorkflow
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="nativeDetail">The native-state retention requested from the reader.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
@@ -235,8 +252,9 @@ public static class BethesdaModelWorkflow
     ///     invalid data keeps its type; any other is reported as <see cref="InvalidDataException" />.
     /// </remarks>
     public static async Task<BethesdaModelRead> ReadDocumentAsync(string input, string? entry, string? game,
-        IReadOnlyList<string>? dataRoots = null, ModelNativeDetail nativeDetail = ModelNativeDetail.Metadata,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+        string? platform, IReadOnlyList<string>? dataRoots = null,
+        ModelNativeDetail nativeDetail = ModelNativeDetail.Metadata, ModelMemoryGate? memory = null,
+        CancellationToken cancellationToken = default)
     {
         if (!Enum.IsDefined(nativeDetail))
         {
@@ -254,7 +272,7 @@ public static class BethesdaModelWorkflow
             var match = SelectReader(CreateReaders().Probe(candidate, cancellationToken), item);
             var reader = match.Registration.Reader;
             var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
-            var appOptions = CreateAppOptions(game);
+            var appOptions = CreateAppOptions(game, platform: platform);
             var run = await (memory ?? ModelProcessMemoryObserver.CreateGate()).RunAsync(EstimateMemory(item),
                 token => ReadGatedAsync(item.Source, reader, handles, nativeDetail, appOptions, resolver, token),
                 cancellationToken).ConfigureAwait(false);
@@ -290,6 +308,7 @@ public static class BethesdaModelWorkflow
     /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
     /// <param name="overwrite">Whether an existing zip may be replaced.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="toolSettings">The external tool settings preflight reads; null uses the default store.</param>
@@ -310,7 +329,7 @@ public static class BethesdaModelWorkflow
     ///     the staging file is removed on every outcome.
     /// </remarks>
     public static async Task<BethesdaModelPackage> PackageAsync(string input, string? entry, string output,
-        double scale, bool overwrite, string? game, IReadOnlyList<string>? dataRoots = null,
+        double scale, bool overwrite, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
         ModelMemoryGate? memory = null, ExternalToolSettings? toolSettings = null,
         CancellationToken cancellationToken = default)
     {
@@ -329,8 +348,8 @@ public static class BethesdaModelWorkflow
         var folder = Path.GetDirectoryName(destination)
                      ?? throw new ArgumentException("The package path has no directory.", nameof(output));
         var options = new ModelConvertOptions(BlendFormat, scale);
-        await using var read = await ReadDocumentAsync(input, entry, game, dataRoots, ModelNativeDetail.Metadata, memory,
-            cancellationToken).ConfigureAwait(false);
+        await using var read = await ReadDocumentAsync(input, entry, game, platform, dataRoots,
+            ModelNativeDetail.Metadata, memory, cancellationToken).ConfigureAwait(false);
         var writers = CreateWriters(toolSettings);
         var environment = await writers.PreflightAsync(options, cancellationToken).ConfigureAwait(false);
         var plan = writers.Plan(read.Document, environment, options, cancellationToken);
@@ -361,12 +380,13 @@ public static class BethesdaModelWorkflow
     /// <param name="output">A destination directory, or an exact file name for a single input.</param>
     /// <param name="options">The Shared writer, scale and overwrite options.</param>
     /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels planning, reading, writing and external execution.</param>
     /// <returns>The Shared per-item results; returned handles are retired before the sources close.</returns>
     public static async Task<ModelConvertResult> ConvertAsync(string input, string? entry, string output,
-        ModelConvertOptions options, string? game, IReadOnlyList<string>? dataRoots = null,
+        ModelConvertOptions options, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
         ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
@@ -406,8 +426,8 @@ public static class BethesdaModelWorkflow
             var request = new ModelConvertRequest(
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false),
-                _ => BethesdaModelRegistration.CreateCache(), EstimateMemory, appOptions: CreateAppOptions(game),
-                companionResolver: resolver);
+                _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
+                appOptions: CreateAppOptions(game, platform: platform), companionResolver: resolver);
             var writers = CreateWriters();
             var result = await new ModelConvertOperation(new ModelOutputPlanner(CreateReaders(), writers), writers,
                 memory ?? ModelProcessMemoryObserver.CreateGate()).ExecuteAsync(request, cancellationToken).ConfigureAwait(false);

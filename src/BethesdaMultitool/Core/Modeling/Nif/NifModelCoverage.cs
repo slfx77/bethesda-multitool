@@ -39,10 +39,28 @@ internal static class NifModelCoverage
     public const string EmptyGeometryReason = "no drawable triangles";
 
     /// <summary>
-    ///     Reason for console packed geometry: the packed block, geometry whose streams live in it, and that geometry's
-    ///     skin instance, skin data and skin partition (packed partitions are slice 10 too).
+    ///     Reason for a console packed block whose stream table matches none of the six measured layouts
+    ///     (<see cref="NifPackedGeometryLayout" />), the geometry whose streams live in it, and that geometry's skin
+    ///     blocks: nothing is guessed from a vector length.
     /// </summary>
-    public const string PackedGeometryReason = "later-cut slice 10: packed console geometry";
+    public const string PackedLayoutUnknownReason = "packed layout unknown: console packed streams not decoded";
+
+    /// <summary>
+    ///     Reason for a console packed block (and its geometry and skin blocks) whose payload is empty or absent beside
+    ///     a non-zero vertex count, whose data-block structure is not the measured one, whose vertex count is not Num
+    ///     Vertices (static layouts) or the sum of the partition counts (skinned layouts), or that stores a shape vertex
+    ///     repeated across partitions with differing packed positions (Shared requires one position per source point).
+    ///     A packed block declaring zero vertices is <see cref="EmptyGeometryReason" />, as an inline block is.
+    /// </summary>
+    public const string PackedPayloadReason =
+        "packed payload empty, absent or inconsistent with its counts: console packed streams not decoded";
+
+    /// <summary>
+    ///     Reason for a shape that names a skin instance but whose packed layout carries no weights: its packed vertex
+    ///     order was not measured (no retail shape does this), so nothing is typed.
+    /// </summary>
+    public const string PackedSkinnedStaticLayoutReason =
+        "packed vertex order not established: skinned shape with a layout carrying no weights";
 
     /// <summary>Reason for a geometry type outside the cut-1a geometry table (its node is still placed).</summary>
     public const string OtherGeometryReason = "geometry type outside the cut-1a geometry table; the node is placed";
@@ -360,14 +378,10 @@ internal static class NifModelCoverage
             return OtherGeometryReason;
         }
 
-        if (GeometryDataTypes.Contains(type))
+        if (GeometryDataTypes.Contains(type) ||
+            string.Equals(type, NifModelGeometryReader.PackedAdditionalDataType, StringComparison.Ordinal))
         {
             return UnusedGeometryDataReason;
-        }
-
-        if (string.Equals(type, NifModelGeometryReader.PackedAdditionalDataType, StringComparison.Ordinal))
-        {
-            return PackedGeometryReason;
         }
 
         if (string.Equals(type, "NiAdditionalGeometryData", StringComparison.Ordinal))

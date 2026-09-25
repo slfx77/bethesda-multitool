@@ -112,8 +112,9 @@ public class NifModelCoverageTests
     ///     The category table: each row pins a distinct reason, and the plan's node types are Typed (null), billboard,
     ///     switch and LOD nodes included since slice 8. The three geometry types are null here because the geometry reader
     ///     decides each placed block (Typed, or NativeOnly with its own reason); the data and skin rows name blocks that no
-    ///     drawable placed geometry uses (the skin reader decides the others). No row names a later slice of cut 1a
-    ///     except console packed geometry (slice 10).
+    ///     drawable placed geometry uses (the skin reader decides the others); a packed block no placed geometry
+    ///     references is unused geometry data like them (a referenced one is decided by the geometry reader, slice 10).
+    ///     No row names a later slice of cut 1a.
     /// </summary>
     [Theory]
     [InlineData("NiNode", null)]
@@ -131,7 +132,7 @@ public class NifModelCoverageTests
     [InlineData("BSLODTriShape", NifModelCoverage.OtherGeometryReason)]
     [InlineData("NiTriShapeData", NifModelCoverage.UnusedGeometryDataReason)]
     [InlineData("NiTriStripsData", NifModelCoverage.UnusedGeometryDataReason)]
-    [InlineData("BSPackedAdditionalGeometryData", NifModelCoverage.PackedGeometryReason)]
+    [InlineData("BSPackedAdditionalGeometryData", NifModelCoverage.UnusedGeometryDataReason)]
     [InlineData("NiMorphData", NifModelCoverage.UnusedGeometryDataReason)]
     [InlineData("NiAdditionalGeometryData", NifModelCoverage.AdditionalGeometryReason)]
     [InlineData("NiSkinInstance", NifModelCoverage.UnusedSkinReason)]

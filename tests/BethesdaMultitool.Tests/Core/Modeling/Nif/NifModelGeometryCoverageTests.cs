@@ -60,22 +60,23 @@ public class NifModelGeometryCoverageTests
     }
 
     /// <summary>
-    ///     Geometry whose data links a BSPackedAdditionalGeometryData is console packed geometry: the shape, its data and
-    ///     the packed block are NativeOnly (later-cut slice 10) and no layout is guessed. Control: the identical bytes
+    ///     Geometry whose data links a BSPackedAdditionalGeometryData with no channel is console packed geometry of an
+    ///     unknown layout: the shape, its data and the packed block are NativeOnly "packed layout unknown" (the inline
+    ///     streams beside it are not used, and no layout is guessed from a vector length). Control: the identical bytes
     ///     with the additional block typed as NiAdditionalGeometryData (the PC LOD form) type the inline streams, and
-    ///     only the additional block stays NativeOnly.
+    ///     only the additional block stays NativeOnly. The known layouts are typed in NifModelPackedGeometryTests.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PackedGeometry_IsNativeOnly_UntilSliceTen(bool bigEndian)
+    public void PackedGeometry_OfUnknownLayout_IsNativeOnly(bool bigEndian)
     {
         var packed = Read(AdditionalFixture(bigEndian, "BSPackedAdditionalGeometryData"));
 
         Assert.Empty(packed.Document.Meshes);
-        AssertNativeOnly(packed.Coverage, "block:1", NifModelCoverage.PackedGeometryReason);
-        AssertNativeOnly(packed.Coverage, "block:2", NifModelCoverage.PackedGeometryReason);
-        AssertNativeOnly(packed.Coverage, "block:3", NifModelCoverage.PackedGeometryReason);
+        AssertNativeOnly(packed.Coverage, "block:1", NifModelCoverage.PackedLayoutUnknownReason);
+        AssertNativeOnly(packed.Coverage, "block:2", NifModelCoverage.PackedLayoutUnknownReason);
+        AssertNativeOnly(packed.Coverage, "block:3", NifModelCoverage.PackedLayoutUnknownReason);
         SceneValidation.ValidateStructure(packed.Document);
 
         var additional = Read(AdditionalFixture(bigEndian, "NiAdditionalGeometryData"));
@@ -89,8 +90,9 @@ public class NifModelGeometryCoverageTests
     }
 
     /// <summary>
-    ///     The console form proper: Has Vertices 0 with the streams in a packed block. Still NativeOnly, never an empty
-    ///     "no vertices" geometry, because the packed link is checked first.
+    ///     The console form proper: Has Vertices 0 with the streams in a packed block that declares no channel. Still
+    ///     NativeOnly with the packed reason, never an empty "no vertices" geometry, because the packed link is checked
+    ///     first.
     /// </summary>
     [Fact]
     public void PackedGeometry_WithoutInlineVertices_IsPackedNotEmpty()
@@ -109,8 +111,8 @@ public class NifModelGeometryCoverageTests
 
         var result = Read(builder.Build());
 
-        AssertNativeOnly(result.Coverage, "block:1", NifModelCoverage.PackedGeometryReason);
-        AssertNativeOnly(result.Coverage, "block:2", NifModelCoverage.PackedGeometryReason);
+        AssertNativeOnly(result.Coverage, "block:1", NifModelCoverage.PackedLayoutUnknownReason);
+        AssertNativeOnly(result.Coverage, "block:2", NifModelCoverage.PackedLayoutUnknownReason);
         SceneValidation.ValidateStructure(result.Document);
     }
 

@@ -19,11 +19,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         the material index lives on the primitive. The vertex data is read once per geometry block.
 ///     </para>
 ///     <para>
-///         Scope: stored (inline) streams in either byte order, which the decoder has already put in host order.
-///         Geometry whose data names a BSPackedAdditionalGeometryData (the console packed layout) is not guessed: the
-///         geometry, its data and the packed block stay NativeOnly <see cref="NifModelCoverage.PackedGeometryReason" />
-///         until slice 10. Data naming an NiAdditionalGeometryData (PC landscape LOD) is typed from its inline streams;
-///         the additional block stays NativeOnly <see cref="NifModelCoverage.AdditionalGeometryReason" />.
+///         Scope: stored (inline) streams in either byte order, which the decoder has already put in host order, and
+///         (slice 10) the console packed streams of a data block whose Additional Data names a BSPackedAdditionalGeometryData,
+///         decoded by <see cref="NifPackedGeometryReader" /> under the platform the caller resolved. A packed skinned
+///         geometry's vertex order depends on the shape's skin partitions, so its data is read once per (data block,
+///         skin instance) pair; a packed block whose layout is unknown, or whose payload does not fit its counts, keeps
+///         the geometry, its data and the packed block NativeOnly with the precise reason
+///         (<see cref="NifModelCoverage.PackedLayoutUnknownReason" />, <see cref="NifModelCoverage.PackedPayloadReason" />).
+///         The decoded packed block is Typed and targets the mesh it fed. Data naming an NiAdditionalGeometryData (PC
+///         landscape LOD) is typed from its inline streams; the additional block stays NativeOnly
+///         <see cref="NifModelCoverage.AdditionalGeometryReason" />.
 ///     </para>
 ///     <para>
 ///         Skins (slice 7): the caller's <see cref="NifModelSkinReader" /> types the skin of each drawable geometry once;
@@ -66,12 +71,14 @@ internal static class NifModelGeometryReader
 
     /// <summary>
     ///     The block types whose content this reader turns into typed state, which the reader therefore decodes strictly
-    ///     (plan section 1: a typed block type that does not decode exactly is corrupt input).
+    ///     (plan section 1: a typed block type that does not decode exactly is corrupt input). The packed block joins
+    ///     them in slice 10.
     /// </summary>
     public static bool IsStrictType(string type)
     {
         return IsGeometryType(type) ||
-               type is "NiTriShapeData" or "NiTriStripsData" or NifModelMorphReader.MorphDataType;
+               type is "NiTriShapeData" or "NiTriStripsData" or NifModelMorphReader.MorphDataType or
+                   PackedAdditionalDataType;
     }
 
     /// <summary>Reads the geometry of every placed geometry block.</summary>
@@ -82,14 +89,16 @@ internal static class NifModelGeometryReader
     ///     caller types no materials.
     /// </param>
     /// <param name="skins">The skin reader, or null when the caller types no skins.</param>
+    /// <param name="platform">The console platform packed vertex colors are decoded for.</param>
     /// <param name="cancellationToken">Observed per block and per occurrence.</param>
     /// <exception cref="InvalidDataException">See the type remarks and <see cref="NifModelSkinReader.Read" />.</exception>
     public static NifModelGeometryResult Read(NifModelReadState state, NifModelNodeGraph graph,
         Func<int, NifModelGeometryData, int?>? materialFor, NifModelSkinReader? skins,
-        CancellationToken cancellationToken)
+        NifPackedPlatformSelection platform, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(platform);
         var meshes = new List<SceneMesh>();
         var meshByGeometry = new Dictionary<int, int>();
         var meshByNode = new Dictionary<int, int>();
@@ -97,7 +106,7 @@ internal static class NifModelGeometryReader
         var dispositions = new Dictionary<int, NifModelBlockDisposition>();
         var rows = new List<NifModelPrimitiveRow>();
         var diagnostics = new NifModelDiagnosticSink();
-        var dataCache = new Dictionary<int, NifModelGeometryData>();
+        var dataCache = new Dictionary<(int Data, int Skin), NifModelGeometryData>();
 
         for (var index = 0; index < state.Blocks.Count; index++)
         {
@@ -112,19 +121,25 @@ internal static class NifModelGeometryReader
             var dataIndex = DataLink(state, shape, expectedDataType);
             if (dataIndex is null)
             {
-                MarkUntyped(state, shape, null, NifModelCoverage.EmptyGeometryReason, dispositions, skins);
+                MarkUntyped(state, shape, null, null, NifModelCoverage.EmptyGeometryReason, dispositions, skins);
                 continue;
             }
 
-            if (!dataCache.TryGetValue(dataIndex.Value, out var data))
+            var dataBlock = state.Blocks[dataIndex.Value];
+            var packedIndex = PackedLink(state, dataBlock);
+            var cacheKey = (dataIndex.Value, packedIndex is null ? -1 : SkinLink(shape));
+            if (!dataCache.TryGetValue(cacheKey, out var data))
             {
-                data = NifModelGeometryData.Read(state, dataIndex.Value, diagnostics, cancellationToken);
-                dataCache.Add(dataIndex.Value, data);
+                data = packedIndex is { } packed
+                    ? NifPackedGeometryReader.Read(state, shape, dataBlock, state.Blocks[packed], platform, diagnostics,
+                        cancellationToken)
+                    : NifModelGeometryData.Read(state, dataIndex.Value, diagnostics, cancellationToken);
+                dataCache.Add(cacheKey, data);
             }
 
             if (data.UntypedReason is { } reason)
             {
-                MarkUntyped(state, shape, data.BlockIndex, reason, dispositions, skins);
+                MarkUntyped(state, shape, data.BlockIndex, packedIndex, reason, dispositions, skins);
                 continue;
             }
 
@@ -144,6 +159,7 @@ internal static class NifModelGeometryReader
                     additionalTextureCoordinates: data.AdditionalTextureCoordinates, normalMode: data.NormalMode)
                 {
                     Faces = skin.Faces,
+                    PointIndices = data.PointIndices,
                     Attributes = attributes,
                     PrimaryColorAttributeIndex = data.PrimaryColorAttributeIndex,
                     NormalProvenance = data.NormalProvenance
@@ -153,6 +169,11 @@ internal static class NifModelGeometryReader
                 meshes.Add(new SceneMesh(name, [primitive]));
                 meshByGeometry.TryAdd(index, meshIndex);
                 meshByFed.TryAdd(data.BlockIndex, meshIndex);
+                if (packedIndex is { } fedPacked)
+                {
+                    meshByFed.TryAdd(fedPacked, meshIndex);
+                }
+
                 foreach (var node in nodes)
                 {
                     meshByNode[node] = meshIndex;
@@ -169,6 +190,11 @@ internal static class NifModelGeometryReader
 
             Mark(dispositions, index, NifModelBlockDisposition.Typed);
             Mark(dispositions, data.BlockIndex, NifModelBlockDisposition.Typed);
+            if (packedIndex is { } typedPacked)
+            {
+                Mark(dispositions, typedPacked, NifModelBlockDisposition.Typed);
+            }
+
             foreach (var (block, disposition) in morph.Dispositions)
             {
                 Mark(dispositions, block, disposition);
@@ -217,11 +243,11 @@ internal static class NifModelGeometryReader
     }
 
     /// <summary>
-    ///     A geometry that yields no primitive: it, its data, the morph data its controllers link and its skin blocks are
-    ///     NativeOnly with the same reason (unless another geometry typed them).
+    ///     A geometry that yields no primitive: it, its data, its packed block, the morph data its controllers link and
+    ///     its skin blocks are NativeOnly with the same reason (unless another geometry typed them).
     /// </summary>
-    private static void MarkUntyped(NifModelReadState state, NifDecodedBlock shape, int? dataBlock, string reason,
-        Dictionary<int, NifModelBlockDisposition> dispositions, NifModelSkinReader? skins)
+    private static void MarkUntyped(NifModelReadState state, NifDecodedBlock shape, int? dataBlock, int? packedBlock,
+        string reason, Dictionary<int, NifModelBlockDisposition> dispositions, NifModelSkinReader? skins)
     {
         skins?.MarkUntyped(shape, reason);
         var disposition = NifModelBlockDisposition.NativeOnly(reason);
@@ -229,6 +255,11 @@ internal static class NifModelGeometryReader
         if (dataBlock is { } data)
         {
             Mark(dispositions, data, disposition);
+        }
+
+        if (packedBlock is { } packed)
+        {
+            Mark(dispositions, packed, disposition);
         }
 
         foreach (var morphData in NifModelMorphReader.MorphDataBlocks(state, shape))
@@ -258,6 +289,22 @@ internal static class NifModelGeometryReader
             : throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
                 $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} ({target}) as its data; a " +
                 $"{shape.Type} requires {expectedDataType}."));
+    }
+
+    /// <summary>The BSPackedAdditionalGeometryData the data block's Additional Data names, or null.</summary>
+    private static int? PackedLink(NifModelReadState state, NifDecodedBlock dataBlock)
+    {
+        return NifModelGeometryData.AdditionalDataType(state, dataBlock) is PackedAdditionalDataType
+            ? NifModelGeometryData.AdditionalDataIndex(state, dataBlock)
+            : null;
+    }
+
+    /// <summary>The shape's Skin Instance link as stored (-1 for none), for the packed data cache key.</summary>
+    private static int SkinLink(NifDecodedBlock shape)
+    {
+        return shape.Root.TryGet("Skin Instance", out var value) && value is NifRefValue { IsNone: false } link
+            ? link.Index
+            : -1;
     }
 
     private static JsonObject PrimitivePayload(NifModelReadState state, NifDecodedBlock shape,

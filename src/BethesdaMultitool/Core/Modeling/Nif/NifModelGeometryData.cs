@@ -32,6 +32,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         vertex).
 ///     </para>
 ///     <para>
+///         Console packed form (slice 10): a data block whose Additional Data names a BSPackedAdditionalGeometryData
+///         stores no inline streams; <see cref="NifPackedGeometryReader" /> decodes the packed block and builds this
+///         type through <see cref="FromPacked" />, with the vertices in the packed order (the identity for static
+///         layouts, the concatenated NiSkinPartition vertex maps for skinned ones, stated by <see cref="PointIndices" />),
+///         the same color, texture-coordinate and tangent rules applied to the decoded channels, and <see cref="Packed" />
+///         carrying the decoded channels for the skin reader. <see cref="Read" /> never decodes a packed block itself.
+///     </para>
+///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" /> naming the block, field, element and offset: a
 ///         triangle or strip index at or beyond Num Vertices, or a non-finite position or normal (neither occurs in any
 ///         retail PC file: 0 of 14,880 FNV and 10,988 FO3 meshes).
@@ -83,6 +91,7 @@ internal sealed class NifModelGeometryData
     private readonly int _handednessNegative;
     private readonly int _handednessPositive;
     private readonly int _handednessUndetermined;
+    private readonly JsonObject? _packedTriangleFacts;
 
     private NifModelGeometryData(NifDecodedBlock block, string? untypedReason, string? untypedDetail)
     {
@@ -126,6 +135,38 @@ internal sealed class NifModelGeometryData
         HasTangentArrays = hasTangentArrays;
     }
 
+    /// <summary>The packed (console) form: see <see cref="FromPacked" />.</summary>
+    private NifModelGeometryData(NifDecodedBlock block, int vertexCount, NifPackedGeometryStreams packed,
+        NifFloatArrayValue positions, IReadOnlyList<SceneVertex> vertices, NifTriangulation triangulation,
+        ScenePointIndices? pointIndices, IReadOnlyList<NifSkinPartitionView>? partitions,
+        IReadOnlyList<int>? partitionStarts, SceneTangents? tangents,
+        (int Positive, int Negative, int Undetermined) handedness, IReadOnlyList<SceneAttributeStream> attributes,
+        int? primaryColor, int colorOutOfUnitRange, int texCoordNonFinite, JsonObject? packedTriangleFacts)
+    {
+        _block = block;
+        VertexCount = vertexCount;
+        Packed = packed;
+        _texCoordNonFinite = texCoordNonFinite;
+        Positions = positions;
+        Vertices = vertices;
+        Triangulation = triangulation;
+        PointIndices = pointIndices;
+        PackedPartitions = partitions;
+        PackedPartitionStarts = partitionStarts;
+        NormalsAuthored = true;
+        NormalMode = SceneNormalMode.Vertex;
+        NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Authored);
+        Tangents = tangents;
+        (_handednessPositive, _handednessNegative, _handednessUndetermined) = handedness;
+        AdditionalTextureCoordinates = Array.Empty<SceneTextureCoordinates>();
+        UvSetCount = 1;
+        Attributes = attributes;
+        PrimaryColorAttributeIndex = primaryColor;
+        _colorOutOfUnitRange = colorOutOfUnitRange;
+        HasTangentArrays = true;
+        _packedTriangleFacts = packedTriangleFacts;
+    }
+
     /// <summary>The data block's index.</summary>
     public int BlockIndex => _block.Index;
 
@@ -141,16 +182,19 @@ internal sealed class NifModelGeometryData
     /// <summary>True when the block yields a primitive.</summary>
     public bool IsDrawable => UntypedReason is null;
 
-    /// <summary>The stored Num Vertices.</summary>
+    /// <summary>The stored Num Vertices (the shape vertex domain; the primitive may hold more packed vertices).</summary>
     public int VertexCount { get; }
 
-    /// <summary>The stored positions exactly as decoded (null when the block is not drawable).</summary>
+    /// <summary>
+    ///     The positions exactly as decoded, one per primitive vertex (null when the block is not drawable): the stored
+    ///     Vertices for inline streams, the exactly widened halves in packed order for the packed form.
+    /// </summary>
     public NifFloatArrayValue? Positions { get; }
 
-    /// <summary>The document vertices in stored order.</summary>
+    /// <summary>The document vertices in stored order (packed order for the packed form).</summary>
     public IReadOnlyList<SceneVertex> Vertices { get; }
 
-    /// <summary>The kept triangles and drop counts (null when the block is not drawable).</summary>
+    /// <summary>The kept triangles and drop counts, in primitive vertex indices (null when the block is not drawable).</summary>
     public NifTriangulation? Triangulation { get; }
 
     /// <summary>True when the block stores normals.</summary>
@@ -165,7 +209,7 @@ internal sealed class NifModelGeometryData
     /// <summary>The typed tangent basis, or null when none is stored (or a stored tangent is not finite).</summary>
     public SceneTangents? Tangents { get; }
 
-    /// <summary>True when the block stores Tangents and Bitangents arrays.</summary>
+    /// <summary>True when the block stores Tangents and Bitangents arrays (or the packed layout carries them).</summary>
     public bool HasTangentArrays { get; }
 
     /// <summary>UV sets 1 and later.</summary>
@@ -180,7 +224,22 @@ internal sealed class NifModelGeometryData
     /// <summary>The primary color attribute (0) for finite colors; null otherwise.</summary>
     public int? PrimaryColorAttributeIndex { get; }
 
-    /// <summary>Reads one data block (see the type remarks for the rules).</summary>
+    /// <summary>The decoded packed channels for the console form; null for inline streams.</summary>
+    public NifPackedGeometryStreams? Packed { get; }
+
+    /// <summary>
+    ///     For the packed skinned form, the source point of every primitive vertex (the concatenated partition vertex
+    ///     maps over a point domain of Num Vertices); null for the identity domain.
+    /// </summary>
+    public ScenePointIndices? PointIndices { get; }
+
+    /// <summary>For the packed skinned form, the checked partitions whose vertex maps give the packed order; else null.</summary>
+    public IReadOnlyList<NifSkinPartitionView>? PackedPartitions { get; }
+
+    /// <summary>For the packed skinned form, the first primitive vertex of each partition; else null.</summary>
+    public IReadOnlyList<int>? PackedPartitionStarts { get; }
+
+    /// <summary>Reads one data block with inline streams (see the type remarks for the rules).</summary>
     /// <param name="state">The read state.</param>
     /// <param name="blockIndex">A NiTriShapeData or NiTriStripsData block that decoded strictly.</param>
     /// <param name="diagnostics">Where non-finite color and tangent diagnostics go.</param>
@@ -194,8 +253,8 @@ internal sealed class NifModelGeometryData
         var block = state.Blocks[blockIndex];
         if (AdditionalDataType(state, block) is NifModelGeometryReader.PackedAdditionalDataType)
         {
-            return new NifModelGeometryData(block, NifModelCoverage.PackedGeometryReason,
-                "its streams live in BSPackedAdditionalGeometryData");
+            return Untyped(block, NifModelCoverage.PackedLayoutUnknownReason,
+                "its streams live in a BSPackedAdditionalGeometryData that was not decoded");
         }
 
         var vertexCount = checked((int)RequireInteger(block, "Num Vertices"));
@@ -207,17 +266,17 @@ internal sealed class NifModelGeometryData
         var positions = OptionalFloats(block, "Vertices", 3, vertexCount);
         if (vertexCount == 0 || positions is null)
         {
-            return new NifModelGeometryData(block, NifModelCoverage.EmptyGeometryReason, "it stores no vertices");
+            return Untyped(block, NifModelCoverage.EmptyGeometryReason, "it stores no vertices");
         }
 
         if (triangulation is null || triangulation.StoredTriangles == 0)
         {
-            return new NifModelGeometryData(block, NifModelCoverage.EmptyGeometryReason, "it stores no triangles");
+            return Untyped(block, NifModelCoverage.EmptyGeometryReason, "it stores no triangles");
         }
 
         if (triangulation.KeptTriangles == 0)
         {
-            return new NifModelGeometryData(block, NifModelCoverage.EmptyGeometryReason, string.Create(
+            return Untyped(block, NifModelCoverage.EmptyGeometryReason, string.Create(
                 CultureInfo.InvariantCulture,
                 $"all {triangulation.StoredTriangles} stored triangle(s) repeat a vertex index"));
         }
@@ -291,7 +350,8 @@ internal sealed class NifModelGeometryData
             var firstNonFinite = FirstNonFinite(tangentValues);
             if (firstNonFinite < 0)
             {
-                (tangents, handedness) = BuildTangents(normals, tangentValues, bitangents, vertexCount);
+                (tangents, handedness) = BuildTangents(normals.ToSingleArray(), tangentValues.ToSingleArray(),
+                    bitangents?.ToSingleArray(), vertexCount);
             }
             else
             {
@@ -335,6 +395,117 @@ internal sealed class NifModelGeometryData
             primaryColor, colorNonFinite, colorOutOfRange, tangentValues is not null, texCoordNonFinite);
     }
 
+    /// <summary>A block that yields no primitive, with its NativeOnly reason and a short explanation.</summary>
+    public static NifModelGeometryData Untyped(NifDecodedBlock block, string reason, string detail)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        ArgumentException.ThrowIfNullOrWhiteSpace(detail);
+        return new NifModelGeometryData(block, reason, detail);
+    }
+
+    /// <summary>
+    ///     Builds the packed (console) form from decoded channels already gathered into the primitive vertex order by
+    ///     <see cref="NifPackedGeometryReader" />: the color and tangent rules of the inline form are applied to the
+    ///     decoded values (colors are bytes / 255, so they are always finite and inside the unit range; a non-finite
+    ///     tangent frame leaves the basis untyped, which the caller reports).
+    /// </summary>
+    /// <param name="block">The data block.</param>
+    /// <param name="vertexCount">The stored Num Vertices (the point domain).</param>
+    /// <param name="packed">The decoded packed channels (in packed order).</param>
+    /// <param name="order">Primitive vertex i is packed vertex <c>order[i]</c> (the identity, or the partition order).</param>
+    /// <param name="triangulation">The triangles in primitive vertex indices.</param>
+    /// <param name="pointIndices">The point identities for the partition order, or null for the identity domain.</param>
+    /// <param name="partitions">The partitions of the skinned form, or null.</param>
+    /// <param name="partitionStarts">The first primitive vertex of each partition, or null.</param>
+    /// <param name="packedTriangleFacts">Triangle facts of the skinned form (per partition), or null for the data block's own.</param>
+    public static NifModelGeometryData FromPacked(NifDecodedBlock block, int vertexCount,
+        NifPackedGeometryStreams packed, IReadOnlyList<int> order, NifTriangulation triangulation,
+        ScenePointIndices? pointIndices, IReadOnlyList<NifSkinPartitionView>? partitions,
+        IReadOnlyList<int>? partitionStarts, JsonObject? packedTriangleFacts)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ArgumentNullException.ThrowIfNull(packed);
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(triangulation);
+        var count = order.Count;
+        var positionBits = new uint[count * 3];
+        var normals = new float[count * 3];
+        var tangentValues = new float[count * 3];
+        var bitangentValues = new float[count * 3];
+        var vertices = new SceneVertex[count];
+        var colorBytes = packed.Colors is null ? null : new byte[count * 16];
+        var outOfRange = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var p = order[i];
+            for (var c = 0; c < 3; c++)
+            {
+                positionBits[i * 3 + c] = BitConverter.SingleToUInt32Bits(packed.Positions[p * 3 + c]);
+                normals[i * 3 + c] = packed.Normals[p * 3 + c];
+                tangentValues[i * 3 + c] = packed.Tangents[p * 3 + c];
+                bitangentValues[i * 3 + c] = packed.Bitangents[p * 3 + c];
+            }
+
+            var color = Vector4.One;
+            if (packed.Colors is { } colors)
+            {
+                color = new Vector4(colors[p * 4], colors[p * 4 + 1], colors[p * 4 + 2], colors[p * 4 + 3]);
+                for (var c = 0; c < 4; c++)
+                {
+                    BinaryPrimitives.WriteSingleLittleEndian(colorBytes!.AsSpan(i * 16 + c * 4), colors[p * 4 + c]);
+                    if (colors[p * 4 + c] is < 0f or > 1f)
+                    {
+                        outOfRange++;
+                    }
+                }
+            }
+
+            vertices[i] = new SceneVertex(
+                new Vector3(packed.Positions[p * 3], packed.Positions[p * 3 + 1], packed.Positions[p * 3 + 2]),
+                new Vector3(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]), color,
+                new Vector2(Finite(packed.TexCoords[p * 2]), Finite(packed.TexCoords[p * 2 + 1])));
+        }
+
+        var attributes = new List<SceneAttributeStream>();
+        int? primaryColor = null;
+        if (packed.TexCoordNonFinite > 0)
+        {
+            // The same shape as the inline rule: the set's exact bits (here the exactly widened halves) in the raw
+            // attribute, the non-finite components read as 0 in the portable coordinates (applied above).
+            var uvBits = new byte[count * 8];
+            for (var i = 0; i < count; i++)
+            {
+                var p = order[i];
+                BinaryPrimitives.WriteSingleLittleEndian(uvBits.AsSpan(i * 8), packed.TexCoords[p * 2]);
+                BinaryPrimitives.WriteSingleLittleEndian(uvBits.AsSpan(i * 8 + 4), packed.TexCoords[p * 2 + 1]);
+            }
+
+            attributes.Add(new SceneAttributeStream(RawTexCoordAttribute + "0.raw", RawTexCoordSemantic,
+                SceneAttributeDomain.Vertex, SceneAttributeComponentType.UInt32, 2, count, uvBits));
+        }
+
+        if (colorBytes is not null)
+        {
+            attributes.Add(new SceneAttributeStream(VertexColorAttribute, VertexColorSemantic,
+                SceneAttributeDomain.Vertex, SceneAttributeComponentType.Float32, 4, count, colorBytes,
+                colorSpace: SceneColorSpace.Srgb, colorSpaceProvenance: SceneValueProvenance.Assumed,
+                colorSpaceEvidence: ColorSpaceEvidence));
+            primaryColor = attributes.Count - 1;
+        }
+
+        SceneTangents? tangents = null;
+        (int Positive, int Negative, int Undetermined) handedness = (0, 0, 0);
+        if (packed.TangentFrameNonFinite == 0)
+        {
+            (tangents, handedness) = BuildTangents(normals, tangentValues, bitangentValues, count);
+        }
+
+        return new NifModelGeometryData(block, vertexCount, packed, new NifFloatArrayValue("Vector3", 3, positionBits),
+            vertices, triangulation, pointIndices, partitions, partitionStarts, tangents, handedness,
+            attributes.AsReadOnly(), primaryColor, outOfRange, packed.TexCoordNonFinite, packedTriangleFacts);
+    }
+
     /// <summary>
     ///     The native facts of this block for a <c>bmt.nif.primitive</c> row, built fresh on each call so several
     ///     primitives sharing the block each own their JSON.
@@ -365,6 +536,12 @@ internal sealed class NifModelGeometryData
         facts["consistencyFlags"] = Field(root, "Consistency Flags");
         facts["boundingSphere"] = Field(root, "Bounding Sphere");
         facts["additionalData"] = Field(root, "Additional Data");
+        if (Packed is { } packed)
+        {
+            AddPackedFacts(facts, packed);
+            return facts;
+        }
+
         facts["normals"] = NormalsAuthored
             ? "authored"
             : "absent: normals are (0, 0, 0) with NormalMode Flat and Flat provenance";
@@ -380,19 +557,7 @@ internal sealed class NifModelGeometryData
 
         if (HasTangentArrays)
         {
-            facts["tangents"] = new JsonObject
-            {
-                ["typed"] = Tangents is not null,
-                ["source"] = "the stored Tangents array, raw",
-                ["handedness"] = new JsonObject
-                {
-                    ["positive"] = _handednessPositive,
-                    ["negative"] = _handednessNegative,
-                    ["undeterminedAsPositive"] = _handednessUndetermined
-                },
-                ["rule"] = HandednessRule,
-                ["provenance"] = nameof(SceneValueProvenance.Assumed)
-            };
+            facts["tangents"] = TangentFacts("the stored Tangents array, raw");
             facts["bitangents"] = _bitangents is null ? null : NifModelNativeValues.ToJson(_bitangents);
         }
 
@@ -402,6 +567,85 @@ internal sealed class NifModelGeometryData
         }
 
         return facts;
+    }
+
+    /// <summary>The packed form's facts: the decoded block, the vertex order, colors, tangents and triangles.</summary>
+    private void AddPackedFacts(JsonObject facts, NifPackedGeometryStreams packed)
+    {
+        facts["packed"] = packed.CreateFacts();
+        facts["normals"] = "authored (packed channel)";
+        facts["uvSets"] = 1;
+        facts["texCoordNonFiniteComponents"] = _texCoordNonFinite;
+        facts["uvVFlip"] = false;
+        if (packed.Colors is null)
+        {
+            facts["vertexColors"] = new JsonObject { ["state"] = "absent", ["portable"] = "(1, 1, 1, 1)" };
+        }
+        else
+        {
+            var colors = new JsonObject
+            {
+                ["state"] = "finite",
+                ["source"] = "packed D3DCOLOR bytes / 255",
+                ["byteOrder"] = packed.Platform.ColorByteOrder,
+                ["byteOrderProvenance"] = packed.ColorByteOrderProvenance.ToString(),
+                ["colorOrderSensitiveVertices"] = packed.ColorOrderSensitiveVertices,
+                ["componentsOutsideUnitRange"] = _colorOutOfUnitRange,
+                ["attribute"] = VertexColorAttribute,
+                ["colorSpace"] = nameof(SceneColorSpace.Srgb),
+                ["colorSpaceProvenance"] = nameof(SceneValueProvenance.Assumed)
+            };
+            if (packed.ColorByteOrderEvidence is { } evidence)
+            {
+                colors["colorByteOrderEvidence"] = evidence;
+            }
+
+            facts["vertexColors"] = colors;
+        }
+
+        facts["vertexOrder"] = PointIndices is { } points
+            ? new JsonObject
+            {
+                ["form"] = "partition order",
+                ["primitiveVertices"] = Vertices.Count,
+                ["pointCount"] = points.PointCount,
+                ["partitions"] = PackedPartitions?.Count,
+                ["partitionStarts"] = PackedPartitionStarts is null
+                    ? null
+                    : NifModelNativeValues.Integers(PackedPartitionStarts),
+                ["rule"] = "primitive vertex = the concatenated NiSkinPartition vertex maps; PointIndices names each " +
+                           "vertex's shape vertex; never welded"
+            }
+            : new JsonObject
+            {
+                ["form"] = "identity",
+                ["primitiveVertices"] = Vertices.Count,
+                ["rule"] = "packed vertex i is shape vertex i (the console index buffers equal the PC ones)"
+            };
+        facts["triangles"] = _packedTriangleFacts?.DeepClone() ?? TriangleFacts(_block.Root);
+        facts["tangents"] = TangentFacts("the packed Tangents channel, exactly widened");
+        facts["bitangents"] = "the packed Bitangents channel (in the packed block's row)";
+        if (!IsDrawable)
+        {
+            facts["untyped"] = UntypedDetail;
+        }
+    }
+
+    private JsonObject TangentFacts(string source)
+    {
+        return new JsonObject
+        {
+            ["typed"] = Tangents is not null,
+            ["source"] = source,
+            ["handedness"] = new JsonObject
+            {
+                ["positive"] = _handednessPositive,
+                ["negative"] = _handednessNegative,
+                ["undeterminedAsPositive"] = _handednessUndetermined
+            },
+            ["rule"] = HandednessRule,
+            ["provenance"] = nameof(SceneValueProvenance.Assumed)
+        };
     }
 
     private JsonObject ColorFacts(NifStructValue root)
@@ -470,14 +714,22 @@ internal sealed class NifModelGeometryData
         return triangles;
     }
 
-    private static (SceneTangents Tangents, (int, int, int) Handedness) BuildTangents(NifFloatArrayValue normals,
-        NifFloatArrayValue tangents, NifFloatArrayValue? bitangents, int vertexCount)
+    /// <summary>
+    ///     The tangent basis: the tangents' xyz raw, w = sign(dot(cross(N, T), B)) and +1 where undetermined (no
+    ///     bitangents, or a zero or non-finite product), with the handedness counts.
+    /// </summary>
+    /// <param name="normals">Three components per vertex.</param>
+    /// <param name="tangents">Three components per vertex.</param>
+    /// <param name="bitangents">Three components per vertex, or null.</param>
+    /// <param name="vertexCount">The vertex count.</param>
+    internal static (SceneTangents Tangents, (int, int, int) Handedness) BuildTangents(float[] normals,
+        float[] tangents, float[]? bitangents, int vertexCount)
     {
         var values = new Vector4[vertexCount];
         int positive = 0, negative = 0, undetermined = 0;
         for (var i = 0; i < vertexCount; i++)
         {
-            float tx = tangents.Get(i, 0), ty = tangents.Get(i, 1), tz = tangents.Get(i, 2);
+            float tx = tangents[i * 3], ty = tangents[i * 3 + 1], tz = tangents[i * 3 + 2];
             var w = 1f;
             if (bitangents is null)
             {
@@ -485,9 +737,9 @@ internal sealed class NifModelGeometryData
             }
             else
             {
-                double nx = normals.Get(i, 0), ny = normals.Get(i, 1), nz = normals.Get(i, 2);
+                double nx = normals[i * 3], ny = normals[i * 3 + 1], nz = normals[i * 3 + 2];
                 double cx = ny * tz - nz * ty, cy = nz * tx - nx * tz, cz = nx * ty - ny * tx;
-                var dot = cx * bitangents.Get(i, 0) + cy * bitangents.Get(i, 1) + cz * bitangents.Get(i, 2);
+                var dot = cx * bitangents[i * 3] + cy * bitangents[i * 3 + 1] + cz * bitangents[i * 3 + 2];
                 if (dot > 0)
                 {
                     positive++;
@@ -509,7 +761,9 @@ internal sealed class NifModelGeometryData
         return (new SceneTangents(values), (positive, negative, undetermined));
     }
 
-    private static NifTriangulation? ReadList(NifDecodedBlock block, int vertexCount)
+    /// <summary>The kept triangles of a NiTriShapeData list, or null when it stores none.</summary>
+    /// <exception cref="InvalidDataException">An index is not below <paramref name="vertexCount" />.</exception>
+    internal static NifTriangulation? ReadList(NifDecodedBlock block, int vertexCount)
     {
         if (!block.Root.TryGet("Triangles", out var value))
         {
@@ -534,7 +788,9 @@ internal sealed class NifModelGeometryData
         return NifStripTriangulator.FilterList(components);
     }
 
-    private static NifTriangulation? ReadStrips(NifDecodedBlock block, int vertexCount)
+    /// <summary>The kept triangles of a NiTriStripsData strip set, or null when it stores no points.</summary>
+    /// <exception cref="InvalidDataException">A point is not below <paramref name="vertexCount" />.</exception>
+    internal static NifTriangulation? ReadStrips(NifDecodedBlock block, int vertexCount)
     {
         if (!block.Root.TryGet("Points", out var value))
         {
@@ -572,6 +828,13 @@ internal sealed class NifModelGeometryData
         return NifStripTriangulator.Triangulate(strips);
     }
 
+    /// <summary>The stored Num Vertices of a data block.</summary>
+    /// <exception cref="InvalidDataException">The integer did not decode.</exception>
+    internal static int NumVertices(NifDecodedBlock block)
+    {
+        return checked((int)RequireInteger(block, "Num Vertices"));
+    }
+
     private static List<NifFloatArrayValue> UvSets(NifDecodedBlock block, int vertexCount)
     {
         var sets = new List<NifFloatArrayValue>();
@@ -598,7 +861,8 @@ internal sealed class NifModelGeometryData
         return sets;
     }
 
-    private static string? AdditionalDataType(NifModelReadState state, NifDecodedBlock block)
+    /// <summary>The block type the data block's Additional Data names, or null for a null or out-of-range link.</summary>
+    internal static string? AdditionalDataType(NifModelReadState state, NifDecodedBlock block)
     {
         if (!block.Root.TryGet("Additional Data", out var value) || value is not NifRefValue { IsNone: false } link)
         {
@@ -606,6 +870,17 @@ internal sealed class NifModelGeometryData
         }
 
         return (uint)link.Index < (uint)state.Blocks.Count ? state.Blocks[link.Index].Type : null;
+    }
+
+    /// <summary>The block index the data block's Additional Data names, or null for a null or out-of-range link.</summary>
+    internal static int? AdditionalDataIndex(NifModelReadState state, NifDecodedBlock block)
+    {
+        if (!block.Root.TryGet("Additional Data", out var value) || value is not NifRefValue { IsNone: false } link)
+        {
+            return null;
+        }
+
+        return (uint)link.Index < (uint)state.Blocks.Count ? link.Index : null;
     }
 
     private static NifFloatArrayValue? OptionalFloats(NifDecodedBlock block, string field, int components,

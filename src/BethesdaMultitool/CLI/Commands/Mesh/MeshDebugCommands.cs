@@ -30,6 +30,7 @@ internal static class MeshDebugCommands
         var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
+        var platform = MeshCommand.CreatePlatformOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the result with the shared model information JSON schema" };
         var command = new Command("validate",
@@ -37,11 +38,12 @@ internal static class MeshDebugCommands
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(platform);
         command.Options.Add(dataRoot);
         command.Options.Add(json);
         command.SetAction((parse, token) => ExecuteValidateAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(json), Console.Out, Console.OpenStandardOutput(), Console.Error, token,
-            dataRoots: parse.GetValue(dataRoot)));
+            dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform)));
         return command;
     }
 
@@ -59,6 +61,7 @@ internal static class MeshDebugCommands
         var scale = MeshCommand.CreateScaleOption();
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
+        var platform = MeshCommand.CreatePlatformOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the shared model information JSON with every fidelity row" };
         var command = new Command("fidelity",
@@ -68,11 +71,13 @@ internal static class MeshDebugCommands
         command.Options.Add(scale);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(platform);
         command.Options.Add(dataRoot);
         command.Options.Add(json);
         command.SetAction((parse, token) => ExecuteFidelityAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale), parse.GetValue(json), Console.Out,
-            Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot)));
+            Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot),
+            platform: parse.GetValue(platform)));
         return command;
     }
 
@@ -94,6 +99,7 @@ internal static class MeshDebugCommands
         var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
+        var platform = MeshCommand.CreatePlatformOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var native = new Option<string>("--native")
         {
@@ -105,11 +111,12 @@ internal static class MeshDebugCommands
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(platform);
         command.Options.Add(dataRoot);
         command.Options.Add(native);
         command.SetAction((parse, token) => ExecuteDumpAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), ParseNativeDetail(parse.GetValue(native)), Console.Out, Console.Error, token,
-            dataRoots: parse.GetValue(dataRoot)));
+            dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform)));
         return command;
     }
 
@@ -120,6 +127,7 @@ internal static class MeshDebugCommands
         var output = new Argument<string>("output_zip") { Description = "The Blender package (.zip) to write" };
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
+        var platform = MeshCommand.CreatePlatformOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var scale = MeshCommand.CreateScaleOption();
         var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing package" };
@@ -129,12 +137,13 @@ internal static class MeshDebugCommands
         command.Arguments.Add(output);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(platform);
         command.Options.Add(dataRoot);
         command.Options.Add(scale);
         command.Options.Add(overwrite);
         command.SetAction((parse, token) => ExecutePackageAsync(parse.GetValue(input)!, parse.GetValue(output)!,
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(scale), parse.GetValue(overwrite), Console.Out,
-            Console.Error, token, dataRoots: parse.GetValue(dataRoot)));
+            Console.Error, token, dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform)));
         return command;
     }
 
@@ -142,11 +151,11 @@ internal static class MeshDebugCommands
     /// <returns>The Shared exit code (0, or 1 for a read or validation failure), 1 for a failure outside a result, or 130.</returns>
     internal static Task<int> ExecuteValidateAsync(string input, string? entry, string? game, bool json,
         TextWriter textOutput, Stream jsonOutput, TextWriter error, CancellationToken cancellationToken,
-        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null)
+        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null)
     {
         return GuardAsync(async () =>
         {
-            var result = await BethesdaModelWorkflow.ValidateAsync(input, entry, game, dataRoots, memory,
+            var result = await BethesdaModelWorkflow.ValidateAsync(input, entry, game, platform, dataRoots, memory,
                 cancellationToken).ConfigureAwait(false);
             await WriteInfoAsync(result, json, false, textOutput, jsonOutput, cancellationToken).ConfigureAwait(false);
             return result.ExitCode;
@@ -157,12 +166,13 @@ internal static class MeshDebugCommands
     /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
     internal static Task<int> ExecuteFidelityAsync(string input, string? entry, string? game, string format,
         double scale, bool json, TextWriter textOutput, Stream jsonOutput, TextWriter error,
-        CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null)
+        CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
+        string? platform = null)
     {
         return GuardAsync(async () =>
         {
-            var result = await BethesdaModelWorkflow.FidelityAsync(input, entry, format, scale, game, dataRoots,
-                memory, cancellationToken).ConfigureAwait(false);
+            var result = await BethesdaModelWorkflow.FidelityAsync(input, entry, format, scale, game, platform,
+                dataRoots, memory, cancellationToken).ConfigureAwait(false);
             await WriteInfoAsync(result, json, true, textOutput, jsonOutput, cancellationToken).ConfigureAwait(false);
             return result.ExitCode;
         }, error, cancellationToken);
@@ -201,15 +211,16 @@ internal static class MeshDebugCommands
     /// <param name="cancellationToken">Cancels reading and dumping.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="dataRoots">Data folders to resolve textures from; null or empty infers one.</param>
+    /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
     /// <returns>0, 1 with a message (including an input no reader recognizes), or 130 on cancellation.</returns>
     internal static Task<int> ExecuteDumpAsync(string input, string? entry, string? game, ModelNativeDetail native,
         TextWriter output, TextWriter error, CancellationToken cancellationToken, ModelMemoryGate? memory = null,
-        IReadOnlyList<string>? dataRoots = null)
+        IReadOnlyList<string>? dataRoots = null, string? platform = null)
     {
         return GuardAsync(async () =>
         {
-            var read = await BethesdaModelWorkflow.ReadDocumentAsync(input, entry, game, dataRoots, native, memory,
-                cancellationToken).ConfigureAwait(false);
+            var read = await BethesdaModelWorkflow.ReadDocumentAsync(input, entry, game, platform, dataRoots, native,
+                memory, cancellationToken).ConfigureAwait(false);
             await using (read.ConfigureAwait(false))
             {
                 ModelDocumentDumper.Write(output, read.Document, native == ModelNativeDetail.Full, Aliases(read),
@@ -233,15 +244,16 @@ internal static class MeshDebugCommands
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="dataRoots">Data folders to resolve textures from; null or empty infers one.</param>
     /// <param name="toolSettings">The external tool settings the Blender preflight reads; null uses the default store.</param>
+    /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
     /// <returns>0, 1 with a message (an existing package without --overwrite included), or 130 on cancellation.</returns>
     internal static Task<int> ExecutePackageAsync(string input, string output, string? entry, string? game,
         double scale, bool overwrite, TextWriter standardOutput, TextWriter error, CancellationToken cancellationToken,
         ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
-        ExternalToolSettings? toolSettings = null)
+        ExternalToolSettings? toolSettings = null, string? platform = null)
     {
         return GuardAsync(async () =>
         {
-            var package = await BethesdaModelWorkflow.PackageAsync(input, entry, output, scale, overwrite, game,
+            var package = await BethesdaModelWorkflow.PackageAsync(input, entry, output, scale, overwrite, game, platform,
                 dataRoots, memory, toolSettings, cancellationToken).ConfigureAwait(false);
             await standardOutput.WriteLineAsync("package: " + package.PackagePath).ConfigureAwait(false);
             await standardOutput.WriteLineAsync("bytes: " + package.Bytes.ToString(CultureInfo.InvariantCulture))

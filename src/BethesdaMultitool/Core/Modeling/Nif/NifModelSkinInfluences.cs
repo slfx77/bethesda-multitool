@@ -25,6 +25,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         does not resolve, so the influences are not typed; a vertex no partition maps is all padding and is counted.
 ///     </para>
 ///     <para>
+///         From the packed streams (slice 10, console layouts L3 and L4): the primitive's vertices are in partition order,
+///         so vertex v of partition p takes its four decoded weights (the slot-3 sentinel already read as 0 by the
+///         decoder) and joints = the partition's Bones[decoded bone index] for slots 0..3, stride 4, stored slot for
+///         slot (a vertex may use slot 3 with slots 1 and 2 empty). Nothing is renormalized: the weights are binary16,
+///         so the four slots sum to one only within the half's precision (measured within 2e-3, wider than the 1e-4 of
+///         Shared's legacy interpretation), and the facts record the largest deviation
+///         (<c>weightSumMaxDeviation</c>) with <see cref="PackedWeightSumNote" /> so a later lowering step can state
+///         the loss as the format's. A decoded bone index at or beyond the partition's Num Bones is corrupt input.
+///     </para>
+///     <para>
 ///         A non-finite weight cannot be carried (Shared rejects it), so the influences are not typed and the caller
 ///         keeps the skin as native state with <see cref="NifModelCoverage.SkinNonFiniteReason" />. A weight's vertex
 ///         index at or beyond the geometry's Num Vertices is corrupt input.
@@ -32,6 +42,26 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </remarks>
 internal static class NifModelSkinInfluences
 {
+    /// <summary>The slots per vertex of the packed weight and bone-index channels.</summary>
+    public const int PackedStride = 4;
+
+    /// <summary>The rule recorded for influences built from the packed streams.</summary>
+    public const string PackedRule =
+        "stride 4 in packed (partition) order; slot k = (partition Bones[byte 3 - k of the bone-index word], " +
+        "half k of the weight channel); a slot-3 weight of exactly 1.0 beside three weights summing to 1 within 2e-3 " +
+        "is a sentinel read as 0; slot-3 halves of 2^-24 / 2^-23 are the exporter's residual on <= 3-slot vertices " +
+        "(X360 1,745 L3 + 125 L4) and are counted separately, not zeroed; slots stored slot for slot; no sorting, " +
+        "pruning or normalization";
+
+    /// <summary>
+    ///     The note recorded with a packed skin's weight sums: the weights are binary16, so a vertex's four slots sum to
+    ///     one only within the half's precision (measured: within 2e-3 on every retail vertex after the sentinel rule),
+    ///     which is wider than the 1e-4 Shared's legacy interpretation demands; the deviation is the format's, not a
+    ///     decode error, and nothing renormalizes it.
+    /// </summary>
+    public const string PackedWeightSumNote =
+        "weights are binary16: the four slots sum to 1 within the half's precision (measured within 2e-3 on every " +
+        "retail vertex), wider than the 1e-4 of Shared's legacy interpretation; not renormalized";
     /// <summary>
     ///     The most influences per vertex the reader types. One partition addresses at most 256 bones (byte bone
     ///     indices), and Num Vertices is a u16, so the influence table stays below 16.8 million slots; a file claiming
@@ -217,6 +247,75 @@ internal static class NifModelSkinInfluences
         return (new SceneSkinInfluences(stride, joints, values), null, null, facts);
     }
 
+    /// <summary>Builds the influences of packed skinned geometry from its decoded weight and bone-index channels.</summary>
+    /// <param name="packed">The decoded channels; <see cref="NifPackedGeometryStreams.Weights" /> must be present.</param>
+    /// <param name="partitions">The checked partitions that gave the packed order.</param>
+    /// <param name="partitionStarts">The first primitive vertex of each partition.</param>
+    /// <returns>The influences and facts, or a NativeOnly reason and detail when they cannot be typed.</returns>
+    /// <exception cref="InvalidDataException">A decoded bone index is not below its partition's Num Bones.</exception>
+    public static (SceneSkinInfluences? Influences, string? Reason, string? Detail, JsonObject Facts) FromPacked(
+        NifPackedGeometryStreams packed, IReadOnlyList<NifSkinPartitionView> partitions,
+        IReadOnlyList<int> partitionStarts)
+    {
+        ArgumentNullException.ThrowIfNull(packed);
+        ArgumentNullException.ThrowIfNull(partitions);
+        ArgumentNullException.ThrowIfNull(partitionStarts);
+        var facts = new JsonObject
+        {
+            ["source"] = "BSPackedAdditionalGeometryData",
+            ["rule"] = PackedRule,
+            ["packedBlock"] = packed.BlockIndex,
+            ["layout"] = packed.Layout.Id,
+            ["sentinelSlot3ReadAsZero"] = packed.SentinelWeights,
+            ["slot3NonZero"] = packed.Slot3NonZero,
+            ["slot3Residual"] = packed.Slot3Residual,
+            ["weightSumNote"] = PackedWeightSumNote
+        };
+        if (packed.Weights is not { } weights || packed.BoneIndices is not { } boneIndices)
+        {
+            return (null, NifModelCoverage.SkinNoInfluencesReason, string.Create(CultureInfo.InvariantCulture,
+                $"packed layout {packed.Layout.Id} carries no bone weights."), facts);
+        }
+
+        if (packed.WeightNonFinite > 0)
+        {
+            return (null, NifModelCoverage.SkinNonFiniteReason, string.Create(CultureInfo.InvariantCulture,
+                $"{packed.WeightNonFinite} packed weight half(s) of block {packed.BlockIndex} are NaN or infinite."),
+                facts);
+        }
+
+        var vertexCount = packed.VertexCount;
+        var joints = new int[vertexCount * PackedStride];
+        var values = new float[vertexCount * PackedStride];
+        var counts = new int[vertexCount];
+        foreach (var partition in partitions)
+        {
+            var start = partitionStarts[partition.Ordinal];
+            for (var local = 0; local < partition.VertexCount; local++)
+            {
+                var vertex = start + local;
+                counts[vertex] = PackedStride;
+                for (var k = 0; k < PackedStride; k++)
+                {
+                    var bone = boneIndices[vertex * PackedStride + k];
+                    if (bone >= partition.Bones.Count)
+                    {
+                        throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                            $"NIF block {packed.BlockIndex} (BSPackedAdditionalGeometryData) packed vertex {vertex} " +
+                            $"slot {k} names bone {bone}, which is not below partition {partition.Ordinal}'s " +
+                            $"{partition.Bones.Count} bones."));
+                    }
+
+                    joints[vertex * PackedStride + k] = partition.Bones[bone];
+                    values[vertex * PackedStride + k] = weights[vertex * PackedStride + k];
+                }
+            }
+        }
+
+        AddCensus(facts, joints, values, counts, PackedStride, vertexCount * PackedStride);
+        return (new SceneSkinInfluences(PackedStride, joints, values), null, null, facts);
+    }
+
     /// <summary>
     ///     True when a later partition gives the vertex the same influences as the row already written: the same
     ///     multiset of (joint, weight bits) over the non-zero weights. Zero-weight slots are ignored, because an unused
@@ -255,6 +354,7 @@ internal static class NifModelSkinInfluences
     {
         var vertexCount = counts.Length;
         int withoutEntries = 0, repeatedJoint = 0, negative = 0, notUnitSum = 0;
+        var maxDeviation = 0.0;
         var seen = new HashSet<int>();
         for (var v = 0; v < vertexCount; v++)
         {
@@ -283,9 +383,15 @@ internal static class NifModelSkinInfluences
                 repeatedJoint++;
             }
 
-            if (Math.Abs(sum - 1.0) > 1e-4)
+            var deviation = Math.Abs(sum - 1.0);
+            if (deviation > 1e-4)
             {
                 notUnitSum++;
+            }
+
+            if (counts[v] > 0 && deviation > maxDeviation)
+            {
+                maxDeviation = deviation;
             }
         }
 
@@ -296,6 +402,7 @@ internal static class NifModelSkinInfluences
         facts["verticesRepeatingAJoint"] = repeatedJoint;
         facts["negativeWeights"] = negative;
         facts["verticesWhoseSumIsNotOneWithin1e-4"] = notUnitSum;
+        facts["weightSumMaxDeviation"] = maxDeviation;
         facts["normalized"] = false;
     }
 }

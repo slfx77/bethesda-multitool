@@ -74,7 +74,15 @@ internal static class NifModelFormatMetadata
             $"The other Gamebryo 20.x game names (Oblivion, Skyrim, Fallout4, Fallout76, Starfield) select their own " +
             $"profiles. Omitted or auto, the game is not established and FNV's value is used as Assumed " +
             $"({NifModelUnits.AssumedGameEvidence}). Any other value is refused, never replaced by a default. The " +
-            $"basis is +Z up, +Y forward, right-handed (Assumed) and is not normalized by the reader.");
+            $"basis is +Z up, +Y forward, right-handed (Assumed) and is not normalized by the reader. The " +
+            $"{BethesdaModelRegistration.PlatformOption} option (the CLI's --platform: {NifPackedPlatformOption.X360Value} " +
+            $"or {NifPackedPlatformOption.Ps3Value}) names the console a big-endian file was shipped for; it selects only " +
+            $"the byte order of packed vertex colors ({NifPackedPlatformOption.X360ColorByteOrder} on X360, " +
+            $"{NifPackedPlatformOption.Ps3ColorByteOrder} on PS3, measured 2026-09-24 on L1 and L4; L6's order is " +
+            $"inferred from them, every retail L6 vertex being white, and its colors carry Assumed provenance with a " +
+            $"{NifPackedGeometryReader.ColorOrderInferredDiagnostic} diagnostic under either platform). Omitted, X360 " +
+            $"is assumed and every packed color stream typed into a primitive gets a " +
+            $"{NifPackedGeometryReader.PlatformAssumedDiagnostic} diagnostic.");
     }
 
     /// <summary>The ordered admission rules.</summary>
@@ -128,7 +136,8 @@ internal static class NifModelFormatMetadata
                 "Not supported: refused before the allocation it would need, or as soon as the row count is known."),
             new ModelStaticAdmissionRule("corrupt-input",
                 "A header, block layout or footer inconsistent with the file, or a strictly decoded block (NiNode " +
-                "subclasses, the placed geometry types, their geometry data and NiMorphData) that does not decode exactly",
+                "subclasses, the placed geometry types, their geometry data, NiMorphData and " +
+                "BSPackedAdditionalGeometryData) that does not decode exactly",
                 "The read fails as invalid data; nothing is fabricated."),
             new ModelStaticAdmissionRule("partial-decode",
                 "Any other block that decodes only partially",
@@ -144,11 +153,27 @@ internal static class NifModelFormatMetadata
                     $"placed.")),
             new ModelStaticAdmissionRule("packed-geometry",
                 string.Create(culture,
-                    $"Geometry whose data names a {NifModelGeometryReader.PackedAdditionalDataType} (console packed " +
-                    $"streams)"),
+                    $"Geometry whose data names a {NifModelGeometryReader.PackedAdditionalDataType} (the X360 and PS3 " +
+                    $"packed streams)"),
                 string.Create(culture,
-                    $"Native only (\"{NifModelCoverage.PackedGeometryReason}\"): the geometry's node is placed, no mesh " +
-                    $"is fabricated, and the geometry, data and packed blocks keep their native state until slice 10.")),
+                    $"Typed when the block's ordered (Type, Unit Size, Block Offset) list and stride match one of the " +
+                    $"six measured layouts (L1 static with colors, L2 static, L3 skinned, L4 skinned with colors, L5 " +
+                    $"and L6 interface with float normals): positions, normals, UV set 0 and the tangent frame as " +
+                    $"exactly widened big-endian halves or copied floats (the fourth half of each half4 channel is a " +
+                    $"constant 1.0, recorded, never the bitangent sign), colors as bytes / 255 in the platform's " +
+                    $"byte order, triangles from the data block (static: packed vertex i is shape vertex i) or from the " +
+                    $"NiSkinPartition offset per partition (skinned: the vertex domain is the concatenated vertex maps, " +
+                    $"stated by point indices, never welded). L6's color byte order is inferred from L1 and L4 (every " +
+                    $"retail L6 vertex is white), so its colors carry Assumed provenance and a " +
+                    $"{NifPackedGeometryReader.ColorOrderInferredDiagnostic} diagnostic. Native only, with the " +
+                    $"reason: an unknown stream table (\"{NifModelCoverage.PackedLayoutUnknownReason}\"; nothing is " +
+                    $"guessed from a vector length), an empty, absent or count-inconsistent payload, or a shape " +
+                    $"vertex repeated across partitions with differing positions " +
+                    $"(\"{NifModelCoverage.PackedPayloadReason}\"), a skinned shape on a weightless layout " +
+                    $"(\"{NifModelCoverage.PackedSkinnedStaticLayoutReason}\"), or zero declared vertices " +
+                    $"(\"{NifModelCoverage.EmptyGeometryReason}\", as inline). The layout id, stride, platform, " +
+                    $"fourth-half census, sentinel and slot-3 counts and the color-order-sensitive vertex count are " +
+                    $"native state.")),
             new ModelStaticAdmissionRule("additional-geometry",
                 "Geometry data naming an NiAdditionalGeometryData (PC landscape LOD)",
                 string.Create(culture,
@@ -166,8 +191,12 @@ internal static class NifModelFormatMetadata
                     $"unplaced bone (\"{NifModelCoverage.SkinUnplacedBoneReason}\"), too many influences per vertex " +
                     $"(\"{NifModelCoverage.SkinStrideReason}\"), non-finite " +
                     $"values (\"{NifModelCoverage.SkinNonFiniteReason}\"), joints under several roots " +
-                    $"(\"{NifModelCoverage.SkinRootsReason}\"), and packed console skins " +
-                    $"(\"{NifModelCoverage.PackedGeometryReason}\"). A repeated or ambiguous bone fails the read.")),
+                    $"(\"{NifModelCoverage.SkinRootsReason}\"), and the skin blocks of packed geometry that was not " +
+                    $"typed (its packed reason). Packed console skins (layouts L3 and L4) take their influences from " +
+                    $"the packed weight and bone-index channels: stride 4 in packed order, slot k = the owning " +
+                    $"partition's bone list at byte 3 - k, a slot-3 weight of exactly 1.0 beside three weights summing " +
+                    $"to 1 read as the sentinel 0, never renormalized; the console NiSkinData stores no weights and is " +
+                    $"not used. A repeated or ambiguous bone fails the read.")),
             new ModelStaticAdmissionRule("billboard-switch-lod",
                 "NiBillboardNode, NiSwitchNode, NiLODNode and hidden nodes",
                 string.Create(culture,

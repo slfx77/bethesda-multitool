@@ -53,8 +53,18 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Partitions (PC): read and checked (<see cref="NifSkinPartitionView" />) whenever they decoded exactly, and
 ///         compared with the typed triangles and NiSkinData weights; the comparison is native state. A partition is Typed
 ///         when it feeds typed state (the influences, or the dismember faces of <see cref="NifModelDismemberFaces" />),
-///         otherwise NativeOnly <see cref="NifModelCoverage.PartitionNativeReason" />. Console packed geometry never
-///         reaches this reader: its skin blocks take the geometry's NativeOnly reason through <see cref="MarkUntyped" />.
+///         otherwise NativeOnly <see cref="NifModelCoverage.PartitionNativeReason" />.
+///     </para>
+///     <para>
+///         Console packed geometry (slice 10): its partitions were read and checked by <see cref="NifPackedGeometryReader" />
+///         (they give the primitive's vertex order) and the influences come from the packed weight and bone-index
+///         channels (<see cref="NifModelSkinInfluences.FromPacked" />): stride 4 in packed order, slot k = the owning
+///         partition's Bones[decoded index], the slot-3 sentinel read as 0, no renormalization. The console NiSkinData
+///         stores no vertex weights (Has Vertex Weights 0 on every sampled skin), and the NiSkinData path is not used
+///         even when it does; its state is recorded. The partition block is Typed (it fed the vertex order and the
+///         influences), and a dismember instance's body parts become face streams through
+///         <see cref="NifPackedDismemberFaces" />, one entry per partition in partition order. Packed geometry that
+///         yields no primitive hands its skin blocks the geometry's NativeOnly reason through <see cref="MarkUntyped" />.
 ///     </para>
 ///     <para>
 ///         Skin blocks are decoded tolerantly (whether they feed typed state is known only here) and must have decoded
@@ -178,7 +188,15 @@ internal sealed class NifModelSkinReader
         ReportOverall(dataBlock, skinData);
 
         IReadOnlyList<NifSkinPartitionView>? partitions = null;
-        if (partitionBlock is not null)
+        if (data.Packed is not null)
+        {
+            // The packed reader read and checked the partitions of this same skin instance; they gave the packed
+            // vertex order and are reused here rather than re-read.
+            partitions = data.PackedPartitions;
+            facts["packedBlock"] = data.Packed.BlockIndex;
+            facts["packedLayout"] = data.Packed.Layout.Id;
+        }
+        else if (partitionBlock is not null)
         {
             if (partitionBlock.IsComplete)
             {
@@ -230,7 +248,13 @@ internal sealed class NifModelSkinReader
         }
 
         (SceneSkinInfluences? Influences, string? Reason, string? Detail, JsonObject Facts) built;
-        if (skinData.StoresWeights)
+        if (data.Packed is { } packed && partitions is not null && data.PackedPartitionStarts is { } starts)
+        {
+            built = NifModelSkinInfluences.FromPacked(packed, partitions, starts);
+            built.Facts["skinDataStoresWeights"] = skinData.StoresWeights;
+            built.Facts["skinDataWeightsUsed"] = false;
+        }
+        else if (skinData.StoresWeights)
         {
             built = NifModelSkinInfluences.FromSkinData(dataBlock, skinData, data.VertexCount);
         }
@@ -253,10 +277,12 @@ internal sealed class NifModelSkinReader
             return NotTyped(shape, instance, dataBlock, partitionBlock, facts, reason, detail!);
         }
 
-        var partitionFed = !skinData.StoresWeights;
+        var partitionFed = data.Packed is not null || !skinData.StoresWeights;
         if (partitions is not null)
         {
-            facts["partitions"] = PartitionFacts(partitions, data, skinData);
+            facts["partitions"] = data.Packed is null
+                ? PartitionFacts(partitions, data, skinData)
+                : PackedPartitionFacts(partitions, data);
         }
 
         SceneFaceList? faces = null;
@@ -273,8 +299,11 @@ internal sealed class NifModelSkinReader
             }
             else
             {
-                var (builtFaces, streams, failure, dismemberFacts) = NifModelDismemberFaces.Build(
-                    data.Triangulation!.Indices, partitions, bodyParts, _cancellationToken);
+                var (builtFaces, streams, failure, dismemberFacts) = data.Packed is null
+                    ? NifModelDismemberFaces.Build(data.Triangulation!.Indices, partitions, bodyParts,
+                        _cancellationToken)
+                    : NifPackedDismemberFaces.Build(data.Triangulation!.Indices, partitions, bodyParts,
+                        _cancellationToken);
                 dismemberFacts["typed"] = failure is null;
                 facts["dismember"] = dismemberFacts;
                 if (failure is not null)
@@ -327,8 +356,9 @@ internal sealed class NifModelSkinReader
 
     /// <summary>
     ///     Gives the skin blocks of a placed geometry that yields no primitive the geometry's own NativeOnly reason (for
-    ///     console packed geometry, <see cref="NifModelCoverage.PackedGeometryReason" />), unless another geometry typed
-    ///     them. The blocks' decodes are not required to be exact here.
+    ///     console packed geometry, <see cref="NifModelCoverage.PackedLayoutUnknownReason" /> or
+    ///     <see cref="NifModelCoverage.PackedPayloadReason" />), unless another geometry typed them. The blocks' decodes
+    ///     are not required to be exact here.
     /// </summary>
     public void MarkUntyped(NifDecodedBlock shape, string reason)
     {
@@ -763,6 +793,54 @@ internal sealed class NifModelSkinReader
             facts["weightsAgainstSkinData"] = WeightComparison(partitions, skinData, data.VertexCount);
         }
 
+        return facts;
+    }
+
+    /// <summary>
+    ///     Partition facts (packed): shapes and vertex coverage of the shape domain; the primitive's triangles are the
+    ///     partitions' own by construction, so no triangle comparison is needed and none is made.
+    /// </summary>
+    private JsonObject PackedPartitionFacts(IReadOnlyList<NifSkinPartitionView> partitions,
+        NifModelGeometryData data)
+    {
+        var facts = new JsonObject { ["count"] = partitions.Count };
+        if (partitions.Count <= NifModelNativeValues.MaximumInlineElements)
+        {
+            facts["partitions"] = new JsonArray(partitions.Select(p => (JsonNode?)p.ToJson()).ToArray());
+        }
+        else
+        {
+            facts["partitions"] = "see the NiSkinPartition block row";
+        }
+
+        var mapped = new int[data.VertexCount];
+        var packedVertices = 0;
+        foreach (var partition in partitions)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            packedVertices += partition.VertexCount;
+            if (partition.VertexMap is not { } map)
+            {
+                continue;
+            }
+
+            foreach (var vertex in map)
+            {
+                mapped[vertex]++;
+            }
+        }
+
+        facts["packedVertices"] = packedVertices;
+        facts["verticesMapped"] = mapped.Count(count => count > 0);
+        facts["verticesMappedMoreThanOnce"] = mapped.Count(count => count > 1);
+        facts["verticesUnmapped"] = mapped.Count(count => count == 0);
+        facts["triangles"] = new JsonObject
+        {
+            ["primitive"] = data.Triangulation!.Indices.Length / 3,
+            ["rule"] = "the primitive's triangles are the partitions' triangles in partition order, offset by each " +
+                       "partition's first primitive vertex (no comparison: they are the same by construction)"
+        };
+        facts["storedWeights"] = "none in the partitions; the influences come from the packed weight channel";
         return facts;
     }
 

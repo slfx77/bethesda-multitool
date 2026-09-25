@@ -66,6 +66,7 @@ internal static class MeshCommand
         var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
         var entry = CreateEntryOption("The model's path inside an archive input");
         var game = CreateGameOption();
+        var platform = CreatePlatformOption();
         var dataRoot = CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the invariant model information JSON" };
         var verbose = new Option<bool>("--verbose", "-v") { Description = "Include source metadata and every writer fidelity row" };
@@ -73,12 +74,14 @@ internal static class MeshCommand
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(platform);
         command.Options.Add(dataRoot);
         command.Options.Add(json);
         command.Options.Add(verbose);
         command.SetAction((parse, token) => ExecuteInfoAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(json), parse.GetValue(verbose), Console.Out,
-            Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot)));
+            Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot),
+            platform: parse.GetValue(platform)));
         return command;
     }
 
@@ -89,6 +92,7 @@ internal static class MeshCommand
         var output = new Argument<string>("output_path") { Description = "An output directory, or an exact file name for one input" };
         var entry = CreateEntryOption("For an archive input, one entry to convert; omit to convert every model in it");
         var game = CreateGameOption();
+        var platform = CreatePlatformOption();
         var dataRoot = CreateDataRootOption();
         var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
         format.AcceptOnlyFromAmong("glb", "blend");
@@ -99,13 +103,15 @@ internal static class MeshCommand
         command.Arguments.Add(output);
         command.Options.Add(entry);
         command.Options.Add(game);
+        command.Options.Add(platform);
         command.Options.Add(dataRoot);
         command.Options.Add(format);
         command.Options.Add(scale);
         command.Options.Add(overwrite);
         command.SetAction((parse, token) => ExecuteConvertAsync(parse.GetValue(input)!, parse.GetValue(output)!,
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale),
-            parse.GetValue(overwrite), Console.Out, Console.Error, token, dataRoots: parse.GetValue(dataRoot)));
+            parse.GetValue(overwrite), Console.Out, Console.Error, token, dataRoots: parse.GetValue(dataRoot),
+            platform: parse.GetValue(platform)));
         return command;
     }
 
@@ -122,6 +128,22 @@ internal static class MeshCommand
         {
             Description = "The game whose world units apply (fnv, fo3, or auto); omitted means not established"
         };
+    }
+
+    /// <summary>
+    ///     The platform option: the console a big-endian (X360 or PS3) NIF was shipped for. It selects only the byte
+    ///     order of packed vertex colors, the one measured difference between the consoles; omitted, X360 is assumed
+    ///     and the reader reports every packed color stream it decodes under that assumption.
+    /// </summary>
+    internal static Option<string?> CreatePlatformOption()
+    {
+        var option = new Option<string?>("--platform")
+        {
+            Description = "The console a big-endian NIF was shipped for (x360 or ps3); it selects the packed " +
+                          "vertex-color byte order. Omitted: x360 assumed, with a diagnostic per packed color stream"
+        };
+        option.AcceptOnlyFromAmong("x360", "ps3");
+        return option;
     }
 
     /// <summary>
@@ -168,12 +190,12 @@ internal static class MeshCommand
     /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
     internal static async Task<int> ExecuteInfoAsync(string input, string? entry, string? game, bool json, bool verbose,
         TextWriter textOutput, Stream jsonOutput, TextWriter error, CancellationToken cancellationToken,
-        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null)
+        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null)
     {
         try
         {
-            var result = await BethesdaModelWorkflow.InfoAsync(input, entry, game, dataRoots, memory, cancellationToken)
-                .ConfigureAwait(false);
+            var result = await BethesdaModelWorkflow.InfoAsync(input, entry, game, platform, dataRoots, memory,
+                cancellationToken).ConfigureAwait(false);
             var outputToken = result.ExitCode == 130 ? CancellationToken.None : cancellationToken;
             if (json)
             {
@@ -204,13 +226,14 @@ internal static class MeshCommand
     /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
     internal static async Task<int> ExecuteConvertAsync(string input, string output, string? entry, string? game,
         string format, double scale, bool overwrite, TextWriter standardOutput, TextWriter error,
-        CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null)
+        CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
+        string? platform = null)
     {
         try
         {
             var result = await BethesdaModelWorkflow.ConvertAsync(input, entry, output,
-                new ModelConvertOptions(format, scale, overwrite), game, dataRoots, memory, cancellationToken)
-                .ConfigureAwait(false);
+                new ModelConvertOptions(format, scale, overwrite), game, platform, dataRoots, memory,
+                cancellationToken).ConfigureAwait(false);
             ModelConvertTextFormatter.Write(standardOutput, result,
                 result.ExitCode == 130 ? CancellationToken.None : cancellationToken);
             return result.ExitCode;

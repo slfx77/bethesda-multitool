@@ -16,14 +16,20 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     classified Typed or NativeOnly with a reason and nothing is Dropped; a file the probe declines is declined by the
 ///     reader's probe in the same category (<c>later-cut(1b)</c> for the BS 24-33 streams, <c>later-cut(2)</c> for
 ///     20.0.0.4, <c>other version</c> for the NetImmerse 3.x/4.x markers) and refused by its read; a <c>.kf</c> animation
-///     stream at a supported key is declined as <c>later-cut(1b)</c> while its header block table still matches.
+///     stream at a supported key is declined as <c>later-cut(1b)</c> while its header block table still matches. On a
+///     big-endian file the probe tagged as carrying BSPackedAdditionalGeometryData, at least one packed block is Typed
+///     (slice 10: every retail packed block on both consoles matches one of the six measured layouts and decodes
+///     exactly under the default assumed platform, TestOutput/packed-semantics-20260924) and any packed block kept
+///     native carries one of the slice-10 reasons, never a blanket one.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Control: dropping one element from the reader's census is detected by the same block-table comparison, and
 ///         Shared's own coverage constructor rejects a classification list one element short. For a declined file with
 ///         no block table (NetImmerse 3.x/4.x) the control is the decline category: the reader's reason must not start
-///         with a different category.
+///         with a different category. For the packed branch, the same reason predicate rejects a synthetic packed
+///         classification carrying the generic geometry reason and one carrying the retired "later-cut slice 10"
+///         literal, so a reader that regressed to a blanket native reason would be caught.
 ///     </para>
 ///     <para>
 ///         Fixtures resolve through <see cref="Cut1aFixtureResolver" /> (source, alsoIn, then the Steam Final build and
@@ -38,6 +44,32 @@ public sealed class NifModelCoverageOracleTests
     private const string LaterCutOneB = "later-cut(1b)";
     private const string LaterCutTwo = "later-cut(2)";
     private const string OtherVersion = "other version";
+
+    /// <summary>The reason slice 10 retired: a packed block is now typed or carries a precise reason, never this one.</summary>
+    private const string RetiredPackedReason = "later-cut slice 10: packed console geometry";
+
+    /// <summary>
+    ///     The reasons a BSPackedAdditionalGeometryData block may carry when it stays native after slice 10, each named
+    ///     by where it arises: the stream table matches none of the six layouts
+    ///     (<see cref="NifModelCoverage.PackedLayoutUnknownReason" />, NifPackedGeometryDecoder); the payload is empty,
+    ///     the structure is not the measured one, the counts disagree or a repeated shape vertex changes position
+    ///     (<see cref="NifModelCoverage.PackedPayloadReason" />, the decoder and NifPackedGeometryReader); a skinned
+    ///     shape on a weightless layout (<see cref="NifModelCoverage.PackedSkinnedStaticLayoutReason" />, the reader);
+    ///     zero vertices or no kept triangle (<see cref="NifModelCoverage.EmptyGeometryReason" />, the decoder and the
+    ///     reader); a packed block no placed geometry's data names
+    ///     (<see cref="NifModelCoverage.UnusedGeometryDataReason" />, NifModelCoverage's category table); and a block
+    ///     nothing references from the footer roots (<see cref="NifModelCoverage.UnreachableReason" />, the reachability
+    ///     pass).
+    /// </summary>
+    private static readonly HashSet<string> PackedNativeReasons = new(StringComparer.Ordinal)
+    {
+        NifModelCoverage.PackedLayoutUnknownReason,
+        NifModelCoverage.PackedPayloadReason,
+        NifModelCoverage.PackedSkinnedStaticLayoutReason,
+        NifModelCoverage.EmptyGeometryReason,
+        NifModelCoverage.UnusedGeometryDataReason,
+        NifModelCoverage.UnreachableReason
+    };
 
     [Theory]
     [MemberData(nameof(Cut1aCoverManifest.Rows), MemberType = typeof(Cut1aCoverManifest))]
@@ -143,8 +175,7 @@ public sealed class NifModelCoverageOracleTests
 
         if (file.IsBigEndian && HasTag(expectation, PackedGeometryTag))
         {
-            Assert.Contains(coverage.Classifications, c =>
-                string.Equals(c.Reason, NifModelCoverage.PackedGeometryReason, StringComparison.Ordinal));
+            AssertPackedBlocksClassified(file, coverage);
         }
 
         // Control 1: one element dropped from the census is detected by the same comparison.
@@ -157,6 +188,44 @@ public sealed class NifModelCoverageOracleTests
         TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"{file}: {coverage.TotalCount} blocks match the probe's table; {coverage.TypedCount} typed, " +
             $"{coverage.NativeOnlyCount} native-only, {result.Document.Diagnostics.Count} diagnostic(s)."));
+    }
+
+    /// <summary>
+    ///     The packed blocks of a big-endian file the probe tagged: at least one is Typed, and every one kept native
+    ///     carries a reason from <see cref="PackedNativeReasons" />. Control: the same predicate rejects a synthetic
+    ///     packed classification with the generic geometry reason and one with the retired slice-10 literal.
+    /// </summary>
+    private static void AssertPackedBlocksClassified(Cut1aCoverFile file, ModelSourceCoverage coverage)
+    {
+        var kinds = coverage.Elements.ToDictionary(e => e.Identity, e => e.Kind, StringComparer.Ordinal);
+        var packed = coverage.Classifications
+            .Where(c => string.Equals(kinds[c.ElementIdentity], NifModelGeometryReader.PackedAdditionalDataType,
+                StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(packed);
+        Assert.Contains(packed, c => c.Kind == ModelSourceCoverageKind.Typed);
+        foreach (var classification in packed)
+        {
+            if (classification.Kind == ModelSourceCoverageKind.NativeOnly)
+            {
+                Assert.True(IsPackedNativeReason(classification),
+                    $"{file}: {classification.ElementIdentity} is NativeOnly with a reason outside slice 10's: " +
+                    $"'{classification.Reason}'.");
+            }
+        }
+
+        // Control: a blanket native reason on a packed block fails the same predicate.
+        var identity = packed[0].ElementIdentity;
+        Assert.False(IsPackedNativeReason(new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly,
+            NifModelCoverage.OtherGeometryReason)), "the generic geometry reason passed the packed predicate");
+        Assert.False(IsPackedNativeReason(new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly,
+            RetiredPackedReason)), "the retired slice-10 reason passed the packed predicate");
+    }
+
+    /// <summary>True when a native-only classification's reason is one slice 10 assigns to a packed block.</summary>
+    private static bool IsPackedNativeReason(ModelSourceClassification classification)
+    {
+        return classification.Reason is { } reason && PackedNativeReasons.Contains(reason);
     }
 
     /// <summary>The reader's decline category that the probe's decline reason predicts.</summary>

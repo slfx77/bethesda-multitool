@@ -21,9 +21,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// <remarks>
 ///     <para>
 ///         Skip rules (never early returns): a declined control and a <c>.kf</c> animation stream are hop A2's (the
-///         reader must decline them); a big-endian file is slice 10's, whether or not it carries
-///         BSPackedAdditionalGeometryData (the reader keeps packed geometry native and the console layout is not
-///         established), so hops A1 and A3 compare little-endian files only for now.
+///         reader must decline them); a big-endian file's arrays are compared by NifPackedGeometryOracleTests against
+///         the PC file of the same path (slice 10 types the packed geometry and its skin), while this hop's
+///         expectations are the probe's little-endian arrays, so hops A1 and A3 compare little-endian files only.
 ///     </para>
 ///     <para>
 ///         JSON readers: the reader's native-state payloads and the expectations are both parsed with
@@ -56,10 +56,11 @@ internal static class NifModelOracleSupport
         Assert.SkipWhen(file.IsAnimationStream,
             $"{file}: a .kf animation stream, which the reader declines until cut 1b; hop A2 asserts the decline.");
         Assert.SkipWhen(file.IsBigEndian, HasTag(expectation, PackedGeometryTag)
-            ? $"{file}: big-endian with BSPackedAdditionalGeometryData; console packed geometry and its skin are " +
-              "slice 10 (not done), so the reader keeps them native and this hop compares little-endian files only."
-            : $"{file}: big-endian; the console layout is established by slice 10 (not done), so this hop compares " +
-              "little-endian files only.");
+            ? $"{file}: big-endian with BSPackedAdditionalGeometryData; slice 10 types the packed geometry and its " +
+              "skin, but this hop's expectations are the probe's little-endian arrays, so it compares little-endian " +
+              "files only; the packed oracle is NifPackedGeometryOracleTests (the PC file of the same path)."
+            : $"{file}: big-endian; this hop's expectations are the probe's little-endian arrays, so it compares " +
+              "little-endian files only until the geometry and skin oracles are extended to big-endian rows.");
     }
 
     /// <summary>True when the probe tagged the file with <paramref name="tag" />.</summary>

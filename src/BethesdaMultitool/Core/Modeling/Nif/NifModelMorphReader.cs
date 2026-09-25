@@ -14,7 +14,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 /// <remarks>
 ///     Weights, keys and interpolators are animation (cut 1b): the controller stays NativeOnly and the mesh declares no
-///     rest weights (implicit zero, Assumed). When the morph data cannot be typed exactly (a vertex count that differs
+///     rest weights (implicit zero, Assumed). Packed console geometry (slice 10): the morph vectors stay in the shape
+///     vertex domain and are gathered into the primitive's packed order through its point indices (exact); morph 0 is
+///     compared with the packed positions after rounding to binary16, the format's own quantization, because the
+///     packed positions are halves. When the morph data cannot be typed exactly (a vertex count that differs
 ///     from its geometry, a Relative Targets value other than 0 or 1, or a non-finite target vector, which Shared would
 ///     reject), the primitive carries no targets, a diagnostic says why, and the NiMorphData block is NativeOnly with that
 ///     reason.
@@ -160,7 +163,13 @@ internal static class NifModelMorphReader
 
         if (morphs.Count > 0)
         {
-            var first = FirstDifference(vectors[0], data.Positions!);
+            var first = data.Packed is null
+                ? FirstDifference(vectors[0], data.Positions!)
+                : FirstDifferenceThroughHalf(vectors[0], data);
+            facts["morph0Comparison"] = data.Packed is null
+                ? "bit for bit against the stored positions"
+                : "the base rounded to binary16 (nearest even) against the exactly widened packed halves, primitive " +
+                  "vertex by primitive vertex through the point indices";
             facts["morph0MatchesBase"] = first < 0;
             if (first >= 0)
             {
@@ -193,13 +202,17 @@ internal static class NifModelMorphReader
             }
         }
 
+        // The targets are in the primitive's vertex domain: the shape vertices themselves, or, for packed skinned
+        // geometry, each primitive vertex's shape vertex through the point indices (a gather, exact).
+        var points = data.PointIndices?.Values;
         var targets = new SceneMorphTarget[morphs.Count - 1];
         for (var m = 1; m < morphs.Count; m++)
         {
-            var values = new Vector3[vertexCount];
+            var values = new Vector3[data.Vertices.Count];
             for (var i = 0; i < values.Length; i++)
             {
-                values[i] = new Vector3(vectors[m].Get(i, 0), vectors[m].Get(i, 1), vectors[m].Get(i, 2));
+                var point = points is null ? i : points[i];
+                values[i] = new Vector3(vectors[m].Get(point, 0), vectors[m].Get(point, 1), vectors[m].Get(point, 2));
             }
 
             targets[m - 1] = relative == 1
@@ -208,7 +221,36 @@ internal static class NifModelMorphReader
         }
 
         facts["targetForm"] = relative == 1 ? "positionDeltas" : "absolutePositions";
+        facts["targetVertexDomain"] = points is null
+            ? "shape vertices"
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{data.Vertices.Count} packed vertices, each gathering its shape vertex's vector through the point " +
+                $"indices");
         return (targets, null, null);
+    }
+
+    /// <summary>
+    ///     The first primitive vertex whose base vector, rounded to binary16 (nearest even, the format's own
+    ///     quantization) and widened, differs from the packed position; -1 when none does.
+    /// </summary>
+    private static int FirstDifferenceThroughHalf(NifFloatArrayValue morph0, NifModelGeometryData data)
+    {
+        var positions = data.Positions!;
+        var points = data.PointIndices?.Values;
+        for (var i = 0; i < data.Vertices.Count; i++)
+        {
+            var point = points is null ? i : points[i];
+            for (var c = 0; c < 3; c++)
+            {
+                var rounded = NifPackedHalf.ToSingle(BitConverter.HalfToUInt16Bits((Half)morph0.Get(point, c)));
+                if (BitConverter.SingleToUInt32Bits(rounded) != positions.GetBits(i, c))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>

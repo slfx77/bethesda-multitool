@@ -217,12 +217,12 @@ public class NifModelSkinBindTests
     }
 
     /// <summary>
-    ///     A skinned shape whose data lives in console packed streams is slice 10: its skin blocks take the packed
-    ///     geometry's reason, no skin is typed and the bones keep their Transform role. Control: the inline form types
-    ///     both skin blocks.
+    ///     A skinned shape whose packed block declares no channel is packed geometry of an unknown layout: its skin
+    ///     blocks take the packed geometry's reason, no skin is typed and the bones keep their Transform role. Control:
+    ///     the inline form types both skin blocks (the known packed layouts are typed in NifModelPackedGeometryTests).
     /// </summary>
     [Fact]
-    public void PackedGeometrySkin_StaysNativeOnly_WithTheSliceTenReason()
+    public void PackedGeometrySkin_OfUnknownLayout_StaysNativeOnly_WithThePackedReason()
     {
         var packed = Read(new NifSkinFixture
         {
@@ -238,7 +238,7 @@ public class NifModelSkinBindTests
         {
             var row = packed.Coverage.GetClassification(identity);
             Assert.Equal(ModelSourceCoverageKind.NativeOnly, row.Kind);
-            Assert.Equal(NifModelCoverage.PackedGeometryReason, row.Reason);
+            Assert.Equal(NifModelCoverage.PackedLayoutUnknownReason, row.Reason);
         }
 
         SceneValidation.ValidateStructure(packed.Document);

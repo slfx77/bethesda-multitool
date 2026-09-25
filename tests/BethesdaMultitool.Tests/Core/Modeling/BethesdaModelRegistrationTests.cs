@@ -73,5 +73,6 @@ public class BethesdaModelRegistrationTests
     {
         Assert.Equal("bmt.game", BethesdaModelRegistration.GameOption);
         Assert.Equal("bmt.game-evidence", BethesdaModelRegistration.GameEvidenceOption);
+        Assert.Equal("bmt.platform", BethesdaModelRegistration.PlatformOption);
     }
 }

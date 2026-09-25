@@ -24,10 +24,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         gate), the skins of PC-layout geometry with their joints, inverse binds, influences and dismember face
 ///         streams (<see cref="NifModelSkinReader" />), switch, LOD and hidden layer sets and billboards
 ///         (<see cref="NifModelLayerReader" />), native state for the header, every block, every primitive, material,
-///         image and skin, and complete coverage. Console packed geometry and its skin are slice 10: those blocks are
-///         classified NativeOnly with a reason naming the slice, and nothing is fabricated for them. Geometry blocks
-///         placed in the hierarchy always become nodes (with their transforms), with a mesh when their geometry was
-///         typed.
+///         image and skin, and complete coverage. Slice 10 adds the X360 and PS3 packed geometry and skins
+///         (<see cref="NifPackedGeometryReader" />, <see cref="NifPackedGeometryDecoder" />): the six measured layouts
+///         are typed under the platform named by <see cref="BethesdaModelRegistration.PlatformOption" /> (X360 assumed
+///         with a diagnostic when it is not set), and a packed block outside them is NativeOnly with a precise reason;
+///         nothing is fabricated for it. Geometry blocks placed in the hierarchy always become nodes (with their
+///         transforms), with a mesh when their geometry was typed.
 ///     </para>
 ///     <para>
 ///         Reading: the bytes are read once under <see cref="MaximumSourceBytes" /> and hashed, parsed by NifParser,
@@ -115,6 +117,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         cache.Bind(item.Reference);
         cancellationToken.ThrowIfCancellationRequested();
         var units = NifModelUnits.Resolve(context.AppOptions);
+        var platform = NifPackedPlatformOption.Resolve(context.AppOptions);
         if (item.Length > MaximumSourceBytes)
         {
             throw new NotSupportedException(
@@ -156,7 +159,8 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var skins = new NifModelSkinReader(state, graph, cancellationToken);
         var textures = new NifModelTextureSource(state, context, cache, _codec, cancellationToken);
         var materials = new NifModelMaterialReader(state, graph, textures, cancellationToken);
-        var geometry = NifModelGeometryReader.Read(state, graph, materials.Resolve, skins, cancellationToken);
+        var geometry = NifModelGeometryReader.Read(state, graph, materials.Resolve, skins, platform,
+            cancellationToken);
         var materialResult = materials.Complete();
         var textureResult = textures.Complete();
         var skinResult = skins.Complete();
