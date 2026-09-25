@@ -4,32 +4,42 @@
 Four checks (design section 7.2, row B):
   1. The Khronos validator reports 0 errors (the pinned payload; a validator that cannot be located fails the run).
   2. Every accessor equals the dump after the writer's declared conversions, bit for bit on float32: TANGENT
-     against ``writer_rules.normalize_tangents`` (a lane outside the float32 unit tolerance is normalized in double,
-     its handedness kept; an invalid lane means the writer refused, so a GLB that exists is a failure); NORMAL
-     against ``writer_rules.normalize_normals`` on non-zero lanes, an unreferenced zero lane must be exactly
-     (0, 1, 0) (``SceneVertexNormals.ReconstructMissing`` with fillUnreferenced), a referenced zero lane must be
-     unit length (its area-weighted reconstruction is not reproduced).
+     against ``writer_rules.tangent_plan`` (pinned Shared 591d083: a lane outside the float32 unit tolerance is
+     normalized in double, its handedness kept; a zero-direction lane no index references must be exactly
+     (1, 0, 0, w) with the authored w, compared as its own stream; an invalid lane, a referenced zero direction
+     included, means the writer refused, so a GLB that exists is a failure); NORMAL against
+     ``writer_rules.normalize_normals`` on non-zero lanes, an unreferenced zero lane must be exactly (0, 1, 0)
+     (``SceneVertexNormals.ReconstructMissing`` with fillUnreferenced), a referenced zero lane must be unit length
+     (its area-weighted reconstruction is not reproduced).
   3. Every GLB PNG equals Pillow's decode of the dump's image payload after the declared image conversions,
      within 1/255 per channel, with the maximum difference recorded.
   4. Every fidelity row of ``mesh fidelity --format glb --json`` is present in the GLB's multitoolFidelity
-     carrier, and the values rows declare are present in the file: the normalized-normal and normalized-tangent
-     direction errors re-measured with the writer's atan2 formula and their outcome checked against the 0.1 degree
+     carrier as often as in the report (both are compared as multisets and every row is judged, so a duplicated row
+     cannot hide behind an agreeing copy), and the values rows declare are present in the file: the normalized-normal
+     and normalized-tangent direction errors re-measured with the writer's atan2 formula and their outcome checked
+     against the 0.1 degree
      threshold, the geometry/normals row of every evaluated primitive being the one the zero-lane and normalization
      rules predict (``expected_normals_row``) with its zero-normal counts (reconstructed M, filled N) parsed from the
      row text and compared with the oracle's count of referenced and unreferenced zero lanes, the placeholder row
-     present exactly when N > 0, and the morph-tangent row present exactly when the base tangents changed and the
-     target carries tangent deltas.
-Six controls, each on a mutated copy: swapped BC1 endpoints re-encoded into a copy of the GLB's base-color
+     present exactly when N > 0, the tangent rows of every evaluated primitive being exactly the set
+     ``writer_rules.expected_tangent_rows`` derives (featureId, reason code, outcome, bound) with the placeholder
+     counts ("Filled {N}", "Exactly {N}") parsed from the row text and compared with the oracle's count of unreferenced
+     zero-direction lanes, and the morph-tangent row present exactly when the base tangents changed (normalized or
+     filled) and the target carries tangent deltas.
+Seven controls, each on a mutated copy: swapped BC1 endpoints re-encoded into a copy of the GLB's base-color
 PNG; the MASK cutoff rewritten as T/255 in a copy of the GLB; a one-texel UV shift in a copy of the GLB; the
 base-color payload made undecodable (FourCC rewritten) in a copy of the dump, so an unavailable expectation
-must read as a failed check; the handedness sign of one TANGENT lane flipped in a copy of the GLB; one
-unreferenced zero-normal placeholder lane rewritten as (1, 0, 0) in a copy of the GLB (unit length, so only the
-exact placeholder comparison can see it). The two accessor controls are table-driven (``GEOMETRY_CONTROLS``,
-``run_geometry_control``) and ``synthetic_control_exercise`` runs one of them on the hand-built artifact set of
-``gate1a_synthetic`` through the same mutation, pristine check and verdict, which the driver calls for a control
-no corpus sample reaches.
+must read as a failed check; the handedness sign of one TANGENT lane flipped in a copy of the GLB (the first lane
+that is not a tangent placeholder); one unreferenced zero-normal placeholder lane rewritten as (1, 0, 0) in a copy
+of the GLB (unit length, so only the exact placeholder comparison can see it); one unreferenced zero-tangent
+placeholder lane rewritten as (0, 1, 0, w) in a copy of the GLB (unit length with its handedness kept, so only the
+exact (1, 0, 0, w) comparison can see it). The three accessor controls are table-driven (``GEOMETRY_CONTROLS``,
+``run_geometry_control``) and ``synthetic_control_exercise`` runs one of them, or the MASK control
+(``run_mask_control``), on the hand-built artifact set of ``gate1a_synthetic`` through the same mutation, pristine
+checks and verdict, which the driver calls for a control no corpus sample reaches.
 """
 
+import collections
 import copy
 import io
 import json
@@ -271,6 +281,9 @@ def check_nodes(result, glb, dump, pairing=None):
 PLACEHOLDER_NORMAL = np.array([0.0, 1.0, 0.0], dtype=np.float32)  # Vector3.UnitY, SceneVertexNormals.cs line 141
 PLACEHOLDER_STREAM = 'NORMAL (unreferenced zero-normal placeholders, expected (0, 1, 0))'
 TANGENT_STREAM = 'TANGENT'
+# The unreferenced zero-direction tangent lanes, compared as their own stream after the other TANGENT lanes
+# (ModelGltfGeometry.NormalizeTangents line 281, pinned Shared 591d083: new Vector4(1, 0, 0, value.W)).
+TANGENT_PLACEHOLDER_STREAM = 'TANGENT (unreferenced zero-tangent placeholders, expected (1, 0, 0, w))'
 # A reconstructed normal is ((float)(x / length), (float)(y / length), (float)(z / length)) of a double unit direction
 # (SceneMissingNormalAccumulator.Normalize, lines 64-74). Each float32 rounding carries a relative error of at most
 # 2^-24, so the squared length measured in double from the stored float32 components deviates from 1 by at most
@@ -283,14 +296,17 @@ RECONSTRUCTED_UNIT_TOLERANCE = 2.0 ** -22
 def zero_normal_lanes(prim):
     """The zero-normal lanes of a dump primitive and which of them a triangle references.
 
-    SceneVertexNormals.ReconstructMissing (lines 99-154, fillUnreferenced true from ModelGltfGeometry line 198-199):
+    SceneVertexNormals.ReconstructMissing (lines 99-154, fillUnreferenced true from ModelGltfGeometry lines 199-200):
     a lane is zero when its normal equals Vector3.Zero (line 115; -0 counts), ``referenced`` is marked for every
     index of every triangle, degenerate triangles included (lines 119-130); an unreferenced zero lane receives
     Vector3.UnitY (lines 139-144) and is counted as ``unreferencedCount``; a referenced zero lane is reconstructed
     from area-weighted incident triangles (line 145), or the item is refused when the area sum is zero.
 
+    The reference marking is ``writer_rules.referenced_vertices``, the rule the tangent placeholders use as well
+    (ModelGltfGeometry.ReferencedVertices, pinned Shared 591d083); an index outside the vertex domain raises there.
+
     Returns (zero mask, referenced mask) over the vertex lanes; Flat normal mode has no zero lanes to fill (the writer
-    skips the vertex scan, ModelGltfGeometry line 179), so both masks are all False there."""
+    skips the vertex scan, ModelGltfGeometry line 180), so both masks are all False there."""
     count = prim.vertex_count
     zero = np.zeros(count, dtype=bool)
     referenced = np.zeros(count, dtype=bool)
@@ -298,30 +314,54 @@ def zero_normal_lanes(prim):
         return zero, referenced
     n = prim.normals.astype(np.float64)
     zero = ((n[:, 0] * n[:, 0] + n[:, 1] * n[:, 1]) + n[:, 2] * n[:, 2]) == 0
-    indices = np.asarray(prim.indices, dtype=np.int64)
-    if indices.size:
-        referenced[indices] = True
+    referenced = rules.referenced_vertices(prim.indices, count)
     return zero, referenced
 
 
-def dump_refusal_evidence(dump):
+def manifest_tangent_refusal(partial_reasons):
+    """Which writer's tangent-basis refusal text (``writer_rules.TANGENT_REFUSAL_TEXTS``) the manifest's
+    ``partialReasons`` quote: 'Shared 591d083', 'Shared 0fe3212', or None when they quote neither (or were not
+    recorded). The artifacts manifest names no writer pin, so this is the evidence of which rule refused."""
+    for pin, text in rules.TANGENT_REFUSAL_TEXTS:
+        if any(text in str(reason) for reason in partial_reasons or ()):
+            return pin
+    return None
+
+
+def dump_refusal_evidence(dump, partial_reasons=None):
     """What the dump says about a GLB the writer refused: the primitives whose tangents carry an invalid lane
-    (``geometry.tangent-basis-unsupported``, no GLB written) and those whose tangents the writer would normalize
-    (a GLB is written, with ``geometry.tangents-normalized``). Recorded on a partial sample so a refusal can be tied to
-    the rule that predicts it; the writer's other admission limits are not reproduced here."""
-    invalid, changed = [], []
+    (``geometry.tangent-basis-unsupported``, no GLB written; at pinned Shared 591d083 a zero direction is invalid only
+    when an index references its slot), those whose tangents the writer would normalize (a GLB is written, with
+    ``geometry.tangents-normalized``) and those carrying unreferenced zero-direction lanes the writer fills with
+    (1, 0, 0, w) (a GLB is written, with ``geometry.unreferenced-tangents-filled``). Recorded on a partial sample so a
+    refusal can be tied to the rule that predicts it; the writer's other admission limits are not reproduced here.
+
+    The artifacts manifest does not name the writer pin that produced it, so the evidence also records, as
+    diagnostics, what the PREVIOUS pin's rule decides (``previousPinRule``: Shared 0fe3212 refused every zero-direction
+    lane, referenced or not, ``writer_rules.previous_pin_invalid_tangents``) and which writer's tangent-basis refusal
+    text the manifest's ``partialReasons`` quote (``manifestQuotesTangentRefusal``), so a receipt over an older
+    writer's artifacts does not describe that writer's tangent refusal as absent."""
+    invalid, changed, placeholders, previous = [], [], [], []
     for mi, mesh in enumerate(dump.meshes):
         for pi, prim in enumerate(mesh['primitives']):
             if prim.tangents is None:
                 continue
-            _, degrees, is_changed, invalid_count = rules.normalize_tangents(prim.tangents)
+            plan = rules.tangent_plan(prim.tangents, prim.indices)
             label = 'meshes/%d/primitives/%d (%s)' % (mi, pi, prim.name)
-            if invalid_count:
-                invalid.append({'primitive': label, 'invalidLanes': invalid_count})
-            elif is_changed:
-                changed.append({'primitive': label, 'maxDegrees': degrees})
+            if plan['invalidCount']:
+                invalid.append({'primitive': label, 'invalidLanes': plan['invalidCount']})
+            else:
+                if plan['normalizedCount']:
+                    changed.append({'primitive': label, 'maxDegrees': plan['maxDegrees']})
+                if plan['unreferencedCount']:
+                    placeholders.append({'primitive': label, 'placeholderLanes': plan['unreferencedCount']})
+            previous_invalid = rules.previous_pin_invalid_tangents(prim.tangents)
+            if previous_invalid:
+                previous.append({'primitive': label, 'invalidLanes': previous_invalid})
     return {'invalidTangentPrimitives': invalid, 'normalizedTangentPrimitives': changed,
-            'refusalPredictedByTangents': bool(invalid)}
+            'placeholderTangentPrimitives': placeholders, 'refusalPredictedByTangents': bool(invalid),
+            'previousPinRule': {'pin': 'Shared 0fe3212', 'invalidTangentPrimitives': previous, 'refusalPredictedByTangents': bool(previous)},
+            'manifestQuotesTangentRefusal': manifest_tangent_refusal(partial_reasons)}
 
 
 def check_geometry(result, glb, dump, pairing, allow_signed_zero=False):
@@ -443,22 +483,44 @@ def check_geometry(result, glb, dump, pairing, allow_signed_zero=False):
                 if not compare_float(key, glb.accessor(attributes[key]), values):
                     return
             if prim.tangents is not None:
-                # ModelGltfGeometry.NormalizeTangents: a lane outside the float32 unit tolerance is normalized in
-                # double (handedness kept); an invalid lane makes the item Unsupported, so no GLB should exist.
-                expected_tangents, tangent_degrees, tangents_changed, invalid_tangents = rules.normalize_tangents(prim.tangents)
-                if invalid_tangents:
-                    check.data.setdefault('invalidTangentLanes', {})[label] = invalid_tangents
+                # ModelGltfGeometry.NormalizeTangents (pinned Shared 591d083): a lane outside the float32 unit
+                # tolerance is normalized in double (handedness kept); a zero-direction lane no index references is
+                # filled with (1, 0, 0, w); an invalid lane (a REFERENCED zero direction, a nonfinite direction, a w
+                # other than exactly +1/-1) makes the item Unsupported, so no GLB should exist.
+                plan = rules.tangent_plan(prim.tangents, prim.indices)
+                if plan['invalidCount']:
+                    check.data.setdefault('invalidTangentLanes', {})[label] = plan['invalidCount']
                     check.fail(Mismatch(label + '/TANGENT', 'unsupported',
-                                        '%d tangent lane(s) have a zero or nonfinite direction or a handedness other than exactly +1/-1: '
-                                        'the writer declares geometry.tangent-basis-unsupported and writes no GLB, yet this GLB exists' % invalid_tangents))
+                                        '%d tangent lane(s) have a referenced zero direction, a nonfinite direction or a handedness other than exactly +1/-1: '
+                                        'the writer declares geometry.tangent-basis-unsupported and writes no GLB, yet this GLB exists' % plan['invalidCount']))
                     return
                 if 'TANGENT' not in attributes:
                     check.fail(Mismatch(label + '/TANGENT', 'presence', 'accessor absent'))
                     return
-                if not compare_float(TANGENT_STREAM, glb.accessor(attributes['TANGENT']), expected_tangents):
+                actual = glb.accessor(attributes['TANGENT'])
+                expected_tangents = plan['expected']
+                placeholder = plan['placeholder']
+                if placeholder.any() and actual.shape == expected_tangents.shape:
+                    # The authored lanes first, under the stream label the w-flip control is judged on; then the
+                    # placeholder lanes as their own stream, which only the exact (1, 0, 0, w) comparison can fail.
+                    # A subset mismatch names its position in the subset; the accessor lane is appended.
+                    for stream, mask in ((TANGENT_STREAM, ~placeholder), (TANGENT_PLACEHOLDER_STREAM, placeholder)):
+                        if compare_float(stream, actual[mask], expected_tangents[mask]):
+                            continue
+                        differs = np.ascontiguousarray(actual[mask], dtype=np.float32).view(np.uint32) != \
+                            np.ascontiguousarray(expected_tangents[mask], dtype=np.float32).view(np.uint32)
+                        check.mismatches[-1].detail += ' (accessor lane %d; %d placeholder lane(s) compared separately)' % (
+                            int(np.flatnonzero(mask)[int(np.argwhere(differs)[0][0])]), int(placeholder.sum()))
+                        return
+                elif not compare_float(TANGENT_STREAM, actual, expected_tangents):
                     return
-                check.data.setdefault('tangentsMaxDegrees', {})[label] = tangent_degrees
-                check.data.setdefault('tangentsChanged', {})[label] = tangents_changed
+                check.data.setdefault('tangentsMaxDegrees', {})[label] = plan['maxDegrees']
+                check.data.setdefault('tangentsChanged', {})[label] = plan['changed']
+                if plan['unreferencedCount']:
+                    check.data.setdefault('tangentPlaceholders', []).append({
+                        'primitive': label, 'placeholderLanes': plan['unreferencedCount'], 'normalizedLanes': plan['normalizedCount'],
+                        'lanes': [int(i) for i in np.flatnonzero(placeholder)[:64]],
+                        'handedness': {'+1': int((expected_tangents[placeholder, 3] == 1).sum()), '-1': int((expected_tangents[placeholder, 3] == -1).sum())}})
             elif 'TANGENT' in attributes:
                 check.fail(Mismatch(label + '/TANGENT', 'presence', 'GLB has tangents, dump has none'))
                 return
@@ -772,13 +834,14 @@ def row_key(row):
 
 
 def expected_normals_row(prim):
-    """The geometry/normals row ModelGltfGeometry.NormalizeNormals emits for one dump primitive (lines 166-240) and the
-    zero-lane counts it declares. Flat mode skips the vertex scan (line 179): geometry.normals-preserved. Any zero lane
-    takes the ``if (invalid)`` branch (lines 194-227) INSTEAD of the normalized or preserved rows:
+    """The geometry/normals row ModelGltfGeometry.NormalizeNormals emits for one dump primitive (lines 167-241 at pinned
+    Shared 591d083) and the zero-lane counts it declares. Flat mode skips the vertex scan (line 180):
+    geometry.normals-preserved. Any zero lane takes the ``if (invalid)`` branch (lines 195-228) INSTEAD of the normalized
+    or preserved rows:
     geometry.unreferenced-normals-filled when no zero lane is referenced (reconstructedCount == 0, line 222), else
     geometry.zero-normals-reconstructed; a referenced zero lane whose incident area sum is zero is
     geometry.normal-direction-absent and no GLB is written. Without a zero lane the row is geometry.normals-normalized
-    when any lane changed (line 229) and geometry.normals-preserved otherwise (line 234). The two families are mutually
+    when any lane changed (line 230) and geometry.normals-preserved otherwise (line 235). The two families are mutually
     exclusive, and a reconstruction row always declares M + N >= 1.
 
     Returns (reason code, referenced zero count M, unreferenced zero count N, changed flag)."""
@@ -793,6 +856,16 @@ def expected_normals_row(prim):
     return ('geometry.normals-normalized' if changed else 'geometry.normals-preserved'), 0, 0, changed
 
 
+# The tangent rows of ModelGltfGeometry.NormalizeTangents (lines 299-321, pinned Shared 591d083) and the counts their
+# descriptions interpolate (lines 308 and 315: "Filled {unreferencedCount} unused zero-tangent slots with UnitX ...",
+# "Exactly {unreferencedCount} zero-tangent vertex slot(s) have no index references ...").
+TANGENT_ROW_CODES = ('geometry.tangents-normalized', 'geometry.tangents-preserved', 'geometry.tangent-basis-unsupported',
+                     'geometry.unreferenced-tangents-filled', 'geometry.unreferenced-tangent-placeholders')
+TANGENT_ROW_FEATURES = ('geometry/tangents', 'geometry/unreferenced-tangent-slots', 'geometry/tangent-normalization')
+FILLED_TANGENTS_TEXT = re.compile(r'Filled (\d+) unused zero-tangent slots')
+PLACEHOLDER_TANGENTS_TEXT = re.compile(r'Exactly (\d+) zero-tangent vertex slot\(s\)')
+
+
 def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
     check = result.check('fidelity rows: report versus GLB carrier and declared values')
     rows, fidelity, document = load_fidelity_rows(fidelity_path)
@@ -800,21 +873,40 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
     if carrier is None:
         check.fail(Mismatch('extras/multitoolFidelity', 'presence', 'absent from the GLB'))
         return
-    report_keys = {}
+    # Rows are kept as a LIST of keys, never a dict keyed by row_key: a dict collapses a duplicated row to its last copy,
+    # so a report carrying a row twice (or a wrong-count filled row ahead of the right one) would read as one agreeing
+    # row. The report and the carrier are compared as multisets, every row is judged below, and the row-set checks
+    # after the loop count occurrences (ModelGltfGeometry.NormalizeNormals / NormalizeTangents / LowerMorphs add each
+    # of their featureIds at most once per target: lines 195-239, 299-321 and 434-441 at pinned Shared 591d083).
+    report_list = []
     for row in rows:
         if row.get('isPending'):
             check.fail(Mismatch('fidelity/%s' % row.get('featureId'), 'pending', 'a resolved report still carries a pending row'))
             return
-        report_keys[row_key(row)] = row
-    carrier_keys = {row_key(row): row for row in carrier}
-    missing = [k for k in report_keys if k not in carrier_keys]
-    extra = [k for k in carrier_keys if k not in report_keys]
+        report_list.append(row_key(row))
+    carrier_list = [row_key(row) for row in carrier]
+    report_counts = collections.Counter(report_list)
+    carrier_counts = collections.Counter(carrier_list)
+
+    def surplus(side, other):
+        # A key absent from the other side is listed bare; a key present on both sides with fewer copies there is
+        # listed with both counts.
+        return [key if other.get(key, 0) == 0 else (key, 'x%d against x%d' % (side[key], other[key]))
+                for key in side if side[key] > other.get(key, 0)]
+
+    missing = surplus(report_counts, carrier_counts)
+    extra = surplus(carrier_counts, report_counts)
     if missing or extra:
         check.fail(Mismatch('fidelity/rows', 'set', 'rows in the report but not the GLB: %r; in the GLB but not the report: %r' % (missing[:3], extra[:3])))
         return
-    for key, row in report_keys.items():
+    carrier_rows = collections.defaultdict(list)
+    for row in carrier:
+        carrier_rows[row_key(row)].append(row)
+    paired = collections.Counter()
+    for key, row in zip(report_list, rows):
         rb = row.get('bounds') or {}
-        cb = carrier_keys[key].get('bounds') or {}
+        cb = carrier_rows[key][paired[key]].get('bounds') or {}  # the n-th report copy against the n-th carrier copy
+        paired[key] += 1
         if (rb.get('observedError'), rb.get('maximumError')) != (cb.get('observedError'), cb.get('maximumError')):
             check.fail(Mismatch('fidelity/%s' % key[4], 'bounds', 'report %r, GLB %r' % (rb, cb)))
             return
@@ -822,7 +914,7 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
     check.data['declaredValues'] = values  # live: a failure keeps the rows judged so far, including its diagnostics
     nodes = glb.json.get('nodes', [])
     parents = [n for n in nodes if str(n.get('name', '')).startswith('multitool coordinates/')]
-    for key, row in report_keys.items():
+    for row in rows:
         code = row.get('reasonCode')
         if code == 'coordinates.units-float32':
             match = re.search(r'stored float32 factor ([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)', row.get('description', ''))
@@ -873,7 +965,7 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
             prim = dump.meshes[target['index']]['primitives'][target['primitiveIndex']]
             expected_code, expected_m, expected_n, _ = expected_normals_row(prim)
             if code != expected_code:
-                # A zero lane takes the reconstruction branch instead (ModelGltfGeometry line 194); the writer never
+                # A zero lane takes the reconstruction branch instead (ModelGltfGeometry line 195); the writer never
                 # normalizes and reconstructs on one primitive.
                 values.append({'row': code, 'target': target, 'expectedRow': expected_code, 'measuredReconstructed': expected_m,
                                'measuredFilled': expected_n, 'present': False})
@@ -895,7 +987,7 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
                 entry['measuredPreviousPinAcosForm'] = previous
                 from_previous = declared is not None and abs(declared - previous) <= 1e-9
                 entry['declaredMatchesPreviousPin'] = from_previous
-                check.fail(Mismatch('fidelity/geometry/normals', 'value', 'declared %r degrees, measured %r (atan2 formula, pinned 0fe3212)%s' % (
+                check.fail(Mismatch('fidelity/geometry/normals', 'value', 'declared %r degrees, measured %r (atan2 formula, since Shared 0fe3212)%s' % (
                     declared, measured, ('; the declared value equals the previous pin\'s acos-form measurement %r, so this report was written by the previous writer (6c94992)' % previous)
                     if from_previous else '; the previous pin\'s acos form gives %r, which does not match either' % previous)))
                 return
@@ -903,43 +995,68 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
                 check.fail(Mismatch('fidelity/geometry/normals', 'outcome', 'outcome %r with bound %r; %r degrees against the 0.1 threshold expects %s'
                                     % (row.get('outcome'), bounds.get('maximumError'), measured, expected_outcome)))
                 return
-        elif code in ('geometry.tangents-normalized', 'geometry.tangents-preserved', 'geometry.tangent-basis-unsupported') and dump is not None:
+        elif code in TANGENT_ROW_CODES and dump is not None:
+            # ModelGltfGeometry.NormalizeTangents (pinned Shared 591d083): the row must be the one
+            # writer_rules.expected_tangent_rows derives for this featureId, with its outcome, its bound, and for the
+            # two placeholder rows the declared count equal to the oracle's count of unreferenced zero-direction lanes.
             target = row['target']
+            feature = row.get('featureId')
+            where = 'fidelity/%s' % feature
             prim = dump.meshes[target['index']]['primitives'][target['primitiveIndex']]
             if prim.tangents is None:
-                check.fail(Mismatch('fidelity/geometry/tangents', 'presence', 'row %s on a primitive whose dump has no tangents' % code))
+                check.fail(Mismatch(where, 'presence', 'row %s on a primitive whose dump has no tangents' % code))
                 return
-            _, measured, changed, invalid = rules.normalize_tangents(prim.tangents)
-            expected_code = ('geometry.tangent-basis-unsupported' if invalid else
-                             'geometry.tangents-normalized' if changed else 'geometry.tangents-preserved')
-            entry = {'row': code, 'target': target, 'measured': measured, 'changed': changed, 'invalidLanes': invalid,
-                     'expectedRow': expected_code, 'present': code == expected_code}
+            plan = rules.tangent_plan(prim.tangents, prim.indices)
+            measured = plan['maxDegrees']
+            expected = next((r for r in plan['rows'] if r['featureId'] == feature), None)
+            expected_code = expected['reasonCode'] if expected is not None else None
+            counts = '%d invalid lanes, %d normalized, %d unreferenced zero-direction lanes, changed %s, %r degrees' % (
+                plan['invalidCount'], plan['normalizedCount'], plan['unreferencedCount'], plan['changed'], measured)
+            entry = {'row': code, 'featureId': feature, 'target': target, 'measured': measured, 'changed': plan['changed'],
+                     'invalidLanes': plan['invalidCount'], 'normalizedLanes': plan['normalizedCount'], 'placeholderLanes': plan['unreferencedCount'],
+                     'expectedRow': expected_code, 'expectedRows': [[r['featureId'], r['reasonCode']] for r in plan['rows']],
+                     'present': code == expected_code}
             values.append(entry)
             if code == 'geometry.tangent-basis-unsupported':
-                check.fail(Mismatch('fidelity/geometry/tangents', 'unsupported', 'the report declares the tangent basis unsupported (no GLB is written) but a GLB exists; the oracle counts %d invalid lane(s)' % invalid))
+                check.fail(Mismatch(where, 'unsupported', 'the report declares the tangent basis unsupported (no GLB is written) but a GLB exists; the oracle counts %d invalid lane(s)' % plan['invalidCount']))
                 return
             if code != expected_code:
-                check.fail(Mismatch('fidelity/geometry/tangents', 'row', 'report has %s, the tangent rule expects %s (%d invalid lanes, changed %s, %r degrees)'
-                                    % (code, expected_code, invalid, changed, measured)))
+                check.fail(Mismatch(where, 'row', 'report has %s under %s, the tangent rule expects %s there (%s; expected rows %r)'
+                                    % (code, feature, expected_code, counts, entry['expectedRows'])))
                 return
             if code == 'geometry.tangents-normalized':
                 bounds = row.get('bounds') or {}
                 declared = bounds.get('observedError')
                 close = declared is not None and abs(declared - measured) <= 1e-9
-                expected_outcome = 'Approximated' if measured <= 0.1 else 'Degraded'
+                expected_outcome = expected['outcome']
                 entry.update({'declared': declared, 'present': close, 'outcome': row.get('outcome'), 'expectedOutcome': expected_outcome})
                 if not close:
-                    check.fail(Mismatch('fidelity/geometry/tangents', 'value', 'declared %r degrees, measured %r (atan2 formula)' % (declared, measured)))
+                    check.fail(Mismatch(where, 'value', 'declared %r degrees, measured %r (atan2 formula)' % (declared, measured)))
                     return
-                if bounds.get('maximumError') != 0.1 or row.get('outcome') != expected_outcome:
-                    check.fail(Mismatch('fidelity/geometry/tangents', 'outcome', 'outcome %r with bound %r; %r degrees against the 0.1 threshold expects %s'
+                if bounds.get('maximumError') != rules.MAXIMUM_TANGENT_DEGREES or row.get('outcome') != expected_outcome:
+                    check.fail(Mismatch(where, 'outcome', 'outcome %r with bound %r; %r degrees against the 0.1 threshold expects %s'
                                         % (row.get('outcome'), bounds.get('maximumError'), measured, expected_outcome)))
+                    return
+                continue
+            if row.get('outcome') != expected['outcome'] or row.get('bounds') is not None:
+                check.fail(Mismatch(where, 'outcome', 'row %s is %r with bounds %r; the tangent rule expects %s with no bound'
+                                    % (code, row.get('outcome'), row.get('bounds'), expected['outcome'])))
+                return
+            if code in ('geometry.unreferenced-tangents-filled', 'geometry.unreferenced-tangent-placeholders'):
+                pattern = FILLED_TANGENTS_TEXT if code == 'geometry.unreferenced-tangents-filled' else PLACEHOLDER_TANGENTS_TEXT
+                match = pattern.search(row.get('description', ''))
+                declared = int(match.group(1)) if match else None
+                agree = declared is not None and declared == expected['count'] == plan['unreferencedCount'] and declared > 0
+                entry.update({'declaredCount': declared, 'measuredCount': plan['unreferencedCount'], 'present': agree})
+                if not agree:
+                    check.fail(Mismatch(where, 'count', 'row %s declares %r unused zero-tangent slot(s) (pattern %r); the oracle counts %d unreferenced zero-direction lanes'
+                                        % (code, declared, pattern.pattern, plan['unreferencedCount'])))
                     return
         elif code in ('geometry.unreferenced-normals-filled', 'geometry.zero-normals-reconstructed') and dump is not None:
             target = row['target']
             prim = dump.meshes[target['index']]['primitives'][target['primitiveIndex']]
             # expected_code is a normalized or preserved code when the primitive has no zero lane: the writer emits a
-            # reconstruction row only inside its zero-lane branch (ModelGltfGeometry line 194), so a row declaring
+            # reconstruction row only inside its zero-lane branch (ModelGltfGeometry line 195), so a row declaring
             # 'Reconstructed 0 ... Filled 0' there is a row mismatch, never an agreeing count.
             expected_code, expected_m, expected_n, _ = expected_normals_row(prim)
             reconstructed = re.search(r'Reconstructed (\d+) zero normal\(s\)', row.get('description', ''))
@@ -971,38 +1088,87 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
         elif code in ('normal-map.green-inverted', 'normal-map.scalar-packed', 'image.normal-z-quantized'):
             values.append({'row': code, 'target': row['target'], 'present': True, 'note': 'checked by the image comparison'})
     if dump is not None:
-        # ModelGltfGeometry.LowerMorphs lines 391-394: the morph-tangent row exists exactly when the base tangents
-        # changed and the target carries tangent deltas. Judged on every primitive the writer evaluated (one that has a
-        # geometry/tangents row), over every morph target of its dump primitive.
-        evaluated = sorted({(k[1], k[2]) for k in report_keys if k[0] == 'Primitive' and k[4] == 'geometry/tangents'})
-        morph_rows = {(k[1], k[2], k[3]) for k in report_keys
-                      if k[0] == 'MorphTarget' and k[4] == 'geometry/morph-tangent-deformation' and k[6] == 'geometry.normalized-base-tangent-morph-unbounded'}
+        # ModelGltfGeometry.LowerMorphs lines 438-441 (pinned Shared 591d083): the morph-tangent row exists exactly when
+        # the base tangents changed (NormalizeTangents' ``changed``: a normalized lane or, since 1c2f5b7, a filled
+        # unreferenced zero-direction lane, lines 277 and 287) and the target carries tangent deltas. Judged on every
+        # primitive the writer evaluated (one that has a tangent row: geometry/tangents, or since 591d083
+        # geometry/unreferenced-tangent-slots or geometry/tangent-normalization, so a report missing only its
+        # geometry/tangents row is caught by the row-set check below, not here), over every morph target of its dump
+        # primitive. The row is added at most once per target (lines 438-441), so a target carrying it twice fails too.
+        evaluated = sorted({(k[1], k[2]) for k in report_list if k[0] == 'Primitive' and k[4] in TANGENT_ROW_FEATURES})
+        morph_list = [(k[1], k[2], k[3]) for k in report_list
+                      if k[0] == 'MorphTarget' and k[4] == 'geometry/morph-tangent-deformation' and k[6] == 'geometry.normalized-base-tangent-morph-unbounded']
+        morph_rows = set(morph_list)
+        morph_twice = sorted(k for k, n in collections.Counter(morph_list).items() if n > 1)
         expected_rows = set()
         targets_judged = 0
         for mi, pi in evaluated:
             prim = dump.meshes[mi]['primitives'][pi]
-            changed = prim.tangents is not None and rules.normalize_tangents(prim.tangents)[2]
+            changed = prim.tangents is not None and rules.tangent_plan(prim.tangents, prim.indices)['changed']
             for ti, dtarget in enumerate(prim.morph_targets):
                 targets_judged += 1
                 if changed and dtarget['tangentDeltas'] is not None:
                     expected_rows.add((mi, pi, ti))
-        values.append({'row': 'geometry.normalized-base-tangent-morph-unbounded', 'morphTargetsJudged': targets_judged,
-                       'expected': sorted(expected_rows), 'reported': sorted(morph_rows), 'present': expected_rows == morph_rows})
+        entry = {'row': 'geometry.normalized-base-tangent-morph-unbounded', 'morphTargetsJudged': targets_judged,
+                 'expected': sorted(expected_rows), 'reported': sorted(morph_rows), 'present': expected_rows == morph_rows and not morph_twice}
+        if morph_twice:
+            entry['reportedMoreThanOnce'] = morph_twice
+        values.append(entry)
         if expected_rows != morph_rows:
             check.fail(Mismatch('fidelity/geometry/morph-tangent-deformation', 'set', 'the rule expects the row on targets %r, the report carries it on %r'
                                 % (sorted(expected_rows - morph_rows), sorted(morph_rows - expected_rows))))
             return
+        if morph_twice:
+            check.fail(Mismatch('fidelity/geometry/morph-tangent-deformation', 'set', 'the report carries the row more than once on targets %r; '
+                                'the writer adds it at most once per target' % morph_twice))
+            return
+        # ModelGltfGeometry.NormalizeTangents emits exactly the rows writer_rules.expected_tangent_rows derives (lines
+        # 299-321): one geometry/tangents row, the geometry/unreferenced-tangent-slots row exactly when N > 0, and the
+        # normalization row under geometry/tangent-normalization when N > 0 (under geometry/tangents otherwise). Judged
+        # as a set of (featureId, reason code, outcome) on every primitive that has any tangent row AND on every dump
+        # primitive with tangents that a GLB primitive maps to (the writer lowered it), so a missing placeholder,
+        # filled or normalization row fails although no such row is present to be judged above. ``reported`` keeps
+        # every occurrence (a list, not a set), so a row the report carries twice fails as well: each featureId is added
+        # at most once per primitive.
+        tangent_evaluated = {(k[1], k[2]) for k in report_list if k[0] == 'Primitive' and k[4] in TANGENT_ROW_FEATURES}
+        if pairing is not None:
+            tangent_evaluated |= {mapped for mapped in pairing.primitive_map.values()
+                                  if dump.meshes[mapped[0]]['primitives'][mapped[1]].tangents is not None}
+        tangent_placeholder_primitives = []
+        for mi, pi in sorted(tangent_evaluated):
+            prim = dump.meshes[mi]['primitives'][pi]
+            if prim.tangents is None:
+                continue  # a tangent row on a primitive without tangents already failed above
+            plan = rules.tangent_plan(prim.tangents, prim.indices)
+            expected_set = sorted((r['featureId'], r['reasonCode'], r['outcome']) for r in plan['rows'])
+            reported = sorted((k[4], k[6], k[5]) for k in report_list
+                              if k[0] == 'Primitive' and k[1] == mi and k[2] == pi and k[4] in TANGENT_ROW_FEATURES)
+            if reported != expected_set:
+                values.append({'row': 'geometry/tangents (row set)', 'target': {'index': mi, 'primitiveIndex': pi},
+                               'expected': expected_set, 'reported': reported, 'present': False})
+                check.fail(Mismatch('fidelity/geometry/tangents', 'set', 'meshes/%d/primitives/%d carries %r, the tangent rule expects exactly %r '
+                                    '(%d invalid, %d normalized, %d unreferenced zero-direction lanes)'
+                                    % (mi, pi, reported, expected_set, plan['invalidCount'], plan['normalizedCount'], plan['unreferencedCount'])))
+                return
+            if plan['unreferencedCount']:
+                tangent_placeholder_primitives.append([mi, pi, plan['unreferencedCount']])
+        values.append({'row': 'geometry/tangents (row set)', 'primitivesJudged': len(tangent_evaluated),
+                       'placeholderPrimitives': tangent_placeholder_primitives, 'present': True})
         # ModelGltfGeometry.NormalizeNormals emits exactly one geometry/normals row per evaluated primitive and the
-        # geometry/unreferenced-normal-slots row exactly when N > 0 (lines 194-235). Judged on every primitive that has
+        # geometry/unreferenced-normal-slots row exactly when N > 0 (lines 195-239). Judged on every primitive that has
         # a geometry/normals row, so a normalized or preserved row on a primitive with a zero lane, a reconstruction row
-        # on one without, or an ABSENT placeholder row fails even though no such row is present to be judged above.
-        evaluated = sorted({(k[1], k[2]) for k in report_keys if k[0] == 'Primitive' and k[4] == 'geometry/normals'})
-        placeholder_rows = {(k[1], k[2]) for k in report_keys if k[0] == 'Primitive' and k[4] == 'geometry/unreferenced-normal-slots'}
+        # on one without, or an ABSENT placeholder row fails even though no such row is present to be judged above. Both
+        # rows are added at most once per primitive, so every occurrence is counted: a duplicated geometry/normals row
+        # fails the exactly-one comparison and a duplicated placeholder row fails below.
+        evaluated = sorted({(k[1], k[2]) for k in report_list if k[0] == 'Primitive' and k[4] == 'geometry/normals'})
+        placeholder_list = [(k[1], k[2]) for k in report_list if k[0] == 'Primitive' and k[4] == 'geometry/unreferenced-normal-slots']
+        placeholder_rows = set(placeholder_list)
+        placeholder_twice = sorted(k for k, n in collections.Counter(placeholder_list).items() if n > 1)
         expected_placeholders = set()
         for mi, pi in evaluated:
             prim = dump.meshes[mi]['primitives'][pi]
             expected_code, expected_m, expected_n, _ = expected_normals_row(prim)
-            reported = sorted(k[6] for k in report_keys if k[0] == 'Primitive' and k[1] == mi and k[2] == pi and k[4] == 'geometry/normals')
+            reported = sorted(k[6] for k in report_list if k[0] == 'Primitive' and k[1] == mi and k[2] == pi and k[4] == 'geometry/normals')
             if reported != [expected_code]:
                 values.append({'row': 'geometry/normals', 'target': {'index': mi, 'primitiveIndex': pi}, 'expectedRow': expected_code,
                                'reported': reported, 'present': False})
@@ -1011,11 +1177,19 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
                 return
             if expected_n > 0:
                 expected_placeholders.add((mi, pi))
-        values.append({'row': 'geometry.unreferenced-normal-placeholders', 'primitivesJudged': len(evaluated),
-                       'expected': sorted(expected_placeholders), 'reported': sorted(placeholder_rows), 'present': expected_placeholders == placeholder_rows})
+        entry = {'row': 'geometry.unreferenced-normal-placeholders', 'primitivesJudged': len(evaluated),
+                 'expected': sorted(expected_placeholders), 'reported': sorted(placeholder_rows),
+                 'present': expected_placeholders == placeholder_rows and not placeholder_twice}
+        if placeholder_twice:
+            entry['reportedMoreThanOnce'] = placeholder_twice
+        values.append(entry)
         if expected_placeholders != placeholder_rows:
             check.fail(Mismatch('fidelity/geometry/unreferenced-normal-slots', 'set', 'the rule expects the placeholder row on primitives %r, the report carries it on %r'
                                 % (sorted(expected_placeholders - placeholder_rows), sorted(placeholder_rows - expected_placeholders))))
+            return
+        if placeholder_twice:
+            check.fail(Mismatch('fidelity/geometry/unreferenced-normal-slots', 'set', 'the report carries the placeholder row more than once on primitives %r; '
+                                'the writer adds it at most once per primitive' % placeholder_twice))
             return
     check.data['declaredValues'] = values
     check.data['rowCount'] = len(rows)
@@ -1074,23 +1248,81 @@ def accessor_element_offset(glb, accessor_index, element):
     return view.get('byteOffset', 0) + accessor.get('byteOffset', 0) + element * stride
 
 
-def mutate_tangent_w(glb_bytes):
-    """A copy of the GLB with the handedness sign (w) of the first TANGENT lane of the first tangent-bearing primitive
-    flipped (its sign bit inverted, so +1 becomes -1 and -1 becomes +1). Returns (mutated bytes, description) or
-    (None, None) when no primitive carries a TANGENT accessor."""
+def tangent_placeholder_lanes(dump, pairing, gi, pi):
+    """The unreferenced zero-direction tangent lanes (``writer_rules.tangent_plan``, the (1, 0, 0, w) placeholders) of
+    the dump primitive GLB primitive (gi, pi) maps to, or None when it maps to none, carries no tangents, or its
+    indices leave the vertex domain (the writer throws there; the accessor check reports it)."""
+    if dump is None or pairing is None or (gi, pi) not in pairing.primitive_map:
+        return None
+    di, dpi = pairing.primitive_map[(gi, pi)]
+    prim = dump.meshes[di]['primitives'][dpi]
+    if prim.tangents is None:
+        return None
+    try:
+        return rules.tangent_plan(prim.tangents, prim.indices)['placeholder']
+    except ValueError:
+        return None
+
+
+def mutate_tangent_w(glb_bytes, dump=None, pairing=None):
+    """A copy of the GLB with the handedness sign (w) of one TANGENT lane of the first tangent-bearing primitive flipped
+    (its sign bit inverted, so +1 becomes -1 and -1 becomes +1): lane 0, or, when the dump says the primitive carries
+    tangent placeholders (``tangent_placeholder_lanes``), the first lane that is NOT one, so the flip lands in the
+    authored lanes the ``TANGENT`` stream compares (a flip on a placeholder lane is reported on the placeholder stream,
+    which is the other control's). Returns (mutated bytes, description) or (None, None) when no primitive carries a
+    TANGENT accessor with such a lane."""
     glb = Glb(glb_bytes)
     for gi, mesh in enumerate(glb.json.get('meshes', [])):
         for pi, primitive in enumerate(mesh['primitives']):
             index = primitive['attributes'].get('TANGENT')
-            if index is None or glb.json['accessors'][index]['count'] == 0:
+            count = glb.json['accessors'][index]['count'] if index is not None else 0
+            if index is None or count == 0:
                 continue
+            lane = 0
+            placeholders = tangent_placeholder_lanes(dump, pairing, gi, pi)
+            skipped = None
+            if placeholders is not None and placeholders.size == count and placeholders.any():
+                free = np.flatnonzero(~placeholders)
+                if free.size == 0:
+                    continue
+                lane = int(free[0])
+                skipped = int(placeholders.sum())
             bin_chunk = bytearray(glb.bin)
-            offset = accessor_element_offset(glb, index, 0) + 12
+            offset = accessor_element_offset(glb, index, lane) + 12
             old = struct.unpack_from('<f', bin_chunk, offset)[0]
             bits = struct.unpack_from('<I', bin_chunk, offset)[0] ^ 0x80000000
             struct.pack_into('<I', bin_chunk, offset, bits)
             new = struct.unpack_from('<f', bin_chunk, offset)[0]
-            description = {'mesh': gi, 'primitive': pi, 'lane': 0, 'wBefore': old, 'wAfter': new, 'where': 'meshes/%d/primitives/%d' % (gi, pi)}
+            description = {'mesh': gi, 'primitive': pi, 'lane': lane, 'wBefore': old, 'wAfter': new, 'where': 'meshes/%d/primitives/%d' % (gi, pi)}
+            if skipped is not None:
+                description['tangentPlaceholderLanes'] = skipped
+            return rebuild_glb(json.loads(glb.json_bytes.decode('utf-8')), bytes(bin_chunk)), description
+    return None, None
+
+
+def mutate_placeholder_tangent(glb_bytes, dump, pairing):
+    """A copy of the GLB in which the first unreferenced zero-direction tangent lane (a lane the writer fills with
+    (1, 0, 0, w), ModelGltfGeometry line 281 at pinned Shared 591d083) of the first primitive that has one is rewritten
+    as (0, 1, 0, w), its stored w kept: still a unit direction with an exact handedness, so a length or handedness test
+    cannot see it and only the exact placeholder comparison can. Returns (mutated bytes, description) or (None, None)
+    when no such lane exists."""
+    glb = Glb(glb_bytes)
+    for gi, mesh in enumerate(glb.json.get('meshes', [])):
+        for pi, primitive in enumerate(mesh['primitives']):
+            index = primitive['attributes'].get('TANGENT')
+            if index is None:
+                continue
+            placeholders = tangent_placeholder_lanes(dump, pairing, gi, pi)
+            if placeholders is None or not placeholders.any() or glb.json['accessors'][index]['count'] != placeholders.size:
+                continue
+            lane = int(np.flatnonzero(placeholders)[0])
+            bin_chunk = bytearray(glb.bin)
+            offset = accessor_element_offset(glb, index, lane)
+            before = list(struct.unpack_from('<4f', bin_chunk, offset))
+            struct.pack_into('<3f', bin_chunk, offset, 0.0, 1.0, 0.0)
+            after = list(struct.unpack_from('<4f', bin_chunk, offset))
+            description = {'mesh': gi, 'primitive': pi, 'lane': lane, 'before': before, 'after': after,
+                           'placeholderLanes': int(placeholders.sum()), 'where': 'meshes/%d/primitives/%d' % (gi, pi)}
             return rebuild_glb(json.loads(glb.json_bytes.decode('utf-8')), bytes(bin_chunk)), description
     return None, None
 
@@ -1155,15 +1387,17 @@ def mutated_stream(dump, pairing, description, stream):
 
 CONTROL_TANGENT_W = 'handedness sign of one TANGENT lane flipped in a copy of the GLB'
 CONTROL_PLACEHOLDER = 'one unreferenced zero-normal placeholder lane rewritten as (1, 0, 0) in a copy of the GLB'
+CONTROL_TANGENT_PLACEHOLDER = 'one unreferenced zero-tangent placeholder lane rewritten as (0, 1, 0, w) in a copy of the GLB'
 
-# The two accessor controls. Each names its mutation (a callable of (GLB bytes, dump, pairing) returning (mutated bytes,
+# The three accessor controls. Each names its mutation (a callable of (GLB bytes, dump, pairing) returning (mutated bytes,
 # description) or (None, None) when the sample has nothing to mutate), the stream label the verdict must see the
 # mismatch on, the file the mutated copy is saved as, the not-applicable reason, and how the description reads.
 GEOMETRY_CONTROLS = {
     CONTROL_TANGENT_W: {
-        # The tangent comparison keeps every w exactly (ModelGltfGeometry line 279 writes the source w), so a flipped
-        # sign must be reported as a value mismatch on that primitive's TANGENT stream.
-        'mutate': lambda glb_bytes, dump, pairing: mutate_tangent_w(glb_bytes),
+        # The tangent comparison keeps every w exactly (ModelGltfGeometry keeps the source w on every lane it writes:
+        # lines 281, 286 and 296 at pinned Shared 591d083), so a flipped sign must be reported as a value mismatch on
+        # that primitive's TANGENT stream; the flip avoids the placeholder lanes, which the next control owns.
+        'mutate': mutate_tangent_w,
         'stream': TANGENT_STREAM,
         'file': 'control-tangent-w-flip.glb',
         'notApplicable': 'not applicable: no primitive carries a TANGENT accessor',
@@ -1179,8 +1413,19 @@ GEOMETRY_CONTROLS = {
         'describe': lambda d: '%s lane %d (one of %d placeholder lanes) rewritten %r -> %r' % (
             d['where'], d['lane'], d['placeholderLanes'], d['before'], d['after']),
     },
+    CONTROL_TANGENT_PLACEHOLDER: {
+        # The rewritten lane keeps a unit direction and its exact handedness, so only the exact (1, 0, 0, w) comparison
+        # of the tangent placeholder lanes can report it; the verdict names that comparison's own stream label (a
+        # mismatch on the authored TANGENT lanes, compared first, is masking, not detection).
+        'mutate': mutate_placeholder_tangent,
+        'stream': TANGENT_PLACEHOLDER_STREAM,
+        'file': 'control-placeholder-tangent.glb',
+        'notApplicable': 'not applicable: no primitive has a zero-direction tangent lane that no triangle index references',
+        'describe': lambda d: '%s lane %d (one of %d tangent placeholder lanes) rewritten %r -> %r' % (
+            d['where'], d['lane'], d['placeholderLanes'], d['before'], d['after']),
+    },
 }
-GEOMETRY_CONTROL_ORDER = (CONTROL_TANGENT_W, CONTROL_PLACEHOLDER)
+GEOMETRY_CONTROL_ORDER = (CONTROL_TANGENT_W, CONTROL_PLACEHOLDER, CONTROL_TANGENT_PLACEHOLDER)
 
 
 def run_geometry_control(name, sample_id, glb_bytes, dump, pairing, pristine, work_dir):
@@ -1211,14 +1456,55 @@ def run_geometry_control(name, sample_id, glb_bytes, dump, pairing, pristine, wo
     return control
 
 
+CONTROL_MASK = 'MASK alpha cutoff written as T/255 in a copy of the GLB'
+
+
+def run_mask_control(sample_id, glb_bytes, glb, dump, pairing, work_dir):
+    """The MASK control: the cutoff of the first material that takes the eight-bit Greater MASK rule is rewritten as
+    T/255 in a copy of the GLB (``control-mask-cutoff.glb`` under ``work_dir``) and ``check_materials`` runs on it
+    against the untouched dump; any failure reads detected (the corpus verdict since the first cut). The same function
+    serves the corpus run (``run_controls``) and the synthetic exercise. Returns the control dict the receipt records."""
+    control = {'name': CONTROL_MASK, 'detected': None, 'detail': None}
+    mask_material = None
+    for gi in range(len(glb.json.get('materials', []))):
+        state = dump.materials[pairing.material_map[gi]].get('renderState')
+        if rules.mask_rule_applies(state):
+            mask_material = (gi, state['alphaTest']['rawReference'])
+            break
+    if mask_material is None:
+        control['detail'] = 'not applicable: no material takes the eight-bit Greater MASK rule'
+        return control
+    gi, raw = mask_material
+    mutated = mutate_alpha_cutoff(glb_bytes, gi, raw / 255.0)
+    mutated_glb = Glb(mutated)
+    probe = HopResult('B-control', sample_id)
+    check_materials(probe, mutated_glb, dump, pairing)
+    failed = probe.checks[-1].passed is False
+    control['detected'] = failed
+    control['detail'] = 'material %d cutoff rewritten to %r (T=%d): %s' % (gi, raw / 255.0, raw, 'mismatch reported' if failed else 'NOT detected')
+    control['firstMismatch'] = probe.checks[-1].mismatches[0].to_dict() if probe.checks[-1].mismatches else None
+    control['expectedMismatchWhere'] = 'materials/%d (%s)/alphaCutoff' % (gi, glb.json['materials'][gi].get('name'))
+    path = os.path.join(work_dir, 'control-mask-cutoff.glb')
+    with open(path, 'wb') as f:
+        f.write(mutated)
+    control['files'] = {'glb': path, 'glbSha256': sha256_bytes(mutated)}
+    return control
+
+
+# The controls ``synthetic_control_exercise`` can run on the gate1a_synthetic set: the three accessor controls and the
+# MASK control. The two image controls and the UV shift are reached by every textured corpus sample.
+SYNTHETIC_CONTROLS = GEOMETRY_CONTROL_ORDER + (CONTROL_MASK,)
+
+
 def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
-    """Exercise one accessor control on the hand-built artifact set of ``gate1a_synthetic``, for a control no corpus
-    sample reaches.
+    """Exercise one accessor control, or the MASK control, on the hand-built artifact set of ``gate1a_synthetic``, for a
+    control no corpus sample reaches.
 
     Writes the synthetic dump, GLB and fidelity report into ``work_dir`` (a fresh temporary directory when None), runs
-    the SAME pristine checks (``check_geometry`` on the accessors, ``check_fidelity`` on the rows), the SAME mutation
-    (``GEOMETRY_CONTROLS[name]['mutate']``) and the SAME verdict (``geometry_control_verdict``, through
-    ``run_geometry_control``) the corpus run uses; nothing is reimplemented. ``pristine_set`` is the set builder,
+    the SAME pristine checks (``check_geometry`` on the accessors, ``check_fidelity`` on the rows, ``check_materials``
+    on the materials), the SAME mutation (``GEOMETRY_CONTROLS[name]['mutate']``, or the cutoff rewrite of
+    ``run_mask_control``) and the SAME verdict (``geometry_control_verdict`` through ``run_geometry_control``, or
+    ``run_mask_control``'s) the corpus run uses; nothing is reimplemented. ``pristine_set`` is the set builder,
     ``gate1a_synthetic.write_pristine_set`` unless a self-check passes a drifted one.
 
     Returns None for a control that has no synthetic exercise. Otherwise a dict: ``detected`` (True only when the
@@ -1229,7 +1515,7 @@ def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
     ``expectedMismatchWhere``, ``artifactSha256`` (the pristine glb / dump / fidelity and the mutated copy),
     ``firstMismatch``, ``mutation``, ``pristineChecks`` (the accessor and fidelity checks on the untouched set),
     ``files`` and ``workDir``."""
-    if control_name not in GEOMETRY_CONTROLS:
+    if control_name not in SYNTHETIC_CONTROLS:
         return None
     import gate1a_synthetic  # imported here: gate1a_synthetic takes rebuild_glb from this module
     build_set = pristine_set or gate1a_synthetic.write_pristine_set
@@ -1243,7 +1529,12 @@ def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
     check_geometry(baseline, glb, dump, pairing)
     pristine = baseline.checks[-1]
     check_fidelity(baseline, glb, artifacts['fidelity'], dump, pairing)
-    control = run_geometry_control(control_name, 'synthetic', glb_bytes, dump, pairing, pristine, work_dir)
+    check_materials(baseline, glb, dump, pairing)
+    if control_name in GEOMETRY_CONTROLS:
+        control = run_geometry_control(control_name, 'synthetic', glb_bytes, dump, pairing, pristine, work_dir)
+    else:
+        os.makedirs(work_dir, exist_ok=True)
+        control = run_mask_control('synthetic', glb_bytes, glb, dump, pairing, work_dir)
     verdict = control.get('detected')
     # The gate: a pristine failure on a corpus sample fails its hop, so a detection on a synthetic set whose own
     # pristine check fails must not stand in for one. The placeholder stream is compared ahead of TANGENT, so the
@@ -1252,7 +1543,7 @@ def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
     pristine_passed = not failed_pristine
     detected = verdict is True and pristine_passed
     if pristine_passed:
-        pristine_state = 'pristine accessor and fidelity checks passed'
+        pristine_state = 'pristine accessor, fidelity and material checks passed'
     else:
         pristine_state = 'pristine %s; the synthetic set is out of step with writer_rules, so the exercise reads NOT detected' % '; '.join(
             '%s check %s at %s' % (c.name.split(':')[0], 'FAILED' if c.passed is False else 'not run',
@@ -1464,29 +1755,9 @@ def run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir):
             control['firstMismatch'] = probe.checks[-1].mismatches[0].to_dict() if probe.checks[-1].mismatches else None
             control['files'] = {'dds': dds_path, 'ddsSha256': sha256_bytes(mutated_dds), 'glb': glb_path, 'glbSha256': sha256_bytes(mutated_glb)}
     result.controls.append(control)
-    # Control 2: the MASK cutoff written as T/255 in a copy of the GLB.
-    control = {'name': 'MASK alpha cutoff written as T/255 in a copy of the GLB', 'detected': None, 'detail': None}
-    mask_material = None
-    for gi in range(len(glb.json.get('materials', []))):
-        state = dump.materials[pairing.material_map[gi]].get('renderState')
-        if rules.mask_rule_applies(state):
-            mask_material = (gi, state['alphaTest']['rawReference'])
-            break
-    if mask_material is None:
-        control['detail'] = 'not applicable: no material takes the eight-bit Greater MASK rule'
-    else:
-        gi, raw = mask_material
-        mutated = mutate_alpha_cutoff(glb_bytes, gi, raw / 255.0)
-        mutated_glb = Glb(mutated)
-        probe = HopResult('B-control', result.sample_id)
-        check_materials(probe, mutated_glb, dump, pairing)
-        failed = probe.checks[-1].passed is False
-        control['detected'] = failed
-        control['detail'] = 'material %d cutoff rewritten to %r (T=%d): %s' % (gi, raw / 255.0, raw, 'mismatch reported' if failed else 'NOT detected')
-        control['firstMismatch'] = probe.checks[-1].mismatches[0].to_dict() if probe.checks[-1].mismatches else None
-        with open(os.path.join(work_dir, 'control-mask-cutoff.glb'), 'wb') as f:
-            f.write(mutated)
-    result.controls.append(control)
+    # Control 2: the MASK cutoff written as T/255 in a copy of the GLB (run_mask_control, shared with the synthetic
+    # exercise).
+    result.controls.append(run_mask_control(result.sample_id, glb_bytes, glb, dump, pairing, work_dir))
     # Control 3: a one-texel UV shift in a copy of the GLB.
     control = {'name': 'one-texel UV shift in a copy of the GLB', 'detected': None, 'detail': None}
     width = None
@@ -1534,8 +1805,9 @@ def run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir):
         control['probeDetail'] = probe.checks[-1].detail
     result.controls.append(control)
     pristine = next((c for c in result.checks if c.name.startswith('accessors:')), None)
-    # Controls 5 and 6: the handedness sign of one TANGENT lane flipped, and one unreferenced zero-normal placeholder
-    # lane rewritten as (1, 0, 0), each in a copy of the GLB (GEOMETRY_CONTROLS). The same helper serves the synthetic
-    # exercise, so a control the corpus never reaches is judged by exactly this mutation, check and verdict.
+    # Controls 5, 6 and 7: the handedness sign of one TANGENT lane flipped, one unreferenced zero-normal placeholder
+    # lane rewritten as (1, 0, 0), and one unreferenced zero-tangent placeholder lane rewritten as (0, 1, 0, w), each in
+    # a copy of the GLB (GEOMETRY_CONTROLS). The same helper serves the synthetic exercise, so a control the corpus
+    # never reaches is judged by exactly this mutation, check and verdict.
     for name in GEOMETRY_CONTROL_ORDER:
         result.controls.append(run_geometry_control(name, result.sample_id, glb_bytes, dump, pairing, pristine, work_dir))

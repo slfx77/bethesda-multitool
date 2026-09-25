@@ -17,11 +17,11 @@ leaves the finished samples on disk. The validator is located with the Shared ``
 Two verdicts per hop and sample: ``passed`` speaks for the artifact (checks only) and ``oracleValid`` for the
 oracle (its controls). A control that was not detected marks the hop INVALID, distinct from an artifact
 failure; a control that is not applicable on a sample is neutral. A control that no sample reached (detected 0,
-not detected 0) is exercised synthetically when its hop module offers ``synthetic_control_exercise`` (hop B's two
-accessor controls, on the hand-built set of ``gate1a_synthetic``, through the same mutation, pristine check and
-verdict the corpus run uses); the receipt records that exercise under the control entry (``syntheticExercise``,
-``neverReachedByCorpus``), its artifacts are saved under ``<out>/synthetic/hop-<hop>/<control>/``, and the markdown
-status reads EXERCISED SYNTHETICALLY. A synthetic exercise stands in for a corpus detection only when it reports
+not detected 0) is exercised synthetically when its hop module offers ``synthetic_control_exercise`` (hop B's three
+accessor controls and its MASK control, on the hand-built set of ``gate1a_synthetic``, through the same mutation,
+pristine checks and verdict the corpus run uses); the receipt records that exercise under the control entry
+(``syntheticExercise``, ``neverReachedByCorpus``), its artifacts are saved under
+``<out>/synthetic/hop-<hop>/<control>/``, and the markdown status reads EXERCISED SYNTHETICALLY. A synthetic exercise stands in for a corpus detection only when it reports
 ``detected`` AND every pristine check it records on its untouched set passed (``pristineChecks``,
 ``pristinePassed``): a detection on a set that drifted from ``writer_rules`` proves nothing, exactly as a pristine
 failure on a corpus sample fails its hop. A control neither reached by the corpus nor detected synthetically (no
@@ -131,19 +131,33 @@ def hop_not_applicable_entry(hop, sample_id, check_name, detail):
     return result.to_dict()
 
 
-def record_refusal_evidence(entry, dump_path):
+def record_refusal_evidence(entry, dump_path, partial_reasons=None):
     """On a partial sample with a dump, record what the dump says about the missing GLB: the primitives whose tangents
     carry an invalid lane (the writer's ``geometry.tangent-basis-unsupported`` refusal, no GLB written) and those it
-    would normalize. Evidence only; a dump that cannot be read leaves the entry not applicable with the reason."""
+    would normalize or fill. Evidence only; a dump that cannot be read leaves the entry not applicable with the reason.
+
+    The manifest names no writer pin, so when the pinned rule (591d083) predicts no tangent refusal but the previous
+    pin's rule (0fe3212, every zero direction refused) does, the detail says so rather than reading as "no tangent
+    refusal" for an older writer's artifacts, and it names which writer's tangent-basis refusal text the manifest's
+    ``partialReasons`` quote (``hop_b.manifest_tangent_refusal``). A refusal both rules predict keeps its detail text;
+    the quoted text is in the evidence either way."""
     check = entry['checks'][0]
     try:
-        evidence = hop_b.dump_refusal_evidence(Dump(dump_path))
+        evidence = hop_b.dump_refusal_evidence(Dump(dump_path), partial_reasons)
     except Exception as failure:  # noqa: BLE001 - evidence on a partial sample must never fail the driver
         check['data']['refusalEvidence'] = {'error': '%s: %s' % (type(failure).__name__, failure)}
         return
     check['data']['refusalEvidence'] = evidence
+    previous = evidence['previousPinRule']
     if evidence['refusalPredictedByTangents']:
+        # Both pins refuse these lanes (a referenced zero, nonfinite or unhanded lane), so the text is pin-neutral and
+        # kept as it was; the quoted refusal text is still recorded in the evidence.
         check['detail'] += '; the dump carries invalid tangent lanes on %d primitive(s), which the GLB writer refuses' % len(evidence['invalidTangentPrimitives'])
+    elif previous['refusalPredictedByTangents']:
+        quoted = evidence['manifestQuotesTangentRefusal']
+        check['detail'] += ('; the dump carries zero-direction tangent lanes no index references on %d primitive(s), which the previous writer '
+                            '(Shared 0fe3212) refuses and the pinned writer (Shared 591d083) fills with (1, 0, 0, w); the manifest quotes %s'
+                            % (len(previous['invalidTangentPrimitives']), 'the %s tangent-basis refusal' % quoted if quoted else 'no tangent-basis refusal'))
 
 
 def run_hop(hop, sample_id, runner):
@@ -266,7 +280,7 @@ def main(argv=None):
             # gate through samplesIncomplete).
             hops['B'] = hop_not_applicable_entry('B', sample_id, 'GLB versus dump', 'no GLB artifact (sample declared partial by the manifest)')
             if sample.get('dump'):
-                record_refusal_evidence(hops['B'], sample['dump'])
+                record_refusal_evidence(hops['B'], sample['dump'], sample.get('partialReasons'))
         else:
             hops['B'] = hop_error_entry('B', sample_id, 'no GLB artifact')
         hops['C'] = run_hop('C', sample_id, lambda: hop_c.run(sample, os.path.join(work, 'hop-c')))

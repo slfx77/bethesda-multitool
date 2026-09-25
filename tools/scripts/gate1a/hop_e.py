@@ -3,8 +3,9 @@
 
 Positions, indices, UVs, normals and tangents must agree after each writer's declared conversions: the package
 stores source bits, the GLB stores source bits for positions and UVs, normalized normals, tangents normalized
-where they fall outside the float32 unit tolerance (``writer_rules.normalize_tangents``), and reversed triangle
-corners for clockwise materials (the material's front face is read from the package manifest, not from the GLB). Packed
+where they fall outside the float32 unit tolerance and (1, 0, 0, w) on the zero-direction lanes no package index
+references (``writer_rules.normalize_tangents``, pinned Shared 591d083), and reversed triangle corners for clockwise
+materials (the material's front face is read from the package manifest, not from the GLB). Packed
 image bytes must equal the dump's Original or StandardPayload bytes, and every GLB PNG must equal the pinned
 Pillow decode of the packed DDS (plus the declared normal preparation) within 1/255.
 Control: one UV swapped (u and v exchanged on one vertex) in a copy of the package only.
@@ -119,12 +120,14 @@ def compare_geometry(result, glb, package, pairing):
                     return
             if pprim.get('tangent') is not None and 'TANGENT' in attributes:
                 # The package stores the source tangents; the GLB stores them after ModelGltfGeometry.NormalizeTangents
-                # (``rules.normalize_tangents``: a lane outside the float32 unit tolerance normalized in double, w kept).
-                # An invalid lane means the GLB writer refused, so a GLB that exists contradicts the package.
-                expected_tangents, _, _, invalid_tangents = rules.normalize_tangents(package.stream(pprim['tangent']))
+                # (``rules.normalize_tangents``, pinned Shared 591d083: a lane outside the float32 unit tolerance
+                # normalized in double, w kept; a zero-direction lane that no index of the package's own index stream
+                # references becomes (1, 0, 0, w)). An invalid lane (a referenced zero direction, a nonfinite direction,
+                # w not exactly +1/-1) means the GLB writer refused, so a GLB that exists contradicts the package.
+                expected_tangents, _, _, invalid_tangents = rules.normalize_tangents(package.stream(pprim['tangent']), package_indices)
                 if invalid_tangents:
                     check.fail(Mismatch(label + '/TANGENT', 'unsupported', '%d package tangent lane(s) are invalid for the GLB writer '
-                                        '(zero or nonfinite direction, or w not exactly +1/-1), yet a GLB exists' % invalid_tangents))
+                                        '(referenced zero or nonfinite direction, or w not exactly +1/-1), yet a GLB exists' % invalid_tangents))
                     return
                 streams += 1
                 mismatch = first_bit_mismatch(glb.accessor(attributes['TANGENT']), expected_tangents, label + '/TANGENT')

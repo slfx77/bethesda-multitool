@@ -12,8 +12,10 @@ Order of operations in the writer (ModelGltfLowering.Apply, lines 18-62):
   3. Materials are lowered (ModelGltfMaterials.PlanCore / Apply).
   4. Meshes are lowered per primitive (ModelGltfPrimitives.Apply -> ModelGltfGeometry.Apply): non-unit normals
      normalized and zero normals reconstructed or filled, tangents outside the float32 unit tolerance normalized
-     (pinned Shared 0fe3212; the previous pin refused them), weights normalized, absolute morphs turned into float32
-     deltas, then triangle winding reversed for clockwise materials (ModelGltfWinding.Indices).
+     (since Shared 0fe3212; the pin before it refused them) and zero-direction tangents that no index references
+     filled with (1, 0, 0) and their authored handedness (since Shared 1c2f5b7, pinned 591d083; 0fe3212 refused them),
+     weights normalized, absolute morphs turned into float32 deltas, then triangle winding reversed for clockwise
+     materials (ModelGltfWinding.Indices).
   5. The units factor and the basis rotation are applied ONCE, on a new "multitool coordinates/<root>" parent
      node per scene root (ModelGltfCoordinates.Apply, line 100). Vertex data stays in source units and in the
      source basis; nothing rotates or scales the accessors themselves.
@@ -95,7 +97,7 @@ def coordinate_parent_matrix(meters_per_unit, option_scale, basis):
 
 
 def direction_degrees(source, output):
-    """ModelGltfGeometry.DirectionDegrees (lines 508-515), pinned Shared 0fe3212.
+    """ModelGltfGeometry.DirectionDegrees (lines 555-562 at pinned Shared 591d083; lines 508-515 at 0fe3212, unchanged).
 
     The angle between a source direction and its float32 normalization, as the writer measures it::
 
@@ -141,9 +143,9 @@ def previous_pin_direction_degrees(source, output):
 
 
 def _normalize_directions(source):
-    """The shared arithmetic of NormalizeNormals: double squared length (``LengthSquared``, line 502:
+    """The shared arithmetic of NormalizeNormals: double squared length (``LengthSquared``, line 549 at 591d083:
     ``(double)X * X + (double)Y * Y + (double)Z * Z``), a lane whose squared length is neither 0 nor exactly 1
-    becomes ``(float)(component / Math.Sqrt(squared))`` per component (lines 184-186).
+    becomes ``(float)(component / Math.Sqrt(squared))`` per component (lines 185-187).
 
     Returns (expected float32 lanes, change mask, double squared lengths)."""
     s64 = source.astype(np.float64)
@@ -156,10 +158,10 @@ def _normalize_directions(source):
 
 
 def normalize_normals(normals, normal_mode):
-    """ModelGltfGeometry.NormalizeNormals (lines 166-240).
+    """ModelGltfGeometry.NormalizeNormals (lines 167-241 at 591d083).
 
     A normal whose double squared length is neither 0 nor exactly 1 is normalized (``_normalize_directions``); the
-    direction change is measured by ``direction_degrees`` (line 187). Zero normals are reconstructed or filled by
+    direction change is measured by ``direction_degrees`` (line 188). Zero normals are reconstructed or filled by
     ``SceneVertexNormals.ReconstructMissing`` (see ``hop_b.zero_normal_lanes``), which this module does not reproduce.
 
     Returns (expected float32 normals or None when NormalMode is Flat, max direction change in degrees,
@@ -182,17 +184,48 @@ def previous_pin_normal_degrees(normals, normal_mode):
     return float(previous_pin_direction_degrees(source[change], out[change]).max()) if change.any() else 0.0
 
 
-def classify_tangents(tangents):
-    """The per-lane classes of ModelGltfGeometry.NormalizeTangents (lines 261-281), in the writer's order of tests.
+# ModelGltfGeometry.MaximumTangentDegrees (line 17): the bound of the geometry.tangents-normalized row.
+MAXIMUM_TANGENT_DEGREES = 0.1
+# The direction an unreferenced zero-direction tangent lane receives: ``new Vector4(1, 0, 0, value.W)`` (line 281),
+# +0 in y and z whatever zero sign the source lane carried; w is the authored +1 or -1, bit for bit.
+TANGENT_PLACEHOLDER_DIRECTION = (1.0, 0.0, 0.0)
+
+
+def referenced_vertices(indices, vertex_count):
+    """ModelGltfGeometry.ReferencedVertices (lines 331-345, pinned Shared 591d083): one flag per vertex slot, set for
+    every entry of the primitive's index list (every corner of every triangle, degenerate triangles included); nothing
+    is inferred from coincident positions. This is the same marking the normal placeholders use
+    (SceneVertexNormals.ReconstructMissing lines 119-130, ``hop_b.zero_normal_lanes``).
+
+    An index outside ``[0, vertex_count)`` raises ValueError, as the writer's ``(uint)vertex >= (uint)referenced.Length``
+    test (line 339) throws InvalidDataException; a negative index is out of range there too (numpy fancy indexing would
+    silently wrap it, which is why the bound is tested before marking)."""
+    idx = np.asarray(indices, dtype=np.int64).reshape(-1)
+    referenced = np.zeros(int(vertex_count), dtype=bool)
+    if idx.size:
+        if int(idx.min()) < 0 or int(idx.max()) >= vertex_count:
+            raise ValueError('an index lies outside the original vertex domain [0, %d): min %d, max %d (ModelGltfGeometry line 339 '
+                             'throws InvalidDataException)' % (vertex_count, int(idx.min()), int(idx.max())))
+        referenced[idx] = True
+    return referenced
+
+
+def classify_tangents(tangents, indices):
+    """The per-lane classes of ModelGltfGeometry.NormalizeTangents (lines 265-298, pinned Shared 591d083), in the
+    writer's order of tests.
 
     Per tangent (x, y, z, w), all float32:
-      1. INVALID when x, y or z is not finite, or w is not exactly +1 or -1 (line 266; a NaN w is neither);
-      2. INVALID when the double ``LengthSquared`` of (x, y, z) is 0 (lines 267-268; only an all-zero direction, since
-         the smallest float32 subnormal squared is representable in double);
-      3. UNCHANGED when ``MathF.Abs(direction.LengthSquared() - 1) <= 0.0001f`` (line 270): the float32
+      1. INVALID when x, y or z is not finite, or w is not exactly +1 or -1 (line 270; a NaN w is neither). This test
+         comes FIRST, so a zero direction without an exact handedness is invalid even in a slot no index references.
+      2. A zero direction (the double ``LengthSquared`` is 0, line 272; only an all-zero direction, either sign of zero,
+         since the smallest float32 subnormal squared is representable in double) is INVALID when an index references
+         the slot (line 275) and a PLACEHOLDER otherwise (lines 276-283: ``(1, 0, 0, w)``). The reference mask
+         (``referenced_vertices``) is built lazily, only when such a lane is reached (line 274), so an out-of-domain
+         index raises here exactly when the writer's tangent scan would throw.
+      3. UNCHANGED when ``MathF.Abs(direction.LengthSquared() - 1) <= 0.0001f`` (line 286): the float32
          ``System.Numerics.Vector3.LengthSquared``, the float32 subtraction of 1, the float32 absolute value, compared
          with the float32 0.0001f (9.99999974737875e-05);
-      4. CHANGED otherwise.
+      4. NORMALIZED otherwise (lines 287-297).
 
     Float32 ``Vector3.LengthSquared`` is reproduced as ``(x*x + y*y) + z*z`` with every product and sum rounded to
     float32. Caveat: RyuJIT does not contract ``a*b + c`` into a fused multiply-add, and its SIMD lowerings of
@@ -201,7 +234,9 @@ def classify_tangents(tangents):
     on the producing host. A fused product would differ from this reproduction by at most one float32 ulp of the
     squared length, which can only move a lane whose |squared - 1| lies within one ulp of 0.0001f.
 
-    Returns (invalid mask, changed mask, double squared lengths) as arrays over the lanes."""
+    ``indices`` is the primitive's complete index list (the dump's, or the package's, which hop C proves equal).
+
+    Returns (invalid mask, normalized mask, placeholder mask, double squared lengths) as arrays over the lanes."""
     t = np.asarray(tangents, dtype=np.float32).reshape(-1, 4)
     x, y, z, w = t[:, 0], t[:, 1], t[:, 2], t[:, 3]
     finite = np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
@@ -209,45 +244,139 @@ def classify_tangents(tangents):
     x64, y64, z64 = x.astype(np.float64), y.astype(np.float64), z.astype(np.float64)
     squared = (x64 * x64 + y64 * y64) + z64 * z64
     invalid = ~finite | ~handed
-    invalid |= ~invalid & (squared == 0)
+    zero = ~invalid & (squared == 0)
+    placeholder = np.zeros(len(t), dtype=bool)
+    if zero.any():
+        referenced = referenced_vertices(indices, len(t))
+        invalid |= zero & referenced
+        placeholder = zero & ~referenced
     squared32 = (x * x + y * y) + z * z
     with np.errstate(invalid='ignore'):
         unchanged = np.abs(squared32 - np.float32(1)) <= np.float32(0.0001)
-    changed = ~invalid & ~unchanged
-    return invalid, changed, squared
+    normalized = ~invalid & ~placeholder & ~unchanged
+    return invalid, normalized, placeholder, squared
 
 
-def normalize_tangents(tangents):
-    """ModelGltfGeometry.NormalizeTangents (lines 251-298), pinned Shared 0fe3212.
+def expected_tangent_rows(invalid_count, normalized_count, unreferenced_count, max_degrees):
+    """The rows ModelGltfGeometry.NormalizeTangents emits for one primitive (lines 299-321, pinned Shared 591d083), in
+    emission order. Each row is a dict: ``featureId``, ``outcome``, ``reasonCode``, ``bounds`` (None, or the
+    ("tangent direction", "degrees", 0.1, maximum) bound as ``domain`` / ``unit`` / ``maximumError`` /
+    ``observedError``) and ``count`` (the ``{unreferencedCount}`` the row's description interpolates, or None).
 
-    A CHANGED lane (``classify_tangents``) becomes ``((float)(x / length), (float)(y / length), (float)(z / length), w)``
-    with ``length = Math.Sqrt(squared)`` in double (lines 272-274, 279); its direction change is
-    ``direction_degrees(direction, normalized)`` (line 275). Any INVALID lane makes the item Unsupported: no GLB is
-    written and the row is ``geometry.tangent-basis-unsupported`` (lines 282-287). Otherwise the row is
-    ``geometry.tangents-normalized`` when any lane changed (Approximated when the maximum degrees is <= 0.1, else
-    Degraded, bounds ("tangent direction", "degrees", 0.1, maximum)) and ``geometry.tangents-preserved`` (Exact)
-    when none did (lines 288-295).
+      * any invalid lane (lines 299-304): geometry/tangents Degraded geometry.tangent-basis-unsupported, no bound (the
+        item is Unsupported and no GLB is written);
+      * else any placeholder (lines 305-308): geometry/tangents Degraded geometry.unreferenced-tangents-filled, no
+        bound, "Filled {N} unused zero-tangent slots with UnitX ...";
+      * else no normalized lane (lines 309-311): geometry/tangents Exact geometry.tangents-preserved, no bound;
+      * then, whenever N > 0 and INVALID OR NOT (line 312 has no ``!invalid`` guard): geometry/unreferenced-tangent-slots
+        Degraded geometry.unreferenced-tangent-placeholders, no bound, "Exactly {N} zero-tangent vertex slot(s) ...";
+      * then, when a lane was normalized and none is invalid (lines 316-321): geometry.tangents-normalized, Approximated
+        when the maximum direction change is <= 0.1 degrees and Degraded otherwise, with the bound, under featureId
+        geometry/tangent-normalization when N > 0 and geometry/tangents when N is 0 (line 317).
 
-    Returns (expected float32 (N, 4) array, or None when any lane is invalid; maximum direction change in degrees;
-    changed flag; the number of invalid lanes)."""
+    So exactly one geometry/tangents row exists per evaluated primitive, the placeholder row exactly when N > 0, and the
+    normalization row moves to its own featureId exactly when placeholders share the primitive."""
+    rows = []
+    invalid = invalid_count > 0
+
+    def row(feature, outcome, code, bounds=None, count=None):
+        rows.append({'featureId': feature, 'outcome': outcome, 'reasonCode': code, 'bounds': bounds, 'count': count})
+
+    if invalid:
+        row('geometry/tangents', 'Degraded', 'geometry.tangent-basis-unsupported')
+    elif unreferenced_count > 0:
+        row('geometry/tangents', 'Degraded', 'geometry.unreferenced-tangents-filled', count=unreferenced_count)
+    elif normalized_count == 0:
+        row('geometry/tangents', 'Exact', 'geometry.tangents-preserved')
+    if unreferenced_count > 0:
+        row('geometry/unreferenced-tangent-slots', 'Degraded', 'geometry.unreferenced-tangent-placeholders', count=unreferenced_count)
+    if normalized_count > 0 and not invalid:
+        row('geometry/tangent-normalization' if unreferenced_count > 0 else 'geometry/tangents',
+            'Approximated' if max_degrees <= MAXIMUM_TANGENT_DEGREES else 'Degraded', 'geometry.tangents-normalized',
+            bounds={'domain': 'tangent direction', 'unit': 'degrees', 'maximumError': MAXIMUM_TANGENT_DEGREES, 'observedError': max_degrees})
+    return rows
+
+
+def tangent_plan(tangents, indices):
+    """ModelGltfGeometry.NormalizeTangents (lines 252-324), pinned Shared 591d083 (1c2f5b7 "Preserve unused zero-tangent
+    slots in GLB exports"), for one primitive.
+
+    Lanes are classified by ``classify_tangents``. A NORMALIZED lane becomes ``((float)(x / length), (float)(y / length),
+    (float)(z / length), w)`` with ``length = Math.Sqrt(squared)`` in double (lines 289-291, 296); its direction change
+    is ``direction_degrees(direction, normalized)`` (line 292). A PLACEHOLDER lane becomes ``(1, 0, 0, w)`` (line 281)
+    with the authored w. An UNCHANGED lane keeps its bits. Any INVALID lane (a referenced zero direction, a nonfinite
+    direction, a w other than exactly +1 or -1) makes the item Unsupported (line 301): no GLB is written, so there is no
+    expected output. ``changed`` is the writer's ``changed`` out-parameter (lines 277 and 287: a placeholder or a
+    normalized lane, set even when another lane is invalid), which drives the morph-tangent row (LowerMorphs lines
+    438-441). The rows are ``expected_tangent_rows``.
+
+    Returns a dict: ``expected`` (float32 (N, 4), or None when any lane is invalid), ``maxDegrees`` (over the normalized
+    lanes; 0.0 when none), ``changed``, ``invalidCount``, ``normalizedCount``, ``unreferencedCount`` (the placeholder
+    lanes, the writer's ``unreferencedCount``), the masks ``invalid`` / ``normalized`` / ``placeholder``, and ``rows``."""
     source = np.asarray(tangents, dtype=np.float32).reshape(-1, 4)
-    invalid, changed, squared = classify_tangents(source)
+    invalid, normalize, placeholder, squared = classify_tangents(source, indices)
     invalid_count = int(invalid.sum())
+    normalized_count = int(normalize.sum())
+    unreferenced_count = int(placeholder.sum())
     max_degrees = 0.0
-    if invalid_count:
-        return None, max_degrees, bool(changed.any()), invalid_count
-    out = source.copy()
-    if changed.any():
-        direction = source[changed, :3]
-        length = np.sqrt(squared[changed])
+    normalized = None
+    if normalized_count:
+        direction = source[normalize, :3]
+        length = np.sqrt(squared[normalize])
         normalized = (direction.astype(np.float64) / length[:, None]).astype(np.float32)
-        out[changed, :3] = normalized
         max_degrees = float(direction_degrees(direction, normalized).max())
-    return out, max_degrees, bool(changed.any()), 0
+    expected = None
+    if not invalid_count:
+        expected = source.copy()
+        if unreferenced_count:
+            expected[placeholder, :3] = np.array(TANGENT_PLACEHOLDER_DIRECTION, dtype=np.float32)
+        if normalized_count:
+            expected[normalize, :3] = normalized
+    return {
+        'expected': expected, 'maxDegrees': max_degrees, 'changed': bool(normalized_count or unreferenced_count),
+        'invalidCount': invalid_count, 'normalizedCount': normalized_count, 'unreferencedCount': unreferenced_count,
+        'invalid': invalid, 'normalized': normalize, 'placeholder': placeholder,
+        'rows': expected_tangent_rows(invalid_count, normalized_count, unreferenced_count, max_degrees),
+    }
+
+
+# The tangent-basis refusal reasons (NormalizeTangents' ``unsupported`` text) as a producing command's output quotes
+# them in the manifest's ``partialReasons``: pinned Shared 591d083 (line 301) and the previous pin 0fe3212 (line 284 at
+# 0fe3212, read with ``git show 0fe3212:src/Slfx77.Multitool.Media/Models/ModelGltfGeometry.cs``). Diagnostics only.
+TANGENT_REFUSAL_TEXTS = (
+    ('Shared 591d083', 'Referenced zero tangent directions, nonfinite directions, or absent handedness cannot produce a strict tangent basis'),
+    ('Shared 0fe3212', 'Zero or nonfinite tangent directions or absent handedness cannot produce a strict tangent basis'),
+)
+
+
+def previous_pin_invalid_tangents(tangents):
+    """Diagnostics only: the number of lanes ModelGltfGeometry.NormalizeTangents refused at the PREVIOUS pin, Shared
+    0fe3212 (lines 266-268 there): a nonfinite direction, a w other than exactly +1 or -1, or a zero direction (double
+    squared length 0) WHETHER OR NOT an index references its slot. It lets a refusal in artifacts that writer produced be
+    described as that writer decided it; every expectation stays the pinned rule (``tangent_plan``)."""
+    t = np.asarray(tangents, dtype=np.float32).reshape(-1, 4)
+    x64, y64, z64 = (t[:, i].astype(np.float64) for i in range(3))
+    finite = np.isfinite(t[:, 0]) & np.isfinite(t[:, 1]) & np.isfinite(t[:, 2])
+    handed = (t[:, 3] == np.float32(1)) | (t[:, 3] == np.float32(-1))
+    with np.errstate(invalid='ignore', over='ignore'):
+        zero = ((x64 * x64 + y64 * y64) + z64 * z64) == 0
+    return int((~finite | ~handed | zero).sum())
+
+
+def normalize_tangents(tangents, indices):
+    """The expected TANGENT accessor of ``tangent_plan`` in the shape the callers use.
+
+    Returns (expected float32 (N, 4) array, or None when any lane is invalid; maximum direction change in degrees over
+    the normalized lanes, 0.0 when any lane is invalid; the writer's ``changed`` flag (a normalized or placeholder lane);
+    the number of invalid lanes)."""
+    plan = tangent_plan(tangents, indices)
+    if plan['invalidCount']:
+        return None, 0.0, plan['changed'], plan['invalidCount']
+    return plan['expected'], plan['maxDegrees'], plan['changed'], 0
 
 
 def normalize_weights(weights, stride, vertex_count):
-    """ModelGltfGeometry.NormalizeWeights (lines 270-327): per vertex a double sum; sum == 1 keeps the slots,
+    """ModelGltfGeometry.NormalizeWeights (lines 355-412 at 591d083): per vertex a double sum; sum == 1 keeps the slots,
     otherwise every slot becomes (float)(weight / sum). Returns (expected float32 weights, max |sum - 1|)."""
     w = np.asarray(weights, dtype=np.float32).reshape(vertex_count, stride)
     sums = w.astype(np.float64).sum(axis=1)
@@ -375,7 +504,7 @@ def encode_color_bytes(colors, encoding):
 
 
 def absolute_morph_deltas(base_positions, absolute_positions):
-    """ModelGltfGeometry.LowerMorphs lines 371-372: delta = (float)((double)position - basis) per component."""
+    """ModelGltfGeometry.LowerMorphs lines 461-462 at 591d083: delta = (float)((double)position - basis) per component."""
     return (np.asarray(absolute_positions, dtype=np.float64) - np.asarray(base_positions, dtype=np.float64)).astype(np.float32)
 
 
