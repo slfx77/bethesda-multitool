@@ -22,12 +22,20 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         resolved (139 from the source, 74 from <c>alsoIn</c>, 18 from the Steam Final build archives).
 ///     </para>
 ///     <para>
+///         The 95 big-endian files each list the other console's Meshes BSA as an <c>alsoIn</c> source under the same
+///         entry, but only 27 of them are byte-identical there (measured 2026-09-24 with the probe's BSA reader: 53
+///         X360-primary and 15 PS3-primary files differ on the other console, in the packed vertex-color bytes among
+///         others). The digest check is what makes that harmless: the primary source reproduces the pinned bytes on
+///         every one of them, and a differing copy is rejected, never read.
+///     </para>
+///     <para>
 ///         Sources spelled <c>&lt;SteamLibrary&gt;/&lt;game&gt;/&lt;path&gt;</c> resolve through
 ///         <see cref="RealAssetPaths.SteamGameFile" />; <c>Sample/...</c> sources through
 ///         <see cref="RealAssetPaths.SampleFile" /> and <see cref="RealAssetPaths.SampleDirectory" />, so the
 ///         <c>BETHESDA_TEST_DATA_ROOT</c> override applies. Archives and Data folders are opened once per process and
 ///         kept open (their tables are parsed once for the 231 theory rows); they are never disposed, which the test
-///         host's exit takes care of.
+///         host's exit takes care of. <see cref="DataFolder" /> and <see cref="SteamInstallDataFolder" /> expose the
+///         same mounted folders to the console-twin resolution (<see cref="Cut1aConsoleTwins" />).
 ///     </para>
 /// </remarks>
 internal static class Cut1aFixtureResolver
@@ -121,12 +129,16 @@ internal static class Cut1aFixtureResolver
         return RealAssetPaths.SampleDirectory(sampleRelativePath) is { } directory ? OpenDataFolder(directory) : null;
     }
 
+    /// <summary>The installed Steam Fallout New Vegas Data folder, mounted once per process, or null when not installed.</summary>
+    public static LayeredGameFileSystem? SteamInstallDataFolder()
+    {
+        return RealAssetPaths.SteamGameDirectory(SteamGameFolder, "Data") is { } data ? OpenDataFolder(data) : null;
+    }
+
     private static IEnumerable<(string Step, LayeredGameFileSystem? Folder)> DataFolderFallbacks()
     {
         yield return ("steamFinalBuild", DataFolder(SteamFinalBuildData));
-        yield return ("steamInstall", RealAssetPaths.SteamGameDirectory(SteamGameFolder, "Data") is { } data
-            ? OpenDataFolder(data)
-            : null);
+        yield return ("steamInstall", SteamInstallDataFolder());
     }
 
     private static LayeredGameFileSystem OpenDataFolder(string directory)

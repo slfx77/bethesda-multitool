@@ -262,7 +262,7 @@ internal static class NifModelFieldComparisons
                 }
                 else
                 {
-                    Expect(mismatches, where, "File Name image", Text(fileName), document.Images[Int(layer["image"])].Name);
+                    ExpectImageName(mismatches, where + " File Name", Text(fileName) ?? "", document, Int(layer["image"]));
                     Expect(mismatches, where, "File Name role", nameof(SceneTextureLayerRole.BaseColor), Text(layer["role"]));
                 }
             }
@@ -351,7 +351,11 @@ internal static class NifModelFieldComparisons
     ///     Geometry streams: for every primitive, the probe's NiTri*Data facts for its data block give the vertex count,
     ///     the UV set count (set 0 in the vertices, the rest as additional coordinates), whether normals are authored,
     ///     whether vertex colors are stored (a color attribute is then present), whether tangents are stored, the
-    ///     triangle form, and the stored triangle count (lists) or strip count (strips).
+    ///     triangle form, and the stored triangle count (lists) or strip count (strips). A data block whose Additional
+    ///     Data names a BSPackedAdditionalGeometryData block the probe parsed (console files) is compared through
+    ///     <see cref="ComparePackedGeometry" /> instead: its Has flags are 0 on every retail packed block (measured
+    ///     2026-09-24 over the 443 packed data blocks of the cover manifest), so channel presence comes from the
+    ///     probe's stream table matched against the measured layouts (<see cref="NifModelProbePackedLayouts" />).
     /// </summary>
     public static NifModelFieldComparison Geometry(ModelDocument document, JsonObject expectation)
     {
@@ -359,6 +363,7 @@ internal static class NifModelFieldComparisons
         var notes = new List<string>();
         var compared = 0;
         var probeData = expectation["geometryData"]!.AsObject();
+        var probePacked = expectation["packed"] as JsonObject;
         foreach (var (geometryBlock, (primitive, payload)) in PrimitivesByGeometryBlock(document).OrderBy(p => p.Key))
         {
             var dataBlock = Int(payload["dataBlock"]);
@@ -366,6 +371,21 @@ internal static class NifModelFieldComparisons
             if (!probeData.TryGetPropertyValue(Key(dataBlock), out var value) || value is not JsonObject probe)
             {
                 mismatches.Add($"{where}: the probe did not parse the data block.");
+                continue;
+            }
+
+            var additional = probe["additionalData"] is null ? -1 : Int(probe["additionalData"]);
+            if (additional >= 0 && probePacked is not null &&
+                probePacked.TryGetPropertyValue(Key(additional), out var packedValue) && packedValue is JsonObject packedProbe)
+            {
+                ComparePackedGeometry(primitive, payload, probe, packedProbe, expectation, additional, where, mismatches);
+                compared++;
+                continue;
+            }
+
+            if (payload["packed"] is JsonObject)
+            {
+                mismatches.Add($"{where}: the reader typed packed streams but the probe parsed no packed block for it (Additional Data {additional}).");
                 continue;
             }
 
@@ -386,22 +406,134 @@ internal static class NifModelFieldComparisons
             // nif.xml stores the Tangents arrays only with Has Normals; the probe's flag is the raw BS Data Flags bit.
             Expect(mismatches, where, "tangents stored", Bool(probe["hasTangents"]) && Int(probe["hasNormals"]) != 0,
                 payload["tangents"] is JsonObject);
-            var triangles = payload["triangles"]!.AsObject();
-            Expect(mismatches, where, "triangle form", Text(probe["form"]), Text(triangles["form"]));
-            Expect(mismatches, where, "numTriangles", Int(probe["numTriangles"]), Int(triangles["numTriangles"]));
-            if (string.Equals(Text(probe["form"]), "strips", StringComparison.Ordinal))
-            {
-                Expect(mismatches, where, "numStrips", Int(probe["numStrips"]), Int(triangles["numStrips"]));
-            }
-            else if (Int(probe["hasTriangles"]) != 0)
-            {
-                Expect(mismatches, where, "stored triangles", Int(probe["numTriangles"]), Int(triangles["stored"]));
-            }
-
+            CompareStaticTriangles(payload, probe, where, mismatches);
             compared++;
         }
 
         return new NifModelFieldComparison(mismatches, compared, notes);
+    }
+
+    /// <summary>
+    ///     The triangle facts of a data block that keeps its own index buffer (inline streams, and the static packed
+    ///     layouts, whose console index buffers equal the PC ones): the form, Num Triangles, and the strip count or
+    ///     the stored list count.
+    /// </summary>
+    private static void CompareStaticTriangles(JsonObject payload, JsonObject probe, string where, List<string> mismatches)
+    {
+        var triangles = payload["triangles"]!.AsObject();
+        Expect(mismatches, where, "triangle form", Text(probe["form"]), Text(triangles["form"]));
+        Expect(mismatches, where, "numTriangles", Int(probe["numTriangles"]), Int(triangles["numTriangles"]));
+        if (string.Equals(Text(probe["form"]), "strips", StringComparison.Ordinal))
+        {
+            Expect(mismatches, where, "numStrips", Int(probe["numStrips"]), Int(triangles["numStrips"]));
+        }
+        else if (Int(probe["hasTriangles"]) != 0)
+        {
+            Expect(mismatches, where, "stored triangles", Int(probe["numTriangles"]), Int(triangles["stored"]));
+        }
+    }
+
+    /// <summary>
+    ///     A console data block whose streams live in a BSPackedAdditionalGeometryData block: the probe's stream table
+    ///     (type, unit size, offset per stream and the stride) must match one measured layout
+    ///     (<see cref="NifModelProbePackedLayouts" />), the reader must have typed that layout with the same stream
+    ///     table, packed block index, stride and packed vertex count, and the primitive's channels must be the layout's:
+    ///     one UV set, authored normals, a color attribute exactly when the layout carries colors, and typed tangents
+    ///     unless the reader counted non-finite tangent components. The data block's Num Vertices is the shape vertex
+    ///     count (the point count of a skinned primitive, whose vertices are the concatenated partition maps). Skinned
+    ///     layouts take their triangles from the NiSkinPartition: the partition count and per-partition vertex counts
+    ///     equal the probe's skin facts, and a list partition's stored count equals the probe's; static layouts keep the
+    ///     data block's own index buffer, compared as for inline streams.
+    /// </summary>
+    private static void ComparePackedGeometry(ScenePrimitive primitive, JsonObject payload, JsonObject probe,
+        JsonObject packedProbe, JsonObject expectation, int packedBlock, string where, List<string> mismatches)
+    {
+        var layout = NifModelProbePackedLayouts.Match(packedProbe);
+        if (layout is null)
+        {
+            mismatches.Add($"{where}: the probe's packed stream table ({NifModelProbePackedLayouts.KeyOf(packedProbe)}) " +
+                           $"matches no measured layout, but the reader typed a primitive for it.");
+            return;
+        }
+
+        if (payload["packed"] is not JsonObject packed)
+        {
+            mismatches.Add($"{where}: the probe parsed packed block {packedBlock} ({layout.Id}) but the reader typed inline streams.");
+            return;
+        }
+
+        Expect(mismatches, where, "packed layout", layout.Id, Text(packed["layout"]));
+        Expect(mismatches, where, "packed block", packedBlock, Int(packed["packedBlock"]));
+        Expect(mismatches, where, "packed stride", layout.Stride, Int(packed["stride"]));
+        Expect(mismatches, where, "packed vertices", Int(packedProbe["numVertices"]), Int(packed["packedVertices"]));
+        Expect(mismatches, where, "packed vertices (primitive)", Int(packedProbe["numVertices"]), primitive.Vertices.Count);
+        var probeStreams = packedProbe["streams"]!.AsArray().OfType<JsonObject>().ToList();
+        var readerStreams = packed["streams"]!.AsArray().OfType<JsonObject>().ToList();
+        Expect(mismatches, where, "packed stream count", probeStreams.Count, readerStreams.Count);
+        for (var s = 0; s < Math.Min(probeStreams.Count, readerStreams.Count); s++)
+        {
+            Expect(mismatches, where, $"stream {s} type", Long(probeStreams[s]["type"]), Long(readerStreams[s]["type"]));
+            Expect(mismatches, where, $"stream {s} unit size", Long(probeStreams[s]["unitSize"]), Long(readerStreams[s]["unitSize"]));
+            Expect(mismatches, where, $"stream {s} offset", Long(probeStreams[s]["blockOffset"]), Long(readerStreams[s]["offset"]));
+        }
+
+        var shapeVertices = primitive.PointIndices?.PointCount ?? primitive.Vertices.Count;
+        Expect(mismatches, where, "numVertices (shape)", Int(probe["numVertices"]), shapeVertices);
+        Expect(mismatches, where, "skinned vertex order", layout.IsSkinned, primitive.PointIndices is not null);
+        Expect(mismatches, where, "uvSets (row)", 1, Int(payload["uvSets"]));
+        Expect(mismatches, where, "additional UV sets", 0, primitive.AdditionalTextureCoordinates.Count);
+        Expect(mismatches, where, "normals authored", true,
+            primitive.NormalProvenance?.Kind == SceneNormalProvenanceKind.Authored);
+        Expect(mismatches, where, "normals (row)", "authored (packed channel)", Text(payload["normals"]));
+        var colorAttribute = primitive.Attributes.Any(a =>
+            a.Name is NifModelGeometryData.VertexColorAttribute or NifModelGeometryData.RawVertexColorAttribute);
+        Expect(mismatches, where, "vertex colors (attribute)", layout.HasVertexColors, colorAttribute);
+        Expect(mismatches, where, "vertex colors (row)", layout.HasVertexColors,
+            !string.Equals(Text(payload["vertexColors"]!["state"]), "absent", StringComparison.Ordinal));
+        if (payload["tangents"] is not JsonObject tangents)
+        {
+            mismatches.Add($"{where}: layout {layout.Id} carries a tangent frame but the row has no tangent facts.");
+        }
+        else
+        {
+            var nonFinite = packed["tangentFrameNonFiniteComponents"] is { } count ? Int(count) : 0;
+            Expect(mismatches, where, "tangents typed", nonFinite == 0, Bool(tangents["typed"]));
+            Expect(mismatches, where, "tangents (primitive)", nonFinite == 0, primitive.Tangents is not null);
+        }
+
+        if (!layout.IsSkinned)
+        {
+            CompareStaticTriangles(payload, probe, where, mismatches);
+            return;
+        }
+
+        var triangles = payload["triangles"]!.AsObject();
+        Expect(mismatches, where, "triangle form", "partitions", Text(triangles["form"]));
+        if (payload["skin"] is not JsonObject skin || skin["skinInstance"] is null)
+        {
+            mismatches.Add($"{where}: layout {layout.Id} is skinned but the row names no skin instance.");
+            return;
+        }
+
+        var skinInstance = Key(Int(skin["skinInstance"]));
+        if (!expectation["skins"]!.AsObject().TryGetPropertyValue(skinInstance, out var skinValue) ||
+            skinValue is not JsonObject probeSkin || probeSkin["partitionVertices"] is not JsonArray probeVertices)
+        {
+            mismatches.Add($"{where}: the probe did not parse skin instance {skinInstance} or its partition.");
+            return;
+        }
+
+        var partitions = triangles["partitions"]!.AsArray().OfType<JsonObject>().ToList();
+        Expect(mismatches, where, "partitions", probeVertices.Count, partitions.Count);
+        var probeTriangles = probeSkin["partitionTriangles"]!.AsArray();
+        for (var k = 0; k < Math.Min(probeVertices.Count, partitions.Count); k++)
+        {
+            Expect(mismatches, where, $"partition {k} vertices", Int(probeVertices[k]), Int(partitions[k]["numVertices"]));
+            if (string.Equals(Text(partitions[k]["form"]), "list", StringComparison.Ordinal))
+            {
+                Expect(mismatches, where, $"partition {k} stored triangles", Int(probeTriangles[k]), Int(partitions[k]["stored"]));
+            }
+        }
     }
 
     /// <summary>
@@ -817,7 +949,7 @@ internal static class NifModelFieldComparisons
             }
 
             Expect(mismatches, slotWhere, "role", TextureSetRoles[slot].ToString(), Text(layer["role"]));
-            Expect(mismatches, slotWhere, "image", authored, document.Images[Int(layer["image"])].Name);
+            ExpectImageName(mismatches, slotWhere, authored, document, Int(layer["image"]));
             if (TextureSetRoles[slot] == SceneTextureLayerRole.Environment)
             {
                 var typed = material.Layers.FirstOrDefault(l => l.Role == SceneTextureLayerRole.Environment);
@@ -856,7 +988,7 @@ internal static class NifModelFieldComparisons
             return;
         }
 
-        Expect(mismatches, where, "image", fileName, document.Images[Int(layer["image"])].Name);
+        ExpectImageName(mismatches, where, fileName, document, Int(layer["image"]));
         Expect(mismatches, where, "layer uvSet", Int(probeMap["uvSet"]), Int(layer["uvSet"]));
         var sampler = document.Samplers[Int(layer["sampler"])];
         var wrap = Clamp(Text(probeMap["clamp"])!);
@@ -942,6 +1074,32 @@ internal static class NifModelFieldComparisons
         {
             mismatches.Add($"{where}: {field} {reader} vs probe {probe}.");
         }
+    }
+
+    /// <summary>
+    ///     Compares a bound image's name with the probe's authored string: equal ordinally, or equal ignoring case when
+    ///     the document holds no image under the exact authored spelling. The reader deduplicates texture requests by
+    ///     their normalized lookup key, so a file naming one texture twice with different casing (X360
+    ///     architecture/vault22/vault22entrance.nif: VMeshR01.dds and VMeshr01.dds) yields one image named by the first
+    ///     spelling; a reader that bound a different file, or that kept both spellings and bound the wrong one, still
+    ///     mismatches.
+    /// </summary>
+    private static void ExpectImageName(List<string> mismatches, string where, string authored, ModelDocument document,
+        int imageIndex)
+    {
+        var name = document.Images[imageIndex].Name;
+        if (string.Equals(authored, name, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (string.Equals(authored, name, StringComparison.OrdinalIgnoreCase) &&
+            !document.Images.Any(image => string.Equals(image.Name, authored, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        mismatches.Add($"{where}: image {name} vs probe {authored}.");
     }
 
     private static void Expect<T>(List<string> mismatches, string where, string field, T expected, T actual)

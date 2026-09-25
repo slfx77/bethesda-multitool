@@ -11,7 +11,10 @@ PURPOSE
       A1  every parsed NiAVObject's name, hidden bit, rotation checks and scale (plus billboard modes),
           NiAlphaProperty, NiMaterialProperty, NiStencilProperty, NiZBufferProperty, NiVertexColorProperty,
           BSShader*Property, BSShaderTextureSet and NiTexturingProperty fields, NiTri*Data stream facts,
-          skin instance / partition facts and NiMorphData facts,
+          skin instance / partition facts, NiMorphData facts, and (console files) every
+          BSPackedAdditionalGeometryData stream table -- the vertex count, each stream's type, unit size,
+          total size, stride, block index, block offset and flags, and each data block's sizes and shader
+          index -- so the big-endian rows can derive the packed layout's channel presence from the probe,
       A4  every texture string the file authors, resolved through the build's Data folder the way the reader
           resolves it (loose first, then archives in case-insensitive file-name order, .dds -> .ddx fallback,
           the Xbox *_s companion of a *_n.ddx) and the SHA-256 of the bytes an independent BSA reader yields.
@@ -365,6 +368,21 @@ def geometry_data_facts(b):
     return facts
 
 
+def packed_facts(b):
+    """A BSPackedAdditionalGeometryData block's stream table as the probe parsed it (p_packedagd): the packed
+    vertex count, every stream descriptor and every data block's sizes. The stream semantics are not stored in
+    the file; the C# side matches this table against the layout table measured in
+    TestOutput/packed-semantics-20260924 to derive which channels the packed vertex carries."""
+    return {'numVertices': b['numVertices'],
+            'streams': [{'type': s['type'], 'unitSize': s['unitSize'], 'totalSize': s['totalSize'],
+                         'stride': s['stride'], 'blockIndex': s['blockIndex'], 'blockOffset': s['blockOffset'],
+                         'flags': s['flags']} for s in b['streams']],
+            'blocks': [None if blk is None else
+                       {'blockSize': blk['blockSize'], 'numBlocks': blk['numBlocks'], 'numData': blk['numData'],
+                        'dataSizes': blk['dataSizes'], 'shaderIndex': blk['shaderIndex'],
+                        'totalSize': blk['totalSize']} for blk in b['blocks']]}
+
+
 def build_record(p, rec, data, label, step):
     probe = p.probe_bytes(data, want_details=True, platform='auto', source=rec['source'])
     out = {'sha256': rec['sha256'], 'entry': rec['entry'], 'role': rec['role'], 'key': probe['keyString'],
@@ -388,7 +406,7 @@ def build_record(p, rec, data, label, step):
     blocks, _errors = p.walk(data, header)
     out['unparsedTypes'] = probe['details'].get('unparsedTypes', [])
     av, alpha, materials, stencil, zbuffer, vcolor, shaders, sets, texturing = {}, {}, {}, {}, {}, {}, {}, {}, {}
-    geometry, skins, morphs, morphers, sources = {}, {}, {}, {}, {}
+    geometry, skins, morphs, morphers, sources, packed = {}, {}, {}, {}, {}, {}
     for b in blocks:
         if not b.get('parsed'):
             continue
@@ -464,9 +482,11 @@ def build_record(p, rec, data, label, step):
                          'relativeTargets': b['relativeTargets'], 'frameNames': b['frameNames']}
         elif t == 'NiGeomMorpherController':
             morphers[i] = {'data': b['data'], 'target': b['target'], 'interpolators': len(b['interpolators'])}
+        elif t == 'BSPackedAdditionalGeometryData':
+            packed[i] = packed_facts(b)
     out.update(avObjects=av, alpha=alpha, materials=materials, stencil=stencil, zbuffer=zbuffer, vertexColor=vcolor,
                shaders=shaders, textureSets=sets, texturing=texturing, sourceTextures=sources, geometryData=geometry,
-               skins=skins, morphData=morphs, morphers=morphers)
+               skins=skins, morphData=morphs, morphers=morphers, packed=packed)
     return out, blocks
 
 

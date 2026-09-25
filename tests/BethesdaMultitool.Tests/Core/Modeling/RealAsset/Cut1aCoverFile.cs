@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Modeling.Nif;
+
 namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
 /// <summary>
@@ -26,6 +28,32 @@ internal sealed record Cut1aCoverFile(string Key, string Role, string Source, st
 
     /// <summary>True for a decline control.</summary>
     public bool IsDeclinedControl => string.Equals(Role, DeclinedControlRole, StringComparison.Ordinal);
+
+    /// <summary>
+    ///     The console a big-endian file was shipped on, as the <c>bmt.platform</c> option value
+    ///     (<see cref="NifPackedPlatformOption.X360Value" /> or <see cref="NifPackedPlatformOption.Ps3Value" />), read
+    ///     off the primary source path exactly as the probe's <c>platform_of</c> does (an <c>X360</c> or <c>PS3</c>
+    ///     token in the Sample/Builds name); null for a little-endian key or a source naming neither. A big-endian FNV
+    ///     file carries no byte that says which console wrote it, and the two differ only in the packed vertex-color
+    ///     byte order, so the platform is the archive's, never a detection.
+    /// </summary>
+    public string? ConsolePlatform
+    {
+        get
+        {
+            if (!IsBigEndian)
+            {
+                return null;
+            }
+
+            if (Source.Contains("X360", StringComparison.OrdinalIgnoreCase))
+            {
+                return NifPackedPlatformOption.X360Value;
+            }
+
+            return Source.Contains("PS3", StringComparison.OrdinalIgnoreCase) ? NifPackedPlatformOption.Ps3Value : null;
+        }
+    }
 
     /// <summary>
     ///     The Data-relative virtual path of the file (<c>meshes/...</c>): the unpacked-tree sources were rooted at

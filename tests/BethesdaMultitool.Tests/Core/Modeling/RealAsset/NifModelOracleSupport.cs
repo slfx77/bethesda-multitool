@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
+using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Core.Modeling.Nif;
 using Slfx77.Multitool.Core.Models;
@@ -13,17 +14,27 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
 /// <summary>
-///     Shared plumbing for the manifest-driven oracle hops (plan section 6, slice 11): reading a cover file through the
-///     reader contract, the native-state rows by block, the skip rules every little-endian hop applies, the header block
-///     table comparison of hop A2, and the bit-for-bit geometry comparisons hop A3 inherited from the first geometry
-///     oracle test.
+///     Shared plumbing for the manifest-driven oracle hops (plan section 6, slices 11 and 12): reading a cover file
+///     through the reader contract (under the console platform of a big-endian file), the native-state rows by block,
+///     the skip rules the hops apply, the header block table comparison of hop A2, and the bit-for-bit geometry
+///     comparisons hop A3 inherited from the first geometry oracle test.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Skip rules (never early returns): a declined control and a <c>.kf</c> animation stream are hop A2's (the
-///         reader must decline them); a big-endian file's arrays are compared by NifPackedGeometryOracleTests against
-///         the PC file of the same path (slice 10 types the packed geometry and its skin), while this hop's
-///         expectations are the probe's little-endian arrays, so hops A1 and A3 compare little-endian files only.
+///         reader must decline them) and skip every other hop (<see cref="SkipUnlessComparableModel" />). Big-endian
+///         files are compared since slice 10 typed their packed geometry and skins: hop A1 compares them field by
+///         field like any other file (the geometry family through the probe's packed stream table), and hop A3
+///         compares them against the PC file of the same path (<see cref="NifConsoleGeometryOracleTests" />), so only
+///         the bind-pose extractor oracle, which reads little-endian files alone, still skips them
+///         (<see cref="SkipIfBigEndian" />).
+///     </para>
+///     <para>
+///         Platform: a big-endian FNV file carries no byte that says which console wrote it, and the two consoles
+///         differ only in the packed vertex-color byte order, so a big-endian file is read under the
+///         <c>bmt.platform</c> option the manifest source names (<see cref="Cut1aCoverFile.ConsolePlatform" />), which
+///         the probe derived the same way and recorded as the expectation's <c>platform</c>
+///         (<see cref="ConsoleReadOptions" /> asserts the two agree).
 ///     </para>
 ///     <para>
 ///         JSON readers: the reader's native-state payloads and the expectations are both parsed with
@@ -41,26 +52,54 @@ internal static class NifModelOracleSupport
     /// <summary>The probe's orthonormality tolerance (rot=nonorthonormal), transcribed from the probe (ROT_TOL).</summary>
     public const double ProbeRotationTolerance = 1e-3;
 
-    /// <summary>Reads a cover file through the reader contract, optionally with a texture companion resolver.</summary>
-    public static ModelReadResult Read(byte[] bytes, Cut1aCoverFile file, ModelCompanionResolver? resolver = null)
+    /// <summary>
+    ///     Reads a cover file through the reader contract, optionally with a texture companion resolver and the app
+    ///     options of the read (the console platform of a big-endian file, <see cref="ConsoleReadOptions" />).
+    /// </summary>
+    public static ModelReadResult Read(byte[] bytes, Cut1aCoverFile file, ModelCompanionResolver? resolver = null,
+        IReadOnlyDictionary<string, string>? options = null)
     {
-        return NifModelTestSupport.ReadWith(bytes, resolver, path: file.DataRelativePath);
+        return NifModelTestSupport.ReadWith(bytes, resolver, path: file.DataRelativePath, options: options);
     }
 
-    /// <summary>Skips a theory row that a little-endian hop cannot compare, with the reason.</summary>
-    public static void SkipUnlessLittleEndianModel(Cut1aCoverFile file, JsonObject expectation)
+    /// <summary>Skips a theory row that no comparing hop can read: a declined control or a <c>.kf</c> stream (hop A2's rows).</summary>
+    public static void SkipUnlessComparableModel(Cut1aCoverFile file, JsonObject expectation)
     {
         var declined = expectation["declined"];
         Assert.SkipWhen(file.IsDeclinedControl || declined is not null,
             $"{file}: the probe declines it ({declined}); hop A2 asserts the reader declines it too.");
         Assert.SkipWhen(file.IsAnimationStream,
             $"{file}: a .kf animation stream, which the reader declines until cut 1b; hop A2 asserts the decline.");
+    }
+
+    /// <summary>
+    ///     Skips a big-endian row of a hop whose oracle reads little-endian files only (the bind-pose extractor), naming
+    ///     the hop that compares the file instead.
+    /// </summary>
+    public static void SkipIfBigEndian(Cut1aCoverFile file, JsonObject expectation, string comparedBy)
+    {
         Assert.SkipWhen(file.IsBigEndian, HasTag(expectation, PackedGeometryTag)
-            ? $"{file}: big-endian with BSPackedAdditionalGeometryData; slice 10 types the packed geometry and its " +
-              "skin, but this hop's expectations are the probe's little-endian arrays, so it compares little-endian " +
-              "files only; the packed oracle is NifPackedGeometryOracleTests (the PC file of the same path)."
-            : $"{file}: big-endian; this hop's expectations are the probe's little-endian arrays, so it compares " +
-              "little-endian files only until the geometry and skin oracles are extended to big-endian rows.");
+            ? $"{file}: big-endian with BSPackedAdditionalGeometryData; this hop's oracle reads little-endian " +
+              $"streams only, and the file is compared against the PC file of the same path by {comparedBy}."
+            : $"{file}: big-endian with inline streams; this hop's oracle reads little-endian streams only, and the " +
+              $"file is compared against the PC file of the same path by {comparedBy}.");
+    }
+
+    /// <summary>
+    ///     The app options a cover file is read under: for a big-endian file the <c>bmt.platform</c> option naming the
+    ///     console of its manifest source, which must be the platform the probe recorded; null for a little-endian file.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string>? ConsoleReadOptions(Cut1aCoverFile file, JsonObject expectation)
+    {
+        if (!file.IsBigEndian)
+        {
+            return null;
+        }
+
+        var platform = file.ConsolePlatform;
+        Assert.True(platform is not null, $"{file}: the manifest source names neither X360 nor PS3: {file.Source}");
+        Assert.Equal(platform, Text(expectation["platform"]));
+        return new Dictionary<string, string> { [BethesdaModelRegistration.PlatformOption] = platform! };
     }
 
     /// <summary>True when the probe tagged the file with <paramref name="tag" />.</summary>
@@ -213,6 +252,46 @@ internal static class NifModelOracleSupport
                     return string.Create(CultureInfo.InvariantCulture,
                         $"{where}: element {i} component {c}: oracle {expected[i * 3 + c]:R}, reader {components[c]:R}.");
                 }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The first Vector3 whose bits differ between two lists, or a count difference, described; null when all match.</summary>
+    public static string? FirstMismatch(IReadOnlyList<Vector3> expected, IReadOnlyList<Vector3> actual, string where)
+    {
+        if (expected.Count != actual.Count)
+        {
+            return $"{where}: the oracle has {expected.Count} elements, the reader {actual.Count}.";
+        }
+
+        for (var i = 0; i < actual.Count; i++)
+        {
+            if (!SameBits(expected[i].X, actual[i].X) || !SameBits(expected[i].Y, actual[i].Y) ||
+                !SameBits(expected[i].Z, actual[i].Z))
+            {
+                return $"{where}: element {i}: oracle {Show(expected[i])}, reader {Show(actual[i])}.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The first Vector4 whose bits differ between two lists, or a count difference, described; null when all match.</summary>
+    public static string? FirstMismatch(IReadOnlyList<Vector4> expected, IReadOnlyList<Vector4> actual, string where)
+    {
+        if (expected.Count != actual.Count)
+        {
+            return $"{where}: the oracle has {expected.Count} elements, the reader {actual.Count}.";
+        }
+
+        for (var i = 0; i < actual.Count; i++)
+        {
+            if (!SameBits(expected[i].X, actual[i].X) || !SameBits(expected[i].Y, actual[i].Y) ||
+                !SameBits(expected[i].Z, actual[i].Z) || !SameBits(expected[i].W, actual[i].W))
+            {
+                return $"{where}: element {i}: oracle {expected[i]}, reader {actual[i]}.";
             }
         }
 

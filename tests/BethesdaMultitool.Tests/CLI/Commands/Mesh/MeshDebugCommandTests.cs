@@ -9,17 +9,16 @@ using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Sources;
-using Slfx77.Multitool.Core.Settings;
-using Slfx77.Multitool.Media.Blender;
 using Slfx77.Multitool.Media.Blender.Package;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.CLI.Commands.Mesh;
 
 /// <summary>
-///     The <c>mesh</c> debug commands (plan section 6, slice 9) on synthetic NIF files in a private temporary directory:
-///     <c>dump</c> (deterministic and sensitive), <c>validate</c>, <c>fidelity</c>, <c>formats</c> and <c>package</c>.
-///     Nothing here launches Blender: <c>fidelity</c> runs the GLB writer, and <c>package</c> only plans and packages. The
+///     The <c>mesh</c> debug commands (plan section 6, slice 9; Shared adoption at 6c94992) on synthetic NIF files in a
+///     private temporary directory: <c>dump</c> (the Shared schema-version-1 envelope, deterministic and sensitive),
+///     <c>validate</c>, <c>fidelity</c>, <c>formats</c> and <c>package</c>. Nothing here launches Blender: <c>fidelity</c>
+///     runs the GLB writer, and <c>package</c> uses the Shared package-only preflight, which never locates a tool. The
 ///     memory gate is injected with an ample sample so results never depend on the host's free memory.
 /// </summary>
 public sealed class MeshDebugCommandTests : IDisposable
@@ -45,11 +44,47 @@ public sealed class MeshDebugCommandTests : IDisposable
     }
 
     /// <summary>
-    ///     Two dumps of one file are identical, and moving one vertex coordinate changes the primitive's vertices line.
-    ///     Control: a dumper that printed only counts (or only the file digest) would leave that line unchanged.
+    ///     A dump is the Shared envelope: <c>schemaVersion</c> 1 and a <c>document</c> whose format is bmt.nif and whose
+    ///     one primitive carries the quad's four vertices. Native rows are retained in both modes with the same count, and
+    ///     <c>--native</c> is what puts raw bytes on them: zero rows carry raw content without it, at least one with it.
+    ///     Control: a command that ignored <c>--native</c> would report equal raw-content counts and equal lengths.
     /// </summary>
     [Fact]
-    public async Task Dump_IsDeterministic_AndOneMovedVertexChangesTheVerticesLine()
+    public async Task Dump_WritesTheSharedEnvelope_AndNativeRawContentFollowsTheOption()
+    {
+        var path = WriteNif("model.nif", Quad(QuadVertices));
+
+        var metadata = await DumpAsync(path);
+        var full = await DumpAsync(path, true);
+
+        Assert.Equal(0, metadata.Exit);
+        Assert.Equal(0, full.Exit);
+        Assert.Equal(string.Empty, metadata.Error);
+        using var metadataJson = JsonDocument.Parse(metadata.Json);
+        using var fullJson = JsonDocument.Parse(full.Json);
+        Assert.Equal(1, metadataJson.RootElement.GetProperty("schemaVersion").GetInt32());
+        var document = metadataJson.RootElement.GetProperty("document");
+        Assert.Equal("bmt.nif", document.GetProperty("sourceFormat").GetString());
+        Assert.Equal(4, Primitive(metadataJson).GetProperty("vertices").GetArrayLength());
+
+        var metadataRows = document.GetProperty("nativeStates").EnumerateArray().ToList();
+        var fullRows = fullJson.RootElement.GetProperty("document").GetProperty("nativeStates").EnumerateArray().ToList();
+        Assert.NotEmpty(metadataRows);
+        Assert.Equal(metadataRows.Count, fullRows.Count);
+        Assert.Contains(metadataRows, row => row.GetProperty("kind").GetString() == "bmt.nif.block");
+        Assert.Equal(0, metadataRows.Count(row => row.GetProperty("hasRawContent").GetBoolean()));
+        Assert.True(fullRows.Count(row => row.GetProperty("hasRawContent").GetBoolean()) > 0,
+            "--native must retain raw bytes on at least one native row");
+        Assert.True(full.Json.Length > metadata.Json.Length, "--native must lengthen the dump with the raw bytes");
+    }
+
+    /// <summary>
+    ///     Two dumps of one file are byte-identical, and moving one vertex coordinate (z of vertex 3, 0.5 to 0.25) changes
+    ///     the output and that vertex's position. Control: the unchanged file dumps identically twice, so the difference
+    ///     is the vertex, and a dump that hashed or omitted geometry would leave the position unchanged.
+    /// </summary>
+    [Fact]
+    public async Task Dump_IsDeterministic_AndOneMovedVertexChangesItsPosition()
     {
         var path = WriteNif("model.nif", Quad(QuadVertices));
 
@@ -61,18 +96,23 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Equal(0, first.Exit);
         Assert.Equal(0, second.Exit);
         Assert.Equal(0, moved.Exit);
-        Assert.Equal(first.Text, second.Text, StringComparer.Ordinal);
-        Assert.Contains("format: \"bmt.nif\"", first.Text, StringComparison.Ordinal);
-        var changed = ChangedLines(first.Text, moved.Text);
-        Assert.Contains(changed, line => line.TrimStart().StartsWith("vertices: 4 | sha256 ", StringComparison.Ordinal));
+        Assert.Equal(first.Json, second.Json);
+        Assert.NotEqual(first.Json, moved.Json);
+        using var firstJson = JsonDocument.Parse(first.Json);
+        using var movedJson = JsonDocument.Parse(moved.Json);
+        var before = Position(firstJson, 3);
+        var after = Position(movedJson, 3);
+        Assert.Equal(new[] { 1f, 1f, 0.5f }, before);
+        Assert.Equal(new[] { 1f, 1f, 0.25f }, after);
+        Assert.Equal(Position(firstJson, 0), Position(movedJson, 0));
     }
 
     /// <summary>
-    ///     A material alpha of 0.5 instead of 0.75 changes the material's base color line. Control: the 0.75 fixture dumps
-    ///     identically twice, so the difference is the alpha.
+    ///     A material alpha of 0.5 instead of 0.75 changes the material's base color alpha. Control: the 0.75 fixture
+    ///     dumps identically twice, so the difference is the alpha.
     /// </summary>
     [Fact]
-    public async Task Dump_AChangedMaterialAlphaChangesTheBaseColorLine()
+    public async Task Dump_AChangedMaterialAlphaChangesTheBaseColor()
     {
         var path = WriteNif("material.nif", MaterialFixture(0.75f));
 
@@ -82,34 +122,18 @@ public sealed class MeshDebugCommandTests : IDisposable
         var faded = await DumpAsync(path);
 
         Assert.Equal(0, first.Exit);
-        Assert.Equal(first.Text, again.Text, StringComparer.Ordinal);
-        var changed = ChangedLines(first.Text, faded.Text);
-        Assert.Contains(changed, line => line.TrimStart().StartsWith("baseColor: (", StringComparison.Ordinal) &&
-                                         line.EndsWith(", 0.5)", StringComparison.Ordinal));
+        Assert.Equal(0, faded.Exit);
+        Assert.Equal(first.Json, again.Json);
+        using var firstJson = JsonDocument.Parse(first.Json);
+        using var fadedJson = JsonDocument.Parse(faded.Json);
+        Assert.Equal(0.75f, BaseColorAlpha(firstJson));
+        Assert.Equal(0.5f, BaseColorAlpha(fadedJson));
     }
 
     /// <summary>
-    ///     <c>--native full</c> prints every row's payload JSON (a block row names its type); <c>--native metadata</c> prints
-    ///     the same rows without payloads. Control: each assertion fails for a dumper that ignores the option.
+    ///     Bytes no reader recognizes are refused with exit 1, the Shared reason on standard error and nothing on standard
+    ///     output; the NIF control dumps with exit 0 and an empty error channel.
     /// </summary>
-    [Fact]
-    public async Task Dump_NativeFullPrintsPayloadsThatMetadataOmits()
-    {
-        var path = WriteNif("model.nif", Quad(QuadVertices));
-
-        var metadata = await DumpAsync(path, ModelNativeDetail.Metadata);
-        var full = await DumpAsync(path, ModelNativeDetail.Full);
-
-        Assert.Equal(0, metadata.Exit);
-        Assert.Equal(0, full.Exit);
-        Assert.Contains("\"type\":\"NiTriShapeData\"", full.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"type\":\"NiTriShapeData\"", metadata.Text, StringComparison.Ordinal);
-        Assert.Contains("\n    payload: ", full.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("\n    payload: ", metadata.Text, StringComparison.Ordinal);
-        Assert.Contains("\"bmt.nif.block\"", metadata.Text, StringComparison.Ordinal);
-    }
-
-    /// <summary>Bytes no reader recognizes are refused with exit 1 and a message; the NIF control dumps with exit 0.</summary>
     [Fact]
     public async Task Dump_RefusesAnUnrecognizedInput()
     {
@@ -121,9 +145,43 @@ public sealed class MeshDebugCommandTests : IDisposable
         var control = await DumpAsync(model);
 
         Assert.Equal(1, refused.Exit);
-        Assert.Contains("No registered model reader recognized", refused.Error, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, refused.Text);
+        Assert.Contains("No registered reader recognized", refused.Error, StringComparison.Ordinal);
+        Assert.Empty(refused.Json);
         Assert.Equal(0, control.Exit);
+        Assert.Equal(string.Empty, control.Error);
+    }
+
+    /// <summary>
+    ///     <c>--output</c> publishes the same bytes a standard-output dump streams; a second run without
+    ///     <c>--overwrite</c> refuses (exit 1, message naming the flag) and leaves the file untouched; with
+    ///     <c>--overwrite</c> it replaces a damaged file; and no staging file is left behind. Control: a refusal that
+    ///     still wrote would change the damaged file's bytes before the overwrite run.
+    /// </summary>
+    [Fact]
+    public async Task Dump_OutputFile_MatchesStandardOutput_RefusesAnExistingFile_AndOverwritesOnRequest()
+    {
+        var model = WriteNif("model.nif", Quad(QuadVertices));
+        var output = Path.Combine(_directory, "out");
+        var json = Path.Combine(output, "model.json");
+        var token = TestContext.Current.CancellationToken;
+
+        var streamed = await DumpAsync(model);
+        var first = await DumpToFileAsync(model, json, false);
+        Assert.Equal(0, first.Exit);
+        Assert.Equal(string.Empty, first.Error);
+        Assert.Empty(first.Json);
+        Assert.Equal(streamed.Json, await File.ReadAllBytesAsync(json, token));
+
+        await File.WriteAllTextAsync(json, "damaged", token);
+        var second = await DumpToFileAsync(model, json, false);
+        Assert.Equal(1, second.Exit);
+        Assert.Contains("--overwrite", second.Error, StringComparison.Ordinal);
+        Assert.Equal("damaged", await File.ReadAllTextAsync(json, token));
+
+        var third = await DumpToFileAsync(model, json, true);
+        Assert.Equal(0, third.Exit);
+        Assert.Equal(streamed.Json, await File.ReadAllBytesAsync(json, token));
+        Assert.Equal(new[] { json }, Directory.GetFiles(output));
     }
 
     /// <summary>
@@ -252,60 +310,74 @@ public sealed class MeshDebugCommandTests : IDisposable
     }
 
     /// <summary>
-    ///     <c>mesh package</c> writes the Blender package (its first entry is the manifest naming bmt.nif, followed by the
-    ///     primitive streams) without running Blender; a second run without <c>--overwrite</c> refuses and leaves the zip
-    ///     untouched; with <c>--overwrite</c> it replaces a damaged file, and no staging file is left behind. The Blender
-    ///     preflight reads an isolated settings file, so no saved selection on the host is consulted.
+    ///     <c>mesh package</c> publishes the Blender package (its first entry is the manifest naming bmt.nif, followed by
+    ///     the primitive streams) through the Shared operation without running Blender and reports Converted; a second run
+    ///     without <c>--overwrite</c> is Skipped with exit 0 (the Shared request's semantics) and leaves the zip untouched;
+    ///     with <c>--overwrite</c> it replaces a damaged file, and no staging file is left behind. No tool settings are
+    ///     consulted: the package-only preflight cannot be failed by a host Blender.
     /// </summary>
     [Fact]
-    public async Task Package_WritesWithoutBlender_RefusesAnExistingZip_AndOverwritesOnRequest()
+    public async Task Package_WritesWithoutBlender_SkipsAnExistingZip_AndOverwritesOnRequest()
     {
-        var settings = new ExternalToolSettings(Path.Combine(_directory, "external-tools.json"));
-        await SkipWhenTheHostBlenderIsRejectedAsync(settings);
         var model = WriteNif("model.nif", Quad(QuadVertices));
         var output = Path.Combine(_directory, "out");
         var zip = Path.Combine(output, "model.zip");
+        var token = TestContext.Current.CancellationToken;
 
-        var first = await PackageAsync(model, zip, false, settings);
+        var first = await PackageAsync(model, zip, false);
         Assert.Equal(0, first.Exit);
-        Assert.Contains("package: " + zip, first.Text, StringComparison.Ordinal);
-        var bytes = await File.ReadAllBytesAsync(zip, TestContext.Current.CancellationToken);
+        Assert.Equal(string.Empty, first.Error);
+        Assert.Contains("outcome: Converted", first.Text, StringComparison.Ordinal);
+        // The Shared text formatter escapes backslashes in every field, so the path reads with doubled separators.
+        Assert.Contains("output: " + zip.Replace("\\", "\\\\", StringComparison.Ordinal), first.Text, StringComparison.Ordinal);
+        Assert.Contains("Blender package only; Blender was not run.", first.Text, StringComparison.Ordinal);
+        Assert.Contains("plannedFidelity: ", first.Text, StringComparison.Ordinal);
+        var bytes = await File.ReadAllBytesAsync(zip, token);
         AssertPackage(bytes);
+        Assert.Contains("bytesWritten: " + bytes.Length.ToString(CultureInfo.InvariantCulture), first.Text,
+            StringComparison.Ordinal);
 
-        var second = await PackageAsync(model, zip, false, settings);
-        Assert.Equal(1, second.Exit);
-        Assert.Contains("--overwrite", second.Error, StringComparison.Ordinal);
-        Assert.Equal(bytes, await File.ReadAllBytesAsync(zip, TestContext.Current.CancellationToken));
+        var second = await PackageAsync(model, zip, false);
+        Assert.Equal(0, second.Exit);
+        Assert.Contains("outcome: Skipped", second.Text, StringComparison.Ordinal);
+        Assert.Contains("reason: The planned output already exists.", second.Text, StringComparison.Ordinal);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(zip, token));
 
-        await File.WriteAllTextAsync(zip, "not a package", TestContext.Current.CancellationToken);
-        var third = await PackageAsync(model, zip, true, settings);
+        await File.WriteAllTextAsync(zip, "not a package", token);
+        var third = await PackageAsync(model, zip, true);
         Assert.Equal(0, third.Exit);
-        AssertPackage(await File.ReadAllBytesAsync(zip, TestContext.Current.CancellationToken));
+        Assert.Contains("outcome: Converted", third.Text, StringComparison.Ordinal);
+        AssertPackage(await File.ReadAllBytesAsync(zip, token));
         Assert.Equal(new[] { zip }, Directory.GetFiles(output));
+    }
+
+    /// <summary>
+    ///     Bytes no reader recognizes are reported as NotAModel with exit 1 through the Shared formatter and publish no
+    ///     zip; the NIF control publishes with exit 0.
+    /// </summary>
+    [Fact]
+    public async Task Package_RefusesAnUnrecognizedInput()
+    {
+        var notes = Path.Combine(_directory, "notes.nif");
+        await File.WriteAllTextAsync(notes, "not a model", TestContext.Current.CancellationToken);
+        var model = WriteNif("model.nif", Quad(QuadVertices));
+        var refusedZip = Path.Combine(_directory, "notes.zip");
+        var controlZip = Path.Combine(_directory, "model.zip");
+
+        var refused = await PackageAsync(notes, refusedZip, false);
+        var control = await PackageAsync(model, controlZip, false);
+
+        Assert.Equal(1, refused.Exit);
+        Assert.Contains("outcome: NotAModel", refused.Text, StringComparison.Ordinal);
+        Assert.False(File.Exists(refusedZip));
+        Assert.Equal(0, control.Exit);
+        Assert.True(File.Exists(controlZip));
     }
 
     /// <summary>A gate whose every sample reports 64 GiB available, so admission never waits on the host.</summary>
     private static ModelMemoryGate AmpleMemory()
     {
         return new ModelMemoryGate(() => new ModelMemorySample(64L * 1024 * 1024 * 1024));
-    }
-
-    /// <summary>
-    ///     Skips when the host has a Blender installation the shared locator rejects (a version below 5.0 or unreadable
-    ///     version metadata in PATH or a known install directory): preflight then throws before any plan exists, which
-    ///     is a property of the machine, not of the package command.
-    /// </summary>
-    private static async Task SkipWhenTheHostBlenderIsRejectedAsync(ExternalToolSettings settings)
-    {
-        try
-        {
-            await new ModelBlendWriter(settings).PreflightAsync(new Dictionary<string, string>(StringComparer.Ordinal),
-                TestContext.Current.CancellationToken);
-        }
-        catch (InvalidDataException rejected)
-        {
-            Assert.Skip("The host has a Blender installation the shared locator rejects: " + rejected.Message);
-        }
     }
 
     /// <summary>Asserts a package: the manifest first, naming bmt.nif, then at least one primitive stream.</summary>
@@ -322,13 +394,24 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Contains(archive.Entries, entry => entry.FullName.StartsWith("streams/", StringComparison.Ordinal));
     }
 
-    /// <summary>The lines of <paramref name="after" /> that differ from the same line of <paramref name="before" />.</summary>
-    private static List<string> ChangedLines(string before, string after)
+    /// <summary>The first primitive of the first mesh of a dump.</summary>
+    private static JsonElement Primitive(JsonDocument dump)
     {
-        var old = before.Split('\n');
-        var current = after.Split('\n');
-        Assert.Equal(old.Length, current.Length);
-        return current.Where((line, index) => !string.Equals(line, old[index], StringComparison.Ordinal)).ToList();
+        return dump.RootElement.GetProperty("document").GetProperty("meshes")[0].GetProperty("primitives")[0];
+    }
+
+    /// <summary>One vertex's position (x, y, z) in the first primitive of a dump.</summary>
+    private static float[] Position(JsonDocument dump, int vertex)
+    {
+        return Primitive(dump).GetProperty("vertices")[vertex].GetProperty("position").EnumerateArray()
+            .Select(component => component.GetSingle()).ToArray();
+    }
+
+    /// <summary>The alpha (fourth component) of the first material's base color in a dump.</summary>
+    private static float BaseColorAlpha(JsonDocument dump)
+    {
+        return dump.RootElement.GetProperty("document").GetProperty("materials")[0].GetProperty("baseColor")[3]
+            .GetSingle();
     }
 
     /// <summary>The quad's streams with the given positions.</summary>
@@ -384,15 +467,25 @@ public sealed class MeshDebugCommandTests : IDisposable
         return path;
     }
 
-    /// <summary>Runs <c>mesh dump</c> with FNV units and the ample memory gate.</summary>
-    private static async Task<(int Exit, string Text, string Error)> DumpAsync(string path,
-        ModelNativeDetail native = ModelNativeDetail.Metadata)
+    /// <summary>Runs <c>mesh dump</c> to a memory stream with FNV units and the ample memory gate.</summary>
+    private static async Task<(int Exit, byte[] Json, string Error)> DumpAsync(string path, bool includeNative = false)
     {
-        var text = new StringWriter();
+        var json = new MemoryStream();
         var error = new StringWriter();
-        var exit = await MeshDebugCommands.ExecuteDumpAsync(path, null, "fnv", native, text, error,
+        var exit = await MeshDebugCommands.ExecuteDumpAsync(path, null, "fnv", includeNative, json, error,
             TestContext.Current.CancellationToken, AmpleMemory());
-        return (exit, text.ToString(), error.ToString());
+        return (exit, json.ToArray(), error.ToString());
+    }
+
+    /// <summary>Runs <c>mesh dump --output</c> with FNV units and the ample memory gate; the stream stays empty.</summary>
+    private static async Task<(int Exit, byte[] Json, string Error)> DumpToFileAsync(string path, string output,
+        bool overwrite)
+    {
+        var json = new MemoryStream();
+        var error = new StringWriter();
+        var exit = await MeshDebugCommands.ExecuteDumpAsync(path, null, "fnv", false, json, error,
+            TestContext.Current.CancellationToken, AmpleMemory(), outputPath: output, overwrite: overwrite);
+        return (exit, json.ToArray(), error.ToString());
     }
 
     /// <summary>Runs <c>mesh validate</c> as text with FNV units and the ample memory gate.</summary>
@@ -404,14 +497,14 @@ public sealed class MeshDebugCommandTests : IDisposable
         return (exit, text.ToString());
     }
 
-    /// <summary>Runs <c>mesh package</c> with FNV units, the ample memory gate and the isolated tool settings.</summary>
+    /// <summary>Runs <c>mesh package</c> with FNV units and the ample memory gate; no tool settings exist to consult.</summary>
     private static async Task<(int Exit, string Text, string Error)> PackageAsync(string input, string output,
-        bool overwrite, ExternalToolSettings settings)
+        bool overwrite)
     {
         var text = new StringWriter();
         var error = new StringWriter();
         var exit = await MeshDebugCommands.ExecutePackageAsync(input, output, null, "fnv", 1, overwrite, text, error,
-            TestContext.Current.CancellationToken, AmpleMemory(), toolSettings: settings);
+            TestContext.Current.CancellationToken, AmpleMemory());
         return (exit, text.ToString(), error.ToString());
     }
 }

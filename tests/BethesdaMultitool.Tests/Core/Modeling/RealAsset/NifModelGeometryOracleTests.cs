@@ -35,7 +35,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         what the filter removed.
 ///     </para>
 ///     <para>
-///         Rows skipped with a reason: big-endian files (slice 10: console packed geometry and skins are not read),
+///         Rows skipped with a reason: big-endian files (this oracle reads little-endian streams only; the 95 console
+///         files are compared against the PC file of the same path by <see cref="NifConsoleGeometryOracleTests" />),
 ///         <c>.kf</c> streams and declined controls (hop A2 asserts the declines), and files where neither side yields
 ///         geometry or the oracle yields only empty submeshes (nothing to compare; the counts are stated). Each file is
 ///         resolved through <see cref="Cut1aFixtureResolver" />; the pinned SHA-256 proves every copy is the same bytes.
@@ -53,7 +54,8 @@ public sealed class NifModelGeometryOracleTests
         var file = Cut1aCoverManifest.Require(sha256);
         Assert.Equal(entry, file.Entry);
         var expectation = Cut1aProbeExpectations.Require(file);
-        SkipUnlessLittleEndianModel(file, expectation);
+        SkipUnlessComparableModel(file, expectation);
+        SkipIfBigEndian(file, expectation, nameof(NifConsoleGeometryOracleTests));
         var bytes = Cut1aFixtureResolver.Require(file);
         Assert.Equal(sha256, Cut1aFixtureResolver.Sha256(bytes));
 

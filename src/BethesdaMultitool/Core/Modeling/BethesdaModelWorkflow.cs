@@ -1,24 +1,25 @@
-using System.Globalization;
-using System.Runtime.ExceptionServices;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Modeling.Nif;
 using Slfx77.Multitool.Core.Assets;
-using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection;
+using Slfx77.Multitool.Core.Models.Inspection.Dump;
 using Slfx77.Multitool.Core.Models.Sources;
+using Slfx77.Multitool.Core.Operations;
 using Slfx77.Multitool.Core.Settings;
 using Slfx77.Multitool.Media.Blender;
+using Slfx77.Multitool.Media.Blender.Operations;
 using Slfx77.Multitool.Media.Models;
 using Slfx77.Multitool.Media.Processing.Models;
 
 namespace BethesdaMultitool.Core.Modeling;
 
 /// <summary>
-///     Composes BMT's model readers with the Shared inspection and conversion operations, the GLB and Blender writers
-///     and process memory admission (design section 3; plan section 5). It owns every input source it opens until the
-///     operation and any returned unretired handles are finished, and never routes through a legacy exporter.
+///     Composes BMT's model readers with the Shared inspection, dump, package and conversion operations, the GLB and
+///     Blender writers and process memory admission (design section 3; plan section 5). It owns every input source it
+///     opens until the operation and any returned unretired handles are finished, and never routes through a legacy
+///     exporter.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -35,10 +36,12 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     </para>
 ///     <para>
 ///         Debug commands (plan section 5, "Debug commands"): <see cref="ValidateAsync" /> and
-///         <see cref="FidelityAsync" /> go through the Shared inspection operation like <see cref="InfoAsync" />, and
-///         <see cref="ReadDocumentAsync" /> is BMT's own read path (probe, cache, read and structural validation inside the
-///         memory gate) shared by <c>mesh dump</c> and <see cref="PackageAsync" />, because the Shared read lifetime is
-///         internal to Shared.
+///         <see cref="FidelityAsync" /> go through the Shared inspection operation like <see cref="InfoAsync" />;
+///         <see cref="DumpAsync" /> goes through the Shared <see cref="ModelDumpOperation" /> (the exact schema-version-1 JSON of
+///         <c>docs/model-dump-json.md</c>) and <see cref="PackageAsync" /> through the Shared
+///         <see cref="ModelPackageOperation" />, whose package-only preflight
+///         (<see cref="ModelBlendWriter.PreflightPackage" />) neither locates nor runs Blender, so no host Blender state
+///         can fail it. BMT keeps no read path of its own: the Shared read lifetime is internal to those operations.
 ///     </para>
 /// </remarks>
 public static class BethesdaModelWorkflow
@@ -172,6 +175,57 @@ public static class BethesdaModelWorkflow
             resolveFidelity: true);
     }
 
+    /// <summary>
+    ///     The request <c>mesh dump</c> uses (AWE's <c>CreateDumpRequest</c>): the same cache, memory estimate, app options
+    ///     and companion resolver as inspection, with the borrowed UTF-8 destination the Shared operation writes the exact
+    ///     schema-version-1 document to and never closes.
+    /// </summary>
+    /// <param name="item">The planned input; its source stays owned by the caller through execution and retirement.</param>
+    /// <param name="output">The borrowed writable destination.</param>
+    /// <param name="includeNative">
+    ///     Whether the reader retains full native payloads and raw bytes (<c>--native</c>); otherwise metadata-only
+    ///     native rows. Every retained row is serialized in either mode.
+    /// </param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <returns>A pixel-free dump request.</returns>
+    /// <exception cref="ArgumentException">The destination is not writable.</exception>
+    public static ModelDumpRequest CreateDumpRequest(ModelInputItem item, Stream output, bool includeNative,
+        string? game, ModelCompanionResolver? resolver = null, string? platform = null)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(output);
+        return new ModelDumpRequest(item, output, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
+            includeNative, CreateAppOptions(game, platform: platform), resolver);
+    }
+
+    /// <summary>
+    ///     The request <c>mesh package</c> uses (AWE's <c>CreatePackageRequest</c>): the same cache, memory estimate, app
+    ///     options and companion resolver as conversion, the Blender writer options and the exact zip destination. It
+    ///     neither discovers nor launches Blender.
+    /// </summary>
+    /// <param name="item">The planned input; its source stays owned by the caller through execution and retirement.</param>
+    /// <param name="output">The zip to publish; resolved to a full path here.</param>
+    /// <param name="options">The Shared Blender writer, scale and overwrite options.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
+    /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <returns>The Shared package request.</returns>
+    /// <exception cref="ArgumentException">
+    ///     The destination is not a <c>.zip</c>, aliases the physical input, or the options select another writer.
+    /// </exception>
+    public static ModelPackageRequest CreatePackageRequest(ModelInputItem item, string output,
+        ModelConvertOptions options, string? game, ModelCompanionResolver? resolver = null, string? platform = null)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(output);
+        return new ModelPackageRequest(item, Path.GetFullPath(output), _ => BethesdaModelRegistration.CreateCache(),
+            EstimateMemory, options, appOptions: CreateAppOptions(game, platform: platform),
+            companionResolver: resolver);
+    }
+
     /// <summary>Inspects one model: a loose file, or one entry of a Bethesda archive.</summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
@@ -227,151 +281,141 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>
-    ///     Reads one model through BMT's own read path, for <c>mesh dump</c> and <c>mesh package</c>: probe through the
-    ///     registry, then, inside the memory gate, a fresh cache, the opened input, <see cref="ModelReadContext" />, the
-    ///     reader's Read and <see cref="SceneValidation.ValidateStructure" />.
+    ///     Streams one model's exact document as Shared JSON (<c>mesh dump</c>, AWE's <c>DumpAsync</c>): opens the input
+    ///     and its companion source, runs the Shared <see cref="ModelDumpOperation" /> against the borrowed destination,
+    ///     retires the returned handles, and closes the sources.
     /// </summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="output">The borrowed UTF-8 destination, left open on every outcome.</param>
+    /// <param name="includeNative">Whether to retain full native payloads and raw bytes instead of metadata only.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
-    /// <param name="nativeDetail">The native-state retention requested from the reader.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
-    /// <param name="cancellationToken">Cancels probing, admission and reading.</param>
-    /// <returns>The read, owning every handle until it is disposed.</returns>
-    /// <exception cref="InvalidDataException">
-    ///     No reader or several readers recognized the input, or the read or validation failed.
-    /// </exception>
-    /// <exception cref="NotSupportedException">The input is recognized but outside the reader's scope.</exception>
-    /// <exception cref="IOException">Memory admission timed out or the watchdog stopped the read.</exception>
+    /// <param name="cancellationToken">Cancels probing, admission, reading and serialization.</param>
+    /// <returns>The Shared terminal result (exit 0 complete, 1 failed, 2 ambiguous, 130 canceled), handles retired.</returns>
     /// <remarks>
-    ///     The read uses <see cref="ModelReadPurpose.Conversion" />, so the document is exactly what a writer receives.
-    ///     On any failure the input stream, the cache, the companion source and the input's source are retired, in that
-    ///     order, before the failure propagates. A failure the read raised as IO, access, argument, not-supported or
-    ///     invalid data keeps its type; any other is reported as <see cref="InvalidDataException" />.
+    ///     The operation reads with the inspection purpose (no pixel decoding) and writes incrementally: a failed or
+    ///     canceled dump may leave partial JSON in the destination. A caller needing an atomic file uses
+    ///     <see cref="DumpToFileAsync" />.
     /// </remarks>
-    public static async Task<BethesdaModelRead> ReadDocumentAsync(string input, string? entry, string? game,
-        string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelNativeDetail nativeDetail = ModelNativeDetail.Metadata, ModelMemoryGate? memory = null,
-        CancellationToken cancellationToken = default)
+    public static async Task<ModelDumpResult> DumpAsync(string input, string? entry, Stream output,
+        bool includeNative, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
     {
-        if (!Enum.IsDefined(nativeDetail))
-        {
-            throw new ArgumentOutOfRangeException(nameof(nativeDetail));
-        }
-
-        var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
-        var handles = new ReadHandles();
-        BethesdaTextureCompanions? companions = null;
-        try
-        {
-            companions = OpenTextureCompanions(input, dataRoots);
-            var item = opened.Item;
-            var candidate = await ModelSourceCandidate.CreateAsync(item.Source, cancellationToken).ConfigureAwait(false);
-            var match = SelectReader(CreateReaders().Probe(candidate, cancellationToken), item);
-            var reader = match.Registration.Reader;
-            var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
-            var appOptions = CreateAppOptions(game, platform: platform);
-            var run = await (memory ?? ModelProcessMemoryObserver.CreateGate()).RunAsync(EstimateMemory(item),
-                token => ReadGatedAsync(item.Source, reader, handles, nativeDetail, appOptions, resolver, token),
-                cancellationToken).ConfigureAwait(false);
-            var read = Completed(run, cancellationToken);
-            return new BethesdaModelRead(item, read, match.Result.Evidence?.Description, handles.Input!,
-                handles.Cache!, companions, opened.Source);
-        }
-        catch
-        {
-            try
-            {
-                await BethesdaModelRead.RetireAsync(handles.Input, handles.Cache, companions, opened.Source)
-                    .ConfigureAwait(false);
-            }
-            catch (Exception retirement) when (retirement is not (OutOfMemoryException or StackOverflowException
-                                                   or AccessViolationException))
-            {
-                // The read's own failure is the one reported; a handle that also failed to close cannot change it.
-            }
-
-            throw;
-        }
+        ArgumentNullException.ThrowIfNull(output);
+        await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
+        await using var companions = OpenTextureCompanions(input, dataRoots);
+        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
+        var request = CreateDumpRequest(opened.Item, output, includeNative, game, resolver, platform);
+        var result = await new ModelDumpOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
+            .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+        await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
+        return result;
     }
 
     /// <summary>
-    ///     Writes the Blender package (<c>package.zip</c> v2 or v3: manifest, streams, images) for one model without
-    ///     running Blender (<c>mesh package</c>): <see cref="ReadDocumentAsync" />, then the registry's Blender preflight
-    ///     and plan, then <see cref="ModelBlendWriter.WritePackageAsync" />.
+    ///     Dumps one model to a file (<c>mesh dump --output</c>, AWE's staged source-JSON export): the JSON is generated
+    ///     into a sibling temporary file through <see cref="StagedStreamExport.WriteGeneratedAsync" /> and published only
+    ///     when the Shared operation reports a complete envelope, so a failed dump never leaves a partial file.
     /// </summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
-    /// <param name="output">The zip to publish.</param>
-    /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
-    /// <param name="overwrite">Whether an existing zip may be replaced.</param>
+    /// <param name="outputPath">The JSON file to publish.</param>
+    /// <param name="overwrite">Whether an existing file may be replaced.</param>
+    /// <param name="includeNative">Whether to retain full native payloads and raw bytes instead of metadata only.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
-    /// <param name="toolSettings">The external tool settings preflight reads; null uses the default store.</param>
-    /// <param name="cancellationToken">Cancels reading, planning and packaging.</param>
-    /// <returns>The published package.</returns>
+    /// <param name="cancellationToken">Cancels probing, admission, reading, serialization and publication.</param>
+    /// <returns>The completed Shared result (exit 0), handles retired.</returns>
     /// <exception cref="IOException">
-    ///     The output exists and <paramref name="overwrite" /> is false (checked before reading, and again when
-    ///     publishing), or the output names a directory.
+    ///     The destination is the model input, a directory, or an existing file without <paramref name="overwrite" />
+    ///     (checked before reading); or publication failed.
     /// </exception>
-    /// <exception cref="InvalidDataException">
-    ///     The Blender preflight rejected an explicit or saved selection, or an installed Blender whose version is unknown
-    ///     or below 5.0 (the only way a missing executable is not simply planned around).
-    /// </exception>
-    /// <remarks>
-    ///     A missing Blender does not block packaging: preflight returns an environment without an executable, planning is
-    ///     pure, and the static package entry point neither locates nor runs Blender. The package is staged beside the
-    ///     output under a unique hidden name and moved into place, so a failed write never leaves a partial output, and
-    ///     the staging file is removed on every outcome.
-    /// </remarks>
-    public static async Task<BethesdaModelPackage> PackageAsync(string input, string? entry, string output,
-        double scale, bool overwrite, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, ExternalToolSettings? toolSettings = null,
-        CancellationToken cancellationToken = default)
+    /// <exception cref="InvalidDataException">The operation did not complete the envelope; nothing was published.</exception>
+    /// <exception cref="OperationCanceledException">The dump was canceled; nothing was published.</exception>
+    public static async Task<ModelDumpResult> DumpToFileAsync(string input, string? entry, string outputPath,
+        bool overwrite, bool includeNative, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(output);
-        var destination = Path.GetFullPath(output);
+        ArgumentException.ThrowIfNullOrWhiteSpace(input);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        var destination = ModelPathPolicy.NormalizeAbsolute(outputPath);
+        if (ModelPathPolicy.Comparer.Equals(destination, ModelPathPolicy.NormalizeAbsolute(input)))
+        {
+            throw new IOException($"The dump destination '{destination}' is the model input itself.");
+        }
+
         if (Directory.Exists(destination))
         {
-            throw new IOException($"The package path '{destination}' is a directory.");
+            throw new IOException($"The dump destination '{destination}' is a directory.");
         }
 
         if (!overwrite && File.Exists(destination))
         {
-            throw new IOException($"The package '{destination}' already exists; pass --overwrite to replace it.");
+            throw new IOException($"The dump file '{destination}' already exists; pass --overwrite to replace it.");
         }
 
-        var folder = Path.GetDirectoryName(destination)
-                     ?? throw new ArgumentException("The package path has no directory.", nameof(output));
-        var options = new ModelConvertOptions(BlendFormat, scale);
-        await using var read = await ReadDocumentAsync(input, entry, game, platform, dataRoots,
-            ModelNativeDetail.Metadata, memory, cancellationToken).ConfigureAwait(false);
-        var writers = CreateWriters(toolSettings);
-        var environment = await writers.PreflightAsync(options, cancellationToken).ConfigureAwait(false);
-        var plan = writers.Plan(read.Document, environment, options, cancellationToken);
-        Directory.CreateDirectory(folder);
-        var staging = Path.Combine(folder,
-            "." + Path.GetFileName(destination) + "." + Guid.NewGuid().ToString("N") + ".partial");
-        try
+        ModelDumpResult? completed = null;
+        await StagedStreamExport.WriteGeneratedAsync(destination, async (output, token) =>
         {
-            await ModelBlendWriter.WritePackageAsync(plan, staging, cancellationToken).ConfigureAwait(false);
-            File.Move(staging, destination, overwrite);
-        }
-        catch (IOException) when (!overwrite && File.Exists(destination))
-        {
-            throw new IOException($"The package '{destination}' already exists; pass --overwrite to replace it.");
-        }
-        finally
-        {
-            DeleteStaging(staging);
-        }
+            var result = await DumpAsync(input, entry, output, includeNative, game, platform, dataRoots, memory, token)
+                .ConfigureAwait(false);
+            if (result.Status == ModelInfoStatus.Canceled)
+            {
+                throw new OperationCanceledException(result.Reason ?? "The model dump was canceled.", token);
+            }
 
-        return new BethesdaModelPackage(destination, new FileInfo(destination).Length, plan.Fidelity,
-            environment.ExecutablePath is not null);
+            if (!result.OutputComplete || result.ExitCode != 0)
+            {
+                throw new InvalidDataException($"The model dump did not complete ({result.Status}): " +
+                                               (result.Reason ?? result.CleanupFailure ?? "the JSON output is incomplete."));
+            }
+
+            completed = result;
+        }, overwrite, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return completed ?? throw new InvalidDataException("The model dump returned no result.");
+    }
+
+    /// <summary>
+    ///     Writes the Blender package (<c>package.zip</c>: manifest, streams, images) for one model without running
+    ///     Blender (<c>mesh package</c>, AWE's <c>PackageAsync</c>): opens the input and its companion source, runs the
+    ///     Shared <see cref="ModelPackageOperation" />, retires the returned handles, and closes the sources.
+    /// </summary>
+    /// <param name="input">The model file or archive.</param>
+    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="output">The zip to publish (a <c>.zip</c> name; resolved to a full path).</param>
+    /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
+    /// <param name="overwrite">Whether an existing zip may be replaced; otherwise the item is Skipped (exit 0).</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="platform">The console platform of a big-endian input (<c>x360</c> or <c>ps3</c>), or null.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="cancellationToken">Cancels probing, admission, reading, planning and packaging.</param>
+    /// <returns>The Shared result (Converted or Skipped exit 0, failure 1, canceled 130), handles retired.</returns>
+    /// <exception cref="ArgumentException">The output is not a <c>.zip</c> name or aliases the physical input.</exception>
+    /// <remarks>
+    ///     The operation's preflight is <see cref="ModelBlendWriter.PreflightPackage" />: it parses the writer options and
+    ///     locates no tool, so a missing, unknown or rejected host Blender cannot fail packaging. The package is staged
+    ///     beside the output and moved into place, so a failed write never leaves a partial output; a destination that
+    ///     appears during the run is reported as Skipped, never replaced without <paramref name="overwrite" />.
+    /// </remarks>
+    public static async Task<ModelPackageResult> PackageAsync(string input, string? entry, string output,
+        double scale, bool overwrite, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+    {
+        await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
+        await using var companions = OpenTextureCompanions(input, dataRoots);
+        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
+        var request = CreatePackageRequest(opened.Item, output, new ModelConvertOptions(BlendFormat, scale, overwrite),
+            game, resolver, platform);
+        var result = await new ModelPackageOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
+            .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+        await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
+        return result;
     }
 
     /// <summary>Converts a model file, a directory of models, or archive entries through the Shared operation.</summary>
@@ -434,6 +478,24 @@ public static class BethesdaModelWorkflow
             await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
             return result;
         }
+    }
+
+    /// <summary>Retires the input stream and cache a dump returned unretired (AWE's rule: retry before the source closes).</summary>
+    /// <param name="result">The dump result; its cleanup failure stays reported after a successful retry.</param>
+    /// <returns>Completion after the returned input and cache got another retirement attempt.</returns>
+    public static ValueTask RetireReturnedResourcesAsync(ModelDumpResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return RetireAsync(result.UnretiredInput, result.UnretiredCache);
+    }
+
+    /// <summary>Retires the input stream and cache a package run returned unretired (AWE's rule).</summary>
+    /// <param name="result">The package result; its cleanup failure stays reported after a successful retry.</param>
+    /// <returns>Completion after the returned input and cache got another retirement attempt.</returns>
+    public static ValueTask RetireReturnedResourcesAsync(ModelPackageResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return RetireAsync(result.UnretiredInput, result.UnretiredCache);
     }
 
     /// <summary>Retires every input stream and cache a conversion returned unretired, keeping the first failures.</summary>
@@ -518,104 +580,6 @@ public static class BethesdaModelWorkflow
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
         return result;
-    }
-
-    /// <summary>Selects the one supported reader or explains why there is none.</summary>
-    private static ModelSourceMatch SelectReader(ModelSourceSelection selection, ModelInputItem item)
-    {
-        var path = item.Source.Reference.Path;
-        switch (selection.Kind)
-        {
-            case ModelSourceSelectionKind.Supported:
-                return selection.Matches[0];
-            case ModelSourceSelectionKind.NotAModel:
-                throw new InvalidDataException($"No registered model reader recognized '{path}'.");
-            case ModelSourceSelectionKind.Ambiguous:
-                throw new InvalidDataException($"Several model readers recognized '{path}': " +
-                                               string.Join(", ", selection.Matches.Select(match => match.FormatId)) +
-                                               ".");
-            default:
-                var unsupported = selection.Matches[0];
-                throw new NotSupportedException(
-                    $"'{path}' is recognized as {unsupported.FormatId} but not supported: " +
-                    (unsupported.Result.Reason ?? "the reader gave no reason."));
-        }
-    }
-
-    /// <summary>
-    ///     The gated part of <see cref="ReadDocumentAsync" />, in the Shared read lifetime's order: a fresh cache, the
-    ///     opened input, the context, the read, the coverage identity check and structural validation. Every handle is
-    ///     recorded as soon as it exists, so the caller retires it on any outcome.
-    /// </summary>
-    private static async Task<ModelReadResult> ReadGatedAsync(ModelSourceItem item, IModelSourceReader reader,
-        ReadHandles handles, ModelNativeDetail nativeDetail, IReadOnlyDictionary<string, string> appOptions,
-        ModelCompanionResolver? resolver, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var cache = BethesdaModelRegistration.CreateCache();
-        handles.Cache = cache;
-        var input = await item.OpenReadAsync(cancellationToken).ConfigureAwait(false);
-        handles.Input = input;
-        var context = new ModelReadContext(item, input, cache, nativeDetail, appOptions, resolver,
-            ModelReadPurpose.Conversion);
-        var read = reader.Read(item, context, cancellationToken)
-                   ?? throw new InvalidDataException("The model reader returned no document.");
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!read.Coverage.Source.Equals(item.Reference))
-        {
-            throw new InvalidDataException("The model reader substituted the source coverage occurrence.");
-        }
-
-        SceneValidation.ValidateStructure(read.Document, cancellationToken);
-        return read;
-    }
-
-    /// <summary>Maps the memory gate's accounting to the read's result or to the failure the shell reports.</summary>
-    private static ModelReadResult Completed(ModelMemoryRunResult<ModelReadResult> run,
-        CancellationToken cancellationToken)
-    {
-        if (run.Canceled)
-        {
-            throw new OperationCanceledException("The model read was canceled.", cancellationToken);
-        }
-
-        if (run.MemoryPressure)
-        {
-            throw new IOException(run.Admitted
-                ? "The memory watchdog stopped the model read: available physical memory fell below the reserve."
-                : string.Create(CultureInfo.InvariantCulture,
-                    $"Memory admission timed out before the model read: {run.Usage.Estimate.RequiredAvailableBytes} " +
-                    $"bytes of available physical memory are required."));
-        }
-
-        if (run.Failure is { } failure)
-        {
-            if (failure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException
-                or InvalidDataException)
-            {
-                ExceptionDispatchInfo.Capture(failure).Throw();
-            }
-
-            throw new InvalidDataException(failure.Message, failure);
-        }
-
-        return run.Result ?? throw new InvalidDataException("The model read produced no document.");
-    }
-
-    /// <summary>Removes a package staging file; a leftover is harmless and never replaces the write's own outcome.</summary>
-    private static void DeleteStaging(string staging)
-    {
-        try
-        {
-            if (File.Exists(staging))
-            {
-                File.Delete(staging);
-            }
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            // The package outcome stands; a staging file that cannot be removed now is removed by the next cleanup.
-        }
     }
 
     /// <summary>Opens one explicitly named model: a loose file in its folder, or one archive entry.</summary>
@@ -712,18 +676,5 @@ public static class BethesdaModelWorkflow
         {
             return Source.DisposeAsync();
         }
-    }
-
-    /// <summary>
-    ///     The handles the gated read opens, recorded as they appear so that the caller can retire them after the gate
-    ///     returns, on success (through <see cref="BethesdaModelRead" />) or failure.
-    /// </summary>
-    private sealed class ReadHandles
-    {
-        /// <summary>The per-item cache, once created.</summary>
-        public IModelReadCacheScope? Cache { get; set; }
-
-        /// <summary>The opened input stream, once opened.</summary>
-        public Stream? Input { get; set; }
     }
 }

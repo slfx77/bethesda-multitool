@@ -11,8 +11,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// </summary>
 /// <remarks>
 ///     <see cref="Rows" /> is the <c>MemberData</c> of every manifest-driven oracle theory: one row per manifest file,
-///     identified by its entry (for the test name) and its SHA-256 (the key into the manifest and the expectations). The
-///     class is public because xUnit resolves <c>MemberData</c> members reflectively and requires them to be public.
+///     identified by its entry (for the test name) and its SHA-256 (the key into the manifest and the expectations);
+///     <see cref="BigEndianRows" /> is the same over the 95 big-endian (X360 and PS3) files alone, for the hops that
+///     compare a console file against the PC file of the same path. The class is public because xUnit resolves
+///     <c>MemberData</c> members reflectively and requires them to be public.
 /// </remarks>
 public static class Cut1aCoverManifest
 {
@@ -40,6 +42,21 @@ public static class Cut1aCoverManifest
         foreach (var file in Files)
         {
             rows.Add(file.Entry, file.Sha256);
+        }
+
+        return rows;
+    }
+
+    /// <summary>One theory row per big-endian manifest file: (entry, SHA-256).</summary>
+    public static TheoryData<string, string> BigEndianRows()
+    {
+        var rows = new TheoryData<string, string>();
+        foreach (var file in Files)
+        {
+            if (file.IsBigEndian)
+            {
+                rows.Add(file.Entry, file.Sha256);
+            }
         }
 
         return rows;

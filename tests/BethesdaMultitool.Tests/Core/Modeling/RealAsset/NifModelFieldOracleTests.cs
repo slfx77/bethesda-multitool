@@ -9,11 +9,11 @@ using static BethesdaMultitool.Tests.Core.Modeling.RealAsset.NifModelOracleSuppo
 namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
 /// <summary>
-///     Hop A1 (design section 7.2; plan section 6, slices 5, 7, 8 and 11) over every little-endian model of the cut-1a
-///     cover manifest: the fields the independent Python probe records are compared with what the reader typed, one
-///     theory per field family, each keyed by block index (see <see cref="NifModelFieldComparisons" /> for the exact
-///     mapping of every family). Big-endian files are skipped with a reason naming slice 10, declined controls and
-///     <c>.kf</c> streams with a reason naming hop A2.
+///     Hop A1 (design section 7.2; plan section 6, slices 5, 7, 8, 11 and 12) over every model of the cut-1a cover
+///     manifest, big-endian files included: the fields the independent Python probe records are compared with what the
+///     reader typed, one theory per field family, each keyed by block index (see <see cref="NifModelFieldComparisons" />
+///     for the exact mapping of every family). Declined controls and <c>.kf</c> streams are skipped with a reason
+///     naming hop A2.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -28,9 +28,22 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         Relative Targets, frame names as targets).
 ///     </para>
 ///     <para>
+///         Big-endian rows (the 95 X360 and PS3 files, read under the console platform of their manifest source): the
+///         nodes, materials, shaders, texturing, skins and morphs families compare the same fields, because the probe
+///         parses both byte orders and those blocks are laid out alike on every platform. The geometry family cannot
+///         use the NiTri*Data Has flags there (0 on every retail packed block): a data block whose Additional Data
+///         names a BSPackedAdditionalGeometryData block is compared through the probe's packed stream table, matched
+///         against the measured layouts (<see cref="NifModelProbePackedLayouts" />), which gives the channel presence
+///         (one UV set, authored normals, colors on L1/L4/L6, a tangent frame on all) and, for the skinned layouts, the
+///         partition-sourced triangles; an inline console block (the 16 such shapes inside packed files, and every shape
+///         of the 17 console files without a packed block) is compared exactly as a little-endian one.
+///     </para>
+///     <para>
 ///         Controls: each theory mutates one probe value of its family in a copy of the expectation (the design's own
 ///         A1 control for alpha, ONE/ONE rewritten to SRC_ALPHA/INV_SRC_ALPHA, for the blend family) and asserts the
-///         same comparison reports a mismatch it did not report before.
+///         same comparison reports a mismatch it did not report before; the geometry family adds, on a row whose
+///         compared block is packed, a second mutation of the probe's packed stream table (the first stream's type),
+///         under which no measured layout matches.
 ///     </para>
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
@@ -104,13 +117,25 @@ public sealed class NifModelFieldOracleTests
         var (file, expectation, document) = Prepare(entry, sha256);
         var comparison = Verify(file, "geometry streams", NifModelFieldComparisons.Geometry(document, expectation));
 
-        // Control: one compared data block's vertex count raised by one in the expectation is detected.
+        // Control: one compared data block's vertex count raised by one in the expectation is detected (on a skinned
+        // packed block it is the shape vertex count, compared with the primitive's point count).
+        var dataBlocks = PrimitivesByGeometryBlock(document).Values.Select(p => Int(p.Payload["dataBlock"])).ToList();
         var mutated = Cut1aProbeExpectations.Clone(expectation);
-        var key = FirstComparedKey(mutated["geometryData"]!.AsObject(),
-            PrimitivesByGeometryBlock(document).Values.Select(p => Int(p.Payload["dataBlock"])));
+        var key = FirstComparedKey(mutated["geometryData"]!.AsObject(), dataBlocks);
         var data = mutated["geometryData"]![key]!.AsObject();
         data["numVertices"] = Int(data["numVertices"]) + 1;
         AssertControl(file, comparison, NifModelFieldComparisons.Geometry(document, mutated), $"geometryData[{key}].numVertices");
+
+        // Control 2 (packed rows): the first stream's type of one compared packed block changed in the expectation
+        // leaves the table matching no measured layout, which the comparison reports.
+        if (FirstPackedKey(expectation, dataBlocks) is { } packedKey)
+        {
+            var packedMutated = Cut1aProbeExpectations.Clone(expectation);
+            var stream = packedMutated["packed"]![packedKey]!["streams"]!.AsArray()[0]!.AsObject();
+            stream["type"] = Long(stream["type"]) + 1;
+            AssertControl(file, comparison, NifModelFieldComparisons.Geometry(document, packedMutated),
+                $"packed[{packedKey}].streams[0].type");
+        }
     }
 
     [Theory]
@@ -147,7 +172,10 @@ public sealed class NifModelFieldOracleTests
         AssertControl(file, comparison, NifModelFieldComparisons.Morphs(document, mutated), $"morphData[{key}].numMorphs");
     }
 
-    /// <summary>Guard, manifest row, expectation, the little-endian skip rules, the read and its structural validation.</summary>
+    /// <summary>
+    ///     Guard, manifest row, expectation, the skip rules (declined controls and .kf streams), the read under the
+    ///     console platform of a big-endian file, and its structural validation.
+    /// </summary>
     private static (Cut1aCoverFile File, JsonObject Expectation, ModelDocument Document) Prepare(string entry,
         string sha256)
     {
@@ -155,9 +183,9 @@ public sealed class NifModelFieldOracleTests
         var file = Cut1aCoverManifest.Require(sha256);
         Assert.Equal(entry, file.Entry);
         var expectation = Cut1aProbeExpectations.Require(file);
-        SkipUnlessLittleEndianModel(file, expectation);
+        SkipUnlessComparableModel(file, expectation);
         var bytes = Cut1aFixtureResolver.Require(file);
-        var document = Read(bytes, file).Document;
+        var document = Read(bytes, file, options: ConsoleReadOptions(file, expectation)).Document;
         SceneValidation.ValidateStructure(document);
         return (file, expectation, document);
     }
@@ -197,6 +225,35 @@ public sealed class NifModelFieldOracleTests
         }
 
         throw new InvalidOperationException("The comparison reported compared elements but no compared block is keyed.");
+    }
+
+    /// <summary>
+    ///     The expectation key of the first packed block a compared data block names through its Additional Data, or
+    ///     null when no compared block is packed (every little-endian row, and the console files with inline streams).
+    /// </summary>
+    private static string? FirstPackedKey(JsonObject expectation, IEnumerable<int> dataBlocks)
+    {
+        if (expectation["packed"] is not JsonObject packed || expectation["geometryData"] is not JsonObject data)
+        {
+            return null;
+        }
+
+        foreach (var block in dataBlocks.Distinct().Order())
+        {
+            if (data[block.ToString(CultureInfo.InvariantCulture)] is not JsonObject probe ||
+                probe["additionalData"] is null || Int(probe["additionalData"]) < 0)
+            {
+                continue;
+            }
+
+            var key = Int(probe["additionalData"]).ToString(CultureInfo.InvariantCulture);
+            if (packed.ContainsKey(key))
+            {
+                return key;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The blocks the material rows typed under one facts name (<c>shade</c>, <c>texturing</c>, ...).</summary>

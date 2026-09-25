@@ -1,26 +1,28 @@
 using System.CommandLine;
-using System.Globalization;
 using System.Text.Json;
 using BethesdaMultitool.Core.Modeling;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection;
-using Slfx77.Multitool.Core.Models.Sources;
-using Slfx77.Multitool.Core.Settings;
+using Slfx77.Multitool.Media.Blender.Operations;
 
 namespace BethesdaMultitool.CLI.Commands.Mesh;
 
 /// <summary>
 ///     The <c>mesh</c> debug commands (plan section 5, "Debug commands"; AWE's <c>ModelValidateCommand</c>,
-///     <c>ModelFidelityCommand</c> and <c>ModelFormatsCommand</c> are the pattern): <c>validate</c> and <c>fidelity</c>
-///     go through the Shared inspection operation, <c>formats</c> prints the Shared format catalog, and <c>dump</c> and
-///     <c>package</c> use the workflow's own read path (<see cref="BethesdaModelWorkflow.ReadDocumentAsync" />).
+///     <c>ModelFidelityCommand</c>, <c>ModelFormatsCommand</c>, <c>ModelDumpCommand</c> and <c>ModelPackageCommand</c>
+///     are the pattern): <c>validate</c> and <c>fidelity</c> go through the Shared inspection operation, <c>formats</c>
+///     prints the Shared format catalog, <c>dump</c> streams the Shared exact document JSON
+///     (<c>ModelDumpOperation</c>, schema version 1) and <c>package</c> publishes the Blender package through the Shared
+///     <c>ModelPackageOperation</c>, whose preflight neither locates nor runs Blender.
 /// </summary>
 /// <remarks>
-///     Exit codes: the Shared result's for <c>validate</c> and <c>fidelity</c>; 0 for a completed <c>formats</c>,
-///     <c>dump</c> or <c>package</c>; 1 with the message on standard error for an IO, access, argument, not-supported or
-///     invalid-data failure (including an input no reader recognizes, and an existing package without
-///     <c>--overwrite</c>); 130 on cancellation. No command launches Blender.
+///     Exit codes: the Shared result's for <c>validate</c>, <c>fidelity</c>, <c>dump</c> (0 complete, 1 failed or not a
+///     model, 2 ambiguous) and <c>package</c> (0 published or skipped because the zip exists without
+///     <c>--overwrite</c>, 1 failed or not a model); 0 for a completed <c>formats</c>; 1 with the message on standard
+///     error for an IO, access, argument, not-supported or invalid-data failure outside a result (a missing input, a
+///     <c>--output</c> dump file that exists without <c>--overwrite</c>, a package name that is not <c>.zip</c>); 130 on
+///     cancellation. No command launches Blender.
 /// </remarks>
 internal static class MeshDebugCommands
 {
@@ -93,7 +95,7 @@ internal static class MeshDebugCommands
         return command;
     }
 
-    /// <summary>Creates <c>mesh dump</c>.</summary>
+    /// <summary>Creates <c>mesh dump</c> (AWE's <c>--native</c> spelling; <c>--output</c> publishes a staged file).</summary>
     public static Command CreateDump()
     {
         var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
@@ -101,22 +103,29 @@ internal static class MeshDebugCommands
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
-        var native = new Option<string>("--native")
+        var native = new Option<bool>("--native")
         {
-            Description = "metadata: native-state rows by kind, version and target; full: also their payloads and raw bytes",
-            DefaultValueFactory = _ => "metadata"
+            Description = "Include full reader-retained native payloads and raw bytes in the JSON document"
         };
-        native.AcceptOnlyFromAmong("metadata", "full");
-        var command = new Command("dump", "Print a deterministic text dump of the model document the reader produces");
+        var output = new Option<string?>("--output", "-o")
+        {
+            Description = "Write the JSON to this file (staged, published only when complete) instead of standard output"
+        };
+        var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing --output file" };
+        var command = new Command("dump",
+            "Write the exact model document as the shared JSON schema without decoding pixels or running writers");
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
         command.Options.Add(dataRoot);
         command.Options.Add(native);
+        command.Options.Add(output);
+        command.Options.Add(overwrite);
         command.SetAction((parse, token) => ExecuteDumpAsync(parse.GetValue(input)!, parse.GetValue(entry),
-            parse.GetValue(game), ParseNativeDetail(parse.GetValue(native)), Console.Out, Console.Error, token,
-            dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform)));
+            parse.GetValue(game), parse.GetValue(native), Console.OpenStandardOutput(), Console.Error, token,
+            dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform), outputPath: parse.GetValue(output),
+            overwrite: parse.GetValue(overwrite)));
         return command;
     }
 
@@ -124,15 +133,15 @@ internal static class MeshDebugCommands
     public static Command CreatePackage()
     {
         var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
-        var output = new Argument<string>("output_zip") { Description = "The Blender package (.zip) to write" };
+        var output = new Argument<string>("output_zip") { Description = "The exact .zip filename of the Blender import package" };
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var scale = MeshCommand.CreateScaleOption();
-        var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing package" };
+        var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing package; otherwise skip it" };
         var command = new Command("package",
-            "Write the Blender import package (manifest, streams, images) without running Blender");
+            "Prepare the Blender import package (manifest, streams, images) without requiring or launching Blender");
         command.Arguments.Add(input);
         command.Arguments.Add(output);
         command.Options.Add(entry);
@@ -201,101 +210,80 @@ internal static class MeshDebugCommands
         }, error, cancellationToken);
     }
 
-    /// <summary>Runs <c>mesh dump</c>: reads the model through the workflow's own read path and dumps its document.</summary>
+    /// <summary>
+    ///     Runs <c>mesh dump</c> (AWE's <c>ModelDumpCommand</c>): streams the Shared exact document JSON to the borrowed
+    ///     output, or publishes it as a staged file, and reports the result's reason and cleanup failure on standard error.
+    /// </summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path.</param>
     /// <param name="game">The game whose units apply, or null.</param>
-    /// <param name="native">The native detail: <see cref="ModelNativeDetail.Full" /> also prints payloads and raw bytes.</param>
-    /// <param name="output">The dump's destination.</param>
-    /// <param name="error">The destination of a failure message.</param>
-    /// <param name="cancellationToken">Cancels reading and dumping.</param>
+    /// <param name="includeNative">Whether the reader retains full native payloads and raw bytes (<c>--native</c>).</param>
+    /// <param name="jsonOutput">The borrowed UTF-8 destination, left open on every outcome; unused with a file output.</param>
+    /// <param name="error">The destination of the result's reason, its cleanup failure, or a failure message.</param>
+    /// <param name="cancellationToken">Cancels reading, serialization and publication.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="dataRoots">Data folders to resolve textures from; null or empty infers one.</param>
     /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
-    /// <returns>0, 1 with a message (including an input no reader recognizes), or 130 on cancellation.</returns>
-    internal static Task<int> ExecuteDumpAsync(string input, string? entry, string? game, ModelNativeDetail native,
-        TextWriter output, TextWriter error, CancellationToken cancellationToken, ModelMemoryGate? memory = null,
-        IReadOnlyList<string>? dataRoots = null, string? platform = null)
+    /// <param name="outputPath">The JSON file to publish instead of writing to <paramref name="jsonOutput" />, or null.</param>
+    /// <param name="overwrite">Whether an existing <paramref name="outputPath" /> may be replaced.</param>
+    /// <returns>
+    ///     The Shared exit code (0 complete, 1 failed or not a model, 2 ambiguous), 1 with a message for a failure outside
+    ///     a result (an existing file output without <paramref name="overwrite" /> included), or 130 on cancellation.
+    /// </returns>
+    internal static Task<int> ExecuteDumpAsync(string input, string? entry, string? game, bool includeNative,
+        Stream jsonOutput, TextWriter error, CancellationToken cancellationToken, ModelMemoryGate? memory = null,
+        IReadOnlyList<string>? dataRoots = null, string? platform = null, string? outputPath = null,
+        bool overwrite = false)
     {
         return GuardAsync(async () =>
         {
-            var read = await BethesdaModelWorkflow.ReadDocumentAsync(input, entry, game, platform, dataRoots, native,
-                memory, cancellationToken).ConfigureAwait(false);
-            await using (read.ConfigureAwait(false))
+            var result = outputPath is null
+                ? await BethesdaModelWorkflow.DumpAsync(input, entry, jsonOutput, includeNative, game, platform,
+                    dataRoots, memory, cancellationToken).ConfigureAwait(false)
+                : await BethesdaModelWorkflow.DumpToFileAsync(input, entry, outputPath, overwrite, includeNative, game,
+                    platform, dataRoots, memory, cancellationToken).ConfigureAwait(false);
+            if (result.Reason is { } reason)
             {
-                ModelDocumentDumper.Write(output, read.Document, native == ModelNativeDetail.Full, Aliases(read),
-                    cancellationToken);
+                await error.WriteLineAsync(reason).ConfigureAwait(false);
             }
 
-            return 0;
-        }, error, cancellationToken);
-    }
+            if (result.CleanupFailure is { } cleanup)
+            {
+                await error.WriteLineAsync(cleanup).ConfigureAwait(false);
+            }
 
-    /// <summary>Runs <c>mesh package</c> and reports the published zip.</summary>
-    /// <param name="input">The model file or archive.</param>
-    /// <param name="output">The zip to write.</param>
-    /// <param name="entry">The archive entry path.</param>
-    /// <param name="game">The game whose units apply, or null.</param>
-    /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
-    /// <param name="overwrite">Whether an existing zip may be replaced.</param>
-    /// <param name="standardOutput">The report's destination.</param>
-    /// <param name="error">The destination of a failure message.</param>
-    /// <param name="cancellationToken">Cancels reading, planning and packaging.</param>
-    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
-    /// <param name="dataRoots">Data folders to resolve textures from; null or empty infers one.</param>
-    /// <param name="toolSettings">The external tool settings the Blender preflight reads; null uses the default store.</param>
-    /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
-    /// <returns>0, 1 with a message (an existing package without --overwrite included), or 130 on cancellation.</returns>
-    internal static Task<int> ExecutePackageAsync(string input, string output, string? entry, string? game,
-        double scale, bool overwrite, TextWriter standardOutput, TextWriter error, CancellationToken cancellationToken,
-        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
-        ExternalToolSettings? toolSettings = null, string? platform = null)
-    {
-        return GuardAsync(async () =>
-        {
-            var package = await BethesdaModelWorkflow.PackageAsync(input, entry, output, scale, overwrite, game, platform,
-                dataRoots, memory, toolSettings, cancellationToken).ConfigureAwait(false);
-            await standardOutput.WriteLineAsync("package: " + package.PackagePath).ConfigureAwait(false);
-            await standardOutput.WriteLineAsync("bytes: " + package.Bytes.ToString(CultureInfo.InvariantCulture))
-                .ConfigureAwait(false);
-            await standardOutput.WriteLineAsync("fidelity: blend " + Summary(package.Fidelity)).ConfigureAwait(false);
-            await standardOutput.WriteLineAsync("blender: " + (package.BlenderLocated
-                ? "located (not used; packaging never runs Blender)"
-                : "not located (not needed to package)")).ConfigureAwait(false);
-            return 0;
+            return result.ExitCode;
         }, error, cancellationToken);
-    }
-
-    /// <summary>Maps the <c>--native</c> value to the reader's native detail.</summary>
-    internal static ModelNativeDetail ParseNativeDetail(string? value)
-    {
-        return string.Equals(value, "full", StringComparison.Ordinal)
-            ? ModelNativeDetail.Full
-            : ModelNativeDetail.Metadata;
     }
 
     /// <summary>
-    ///     The stable names the dump prints instead of the read's asset source ids (an archive's and the companion
-    ///     source's ids are process-local GUIDs, a folder's is its absolute URI).
+    ///     Runs <c>mesh package</c> (AWE's <c>ModelPackageCommand</c>) and writes the Shared package accounting; the
+    ///     terminal report is never cut short by a cancellation that arrives while it is written.
     /// </summary>
-    private static List<KeyValuePair<string, string>> Aliases(BethesdaModelRead read)
+    /// <param name="input">The model file or archive.</param>
+    /// <param name="output">The exact .zip to publish.</param>
+    /// <param name="entry">The archive entry path.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
+    /// <param name="overwrite">Whether an existing zip may be replaced; otherwise the run is Skipped with exit 0.</param>
+    /// <param name="standardOutput">The report's destination.</param>
+    /// <param name="error">The destination of a failure message outside a result.</param>
+    /// <param name="cancellationToken">Cancels reading, planning and packaging.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from; null or empty infers one.</param>
+    /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
+    /// <returns>The Shared exit code (0 published or skipped, 1 failed), 1 with a message outside a result, or 130.</returns>
+    internal static Task<int> ExecutePackageAsync(string input, string output, string? entry, string? game,
+        double scale, bool overwrite, TextWriter standardOutput, TextWriter error, CancellationToken cancellationToken,
+        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null)
     {
-        var aliases = new List<KeyValuePair<string, string>> { new(read.InputSourceId, "<input>") };
-        if (read.CompanionSourceId is { } companions)
+        return GuardAsync(async () =>
         {
-            aliases.Add(new KeyValuePair<string, string>(companions, "<textures>"));
-        }
-
-        return aliases;
-    }
-
-    /// <summary>One fidelity report as its per-outcome counts and pending count.</summary>
-    private static string Summary(ModelFidelityReport report)
-    {
-        return string.Join(", ", Enum.GetValues<ModelFidelityOutcome>().Select(outcome =>
-                   outcome.ToString().ToLowerInvariant() + " " +
-                   report.Count(outcome).ToString(CultureInfo.InvariantCulture))) +
-               ", pending " + report.PendingCount.ToString(CultureInfo.InvariantCulture);
+            var result = await BethesdaModelWorkflow.PackageAsync(input, entry, output, scale, overwrite, game, platform,
+                dataRoots, memory, cancellationToken).ConfigureAwait(false);
+            ModelPackageTextFormatter.Write(standardOutput, result, CancellationToken.None);
+            return result.ExitCode;
+        }, error, cancellationToken);
     }
 
     /// <summary>Writes a Shared inspection result as text or JSON; a canceled result is still written in full.</summary>

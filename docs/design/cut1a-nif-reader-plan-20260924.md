@@ -116,7 +116,7 @@ I read everything and changed nothing. I did not build, run tests or launch Blen
 2. **The default resolver takes basenames only.** It throws on `textures/…` paths (`SH/Slfx77.Multitool.Core/Assets/CompanionResolver.cs:18-19`, used by `ModelReadContext.cs:33,52`). BMT must supply its own resolver.
 3. **Inspection is opt-in.** `SupportsInspectionWithoutPixelDecoding` defaults to false (`IModelSourceReader.cs:15`); `ModelInfoOperation.cs:69` returns Unsupported without it.
 4. **The lifetime checks every read.** It verifies coverage identity and then runs `ValidateStructure` (`ModelReadLifetime.cs:67-70`).
-5. **No operation returns the document.** `ModelInfoResult` keeps only a `ModelInfoDocument`; `ModelConvertResult` is compact; `ModelReadLifetime` is internal. So `dump`, `fidelity`, `validate` and `package` need a BMT-side read path.
+5. **No operation returns the document.** `ModelInfoResult` keeps only a `ModelInfoDocument`; `ModelConvertResult` is compact; `ModelReadLifetime` is internal. So `dump`, `fidelity`, `validate` and `package` need a BMT-side read path. (Superseded at 6c94992 by `ModelDumpOperation` / `ModelPackageOperation`, which own the read lifetime; see section 5.)
 6. **Structural rules the reader must meet:**
    - one parent per node (`SceneValidation.cs:118`)
    - non-empty triangle primitives (`SceneValidation.cs:260`)
@@ -350,9 +350,9 @@ Namespaces: `BethesdaMultitool.Core.Modeling` and `…Modeling.Nif` (design §2.
   - builds `ModelInfoRequest` and `ModelConvertRequest`
   - runs `ModelInfoOperation` / `ModelConvertOperation` with `ModelProcessMemoryObserver.CreateGate()` (`SH/Slfx77.Multitool.Media.Processing/Models/ModelProcessMemoryObserver.cs:13`)
   - retires returned resources (AWE `ModelWorkflow.cs:124-134`)
-  - hosts the BMT-side read path for debug commands
+  - no BMT-side read path: `DumpAsync` and `PackageAsync` run the Shared `ModelDumpOperation` / `ModelPackageOperation`, which own the read lifetime (section 5)
 - **`BethesdaTextureCompanions.cs`** (addition) — a `ModelCompanionResolver` over a layered VFS, exposed as an `IAssetSource`. It can reuse `BethesdaBrowseSource` (`BMT/Core/AssetBrowse/BethesdaBrowseSource.cs`, whose `OpenReadAsync` is at `:69-78`).
-- **`ModelDocumentDumper.cs`** (addition) — deterministic JSON of every typed field. There is no Shared dumper at ecc8928; `SceneJson` only serializes node graphs (`SH/…/Models/SceneJson.cs`).
+- **`ModelDocumentDumper.cs`** (retired at 6c94992): the text dumper this plan added at ecc8928, when Shared had no dumper (`SceneJson` only serialized node graphs), is superseded by the Shared `ModelDumpOperation` / `ModelDocumentJsonWriter` (see section 5) and is deleted.
 
 ### Row 11
 - **`BMT/CLI/Commands/Mesh/`:**
@@ -617,17 +617,14 @@ AWE's `ModelInfoCommand` and `ModelConvertCommand` apply almost verbatim (`AWE/C
   - Execution: `ModelConvertOperation(new ModelOutputPlanner(readers, writers), writers, gate)`, then `ModelConvertTextFormatter.Write`, then `RetireReturnedResourcesAsync`.
   - Exit codes come from `ModelConvertResult.ExitCode`: 0, 1, 2 for plan failure (a missing Blender fails preflight for blend), 130.
   - `--json` on convert has no public Shared formatter: `ModelConvertReportWriter` is internal (`ModelConvertReportWriter.cs:9,24`). Use `--report` in 1a.
-- **Debug commands** use the workflow's own read path:
-  1. Probe through the registry.
-  2. Create the cache.
-  3. Build `ModelReadContext`, call `reader.Read`, then `SceneValidation.ValidateStructure`, all inside `gate.RunAsync`.
+- **Debug commands** (updated for the Shared foundation at 6c94992): `validate` and `fidelity` go through `ModelInfoOperation` like `info`; `dump` and `package` go through the Shared `ModelDumpOperation` and `ModelPackageOperation`, which own the read lifetime (probe, cache, `ModelReadLifetime`, memory gate, retirement) so BMT keeps no read path of its own. The three-step BMT read path this section first described was retired when those operations shipped.
 
   | Command | Behavior |
   |---|---|
-  | `mesh dump <input> [--native]` | `ModelDocumentDumper` |
+  | `mesh dump <input> [--native] [--output <file> [--overwrite]]` | Shared `ModelDumpOperation` (`SH/…/Models/Inspection/Dump/`): the exact schema-version-1 JSON of `ModelDocumentJsonWriter` (`SH/docs/model-dump-json.md`) streamed to standard output, or published through `StagedStreamExport.WriteGeneratedAsync` with `--output`; `--native` requests full native retention. Exit codes are the result's (0, 1, 2 ambiguous, 130). BMT's text `ModelDocumentDumper` is superseded and removed. |
   | `mesh validate <input>` | `ValidateStructure`; exit 0, or 1 with the message |
   | `mesh fidelity <input> --format glb\|blend` | Preflight + Plan. For blend, add `ModelBlendWriter.ResolvePlan`. GLB pending rows cannot be resolved without writing (no public API; gap G6): stage a temporary write and delete it, or print pending. |
-  | `mesh package <input> <out.zip>` | Blend preflight + Plan + `ModelBlendWriter.WritePackageAsync` |
+  | `mesh package <input> <out.zip> [--scale] [--overwrite]` | Shared `ModelPackageOperation` (`SH/…/Media.Blender/Operations/`): `ModelBlendWriter.PreflightPackage` (package-only preflight, no tool discovery, so host Blender state cannot fail it), plan, staged `WritePackageAsync`, atomic publish; an existing zip without `--overwrite` is Skipped with exit 0 per `ModelPackageRequest`. Output is `ModelPackageTextFormatter`. |
   | `mesh formats` | Registrations, GameProfiles unit rows |
 
 ### Exit codes and cancellation
@@ -652,7 +649,7 @@ Every slice builds and tests on its own.
 | 6 | Textures (≈ 1,000) | `NifModelTextureSource`, `NifDdxGate`, `BethesdaTextureCompanions`, DDXConv `ReadHeader` | DXT1 with and without a transparent block → RGB vs RGBA (control). `SyntheticDdxPayload` (`T/Helpers`) passes the gate → StandardPayload; a padded or truncated one → Derivation (control). 3XDR with mips; format 0x43/0x86. Companion present or absent. Loose file shadows the archive. Inspection never reaches the pixel path (a relayout spy). | A4: original SHA-256 vs checked-in expectations from the Python BSA reader (control: a loose copy with one byte changed) |
 | 7 | Skin, PC (≈ 900) | `NifModelSkinReader` | Weights as authored (control: normalizing fails). Stride and padding. Duplicate bones throw. Skeleton root. Overall-transform diagnostic. Dismember face stream. | A3 skinned in bind space; A1 skins (bones, partitions, body parts) |
 | 8 | Layers and billboards (≈ 500) | `NifModelLayerReader`, billboard mapping | Exclusive switch groups; null-child ordinals; LOD finest level; hidden → default-off (control); modes 0–5 and 9; mode 8 raw with Aim null | A1 nodes (billboard mode, hidden) |
-| 9 | Debug commands (≈ 700) | `MeshDebugCommands`, `ModelDocumentDumper` | Deterministic dump (control: two runs identical, one mutated field differs). `validate` catches a broken reference. `package` produces a zip without Blender. | — |
+| 9 | Debug commands (≈ 700) | `MeshDebugCommands` | Deterministic dump is Shared's (ModelDumpOperationTests); BMT asserts the `--output` publish and exit codes. `validate` catches a broken reference. `package` produces a zip without Blender. | — |
 | 10 | Xbox big-endian geometry and skin (≈ 1,100; after the layout measurement in §7) | `NifPackedGeometryDecoder`, Xbox branches in the geometry and skin readers | Extended `BigEndianNifBuilder` with packed streams: half exactness (control: a truncating half→float fails); D3DCOLOR order (control); partition domain with PointIndices (control: welding fails); an unknown layout → NativeOnly | A3-BE against the `NifConverter.Convert` output (`BMT/Core/Formats/Nif/Conversion/NifConverter.cs:17-80`). Shapes are mapped by ordinal, or by exposing the converter's block remap; points are compared through PointIndices. |
 | 11 | Oracle harness (≈ 800) | `T/Core/Modeling/RealAsset/*` (manifest-driven, `[Collection(SequentialIntegrationGroup.Name)]`, BucketB guard plus trait), checked-in probe JSON per sample SHA | Every hop's control asserted | A1–A4 across the whole cut-1a manifest |
 
