@@ -11,8 +11,9 @@ Order of operations in the writer (ModelGltfLowering.Apply, lines 18-62):
      reconstructed, PNG encoded. Prepared normal maps (green inversion, companion packing) are appended.
   3. Materials are lowered (ModelGltfMaterials.PlanCore / Apply).
   4. Meshes are lowered per primitive (ModelGltfPrimitives.Apply -> ModelGltfGeometry.Apply): non-unit normals
-     normalized, weights normalized, absolute morphs turned into float32 deltas, then triangle winding reversed
-     for clockwise materials (ModelGltfWinding.Indices).
+     normalized and zero normals reconstructed or filled, tangents outside the float32 unit tolerance normalized
+     (pinned Shared 0fe3212; the previous pin refused them), weights normalized, absolute morphs turned into float32
+     deltas, then triangle winding reversed for clockwise materials (ModelGltfWinding.Indices).
   5. The units factor and the basis rotation are applied ONCE, on a new "multitool coordinates/<root>" parent
      node per scene root (ModelGltfCoordinates.Apply, line 100). Vertex data stays in source units and in the
      source basis; nothing rotates or scales the accessors themselves.
@@ -93,28 +94,156 @@ def coordinate_parent_matrix(meters_per_unit, option_scale, basis):
     return values, rounded, None
 
 
+def direction_degrees(source, output):
+    """ModelGltfGeometry.DirectionDegrees (lines 508-515), pinned Shared 0fe3212.
+
+    The angle between a source direction and its float32 normalization, as the writer measures it::
+
+        dot = (double)s.X * o.X + (double)s.Y * o.Y + (double)s.Z * o.Z
+        x = (double)s.Y * o.Z - (double)s.Z * o.Y
+        y = (double)s.Z * o.X - (double)s.X * o.Z
+        z = (double)s.X * o.Y - (double)s.Y * o.X
+        Math.Atan2(Math.Sqrt(x * x + y * y + z * z), dot) * (180 / Math.PI)
+
+    Every product is a double product of two exact float32 values, the three-term sums are left to right
+    ((a + b) + c), and the constant is the double 180 / pi. The previous writer used
+    acos(clamp(dot / sqrt(|s|^2 |o|^2))), which rounds an angle below about 1e-8 radians to zero because the cosine
+    rounds to 1.0 in double; atan2 of the cross-product magnitude keeps it (see ``selfcheck_tangents.py``).
+
+    ``source`` and ``output`` are float32 triples or (N, 3) arrays; the result is a double, or an (N,) double array."""
+    s = np.asarray(source, dtype=np.float32).astype(np.float64)
+    o = np.asarray(output, dtype=np.float32).astype(np.float64)
+    sx, sy, sz = s[..., 0], s[..., 1], s[..., 2]
+    ox, oy, oz = o[..., 0], o[..., 1], o[..., 2]
+    dot = (sx * ox + sy * oy) + sz * oz
+    x = sy * oz - sz * oy
+    y = sz * ox - sx * oz
+    z = sx * oy - sy * ox
+    degrees = np.arctan2(np.sqrt((x * x + y * y) + z * z), dot) * (180 / math.pi)
+    return float(degrees) if degrees.ndim == 0 else degrees
+
+
+def previous_pin_direction_degrees(source, output):
+    """The PREVIOUS pin's (Shared 6c94992) DirectionDegrees: ``acos(clamp(dot / sqrt(|s|^2 |o|^2), -1, 1))`` in double,
+    in degrees. Diagnostics only, never an expectation: a declared error that equals this value and not
+    ``direction_degrees`` identifies a fidelity report written by the previous writer. The cosine of an angle below
+    about 1e-8 radians rounds to 1.0 in double, so this form reads 0 there and is quantized to acos(1 - k * 2^-53)
+    just above it, the doubles below 1 being spaced 2^-53: 8.5377e-7, 1.2074e-6, 1.4788e-6, 1.7075e-6 degrees for
+    k = 1..4, 2.0913e-6 for k = 6 and 2.4148e-6 for k = 8. The 2026-09-24 fidelity reports of the previous writer
+    declare exactly those six values (and 0) on the 20 samples whose normals it normalized; an earlier revision of this
+    note listed only the even k as acos(1 - k * 2^-52), which misses the odd-k values 8.5377e-7 and 1.4788e-6."""
+    s = np.asarray(source, dtype=np.float32).astype(np.float64)
+    o = np.asarray(output, dtype=np.float32).astype(np.float64)
+    dot = (s * o).sum(axis=-1)
+    denominator = np.sqrt((s * s).sum(axis=-1) * (o * o).sum(axis=-1))
+    degrees = np.degrees(np.arccos(np.clip(dot / denominator, -1, 1)))
+    return float(degrees) if degrees.ndim == 0 else degrees
+
+
+def _normalize_directions(source):
+    """The shared arithmetic of NormalizeNormals: double squared length (``LengthSquared``, line 502:
+    ``(double)X * X + (double)Y * Y + (double)Z * Z``), a lane whose squared length is neither 0 nor exactly 1
+    becomes ``(float)(component / Math.Sqrt(squared))`` per component (lines 184-186).
+
+    Returns (expected float32 lanes, change mask, double squared lengths)."""
+    s64 = source.astype(np.float64)
+    squared = (s64[:, 0] * s64[:, 0] + s64[:, 1] * s64[:, 1]) + s64[:, 2] * s64[:, 2]
+    change = (squared != 1) & (squared != 0)
+    out = source.copy()
+    if change.any():
+        out[change] = (s64[change] / np.sqrt(squared[change])[:, None]).astype(np.float32)
+    return out, change, squared
+
+
 def normalize_normals(normals, normal_mode):
-    """ModelGltfGeometry.NormalizeNormals (lines 165-232).
+    """ModelGltfGeometry.NormalizeNormals (lines 166-240).
+
+    A normal whose double squared length is neither 0 nor exactly 1 is normalized (``_normalize_directions``); the
+    direction change is measured by ``direction_degrees`` (line 187). Zero normals are reconstructed or filled by
+    ``SceneVertexNormals.ReconstructMissing`` (see ``hop_b.zero_normal_lanes``), which this module does not reproduce.
 
     Returns (expected float32 normals or None when NormalMode is Flat, max direction change in degrees,
-    changed flag, zero-normal vertex indices whose reconstruction this module does not reproduce)."""
+    changed flag, zero-normal vertex indices)."""
     if normal_mode == 'Flat':
         return None, 0.0, False, []
     source = np.asarray(normals, dtype=np.float32)
-    out = source.copy()
-    squared = (source.astype(np.float64) ** 2).sum(axis=1)
-    zero = np.flatnonzero(squared == 0)
-    change = (squared != 1) & (squared != 0)
+    out, change, squared = _normalize_directions(source)
+    max_degrees = float(direction_degrees(source[change], out[change]).max()) if change.any() else 0.0
+    return out, max_degrees, bool(change.any()), [int(i) for i in np.flatnonzero(squared == 0)]
+
+
+def previous_pin_normal_degrees(normals, normal_mode):
+    """Diagnostics only: the maximum normal direction change the PREVIOUS pin's acos form would have declared for the
+    same normalization, so a mismatch against ``normalize_normals`` can say whether the report came from that writer."""
+    if normal_mode == 'Flat':
+        return 0.0
+    source = np.asarray(normals, dtype=np.float32)
+    out, change, _ = _normalize_directions(source)
+    return float(previous_pin_direction_degrees(source[change], out[change]).max()) if change.any() else 0.0
+
+
+def classify_tangents(tangents):
+    """The per-lane classes of ModelGltfGeometry.NormalizeTangents (lines 261-281), in the writer's order of tests.
+
+    Per tangent (x, y, z, w), all float32:
+      1. INVALID when x, y or z is not finite, or w is not exactly +1 or -1 (line 266; a NaN w is neither);
+      2. INVALID when the double ``LengthSquared`` of (x, y, z) is 0 (lines 267-268; only an all-zero direction, since
+         the smallest float32 subnormal squared is representable in double);
+      3. UNCHANGED when ``MathF.Abs(direction.LengthSquared() - 1) <= 0.0001f`` (line 270): the float32
+         ``System.Numerics.Vector3.LengthSquared``, the float32 subtraction of 1, the float32 absolute value, compared
+         with the float32 0.0001f (9.99999974737875e-05);
+      4. CHANGED otherwise.
+
+    Float32 ``Vector3.LengthSquared`` is reproduced as ``(x*x + y*y) + z*z`` with every product and sum rounded to
+    float32. Caveat: RyuJIT does not contract ``a*b + c`` into a fused multiply-add, and its SIMD lowerings of
+    ``Vector3.Dot`` (``dpps`` or multiply plus horizontal adds) sum as ``(xx + yy) + (zz + 0)``, which equals the
+    sequential sum when the fourth lane is zero; this was read from the runtime's documented behavior, not measured
+    on the producing host. A fused product would differ from this reproduction by at most one float32 ulp of the
+    squared length, which can only move a lane whose |squared - 1| lies within one ulp of 0.0001f.
+
+    Returns (invalid mask, changed mask, double squared lengths) as arrays over the lanes."""
+    t = np.asarray(tangents, dtype=np.float32).reshape(-1, 4)
+    x, y, z, w = t[:, 0], t[:, 1], t[:, 2], t[:, 3]
+    finite = np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
+    handed = (w == np.float32(1)) | (w == np.float32(-1))
+    x64, y64, z64 = x.astype(np.float64), y.astype(np.float64), z.astype(np.float64)
+    squared = (x64 * x64 + y64 * y64) + z64 * z64
+    invalid = ~finite | ~handed
+    invalid |= ~invalid & (squared == 0)
+    squared32 = (x * x + y * y) + z * z
+    with np.errstate(invalid='ignore'):
+        unchanged = np.abs(squared32 - np.float32(1)) <= np.float32(0.0001)
+    changed = ~invalid & ~unchanged
+    return invalid, changed, squared
+
+
+def normalize_tangents(tangents):
+    """ModelGltfGeometry.NormalizeTangents (lines 251-298), pinned Shared 0fe3212.
+
+    A CHANGED lane (``classify_tangents``) becomes ``((float)(x / length), (float)(y / length), (float)(z / length), w)``
+    with ``length = Math.Sqrt(squared)`` in double (lines 272-274, 279); its direction change is
+    ``direction_degrees(direction, normalized)`` (line 275). Any INVALID lane makes the item Unsupported: no GLB is
+    written and the row is ``geometry.tangent-basis-unsupported`` (lines 282-287). Otherwise the row is
+    ``geometry.tangents-normalized`` when any lane changed (Approximated when the maximum degrees is <= 0.1, else
+    Degraded, bounds ("tangent direction", "degrees", 0.1, maximum)) and ``geometry.tangents-preserved`` (Exact)
+    when none did (lines 288-295).
+
+    Returns (expected float32 (N, 4) array, or None when any lane is invalid; maximum direction change in degrees;
+    changed flag; the number of invalid lanes)."""
+    source = np.asarray(tangents, dtype=np.float32).reshape(-1, 4)
+    invalid, changed, squared = classify_tangents(source)
+    invalid_count = int(invalid.sum())
     max_degrees = 0.0
-    if change.any():
-        length = np.sqrt(squared[change])
-        normalized = (source[change].astype(np.float64) / length[:, None]).astype(np.float32)
-        out[change] = normalized
-        dot = (source[change].astype(np.float64) * normalized.astype(np.float64)).sum(axis=1)
-        denom = np.sqrt(squared[change] * (normalized.astype(np.float64) ** 2).sum(axis=1))
-        degrees = np.degrees(np.arccos(np.clip(dot / denom, -1, 1)))
-        max_degrees = float(degrees.max())
-    return out, max_degrees, bool(change.any()), [int(i) for i in zero]
+    if invalid_count:
+        return None, max_degrees, bool(changed.any()), invalid_count
+    out = source.copy()
+    if changed.any():
+        direction = source[changed, :3]
+        length = np.sqrt(squared[changed])
+        normalized = (direction.astype(np.float64) / length[:, None]).astype(np.float32)
+        out[changed, :3] = normalized
+        max_degrees = float(direction_degrees(direction, normalized).max())
+    return out, max_degrees, bool(changed.any()), 0
 
 
 def normalize_weights(weights, stride, vertex_count):

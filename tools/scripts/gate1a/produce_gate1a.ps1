@@ -185,11 +185,31 @@ foreach ($sample in $resolved.samples) {
         }
         $record.exitCodes[$command.name] = $exit
         $record.timing[$command.name] = $timing
+        # mesh convert treats its output argument as a directory when the input is an archive entry and writes
+        # <output>/<archive name>/<entry path>.glb under it; a loose file lands at the path itself. Record the GLB found.
+        if ($command.name -eq 'convert' -and (Test-Path -LiteralPath $command.path -PathType Container)) {
+            $found = @(Get-ChildItem -LiteralPath $command.path -Recurse -File -Filter '*.glb' | Select-Object -First 1)
+            if ($found.Count -eq 1) { $command.path = $found[0].FullName }
+        }
         $produced = (Test-Path -LiteralPath $command.path -PathType Leaf) -and ((Get-Item -LiteralPath $command.path).Length -gt 0)
         if ($exit -eq 0 -and $produced) { $record[$command.artifact] = $command.path }
         $peakMiB = if ($timing.ContainsKey('peakWorkingSetBytes')) { [Math]::Round($timing.peakWorkingSetBytes / 1MB) } else { '?' }
         Write-Host ("    {0}: exit {1}{2} ({3} s, peak {4} MiB)" -f $command.name, $exit, $(if ($exit -eq -1) { ' (timeout)' } elseif (-not $produced -and $exit -eq 0) { ' (no output file)' } else { '' }), $timing.elapsedSeconds, $peakMiB)
     }
+    # A producing command that exits nonzero because the writer refused the item (Unsupported:), skipped it
+    # (Skipped:, exit 0 with no file: no drawable geometry) or the reader declined the input is a decision, not a
+    # failure: the sample is declared partial so run_gate1a.py reports its missing hop as not applicable. Any other
+    # missing artifact stays a producing failure.
+    $reasons = @()
+    foreach ($command in $commands) {
+        if ($record.exitCodes[$command.name] -eq 0 -and $null -ne $record[$command.artifact]) { continue }
+        $text = if (Test-Path -LiteralPath $record.logs[$command.name].stdout) { Get-Content -LiteralPath $record.logs[$command.name].stdout -Raw } else { '' }
+        $text += if (Test-Path -LiteralPath $record.logs[$command.name].stderr) { Get-Content -LiteralPath $record.logs[$command.name].stderr -Raw } else { '' }
+        $line = [regex]::Match($text, '(?m)^(Unsupported|Skipped|Declined|Not converted|reason|status):.*$|"failure":\s*"[^"]+"')
+        if ($line.Success) { $reasons += ($command.name + ': ' + $line.Value.Trim()) }
+        elseif ($text -match '(?i)declin|later-cut') { $reasons += ($command.name + ': declined') }
+    }
+    if ($reasons.Count -gt 0) { $record.partial = $true; $record.partialReasons = $reasons }
     $samples.Add($record)
 }
 

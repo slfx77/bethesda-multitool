@@ -16,8 +16,17 @@ leaves the finished samples on disk. The validator is located with the Shared ``
 
 Two verdicts per hop and sample: ``passed`` speaks for the artifact (checks only) and ``oracleValid`` for the
 oracle (its controls). A control that was not detected marks the hop INVALID, distinct from an artifact
-failure; a control that is not applicable on a sample is neutral, but a control that was never exercised on
-any sample fails the gate ("NEVER EXERCISED").
+failure; a control that is not applicable on a sample is neutral. A control that no sample reached (detected 0,
+not detected 0) is exercised synthetically when its hop module offers ``synthetic_control_exercise`` (hop B's two
+accessor controls, on the hand-built set of ``gate1a_synthetic``, through the same mutation, pristine check and
+verdict the corpus run uses); the receipt records that exercise under the control entry (``syntheticExercise``,
+``neverReachedByCorpus``), its artifacts are saved under ``<out>/synthetic/hop-<hop>/<control>/``, and the markdown
+status reads EXERCISED SYNTHETICALLY. A synthetic exercise stands in for a corpus detection only when it reports
+``detected`` AND every pristine check it records on its untouched set passed (``pristineChecks``,
+``pristinePassed``): a detection on a set that drifted from ``writer_rules`` proves nothing, exactly as a pristine
+failure on a corpus sample fails its hop. A control neither reached by the corpus nor detected synthetically (no
+exercise exists, it was not detected, or its set failed its own pristine check) fails the gate ("NEVER EXERCISED"),
+so a control that silently never runs cannot masquerade as a pass.
 """
 
 import argparse
@@ -35,9 +44,28 @@ sys.path.insert(0, HERE)
 import hop_b  # noqa: E402
 import hop_c  # noqa: E402
 import hop_e  # noqa: E402
+from dump_reader import Dump  # noqa: E402
 from gate1a_common import HopResult, load_json, sha256_file, tool_versions  # noqa: E402
 
 HOPS = ('B', 'C', 'E')
+HOP_MODULES = {'B': hop_b, 'C': hop_c, 'E': hop_e}
+
+
+def synthetic_work_dir(work_root, hop, control_name):
+    safe = ''.join(c if c.isalnum() or c in '-_.' else '_' for c in control_name)[:80]
+    return os.path.join(work_root, 'hop-%s' % hop.lower(), safe)
+
+
+def default_synthetic_exercise(hop, control_name, work_root=None):
+    """The hop module's ``synthetic_control_exercise`` for one control: its dict, or None when the hop module has no
+    such function or the control has no synthetic exercise. The artifacts go under ``work_root`` when one is given
+    (``<out>/synthetic/hop-<hop>/<control>/``), else into a temporary directory."""
+    module = HOP_MODULES.get(hop)
+    exercise = getattr(module, 'synthetic_control_exercise', None) if module is not None else None
+    if exercise is None:
+        return None
+    work_dir = synthetic_work_dir(work_root, hop, control_name) if work_root else None
+    return exercise(control_name, work_dir=work_dir)
 
 
 def find_shared_root(explicit):
@@ -103,6 +131,21 @@ def hop_not_applicable_entry(hop, sample_id, check_name, detail):
     return result.to_dict()
 
 
+def record_refusal_evidence(entry, dump_path):
+    """On a partial sample with a dump, record what the dump says about the missing GLB: the primitives whose tangents
+    carry an invalid lane (the writer's ``geometry.tangent-basis-unsupported`` refusal, no GLB written) and those it
+    would normalize. Evidence only; a dump that cannot be read leaves the entry not applicable with the reason."""
+    check = entry['checks'][0]
+    try:
+        evidence = hop_b.dump_refusal_evidence(Dump(dump_path))
+    except Exception as failure:  # noqa: BLE001 - evidence on a partial sample must never fail the driver
+        check['data']['refusalEvidence'] = {'error': '%s: %s' % (type(failure).__name__, failure)}
+        return
+    check['data']['refusalEvidence'] = evidence
+    if evidence['refusalPredictedByTangents']:
+        check['detail'] += '; the dump carries invalid tangent lanes on %d primitive(s), which the GLB writer refuses' % len(evidence['invalidTangentPrimitives'])
+
+
 def run_hop(hop, sample_id, runner):
     """One hop's to_dict, or the error entry when the hop escaped its own guard (the driver's second guard)."""
     try:
@@ -123,6 +166,58 @@ def control_state(control):
     if control.get('detected') is None:
         return 'not applicable'
     return 'NOT DETECTED'
+
+
+def control_status(counts):
+    """The gate-level status of one control's summary entry, as the markdown prints it."""
+    if counts['notDetected']:
+        return 'NOT DETECTED'
+    if counts.get('neverExercised'):
+        return 'NEVER EXERCISED'
+    if counts.get('neverReachedByCorpus'):
+        return 'EXERCISED SYNTHETICALLY (never reached by the corpus: %d not applicable)' % counts['notApplicable']
+    return 'ok'
+
+
+def synthetic_exercise_detected(exercise):
+    """Whether one synthetic exercise dict stands in for a corpus detection: it reports ``detected`` AND every pristine
+    check it records on its untouched set passed (``pristinePassed`` is not False and no ``pristineChecks`` status is
+    other than ``pass``). A detection on a synthetic set whose own pristine check fails proves nothing about the control
+    (the set has drifted from ``writer_rules``), exactly as a pristine failure on a corpus sample fails its hop, so the
+    driver refuses it here as well as in the hop module (``hop_b.synthetic_control_exercise`` already reads such an
+    exercise as not detected; this guard holds even for a hop module that does not)."""
+    if not exercise or exercise.get('detected') is not True:
+        return False
+    if exercise.get('pristinePassed') is False:
+        return False
+    return all(c.get('status') == 'pass' for c in (exercise.get('pristineChecks') or []))
+
+
+def synthetic_exercise_line(counts):
+    """One markdown line describing a control's synthetic exercise (or its absence); None when the corpus reached it."""
+    if not counts.get('neverReachedByCorpus'):
+        return None
+    exercise = counts.get('syntheticExercise')
+    if not exercise:
+        return 'never reached by the corpus and no synthetic exercise exists for it: NEVER EXERCISED'
+    hashes = exercise.get('artifactSha256') or {}
+    if synthetic_exercise_detected(exercise):
+        state = 'detected'
+    elif exercise.get('detected') is True:
+        state = 'NOT DETECTED (reported detected on a set whose own pristine check failed, which does not stand in)'
+    else:
+        state = 'NOT DETECTED'
+    pristine = exercise.get('pristineChecks') or []
+    if pristine:
+        pristine_note = '; pristine checks on the synthetic set: %s' % ', '.join(
+            '%s %s' % (str(c.get('name', '?')).split(':')[0], c.get('status')) for c in pristine)
+    elif exercise.get('pristinePassed') is not None:
+        pristine_note = '; pristine checks on the synthetic set: %s' % ('passed' if exercise.get('pristinePassed') else 'FAILED')
+    else:
+        pristine_note = ''
+    return 'synthetic exercise %s: %s; expected mismatch at `%s`; artifact SHA-256 %s%s' % (
+        state, exercise.get('detail'), exercise.get('expectedMismatchWhere'),
+        ', '.join('%s %s' % (k, v) for k, v in hashes.items()) or 'none', pristine_note)
 
 
 def main(argv=None):
@@ -170,6 +265,8 @@ def main(argv=None):
             # GLB on a sample NOT declared partial is a producing-command failure and stays an error (and fails the
             # gate through samplesIncomplete).
             hops['B'] = hop_not_applicable_entry('B', sample_id, 'GLB versus dump', 'no GLB artifact (sample declared partial by the manifest)')
+            if sample.get('dump'):
+                record_refusal_evidence(hops['B'], sample['dump'])
         else:
             hops['B'] = hop_error_entry('B', sample_id, 'no GLB artifact')
         hops['C'] = run_hop('C', sample_id, lambda: hop_c.run(sample, os.path.join(work, 'hop-c')))
@@ -195,7 +292,12 @@ def main(argv=None):
             print('    (result.json not written: %s)' % failure, flush=True)
         if missing:
             print('    missing artifacts: %s%s' % (', '.join(missing), ' (sample marked partial)' if sample.get('partial') else ' (INCOMPLETE: the producing command failed)'), flush=True)
-    summary = summarize(receipts)
+    synthetic_root = os.path.join(args.out, 'synthetic')
+    summary = summarize(receipts, lambda hop, name: default_synthetic_exercise(hop, name, synthetic_root))
+    for key, counts in summary['controls'].items():
+        if counts.get('neverReachedByCorpus'):
+            print('control %s: %s' % (key, control_status(counts)), flush=True)
+            print('    ' + synthetic_exercise_line(counts), flush=True)
     tools = tool_versions()
     tools['validator'] = {'path': validator, 'banner': None, 'located': located, 'sha256': None}
     try:
@@ -229,7 +331,11 @@ def main(argv=None):
     return 0 if summary['allPassed'] else 1
 
 
-def summarize(receipts):
+def summarize(receipts, synthetic_exercise=default_synthetic_exercise):
+    """The gate summary over the sample receipts. ``synthetic_exercise(hop, control name)`` is called for every control
+    the corpus never reached (detected 0 and not detected 0) and returns that hop's synthetic exercise dict or None;
+    an exception inside it reads as a not-detected exercise, never as a crash of the run."""
+    control_keys = {}
     summary = {'samples': len(receipts), 'hops': {}, 'controls': {}, 'allPassed': True,
                'samplesIncomplete': sum(1 for r in receipts if not r['complete']),
                'samplesPartial': sum(1 for r in receipts if r['partial'])}
@@ -257,6 +363,7 @@ def summarize(receipts):
         for h in results:
             for control in h['controls']:
                 entry = summary['controls'].setdefault(hop + ': ' + control['name'], {'detected': 0, 'notDetected': 0, 'notApplicable': 0})
+                control_keys[hop + ': ' + control['name']] = (hop, control['name'])
                 if control.get('detected') is True:
                     entry['detected'] += 1
                 elif control.get('detected') is False:
@@ -264,9 +371,23 @@ def summarize(receipts):
                     summary['allPassed'] = False
                 else:
                     entry['notApplicable'] += 1
-    # Gate-level guard: a control that no sample exercised leaves its oracle unproven; the gate cannot pass on it.
-    for entry in summary['controls'].values():
-        entry['neverExercised'] = entry['detected'] == 0
+    # Gate-level guard: a control that no sample exercised leaves its oracle unproven. A control the corpus never
+    # reached (detected 0, not detected 0) is exercised synthetically when its hop offers it, on the same mutation,
+    # check and verdict; only a detected synthetic exercise whose set passed its own pristine checks stands in for a
+    # corpus detection (synthetic_exercise_detected). Otherwise the control is NEVER EXERCISED and the gate cannot
+    # pass on it.
+    for key, entry in summary['controls'].items():
+        hop, name = control_keys[key]
+        entry['neverReachedByCorpus'] = entry['detected'] == 0 and entry['notDetected'] == 0
+        entry['syntheticExercise'] = None
+        if entry['neverReachedByCorpus'] and synthetic_exercise is not None:
+            try:
+                entry['syntheticExercise'] = synthetic_exercise(hop, name)
+            except Exception as failure:  # noqa: BLE001 - a broken exercise is a not-detected exercise, never a lost run
+                entry['syntheticExercise'] = {'detected': False, 'detail': 'synthetic exercise raised %s: %s' % (type(failure).__name__, failure),
+                                              'expectedMismatchWhere': None, 'artifactSha256': {}, 'traceback': traceback.format_exc()}
+        synthetic_detected = synthetic_exercise_detected(entry['syntheticExercise'])
+        entry['neverExercised'] = entry['detected'] == 0 and not synthetic_detected
         if entry['neverExercised']:
             summary['allPassed'] = False
     return summary
@@ -291,16 +412,15 @@ def markdown(receipt):
         lines.append('| %s | %d | %d | %d | %d | %d | %d | %d | %d / %d |' % (
             hop, counts['samplesPassed'], counts['samplesFailed'], counts['samplesInvalid'], counts['checksPassed'], counts['checksFailed'],
             counts['checksNotApplicable'], counts['errors'], counts['bindingsCompared'], counts['bindingsNotCompared']))
-    lines += ['', '## Controls (each must be detected on at least one sample; a not-detected control marks its hop INVALID)', '',
+    lines += ['', '## Controls (each must be detected on at least one sample, or exercised synthetically when no sample reaches it; '
+              'a not-detected control marks its hop INVALID)', '',
               '| Control | Detected | Not detected | Not applicable | Status |', '|---|---|---|---|---|']
     for name, counts in receipt['summary']['controls'].items():
-        if counts['notDetected']:
-            status = 'NOT DETECTED'
-        elif counts.get('neverExercised'):
-            status = 'NEVER EXERCISED'
-        else:
-            status = 'ok'
-        lines.append('| %s | %d | %d | %d | %s |' % (name, counts['detected'], counts['notDetected'], counts['notApplicable'], status))
+        lines.append('| %s | %d | %d | %d | %s |' % (name, counts['detected'], counts['notDetected'], counts['notApplicable'], control_status(counts)))
+    for name, counts in receipt['summary']['controls'].items():
+        line = synthetic_exercise_line(counts)
+        if line:
+            lines += ['', '- %s: %s' % (name, line)]
     lines += ['', 'Samples with a missing artifact (a producing command failed): %d; samples declared partial by the manifest: %d.'
               % (receipt['summary']['samplesIncomplete'], receipt['summary']['samplesPartial'])]
     lines += ['', 'Overall: **%s**' % ('PASS' if receipt['summary']['allPassed'] else 'FAIL'), '', '## Samples', '']

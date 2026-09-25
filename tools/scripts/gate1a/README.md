@@ -15,13 +15,17 @@ textures and on synthetic files; `dds_decode.py` records which decoder handled e
 | `dds_decode.py` | DDS header parse; Pillow decode to RGBA8; this file's own BC1/BC2/BC3/BC4/BC5 and masked-format decoders as a cross-check (the receipt records the max difference between the two decoders); `swap_bc1_endpoints` for the hop-B control. |
 | `package_reader.py` | Blender package v2/v3: `manifest.json`, `streams/*.bin` as `<f4`/`<i4` tuples (attribute streams in their declared type), `images/<sha256>.<ext>` with the manifest SHA-256 verified; `mutate_package` for the controls. |
 | `dump_reader.py` | The exact dump (schema 1): vertices, indices, tangents, additional UV sets, skin influences, morph targets, faces, points, attribute streams (base64 with declared component types), images (original / standard / derivation payloads, base64, SHA-256 verified), units, basis, materials, nodes, skins. JSON `-0` is kept as -0.0 (Python's `json` would read it as integer 0). |
-| `writer_rules.py` | The writer's declared conversions re-derived from the Shared sources (each function names its source lines): the coordinate parent matrix, normal normalization, weight normalization, four-slot joint sets, index reversal, MASK cutoff, gloss to roughness, sRGB EOTF for primary colors, integer normalization, absolute morph deltas, BC5 Z reconstruction, green inversion and companion packing, double-sided derivation. |
-| `hop_b.py` | Hop B: validator, accessors, nodes, materials, images, fidelity rows; four controls. |
+| `writer_rules.py` | The writer's declared conversions re-derived from the Shared sources (each function names its source lines): the coordinate parent matrix, normal normalization, tangent normalization (`classify_tangents` / `normalize_tangents`, pinned Shared 0fe3212), the atan2 direction error (`direction_degrees`), weight normalization, four-slot joint sets, index reversal, MASK cutoff, gloss to roughness, sRGB EOTF for primary colors, integer normalization, absolute morph deltas, BC5 Z reconstruction, green inversion and companion packing, double-sided derivation. |
+| `selfcheck_tangents.py` | Hand-vector self-check of the tangent and direction rules (exit 1 on any failed expectation): exact normalization, the unchanged unit case, both sides of the float32 tolerance boundary, every invalid class, and the tiny angles the acos form of the previous writer rounded to zero. |
+| `hop_b.py` | Hop B: validator, accessors, nodes, materials, images, fidelity rows; six controls. The two accessor controls are table-driven (`GEOMETRY_CONTROLS`, `run_geometry_control`) and `synthetic_control_exercise(control name)` runs one of them on the `gate1a_synthetic` set through the same mutation, pristine check and verdict, for the driver's use when no corpus sample reaches the control; its `detected` requires the set's own pristine accessor and fidelity checks to pass, so a set that drifted from `writer_rules` cannot carry the control. |
+| `gate1a_synthetic.py` | The hand-built hop-B artifact set (one implementation): the two-primitive dump, the GLB the pinned writer would emit for it, the fidelity rows; `write_pristine_set(dir)` writes `dump.json`, `model.glb` and `fidelity.json` and returns their SHA-256s. Used by `selfcheck_hop_b_paths.py` and by `hop_b.synthetic_control_exercise`. |
+| `selfcheck_hop_b_paths.py` | Variants of the `gate1a_synthetic` set exercising the hop-B paths no produced artifact of the 2026-09-24 manifest reaches (exit 1 on any failed expectation): the placeholder and reconstructed zero-normal lanes and the reconstructed unit-length bound, the derived `geometry/normals` rows, the morph-tangent row's presence, both accessor controls and their four masking cases, the driver's synthetic exercise of both accessor controls, and that exercise reading NOT detected on a drifted set (a wrong stored TANGENT lane, a fidelity report missing a row) even where the control's own verdict is a detection. |
+| `selfcheck_runner_controls.py` | Self-check of the driver's gate-level control policy on hand-built receipts (exit 1 on any failed expectation): a never-reached control with the synthetic exercise forced to not detected reads NEVER EXERCISED and fails the gate, forced to detected reads EXERCISED SYNTHETICALLY and passes, no exercise or a raising one stays NEVER EXERCISED, an exercise reporting detected on a set whose own pristine check failed stays NEVER EXERCISED (forced, and through the real dispatch on a drifted `gate1a_synthetic` set), a not-detected or detected control is never exercised synthetically, and the real dispatch runs hop B's two accessor controls to a detection. |
 | `hop_c.py` | Hop C: package streams and images versus the dump; one control. |
 | `hop_e.py` | Hop E: GLB versus package; one control. |
-| `run_gate1a.py` | Driver over a `gate1a-artifacts/1` manifest; writes `receipt.json`, `receipt.md` and one `samples/NNNN_<id>/result.json` per sample as soon as it completes. |
+| `run_gate1a.py` | Driver over a `gate1a-artifacts/1` manifest; writes `receipt.json`, `receipt.md`, one `samples/NNNN_<id>/result.json` per sample as soon as it completes, and for every control the corpus never reached the artifacts of its synthetic exercise under `synthetic/hop-<hop>/<control>/` (`model.glb`, `dump.json`, `fidelity.json` and the mutated copy, e.g. `control-placeholder-normal.glb`). |
 | `gate1a_resolve.py` | Cover-manifest resolution (source, alsoIn, Steam Final Data folder, Steam install), SHA-256 checked, with its own v103/v104 BSA reader. |
-| `produce_gate1a.ps1` | The production driver (PowerShell 7): runs the BMT exe four times per cover file, one process at a time at BelowNormal priority, records exit codes and per-command `timing` (elapsed seconds; peak working set sampled once per second while the process runs, the OS peak up to the last sample) into `artifacts.json`. |
+| `produce_gate1a.ps1` | The production driver (PowerShell 7): runs the BMT exe four times per cover file, one process at a time at BelowNormal priority, records exit codes and per-command `timing` (elapsed seconds; peak working set sampled once per second while the process runs, the OS peak up to the last sample) into `artifacts.json`. Two rules learned on the first corpus run (2026-09-24): `mesh convert` treats its output argument as a directory for an archive entry and writes `<output>/<archive name>/<entry path>.glb` under it, so the driver locates the produced `*.glb` rather than expecting a file at the output path; and a producing command that exits nonzero because the writer refused the item (`Unsupported:`), skipped it (`Skipped:`, no drawable geometry), reported a `"failure"` in its fidelity JSON or declined the input (`reason: later-cut(...)`) marks the sample `partial` with `partialReasons`, so `run_gate1a.py` reports the missing hop as not applicable; any other nonzero exit stays a producing failure. |
 | `smoke-artifacts.json` | The self-check manifest over the artifacts that already exist under `TestOutput/` (both samples are marked `partial`). |
 
 ## How to run
@@ -80,18 +84,53 @@ Self-check over the existing smoke artifacts (what this harness was developed ag
 python tools/scripts/gate1a/run_gate1a.py tools/scripts/gate1a/smoke-artifacts.json --out TestOutput/gate1a-selfcheck-<stamp>
 ```
 
+Self-check of the tangent and direction rules on hand vectors (no artifacts needed; exit 1 on any failure):
+
+```
+python tools/scripts/gate1a/selfcheck_tangents.py
+```
+
+Self-check of hop B's zero-normal, fidelity-row and control paths on the hand-built GLB, dump and report of
+`gate1a_synthetic.py` (no artifacts needed; exit 1 on any failure; the only evidence for those paths until a cover
+sample reaches them, and the set the driver's synthetic control exercise runs on):
+
+```
+python tools/scripts/gate1a/selfcheck_hop_b_paths.py
+```
+
+Self-check of the driver's gate-level control policy (synthetic exercise of a control the corpus never reaches;
+no artifacts needed; exit 1 on any failure, and it proves the policy can fail):
+
+```
+python tools/scripts/gate1a/selfcheck_runner_controls.py
+```
+
 ## What each hop proves
 
 **Hop B (document to GLB).**
 1. *Validator*: the pinned Khronos validator 2.0.0-dev.3.10 reports 0 errors (warnings are recorded; the
    report JSON is saved beside the receipt).
 2. *Accessors*: for every primitive (paired by mesh name and the `multitoolPrimitiveName` extra) POSITION,
-   TEXCOORD_n, TANGENT and morph deltas equal the dump bit for bit, the sign of zero included (the writer
+   TEXCOORD_n and morph deltas equal the dump bit for bit, the sign of zero included (the writer
    copies float bits verbatim, `SceneGltfBuilder.cs` lines 428-433, and the dump keeps `-0`; a `-0`/`+0`
    difference is a mismatch unless `check_geometry` is called with `allow_signed_zero=True`, which no runner
-   does); NORMAL equals the dump normal after the
-   writer's normalization (`(float)(component / sqrt(double squared length))`, only for non-unit, non-zero
-   normals; Flat mode has no NORMAL accessor); COLOR_0 equals the dump vertex colors, or the primary color
+   does); TANGENT equals the dump tangents after `ModelGltfGeometry.NormalizeTangents` (pinned Shared 0fe3212,
+   `writer_rules.normalize_tangents`): a lane is INVALID when x, y or z is not finite, w is not exactly +1 or -1,
+   or the double squared length is 0, and any invalid lane makes the item Unsupported, so a GLB that exists beside
+   such a dump FAILS the check (`unsupported`); a lane is UNCHANGED when the float32 `Vector3.LengthSquared`
+   satisfies `MathF.Abs(squared - 1) <= 0.0001f`; every other lane becomes `(float)(component / Math.Sqrt(double
+   squared))` with w kept, and the receipt records `tangentsMaxDegrees` per primitive (the previous pin refused
+   every non-unit tangent, so its artifacts compare bit for bit against the source); NORMAL equals the dump normal
+   after the writer's normalization (`(float)(component / sqrt(double squared length))`, only for non-unit, non-zero
+   normals; Flat mode has no NORMAL accessor) on every non-zero lane, and the zero lanes follow
+   `SceneVertexNormals.ReconstructMissing(fillUnreferenced: true)`: a zero lane that no triangle index references
+   (references are counted over every index of every triangle, degenerate ones included) must be exactly
+   `(0, 1, 0)` (Vector3.UnitY, bit for bit, +0 not -0), a referenced zero lane must be unit length within 2^-22 of
+   squared length, the float32 rounding bound of the double unit direction `SceneMissingNormalAccumulator.Normalize`
+   produces (each component rounds with relative error at most 2^-24, so the squared length measured from the stored
+   components deviates from 1 by at most 2 * 2^-24 + 3 * 2^-48 plus a few 2^-53, below 2^-23; the area-weighted
+   reconstruction itself is not reproduced, and a lane outside the bound fails the check), and the receipt records the
+   zero, unreferenced and reconstructed lane counts per primitive; COLOR_0 equals the dump vertex colors, or the primary color
    attribute's normalized samples through the sRGB EOTF when the stream declares Srgb (when the consuming
    material takes the writer's blend route, `ModelGltfBlendPlan.TryCreate` re-derived in `writer_rules
    .blend_plan_applies`, COLOR_0 may carry transmission tint instead of the attribute: it is compared, and when
@@ -131,8 +170,34 @@ python tools/scripts/gate1a/run_gate1a.py tools/scripts/gate1a/smoke-artifacts.j
 4. *Fidelity rows*: the rows of `mesh fidelity --format glb --json` and the GLB's `multitoolFidelity`
    carrier are the same set (target, feature, outcome, reason) with equal bounds, and the values rows declare
    are present in the file: the "stored float32 factor" on the coordinate parents, `(T+0.5)/255` as the
-   MASK cutoff, `sqrt(2/(g+2))` as roughness, the normalized-normal observed error re-measured, and the
-   green-inversion / scalar-packing / normal-Z rows verified through the image check.
+   MASK cutoff, `sqrt(2/(g+2))` as roughness, and the green-inversion / scalar-packing / normal-Z rows verified
+   through the image check. The geometry rows are re-derived from the dump primitive each row targets:
+   `geometry.normals-normalized` and `geometry.tangents-normalized` re-measure the observed error with the writer's
+   own formula (`ModelGltfGeometry.DirectionDegrees`, pinned 0fe3212: `atan2(|cross(source, output)|, dot)` in
+   double, which keeps the sub-1e-8-radian angles the earlier `acos(clamp(dot / sqrt(|s|^2 |o|^2)))` rounded
+   to zero), require `observedError` to agree within 1e-9, `maximumError` to be 0.1, and the outcome to be
+   Approximated when the measured error is <= 0.1 degrees and Degraded otherwise (a normals mismatch also reports
+   the previous pin's acos-form measurement, `writer_rules.previous_pin_normal_degrees`, and says when the declared
+   value equals it, which identifies a fidelity report written by the previous writer 6c94992: on the 2026-09-24
+   artifacts 20 of the 37 GLB samples fail exactly so, 4 declaring 0 and 16 the quantized acos(1 - k * 2^-53)
+   values for k = 1, 2, 3, 4, 6, 8, from 8.5377e-7 to 2.4148e-6 degrees; the expectation itself stays the pinned
+   atan2 form); the tangent row present must be
+   the one the rule predicts (`tangents-preserved` when no lane changed, `tangents-normalized` when one did, and
+   `tangent-basis-unsupported` is a failure because no GLB should exist); the `geometry/normals` row of every
+   primitive that has one must be the row `hop_b.expected_normals_row` derives from the dump primitive (a
+   reconstruction row only when a zero lane exists, `normals-normalized` / `normals-preserved` only when none does,
+   since `NormalizeNormals` takes its zero-lane branch INSTEAD of normalizing, and `normal-direction-absent` a
+   failure because no GLB should exist), so a row the writer can never emit fails even when the row present would
+   parse; `geometry.zero-normals-reconstructed` / `geometry.unreferenced-normals-filled` must carry
+   `Reconstructed {M}` and `Filled {N}` equal to the oracle's count of referenced and unreferenced zero lanes, with
+   the `-filled` code exactly when M is 0 and M + N >= 1; `geometry.unreferenced-normal-placeholders` must carry
+   `Exactly {N}` equal to the unreferenced count, N > 0, and be present on exactly the primitives whose N > 0 (a
+   missing row fails); and `geometry.normalized-base-tangent-morph-unbounded` must be present on exactly the morph
+   targets whose primitive's tangents changed and which carry tangent deltas, judged over every primitive that has a
+   `geometry/tangents` row. On the 2026-09-24 manifest no dump carries a morph target with tangent deltas (0 of 208;
+   14 carry position-only targets), so real artifacts can only ever judge that row ABSENT; its presence is proven by
+   `selfcheck_hop_b_paths.py` alone, and the regress-old receipt judged 0 morph targets on its 17 passing fidelity
+   checks (the 20 failing ones returned at the normals-normalized mismatch first).
 
 **Hop C (document to package).** Every stream is compared bit for bit with the dump: position, normal,
 color (the dump vertex colors, or the primary attribute's normalized samples without EOTF), uv0..uvN,
@@ -141,15 +206,17 @@ positions, normals and tangents, and every attribute stream's raw bytes and decl
 image equals the dump payload its packing decision names (Original, StandardPayload, Derivation, LegacyPng)
 with the manifest SHA-256. Units, basis, root scale, node transforms and material declarations are compared.
 
-**Hop E (writer versus writer).** GLB positions, UVs and tangents equal the package streams; GLB indices
+**Hop E (writer versus writer).** GLB positions and UVs equal the package streams; GLB indices
 equal the package indices after the reversal the package manifest's material front face implies; GLB
-normals equal the normalized package normals; packed image bytes equal the dump's Original or
+normals equal the normalized package normals; GLB tangents equal the package tangents after
+`writer_rules.normalize_tangents` (the package keeps the source lanes, the GLB normalizes the ones outside the
+float32 unit tolerance; an invalid package lane beside an existing GLB is a failure); packed image bytes equal the dump's Original or
 StandardPayload; every GLB PNG equals the pinned Pillow decode of the packed DDS after the declared normal
 preparation, within 1/255. Only a material on the writer's blend route (`writer_rules.blend_plan_applies`,
 `ModelGltfBlendPlan.TryCreate`) is left uncompared, since the writer derives its images; an absent render state or
 a null blend declaration is not blend enabled (`ModelGltfMaterials.Alpha` reads it as disabled).
 
-## What each control proves (each must be detected; a control that passes invalidates the oracle)
+## What each control proves (each must be detected, on a corpus sample or synthetically; a control that passes invalidates the oracle)
 
 | Control | Mutation | Proves |
 |---|---|---|
@@ -157,6 +224,8 @@ a null blend declaration is not blend enabled (`ModelGltfMaterials.Alpha` reads 
 | B: MASK cutoff written as T/255 | A copy of the GLB JSON chunk (`control-mask-cutoff.glb`) carries `alphaCutoff = T/255` on the first MASK material. | The material check compares the cutoff against the declared `(T+0.5)/255` at float32 precision (for T = 0 the wrong value is 0). |
 | B: one-texel UV shift | Every TEXCOORD_0 u in a copy of the GLB BIN chunk (`control-uv-shift.glb`) is shifted by `1/width` of the first texture. | The accessor check is bit-exact; a one-texel shift is detected on the first vertex. |
 | B: base-color payload made undecodable in a copy of the dump | In a copy of the dump the base-color image's selected DDS payload has its FourCC rewritten to `XXXX` (any other container: every payload dropped); the GLB is untouched. | An expectation the oracle cannot build FAILS the image check (kind `expectation`) instead of leaving the binding silently uncompared. |
+| B: handedness sign of one TANGENT lane flipped | The sign bit of w on lane 0 of the first primitive that carries a TANGENT accessor is inverted in a copy of the GLB BIN chunk (`control-tangent-w-flip.glb`); +1 becomes -1 and -1 becomes +1, so the lane is still a valid basis. Not applicable when no primitive carries TANGENT. | The tangent comparison keeps every w exactly (the writer writes the source w, `ModelGltfGeometry.cs` line 279); the detection must be a `value` mismatch reported exactly at the mutated primitive's TANGENT stream by a comparison the pristine check did not already fail there; a probe failing elsewhere, or reproducing a pristine `unsupported`, `presence` or `value` failure on that stream, is not a detection. Must be detected on every sample with tangents. |
+| B: one unreferenced zero-normal placeholder lane rewritten as (1, 0, 0) | The first zero-normal lane no triangle index references, on the first primitive that has one, is rewritten as `(1, 0, 0)` in a copy of the GLB BIN chunk (`control-placeholder-normal.glb`). Not applicable when no primitive has such a lane. No file of the cut-1a corpus reaches it at the current pin (see "Assumptions"), so the driver exercises it synthetically; that exercise counts only while the synthetic set passes its own pristine accessor and fidelity checks. | The mutated lane is unit length, so the unit-length check of the previous oracle could never see it; only the exact `(0, 1, 0)` comparison of the placeholder lanes reports it, and the verdict requires that comparison's own stream label (`NORMAL (unreferenced zero-normal placeholders, expected (0, 1, 0))`), so a pristine mismatch on the non-zero source lanes is masking, not detection. |
 | C: one face index flipped | Corners 2 and 3 of triangle 0 are exchanged in a copy of the indices stream of the first primitive that carries a triangle (`control-face-flipped.zip`). Not applicable when the package has no such primitive (a model with no drawable geometry packages an empty mesh list). | The index stream check is exact and per element. |
 | E: one UV swapped in the package only | u and v of the first vertex whose u and v bits differ, searching every UV stream of every primitive, are exchanged in a copy of that stream (`control-uv-swapped.zip`); the GLB is untouched. Not applicable when every vertex of every stream has u == v (an exchange would change nothing). | The writer-versus-writer UV check is exact; a single swapped vertex is detected. |
 
@@ -165,10 +234,40 @@ pointing a manifest at it), records whether the oracle reported a mismatch and t
 Two verdicts are kept apart: a hop's `passed` speaks for the artifact (its checks alone) and its `oracleValid`
 for the oracle (its controls). A control that was NOT detected marks the hop's oracle INVALID, distinct from an
 artifact failure, and fails the gate; a control that is not applicable on a sample (no block-compressed base
-color, no MASK material, no TEXCOORD_0) neither passes nor invalidates that hop. At the gate level a control
-that no sample exercised is reported NEVER EXERCISED and fails the gate, so the rule "every hop needs a control
-that must fail, with the receipt recording that it failed" holds over the run even where single samples cannot
-exercise every control.
+color, no MASK material, no TEXCOORD_0, no TANGENT, no unreferenced zero-normal lane) neither passes nor
+invalidates that hop. The two accessor controls (tangent w, placeholder normal) are judged on the stream they
+mutate (`hop_b.geometry_control_verdict`): the probe's first mismatch must be a `value` mismatch exactly at that
+stream, and the pristine accessor check must not have failed at that stream; when the pristine check already fails
+at the mutated stream (an `unsupported` tangent basis, a wrong non-zero normal lane, another lane of the same
+stream) or ahead of it, the probe reproduces that failure and the control reads not applicable with the masking
+mismatch named, never as a detection (until 2026-09-24 the verdict tested the stream name before the pristine
+state, so a masked control counted as detected; `selfcheck_hop_b_paths.py` pins the masking cases).
+
+At the gate level (`run_gate1a.summarize`) a control that no sample reached (detected 0, not detected 0) is
+exercised synthetically when its hop module offers `synthetic_control_exercise(control name)`: hop B offers it for
+its two accessor controls (the tangent w flip and the placeholder lane), building the `gate1a_synthetic` set (dump,
+GLB, fidelity report) under `<out>/synthetic/hop-b/<control>/`, running the SAME pristine accessor check, the SAME
+mutation function and the SAME verdict function the corpus run uses (`run_geometry_control`, no parallel
+implementation), and returning `detected`, `detail`, `expectedMismatchWhere` and `artifactSha256` (the pristine
+GLB, dump and fidelity report and the mutated copy). The receipt records it under the control's summary entry as
+`syntheticExercise` beside `neverReachedByCorpus: true`, and the markdown status reads `EXERCISED SYNTHETICALLY
+(never reached by the corpus: N not applicable)`. `allPassed` stays true only when the synthetic exercise reports
+`detected` AND the synthetic set passed its own pristine accessor and fidelity checks (`pristineChecks`,
+`pristinePassed`): a pristine failure on a corpus sample fails its hop, so a detection on a synthetic set that
+drifted from `writer_rules` must not stand in for one (the placeholder stream is compared ahead of TANGENT, so a
+set whose stored tangents drifted would otherwise still carry the placeholder control); the hop module reads such
+an exercise as not detected (`verdict` keeps the control's own verdict) and `run_gate1a.synthetic_exercise_detected`
+refuses it again at the gate. A control with no synthetic exercise (hops C and E, hop B's other four controls), one
+that is not detected, or one detected on a set that failed its own pristine check is reported NEVER EXERCISED and
+fails the gate, so the rule "every hop needs a control that must fail,
+with the receipt recording that it failed" holds over the run even where the corpus cannot exercise every
+control, and a control that silently never runs still cannot masquerade as a pass. The existing summary fields
+(`detected`, `notDetected`, `notApplicable`, `neverExercised`) keep their names and meanings; a control the corpus
+detected is never exercised synthetically, and a control with a not-detected sample stays NOT DETECTED.
+`selfcheck_runner_controls.py` proves the policy can fail: with the exercise forced to not detected the summary is
+allPassed false and the status NEVER EXERCISED; forced to detected it is allPassed true and the new status; forced
+to detected on a set whose pristine check failed, and through the real dispatch on a drifted `gate1a_synthetic` set,
+it is allPassed false and NEVER EXERCISED again.
 
 ## Independence argument
 
@@ -179,7 +278,8 @@ exercise every control.
   `BlenderPackageGeometryMapper.cs`, `BlenderPackageImageMapper.cs`) and the vocabulary of
   `tools/blender/readback.py`; the BSA v103/v104 layout.
 - Writer sources were *read* to learn the declared conversions and their float32 rounding points
-  (`ModelGltfCoordinates.cs`, `ModelGltfGeometry.cs`, `ModelGltfWinding.cs`, `ModelGltfMaterials.cs`,
+  (`ModelGltfCoordinates.cs`, `ModelGltfGeometry.cs` and `SceneVertexNormals.cs` at pinned Shared 0fe3212,
+  `ModelGltfWinding.cs`, `ModelGltfMaterials.cs`,
   `ModelGltfVertexColors.cs`, `ModelGltfNormalMaps.cs`, `ModelGltfNormalCompanion.cs`, `ModelGltfImages.cs`,
   `ModelGltfImageWorkspace.cs`, `ModelGltfResources.cs`, `ModelGltfLowering.cs`, `SceneGltfBuilder.cs`,
   `SceneGltfSkinBuilder.cs`, `ModelGltfCarriers.cs`); `writer_rules.py` cites the line ranges. No writer
@@ -191,9 +291,33 @@ exercise every control.
 
 ## Assumptions that could not be confirmed on the smoke artifacts
 
-- Zero source normals: the writer reconstructs them from incident triangles (`SceneVertexNormals
-  .ReconstructMissing`); this harness does not reproduce the accumulator and only checks that such lanes
-  are unit length while every other lane is bit-exact. The receipt names the affected primitives.
+- Zero source normals: the writer reconstructs a referenced one from area-weighted incident triangles
+  (`SceneVertexNormals.ReconstructMissing`) and fills an unreferenced one with UnitY; this harness reproduces
+  the reference marking and the exact placeholder, not the accumulator, so a referenced zero lane is only checked
+  to be unit length (within 2^-22 of squared length) while every other lane is bit-exact. The receipt names the
+  affected primitives and counts. No artifact of this manifest can exercise the placeholder path ON EITHER PIN: the
+  one dump with unreferenced zero-normal lanes (`meshes/armor/wastelandsettler03/m/go.nif`, 8 lanes) carries a zero
+  tangent on exactly those 8 lanes, and `NormalizeTangents` refuses the item without regard to referencing
+  (`ModelGltfGeometry.cs` lines 266-268 test finiteness, handedness and length only), so the new writer refuses it
+  as the previous one did; no other dump of the 208 has a zero-normal lane. Until a cover sample with an
+  unreferenced zero-normal lane and a valid or absent tangent basis is added, the placeholder control is never
+  reached by the corpus (57 not applicable at the current pin) and the driver exercises it synthetically on the
+  `gate1a_synthetic` set (`hop_b.synthetic_control_exercise`, the same mutation, check and verdict, counted only
+  while that set passes its own pristine checks); the receipt reports it EXERCISED SYNTHETICALLY with the artifact
+  SHA-256s, and the path's other cases are pinned by
+  `selfcheck_hop_b_paths.py`. A corpus sample that reaches the control takes precedence: the synthetic exercise
+  runs only when detected and not detected are both 0.
+- The float32 tolerance test of `NormalizeTangents` (`MathF.Abs(direction.LengthSquared() - 1) <= 0.0001f`) is
+  reproduced as `(x*x + y*y) + z*z` with every product and sum rounded to float32. RyuJIT does not contract a
+  multiply-add into a fused one and its SIMD lowerings of `Vector3.Dot` sum the four lanes as `(xx + yy) + (zz + 0)`,
+  the same value; this is read from the runtime's documented behavior and not measured on the producing host. A
+  fused product could move the squared length by one float32 ulp, which matters only for a lane whose |squared - 1|
+  is within one ulp of 0.0001f (838.86 ulps of 1): such a lane would be classed unchanged by one side and
+  normalized by the other, and would surface as a TANGENT bit mismatch on that lane, never silently.
+- On a partial sample with a dump, hop B's not-applicable entry records `refusalEvidence`: the primitives whose
+  tangents carry an invalid lane (the writer's `geometry.tangent-basis-unsupported` refusal) and those it would
+  normalize. It ties a refusal to the tangent rule when that is the cause; the writer's other admission limits are
+  not reproduced.
 - Skins, morph targets, additional UV sets, attribute streams, point-domain colors, absolute morphs and
   BC4/BC5 companions were implemented from the sources but no smoke artifact exercises them end to end
   (the upperbody GLB has skins but no dump or package was produced for it).
