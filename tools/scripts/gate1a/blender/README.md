@@ -1,0 +1,285 @@
+# Gate 1a Blender hops: B', D and F
+
+The three Blender rows of design section 7.2 (`docs/design/model-document-design-20260923.md`, with sections 5.3, 6.2,
+6.3 and 6.4), run serially under the owner's memory conditions. The harness writes every input, launches Blender one
+process at a time, and judges what Blender wrote with independent Python oracles. It reuses the gate-1a readers
+(`glb_reader`, `package_reader`, `dump_reader`, `dds_decode`, `gate1a_common`, `hop_b.rebuild_glb`,
+`hop_c.expected_color_stream`) and the Shared scripts it tests (`import_model.py`, `tools/blender/readback.py`).
+Standard library plus numpy and Pillow only.
+
+**What the main session has to do:** run the three commands under "How to run", in order. The harness waits for memory
+on its own, never starts a second Blender, and resumes where it stopped. Nothing else is needed: no build, no dotnet, no
+manual Blender step, no hand-made input.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `run_blender_hops.py` | The driver: subcommands `bprime`, `d`, `f`, `all`; builds the inputs and controls, launches Blender through `blender_launcher`, runs the comparisons, writes `receipt.json` / `receipt.md`. |
+| `blender_launcher.py` | The gate every Blender process goes through: admission at >= 6 GiB available memory (polled, aborts after a timeout), one process at a time (a Global run mutex, serial launches, waits while any other `blender.exe` runs), BelowNormal priority (enforced), creation SUSPENDED into a kill-on-close job object, the watchdog (below 2 GiB available, above 4 GiB private bytes, or either limit unmeasurable), the per-launch timeout, a tree kill on any exception, per-launch receipts and resume. Memory through ctypes (`GlobalMemoryStatusEx`, `K32GetProcessMemoryInfo`, the job's `PeakProcessMemoryUsed`); no psutil. |
+| `compare_bprime.py` | Hop B' verdicts: one launch, one GLB over N fresh processes, the custom-attribute control (judged on the set-order defect's own signature). |
+| `compare_d.py` | Hop D: the readback dump against the package and the exact dump (geometry, node hierarchy and stored transforms, every copied `mt_*` property, native states, stray skin data); control verdicts with element-boundary matching and masking. |
+| `compare_f.py` | Hop F: the two blend models, the ramp, the DDS orientation (render and loaded buffers), the transmission route and its bindings by identity; control verdicts. |
+| `import_rules.py` | The importer's declared conversions (winding reversal, welding, degenerate faces, UV flip, color storage and domain, attribute layouts and domains, shape keys, image color space and alpha mode, material variants, culling, the E/T blend terms, lighting model, depth bias, shear and billboard offsets). Each function names the importer lines it restates; the ones the design states are also pinned by hand vectors from the design (see "Independence argument"). |
+| `probe_builders.py` | Synthetic inputs, built from bytes: the package writer, PNG / uncompressed DDS / BC1 DDS writers, the hop-D coverage package and its exact dump, the three F probe packages and their render specs, the transmission GLB (T, E and COLOR_0) and its expected bindings, the B' control GLB. |
+| `controls.py` | The control builders: each a copy of a pristine input with one declared change. |
+| `inside_blender/probe_render.py` | Runs INSIDE Blender (hop F): reads the loaded image buffers, sets up an orthographic camera, emission backgrounds and a deterministic Cycles CPU render, saves EXR and PNG, samples the requested pixels. |
+| `inside_blender/repack_dds_control.py` | Runs INSIDE Blender (hop-D control): re-encodes one packed DDS through `save()` and packs it again. |
+| `fake_blender.py`, `fake_bpy.py`, `fake_render.py` | The FAKE Blender for the self-check: a Python script taking Blender's command line. It runs the REAL `readback.py` and the REAL importer's root, geometry, image, object-hierarchy, shape-key, native-state and metadata builders against a recording `bpy` stand-in with a float32 `mathutils`, and computes probe renders analytically. Never used for a gate verdict. |
+| `selfcheck_blender_harness.py` | Proves every non-Blender path with the fake (105 expectations; see "Self-check"). |
+
+## How to run
+
+Run from the repository root, in this order. `<out>` is one directory for all three steps (the full run then reuses the
+smoke run's launches).
+
+```
+python tools/scripts/gate1a/blender/run_blender_hops.py all --limit 1 --dry-run --out TestOutput/gate1a-blender-<stamp>
+python tools/scripts/gate1a/blender/run_blender_hops.py all --limit 1 --out TestOutput/gate1a-blender-<stamp>
+python tools/scripts/gate1a/blender/run_blender_hops.py all --out TestOutput/gate1a-blender-<stamp>
+```
+
+1. The dry run launches nothing (no Blender): it prints every command the smoke run would make.
+2. The smoke run is 48 launches: `blender --version`, B' on the first GLB (12 fresh processes) plus the control
+   (12), D on the first package plus the synthetic set plus both controls (8), F (15). It exercises every Blender path.
+3. The full run is about 1,150 launches (see "Estimate"). Interrupt it at any time; the same command resumes it.
+
+Defaults: `--artifacts` is the current-pin manifest `TestOutput/pin-66bf702-20260925/gate/artifacts.json` (220 samples,
+57 GLBs, 208 packages) plus the go.nif extra `TestOutput/pin-591d083-20260925/extra-go/artifacts.json`; `--blender` is
+`C:/Program Files/Blender Foundation/Blender 5.1/blender.exe`. Other options: `--limit N` and `--filter TEXT` (corpus
+samples, per hop), `--repeats` (B' processes per GLB, 12 for the gate), `--timeout-seconds 900` (per launch),
+`--render-timeout-seconds 1800` (F probe launches), `--admission-timeout-seconds 3600`, `--blend-model display|linear`
+(the F blend reference, see below), `--engine CYCLES|EEVEE`, `--render-samples 16`, `--retry-failed`, `--dry-run`,
+`--allow-blender-version`. A single hop: `bprime`, `d` or `f` in place of `all`.
+
+Exit codes: 0 every selected hop passed with every control detected; 1 a check failed, or a control was not detected, or
+was never exercised or masked; 2 usage, a refused limit or a Blender that is not 5.1.x; 3 aborted (the admission timeout,
+or another harness run holds the run mutex). A run with `--limit`, `--filter`, `--repeats` other than 12 or `--dry-run`
+is marked SUBSET in the receipt.
+
+Outputs under `<out>`: `receipt.json` and `receipt.md` (per hop: samples, checks, controls, launch counts, Blender
+seconds, peak private bytes, minimum available memory; the Blender path, version and SHA-256; the SHA-256 of every
+Shared script and harness script; the limits); `launches/<hop>/<unit>/<name>.json` (one receipt per Blender process,
+with its stdout and stderr beside it); `results/<hop>/<unit>.json` (every comparison); `work/` (probe packages, specs,
+control copies, .blend files, readback dumps, EXR and PNG renders).
+
+## The owner's execution rules, and where each is enforced
+
+| Rule | Enforcement |
+|---|---|
+| Exactly one Blender process at a time | Launches are strictly serial (`Launcher.run` returns only after its process exits and refuses to start a second one); the run holds the named mutex `Global\Multitool.Gate1a.BlenderHops.v1` (Global, so a run in another logon session is excluded too) so a second harness run waits and then aborts; admission also waits while any other `blender.exe` is running (Toolhelp32 process list). Every process is created suspended, put in a kill-on-close job and only then resumed, so anything it starts is in the job; if anything escapes the monitoring loop (an exception, Ctrl+C) the process tree is killed before the exception propagates. Without a job (a nested-job refusal, recorded) a kill falls back to `taskkill /T /F`. |
+| Wait for >= 6 GiB available physical memory before each launch, polling, abort on timeout, never bypass | `Launcher.admit`: `GlobalMemoryStatusEx.ullAvailPhys`, polled every 5 s; after `--admission-timeout-seconds` the run aborts (exit 3) with the reason in the receipt. `Limits` refuses a lower floor. |
+| BelowNormal priority | `BELOW_NORMAL_PRIORITY_CLASS` at creation, read back with `GetPriorityClass` into every launch receipt; a process that reads back at any other priority is killed (outcome `priority-not-below-normal`, a failure). |
+| Watchdog: kill below 2 GiB available or above 4 GiB private bytes, recorded as a failure | Sampled every 0.25 s; the job object is terminated; outcome `watchdog-free-memory` or `watchdog-private-bytes`, a failed launch. `Limits` refuses a lower floor or a higher ceiling. A limit the harness cannot measure is not enforced, so 8 consecutive samples with unreadable private bytes or priority kill the launch fail-closed (outcome `watchdog-unmeasured`). |
+| Per-launch timeout | `--timeout-seconds` (900) and `--render-timeout-seconds` (1800); outcome `timeout`. |
+| Record per launch: command, exit code, seconds, peak private bytes, minimum free memory | Every launch receipt: `command`, `run.exitCode`, `run.seconds`, `run.peakPrivateBytes` (the largest of the sampled `PrivateUsage`, the OS-tracked `PeakPagefileUsage` and the job's `PeakProcessMemoryUsed`, each also recorded), `run.minAvailableBytes`, plus the admission record. |
+| Resumable | A launch whose receipt exists, is complete, has the same fingerprint (command, input SHA-256s, script SHA-256s, Blender SHA-256) and whose recorded outputs are unchanged is skipped; `--retry-failed` relaunches failed ones. |
+| `--limit` / `--filter` for a short smoke run | Per hop over the corpus samples; the receipt says SUBSET. |
+| Blender path default and version recorded | `blender --version` is itself a gated launch; the receipt records path, SHA-256 and version; anything but 5.1.x is refused. |
+
+The child environment is the parent's minus `PYTHONHASHSEED`, `PYTHONPATH`, `PYTHONHOME` and the `BLENDER_*` override
+variables (recorded per launch): a fixed hash seed would make the twelve "fresh" B' processes iterate sets in one order,
+which is exactly what hop B' must not do. Available physical memory is the quantity `GlobalMemoryStatusEx` reports as
+`ullAvailPhys` (Task Manager's "Available").
+
+## What each hop proves
+
+**B' (regression guard).** Each sampled GLB (57 plus go.nif) is imported by `readback.py --import-glb` (Blender 5.1's
+io_scene_gltf2) in 12 fresh Blender processes. A launch passes when Blender exits 0, the dump has schema
+`multitool.blender-readback/1` and mode `glb`, and the import produced a mesh object whenever the GLB draws a mesh
+(readback does not check the operator's return value, so an importer that reports an error and returns CANCELLED would
+otherwise leave an empty scene and exit 0). A sample passes when all 12 launches pass AND their dumps are identical: the
+defect this hop guards against (io_scene_gltf2 `blender/imp/mesh.py` lines 108-118 and 270-279 name custom attributes
+from a hash-ordered set but keep their arrays in discovery order) also has a silent form, two same-width attributes
+exchanging data, which only a disagreement between fresh processes shows.
+
+A sample whose declared GLB (or, for D, package) is missing on disk is a FAILED sample: moving or cleaning TestOutput
+cannot shrink the gate silently.
+
+**D (package to .blend).** Shared `import_model.py` builds a .blend from each package; `readback.py --blend
+--include-values` dumps it. The dump must equal the package AND the exact mesh dump:
+- the package and the exact dump must first yield the same importer output for every primitive (plans from both);
+- vertices, loops (after the declared winding reversal and degenerate-face omission), n-gon sizes and their histogram;
+- UV maps `uv{k}` as (u, 1 - v), including the FLOAT2 attributes past Blender's 8 maps;
+- the `Color` attribute (eight-bit storage compared as its stored bytes, float storage bit for bit; POINT, or CORNER when
+  welded) and the active color;
+- `mt_source_normal` bit for bit, smooth flags, and the custom normals within the declared 0.1 degrees (the one
+  tolerance; zero source normals are counted, not compared);
+- `mt_source_tangent`, every `mt_attr_*` attribute in its declared Blender type and domain (and no attribute for a
+  stream the admission leaves unrepresented), `mt_point_index` on welded primitives;
+- absolute shape keys: Basis plus one block per target (relative targets added in float32), names, rest values, sliders;
+- the mesh, material, node, root and scene `mt_*` properties, material variants and culling, one object per node and per
+  primitive;
+- every packed image's bytes (SHA-256 and length), color space and alpha mode;
+- no actions and no F-curves (cut 1a is static);
+- the importer's own summary counts;
+- the node hierarchy (every node object's parent is its package parent's object or `mt_root`; skinned primitives sit
+  under `mt_root`), `mt_local_matrix` bit for bit, the stored location and scale (the authored TRS as float32; a node
+  without TRS decomposes its matrix, scale within a declared 1e-5 relative bound), the rotation mode, the object type,
+  and every `matrix_parent_inverse` the importer sets;
+- every `mt_*` property the importer copies from the package, on nodes, primitive children, materials, images, meshes,
+  shape keys, the scene and the root (the stored value, or the JSON text `_set_prop` writes), with the lighting model,
+  the blend record's E and T terms and the surface render method they imply, and `mt_attributes` naming attributes
+  that exist with their declared type and domain;
+- `mt_native`: every owner a native-state row targets holds exactly its rows, in order, and no other owner holds any;
+- polygon material indices, and no vertex group, modifier, armature or constraint where the package declares no skin,
+  depth bias or billboard.
+
+What D does NOT compare, stated rather than implied: node ROTATION (readback.py dumps neither `rotation_quaternion` nor
+`matrix_basis`, and the importer sets location, rotation and scale without updating the view layer before it saves, so
+the saved `matrix_world` / `matrix_local` are not guaranteed to reflect them; rotation is covered only through
+`mt_local_matrix`); the parent inverse under a sheared parent and the location of a billboard
+with a nonzero anchor (both depend on Blender's own decomposition; the corpus has 0 of each and every skip is counted
+in the result's `stats`); the material node graphs and their texture bindings (hop F's renders judge the drawn result);
+armature bones and vertex-group weights; the derived `mt_billboard_constraint` value.
+
+A synthetic package (`probe_builders.build_d_synthetic`, with its exact dump) joins the corpus samples: reversed winding,
+a degenerate triangle, eight-bit and float colors, two UV sets, tangents, welded n-gons with every attribute domain, an
+unrepresentable stream, relative and absolute morphs, a flat-shaded primitive, a multi-primitive node, a node without
+TRS (a quarter turn with a non-uniform scale), node / material / image extras, native-state rows for every owner kind,
+a BC1 DDS and a Non-Color PNG.
+
+**F (render probes on Blender 5.1).**
+- *Blend pairs.* The 11 FNV pairs as unlit textured cells over five emission background columns, six source colors and
+  alphas per pair, rendered with Cycles on the CPU (no denoising, no adaptive sampling, no clamping, Standard view
+  transform, dither 0) and read back from a 32-bit EXR. The measured display value is the scene-linear sample through the
+  sRGB curve; Blender's own 8-bit PNG is cross-checked against it (a diagnostic). Each cell is compared within 1/255
+  with two analytic results, both reported per pair: `display` (Gamebryo's framebuffer, out = sf * Cs + df * Cd on
+  display-encoded values) and `linear` (the importer's drawn graph E + clamp(T) * Cd composited in scene-linear space).
+  The gate holds `--blend-model` (default `display`, the source's result, which section 6.1 bounds at 1/255); the
+  receipt's `blenderBlendedIn` says which space Blender actually blended in. The sample colors make the two models
+  differ by more than 1/255 on most pairs (up to about 57/255 for SRC_ALPHA/INV_SRC_ALPHA), so the probe can tell them
+  apart.
+- *Asymmetric color ramp* (section 6.3): 16 asymmetric texels times 8 vertex colors, eight-bit and float storage, unlit;
+  the expectation is the gamma-space product tex * vc.
+- *DDS orientation* (section 6.4): one asymmetric 16 x 16 pattern as a PNG, an uncompressed DDS and a BC1 DDS (solid
+  RGB565-exact blocks, so every decoder returns the authored colors). The gate is the render (every block at its authored
+  place); the image buffers Blender loaded are also classified `same` / `flipped` against the authored rows, which answers
+  whether `V_FLIP_CONTAINERS` needs `dds`.
+- *Transmission route* (R22): `readback.py --import-glb` with `--expect-transmission 1 --expect-ior 1.0
+  --expect-roughness 0 --expect-metallic 0 --expect-base-color-image --expect-emission-image` on a synthetic GLB that
+  takes the route with distinct T and E images and a per-vertex COLOR_0. readback.py only asks that SOME image feeds
+  each socket, so the harness also judges the bindings by identity: the one image upstream of Base Color must hold the
+  bytes of baseColorTexture (T), the one upstream of Emission Color those of emissiveTexture (E), by packed SHA-256; a
+  vertex-color node must feed Base Color (T = baseColor x COLOR_0) and must not feed Emission Color; the mesh must
+  carry the color attribute. The pinned GLB writer does not emit the route yet (`material.transmission-unimplemented`;
+  0 of the 57 corpus GLBs carry KHR_materials_transmission), so the GLB is built here to the design's declared
+  semantics.
+
+## Controls (each must be detected; a control that passes invalidates its hop)
+
+| Hop | Control | Detected when |
+|---|---|---|
+| B' | A GLB with a VEC4 (`_PSX_COLOR_0`) and a VEC3 (`_PSX_FLAGS_0`) float custom attribute, 12 fresh processes | At least one, but not every, judged process fails WITH the set-order defect's signature (numpy's "input array dimensions except for the concatenation axis must match exactly", io_scene_gltf2 `mesh.py` line 273), and no process fails without it. INCONCLUSIVE (the hop fails) on a failure without the signature, on disagreeing dumps, or on the defect in all 12 (it is intermittent by construction: 12 of 12 by chance is about (5/12)^12, 3e-5, so a deterministic failure means the processes are not independent). NMT measured 5 of 12 on Blender 5.1; if each process fails independently with probability 5/12, all 12 pass with probability (7/12)^12, about 0.15%. Launches the harness ended (timeout, watchdog) never count. |
+| D | One shape-key vertex moved by +1 source unit in a package copy (every primitive vertex welded to it moves together) | The comparison of the control's readback against the PRISTINE expectation reports a mismatch AT `mesh M prim P/shape_keys/1` (an element boundary: `shape_keys/10` does not count). |
+| D | One packed DDS re-encoded through `save()` and packed again inside Blender (`inside_blender/repack_dds_control.py`) | The comparison reports `images/<index>/packed_sha256`. |
+| F | Every pair's source and destination factors exchanged in a package copy (E and T swapped) | Every pair whose pristine cells passed the model and whose expectation the swap changes misses the unswapped expectation by more than 1/255, under the reference model (or under the other model when the reference is masked on every such pair; the detail says which). |
+| F | The ramp's vertex colors declared Linear in a package copy (the gamma-space step omitted) | Some cell misses tex * vc by more than 1/255. |
+| F | Both DDS images stored upside down in a package copy | Both DDS quads render wrong while the PNG quad does not change. |
+| F | The transmission GLB with KHR_materials_transmission stripped | readback exits 3 on the route's expectations AND the copy reads back opaque (`--expect-opaque`, re-evaluated with readback.py's own `check_expectations`). |
+| F | The transmission GLB with E and T exchanged (baseColorTexture <-> emissiveTexture, base color RGB <-> emissive factor; `controls.swap_transmission_terms`), design row F's "E and T swapped (both blend checks)" | The binding identity fails at BOTH sockets: Base Color binds E's bytes and Emission Color binds T's. |
+
+A control is judged at the element it mutates, and only where the pristine comparison passed: when the pristine input
+already fails there (masking) the control reads masked, never detected, and the hop fails as NEVER EXERCISED, as in the
+gate-1a runner. Masking counts every mismatch, not only the first 200 whose details a check records. Corpus samples come
+first; a D candidate whose pristine comparison already fails at the control element is skipped BEFORE anything is
+launched (and listed), so the control runs on the next candidate; when no selected sample reaches a D control, it runs
+on the synthetic set. An F control is judged only on a probe launched in this run: when its import or probe launch
+fails (or the probe reports a setting it could not apply) it reads NEVER EXERCISED, and a `probe-result.json` left by
+an earlier run is never read.
+
+## Two questions the F probe answers, and one the owner decides
+
+- **Where Blender blends.** The importer draws a blended surface as a Transparent BSDF plus an Emission, which Blender
+  composites in scene-linear space; Gamebryo blends display-encoded values. Section 6.2 marks the Blender side "Exact
+  (probe pending)". If Blender blends in linear space, the default `display` reference FAILS the partial-alpha and
+  additive pairs (the fake shows up to 57/255) while the `linear` model passes: the receipt then names the space and the
+  owner decides whether the gate holds the source's display-space result (and the importer changes) or the drawn graph
+  (`--blend-model linear`).
+- **DDS orientation.** `loadedBufferOrientation` answers the section-6.4 question directly.
+- **Color ramp.** Expected to pass as the importer multiplies vertex colors in the declared space (RE-11 is still an
+  inference about Gamebryo).
+
+## Estimate
+
+About 1,150 Blender launches for the full run: `--version` (1), B' 58 GLBs x 12 + the control 12 (708), D 209 packages
+plus the synthetic set, import and readback each (420) plus 4 control launches, F 15. Assumed per launch on this host
+(not measured, Blender has not been run here): 3 to 5 s for a B' import (Blender start plus a small GLB), 5 to 10 s
+each for a D import and an `--include-values` readback (larger packages up to 20 MB), 10 to 30 s for an F render. That
+gives roughly 45 to 60 min for B', 35 to 70 min for D and 3 to 7 min for F: **about 1.5 to 2.5 hours** when memory is
+available, plus any admission waits. The smoke run is 48 launches, 5 to 8 minutes. Per-launch peak private bytes
+are expected well under the 4 GiB ceiling (a 20 MB package; the fake measured 0.05 to 0.65 GiB for a Python process).
+
+## Independence argument
+
+- What is independent of the code under test: the readback dump (Blender's stored data, parsed from JSON), every
+  package and GLB value (read with the gate-1a readers), the exact mesh dump (the C# side), the blend expectations from
+  the NIF factor definitions (display model), the ramp and orientation expectations typed from the authored bytes, the
+  transmission bindings read from the GLB itself, and every direct `mt_*` copy (compared with the package member it
+  copies).
+- What is NOT independent, said plainly: hop D's geometry expectation applies the importer's DECLARED conversions,
+  restated in `import_rules.py` from `import_model.py` (winding reversal, welding, degenerate-face omission, UV
+  (u, 1 - v), color storage and domain, attribute domains). An error in such a rule that the importer and
+  `import_rules` share would pass D; D then proves that Blender stores exactly what those rules produce (storage, round
+  trip, packing, shape keys), not that the rules are right. The package-versus-dump agreement check runs the same rules
+  on both sources, so it re-checks hop C's inputs rather than the rules.
+- Where the rules ARE pinned from outside the importer: the self-check's design vectors, typed from the design text and
+  checked against `import_rules` (section 6.2: stencil Both = culling off, Clockwise = culling on and winding reversed,
+  NIF triangles exact, UV maps exact up to 8, relative morphs added to the base in float32 as absolute shape keys;
+  section 6.3: BYTE_COLOR keeps the eight-bit source bytes, FLOAT_COLOR the raw floats; section 6.4: an exact
+  `mt_source_normal` per corner); the E/T terms of the 11 pairs worked out by hand from out = sf * S + df * Cd; hop F's
+  renders (the orientation probe catches a wrong V flip, the ramp a wrong color space, the blend pairs a wrong E/T
+  graph); and hop E (writer versus writer, consistency). Welding order, degenerate-face omission and loop order have no
+  outside anchor beyond the exact dump's own face arrays.
+- The self-check also runs the importer's own pure functions against `import_rules` on hand tables and on every real
+  package: a disagreement there is a finding to adjudicate against the design (either side may be wrong), never
+  presumed an oracle bug.
+- The only programs launched are Blender (by the driver, through the gate), the fake (by the self-check) and, in the
+  self-check only, the pinned Khronos validator on the synthetic GLBs.
+
+## Self-check
+
+```
+python tools/scripts/gate1a/blender/selfcheck_blender_harness.py
+```
+
+No Blender, no build, no dotnet. Writes `TestOutput/gate1a-blender-dev/selfcheck-<stamp>/selfcheck.json` and exits 1 on
+any failed expectation. It proves: admission waits, admits and aborts on timeout; admission waits while another Blender
+runs; weaker limits are refused (API and CLI); the watchdog kills on low available memory, on scripted private bytes and
+on the REAL private-bytes measurement of a fake that allocates 400 MB against a 150 MB cap; unmeasurable limits and a
+wrong priority kill fail-closed; the timeout; suspended creation, BelowNormal and the job object; a job kill ends a
+grandchild; an exception escaping the loop kills the tree; the taskkill fallback; the REAL Toolhelp32 scan; the
+environment scrub; serial launches and the cross-process Global run mutex; the version refusal; resume (nothing
+relaunched, one launch after a deleted receipt, two after a changed input, a failed launch kept until
+`--retry-failed`); `--limit`, `--filter`, `--dry-run`; a missing declared file failing its sample; hop D on a
+hand-typed readback and every mutation (hierarchy, transforms, parent inverses, copied properties, native states, stray
+skin data included); `import_rules` against the design's hand vectors and against the importer; the blend models on hand
+values; every B', D and F verdict including masking, element boundaries and the detail cap; the transmission binding
+identity and the E/T swap verdict; the DDS writers against both decoders; the probe script's pixel helpers; the control
+builders; and every hop end to end through the fake, passing and failing each way a real run can (crossed E/T
+bindings, a dropped COLOR_0, a masked D candidate, a stale probe result next to a failed control launch, and B'
+controls failing without the signature or in every process included). Use `--skip-end-to-end` for the fast half and `--real-packages N` to
+bound the real-package cross-check.
+
+## Assumptions and limits
+
+- Blender itself has never been run by this harness's author: `inside_blender/probe_render.py` and
+  `repack_dds_control.py` are written against the Blender 5.1 Python API and only their pure helpers are tested. Every
+  setting the probe applies, or fails to apply, is recorded in the probe result (`settings`, `errors`); an error makes
+  the probe launch exit 4 and fails the F check with the message.
+- `readback.py` finds the base-color and emission bindings by socket identifier (`Base Color`, `Emission Color`), and the
+  harness's identity check walks the same links; if Blender 5.1's Principled BSDF identifiers differ from those names,
+  the pristine transmission check fails with readback's own message, which then concerns readback.py, not the importer.
+- Node rotation is not in readback.py's object dump (see "What D does NOT compare"). Adding `rotation_quaternion` (or
+  `matrix_basis`) to `_dump_object` in Shared would let hop D compare it bit for bit against the authored TRS.
+- The blend-pair sources include low alphas (64/255). If Cycles stores eight-bit straight-alpha textures premultiplied,
+  those cells can differ by about 1/255 for a reason unrelated to the blend space; the per-pair worst cell and the
+  per-model errors in `results/f/probes.json` show which source and alpha a failure comes from.
+- The EXR from `save_render` is taken as scene-linear (the Standard view transform applies to the PNG only); the
+  PNG-versus-EXR difference recorded per probe shows it if not.
+- Hop F's viewer half (Khronos Sample Viewer or three.js for the transmission route) is not a Blender hop and is not
+  covered here.
+- `EEVEE` is available through `--engine EEVEE` but not the default: Cycles on the CPU renders the Transparent BSDF plus
+  Emission deterministically in background mode without a GPU.
+- A package the importer refuses (`import_model:` on stderr, exit 1) fails its D sample; the admission rows that should
+  have kept such an item out of a package are not re-derived here.

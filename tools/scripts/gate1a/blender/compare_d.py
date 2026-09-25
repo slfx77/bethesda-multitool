@@ -1,0 +1,1322 @@
+# SPDX-License-Identifier: 0BSD
+"""Hop D: package -> .blend (Shared import_model.py), read back with Shared tools/blender/readback.py.
+
+The readback dump (schema ``multitool.blender-readback/1``, written with ``--include-values``) must equal the package
+AND the exact mesh dump, byte for byte, except the custom normals, which carry the declared 0.1 degree tolerance
+(readback.py's docstring; design section 6.4 keeps the exact source normals in the ``mt_source_normal`` corner
+attribute, which is compared bit for bit). The expectation applies ``import_rules`` (the importer's declared
+conversions, restated from import_model.py; see that module for what pins them from outside the importer) to the
+package and, with the SAME rules, to the exact dump; the two must agree first, which re-checks hop C's inputs, not the
+rules themselves.
+
+Compared: vertices, loops and n-gon sizes (after the declared winding reversal, welding and degenerate-face omission),
+UV maps ``uv{k}`` as (u, 1 - v), the ``Color`` attribute (eight-bit storage compared as its stored bytes, float storage
+bit for bit, POINT or CORNER domain), ``mt_source_normal``, ``mt_source_tangent``, every ``mt_attr_*`` attribute in its
+declared Blender type and domain, ``mt_point_index``, absolute shape keys (Basis plus one block per target, relative
+targets added in float32), smooth flags, the mesh ``mt_*`` properties, material variants and their culling, the node and
+primitive objects, the root and scene ``mt_*`` properties, every packed image's bytes (SHA-256 and length), color space
+and alpha mode, and the absence of actions and F-curves (cut 1a is static).
+
+Also compared (``compare_nodes``, ``compare_properties``, ``compare_native_states``, ``compare_absences``): the node
+hierarchy (each node object's parent is its package parent's object, or ``mt_root``; skinned primitives sit under
+``mt_root``), ``mt_local_matrix`` bit for bit, the stored location and scale (the authored TRS as float32; a node without
+TRS decomposes its matrix, scale within a declared 1e-5 relative bound), the rotation mode, the object type, every
+``matrix_parent_inverse`` the importer sets (identity, or the parent's billboard pivot), and every ``mt_*`` property the
+importer copies from the package on nodes, materials, images, meshes, shape keys, the scene and the root (compared as the
+stored value, or as the JSON text ``import_model._set_prop`` writes), the lighting model, the blend record and the
+surface render method it implies, the per-owner ``mt_native`` rows, polygon material indices, and that no vertex group,
+modifier, armature or constraint appears where the package declares no skin, depth bias or billboard.
+
+NOT compared, stated rather than implied: node ROTATION (readback.py dumps neither ``rotation_quaternion`` nor
+``matrix_basis``, and the importer sets location, rotation and scale without updating the view layer before it saves,
+so the saved ``matrix_world`` / ``matrix_local`` are not guaranteed to reflect them; rotation is covered only through
+``mt_local_matrix``), the parent inverse under a sheared parent and the location of a
+billboard with a nonzero anchor (both depend on Blender's own decomposition; the corpus has 0 of each, and every skip is
+counted in ``stats``), the material node graphs and their texture bindings (hop F's renders judge the drawn result), the
+armature bones and vertex-group weights, and the derived ``mt_billboard_constraint`` / ``mt_morph_targets`` values beyond
+their listed members.
+
+Controls (each must be detected, ``control_verdict``): one shape-key vertex moved in a package copy; a DDS image
+re-encoded through ``save()`` and packed again. A control counts only when its mismatch appears at the mutated element
+and the pristine comparison did not already fail there (a masked control reads not applicable, never detected).
+"""
+
+import hashlib
+import json
+import math
+import os
+import sys
+from collections import Counter
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+from dump_reader import Dump  # noqa: E402
+from gate1a_common import HopResult, Mismatch, OracleError, first_bit_mismatch, first_int_mismatch, json_loads  # noqa: E402
+from hop_c import expected_color_stream  # noqa: E402
+from package_reader import Package  # noqa: E402
+import import_rules as rules  # noqa: E402
+
+READBACK_SCHEMA = 'multitool.blender-readback/1'
+IMPORT_SUMMARY_SCHEMA = 'multitool.blender-import/1'
+CUSTOM_NORMAL_DEGREES = 0.1
+MISMATCH_LIMIT = 200
+
+
+def load_readback(path):
+    with open(path, 'r', encoding='utf-8') as f:
+        return json.load(f)
+
+
+def import_summary(stdout_text):
+    """The importer's one-line JSON summary (the last stdout line that parses with its schema), or None."""
+    for line in reversed((stdout_text or '').splitlines()):
+        line = line.strip()
+        if line.startswith('{'):
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue
+            if value.get('schema') == IMPORT_SUMMARY_SCHEMA:
+                return value
+    return None
+
+
+def json_property(value):
+    """A readback custom property stored as JSON text (import_model._set_prop) parsed back, else as is."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value
+    return value
+
+
+def packed(values, typecode):
+    dtype = {'f': '<f4', 'i': '<i4', 'b': '<i1'}[typecode]
+    return np.ascontiguousarray(np.asarray(values).reshape(-1), dtype=dtype).tobytes()
+
+
+class Recorder:
+    """Collects the mismatches of one check so a control can be judged at its mutated element: the first
+    ``MISMATCH_LIMIT`` with their details, and EVERY mismatch's ``where`` (``mismatchWheres``), so a masking mismatch
+    past the cap is still seen."""
+
+    def __init__(self, check):
+        self.check = check
+        self.all = []
+        self.wheres = []
+
+    def fail(self, where, kind, detail):
+        mismatch = Mismatch(where, kind, detail)
+        if len(self.all) < MISMATCH_LIMIT:
+            self.all.append(mismatch.to_dict())
+        self.wheres.append(where)
+        self.check.fail(mismatch)
+
+    def finish(self, detail=None):
+        self.check.data['mismatches'] = self.all
+        self.check.data['mismatchWheres'] = self.wheres
+        self.check.data['mismatchesTruncated'] = max(0, len(self.wheres) - len(self.all))
+        if not self.check.mismatches:
+            self.check.ok(detail)
+
+
+def _brief(value, limit=240):
+    text = repr(value)
+    return text if len(text) <= limit else text[:limit] + '...'
+
+
+def _deep_equal(actual, expected):
+    """Structural equality of JSON-like values; numbers compare by value (1 == 1.0), booleans only with booleans."""
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return isinstance(expected, bool) and isinstance(actual, bool) and actual == expected
+    if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+        return float(actual) == float(expected)
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        return set(actual) == set(expected) and all(_deep_equal(actual[k], expected[k]) for k in expected)
+    if isinstance(expected, (list, tuple)) and isinstance(actual, (list, tuple)):
+        return len(actual) == len(expected) and all(_deep_equal(a, e) for a, e in zip(actual, expected))
+    return actual == expected
+
+
+def same_property(actual, expected):
+    """A readback custom property against the manifest value the importer copied into it: equal as stored, or as the
+    JSON text ``import_model._set_prop`` writes for dictionaries, non-numeric lists and verbatim (extras, payload)
+    members."""
+    if _deep_equal(actual, expected):
+        return True
+    if isinstance(actual, str) and not isinstance(expected, str):
+        try:
+            return _deep_equal(json_loads(actual), expected)
+        except ValueError:
+            return False
+    if isinstance(actual, str) and isinstance(expected, str):  # a verbatim JSON string member
+        try:
+            return json_loads(actual) == expected
+        except ValueError:
+            return False
+    return False
+
+
+def expect_property(rec, where, props, key, expected):
+    """``expected`` None means the importer stores nothing (``_set_prop`` skips None)."""
+    if expected is None:
+        if key in props:
+            rec.fail(where, 'presence', 'present (%s), but the package has no value' % _brief(props.get(key)))
+        return
+    if key not in props:
+        rec.fail(where, 'presence', 'absent, expected %s' % _brief(expected))
+    elif not same_property(props[key], expected):
+        rec.fail(where, 'value', 'readback %s, expected %s' % (_brief(props[key]), _brief(expected)))
+
+
+def _norm(value):
+    return None if value is None else str(value).replace('_', '').replace('-', '').lower()
+
+
+def expect_enum(rec, where, props, key, expected):
+    """An enum the importer stores canonicalized (``_enum``): compared case-insensitively, ignoring '_' and '-'."""
+    if expected is None:
+        if key in props:
+            rec.fail(where, 'presence', 'present (%r), but the package has no value' % props.get(key))
+    elif key not in props or _norm(props.get(key)) != _norm(expected):
+        rec.fail(where, 'value', 'readback %r, expected %r' % (props.get(key), expected))
+
+
+def compare_bulk(rec, where, bulk, expected, typecode):
+    """Exact comparison of one readback bulk entry with an expected array (count, packed-bytes SHA-256, values)."""
+    if bulk is None:
+        rec.fail(where, 'presence', 'absent from the readback')
+        return False
+    expected = np.asarray(expected)
+    components = expected.shape[1] if expected.ndim == 2 else 1
+    count = expected.shape[0] if expected.ndim >= 1 else 0
+    if bulk.get('count') != count or (bulk.get('components') not in (None, components)):
+        rec.fail(where, 'count', 'readback %r x %r, expected %d x %d' % (bulk.get('count'), bulk.get('components'), count, components))
+        return False
+    digest = hashlib.sha256(packed(expected, typecode)).hexdigest()
+    if bulk.get('sha256') == digest:
+        return True
+    values = bulk.get('values')
+    if values is None:
+        rec.fail(where, 'sha256', 'readback %s, expected %s (no values to locate the difference)' % (bulk.get('sha256'), digest))
+        return False
+    if typecode == 'f':
+        mismatch = first_bit_mismatch(np.asarray(values, dtype=np.float64).astype(np.float32).reshape(expected.shape),
+                                      np.asarray(expected, dtype=np.float32), where)
+    else:
+        mismatch = first_int_mismatch(np.asarray(values, dtype=np.int64).reshape(expected.shape), expected, where)
+    if mismatch is None:
+        rec.fail(where, 'sha256', 'values agree but the packed SHA-256 differs (readback %s, expected %s)' % (bulk.get('sha256'), digest))
+    else:
+        rec.fail(mismatch.where, mismatch.kind, mismatch.detail)
+    return False
+
+
+def compare_bytes(rec, where, bulk, expected_bytes):
+    """Eight-bit storage (BYTE_COLOR): readback floats are the stored bytes / 255; compare the bytes themselves."""
+    if bulk is None or bulk.get('values') is None:
+        rec.fail(where, 'presence', 'absent, or written without --include-values (eight-bit storage is compared by value)')
+        return False
+    expected_bytes = np.asarray(expected_bytes, dtype=np.int64)
+    values = np.asarray(bulk['values'], dtype=np.float64)
+    if values.size != expected_bytes.size:
+        rec.fail(where, 'count', 'readback %d values, expected %d' % (values.size, expected_bytes.size))
+        return False
+    stored = np.rint(values * 255.0).astype(np.int64).reshape(expected_bytes.shape)
+    mismatch = first_int_mismatch(stored, expected_bytes, where + ' (stored bytes)')
+    if mismatch:
+        rec.fail(mismatch.where, mismatch.kind, mismatch.detail)
+        return False
+    return True
+
+
+def angle_degrees(a, b):
+    """atan2(|a x b|, a . b) in degrees, row by row, in double."""
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    cross = np.linalg.norm(np.cross(a, b), axis=1)
+    dot = np.einsum('ij,ij->i', a, b)
+    return np.degrees(np.arctan2(cross, dot))
+
+
+def _primitive_sources(package, dump):
+    """[(mesh index, primitive index, mesh manifest, primitive manifest, dump primitive or None)] in document order."""
+    out = []
+    for mesh_index, primitive_index, mesh, primitive in package.primitives():
+        dump_primitive = None
+        if dump is not None and mesh_index < len(dump.meshes) and primitive_index < len(dump.meshes[mesh_index]['primitives']):
+            dump_primitive = dump.meshes[mesh_index]['primitives'][primitive_index]
+        out.append((mesh_index, primitive_index, mesh, primitive, dump_primitive))
+    return out
+
+
+def _plans(package, dump, rec):
+    """Per primitive (m, p): (package plan, dump plan or None). Plan construction failures are mismatches."""
+    manifest = package.manifest
+    materials = manifest.get('materials') or []
+    plans = {}
+    for m, p, mesh, primitive, dump_primitive in _primitive_sources(package, dump):
+        label = 'mesh %d prim %d' % (m, p)
+        material = primitive.get('material')
+        reverse = material is not None and rules.culling(materials[int(material)])[1]
+        try:
+            plan = rules.PrimitivePlan(rules.PackagePrimitiveSource(package, primitive), reverse, label)
+        except (ValueError, KeyError, OracleError) as failure:
+            rec.fail(label, 'plan', 'the package primitive cannot be planned: %s' % failure)
+            continue
+        dump_plan = None
+        if dump_primitive is not None:
+            try:
+                dump_plan = rules.PrimitivePlan(rules.DumpPrimitiveSource(dump_primitive, expected_color_stream(dump_primitive)),
+                                                reverse, label)
+            except (ValueError, KeyError, OracleError) as failure:
+                rec.fail(label + ' (dump)', 'plan', 'the dump primitive cannot be planned: %s' % failure)
+        plans[(m, p)] = (plan, dump_plan, mesh, primitive)
+    return plans
+
+
+def compare_plans(rec, plans, dump):
+    """The package and the exact dump must yield the same importer output for every primitive."""
+    if dump is None:
+        rec.fail('dump', 'presence', 'no exact dump for this sample')
+        return
+    for (m, p), (plan, dump_plan, _mesh, primitive) in plans.items():
+        label = 'mesh %d prim %d' % (m, p)
+        if dump_plan is None:
+            rec.fail(label, 'presence', 'the dump has no primitive %d of mesh %d' % (p, m))
+            continue
+        pairs = [('blender positions', plan.blender_positions(), dump_plan.blender_positions(), 'f'),
+                 ('loops', plan.loop_vertex_indices(), dump_plan.loop_vertex_indices(), 'i'),
+                 ('n-gon sizes', plan.sizes, dump_plan.sizes, 'i'),
+                 ('mt_source_normal', plan.source_normals(), dump_plan.source_normals(), 'f')]
+        encoding = primitive.get('colorEncoding')
+        pairs.append(('Color', plan.color(encoding)[2], dump_plan.color(encoding)[2], 'f'))
+        uv_a, uv_b = plan.uv_maps(), dump_plan.uv_maps()
+        if len(uv_a) != len(uv_b):
+            rec.fail(label + '/uv', 'count', 'package %d sets, dump %d' % (len(uv_a), len(uv_b)))
+        for (name, a), (_, b) in zip(uv_a, uv_b):
+            pairs.append((name, a, b, 'f'))
+        ta, tb = plan.tangent(), dump_plan.tangent()
+        if (ta is None) != (tb is None):
+            rec.fail(label + '/mt_source_tangent', 'presence', 'package %s, dump %s' % (ta is not None, tb is not None))
+        elif ta is not None:
+            pairs.append(('mt_source_tangent', ta[1], tb[1], 'f'))
+        try:
+            keys_a, keys_b = plan.shape_keys(), dump_plan.shape_keys()
+            if len(keys_a) != len(keys_b):
+                rec.fail(label + '/shape_keys', 'count', 'package %d, dump %d' % (len(keys_a), len(keys_b)))
+            for index, ((name, _, a), (_, _, b)) in enumerate(zip(keys_a, keys_b)):
+                pairs.append(('shape key %d (%s)' % (index + 1, name), a, b, 'f'))
+        except ValueError as failure:
+            rec.fail(label + '/shape_keys', 'plan', str(failure))
+        for row_a, row_b in zip(plan.attributes(), dump_plan.attributes()):
+            if row_a.get('elements') is not None and row_b.get('elements') is not None:
+                pairs.append(('attribute %s' % row_a['name'], row_a['elements'], row_b['elements'],
+                              'f' if row_a['dataType'] in ('FLOAT', 'FLOAT2', 'FLOAT_VECTOR', 'FLOAT_COLOR') else 'i'))
+        for name, a, b, kind in pairs:
+            where = '%s/package-vs-dump/%s' % (label, name)
+            a, b = np.asarray(a), np.asarray(b)
+            mismatch = first_bit_mismatch(a, b, where) if kind == 'f' else first_int_mismatch(a, b, where)
+            if mismatch:
+                rec.fail(mismatch.where, mismatch.kind, mismatch.detail)
+
+
+def _find_attribute(mesh_entry, names):
+    by_name = {a['name']: a for a in mesh_entry.get('attributes') or []}
+    for name in names:
+        if name in by_name:
+            return by_name[name]
+    return None
+
+
+def compare_mesh(rec, normals_rec, label, plan, mesh_manifest, primitive, readback_mesh, materials_by_name,
+                 package_materials, stats):
+    props = readback_mesh.get('properties') or {}
+    # counts, vertices, loops, n-gon sizes
+    if readback_mesh.get('vertex_count') != plan.blender_vertex_count:
+        rec.fail(label + '/vertex_count', 'count', 'readback %r, expected %d' % (readback_mesh.get('vertex_count'), plan.blender_vertex_count))
+    compare_bulk(rec, label + '/positions', readback_mesh.get('positions'), plan.blender_positions(), 'f')
+    compare_bulk(rec, label + '/loops', readback_mesh.get('loop_vertex_indices'), plan.loop_vertex_indices(), 'i')
+    compare_bulk(rec, label + '/n-gon sizes', readback_mesh.get('polygon_loop_totals'), plan.sizes, 'i')
+    compare_bulk(rec, label + '/polygon loop starts', readback_mesh.get('polygon_loop_starts'), plan.loop_starts(), 'i')
+    histogram = sorted([int(size), int(count)] for size, count in Counter(plan.sizes.tolist()).items())
+    if readback_mesh.get('polygon_size_histogram') != histogram:
+        rec.fail(label + '/n-gon histogram', 'value', 'readback %r, expected %r' % (readback_mesh.get('polygon_size_histogram'), histogram))
+    stats['loops'] += len(plan.corners)
+    stats['faces'] += len(plan.sizes)
+    stats['vertices'] += plan.blender_vertex_count
+    stats['ngons'] += int((plan.sizes > 3).sum())
+    # UV maps
+    expected_uvs = plan.uv_maps()
+    layers = {layer['name']: layer for layer in readback_mesh.get('uv_maps') or []}
+    expected_layer_names = sorted(name for index, (name, _) in enumerate(expected_uvs) if index < rules.UV_LAYER_LIMIT)
+    if sorted(layers) != expected_layer_names:
+        rec.fail(label + '/uv maps', 'names', 'readback %s, expected %s' % (sorted(layers), expected_layer_names))
+    for index, (name, values) in enumerate(expected_uvs):
+        if index < rules.UV_LAYER_LIMIT:
+            compare_bulk(rec, '%s/uv map %s' % (label, name), (layers.get(name) or {}).get('values'), values, 'f')
+        else:
+            attribute = _find_attribute(readback_mesh, [name])
+            if attribute is None or attribute.get('data_type') != 'FLOAT2' or attribute.get('domain') != 'CORNER':
+                rec.fail('%s/uv attribute %s' % (label, name), 'presence', 'expected a FLOAT2 CORNER attribute')
+            else:
+                compare_bulk(rec, '%s/uv attribute %s' % (label, name), attribute.get('values'), values, 'f')
+    stats['uvMaps'] += len(expected_uvs)
+    # Color
+    encoding = rules.enum(primitive.get('colorEncoding'), rules.COLOR_ENCODINGS)
+    data_type, domain, values = plan.color(encoding)
+    colors = {c['name']: c for c in readback_mesh.get('color_attributes') or []}
+    color = colors.get(rules.VERTEX_COLOR_LAYER)
+    if color is None:
+        rec.fail(label + '/Color', 'presence', 'no Color attribute')
+    else:
+        if color.get('data_type') != data_type or color.get('domain') != domain:
+            rec.fail(label + '/Color', 'type', 'readback %s %s, expected %s %s' % (color.get('data_type'), color.get('domain'), data_type, domain))
+        elif data_type == 'BYTE_COLOR':
+            compare_bytes(rec, label + '/Color', color.get('values'), np.rint(values.astype(np.float64) * 255.0))
+        else:
+            compare_bulk(rec, label + '/Color', color.get('values'), values, 'f')
+    if readback_mesh.get('active_color_attribute') != rules.VERTEX_COLOR_LAYER:
+        rec.fail(label + '/active color', 'value', 'readback %r, expected Color' % readback_mesh.get('active_color_attribute'))
+    # mt_source_normal, smooth flags, custom normals
+    source_normals = plan.source_normals()
+    attribute = _find_attribute(readback_mesh, [rules.SOURCE_NORMAL_ATTRIBUTE])
+    if attribute is None or attribute.get('data_type') != 'FLOAT_VECTOR' or attribute.get('domain') != 'CORNER':
+        rec.fail(label + '/mt_source_normal', 'presence', 'expected a FLOAT_VECTOR CORNER attribute, found %r'
+                 % (((attribute or {}).get('data_type'), (attribute or {}).get('domain')),))
+    else:
+        compare_bulk(rec, label + '/mt_source_normal', attribute.get('values'), source_normals, 'f')
+    mode = rules.enum(primitive.get('normalMode'), ('Vertex', 'Flat'), 'Vertex')
+    smooth = readback_mesh.get('polygon_use_smooth')
+    if smooth is not None and smooth.get('values') is not None:
+        expected_smooth = [1 if mode == 'Vertex' else 0] * len(plan.sizes)
+        if list(smooth['values']) != expected_smooth:
+            rec.fail(label + '/use_smooth', 'value', 'expected every face %s' % ('smooth' if mode == 'Vertex' else 'flat'))
+    custom = readback_mesh.get('custom_normals') or {}
+    if mode == 'Vertex' and len(plan.corners):
+        if not custom.get('has_custom_normals'):
+            normals_rec.fail(label + '/custom normals', 'presence', 'Vertex mode sets custom normals; the readback has none')
+        else:
+            corner = (custom.get('corner_normals') or {}).get('values')
+            if corner is None:
+                normals_rec.fail(label + '/custom normals', 'presence', 'no corner-normal values (run readback with --include-values)')
+            else:
+                corner = np.asarray(corner, dtype=np.float64).reshape(-1, 3)
+                source = source_normals.astype(np.float64)
+                if corner.shape != source.shape:
+                    normals_rec.fail(label + '/custom normals', 'count', 'readback %d corners, expected %d' % (corner.shape[0], source.shape[0]))
+                else:
+                    nonzero = np.linalg.norm(source, axis=1) > 0.0
+                    angles = angle_degrees(source[nonzero], corner[nonzero]) if nonzero.any() else np.zeros(0)
+                    worst = float(angles.max()) if angles.size else 0.0
+                    stats['customNormalsMaxDegrees'] = max(stats['customNormalsMaxDegrees'], worst)
+                    stats['customNormalsCompared'] += int(nonzero.sum())
+                    stats['customNormalsZeroSourceCorners'] += int((~nonzero).sum())
+                    if worst > CUSTOM_NORMAL_DEGREES or not np.isfinite(worst):
+                        where = int(np.nonzero(nonzero)[0][int(np.argmax(angles))])
+                        normals_rec.fail(label + '/custom normals', 'tolerance', 'corner %d differs by %.6f degrees (bound %.1f)'
+                                         % (where, worst, CUSTOM_NORMAL_DEGREES))
+    elif custom.get('has_custom_normals'):
+        normals_rec.fail(label + '/custom normals', 'presence', 'Flat mode sets no custom normals; the readback has them')
+    # mt_source_tangent
+    tangent = plan.tangent()
+    attribute = _find_attribute(readback_mesh, [rules.SOURCE_TANGENT_ATTRIBUTE])
+    if tangent is None:
+        if attribute is not None:
+            rec.fail(label + '/mt_source_tangent', 'presence', 'present, but the package has no tangent stream')
+    elif attribute is None or attribute.get('data_type') != 'FLOAT_COLOR' or attribute.get('domain') != tangent[0]:
+        rec.fail(label + '/mt_source_tangent', 'presence', 'expected a FLOAT_COLOR %s attribute' % tangent[0])
+    else:
+        compare_bulk(rec, label + '/mt_source_tangent', attribute.get('values'), tangent[1], 'f')
+    # typed attribute streams
+    for row in plan.attributes():
+        names = ('mt_attr_%s' % row['name'], 'mt_attr_%04d' % row['index'])
+        attribute = _find_attribute(readback_mesh, names)
+        where = '%s/attribute %s' % (label, row['name'])
+        if row['elements'] is None:
+            if attribute is not None:
+                rec.fail(where, 'presence', 'the admission leaves this stream unrepresented, yet %s exists' % attribute['name'])
+            continue
+        stats['attributes'] += 1
+        if attribute is None:
+            rec.fail(where, 'presence', 'no attribute %s or %s' % names)
+            continue
+        if attribute.get('data_type') != row['dataType'] or attribute.get('domain') != row['blenderDomain']:
+            rec.fail(where, 'type', 'readback %s %s, expected %s %s' % (attribute.get('data_type'), attribute.get('domain'),
+                                                                       row['dataType'], row['blenderDomain']))
+            continue
+        if row['dataType'] == 'BYTE_COLOR':
+            compare_bytes(rec, where, attribute.get('values'), row['elements'])
+        elif row['dataType'] in ('FLOAT', 'FLOAT2', 'FLOAT_VECTOR', 'FLOAT_COLOR'):
+            compare_bulk(rec, where, attribute.get('values'), row['elements'], 'f')
+        elif row['dataType'] == 'INT8':
+            compare_bulk(rec, where, attribute.get('values'), row['elements'], 'b')
+        else:
+            compare_bulk(rec, where, attribute.get('values'), row['elements'], 'i')
+    if plan.welded:
+        attribute = _find_attribute(readback_mesh, ['mt_point_index'])
+        if attribute is None or attribute.get('data_type') != 'INT' or attribute.get('domain') != 'POINT':
+            rec.fail(label + '/mt_point_index', 'presence', 'expected an INT POINT attribute on a welded primitive')
+        else:
+            compare_bulk(rec, label + '/mt_point_index', attribute.get('values'), plan.used_points, 'i')
+    # shape keys
+    try:
+        expected_keys = plan.shape_keys()
+    except ValueError as failure:
+        rec.fail(label + '/shape_keys', 'plan', str(failure))
+        expected_keys = []
+    keys = readback_mesh.get('shape_keys')
+    if not expected_keys:
+        if keys is not None:
+            rec.fail(label + '/shape_keys', 'presence', 'present, but the package has no morph target')
+    elif keys is None:
+        rec.fail(label + '/shape_keys', 'presence', 'absent, expected Basis plus %d' % len(expected_keys))
+    else:
+        blocks = sorted(keys.get('key_blocks') or [], key=lambda b: b['index'])
+        if len(blocks) != len(expected_keys) + 1:
+            rec.fail(label + '/shape_keys', 'count', 'readback %d blocks, expected %d' % (len(blocks), len(expected_keys) + 1))
+        else:
+            weights = mesh_manifest.get('morphWeights') or [0.0] * len(expected_keys)
+            if blocks[0].get('name') != 'Basis':
+                rec.fail(label + '/shape_keys/0', 'name', 'readback %r, expected Basis' % blocks[0].get('name'))
+            compare_bulk(rec, label + '/shape_keys/0 (Basis)/coordinates', blocks[0].get('coordinates'), plan.blender_positions(), 'f')
+            seen = Counter()
+            for index, ((name, _form, coordinates), block) in enumerate(zip(expected_keys, blocks[1:]), start=1):
+                where = '%s/shape_keys/%d (%s)' % (label, index, name)
+                seen[name] += 1
+                actual_name = block.get('name')
+                if actual_name != name and not (seen[name] > 1 and str(actual_name).startswith(name + '.')) \
+                        and not (name == 'Basis' and str(actual_name).startswith('Basis.')):
+                    rec.fail(where, 'name', 'readback %r, expected %r' % (actual_name, name))
+                compare_bulk(rec, where + '/coordinates', block.get('coordinates'), coordinates, 'f')
+                weight = float(weights[index - 1])
+                if block.get('value') != float(np.float32(weight)):
+                    rec.fail(where + '/value', 'value', 'readback %r, expected %r' % (block.get('value'), float(np.float32(weight))))
+                if block.get('relative_key') != blocks[0].get('name'):
+                    rec.fail(where + '/relative_key', 'value', 'readback %r, expected the basis' % block.get('relative_key'))
+                low, high = max(-10.0, min(0.0, weight)), min(10.0, max(1.0, weight))
+                if block.get('slider_min') != float(np.float32(low)) or block.get('slider_max') != float(np.float32(high)):
+                    rec.fail(where + '/sliders', 'value', 'readback [%r, %r], expected [%r, %r]'
+                             % (block.get('slider_min'), block.get('slider_max'), low, high))
+            stats['shapeKeys'] += len(expected_keys)
+    # mesh properties
+    expected_props = {'mt_mesh_index': plan_index(label)[0], 'mt_primitive_index': plan_index(label)[1],
+                      'mt_normal_mode': mode, 'mt_color_encoding': encoding, 'mt_winding_reversed': plan.reverse,
+                      'mt_topology': 'faces' if plan.from_faces else 'triangles', 'mt_name': str(mesh_manifest.get('name') or ''),
+                      'mt_primitive_name': str(primitive.get('name') or '')}
+    if plan.degenerate:
+        expected_props['mt_degenerate_faces_omitted'] = plan.degenerate
+    if plan.welded:
+        expected_props['mt_point_count'] = plan.point_count
+    for key, expected in expected_props.items():
+        actual = props.get(key)
+        if isinstance(expected, bool):
+            actual = bool(actual) if actual in (0, 1, True, False) else actual
+        if actual != expected:
+            rec.fail('%s/properties/%s' % (label, key), 'value', 'readback %r, expected %r' % (props.get(key), expected))
+    if not plan.degenerate and 'mt_degenerate_faces_omitted' in props:
+        rec.fail(label + '/properties/mt_degenerate_faces_omitted', 'presence', 'present, but no face repeats a vertex')
+    stats['degenerateFacesOmitted'] += plan.degenerate
+    expect_enum(rec, '%s/properties/mt_purpose' % label, props, 'mt_purpose', primitive.get('purpose') or 'Render')
+    expect_property(rec, '%s/properties/mt_normal_provenance' % label, props, 'mt_normal_provenance', primitive.get('normalProvenance'))
+    expect_property(rec, '%s/properties/mt_color_space' % label, props, 'mt_color_space',
+                    {'colorSpace': primitive.get('colorSpace'), 'provenance': primitive.get('colorSpaceProvenance'),
+                     'attribute': primitive.get('primaryColorAttribute')})
+    expect_property(rec, '%s/properties/mt_mesh_extras' % label, props, 'mt_mesh_extras', mesh_manifest.get('extras'))
+    expect_property(rec, '%s/properties/mt_extras' % label, props, 'mt_extras', primitive.get('extras'))
+    compare_attribute_rows(rec, label, plan, primitive, readback_mesh, props)
+    compare_bulk(rec, label + '/polygon material indices', readback_mesh.get('polygon_material_indices'),
+                 np.zeros(len(plan.sizes), dtype=np.int64), 'i')
+    if expected_keys and keys is not None:
+        weights = [float(w) for w in (mesh_manifest.get('morphWeights') or [0.0] * len(expected_keys))]
+        expect_property(rec, '%s/properties/mt_morph_weights' % label, props, 'mt_morph_weights', weights)
+        key_props = keys.get('properties') or {}
+        expect_property(rec, '%s/shape_keys/properties/mt_name' % label, key_props, 'mt_name', str(mesh_manifest.get('name') or ''))
+        expect_property(rec, '%s/shape_keys/properties/mt_morph_weights' % label, key_props, 'mt_morph_weights', weights)
+        expect_property(rec, '%s/shape_keys/properties/mt_morph_targets' % label, key_props, 'mt_morph_targets',
+                        [{'name': target.get('name'), 'form': str(target.get('form')), 'normalDeltas': target.get('normalDeltas') is not None,
+                          'tangentDeltas': target.get('tangentDeltas') is not None} for target in primitive.get('morphs') or []])
+    elif 'mt_morph_weights' in props:
+        rec.fail('%s/properties/mt_morph_weights' % label, 'presence', 'present, but the primitive has no shape keys')
+    # material slot and variant
+    material_index = primitive.get('material')
+    names = readback_mesh.get('materials') or []
+    if material_index is None:
+        if names:
+            rec.fail(label + '/materials', 'presence', 'the primitive names no material, the mesh has %s' % names)
+    elif len(names) != 1 or names[0] not in materials_by_name:
+        rec.fail(label + '/materials', 'presence', 'expected one material slot, found %s' % names)
+    else:
+        material = materials_by_name[names[0]]
+        mprops = material.get('properties') or {}
+        key = rules.vertex_color_key(primitive)
+        variant = json_property(mprops.get('mt_vertex_color_variant'))
+        if mprops.get('mt_material_index') != int(material_index) or variant != {'domain': key[0], 'storage': key[1]}:
+            rec.fail(label + '/materials', 'variant', 'slot %r is material %r variant %r, expected %d %r'
+                     % (names[0], mprops.get('mt_material_index'), variant, int(material_index), key))
+        use_culling, _reverse, culling_label = rules.culling(package_materials[int(material_index)])
+        if material.get('use_backface_culling') != use_culling or mprops.get('mt_culling') != culling_label:
+            rec.fail(label + '/materials/culling', 'value', 'readback %r %r, expected %r %r'
+                     % (material.get('use_backface_culling'), mprops.get('mt_culling'), use_culling, culling_label))
+
+
+def compare_attribute_rows(rec, label, plan, primitive, readback_mesh, props):
+    """``mt_attributes``: one row per declared stream copying its declaration, naming the Blender attribute that holds
+    it (which must exist with that type and domain), or ``blenderName`` None for an unrepresented stream."""
+    declared = primitive.get('attributes') or []
+    where = '%s/properties/mt_attributes' % label
+    if not declared:
+        if 'mt_attributes' in props:
+            rec.fail(where, 'presence', 'present, but the primitive declares no attribute stream')
+        return
+    rows = props.get('mt_attributes')
+    try:
+        rows = json_loads(rows) if isinstance(rows, str) else rows
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list) or len(rows) != len(declared):
+        rec.fail(where, 'count', 'readback %s, expected %d row(s)' % (_brief(rows), len(declared)))
+        return
+    by_name = {a['name']: a for a in readback_mesh.get('attributes') or []}
+    for plan_row, row, entry in zip(plan.attributes(), rows, declared):
+        at = '%s/%d' % (where, plan_row['index'])
+        copied = {'index': plan_row['index'], 'name': entry.get('name'), 'semantic': entry.get('semantic'),
+                  'components': int(entry.get('components') or 0), 'normalized': bool(entry.get('normalized', False)),
+                  'count': entry.get('count'), 'colorSpace': entry.get('colorSpace'),
+                  'colorSpaceProvenance': entry.get('colorSpaceProvenance')}
+        for key, value in copied.items():
+            if not isinstance(row, dict) or not _deep_equal(row.get(key), value):
+                rec.fail('%s/%s' % (at, key), 'value', 'readback %s, expected %s' % (_brief((row or {}).get(key)), _brief(value)))
+        for key in ('domain', 'componentType'):
+            if _norm((row or {}).get(key)) != _norm(entry.get(key)):
+                rec.fail('%s/%s' % (at, key), 'value', 'readback %r, expected %r' % ((row or {}).get(key), entry.get(key)))
+        name = (row or {}).get('blenderName')
+        if plan_row['elements'] is None:
+            if name is not None:
+                rec.fail(at + '/blenderName', 'value', 'readback %r, expected None (the stream is unrepresented)' % name)
+            continue
+        attribute = by_name.get(name)
+        if name not in plan_row['names'] or attribute is None:
+            rec.fail(at + '/blenderName', 'value', 'readback %r, expected one of %s naming an existing attribute' % (name, plan_row['names']))
+        elif (row.get('blenderType'), row.get('blenderDomain')) != (plan_row['dataType'], plan_row['blenderDomain']) or \
+                (attribute.get('data_type'), attribute.get('domain')) != (plan_row['dataType'], plan_row['blenderDomain']):
+            rec.fail(at + '/blenderType', 'value', 'row %s %s, attribute %s %s, expected %s %s'
+                     % (row.get('blenderType'), row.get('blenderDomain'), attribute.get('data_type'), attribute.get('domain'),
+                        plan_row['dataType'], plan_row['blenderDomain']))
+
+
+def plan_index(label):
+    parts = label.split()
+    return int(parts[1]), int(parts[3])
+
+
+IMAGE_COPIED_MEMBERS = (('packing', 'mt_packing'), ('originalContainer', 'mt_original_container'), ('descriptor', 'mt_descriptor'),
+                        ('payloadDescriptor', 'mt_payload_descriptor'), ('origin', 'mt_origin'), ('location', 'mt_source_location'),
+                        ('standardPayloadNote', 'mt_standard_payload_note'),
+                        ('standardPayloadEvidence', 'mt_standard_payload_evidence'), ('derivation', 'mt_derivation'),
+                        ('displayTransforms', 'mt_display_transforms'), ('legacyMipLevelCount', 'mt_legacy_mip_level_count'),
+                        ('extras', 'mt_extras'))
+
+
+def compare_images(rec, package, readback, stats):
+    images = readback.get('images') or []
+    by_index = {}
+    for image in images:
+        index = (image.get('properties') or {}).get('mt_image_index')
+        if index is not None:
+            by_index.setdefault(int(index), []).append(image)
+    for index, entry in enumerate(package.manifest.get('images') or []):
+        where = 'images/%d' % index
+        blender = by_index.get(index, [])
+        if not entry.get('path'):
+            if blender:
+                rec.fail(where, 'presence', 'the package image is missing, yet Blender holds %d image(s) for it' % len(blender))
+            continue
+        if len(blender) != 1:
+            rec.fail(where, 'presence', 'expected one Blender image, found %d' % len(blender))
+            continue
+        image = blender[0]
+        try:
+            data = package.image_payload(entry)
+        except OracleError as failure:
+            rec.fail(where, 'package', 'the package image cannot be read: %s' % failure)
+            continue
+        digest = hashlib.sha256(data).hexdigest()
+        stats['images'] += 1
+        if not image.get('is_packed'):
+            rec.fail(where + '/is_packed', 'value', 'the image is not packed')
+        if image.get('packed_sha256') != digest:
+            rec.fail(where + '/packed_sha256', 'value', 'packed bytes hash to %s, the package holds %s' % (image.get('packed_sha256'), digest))
+        if image.get('packed_length') != len(data):
+            rec.fail(where + '/packed_length', 'value', 'packed %r bytes, the package holds %d' % (image.get('packed_length'), len(data)))
+        color_space = rules.image_color_space(entry)
+        if image.get('colorspace') != color_space:
+            rec.fail(where + '/colorspace', 'value', 'readback %r, expected %r' % (image.get('colorspace'), color_space))
+        alpha = rules.image_alpha_mode(entry, color_space)
+        if image.get('alpha_mode') != alpha:
+            rec.fail(where + '/alpha_mode', 'value', 'readback %r, expected %r' % (image.get('alpha_mode'), alpha))
+        mt_sha = (image.get('properties') or {}).get('mt_sha256')
+        if mt_sha != str(entry.get('sha256') or '').lower():
+            rec.fail(where + '/properties/mt_sha256', 'value', 'readback %r, expected %r' % (mt_sha, entry.get('sha256')))
+        props = image.get('properties') or {}
+        expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(entry.get('name') or ('image_%04d' % index)))
+        expect_property(rec, where + '/properties/mt_source_container', props, 'mt_source_container', str(entry.get('container') or ''))
+        expect_property(rec, where + '/properties/mt_color_space', props, 'mt_color_space', color_space)
+        expect_property(rec, where + '/properties/mt_role_color_space', props, 'mt_role_color_space', entry.get('colorSpace'))
+        for key, prop in IMAGE_COPIED_MEMBERS:
+            value = entry.get(key)
+            expect_property(rec, '%s/properties/%s' % (where, prop), props, prop, value if value is not None and value != [] else None)
+    known = set(range(len(package.manifest.get('images') or [])))
+    extra = sorted(set(by_index) - known)
+    if extra:
+        rec.fail('images', 'presence', 'Blender images name absent package images %s' % extra)
+
+
+def compare_objects_and_properties(rec, package, readback, stats):
+    manifest = package.manifest
+    objects = readback.get('objects') or []
+    meshes_by_name = {mesh['name']: mesh for mesh in readback.get('meshes') or []}
+    node_objects = {}
+    primitive_objects = Counter()
+    for obj in objects:
+        props = obj.get('properties') or {}
+        if 'mt_local_matrix' in props:
+            node_objects.setdefault(int(props.get('mt_node_index', -1)), []).append(obj)
+        if 'mt_primitive_index' in props:
+            mesh = meshes_by_name.get(obj.get('data')) or {}
+            mesh_props = mesh.get('properties') or {}
+            key = (int(props.get('mt_node_index', -1)), int(props.get('mt_mesh_index', -1)), int(props.get('mt_primitive_index', -1)))
+            if (mesh_props.get('mt_mesh_index'), mesh_props.get('mt_primitive_index')) != key[1:]:
+                rec.fail('objects/%s' % obj.get('name'), 'data', 'the object for %s instances mesh %r (%r, %r)'
+                         % (key, obj.get('data'), mesh_props.get('mt_mesh_index'), mesh_props.get('mt_primitive_index')))
+            primitive_objects[key] += 1
+    nodes = manifest.get('nodes') or []
+    for index, node in enumerate(nodes):
+        found = node_objects.get(index, [])
+        if len(found) != 1:
+            rec.fail('nodes/%d' % index, 'presence', 'expected one node object, found %d' % len(found))
+    extra_nodes = sorted(set(node_objects) - set(range(len(nodes))))
+    if extra_nodes:
+        rec.fail('nodes', 'presence', 'objects name absent nodes %s' % extra_nodes)
+    expected_primitive_objects = Counter()
+    for index, node in enumerate(nodes):
+        if node.get('mesh') is None:
+            continue
+        mesh_index = int(node['mesh'])
+        for primitive_index in range(len(manifest['meshes'][mesh_index].get('primitives') or [])):
+            expected_primitive_objects[(index, mesh_index, primitive_index)] += 1
+    if primitive_objects != expected_primitive_objects:
+        missing = sorted(set(expected_primitive_objects) - set(primitive_objects))
+        extra = sorted(set(primitive_objects) - set(expected_primitive_objects))
+        doubled = sorted(k for k, v in primitive_objects.items() if v > 1)
+        rec.fail('objects', 'presence', 'primitive objects missing %s, unexpected %s, duplicated %s' % (missing[:8], extra[:8], doubled[:8]))
+    stats['nodes'] = len(nodes)
+    stats['primitiveObjects'] = sum(primitive_objects.values())
+    # root and scene properties
+    roots = [root for root in readback.get('roots') or [] if root.get('name') == 'mt_root' or
+             (root.get('properties') or {}).get('mt_name') == 'mt_root']
+    if len(roots) != 1:
+        rec.fail('mt_root', 'presence', 'expected one mt_root, found %d' % len(roots))
+    else:
+        props = roots[0].get('properties') or {}
+        root = manifest.get('root') or {}
+        if root.get('matrix') is not None:
+            expected = [float(np.float32(v)) for v in root['matrix']]
+            actual = props.get('mt_root_matrix')
+            if actual is None or [float(v) for v in actual] != expected:
+                rec.fail('mt_root/properties/mt_root_matrix', 'value', 'readback %r, expected %r' % (actual, expected))
+        expected_scale = float(root['scale']) if root.get('scale') is not None else float((manifest.get('units') or {}).get('metersPerUnit') or 1.0)
+        if props.get('mt_root_scale') != expected_scale:
+            rec.fail('mt_root/properties/mt_root_scale', 'value', 'readback %r, expected %r' % (props.get('mt_root_scale'), expected_scale))
+        for key, member in (('mt_units', 'units'), ('mt_basis', 'basis')):
+            if manifest.get(member) is not None and json_property(props.get(key)) != manifest[member]:
+                rec.fail('mt_root/properties/%s' % key, 'value', 'readback %r, expected %r' % (props.get(key), manifest[member]))
+        if props.get('mt_source_format') != str(manifest.get('sourceFormat') or ''):
+            rec.fail('mt_root/properties/mt_source_format', 'value', 'readback %r' % props.get('mt_source_format'))
+    scenes = readback.get('scenes') or []
+    scene_props = (scenes[0].get('properties') or {}) if scenes else {}
+    for key, expected in (('mt_package_version', int(manifest.get('packageVersion'))),
+                          ('mt_animation_count', int(manifest.get('animationCount') or 0)),
+                          ('mt_name', str(manifest.get('name') or ''))):
+        if scene_props.get(key) != expected:
+            rec.fail('scene/properties/%s' % key, 'value', 'readback %r, expected %r' % (scene_props.get(key), expected))
+    for scene in scenes:
+        view = scene.get('view_settings') or {}
+        if view.get('view_transform') != 'Standard':
+            rec.fail('scene/view_transform', 'value', 'readback %r, expected Standard' % view.get('view_transform'))
+    # material variants
+    keys = rules.material_variant_keys(manifest)
+    seen = Counter()
+    for material in readback.get('materials') or []:
+        props = material.get('properties') or {}
+        if 'mt_material_index' not in props:
+            continue
+        variant = json_property(props.get('mt_vertex_color_variant')) or {}
+        seen[(int(props['mt_material_index']), variant.get('domain'), variant.get('storage'))] += 1
+    expected = Counter((index, key[0], key[1]) for index, entry in enumerate(keys) for key in entry)
+    if seen != expected:
+        rec.fail('materials', 'variants', 'readback %s, expected %s' % (sorted(seen.items())[:12], sorted(expected.items())[:12]))
+    stats['materials'] = sum(seen.values())
+
+
+IDENTITY4 = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
+LOCATION_SCALE_RELATIVE = 1e-5  # declared bound for a scale Blender decomposes from a matrix (float32 arithmetic)
+
+
+def _f32(values):
+    return [float(np.float32(v)) for v in values]
+
+
+def _root_object_name(readback):
+    roots = [root for root in readback.get('roots') or [] if root.get('name') == 'mt_root' or
+             (root.get('properties') or {}).get('mt_name') == 'mt_root']
+    return roots[0]['name'] if len(roots) == 1 else None
+
+
+def _node_objects(readback):
+    """{node index: object} for node objects (they carry mt_local_matrix); duplicates are reported elsewhere."""
+    found = {}
+    for obj in readback.get('objects') or []:
+        props = obj.get('properties') or {}
+        if 'mt_local_matrix' in props and 'mt_node_index' in props:
+            found.setdefault(int(props['mt_node_index']), []).append(obj)
+    return {index: objects[0] for index, objects in found.items() if len(objects) == 1}
+
+
+def _child_inverse(node):
+    """The matrix_parent_inverse the importer gives a node's children: identity, a translation by minus the billboard
+    pivot, or None when a shear residual makes it depend on Blender's own decomposition (not compared)."""
+    if node.get('trs') is None and rules.node_has_shear(node.get('localMatrix') or [0.0] * 16):
+        return None
+    offset = rules.billboard_offset(node)
+    if offset is None:
+        return IDENTITY4
+    pivot = _f32(offset[0])
+    return [[1.0, 0.0, 0.0, float(np.float32(-pivot[0]))], [0.0, 1.0, 0.0, float(np.float32(-pivot[1]))],
+            [0.0, 0.0, 1.0, float(np.float32(-pivot[2]))], [0.0, 0.0, 0.0, 1.0]]
+
+
+def _matrix_equal(actual, expected):
+    return isinstance(actual, list) and len(actual) == 4 and all(
+        isinstance(row, list) and len(row) == 4 and all(float(a) == float(e) for a, e in zip(row, erow))
+        for row, erow in zip(actual, expected))
+
+
+def compare_nodes(rec, package, readback, stats):
+    """The node hierarchy, local transforms, parent inverses, object types and node mt_* properties."""
+    manifest = package.manifest
+    nodes = manifest.get('nodes') or []
+    objects = _node_objects(readback)
+    root_name = _root_object_name(readback)
+    for index, node in enumerate(nodes):
+        obj = objects.get(index)
+        if obj is None:
+            continue  # presence is compare_objects_and_properties' check
+        where = 'nodes/%d' % index
+        props = obj.get('properties') or {}
+        expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(node.get('name') or ('node_%04d' % index)))
+        local = props.get('mt_local_matrix')
+        expected_local = [float(v) for v in node.get('localMatrix') or []]
+        parent = node.get('parent')
+        if len(expected_local) != 16 or (parent is not None and not 0 <= int(parent) < len(nodes)):
+            rec.fail(where, 'package', 'the package node has %d localMatrix values and parent %r' % (len(expected_local), parent))
+            continue
+        if not isinstance(local, list) or len(local) != len(expected_local) or any(float(a) != e for a, e in zip(local, expected_local)):
+            rec.fail(where + '/properties/mt_local_matrix', 'value', 'readback %s, expected %s' % (_brief(local), _brief(expected_local)))
+        expect_enum(rec, where + '/properties/mt_role', props, 'mt_role', node.get('role'))
+        for key, member in (('mt_presentation', 'presentation'), ('mt_billboard', 'billboard'), ('mt_extras', 'extras')):
+            expect_property(rec, '%s/properties/%s' % (where, key), props, key, node.get(member))
+        expect_property(rec, where + '/properties/mt_morph_weights', props, 'mt_morph_weights',
+                        [float(w) for w in node['morphWeights']] if node.get('morphWeights') is not None else None)
+        expect_property(rec, where + '/properties/mt_mesh_index', props, 'mt_mesh_index',
+                        int(node['mesh']) if node.get('mesh') is not None else None)
+        expect_property(rec, where + '/properties/mt_skin_index', props, 'mt_skin_index',
+                        int(node['skin']) if node.get('skin') is not None else None)
+        sheared = node.get('trs') is None and rules.node_has_shear(node.get('localMatrix') or [0.0] * 16)
+        if sheared != ('mt_shear_residual' in props):
+            rec.fail(where + '/properties/mt_shear_residual', 'presence', 'present %s, expected %s (shear %s)'
+                     % ('mt_shear_residual' in props, sheared, sheared))
+        # hierarchy: the package parent's object, or mt_root
+        expected_parent = root_name if parent is None else (objects.get(int(parent)) or {}).get('name')
+        if expected_parent is None or obj.get('parent') != expected_parent:
+            rec.fail(where + '/parent', 'value', 'readback %r, expected %r (package parent %r)' % (obj.get('parent'), expected_parent, parent))
+        # object type: the primitive's mesh object only for a lone, unskinned, unsheared, unanchored primitive
+        primitives = (manifest['meshes'][int(node['mesh'])].get('primitives') or []) if node.get('mesh') is not None else []
+        single = len(primitives) == 1 and node.get('skin') is None and not sheared and rules.billboard_offset(node) is None
+        if obj.get('type') != ('MESH' if single else 'EMPTY'):
+            rec.fail(where + '/type', 'value', 'readback %r, expected %r' % (obj.get('type'), 'MESH' if single else 'EMPTY'))
+        # stored transform (rotation: see the module docstring)
+        if obj.get('rotation_mode') != 'QUATERNION':
+            rec.fail(where + '/rotation_mode', 'value', 'readback %r, expected QUATERNION' % obj.get('rotation_mode'))
+        if rules.billboard_offset(node) is not None:
+            stats['billboardAnchorLocationsNotCompared'] += 1
+        else:
+            trs = node.get('trs')
+            if trs is not None:
+                location = _f32(rules.vector(trs.get('translation'), 3, (0.0, 0.0, 0.0)))
+                scale = _f32(rules.vector(trs.get('scale'), 3, (1.0, 1.0, 1.0)))
+                exact_scale = True
+            else:
+                m = np.asarray(expected_local, dtype=np.float64).reshape(4, 4)
+                location = _f32(m[3, :3])
+                lengths = np.linalg.norm(m[:3, :3], axis=1)
+                scale = (-lengths if np.linalg.det(m[:3, :3]) < 0 else lengths).tolist()
+                exact_scale = False
+                stats['nodesDecomposed'] += 1
+            actual_location = obj.get('location')
+            if not isinstance(actual_location, list) or [float(v) for v in actual_location] != location:
+                rec.fail(where + '/location', 'value', 'readback %r, expected %r' % (actual_location, location))
+            actual_scale = obj.get('scale')
+            if not isinstance(actual_scale, list) or len(actual_scale) != 3:
+                rec.fail(where + '/scale', 'presence', 'readback %r' % (actual_scale,))
+            elif exact_scale and [float(v) for v in actual_scale] != scale:
+                rec.fail(where + '/scale', 'value', 'readback %r, expected %r' % (actual_scale, scale))
+            elif not exact_scale and any(abs(float(a) - e) > LOCATION_SCALE_RELATIVE * max(1.0, abs(e)) for a, e in zip(actual_scale, scale)):
+                rec.fail(where + '/scale', 'tolerance', 'readback %r, expected %r within %g relative' % (actual_scale, scale, LOCATION_SCALE_RELATIVE))
+        expected_inverse = IDENTITY4 if parent is None else _child_inverse(nodes[int(parent)])
+        if expected_inverse is None:
+            stats['shearedParentInversesNotCompared'] += 1
+        elif not _matrix_equal(obj.get('matrix_parent_inverse'), expected_inverse):
+            rec.fail(where + '/matrix_parent_inverse', 'value', 'readback %s, expected %s' % (_brief(obj.get('matrix_parent_inverse')), expected_inverse))
+        stats['nodesCompared'] += 1
+    # primitive child objects of multi-primitive, skinned, sheared or anchored nodes
+    for obj in readback.get('objects') or []:
+        props = obj.get('properties') or {}
+        if 'mt_primitive_index' not in props or 'mt_local_matrix' in props:
+            continue
+        index = int(props.get('mt_node_index', -1))
+        if not 0 <= index < len(nodes):
+            continue  # reported by compare_objects_and_properties
+        node = nodes[index]
+        where = 'objects/%s' % obj.get('name')
+        skinned = node.get('skin') is not None
+        expected_parent = root_name if skinned else (objects.get(index) or {}).get('name')
+        if expected_parent is None or obj.get('parent') != expected_parent:
+            rec.fail(where + '/parent', 'value', 'readback %r, expected %r' % (obj.get('parent'), expected_parent))
+        expected_inverse = IDENTITY4 if skinned else _child_inverse(node)
+        if expected_inverse is None:
+            stats['shearedParentInversesNotCompared'] += 1
+        elif not _matrix_equal(obj.get('matrix_parent_inverse'), expected_inverse):
+            rec.fail(where + '/matrix_parent_inverse', 'value', 'readback %s, expected %s' % (_brief(obj.get('matrix_parent_inverse')), expected_inverse))
+        if [float(v) for v in obj.get('location') or []] != [0.0, 0.0, 0.0] or [float(v) for v in obj.get('scale') or []] != [1.0, 1.0, 1.0]:
+            rec.fail(where + '/transform', 'value', 'a primitive child keeps the identity transform; readback location %r scale %r'
+                     % (obj.get('location'), obj.get('scale')))
+        expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(node.get('name') or ''))
+        expect_property(rec, where + '/properties/mt_mesh_index', props, 'mt_mesh_index', int(node['mesh']) if node.get('mesh') is not None else None)
+        stats['primitiveChildrenCompared'] += 1
+
+
+def compare_properties(rec, package, readback, stats):
+    """Every mt_* property the importer copies onto materials, the scene and the root."""
+    manifest = package.manifest
+    materials = manifest.get('materials') or []
+    images = manifest.get('images') or []
+    for material in readback.get('materials') or []:
+        props = material.get('properties') or {}
+        if 'mt_material_index' not in props:
+            continue
+        index = int(props['mt_material_index'])
+        if not 0 <= index < len(materials):
+            rec.fail('materials/%s' % material.get('name'), 'presence', 'names the absent material %d' % index)
+            continue
+        entry = materials[index]
+        where = 'materials/%s' % material.get('name')
+        state = entry.get('renderState') or {}
+        expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(entry.get('name') or ('material_%04d' % index)))
+        expect_enum(rec, where + '/properties/mt_lighting_model', props, 'mt_lighting_model', rules.lighting_model(entry))
+        expect_property(rec, where + '/properties/mt_portable', props, 'mt_portable',
+                        {member: value for member, value in entry.items() if member not in ('source', 'renderState', 'extras')})
+        expect_property(rec, where + '/properties/mt_render_state', props, 'mt_render_state', entry.get('renderState'))
+        expect_property(rec, where + '/properties/mt_material_source', props, 'mt_material_source', entry.get('source'))
+        expect_property(rec, where + '/properties/mt_depth_bias', props, 'mt_depth_bias', state.get('depth') if rules.has_depth_bias(entry) else None)
+        expect_property(rec, where + '/properties/mt_draw_order', props, 'mt_draw_order', state.get('drawOrder'))
+        expect_property(rec, where + '/properties/mt_extras', props, 'mt_extras', entry.get('extras'))
+        emission, transmission = rules.material_blend(entry)
+        record = props.get('mt_blend_graph')
+        try:
+            record = json_loads(record) if isinstance(record, str) else record
+        except ValueError:
+            record = None
+        if not isinstance(record, dict):
+            rec.fail(where + '/properties/mt_blend_graph', 'presence', 'readback %s' % _brief(props.get('mt_blend_graph')))
+        else:
+            if _norm(record.get('alphaMode')) != _norm(entry.get('alphaMode') or 'Opaque'):
+                rec.fail(where + '/properties/mt_blend_graph/alphaMode', 'value', 'readback %r, expected %r' % (record.get('alphaMode'), entry.get('alphaMode')))
+            if not _deep_equal(record.get('emission'), emission) or not _deep_equal(record.get('transmission'), transmission):
+                rec.fail(where + '/properties/mt_blend_graph/terms', 'value', 'readback E %s T %s, expected E %s T %s'
+                         % (_brief(record.get('emission')), _brief(record.get('transmission')), _brief(emission), _brief(transmission)))
+        method = 'BLENDED' if emission is not None else 'DITHERED'
+        if material.get('surface_render_method') != method:
+            rec.fail(where + '/surface_render_method', 'value', 'readback %r, expected %r' % (material.get('surface_render_method'), method))
+        missing = props.get('mt_missing_images')
+        if missing is not None:
+            try:
+                missing = json_loads(missing) if isinstance(missing, str) else missing
+            except ValueError:
+                missing = None
+            bindings = [layer.get('binding') or {} for layer in (entry.get('source') or {}).get('layers') or []]
+            bindings += [value for value in entry.values() if isinstance(value, dict) and 'image' in value]  # portable textures
+            referenced = {int(binding.get('image', -1)) for binding in bindings if binding.get('image') is not None}
+            allowed = {i for i in referenced if 0 <= i < len(images) and images[i].get('missing') is not None}
+            if not isinstance(missing, list) or not missing or not set(int(i) for i in missing) <= allowed:
+                rec.fail(where + '/properties/mt_missing_images', 'value', 'readback %s; only missing images this material binds (%s) may be listed'
+                         % (_brief(props.get('mt_missing_images')), sorted(allowed)))
+        stats['materialPropertiesCompared'] += 1
+    scenes = readback.get('scenes') or []
+    scene_props = (scenes[0].get('properties') or {}) if scenes else {}
+    expect_property(rec, 'scene/properties/mt_source_format', scene_props, 'mt_source_format', str(manifest.get('sourceFormat') or ''))
+    expect_property(rec, 'scene/properties/mt_source_identity', scene_props, 'mt_source_identity',
+                    str(manifest['sourceIdentity']) if manifest.get('sourceIdentity') is not None else None)
+    expect_property(rec, 'scene/properties/mt_default_scene', scene_props, 'mt_default_scene',
+                    int(manifest['defaultScene']) if manifest.get('defaultScene') is not None else None)
+    expect_property(rec, 'scene/properties/mt_scenes', scene_props, 'mt_scenes', manifest.get('scenes') or None)
+    expect_property(rec, 'scene/properties/mt_samplers', scene_props, 'mt_samplers', manifest.get('samplers') or None)
+    expect_property(rec, 'scene/properties/mt_missing_images', scene_props, 'mt_missing_images',
+                    [{'index': i, 'image': image} for i, image in enumerate(images) if image.get('missing') is not None] or None)
+    root_name = _root_object_name(readback)
+    root = next((obj for obj in readback.get('objects') or [] if obj.get('name') == root_name), None)
+    if root is not None:
+        props = root.get('properties') or {}
+        expect_property(rec, 'mt_root/properties/mt_name', props, 'mt_name', 'mt_root')
+        expect_property(rec, 'mt_root/properties/mt_source_identity', props, 'mt_source_identity',
+                        str(manifest['sourceIdentity']) if manifest.get('sourceIdentity') is not None else None)
+        expect_property(rec, 'mt_root/properties/mt_layer_selection', props, 'mt_layer_selection', manifest.get('layerSelection'))
+        expect_property(rec, 'mt_root/properties/mt_extras', props, 'mt_extras', manifest.get('extras'))
+        expect_property(rec, 'mt_root/properties/mt_animation_count', props, 'mt_animation_count', int(manifest.get('animationCount') or 0))
+        if any(skin.get('bindProjection') is not None for skin in manifest.get('skins') or []):
+            stats['fidelityNotComparedBindProjection'] += 1  # the importer adds the measured projection error to its rows
+        else:
+            expect_property(rec, 'mt_root/properties/mt_fidelity', props, 'mt_fidelity', manifest.get('fidelity'))
+
+
+ELEMENT_KINDS = ('Document', 'Scene', 'Node', 'Mesh', 'Primitive', 'Material', 'Image', 'Sampler', 'Skin', 'Animation', 'MorphTarget')
+
+
+def compare_native_states(rec, package, readback, stats):
+    """``mt_native`` on every owner the package's native-state rows target, holding exactly those rows in order."""
+    manifest = package.manifest
+    rows = manifest.get('nativeStates') or []
+    objects = readback.get('objects') or []
+    scenes = readback.get('scenes') or []
+    scene_key = ('scene', scenes[0]['name']) if scenes else None
+    root_key = ('object', _root_object_name(readback))
+    node_objects = _node_objects(readback)
+    materials, images, meshes, armatures = {}, {}, {}, {}
+    for material in readback.get('materials') or []:
+        index = (material.get('properties') or {}).get('mt_material_index')
+        if index is not None:
+            materials.setdefault(int(index), []).append(('material', material['name']))
+    for image in readback.get('images') or []:
+        index = (image.get('properties') or {}).get('mt_image_index')
+        if index is not None:
+            images[int(index)] = ('image', image['name'])
+    for mesh in readback.get('meshes') or []:
+        props = mesh.get('properties') or {}
+        if 'mt_mesh_index' in props:
+            meshes[(int(props['mt_mesh_index']), int(props.get('mt_primitive_index', 0)))] = mesh
+    for obj in objects:
+        props = obj.get('properties') or {}
+        if obj.get('type') == 'ARMATURE' and 'mt_skin_index' in props:
+            armatures[int(props['mt_skin_index'])] = ('object', obj['name'])
+    expected = {}
+    for number, row in enumerate(rows):
+        target = row.get('target') or {}
+        kind = next((k for k in ELEMENT_KINDS if _norm(k) == _norm(target.get('kind'))), None)
+        index = target.get('index')
+        primitive = target.get('primitiveIndex')
+        owners = None
+        if kind == 'Document':
+            owners = [root_key]
+        elif kind in ('Scene', 'Sampler', 'Animation'):
+            owners = [scene_key]
+        elif kind == 'Node' and index is not None and int(index) in node_objects:
+            owners = [('object', node_objects[int(index)]['name'])]
+        elif kind == 'Material' and index is not None:
+            owners = materials.get(int(index))
+        elif kind == 'Image' and index is not None:
+            owners = [images.get(int(index), scene_key)]
+        elif kind == 'Skin' and index is not None and int(index) in armatures:
+            owners = [armatures[int(index)]]
+        elif kind == 'Mesh' and index is not None:
+            owners = [('mesh', mesh['name']) for (m, _p), mesh in sorted(meshes.items()) if m == int(index)] or None
+        elif kind in ('Primitive', 'MorphTarget') and index is not None and primitive is not None:
+            mesh = meshes.get((int(index), int(primitive)))
+            if mesh is not None:
+                owners = [('key', mesh['name']) if kind == 'MorphTarget' and mesh.get('shape_keys') is not None else ('mesh', mesh['name'])]
+        if not owners or any(owner is None or owner[1] is None for owner in owners):
+            rec.fail('nativeStates/%d' % number, 'owner', 'no Blender owner for target %s' % _brief(target))
+            continue
+        for owner in owners:
+            expected.setdefault(owner, []).append(row)
+    actual = {}
+    for obj in objects:
+        if 'mt_native' in (obj.get('properties') or {}):
+            actual[('object', obj['name'])] = obj['properties']['mt_native']
+    for scene in scenes:
+        if 'mt_native' in (scene.get('properties') or {}):
+            actual[('scene', scene['name'])] = scene['properties']['mt_native']
+    for kind, collection in (('material', 'materials'), ('image', 'images'), ('mesh', 'meshes')):
+        for item in readback.get(collection) or []:
+            if 'mt_native' in (item.get('properties') or {}):
+                actual[(kind, item['name'])] = item['properties']['mt_native']
+    for mesh in readback.get('meshes') or []:
+        keys = mesh.get('shape_keys') or {}
+        if 'mt_native' in (keys.get('properties') or {}):
+            actual[('key', mesh['name'])] = keys['properties']['mt_native']
+    for owner in sorted(set(expected) | set(actual), key=lambda k: (k[0], str(k[1]))):
+        where = 'mt_native/%s/%s' % owner
+        if owner not in actual:
+            rec.fail(where, 'presence', 'absent, expected %d row(s)' % len(expected[owner]))
+        elif owner not in expected:
+            rec.fail(where, 'presence', 'present, but no package row targets this owner')
+        elif not same_property(actual[owner], expected[owner]):
+            rec.fail(where, 'value', 'the stored rows differ from the %d package row(s)' % len(expected[owner]))
+    stats['nativeStateRows'] = len(rows)
+    stats['nativeStateOwners'] = len(expected)
+
+
+def compare_absences(rec, package, readback, stats):
+    """No skin, depth-bias or billboard data where the package declares none."""
+    manifest = package.manifest
+    nodes = manifest.get('nodes') or []
+    materials = manifest.get('materials') or []
+    skins = manifest.get('skins') or []
+    objects = readback.get('objects') or []
+    armature_objects = [obj for obj in objects if obj.get('type') == 'ARMATURE']
+    indices = sorted(int((obj.get('properties') or {}).get('mt_skin_index', -1)) for obj in armature_objects)
+    if indices != list(range(len(skins))):
+        rec.fail('armatures', 'count', 'armature objects for skins %s, expected one per skin 0..%d' % (indices, len(skins) - 1))
+    for obj in objects:
+        props = obj.get('properties') or {}
+        where = 'objects/%s' % obj.get('name')
+        index = int(props.get('mt_node_index', -1))
+        node = nodes[index] if 0 <= index < len(nodes) else {}
+        is_primitive = 'mt_primitive_index' in props
+        skinned_primitive = is_primitive and node.get('skin') is not None
+        if obj.get('vertex_groups') and not skinned_primitive:
+            rec.fail(where + '/vertex_groups', 'presence', '%d vertex group(s) on an object that draws no skinned primitive' % len(obj['vertex_groups']))
+        biased = False
+        if is_primitive and node.get('mesh') is not None:
+            primitives = manifest['meshes'][int(node['mesh'])].get('primitives') or []
+            position = int(props['mt_primitive_index'])
+            material = primitives[position].get('material') if 0 <= position < len(primitives) else None
+            biased = material is not None and rules.has_depth_bias(materials[int(material)])
+        for modifier in obj.get('modifiers') or []:
+            allowed = (modifier.get('type') == 'ARMATURE' and skinned_primitive) or \
+                      (modifier.get('type') == 'DISPLACE' and modifier.get('name') == 'mt_depth_bias' and biased)
+            if not allowed:
+                rec.fail(where + '/modifiers', 'presence', 'modifier %r (%s) where the package declares no %s'
+                         % (modifier.get('name'), modifier.get('type'), 'skin' if modifier.get('type') == 'ARMATURE' else 'depth bias'))
+        billboard = 'mt_local_matrix' in props and (node.get('billboard') is not None or
+                                                    _norm((node.get('presentation') or {}).get('legacyBillboard') or 'None') != 'none')
+        for constraint in obj.get('constraints') or []:
+            if not billboard or not str(constraint.get('name') or '').startswith('mt_billboard'):
+                rec.fail(where + '/constraints', 'presence', 'constraint %r on an object whose node declares no billboard' % constraint.get('name'))
+    stats['armatures'] = len(armature_objects)
+
+
+def compare_import_summary(rec, package, summary):
+    if summary is None:
+        rec.fail('import', 'summary', 'the importer printed no multitool.blender-import/1 summary line')
+        return
+    manifest = package.manifest
+    expected = {'primitiveMeshes': sum(len(m.get('primitives') or []) for m in manifest.get('meshes') or []),
+                'nodes': len(manifest.get('nodes') or []),
+                'images': sum(1 for image in manifest.get('images') or [] if image.get('path')),
+                'missingImages': sum(1 for image in manifest.get('images') or [] if not image.get('path')),
+                'materials': sum(len(k) for k in rules.material_variant_keys(manifest)) if manifest.get('materials') else 0,
+                'animationCount': int(manifest.get('animationCount') or 0),
+                'packageVersion': int(manifest.get('packageVersion'))}
+    for key, value in expected.items():
+        if summary.get(key) != value:
+            rec.fail('import/summary/%s' % key, 'value', 'importer reports %r, expected %r' % (summary.get(key), value))
+
+
+def compare(sample_id, package_path, dump_path, readback_path, import_receipt=None, readback_receipt=None, dump_required=True):
+    """Hop D for one sample: a gate1a HopResult dict whose checks carry every mismatch they saw (``data.mismatches``),
+    plus ``stats`` (counts of what was compared) and ``blenderVersion``. ``dump_required=False`` (the synthetic set, which
+    has no exact dump) reads the package-versus-dump check not applicable instead of failing it."""
+    result = HopResult('D', sample_id)
+    stats = Counter()
+    stats['customNormalsMaxDegrees'] = 0.0
+    run_check = result.check('launches: import_model.py and readback.py exit 0')
+    rec = Recorder(run_check)
+    for role, receipt in (('import', import_receipt), ('readback', readback_receipt)):
+        run = (receipt or {}).get('run') or {}
+        if receipt is None:
+            rec.fail(role, 'presence', 'no launch receipt')
+        elif run.get('outcome') != 'ok':
+            rec.fail(role, 'launch', '%s (exit %s): %s' % (run.get('outcome'), run.get('exitCode'), (receipt.get('stderrTail') or '')[-600:]))
+    rec.finish()
+    try:
+        package = Package(package_path)
+    except (OracleError, OSError, ValueError) as failure:
+        result.error = 'package unreadable: %s' % failure
+        return result.to_dict()
+    try:
+        dump = Dump(dump_path) if dump_path and os.path.isfile(dump_path) else None
+    except (OracleError, OSError, ValueError, KeyError) as failure:
+        dump = None
+        result.error = 'dump unreadable: %s' % failure
+    summary_check = result.check('import summary counts')
+    rec = Recorder(summary_check)
+    compare_import_summary(rec, package, import_summary((import_receipt or {}).get('stdoutTail') or _read_text((import_receipt or {}).get('stdout'))))
+    rec.finish()
+    if not readback_path or not os.path.isfile(readback_path):
+        result.check('readback dump').fail(Mismatch('readback', 'presence', 'no readback JSON at %s' % readback_path))
+        package.close()
+        return result.to_dict()
+    readback = load_readback(readback_path)
+    source_check = result.check('readback dump: schema, mode and values')
+    rec = Recorder(source_check)
+    if readback.get('schema') != READBACK_SCHEMA:
+        rec.fail('readback/schema', 'value', 'readback %r, expected %r' % (readback.get('schema'), READBACK_SCHEMA))
+    if readback.get('mode') != 'blend':
+        rec.fail('readback/mode', 'value', 'readback %r, expected blend' % readback.get('mode'))
+    if not readback.get('include_values'):
+        rec.fail('readback/include_values', 'value', 'hop D needs --include-values (custom normals and eight-bit colors)')
+    rec.finish('Blender %s' % readback.get('blender_version_string'))
+    blender_version = readback.get('blender_version_string')
+
+    agree = result.check('package and exact dump agree on what the importer writes')
+    rec = Recorder(agree)
+    plans = _plans(package, dump, rec)
+    if dump is None and not dump_required:
+        rec.finish()
+        agree.skip('no exact dump: a synthetic package, compared with the package alone')
+    else:
+        compare_plans(rec, plans, dump)
+        rec.finish()
+
+    meshes = result.check('meshes: vertices, loops, n-gon sizes, UV maps, colors, attributes, shape keys, mt_* (exact)')
+    normals = result.check('custom normals within %.1f degrees of mt_source_normal' % CUSTOM_NORMAL_DEGREES)
+    rec = Recorder(meshes)
+    normals_rec = Recorder(normals)
+    readback_meshes = {}
+    for mesh in readback.get('meshes') or []:
+        props = mesh.get('properties') or {}
+        if 'mt_mesh_index' in props and 'mt_primitive_index' in props:
+            readback_meshes.setdefault((int(props['mt_mesh_index']), int(props['mt_primitive_index'])), []).append(mesh)
+    materials_by_name = {material['name']: material for material in readback.get('materials') or []}
+    package_materials = package.manifest.get('materials') or []
+    for (m, p), (plan, _dump_plan, mesh_manifest, primitive) in plans.items():
+        label = 'mesh %d prim %d' % (m, p)
+        found = readback_meshes.get((m, p), [])
+        if len(found) != 1:
+            rec.fail(label, 'presence', 'expected one mesh datablock, found %d' % len(found))
+            continue
+        compare_mesh(rec, normals_rec, label, plan, mesh_manifest, primitive, found[0], materials_by_name, package_materials, stats)
+    extra = sorted(set(readback_meshes) - set(plans))
+    if extra:
+        rec.fail('meshes', 'presence', 'mesh datablocks name absent primitives %s' % extra)
+    rec.finish()
+    normals_rec.finish()
+    normals.data['maxDegrees'] = stats['customNormalsMaxDegrees']
+    normals.data['cornersCompared'] = stats['customNormalsCompared']
+    normals.data['zeroSourceCornersNotCompared'] = stats['customNormalsZeroSourceCorners']
+
+    images = result.check('images: packed bytes, SHA-256, length, color space, alpha mode')
+    rec = Recorder(images)
+    compare_images(rec, package, readback, stats)
+    rec.finish()
+
+    objects = result.check('objects, materials and mt_* properties')
+    rec = Recorder(objects)
+    compare_objects_and_properties(rec, package, readback, stats)
+    rec.finish()
+
+    hierarchy = result.check('nodes: hierarchy, stored location and scale, parent inverses, object types, node mt_* properties')
+    rec = Recorder(hierarchy)
+    compare_nodes(rec, package, readback, stats)
+    rec.finish()
+
+    properties = result.check('materials, scene and root: every mt_* property copied from the package; blend record and render method')
+    rec = Recorder(properties)
+    compare_properties(rec, package, readback, stats)
+    rec.finish()
+
+    native = result.check('native states: mt_native rows on every owner the package targets')
+    rec = Recorder(native)
+    compare_native_states(rec, package, readback, stats)
+    rec.finish()
+
+    absences = result.check('no vertex group, modifier, armature or constraint the package does not declare')
+    rec = Recorder(absences)
+    compare_absences(rec, package, readback, stats)
+    rec.finish()
+
+    animation = result.check('animation: no actions or F-curves (cut 1a is static)')
+    rec = Recorder(animation)
+    actions = readback.get('actions') or []
+    if actions:
+        rec.fail('actions', 'presence', '%d action(s): %s' % (len(actions), [a.get('name') for a in actions][:5]))
+    rec.finish()
+    package.close()
+    out = result.to_dict()
+    out['stats'] = dict(stats)
+    out['blenderVersion'] = blender_version
+    return out
+
+
+def _read_text(path):
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, 'r', encoding='utf-8', errors='replace') as f:
+        return f.read()
+
+
+def all_mismatches(result_dict):
+    """Every recorded mismatch of a HopResult.to_dict() (each check's data.mismatches, else its first mismatch)."""
+    out = []
+    for check in result_dict.get('checks') or []:
+        recorded = (check.get('data') or {}).get('mismatches')
+        if recorded:
+            out.extend(recorded)
+        elif check.get('firstMismatch'):
+            out.append(check['firstMismatch'])
+    return out
+
+
+def at_element(where, expected_where):
+    """``where`` names ``expected_where`` itself or something inside it: the prefix must end at an element boundary
+    ('/' or ' '), so 'shape_keys/1' never matches 'shape_keys/10'."""
+    return where == expected_where or (where.startswith(expected_where) and where[len(expected_where)] in '/ ')
+
+
+def mismatches_at(result_dict, expected_where):
+    """Every mismatch of a HopResult.to_dict() at ``expected_where``, including those past the per-check detail cap
+    (from ``mismatchWheres``; their detail then reads as not recorded)."""
+    out = []
+    for check in (result_dict or {}).get('checks') or []:
+        data = check.get('data') or {}
+        detailed = data.get('mismatches') or ([check['firstMismatch']] if check.get('firstMismatch') else [])
+        wheres = data.get('mismatchWheres')
+        if wheres is None:
+            wheres = [m['where'] for m in detailed]
+        by_where = {}
+        for mismatch in detailed:
+            by_where.setdefault(mismatch['where'], mismatch)
+        for where in wheres:
+            if at_element(where, expected_where):
+                out.append(by_where.get(where) or {'where': where, 'kind': None, 'detail': '(past the recorded detail cap)'})
+    return out
+
+
+def control_verdict(pristine_dict, control_dict, expected_where):
+    """detected True / False / None (not applicable: masked by a pristine failure at the same element).
+
+    Detected: the control comparison reports a mismatch AT ``expected_where`` (``at_element``) and the pristine
+    comparison reported none there, counting every mismatch, not only the detailed ones. A control whose comparison
+    failed only elsewhere is NOT detected."""
+    pristine_hits = mismatches_at(pristine_dict, expected_where)
+    if pristine_hits:
+        return None, 'masked: the pristine comparison already fails at %s (%s)' % (expected_where, pristine_hits[0]['detail'])
+    hits = mismatches_at(control_dict, expected_where)
+    if hits:
+        return True, 'detected at %s: %s' % (hits[0]['where'], hits[0]['detail'])
+    others = all_mismatches(control_dict)
+    return False, ('NOT detected at %s; %s' % (expected_where, ('the control failed elsewhere first: %s: %s' % (others[0]['where'], others[0]['detail'])) if others else 'the control readback matched the pristine expectation'))

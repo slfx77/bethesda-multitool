@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: 0BSD
+"""Control builders for the Blender hops: each makes a copy of a pristine input with ONE declared change.
+
+* hop D, shape key: ``move_shape_key_vertex`` moves one Blender vertex of the first morph target in a package copy
+  (every primitive vertex welded to that Blender vertex moves together, so the importer still accepts the package).
+* hop D, DDS repack: ``repack_target_image`` picks the image; the repack itself happens inside Blender
+  (``inside_blender/repack_dds_control.py``: the image re-encoded through ``save()`` and packed again).
+* hop F, blend: ``swap_blend_factors`` exchanges every material's source and destination factors (E and T swapped).
+* hop F, ramp: ``declare_linear_vertex_colors`` declares every primitive's vertex colors Linear (the gamma-space
+  step omitted).
+* hop F, orientation: ``flip_dds_images`` stores every DDS image upside down.
+* hop F, transmission: ``strip_transmission`` removes KHR_materials_transmission from a GLB copy;
+  ``swap_transmission_terms`` exchanges the route's E and T (base-color and emissive textures and factors).
+* hop B': the custom-attribute GLB is built from scratch (``probe_builders.build_custom_attribute_glb``).
+
+Every function returns a dict describing the change, which the receipt records beside the mutated file's SHA-256.
+"""
+
+import hashlib
+import json
+import os
+import sys
+import zipfile
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+from glb_reader import Glb  # noqa: E402
+from hop_b import rebuild_glb  # noqa: E402
+from package_reader import Package  # noqa: E402
+import import_rules as rules  # noqa: E402
+import probe_builders as builders  # noqa: E402
+
+
+def _rewrite_package(source_path, target_path, manifest_edit=None, entry_edit=None, extra_entries=()):
+    """Copy a package keeping entry order and storage; ``manifest_edit(manifest)`` edits the parsed manifest in place,
+    ``entry_edit(name, bytes) -> bytes`` rewrites entries, ``extra_entries`` appends (name, bytes)."""
+    os.makedirs(os.path.dirname(os.path.abspath(target_path)), exist_ok=True)
+    with zipfile.ZipFile(source_path) as src, zipfile.ZipFile(target_path, 'w', compression=zipfile.ZIP_STORED) as dst:
+        names = src.namelist()
+        for info in src.infolist():
+            data = src.read(info.filename)
+            if info.filename == 'manifest.json' and manifest_edit is not None:
+                manifest = json.loads(data.decode('utf-8'))
+                manifest_edit(manifest)
+                data = json.dumps(manifest, indent=1).encode('utf-8')
+            elif entry_edit is not None:
+                data = entry_edit(info.filename, data)
+            out = zipfile.ZipInfo(info.filename, date_time=info.date_time)
+            dst.writestr(out, data)
+        for name, data in extra_entries:
+            if name not in names:
+                dst.writestr(zipfile.ZipInfo(name, date_time=(2026, 9, 25, 0, 0, 0)), data)
+    return target_path
+
+
+def first_morph_primitive(package_path):
+    """(mesh index, primitive index, primitive manifest) of the first primitive with a morph target, or None."""
+    package = Package(package_path)
+    try:
+        for mesh_index, primitive_index, _mesh, primitive in package.primitives():
+            if primitive.get('morphs'):
+                return mesh_index, primitive_index, primitive
+    finally:
+        package.close()
+    return None
+
+
+def shape_key_where(mesh_index, primitive_index, target=0):
+    """The comparison element the shape-key control mutates (``compare_d`` reports shape keys under this prefix)."""
+    return 'mesh %d prim %d/shape_keys/%d' % (mesh_index, primitive_index, target + 1)
+
+
+def move_shape_key_vertex(source_path, target_path, offset=1.0):
+    """Move Blender vertex 0 of target 0 of the first morphed primitive by ``offset`` source units along x.
+
+    Returns {mesh, primitive, target, blenderVertex, primitiveVertices, stream, expectedWhere} or None when the package
+    has no morph target."""
+    found = first_morph_primitive(source_path)
+    if found is None:
+        return None
+    mesh_index, primitive_index, primitive = found
+    package = Package(source_path)
+    try:
+        plan = rules.PrimitivePlan(rules.PackagePrimitiveSource(package, primitive), False, 'control')
+    finally:
+        package.close()
+    target = primitive['morphs'][0]
+    stream = target['absolutePositions'] if str(target.get('form')) == 'absolute' else target['positionDeltas']
+    blender_vertex = 0
+    members = np.nonzero(plan.vertex_to_blender == blender_vertex)[0].tolist()
+
+    def edit(name, data):
+        if name != stream['path']:
+            return data
+        values = np.frombuffer(data, dtype='<f4').reshape(-1, 3).copy()
+        values[members, 0] = values[members, 0] + np.float32(offset)
+        return values.tobytes()
+
+    _rewrite_package(source_path, target_path, entry_edit=edit)
+    return {'mesh': mesh_index, 'primitive': primitive_index, 'target': 0, 'targetName': target.get('name'),
+            'blenderVertex': blender_vertex, 'primitiveVertices': members, 'stream': stream['path'], 'offset': offset,
+            'expectedWhere': shape_key_where(mesh_index, primitive_index)}
+
+
+def repack_target_image(package_path):
+    """The index of the first packed DDS image that decodes as a single 2D surface (the DDS-repack control target)."""
+    from dds_decode import DdsHeader, decode
+    package = Package(package_path)
+    try:
+        for index, image in enumerate(package.manifest.get('images') or []):
+            if not image.get('path') or str(image.get('container') or '').lower() != 'dds':
+                continue
+            data = package.image_payload(image)
+            try:
+                header = DdsHeader(data)
+                if header.is_cube or header.is_volume:
+                    continue
+                decode(data)
+            except Exception:  # noqa: BLE001 - an undecodable payload is simply not a candidate
+                continue
+            return {'image': index, 'name': image.get('name'), 'sha256': image.get('sha256'),
+                    'expectedWhere': 'images/%d/packed_sha256' % index}
+    finally:
+        package.close()
+    return None
+
+
+def swap_blend_factors(source_path, target_path):
+    """Exchange sourceFactor and destinationFactor in both equations of every enabled blend (E and T swapped)."""
+    swapped = []
+
+    def edit(manifest):
+        for index, material in enumerate(manifest.get('materials') or []):
+            blend = (material.get('renderState') or {}).get('blend')
+            if not blend or not blend.get('enabled', True):
+                continue
+            for key in ('colorEquation', 'alphaEquation'):
+                equation = blend.get(key)
+                if equation:
+                    equation['sourceFactor'], equation['destinationFactor'] = equation['destinationFactor'], equation['sourceFactor']
+            swapped.append(index)
+
+    _rewrite_package(source_path, target_path, manifest_edit=edit)
+    return {'change': 'source and destination factors exchanged', 'materials': swapped}
+
+
+def declare_linear_vertex_colors(source_path, target_path):
+    """Declare every primitive's vertex colors Linear, so the importer multiplies in linear space."""
+    changed = []
+
+    def edit(manifest):
+        for mesh_index, mesh in enumerate(manifest.get('meshes') or []):
+            for primitive_index, primitive in enumerate(mesh.get('primitives') or []):
+                primitive['colorSpace'] = 'Linear'
+                changed.append([mesh_index, primitive_index])
+
+    _rewrite_package(source_path, target_path, manifest_edit=edit)
+    return {'change': 'colorSpace Linear', 'primitives': changed}
+
+
+def flip_dds_images(source_path, target_path):
+    """Replace every DDS image produced by ``probe_builders`` with the same pattern stored upside down (new SHA-256,
+    new entry path), leaving PNG images untouched."""
+    replaced = []
+    new_entries = []
+    package = Package(source_path)
+    try:
+        images = package.manifest.get('images') or []
+        payloads = {index: package.image_payload(image) for index, image in enumerate(images) if image.get('path')}
+    finally:
+        package.close()
+    flipped_pattern = builders.orientation_pattern(flip=True)
+
+    def edit(manifest):
+        for index, image in enumerate(manifest.get('images') or []):
+            if str(image.get('container') or '').lower() != 'dds' or index not in payloads:
+                continue
+            original = payloads[index]
+            fourcc = original[84:88]
+            data = builders.dds_bc1_bytes(flipped_pattern) if fourcc == b'DXT1' else builders.dds_bgra8_bytes(flipped_pattern)
+            sha = hashlib.sha256(data).hexdigest()
+            path = 'images/%s.dds' % sha
+            new_entries.append((path, data))
+            replaced.append({'image': index, 'from': image.get('sha256'), 'to': sha})
+            image.update(path=path, sha256=sha, byteLength=len(data))
+
+    # The manifest is the first entry, so ``edit`` fills ``new_entries`` before the extra entries are appended.
+    _rewrite_package(source_path, target_path, manifest_edit=edit, extra_entries=new_entries)
+    return {'change': 'DDS images stored upside down', 'images': replaced}
+
+
+def strip_transmission(source_path, target_path):
+    """A GLB copy with KHR_materials_transmission removed from every material and from the extension lists."""
+    with open(source_path, 'rb') as f:
+        glb = Glb(f.read())
+    document = json.loads(glb.json_bytes.decode('utf-8'))
+    stripped = []
+    for index, material in enumerate(document.get('materials') or []):
+        extensions = material.get('extensions') or {}
+        if extensions.pop('KHR_materials_transmission', None) is not None:
+            stripped.append(index)
+        if not extensions and 'extensions' in material:
+            del material['extensions']
+    for key in ('extensionsUsed', 'extensionsRequired'):
+        if key in document:
+            document[key] = [name for name in document[key] if name != 'KHR_materials_transmission']
+            if not document[key]:
+                del document[key]
+    data = rebuild_glb(document, glb.bin)
+    with open(target_path, 'wb') as f:
+        f.write(data)
+    return {'change': 'KHR_materials_transmission removed', 'materials': stripped}
+
+
+def swap_transmission_terms(source_path, target_path, material_name=None):
+    """A GLB copy with E and T exchanged on the transmission route: baseColorTexture <-> emissiveTexture and the base
+    color factor's RGB <-> emissiveFactor (alpha, transmission, IOR and every other member unchanged)."""
+    with open(source_path, 'rb') as f:
+        glb = Glb(f.read())
+    document = json.loads(glb.json_bytes.decode('utf-8'))
+    swapped = []
+    for index, material in enumerate(document.get('materials') or []):
+        if material_name is not None and material.get('name') != material_name:
+            continue
+        pbr = material.setdefault('pbrMetallicRoughness', {})
+        base_texture, emissive_texture = pbr.pop('baseColorTexture', None), material.pop('emissiveTexture', None)
+        if emissive_texture is not None:
+            pbr['baseColorTexture'] = emissive_texture
+        if base_texture is not None:
+            material['emissiveTexture'] = base_texture
+        base = list(pbr.get('baseColorFactor', [1.0, 1.0, 1.0, 1.0]))
+        emissive = list(material.get('emissiveFactor', [0.0, 0.0, 0.0]))
+        pbr['baseColorFactor'] = emissive[:3] + base[3:4]
+        material['emissiveFactor'] = base[:3]
+        swapped.append(index)
+    data = rebuild_glb(document, glb.bin)
+    with open(target_path, 'wb') as f:
+        f.write(data)
+    return {'change': 'E and T exchanged (baseColorTexture <-> emissiveTexture, base color RGB <-> emissive factor)',
+            'materials': swapped}
