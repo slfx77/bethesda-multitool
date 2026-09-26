@@ -137,6 +137,13 @@ These override section 3 where they differ. Quote the mailbox before acting; the
   `.kf` resolves its pinned skeleton, the archive-order choice for duplicate skeleton paths, and how slice 10
   opens a `--skeleton` outside the data VFS.
 
+- **Slices 4 and 6 agent (started ~22:12):** sequence clips, manager multi-clip and the `(controllers)` clip, as
+  the component `NifModelAnimationReader`. Brief: `TestOutput/cut1b-slice46-20260925/BRIEF.md`. New files only. If it
+  was cut off, its untracked files are UNVERIFIED: build and test them with a copy of
+  `TestOutput/cut1b-slice35-20260925/chain.ps1` in `cut1b-slice46-20260925/`, or delete them and re-brief.
+- **SA3 to SA6 slice 1 deliberately NOT claimed yet.** It edits foundation-owned Core files for several hours, and a
+  claim held through a multi-day pause would block the foundation. Claim it on resume, when there is time to finish.
+
 ## 4. Next steps, in order
 
 1. Read the foundation section of the mailbox in full (memory rule), then act on its answers.
