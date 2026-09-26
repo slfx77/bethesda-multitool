@@ -11,11 +11,50 @@ internal static class NifModelAnimationReasons
     /// <summary>The code of a Typed decision.</summary>
     public const string TypedCode = "typed";
 
-    /// <summary>D7: a sequence names one target twice under NiTransformController, so the whole sequence stays native.</summary>
+    /// <summary>
+    ///     A guard that should not fire after RE-21's collapse: two tracks of one sequence would still drive one (node,
+    ///     property), which Shared rejects, so the whole sequence stays native.
+    /// </summary>
     public const string RepeatedTarget = "repeated transform target in sequence (D7; RE-21)";
 
     /// <summary>The code of <see cref="RepeatedTarget" />.</summary>
     public const string RepeatedTargetCode = "repeatedTarget";
+
+    /// <summary>RE-21 step 5: repeated transform targets whose content differs; the engine blends them.</summary>
+    public const string RepeatedDifferingContent =
+        "repeated transform target with differing content: the engine blends them (RE-21)";
+
+    /// <summary>The code of <see cref="RepeatedDifferingContent" />.</summary>
+    public const string RepeatedDifferingContentCode = "repeatedDifferingContent";
+
+    /// <summary>
+    ///     RE-21 step 2: repeated transform targets with differing priorities. The engine eases the lower ones out, but the
+    ///     activation priority (0xFF) makes the comparison uncertain and retail has no case, so nothing is dropped.
+    /// </summary>
+    public const string RepeatedDifferingPriority =
+        "repeated transform target with differing priorities: not collapsed (RE-21; no retail case)";
+
+    /// <summary>The code of <see cref="RepeatedDifferingPriority" />.</summary>
+    public const string RepeatedDifferingPriorityCode = "repeatedDifferingPriority";
+
+    /// <summary>RE-21 step 4: a repeated controlled block with identical content collapsed onto the lowest index.</summary>
+    public const string RepeatedCollapsed = "repeated controlled block collapsed: identical content (RE-21)";
+
+    /// <summary>The code of <see cref="RepeatedCollapsed" />.</summary>
+    public const string RepeatedCollapsedCode = "repeatedCollapsed";
+
+    /// <summary>
+    ///     The collapse reason with the kept controlled block and the multiplicity k, which RE-21 keeps as native state (the
+    ///     engine's effective weight on that node is k times the sequence weight).
+    /// </summary>
+    /// <param name="kept">The controlled-block index whose track is emitted.</param>
+    /// <param name="multiplicity">How many controlled blocks named the target.</param>
+    /// <returns>The reason text.</returns>
+    public static string Collapsed(int kept, int multiplicity)
+    {
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{RepeatedCollapsed}; duplicate of controlled block {kept}; multiplicity {multiplicity}");
+    }
 
     /// <summary>Two free-running controllers would drive one (node, property) in the <c>(controllers)</c> clip.</summary>
     public const string RepeatedEmbeddedTarget = "repeated transform target among free-running controllers";

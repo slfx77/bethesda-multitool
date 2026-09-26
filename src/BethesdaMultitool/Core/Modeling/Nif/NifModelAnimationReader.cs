@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using Slfx77.Multitool.Core.Models;
@@ -47,11 +46,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             recorded as a NativeOnly decision on the sequence block (<see cref="NifModelAnimationReasons.SequenceNativeFields" />).
 ///         </item>
 ///         <item>
-///             D7: two NiTransformController controlled blocks naming one target (the same bound block, or the same name
-///             bytes when the name does not bind), or tracks that would repeat a (node, property), keep the WHOLE
-///             sequence native with <see cref="NifModelAnimationReasons.RepeatedTarget" />; no clip is emitted that Shared
-///             validation would reject, and no duplicate is silently dropped. (RE-21's identical-content collapse is not
-///             applied here; it is an owner decision.)
+///             RE-21 (settled; it supersedes D7's 'native until RE-21'): NiTransformController controlled blocks that
+///             bind one target block collapse to the lowest controlled-block index when their content is identical (the
+///             same interpolator block, or interpolators whose mapped channels are bit-identical with none blocked). Each
+///             dropped block stays native with <see cref="NifModelAnimationReasons.Collapsed" />, which records the kept
+///             index and the multiplicity. Differing content or differing priorities keep the WHOLE sequence native
+///             (<see cref="NifModelAnimationReasons.RepeatedDifferingContent" />,
+///             <see cref="NifModelAnimationReasons.RepeatedDifferingPriority" />). Bindings whose name does not resolve
+///             produce no track and are not grouped. A final guard still refuses tracks that would repeat a (node,
+///             property) (<see cref="NifModelAnimationReasons.RepeatedTarget" />), so no clip reaches Shared validation
+///             with a repeat and no duplicate is dropped without a recorded decision.
 ///         </item>
 ///         <item>
 ///             A sequence that is admitted becomes a clip even when every one of its channels stays native: the clip then
@@ -291,10 +295,9 @@ internal sealed class NifModelAnimationReader
 
         var pending = new List<NifModelAnimationDisposition>();
         var bindings = Bind(sequence, view, targets, pending);
-        if (RepeatsTarget(bindings))
+        if (!CollapseRepeats(sequence, bindings, pending, out var repeatReason, out var repeatCode))
         {
-            SequenceNative(sequence, view, NifModelAnimationReasons.RepeatedTarget,
-                NifModelAnimationReasons.RepeatedTargetCode);
+            SequenceNative(sequence, view, repeatReason, repeatCode);
             return false;
         }
 
@@ -409,35 +412,120 @@ internal sealed class NifModelAnimationReader
     }
 
     /// <summary>
-    ///     D7: two bindings name one target: the same bound block, or the same name bytes where the name was given but does
-    ///     not bind. A NULL or unresolved name index names nothing and repeats nothing.
+    ///     RE-21: groups the resolved bindings by target block. A group whose members share one priority and identical
+    ///     content keeps its lowest controlled-block index; the others are removed from <paramref name="bindings" /> and
+    ///     recorded native with the collapse reason. Returns false, with the reason, when a group differs in priority or
+    ///     content, so the caller keeps the whole sequence native.
     /// </summary>
-    private static bool RepeatsTarget(List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)> bindings)
+    private bool CollapseRepeats(int sequence,
+        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)> bindings,
+        List<NifModelAnimationDisposition> pending, out string reason, out string code)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (_, _, match) in bindings)
+        reason = string.Empty;
+        code = string.Empty;
+        var groups = new Dictionary<int, List<int>>();
+        for (var position = 0; position < bindings.Count; position++)
         {
-            string key;
-            if (match.IsResolved)
-            {
-                key = "block:" + match.TargetBlock.ToString(CultureInfo.InvariantCulture);
-            }
-            else if (match.Block is NifModelTargetBlock.NoTargetName or NifModelTargetBlock.UnresolvedTargetName)
+            if (!bindings[position].Match.IsResolved)
             {
                 continue;
             }
-            else
+
+            var target = bindings[position].Match.TargetBlock;
+            if (!groups.TryGetValue(target, out var positions))
             {
-                key = "name:" + match.Name;
+                positions = [];
+                groups.Add(target, positions);
             }
 
-            if (!seen.Add(key))
+            positions.Add(position);
+        }
+
+        var dropped = new List<int>();
+        foreach (var positions in groups.Values)
+        {
+            if (positions.Count < 2)
             {
-                return true;
+                continue;
+            }
+
+            // Bindings are in controlled-block order, so the first position is the lowest index.
+            var kept = bindings[positions[0]];
+            for (var member = 1; member < positions.Count; member++)
+            {
+                var other = bindings[positions[member]];
+                if (other.Block.Priority != kept.Block.Priority)
+                {
+                    reason = NifModelAnimationReasons.RepeatedDifferingPriority;
+                    code = NifModelAnimationReasons.RepeatedDifferingPriorityCode;
+                    return false;
+                }
+
+                if (!SameContent(kept.Block.InterpolatorRef, other.Block.InterpolatorRef))
+                {
+                    reason = NifModelAnimationReasons.RepeatedDifferingContent;
+                    code = NifModelAnimationReasons.RepeatedDifferingContentCode;
+                    return false;
+                }
+            }
+
+            for (var member = 1; member < positions.Count; member++)
+            {
+                var other = bindings[positions[member]];
+                // A shared interpolator is typed through the kept block, so the collapse is recorded on the sequence.
+                var covered = other.Block.InterpolatorRef == kept.Block.InterpolatorRef
+                    ? new[] { sequence }
+                    : BindingBlocks(sequence, other.Block.InterpolatorRef);
+                AddNative(pending, covered, NifModelAnimationReasons.Collapsed(kept.Ordinal, positions.Count),
+                    NifModelAnimationReasons.RepeatedCollapsedCode, sequence, other.Ordinal, null);
+                dropped.Add(positions[member]);
             }
         }
 
-        return false;
+        dropped.Sort();
+        for (var index = dropped.Count - 1; index >= 0; index--)
+        {
+            bindings.RemoveAt(dropped[index]);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     RE-21 step 3: two interpolators are identical when they are one block, or when both map every channel (none
+    ///     blocked, neither native) to bit-identical tracks (<see cref="NifModelTrackContent" />). Anything that cannot be
+    ///     proven identical counts as different.
+    /// </summary>
+    private bool SameContent(int first, int second)
+    {
+        if (first == second)
+        {
+            return true;
+        }
+
+        if (!_source.IsBlock(first) || !_source.IsBlock(second))
+        {
+            return false;
+        }
+
+        var left = NifModelInterpolatorChannels.Map(_source, first);
+        var right = NifModelInterpolatorChannels.Map(_source, second);
+        if (left.IsNative || right.IsNative || left.Channels.Count != right.Channels.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Channels.Count; index++)
+        {
+            var (a, b) = (left.Channels[index], right.Channels[index]);
+            if (a.IsBlocked || b.IsBlocked || a.Channel is null || b.Channel is null ||
+                !NifModelTrackContent.Equal(a.Channel.ToTrack(0), b.Channel.ToTrack(0)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The guard behind D7: true when two tracks drive one (node, property), which Shared rejects.</summary>

@@ -159,42 +159,84 @@ public sealed class NifModelAnimationReaderSequenceTests
     }
 
     /// <summary>
-    ///     D7: a sequence naming 'Bone' twice under NiTransformController keeps the WHOLE sequence native with the repeat
-    ///     reason: no clip, both interpolators native, its text keys 'text keys outside a clip', the manager 'manager: no
-    ///     clip'. Controls: the same file without the second block types a clip that validates (so dropping a duplicate would
-    ///     silently pass), and that clip with its tracks repeated is refused by Shared.
+    ///     RE-21 step 4: 'Bone' named twice under NiTransformController with identical content collapses to the lowest
+    ///     controlled block: one clip whose tracks equal the single-block file's, the dropped interpolator native with the
+    ///     collapse reason (kept index 0, multiplicity 2), and the document validates. Controls: the same tracks repeated
+    ///     are refused by Shared, so keeping both would fail; and a SHARED interpolator collapses the same way.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void RepeatedTarget_KeepsTheWholeSequenceNative(bool bigEndian)
+    public void RepeatedTarget_IdenticalContent_CollapsesToTheLowestBlock(bool bigEndian)
     {
-        var (state, graph) = ReadGraph(RepeatedTargetFixture(bigEndian, true));
+        var (singleState, singleGraph) = ReadGraph(RepeatedTargetFixture(bigEndian, Repeat.None));
+        var single = NifModelAnimationReader.ReadNif(singleState, singleGraph, TestContext.Current.CancellationToken);
+        var singleClip = Assert.Single(single.Clips);
 
-        var result = NifModelAnimationReader.ReadNif(state, graph, TestContext.Current.CancellationToken);
-
-        Assert.Empty(result.Clips);
-        foreach (var block in new[] { 3, 4, 5 })
+        foreach (var repeat in new[] { Repeat.IdenticalCopy, Repeat.SharedInterpolator })
         {
-            var disposition = result.Dispositions[block];
-            Assert.Equal(ModelSourceCoverageKind.NativeOnly, disposition.Kind);
-            Assert.Equal(NifModelAnimationReasons.RepeatedTarget, disposition.Reason);
-            Assert.DoesNotContain(DecisionsFor(result, block), static decision => decision.IsTyped);
+            var (state, graph) = ReadGraph(RepeatedTargetFixture(bigEndian, repeat));
+            var result = NifModelAnimationReader.ReadNif(state, graph, TestContext.Current.CancellationToken);
+
+            var clip = Assert.Single(result.Clips);
+            Assert.Equal("Death", clip.Name);
+            Assert.Equal(singleClip.TransformTracks.Count, clip.TransformTracks.Count);
+            for (var index = 0; index < clip.TransformTracks.Count; index++)
+            {
+                Assert.True(NifModelTrackContent.Equal(singleClip.TransformTracks[index], clip.TransformTracks[index]));
+                Assert.Equal(1, clip.TransformTracks[index].NodeIndex);
+            }
+
+            SceneValidation.ValidateStructure(Assemble(graph, result.Clips), TestContext.Current.CancellationToken);
+            var collapsedBlock = repeat == Repeat.IdenticalCopy ? 5 : 3;
+            Assert.Contains(DecisionsFor(result, collapsedBlock), static decision =>
+                decision.Code == NifModelAnimationReasons.RepeatedCollapsedCode &&
+                decision.Disposition.Reason == NifModelAnimationReasons.Collapsed(0, 2) && decision.ControlledBlock == 1);
+            Assert.Equal(ModelSourceCoverageKind.Typed, result.Dispositions[4].Kind);
+            if (repeat == Repeat.IdenticalCopy)
+            {
+                Assert.Equal(ModelSourceCoverageKind.NativeOnly, result.Dispositions[5].Kind);
+            }
         }
 
-        Assert.Equal(NifModelAnimationReasons.TextKeysOutsideClip, result.Dispositions[6].Reason);
-        Assert.Equal(NifModelAnimationReasons.ManagerNoClip, result.Dispositions[2].Reason);
-
-        var (singleState, singleGraph) = ReadGraph(RepeatedTargetFixture(bigEndian, false));
-        var single = NifModelAnimationReader.ReadNif(singleState, singleGraph, TestContext.Current.CancellationToken);
-        var clip = Assert.Single(single.Clips);
-        Assert.Equal("Death", clip.Name);
-        Assert.All(clip.TransformTracks, static track => Assert.Equal(1, track.NodeIndex));
-        SceneValidation.ValidateStructure(Assemble(singleGraph, single.Clips), TestContext.Current.CancellationToken);
-        var repeated = new SceneAnimation("Death", [], transformTracks: clip.TransformTracks.Concat(clip.TransformTracks),
-            clock: clip.Clock);
+        var repeated = new SceneAnimation("Death", [],
+            transformTracks: singleClip.TransformTracks.Concat(singleClip.TransformTracks), clock: singleClip.Clock);
         Assert.Throws<InvalidDataException>(() => SceneValidation.ValidateStructure(
             Assemble(singleGraph, [repeated]), TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     RE-21 steps 2 and 5: repeated targets whose content differs (the second pose translation is 1, 0, 0), or whose
+    ///     priorities differ, keep the WHOLE sequence native with their reason: no clip, the text keys 'text keys outside a
+    ///     clip', the manager 'manager: no clip'. Control: the identical copy collapses (previous test), so the content
+    ///     comparison is what separates them.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RepeatedTarget_DifferingContentOrPriority_KeepsTheWholeSequenceNative(bool bigEndian)
+    {
+        foreach (var (repeat, reason) in new[]
+                 {
+                     (Repeat.DifferentContent, NifModelAnimationReasons.RepeatedDifferingContent),
+                     (Repeat.DifferentPriority, NifModelAnimationReasons.RepeatedDifferingPriority)
+                 })
+        {
+            var (state, graph) = ReadGraph(RepeatedTargetFixture(bigEndian, repeat));
+            var result = NifModelAnimationReader.ReadNif(state, graph, TestContext.Current.CancellationToken);
+
+            Assert.Empty(result.Clips);
+            foreach (var block in new[] { 3, 4, 5 })
+            {
+                var disposition = result.Dispositions[block];
+                Assert.Equal(ModelSourceCoverageKind.NativeOnly, disposition.Kind);
+                Assert.Equal(reason, disposition.Reason);
+                Assert.DoesNotContain(DecisionsFor(result, block), static decision => decision.IsTyped);
+            }
+
+            Assert.Equal(NifModelAnimationReasons.TextKeysOutsideClip, result.Dispositions[6].Reason);
+            Assert.Equal(NifModelAnimationReasons.ManagerNoClip, result.Dispositions[2].Reason);
+        }
     }
 
     /// <summary>
@@ -329,12 +371,23 @@ public sealed class NifModelAnimationReaderSequenceTests
         return builder.Build();
     }
 
+    /// <summary>How <see cref="RepeatedTargetFixture" /> repeats the 'Bone' controlled block.</summary>
+    private enum Repeat
+    {
+        None,
+        IdenticalCopy,
+        SharedInterpolator,
+        DifferentContent,
+        DifferentPriority
+    }
+
     /// <summary>
     ///     Root (node 0) with child Bone (node 1); a manager lists sequence 'Death' (block 3), which names 'Bone' under
-    ///     NiTransformController once, or twice when <paramref name="repeat" /> holds (interpolators 4 and 5), with text
-    ///     keys at block 6.
+    ///     NiTransformController once, or twice per <paramref name="repeat" />: a second interpolator (block 5) that is an
+    ///     identical copy, the SAME interpolator 4, a copy whose pose translation is 1, 0, 0, or an identical copy at
+    ///     priority 20 instead of 15. Text keys at block 6.
     /// </summary>
-    private static byte[] RepeatedTargetFixture(bool bigEndian, bool repeat)
+    private static byte[] RepeatedTargetFixture(bool bigEndian, Repeat repeat)
     {
         var builder = new NifTestFileBuilder(bigEndian, Bs);
         var root = builder.AddString("Root");
@@ -342,15 +395,21 @@ public sealed class NifModelAnimationReaderSequenceTests
         var death = builder.AddString("Death");
         var type = builder.AddString(TransformController);
         var start = builder.AddString("start");
-        var blocks = repeat
-            ? new[] { Controlled(4, bone, type, 15), Controlled(5, bone, type, 15) }
-            : new[] { Controlled(4, bone, type, 15) };
+        var blocks = repeat switch
+        {
+            Repeat.None => new[] { Controlled(4, bone, type, 15) },
+            Repeat.SharedInterpolator => new[] { Controlled(4, bone, type, 15), Controlled(4, bone, type, 15) },
+            Repeat.DifferentPriority => new[] { Controlled(4, bone, type, 15), Controlled(5, bone, type, 20) },
+            _ => new[] { Controlled(4, bone, type, 15), Controlled(5, bone, type, 15) }
+        };
         Add(builder, 0, "NiNode", Node(root, [1], 2));
         Add(builder, 1, "NiNode", Node(bone, []));
         Add(builder, 2, "NiControllerManager", Manager(0, [3], -1));
         Add(builder, 3, "NiControllerSequence", Sequence(death, blocks, 6, 2));
         Add(builder, 4, "NiTransformInterpolator", TransformInterpolator(-1));
-        Add(builder, 5, "NiTransformInterpolator", TransformInterpolator(-1));
+        Add(builder, 5, "NiTransformInterpolator", repeat == Repeat.DifferentContent
+            ? static w => w.F32s(1f, 0f, 0f).F32s(1f, 0f, 0f, 0f).F32(1f).Ref(-1)
+            : TransformInterpolator(-1));
         Add(builder, 6, "NiTextKeyExtraData", TextKeys((0f, start)));
         return builder.Build();
     }
