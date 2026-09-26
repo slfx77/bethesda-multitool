@@ -240,9 +240,12 @@ Read this before section 4, which it changes.
   as the start deviation, which can equal the entire budget, so wide fixtures walked to the Float32-resolution wall
   (14 failures). The rigorous quantity was sent back (~15:50): within a segment nothing beyond the leaf's own E; at
   an internal key the diameter of the previous segment's widened POINT enclosure at amount 1 (branch jump plus
-  rounding). Chain run-5 (15:52) GREEN: Media Models 610 of 610 (three new tests: per-leaf playback, the honest
-  random-class outcome, a clocked Squad track), Core 57 of 57. The reviewer is re-checking the reshaped term 2;
-  then commit on the branch, fast-forward canonical main, mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
+  rounding). Chain run-5 GREEN (610 of 610; three new tests). The re-review (`review/VERDICT-2.md`) HOLDS on every
+  item, with one remaining formal gap (the projection floor must allow for a start key up to D_a outside the box)
+  and a request for a threshold-adjacent fixture; both applied (`ec24839`), chain run-8 GREEN: Media Models 611 of
+  611, Core 57 of 57. **INTEGRATED: canonical Shared main fast-forwarded to `ec24839`** (0e29d1b, 07a4b91, ec24839
+  on 68335d3; none of the foundation's dirty files touched). Mailbox note published ~16:15. The BMT pin bump to
+  `ec24839` runs as `TestOutput/pin-ec24839-20260926/chain.ps1`; commit it when green. Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
 - **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
