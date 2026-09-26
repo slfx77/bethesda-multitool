@@ -386,12 +386,12 @@ Slices 1-9 add the animation stage as components that tests call directly with a
 | 9 | Document-level Bucket-B hops A1-anim, A2-anim (classifier), A3-anim, A8, and the 170-degree control, through the stage | none | `T/Core/Modeling/RealAsset/NifAnimation*OracleTests.cs`, `tools/scripts/nif_curve_eval.py` |
 | 10 | SA1 on the pin, then the switch-over | **SA1** (Bethesda may implement it; mailbox) | Pin bump to canonical main's tip; NifModelReader (`animations:`, row budget :175), NifModelCoverage (the classifier replaces the 'later-cut(1b)' reasons), NifModelProbe, NifModelReader.CheckRoots and NifModelFormatMetadata (`.kf` admission, BS 24-33), BethesdaModelRegistration (`bmt.skeleton`), MeshCommand (`--skeleton`), D4 and D14 answers; hops A2-anim end to end and B for animation |
 | 11 | Blender animation | **SA9** (Media.Blender claim) | BlendAdmission, package, `import_model.py`, `readback.py`; hops B', C, D |
-| 12 | Non-unit rotation keys typed | **SA2** | Mapping row switch; `1hmaim.kf` and `2haattackrightdown.kf` become controls |
-| 13 | Euler rotation | **SA3** plus RE-20 | Mapping and coverage |
-| 14 | Property and visibility tracks | **SA4** | Material, layer and node target maps (1a MaterialByFedBlock is first-only: NifModelMaterialReader.cs:256-261) |
-| 15 | Morph per target, B-spline morph | **SA5** | Morphs |
+| 12 | Non-unit rotation keys typed | none (SA2 withdrawn: slice 1 types them through `NifRotationKeyEngineRule`, the engine's own exact normalization, RE-17) | DONE in slices 1-2; `1hmaim.kf` and `2haattackrightdown.kf` become controls |
+| 13 | Euler rotation | none since Shared `68335d3` (`SceneEulerRotationTrack`, `SceneEulerOrder.Xyz`, RE-20 composition) | Mapping and coverage |
+| 14 | Property and visibility tracks | none since Shared `68335d3` (`ScenePropertyTrack`, `ScenePropertyTarget`, `ScenePropertyKind`) | Material, layer and node target maps (1a MaterialByFedBlock is first-only: NifModelMaterialReader.cs:256-261) |
+| 15 | Morph per target, B-spline morph | none since Shared `68335d3` (`SceneMorphTargetTrack` over `SceneCurve`) | Folded into slice 7 |
 | 16a | Component TBC | none, but needs RE-19 | Mapping; control: X360 `vgeardoorr106.nif` block 242 (translation, 3 of 14 keys with continuity != bias) |
-| 16b | Quaternion TBC | **SA6** plus RE-17 | Mapping; control: `sneak2hhattackspin.kf` block 85 |
+| 16b | Quaternion TBC and QUADRATIC | none since Shared `68335d3` (`SceneInterpolation.GamebryoSquad` + `SceneGamebryoSquadPolicy.PcFloat32`; RE-24 inner points from the reader). GLB still refuses Squad until its certificate exists (foundation). | Mapping; control: `sneak2hhattackspin.kf` block 85 |
 | 17 | Gate 1b (owner) | after 10 and 11 | Hops A0, A1-anim, A2-anim, A3-anim, A8, B, B', C, D, E, F; the 170-degree control; Dropped only with later-cut reasons; legacy outputs byte-identical; peak memory recorded |
 
 ### Slice 0 detail: the manifest
@@ -497,6 +497,8 @@ Rows without an archive named are in FNV PC Fallout - Meshes.bsa. Also pin the e
 ---
 
 ## 5 Shared asks (exact contract missing at 66bf702)
+
+**Status at canonical Shared `68335d3` (2026-09-26):** SA1 landed (`88303fa`, `e842d08`, `ef01f74`); SA2 withdrawn (RE-17); SA3, SA4, SA5 and the SA6 PC sampler landed (`84c6486`, `23d1617`, `c1995ac`), with GLB writers for Euler, properties and per-target morphs; SA7/SA8 (`8edca2e`) and SA12 (`e00e4cc`..) landed earlier; SA9 landed as Blender native animation (`7f3935d`, `005a4a8`, `1f8a898`); SA11 done. Open: SA10 (track-level `SceneElementRef`; native rows keep track identity in the payload) and the SA6 GLB certificate plus the Xbox 360 Squad sampler (foundation, per its 2026-09-26 note). The table below is the record as asked.
 
 | # | Ask | Population [M] | Why |
 |---|---|---|---|
