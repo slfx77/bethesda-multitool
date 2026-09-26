@@ -226,9 +226,13 @@ Read this before section 4, which it changes.
   4*max(E)/p. Chain `TestOutput/sa6-squad-certificate-20260926/chain.ps1 run-1` (Core + Media test builds, Models
   namespace, Core rotation classes): run-3 GREEN after two guard fixes (an overflowed rounding bound or enclosure
   now reads as unbounded and splits instead of throwing; the collapse message names the Float32-resolution wall).
-  COMMITTED on the branch as `0e29d1b` (16 files, +1,568/-98). Spec section 8 records the deviations. An
-  adversarial review agent is checking the terms; when it holds, fast-forward canonical main (the branch touches
-  none of the foundation's dirty files) and note the commit in the mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
+  COMMITTED on the branch as `0e29d1b` (16 files, +1,568/-98). Spec section 8 records the deviations. The
+  adversarial review (`TestOutput/sa6-squad-certificate-20260926/review/VERDICT.md`, transliteration and
+  experiments beside it): trustworthy on every accepted input (7,000+ leaves, zero per-leaf violations) but two
+  derivation defects (term 2 at an internal key across a FastNormalize branch mismatch; E_u's quotient rounding), an
+  inexact duration, a needless discontinuity flag on the outer-weight straddle (a third of the keys), and tests that
+  compare track-wide instead of per leaf. Six repairs were sent to the implementer (~15:15). When its fixes land:
+  chain run-4, re-review if term 2 changed shape, commit, fast-forward canonical main, mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
 - **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
