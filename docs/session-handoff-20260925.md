@@ -234,9 +234,9 @@ Read this before section 4, which it changes.
   FLOAT_VECTOR `custom_normal` attribute instead of `normals_split_custom_set`; Blender returns it verbatim (0.0000
   degrees; unit vectors even on the degenerate corner). Done in Shared `import_model.py` on branch
   `bethesda/blender-float3-custom-normals-v1` (worktree `C:/dev/Multitool-worktrees/shared-blender-normals-20260926`,
-  UNCOMMITTED until the rerun confirms it). The rerun of hop D with that importer (`run_blender_hops.py d --shared
-  <that worktree>` on the `68335d3` packages) writes `TestOutput/gate1a-blender-20260926-normals/`, log
-  `gate1a-blender-20260926-normals-run-1.log`. ⚠ `import_model.py` is one of the files the paused foundation left
+  COMMITTED `005eb0a`). The rerun of hop D with that importer (`run_blender_hops.py d --shared <that worktree>`
+  on the `68335d3` packages, `TestOutput/gate1a-blender-20260926-normals/receipt.md`): 206 of 209 pass, both
+  controls detected, all 38 custom-normal failures gone; the 3 left are the console skin packages below (old exe). ⚠ `import_model.py` is one of the files the paused foundation left
   DIRTY in canonical: this branch integrates only after that working tree is committed.
 - 3 failures (X360 creatures): the packed skin path left each partition's own bone index in zero-weight slots, so a
   point shared by two partitions got different lanes and the welding importer refused it. Fixed in the BMT reader:
