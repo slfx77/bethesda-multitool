@@ -18,6 +18,8 @@ pushed) unless it says otherwise.
 | `5dfc8ecc`, `11a3f64d` | `docs/design/sa3-sa5-curve-contracts-proposal-20260925.md`: the SA3 to SA6 proposal, with SA6 in section 6a. |
 | `dc972c12` .. `06a0ff58` | `docs/design/sa1-glb-clock-lowering-20260925.md`: the SA1 specification and its delivery record. |
 | `f64d4f71`, `a638e75a` | The gate-1a Blender harness (`tools/scripts/gate1a/blender/`) and its version-read fix. |
+| `01b5da2b` | Harness fix: Blender 5.1 is not long-path aware, so its glTF importer reports "Please select a file" for a GLB path of 260 or more characters. 22 of the 57 sample GLBs are 264 to 297 characters, and B' failed 12 of 12 launches on each. B' now stages those GLBs at a SHA-256-verified short copy, and the launcher refuses any longer path argument. Self-check: 110 of 110. |
+| `4f96355e` | This handoff: the foundation's answers (section 3a). |
 
 **Shared SA1** (GLB clip and track clock lowering): branch `bethesda/animation-clock-lowering-v1` at `51ef128`,
 rebased onto main `dacc231`, in worktree `C:/dev/Multitool-worktrees/shared-clock-lowering-20260925` (clean). It was
@@ -37,6 +39,10 @@ handed to the foundation at 17:31. The foundation recorded it for integration; i
     ```
     python tools/scripts/gate1a/blender/run_blender_hops.py all --out TestOutput/gate1a-blender-20260925 --artifacts TestOutput/pin-dacc231-20260925/gate/artifacts.json
     ```
+    The latest log is `full-4.log`, restarted at 21:55 after `01b5da2b`. Its B' receipts from before the fix are
+    reused for short paths, and the three long-path failures (m0-0015, m0-0017, m0-0019) rerun on their own because
+    the command changed. Before the fix, `full-3.log` had 3 samples pass (m0-0011, m0-0014, m0-0024) and those 3 fail;
+    the VEC4 + VEC3 control runs after every sample, so it has not run yet in the full run.
     Exit codes: 0 pass; 1 a check failed; 2 refused; 3 aborted, for example after an hour below 6 GiB, which is
     normal on this machine. Just rerun it.
   - Read `TestOutput/gate1a-blender-20260925/receipt.md`.
