@@ -210,6 +210,28 @@ Read this before section 4, which it changes.
   decides the property controllers in coverage). Landing record `TestOutput/cut1b-slice14-20260926/README.md`, which
   also records the retail texture-transform gate: ROTATE and SCALE_U/V refuse wherever translation != center (Shared's
   `SceneTextureTransform` has no center); a derived companion offset track would be exact (follow-up candidate).
+- **Slice 10 is blocked on two Blender gaps (found 2026-09-26 ~17:25).** At the pin, `BlendAnimationAdmission.Validate`
+  THROWS for the whole document on any clip with property tracks ('Material and visibility channels require native
+  Blender property bindings') and on any GamebryoSquad track ('requires certified Blender conversion'). So switching the
+  reader over would turn `mesh convert --format blend` Unsupported for every NIF with material, texture or visibility
+  animation and every QUADRATIC/TBC quaternion. Under D3 ('close the gaps first') both close before slice 10. GLB also
+  still refuses Squad under `Xbox360Estimate` (X360 files) and PS3 is blocked: an owner/RE item.
+- **Blender property animation: DONE on Shared branch `bethesda/blender-property-animation-v1`** (worktree
+  `C:/dev/Multitool-worktrees/shared-blender-property-20260926`): `c3ffc93` = the foundation's uncommitted slice
+  verbatim; `da616d4` = the float3 custom-normal importer (cherry-pick of 005eb0a); `d645136` compile + test repairs;
+  `add3684` completes WIP items 2-6 (specular refused where the blend draws the unlit color, via the shared predicate
+  `BlendAdmission.EmissionKeepsLighting`; the C# visibility-driver reservation; the real-Blender
+  `BlendPropertyAnimationIntegrationTests` with a clip-swap control; metadata + doc; a flaky temp-dir count fixed).
+  Portable 568 pass; ALL 14 real-Blender integration cases pass (evidence
+  `TestOutput/blender-property-20260926/`, runner `blender-run.ps1`: one Blender, >= 6 GiB, BelowNormal, watchdog).
+  Finding for the clock lowering (pre-existing, not property-specific): a Loop wrap is two keys one Float32 step apart,
+  and Blender's F-curve search treats keys within 0.01 frame as one, so a frame exactly on a wrap shows the pre-wrap
+  value.
+  **NOT INTEGRATED: the fast-forward of canonical main needs the canonical working tree's 15 WIP paths restored to HEAD
+  first (git refuses otherwise), and the auto-mode classifier DENIED that as irreversible local destruction, although
+  every byte is preserved in `c3ffc93` and in `C:/dev/Multitool-worktrees/foundation-blender-property-wip-backup-20260926/`
+  (SHA256SUMS; verified live == backup == commit on all 15). OWNER DECISION: allow the restore + `merge --ff-only`, or do
+  it by hand. Do not retry or route around it.**
 - **Slice 9 agent (started ~17:20, Opus 5.5):** hops A1-anim, A2-anim, A3-anim, A8, the 170-degree and RE-17
   controls, staged under `TestOutput/cut1b-slice9-20260926/staging/`; it keeps `REPORT.md` current per hop, so a
   cut-off run still leaves a report. Then build, run with `RUN_BUCKET_B=1`, commit; then slice 10 (switch-over).
