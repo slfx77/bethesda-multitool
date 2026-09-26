@@ -217,3 +217,29 @@ who did it and when.
 The player's slerp is taken as exact-real, as the existing certificate does. Blender still refuses Squad. The Xbox
 360 estimate sampler is unimplemented and refuses. The certificate proves the export against `SceneGamebryoSquad`;
 that sampler's agreement with the engine is RE-24's evidence, not this document's.
+
+## 8. Implementation notes (2026-09-26, branch `bethesda/gamebryo-squad-certificate-v1` at `0e29d1b`)
+
+Two things the implementation does differently from the text above, both for a measured reason:
+
+- **Term 2 uses a local rounding bound, not a track-wide pre-pass.** Evaluating a whole segment with U = [0, 1]
+  makes the FastNormalize refinement's dependency problem explode: the factor's enclosure reaches magnitude 5, the
+  outer dot spans about [-100, 100], and the final E comes out between 10 and 1000, so 4 E_max / p would exceed the
+  whole budget on every real turn. Instead each sub-interval carries its own E (the section 3 rules over its own U),
+  and term 2 is 4 max(E_this, E_prev) / p where E_prev is the E of the leaf that produced the sub-interval's start
+  key (0 for the first key, whose segment's first leaf contains u = 0). That covers the three discrepancies the term
+  exists for: the interior sampler deviation (2 E_this / p), the chord between the Float32 endpoints against the
+  chord between the exact endpoints (2 max / p), and the internal key, whose emitted value came from the preceding
+  segment at amount 1 (its leaf's E). On a narrow leaf E is 1e-5 to 4e-4, so the term costs 0.015 to 0.085 degrees.
+- **An overflowed enclosure is unbounded and splits; it never throws.** A first version refused any sub-interval
+  whose rounding bound or enclosure endpoint overflowed to infinity, which refused every wide fixture at its root
+  interval. The node now keeps an overflowed bound as positive infinity and `Enclose` returns the whole line for a
+  non-finite endpoint; every downstream comparison then fails and the sub-interval subdivides, exactly as the
+  "finite and at most AllowedRadians" test intends. Nothing unbounded can be accepted, so this cannot certify more
+  than a finite enclosure would.
+
+Results at `0e29d1b` (BMT `TestOutput/sa6-squad-certificate-20260926/run-3/`): Core and Media builds 0 errors, no
+warning in the changed files; Media Models 607 of 607, Core rotation classes 57 of 57. The feasibility prototype
+(`prototype/RESULT.md`) predicted the key counts: 8 to 24 keys for 10 to 60-degree segments, about 700 for 120 and
+170 degrees.
+

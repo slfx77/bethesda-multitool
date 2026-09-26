@@ -224,8 +224,11 @@ Read this before section 4, which it changes.
   term 2 uses each sub-interval's own E (max with the leaf that produced its start key), because a whole-segment E
   explodes through the refinement's dependency problem; the chain of three discrepancies is still covered by
   4*max(E)/p. Chain `TestOutput/sa6-squad-certificate-20260926/chain.ps1 run-1` (Core + Media test builds, Models
-  namespace, Core rotation classes) running; an adversarial review agent is checking the terms. Then: commit on the
-  branch, fast-forward canonical main (the branch touches none of the foundation's dirty files), mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
+  namespace, Core rotation classes): run-3 GREEN after two guard fixes (an overflowed rounding bound or enclosure
+  now reads as unbounded and splits instead of throwing; the collapse message names the Float32-resolution wall).
+  COMMITTED on the branch as `0e29d1b` (16 files, +1,568/-98). Spec section 8 records the deviations. An
+  adversarial review agent is checking the terms; when it holds, fast-forward canonical main (the branch touches
+  none of the foundation's dirty files) and note the commit in the mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
 - **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
