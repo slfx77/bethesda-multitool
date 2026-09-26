@@ -195,6 +195,27 @@ Read this before section 4, which it changes.
   `TestOutput/cut1b-slice78-20260926/BRIEF.md`, staging under `.../staging/`; the hop-D investigation above. If
   either was cut off, its staging or investigate-d output is partial: read it before using it.
 
+## 3d. Owner instruction 2026-09-26 ~13:55: with the foundation paused, Bethesda handles its work too
+
+- Acting for the foundation means: Shared changes go on `bethesda/` branches in worktrees of
+  `C:/dev/Multitool/Multitool.Shared`, are built and tested there with the foundation's own gate, and are integrated
+  by fast-forwarding canonical `main` (`git -C C:/dev/Multitool/Multitool.Shared merge --ff-only <branch>`), with the
+  commit listed in the Bethesda mailbox section so the foundation can review on resume. The mailbox note of
+  13:50 says so.
+- **The canonical checkout is DIRTY with the foundation's unfinished Blender property-binding slice**
+  (`git -C C:/dev/Multitool/Multitool.Shared status`: `import_model.py` +331 lines, `BlendAdmission`,
+  `BlendAnimationAdmission`, `BlendAnimationClockCurves`, `BlendAnimationCurve(s)`, `BlendAnimationMetadata`,
+  `BlendReasonCodes`, the package manifest and mapper, a deleted `LICENSE.BMT.txt`, and `docs/bethesda-session-handoff.md`).
+  It is unbuilt and its intent is only what the mailbox says ("remaining Squad/property bindings"). Never stage,
+  discard or overwrite it; a fast-forward that would touch those files is refused by git, which is the guard.
+- **SA6 GLB certificate for `GamebryoSquad`:** spec `docs/design/sa6-squad-glb-certificate-20260926.md`
+  (`2ad4fa2e`), being implemented by an agent in `C:/dev/Multitool-worktrees/shared-squad-certificate-20260926`
+  (branch `bethesda/gamebryo-squad-certificate-v1` from `68335d3`). Next: build the Media tests there with the
+  Shared gate (see `TestOutput/sa1-precision-20260925/chain.ps1` for the pattern; add the Core tests since
+  `SceneGamebryoSquad` becomes public), adversarially review the error terms against the spec, then fast-forward
+  main and note it in the mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
+  (ruling D3 wants the gaps closed first).
+
 ## 4. Next steps, in order
 
 1. (DONE, then superseded: see 3c.) The SA1 repair is integrated and repaired on main; the pin bump to `68335d3`
