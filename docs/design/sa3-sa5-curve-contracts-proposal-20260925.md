@@ -2,7 +2,7 @@
 
 Status: proposal for the foundation's review, 2026-09-25. Nothing in Shared is edited until the foundation agrees
 the shape and the file split (section 7). Owner: bethesda (SA3 to SA6 assigned at Shared `a5f9e1b`). SA6 (quaternion
-TBC and QUADRATIC rotation) waits for RE-24, which is running.
+TBC and QUADRATIC rotation) is section 6a, added after RE-24 settled the engine rule.
 
 Why: the owner ruled that every vocabulary gap is closed before the cut-1b switch-over (D3), with one decode path
 (D5) and no lossy extras (D11). Three of the gaps are SA3 (per-axis Euler rotation), SA4 (material, texture-layer and
@@ -139,6 +139,34 @@ Each gets its source policy (SA7). The coverage classifier drops the correspondi
 3. GLB: Euler certification, morph-target merge, then property pointer channels and visibility.
 4. Blender (SA9).
 5. SA6 after RE-24.
+
+## 6a. SA6 addendum: engine quaternion Squad (after RE-24, 2026-09-25)
+
+RE-24 (`docs/formats/nif-animation-engine-behavior-20260925.md`, confirmed with corrections) settles the engine rule:
+- TBC (key type 3) and QUADRATIC (key type 2) rotations both evaluate as Squad(u; q_i, a_i, b_(i+1), q_(i+1)) =
+  Slerp(2u(1-u), Slerp(u, q_i, q_(i+1)), Slerp(u, a_i, b_(i+1))), with the weight formed in Float32.
+- Every Slerp is RE-17's counter-warped nlerp with FastNormalize and no sign flip. A shortest-path flip inside the
+  Squad is up to 55 to 94 degrees wrong on retail segments. A textbook exact Squad differs by up to 2.43 degrees
+  (9.79 on the 211 segments whose inner points are more than 90 degrees apart).
+- The inner points come from the engine's own Float32 Log and Exp. For TBC they come from CalculateDVals; for
+  QUADRATIC, from Shoemake's Intermediate with self-neighbours at the ends. Keys are chain-flipped and W-clamped but
+  not normalized.
+- Retail: 901 distinct TBC rotation groups (1,391 instances, 46,662 keys); 0 QUADRATIC rotation groups.
+
+Proposed contract:
+- **`SceneInterpolation.GamebryoSquad`** for keyed quaternion Rotation tracks only. Its values use the CubicSpline
+  layout with quaternions: per key, the incoming inner point b_i, the key q_i and the outgoing inner point a_i. The
+  reader computes the inner points engine-faithfully (RE-24 implementation rule), so Shared never re-derives
+  Kochanek-Bartels or Intermediate points and stores no T, C, B for rotations.
+- **Sampling** reuses `SceneGamebryoRotation.InterpolateComponents` (the SA12 counter-warped nlerp, signs as
+  authored) for the three slerps and forms the weight in Float32. The final normalization follows SA12's stated
+  policy: a normalized orientation, not FNV's FastNormalize amplitude. Key normalization is not assumed; validation
+  accepts the chain-flipped, W-clamped keys that `ValidateRotations` already accepts. Before the first key, Shared
+  holds (the engine extrapolates, but retail never reaches that point).
+- **GLB:** bounded LINEAR conversion within 0.1 degrees (Approximated), like SA12. The Squad of three normalized
+  nlerps is not polynomial, so the quaternion certificate needs a Squad curve adapter. This extends your SA12
+  machinery: do you want to own it, or should I draft it under a claim?
+- **Blender (SA9):** resampled quaternion keys within the same bound, or native F-curves if one proves exact.
 
 ## 7. Questions for the foundation
 
