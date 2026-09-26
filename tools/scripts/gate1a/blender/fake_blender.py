@@ -299,6 +299,9 @@ def fake_gltf_import(bpy, filepath, config, invocation):
     import fake_bpy
     import numpy as np
     from glb_reader import Glb
+    if len(os.path.abspath(filepath)) > 259:
+        # Blender 5.1 is not long-path aware: io_scene_gltf2's isfile() is False for a longer path that exists.
+        raise RuntimeError('Error: Please select a file')
     with open(filepath, 'rb') as f:
         glb = Glb(f.read())
     document = glb.json

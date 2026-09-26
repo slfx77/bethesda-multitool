@@ -36,6 +36,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import traceback
@@ -110,6 +111,24 @@ class Runner:
         path = os.path.join(self.out, 'work', *[bl.safe_name(p) for p in parts])
         os.makedirs(path, exist_ok=True)
         return path
+
+    def stage_short(self, path):
+        """A content-addressed copy of ``path`` under ``<out>/in``, for a path Blender cannot open (over MAX_PATH).
+
+        Blender 5.1 is not long-path aware (see ``bl.MAX_PATH_ARGUMENT``); 22 of the 57 dacc231 sample GLBs sit at
+        264 to 297 characters. The copy is verified by SHA-256 before use and reused when its bytes already match.
+        """
+        digest = bl.sha256_file(path)
+        staged = os.path.join(self.out, 'in', digest[:16] + os.path.splitext(path)[1].lower())
+        if not os.path.isfile(staged) or bl.sha256_file(staged) != digest:
+            os.makedirs(os.path.dirname(staged), exist_ok=True)
+            temporary = staged + '.tmp'
+            shutil.copyfile(path, temporary)
+            if bl.sha256_file(temporary) != digest:
+                os.remove(temporary)
+                raise SystemExit('staging %s did not reproduce its bytes' % path)
+            os.replace(temporary, staged)
+        return staged
 
     def launch(self, spec):
         if self.args.dry_run:
@@ -202,12 +221,16 @@ def run_bprime(runner, samples, missing=()):
         runner.log("  B' %s" % unit)
         work = runner.work('bprime', unit)
         mesh_nodes = compare_bprime.glb_mesh_nodes(glb)
+        # Only a GLB whose path Blender cannot open is staged, so a short path keeps its command and its receipts.
+        target, inputs = os.path.abspath(glb), {'glb': glb}
+        if len(target) > bl.MAX_PATH_ARGUMENT:
+            target = inputs['staged'] = runner.stage_short(glb)
         judged = []
         for k in range(1, repeats + 1):
             dump = os.path.join(work, 'readback-%02d.json' % k)
             spec = bl.LaunchSpec('bprime', unit, 'import-%02d' % k,
-                                 runner.script_command('readback', ['--import-glb', os.path.abspath(glb), '--out', dump]),
-                                 inputs={'glb': glb}, scripts={'readback': runner.scripts['readback']}, outputs={'dump': dump},
+                                 runner.script_command('readback', ['--import-glb', target, '--out', dump]),
+                                 inputs=inputs, scripts={'readback': runner.scripts['readback']}, outputs={'dump': dump},
                                  note='fresh process %d of %d' % (k, repeats))
             receipt = runner.launch(spec)
             if runner.args.dry_run:

@@ -1127,6 +1127,58 @@ def zip_read(path, name):
 # --------------------------------------------------------------------------------------------------------------------
 
 
+def section_long_paths(report, out):
+    report.section("2b. MAX_PATH: an overlong GLB is staged short, and an overlong argument never launches")
+    root = fresh(out, 'long-paths')
+    state = write_scenario(root, gltfCustomAttributeFailEvery=2)
+    nested = os.path.join(root, 'n' * 200)
+    os.makedirs(nested)
+    long_glb = quad_glb(os.path.join(nested, 'long.glb'))
+    length = len(os.path.abspath(long_glb))
+    report.expect('the synthetic GLB exists at a path longer than MAX_PATH (%d characters)' % bl.MAX_PATH_ARGUMENT,
+                  length > bl.MAX_PATH_ARGUMENT and os.path.isfile(long_glb), length)
+
+    # Control: handed that path directly, the fake Blender fails the way Blender 5.1 does.
+    dump = os.path.join(root, 'direct.json')
+    command = bl.blender_script_command(FAKE, READBACK, ['--import-glb', os.path.abspath(long_glb), '--out', dump])
+    launcher = bl.Launcher(bl.Limits(), probe=plenty(), foreign_processes=lambda: [])
+    record = launcher.run(command, os.path.join(root, 'direct.out'), os.path.join(root, 'direct.err'),
+                          env=bl.child_environment()[0])
+    stderr = bl.tail_text(os.path.join(root, 'direct.err')) or ''
+    report.expect('control: given the long path directly, the fake import fails with "Please select a file" and writes no dump',
+                  record['outcome'] == bl.OUTCOME_NONZERO and 'Please select a file' in stderr and not os.path.isfile(dump),
+                  (record['outcome'], stderr[-300:]))
+
+    # The guard: the same command through launch() is refused before admission and no process starts.
+    before = invocations(state)
+    store = bl.LaunchStore(root, {'sha256': 'selfcheck'})
+    spec = bl.LaunchSpec('bprime', 'long', 'import-01', command, inputs={'glb': long_glb}, outputs={'dump': dump})
+    receipt = bl.launch(spec, store, launcher)
+    run_record = receipt['run']
+    report.expect('launch() refuses an overlong path argument: launch-error naming MAX_PATH, no admission, no process',
+                  run_record['outcome'] == bl.OUTCOME_LAUNCH_ERROR and 'MAX_PATH' in run_record.get('error', '')
+                  and receipt['admission'] is None and invocations(state) == before, run_record)
+
+    # The fix: hop B' imports a SHA-256-verified short copy and passes; a short path is never staged.
+    manifest = os.path.join(root, 'artifacts.json')
+    with open(manifest, 'w', encoding='utf-8') as f:
+        json.dump({'schema': 'gate1a-artifacts/1', 'samples': [
+            {'id': 'selfcheck-long :: overlong path', 'key': 'selfcheck', 'glb': long_glb}]}, f)
+    code, receipt = drive(os.path.join(root, 'run'), manifest, '--repeats', '2', command='bprime')
+    rows = [r for r in (receipt or {}).get('launches', []) if r['hop'] == 'bprime']
+    commands = {r['unit']: json.load(open(r['receipt'], encoding='utf-8'))['command'] for r in rows}
+    targets = {unit: c[c.index('--import-glb') + 1] for unit, c in commands.items()}
+    sample = [t for unit, t in targets.items() if unit != 'control-vec4-vec3']
+    control = targets.get('control-vec4-vec3')
+    report.expect("hop B' passes over the overlong GLB by importing a short copy with the same SHA-256",
+                  code == 0 and hop(receipt, 'bprime')['passed'] and len(sample) == 1 and len(sample[0]) <= bl.MAX_PATH_ARGUMENT
+                  and os.path.dirname(sample[0]) == os.path.join(os.path.abspath(os.path.join(root, 'run')), 'in')
+                  and bl.sha256_file(sample[0]) == bl.sha256_file(long_glb), (code, targets))
+    report.expect("the short-path control GLB is imported from where it was built (never staged)",
+                  control is not None and os.path.basename(control) == 'custom_attributes.glb'
+                  and os.sep + 'in' + os.sep not in control, control)
+
+
 def hop(receipt, name):
     return receipt['summary']['hops'][name]
 
@@ -1300,6 +1352,7 @@ def main(argv=None):
         section_launcher(report, args.out)
         manifest = small_manifest(args.out)
         section_driver(report, args.out, manifest)
+        section_long_paths(report, args.out)
         section_comparators(report, args.out, args.real_packages)
         if not args.skip_end_to_end:
             section_end_to_end(report, args.out, manifest)

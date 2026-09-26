@@ -77,6 +77,11 @@ OUTCOME_WATCHDOG_UNMEASURED = 'watchdog-unmeasured'
 OUTCOME_PRIORITY = 'priority-not-below-normal'
 HARNESS_OUTCOMES = (OUTCOME_TIMEOUT, OUTCOME_WATCHDOG_FREE, OUTCOME_WATCHDOG_PRIVATE, OUTCOME_LAUNCH_ERROR,
                     OUTCOME_WATCHDOG_UNMEASURED, OUTCOME_PRIORITY)
+# Windows MAX_PATH is 260 characters including the terminating NUL. Blender 5.1 is not long-path aware: its glTF
+# importer's isfile() is False for a longer path that exists and it reports "Please select a file" (measured
+# 2026-09-25 on 22 of the 57 dacc231 sample GLBs, 264 to 297 characters), and its Python cannot write a longer dump
+# path either. A launch whose command carries a longer absolute path is refused before admission, never run.
+MAX_PATH_ARGUMENT = 259
 UNMEASURED_SAMPLES = 8  # consecutive unreadable samples (2 s at the default 0.25 s poll) before a fail-closed kill
 KILL_EXIT_CODE = 0x4B494C4C  # 'KILL', recorded as the exit code of a process the harness terminated
 
@@ -605,6 +610,11 @@ class Launcher:
 # --------------------------------------------------------------------------------------------------------------------
 
 
+def overlong_path_arguments(command):
+    """The absolute path arguments of ``command`` longer than MAX_PATH_ARGUMENT characters."""
+    return [argument for argument in command if os.path.isabs(argument) and len(argument) > MAX_PATH_ARGUMENT]
+
+
 def safe_name(text, limit=120):
     return ''.join(c if c.isalnum() or c in '-_.' else '_' for c in str(text))[:limit]
 
@@ -732,6 +742,7 @@ def launch(spec, store, launcher, env=None, retry_failed=False, log=None):
         return receipt
     fingerprint, fingerprint_document = store.fingerprint(spec)
     missing = [role for role, path in spec.inputs.items() if not path or not os.path.isfile(path)]
+    overlong = overlong_path_arguments(spec.command)
     stdout_path, stderr_path = store.log_paths(spec)
     base = {'schema': LaunchStore.SCHEMA, 'hop': spec.hop, 'unit': spec.unit, 'name': spec.name, 'note': spec.note,
             'command': spec.command, 'fingerprint': fingerprint, 'fingerprintDocument': fingerprint_document,
@@ -740,10 +751,12 @@ def launch(spec, store, launcher, env=None, retry_failed=False, log=None):
     for path in spec.outputs.values():
         if path and os.path.isfile(path):
             os.remove(path)  # a stale output must never pass for this launch's result (a failed launch included)
-    if missing:
+    if missing or overlong:
+        error = ('input(s) missing before launch: %s' % ', '.join(missing) if missing else
+                 'path argument(s) longer than MAX_PATH (%d characters), which Blender cannot open or write: %s'
+                 % (MAX_PATH_ARGUMENT, '; '.join('%d characters: %s' % (len(a), a) for a in overlong)))
         base.update(complete=True, admission=None, environmentScrubbed=[],
-                    run={'outcome': OUTCOME_LAUNCH_ERROR, 'exitCode': None, 'seconds': 0.0,
-                         'error': 'input(s) missing before launch: %s' % ', '.join(missing)},
+                    run={'outcome': OUTCOME_LAUNCH_ERROR, 'exitCode': None, 'seconds': 0.0, 'error': error},
                     outputs={role: {'path': path, 'sha256': None, 'exists': False} for role, path in spec.outputs.items()})
         store.write(spec, base)
         return base
