@@ -107,9 +107,12 @@ These override section 3 where they differ. Quote the mailbox before acting; the
     sampler differs.
   - Validate the inner-point slots as quaternions, not tangents.
 
-## 3b. Work started after the pause note (2026-09-25, 21:55 to 22:10)
+## 3b. Work done after the pause note (2026-09-25, 21:55 to 22:07)
 
-- **SA1 precision repair: written, and building when the session may have stopped.** Claim delivered 21:58 (mailbox).
+- **SA1 precision repair: DELIVERED at 22:06, ready for the foundation to integrate.** Claim delivered 21:58; delivery
+  note delivered 22:06:03. Results: Release Media.Tests build 99 warnings (none in the changed files), 0 errors;
+  Models namespace 398 of 398, no skips (the foundation's 394, both `74dbe96` cases included, plus 4 new). Next:
+  when the foundation merges it, bump the pin to the latest main (always the latest).
   - Shared branch `bethesda/clock-intermediate-rounding-v1` at `90fad2e`, from `b80f9f6`, in worktree
     `C:/dev/Multitool-worktrees/shared-clock-lowering-20260925`. It is committed locally, never offered, and was not
     built at commit time.
@@ -123,16 +126,16 @@ These override section 3 where they differ. Quote the mailbox before acting; the
   - Chain: `TestOutput/sa1-precision-20260925/chain.ps1 <label>` (Media.Tests build, then the Models namespace).
     Evidence in `run-1/` and `chain-run-1.log`. Expect the foundation's 392 of 394 to become 394 of 394, plus the new
     cases.
-  - When green, publish the delivery (branch, commit, results) to the mailbox; the foundation integrates.
-- **Slices 3 and 5:** the agent finished: 19 source files and 6 test files, untracked in this worktree, plus its report.
-  Chain: `TestOutput/cut1b-slice35-20260925/chain.ps1 <label>` (portable build, then the Modeling and NIF animation
-  namespaces). Evidence in `run-1/` and `chain-run-1.log`. Commit only when green. The agent flagged three compile
-  risks: tuple literals in a collection expression passed to `DefaultAvObjectPalette`, `Candidates[^1]` on an
-  `IReadOnlyList`, and the method-group conversion to `ModelCompanionResolver`. Owner decisions it lists: a null
+- **Slices 3 and 5: COMMITTED `57fd0db7`** (portable build 0 errors first time; 26 new tests pass with 0 skipped; the
+  Modeling and NIF animation namespaces pass 830, 0 failed, 3,426 opt-in skips unchanged). The agent's report:
+  evidence `TestOutput/cut1b-slice35-20260925/run-1/`. Owner decisions it lists: a null
   text-key label becomes an empty event with `IsNullLabel`; a misaligned text-key block stays native; empty names
   are valid keys; an unreadable palette blocks every lookup; provenance lists each name once.
-- **Blender run:** stopped for this build window, then resumed by the same background command as `full-5.log`.
-  Resume it with the section 2 command if it is not running.
+- **Blender run:** stopped for the build window and resumed as `full-5.log` at 22:06. It reuses its receipts and
+  was waiting for 6 GiB admission (about 4 GiB free) at m0-0015, the first long-path item. Resume it with the
+  section 2 command if it is not running. Still open from the agent's report: a Bucket-B check that every manifest
+  `.kf` resolves its pinned skeleton, the archive-order choice for duplicate skeleton paths, and how slice 10
+  opens a `--skeleton` outside the data VFS.
 
 ## 4. Next steps, in order
 
