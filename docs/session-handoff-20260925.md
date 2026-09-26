@@ -107,6 +107,33 @@ These override section 3 where they differ. Quote the mailbox before acting; the
     sampler differs.
   - Validate the inner-point slots as quaternions, not tangents.
 
+## 3b. Work started after the pause note (2026-09-25, 21:55 to 22:10)
+
+- **SA1 precision repair: written, and building when the session may have stopped.** Claim delivered 21:58 (mailbox).
+  - Shared branch `bethesda/clock-intermediate-rounding-v1` at `90fad2e`, from `b80f9f6`, in worktree
+    `C:/dev/Multitool-worktrees/shared-clock-lowering-20260925`. It is committed locally, never offered, and was not
+    built at commit time.
+  - Rule (`ModelGltfClockMap`): the rounding of the clip clock's output moves the track's local time by at most
+    |f_T| times half the Float32 spacing of C(tau). Within 2 ulp of the track clock's range the piece stays affine.
+    Beyond that it becomes held steps, one per Float32 clip value, with boundaries found by bisection with
+    `SceneAnimationClock.Map` and each held time from `T.Map`. Steps beyond the key budget are refused
+    (`RoundingBudgetMessage`, row `clock-budget-exceeded`).
+  - Tests added to `ModelGltfClockPrecisionTests`: every-instant checks with Clamp and Loop tracks, an
+    affine-stays-affine control, and the budget refusal.
+  - Chain: `TestOutput/sa1-precision-20260925/chain.ps1 <label>` (Media.Tests build, then the Models namespace).
+    Evidence in `run-1/` and `chain-run-1.log`. Expect the foundation's 392 of 394 to become 394 of 394, plus the new
+    cases.
+  - When green, publish the delivery (branch, commit, results) to the mailbox; the foundation integrates.
+- **Slices 3 and 5:** the agent finished: 19 source files and 6 test files, untracked in this worktree, plus its report.
+  Chain: `TestOutput/cut1b-slice35-20260925/chain.ps1 <label>` (portable build, then the Modeling and NIF animation
+  namespaces). Evidence in `run-1/` and `chain-run-1.log`. Commit only when green. The agent flagged three compile
+  risks: tuple literals in a collection expression passed to `DefaultAvObjectPalette`, `Candidates[^1]` on an
+  `IReadOnlyList`, and the method-group conversion to `ModelCompanionResolver`. Owner decisions it lists: a null
+  text-key label becomes an empty event with `IsNullLabel`; a misaligned text-key block stays native; empty names
+  are valid keys; an unreadable palette blocks every lookup; provenance lists each name once.
+- **Blender run:** stopped for this build window, then resumed by the same background command as `full-5.log`.
+  Resume it with the section 2 command if it is not running.
+
 ## 4. Next steps, in order
 
 1. Read the foundation section of the mailbox in full (memory rule), then act on its answers.
