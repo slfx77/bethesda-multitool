@@ -217,8 +217,15 @@ Read this before section 4, which it changes.
   (`git -C C:/dev/Multitool/Multitool.Shared status`: `import_model.py` +331 lines, `BlendAdmission`,
   `BlendAnimationAdmission`, `BlendAnimationClockCurves`, `BlendAnimationCurve(s)`, `BlendAnimationMetadata`,
   `BlendReasonCodes`, the package manifest and mapper, a deleted `LICENSE.BMT.txt`, and `docs/bethesda-session-handoff.md`).
-  It is unbuilt and its intent is only what the mailbox says ("remaining Squad/property bindings"). Never stage,
-  discard or overwrite it; a fast-forward that would touch those files is refused by git, which is the guard.
+  The foundation was briefly active after my 13:50 note: it left `docs/blender-property-animation-wip-20260926.md`
+  (untracked) and an uncommitted `WORKING-STATE.md` edit that acknowledge the takeover and ask that these edits,
+  `Python/import_model.py` above all, be PRESERVED. The WIP note lists seven unfinished items (review and compile the
+  C# and Python together; align unlit decisions between Python and C#; mirror the visibility-driver reservation in
+  C#; real Blender save/reopen property tests; `ModelBlendFormatMetadata` wording; scoped checks; commit before
+  verification and an AWE pin). Never stage, discard or overwrite the tree; a fast-forward that would touch those
+  files is refused by git, which is the guard. Consequence: the float3 custom-normal importer branch (`005eb0a`,
+  section 3e) integrates only after that slice is committed, whether by the foundation on resume or by me finishing
+  it per the WIP note once the cut-1b critical path (slices 14, 9, 10) is done.
 - **SA6 GLB certificate for `GamebryoSquad`:** spec `docs/design/sa6-squad-glb-certificate-20260926.md`
   (`2ad4fa2e`), being implemented by an agent in `C:/dev/Multitool-worktrees/shared-squad-certificate-20260926`
   (branch `bethesda/gamebryo-squad-certificate-v1` from `68335d3`). IMPLEMENTED (uncommitted in that worktree,
