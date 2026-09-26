@@ -133,6 +133,7 @@ tools/scripts/*
 # NIF feature probe + per-version cover tool (design docs/design/model-document-design-20260923.md §7.1):
 # a hand-written NIF reader and a set-cover planner any NIF tooling author can reuse.
 !tools/scripts/nif_feature_probe.py
+!tools/scripts/nif_curve_eval.py
 !tools/scripts/nif_cover.py
 !tools/scripts/nif_cover.README.md
 !tools/scripts/nif_cover_expectations.py
