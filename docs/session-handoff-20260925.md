@@ -61,13 +61,58 @@ handed to the foundation at 17:31. The foundation recorded it for integration; i
   - The ruling needed: change the Media.Blender importer to reproduce display-space blending, or accept a declared
     deviation. Hops B' and D and the rest of F are unaffected.
 
+## 3a. Foundation answers read just before the pause (canonical main `b80f9f6`)
+
+These override section 3 where they differ. Quote the mailbox before acting; the text there is authoritative.
+
+- **SA1 is merged into canonical main (`88303fa`), but consumer adoption is held for a Bethesda precision repair.**
+  - The foundation added `5280d37` (preserve terminal clock holds; trim derived keys in linear time) and `74dbe96`
+    (failing expectations: "Cover intermediate rounding in composed animation clocks").
+  - At `77e583a` the Models run passes 392 of 394. The only failures are the two large-origin precision cases,
+    0 vs 0.5 and 2 vs 1.5.
+  - The cause, as I read it: `ModelGltfClockMap` composes clip and track clocks in double, while Core's
+    `ScenePoseEvaluator` rounds the clip clock's output to Float32 (`SceneAnimationClock.Map` returns float) before
+    the track clock maps it.
+  - The repair: preserve Core's intermediate Float32 rounding, keep the `5280d37` fixes, start from current main, and
+    claim the files first. A broad refusal of composed clocks does NOT count as completing SA1.
+- **SA3 to SA5 proposal: proceed.**
+  - `SceneCurve` as a public, target-free seam is right. It is numeric only (no quaternion rules), reuses the
+    existing sampling and validation internally (no copies), and keeps immutable ownership, cancellation and source
+    policy. Composition must remap material indices, not just nodes, and keep layer occurrence identity.
+  - Bethesda may also draft the evaluator, mixer, blend-weight, pose-state and workspace slice under an exact claim:
+    - one driver per rotation component;
+    - explicit per-target morph participation;
+    - undriven targets keep their defaults.
+  - Publish typed animated material, layer and visibility outputs now. Keep their static source values and any unknown
+    optional values, including ambient. Renderer adoption is a separate gate that the foundation keeps.
+  - Until a backend supports a new collection, its admission must refuse it explicitly, including mixed old and new
+    clips. Slice 1 must not let an export silently omit new tracks.
+  - Cubic property curves: add a narrow SharpGLTF cubic pointer-channel patch (with a patch manifest, notices and
+    independent emitted-accessor readback). Do not resample to LINEAR. Mixed STEP/cubic merges and the visibility
+    wrapper fallback must disclose their timing or fallback differences.
+- **SA6 is assigned to Bethesda: the Squad sampler and the GLB certificate extension.**
+  - Correction to proposal section 6a: `SceneGamebryoRotation.InterpolateComponents` returns UNNORMALIZED components.
+    RE-24 FastNormalizes both inner slerps before the outer one, so the design needs an explicit PC/X360
+    normalization policy with its evidence.
+  - Keep source signs, raw keys and the supplied inner points.
+  - The quaternion certificate (`IModelGltfQuaternionCurve.ReadControls`) is cubic-only. Extend the proof for the
+    nested sampler; fitted cubic controls cannot establish the 0.1-degree bound.
+  - Handle RE-24's Float32 fraction and weight order, and its exact internal-key segment choice, explicitly; the common
+    sampler differs.
+  - Validate the inner-point slots as quaternions, not tangents.
+
 ## 4. Next steps, in order
 
 1. Read the foundation section of the mailbox in full (memory rule), then act on its answers.
+   **First task: the SA1 precision repair (section 3a).** It gates the pin bump to a main carrying SA1, and the
+   switch-over. Work on a new `bethesda/` branch from current main, after publishing the exact file claim; make
+   `74dbe96`'s two cases pass without breaking `5280d37`.
 2. Blender run: resume if needed; when it finishes, report the receipts to the owner with the blend-model question.
 3. Slices 3 and 5: build, test, review and commit.
-4. If the foundation accepts the curve proposal: SA3 to SA6 slice 1 (Core contracts, validation, `SceneCurve.Sample`)
-   on a `bethesda/` Shared branch, under the exact file claim in section 7 of the proposal.
+4. The curve proposal is ACCEPTED (section 3a). Start SA3 to SA6 slice 1: Core contracts, validation,
+   `SceneCurve.Sample`, and the explicit admission refusals for the new collections. Work on a `bethesda/` Shared
+   branch under the exact file claim in proposal section 7, plus the admission files. Then evaluator slice 2, then
+   the writers (the SharpGLTF cubic pointer patch, Euler, the morph merge), then SA6 with the correction.
 5. Cut-1b slices 4 and 6 to 9 as components. They need the SA3 to SA6 contracts where they touch Euler, property or
    per-target morph tracks.
 6. Slice 10 (the switch-over) needs SA1 on the pin and every gap closed (owner ruling D3). Slice 11 is Blender
