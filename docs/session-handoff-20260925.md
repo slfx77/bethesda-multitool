@@ -215,10 +215,17 @@ Read this before section 4, which it changes.
   discard or overwrite it; a fast-forward that would touch those files is refused by git, which is the guard.
 - **SA6 GLB certificate for `GamebryoSquad`:** spec `docs/design/sa6-squad-glb-certificate-20260926.md`
   (`2ad4fa2e`), being implemented by an agent in `C:/dev/Multitool-worktrees/shared-squad-certificate-20260926`
-  (branch `bethesda/gamebryo-squad-certificate-v1` from `68335d3`). Next: build the Media tests there with the
-  Shared gate (see `TestOutput/sa1-precision-20260925/chain.ps1` for the pattern; add the Core tests since
-  `SceneGamebryoSquad` becomes public), adversarially review the error terms against the spec, then fast-forward
-  main and note it in the mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
+  (branch `bethesda/gamebryo-squad-certificate-v1` from `68335d3`). IMPLEMENTED (uncommitted in that worktree,
+  ~15:00): new Media files `ModelGltfGamebryoSquadNode/Curve/Certificate/Rotation.cs` and
+  `ModelGltfQuaternionGeometry.cs` (the cubic certificate's helpers factored out); `SceneGamebryoSquad` public;
+  dispatch in `ModelGltfTransformChannels`, `ModelGltfAdmission`, `ModelGltfAnimationMetadata`,
+  `ModelGltfClockLowering` (policy kept through `WithoutClock`), `ModelGltfClockPrecision` (prior bound); tests
+  `ModelGlbGamebryoSquadTests` + rewritten `ModelGamebryoSquadAdmissionTests`; docs. One documented deviation:
+  term 2 uses each sub-interval's own E (max with the leaf that produced its start key), because a whole-segment E
+  explodes through the refinement's dependency problem; the chain of three discrepancies is still covered by
+  4*max(E)/p. Chain `TestOutput/sa6-squad-certificate-20260926/chain.ps1 run-1` (Core + Media test builds, Models
+  namespace, Core rotation classes) running; an adversarial review agent is checking the terms. Then: commit on the
+  branch, fast-forward canonical main (the branch touches none of the foundation's dirty files), mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
 - **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
