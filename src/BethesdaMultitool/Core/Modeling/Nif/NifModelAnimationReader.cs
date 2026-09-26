@@ -5,10 +5,11 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     Cut-1b slices 4 and 6 (plan section 1.6, owner rulings D6, D7 and D11, RE-22): assembles the slice 1, 2, 3 and 5
-///     components into Shared clips. One clip per NiControllerSequence, and for a <c>.nif</c> one <c>(controllers)</c>
-///     clip for the free-running NiTransformControllers. A component that tests call directly: NifModelReader does not call
-///     it until the switch-over (slice 10), so every shipped output is unchanged.
+///     Cut-1b slices 4, 6 and 7 (plan sections 1.6 and 1.8, owner rulings D6, D7 and D11, RE-21, RE-22 and RE-23):
+///     assembles the slice 1, 2, 3, 5 and 7 components into Shared clips. One clip per NiControllerSequence, and for a
+///     <c>.nif</c> one <c>(controllers)</c> clip for the free-running NiTransformControllers and NiGeomMorpherControllers.
+///     A component that tests call directly: NifModelReader does not call it until the switch-over (slice 10), so every
+///     shipped output is unchanged.
 /// </summary>
 /// <remarks>
 ///     <para>Sequence clips (slice 4):</para>
@@ -58,6 +59,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             with a repeat and no duplicate is dropped without a recorded decision.
 ///         </item>
 ///         <item>
+///             Morph weights (slice 7): a controlled block whose Controller Type is exactly <c>NiGeomMorpherController</c>
+///             binds its Node Name like a transform block, then its Interpolator ID to the first Frame Name of the target's
+///             first morpher's NiMorphData (exact bytes, RE-23 rule 5). The Base (morph 0) stays native with the RE-23
+///             reason; two blocks binding one morph both stay native (RE-21 step 7); the others map through
+///             <see cref="NifModelAnimationMorphs" /> and <see cref="NifModelMorphTracks" /> into one whole-vector track or
+///             per-target tracks per occurrence, with the controlled block's Priority as each track's source policy.
+///         </item>
+///         <item>
 ///             A sequence that is admitted becomes a clip even when every one of its channels stays native: the clip then
 ///             carries its clock, events and policies, and each missing channel is a recorded decision.
 ///         </item>
@@ -65,9 +74,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <para>The <c>(controllers)</c> clip (slice 6, D6, RE-22 rules 1 and 3):</para>
 ///     <list type="bullet">
 ///         <item>
-///             The NiTransformControllers in block order that are free-running (flags 0x20 clear and no controlled block
-///             references them) and active (flags 0x08 set), after the sequences, named exactly
-///             <see cref="ControllersClipName" />, bound to their Target block's occurrences.
+///             The NiTransformControllers and NiGeomMorpherControllers in block order that are free-running (flags 0x20
+///             clear and no controlled block references them) and active (flags 0x08 set), after the sequences, named
+///             exactly <see cref="ControllersClipName" />, bound to their Target block's occurrences. A morpher binds only
+///             when it is the first NiGeomMorpherController on its target's chain (the one the cut-1a reader types).
 ///         </item>
 ///         <item>
 ///             No clip clock; each track carries slice 2's free-running controller clock. A refused clock (inactive,
@@ -106,6 +116,7 @@ internal sealed class NifModelAnimationReader
     private const int NoOrdinal = -1;
 
     private static readonly byte[] TransformControllerBytes = Encoding.ASCII.GetBytes(TransformControllerType);
+    private static readonly byte[] MorpherControllerBytes = Encoding.ASCII.GetBytes(NifModelAnimationMorphs.MorpherControllerType);
 
     private readonly NifModelAnimationSource _source;
     private readonly CancellationToken _cancellationToken;
@@ -295,7 +306,8 @@ internal sealed class NifModelAnimationReader
 
         var pending = new List<NifModelAnimationDisposition>();
         var bindings = Bind(sequence, view, targets, pending);
-        if (!CollapseRepeats(sequence, bindings, pending, out var repeatReason, out var repeatCode))
+        var transforms = bindings.Where(static binding => !binding.IsMorph).ToList();
+        if (!CollapseRepeats(sequence, transforms, pending, out var repeatReason, out var repeatCode))
         {
             SequenceNative(sequence, view, repeatReason, repeatCode);
             return false;
@@ -303,7 +315,7 @@ internal sealed class NifModelAnimationReader
 
         var tracks = new List<SceneTransformTrack>();
         var sources = new List<(int Source, int Interpolator, SceneTransformProperty Property, int Node)>();
-        foreach (var (ordinal, block, match) in bindings)
+        foreach (var (ordinal, block, match, _) in transforms)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             if (!match.IsResolved)
@@ -337,6 +349,12 @@ internal sealed class NifModelAnimationReader
             return false;
         }
 
+        var morphVectors = new List<SceneMorphTrack>();
+        var morphTargets = new List<SceneMorphTargetTrack>();
+        var morphSources = new List<NifModelMorphTrackSource>();
+        ReadSequenceMorphs(sequence, bindings.Where(static binding => binding.IsMorph).ToList(), palette, pending,
+            morphVectors, morphTargets, morphSources);
+
         var events = ReadEvents(sequence, view, pending);
         int? accumulationNode = null;
         if (!noAccumulationRoot && targets.Match(accumulationRoot.Span) is { IsResolved: true } root &&
@@ -347,13 +365,14 @@ internal sealed class NifModelAnimationReader
 
         var clip = new SceneAnimation(
             Encoding.Latin1.GetString(nameBytes.Span),
-            [],
-            NifModelAnimationExtras.ForSequence(sequence, view, strings, sources),
+            morphVectors,
+            NifModelAnimationExtras.ForSequence(sequence, view, strings, sources, morphSources),
             tracks,
             clock: clock.Clock,
             timing: Timing,
             events: events,
-            sourcePolicy: NifModelSourcePolicyMapping.MapSequence(view, strings, accumulationNode));
+            sourcePolicy: NifModelSourcePolicyMapping.MapSequence(view, strings, accumulationNode),
+            morphTargetTracks: morphTargets);
         _clips.Add(clip);
         _decisions.Add(Typed(sequence, sequence, NoOrdinal, null));
         _decisions.Add(Native(sequence, NifModelAnimationReasons.SequenceNativeFields,
@@ -364,15 +383,15 @@ internal sealed class NifModelAnimationReader
     }
 
     /// <summary>
-    ///     Selects the transform controlled blocks and binds their targets; the other controlled blocks get their pending
-    ///     native decision here.
+    ///     Selects the transform and morph controlled blocks and binds their targets; the other controlled blocks get their
+    ///     pending native decision here.
     /// </summary>
-    private List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)> Bind(
+    private List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)> Bind(
         int sequence, NifControllerSequenceView view, NifModelTargetNames targets,
         List<NifModelAnimationDisposition> pending)
     {
         var strings = _source.Strings;
-        var bindings = new List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)>();
+        var bindings = new List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)>();
         for (var ordinal = 0; ordinal < view.ControlledBlocks.Length; ordinal++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -385,7 +404,9 @@ internal sealed class NifModelAnimationReader
                 continue;
             }
 
-            if (!controllerType.Span.SequenceEqual(TransformControllerBytes))
+            var isTransform = controllerType.Span.SequenceEqual(TransformControllerBytes);
+            var isMorph = !isTransform && controllerType.Span.SequenceEqual(MorpherControllerBytes);
+            if (!isTransform && !isMorph)
             {
                 var covered = _source.IsBlock(block.InterpolatorRef)
                     ? new[] { block.InterpolatorRef }
@@ -395,7 +416,7 @@ internal sealed class NifModelAnimationReader
                 continue;
             }
 
-            bindings.Add((ordinal, block, targets.Match(block.NodeNameIndex, strings)));
+            bindings.Add((ordinal, block, targets.Match(block.NodeNameIndex, strings), isMorph));
         }
 
         return bindings;
@@ -418,7 +439,7 @@ internal sealed class NifModelAnimationReader
     ///     content, so the caller keeps the whole sequence native.
     /// </summary>
     private bool CollapseRepeats(int sequence,
-        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)> bindings,
+        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)> bindings,
         List<NifModelAnimationDisposition> pending, out string reason, out string code)
     {
         reason = string.Empty;
@@ -593,6 +614,219 @@ internal sealed class NifModelAnimationReader
         }
     }
 
+    /// <summary>
+    ///     Slice 7, the sequence side: binds each morph controlled block to a morph of its target's first morpher by Frame
+    ///     Name, keeps the Base and any repeated morph native, maps the rest, and emits the assembled tracks per
+    ///     occurrence.
+    /// </summary>
+    private void ReadSequenceMorphs(
+        int sequence,
+        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)> bindings,
+        int? palette,
+        List<NifModelAnimationDisposition> pending,
+        List<SceneMorphTrack> vectors,
+        List<SceneMorphTargetTrack> targetTracks,
+        List<NifModelMorphTrackSource> sources)
+    {
+        var strings = _source.Strings;
+        var byTarget = new Dictionary<int, List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)>>();
+        var order = new List<int>();
+        foreach (var (ordinal, block, match, _) in bindings)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (!match.IsResolved)
+            {
+                AddNative(pending, BindingBlocks(sequence, block.InterpolatorRef), match.Reason!,
+                    NifModelTargetNames.Code(match.Block), sequence, ordinal, null);
+                continue;
+            }
+
+            if (match.Source == NifModelTargetSource.Palette && palette is { } paletteBlock)
+            {
+                pending.Add(Typed(paletteBlock, sequence, ordinal, null));
+            }
+
+            if (!byTarget.TryGetValue(match.TargetBlock, out var group))
+            {
+                group = [];
+                byTarget.Add(match.TargetBlock, group);
+                order.Add(match.TargetBlock);
+            }
+
+            group.Add((ordinal, block, match));
+        }
+
+        foreach (var targetBlock in order)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var group = byTarget[targetBlock];
+            if (NifModelAnimationMorphs.FirstMorpher(_source, targetBlock) is not { } morpher)
+            {
+                GroupNative(sequence, group, pending, NifModelAnimationReasons.MorphTargetNoMorpher,
+                    NifModelAnimationReasons.MorphTargetNoMorpherCode);
+                continue;
+            }
+
+            if (!_source.TryReadMorpherController(morpher, out var controllerView))
+            {
+                GroupNative(sequence, group, pending, NifModelAnimationReasons.MorpherUnreadable,
+                    NifModelAnimationReasons.MorpherUnreadableCode);
+                continue;
+            }
+
+            if (!NifModelAnimationMorphs.TryReadMorphData(_source, controllerView, out var data, out var reason,
+                    out var code))
+            {
+                GroupNative(sequence, group, pending, reason, code);
+                continue;
+            }
+
+            var slots = new List<(int Ordinal, NifControlledBlockView Block, int Morph)>();
+            foreach (var (ordinal, block, _) in group)
+            {
+                if (!NifAnimationStrings.TryGetRaw(strings, block.InterpolatorIdIndex, out var frameName,
+                        out var noFrameName) || noFrameName)
+                {
+                    AddNative(pending, BindingBlocks(sequence, block.InterpolatorRef),
+                        NifModelAnimationReasons.MorphFrameUnresolved,
+                        NifModelAnimationReasons.MorphFrameUnresolvedCode, sequence, ordinal, null);
+                    continue;
+                }
+
+                var morph = NifModelAnimationMorphs.FrameIndex(data, strings, frameName.Span);
+                if (morph < 0)
+                {
+                    AddNative(pending, BindingBlocks(sequence, block.InterpolatorRef),
+                        NifModelAnimationReasons.MorphFrameNotFound, NifModelAnimationReasons.MorphFrameNotFoundCode,
+                        sequence, ordinal, null);
+                    continue;
+                }
+
+                slots.Add((ordinal, block, morph));
+            }
+
+            var counts = new Dictionary<int, int>();
+            foreach (var slot in slots)
+            {
+                counts[slot.Morph] = counts.GetValueOrDefault(slot.Morph) + 1;
+            }
+
+            var results = new List<NifModelMorphTargetResult>();
+            var policies = new List<SceneAnimationTrackSourcePolicy?>();
+            var slotSources = new List<(int Ordinal, int Interpolator)>();
+            foreach (var (ordinal, block, morph) in slots)
+            {
+                var blocks = BindingBlocks(sequence, block.InterpolatorRef);
+                if (counts[morph] > 1)
+                {
+                    AddNative(pending, blocks, NifModelAnimationReasons.RepeatedMorphTarget,
+                        NifModelAnimationReasons.RepeatedMorphTargetCode, sequence, ordinal, null);
+                    continue;
+                }
+
+                if (morph == 0)
+                {
+                    AddNative(pending, blocks, NifModelAnimationReasons.BaseWeight,
+                        NifModelAnimationReasons.BaseWeightCode, sequence, ordinal, null);
+                    continue;
+                }
+
+                var result = NifModelAnimationMorphs.MapSlot(_source, morph, block.InterpolatorRef, null);
+                RecordSlot(result, sequence, ordinal, pending);
+                results.Add(result);
+                policies.Add(NifModelSourcePolicyMapping.MapTrack(block));
+                slotSources.Add((ordinal, result.InterpolatorBlock));
+            }
+
+            if (results.Count == 0)
+            {
+                continue;
+            }
+
+            var assembled = NifModelMorphTracks.Assemble(data.MorphCount, results, policies);
+            EmitMorphTracks(assembled, results, slotSources, group[0].Match.Occurrences, null, vectors, targetTracks,
+                sources);
+        }
+    }
+
+    /// <summary>Keeps every binding of one target group native with one reason.</summary>
+    private void GroupNative(int sequence,
+        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)> group,
+        List<NifModelAnimationDisposition> pending, string reason, string code)
+    {
+        foreach (var (ordinal, block, _) in group)
+        {
+            AddNative(pending, BindingBlocks(sequence, block.InterpolatorRef), reason, code, sequence, ordinal, null);
+        }
+    }
+
+    /// <summary>Records one mapped slot's decisions on the blocks it covers (or on the source when it covers none).</summary>
+    private static void RecordSlot(NifModelMorphTargetResult result, int source, int ordinal,
+        List<NifModelAnimationDisposition> pending)
+    {
+        var blocks = result.Blocks.Count == 0 ? new[] { source } : result.Blocks;
+        if (result.IsTyped)
+        {
+            foreach (var block in blocks)
+            {
+                pending.Add(Typed(block, source, ordinal, null));
+            }
+        }
+        else
+        {
+            AddNative(pending, blocks, result.NativeReason!, result.NativeCode!, source, ordinal, null);
+        }
+    }
+
+    /// <summary>
+    ///     Emits the assembled morph tracks on every occurrence of the target: the whole-vector track, or one per-target
+    ///     track per typed slot, with their extras source entries.
+    /// </summary>
+    private static void EmitMorphTracks(
+        NifModelMorphTracks assembled,
+        IReadOnlyList<NifModelMorphTargetResult> results,
+        IReadOnlyList<(int Source, int Interpolator)> slotSources,
+        IReadOnlyList<int> occurrences,
+        SceneAnimationClock? clock,
+        List<SceneMorphTrack> vectors,
+        List<SceneMorphTargetTrack> targetTracks,
+        List<NifModelMorphTrackSource> sources)
+    {
+        if (!assembled.HasTracks)
+        {
+            return;
+        }
+
+        var sourceByMorph = new Dictionary<int, (int Source, int Interpolator)>();
+        for (var index = 0; index < results.Count; index++)
+        {
+            sourceByMorph[results[index].MorphIndex] = slotSources[index];
+        }
+
+        foreach (var node in occurrences)
+        {
+            if (assembled.IsVector)
+            {
+                vectors.Add(assembled.VectorTrack(node, clock));
+                var slots = assembled.Typed
+                    .Select(slot => (Morph: slot.MorphIndex, sourceByMorph[slot.MorphIndex].Interpolator)).ToArray();
+                sources.Add(new NifModelMorphTrackSource(sourceByMorph[assembled.Typed[0].MorphIndex].Source, node,
+                    NifModelMorphTrackSource.VectorForm, NoRef, NoRef, NoRef, slots));
+                continue;
+            }
+
+            var tracks = assembled.TargetTracks(node, clock);
+            for (var index = 0; index < tracks.Count; index++)
+            {
+                var slot = assembled.Typed[index];
+                var (source, interpolator) = sourceByMorph[slot.MorphIndex];
+                targetTracks.Add(tracks[index]);
+                sources.Add(new NifModelMorphTrackSource(source, node, NifModelMorphTrackSource.TargetForm,
+                    interpolator, slot.MorphIndex, slot.TargetIndex, null));
+            }
+        }
+    }
+
     /// <summary>Slice 5: the sequence's text keys as events, in file order; the block's decision goes to pending.</summary>
     private IReadOnlyList<SceneAnimationEvent> ReadEvents(int sequence, NifControllerSequenceView view,
         List<NifModelAnimationDisposition> pending)
@@ -663,23 +897,32 @@ internal sealed class NifModelAnimationReader
         }
     }
 
-    /// <summary>Slice 6: the free-running, active NiTransformControllers become one <c>(controllers)</c> clip.</summary>
+    /// <summary>
+    ///     Slices 6 and 7: the free-running, active NiTransformControllers and NiGeomMorpherControllers become one
+    ///     <c>(controllers)</c> clip.
+    /// </summary>
     private void ReadControllers(NifModelNodeGraph graph)
     {
         var referenced = ReferencedControllers();
         var candidates = new List<(int Controller, NifTimeControllerHeader Header, NifModelInterpolatorChannels Channels,
             IReadOnlyList<int> Occurrences, SceneAnimationClock Clock)>();
+        var morphVectors = new List<SceneMorphTrack>();
+        var morphTargets = new List<SceneMorphTargetTrack>();
+        var morphSources = new List<NifModelMorphTrackSource>();
+        var typed = new List<(int Block, string Kind, NifTimeControllerHeader Header, int Interpolator)>();
         for (var controller = 0; controller < _source.BlockCount; controller++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            if (!_source.Is(controller, TransformControllerType))
+            if (_source.Is(controller, TransformControllerType))
             {
-                continue;
+                if (ReadCandidate(controller, graph, referenced) is { } candidate)
+                {
+                    candidates.Add(candidate);
+                }
             }
-
-            if (ReadCandidate(controller, graph, referenced) is { } candidate)
+            else if (_source.Is(controller, NifModelAnimationMorphs.MorpherControllerType))
             {
-                candidates.Add(candidate);
+                ReadMorphController(controller, graph, referenced, morphVectors, morphTargets, morphSources, typed);
             }
         }
 
@@ -694,7 +937,6 @@ internal sealed class NifModelAnimationReader
 
         var tracks = new List<SceneTransformTrack>();
         var sources = new List<(int Source, int Interpolator, SceneTransformProperty Property, int Node)>();
-        var typed = new List<(int Block, NifTimeControllerHeader Header, int Interpolator)>();
         foreach (var (controller, header, channels, occurrences, clock) in candidates)
         {
             if (Components(channels, occurrences).Any(key => counts[key] > 1))
@@ -711,7 +953,7 @@ internal sealed class NifModelAnimationReader
             if (tracks.Count > before)
             {
                 _decisions.Add(Typed(controller, controller, NoOrdinal, null));
-                typed.Add((controller, header, channels.Interpolator));
+                typed.Add((controller, NifModelAnimationExtras.TransformKind, header, channels.Interpolator));
             }
             else
             {
@@ -722,17 +964,19 @@ internal sealed class NifModelAnimationReader
             }
         }
 
-        if (tracks.Count == 0)
+        if (tracks.Count == 0 && morphVectors.Count == 0 && morphTargets.Count == 0)
         {
             return;
         }
 
+        typed.Sort(static (a, b) => a.Block.CompareTo(b.Block));
         _clips.Add(new SceneAnimation(
             ControllersClipName,
-            [],
-            NifModelAnimationExtras.ForControllers(typed, sources),
+            morphVectors,
+            NifModelAnimationExtras.ForControllers(typed, sources, morphSources),
             tracks,
-            timing: Timing));
+            timing: Timing,
+            morphTargetTracks: morphTargets));
     }
 
     /// <summary>
@@ -807,6 +1051,129 @@ internal sealed class NifModelAnimationReader
         }
 
         return (controller, header, channels, graph.OccurrencesByBlock[target], clock.Clock);
+    }
+
+    /// <summary>
+    ///     Slice 7, the embedded side (D6, RE-22 rule 3, RE-23): one free-running, active NiGeomMorpherController that is
+    ///     the first morpher on its placed target's chain maps every non-Base slot and emits the assembled tracks on each
+    ///     occurrence with the controller's clock; anything else keeps the controller and its slot blocks native.
+    /// </summary>
+    private void ReadMorphController(
+        int controller,
+        NifModelNodeGraph graph,
+        HashSet<int> referenced,
+        List<SceneMorphTrack> vectors,
+        List<SceneMorphTargetTrack> targetTracks,
+        List<NifModelMorphTrackSource> sources,
+        List<(int Block, string Kind, NifTimeControllerHeader Header, int Interpolator)> typed)
+    {
+        if (!_source.TryReadMorpherController(controller, out var view) || !view.ConsumedExactly)
+        {
+            Decide(controller, NifModelAnimationReasons.MorpherUnreadable,
+                NifModelAnimationReasons.MorpherUnreadableCode, controller);
+            return;
+        }
+
+        var header = view.Header;
+        var slotBlocks = view.Items.SelectMany(item => _source.InterpolatorBlocks(item.InterpolatorRef)).Distinct()
+            .ToArray();
+        if (NifModelClockMapping.IsSequenceDriven(header, referenced.Contains(controller)))
+        {
+            // As for a transform controller: the slots' NiBlend*Interpolators are classified as manager-side state.
+            Decide(controller, NifModelAnimationReasons.ManagerControlled,
+                NifModelAnimationReasons.ManagerControlledCode, controller);
+            return;
+        }
+
+        if (!header.IsActive)
+        {
+            var inactive = NifModelCurveBlock.InactiveController;
+            MorpherNative(controller, slotBlocks, NifModelAnimationReasons.Reason(inactive),
+                NifModelAnimationReasons.Code(inactive));
+            return;
+        }
+
+        var target = header.TargetRef;
+        if (!_source.IsBlock(target) || target >= graph.OccurrencesByBlock.Count ||
+            graph.OccurrencesByBlock[target].Count == 0)
+        {
+            MorpherNative(controller, slotBlocks, NifModelAnimationReasons.TargetNotPlaced,
+                NifModelAnimationReasons.TargetNotPlacedCode);
+            return;
+        }
+
+        if (NifModelAnimationMorphs.FirstMorpher(_source, target) != controller)
+        {
+            MorpherNative(controller, slotBlocks, NifModelAnimationReasons.ExtraMorpher,
+                NifModelAnimationReasons.ExtraMorpherCode);
+            return;
+        }
+
+        if (!NifModelAnimationMorphs.TryReadMorphData(_source, view, out var data, out var dataReason,
+                out var dataCode))
+        {
+            MorpherNative(controller, slotBlocks, dataReason, dataCode);
+            return;
+        }
+
+        if (view.Items.Length > 0)
+        {
+            AddNative(_decisions, _source.InterpolatorBlocks(view.Items[0].InterpolatorRef),
+                NifModelAnimationReasons.BaseWeight, NifModelAnimationReasons.BaseWeightCode, controller, NoOrdinal,
+                null);
+        }
+
+        var results = new List<NifModelMorphTargetResult>();
+        var policies = new List<SceneAnimationTrackSourcePolicy?>();
+        var hasCurve = false;
+        for (var morph = 1; morph < data.MorphCount; morph++)
+        {
+            var result = morph < view.Items.Length
+                ? NifModelAnimationMorphs.MapSlot(_source, morph, view.Items[morph].InterpolatorRef,
+                    view.Items[morph].WeightBits)
+                : NifModelMorphTargetResult.Native(morph, NoRef, [], NifModelAnimationReasons.MorphSlotNoItem,
+                    NifModelAnimationReasons.MorphSlotNoItemCode);
+            hasCurve |= result.HasCurve;
+            results.Add(result);
+            policies.Add(null);
+        }
+
+        var clock = NifModelClockMapping.MapFreeRunning(header, hasCurve);
+        if (clock.IsBlocked || clock.Clock is null)
+        {
+            var (reason, code) = clock.IsBlocked
+                ? (NifModelAnimationReasons.Reason(clock.Block), NifModelAnimationReasons.Code(clock.Block))
+                : (NifModelAnimationReasons.SentinelWithoutCurve, NifModelAnimationReasons.SentinelWithoutCurveCode);
+            MorpherNative(controller, results.SelectMany(static r => r.Blocks).Distinct().ToArray(), reason, code);
+            return;
+        }
+
+        var slotSources = new List<(int Source, int Interpolator)>();
+        foreach (var result in results)
+        {
+            RecordSlot(result, controller, NoOrdinal, _decisions);
+            slotSources.Add((controller, result.InterpolatorBlock));
+        }
+
+        var assembled = NifModelMorphTracks.Assemble(data.MorphCount, results, policies);
+        if (!assembled.HasTracks)
+        {
+            var first = results.First(static r => !r.IsTyped);
+            _decisions.Add(Native(controller, first.NativeReason!, first.NativeCode!, controller, NoOrdinal, null));
+            return;
+        }
+
+        EmitMorphTracks(assembled, results, slotSources, graph.OccurrencesByBlock[target], clock.Clock, vectors,
+            targetTracks, sources);
+        _decisions.Add(Typed(controller, controller, NoOrdinal, null));
+        typed.Add((controller, NifModelAnimationExtras.MorpherKind, header, NoRef));
+    }
+
+    /// <summary>Keeps a morpher and its slot blocks native with one reason.</summary>
+    private void MorpherNative(int controller, IReadOnlyList<int> slotBlocks, string reason, string code)
+    {
+        Decide(controller, reason, code, controller);
+        AddNative(_decisions, slotBlocks, reason, code, controller, NoOrdinal, null);
     }
 
     /// <summary>Every controller a controlled block of any NiControllerSequence in the file references (RE-22 rule 1).</summary>

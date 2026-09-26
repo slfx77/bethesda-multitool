@@ -10,8 +10,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     The slice-1 lossless views of one file's animation blocks, read from a <see cref="NifModelReadState" /> exactly as
 ///     the renderer's view readers read them (<see cref="NifControllerSequenceNameTrackReader" />,
 ///     <see cref="NifKeyframeDataTrackReader" />, <see cref="NifBsplineTransformReader" />, <see cref="NifTextKeyReader" />,
-///     <see cref="NifTimeControllerReader" />), plus the few reference fields the model reader takes from the decoded blocks.
-///     Every method checks the block type first and refuses rather than guessing.
+///     <see cref="NifTimeControllerReader" />, and since slice 7 <see cref="NifGeomMorpherReader" /> and
+///     <see cref="NifKeyGroupReader.TryReadDataBlockView" />), plus the few reference fields the model reader takes from
+///     the decoded blocks. Every method checks the block type first and refuses rather than guessing.
 /// </summary>
 internal sealed class NifModelAnimationSource
 {
@@ -25,8 +26,14 @@ internal sealed class NifModelAnimationSource
     private const string RotationAccumulationType = "BSRotAccumTransfInterpolator";
     private const string BsplineTransformType = "NiBSplineTransformInterpolator";
     private const string BsplineCompTransformType = "NiBSplineCompTransformInterpolator";
+    private const string BsplineFloatType = "NiBSplineFloatInterpolator";
+    private const string BsplineCompFloatType = "NiBSplineCompFloatInterpolator";
     private const string BsplineDataType = "NiBSplineData";
     private const string BsplineBasisType = "NiBSplineBasisData";
+    private const string FloatInterpolatorType = "NiFloatInterpolator";
+    private const string FloatDataType = "NiFloatData";
+    private const string MorpherControllerType = "NiGeomMorpherController";
+    private const string MorphDataType = "NiMorphData";
 
     private readonly byte[] _bytes;
 
@@ -83,6 +90,15 @@ internal sealed class NifModelAnimationSource
     public bool Inherits(int reference, string ancestor)
     {
         return IsBlock(reference) && State.Schema.Inherits(State.Blocks[reference].Type, ancestor);
+    }
+
+    /// <summary>The absolute offset one past a block's last byte.</summary>
+    /// <param name="block">A block index of the file.</param>
+    /// <returns>The block's data offset plus its size.</returns>
+    public int BlockEnd(int block)
+    {
+        var info = State.Info.Blocks[block];
+        return info.DataOffset + info.Size;
     }
 
     /// <summary>Reads an NiControllerSequence through the slice-1 view reader.</summary>
@@ -165,6 +181,14 @@ internal sealed class NifModelAnimationSource
         return Is(block, BsplineTransformType) || Is(block, BsplineCompTransformType);
     }
 
+    /// <summary>True when the block is one of the two float B-spline interpolators (slice 7, morph weights).</summary>
+    /// <param name="block">A stored ref.</param>
+    /// <returns>True for NiBSplineFloatInterpolator and NiBSplineCompFloatInterpolator.</returns>
+    public bool IsBsplineFloat(int block)
+    {
+        return Is(block, BsplineFloatType) || Is(block, BsplineCompFloatType);
+    }
+
     /// <summary>Reads a transform B-spline interpolator through the slice-1 view reader.</summary>
     /// <param name="block">The block index.</param>
     /// <param name="view">The view.</param>
@@ -176,6 +200,19 @@ internal sealed class NifModelAnimationSource
                NifBsplineTransformReader.TryReadInterpolatorView(_bytes, State.Info, State.Info.Blocks[block],
                    out view) &&
                view.Kind == NifBsplineInterpolatorKind.Transform;
+    }
+
+    /// <summary>Reads a float B-spline interpolator through the slice-1 view reader (slice 7, morph weights).</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view (one static word, one handle, and for the Comp form one offset and half range).</param>
+    /// <returns>False when the block is not a readable float B-spline interpolator.</returns>
+    public bool TryReadBsplineFloat(int block, [NotNullWhen(true)] out NifBsplineInterpolatorView? view)
+    {
+        view = null;
+        return IsBsplineFloat(block) &&
+               NifBsplineTransformReader.TryReadInterpolatorView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view) &&
+               view.Kind == NifBsplineInterpolatorKind.Float;
     }
 
     /// <summary>Reads an NiBSplineData block through the slice-1 view reader.</summary>
@@ -211,10 +248,58 @@ internal sealed class NifModelAnimationSource
                NifTextKeyReader.TryReadView(_bytes, State.Info, State.Info.Blocks[block], out view);
     }
 
+    /// <summary>Reads an NiGeomMorpherController through the slice-7 view reader.</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not a readable 20.2.0.7 NiGeomMorpherController.</returns>
+    public bool TryReadMorpherController(int block, [NotNullWhen(true)] out NifGeomMorpherControllerView? view)
+    {
+        view = null;
+        return Is(block, MorpherControllerType) &&
+               NifGeomMorpherReader.TryReadControllerView(_bytes, State.Info, State.Info.Blocks[block], out view);
+    }
+
+    /// <summary>Reads the frame table of an NiMorphData block through the slice-7 view reader.</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not a readable 20.2.0.7 NiMorphData.</returns>
+    public bool TryReadMorphData(int block, [NotNullWhen(true)] out NifMorphDataView? view)
+    {
+        view = null;
+        return Is(block, MorphDataType) &&
+               NifGeomMorpherReader.TryReadMorphDataView(_bytes, State.Info, State.Info.Blocks[block], out view);
+    }
+
+    /// <summary>Reads an NiFloatInterpolator through the slice-7 view reader.</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiFloatInterpolator of exactly 8 bytes.</returns>
+    public bool TryReadFloatInterpolator(int block, out NifFloatInterpolatorView view)
+    {
+        view = default;
+        return Is(block, FloatInterpolatorType) &&
+               NifGeomMorpherReader.TryReadFloatInterpolatorView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view);
+    }
+
+    /// <summary>
+    ///     Reads an NiFloatData block's one key group through the slice-1 key-group reader. Whether the group consumes
+    ///     the block exactly is the caller's check (<see cref="NifKeyGroupView.EndOffset" /> against <see cref="BlockEnd" />).
+    /// </summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiFloatData or its group does not read.</returns>
+    public bool TryReadFloatData(int block, out NifKeyGroupView view)
+    {
+        view = default;
+        return Is(block, FloatDataType) &&
+               NifKeyGroupReader.TryReadDataBlockView(_bytes, State.Info, State.Info.Blocks[block], out view);
+    }
+
     /// <summary>
     ///     The blocks an interpolator references for its keys, without mapping anything: the interpolator itself, then its
-    ///     Data ref (a transform interpolator) or its Spline Data and Basis Data refs (a transform B-spline), where those
-    ///     name blocks of the file. Used to mark a whole binding native.
+    ///     Data ref (a transform or float interpolator) or its Spline Data and Basis Data refs (a transform or float
+    ///     B-spline), where those name blocks of the file. Used to mark a whole binding native.
     /// </summary>
     /// <param name="interpolator">A stored Interpolator ref.</param>
     /// <returns>The blocks; empty when the ref names no block.</returns>
@@ -230,7 +315,11 @@ internal sealed class NifModelAnimationSource
         {
             AddIfBlock(blocks, transform.DataRef);
         }
-        else if (IsBsplineTransform(interpolator) &&
+        else if (TryReadFloatInterpolator(interpolator, out var scalar))
+        {
+            AddIfBlock(blocks, scalar.DataRef);
+        }
+        else if ((IsBsplineTransform(interpolator) || IsBsplineFloat(interpolator)) &&
                  NifBsplineTransformReader.TryReadInterpolatorView(_bytes, State.Info, State.Info.Blocks[interpolator],
                      out var spline))
         {

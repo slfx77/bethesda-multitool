@@ -240,7 +240,7 @@ public sealed class NifModelAnimationReaderSequenceTests
     }
 
     /// <summary>
-    ///     An XYZ_ROTATION (Euler) group keeps the rotation channel native with 'Euler rotation: no Shared form (SA3)' on the
+    ///     An XYZ_ROTATION (Euler) group keeps the rotation channel native with 'Euler rotation: not mapped yet (slice 13)' on the
     ///     interpolator and its data, while the clip keeps the keyed translation and the constant scale. Control: the same
     ///     keys as a LINEAR quaternion type the rotation track.
     /// </summary>
@@ -264,7 +264,7 @@ public sealed class NifModelAnimationReaderSequenceTests
             var rotation = Assert.Single(DecisionsFor(result, block),
                 static decision => decision.Property == SceneTransformProperty.Rotation);
             Assert.False(rotation.IsTyped);
-            Assert.Equal("Euler rotation: no Shared form (SA3)", rotation.Reason);
+            Assert.Equal("Euler rotation: not mapped yet (slice 13; Shared form since 68335d3)", rotation.Reason);
             Assert.Equal("eulerRotation", rotation.Code);
             Assert.Equal(3, rotation.SourceBlock);
             Assert.Equal(0, rotation.ControlledBlock);

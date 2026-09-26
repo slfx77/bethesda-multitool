@@ -14,23 +14,32 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <para>
 ///         A sequence clip (<c>"source": "sequence"</c>): <c>block</c> (the NiControllerSequence), <c>nameIndex</c>,
 ///         <c>weightBits</c> (the stored bits, uint) and <c>weight</c> (the float), <c>accumRootName</c> and
-///         <c>accumRootNameIndex</c>, <c>managerRef</c>, <c>textKeysRef</c>, <c>cycleType</c> (the stored word, so a REVERSE
-///         sequence that plays as Clamp keeps its 1), <c>frequencyBits</c>, <c>startTimeBits</c>, <c>stopTimeBits</c>,
-///         <c>arrayGrowBy</c>, then <c>controlledBlocks</c> (every controlled block in file order: <c>ordinal</c>,
-///         <c>interpolatorRef</c>, <c>controllerRef</c>, <c>priority</c> (null when the stream stores none), and the five
-///         strings <c>nodeName</c>, <c>propertyType</c>, <c>controllerType</c>, <c>controllerId</c>,
-///         <c>interpolatorId</c>, each beside its <c>*Index</c>), then <c>tracks</c>.
+///         <c>accumRootNameIndex</c>, <c>managerRef</c>, <c>textKeysRef</c>, <c>animNoteRefs</c> (the BSAnimNotes refs
+///         as stored: the BS above 28 array, the single BS 24 to 28 ref, or null when the stream stores neither) and
+///         <c>animNotesArrayForm</c>, <c>cycleType</c> (the stored word, so a REVERSE sequence that plays as Clamp keeps
+///         its 1), <c>frequencyBits</c>, <c>startTimeBits</c>, <c>stopTimeBits</c>, <c>arrayGrowBy</c>, then
+///         <c>controlledBlocks</c> (every controlled block in file order: <c>ordinal</c>, <c>interpolatorRef</c>,
+///         <c>controllerRef</c>, <c>priority</c> (null when the stream stores none), and the five strings
+///         <c>nodeName</c>, <c>propertyType</c>, <c>controllerType</c>, <c>controllerId</c>, <c>interpolatorId</c>, each
+///         beside its <c>*Index</c>), then <c>tracks</c> and <c>morphTracks</c>.
 ///     </para>
 ///     <para>
 ///         The <c>(controllers)</c> clip (<c>"source": "(controllers)"</c>): <c>controllers</c> (each typed controller in
-///         block order: <c>block</c>, <c>interpolatorRef</c>, <c>targetRef</c>, <c>flags</c> (the stored word, so the anim
-///         type bit 0 stays), <c>frequencyBits</c>, <c>phaseBits</c>, <c>startTimeBits</c>, <c>stopTimeBits</c>), then
-///         <c>tracks</c>.
+///         block order: <c>block</c>, <c>kind</c> (<c>transform</c> or <c>morpher</c>), <c>interpolatorRef</c> (-1 for a
+///         morpher, whose interpolators are per slot), <c>targetRef</c>, <c>flags</c> (the stored word, so the anim type
+///         bit 0 stays), <c>frequencyBits</c>, <c>phaseBits</c>, <c>startTimeBits</c>, <c>stopTimeBits</c>), then
+///         <c>tracks</c> and <c>morphTracks</c>.
 ///     </para>
 ///     <para>
-///         <c>tracks</c> maps track i of the clip to its source, because Shared cannot target a single track (SA10): one
-///         object per track, in track order, with <c>controlledBlock</c> (the ordinal) or <c>controller</c> (the block),
-///         <c>interpolator</c>, <c>property</c> (<c>translation</c>, <c>rotation</c> or <c>scale</c>) and <c>node</c>.
+///         <c>tracks</c> maps track i of the clip's transform tracks to its source, because Shared cannot target a single
+///         track (SA10): one object per track, in track order, with <c>controlledBlock</c> (the ordinal) or
+///         <c>controller</c> (the block), <c>interpolator</c>, <c>property</c> (<c>translation</c>, <c>rotation</c> or
+///         <c>scale</c>) and <c>node</c>. <c>morphTracks</c> does the same for the morph tracks, in emission order (the
+///         per-target tracks in <c>MorphTargetTracks</c> order, the whole-vector tracks in <c>MorphTracks</c> order):
+///         <c>form</c> (<c>target</c> or <c>vector</c>), the same source field, <c>node</c>, and for a per-target track
+///         <c>interpolator</c> (-1 for a stored weight), <c>morph</c> (the NiMorphData morph index) and <c>target</c> (the
+///         document target index); a vector track lists its <c>slots</c> (each <c>morph</c> and <c>interpolator</c>) in
+///         target order instead.
 ///     </para>
 ///     <para>
 ///         Strings are the Latin-1 text of the stored bytes (one character per byte, so the text is exact), and null for the
@@ -48,17 +57,25 @@ internal static class NifModelAnimationExtras
     /// <summary>The <c>source</c> of a sequence clip.</summary>
     public const string SequenceSource = "sequence";
 
+    /// <summary>The <c>kind</c> of an embedded NiTransformController in the <c>(controllers)</c> clip.</summary>
+    public const string TransformKind = "transform";
+
+    /// <summary>The <c>kind</c> of an embedded NiGeomMorpherController in the <c>(controllers)</c> clip.</summary>
+    public const string MorpherKind = "morpher";
+
     /// <summary>The ExtrasJson of a sequence clip.</summary>
     /// <param name="sequenceBlock">The NiControllerSequence block.</param>
     /// <param name="view">Its lossless view.</param>
     /// <param name="strings">The file's raw header string table.</param>
-    /// <param name="tracks">One source entry per clip track, in track order.</param>
+    /// <param name="tracks">One source entry per clip transform track, in track order.</param>
+    /// <param name="morphTracks">One source entry per clip morph track, in emission order; null for none.</param>
     /// <returns>The JSON object text.</returns>
     public static string ForSequence(
         int sequenceBlock,
         NifControllerSequenceView view,
         NifHeaderStringTable strings,
-        IReadOnlyList<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> tracks)
+        IReadOnlyList<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> tracks,
+        IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(strings);
@@ -87,6 +104,13 @@ internal static class NifModelAnimationExtras
             });
         }
 
+        var animNotes = NifModelTextKeyEvents.AnimNotes(view);
+        JsonNode? animNoteRefs = null;
+        if (view.AnimNoteArrayRefs is not null || view.AnimNotesRef is not null)
+        {
+            animNoteRefs = new JsonArray(animNotes.StoredRefs.Select(static r => (JsonNode?)JsonValue.Create(r)).ToArray());
+        }
+
         var clip = new JsonObject
         {
             ["version"] = Version,
@@ -99,33 +123,42 @@ internal static class NifModelAnimationExtras
             ["accumRootNameIndex"] = view.AccumRootNameIndex,
             ["managerRef"] = view.ManagerRef,
             ["textKeysRef"] = view.TextKeysRef,
+            ["animNoteRefs"] = animNoteRefs,
+            ["animNotesArrayForm"] = animNotes.IsArrayForm,
             ["cycleType"] = view.RawCycle,
             ["frequencyBits"] = view.FrequencyBits,
             ["startTimeBits"] = view.StartTimeBits,
             ["stopTimeBits"] = view.StopTimeBits,
             ["arrayGrowBy"] = view.ArrayGrowBy,
             ["controlledBlocks"] = controlledBlocks,
-            ["tracks"] = Tracks(tracks, "controlledBlock")
+            ["tracks"] = Tracks(tracks, "controlledBlock"),
+            ["morphTracks"] = MorphTracks(morphTracks ?? [], "controlledBlock")
         };
         return new JsonObject { [Key] = clip }.ToJsonString();
     }
 
     /// <summary>The ExtrasJson of the <c>(controllers)</c> clip.</summary>
-    /// <param name="controllers">Each typed controller: its block, NiTimeController header and Interpolator ref, in block order.</param>
-    /// <param name="tracks">One source entry per clip track, in track order.</param>
+    /// <param name="controllers">
+    ///     Each typed controller: its block, kind (<see cref="TransformKind" /> or <see cref="MorpherKind" />),
+    ///     NiTimeController header and Interpolator ref (-1 for a morpher), in block order.
+    /// </param>
+    /// <param name="tracks">One source entry per clip transform track, in track order.</param>
+    /// <param name="morphTracks">One source entry per clip morph track, in emission order; null for none.</param>
     /// <returns>The JSON object text.</returns>
     public static string ForControllers(
-        IReadOnlyList<(int Block, NifTimeControllerHeader Header, int Interpolator)> controllers,
-        IReadOnlyList<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> tracks)
+        IReadOnlyList<(int Block, string Kind, NifTimeControllerHeader Header, int Interpolator)> controllers,
+        IReadOnlyList<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> tracks,
+        IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null)
     {
         ArgumentNullException.ThrowIfNull(controllers);
         ArgumentNullException.ThrowIfNull(tracks);
         var list = new JsonArray();
-        foreach (var (block, header, interpolator) in controllers)
+        foreach (var (block, kind, header, interpolator) in controllers)
         {
             list.Add(new JsonObject
             {
                 ["block"] = block,
+                ["kind"] = kind,
                 ["interpolatorRef"] = interpolator,
                 ["targetRef"] = header.TargetRef,
                 ["flags"] = header.Flags,
@@ -141,7 +174,8 @@ internal static class NifModelAnimationExtras
             ["version"] = Version,
             ["source"] = NifModelAnimationReader.ControllersClipName,
             ["controllers"] = list,
-            ["tracks"] = Tracks(tracks, "controller")
+            ["tracks"] = Tracks(tracks, "controller"),
+            ["morphTracks"] = MorphTracks(morphTracks ?? [], "controller")
         };
         return new JsonObject { [Key] = clip }.ToJsonString();
     }
@@ -175,6 +209,40 @@ internal static class NifModelAnimationExtras
                 ["property"] = PropertyName(property),
                 ["node"] = node
             });
+        }
+
+        return array;
+    }
+
+    private static JsonArray MorphTracks(IReadOnlyList<NifModelMorphTrackSource> tracks, string sourceField)
+    {
+        var array = new JsonArray();
+        foreach (var track in tracks)
+        {
+            var entry = new JsonObject
+            {
+                ["form"] = track.Form,
+                [sourceField] = track.Source,
+                ["node"] = track.Node
+            };
+            if (track.Slots is { } slots)
+            {
+                var list = new JsonArray();
+                foreach (var (morph, interpolator) in slots)
+                {
+                    list.Add(new JsonObject { ["morph"] = morph, ["interpolator"] = interpolator });
+                }
+
+                entry["slots"] = list;
+            }
+            else
+            {
+                entry["interpolator"] = track.Interpolator;
+                entry["morph"] = track.Morph;
+                entry["target"] = track.Target;
+            }
+
+            array.Add(entry);
         }
 
         return array;

@@ -1,11 +1,16 @@
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     The NativeOnly reason texts and stable machine codes <see cref="NifModelAnimationReader" /> records (cut-1b slices 4
-///     and 6; plan section 2.1, owner rulings D6, D7 and D11, RE-21 and RE-22). A curve, state or clock refusal of the slice-2
-///     mappings is described by <see cref="Reason(NifModelCurveBlock)" /> and <see cref="Code(NifModelCurveBlock)" />; a
-///     target refusal of slice 3 keeps <see cref="NifModelTargetNames.Reason" /> and <see cref="NifModelTargetNames.Code" />.
+///     The NativeOnly reason texts and stable machine codes <see cref="NifModelAnimationReader" /> records (cut-1b slices 4,
+///     6 and 7; plan section 2.1, owner rulings D6, D7 and D11, RE-21, RE-22 and RE-23). A curve, state or clock refusal of
+///     the slice-2 mappings is described by <see cref="Reason(NifModelCurveBlock)" /> and <see cref="Code(NifModelCurveBlock)" />;
+///     a target refusal of slice 3 keeps <see cref="NifModelTargetNames.Reason" /> and <see cref="NifModelTargetNames.Code" />.
 /// </summary>
+/// <remarks>
+///     Rows the plan wrote as pending a Shared form (SA3 Euler, SA6 quaternion TBC and QUADRATIC) name the settled state
+///     since Shared <c>68335d3</c> ships those forms: the reader has not mapped them yet (slices 13 and 16b), so the reason
+///     says 'not mapped yet', never 'no Shared form'. The codes are unchanged.
+/// </remarks>
 internal static class NifModelAnimationReasons
 {
     /// <summary>The code of a Typed decision.</summary>
@@ -97,10 +102,10 @@ internal static class NifModelAnimationReasons
     /// <summary>The code of <see cref="SequencePolicyUnreadable" />.</summary>
     public const string SequencePolicyUnreadableCode = "sequencePolicyUnreadable";
 
-    /// <summary>A controlled block whose Controller Type is not exactly NiTransformController.</summary>
+    /// <summary>A controlled block whose Controller Type is neither NiTransformController nor NiGeomMorpherController.</summary>
     public const string NotTransformBlock =
-        "controlled block is not an NiTransformController: no transform track (property, visibility and morph tracks " +
-        "are later slices)";
+        "controlled block is neither an NiTransformController nor an NiGeomMorpherController: no track (property and " +
+        "visibility tracks are later slices)";
 
     /// <summary>The code of <see cref="NotTransformBlock" />.</summary>
     public const string NotTransformBlockCode = "notTransformBlock";
@@ -222,11 +227,103 @@ internal static class NifModelAnimationReasons
     /// <summary>The code of <see cref="DataUnresolved" />.</summary>
     public const string DataUnresolvedCode = "dataUnresolved";
 
-    /// <summary>Key data (NiTransformData, NiKeyframeData, NiBSplineData, NiBSplineBasisData) that did not read exactly.</summary>
+    /// <summary>Key data (NiTransformData, NiKeyframeData, NiBSplineData, NiBSplineBasisData, NiFloatData) that did not read exactly.</summary>
     public const string DataUnreadable = "key data did not read exactly";
 
     /// <summary>The code of <see cref="DataUnreadable" />.</summary>
     public const string DataUnreadableCode = "dataUnreadable";
+
+    /// <summary>
+    ///     RE-23 rule 3: morph 0's (Base) interpolator, keyed, static, blend or null, has no effect under relative targets;
+    ///     the engine forces its weight to 1.0 and never calls its interpolator. Nothing is emitted for slot 0.
+    /// </summary>
+    public const string BaseWeight = "Base weight: no effect under relative targets (RE-23, engine: forced 1.0)";
+
+    /// <summary>The code of <see cref="BaseWeight" />.</summary>
+    public const string BaseWeightCode = "baseWeight";
+
+    /// <summary>
+    ///     RE-21 step 7: two controlled blocks of one sequence bind the same morph target; the engine averages them through
+    ///     one blend interpolator, so neither is picked and both stay native.
+    /// </summary>
+    public const string RepeatedMorphTarget =
+        "repeated morph target in sequence: the engine averages the pair, kept native (RE-21 step 7)";
+
+    /// <summary>The code of <see cref="RepeatedMorphTarget" />.</summary>
+    public const string RepeatedMorphTargetCode = "repeatedMorphTarget";
+
+    /// <summary>
+    ///     RE-23 rules 1 and 7: the target's NiMorphData Relative Targets byte is not 1, so the engine sums every slot
+    ///     including the Base's own weight; typing that needs w0 = 1 - sum(w) at every key, which is not established.
+    /// </summary>
+    public const string AbsoluteMorphTargets = "absolute morph targets with a free base weight (RE-23 rule 7)";
+
+    /// <summary>The code of <see cref="AbsoluteMorphTargets" />.</summary>
+    public const string AbsoluteMorphTargetsCode = "absoluteMorphTargets";
+
+    /// <summary>A morph beyond the Base whose controller stores no Interpolator Weights item for it (RE-23 rule 2 has no weight).</summary>
+    public const string MorphSlotNoItem = "morph slot without an interpolator item: weight not established";
+
+    /// <summary>The code of <see cref="MorphSlotNoItem" />.</summary>
+    public const string MorphSlotNoItemCode = "morphSlotNoItem";
+
+    /// <summary>A morph weight with neither keys nor a value (a sentinel static and no stored item weight).</summary>
+    public const string MorphNoValue = "morph weight has no value: sentinel static and no keys";
+
+    /// <summary>The code of <see cref="MorphNoValue" />.</summary>
+    public const string MorphNoValueCode = "morphNoValue";
+
+    /// <summary>An interpolator under a morph binding whose type drives no float (not NiFloatInterpolator or a float B-spline).</summary>
+    public const string NotFloatInterpolator = "interpolator is not a float interpolator";
+
+    /// <summary>The code of <see cref="NotFloatInterpolator" />.</summary>
+    public const string NotFloatInterpolatorCode = "notFloatInterpolator";
+
+    /// <summary>An NiGeomMorpherController that does not read as its 20.2.0.7 layout, exactly.</summary>
+    public const string MorpherUnreadable = "morpher controller did not read exactly";
+
+    /// <summary>The code of <see cref="MorpherUnreadable" />.</summary>
+    public const string MorpherUnreadableCode = "morpherUnreadable";
+
+    /// <summary>A morpher's Data ref that names no NiMorphData block.</summary>
+    public const string MorphDataUnresolved = "morpher data ref names no NiMorphData";
+
+    /// <summary>The code of <see cref="MorphDataUnresolved" />.</summary>
+    public const string MorphDataUnresolvedCode = "morphDataUnresolved";
+
+    /// <summary>An NiMorphData whose frame table does not read exactly.</summary>
+    public const string MorphDataUnreadable = "morph data did not read exactly";
+
+    /// <summary>The code of <see cref="MorphDataUnreadable" />.</summary>
+    public const string MorphDataUnreadableCode = "morphDataUnreadable";
+
+    /// <summary>
+    ///     A morpher that is not the first NiGeomMorpherController on its target's controller chain: the cut-1a geometry
+    ///     reader types only the first one's morph data, so this one's targets do not exist in the mesh.
+    /// </summary>
+    public const string ExtraMorpher =
+        "second morpher controller on the same geometry: its morph data is not typed (cut 1a)";
+
+    /// <summary>The code of <see cref="ExtraMorpher" />.</summary>
+    public const string ExtraMorpherCode = "extraMorpher";
+
+    /// <summary>A morph controlled block whose Interpolator ID is the NULL string or lies outside the string table.</summary>
+    public const string MorphFrameUnresolved = "interpolator ID names no frame (NULL or outside the string table)";
+
+    /// <summary>The code of <see cref="MorphFrameUnresolved" />.</summary>
+    public const string MorphFrameUnresolvedCode = "morphFrameUnresolved";
+
+    /// <summary>A morph controlled block whose Interpolator ID matches no Frame Name of the target's morph data (exact bytes).</summary>
+    public const string MorphFrameNotFound = "interpolator ID matches no Frame Name of the target's morph data";
+
+    /// <summary>The code of <see cref="MorphFrameNotFound" />.</summary>
+    public const string MorphFrameNotFoundCode = "morphFrameNotFound";
+
+    /// <summary>A morph controlled block whose target node carries no NiGeomMorpherController on its controller chain.</summary>
+    public const string MorphTargetNoMorpher = "target has no NiGeomMorpherController on its controller chain";
+
+    /// <summary>The code of <see cref="MorphTargetNoMorpher" />.</summary>
+    public const string MorphTargetNoMorpherCode = "morphTargetNoMorpher";
 
     /// <summary>The NativeOnly reason for a slice-2 curve, state or clock refusal.</summary>
     /// <param name="block">The refusal; not <see cref="NifModelCurveBlock.None" />.</param>
@@ -237,9 +334,11 @@ internal static class NifModelAnimationReasons
         return block switch
         {
             NifModelCurveBlock.UnknownKeyType => "unknown key type: no Shared form",
-            NifModelCurveBlock.EulerRotation => "Euler rotation: no Shared form (SA3)",
-            NifModelCurveBlock.TbcRotation => "TBC rotation refused by Shared (SA6)",
-            NifModelCurveBlock.QuadraticRotation => "QUADRATIC rotation: no Shared form (SA6)",
+            NifModelCurveBlock.EulerRotation => "Euler rotation: not mapped yet (slice 13; Shared form since 68335d3)",
+            NifModelCurveBlock.TbcRotation =>
+                "TBC rotation: not mapped yet (slice 16b; Shared Squad form since 68335d3)",
+            NifModelCurveBlock.QuadraticRotation =>
+                "QUADRATIC rotation: not mapped yet (slice 16b; Shared Squad form since 68335d3)",
             NifModelCurveBlock.InvalidKeyTimes => "key times not finite or not strictly increasing",
             NifModelCurveBlock.NonFiniteValue => "non-finite key value, tangent, parameter or control point",
             NifModelCurveBlock.NonUnitRotation => "rotation keys outside Shared unit tolerance (SA2)",
