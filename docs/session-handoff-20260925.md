@@ -232,9 +232,11 @@ Read this before section 4, which it changes.
   every byte is preserved in `c3ffc93` and in `C:/dev/Multitool-worktrees/foundation-blender-property-wip-backup-20260926/`
   (SHA256SUMS; verified live == backup == commit on all 15). OWNER DECISION: allow the restore + `merge --ff-only`, or do
   it by hand. Do not retry or route around it.**
-- **Slice 9 agent (started ~17:20, Opus 5.5):** hops A1-anim, A2-anim, A3-anim, A8, the 170-degree and RE-17
-  controls, staged under `TestOutput/cut1b-slice9-20260926/staging/`; it keeps `REPORT.md` current per hop, so a
-  cut-off run still leaves a report. Then build, run with `RUN_BUCKET_B=1`, commit; then slice 10 (switch-over).
+- **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
+  `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
+  record `TestOutput/cut1b-slice9-20260926/README.md`. OWNER QUESTION from it: X360 `nvslave_02_go.nif` (the plan's
+  170-degree .nif twin) stores NaN in NiNode 109 Translation.x and the cut-1a node reader refuses the whole file (pinned
+  as a known refusal); admit such files with the node refused instead?
 
 ## 3d. Owner instruction 2026-09-26 ~13:55: with the foundation paused, Bethesda handles its work too
 
