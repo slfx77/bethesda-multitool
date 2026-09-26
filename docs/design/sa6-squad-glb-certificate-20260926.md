@@ -218,28 +218,43 @@ The player's slerp is taken as exact-real, as the existing certificate does. Ble
 360 estimate sampler is unimplemented and refuses. The certificate proves the export against `SceneGamebryoSquad`;
 that sampler's agreement with the engine is RE-24's evidence, not this document's.
 
-## 8. Implementation notes (2026-09-26, branch `bethesda/gamebryo-squad-certificate-v1` at `0e29d1b`)
+## 8. Implementation notes (2026-09-26, branch `bethesda/gamebryo-squad-certificate-v1`)
 
-Two things the implementation does differently from the text above, both for a measured reason:
+What the implementation does differently from sections 3 and 4 above, each for a measured reason, and the review
+that drove it (`TestOutput/sa6-squad-certificate-20260926/review/VERDICT.md`, with the reviewer's Python
+transliteration of the sampler and the certificate beside it):
 
-- **Term 2 uses a local rounding bound, not a track-wide pre-pass.** Evaluating a whole segment with U = [0, 1]
-  makes the FastNormalize refinement's dependency problem explode: the factor's enclosure reaches magnitude 5, the
-  outer dot spans about [-100, 100], and the final E comes out between 10 and 1000, so 4 E_max / p would exceed the
-  whole budget on every real turn. Instead each sub-interval carries its own E (the section 3 rules over its own U),
-  and term 2 is 4 max(E_this, E_prev) / p where E_prev is the E of the leaf that produced the sub-interval's start
-  key (0 for the first key, whose segment's first leaf contains u = 0). That covers the three discrepancies the term
-  exists for: the interior sampler deviation (2 E_this / p), the chord between the Float32 endpoints against the
-  chord between the exact endpoints (2 max / p), and the internal key, whose emitted value came from the preceding
-  segment at amount 1 (its leaf's E). On a narrow leaf E is 1e-5 to 4e-4, so the term costs 0.015 to 0.085 degrees.
-- **An overflowed enclosure is unbounded and splits; it never throws.** A first version refused any sub-interval
-  whose rounding bound or enclosure endpoint overflowed to infinity, which refused every wide fixture at its root
-  interval. The node now keeps an overflowed bound as positive infinity and `Enclose` returns the whole line for a
-  non-finite endpoint; every downstream comparison then fails and the sub-interval subdivides, exactly as the
-  "finite and at most AllowedRadians" test intends. Nothing unbounded can be accepted, so this cannot certify more
-  than a finite enclosure would.
+- **Term 2 charges a local rounding bound and a start-key deviation, not a track-wide pre-pass.** A whole-segment
+  E over U = [0, 1] explodes through the FastNormalize refinement's dependency problem (E of order 10 to 1000), so
+  every leaf carries its own E over its own domain. Term 2 is 2 (D_a + 2 E) / p on both paths: |S(u) - L_F(u)| is at
+  most the remainder plus max(|S(u_a) - F(u_a)|, |S(u_b) - F(u_b)|), and the interior |F(u) - S(u)| adds one E.
+  F(u_b) is this segment's own Float32 path at a point of the leaf's domain, so on a settled leaf its branches are
+  the settled ones and it is within E of S(u_b); within a segment the same holds for F(u_a), so D_a = 0. At an
+  internal key t_i the start key F_{i-1}(1) came from the PREVIOUS segment's Float32 path, whose FastNormalize
+  branches may differ from this leaf's settled ones (the review measured the amplitude jump at 1.54e-4 for the outer
+  threshold and 1.2e-5 for an inner one); D_a is then the diameter of the previous segment's widened point enclosure
+  at amount 1 (x / x is exact, so the sampler evaluates exactly there; a branch it could have taken makes the point
+  enclosure straddle; S_i(0) = S_{i-1}(1) in exact arithmetic lies in the same enclosure). The first version of the
+  repair charged the previous LEAF's whole widened box instead, which can equal the entire budget and walked every
+  wide fixture to the Float32-resolution wall; the point enclosure is the right quantity.
+- **The counter-warp's `amount <= 0.5` straddle is not a discontinuity.** Both branches are one cubic in exact
+  arithmetic (section 2, first fact), so the hull of their (V, D1, D2) enclosures is a valid smooth enclosure and
+  only the rounding bound differs (E = max). Flagging it discontinuous forced the box path in a +-0.0055 band
+  around every segment's middle and spent about a third of the keys there.
+- **E_u charges the quotient's own magnitude** (`rho(U, quotientError)`, not `rho(U, 0)`), and **durations are
+  interval differences** of the two Float32 key times, since a double difference of two floats is exact only when
+  their exponents differ by at most 29.
+- **An overflowed enclosure is unbounded and splits; it never throws.** The node keeps an overflowed bound as
+  positive infinity and `Enclose` returns the whole line for a non-finite endpoint; nothing unbounded can be
+  accepted, so this cannot certify more than a finite enclosure would.
+- **Tests compare per leaf.** An internal `Leaves` accessor returns the accepted sub-intervals with their certified
+  errors, and the playback test checks each against `ScenePoseEvaluator` at 64 Float32 times inside it (the review
+  measured the thinnest true/certified margin at 10 percent, Taylor-dominated, which a track-wide comparison would
+  not catch). The random near-unit class (norms 0.9 to 1.1, arbitrary directions) is stated as it is: each track is
+  refused at Float32 resolution or accepted with every leaf holding, and both outcomes occur; unit-norm keys with
+  turns of at most 120 degrees and inner points within 30 degrees are all accepted.
 
-Results at `0e29d1b` (BMT `TestOutput/sa6-squad-certificate-20260926/run-3/`): Core and Media builds 0 errors, no
-warning in the changed files; Media Models 607 of 607, Core rotation classes 57 of 57. The feasibility prototype
-(`prototype/RESULT.md`) predicted the key counts: 8 to 24 keys for 10 to 60-degree segments, about 700 for 120 and
-170 degrees.
-
+Results (BMT `TestOutput/sa6-squad-certificate-20260926/run-5/`): Core and Media builds 0 errors, no warning in the
+changed files; Media Models 610 of 610; Core rotation classes 57 of 57. The feasibility prototype
+(`prototype/RESULT.md`) predicted the key counts before the flag change: 8 to 24 keys for 10 to 60-degree segments,
+about 700 for 120 and 170 degrees; the flag change removes roughly a third of those.
