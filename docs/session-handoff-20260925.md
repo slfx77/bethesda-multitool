@@ -201,10 +201,18 @@ Read this before section 4, which it changes.
   quaternions onto `GamebryoSquad` with RE-24 inner points bit-equal to the retail receipt; policy by platform, PS3
   blocked as unmeasured; 941 pass). Owner item from its report: the PS3 policy needs the PS3 build's
   FastNormalize/Squad read from its executable, checked against the GECK model as RE-24 did for X360.
-- **Slice 14 agent (started ~15:52):** property and visibility tracks onto `ScenePropertyTrack`; brief
-  `TestOutput/cut1b-slice14-20260926/BRIEF.md`, staging under `.../staging/`; if cut off, its staging is partial.
-- **Slice 9 brief ready** (`TestOutput/cut1b-slice9-20260926/BRIEF.md`: hops A1-anim, A2-anim, A3-anim, A8, the
-  170-degree and RE-17 controls, staged); spawn it after slice 14 lands.
+- **Slice 14: COMMITTED `747faaed`** (property and visibility tracks onto `ScenePropertyTrack`: alpha, the four
+  material colors, emittance, texture transform, UV and visibility controllers, embedded and in sequences; one track
+  per fed material, layer ordinal or node occurrence; 980 pass). The staging agent died on the Fable monthly spend
+  limit (~16:47) before its report; the main session (switched to Opus 5.5) finished it: two tuple arities, a
+  truncated test-support file, and three test-side causes (Shared refuses unlowered source geometry, so documents use
+  legacy stand-in triangles; negative sample times are rejected, so rest controls read `EvaluateRest`; the reader now
+  decides the property controllers in coverage). Landing record `TestOutput/cut1b-slice14-20260926/README.md`, which
+  also records the retail texture-transform gate: ROTATE and SCALE_U/V refuse wherever translation != center (Shared's
+  `SceneTextureTransform` has no center); a derived companion offset track would be exact (follow-up candidate).
+- **Slice 9 agent (started ~17:20, Opus 5.5):** hops A1-anim, A2-anim, A3-anim, A8, the 170-degree and RE-17
+  controls, staged under `TestOutput/cut1b-slice9-20260926/staging/`; it keeps `REPORT.md` current per hop, so a
+  cut-off run still leaves a report. Then build, run with `RUN_BUCKET_B=1`, commit; then slice 10 (switch-over).
 
 ## 3d. Owner instruction 2026-09-26 ~13:55: with the foundation paused, Bethesda handles its work too
 
