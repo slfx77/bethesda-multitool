@@ -224,6 +224,30 @@ Read this before section 4, which it changes.
   After them: slice 9 (Bucket-B hops A1-anim, A2-anim, A3-anim, A8, the 170-degree control) and slice 10 (the
   switch-over), which also needs the SA6 certificate on the pin.
 
+## 3e. Hop D settled (2026-09-26 ~15:30): two importer limits and one reader padding rule
+
+`TestOutput/gate1a-blender-20260925/investigate-d/REPORT.md` (agent investigation plus my Blender 5.1.1 probe):
+
+- 25 failures: Blender's INT16_2D custom-normal encoder snaps a normal within 0.81 degrees of its fan's reference
+  edge onto it; 13 failures: corners Blender cannot encode (zero-length-edge faces, back-to-back two-sided cards).
+  Neither is a data or reader defect. Fix, measured on 5.1.1 (`probe-float3-normals/probe.json`): write a CORNER
+  FLOAT_VECTOR `custom_normal` attribute instead of `normals_split_custom_set`; Blender returns it verbatim (0.0000
+  degrees; unit vectors even on the degenerate corner). Done in Shared `import_model.py` on branch
+  `bethesda/blender-float3-custom-normals-v1` (worktree `C:/dev/Multitool-worktrees/shared-blender-normals-20260926`,
+  UNCOMMITTED until the rerun confirms it). The rerun of hop D with that importer (`run_blender_hops.py d --shared
+  <that worktree>` on the `68335d3` packages) writes `TestOutput/gate1a-blender-20260926-normals/`, log
+  `gate1a-blender-20260926-normals-run-1.log`. ⚠ `import_model.py` is one of the files the paused foundation left
+  DIRTY in canonical: this branch integrates only after that working tree is committed.
+- 3 failures (X360 creatures): the packed skin path left each partition's own bone index in zero-weight slots, so a
+  point shared by two partitions got different lanes and the welding importer refused it. Fixed in the BMT reader:
+  `NifModelSkinInfluences.FromPacked` pads a zero-weight slot with joint 0 (like the NiSkinData path); `PackedRule`
+  and a facts count record it; `NifModelPackedGeometryTests` expectation updated plus a welding-consistency test with
+  the old reading as control; the Bucket-B console oracle (`NifPackedGeometryComparison`) now compares weighted
+  slots and requires joint 0 in zero-weight ones. UNCOMMITTED and UNBUILT until the Blender rerun ends (never a
+  build beside Blender): chain `TestOutput/packed-padding-20260926/chain.ps1` (portable build, Modeling tests,
+  then RUN_BUCKET_B=1 console/packed/field oracles). Commit when green; the three creature packages are
+  re-produced at the next gate production.
+
 ## 4. Next steps, in order
 
 1. (DONE, then superseded: see 3c.) The SA1 repair is integrated and repaired on main; the pin bump to `68335d3`
