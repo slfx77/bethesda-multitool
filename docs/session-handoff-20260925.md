@@ -231,8 +231,12 @@ Read this before section 4, which it changes.
   experiments beside it): trustworthy on every accepted input (7,000+ leaves, zero per-leaf violations) but two
   derivation defects (term 2 at an internal key across a FastNormalize branch mismatch; E_u's quotient rounding), an
   inexact duration, a needless discontinuity flag on the outer-weight straddle (a third of the keys), and tests that
-  compare track-wide instead of per leaf. Six repairs were sent to the implementer (~15:15). When its fixes land:
-  chain run-4, re-review if term 2 changed shape, commit, fast-forward canonical main, mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
+  compare track-wide instead of per leaf. Six repairs were sent to the implementer (~15:15); its first version
+  (chain run-4, 15:44) compiled but charged each leaf the whole widened box diameter of the preceding box-path leaf
+  as the start deviation, which can equal the entire budget, so wide fixtures walked to the Float32-resolution wall
+  (14 failures). The rigorous quantity was sent back (~15:50): within a segment nothing beyond the leaf's own E; at
+  an internal key the diameter of the previous segment's widened POINT enclosure at amount 1 (branch jump plus
+  rounding). Next: chain run-5, re-review of term 2, commit, fast-forward canonical main, mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
 - **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
