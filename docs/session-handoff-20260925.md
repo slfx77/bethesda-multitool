@@ -151,6 +151,11 @@ These override section 3 where they differ. Quote the mailbox before acting; the
   cases, and 0xFF makes priority comparison uncertain), keep the sequence native. Tests: the D7 test became the
   identical, shared, differing-content and differing-priority cases. Chain:
   `TestOutput/cut1b-re21-20260925/chain.ps1`; evidence in `run-1/`.
+- **Slices 7 and 8 agent (started ~23:12):** morph weights (`NifModelAnimationMorphs`), then coverage
+  classification (`NifModelAnimationCoverage`) and native state (`NifModelAnimationNativeState`). Brief:
+  `TestOutput/cut1b-slice78-20260925/BRIEF.md`. It may edit the committed cut-1b animation files. If it was cut
+  off, its changes are UNVERIFIED: build and test them with a copy of `TestOutput/cut1b-re21-20260925/chain.ps1`,
+  or discard them with `git checkout` plus deleting its untracked files, then re-brief.
 - **Blender run:** resumed as `full-7.log` after the RE-21 build (19 B' samples had passed by `full-5.log`,
   including the three long-path ones).
 - **SA3 to SA6 slice 1 deliberately NOT claimed yet.** It edits foundation-owned Core files for several hours, and a
