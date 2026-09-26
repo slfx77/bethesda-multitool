@@ -718,7 +718,9 @@ def main(argv=None, probe=None, foreign_processes=None, sleep=None, clock=None, 
                                      inputs={'blender': runner.blender})
         version_receipt = runner.launch(version_spec)
         if not args.dry_run:
-            text = bl.tail_text(version_receipt.get('stdout'), 2000) or ''
+            # The version line comes FIRST and real Blender follows it with kilobytes of build flags, so a tail read
+            # misses it; the whole output is small, so read it from the start.
+            text = bl.head_text(version_receipt.get('stdout')) or ''
             match = re.search(r'Blender (\d+)\.(\d+)\.(\d+)', text)
             blender['version'] = match.group(0) if match else None
             blender['versionLine'] = text.strip().splitlines()[0] if text.strip() else None

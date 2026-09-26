@@ -609,6 +609,15 @@ def safe_name(text, limit=120):
     return ''.join(c if c.isalnum() or c in '-_.' else '_' for c in str(text))[:limit]
 
 
+def head_text(path, limit=65536):
+    """Returns the first ``limit`` bytes of a text file, or None when it cannot be read."""
+    try:
+        with open(path, 'rb') as f:
+            return f.read(limit).decode('utf-8', 'replace')
+    except OSError:
+        return None
+
+
 def tail_text(path, limit=4000):
     try:
         with open(path, 'rb') as f:

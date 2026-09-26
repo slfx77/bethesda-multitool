@@ -483,6 +483,9 @@ def main(argv):
         time.sleep(float(config['sleepSeconds']))
     if '--version' in argv:
         sys.stdout.write('Blender %s (fake)\n\tbuild date: fake\n' % config.get('version', '5.1.0'))
+        # Real Blender 5.1 follows the version line with several kilobytes of build details and compiler flags,
+        # so a check that reads only the tail of the output misses the version line (found on the first real run).
+        sys.stdout.write('\tbuild c flags: ' + ' '.join('-Wno-fake-warning-%d' % index for index in range(400)) + '\n')
         return 0
     if config.get('exitCode') is not None:
         return int(config['exitCode'])
