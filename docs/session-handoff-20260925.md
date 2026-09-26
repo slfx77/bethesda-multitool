@@ -183,9 +183,9 @@ Read this before section 4, which it changes.
   The SA3 to SA6 slice-1 claim I was going to make on resume is moot. Every Shared-side blocker of cut 1b is gone;
   what remains is BMT-side mapping onto the shipped contracts (slices 7, 8, 12-15), then the Bucket-B hops (9) and
   the switch-over (10).
-- **Pin bump to `68335d3` running:** `TestOutput/pin-68335d3-20260926/chain.ps1` (portable build, targeted tests,
-  gate-1a production + oracles, smoke, Windows main-app build), log `chain-run-1.log`. Constructor changes seen are
-  additive (new trailing optional parameters on `SceneAnimation`); the build is the proof.
+- **Pin bump to `68335d3` COMMITTED `cd510460`:** portable build 0 errors; targeted tests 1,014 pass; gate 1a B/C/E
+  220 of 220 with every control detected (57 converted, 163 partial, as at dacc231); smoke exit 0; Windows main-app
+  build exit 0 with a fresh net10.0-windows dll at 14:07. Evidence `TestOutput/pin-68335d3-20260926/`.
 - **Blender full run FINISHED (`receipt.md`, 04:07 to 04:51 UTC):** B' 57 of 57 PASS (control detected); D 168
   pass, 41 fail; F: blend pairs fail under the display model (the owner ruling still owed), the other four F checks
   pass, all 5 F controls detected. The D failures are 25 corners off by 0.13 to 0.64 degrees, 13 corners off by 82
