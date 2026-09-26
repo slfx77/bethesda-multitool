@@ -161,18 +161,47 @@ These override section 3 where they differ. Quote the mailbox before acting; the
 - **SA3 to SA6 slice 1 deliberately NOT claimed yet.** It edits foundation-owned Core files for several hours, and a
   claim held through a multi-day pause would block the foundation. Claim it on resume, when there is time to finish.
 
+## 3c. Resumed 2026-09-26 ~00:00 (Fable 5.1): the foundation took over Shared animation while I was stopped
+
+Read this before section 4, which it changes.
+
+- **Owner-directed takeover (mailbox, 2026-09-25):** with Bethesda stopped, the foundation took over the SA1
+  precision repair and "remaining Shared animation integration", preserving my branches, worktree and pin. It
+  integrated my `90fad2e` as `e842d08`, repaired the two boundary defects itself (`ef01f74`, with the four
+  `ModelGltfClockPrecisionBoundaryTests` on main), then delivered, in ~100 commits up to canonical main `68335d3`:
+  the SA3 to SA5 contracts (`SceneCurve`, `SceneEulerRotationTrack`, `ScenePropertyTrack`, `SceneMorphTargetTrack`,
+  `84c6486`), the evaluator and mixer (`23d1617`), typed property poses and the SA6 `GamebryoSquad` PC sampler
+  (`c1995ac`; export still refuses Squad, no certificate yet; X360 policy refuses), GLB writers for per-target
+  morphs (`3598586`, `02be711`), material pointers (`e30f175`, `bc54406`, SharpGLTF cubic pointer patch), Euler
+  (`c2910b7`), and SA9 Blender native animation (`7f3935d`, `005a4a8`, `1f8a898`, matrix clocks `8a72716`). Docs:
+  `docs/scene-curve-tracks.md`, `scene-morph-target-export.md`, `scene-euler-export.md`,
+  `scene-material-property-export.md`, `scene-gamebryo-squad.md`, `blender-native-animation.md`,
+  `native-animated-properties.md`. The foundation then hit its own usage limit; I am the only active session.
+- **Consequences:** my uncommitted boundary fix in `C:/dev/Multitool-worktrees/shared-clock-lowering-20260925` was
+  superseded and discarded (diff kept as `TestOutput/sa1-precision-20260925/boundary-fix-superseded.diff`); the
+  branch `bethesda/clock-intermediate-rounding-v1` (`f05a7ff`, rebased) is fully integrated and needs nothing.
+  The SA3 to SA6 slice-1 claim I was going to make on resume is moot. Every Shared-side blocker of cut 1b is gone;
+  what remains is BMT-side mapping onto the shipped contracts (slices 7, 8, 12-15), then the Bucket-B hops (9) and
+  the switch-over (10).
+- **Pin bump to `68335d3` running:** `TestOutput/pin-68335d3-20260926/chain.ps1` (portable build, targeted tests,
+  gate-1a production + oracles, smoke, Windows main-app build), log `chain-run-1.log`. Constructor changes seen are
+  additive (new trailing optional parameters on `SceneAnimation`); the build is the proof.
+- **Blender full run FINISHED (`receipt.md`, 04:07 to 04:51 UTC):** B' 57 of 57 PASS (control detected); D 168
+  pass, 41 fail; F: blend pairs fail under the display model (the owner ruling still owed), the other four F checks
+  pass, all 5 F controls detected. The D failures are 25 corners off by 0.13 to 0.64 degrees, 13 corners off by 82
+  to 90 degrees, and 3 X360 creature packages the importer refuses ("shares a source point ... but has different
+  skin joints"). An investigation agent is writing `TestOutput/gate1a-blender-20260925/investigate-d/REPORT.md`.
+- **Agents running (both stage outside `src/`, so the build is safe):** slices 7 and 8 second attempt, brief
+  `TestOutput/cut1b-slice78-20260926/BRIEF.md`, staging under `.../staging/`; the hop-D investigation above. If
+  either was cut off, its staging or investigate-d output is partial: read it before using it.
+
 ## 4. Next steps, in order
 
-1. Read the foundation section of the mailbox in full (memory rule), then act on its answers.
-   **First task: the SA1 precision repair (section 3a).** It gates the pin bump to a main carrying SA1, and the
-   switch-over. Work on a new `bethesda/` branch from current main, after publishing the exact file claim; make
-   `74dbe96`'s two cases pass without breaking `5280d37`.
+1. (DONE, then superseded: see 3c.) The SA1 repair is integrated and repaired on main; the pin bump to `68335d3`
+   is the first task now, and it is running.
 2. Blender run: resume if needed; when it finishes, report the receipts to the owner with the blend-model question.
 3. Slices 3 and 5: build, test, review and commit.
-4. The curve proposal is ACCEPTED (section 3a). Start SA3 to SA6 slice 1: Core contracts, validation,
-   `SceneCurve.Sample`, and the explicit admission refusals for the new collections. Work on a `bethesda/` Shared
-   branch under the exact file claim in proposal section 7, plus the admission files. Then evaluator slice 2, then
-   the writers (the SharpGLTF cubic pointer patch, Euler, the morph merge), then SA6 with the correction.
+4. (DONE by the foundation, see 3c.) SA3 to SA6 and SA9 are on main. Nothing to claim; map onto them.
 5. Cut-1b slices 4 and 6 to 9 as components. They need the SA3 to SA6 contracts where they touch Euler, property or
    per-target morph tracks.
 6. Slice 10 (the switch-over) needs SA1 on the pin and every gap closed (owner ruling D3). Slice 11 is Blender
