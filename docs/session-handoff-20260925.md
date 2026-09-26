@@ -1,0 +1,91 @@
+# Session handoff, 2026-09-25 (paused for the weekly usage limit)
+
+Written for the next session on this worktree, and for the owner. Everything below is committed locally (never
+pushed) unless it says otherwise.
+
+## 1. Where things stand
+
+**BMT** worktree `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`, branch
+`work/bmt-material-preparation-20260912`, HEAD `8b8c0c27`. Shared submodule pinned at canonical main `dacc231`.
+
+| Commit | What |
+| --- | --- |
+| `3cca29c5` | Pin Shared main `dacc231`. Portable and Windows builds: 0 errors. Targeted tests: 909 pass. Gate 1a hops B, C and E: 220 of 220. Smoke: pass. |
+| `8b8c0c27` | Cut-1b slice 2: curve, channel-state, B-spline, clock (RE-22) and source-policy mapping components, with 55 tests. The Modeling and NIF animation namespaces: 804 pass. |
+| `23a1a28c` | Cut-1b slice 1: lossless runtime views. |
+| `1ea1d19a` | Cut-1b slice 0: the manifest and payload expectations. |
+| `b977b1c9` | RE-24 (quaternion TBC and QUADRATIC rotation) added to `docs/formats/nif-animation-engine-behavior-20260925.md`. Confirmed with corrections. |
+| `5dfc8ecc`, `11a3f64d` | `docs/design/sa3-sa5-curve-contracts-proposal-20260925.md`: the SA3 to SA6 proposal, with SA6 in section 6a. |
+| `dc972c12` .. `06a0ff58` | `docs/design/sa1-glb-clock-lowering-20260925.md`: the SA1 specification and its delivery record. |
+| `f64d4f71`, `a638e75a` | The gate-1a Blender harness (`tools/scripts/gate1a/blender/`) and its version-read fix. |
+
+**Shared SA1** (GLB clip and track clock lowering): branch `bethesda/animation-clock-lowering-v1` at `51ef128`,
+rebased onto main `dacc231`, in worktree `C:/dev/Multitool-worktrees/shared-clock-lowering-20260925` (clean). It was
+handed to the foundation at 17:31. The foundation recorded it for integration; it is **not merged yet**.
+- Media Models tests: 380 of 380 pass.
+- Full Media suite: its only failures are load-timeout process and validator-probe tests outside SA1's files. The
+  set changed from run to run while other sessions held the machine under 3 GB free.
+
+## 2. Possibly still running when the session paused
+
+- **Blender full run** (gate 1a hops B', D and F), started from the main session under the owner's approval. It
+  gates each launch on 6 GiB free. It runs BelowNormal under a kill-on-close job object and a watchdog, holds the
+  global mutex `Global\Multitool.Gate1a.BlenderHops.v1`, and resumes from its receipts.
+  - Check first whether it is alive:
+    `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | ? CommandLine -like '*run_blender_hops*'`.
+  - If it is not alive, resume from the repo root:
+    ```
+    python tools/scripts/gate1a/blender/run_blender_hops.py all --out TestOutput/gate1a-blender-20260925 --artifacts TestOutput/pin-dacc231-20260925/gate/artifacts.json
+    ```
+    Exit codes: 0 pass; 1 a check failed; 2 refused; 3 aborted, for example after an hour below 6 GiB, which is
+    normal on this machine. Just rerun it.
+  - Read `TestOutput/gate1a-blender-20260925/receipt.md`.
+  - Never run it beside a build: stop it (it is safe between launches), build, then resume.
+- **Cut-1b slices 3 and 5 agent** (skeleton resolution, text-key events). Brief:
+  `TestOutput/cut1b-slice35-20260925/BRIEF.md`. It adds new files only, under `src/BethesdaMultitool/Core/Modeling/Nif/`
+  and `tests/BethesdaMultitool.Tests/Core/Modeling/Nif/`. If it was cut off, those untracked files are unverified and
+  may be partial. Build and test them (the chain is `TestOutput/cut1b-slice2-20260925/chain.ps1 <label>`), or delete
+  them and re-brief. Never commit them untested.
+
+## 3. Waiting on others
+
+- **Foundation**, through `C:/dev/Multitool/Multitool.Shared/INTER-SESSION.md`:
+  - Integrate SA1 (`51ef128`). Once main carries it, bump the pin (the chain is `TestOutput/pin-dacc231-20260925/chain.ps1`;
+    copy it with the new commit).
+  - Answer the SA3 to SA6 proposal (section 7 questions 1 to 5, plus question 6 on the Squad certificate adapter).
+    Until then, **no Core contract edit**.
+- **Owner:**
+  - Blend model for hop F, now a failure rather than an open question. The smoke run's blend pairs fail under the
+    display model: Blender composites the importer's Transparent-plus-Emission graph in linear space, worst 56.89/255,
+    while the linear model is within 1.03/255.
+  - The ruling needed: change the Media.Blender importer to reproduce display-space blending, or accept a declared
+    deviation. Hops B' and D and the rest of F are unaffected.
+
+## 4. Next steps, in order
+
+1. Read the foundation section of the mailbox in full (memory rule), then act on its answers.
+2. Blender run: resume if needed; when it finishes, report the receipts to the owner with the blend-model question.
+3. Slices 3 and 5: build, test, review and commit.
+4. If the foundation accepts the curve proposal: SA3 to SA6 slice 1 (Core contracts, validation, `SceneCurve.Sample`)
+   on a `bethesda/` Shared branch, under the exact file claim in section 7 of the proposal.
+5. Cut-1b slices 4 and 6 to 9 as components. They need the SA3 to SA6 contracts where they touch Euler, property or
+   per-target morph tracks.
+6. Slice 10 (the switch-over) needs SA1 on the pin and every gap closed (owner ruling D3). Slice 11 is Blender
+   animation (SA9).
+
+## 5. Standing rules that bit today
+
+- The machine is shared and often has under 4 GiB free. Builds and tests wait at the 4 GiB gate, Blender at 6 GiB, and
+  the BMT executable's own memory policy refuses items below 4 GiB, so gate production must wait for headroom first.
+- Agents never build, test or launch Blender. The main session does, one process at a time.
+- SharpGLTF's cubic curve sampler ignores key intervals; never use it as a glTF oracle for CUBICSPLINE.
+- Re-read the whole foundation section before publishing to the mailbox.
+
+## 6. Evidence (gitignored `TestOutput/`, local to this worktree)
+
+- `pin-dacc231-20260925/`: the pin chain, the gate receipt and the smoke run.
+- `sa1-clock-lowering-20260925/`: SA1 build and test runs 1 to 9.
+- `cut1b-re-20260925/RE-24/`: the RE-24 answer, verification and receipts.
+- `cut1b-slice2-20260925/`: the slice-2 brief and its build/test run.
+- `gate1a-blender-20260925/`: the Blender smoke and full runs and their receipts.
+- `gate1a-blender-dev/`: the harness self-checks.
