@@ -137,10 +137,22 @@ These override section 3 where they differ. Quote the mailbox before acting; the
   `.kf` resolves its pinned skeleton, the archive-order choice for duplicate skeleton paths, and how slice 10
   opens a `--skeleton` outside the data VFS.
 
-- **Slices 4 and 6 agent (started ~22:12):** sequence clips, manager multi-clip and the `(controllers)` clip, as
-  the component `NifModelAnimationReader`. Brief: `TestOutput/cut1b-slice46-20260925/BRIEF.md`. New files only. If it
-  was cut off, its untracked files are UNVERIFIED: build and test them with a copy of
-  `TestOutput/cut1b-slice35-20260925/chain.ps1` in `cut1b-slice46-20260925/`, or delete them and re-brief.
+- **Slices 4 and 6: COMMITTED `4fe98146`.** `NifModelAnimationReader` assembles the slice 1-5 components into clips:
+  sequence clips, manager multi-clip, and the `(controllers)` clip. Portable build 0 errors first time; 22 new cases
+  pass; 852 pass in the namespaces. Evidence: `TestOutput/cut1b-slice46-20260925/run-1/`. The agent's open items (in
+  its report) for the owner:
+  - an admitted sequence becomes a clip even with zero typed tracks (matters for D14 in slice 10);
+  - BSRotAccum stays native per plan 2.1;
+  - the inactive multi-target check blocks all of that manager's sequences;
+  - unlisted `.nif` sequences are left for slice 8.
+- **RE-21 collapse, UNCOMMITTED and building (~23:20).** It replaces D7's whole-sequence-native rule, since RE-21 is
+  settled. Duplicates of one target collapse to the lowest controlled block when they share an interpolator or map
+  to bit-identical channels (new `NifModelTrackContent`). Differing content, or differing priorities (0 retail
+  cases, and 0xFF makes priority comparison uncertain), keep the sequence native. Tests: the D7 test became the
+  identical, shared, differing-content and differing-priority cases. Chain:
+  `TestOutput/cut1b-re21-20260925/chain.ps1`; evidence in `run-1/`. The patch script is
+  `re21_patch.py` in the session scratchpad. Commit it if green, otherwise fix it. `git diff` shows exactly the
+  change.
 - **SA3 to SA6 slice 1 deliberately NOT claimed yet.** It edits foundation-owned Core files for several hours, and a
   claim held through a multi-day pause would block the foundation. Claim it on resume, when there is time to finish.
 
