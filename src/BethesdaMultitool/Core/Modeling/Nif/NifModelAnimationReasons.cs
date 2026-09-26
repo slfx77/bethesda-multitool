@@ -2,7 +2,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     The NativeOnly reason texts and stable machine codes <see cref="NifModelAnimationReader" /> records (cut-1b slices 4,
-///     6 and 7; plan section 2.1, owner rulings D6, D7 and D11, RE-21, RE-22 and RE-23). A curve, state or clock refusal of
+///     6, 7 and 14; plan section 2.1, owner rulings D6, D7 and D11, RE-21, RE-22 and RE-23). A curve, state or clock refusal of
 ///     the slice-2 mappings is described by <see cref="Reason(NifModelCurveBlock)" /> and <see cref="Code(NifModelCurveBlock)" />;
 ///     a target refusal of slice 3 keeps <see cref="NifModelTargetNames.Reason" /> and <see cref="NifModelTargetNames.Code" />.
 /// </summary>
@@ -102,10 +102,12 @@ internal static class NifModelAnimationReasons
     /// <summary>The code of <see cref="SequencePolicyUnreadable" />.</summary>
     public const string SequencePolicyUnreadableCode = "sequencePolicyUnreadable";
 
-    /// <summary>A controlled block whose Controller Type is neither NiTransformController nor NiGeomMorpherController.</summary>
+    /// <summary>
+    ///     A controlled block whose Controller Type is none the reader binds: not NiTransformController,
+    ///     NiGeomMorpherController, nor one of the five property and visibility controllers of slice 14.
+    /// </summary>
     public const string NotTransformBlock =
-        "controlled block is neither an NiTransformController nor an NiGeomMorpherController: no track (property and " +
-        "visibility tracks are later slices)";
+        "controlled block is not a transform, morph, property or visibility controller: no track";
 
     /// <summary>The code of <see cref="NotTransformBlock" />.</summary>
     public const string NotTransformBlockCode = "notTransformBlock";
@@ -324,6 +326,197 @@ internal static class NifModelAnimationReasons
 
     /// <summary>The code of <see cref="MorphTargetNoMorpher" />.</summary>
     public const string MorphTargetNoMorpherCode = "morphTargetNoMorpher";
+
+    /// <summary>An interpolator under a color binding whose type drives no Point3 (not NiPoint3Interpolator or a Point3 B-spline).</summary>
+    public const string NotPoint3Interpolator = "interpolator is not a Point3 interpolator";
+
+    /// <summary>The code of <see cref="NotPoint3Interpolator" />.</summary>
+    public const string NotPoint3InterpolatorCode = "notPoint3Interpolator";
+
+    /// <summary>An interpolator under a visibility binding whose type drives no bool (not NiBoolInterpolator or NiBoolTimelineInterpolator).</summary>
+    public const string NotBoolInterpolator = "interpolator is not a bool interpolator";
+
+    /// <summary>The code of <see cref="NotBoolInterpolator" />.</summary>
+    public const string NotBoolInterpolatorCode = "notBoolInterpolator";
+
+    /// <summary>A Point3 pose value or B-spline static that mixes the -FLT_MAX sentinel with authored components (a shape nif.xml does not define).</summary>
+    public const string StaticMixesSentinel = "static value mixes the sentinel with authored components";
+
+    /// <summary>The code of <see cref="StaticMixesSentinel" />.</summary>
+    public const string StaticMixesSentinelCode = "staticMixesSentinel";
+
+    /// <summary>A property interpolator with neither keys nor a pose value (the sentinel static and no data).</summary>
+    public const string PropertyNoValue = "property interpolator has no value: sentinel static and no keys";
+
+    /// <summary>The code of <see cref="PropertyNoValue" />.</summary>
+    public const string PropertyNoValueCode = "propertyNoValue";
+
+    /// <summary>A visibility key or pose value that is not exactly 0 or 1 (Shared refuses it; nothing is clamped).</summary>
+    public const string VisibilityNotBinary = "visibility value not exactly 0 or 1";
+
+    /// <summary>The code of <see cref="VisibilityNotBinary" />.</summary>
+    public const string VisibilityNotBinaryCode = "visibilityNotBinary";
+
+    /// <summary>
+    ///     An NiBoolData group whose key type is not CONST (5): retail stores nothing else, and the engine's evaluation of
+    ///     a LINEAR, QUADRATIC or TBC bool key is not established, so it fails closed.
+    /// </summary>
+    public const string VisibilityKeyType = "bool key type other than CONST: the engine's bool key evaluation is not established";
+
+    /// <summary>The code of <see cref="VisibilityKeyType" />.</summary>
+    public const string VisibilityKeyTypeCode = "visibilityKeyType";
+
+    /// <summary>
+    ///     A property or visibility controlled block of a <c>.kf</c>: the skeleton is read as nodes only (D12), so the
+    ///     property blocks and the controller chains the engine binds through are not available to the read.
+    /// </summary>
+    public const string SkeletonPropertyBinding =
+        "property or visibility binding in a .kf: the skeleton's property blocks and controller chains are not read " +
+        "(nodes only, D12), so the binding cannot be verified";
+
+    /// <summary>The code of <see cref="SkeletonPropertyBinding" />.</summary>
+    public const string SkeletonPropertyBindingCode = "skeletonPropertyBinding";
+
+    /// <summary>A property controller block whose own fields (Target Color, Texture Slot, Operation, Texture Set) did not read.</summary>
+    public const string ControllerFieldsUnreadable = "property controller fields did not read";
+
+    /// <summary>The code of <see cref="ControllerFieldsUnreadable" />.</summary>
+    public const string ControllerFieldsUnreadableCode = "controllerFieldsUnreadable";
+
+    /// <summary>A controlled block whose Property Type index lies outside the string table.</summary>
+    public const string PropertyTypeUnresolved = "controlled block property type index outside the string table";
+
+    /// <summary>The code of <see cref="PropertyTypeUnresolved" />.</summary>
+    public const string PropertyTypeUnresolvedCode = "propertyTypeUnresolved";
+
+    /// <summary>A controlled block whose Controller ID index lies outside the string table.</summary>
+    public const string ControllerIdUnresolved = "controlled block controller ID index outside the string table";
+
+    /// <summary>The code of <see cref="ControllerIdUnresolved" />.</summary>
+    public const string ControllerIdUnresolvedCode = "controllerIdUnresolved";
+
+    /// <summary>An NiVisController controlled block that names a property type: the engine binds visibility on the node itself.</summary>
+    public const string VisibilityWithPropertyType = "visibility controlled block names a property type: the engine binds the node itself";
+
+    /// <summary>The code of <see cref="VisibilityWithPropertyType" />.</summary>
+    public const string VisibilityWithPropertyTypeCode = "visibilityWithPropertyType";
+
+    /// <summary>A material or texture controlled block with no Property Type: nothing names the property to drive.</summary>
+    public const string PropertyTypeMissing = "property controlled block without a property type: nothing to bind";
+
+    /// <summary>The code of <see cref="PropertyTypeMissing" />.</summary>
+    public const string PropertyTypeMissingCode = "propertyTypeMissing";
+
+    /// <summary>The Property Type names no property of exactly that type in the target's own Properties list (the engine walks no ancestors).</summary>
+    public const string PropertyNotOnTarget = "property type names no property of that type in the target's own property list";
+
+    /// <summary>The code of <see cref="PropertyNotOnTarget" />.</summary>
+    public const string PropertyNotOnTargetCode = "propertyNotOnTarget";
+
+    /// <summary>A controlled block's stored Controller ref that is not a controller of the Controller Type targeting the bound object.</summary>
+    public const string ControllerRefMismatch = "controlled block controller ref is not a controller of the controller type on the bound target";
+
+    /// <summary>The code of <see cref="ControllerRefMismatch" />.</summary>
+    public const string ControllerRefMismatchCode = "controllerRefMismatch";
+
+    /// <summary>No controller of the Controller Type and Controller ID sits on the bound object's controller chain.</summary>
+    public const string ControllerNotOnChain = "no controller of the controller type and ID on the target's controller chain";
+
+    /// <summary>The code of <see cref="ControllerNotOnChain" />.</summary>
+    public const string ControllerNotOnChainCode = "controllerNotOnChain";
+
+    /// <summary>A Controller ID the controller type's engine format does not define (fail closed).</summary>
+    public const string ControllerIdUninterpretable = "controller ID not interpretable for the controller type (fail closed)";
+
+    /// <summary>The code of <see cref="ControllerIdUninterpretable" />.</summary>
+    public const string ControllerIdUninterpretableCode = "controllerIdUninterpretable";
+
+    /// <summary>A Controller ID that disagrees with the bound controller block's own fields.</summary>
+    public const string ControllerIdDisagrees = "controller ID disagrees with the controller block's own fields";
+
+    /// <summary>The code of <see cref="ControllerIdDisagrees" />.</summary>
+    public const string ControllerIdDisagreesCode = "controllerIdDisagrees";
+
+    /// <summary>An embedded property controller whose Target is not a property block of the type it drives.</summary>
+    public const string ControllerTargetNotProperty = "controller target is not a property block of the type the controller drives";
+
+    /// <summary>The code of <see cref="ControllerTargetNotProperty" />.</summary>
+    public const string ControllerTargetNotPropertyCode = "controllerTargetNotProperty";
+
+    /// <summary>An NiMaterialColorController Target Color outside nif.xml's MaterialColor.</summary>
+    public const string MaterialColorUndefined = "Target Color outside nif.xml MaterialColor";
+
+    /// <summary>The code of <see cref="MaterialColorUndefined" />.</summary>
+    public const string MaterialColorUndefinedCode = "materialColorUndefined";
+
+    /// <summary>An NiTextureTransformController Operation outside nif.xml's TransformMember.</summary>
+    public const string OperationUndefined = "Operation outside nif.xml TransformMember";
+
+    /// <summary>The code of <see cref="OperationUndefined" />.</summary>
+    public const string OperationUndefinedCode = "operationUndefined";
+
+    /// <summary>An NiTextureTransformController Texture Slot outside nif.xml's TexType.</summary>
+    public const string TextureSlotUndefined = "Texture Slot outside nif.xml TexType";
+
+    /// <summary>The code of <see cref="TextureSlotUndefined" />.</summary>
+    public const string TextureSlotUndefinedCode = "textureSlotUndefined";
+
+    /// <summary>An NiTextureTransformController on a Shader Textures slot, which the cut-1a material does not type as a layer.</summary>
+    public const string ShaderMapSlot = "shader map slot: the shader textures are not document layers";
+
+    /// <summary>The code of <see cref="ShaderMapSlot" />.</summary>
+    public const string ShaderMapSlotCode = "shaderMapSlot";
+
+    /// <summary>A texture slot no fed material carries as a layer (the bump map, an absent map, or one the cut-1a reader omitted).</summary>
+    public const string TextureSlotNotLayer = "texture slot not a document layer";
+
+    /// <summary>The code of <see cref="TextureSlotNotLayer" />.</summary>
+    public const string TextureSlotNotLayerCode = "textureSlotNotLayer";
+
+    /// <summary>The code of a texture transform member the member gate refuses (<see cref="NifModelTextureTransformMember" /> gives the reason).</summary>
+    public const string TextureTransformMemberCode = "textureTransformMember";
+
+    /// <summary>A property block no document material was built from (nothing placed draws with it).</summary>
+    public const string PropertyNotFed = "property block feeds no document material";
+
+    /// <summary>The code of <see cref="PropertyNotFed" />.</summary>
+    public const string PropertyNotFedCode = "propertyNotFed";
+
+    /// <summary>An NiTexturingProperty that did not decode completely, so its map transforms are not readable.</summary>
+    public const string TexturingPropertyIncomplete = "texturing property did not decode completely: its map transforms are not readable";
+
+    /// <summary>The code of <see cref="TexturingPropertyIncomplete" />.</summary>
+    public const string TexturingPropertyIncompleteCode = "texturingPropertyIncomplete";
+
+    /// <summary>RE-21 step 7: two controlled blocks of one sequence drive one exact property target; the engine blends them, so both stay native.</summary>
+    public const string RepeatedPropertyTarget = "repeated property target in sequence: the engine blends them, kept native (RE-21 step 7)";
+
+    /// <summary>The code of <see cref="RepeatedPropertyTarget" />.</summary>
+    public const string RepeatedPropertyTargetCode = "repeatedPropertyTarget";
+
+    /// <summary>Two free-running controllers would drive one exact property target in the <c>(controllers)</c> clip.</summary>
+    public const string RepeatedEmbeddedPropertyTarget = "repeated property target among free-running controllers";
+
+    /// <summary>The code of <see cref="RepeatedEmbeddedPropertyTarget" />.</summary>
+    public const string RepeatedEmbeddedPropertyTargetCode = "repeatedEmbeddedPropertyTarget";
+
+    /// <summary>An NiUVController whose Texture Set is not 0: which layer another set names is not established.</summary>
+    public const string UvControllerTextureSet = "NiUVController texture set other than 0: not established";
+
+    /// <summary>The code of <see cref="UvControllerTextureSet" />.</summary>
+    public const string UvControllerTextureSetCode = "uvControllerTextureSet";
+
+    /// <summary>An NiUVController whose Target is not a placed geometry drawing with a document material.</summary>
+    public const string UvControllerTargetNotGeometry = "NiUVController target is not a placed geometry with a document material";
+
+    /// <summary>The code of <see cref="UvControllerTargetNotGeometry" />.</summary>
+    public const string UvControllerTargetNotGeometryCode = "uvControllerTargetNotGeometry";
+
+    /// <summary>An NiUVController whose target's material carries no Base map layer from an NiTexturingProperty.</summary>
+    public const string UvControllerNoBaseLayer = "NiUVController target material carries no NiTexturingProperty Base map layer";
+
+    /// <summary>The code of <see cref="UvControllerNoBaseLayer" />.</summary>
+    public const string UvControllerNoBaseLayerCode = "uvControllerNoBaseLayer";
 
     /// <summary>The NativeOnly reason for a slice-2 curve, state or clock refusal.</summary>
     /// <param name="block">The refusal; not <see cref="NifModelCurveBlock.None" />.</param>

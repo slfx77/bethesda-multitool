@@ -43,7 +43,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <c>form</c> (<c>target</c> or <c>vector</c>), the same source field, <c>node</c>, and for a per-target track
 ///         <c>interpolator</c> (-1 for a stored weight), <c>morph</c> (the NiMorphData morph index) and <c>target</c> (the
 ///         document target index); a vector track lists its <c>slots</c> (each <c>morph</c> and <c>interpolator</c>) in
-///         target order instead.
+///         target order instead. <c>propertyTracks</c> (slice 14) maps track i of the clip's property tracks: the same
+///         source field, <c>interpolator</c> (-1 for a curve read straight from an NiUVData), <c>kind</c> (the
+///         ScenePropertyKind name), <c>index</c> (the material, or the node for NodeVisibility), <c>layerIndex</c> (the
+///         layer ordinal, -1 for a non-layer kind), <c>node</c> (the node for visibility, null otherwise),
+///         <c>propertyBlock</c> (the NiMaterialProperty or NiTexturingProperty, null for visibility),
+///         <c>controllerBlock</c> (the controller the binding resolved to, null when none) and <c>keyType</c> (the
+///         stored key type, 0 for a constant or a B-spline).
 ///     </para>
 ///     <para>
 ///         Strings are the Latin-1 text of the stored bytes (one character per byte, so the text is exact), and null for the
@@ -67,6 +73,9 @@ internal static class NifModelAnimationExtras
     /// <summary>The <c>kind</c> of an embedded NiGeomMorpherController in the <c>(controllers)</c> clip.</summary>
     public const string MorpherKind = "morpher";
 
+    /// <summary>The <c>kind</c> of an embedded property or visibility controller in the <c>(controllers)</c> clip (slice 14).</summary>
+    public const string PropertyKind = "property";
+
     /// <summary>The ExtrasJson of a sequence clip.</summary>
     /// <param name="sequenceBlock">The NiControllerSequence block.</param>
     /// <param name="view">Its lossless view.</param>
@@ -74,6 +83,7 @@ internal static class NifModelAnimationExtras
     /// <param name="tracks">One source entry per clip transform track, in track order.</param>
     /// <param name="eulerTracks">One source entry per clip Euler rotation track, in track order; null for none.</param>
     /// <param name="morphTracks">One source entry per clip morph track, in emission order; null for none.</param>
+    /// <param name="propertyTracks">One source entry per clip property track, in track order; null for none.</param>
     /// <returns>The JSON object text.</returns>
     public static string ForSequence(
         int sequenceBlock,
@@ -81,7 +91,8 @@ internal static class NifModelAnimationExtras
         NifHeaderStringTable strings,
         IReadOnlyList<NifModelTrackSource> tracks,
         IReadOnlyList<NifModelEulerTrackSource>? eulerTracks = null,
-        IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null)
+        IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null,
+        IReadOnlyList<NifModelPropertyTrackSource>? propertyTracks = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(strings);
@@ -139,25 +150,29 @@ internal static class NifModelAnimationExtras
             ["controlledBlocks"] = controlledBlocks,
             ["tracks"] = Tracks(tracks, "controlledBlock"),
             ["eulerTracks"] = EulerTracks(eulerTracks ?? [], "controlledBlock"),
-            ["morphTracks"] = MorphTracks(morphTracks ?? [], "controlledBlock")
+            ["morphTracks"] = MorphTracks(morphTracks ?? [], "controlledBlock"),
+            ["propertyTracks"] = PropertyTracks(propertyTracks ?? [], "controlledBlock")
         };
         return new JsonObject { [Key] = clip }.ToJsonString();
     }
 
     /// <summary>The ExtrasJson of the <c>(controllers)</c> clip.</summary>
     /// <param name="controllers">
-    ///     Each typed controller: its block, kind (<see cref="TransformKind" /> or <see cref="MorpherKind" />),
-    ///     NiTimeController header and Interpolator ref (-1 for a morpher), in block order.
+    ///     Each typed controller: its block, kind (<see cref="TransformKind" />, <see cref="MorpherKind" /> or
+    ///     <see cref="PropertyKind" />), NiTimeController header and Interpolator ref (-1 for a morpher or an
+    ///     NiUVController), in block order.
     /// </param>
     /// <param name="tracks">One source entry per clip transform track, in track order.</param>
     /// <param name="eulerTracks">One source entry per clip Euler rotation track, in track order; null for none.</param>
     /// <param name="morphTracks">One source entry per clip morph track, in emission order; null for none.</param>
+    /// <param name="propertyTracks">One source entry per clip property track, in track order; null for none.</param>
     /// <returns>The JSON object text.</returns>
     public static string ForControllers(
         IReadOnlyList<(int Block, string Kind, NifTimeControllerHeader Header, int Interpolator)> controllers,
         IReadOnlyList<NifModelTrackSource> tracks,
         IReadOnlyList<NifModelEulerTrackSource>? eulerTracks = null,
-        IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null)
+        IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null,
+        IReadOnlyList<NifModelPropertyTrackSource>? propertyTracks = null)
     {
         ArgumentNullException.ThrowIfNull(controllers);
         ArgumentNullException.ThrowIfNull(tracks);
@@ -185,9 +200,24 @@ internal static class NifModelAnimationExtras
             ["controllers"] = list,
             ["tracks"] = Tracks(tracks, "controller"),
             ["eulerTracks"] = EulerTracks(eulerTracks ?? [], "controller"),
-            ["morphTracks"] = MorphTracks(morphTracks ?? [], "controller")
+            ["morphTracks"] = MorphTracks(morphTracks ?? [], "controller"),
+            ["propertyTracks"] = PropertyTracks(propertyTracks ?? [], "controller")
         };
         return new JsonObject { [Key] = clip }.ToJsonString();
+    }
+
+    /// <summary>The <c>kind</c> text of a property track: the <see cref="ScenePropertyKind" /> name.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>The enum name.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The kind is undefined.</exception>
+    public static string KindName(ScenePropertyKind kind)
+    {
+        if (!Enum.IsDefined(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown property kind.");
+        }
+
+        return kind.ToString();
     }
 
     /// <summary>The <c>property</c> text of a channel.</summary>
@@ -242,6 +272,28 @@ internal static class NifModelAnimationExtras
                 ["property"] = PropertyName(SceneTransformProperty.Rotation),
                 ["node"] = track.Node,
                 ["axisKeyTypes"] = new JsonArray(track.XKeyType, track.YKeyType, track.ZKeyType)
+            });
+        }
+
+        return array;
+    }
+
+    private static JsonArray PropertyTracks(IReadOnlyList<NifModelPropertyTrackSource> tracks, string sourceField)
+    {
+        var array = new JsonArray();
+        foreach (var track in tracks)
+        {
+            array.Add(new JsonObject
+            {
+                [sourceField] = track.Source,
+                ["interpolator"] = track.Interpolator,
+                ["kind"] = KindName(track.Kind),
+                ["index"] = track.Index,
+                ["layerIndex"] = track.LayerIndex,
+                ["node"] = track.Node < 0 ? null : JsonValue.Create(track.Node),
+                ["propertyBlock"] = track.PropertyBlock < 0 ? null : JsonValue.Create(track.PropertyBlock),
+                ["controllerBlock"] = track.Controller < 0 ? null : JsonValue.Create(track.Controller),
+                ["keyType"] = track.KeyType
             });
         }
 

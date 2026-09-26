@@ -34,19 +34,20 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <item>BSRotAccumTransfInterpolator: <see cref="NifModelAnimationReasons.RotationAccumulation" />.</item>
 ///         <item>Path and LookAt interpolators and controllers: <see cref="NifModelAnimationReasons.PathLookAt" />.</item>
 ///         <item>NiBlendInterpolator and subclasses: <see cref="NifModelAnimationReasons.BlendState" />.</item>
-///         <item>Visibility (NiVisController, NiBoolInterpolator and NiBoolTimelineInterpolator, NiBoolData, NiVisData): <see cref="VisibilityNotMappedReason" />.</item>
+///         <item>Visibility (NiVisController, NiBoolInterpolator and NiBoolTimelineInterpolator, NiBoolData, NiVisData): <see cref="VisibilityUnreachedReason" />.</item>
 ///         <item>NiGeomMorpherController: <see cref="MorphUnreachedReason" />.</item>
 ///         <item>Transform controllers (NiKeyframeController and subclasses): <see cref="ControllerUnreachedReason" />; transform interpolators and their data: <see cref="CurveUnreachedReason" />.</item>
-///         <item>Material, texture and UV controllers, the float, Point3 and color interpolators, the float and Point3 B-splines, and NiFloatData, NiPosData, NiColorData, NiUVData: <see cref="PropertyNotMappedReason" />.</item>
+///         <item>Material, texture and UV controllers, the float, Point3 and color interpolators, the float and Point3 B-splines, and NiFloatData, NiPosData, NiColorData, NiUVData: <see cref="PropertyUnreachedReason" />.</item>
 ///         <item>NiStringPalette: <see cref="StringPaletteReason" />.</item>
 ///         <item>Any other NiTimeController, NiInterpolator or animation data type: <see cref="OtherControllerReason" />, <see cref="OtherInterpolatorReason" />, <see cref="OtherAnimationDataReason" />.</item>
 ///     </list>
 ///     <para>
-///         Rows the plan wrote as pending a Shared form name the settled state: property and visibility tracks have
-///         Shared forms since <c>68335d3</c> and are not mapped by the reader yet (slice 14), so those reasons say 'not
-///         mapped yet'; Euler and quaternion TBC and QUADRATIC rotations map since slices 13 and 16b, so a transform
-///         interpolator or its data carrying them is decided by the reader, never by a table row. NiMorphData is the
-///         cut-1a geometry reader's block and is not an animation block here.
+///         Every row the plan wrote as pending a Shared form is settled: Euler and quaternion TBC and QUADRATIC rotations
+///         map since slices 13 and 16b, and property and visibility tracks since slice 14 (Shared <c>68335d3</c>), so a
+///         block carrying them is decided by the reader (Typed, or NativeOnly with the slice's own reason) and the table
+///         row says only that no clip reached it. NiVisData has no 20.2.0.7 carrier (NiVisController's Data ref ends at
+///         10.1.0.103) and keeps the visibility row. NiMorphData is the cut-1a geometry reader's block and is not an
+///         animation block here.
 ///     </para>
 /// </remarks>
 internal static class NifModelAnimationCoverage
@@ -94,19 +95,17 @@ internal static class NifModelAnimationCoverage
     /// <summary>The code of <see cref="PaletteNoBindingReason" />.</summary>
     public const string PaletteNoBindingCode = "paletteNoBinding";
 
-    /// <summary>Visibility blocks (SA4 landed at 68335d3; the reader maps them in slice 14).</summary>
-    public const string VisibilityNotMappedReason =
-        "node visibility: not mapped yet (slice 14; Shared form since 68335d3)";
+    /// <summary>A visibility block (NiVisController, the bool interpolators, NiBoolData, NiVisData) the reader made no decision about.</summary>
+    public const string VisibilityUnreachedReason = "node visibility track not reached by any clip";
 
-    /// <summary>The code of <see cref="VisibilityNotMappedReason" />.</summary>
-    public const string VisibilityNotMappedCode = "visibilityNotMapped";
+    /// <summary>The code of <see cref="VisibilityUnreachedReason" />.</summary>
+    public const string VisibilityUnreachedCode = "visibilityUnreached";
 
-    /// <summary>Material, texture and UV property blocks (SA4 landed at 68335d3; the reader maps them in slice 14).</summary>
-    public const string PropertyNotMappedReason =
-        "material/texture property track: not mapped yet (slice 14; Shared form since 68335d3)";
+    /// <summary>A material, texture or UV property block the reader made no decision about.</summary>
+    public const string PropertyUnreachedReason = "material/texture property track not reached by any clip";
 
-    /// <summary>The code of <see cref="PropertyNotMappedReason" />.</summary>
-    public const string PropertyNotMappedCode = "propertyNotMapped";
+    /// <summary>The code of <see cref="PropertyUnreachedReason" />.</summary>
+    public const string PropertyUnreachedCode = "propertyUnreached";
 
     /// <summary>An NiGeomMorpherController the reader made no decision about (no sequence or clip reached it).</summary>
     public const string MorphUnreachedReason = "morph controller not reached by any clip";
@@ -319,7 +318,7 @@ internal static class NifModelAnimationCoverage
 
         if (VisibilityTypes.Contains(type) || schema.Inherits(type, "NiBoolInterpolator"))
         {
-            return (VisibilityNotMappedReason, VisibilityNotMappedCode);
+            return (VisibilityUnreachedReason, VisibilityUnreachedCode);
         }
 
         if (string.Equals(type, NifModelAnimationMorphs.MorpherControllerType, StringComparison.Ordinal))
@@ -342,7 +341,7 @@ internal static class NifModelAnimationCoverage
             schema.Inherits(type, "NiPoint3InterpController") || schema.Inherits(type, "NiBSplineFloatInterpolator") ||
             schema.Inherits(type, "NiBSplinePoint3Interpolator"))
         {
-            return (PropertyNotMappedReason, PropertyNotMappedCode);
+            return (PropertyUnreachedReason, PropertyUnreachedCode);
         }
 
         if (string.Equals(type, "NiStringPalette", StringComparison.Ordinal))

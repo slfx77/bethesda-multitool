@@ -7,8 +7,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Cut-1b slice 2, plan section 1.4: maps one channel of an NiBSplineCompTransformInterpolator or
 ///     NiBSplineTransformInterpolator (the slice-1 views <see cref="NifBsplineInterpolatorView" /> and
 ///     <see cref="NifBsplineDataView" />) onto a Shared <see cref="SceneBSplineCurve" />; since slice 7 also the one
-///     channel of an NiBSplineCompFloatInterpolator or NiBSplineFloatInterpolator (a morph weight). Pure; it allocates
-///     only the owned control array.
+///     channel of an NiBSplineCompFloatInterpolator or NiBSplineFloatInterpolator (a morph weight), and since slice 14
+///     the one channel of an NiBSplineCompPoint3Interpolator or NiBSplinePoint3Interpolator (a material color, width
+///     3 in stored order). Pure; it allocates only the owned control array.
 /// </summary>
 /// <remarks>
 ///     <list type="bullet">
@@ -77,6 +78,34 @@ internal static class NifModelBsplineMapping
         };
 
         return MapChannel(interpolator, channel, stored, replication, property, data, controlPointCount);
+    }
+
+    /// <summary>
+    ///     Maps the one channel of a Point3 B-spline interpolator (slice 14: a material color) to a width-3 curve, the
+    ///     stored x, y, z in identity order.
+    /// </summary>
+    /// <param name="interpolator">An NiBSplinePoint3Interpolator or NiBSplineCompPoint3Interpolator view.</param>
+    /// <param name="data">The NiBSplineData the Spline Data ref resolves to, or null when it did not resolve.</param>
+    /// <param name="controlPointCount">
+    ///     The NiBSplineBasisData Num Control Points the Basis Data ref resolves to, or null when it did not resolve.
+    /// </param>
+    /// <returns>The curve, a blocked reason, or <see cref="NifModelBsplineResult.NoCurve" /> for a 0xFFFF handle.</returns>
+    /// <exception cref="ArgumentException">The view is not a Point3 B-spline interpolator.</exception>
+    public static NifModelBsplineResult MapPoint3Channel(
+        NifBsplineInterpolatorView interpolator,
+        NifBsplineDataView? data,
+        uint? controlPointCount)
+    {
+        ArgumentNullException.ThrowIfNull(interpolator);
+        if (interpolator.Kind != NifBsplineInterpolatorKind.Point3 || interpolator.Handles.Length != 1 ||
+            (interpolator.Compact && (interpolator.OffsetBits.Length != 1 || interpolator.HalfRangeBits.Length != 1)))
+        {
+            throw new ArgumentException(
+                $"Only Point3 B-spline interpolators map to a Point3 channel, not {interpolator.TypeName}.",
+                nameof(interpolator));
+        }
+
+        return MapChannel(interpolator, 0, 3, 1, null, data, controlPointCount);
     }
 
     /// <summary>Maps the one channel of a float B-spline interpolator (slice 7: a morph weight) to a width-1 curve.</summary>
@@ -206,8 +235,8 @@ internal static class NifModelBsplineMapping
 
     /// <summary>
     ///     The stored component (within one control) that Shared component <paramref name="component" /> reads: the
-    ///     identity for translation and a float channel, W, X, Y, Z to X, Y, Z, W for rotation, and the single scale value
-    ///     for all three scale components.
+    ///     identity for translation, a float channel and a Point3 channel, W, X, Y, Z to X, Y, Z, W for rotation, and the
+    ///     single scale value for all three scale components.
     /// </summary>
     /// <param name="property">The channel, or null for a float channel.</param>
     /// <param name="component">The Shared component index.</param>

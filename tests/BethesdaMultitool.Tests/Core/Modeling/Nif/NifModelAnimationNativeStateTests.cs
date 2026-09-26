@@ -25,7 +25,8 @@ public sealed class NifModelAnimationNativeStateTests
     ///     The sequence clip's row round-trips its fields exactly: target Animation 3, the sequence's byte range, the name
     ///     bytes 'Idl' + 0xE9 (text and raw hex), the weight, cycle, start and stop bits, the accumulation root, manager
     ///     and text-key refs, the controlled blocks' raw strings, the three transform tracks with their states, the
-    ///     native NiAlphaController block, and both text keys as stored. Control: one changed byte (the text key 'b' to
+    ///     native NiAlphaController block (a property controlled block with no Property Type, slice 14), and both text
+    ///     keys as stored. Control: one changed byte (the text key 'b' to
     ///     'c') changes the payload, and only in that label.
     /// </summary>
     [Theory]
@@ -88,11 +89,12 @@ public sealed class NifModelAnimationNativeStateTests
         Assert.All(tracks, static t => Assert.False(t!["hasClock"]!.GetValue<bool>()));
         Assert.Equal(0, payload["morphTracks"]!.AsArray().Count);
 
+        Assert.Equal(0, payload["propertyTracks"]!.AsArray().Count);
         var native = payload["nativeTracks"]!.AsArray();
         var alpha = Assert.Single(native, static n => n!["block"]!.GetValue<int>() == 6)!;
         Assert.Equal(1, alpha["controlledBlock"]!.GetValue<int>());
-        Assert.Equal(NifModelAnimationReasons.NotTransformBlockCode, alpha["code"]!.GetValue<string>());
-        Assert.Equal(NifModelAnimationReasons.NotTransformBlock, alpha["reason"]!.GetValue<string>());
+        Assert.Equal(NifModelAnimationReasons.PropertyTypeMissingCode, alpha["code"]!.GetValue<string>());
+        Assert.Equal(NifModelAnimationReasons.PropertyTypeMissing, alpha["reason"]!.GetValue<string>());
         Assert.Contains(native, static n => n!["block"]!.GetValue<int>() == SequenceBlock &&
                                            n!["code"]!.GetValue<string>() == NifModelAnimationReasons.SequenceNativeFieldsCode);
 

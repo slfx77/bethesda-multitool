@@ -39,6 +39,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             <c>keyCount</c>) and the composition <c>conversion</c>. A Squad transform track (slice 16b) names its
 ///             stored key type and platform policy in <c>keyType</c> and the extras' <c>squadPolicy</c>.
 ///         </item>
+///         <item>
+///             <c>propertyTracks</c>: track i of the clip's property tracks (slice 14) with its source (from the extras:
+///             kind, target index, layer index, node, property and controller blocks), <c>state</c>,
+///             <c>interpolation</c>, <c>keyType</c>, <c>keyCount</c>, <c>width</c>, <c>hasClock</c> and <c>conversion</c>.
+///         </item>
 ///         <item><c>nativeTracks</c>: every NativeOnly decision the reader made inside this clip's source, with its code and reason.</item>
 ///         <item><c>events</c>: the sequence's text keys as stored (time bits, label index, raw label bytes), or why they stay native.</item>
 ///     </list>
@@ -66,6 +71,12 @@ internal static class NifModelAnimationNativeState
     public const string SquadConversion =
         "W, X, Y, Z permuted to X, Y, Z, W (no conjugation); RE-17 chain alignment and W clamp, no normalization; " +
         "RE-24 Float32 inner points as incoming, key, outgoing";
+
+    /// <summary>The stored key type of a visibility track (slice 14: only CONST byte keys map).</summary>
+    public const string VisibilityKeyType = "CONST (5) byte keys";
+
+    /// <summary>The conversion a visibility track went through (slice 14).</summary>
+    public const string VisibilityConversion = "byte keys 0 or 1 as a Step curve; any other value refused";
 
     private const int NoRef = -1;
 
@@ -151,6 +162,7 @@ internal static class NifModelAnimationNativeState
         payload["tracks"] = Tracks(clip, extras);
         payload["eulerTracks"] = EulerTracks(clip, extras);
         payload["morphTracks"] = MorphTracks(clip, extras);
+        payload["propertyTracks"] = PropertyTracks(clip, extras);
         payload["nativeTracks"] = NativeTracks(source, result, block);
         payload["events"] = view is null ? null : Events(source, view);
         return payload;
@@ -316,6 +328,41 @@ internal static class NifModelAnimationNativeState
         return array;
     }
 
+    /// <summary>
+    ///     Track i of the clip's property tracks (slice 14) with its source (from the extras), <c>state</c>,
+    ///     <c>interpolation</c>, <c>keyType</c>, <c>keyCount</c>, <c>width</c>, <c>hasClock</c> and the conversion it went
+    ///     through: none for a material or layer member, the byte-key rule for visibility.
+    /// </summary>
+    private static JsonArray PropertyTracks(SceneAnimation clip, JsonObject extras)
+    {
+        var sources = extras["propertyTracks"] as JsonArray;
+        var array = new JsonArray();
+        for (var index = 0; index < clip.PropertyTracks.Count; index++)
+        {
+            var track = clip.PropertyTracks[index];
+            var entry = sources is not null && index < sources.Count && sources[index] is JsonObject source
+                ? (JsonObject)source.DeepClone()
+                : new JsonObject();
+            var curve = track.Curve;
+            entry["index"] = index;
+            entry["kind"] = NifModelAnimationExtras.KindName(track.Target.Kind);
+            entry["state"] = curve.State.ToString();
+            entry["interpolation"] = curve.Interpolation.ToString();
+            entry["keyType"] = curve.State == SceneAnimationChannelState.Constant
+                ? "none (pose value)"
+                : track.Target.Kind == ScenePropertyKind.NodeVisibility
+                    ? VisibilityKeyType
+                    : KeyType(curve.Interpolation, curve.Spline is not null);
+            entry["keyCount"] = curve.Spline is { } spline ? spline.ControlPointCount : curve.Times.Count;
+            entry["width"] = curve.ComponentCount;
+            entry["conversion"] = track.Target.Kind == ScenePropertyKind.NodeVisibility ? VisibilityConversion : "none";
+            entry["hasClock"] = track.Clock is not null;
+            array.Add(entry);
+        }
+
+        return array;
+    }
+
     private static JsonArray NativeTracks(NifModelAnimationSource source, NifModelAnimationResult result, int block)
     {
         var array = new JsonArray();
@@ -438,12 +485,14 @@ internal static class NifModelAnimationNativeState
             {
                 ["controlledBlocks"] = Count(payload["clip"]?["controlledBlocks"]),
                 ["tracks"] = Count(payload["clip"]?["tracks"]),
-                ["morphTracks"] = Count(payload["clip"]?["morphTracks"])
+                ["morphTracks"] = Count(payload["clip"]?["morphTracks"]),
+                ["propertyTracks"] = Count(payload["clip"]?["propertyTracks"])
             },
             ["controlledBlockStrings"] = Count(payload["controlledBlockStrings"]),
             ["tracks"] = Count(payload["tracks"]),
             ["eulerTracks"] = Count(payload["eulerTracks"]),
             ["morphTracks"] = Count(payload["morphTracks"]),
+            ["propertyTracks"] = Count(payload["propertyTracks"]),
             ["nativeTracks"] = Count(payload["nativeTracks"]),
             ["events"] = Count(payload["events"])
         };

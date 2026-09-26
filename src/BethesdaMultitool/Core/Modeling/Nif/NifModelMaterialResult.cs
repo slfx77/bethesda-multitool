@@ -12,7 +12,9 @@ internal sealed class NifModelMaterialResult
         IReadOnlyList<SceneNativeState> nativeRows,
         IReadOnlyDictionary<int, NifModelBlockDisposition> dispositions,
         IReadOnlyDictionary<int, int> materialByFedBlock,
-        IReadOnlyList<SceneDiagnostic> diagnostics)
+        IReadOnlyList<SceneDiagnostic> diagnostics,
+        IReadOnlyDictionary<int, IReadOnlyList<int>>? materialsByFedBlock = null,
+        IReadOnlyList<IReadOnlyList<NifModelLayerOrigin>>? layerOrigins = null)
     {
         Materials = materials;
         Samplers = samplers;
@@ -20,6 +22,8 @@ internal sealed class NifModelMaterialResult
         Dispositions = dispositions;
         MaterialByFedBlock = materialByFedBlock;
         Diagnostics = diagnostics;
+        MaterialsByFedBlock = materialsByFedBlock ?? new Dictionary<int, IReadOnlyList<int>>();
+        LayerOrigins = layerOrigins ?? [];
     }
 
     /// <summary>The document materials, one per distinct effective-property key, in first-use order.</summary>
@@ -36,6 +40,18 @@ internal sealed class NifModelMaterialResult
 
     /// <summary>For each property or texture-set block, the first material it fed (native-state targeting).</summary>
     public IReadOnlyDictionary<int, int> MaterialByFedBlock { get; }
+
+    /// <summary>
+    ///     For each property or texture-set block, EVERY material it fed, in first-use order (slice 14: a property
+    ///     controller on a shared block drives every material the block feeds, one track each).
+    /// </summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<int>> MaterialsByFedBlock { get; }
+
+    /// <summary>
+    ///     For each material, where each of its <see cref="SceneMaterial.Layers" /> came from, in layer order (slice 14:
+    ///     the texture-slot to layer-ordinal map).
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<NifModelLayerOrigin>> LayerOrigins { get; }
 
     /// <summary>Material diagnostics, bounded per code.</summary>
     public IReadOnlyList<SceneDiagnostic> Diagnostics { get; }

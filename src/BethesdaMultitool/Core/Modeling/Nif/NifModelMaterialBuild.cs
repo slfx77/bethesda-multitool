@@ -56,6 +56,12 @@ internal sealed class NifModelMaterialBuild
     /// <summary>The ordered layers.</summary>
     public List<SceneTextureLayer> Layers { get; } = [];
 
+    /// <summary>
+    ///     Where each layer of <see cref="Layers" /> came from, one entry per layer in the same order (slice 14: the
+    ///     texture-slot to layer-ordinal map property tracks need).
+    /// </summary>
+    public List<NifModelLayerOrigin> LayerOrigins { get; } = [];
+
     /// <summary>The blend state.</summary>
     public SceneBlendState? Blend { get; set; }
 

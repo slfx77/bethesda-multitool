@@ -101,6 +101,8 @@ internal sealed class NifModelMaterialReader
     private readonly Dictionary<int, NifModelBlockDisposition> _dispositions = [];
     private readonly List<int> _locationBlocks = [];
     private readonly Dictionary<int, int> _materialByFedBlock = [];
+    private readonly Dictionary<int, List<int>> _materialsByFedBlock = [];
+    private readonly List<IReadOnlyList<NifModelLayerOrigin>> _layerOrigins = [];
     private readonly Dictionary<string, int> _materialByKey = new(StringComparer.Ordinal);
     private readonly List<SceneMaterial> _materials = [];
     private readonly List<JsonObject> _payloads = [];
@@ -185,8 +187,14 @@ internal sealed class NifModelMaterialReader
                     block.Size, owner)));
         }
 
+        var materialsByFedBlock = new Dictionary<int, IReadOnlyList<int>>(_materialsByFedBlock.Count);
+        foreach (var (block, fed) in _materialsByFedBlock)
+        {
+            materialsByFedBlock.Add(block, fed.AsReadOnly());
+        }
+
         return new NifModelMaterialResult(_materials.AsReadOnly(), _samplers.AsReadOnly(), rows.AsReadOnly(),
-            _dispositions, _materialByFedBlock, _diagnostics.ToList());
+            _dispositions, _materialByFedBlock, _diagnostics.ToList(), materialsByFedBlock, _layerOrigins.AsReadOnly());
     }
 
     private int Build(NifModelPropertySet properties, int highestUvSet, string key)
@@ -258,8 +266,16 @@ internal sealed class NifModelMaterialReader
         {
             _dispositions[block] = NifModelBlockDisposition.Typed;
             _materialByFedBlock.TryAdd(block, index);
+            if (!_materialsByFedBlock.TryGetValue(block, out var fed))
+            {
+                fed = [];
+                _materialsByFedBlock.Add(block, fed);
+            }
+
+            fed.Add(index);
         }
 
+        _layerOrigins.Add(build.LayerOrigins.AsReadOnly());
         _payloads.Add(Payload(build, key, index));
         _locationBlocks.Add(properties.Properties[0].BlockIndex);
         _placements.Add(new JsonArray());
@@ -474,7 +490,8 @@ internal sealed class NifModelMaterialReader
 
             var image = _textures.Resolve(text, path.RawBytes, role, setIndex);
             var binding = new SceneTextureBinding(image, sampler);
-            AddLayer(build, NifModelLayerAlgebra.Modulate(role, binding, constant), origin, setIndex, "product");
+            AddLayer(build, NifModelLayerAlgebra.Modulate(role, binding, constant), origin, setIndex, "product",
+                NifModelLayerOrigin.TextureSetSlot(slot));
             if (role == SceneTextureLayerRole.Normal)
             {
                 normalImage = image;
@@ -512,7 +529,8 @@ internal sealed class NifModelMaterialReader
                     SceneTextureChannel.Blue, SceneTextureChannel.Red);
                 AddLayer(build,
                     NifModelLayerAlgebra.Modulate(SceneTextureLayerRole.Specular, companionBinding, swizzle: swizzle),
-                    "Xbox specular companion of texture set slot 1", setIndex, "product, alpha from the red channel");
+                    "Xbox specular companion of texture set slot 1", setIndex, "product, alpha from the red channel",
+                    NifModelLayerOrigin.XboxSpecularCompanion);
                 build.Facts["specular"] = "the Xbox _s companion (its own image; BC5 and BC4 are never merged)";
                 build.Assume("Xbox specular companion: its red channel is the specular strength (alpha <- red; Assumed)");
                 return;
@@ -533,7 +551,7 @@ internal sealed class NifModelMaterialReader
         }
 
         AddLayer(build, NifModelLayerAlgebra.Modulate(SceneTextureLayerRole.Specular, binding),
-            "texture set slot 1 alpha (normal-map gloss)", setIndex, "product");
+            "texture set slot 1 alpha (normal-map gloss)", setIndex, "product", NifModelLayerOrigin.NormalMapGloss);
         build.Facts["specular"] = "the normal map's alpha (SF1 bit 0 set)";
     }
 
@@ -553,7 +571,8 @@ internal sealed class NifModelMaterialReader
 
         var image = _textures.Resolve(file.Text, file.RawBytes, SceneTextureLayerRole.BaseColor, block.Index);
         AddLayer(build, NifModelLayerAlgebra.Modulate(SceneTextureLayerRole.BaseColor,
-            new SceneTextureBinding(image, sampler)), "shader File Name", block.Index, "product");
+            new SceneTextureBinding(image, sampler)), "shader File Name", block.Index, "product",
+            NifModelLayerOrigin.ShaderFileName);
     }
 
     private void AddFalloff(NifModelMaterialBuild build, NifShaderPropertyView view, NifDecodedBlock block)
@@ -677,7 +696,7 @@ internal sealed class NifModelMaterialReader
                 Transform = transform
             };
             var (layer, equation) = MapLayer(build, view, map, role, binding, block);
-            AddLayer(build, layer, origin, block.Index, equation, map.UvSet);
+            AddLayer(build, layer, origin, block.Index, equation, map.Slot, map.UvSet);
             if (role == SceneTextureLayerRole.Normal)
             {
                 DeclareNormalGreen(build);
@@ -891,9 +910,10 @@ internal sealed class NifModelMaterialReader
     }
 
     private static void AddLayer(NifModelMaterialBuild build, SceneTextureLayer layer, string origin, int sourceBlock,
-        string equation, int uvSet = 0)
+        string equation, string slot, int uvSet = 0)
     {
         build.Layers.Add(layer);
+        build.LayerOrigins.Add(new NifModelLayerOrigin(sourceBlock, slot));
         var facts = new JsonObject
         {
             ["role"] = layer.Role.ToString(),

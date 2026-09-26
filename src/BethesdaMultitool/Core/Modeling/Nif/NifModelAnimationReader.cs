@@ -5,11 +5,11 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     Cut-1b slices 4, 6 and 7 (plan sections 1.6 and 1.8, owner rulings D6, D7 and D11, RE-21, RE-22 and RE-23):
-///     assembles the slice 1, 2, 3, 5 and 7 components into Shared clips. One clip per NiControllerSequence, and for a
-///     <c>.nif</c> one <c>(controllers)</c> clip for the free-running NiTransformControllers and NiGeomMorpherControllers.
-///     A component that tests call directly: NifModelReader does not call it until the switch-over (slice 10), so every
-///     shipped output is unchanged.
+///     Cut-1b slices 4, 6, 7 and 14 (plan sections 1.6 and 1.8, owner rulings D6, D7 and D11, RE-21, RE-22 and RE-23,
+///     SA4): assembles the slice 1, 2, 3, 5, 7 and 14 components into Shared clips. One clip per NiControllerSequence,
+///     and for a <c>.nif</c> one <c>(controllers)</c> clip for the free-running NiTransformControllers,
+///     NiGeomMorpherControllers and (slice 14) property and visibility controllers. A component that tests call directly:
+///     NifModelReader does not call it until the switch-over (slice 10), so every shipped output is unchanged.
 /// </summary>
 /// <remarks>
 ///     <para>Sequence clips (slice 4):</para>
@@ -81,7 +81,17 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             carries its clock, events and policies, and each missing channel is a recorded decision.
 ///         </item>
 ///     </list>
-///     <para>The <c>(controllers)</c> clip (slice 6, D6, RE-22 rules 1 and 3):</para>
+///     <para>
+///         Property and visibility tracks (slice 14, SA4): a controlled block whose Controller Type is NiAlphaController,
+///         NiMaterialColorController, BSMaterialEmittanceMultController, NiTextureTransformController or
+///         NiVisController binds through <see cref="NifModelPropertyTracks" /> (Node Name, then Property Type on the
+///         target's own property list, then Controller Type and Controller ID on its controller chain) to Shared
+///         <see cref="ScenePropertyTrack" />s: one per material the property block feeds (or per layer ordinal of the
+///         texture slot, or per node occurrence for visibility), with no track clock. The targets come from the cut-1a
+///         material result through <see cref="NifModelPropertyTargets" />; a read without one keeps every material track
+///         native. Two blocks on one exact target both stay native (RE-21 step 7). A <c>.kf</c> binds none (D12).
+///     </para>
+///     <para>The <c>(controllers)</c> clip (slice 6, D6, RE-22 rules 1 and 3; slice 14 adds the property controllers):</para>
 ///     <list type="bullet">
 ///         <item>
 ///             The NiTransformControllers and NiGeomMorpherControllers in block order that are free-running (flags 0x20
@@ -133,16 +143,18 @@ internal sealed class NifModelAnimationReader
 
     private readonly NifModelAnimationSource _source;
     private readonly NifModelSquadPolicy _squad;
+    private readonly NifModelPropertyTracks _properties;
     private readonly CancellationToken _cancellationToken;
     private readonly List<SceneAnimation> _clips = [];
     private readonly List<NifModelAnimationDisposition> _decisions = [];
     private readonly HashSet<int> _readSequences = [];
 
     private NifModelAnimationReader(NifModelReadState state, NifPackedPlatformSelection platform,
-        CancellationToken cancellationToken)
+        NifModelPropertyTargets targets, bool bindsPropertiesInFile, CancellationToken cancellationToken)
     {
         _source = new NifModelAnimationSource(state);
         _squad = NifModelSquadPolicy.Resolve(state.Info.IsBigEndian, platform);
+        _properties = new NifModelPropertyTracks(_source, targets, bindsPropertiesInFile, cancellationToken);
         _cancellationToken = cancellationToken;
     }
 
@@ -163,10 +175,14 @@ internal sealed class NifModelAnimationReader
     public static NifModelAnimationResult ReadNif(NifModelReadState state, NifModelNodeGraph graph,
         CancellationToken cancellationToken)
     {
-        return ReadNif(state, graph, DefaultPlatform(), cancellationToken);
+        return ReadNif(state, graph, NifModelPropertyTargets.None, DefaultPlatform(), cancellationToken);
     }
 
-    /// <summary>Reads a <c>.nif</c>'s clips: the manager sequences, then the <c>(controllers)</c> clip.</summary>
+    /// <summary>
+    ///     Reads a <c>.nif</c>'s clips without a material stage (see
+    ///     <see cref="ReadNif(NifModelReadState, NifModelNodeGraph, NifModelPropertyTargets, NifPackedPlatformSelection, CancellationToken)" />):
+    ///     material and layer property tracks then find no document material and stay native; visibility tracks bind.
+    /// </summary>
     /// <param name="state">The read state, as NifModelReader builds it.</param>
     /// <param name="graph">The file's node graph (<see cref="NifModelNodeReader.Read" />).</param>
     /// <param name="platform">The platform the read resolved (<see cref="NifPackedPlatformOption.Resolve" />), for Squad rotations of a big-endian file.</param>
@@ -176,10 +192,28 @@ internal sealed class NifModelAnimationReader
     public static NifModelAnimationResult ReadNif(NifModelReadState state, NifModelNodeGraph graph,
         NifPackedPlatformSelection platform, CancellationToken cancellationToken)
     {
+        return ReadNif(state, graph, NifModelPropertyTargets.None, platform, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Reads a <c>.nif</c>'s clips: the manager sequences, then the <c>(controllers)</c> clip, with the property and
+    ///     visibility tracks of slice 14 bound to the cut-1a materials the targets describe.
+    /// </summary>
+    /// <param name="state">The read state, as NifModelReader builds it.</param>
+    /// <param name="graph">The file's node graph (<see cref="NifModelNodeReader.Read" />).</param>
+    /// <param name="targets">The document's material targets (<see cref="NifModelPropertyTargets.FromResults" />).</param>
+    /// <param name="platform">The platform the read resolved (<see cref="NifPackedPlatformOption.Resolve" />), for Squad rotations of a big-endian file.</param>
+    /// <param name="cancellationToken">Observed per block, sequence and controlled block.</param>
+    /// <returns>The clips and every decision.</returns>
+    /// <exception cref="InvalidDataException">A transform static value is malformed (see <see cref="NifModelInterpolatorChannels.Map" />).</exception>
+    public static NifModelAnimationResult ReadNif(NifModelReadState state, NifModelNodeGraph graph,
+        NifModelPropertyTargets targets, NifPackedPlatformSelection platform, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(platform);
-        var reader = new NifModelAnimationReader(state, platform, cancellationToken);
+        var reader = new NifModelAnimationReader(state, platform, targets, true, cancellationToken);
         for (var block = 0; block < reader._source.BlockCount; block++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -225,7 +259,8 @@ internal sealed class NifModelAnimationReader
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(skeleton);
         ArgumentNullException.ThrowIfNull(platform);
-        var reader = new NifModelAnimationReader(state, platform, cancellationToken);
+        var reader = new NifModelAnimationReader(state, platform, NifModelPropertyTargets.None, false,
+            cancellationToken);
         var targets = NifModelTargetNames.ForSkeleton(skeleton);
         foreach (var root in state.Footer.Roots)
         {
@@ -363,7 +398,8 @@ internal sealed class NifModelAnimationReader
 
         var pending = new List<NifModelAnimationDisposition>();
         var bindings = Bind(sequence, view, targets, pending);
-        var transforms = bindings.Where(static binding => !binding.IsMorph).ToList();
+        var transforms = bindings.Where(static binding => !binding.IsMorph && binding.PropertyControllerType is null)
+            .ToList();
         if (!CollapseRepeats(sequence, transforms, pending, out var repeatReason, out var repeatCode))
         {
             SequenceNative(sequence, view, repeatReason, repeatCode);
@@ -374,7 +410,7 @@ internal sealed class NifModelAnimationReader
         var eulerTracks = new List<SceneEulerRotationTrack>();
         var sources = new List<NifModelTrackSource>();
         var eulerSources = new List<NifModelEulerTrackSource>();
-        foreach (var (ordinal, block, match, _) in transforms)
+        foreach (var (ordinal, block, match, _, _) in transforms)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             if (!match.IsResolved)
@@ -414,6 +450,14 @@ internal sealed class NifModelAnimationReader
         ReadSequenceMorphs(sequence, bindings.Where(static binding => binding.IsMorph).ToList(), palette, pending,
             morphVectors, morphTargets, morphSources);
 
+        var propertyTracks = new List<ScenePropertyTrack>();
+        var propertySources = new List<NifModelPropertyTrackSource>();
+        _properties.ReadSequenceBindings(sequence,
+            bindings.Where(static binding => binding.PropertyControllerType is not null)
+                .Select(static binding => (binding.Ordinal, binding.Block, binding.Match, binding.PropertyControllerType!))
+                .ToList(),
+            palette, pending, propertyTracks, propertySources);
+
         var events = ReadEvents(sequence, view, pending);
         int? accumulationNode = null;
         if (!noAccumulationRoot && targets.Match(accumulationRoot.Span) is { IsResolved: true } root &&
@@ -425,13 +469,15 @@ internal sealed class NifModelAnimationReader
         var clip = new SceneAnimation(
             Encoding.Latin1.GetString(nameBytes.Span),
             morphVectors,
-            NifModelAnimationExtras.ForSequence(sequence, view, strings, sources, eulerSources, morphSources),
+            NifModelAnimationExtras.ForSequence(sequence, view, strings, sources, eulerSources, morphSources,
+                propertySources),
             tracks,
             clock: clock.Clock,
             timing: Timing,
             events: events,
             sourcePolicy: NifModelSourcePolicyMapping.MapSequence(view, strings, accumulationNode),
             eulerRotationTracks: eulerTracks,
+            propertyTracks: propertyTracks,
             morphTargetTracks: morphTargets);
         _clips.Add(clip);
         _decisions.Add(Typed(sequence, sequence, NoOrdinal, null));
@@ -443,15 +489,16 @@ internal sealed class NifModelAnimationReader
     }
 
     /// <summary>
-    ///     Selects the transform and morph controlled blocks and binds their targets; the other controlled blocks get their
-    ///     pending native decision here.
+    ///     Selects the transform, morph and (slice 14) property controlled blocks and binds their targets; the other
+    ///     controlled blocks get their pending native decision here. A property block carries its Controller Type text.
     /// </summary>
-    private List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)> Bind(
+    private List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph, string? PropertyControllerType)> Bind(
         int sequence, NifControllerSequenceView view, NifModelTargetNames targets,
         List<NifModelAnimationDisposition> pending)
     {
         var strings = _source.Strings;
-        var bindings = new List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)>();
+        var bindings = new List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph,
+            string? PropertyControllerType)>();
         for (var ordinal = 0; ordinal < view.ControlledBlocks.Length; ordinal++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -466,7 +513,17 @@ internal sealed class NifModelAnimationReader
 
             var isTransform = controllerType.Span.SequenceEqual(TransformControllerBytes);
             var isMorph = !isTransform && controllerType.Span.SequenceEqual(MorpherControllerBytes);
+            string? propertyType = null;
             if (!isTransform && !isMorph)
+            {
+                var text = Encoding.Latin1.GetString(controllerType.Span);
+                if (NifModelPropertyController.IsSequenceControllerType(text))
+                {
+                    propertyType = text;
+                }
+            }
+
+            if (!isTransform && !isMorph && propertyType is null)
             {
                 var covered = _source.IsBlock(block.InterpolatorRef)
                     ? new[] { block.InterpolatorRef }
@@ -476,7 +533,7 @@ internal sealed class NifModelAnimationReader
                 continue;
             }
 
-            bindings.Add((ordinal, block, targets.Match(block.NodeNameIndex, strings), isMorph));
+            bindings.Add((ordinal, block, targets.Match(block.NodeNameIndex, strings), isMorph, propertyType));
         }
 
         return bindings;
@@ -499,7 +556,7 @@ internal sealed class NifModelAnimationReader
     ///     content, so the caller keeps the whole sequence native.
     /// </summary>
     private bool CollapseRepeats(int sequence,
-        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)> bindings,
+        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph, string? PropertyControllerType)> bindings,
         List<NifModelAnimationDisposition> pending, out string reason, out string code)
     {
         reason = string.Empty;
@@ -781,7 +838,7 @@ internal sealed class NifModelAnimationReader
     /// </summary>
     private void ReadSequenceMorphs(
         int sequence,
-        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph)> bindings,
+        List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match, bool IsMorph, string? PropertyControllerType)> bindings,
         int? palette,
         List<NifModelAnimationDisposition> pending,
         List<SceneMorphTrack> vectors,
@@ -791,7 +848,7 @@ internal sealed class NifModelAnimationReader
         var strings = _source.Strings;
         var byTarget = new Dictionary<int, List<(int Ordinal, NifControlledBlockView Block, NifModelTargetMatch Match)>>();
         var order = new List<int>();
-        foreach (var (ordinal, block, match, _) in bindings)
+        foreach (var (ordinal, block, match, _, _) in bindings)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             if (!match.IsResolved)
@@ -1084,7 +1141,15 @@ internal sealed class NifModelAnimationReader
             {
                 ReadMorphController(controller, graph, referenced, morphVectors, morphTargets, morphSources, typed);
             }
+            else if (NifModelPropertyController.IsControllerType(_source.TypeOf(controller)))
+            {
+                _properties.ReadController(controller, graph, referenced, _decisions);
+            }
         }
+
+        var propertyTracks = new List<ScenePropertyTrack>();
+        var propertySources = new List<NifModelPropertyTrackSource>();
+        _properties.EmitControllers(_decisions, propertyTracks, propertySources, typed);
 
         var counts = new Dictionary<(int Node, SceneTransformProperty Property), int>();
         foreach (var candidate in candidates)
@@ -1128,7 +1193,8 @@ internal sealed class NifModelAnimationReader
             }
         }
 
-        if (tracks.Count == 0 && eulerTracks.Count == 0 && morphVectors.Count == 0 && morphTargets.Count == 0)
+        if (tracks.Count == 0 && eulerTracks.Count == 0 && morphVectors.Count == 0 && morphTargets.Count == 0 &&
+            propertyTracks.Count == 0)
         {
             return;
         }
@@ -1137,10 +1203,11 @@ internal sealed class NifModelAnimationReader
         _clips.Add(new SceneAnimation(
             ControllersClipName,
             morphVectors,
-            NifModelAnimationExtras.ForControllers(typed, sources, eulerSources, morphSources),
+            NifModelAnimationExtras.ForControllers(typed, sources, eulerSources, morphSources, propertySources),
             tracks,
             timing: Timing,
             eulerRotationTracks: eulerTracks,
+            propertyTracks: propertyTracks,
             morphTargetTracks: morphTargets));
     }
 

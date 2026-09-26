@@ -53,30 +53,32 @@ public sealed class NifModelAnimationCoverageTests
 
     /// <summary>
     ///     One test per table row family: a file carrying the block gets the row's disposition and code, through the
-    ///     reader (which decides the transform controller, the manager, the multi-target controller and the blend
-    ///     interpolators) and the classifier (every other row). The camera, light, Havok and particle controllers get
+    ///     reader (which decides the transform controller, since slice 14 the property and visibility controllers, the
+    ///     manager, the multi-target controller and the blend interpolators; an unreferenced controller with no
+    ///     interpolator or data gets 'no interpolator') and the classifier (every other row, including the property and
+    ///     visibility interpolators and data no clip reaches). The camera, light, Havok and particle controllers get
     ///     their own rows although they are NiFloatInterpController, NiPoint3InterpController and NiTimeController
     ///     subclasses (the category-order fix). Control: BSTreeNode is not an animation block and gets no row.
     /// </summary>
     [Theory]
-    [InlineData("NiAlphaController", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiMaterialColorController", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("BSMaterialEmittanceMultController", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiTextureTransformController", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiUVController", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiFloatInterpolator", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiPoint3Interpolator", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiBSplineCompFloatInterpolator", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiBSplineCompPoint3Interpolator", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiFloatData", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiPosData", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiColorData", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiUVData", NifModelAnimationCoverage.PropertyNotMappedCode)]
-    [InlineData("NiVisController", NifModelAnimationCoverage.VisibilityNotMappedCode)]
-    [InlineData("NiBoolInterpolator", NifModelAnimationCoverage.VisibilityNotMappedCode)]
-    [InlineData("NiBoolTimelineInterpolator", NifModelAnimationCoverage.VisibilityNotMappedCode)]
-    [InlineData("NiBoolData", NifModelAnimationCoverage.VisibilityNotMappedCode)]
-    [InlineData("NiVisData", NifModelAnimationCoverage.VisibilityNotMappedCode)]
+    [InlineData("NiAlphaController", NifModelAnimationReasons.NoInterpolatorCode)]
+    [InlineData("NiMaterialColorController", NifModelAnimationReasons.NoInterpolatorCode)]
+    [InlineData("BSMaterialEmittanceMultController", NifModelAnimationReasons.NoInterpolatorCode)]
+    [InlineData("NiTextureTransformController", NifModelAnimationReasons.NoInterpolatorCode)]
+    [InlineData("NiUVController", NifModelAnimationReasons.NoInterpolatorCode)]
+    [InlineData("NiFloatInterpolator", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiPoint3Interpolator", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiBSplineCompFloatInterpolator", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiBSplineCompPoint3Interpolator", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiFloatData", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiPosData", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiColorData", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiUVData", NifModelAnimationCoverage.PropertyUnreachedCode)]
+    [InlineData("NiVisController", NifModelAnimationReasons.NoInterpolatorCode)]
+    [InlineData("NiBoolInterpolator", NifModelAnimationCoverage.VisibilityUnreachedCode)]
+    [InlineData("NiBoolTimelineInterpolator", NifModelAnimationCoverage.VisibilityUnreachedCode)]
+    [InlineData("NiBoolData", NifModelAnimationCoverage.VisibilityUnreachedCode)]
+    [InlineData("NiVisData", NifModelAnimationCoverage.VisibilityUnreachedCode)]
     [InlineData("BSFrustumFOVController", NifModelAnimationCoverage.CameraLightCode)]
     [InlineData("NiLightColorController", NifModelAnimationCoverage.CameraLightCode)]
     [InlineData("NiLightDimmerController", NifModelAnimationCoverage.CameraLightCode)]
@@ -128,18 +130,25 @@ public sealed class NifModelAnimationCoverageTests
     }
 
     /// <summary>
-    ///     The rows the plan wrote as pending a Shared form name the settled state: property and visibility (slice 14)
-    ///     say 'not mapped yet', never 'no Shared form'; the Euler and Squad rotations map since slices 13 and 16b, so
-    ///     their remaining reasons are engine guards that cite RE-20 or RE-24 and say neither. Control: the
-    ///     unknown-key-type refusal still says 'no Shared form', so the assertion discriminates.
+    ///     Every row the plan wrote as pending a Shared form names the settled state: property and visibility map since
+    ///     slice 14, so their table rows say only 'not reached by any clip', never 'not mapped yet' or 'no Shared form';
+    ///     the Euler and Squad rotations map since slices 13 and 16b, so their remaining reasons are engine guards that
+    ///     cite RE-20 or RE-24 and say neither. Control: the unknown-key-type refusal still says 'no Shared form', so the
+    ///     assertion discriminates.
     /// </summary>
     [Fact]
     public void PendingRows_NameTheSettledState()
     {
-        Assert.Contains("not mapped yet (slice 14", NifModelAnimationCoverage.PropertyNotMappedReason,
-            StringComparison.Ordinal);
-        Assert.Contains("not mapped yet (slice 14", NifModelAnimationCoverage.VisibilityNotMappedReason,
-            StringComparison.Ordinal);
+        foreach (var reason in new[]
+                 {
+                     NifModelAnimationCoverage.PropertyUnreachedReason, NifModelAnimationCoverage.VisibilityUnreachedReason
+                 })
+        {
+            Assert.Contains("not reached by any clip", reason, StringComparison.Ordinal);
+            Assert.DoesNotContain("not mapped yet", reason, StringComparison.Ordinal);
+            Assert.DoesNotContain("no Shared form", reason, StringComparison.Ordinal);
+        }
+
         foreach (var block in new[]
                  {
                      NifModelCurveBlock.EulerRecordCount, NifModelCurveBlock.EulerAxisKeyType,
@@ -203,8 +212,8 @@ public sealed class NifModelAnimationCoverageTests
 
     /// <summary>
     ///     An interpolator and its data reached only from a particle controller get the particles row; the same blocks
-    ///     also reached from an NiAlphaController get the property row instead (control), because they are no longer
-    ///     reached only from particles.
+    ///     also reached from an NiAlphaController get that controller's reader decision instead (control: its target is
+    ///     not a property block), because they are no longer reached only from particles.
     /// </summary>
     [Fact]
     public void ParticleReach_MarksBlocksReachedOnlyFromParticleControllers()
@@ -229,7 +238,7 @@ public sealed class NifModelAnimationCoverageTests
         Assert.Empty(NifModelAnimationCoverage.ParticleReach(controlState, TestContext.Current.CancellationToken));
         foreach (var block in new[] { 2, 3 })
         {
-            Assert.Equal(NifModelAnimationCoverage.PropertyNotMappedCode,
+            Assert.Equal(NifModelAnimationReasons.ControllerTargetNotPropertyCode,
                 Assert.Single(controlRows, c => c.Block == block).Code);
         }
 
@@ -278,6 +287,11 @@ public sealed class NifModelAnimationCoverageTests
             "NiTextKeyExtraData" => TextKeys(),
             "NiStringPalette" => static w => w.SizedString("").U32(0),
             "BSAnimNotes" => static w => w.U16(0),
+            "NiUVController" => static w =>
+            {
+                TimeController(w, -1, Active | ClampCycle, 1f, 0f, 0f, 1f, -1);
+                w.U16(0).Ref(-1);
+            },
             "NiTransformInterpolator" => TransformInterpolator(-1),
             "BSRotAccumTransfInterpolator" => TransformInterpolator(-1),
             "NiBlendFloatInterpolator" or "NiBlendBoolInterpolator" or "NiBlendPoint3Interpolator" or

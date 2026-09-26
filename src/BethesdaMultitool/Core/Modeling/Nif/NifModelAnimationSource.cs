@@ -10,9 +10,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     The slice-1 lossless views of one file's animation blocks, read from a <see cref="NifModelReadState" /> exactly as
 ///     the renderer's view readers read them (<see cref="NifControllerSequenceNameTrackReader" />,
 ///     <see cref="NifKeyframeDataTrackReader" />, <see cref="NifBsplineTransformReader" />, <see cref="NifTextKeyReader" />,
-///     <see cref="NifTimeControllerReader" />, and since slice 7 <see cref="NifGeomMorpherReader" /> and
-///     <see cref="NifKeyGroupReader.TryReadDataBlockView" />), plus the few reference fields the model reader takes from
-///     the decoded blocks. Every method checks the block type first and refuses rather than guessing.
+///     <see cref="NifTimeControllerReader" />, since slice 7 <see cref="NifGeomMorpherReader" /> and
+///     <see cref="NifKeyGroupReader.TryReadDataBlockView" />, and since slice 14 <see cref="NifPropertyInterpolatorReader" />,
+///     <see cref="NifPropertyControllerReader" /> and <see cref="NifUvDataReader.TryReadView" />), plus the few reference
+///     fields the model reader takes from the decoded blocks. Every method checks the block type first and refuses rather
+///     than guessing.
 /// </summary>
 internal sealed class NifModelAnimationSource
 {
@@ -34,6 +36,11 @@ internal sealed class NifModelAnimationSource
     private const string FloatDataType = "NiFloatData";
     private const string MorpherControllerType = "NiGeomMorpherController";
     private const string MorphDataType = "NiMorphData";
+    private const string BsplinePoint3Type = "NiBSplinePoint3Interpolator";
+    private const string BsplineCompPoint3Type = "NiBSplineCompPoint3Interpolator";
+    private const string PosDataType = "NiPosData";
+    private const string BoolDataType = "NiBoolData";
+    private const string UvDataType = "NiUVData";
 
     private readonly byte[] _bytes;
 
@@ -296,10 +303,130 @@ internal sealed class NifModelAnimationSource
                NifKeyGroupReader.TryReadDataBlockView(_bytes, State.Info, State.Info.Blocks[block], out view);
     }
 
+    /// <summary>Reads an NiPoint3Interpolator through the slice-14 view reader.</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiPoint3Interpolator of exactly 16 bytes.</returns>
+    public bool TryReadPoint3Interpolator(int block, out NifPoint3InterpolatorView view)
+    {
+        view = default;
+        return IsBlock(block) &&
+               NifPropertyInterpolatorReader.TryReadPoint3InterpolatorView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view);
+    }
+
+    /// <summary>Reads an NiBoolInterpolator or NiBoolTimelineInterpolator through the slice-14 view reader.</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is neither bool interpolator type of exactly 5 bytes.</returns>
+    public bool TryReadBoolInterpolator(int block, out NifBoolInterpolatorView view)
+    {
+        view = default;
+        return IsBlock(block) &&
+               NifPropertyInterpolatorReader.TryReadBoolInterpolatorView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view);
+    }
+
+    /// <summary>
+    ///     Reads an NiPosData block's one Vector3 key group through the slice-1 key-group reader. Whether the group
+    ///     consumes the block exactly is the caller's check (<see cref="NifKeyGroupView.EndOffset" /> against <see cref="BlockEnd" />).
+    /// </summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiPosData or its group does not read.</returns>
+    public bool TryReadPosData(int block, out NifKeyGroupView view)
+    {
+        view = default;
+        return Is(block, PosDataType) &&
+               NifKeyGroupReader.TryReadDataBlockView(_bytes, State.Info, State.Info.Blocks[block], out view);
+    }
+
+    /// <summary>
+    ///     Reads an NiBoolData block's one byte key group through the slice-1 key-group reader. Whether the group
+    ///     consumes the block exactly is the caller's check.
+    /// </summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiBoolData or its group does not read.</returns>
+    public bool TryReadBoolData(int block, out NifKeyGroupView view)
+    {
+        view = default;
+        return Is(block, BoolDataType) &&
+               NifKeyGroupReader.TryReadDataBlockView(_bytes, State.Info, State.Info.Blocks[block], out view);
+    }
+
+    /// <summary>True when the block is one of the two Point3 B-spline interpolators (slice 14, color tracks).</summary>
+    /// <param name="block">A stored ref.</param>
+    /// <returns>True for NiBSplinePoint3Interpolator and NiBSplineCompPoint3Interpolator.</returns>
+    public bool IsBsplinePoint3(int block)
+    {
+        return Is(block, BsplinePoint3Type) || Is(block, BsplineCompPoint3Type);
+    }
+
+    /// <summary>Reads a Point3 B-spline interpolator through the slice-1 view reader (slice 14, color tracks).</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view (three static words, one handle, and for the Comp form one offset and half range).</param>
+    /// <returns>False when the block is not a readable Point3 B-spline interpolator.</returns>
+    public bool TryReadBsplinePoint3(int block, [NotNullWhen(true)] out NifBsplineInterpolatorView? view)
+    {
+        view = null;
+        return IsBsplinePoint3(block) &&
+               NifBsplineTransformReader.TryReadInterpolatorView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view) &&
+               view.Kind == NifBsplineInterpolatorKind.Point3;
+    }
+
+    /// <summary>Reads an NiUVData block's four float key groups through the slice-14 view reader.</summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiUVData or a group does not read.</returns>
+    public bool TryReadUvData(int block, out NifUvDataView view)
+    {
+        view = default;
+        return Is(block, UvDataType) &&
+               NifUvDataReader.TryReadView(_bytes, State.Info, State.Info.Blocks[block], out view);
+    }
+
+    /// <summary>Reads an NiTextureTransformController's own fields through the slice-14 view reader.</summary>
+    /// <param name="block">The controller block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiTextureTransformController of exactly its size.</returns>
+    public bool TryReadTextureTransformController(int block, out NifTextureTransformControllerView view)
+    {
+        view = default;
+        return IsBlock(block) &&
+               NifPropertyControllerReader.TryReadTextureTransformView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view);
+    }
+
+    /// <summary>Reads an NiMaterialColorController's Target Color through the slice-14 view reader.</summary>
+    /// <param name="block">The controller block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiMaterialColorController of exactly its size.</returns>
+    public bool TryReadMaterialColorController(int block, out NifMaterialColorControllerView view)
+    {
+        view = default;
+        return IsBlock(block) &&
+               NifPropertyControllerReader.TryReadMaterialColorView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view);
+    }
+
+    /// <summary>Reads an NiUVController's own fields through the slice-14 view reader.</summary>
+    /// <param name="block">The controller block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False when the block is not an NiUVController of exactly its size.</returns>
+    public bool TryReadUvController(int block, out NifUvControllerView view)
+    {
+        view = default;
+        return IsBlock(block) &&
+               NifPropertyControllerReader.TryReadUvControllerView(_bytes, State.Info, State.Info.Blocks[block],
+                   out view);
+    }
+
     /// <summary>
     ///     The blocks an interpolator references for its keys, without mapping anything: the interpolator itself, then its
-    ///     Data ref (a transform or float interpolator) or its Spline Data and Basis Data refs (a transform or float
-    ///     B-spline), where those name blocks of the file. Used to mark a whole binding native.
+    ///     Data ref (a transform, float, Point3 or bool interpolator) or its Spline Data and Basis Data refs (a transform,
+    ///     float or Point3 B-spline), where those name blocks of the file. Used to mark a whole binding native.
     /// </summary>
     /// <param name="interpolator">A stored Interpolator ref.</param>
     /// <returns>The blocks; empty when the ref names no block.</returns>
@@ -319,7 +446,15 @@ internal sealed class NifModelAnimationSource
         {
             AddIfBlock(blocks, scalar.DataRef);
         }
-        else if ((IsBsplineTransform(interpolator) || IsBsplineFloat(interpolator)) &&
+        else if (TryReadPoint3Interpolator(interpolator, out var point))
+        {
+            AddIfBlock(blocks, point.DataRef);
+        }
+        else if (TryReadBoolInterpolator(interpolator, out var flag))
+        {
+            AddIfBlock(blocks, flag.DataRef);
+        }
+        else if ((IsBsplineTransform(interpolator) || IsBsplineFloat(interpolator) || IsBsplinePoint3(interpolator)) &&
                  NifBsplineTransformReader.TryReadInterpolatorView(_bytes, State.Info, State.Info.Blocks[interpolator],
                      out var spline))
         {
