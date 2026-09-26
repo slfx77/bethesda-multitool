@@ -197,8 +197,12 @@ Read this before section 4, which it changes.
   repeated morph targets are kept native even when identical (an RE-21 step 7 collapse could be added); the native
   row's over-budget summarization path is untested. The hop-D investigation is done (section 3e).
 - **Packed skin padding fix: COMMITTED `bad092a6`** (section 3e).
-- **Slices 13 + 16b agent (started ~14:55):** brief `TestOutput/cut1b-slice13-16b-20260926/BRIEF.md`, staging under
-  `.../staging/`; if cut off, its staging tree is partial. Then slice 14 (`TestOutput/cut1b-slice14-20260926/BRIEF.md`).
+- **Slices 13 + 16b: COMMITTED `d83c8a6e`** (Euler onto `SceneEulerRotationTrack` with the RE-20 rules; TBC/QUADRATIC
+  quaternions onto `GamebryoSquad` with RE-24 inner points bit-equal to the retail receipt; policy by platform, PS3
+  blocked as unmeasured; 941 pass). Owner item from its report: the PS3 policy needs the PS3 build's
+  FastNormalize/Squad read from its executable, checked against the GECK model as RE-24 did for X360.
+- **Slice 14 agent (started ~15:52):** property and visibility tracks onto `ScenePropertyTrack`; brief
+  `TestOutput/cut1b-slice14-20260926/BRIEF.md`, staging under `.../staging/`; if cut off, its staging is partial.
 
 ## 3d. Owner instruction 2026-09-26 ~13:55: with the foundation paused, Bethesda handles its work too
 
@@ -236,7 +240,9 @@ Read this before section 4, which it changes.
   as the start deviation, which can equal the entire budget, so wide fixtures walked to the Float32-resolution wall
   (14 failures). The rigorous quantity was sent back (~15:50): within a segment nothing beyond the leaf's own E; at
   an internal key the diameter of the previous segment's widened POINT enclosure at amount 1 (branch jump plus
-  rounding). Next: chain run-5, re-review of term 2, commit, fast-forward canonical main, mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
+  rounding). Chain run-5 (15:52) GREEN: Media Models 610 of 610 (three new tests: per-leaf playback, the honest
+  random-class outcome, a clocked Squad track), Core 57 of 57. The reviewer is re-checking the reshaped term 2;
+  then commit on the branch, fast-forward canonical main, mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
 - **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
