@@ -216,6 +216,14 @@ Read this before section 4, which it changes.
   main and note it in the mailbox. Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
+- **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
+  because all three edit `NifModelAnimationReader`):** slices 13 + 16b (Euler onto `SceneEulerRotationTrack`;
+  quaternion TBC/QUADRATIC onto `GamebryoSquad` with RE-24 inner points and a per-platform policy):
+  `TestOutput/cut1b-slice13-16b-20260926/BRIEF.md`; then slice 14 (property and visibility tracks onto
+  `ScenePropertyTrack`): `TestOutput/cut1b-slice14-20260926/BRIEF.md`. Both stage under their own `staging/` tree.
+  After them: slice 9 (Bucket-B hops A1-anim, A2-anim, A3-anim, A8, the 170-degree control) and slice 10 (the
+  switch-over), which also needs the SA6 certificate on the pin.
+
 ## 4. Next steps, in order
 
 1. (DONE, then superseded: see 3c.) The SA1 repair is integrated and repaired on main; the pin bump to `68335d3`
