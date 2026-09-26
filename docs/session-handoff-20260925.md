@@ -145,14 +145,14 @@ These override section 3 where they differ. Quote the mailbox before acting; the
   - BSRotAccum stays native per plan 2.1;
   - the inactive multi-target check blocks all of that manager's sequences;
   - unlisted `.nif` sequences are left for slice 8.
-- **RE-21 collapse, UNCOMMITTED and building (~23:20).** It replaces D7's whole-sequence-native rule, since RE-21 is
+- **RE-21 collapse: COMMITTED (see git log after `e08bbede`; 854 pass, 0 failed).** It replaces D7's whole-sequence-native rule, since RE-21 is
   settled. Duplicates of one target collapse to the lowest controlled block when they share an interpolator or map
   to bit-identical channels (new `NifModelTrackContent`). Differing content, or differing priorities (0 retail
   cases, and 0xFF makes priority comparison uncertain), keep the sequence native. Tests: the D7 test became the
   identical, shared, differing-content and differing-priority cases. Chain:
-  `TestOutput/cut1b-re21-20260925/chain.ps1`; evidence in `run-1/`. The patch script is
-  `re21_patch.py` in the session scratchpad. Commit it if green, otherwise fix it. `git diff` shows exactly the
-  change.
+  `TestOutput/cut1b-re21-20260925/chain.ps1`; evidence in `run-1/`.
+- **Blender run:** resumed as `full-7.log` after the RE-21 build (19 B' samples had passed by `full-5.log`,
+  including the three long-path ones).
 - **SA3 to SA6 slice 1 deliberately NOT claimed yet.** It edits foundation-owned Core files for several hours, and a
   claim held through a multi-day pause would block the foundation. Claim it on resume, when there is time to finish.
 
