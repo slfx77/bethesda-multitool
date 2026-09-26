@@ -203,6 +203,8 @@ Read this before section 4, which it changes.
   FastNormalize/Squad read from its executable, checked against the GECK model as RE-24 did for X360.
 - **Slice 14 agent (started ~15:52):** property and visibility tracks onto `ScenePropertyTrack`; brief
   `TestOutput/cut1b-slice14-20260926/BRIEF.md`, staging under `.../staging/`; if cut off, its staging is partial.
+- **Slice 9 brief ready** (`TestOutput/cut1b-slice9-20260926/BRIEF.md`: hops A1-anim, A2-anim, A3-anim, A8, the
+  170-degree and RE-17 controls, staged); spawn it after slice 14 lands.
 
 ## 3d. Owner instruction 2026-09-26 ~13:55: with the foundation paused, Bethesda handles its work too
 
@@ -244,8 +246,9 @@ Read this before section 4, which it changes.
   item, with one remaining formal gap (the projection floor must allow for a start key up to D_a outside the box)
   and a request for a threshold-adjacent fixture; both applied (`ec24839`), chain run-8 GREEN: Media Models 611 of
   611, Core 57 of 57. **INTEGRATED: canonical Shared main fast-forwarded to `ec24839`** (0e29d1b, 07a4b91, ec24839
-  on 68335d3; none of the foundation's dirty files touched). Mailbox note published ~16:15. The BMT pin bump to
-  `ec24839` runs as `TestOutput/pin-ec24839-20260926/chain.ps1`; commit it when green. Without it every file with TBC rotations refuses GLB after the switch-over
+  on 68335d3; none of the foundation's dirty files touched). Mailbox note delivered 16:08. **BMT pin bump to
+  `ec24839` COMMITTED** (see git log; build 0 errors, targeted 1,101 pass, gate 1a 220 of 220, smoke and Windows
+  build exit 0; `TestOutput/pin-ec24839-20260926/`). Without it every file with TBC rotations refuses GLB after the switch-over
   (ruling D3 wants the gaps closed first).
 
 - **Briefs ready for the next reader slices (spawn in this order, one at a time, each after the previous lands,
