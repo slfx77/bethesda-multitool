@@ -243,10 +243,13 @@ Read this before section 4, which it changes.
   `NifModelSkinInfluences.FromPacked` pads a zero-weight slot with joint 0 (like the NiSkinData path); `PackedRule`
   and a facts count record it; `NifModelPackedGeometryTests` expectation updated plus a welding-consistency test with
   the old reading as control; the Bucket-B console oracle (`NifPackedGeometryComparison`) now compares weighted
-  slots and requires joint 0 in zero-weight ones. UNCOMMITTED and UNBUILT until the Blender rerun ends (never a
-  build beside Blender): chain `TestOutput/packed-padding-20260926/chain.ps1` (portable build, Modeling tests,
-  then RUN_BUCKET_B=1 console/packed/field oracles). Commit when green; the three creature packages are
-  re-produced at the next gate production.
+  slots and requires joint 0 in zero-weight ones. Built with slices 7/8 in one tree (chain
+  `TestOutput/packed-padding-20260926/chain.ps1`: portable build 0 errors, Modeling 924 pass, Bucket-B console/
+  packed/field oracles 352 pass, 0 fail); my first welding test used the layout fixture, whose duplicated points do
+  not share weighted lanes, and was rewritten on a retail-shaped fixture (`chain-run-2.log`). The three creature
+  packages re-produced with the fixed exe (`repackage_kind3.py`, `gate-kind3/`) pass hop D with the float3 importer:
+  `blender-kind3-2/receipt.md` 4 of 4 (3 packages + the synthetic set), both controls detected. With the 206 of 209
+  rerun that makes every original D failure resolved.
 
 ## 4. Next steps, in order
 
