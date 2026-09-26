@@ -34,7 +34,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <c>tracks</c> maps track i of the clip's transform tracks to its source, because Shared cannot target a single
 ///         track (SA10): one object per track, in track order, with <c>controlledBlock</c> (the ordinal) or
 ///         <c>controller</c> (the block), <c>interpolator</c>, <c>property</c> (<c>translation</c>, <c>rotation</c> or
-///         <c>scale</c>) and <c>node</c>. <c>morphTracks</c> does the same for the morph tracks, in emission order (the
+///         <c>scale</c>) and <c>node</c>; a Squad rotation (slice 16b) adds <c>squadPolicy</c> (<c>PcFloat32</c> or
+///         <c>Xbox360Estimate</c>), <c>squadKeyType</c> (2 QUADRATIC or 3 TBC) and <c>squadPolicySource</c>.
+///         <c>eulerTracks</c> maps track i of the clip's Euler rotation tracks (slice 13) likewise, with <c>property</c>
+///         <c>rotation</c> and <c>axisKeyTypes</c> (the X, Y and Z axes' stored key types, 0 for an empty axis).
+///         <c>morphTracks</c> does the same for the morph tracks, in emission order (the
 ///         per-target tracks in <c>MorphTargetTracks</c> order, the whole-vector tracks in <c>MorphTracks</c> order):
 ///         <c>form</c> (<c>target</c> or <c>vector</c>), the same source field, <c>node</c>, and for a per-target track
 ///         <c>interpolator</c> (-1 for a stored weight), <c>morph</c> (the NiMorphData morph index) and <c>target</c> (the
@@ -68,13 +72,15 @@ internal static class NifModelAnimationExtras
     /// <param name="view">Its lossless view.</param>
     /// <param name="strings">The file's raw header string table.</param>
     /// <param name="tracks">One source entry per clip transform track, in track order.</param>
+    /// <param name="eulerTracks">One source entry per clip Euler rotation track, in track order; null for none.</param>
     /// <param name="morphTracks">One source entry per clip morph track, in emission order; null for none.</param>
     /// <returns>The JSON object text.</returns>
     public static string ForSequence(
         int sequenceBlock,
         NifControllerSequenceView view,
         NifHeaderStringTable strings,
-        IReadOnlyList<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> tracks,
+        IReadOnlyList<NifModelTrackSource> tracks,
+        IReadOnlyList<NifModelEulerTrackSource>? eulerTracks = null,
         IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null)
     {
         ArgumentNullException.ThrowIfNull(view);
@@ -132,6 +138,7 @@ internal static class NifModelAnimationExtras
             ["arrayGrowBy"] = view.ArrayGrowBy,
             ["controlledBlocks"] = controlledBlocks,
             ["tracks"] = Tracks(tracks, "controlledBlock"),
+            ["eulerTracks"] = EulerTracks(eulerTracks ?? [], "controlledBlock"),
             ["morphTracks"] = MorphTracks(morphTracks ?? [], "controlledBlock")
         };
         return new JsonObject { [Key] = clip }.ToJsonString();
@@ -143,11 +150,13 @@ internal static class NifModelAnimationExtras
     ///     NiTimeController header and Interpolator ref (-1 for a morpher), in block order.
     /// </param>
     /// <param name="tracks">One source entry per clip transform track, in track order.</param>
+    /// <param name="eulerTracks">One source entry per clip Euler rotation track, in track order; null for none.</param>
     /// <param name="morphTracks">One source entry per clip morph track, in emission order; null for none.</param>
     /// <returns>The JSON object text.</returns>
     public static string ForControllers(
         IReadOnlyList<(int Block, string Kind, NifTimeControllerHeader Header, int Interpolator)> controllers,
-        IReadOnlyList<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> tracks,
+        IReadOnlyList<NifModelTrackSource> tracks,
+        IReadOnlyList<NifModelEulerTrackSource>? eulerTracks = null,
         IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null)
     {
         ArgumentNullException.ThrowIfNull(controllers);
@@ -175,6 +184,7 @@ internal static class NifModelAnimationExtras
             ["source"] = NifModelAnimationReader.ControllersClipName,
             ["controllers"] = list,
             ["tracks"] = Tracks(tracks, "controller"),
+            ["eulerTracks"] = EulerTracks(eulerTracks ?? [], "controller"),
             ["morphTracks"] = MorphTracks(morphTracks ?? [], "controller")
         };
         return new JsonObject { [Key] = clip }.ToJsonString();
@@ -195,19 +205,43 @@ internal static class NifModelAnimationExtras
         };
     }
 
-    private static JsonArray Tracks(
-        IReadOnlyList<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> tracks,
-        string sourceField)
+    private static JsonArray Tracks(IReadOnlyList<NifModelTrackSource> tracks, string sourceField)
     {
         var array = new JsonArray();
-        foreach (var (source, interpolator, property, node) in tracks)
+        foreach (var track in tracks)
+        {
+            var entry = new JsonObject
+            {
+                [sourceField] = track.Source,
+                ["interpolator"] = track.Interpolator,
+                ["property"] = PropertyName(track.Property),
+                ["node"] = track.Node
+            };
+            if (track.SquadPolicy is { } policy)
+            {
+                entry["squadPolicy"] = policy.ToString();
+                entry["squadKeyType"] = track.SquadKeyType;
+                entry["squadPolicySource"] = track.SquadPolicySource;
+            }
+
+            array.Add(entry);
+        }
+
+        return array;
+    }
+
+    private static JsonArray EulerTracks(IReadOnlyList<NifModelEulerTrackSource> tracks, string sourceField)
+    {
+        var array = new JsonArray();
+        foreach (var track in tracks)
         {
             array.Add(new JsonObject
             {
-                [sourceField] = source,
-                ["interpolator"] = interpolator,
-                ["property"] = PropertyName(property),
-                ["node"] = node
+                [sourceField] = track.Source,
+                ["interpolator"] = track.Interpolator,
+                ["property"] = PropertyName(SceneTransformProperty.Rotation),
+                ["node"] = track.Node,
+                ["axisKeyTypes"] = new JsonArray(track.XKeyType, track.YKeyType, track.ZKeyType)
             });
         }
 

@@ -202,7 +202,7 @@ public sealed class NifModelCurveMappingTests
         var z = (float)Math.Sin(85d * Math.PI / 180d);
         var rotation = RotationKeys(Linear, QuatKey(0f, 1f, 0f, 0f, 0f), QuatKey(1f, w, 0f, 0f, z));
 
-        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation));
+        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation, NifModelSquadPolicy.Pc));
 
         Assert.Equal(SceneInterpolation.GamebryoCounterWarpedNlerp, curve.Interpolation);
         var document = Document(IdentityRest, Track(curve, SceneTransformProperty.Rotation));
@@ -229,7 +229,7 @@ public sealed class NifModelCurveMappingTests
         var half = (float)Math.Sqrt(0.5);
         var rotation = RotationKeys(Linear, QuatKey(0f, 1f, 0f, 0f, 0f), QuatKey(1f, -half, 0f, 0f, -half));
 
-        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation));
+        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation, NifModelSquadPolicy.Pc));
 
         Assert.True(curve.Values[6] > 0f && curve.Values[7] > 0f, "Key 1 should be flipped to +90 degrees.");
         Assert.Equal(45d, SampleZAngleDegrees(Document(IdentityRest, Track(curve, SceneTransformProperty.Rotation)), 0.5f),
@@ -250,7 +250,7 @@ public sealed class NifModelCurveMappingTests
     {
         var rotation = RotationKeys(Linear, QuatKey(0f, 0.5f, -0.5f, 0.5f, 0.5f));
 
-        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation));
+        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation, NifModelSquadPolicy.Pc));
 
         Assert.Equal([-0.5f, 0.5f, 0.5f, 0.5f], curve.Values);
         AssertNear(new Vector3(0f, 0f, -1f),
@@ -270,7 +270,7 @@ public sealed class NifModelCurveMappingTests
         var half = (float)Math.Sqrt(0.5);
         var rotation = RotationKeys(Constant, QuatKey(0f, 1f, 0f, 0f, 0f), QuatKey(1f, half, 0f, 0f, half));
 
-        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation));
+        var curve = Keyed(NifModelCurveMapping.MapRotation(rotation, NifModelSquadPolicy.Pc));
 
         Assert.Equal(SceneInterpolation.Step, curve.Interpolation);
         var document = Document(IdentityRest, Track(curve, SceneTransformProperty.Rotation));
@@ -285,11 +285,14 @@ public sealed class NifModelCurveMappingTests
     }
 
     /// <summary>
-    ///     XYZ_ROTATION waits on SA3, TBC and QUADRATIC quaternions on SA6. The control is the same stored keys as a
-    ///     LINEAR group, which map.
+    ///     Since slices 13 and 16b every rotation key type maps: an XYZ_ROTATION part is three scalar axes through
+    ///     <see cref="NifModelCurveMapping.MapEulerRotation" /> (the quaternion mapping refuses it as an argument), and a
+    ///     TBC or QUADRATIC quaternion group is a Squad curve (its arithmetic is pinned in NifModelSquadRotationTests).
+    ///     Controls: the Euler mapping refuses a quaternion view, and a single-key TBC group is the raw key as its own
+    ///     inner points (the engine's fill does not run for one key), which a LINEAR group of the same key is not.
     /// </summary>
     [Fact]
-    public void EulerTbcAndQuadraticRotations_AreBlocked()
+    public void EveryRotationKeyType_HasItsMapping()
     {
         var euler = ReadRotation(new NifAnimationByteWriter(false)
             .Words(1, XyzEuler)
@@ -298,16 +301,29 @@ public sealed class NifModelCurveMappingTests
             .Words(0)
             .ToArray());
         Assert.True(euler.IsEuler);
-        Assert.Equal(NifModelCurveBlock.EulerRotation, NifModelCurveMapping.MapRotation(euler).Block);
+        Assert.Throws<ArgumentException>(() => NifModelCurveMapping.MapRotation(euler, NifModelSquadPolicy.Pc));
+        var axes = NifModelCurveMapping.MapEulerRotation(euler);
+        Assert.False(axes.IsBlocked);
+        Assert.Equal(1, axes.Euler!.X.KeyCount);
+        Assert.Equal(Linear, axes.Euler.X.KeyType);
+        Assert.True(axes.Euler.Y.IsEmpty);
+        Assert.True(axes.Euler.Z.IsEmpty);
 
         uint[] key = QuatKey(0f, 1f, 0f, 0f, 0f);
         uint[] tbcKey = [.. key, 0, 0, 0];
-        var tbc = RotationKeys(Tbc, tbcKey);
-        Assert.Equal(NifModelCurveBlock.TbcRotation, NifModelCurveMapping.MapRotation(tbc).Block);
-        var quadratic = RotationKeys(Quadratic, key);
-        Assert.Equal(NifModelCurveBlock.QuadraticRotation, NifModelCurveMapping.MapRotation(quadratic).Block);
+        var tbc = Keyed(NifModelCurveMapping.MapRotation(RotationKeys(Tbc, tbcKey), NifModelSquadPolicy.Pc));
+        Assert.Equal(SceneInterpolation.GamebryoSquad, tbc.Interpolation);
+        Assert.Equal(SceneGamebryoSquadPolicy.PcFloat32, tbc.SquadPolicy);
+        Assert.Equal(Tbc, tbc.KeyType);
+        Assert.Equal([0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f], tbc.Values);
+        var quadratic = Keyed(NifModelCurveMapping.MapRotation(RotationKeys(Quadratic, key), NifModelSquadPolicy.Pc));
+        Assert.Equal(SceneInterpolation.GamebryoSquad, quadratic.Interpolation);
+        Assert.Equal(Quadratic, quadratic.KeyType);
 
-        Assert.False(NifModelCurveMapping.MapRotation(RotationKeys(Linear, key)).IsBlocked);
+        Assert.Throws<ArgumentException>(() => NifModelCurveMapping.MapEulerRotation(RotationKeys(Linear, key)));
+        var linear = Keyed(NifModelCurveMapping.MapRotation(RotationKeys(Linear, key), NifModelSquadPolicy.Pc));
+        Assert.Equal(SceneInterpolation.GamebryoCounterWarpedNlerp, linear.Interpolation);
+        Assert.Equal(4, linear.Values.Length);
     }
 
     /// <summary>A key type the mapping does not know fails closed; the control is the same group as LINEAR.</summary>
@@ -320,7 +336,8 @@ public sealed class NifModelCurveMappingTests
         var eulerTypedFloat = new NifKeyGroupView(data, false, NifKeyValueLayout.Float, 0, 1, XyzEuler, 0, 8);
         Assert.Equal(NifModelCurveBlock.UnknownKeyType, NifModelCurveMapping.MapScale(eulerTypedFloat).Block);
         var unknownRotation = new NifRotationKeysView(0, 1, 9, default, default, 0);
-        Assert.Equal(NifModelCurveBlock.UnknownKeyType, NifModelCurveMapping.MapRotation(unknownRotation).Block);
+        Assert.Equal(NifModelCurveBlock.UnknownKeyType,
+            NifModelCurveMapping.MapRotation(unknownRotation, NifModelSquadPolicy.Pc).Block);
 
         var linearFloat = new NifKeyGroupView(data, false, NifKeyValueLayout.Float, 0, 1, Linear, 0, 8);
         Assert.False(NifModelCurveMapping.MapScale(linearFloat).IsBlocked);
@@ -349,7 +366,7 @@ public sealed class NifModelCurveMappingTests
     {
         var empty = KeyGroup(false, NifKeyValueLayout.Vector3, Linear);
         Assert.True(NifModelCurveMapping.MapTranslation(empty).IsEmpty);
-        Assert.True(NifModelCurveMapping.MapRotation(RotationKeys(Linear)).IsEmpty);
+        Assert.True(NifModelCurveMapping.MapRotation(RotationKeys(Linear), NifModelSquadPolicy.Pc).IsEmpty);
 
         // Control: one key is not empty.
         var one = KeyGroup(false, NifKeyValueLayout.Vector3, Linear, [Bits(0f), Bits(1f), Bits(2f), Bits(3f)]);

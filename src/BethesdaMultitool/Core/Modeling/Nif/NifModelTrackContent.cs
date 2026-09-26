@@ -3,9 +3,10 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     Compares two mapped transform tracks bit for bit: property, state, interpolation, key times and values, static
-///     value, B-spline controls and parameters, and TBC parameters and endpoints. Node index, clock and source policy are
-///     not compared; they belong to the binding, not to the curve content.
+///     Compares two mapped tracks bit for bit: for a transform track its property, state, interpolation, key times and
+///     values, static value, B-spline controls and parameters, TBC parameters and endpoints, and Squad policy; for an
+///     Euler rotation track its order and its three axis curves. Node index, clock and source policy are not compared;
+///     they belong to the binding, not to the curve content.
 /// </summary>
 /// <remarks>
 ///     RE-21 collapses repeated controlled blocks whose decoded content is bit-equal. The slice-2 mappings keep every
@@ -14,7 +15,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </remarks>
 internal static class NifModelTrackContent
 {
-    /// <summary>Whether two tracks carry the same curve content, bit for bit.</summary>
+    /// <summary>Whether two transform tracks carry the same curve content, bit for bit.</summary>
     /// <param name="first">One mapped track.</param>
     /// <param name="second">The other mapped track.</param>
     /// <returns>True only when every compared field is bit-identical.</returns>
@@ -23,6 +24,28 @@ internal static class NifModelTrackContent
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
         return first.Property == second.Property && first.State == second.State &&
+               first.Interpolation == second.Interpolation && SameBits(first.Times, second.Times) &&
+               SameBits(first.Values, second.Values) && SameBits(first.StaticValue, second.StaticValue) &&
+               SameSpline(first.Spline, second.Spline) && SameTbc(first.TbcParameters, second.TbcParameters) &&
+               SameEndpoints(first.TbcEndpoints, second.TbcEndpoints) &&
+               first.GamebryoSquadPolicy == second.GamebryoSquadPolicy;
+    }
+
+    /// <summary>Whether two Euler rotation tracks carry the same axis curves, bit for bit (slice 13, RE-21).</summary>
+    /// <param name="first">One mapped track.</param>
+    /// <param name="second">The other mapped track.</param>
+    /// <returns>True only when the order and every axis curve are identical.</returns>
+    public static bool Equal(SceneEulerRotationTrack first, SceneEulerRotationTrack second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return first.Order == second.Order && SameCurve(first.X, second.X) && SameCurve(first.Y, second.Y) &&
+               SameCurve(first.Z, second.Z);
+    }
+
+    private static bool SameCurve(SceneCurve first, SceneCurve second)
+    {
+        return first.ComponentCount == second.ComponentCount && first.State == second.State &&
                first.Interpolation == second.Interpolation && SameBits(first.Times, second.Times) &&
                SameBits(first.Values, second.Values) && SameBits(first.StaticValue, second.StaticValue) &&
                SameSpline(first.Spline, second.Spline) && SameTbc(first.TbcParameters, second.TbcParameters) &&

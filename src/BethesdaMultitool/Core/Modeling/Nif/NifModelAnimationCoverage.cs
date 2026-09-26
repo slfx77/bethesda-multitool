@@ -42,9 +42,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <item>Any other NiTimeController, NiInterpolator or animation data type: <see cref="OtherControllerReason" />, <see cref="OtherInterpolatorReason" />, <see cref="OtherAnimationDataReason" />.</item>
 ///     </list>
 ///     <para>
-///         Rows the plan wrote as pending a Shared form name the settled state: Euler, property and visibility tracks have
-///         Shared forms since <c>68335d3</c> and are not mapped by the reader yet (slices 13 and 14), so those reasons say
-///         'not mapped yet'. NiMorphData is the cut-1a geometry reader's block and is not an animation block here.
+///         Rows the plan wrote as pending a Shared form name the settled state: property and visibility tracks have
+///         Shared forms since <c>68335d3</c> and are not mapped by the reader yet (slice 14), so those reasons say 'not
+///         mapped yet'; Euler and quaternion TBC and QUADRATIC rotations map since slices 13 and 16b, so a transform
+///         interpolator or its data carrying them is decided by the reader, never by a table row. NiMorphData is the
+///         cut-1a geometry reader's block and is not an animation block here.
 ///     </para>
 /// </remarks>
 internal static class NifModelAnimationCoverage

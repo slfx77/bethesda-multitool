@@ -32,13 +32,13 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 ///         function in the engine and is refused.
 ///     </para>
 ///     <para>
-///         TBC is PROVISIONAL. RE-17 settles every step for LINEAR and CONST (their fill function, 0xA2D670, jumps to
+///         TBC: RE-17 settles every step for LINEAR and CONST (their fill function, 0xA2D670, jumps to
 ///         NiRotKey::FillDerivedVals 0xA28AB0). A TBC group has its own fill function (NiTCBRotKey, 0xA2C130 in the fill
-///         table at 0x11F37B0), and RE-17 confirmed only that it shares the chain flip and the W clamp before computing its
-///         tangents. That the orientation AT a TBC key is the normalized flipped key assumes the TBC evaluation (Squad,
-///         SA6, out of scope) returns the stored key at its own time; that has not been established. The rule applies the
-///         same three steps to TBC so the load-time state is available, and a consumer that needs a settled answer must
-///         treat the TBC result as inferred until SA6.
+///         table at 0x11F37B0), which RE-24 read: it runs the same chain flip and W clamp (steps 1 and 2, exposed here as
+///         <see cref="AlignChainAndClampW" />) and then derives Squad inner points from the UNNORMALIZED keys, so step 3
+///         must not run before that path (BethesdaMultitool.Core.Modeling.Nif.NifModelSquadInnerPoints). The full three
+///         steps still apply to a TBC group here for the load-time state; the value at a TBC key time is the Squad at
+///         u = 1 of the preceding segment, which equals the normalized key within 1.31e-5 degrees (RE-24), not bit for bit.
 ///     </para>
 /// </remarks>
 internal static class NifRotationKeyEngineRule
@@ -104,35 +104,9 @@ internal static class NifRotationKeyEngineRule
         var qx = x.ToArray();
         var qy = y.ToArray();
         var qz = z.ToArray();
-        var negated = new bool[count];
 
-        // (1) Chain sign alignment, in file order, in place.
-        for (var index = 0; index < count - 1; index++)
-        {
-            var next = index + 1;
-            var dot = ChainDot(qw[index], qx[index], qy[index], qz[index], qw[next], qx[next], qy[next], qz[next]);
-            if (dot < 0f)
-            {
-                qw[next] = -qw[next];
-                qx[next] = -qx[next];
-                qy[next] = -qy[next];
-                qz[next] = -qz[next];
-                negated[next] = true;
-            }
-        }
-
-        // (2) W clamp, after every flip.
-        for (var index = 0; index < count; index++)
-        {
-            if (qw[index] < -1f)
-            {
-                qw[index] = -1f;
-            }
-            else if (qw[index] > 1f)
-            {
-                qw[index] = 1f;
-            }
-        }
+        // (1) and (2): chain sign alignment, then the W clamp.
+        var negated = AlignChainAndClampW(qw, qx, qy, qz);
 
         // (3) The exact normalize, emitted as X, Y, Z, W.
         var values = new Quaternion[count];
@@ -142,6 +116,60 @@ internal static class NifRotationKeyEngineRule
         }
 
         return new NifEngineRotationKeys(values, negated);
+    }
+
+    /// <summary>
+    ///     RE-17 steps (1) and (2) alone, in place: the chain sign alignment of NiRotKey::FillDerivedVals in file order
+    ///     (key i+1 negated when its dot with the already-aligned key i is below zero; +0, -0 and NaN never flip), then
+    ///     the W clamp to [-1, 1] on every key. No normalization: this is the load-time state the TBC and QUADRATIC fills
+    ///     derive their Squad inner points from (RE-24 step 1), and the state <see cref="Apply" /> normalizes for LINEAR
+    ///     and CONST.
+    /// </summary>
+    /// <param name="w">The W components in file order, aligned and clamped in place.</param>
+    /// <param name="x">The X components, aligned in place.</param>
+    /// <param name="y">The Y components, aligned in place.</param>
+    /// <param name="z">The Z components, aligned in place.</param>
+    /// <returns>Per key, true when the chain alignment negated it (key 0 never is).</returns>
+    /// <exception cref="ArgumentException">The four spans differ in length.</exception>
+    internal static bool[] AlignChainAndClampW(Span<float> w, Span<float> x, Span<float> y, Span<float> z)
+    {
+        if (x.Length != w.Length || y.Length != w.Length || z.Length != w.Length)
+        {
+            throw new ArgumentException("The four component spans must have one element per key.");
+        }
+
+        var count = w.Length;
+        var negated = new bool[count];
+
+        // (1) Chain sign alignment, in file order, in place.
+        for (var index = 0; index < count - 1; index++)
+        {
+            var next = index + 1;
+            var dot = ChainDot(w[index], x[index], y[index], z[index], w[next], x[next], y[next], z[next]);
+            if (dot < 0f)
+            {
+                w[next] = -w[next];
+                x[next] = -x[next];
+                y[next] = -y[next];
+                z[next] = -z[next];
+                negated[next] = true;
+            }
+        }
+
+        // (2) W clamp, after every flip.
+        for (var index = 0; index < count; index++)
+        {
+            if (w[index] < -1f)
+            {
+                w[index] = -1f;
+            }
+            else if (w[index] > 1f)
+            {
+                w[index] = 1f;
+            }
+        }
+
+        return negated;
     }
 
     /// <summary>

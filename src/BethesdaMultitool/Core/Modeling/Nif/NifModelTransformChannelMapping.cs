@@ -9,25 +9,47 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     channel of a transform interpolator. Pure. The static value is classified first, so malformed statics throw even
 ///     when the curve is blocked.
 /// </summary>
+/// <remarks>
+///     Since slice 13 the rotation channel of an NiTransformInterpolator whose data stores an XYZ_ROTATION (type 4) maps
+///     to an Euler rotation (<see cref="NifModelCurveMapping.MapEulerRotation" />, RE-20): the interpolator's static
+///     rotation is then irrelevant to the engine's output and rides along for native state only. Since slice 16b a TBC
+///     or QUADRATIC quaternion rotation maps to a Squad curve under the file's platform policy (RE-24).
+/// </remarks>
 internal static class NifModelTransformChannelMapping
 {
     /// <summary>Maps one channel of an NiTransformInterpolator (or BSRotAccumTransfInterpolator) and its key data.</summary>
     /// <param name="interpolator">The interpolator view.</param>
     /// <param name="data">The NiTransformData (or NiKeyframeData) its Data ref resolves to; null for no data.</param>
     /// <param name="property">The channel.</param>
-    /// <returns>The channel, or the reason its keys cannot be mapped.</returns>
+    /// <param name="squad">The file's Squad policy (<see cref="NifModelSquadPolicy.Resolve" />); consulted for TBC and QUADRATIC quaternions only.</param>
+    /// <returns>The channel, the Euler rotation, or the reason its keys cannot be mapped.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The property is undefined.</exception>
     /// <exception cref="InvalidDataException">The static value is malformed (see <see cref="NifModelChannelStateMapping" />).</exception>
     public static NifModelTransformChannelResult MapKeyframe(
-        NifTransformInterpolatorView interpolator, NifKeyframeDataView? data, SceneTransformProperty property)
+        NifTransformInterpolatorView interpolator, NifKeyframeDataView? data, SceneTransformProperty property,
+        in NifModelSquadPolicy squad)
     {
+        if (data is { } eulerData && property == SceneTransformProperty.Rotation && eulerData.Rotation.IsEuler)
+        {
+            // The static is classified first (a malformed one throws), then kept for native state only (RE-20).
+            var eulerState = NifModelChannelStateMapping.FromTransformInterpolator(interpolator, property, true);
+            var euler = NifModelCurveMapping.MapEulerRotation(eulerData.Rotation);
+            if (euler.IsBlocked)
+            {
+                return NifModelTransformChannelResult.Blocked(euler.Block);
+            }
+
+            return NifModelTransformChannelResult.EulerMapped(
+                euler.Euler! with { StaticRotation = eulerState.StaticValue });
+        }
+
         var curve = NifModelCurveResult.NoKeys;
         if (data is { } keyframes)
         {
             curve = property switch
             {
                 SceneTransformProperty.Translation => NifModelCurveMapping.MapTranslation(keyframes.Translations),
-                SceneTransformProperty.Rotation => NifModelCurveMapping.MapRotation(keyframes.Rotation),
+                SceneTransformProperty.Rotation => NifModelCurveMapping.MapRotation(keyframes.Rotation, squad),
                 SceneTransformProperty.Scale => NifModelCurveMapping.MapScale(keyframes.Scales),
                 _ => throw new ArgumentOutOfRangeException(nameof(property), property, "Unknown transform property.")
             };

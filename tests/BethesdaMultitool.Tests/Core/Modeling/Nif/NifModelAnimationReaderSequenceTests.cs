@@ -240,14 +240,16 @@ public sealed class NifModelAnimationReaderSequenceTests
     }
 
     /// <summary>
-    ///     An XYZ_ROTATION (Euler) group keeps the rotation channel native with 'Euler rotation: not mapped yet (slice 13)' on the
-    ///     interpolator and its data, while the clip keeps the keyed translation and the constant scale. Control: the same
-    ///     keys as a LINEAR quaternion type the rotation track.
+    ///     An XYZ_ROTATION (Euler) group becomes the clip's Euler rotation track on the node (slice 13, RE-20): the
+    ///     interpolator and its data are Typed on the rotation channel, the clip keeps the keyed translation and the
+    ///     constant scale as transform tracks, no quaternion Rotation track exists for the node, the extras' eulerTracks
+    ///     map names it, and the assembled document validates. Control: the same keys as a LINEAR quaternion type a
+    ///     Rotation transform track and no Euler track.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void EulerRotation_StaysNative_TheClipKeepsTheOtherTracks(bool bigEndian)
+    public void EulerRotation_BecomesAnEulerTrack_TheClipKeepsTheOtherTracks(bool bigEndian)
     {
         var (state, graph) = ReadGraph(RotationFixture(bigEndian,
             EulerRotation((0f, 0f), (1f, 1.5f))));
@@ -259,27 +261,42 @@ public sealed class NifModelAnimationReaderSequenceTests
             clip.TransformTracks.Select(static track => track.Property));
         Assert.Equal(SceneAnimationChannelState.Keyed, clip.TransformTracks[0].State);
         Assert.Equal(SceneAnimationChannelState.Constant, clip.TransformTracks[1].State);
+        var euler = Assert.Single(clip.EulerRotationTracks);
+        Assert.Equal(1, euler.NodeIndex);
+        Assert.Equal(SceneEulerOrder.Xyz, euler.Order);
+        Assert.Equal(new[] { 0f, 1f }, euler.X.Times);
+        Assert.Equal(new[] { 0f, 1.5f }, euler.X.Values);
+        Assert.Equal(SceneAnimationChannelState.Constant, euler.Y.State);
+        Assert.Equal(SceneAnimationChannelState.Constant, euler.Z.State);
+        Assert.Null(euler.Clock);
         foreach (var block in new[] { 4, 5 })
         {
             var rotation = Assert.Single(DecisionsFor(result, block),
                 static decision => decision.Property == SceneTransformProperty.Rotation);
-            Assert.False(rotation.IsTyped);
-            Assert.Equal("Euler rotation: not mapped yet (slice 13; Shared form since 68335d3)", rotation.Reason);
-            Assert.Equal("eulerRotation", rotation.Code);
+            Assert.True(rotation.IsTyped);
             Assert.Equal(3, rotation.SourceBlock);
             Assert.Equal(0, rotation.ControlledBlock);
-            Assert.True(result.Dispositions[block].IsTyped);
         }
 
+        var eulerSource = Assert.Single(Extras(clip)["eulerTracks"]!.AsArray())!;
+        Assert.Equal("rotation", eulerSource["property"]!.GetValue<string>());
+        Assert.Equal(1, eulerSource["node"]!.GetValue<int>());
+        Assert.Equal(4, eulerSource["interpolator"]!.GetValue<int>());
+        Assert.Equal(new[] { 1u, 0u, 0u },
+            eulerSource["axisKeyTypes"]!.AsArray().Select(static keyType => keyType!.GetValue<uint>()));
+        Assert.Equal(2, Extras(clip)["tracks"]!.AsArray().Count);
         SceneValidation.ValidateStructure(Assemble(graph, result.Clips), TestContext.Current.CancellationToken);
 
         var quarter = MathF.Sqrt(0.5f);
         var (linearState, linearGraph) = ReadGraph(RotationFixture(bigEndian,
             LinearRotation((0f, 1f, 0f, 0f, 0f), (1f, quarter, 0f, 0f, quarter))));
         var linear = NifModelAnimationReader.ReadNif(linearState, linearGraph, TestContext.Current.CancellationToken);
-        var rotated = Assert.Single(Assert.Single(linear.Clips).TransformTracks,
+        var linearClip = Assert.Single(linear.Clips);
+        var rotated = Assert.Single(linearClip.TransformTracks,
             static track => track.Property == SceneTransformProperty.Rotation);
         Assert.Equal(SceneAnimationChannelState.Keyed, rotated.State);
+        Assert.Empty(linearClip.EulerRotationTracks);
+        Assert.Empty(Extras(linearClip)["eulerTracks"]!.AsArray());
         Assert.DoesNotContain(linear.Decisions, static decision => !decision.IsTyped &&
             decision.Property == SceneTransformProperty.Rotation);
     }

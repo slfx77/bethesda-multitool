@@ -5,6 +5,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     the Shared G13 animation vocabulary (cut-1b slice 2). Every reason is fail closed: the source stays native state and
 ///     nothing is approximated, resampled or substituted.
 /// </summary>
+/// <remarks>
+///     Since slices 13 and 16b every rotation key type maps (XYZ_ROTATION through the Euler form, TBC and QUADRATIC
+///     quaternions through the Squad form), so the former 'pending a Shared form' reasons are gone; what remains for
+///     those kinds are the engine-behavior guards below (RE-20 rules 2 and 7, RE-24).
+/// </remarks>
 internal enum NifModelCurveBlock
 {
     /// <summary>Not blocked: the source mapped, or held nothing to map.</summary>
@@ -16,17 +21,39 @@ internal enum NifModelCurveBlock
     /// </summary>
     UnknownKeyType,
 
-    /// <summary>An XYZ_ROTATION (key type 4) Euler rotation: Shared has no per-axis Euler form yet (SA3 pending).</summary>
-    EulerRotation,
+    /// <summary>
+    ///     An XYZ_ROTATION (key type 4) rotation whose stored record count is not 1: the engine evaluates record 0 only,
+    ///     and retail stores one record on all 70,104 blocks, so the other count fails closed (RE-20 rule 2).
+    /// </summary>
+    EulerRecordCount,
+
+    /// <summary>An XYZ_ROTATION axis whose key type is outside LINEAR, QUADRATIC, TBC and CONST (RE-20 rule 2).</summary>
+    EulerAxisKeyType,
 
     /// <summary>
-    ///     A TBC (key type 3) quaternion rotation: Shared refuses component TBC on a rotation and has no Squad form (SA6
-    ///     pending; RE-24 settled the engine's evaluator).
+    ///     An XYZ_ROTATION channel whose effective clock could sample a time below the first key of a multi-key axis:
+    ///     there the engine extrapolates the first segment and Shared holds the first key (RE-20 rule 7). Never reached
+    ///     at retail clock starts (start equals the first key on all 210,294 axis and driver pairs).
     /// </summary>
-    TbcRotation,
+    EulerSampledBeforeFirstKey,
 
-    /// <summary>A QUADRATIC (key type 2) quaternion rotation: no Shared form (SA6 pending; RE-24).</summary>
-    QuadraticRotation,
+    /// <summary>
+    ///     A TBC or QUADRATIC quaternion group with two keys at one time: the engine's inner point is NaN (CalculateDVals
+    ///     divides by the span) and GenInterp's u is undefined (RE-24). Retail has none.
+    /// </summary>
+    SquadZeroLengthSpan,
+
+    /// <summary>
+    ///     A TBC or QUADRATIC quaternion group in a file shipped for the PlayStation 3: RE-24 measured the GECK (PC) and
+    ///     the X360 build and examined no PS3 binary, so no Shared normalization policy is established for it.
+    /// </summary>
+    SquadPolicyPs3,
+
+    /// <summary>
+    ///     A rotation key, or a Squad inner point derived from the keys, that is the zero quaternion, which Shared refuses
+    ///     (a Squad track retains raw amplitudes and cannot normalize it away).
+    /// </summary>
+    ZeroQuaternion,
 
     /// <summary>A key time is not finite, or the key times are not strictly increasing (Shared's key rule).</summary>
     InvalidKeyTimes,

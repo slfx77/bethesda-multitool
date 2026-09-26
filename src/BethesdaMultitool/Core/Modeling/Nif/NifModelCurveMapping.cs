@@ -35,8 +35,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         </item>
 ///         <item>CONST (5) maps to <see cref="SceneInterpolation.Step" /> with the same RE-17 keys (RE-17 rule step 4).</item>
 ///         <item>
-///             XYZ_ROTATION (4) is blocked until SA3; TBC (3) and QUADRATIC (2) quaternions are blocked until SA6; any
-///             other key type is blocked (fail closed).
+///             TBC (3) and QUADRATIC (2) map to <see cref="SceneInterpolation.GamebryoSquad" /> (slice 16b, RE-24):
+///             RE-17 steps 1 and 2 in place with no normalization, then the engine's Float32 inner points
+///             (<see cref="NifModelSquadInnerPoints" />) as incoming, key, outgoing triples permuted to X, Y, Z, W, under
+///             the file's platform policy (<see cref="NifModelSquadPolicy" />: PC, X360, or refused for PS3).
+///         </item>
+///         <item>
+///             XYZ_ROTATION (4) maps through <see cref="MapEulerRotation" /> (slice 13, RE-20) to three scalar axes, not
+///             to a quaternion curve; any other key type is blocked (fail closed).
 ///         </item>
 ///     </list>
 ///     <para>
@@ -51,6 +57,9 @@ internal static class NifModelCurveMapping
 
     /// <summary>The Shared width of a rotation value (X, Y, Z, W).</summary>
     public const int RotationComponentCount = 4;
+
+    /// <summary>The values one Squad key holds: the incoming inner point, the key and the outgoing inner point.</summary>
+    public const int SquadStride = 3 * RotationComponentCount;
 
     /// <summary>Maps a translation key group (Vector3) of NiTransformData or NiKeyframeData.</summary>
     /// <param name="group">The translation group.</param>
@@ -129,13 +138,18 @@ internal static class NifModelCurveMapping
     }
 
     /// <summary>
-    ///     Maps the rotation part of NiTransformData or NiKeyframeData. Only LINEAR and CONST quaternion groups map; see
-    ///     the class remarks for the blocked kinds.
+    ///     Maps the quaternion rotation part of NiTransformData or NiKeyframeData: LINEAR and CONST through RE-17, TBC
+    ///     and QUADRATIC through the Squad form (RE-24) under the file's platform policy. An XYZ_ROTATION part is not a
+    ///     quaternion curve and maps through <see cref="MapEulerRotation" />.
     /// </summary>
     /// <param name="rotation">The rotation view.</param>
+    /// <param name="squad">The file's Squad policy (<see cref="NifModelSquadPolicy.Resolve" />), consulted for TBC and QUADRATIC only.</param>
     /// <returns>The curve, a blocked reason, or <see cref="NifModelCurveResult.NoKeys" /> when no rotation key is stored.</returns>
-    /// <exception cref="ArgumentException">The view's quaternion keys disagree with its stored count or type.</exception>
-    public static NifModelCurveResult MapRotation(in NifRotationKeysView rotation)
+    /// <exception cref="ArgumentException">
+    ///     The view is an XYZ_ROTATION rotation, its quaternion keys disagree with its stored count or type, or the Squad
+    ///     policy is the unresolved default.
+    /// </exception>
+    public static NifModelCurveResult MapRotation(in NifRotationKeysView rotation, in NifModelSquadPolicy squad)
     {
         if (rotation.StoredKeyCount == 0)
         {
@@ -151,24 +165,18 @@ internal static class NifModelCurveMapping
             case (uint)NifKeyInterpolation.Constant:
                 interpolation = SceneInterpolation.Step;
                 break;
-            case (uint)NifKeyInterpolation.XyzEuler:
-                return NifModelCurveResult.Blocked(NifModelCurveBlock.EulerRotation);
             case (uint)NifKeyInterpolation.Tbc:
-                return NifModelCurveResult.Blocked(NifModelCurveBlock.TbcRotation);
             case (uint)NifKeyInterpolation.Quadratic:
-                return NifModelCurveResult.Blocked(NifModelCurveBlock.QuadraticRotation);
+                return MapSquad(rotation, squad);
+            case (uint)NifKeyInterpolation.XyzEuler:
+                throw new ArgumentException(
+                    "An XYZ_ROTATION rotation is three scalar axes, not a quaternion curve: use MapEulerRotation.",
+                    nameof(rotation));
             default:
                 return NifModelCurveResult.Blocked(NifModelCurveBlock.UnknownKeyType);
         }
 
-        var keys = rotation.Keys;
-        if (keys.Layout != NifKeyValueLayout.Quaternion || keys.KeyType != rotation.KeyType ||
-            keys.NumKeys != rotation.StoredKeyCount)
-        {
-            throw new ArgumentException(
-                "The rotation view's quaternion keys disagree with its stored key count or key type.", nameof(rotation));
-        }
-
+        var keys = QuaternionKeys(rotation);
         if (!TryReadTimes(keys, out var times))
         {
             return NifModelCurveResult.Blocked(NifModelCurveBlock.InvalidKeyTimes);
@@ -204,6 +212,244 @@ internal static class NifModelCurveMapping
 
         return NifModelCurveResult.Keyed(new NifModelCurve(
             rotation.KeyType, RotationComponentCount, times, values, interpolation, null, null));
+    }
+
+    /// <summary>
+    ///     RE-20 (slice 13): maps an XYZ_ROTATION (type 4) rotation part to its three axes. Record 0 only (slice 1 walked
+    ///     every record so the block stays byte-exact; a stored count other than 1 fails closed, rule 2). Each axis is a
+    ///     scalar KeyGroup through <see cref="MapComponents" /> at width 1 with its own key type (RE-18 Hermite and RE-19
+    ///     TBC included); an empty axis is angle 0 (rule 3); an axis key type outside LINEAR, QUADRATIC, TBC and CONST
+    ///     fails closed (rule 2). Angles are radians as stored (rule 8); the composition order is
+    ///     <see cref="NifModelEulerRotation.Order" /> (rule 9). The interpolator's static rotation is the caller's
+    ///     (native state only).
+    /// </summary>
+    /// <param name="rotation">The rotation view.</param>
+    /// <returns>The axes, or a blocked reason.</returns>
+    /// <exception cref="ArgumentException">The view is not an XYZ_ROTATION rotation.</exception>
+    public static NifModelEulerResult MapEulerRotation(in NifRotationKeysView rotation)
+    {
+        if (!rotation.IsEuler)
+        {
+            throw new ArgumentException("Only an XYZ_ROTATION (type 4) rotation maps to Euler axes.", nameof(rotation));
+        }
+
+        if (rotation.StoredKeyCount != 1)
+        {
+            return NifModelEulerResult.Blocked(NifModelCurveBlock.EulerRecordCount);
+        }
+
+        if (!TryMapEulerAxis(rotation.EulerX, out var x, out var block) ||
+            !TryMapEulerAxis(rotation.EulerY, out var y, out block) ||
+            !TryMapEulerAxis(rotation.EulerZ, out var z, out block))
+        {
+            return NifModelEulerResult.Blocked(block);
+        }
+
+        return NifModelEulerResult.Mapped(new NifModelEulerRotation(x, y, z, null));
+    }
+
+    /// <summary>One Euler axis: empty (angle 0), a scalar curve, or the reason it is refused.</summary>
+    /// <param name="axis">The axis's float key group.</param>
+    /// <param name="mapped">The axis.</param>
+    /// <param name="block">The refusal; <see cref="NifModelCurveBlock.None" /> when the axis mapped.</param>
+    /// <returns>True when the axis mapped.</returns>
+    /// <exception cref="ArgumentException">The group is not a float group.</exception>
+    private static bool TryMapEulerAxis(in NifKeyGroupView axis, out NifModelEulerAxis mapped,
+        out NifModelCurveBlock block)
+    {
+        block = NifModelCurveBlock.None;
+        mapped = NifModelEulerAxis.Empty;
+        if (axis.Layout != NifKeyValueLayout.Float)
+        {
+            throw new ArgumentException($"An Euler axis is a float key group, not a {axis.Layout} group.", nameof(axis));
+        }
+
+        if (axis.Count == 0)
+        {
+            return true;
+        }
+
+        if (axis.KeyType is not ((uint)NifKeyInterpolation.Linear or (uint)NifKeyInterpolation.Quadratic or
+            (uint)NifKeyInterpolation.Tbc or (uint)NifKeyInterpolation.Constant))
+        {
+            block = NifModelCurveBlock.EulerAxisKeyType;
+            return false;
+        }
+
+        var result = MapComponents(axis, 1);
+        if (result.Curve is not { } curve)
+        {
+            block = result.Block;
+            return false;
+        }
+
+        mapped = new NifModelEulerAxis(axis.KeyType, curve);
+        return true;
+    }
+
+    /// <summary>
+    ///     RE-24 (slice 16b): a TBC (3) or QUADRATIC (2) quaternion group onto Shared's Squad form under the file's
+    ///     platform policy. Times must be finite; a repeated time is the engine's zero-length span (its inner point is
+    ///     NaN) and is refused as such, a decreasing one as an ordinary key-time refusal. Two or more keys: RE-17 steps
+    ///     1 and 2 in place and NO normalization (rule step 1), then the engine's inner points
+    ///     (<see cref="NifModelSquadInnerPoints" />: TBC gives Out[i] and In[i], QUADRATIC gives s[i] used as both).
+    ///     One key: the raw key, which Shared holds, stands as its own inner points, because the engine's fill does not
+    ///     run (rule step 3). Each key's triple is written incoming, key, outgoing, each permuted from W, X, Y, Z to
+    ///     X, Y, Z, W with no conjugation and no sign change beyond the chain alignment. A non-finite or zero key or
+    ///     inner point is refused. The stored T, C and B enter only the inner points: Shared refuses TBC parameters on
+    ///     a Squad track, and the raw floats stay in the block's native row.
+    /// </summary>
+    /// <param name="rotation">A TBC or QUADRATIC rotation view.</param>
+    /// <param name="squad">The file's Squad policy.</param>
+    /// <returns>The Squad curve or the refusal.</returns>
+    /// <exception cref="ArgumentException">The Squad policy is the unresolved default.</exception>
+    private static NifModelCurveResult MapSquad(in NifRotationKeysView rotation, in NifModelSquadPolicy squad)
+    {
+        if (squad.IsBlocked)
+        {
+            return NifModelCurveResult.Blocked(squad.Block);
+        }
+
+        if (squad.Policy is not { } policy)
+        {
+            throw new ArgumentException("The Squad policy names neither a Shared policy nor a refusal.", nameof(squad));
+        }
+
+        var keys = QuaternionKeys(rotation);
+        var count = keys.Count;
+        if (!TryReadSquadTimes(keys, out var times, out var timeBlock))
+        {
+            return NifModelCurveResult.Blocked(timeBlock);
+        }
+
+        var w = new float[count];
+        var x = new float[count];
+        var y = new float[count];
+        var z = new float[count];
+        for (var key = 0; key < count; key++)
+        {
+            // File order w, x, y, z.
+            w[key] = keys.Value(key, 0);
+            x[key] = keys.Value(key, 1);
+            y[key] = keys.Value(key, 2);
+            z[key] = keys.Value(key, 3);
+        }
+
+        var quaternions = new NifModelSquadQuaternion[count];
+        NifModelSquadQuaternion[] incoming;
+        NifModelSquadQuaternion[] outgoing;
+        if (count == 1)
+        {
+            quaternions[0] = new NifModelSquadQuaternion(w[0], x[0], y[0], z[0]);
+            incoming = quaternions;
+            outgoing = quaternions;
+        }
+        else
+        {
+            NifRotationKeyEngineRule.AlignChainAndClampW(w, x, y, z);
+            for (var key = 0; key < count; key++)
+            {
+                quaternions[key] = new NifModelSquadQuaternion(w[key], x[key], y[key], z[key]);
+            }
+
+            if (keys.KeyType == (uint)NifKeyInterpolation.Tbc)
+            {
+                var tension = new float[count];
+                var continuity = new float[count];
+                var bias = new float[count];
+                for (var key = 0; key < count; key++)
+                {
+                    tension[key] = BitConverter.UInt32BitsToSingle(keys.TensionBits(key));
+                    continuity[key] = BitConverter.UInt32BitsToSingle(keys.ContinuityBits(key));
+                    bias[key] = BitConverter.UInt32BitsToSingle(keys.BiasBits(key));
+                }
+
+                (incoming, outgoing) = NifModelSquadInnerPoints.Tbc(times, quaternions, tension, continuity, bias);
+            }
+            else
+            {
+                incoming = NifModelSquadInnerPoints.Quadratic(quaternions);
+                outgoing = incoming;
+            }
+        }
+
+        var values = new float[count * SquadStride];
+        for (var key = 0; key < count; key++)
+        {
+            if (!incoming[key].IsFinite || !quaternions[key].IsFinite || !outgoing[key].IsFinite)
+            {
+                return NifModelCurveResult.Blocked(NifModelCurveBlock.NonFiniteValue);
+            }
+
+            if (incoming[key].IsZero || quaternions[key].IsZero || outgoing[key].IsZero)
+            {
+                return NifModelCurveResult.Blocked(NifModelCurveBlock.ZeroQuaternion);
+            }
+
+            var offset = key * SquadStride;
+            incoming[key].WriteXyzw(values, offset);
+            quaternions[key].WriteXyzw(values, offset + RotationComponentCount);
+            outgoing[key].WriteXyzw(values, offset + 2 * RotationComponentCount);
+        }
+
+        return NifModelCurveResult.Keyed(new NifModelCurve(
+            keys.KeyType, RotationComponentCount, times, values, SceneInterpolation.GamebryoSquad, null, null, policy));
+    }
+
+    /// <summary>
+    ///     Reads a Squad group's key times: not finite is a key-time refusal; a time equal to the previous one is the
+    ///     engine's zero-length span (RE-24); a time below the previous one is a key-time refusal.
+    /// </summary>
+    /// <param name="keys">A non-empty quaternion group.</param>
+    /// <param name="times">The key times, one per key.</param>
+    /// <param name="block">The refusal; <see cref="NifModelCurveBlock.None" /> when the times are usable.</param>
+    /// <returns>True when Shared's time rule holds.</returns>
+    private static bool TryReadSquadTimes(in NifKeyGroupView keys, out float[] times, out NifModelCurveBlock block)
+    {
+        block = NifModelCurveBlock.None;
+        times = new float[keys.Count];
+        for (var key = 0; key < times.Length; key++)
+        {
+            var time = keys.Time(key);
+            if (!float.IsFinite(time))
+            {
+                block = NifModelCurveBlock.InvalidKeyTimes;
+                return false;
+            }
+
+            if (key > 0 && time == times[key - 1])
+            {
+                block = NifModelCurveBlock.SquadZeroLengthSpan;
+                return false;
+            }
+
+            if (key > 0 && time < times[key - 1])
+            {
+                block = NifModelCurveBlock.InvalidKeyTimes;
+                return false;
+            }
+
+            times[key] = time;
+        }
+
+        return true;
+    }
+
+    /// <summary>The quaternion keys of a rotation view, checked against its stored count and type.</summary>
+    /// <param name="rotation">A quaternion rotation view.</param>
+    /// <returns>The key group.</returns>
+    /// <exception cref="ArgumentException">The view's quaternion keys disagree with its stored count or type.</exception>
+    private static NifKeyGroupView QuaternionKeys(in NifRotationKeysView rotation)
+    {
+        var keys = rotation.Keys;
+        if (keys.Layout != NifKeyValueLayout.Quaternion || keys.KeyType != rotation.KeyType ||
+            keys.NumKeys != rotation.StoredKeyCount)
+        {
+            throw new ArgumentException(
+                "The rotation view's quaternion keys disagree with its stored key count or key type.", nameof(rotation));
+        }
+
+        return keys;
     }
 
     /// <summary>Shared's own Float32 unit test for a rotation key (squared length within 1e-4 of one).</summary>
@@ -286,7 +532,7 @@ internal static class NifModelCurveMapping
 
     /// <summary>
     ///     The TBC order rule and RE-19: the three stored floats are, in file order, tension, continuity and bias; the
-    ///     boundary tangents are the engine's mirrored-neighbour tangents.
+    ///     boundary tangents are the engine's mirrored-neighbor tangents.
     /// </summary>
     /// <param name="group">The TBC float or Vector3 group.</param>
     /// <param name="times">The already validated key times.</param>

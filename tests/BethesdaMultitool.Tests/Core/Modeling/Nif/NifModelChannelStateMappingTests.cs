@@ -24,7 +24,7 @@ public sealed class NifModelChannelStateMappingTests
     public void SentinelStatic_WithoutKeys_IsNotDriven()
     {
         var channel = Channel(NifModelTransformChannelMapping.MapKeyframe(
-            Interpolator(Sentinel, Sentinel, Sentinel), null, SceneTransformProperty.Translation));
+            Interpolator(Sentinel, Sentinel, Sentinel), null, SceneTransformProperty.Translation, NifModelSquadPolicy.Pc));
 
         Assert.Equal(SceneAnimationChannelState.NotDriven, channel.State);
         Assert.Null(channel.StaticValue);
@@ -40,7 +40,7 @@ public sealed class NifModelChannelStateMappingTests
     public void ValidStatic_WithoutKeys_IsConstant()
     {
         var channel = Channel(NifModelTransformChannelMapping.MapKeyframe(
-            Interpolator(Bits(1.5f), Bits(-2f), Bits(4f)), null, SceneTransformProperty.Translation));
+            Interpolator(Bits(1.5f), Bits(-2f), Bits(4f)), null, SceneTransformProperty.Translation, NifModelSquadPolicy.Pc));
 
         Assert.Equal(SceneAnimationChannelState.Constant, channel.State);
         Assert.Equal([1.5f, -2f, 4f], channel.StaticValue);
@@ -62,9 +62,9 @@ public sealed class NifModelChannelStateMappingTests
         var data = TranslationData([Bits(0f), Bits(0f), Bits(0f), Bits(0f)], [Bits(1f), Bits(8f), Bits(8f), Bits(8f)]);
 
         var withFallback = Channel(NifModelTransformChannelMapping.MapKeyframe(
-            Interpolator(Bits(5f), Bits(6f), Bits(7f)), data, SceneTransformProperty.Translation));
+            Interpolator(Bits(5f), Bits(6f), Bits(7f)), data, SceneTransformProperty.Translation, NifModelSquadPolicy.Pc));
         var withoutFallback = Channel(NifModelTransformChannelMapping.MapKeyframe(
-            Interpolator(Sentinel, Sentinel, Sentinel), data, SceneTransformProperty.Translation));
+            Interpolator(Sentinel, Sentinel, Sentinel), data, SceneTransformProperty.Translation, NifModelSquadPolicy.Pc));
 
         Assert.Equal(SceneAnimationChannelState.Keyed, withFallback.State);
         Assert.Equal([5f, 6f, 7f], withFallback.StaticValue);
@@ -83,7 +83,7 @@ public sealed class NifModelChannelStateMappingTests
     public void MixedSentinelComponents_Throw()
     {
         Assert.Throws<InvalidDataException>(() => NifModelTransformChannelMapping.MapKeyframe(
-            Interpolator(Sentinel, Bits(1f), Sentinel), null, SceneTransformProperty.Translation));
+            Interpolator(Sentinel, Bits(1f), Sentinel), null, SceneTransformProperty.Translation, NifModelSquadPolicy.Pc));
         Assert.Throws<InvalidDataException>(() => NifModelChannelStateMapping.Map(
             SceneTransformProperty.Rotation, [Bits(1f), Sentinel, 0, 0], true));
 
@@ -129,8 +129,8 @@ public sealed class NifModelChannelStateMappingTests
         var interpolator = new NifTransformInterpolatorView(Sentinel, Sentinel, Sentinel,
             Bits(0.5f), Bits(-0.5f), Bits(0.5f), Bits(0.5f), Bits(2.5f), -1);
 
-        var rotation = Channel(NifModelTransformChannelMapping.MapKeyframe(interpolator, null, SceneTransformProperty.Rotation));
-        var scale = Channel(NifModelTransformChannelMapping.MapKeyframe(interpolator, null, SceneTransformProperty.Scale));
+        var rotation = Channel(NifModelTransformChannelMapping.MapKeyframe(interpolator, null, SceneTransformProperty.Rotation, NifModelSquadPolicy.Pc));
+        var scale = Channel(NifModelTransformChannelMapping.MapKeyframe(interpolator, null, SceneTransformProperty.Scale, NifModelSquadPolicy.Pc));
 
         Assert.Equal([-0.5f, 0.5f, 0.5f, 0.5f], rotation.StaticValue);
         Assert.Equal([2.5f, 2.5f, 2.5f], scale.StaticValue);
@@ -145,38 +145,69 @@ public sealed class NifModelChannelStateMappingTests
         Assert.True(Vector3.Distance(new Vector3(0f, 0f, 1f), SamplePoint(Document(identity, unpermuted), 0f, 1)) < 1e-6f);
     }
 
-    /// <summary>A blocked curve still throws on a malformed static: the static is classified first.</summary>
+    /// <summary>
+    ///     The static is classified first. An Euler rotation (slice 13) maps to axes, carries a valid static for native
+    ///     state only, and a malformed static still throws; a blocked quaternion curve (a repeated key time) is reported
+    ///     after the static check, and a malformed static throws there too. Control: the translation of the same block
+    ///     has no keys and maps as Constant.
+    /// </summary>
     [Fact]
-    public void BlockedCurves_AreReported_AfterTheStaticIsChecked()
+    public void BlockedAndEulerCurves_AreReported_AfterTheStaticIsChecked()
     {
-        var euler = new NifAnimationByteWriter(false)
+        var data = KeyframeData(new NifAnimationByteWriter(false)
             .Words(1, 4).Words(1, 1, Bits(0f), Bits(0.5f)).Words(0).Words(0)
             .Words(0)
             .Words(0)
-            .ToArray();
-        var pos = 0;
-        Assert.True(NifKeyGroupReader.TryReadRotationView(euler, ref pos, euler.Length, false, Version20207, out var rotation));
-        Assert.True(NifKeyGroupReader.TryReadGroupView(euler, ref pos, euler.Length, false, NifKeyValueLayout.Vector3,
-            out var translations));
-        Assert.True(NifKeyGroupReader.TryReadGroupView(euler, ref pos, euler.Length, false, NifKeyValueLayout.Float,
-            out var scales));
-        var data = new NifKeyframeDataView(rotation, translations, scales, euler.Length);
+            .ToArray());
 
-        var blocked = NifModelTransformChannelMapping.MapKeyframe(
+        var mapped = NifModelTransformChannelMapping.MapKeyframe(
             new NifTransformInterpolatorView(0, 0, 0, Sentinel, Sentinel, Sentinel, Sentinel, Bits(1f), 1), data,
-            SceneTransformProperty.Rotation);
-        Assert.Equal(NifModelCurveBlock.EulerRotation, blocked.Block);
-        Assert.Null(blocked.Channel);
-
+            SceneTransformProperty.Rotation, NifModelSquadPolicy.Pc);
+        Assert.Equal(NifModelCurveBlock.None, mapped.Block);
+        Assert.Null(mapped.Channel);
+        Assert.True(mapped.IsEuler);
+        Assert.Null(mapped.Euler!.StaticRotation);
+        var withStatic = NifModelTransformChannelMapping.MapKeyframe(
+            new NifTransformInterpolatorView(0, 0, 0, Bits(0.5f), Bits(-0.5f), Bits(0.5f), Bits(0.5f), Bits(1f), 1), data,
+            SceneTransformProperty.Rotation, NifModelSquadPolicy.Pc);
+        Assert.Equal([-0.5f, 0.5f, 0.5f, 0.5f], withStatic.Euler!.StaticRotation);
         Assert.Throws<InvalidDataException>(() => NifModelTransformChannelMapping.MapKeyframe(
             new NifTransformInterpolatorView(0, 0, 0, Sentinel, Bits(1f), Sentinel, Sentinel, Bits(1f), 1), data,
-            SceneTransformProperty.Rotation));
+            SceneTransformProperty.Rotation, NifModelSquadPolicy.Pc));
+
+        var repeated = KeyframeData(new NifAnimationByteWriter(false)
+            .Words(2, 1).Words(QuatKey(0f, 1f, 0f, 0f, 0f)).Words(QuatKey(0f, 1f, 0f, 0f, 0f))
+            .Words(0)
+            .Words(0)
+            .ToArray());
+        var blocked = NifModelTransformChannelMapping.MapKeyframe(
+            new NifTransformInterpolatorView(0, 0, 0, Sentinel, Sentinel, Sentinel, Sentinel, Bits(1f), 1), repeated,
+            SceneTransformProperty.Rotation, NifModelSquadPolicy.Pc);
+        Assert.Equal(NifModelCurveBlock.InvalidKeyTimes, blocked.Block);
+        Assert.Null(blocked.Channel);
+        Assert.False(blocked.IsEuler);
+        Assert.Throws<InvalidDataException>(() => NifModelTransformChannelMapping.MapKeyframe(
+            new NifTransformInterpolatorView(0, 0, 0, Sentinel, Bits(1f), Sentinel, Sentinel, Bits(1f), 1), repeated,
+            SceneTransformProperty.Rotation, NifModelSquadPolicy.Pc));
 
         // Control: the translation of the same block has no keys and maps as Constant.
         var translation = Channel(NifModelTransformChannelMapping.MapKeyframe(
             new NifTransformInterpolatorView(0, 0, 0, Sentinel, Sentinel, Sentinel, Sentinel, Bits(1f), 1), data,
-            SceneTransformProperty.Translation));
+            SceneTransformProperty.Translation, NifModelSquadPolicy.Pc));
         Assert.Equal(SceneAnimationChannelState.Constant, translation.State);
+    }
+
+    /// <summary>An NiTransformData view over bytes laid out as a rotation part, a translation group and a scale group.</summary>
+    private static NifKeyframeDataView KeyframeData(byte[] bytes)
+    {
+        var pos = 0;
+        Assert.True(NifKeyGroupReader.TryReadRotationView(bytes, ref pos, bytes.Length, false, Version20207, out var rotation));
+        Assert.True(NifKeyGroupReader.TryReadGroupView(bytes, ref pos, bytes.Length, false, NifKeyValueLayout.Vector3,
+            out var translations));
+        Assert.True(NifKeyGroupReader.TryReadGroupView(bytes, ref pos, bytes.Length, false, NifKeyValueLayout.Float,
+            out var scales));
+        Assert.Equal(bytes.Length, pos);
+        return new NifKeyframeDataView(rotation, translations, scales, bytes.Length);
     }
 
     /// <summary>The rest pose: translation (1, 2, 3), identity rotation, unit scale.</summary>

@@ -36,6 +36,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         </item>
 ///         <item>Events: slice 5 on the sequence's NiTextKeyExtraData, in file order.</item>
 ///         <item>
+///             Rotation forms (slices 13 and 16b): an XYZ-Euler rotation becomes a <see cref="SceneEulerRotationTrack" />
+///             in the clip's EulerRotationTracks, the node's only rotation driver (no quaternion Rotation track is
+///             emitted for it), and is refused when the effective clock (the clip clock here, the track clock in the
+///             <c>(controllers)</c> clip) could sample below the first key of a multi-key axis (RE-20 rule 7). A TBC or
+///             QUADRATIC quaternion rotation becomes a Squad track under the platform policy the read resolved the way
+///             the cut-1a packed-geometry path does (<see cref="NifPackedPlatformSelection" />,
+///             <see cref="NifModelSquadPolicy" />): a little-endian file is PC (PcFloat32), a big-endian one X360
+///             (Xbox360Estimate, which Shared holds but refuses to sample) or PS3 (refused).
+///         </item>
+///         <item>
 ///             Source policy: slice 2 (<see cref="NifModelSourcePolicyMapping" />): the controlled block's Priority per
 ///             track, the Weight and Accum Root Name per clip, provenance Authored. The accumulation root is bound to a
 ///             node only when its name binds to exactly one occurrence.
@@ -118,15 +128,21 @@ internal sealed class NifModelAnimationReader
     private static readonly byte[] TransformControllerBytes = Encoding.ASCII.GetBytes(TransformControllerType);
     private static readonly byte[] MorpherControllerBytes = Encoding.ASCII.GetBytes(NifModelAnimationMorphs.MorpherControllerType);
 
+    private static readonly IReadOnlyDictionary<string, string> NoAppOptions =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
     private readonly NifModelAnimationSource _source;
+    private readonly NifModelSquadPolicy _squad;
     private readonly CancellationToken _cancellationToken;
     private readonly List<SceneAnimation> _clips = [];
     private readonly List<NifModelAnimationDisposition> _decisions = [];
     private readonly HashSet<int> _readSequences = [];
 
-    private NifModelAnimationReader(NifModelReadState state, CancellationToken cancellationToken)
+    private NifModelAnimationReader(NifModelReadState state, NifPackedPlatformSelection platform,
+        CancellationToken cancellationToken)
     {
         _source = new NifModelAnimationSource(state);
+        _squad = NifModelSquadPolicy.Resolve(state.Info.IsBigEndian, platform);
         _cancellationToken = cancellationToken;
     }
 
@@ -134,7 +150,11 @@ internal sealed class NifModelAnimationReader
     public static SceneAnimationTiming Timing { get; } =
         new(null, null, null, SceneValueProvenance.Authored, TimingEvidence);
 
-    /// <summary>Reads a <c>.nif</c>'s clips: the manager sequences, then the <c>(controllers)</c> clip.</summary>
+    /// <summary>
+    ///     Reads a <c>.nif</c>'s clips under the platform a read with no <see cref="BethesdaModelRegistration.PlatformOption" />
+    ///     resolves (X360 assumed for a big-endian file, which matters only to a Squad rotation; a little-endian file is
+    ///     PC regardless).
+    /// </summary>
     /// <param name="state">The read state, as NifModelReader builds it.</param>
     /// <param name="graph">The file's node graph (<see cref="NifModelNodeReader.Read" />).</param>
     /// <param name="cancellationToken">Observed per block, sequence and controlled block.</param>
@@ -143,9 +163,23 @@ internal sealed class NifModelAnimationReader
     public static NifModelAnimationResult ReadNif(NifModelReadState state, NifModelNodeGraph graph,
         CancellationToken cancellationToken)
     {
+        return ReadNif(state, graph, DefaultPlatform(), cancellationToken);
+    }
+
+    /// <summary>Reads a <c>.nif</c>'s clips: the manager sequences, then the <c>(controllers)</c> clip.</summary>
+    /// <param name="state">The read state, as NifModelReader builds it.</param>
+    /// <param name="graph">The file's node graph (<see cref="NifModelNodeReader.Read" />).</param>
+    /// <param name="platform">The platform the read resolved (<see cref="NifPackedPlatformOption.Resolve" />), for Squad rotations of a big-endian file.</param>
+    /// <param name="cancellationToken">Observed per block, sequence and controlled block.</param>
+    /// <returns>The clips and every decision.</returns>
+    /// <exception cref="InvalidDataException">A transform static value is malformed (see <see cref="NifModelInterpolatorChannels.Map" />).</exception>
+    public static NifModelAnimationResult ReadNif(NifModelReadState state, NifModelNodeGraph graph,
+        NifPackedPlatformSelection platform, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
-        var reader = new NifModelAnimationReader(state, cancellationToken);
+        ArgumentNullException.ThrowIfNull(platform);
+        var reader = new NifModelAnimationReader(state, platform, cancellationToken);
         for (var block = 0; block < reader._source.BlockCount; block++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -161,8 +195,8 @@ internal sealed class NifModelAnimationReader
     }
 
     /// <summary>
-    ///     Reads a <c>.kf</c>'s clips: its footer-root sequences in footer order, bound within the resolved skeleton
-    ///     (slice 3's resolver output). Track node indices are the skeleton graph's.
+    ///     Reads a <c>.kf</c>'s clips under the platform a read with no <see cref="BethesdaModelRegistration.PlatformOption" />
+    ///     resolves (see <see cref="ReadNif(NifModelReadState, NifModelNodeGraph, CancellationToken)" />).
     /// </summary>
     /// <param name="state">The <c>.kf</c>'s read state (parsed and decoded; a <c>.kf</c> has no scene graph of its own).</param>
     /// <param name="skeleton">The resolved skeleton's node graph.</param>
@@ -172,9 +206,26 @@ internal sealed class NifModelAnimationReader
     public static NifModelAnimationResult ReadKf(NifModelReadState state, NifModelNodeGraph skeleton,
         CancellationToken cancellationToken)
     {
+        return ReadKf(state, skeleton, DefaultPlatform(), cancellationToken);
+    }
+
+    /// <summary>
+    ///     Reads a <c>.kf</c>'s clips: its footer-root sequences in footer order, bound within the resolved skeleton
+    ///     (slice 3's resolver output). Track node indices are the skeleton graph's.
+    /// </summary>
+    /// <param name="state">The <c>.kf</c>'s read state (parsed and decoded; a <c>.kf</c> has no scene graph of its own).</param>
+    /// <param name="skeleton">The resolved skeleton's node graph.</param>
+    /// <param name="platform">The platform the read resolved (<see cref="NifPackedPlatformOption.Resolve" />), for Squad rotations of a big-endian file.</param>
+    /// <param name="cancellationToken">Observed per sequence and controlled block.</param>
+    /// <returns>The clips and every decision.</returns>
+    /// <exception cref="InvalidDataException">A transform static value is malformed (see <see cref="NifModelInterpolatorChannels.Map" />).</exception>
+    public static NifModelAnimationResult ReadKf(NifModelReadState state, NifModelNodeGraph skeleton,
+        NifPackedPlatformSelection platform, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(skeleton);
-        var reader = new NifModelAnimationReader(state, cancellationToken);
+        ArgumentNullException.ThrowIfNull(platform);
+        var reader = new NifModelAnimationReader(state, platform, cancellationToken);
         var targets = NifModelTargetNames.ForSkeleton(skeleton);
         foreach (var root in state.Footer.Roots)
         {
@@ -186,6 +237,12 @@ internal sealed class NifModelAnimationReader
         }
 
         return new NifModelAnimationResult(reader._clips.AsReadOnly(), reader._decisions.AsReadOnly());
+    }
+
+    /// <summary>The platform a read with no <see cref="BethesdaModelRegistration.PlatformOption" /> resolves (X360 assumed).</summary>
+    private static NifPackedPlatformSelection DefaultPlatform()
+    {
+        return NifPackedPlatformOption.Resolve(NoAppOptions);
     }
 
     /// <summary>Reads one NiControllerManager's sequences in list order.</summary>
@@ -314,7 +371,9 @@ internal sealed class NifModelAnimationReader
         }
 
         var tracks = new List<SceneTransformTrack>();
-        var sources = new List<(int Source, int Interpolator, SceneTransformProperty Property, int Node)>();
+        var eulerTracks = new List<SceneEulerRotationTrack>();
+        var sources = new List<NifModelTrackSource>();
+        var eulerSources = new List<NifModelEulerTrackSource>();
         foreach (var (ordinal, block, match, _) in transforms)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -337,12 +396,12 @@ internal sealed class NifModelAnimationReader
                 pending.Add(Typed(paletteBlock, sequence, ordinal, null));
             }
 
-            var channels = NifModelInterpolatorChannels.Map(_source, block.InterpolatorRef);
-            AddTracks(channels, match.Occurrences, null, NifModelSourcePolicyMapping.MapTrack(block), sequence,
-                ordinal, tracks, sources, pending);
+            var channels = NifModelInterpolatorChannels.Map(_source, block.InterpolatorRef, _squad);
+            AddTracks(channels, match.Occurrences, null, clock.Clock, NifModelSourcePolicyMapping.MapTrack(block),
+                sequence, ordinal, tracks, eulerTracks, sources, eulerSources, pending);
         }
 
-        if (RepeatsComponent(tracks))
+        if (RepeatsComponent(tracks, eulerTracks))
         {
             SequenceNative(sequence, view, NifModelAnimationReasons.RepeatedTarget,
                 NifModelAnimationReasons.RepeatedTargetCode);
@@ -366,12 +425,13 @@ internal sealed class NifModelAnimationReader
         var clip = new SceneAnimation(
             Encoding.Latin1.GetString(nameBytes.Span),
             morphVectors,
-            NifModelAnimationExtras.ForSequence(sequence, view, strings, sources, morphSources),
+            NifModelAnimationExtras.ForSequence(sequence, view, strings, sources, eulerSources, morphSources),
             tracks,
             clock: clock.Clock,
             timing: Timing,
             events: events,
             sourcePolicy: NifModelSourcePolicyMapping.MapSequence(view, strings, accumulationNode),
+            eulerRotationTracks: eulerTracks,
             morphTargetTracks: morphTargets);
         _clips.Add(clip);
         _decisions.Add(Typed(sequence, sequence, NoOrdinal, null));
@@ -529,8 +589,8 @@ internal sealed class NifModelAnimationReader
             return false;
         }
 
-        var left = NifModelInterpolatorChannels.Map(_source, first);
-        var right = NifModelInterpolatorChannels.Map(_source, second);
+        var left = NifModelInterpolatorChannels.Map(_source, first, _squad);
+        var right = NifModelInterpolatorChannels.Map(_source, second, _squad);
         if (left.IsNative || right.IsNative || left.Channels.Count != right.Channels.Count)
         {
             return false;
@@ -539,7 +599,22 @@ internal sealed class NifModelAnimationReader
         for (var index = 0; index < left.Channels.Count; index++)
         {
             var (a, b) = (left.Channels[index], right.Channels[index]);
-            if (a.IsBlocked || b.IsBlocked || a.Channel is null || b.Channel is null ||
+            if (a.IsBlocked || b.IsBlocked || a.IsEuler != b.IsEuler)
+            {
+                return false;
+            }
+
+            if (a.Euler is { } leftEuler && b.Euler is { } rightEuler)
+            {
+                if (!NifModelTrackContent.Equal(leftEuler.ToTrack(0), rightEuler.ToTrack(0)))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (a.Channel is null || b.Channel is null ||
                 !NifModelTrackContent.Equal(a.Channel.ToTrack(0), b.Channel.ToTrack(0)))
             {
                 return false;
@@ -549,8 +624,12 @@ internal sealed class NifModelAnimationReader
         return true;
     }
 
-    /// <summary>The guard behind D7: true when two tracks drive one (node, property), which Shared rejects.</summary>
-    private static bool RepeatsComponent(IEnumerable<SceneTransformTrack> tracks)
+    /// <summary>
+    ///     The guard behind D7: true when two tracks drive one (node, property), which Shared rejects; an Euler track
+    ///     drives its node's rotation (Shared counts it as the rotation driver).
+    /// </summary>
+    private static bool RepeatsComponent(IEnumerable<SceneTransformTrack> tracks,
+        IEnumerable<SceneEulerRotationTrack> eulerTracks)
     {
         var seen = new HashSet<(int Node, SceneTransformProperty Property)>();
         foreach (var track in tracks)
@@ -561,22 +640,47 @@ internal sealed class NifModelAnimationReader
             }
         }
 
+        foreach (var track in eulerTracks)
+        {
+            if (!seen.Add((track.NodeIndex, SceneTransformProperty.Rotation)))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 
     /// <summary>
-    ///     Adds one track per occurrence and mapped channel (occurrence-major, then translation, rotation, scale), and the
-    ///     channel decisions for every block the interpolator resolved.
+    ///     Adds one track per occurrence and mapped channel (occurrence-major, then translation, rotation, scale), an
+    ///     Euler rotation as an Euler track instead of a quaternion one (slice 13), and the channel decisions for every
+    ///     block the interpolator resolved. An Euler channel whose effective clock could sample below the first key of a
+    ///     multi-key axis stays native (RE-20 rule 7); the other channels of the interpolator keep their tracks.
     /// </summary>
-    private static void AddTracks(
+    /// <param name="channels">The interpolator's mapped channels.</param>
+    /// <param name="occurrences">The target's node occurrences.</param>
+    /// <param name="trackClock">The clock each track carries (a free-running controller's), or null.</param>
+    /// <param name="effectiveClock">The clock that maps the tracks' time: the clip clock of a sequence, the track clock of a free-running controller.</param>
+    /// <param name="policy">The controlled block's priority, or null.</param>
+    /// <param name="source">The sequence or controller block.</param>
+    /// <param name="ordinal">The controlled-block ordinal, or -1.</param>
+    /// <param name="tracks">The clip's transform tracks.</param>
+    /// <param name="eulerTracks">The clip's Euler rotation tracks.</param>
+    /// <param name="sources">The extras' track map.</param>
+    /// <param name="eulerSources">The extras' Euler track map.</param>
+    /// <param name="pending">The decisions.</param>
+    private void AddTracks(
         NifModelInterpolatorChannels channels,
         IReadOnlyList<int> occurrences,
-        SceneAnimationClock? clock,
+        SceneAnimationClock? trackClock,
+        SceneAnimationClock? effectiveClock,
         SceneAnimationTrackSourcePolicy? policy,
         int source,
         int ordinal,
         List<SceneTransformTrack> tracks,
-        List<(int Source, int Interpolator, SceneTransformProperty Property, int Node)> sources,
+        List<SceneEulerRotationTrack> eulerTracks,
+        List<NifModelTrackSource> sources,
+        List<NifModelEulerTrackSource> eulerSources,
         List<NifModelAnimationDisposition> pending)
     {
         var entrySource = ordinal == NoOrdinal ? source : ordinal;
@@ -586,15 +690,22 @@ internal sealed class NifModelAnimationReader
             return;
         }
 
+        var refusals = new NifModelCurveBlock[channels.Channels.Count];
         for (var i = 0; i < channels.Channels.Count; i++)
         {
             var property = NifModelInterpolatorChannels.Properties[i];
             var result = channels.Channels[i];
+            refusals[i] = result.Block;
+            if (!result.IsBlocked && result.Euler is { } euler && euler.SamplesBeforeFirstKey(effectiveClock))
+            {
+                refusals[i] = NifModelCurveBlock.EulerSampledBeforeFirstKey;
+            }
+
             foreach (var block in channels.Blocks)
             {
-                pending.Add(result.IsBlocked
-                    ? Native(block, NifModelAnimationReasons.Reason(result.Block),
-                        NifModelAnimationReasons.Code(result.Block), source, ordinal, property)
+                pending.Add(refusals[i] != NifModelCurveBlock.None
+                    ? Native(block, NifModelAnimationReasons.Reason(refusals[i]),
+                        NifModelAnimationReasons.Code(refusals[i]), source, ordinal, property)
                     : Typed(block, source, ordinal, property));
             }
         }
@@ -603,15 +714,64 @@ internal sealed class NifModelAnimationReader
         {
             for (var i = 0; i < channels.Channels.Count; i++)
             {
-                if (channels.Channels[i].Channel is not { } channel)
+                if (refusals[i] != NifModelCurveBlock.None)
                 {
                     continue;
                 }
 
-                tracks.Add(channel.ToTrack(node, clock, policy));
-                sources.Add((entrySource, channels.Interpolator, channel.Property, node));
+                var result = channels.Channels[i];
+                if (result.Euler is { } euler)
+                {
+                    eulerTracks.Add(euler.ToTrack(node, trackClock, policy));
+                    eulerSources.Add(new NifModelEulerTrackSource(entrySource, channels.Interpolator, node,
+                        euler.X.KeyType, euler.Y.KeyType, euler.Z.KeyType));
+                    continue;
+                }
+
+                if (result.Channel is not { } channel)
+                {
+                    continue;
+                }
+
+                tracks.Add(channel.ToTrack(node, trackClock, policy));
+                sources.Add(TrackSource(entrySource, channels.Interpolator, channel, node));
             }
         }
+    }
+
+    /// <summary>The extras entry of one transform track, naming the Squad policy when the curve is a Squad rotation.</summary>
+    private NifModelTrackSource TrackSource(int source, int interpolator, NifModelTransformChannel channel, int node)
+    {
+        if (channel.Curve is { Interpolation: SceneInterpolation.GamebryoSquad, SquadPolicy: { } policy } curve)
+        {
+            return new NifModelTrackSource(source, interpolator, channel.Property, node, policy, curve.KeyType,
+                _squad.Source);
+        }
+
+        return new NifModelTrackSource(source, interpolator, channel.Property, node);
+    }
+
+    /// <summary>
+    ///     The first refusal among an interpolator's channels: a blocked channel's reason, else the RE-20 rule 7 guard of
+    ///     an Euler channel the effective clock could sample below its first key.
+    /// </summary>
+    private static NifModelCurveBlock FirstRefusal(NifModelInterpolatorChannels channels,
+        SceneAnimationClock? effectiveClock)
+    {
+        foreach (var result in channels.Channels)
+        {
+            if (result.IsBlocked)
+            {
+                return result.Block;
+            }
+
+            if (result.Euler is { } euler && euler.SamplesBeforeFirstKey(effectiveClock))
+            {
+                return NifModelCurveBlock.EulerSampledBeforeFirstKey;
+            }
+        }
+
+        throw new InvalidOperationException("A mapped channel on a placed target always gives a track.");
     }
 
     /// <summary>
@@ -929,17 +1089,19 @@ internal sealed class NifModelAnimationReader
         var counts = new Dictionary<(int Node, SceneTransformProperty Property), int>();
         foreach (var candidate in candidates)
         {
-            foreach (var key in Components(candidate.Channels, candidate.Occurrences))
+            foreach (var key in Components(candidate.Channels, candidate.Occurrences, candidate.Clock))
             {
                 counts[key] = counts.GetValueOrDefault(key) + 1;
             }
         }
 
         var tracks = new List<SceneTransformTrack>();
-        var sources = new List<(int Source, int Interpolator, SceneTransformProperty Property, int Node)>();
+        var eulerTracks = new List<SceneEulerRotationTrack>();
+        var sources = new List<NifModelTrackSource>();
+        var eulerSources = new List<NifModelEulerTrackSource>();
         foreach (var (controller, header, channels, occurrences, clock) in candidates)
         {
-            if (Components(channels, occurrences).Any(key => counts[key] > 1))
+            if (Components(channels, occurrences, clock).Any(key => counts[key] > 1))
             {
                 _decisions.Add(Native(controller, NifModelAnimationReasons.RepeatedEmbeddedTarget,
                     NifModelAnimationReasons.RepeatedEmbeddedTargetCode, controller, NoOrdinal, null));
@@ -949,8 +1111,10 @@ internal sealed class NifModelAnimationReader
             }
 
             var before = tracks.Count;
-            AddTracks(channels, occurrences, clock, null, controller, NoOrdinal, tracks, sources, _decisions);
-            if (tracks.Count > before)
+            var eulerBefore = eulerTracks.Count;
+            AddTracks(channels, occurrences, clock, clock, null, controller, NoOrdinal, tracks, eulerTracks, sources,
+                eulerSources, _decisions);
+            if (tracks.Count > before || eulerTracks.Count > eulerBefore)
             {
                 _decisions.Add(Typed(controller, controller, NoOrdinal, null));
                 typed.Add((controller, NifModelAnimationExtras.TransformKind, header, channels.Interpolator));
@@ -958,13 +1122,13 @@ internal sealed class NifModelAnimationReader
             else
             {
                 // Every channel was refused (a mapped channel on a placed target always gives a track).
-                var refused = channels.Channels.First(static result => result.IsBlocked).Block;
+                var refused = FirstRefusal(channels, clock);
                 _decisions.Add(Native(controller, NifModelAnimationReasons.Reason(refused),
                     NifModelAnimationReasons.Code(refused), controller, NoOrdinal, null));
             }
         }
 
-        if (tracks.Count == 0 && morphVectors.Count == 0 && morphTargets.Count == 0)
+        if (tracks.Count == 0 && eulerTracks.Count == 0 && morphVectors.Count == 0 && morphTargets.Count == 0)
         {
             return;
         }
@@ -973,9 +1137,10 @@ internal sealed class NifModelAnimationReader
         _clips.Add(new SceneAnimation(
             ControllersClipName,
             morphVectors,
-            NifModelAnimationExtras.ForControllers(typed, sources, morphSources),
+            NifModelAnimationExtras.ForControllers(typed, sources, eulerSources, morphSources),
             tracks,
             timing: Timing,
+            eulerRotationTracks: eulerTracks,
             morphTargetTracks: morphTargets));
     }
 
@@ -1030,7 +1195,7 @@ internal sealed class NifModelAnimationReader
             return null;
         }
 
-        var channels = NifModelInterpolatorChannels.Map(_source, interpolator);
+        var channels = NifModelInterpolatorChannels.Map(_source, interpolator, _squad);
         if (channels.IsNative)
         {
             Decide(controller, channels.NativeReason!, channels.NativeCode!, controller);
@@ -1200,9 +1365,12 @@ internal sealed class NifModelAnimationReader
         return referenced;
     }
 
-    /// <summary>The (node, property) pairs a candidate's mapped channels would drive.</summary>
+    /// <summary>
+    ///     The (node, property) pairs a candidate's mapped channels would drive; an Euler rotation drives the rotation
+    ///     unless the RE-20 rule 7 guard keeps it native under the candidate's clock.
+    /// </summary>
     private static IEnumerable<(int Node, SceneTransformProperty Property)> Components(
-        NifModelInterpolatorChannels channels, IReadOnlyList<int> occurrences)
+        NifModelInterpolatorChannels channels, IReadOnlyList<int> occurrences, SceneAnimationClock? effectiveClock)
     {
         foreach (var node in occurrences)
         {
@@ -1211,6 +1379,10 @@ internal sealed class NifModelAnimationReader
                 if (result.Channel is { } channel)
                 {
                     yield return (node, channel.Property);
+                }
+                else if (result.Euler is { } euler && !euler.SamplesBeforeFirstKey(effectiveClock))
+                {
+                    yield return (node, SceneTransformProperty.Rotation);
                 }
             }
         }

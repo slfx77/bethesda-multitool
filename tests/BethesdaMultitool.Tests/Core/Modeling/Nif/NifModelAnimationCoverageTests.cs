@@ -128,21 +128,35 @@ public sealed class NifModelAnimationCoverageTests
     }
 
     /// <summary>
-    ///     The rows the plan wrote as pending a Shared form name the settled state: Euler (slice 13), property and
-    ///     visibility (slice 14) say 'not mapped yet', never 'no Shared form'. Control: the unknown-key-type refusal still
-    ///     says 'no Shared form', so the assertion discriminates.
+    ///     The rows the plan wrote as pending a Shared form name the settled state: property and visibility (slice 14)
+    ///     say 'not mapped yet', never 'no Shared form'; the Euler and Squad rotations map since slices 13 and 16b, so
+    ///     their remaining reasons are engine guards that cite RE-20 or RE-24 and say neither. Control: the
+    ///     unknown-key-type refusal still says 'no Shared form', so the assertion discriminates.
     /// </summary>
     [Fact]
     public void PendingRows_NameTheSettledState()
     {
-        Assert.Contains("not mapped yet (slice 13", NifModelAnimationReasons.Reason(NifModelCurveBlock.EulerRotation),
-            StringComparison.Ordinal);
         Assert.Contains("not mapped yet (slice 14", NifModelAnimationCoverage.PropertyNotMappedReason,
             StringComparison.Ordinal);
         Assert.Contains("not mapped yet (slice 14", NifModelAnimationCoverage.VisibilityNotMappedReason,
             StringComparison.Ordinal);
-        Assert.DoesNotContain("no Shared form", NifModelAnimationReasons.Reason(NifModelCurveBlock.EulerRotation),
-            StringComparison.Ordinal);
+        foreach (var block in new[]
+                 {
+                     NifModelCurveBlock.EulerRecordCount, NifModelCurveBlock.EulerAxisKeyType,
+                     NifModelCurveBlock.EulerSampledBeforeFirstKey
+                 })
+        {
+            Assert.Contains("RE-20", NifModelAnimationReasons.Reason(block), StringComparison.Ordinal);
+            Assert.DoesNotContain("not mapped yet", NifModelAnimationReasons.Reason(block), StringComparison.Ordinal);
+            Assert.DoesNotContain("no Shared form", NifModelAnimationReasons.Reason(block), StringComparison.Ordinal);
+        }
+
+        foreach (var block in new[] { NifModelCurveBlock.SquadZeroLengthSpan, NifModelCurveBlock.SquadPolicyPs3 })
+        {
+            Assert.Contains("RE-24", NifModelAnimationReasons.Reason(block), StringComparison.Ordinal);
+            Assert.DoesNotContain("not mapped yet", NifModelAnimationReasons.Reason(block), StringComparison.Ordinal);
+        }
+
         Assert.Contains("no Shared form", NifModelAnimationReasons.Reason(NifModelCurveBlock.UnknownKeyType),
             StringComparison.Ordinal);
     }

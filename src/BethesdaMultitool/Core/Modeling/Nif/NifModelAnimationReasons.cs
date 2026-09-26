@@ -7,9 +7,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     a target refusal of slice 3 keeps <see cref="NifModelTargetNames.Reason" /> and <see cref="NifModelTargetNames.Code" />.
 /// </summary>
 /// <remarks>
-///     Rows the plan wrote as pending a Shared form (SA3 Euler, SA6 quaternion TBC and QUADRATIC) name the settled state
-///     since Shared <c>68335d3</c> ships those forms: the reader has not mapped them yet (slices 13 and 16b), so the reason
-///     says 'not mapped yet', never 'no Shared form'. The codes are unchanged.
+///     Since slices 13 and 16b the Euler and quaternion TBC and QUADRATIC rotations map (Shared <c>68335d3</c> ships their
+///     forms), so the former 'not mapped yet' rows are gone; what remains for those kinds are the engine-behavior guards
+///     of RE-20 rules 2 and 7 and RE-24, with reasons of their own.
 /// </remarks>
 internal static class NifModelAnimationReasons
 {
@@ -334,11 +334,16 @@ internal static class NifModelAnimationReasons
         return block switch
         {
             NifModelCurveBlock.UnknownKeyType => "unknown key type: no Shared form",
-            NifModelCurveBlock.EulerRotation => "Euler rotation: not mapped yet (slice 13; Shared form since 68335d3)",
-            NifModelCurveBlock.TbcRotation =>
-                "TBC rotation: not mapped yet (slice 16b; Shared Squad form since 68335d3)",
-            NifModelCurveBlock.QuadraticRotation =>
-                "QUADRATIC rotation: not mapped yet (slice 16b; Shared Squad form since 68335d3)",
+            NifModelCurveBlock.EulerRecordCount =>
+                "Euler rotation with a record count other than 1: the engine evaluates record 0 only, fail closed " +
+                "(RE-20 rule 2)",
+            NifModelCurveBlock.EulerAxisKeyType =>
+                "Euler axis key type outside LINEAR, QUADRATIC, TBC and CONST (RE-20 rule 2)",
+            NifModelCurveBlock.EulerSampledBeforeFirstKey =>
+                "Euler axis sampled before its first key (RE-20 rule 7): no Shared extrapolation",
+            NifModelCurveBlock.SquadZeroLengthSpan => "zero-length span: the engine's inner point is NaN (RE-24)",
+            NifModelCurveBlock.SquadPolicyPs3 => "no measured normalization policy for PS3 (RE-24 covers GECK and X360)",
+            NifModelCurveBlock.ZeroQuaternion => "zero quaternion key or Squad inner point: Shared refuses it",
             NifModelCurveBlock.InvalidKeyTimes => "key times not finite or not strictly increasing",
             NifModelCurveBlock.NonFiniteValue => "non-finite key value, tangent, parameter or control point",
             NifModelCurveBlock.NonUnitRotation => "rotation keys outside Shared unit tolerance (SA2)",
@@ -395,9 +400,12 @@ internal static class NifModelAnimationReasons
         return block switch
         {
             NifModelCurveBlock.UnknownKeyType => "unknownKeyType",
-            NifModelCurveBlock.EulerRotation => "eulerRotation",
-            NifModelCurveBlock.TbcRotation => "tbcRotation",
-            NifModelCurveBlock.QuadraticRotation => "quadraticRotation",
+            NifModelCurveBlock.EulerRecordCount => "eulerRecordCount",
+            NifModelCurveBlock.EulerAxisKeyType => "eulerAxisKeyType",
+            NifModelCurveBlock.EulerSampledBeforeFirstKey => "eulerSampledBeforeFirstKey",
+            NifModelCurveBlock.SquadZeroLengthSpan => "squadZeroLengthSpan",
+            NifModelCurveBlock.SquadPolicyPs3 => "squadPolicyPs3",
+            NifModelCurveBlock.ZeroQuaternion => "zeroQuaternion",
             NifModelCurveBlock.InvalidKeyTimes => "invalidKeyTimes",
             NifModelCurveBlock.NonFiniteValue => "nonFiniteValue",
             NifModelCurveBlock.NonUnitRotation => "nonUnitRotation",

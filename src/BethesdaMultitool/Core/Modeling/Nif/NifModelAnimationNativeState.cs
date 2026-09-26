@@ -33,6 +33,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             <c>conversion</c> (the rotation permutation, the scale replication, or none). <c>morphTracks</c>: each
 ///             emitted morph track likewise (<c>form</c>, source, <c>state</c>, <c>interpolation</c>, <c>keyCount</c>).
 ///         </item>
+///         <item>
+///             <c>eulerTracks</c>: track i of the clip's Euler rotation tracks (slice 13) with its source (from the
+///             extras), the <c>order</c>, one entry per <c>axis</c> (<c>state</c>, <c>interpolation</c>, <c>keyType</c>,
+///             <c>keyCount</c>) and the composition <c>conversion</c>. A Squad transform track (slice 16b) names its
+///             stored key type and platform policy in <c>keyType</c> and the extras' <c>squadPolicy</c>.
+///         </item>
 ///         <item><c>nativeTracks</c>: every NativeOnly decision the reader made inside this clip's source, with its code and reason.</item>
 ///         <item><c>events</c>: the sequence's text keys as stored (time bits, label index, raw label bytes), or why they stay native.</item>
 ///     </list>
@@ -51,6 +57,15 @@ internal static class NifModelAnimationNativeState
 
     /// <summary>The note a summarized payload carries.</summary>
     public const string SummarizedNote = "clip payload exceeds the per-row text budget: clip, strings and events summarized";
+
+    /// <summary>The conversion an Euler rotation track went through (RE-20 rules 8 and 9).</summary>
+    public const string EulerConversion =
+        "three scalar axis curves, angles radians as stored, composed as qZ * qY * qX (RE-20 rule 9); no quaternion track";
+
+    /// <summary>The conversion a Squad rotation track went through (RE-17 steps 1 and 2, RE-24 step 2).</summary>
+    public const string SquadConversion =
+        "W, X, Y, Z permuted to X, Y, Z, W (no conjugation); RE-17 chain alignment and W clamp, no normalization; " +
+        "RE-24 Float32 inner points as incoming, key, outgoing";
 
     private const int NoRef = -1;
 
@@ -134,6 +149,7 @@ internal static class NifModelAnimationNativeState
         }
 
         payload["tracks"] = Tracks(clip, extras);
+        payload["eulerTracks"] = EulerTracks(clip, extras);
         payload["morphTracks"] = MorphTracks(clip, extras);
         payload["nativeTracks"] = NativeTracks(source, result, block);
         payload["events"] = view is null ? null : Events(source, view);
@@ -193,14 +209,64 @@ internal static class NifModelAnimationNativeState
             entry["index"] = index;
             entry["state"] = track.State.ToString();
             entry["interpolation"] = track.Interpolation.ToString();
-            entry["keyType"] = KeyType(track.Interpolation, track.Spline is not null);
+            var squad = track.Interpolation == SceneInterpolation.GamebryoSquad;
+            entry["keyType"] = squad ? SquadKeyType(entry) : KeyType(track.Interpolation, track.Spline is not null);
             entry["keyCount"] = track.Spline is { } spline ? spline.ControlPointCount : track.Times.Count;
-            entry["conversion"] = Conversion(track.Property);
+            entry["conversion"] = squad ? SquadConversion : Conversion(track.Property);
             entry["hasClock"] = track.Clock is not null;
             array.Add(entry);
         }
 
         return array;
+    }
+
+    private static JsonArray EulerTracks(SceneAnimation clip, JsonObject extras)
+    {
+        var sources = extras["eulerTracks"] as JsonArray;
+        var array = new JsonArray();
+        for (var index = 0; index < clip.EulerRotationTracks.Count; index++)
+        {
+            var track = clip.EulerRotationTracks[index];
+            var entry = sources is not null && index < sources.Count && sources[index] is JsonObject source
+                ? (JsonObject)source.DeepClone()
+                : new JsonObject();
+            entry["index"] = index;
+            entry["order"] = track.Order.ToString();
+            entry["axes"] = new JsonArray(Axis("x", track.X), Axis("y", track.Y), Axis("z", track.Z));
+            entry["conversion"] = EulerConversion;
+            entry["hasClock"] = track.Clock is not null;
+            array.Add(entry);
+        }
+
+        return array;
+    }
+
+    /// <summary>One Euler axis curve: its state, interpolation, the stored key type it came from and its key count.</summary>
+    private static JsonObject Axis(string name, SceneCurve curve)
+    {
+        return new JsonObject
+        {
+            ["axis"] = name,
+            ["state"] = curve.State.ToString(),
+            ["interpolation"] = curve.Interpolation.ToString(),
+            ["keyType"] = curve.State == SceneAnimationChannelState.Constant
+                ? "none (empty axis, angle 0)"
+                : KeyType(curve.Interpolation, curve.Spline is not null),
+            ["keyCount"] = curve.Times.Count
+        };
+    }
+
+    /// <summary>The stored key type of a Squad track, from the extras' <c>squadKeyType</c> (2 or 3) when present.</summary>
+    private static string SquadKeyType(JsonObject entry)
+    {
+        return entry["squadKeyType"] is JsonValue stored && stored.TryGetValue<uint>(out var keyType)
+            ? keyType switch
+            {
+                (uint)NifKeyInterpolation.Tbc => "TBC (3) quaternion, Squad (RE-24)",
+                (uint)NifKeyInterpolation.Quadratic => "QUADRATIC (2) quaternion, Squad (RE-24)",
+                _ => KeyType(SceneInterpolation.GamebryoSquad, false)
+            }
+            : KeyType(SceneInterpolation.GamebryoSquad, false);
     }
 
     private static JsonArray MorphTracks(SceneAnimation clip, JsonObject extras)
@@ -376,6 +442,7 @@ internal static class NifModelAnimationNativeState
             },
             ["controlledBlockStrings"] = Count(payload["controlledBlockStrings"]),
             ["tracks"] = Count(payload["tracks"]),
+            ["eulerTracks"] = Count(payload["eulerTracks"]),
             ["morphTracks"] = Count(payload["morphTracks"]),
             ["nativeTracks"] = Count(payload["nativeTracks"]),
             ["events"] = Count(payload["events"])

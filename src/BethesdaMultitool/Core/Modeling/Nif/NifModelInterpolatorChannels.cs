@@ -11,7 +11,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 /// <remarks>
 ///     <list type="bullet">
-///         <item>NiTransformInterpolator: its NiTransformData or NiKeyframeData, which must read and end exactly.</item>
+///         <item>
+///             NiTransformInterpolator: its NiTransformData or NiKeyframeData, which must read and end exactly. Its
+///             rotation channel is a quaternion channel, or since slice 13 an Euler rotation
+///             (<see cref="NifModelTransformChannelResult.Euler" />), or since slice 16b a Squad curve under the file's
+///             platform policy (<see cref="NifModelSquadPolicy" />).
+///         </item>
 ///         <item>
 ///             NiBSplineTransformInterpolator and NiBSplineCompTransformInterpolator: their NiBSplineData (read exactly)
 ///             and NiBSplineBasisData; an unresolved ref reaches the B-spline mapping as missing data, which blocks only a
@@ -76,13 +81,15 @@ internal sealed class NifModelInterpolatorChannels
     /// <summary>Maps the three channels of one interpolator block.</summary>
     /// <param name="source">The file's views.</param>
     /// <param name="interpolator">A block index of the file.</param>
+    /// <param name="squad">The file's Squad policy (<see cref="NifModelSquadPolicy.Resolve" />), for TBC and QUADRATIC quaternions.</param>
     /// <returns>The mapped channels, or the reason the interpolator stays native.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The index names no block.</exception>
     /// <exception cref="InvalidDataException">
     ///     A static value is malformed (<see cref="NifModelChannelStateMapping" />: a sentinel mixed with authored components,
     ///     a non-finite component, or a zero rotation). The plan keeps BMT's rule and throws; retail never does.
     /// </exception>
-    public static NifModelInterpolatorChannels Map(NifModelAnimationSource source, int interpolator)
+    public static NifModelInterpolatorChannels Map(NifModelAnimationSource source, int interpolator,
+        in NifModelSquadPolicy squad)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!source.IsBlock(interpolator))
@@ -93,7 +100,7 @@ internal sealed class NifModelInterpolatorChannels
         var type = source.TypeOf(interpolator);
         if (string.Equals(type, TransformInterpolatorType, StringComparison.Ordinal))
         {
-            return MapKeyframe(source, interpolator);
+            return MapKeyframe(source, interpolator, squad);
         }
 
         if (source.IsBsplineTransform(interpolator))
@@ -117,7 +124,8 @@ internal sealed class NifModelInterpolatorChannels
         return Native(interpolator, source.InterpolatorBlocks(interpolator), reason, code);
     }
 
-    private static NifModelInterpolatorChannels MapKeyframe(NifModelAnimationSource source, int interpolator)
+    private static NifModelInterpolatorChannels MapKeyframe(NifModelAnimationSource source, int interpolator,
+        in NifModelSquadPolicy squad)
     {
         List<int> blocks = [interpolator];
         if (!source.TryReadTransformInterpolator(interpolator, out var view))
@@ -154,7 +162,7 @@ internal sealed class NifModelInterpolatorChannels
         var channels = new NifModelTransformChannelResult[Properties.Count];
         for (var i = 0; i < channels.Length; i++)
         {
-            channels[i] = NifModelTransformChannelMapping.MapKeyframe(view, data, Properties[i]);
+            channels[i] = NifModelTransformChannelMapping.MapKeyframe(view, data, Properties[i], squad);
         }
 
         var hasCurve = data is { } stored &&

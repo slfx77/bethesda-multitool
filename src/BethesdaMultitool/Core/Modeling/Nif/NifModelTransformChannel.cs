@@ -4,7 +4,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     One mapped transform channel of a NIF transform interpolator (<see cref="NifModelTransformChannelMapping" />): its
-///     Shared state and static value (plan section 1.3) and, when keyed, its key curve or its B-spline curve.
+///     Shared state and static value (plan section 1.3) and, when keyed, its key curve or its B-spline curve. An
+///     XYZ-Euler rotation is not a transform channel; it maps to <see cref="NifModelEulerRotation" /> instead.
 /// </summary>
 /// <param name="Property">The channel.</param>
 /// <param name="State">Keyed, Constant or NotDriven.</param>
@@ -20,9 +21,9 @@ internal sealed record NifModelTransformChannel(
 {
     /// <summary>
     ///     The Shared track for this channel on one exact node: a keyed curve keeps its times, values, interpolation, TBC
-    ///     parameters and endpoints; a keyed B-spline keeps its controls with empty key arrays; Constant and NotDriven
-    ///     carry no keys. The clock and source policy are supplied by the caller (<see cref="NifModelClockMapping" />,
-    ///     <see cref="NifModelSourcePolicyMapping" />).
+    ///     parameters and endpoints, and for a Squad rotation its platform policy (slice 16b); a keyed B-spline keeps its
+    ///     controls with empty key arrays; Constant and NotDriven carry no keys. The clock and source policy are supplied
+    ///     by the caller (<see cref="NifModelClockMapping" />, <see cref="NifModelSourcePolicyMapping" />).
     /// </summary>
     /// <param name="nodeIndex">The exact target node.</param>
     /// <param name="clock">The track clock, or null (a sequence-driven or clock-less controller).</param>
@@ -52,6 +53,6 @@ internal sealed record NifModelTransformChannel(
         }
 
         return new SceneTransformTrack(nodeIndex, Property, Curve.Times, Curve.Values, Curve.Interpolation, clock,
-            State, StaticValue, null, Curve.TbcParameters, Curve.TbcEndpoints, sourcePolicy);
+            State, StaticValue, null, Curve.TbcParameters, Curve.TbcEndpoints, sourcePolicy, Curve.SquadPolicy);
     }
 }
