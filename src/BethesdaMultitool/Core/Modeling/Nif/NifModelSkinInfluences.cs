@@ -50,8 +50,11 @@ internal static class NifModelSkinInfluences
         "stride 4 in packed (partition) order; slot k = (partition Bones[byte 3 - k of the bone-index word], " +
         "half k of the weight channel); a slot-3 weight of exactly 1.0 beside three weights summing to 1 within 2e-3 " +
         "is a sentinel read as 0; slot-3 halves of 2^-24 / 2^-23 are the exporter's residual on <= 3-slot vertices " +
-        "(X360 1,745 L3 + 125 L4) and are counted separately, not zeroed; slots stored slot for slot; no sorting, " +
-        "pruning or normalization";
+        "(X360 1,745 L3 + 125 L4) and are counted separately, not zeroed; slots stored slot for slot, except that a " +
+        "slot whose weight is exactly 0 after the sentinel rule is padded with joint 0 (the partition's own bone " +
+        "index there is padding the deformation never reads, and it differs between two partitions sharing a point, " +
+        "so a welding consumer would refuse the pair; measured 2026-09-26: 92 of 563 welded corpus pairs differed " +
+        "only there, 0 in a weighted slot); no sorting, pruning or normalization";
 
     /// <summary>
     ///     The note recorded with a packed skin's weight sums: the weights are binary16, so a vertex's four slots sum to
@@ -288,6 +291,7 @@ internal static class NifModelSkinInfluences
         var joints = new int[vertexCount * PackedStride];
         var values = new float[vertexCount * PackedStride];
         var counts = new int[vertexCount];
+        var paddedSlots = 0;
         foreach (var partition in partitions)
         {
             var start = partitionStarts[partition.Ordinal];
@@ -306,12 +310,20 @@ internal static class NifModelSkinInfluences
                             $"{partition.Bones.Count} bones."));
                     }
 
-                    joints[vertex * PackedStride + k] = partition.Bones[bone];
-                    values[vertex * PackedStride + k] = weights[vertex * PackedStride + k];
+                    var weight = weights[vertex * PackedStride + k];
+                    var unused = weight == 0f;
+                    if (unused)
+                    {
+                        paddedSlots++;
+                    }
+
+                    joints[vertex * PackedStride + k] = unused ? 0 : partition.Bones[bone];
+                    values[vertex * PackedStride + k] = weight;
                 }
             }
         }
 
+        facts["zeroWeightSlotsPaddedWithJointZero"] = paddedSlots;
         AddCensus(facts, joints, values, counts, PackedStride, vertexCount * PackedStride);
         return (new SceneSkinInfluences(PackedStride, joints, values), null, null, facts);
     }

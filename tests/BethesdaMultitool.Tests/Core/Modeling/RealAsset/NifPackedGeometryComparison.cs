@@ -211,7 +211,23 @@ internal static class NifPackedGeometryComparison
         {
             var expected = reference.SkinInfluences!;
             Assert.Equal(expected.InfluencesPerVertex, influences.InfluencesPerVertex);
-            Assert.Equal(expected.JointIndices, influences.JointIndices);
+            Assert.Equal(expected.JointIndices.Count, influences.JointIndices.Count);
+            // The packed path pads a zero-weight slot with joint 0 (2026-09-26); the PC partition path keeps the
+            // partition's own bone index there, so only weighted slots compare, and the console padding must be 0.
+            for (var i = 0; i < influences.JointIndices.Count; i++)
+            {
+                if (influences.Weights[i] != 0f)
+                {
+                    Assert.True(expected.JointIndices[i] == influences.JointIndices[i],
+                        $"{where}: joint slot {i} console {influences.JointIndices[i]} pc {expected.JointIndices[i]}");
+                }
+                else
+                {
+                    Assert.True(influences.JointIndices[i] == 0,
+                        $"{where}: zero-weight joint slot {i} console {influences.JointIndices[i]}, expected the joint-0 padding");
+                }
+            }
+
             Assert.Equal(expected.Weights.Count, influences.Weights.Count);
             for (var i = 0; i < influences.Weights.Count; i++)
             {
@@ -490,9 +506,19 @@ internal static class NifPackedGeometryComparison
                     var pc = partition.Weights[local][k];
                     Assert.True(Math.Abs(console - pc) <= Tolerance(pc),
                         $"{where}: packed vertex {vertex} weight slot {k} console {console:R} pc {pc:R}");
-                    Assert.True(influences.JointIndices[vertex * 4 + k] == partition.Bones[partition.BoneIndices[local][k]],
-                        $"{where}: packed vertex {vertex} bone slot {k} console joint " +
-                        $"{influences.JointIndices[vertex * 4 + k]} pc joint {partition.Bones[partition.BoneIndices[local][k]]}");
+                    if (console != 0f)
+                    {
+                        Assert.True(influences.JointIndices[vertex * 4 + k] == partition.Bones[partition.BoneIndices[local][k]],
+                            $"{where}: packed vertex {vertex} bone slot {k} console joint " +
+                            $"{influences.JointIndices[vertex * 4 + k]} pc joint {partition.Bones[partition.BoneIndices[local][k]]}");
+                    }
+                    else
+                    {
+                        // A zero-weight packed slot is padded with joint 0 (2026-09-26), not the partition's bone there.
+                        Assert.True(influences.JointIndices[vertex * 4 + k] == 0,
+                            $"{where}: packed vertex {vertex} zero-weight bone slot {k} console joint " +
+                            $"{influences.JointIndices[vertex * 4 + k]}, expected the joint-0 padding");
+                    }
                     stats.Influences++;
                 }
             }

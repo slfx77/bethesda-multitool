@@ -311,8 +311,10 @@ public class NifModelPackedGeometryTests
 
     /// <summary>
     ///     The bone-index word is big-endian with slot 0 in its low byte, so slot k is byte 3 - k, each into the owning
-    ///     partition's bone list; the weights come stride 4 in packed order. Control: the memory byte order names
-    ///     different joints for every vertex with a non-zero slot 1.
+    ///     partition's bone list; the weights come stride 4 in packed order. A slot whose weight is 0 is padded with
+    ///     joint 0 rather than the partition's own bone there (the second partition's Bones[0] is 2, which the old
+    ///     reading left in every unused slot of its vertices). Control: the memory byte order names different joints
+    ///     for every vertex with a non-zero slot 1.
     /// </summary>
     [Fact]
     public void BoneIndices_AreReadFromTheReversedWord_IntoThePartitionBoneList()
@@ -321,7 +323,7 @@ public class NifModelPackedGeometryTests
         var influences = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(document, "Body").SkinInfluences);
 
         Assert.Equal(4, influences.InfluencesPerVertex);
-        int[] expected = [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 2, 1, 2, 2, 1, 2, 2, 2, 2, 2, 2, 2];
+        int[] expected = [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 2, 1, 0, 0, 1, 2, 0, 0, 2, 0, 0, 0];
         Assert.Equal(expected, influences.JointIndices);
         Assert.Equal(Bits([1f, 0f, 0f, 0f, 0.5f, 0.5f, 0f, 0f, 0.25f, 0.75f, 0f, 0f, 0.75f, 0.25f, 0f, 0f, 0.5f, 0.5f, 0f,
             0f, 1f, 0f, 0f, 0f]), Bits(influences.Weights));
@@ -332,6 +334,54 @@ public class NifModelPackedGeometryTests
         var facts = PrimitivePayload(document, 0)["skin"]!["influences"]!;
         Assert.Equal("BSPackedAdditionalGeometryData", (string)facts["source"]!);
         Assert.False((bool)facts["normalized"]!);
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     A point shared by two partitions yields identical joint and weight lanes on both packed copies, because unused
+    ///     slots are padded with joint 0 on every partition. The fixture is shaped like the retail case that Blender's
+    ///     welding importer refused on three X360 creature packages (gate-1a hop D, 2026-09-26; 92 of 563 welded corpus
+    ///     pairs differed only in zero-weight slots, none in a weighted slot): shape vertices 1 and 2 appear in both
+    ///     partitions, each weighted 1.0 on joint 1, which is local bone 1 in partition 0 (Bones [0, 1]) and in
+    ///     partition 1 (Bones [2, 1]). Without the padding the second partition's copies read [1, 2, 2, 2] against the
+    ///     first's [1, 0, 0, 0]. Control: the old reading, computed from the partitions' bone lists, differs on both points.
+    /// </summary>
+    [Fact]
+    public void SharedPointsAcrossPartitions_CarryIdenticalLanes_BecauseUnusedSlotsPadWithJointZero()
+    {
+        var data = NifPackedSkinFixture.SixVertices();
+        // Packed order [0, 1, 2, 2, 3, 1]: packed vertices 1 and 5 are shape vertex 1; 2 and 3 are shape vertex 2.
+        foreach (var packed in new[] { 1, 5, 2, 3 })
+        {
+            for (var k = 0; k < 4; k++)
+            {
+                data.Weights![packed * 4 + k] = k == 0 ? 1f : 0f;
+                data.BoneIndices![packed * 4 + k] = (byte)(k == 0 ? 1 : 0);
+            }
+        }
+
+        var document = Read(new NifPackedSkinFixture { Data = data }.Build(), X360).Document;
+        var influences = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(document, "Body").SkinInfluences);
+        var joints = influences.JointIndices;
+        var weights = influences.Weights;
+        foreach (var (first, second) in new[] { (1, 5), (2, 3) })
+        {
+            Assert.Equal([1, 0, 0, 0], joints.Skip(first * 4).Take(4));
+            Assert.Equal(joints.Skip(first * 4).Take(4), joints.Skip(second * 4).Take(4));
+            Assert.Equal(Bits(weights.Skip(first * 4).Take(4)), Bits(weights.Skip(second * 4).Take(4)));
+        }
+
+        // Control: the old reading padded each unused slot with the owning partition's Bones[bone index], so the
+        // second partition (Bones [2, 1]) named joint 2 where the first (Bones [0, 1]) named joint 0.
+        int[] bones0 = [0, 1];
+        int[] bones1 = [2, 1];
+        int[] oldFirst = [bones0[1], bones0[0], bones0[0], bones0[0]];
+        int[] oldSecond = [bones1[1], bones1[0], bones1[0], bones1[0]];
+        Assert.Equal([1, 2, 2, 2], oldSecond);
+        Assert.NotEqual(oldFirst, oldSecond);
+        var facts = PrimitivePayload(document, 0)["skin"]!["influences"]!;
+        Assert.Equal(17, (int)facts["zeroWeightSlotsPaddedWithJointZero"]!);
+        Assert.Contains("padded with joint 0", (string)facts["rule"]!);
         SceneValidation.ValidateStructure(document);
     }
 
