@@ -191,9 +191,14 @@ Read this before section 4, which it changes.
   pass, all 5 F controls detected. The D failures are 25 corners off by 0.13 to 0.64 degrees, 13 corners off by 82
   to 90 degrees, and 3 X360 creature packages the importer refuses ("shares a source point ... but has different
   skin joints"). An investigation agent is writing `TestOutput/gate1a-blender-20260925/investigate-d/REPORT.md`.
-- **Agents running (both stage outside `src/`, so the build is safe):** slices 7 and 8 second attempt, brief
-  `TestOutput/cut1b-slice78-20260926/BRIEF.md`, staging under `.../staging/`; the hop-D investigation above. If
-  either was cut off, its staging or investigate-d output is partial: read it before using it.
+- **Slices 7 and 8: COMMITTED `c01a5497`** (second attempt, against the `68335d3` contracts; brief
+  `TestOutput/cut1b-slice78-20260926/BRIEF.md`; 22 files; Modeling 925 pass). Open items from its report: the runtime
+  `NifGeometryMorphReader` was not re-pointed at the new morph views (a D5 one-decode-path follow-up for slice 10);
+  repeated morph targets are kept native even when identical (an RE-21 step 7 collapse could be added); the native
+  row's over-budget summarization path is untested. The hop-D investigation is done (section 3e).
+- **Packed skin padding fix: COMMITTED `bad092a6`** (section 3e).
+- **Slices 13 + 16b agent (started ~14:55):** brief `TestOutput/cut1b-slice13-16b-20260926/BRIEF.md`, staging under
+  `.../staging/`; if cut off, its staging tree is partial. Then slice 14 (`TestOutput/cut1b-slice14-20260926/BRIEF.md`).
 
 ## 3d. Owner instruction 2026-09-26 ~13:55: with the foundation paused, Bethesda handles its work too
 
