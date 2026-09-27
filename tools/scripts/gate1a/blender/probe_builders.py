@@ -74,10 +74,15 @@ def rgb565(r, g, b):
 
 
 def rgb565_exact(rgb):
-    """The nearest color whose every channel is exactly representable in RGB565 (the bit-replicated 5/6/5-bit expansion
-    every BC decoder applies), ties to the lower level."""
+    """The nearest color whose every channel is exactly representable in RGB565 under BOTH common 5/6/5-bit expansions,
+    bit replication and round(q * 255 / (2^bits - 1)), ties to the lower level. Decoders differ here: Blender 5.1's BC3
+    decode missed the bit-replicated expectation by one 8-bit step on 4 of the 32 five-bit levels (hop F 2026-09-27,
+    texel rule worst 1.0/255, amplified to 1.82/255 by the SRC_COLOR pairs), which measures the decoder's rounding, not
+    the blend. Only levels both expansions agree on (28 of 32 five-bit, 54 of 64 six-bit) are used."""
     def nearest(value, bits):
-        levels = [(q << (8 - bits)) | (q >> (2 * bits - 8)) for q in range(1 << bits)]
+        top = (1 << bits) - 1
+        levels = [(q << (8 - bits)) | (q >> (2 * bits - 8)) for q in range(1 << bits)
+                  if ((q << (8 - bits)) | (q >> (2 * bits - 8))) == int(q * 255 / top + 0.5)]
         return min(levels, key=lambda level: (abs(level - int(value)), level))
     return (nearest(rgb[0], 5), nearest(rgb[1], 6), nearest(rgb[2], 5))
 
