@@ -15,7 +15,8 @@ bit for bit, POINT or CORNER domain), ``mt_source_normal``, ``mt_source_tangent`
 declared Blender type and domain, ``mt_point_index``, absolute shape keys (Basis plus one block per target, relative
 targets added in float32), smooth flags, the mesh ``mt_*`` properties, material variants and their culling, the node and
 primitive objects, the root and scene ``mt_*`` properties, every packed image's bytes (SHA-256 and length), color space
-and alpha mode, and the absence of actions and F-curves (cut 1a is static).
+and alpha mode, and the animation (``compare_d_anim``: actions, F-curves, Blender's own F-curve evaluation, NLA tracks,
+visibility drivers and scene timing against the package; a package without animations must read back no action).
 
 Also compared (``compare_nodes``, ``compare_properties``, ``compare_native_states``, ``compare_absences``): the node
 hierarchy (each node object's parent is its package parent's object, or ``mt_root``; skinned primitives sit under
@@ -58,6 +59,7 @@ from gate1a_common import HopResult, Mismatch, OracleError, first_bit_mismatch, 
 from hop_c import expected_color_stream  # noqa: E402
 from package_reader import Package  # noqa: E402
 import import_rules as rules  # noqa: E402
+import compare_d_anim  # noqa: E402
 
 READBACK_SCHEMA = 'multitool.blender-readback/1'
 IMPORT_SUMMARY_SCHEMA = 'multitool.blender-import/1'
@@ -334,7 +336,11 @@ def _find_attribute(mesh_entry, names):
 
 
 def compare_mesh(rec, normals_rec, label, plan, mesh_manifest, primitive, readback_mesh, materials_by_name,
-                 package_materials, stats):
+                 package_materials, stats, morph=None):
+    """``morph``, for a primitive of an animated package's morph-animated or morph-weighted node: {'values': {block
+    index: Float32}, 'sliders': {block index: (low, high)}} (``compare_d_anim.PackageModel``), which replace the mesh
+    defaults: the importer writes that node's defaults and the first clip's frame-0 weights, and widens the sliders to
+    every animated key and handle."""
     props = readback_mesh.get('properties') or {}
     # counts, vertices, loops, n-gon sizes
     if readback_mesh.get('vertex_count') != plan.blender_vertex_count:
@@ -494,11 +500,15 @@ def compare_mesh(rec, normals_rec, label, plan, mesh_manifest, primitive, readba
                     rec.fail(where, 'name', 'readback %r, expected %r' % (actual_name, name))
                 compare_bulk(rec, where + '/coordinates', block.get('coordinates'), coordinates, 'f')
                 weight = float(weights[index - 1])
+                if morph is not None and index in morph['values']:
+                    weight = morph['values'][index]
                 if block.get('value') != float(np.float32(weight)):
                     rec.fail(where + '/value', 'value', 'readback %r, expected %r' % (block.get('value'), float(np.float32(weight))))
                 if block.get('relative_key') != blocks[0].get('name'):
                     rec.fail(where + '/relative_key', 'value', 'readback %r, expected the basis' % block.get('relative_key'))
                 low, high = max(-10.0, min(0.0, weight)), min(10.0, max(1.0, weight))
+                if morph is not None and index in morph['sliders']:
+                    low, high = morph['sliders'][index]
                 if block.get('slider_min') != float(np.float32(low)) or block.get('slider_max') != float(np.float32(high)):
                     rec.fail(where + '/sliders', 'value', 'readback [%r, %r], expected [%r, %r]'
                              % (block.get('slider_min'), block.get('slider_max'), low, high))
@@ -806,8 +816,14 @@ def _matrix_equal(actual, expected):
         for row, erow in zip(actual, expected))
 
 
-def compare_nodes(rec, package, readback, stats):
-    """The node hierarchy, local transforms, parent inverses, object types and node mt_* properties."""
+def compare_nodes(rec, package, readback, stats, model=None):
+    """The node hierarchy, local transforms, parent inverses, object types and node mt_* properties. ``model`` (an
+    animated package's ``compare_d_anim.PackageModel``) supplies what the animation changes: rotation mode XYZ on
+    Euler-animated nodes, geometry split from every controller when visibility is animated, and the first clip's
+    frame-0 location and scale on its OBJECT owners."""
+    euler_nodes = model.euler_nodes if model is not None else set()
+    visibility_split = model is not None and model.visibility_enabled
+    pose = model.first_clip_pose()[0] if model is not None else {}
     manifest = package.manifest
     nodes = manifest.get('nodes') or []
     objects = _node_objects(readback)
@@ -846,12 +862,14 @@ def compare_nodes(rec, package, readback, stats):
             rec.fail(where + '/parent', 'value', 'readback %r, expected %r (package parent %r)' % (obj.get('parent'), expected_parent, parent))
         # object type: the primitive's mesh object only for a lone, unskinned, unsheared, unanchored primitive
         primitives = (manifest['meshes'][int(node['mesh'])].get('primitives') or []) if node.get('mesh') is not None else []
-        single = len(primitives) == 1 and node.get('skin') is None and not sheared and rules.billboard_offset(node) is None
+        single = (len(primitives) == 1 and node.get('skin') is None and not sheared and rules.billboard_offset(node) is None
+                  and not visibility_split)
         if obj.get('type') != ('MESH' if single else 'EMPTY'):
             rec.fail(where + '/type', 'value', 'readback %r, expected %r' % (obj.get('type'), 'MESH' if single else 'EMPTY'))
         # stored transform (rotation: see the module docstring)
-        if obj.get('rotation_mode') != 'QUATERNION':
-            rec.fail(where + '/rotation_mode', 'value', 'readback %r, expected QUATERNION' % obj.get('rotation_mode'))
+        rotation_mode = 'XYZ' if index in euler_nodes else 'QUATERNION'
+        if obj.get('rotation_mode') != rotation_mode:
+            rec.fail(where + '/rotation_mode', 'value', 'readback %r, expected %s' % (obj.get('rotation_mode'), rotation_mode))
         if rules.billboard_offset(node) is not None:
             stats['billboardAnchorLocationsNotCompared'] += 1
         else:
@@ -867,6 +885,12 @@ def compare_nodes(rec, package, readback, stats):
                 scale = (-lengths if np.linalg.det(m[:3, :3]) < 0 else lengths).tolist()
                 exact_scale = False
                 stats['nodesDecomposed'] += 1
+            if any(key[0] == index for key in pose):
+                # The first clip is active at frame 0 on this OBJECT owner, so the saved object holds that pose.
+                location = [pose.get((index, 'location', i), location[i]) for i in range(3)]
+                scale = [pose.get((index, 'scale', i), scale[i]) for i in range(3)]
+                exact_scale = True
+                stats['nodesHoldingFirstClipPose'] += 1
             actual_location = obj.get('location')
             if not isinstance(actual_location, list) or [float(v) for v in actual_location] != location:
                 rec.fail(where + '/location', 'value', 'readback %r, expected %r' % (actual_location, location))
@@ -1196,6 +1220,17 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
     normals = result.check('custom normals within %.1f degrees of mt_source_normal' % CUSTOM_NORMAL_DEGREES)
     rec = Recorder(meshes)
     normals_rec = Recorder(normals)
+    try:
+        model = compare_d_anim.package_model(package)
+    except OracleError:
+        model = None  # the animation check reports the unreadable animations
+    morph_nodes = model.morph_value_nodes() if model is not None else set()
+    morph_pose = model.first_clip_pose()[1] if model is not None else {}
+    morph_sliders = model.slider_ranges() if model is not None else {}
+    users = {}
+    for obj in readback.get('objects') or []:
+        if obj.get('data') is not None and 'mt_node_index' in (obj.get('properties') or {}):
+            users.setdefault(obj['data'], set()).add(int(obj['properties']['mt_node_index']))
     readback_meshes = {}
     for mesh in readback.get('meshes') or []:
         props = mesh.get('properties') or {}
@@ -1206,10 +1241,26 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
     for (m, p), (plan, _dump_plan, mesh_manifest, primitive) in plans.items():
         label = 'mesh %d prim %d' % (m, p)
         found = readback_meshes.get((m, p), [])
-        if len(found) != 1:
-            rec.fail(label, 'presence', 'expected one mesh datablock, found %d' % len(found))
+        owners = [sorted(users.get(mesh['name'], ())) for mesh in found]
+        # An animated import copies a shared mesh once per morph-owning node (_animation_morph_owners); each copy is
+        # then used by exactly one such node and is compared on its own.
+        copies = (len(found) > 1 and all(len(o) == 1 and o[0] in morph_nodes for o in owners)
+                  and len({o[0] for o in owners}) == len(found))
+        if len(found) != 1 and not copies:
+            rec.fail(label, 'presence', 'expected one mesh datablock, found %d (used by nodes %s)' % (len(found), owners))
             continue
-        compare_mesh(rec, normals_rec, label, plan, mesh_manifest, primitive, found[0], materials_by_name, package_materials, stats)
+        if copies:
+            stats['animatedMeshCopies'] += len(found) - 1
+        for mesh, owner in zip(found, owners):
+            morph = None
+            node = owner[0] if len(owner) == 1 else None
+            if node in morph_nodes:
+                morph = {'values': {b: v for (n, b), v in morph_pose.items() if n == node},
+                         'sliders': {b: r for (n, b), r in morph_sliders.items() if n == node}}
+                if not morph['values']:
+                    morph['values'] = {i + 1: float(np.float32(v)) for i, v in enumerate(model.morph_defaults(node))}
+            compare_mesh(rec, normals_rec, label if len(found) == 1 else '%s (node %s copy)' % (label, node), plan,
+                         mesh_manifest, primitive, mesh, materials_by_name, package_materials, stats, morph)
     extra = sorted(set(readback_meshes) - set(plans))
     if extra:
         rec.fail('meshes', 'presence', 'mesh datablocks name absent primitives %s' % extra)
@@ -1231,7 +1282,7 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
 
     hierarchy = result.check('nodes: hierarchy, stored location and scale, parent inverses, object types, node mt_* properties')
     rec = Recorder(hierarchy)
-    compare_nodes(rec, package, readback, stats)
+    compare_nodes(rec, package, readback, stats, model)
     rec.finish()
 
     properties = result.check('materials, scene and root: every mt_* property copied from the package; blend record and render method')
@@ -1249,12 +1300,7 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
     compare_absences(rec, package, readback, stats)
     rec.finish()
 
-    animation = result.check('animation: no actions or F-curves (cut 1a is static)')
-    rec = Recorder(animation)
-    actions = readback.get('actions') or []
-    if actions:
-        rec.fail('actions', 'presence', '%d action(s): %s' % (len(actions), [a.get('name') for a in actions][:5]))
-    rec.finish()
+    compare_d_anim.compare_animation(result, Recorder, package, readback, stats)
     package.close()
     out = result.to_dict()
     out['stats'] = dict(stats)

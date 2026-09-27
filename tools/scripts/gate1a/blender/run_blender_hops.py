@@ -49,6 +49,7 @@ sys.path.insert(0, GATE1A)
 import blender_launcher as bl  # noqa: E402
 import compare_bprime  # noqa: E402
 import compare_d  # noqa: E402
+import compare_d_anim  # noqa: E402
 import compare_f  # noqa: E402
 import controls  # noqa: E402
 import probe_builders as builders  # noqa: E402
@@ -286,7 +287,8 @@ def d_import_and_readback(runner, unit, package, blend_input=None, label=''):
 
 
 def run_d(runner, samples, missing=()):
-    runner.log('hop D: %d package sample(s) plus the synthetic set; controls: shape-key vertex moved, DDS repacked' % len(samples))
+    runner.log('hop D: %d package sample(s) plus the synthetic set; controls: shape-key vertex moved, DDS repacked, '
+               'animation key moved' % len(samples))
     units = [{'unit': s['_unit'], 'sample': s.get('id'), 'package': s['package'], 'dump': s.get('dump'), 'synthetic': False}
              for s in samples]
     synthetic_package = os.path.join(runner.work('d', 'synthetic-d-set'), 'package.zip')
@@ -316,6 +318,7 @@ def run_d(runner, samples, missing=()):
     if not runner.args.dry_run:
         control_results.append(d_shape_key_control(runner, units, pristine))
         control_results.append(d_repack_control(runner, units, pristine))
+        control_results.append(d_animation_key_control(runner, units, pristine))
     return {'hop': 'd', 'samples': results, 'controls': control_results}
 
 
@@ -365,6 +368,52 @@ def d_shape_key_control(runner, units, pristine):
         return document
     return {'name': name, 'detected': None, 'maskedCandidatesSkipped': masked,
             'detail': 'NEVER EXERCISED: no unit with a morph target imported cleanly at the control element' + _masked_note(masked)}
+
+
+def d_animation_key_control(runner, units, pristine):
+    """One package animation key moved (``controls.move_animation_key``): the saved F-curve's keys must then differ from
+    the ORIGINAL package at that channel. Candidates masked there are skipped before launching, as for the shape key."""
+    name = 'D: one animation key moved in a package copy'
+    if not any(controls.package_has_animations(unit['package']) for unit in units):
+        # The control guards the animation comparison; with no animated package that comparison judged nothing.
+        return {'name': name, 'detected': None, 'notApplicable': True,
+                'detail': 'not applicable: no package in this run carries animations, so the animation comparison '
+                          'rendered no verdict to guard'}
+    masked = []
+    for unit, synthetic in _control_candidates(units, pristine):
+        entry = pristine.get(unit['unit'])
+        found = controls.first_animation_key(unit['package']) if _import_ok(entry) else None
+        if found is None:
+            continue
+        expected_where = controls.animation_key_where(found[0], found[1])
+        hits = compare_d.mismatches_at(entry[1], expected_where)
+        if hits:
+            masked.append('%s at %s (%s)' % (unit['unit'], hits[0]['where'], hits[0].get('detail')))
+            continue
+        control_unit = unit['unit'] + '__control-animation-key'
+        mutated = os.path.join(runner.work('d', control_unit), 'control-animation-key.zip')
+        change = controls.move_animation_key(unit['package'], mutated)
+        import_receipt, readback_receipt, _blend, dump = d_import_and_readback(runner, control_unit, mutated, label=name)
+        result = compare_d.compare(unit['sample'] + ' (animation-key control)', unit['package'], unit['dump'],
+                                   dump if readback_receipt else None, import_receipt, readback_receipt)
+        detected, detail = compare_d.control_verdict(entry[1], result, change['expectedWhere'])
+        # Credited only when the EVALUATION check also reports the moved key: the key comparison alone would detect it
+        # even if Blender's evaluation were never compared.
+        evaluation_hits = [m for c in result.get('checks') or [] if c.get('name') == compare_d_anim.EVALUATION_CHECK
+                           for m in compare_d.mismatches_at({'checks': [c]}, change['expectedWhere'])]
+        if detected is True and not evaluation_hits:
+            detected, detail = False, detail + '; the evaluation check did not report it, so it is NOT credited'
+        elif detected is True:
+            detail += '; the evaluation check reports it too: %s' % (evaluation_hits[0].get('detail') or '')[:200]
+        document = {'name': name, 'detected': detected, 'detail': detail + _masked_note(masked), 'onUnit': unit['unit'],
+                    'synthetic': synthetic, 'change': change, 'mutatedPackage': mutated, 'mutatedSha256': bl.sha256_file(mutated),
+                    'maskedCandidatesSkipped': masked, 'result': result}
+        runner.write_result('d', control_unit, document)
+        runner.log('  control %s on %s: %s' % (name, unit['unit'], document['detail']))
+        return document
+    return {'name': name, 'detected': None, 'maskedCandidatesSkipped': masked,
+            'detail': 'NEVER EXERCISED: no unit with a Translation, Scale or MorphWeights channel imported cleanly at the '
+                      'control element' + _masked_note(masked)}
 
 
 def d_repack_control(runner, units, pristine):
@@ -582,17 +631,21 @@ def summarize(hop_outputs, runner, subset):
         launches = [row for row in runner.launches if row['hop'] == hop]
         entry = {'samplesPassed': sum(1 for s in samples if s.get('passed')),
                  'samplesFailed': sum(1 for s in samples if not s.get('passed')),
-                 'controls': [{'name': c.get('name'), 'detected': c.get('detected'), 'detail': c.get('detail')} for c in controls_list],
+                 'controls': [{'name': c.get('name'), 'detected': c.get('detected'), 'notApplicable': bool(c.get('notApplicable')),
+                               'detail': c.get('detail')} for c in controls_list],
                  'controlsDetected': sum(1 for c in controls_list if c.get('detected') is True),
                  'controlsNotDetected': sum(1 for c in controls_list if c.get('detected') is False),
-                 'controlsNeverExercised': sum(1 for c in controls_list if c.get('detected') is None),
+                 'controlsNeverExercised': sum(1 for c in controls_list if c.get('detected') is None and not c.get('notApplicable')),
+                 'controlsNotApplicable': sum(1 for c in controls_list if c.get('notApplicable')),
                  'launches': len(launches), 'launchesResumed': sum(1 for r in launches if r['resumed']),
                  'launchOutcomes': _count(r['outcome'] for r in launches),
                  'blenderSeconds': round(sum(r['seconds'] or 0.0 for r in launches), 1),
                  'peakPrivateGiB': bl.gib(max([r['peakPrivateBytes'] or 0 for r in launches] or [0])),
                  'minAvailableGiB': bl.gib(min([r['minAvailableBytes'] for r in launches if r['minAvailableBytes'] is not None] or [None]) if any(r['minAvailableBytes'] is not None for r in launches) else None)}
         entry['passed'] = (entry['samplesFailed'] == 0 and bool(samples) and entry['controlsNotDetected'] == 0
-                           and entry['controlsNeverExercised'] == 0 and entry['controlsDetected'] == len(controls_list) and bool(controls_list))
+                           and entry['controlsNeverExercised'] == 0 and bool(controls_list)
+                           and entry['controlsDetected'] == len(controls_list) - entry['controlsNotApplicable']
+                           and entry['controlsDetected'] > 0)
         summary['hops'][hop] = entry
         if not entry['passed']:
             summary['allPassed'] = False
@@ -640,7 +693,8 @@ def markdown(receipt):
     lines += ['', '## Controls', '']
     for hop, entry in receipt['summary']['hops'].items():
         for control in entry['controls']:
-            state = {True: 'detected', False: 'NOT DETECTED', None: 'NEVER EXERCISED / masked'}[control['detected']]
+            state = ('not applicable' if control.get('notApplicable') else
+                     {True: 'detected', False: 'NOT DETECTED', None: 'NEVER EXERCISED / masked'}[control['detected']])
             lines.append('- **%s**: %s. %s' % (control['name'], state, control['detail']))
     lines += ['', '## Samples', '']
     for hop, output in receipt['hops'].items():

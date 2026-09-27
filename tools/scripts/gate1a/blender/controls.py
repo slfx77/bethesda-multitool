@@ -3,6 +3,9 @@
 
 * hop D, shape key: ``move_shape_key_vertex`` moves one Blender vertex of the first morph target in a package copy
   (every primitive vertex welded to that Blender vertex moves together, so the importer still accepts the package).
+* hop D, animation key: ``move_animation_key`` adds 0.5 to key 1 of component 0 of the first Translation, Scale,
+  EulerRotation or MorphWeights channel with two keys or more in a package copy (the importer admits it: those
+  properties have no admission rule a 0.5 offset can break; its F-curve keys and its evaluation then differ).
 * hop D, DDS repack: ``repack_target_image`` picks the image; the repack itself happens inside Blender
   (``inside_blender/repack_dds_control.py``: the image re-encoded through ``save()`` and packed again).
 * hop F, blend: ``swap_blend_factors`` exchanges every material's source and destination factors (E and T swapped).
@@ -241,3 +244,56 @@ def swap_transmission_terms(source_path, target_path, material_name=None):
         f.write(data)
     return {'change': 'E and T exchanged (baseColorTexture <-> emissiveTexture, base color RGB <-> emissive factor)',
             'materials': swapped}
+
+
+ANIMATION_CONTROL_PROPERTIES = ('Translation', 'Scale', 'EulerRotation', 'MorphWeights')
+
+
+def package_has_animations(package_path):
+    """Whether the package declares at least one animation channel."""
+    package = Package(package_path)
+    try:
+        return any(clip.get('channels') for clip in package.manifest.get('animations') or [])
+    finally:
+        package.close()
+
+
+def first_animation_key(package_path):
+    """(clip index, channel index, stream path, values array, parts, width) of the first channel of an
+    ANIMATION_CONTROL_PROPERTIES kind with at least two keys, or None. Rotation (amplitude and hemisphere admission),
+    visibility (binary) and material properties (matched by content, so a moved key would read as a missing curve, not
+    as a value the evaluation check reports) are never mutated."""
+    import anim_package
+    package = Package(package_path)
+    try:
+        animations = anim_package.PackageAnimations(package)
+        for clip in animations.clips:
+            for channel in clip['channels']:
+                if channel.property in ANIMATION_CONTROL_PROPERTIES and len(channel.times) >= 2:
+                    return clip['index'], channel.index, channel.raw['values']['path'], channel.values.copy(), channel.parts, channel.width
+    finally:
+        package.close()
+    return None
+
+
+def animation_key_where(clip_index, channel_index, component=0):
+    """The comparison element the animation-key control mutates (``compare_d_anim.channel_where``)."""
+    return 'animations/%d/channels/%d/%d' % (clip_index, channel_index, component)
+
+
+def move_animation_key(source_path, target_path, offset=0.5):
+    """Add ``offset`` to key 1 (its value part) of component 0 of the channel ``first_animation_key`` picks.
+
+    Returns {clip, channel, key, stream, before, after, expectedWhere} or None when no channel qualifies."""
+    found = first_animation_key(source_path)
+    if found is None:
+        return None
+    clip_index, channel_index, stream, values, parts, width = found
+    part = 1 if parts == 3 else 0
+    before = float(values[1, part, 0])
+    values[1, part, 0] = np.float32(before + offset)
+    data = np.asarray(values, dtype='<f4').reshape(-1).tobytes()
+    os.makedirs(os.path.dirname(os.path.abspath(target_path)), exist_ok=True)
+    _rewrite_package(source_path, target_path, entry_edit=lambda name, raw: data if name == stream else raw)
+    return {'clip': clip_index, 'channel': channel_index, 'key': 1, 'stream': stream, 'before': before,
+            'after': float(values[1, part, 0]), 'expectedWhere': animation_key_where(clip_index, channel_index)}

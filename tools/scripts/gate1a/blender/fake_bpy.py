@@ -197,6 +197,7 @@ class IDBlock:
 
     def __init__(self, **attributes):
         self._props = {}
+        self.animation_data = None  # the fake import creates no actions, drivers or NLA tracks
         self.__dict__.update(attributes)
 
     def as_pointer(self):
@@ -328,6 +329,9 @@ class AttributeGroup:
             counter += 1
         attribute = Attribute(unique, data_type, domain, self.domain_size(domain))
         self.items.append(attribute)
+        if unique == 'custom_normal' and data_type == 'FLOAT_VECTOR' and domain == 'CORNER':
+            # Blender 5's own custom-normal storage (import_model.py writes it since Shared da616d4).
+            self.mesh.has_custom_normals = True
         return attribute
 
     def remove(self, attribute):
@@ -437,6 +441,11 @@ class ShapeKeyBlock:
         self.vertex_group = ''
         self.interpolation = 'KEY_LINEAR'
 
+    def path_from_id(self, prop):
+        """As Blender: the block name quoted with BLI_str_escape (backslash and double quote escaped)."""
+        escaped = self.name.replace(chr(92), chr(92) * 2).replace('"', chr(92) + '"')
+        return 'key_blocks["%s"].%s' % (escaped, prop)
+
 
 class Key(IDBlock):
     def __init__(self):
@@ -466,7 +475,14 @@ class Mesh(IDBlock):
 
     @property
     def corner_normals(self):
-        values = self._custom if self._custom is not None else np.tile(np.float32([0, 0, 1]), (len(self.loops), 1))
+        values = self._custom
+        attribute = self.attributes.get('custom_normal')
+        if values is None and attribute is not None and attribute.domain == 'CORNER':
+            corner = attribute.data.fields['vector'].astype(np.float64).reshape(-1, 3)
+            length = np.linalg.norm(corner, axis=1, keepdims=True)
+            values = np.where(length > 0, corner / np.where(length > 0, length, 1.0), np.array([[0.0, 0.0, 1.0]])).astype(np.float32)
+        if values is None:
+            values = np.tile(np.float32([0, 0, 1]), (len(self.loops), 1))
         collection = Elements(len(self.loops), widths={'vector': 3})
         collection.fields['vector'] = np.asarray(values, dtype=np.float32).reshape(-1)
         return collection
@@ -640,6 +656,16 @@ class Data:
     @property
     def scene(self):
         return self.scenes.items[0]
+
+    @property
+    def shape_keys(self):
+        """bpy.data.shape_keys: every mesh's Key block, its ``user`` the mesh."""
+        keys = []
+        for mesh in self.meshes:
+            if mesh.shape_keys is not None:
+                mesh.shape_keys.user = mesh
+                keys.append(mesh.shape_keys)
+        return keys
 
 
 class Ops:

@@ -285,6 +285,7 @@ class _Link:
 class _Tree:
     def __init__(self, name):
         self.name = name
+        self.animation_data = None  # the fake import animates no material
         self.nodes = []
         self.links = []
         self.output = None

@@ -19,6 +19,8 @@ manual Blender step, no hand-made input.
 | `blender_launcher.py` | The gate every Blender process goes through: admission at >= 6 GiB available memory (polled, aborts after a timeout), one process at a time (a Global run mutex, serial launches, waits while any other `blender.exe` runs), BelowNormal priority (enforced), creation SUSPENDED into a kill-on-close job object, the watchdog (below 2 GiB available, above 4 GiB private bytes, or either limit unmeasurable), the per-launch timeout, a tree kill on any exception, per-launch receipts and resume. Memory through ctypes (`GlobalMemoryStatusEx`, `K32GetProcessMemoryInfo`, the job's `PeakProcessMemoryUsed`); no psutil. |
 | `compare_bprime.py` | Hop B' verdicts: one launch, one GLB over N fresh processes, the custom-attribute control (judged on the set-order defect's own signature). |
 | `compare_d.py` | Hop D: the readback dump against the package and the exact dump (geometry, node hierarchy and stored transforms, every copied `mt_*` property, native states, stray skin data); control verdicts with element-boundary matching and masking. |
+| `compare_d_anim.py` | Hop D over the animation (gate 1b): owners keyed by node, primitive and material variant; actions, slots, F-curve keys, FREE handles and per-key modes against the package (bit for bit); rest curves derived from the package; Blender's own `FCurve.evaluate` against Blender's restated arithmetic; NLA tracks, active clips, AnimData settings, visibility drivers, stray owners and scene timing. `PackageModel` also gives the static checks the animation's effects (Euler rotation mode, the visibility split, the first clip's frame-0 pose, widened shape-key sliders). |
+| `blender_fcurve.py` | Blender's keyframe F-curve evaluation restated from `fcurve.cc` (key search with the 1e-4-frame threshold, the flat-span shortcut, Float32 `findzero` coefficients with a double root, Float32 `berekeny`, CONSTANT extrapolation) and the residual bound hop D allows between it and Blender. |
 | `compare_f.py` | Hop F: the two blend models, the ramp, the DDS orientation (render and loaded buffers), the transmission route and its bindings by identity; control verdicts. |
 | `import_rules.py` | The importer's declared conversions (winding reversal, welding, degenerate faces, UV flip, color storage and domain, attribute layouts and domains, shape keys, image color space and alpha mode, material variants, culling, the E/T blend terms, lighting model, depth bias, shear and billboard offsets). Each function names the importer lines it restates; the ones the design states are also pinned by hand vectors from the design (see "Independence argument"). |
 | `probe_builders.py` | Synthetic inputs, built from bytes: the package writer, PNG / uncompressed DDS / BC1 DDS writers, the hop-D coverage package and its exact dump, the three F probe packages and their render specs, the transmission GLB (T, E and COLOR_0) and its expected bindings, the B' control GLB. |
@@ -111,7 +113,29 @@ cannot shrink the gate silently.
 - the mesh, material, node, root and scene `mt_*` properties, material variants and culling, one object per node and per
   primitive;
 - every packed image's bytes (SHA-256 and length), color space and alpha mode;
-- no actions and no F-curves (cut 1a is static);
+- the animation (`compare_d_anim.py`; a package without animations must read back no action):
+  - one slotted action per clip and owner, for every owner group any clip animates: a node object (TRS,
+    `LocalMatrix`/`PostTransform`, visibility), a shape-key block per primitive of a morph-animated node, a material node
+    tree per material variant a material property targets; one slot of the owner's ID type, one layer, one KEYFRAME
+    strip, one channel bag; `use_frame_range` and the range [0, max(1, duration x 32)]; `mt_animation_index`, `mt_name`,
+    `mt_duration_seconds`;
+  - one F-curve per channel component at the importer's data path (`location`, `scale`, `rotation_quaternion` in
+    Blender's W, X, Y, Z order, `rotation_euler`, `matrix_parent_inverse`, `["mt_visibility"]`, a key block's `value` at
+    offset + component + 1; a material component is matched by content inside its material's action), keys equal to
+    (time x 32, value) in Float32 bit for bit, CONSTANT extrapolation, per-key interpolation from the segment policy,
+    and FREE handles equal bit for bit to the one-third handles on a cubic channel;
+  - every other F-curve a rest curve listed in `mt_animation_rest_components` (one key at frame 0, CONSTANT), and a TRS
+    or visibility rest equal to the package node's;
+  - Blender's `FCurve.evaluate` (readback's `evaluated`: every key, the quarter points of every interval, one frame
+    beyond each end, and exactly those frames) equal to `blender_fcurve.evaluate` on the package curve within
+    `residual_bound` (8 Float32 steps of the span's largest control value plus one Float32 step of the root times the
+    span's slope); how far Blender's playback strays from the ideal curve is reported per property
+    (`blenderVersusIdeal`), not hidden;
+  - each action on exactly one muted NLA track of the right owner (track and strip named by the action, the action's
+    slot, frame ranges [0, frame end], extrapolation NOTHING, blend REPLACE); each owner's active action and slot are the
+    first packaged clip's; with animated visibility, the `mt_effective_visibility` drivers on node objects and the
+    `hide_render` / `hide_viewport` drivers on primitive objects; the scene's 32 frames per second, frame range and
+    `mt_animation_*` properties;
 - the importer's own summary counts;
 - the node hierarchy (every node object's parent is its package parent's object or `mt_root`; skinned primitives sit
   under `mt_root`), `mt_local_matrix` bit for bit, the stored location and scale (the authored TRS as float32; a node
@@ -173,6 +197,7 @@ a BC1 DDS and a Non-Color PNG.
 | B' | A GLB with a VEC4 (`_PSX_COLOR_0`) and a VEC3 (`_PSX_FLAGS_0`) float custom attribute, 12 fresh processes | At least one, but not every, judged process fails WITH the set-order defect's signature (numpy's "input array dimensions except for the concatenation axis must match exactly", io_scene_gltf2 `mesh.py` line 273), and no process fails without it. INCONCLUSIVE (the hop fails) on a failure without the signature, on disagreeing dumps, or on the defect in all 12 (it is intermittent by construction: 12 of 12 by chance is about (5/12)^12, 3e-5, so a deterministic failure means the processes are not independent). NMT measured 5 of 12 on Blender 5.1; if each process fails independently with probability 5/12, all 12 pass with probability (7/12)^12, about 0.15%. Launches the harness ended (timeout, watchdog) never count. |
 | D | One shape-key vertex moved by +1 source unit in a package copy (every primitive vertex welded to it moves together) | The comparison of the control's readback against the PRISTINE expectation reports a mismatch AT `mesh M prim P/shape_keys/1` (an element boundary: `shape_keys/10` does not count). |
 | D | One packed DDS re-encoded through `save()` and packed again inside Blender (`inside_blender/repack_dds_control.py`) | The comparison reports `images/<index>/packed_sha256`. |
+| D | One animation key moved: +0.5 on key 1 of component 0 of the first Translation, Scale or MorphWeights channel with two keys or more, in a package copy (`controls.move_animation_key`) | The comparison against the PRISTINE package reports `animations/<clip>/channels/<channel>/0`. |
 | F | Every pair's source and destination factors exchanged in a package copy (E and T swapped) | Every pair whose pristine cells passed the model and whose expectation the swap changes misses the unswapped expectation by more than 1/255, under the reference model (or under the other model when the reference is masked on every such pair; the detail says which). |
 | F | The ramp's vertex colors declared Linear in a package copy (the gamma-space step omitted) | Some cell misses tex * vc by more than 1/255. |
 | F | Both DDS images stored upside down in a package copy | Both DDS quads render wrong while the PNG quad does not change. |

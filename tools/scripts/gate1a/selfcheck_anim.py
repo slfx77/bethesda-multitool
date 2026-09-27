@@ -184,8 +184,13 @@ def check_linear_sign_is_free(work):
         expect(channel.interpolation == {'Linear': 'LINEAR', 'CubicSpline': 'CUBICSPLINE'}[rotation],
                'the %s set writes a %s rotation sampler (got %s)' % (rotation, rotation, channel.interpolation))
         result = HopResult('B-anim', sample['id'])
-        hop_b_anim.check_animation(result, Glb(mutated), Dump(artifacts['dump']), sample, {'dontSample': [], 'sample': sample['id']})
+        records = hop_b_anim.check_animation(result, Glb(mutated), Dump(artifacts['dump']), sample,
+                                             {'dontSample': [], 'sample': sample['id']})[0]
         hits = [m for c in result.checks for m in c.mismatches if m.where == channel.label]
+        record = next((r for r in records if r.label == channel.label), None)
+        expect(record is not None and record.compared and record.samples > 0,
+               'the mutated %s rotation channel is COMPARED (%s samples), so a pass is a real comparison'
+               % (rotation, record.samples if record is not None else 'no record'))
         failed = [c.name for c in result.checks if c.passed is False]
         if reported:
             expect(bool(hits), 'a negated CUBICSPLINE rotation key is reported at %s' % channel.label)
