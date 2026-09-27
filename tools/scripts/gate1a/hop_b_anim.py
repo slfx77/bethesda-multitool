@@ -18,22 +18,21 @@ Checks:
      that drives it, plus ``morph-target-nodes/<n>/packing`` for weights) plus the evaluation slack, inside the playback
      window and away from discontinuities (``anim_compare``); the receipt records every channel's worst deviation, its
      ratio to the certificate and to the design limit, the samples compared and those skipped with their reasons.
-  3. Rotation hemispheres: at the midpoint of every LINEAR rotation interval wider than two Float32 steps, the
-     component-linear nlerp of the two stored keys must equal the specification's slerp within the channel certificate.
-     A shortest-path slerp plays a negative-dot interval the short way whatever the signs, but a component-wise player
-     (Blender's glTF importer, which gate hop B' feeds) turns the long way; the writer keeps consecutive keys in one
-     hemisphere, and a one-step Loop-wrap pair (the same orientation with the opposite sign) is not an interval.
-  4. Coverage: every dump property a clip drives has a channel, or holds its GLB rest value over the window; every
+  3. Coverage: every dump property a clip drives has a channel, or holds its GLB rest value over the window; every
      channel maps to a driven property; tracks the oracle cannot evaluate (matrix tracks, transform bases, the Xbox 360
      Squad estimate, a material factor whose layer projection is not the identity) are listed as not compared with
      the reason, never as passes.
 
+The GLB is judged by the glTF specification alone: a LINEAR rotation is the shortest-path slerp, so a key's sign is
+free (a negative-dot interval plays the short way). How another consumer (Blender's glTF importer) plays it is not a
+rule of this hop; the Blender writer is a separate output path with its own hops (C-anim, D).
+
 Controls (each on a mutated copy of the GLB, judged at the mutated channel's own label; a mismatch the pristine check
 already reports there is masking, not detection): a sampler's output shifted by one key; CUBICSPLINE tangents divided
 by their key interval (a specification reader of the copy then computes exactly what SharpGLTF's interval-blind sampler
-computes on the original); a quaternion sign flip on one interior key of a LINEAR rotation (a long-way turn under
-component-linear nlerp) or of a CUBICSPLINE rotation (a long-way turn of the normalized cubic); one visibility byte
-inverted. ``synthetic_control_exercise`` runs any of them on ``gate1b_synthetic``'s set when no corpus sample reaches it,
+computes on the original); a quaternion sign flip on one interior key of a CUBICSPLINE rotation (a long-way turn of
+the normalized cubic; on a LINEAR rotation the flip is the same animation under the specification, so it is not a
+mutation this hop may report, and the self-check requires that it passes); one visibility byte inverted. ``synthetic_control_exercise`` runs any of them on ``gate1b_synthetic``'s set when no corpus sample reaches it,
 and the 170-degree control (``gate1b_synthetic.run_170_degree_control``) runs through the same channel comparison.
 """
 
@@ -57,7 +56,6 @@ F32 = np.float32
 
 CHECK_CLIPS = 'animation clips: GLB animations paired with dump clips, playback windows'
 CHECK_CHANNELS = 'animation channels: GLB samplers against the dump clips (independent evaluator)'
-CHECK_HEMISPHERE = 'rotation hemispheres: component-linear nlerp equals slerp at every LINEAR interval midpoint'
 CHECK_COVERAGE = 'animation coverage: driven dump properties and GLB channels'
 
 MATERIAL_FACTOR_KINDS = {
@@ -393,44 +391,6 @@ def compare_channels(result, glb, animations, dump_anim, pairs, rows, pairing, c
     return records
 
 
-def check_hemispheres(result, animations, rows_table, pairs, dump_anim):
-    check = result.check(CHECK_HEMISPHERE)
-    intervals = 0
-    breaks = []
-    for animation, source, window, meta in pairs:
-        clip = dump_anim.clips[source]
-        clip_rows = rows_table.get(source, {})
-        for channel in animation['channels']:
-            if not (channel.is_rotation and channel.interpolation == 'LINEAR'):
-                continue
-            key = ('node', channel.node, 'rotation')
-            bound = key_bound(clip_rows, clip, key, 'degrees') if channel.node < len(dump_anim.dump.nodes) else ac.Bound('degrees')
-            allowance = bound.observed + ac.ROTATION_SLACK_DEGREES
-            times = channel.times
-            values = channel.values[:, 0, :]
-            for k in range(len(times) - 1):
-                if float(times[k + 1]) - float(times[k]) <= 2 * ac.ulp32(times[k] if times[k] else 1e-30):
-                    continue
-                intervals += 1
-                slerp = anim_glb.gltf_slerp(values[k], values[k + 1], 0.5)
-                nlerp = anim_glb.plain_nlerp(values[k], values[k + 1], 0.5)
-                degrees = ac.rotation_degrees(slerp, nlerp)
-                if degrees > allowance:
-                    breaks.append((channel.label, k, degrees))
-                    check.fail(Mismatch(channel.label, 'hemisphere', 'keys %d and %d (t=%r, %r) have dot %.6g: at the interval midpoint a '
-                                        'component-linear nlerp is %.4g degrees from the shortest-path slerp (a long-way turn '
-                                        'for a component-wise player; certificate %.4g degrees)'
-                                        % (k, k + 1, float(times[k]), float(times[k + 1]), float(np.dot(values[k], values[k + 1])), degrees, allowance)))
-                    break
-    check.data['intervals'] = intervals
-    check.data['breaks'] = [{'channel': b[0], 'key': b[1], 'degrees': b[2]} for b in breaks[:20]]
-    if check.passed is None:
-        if intervals == 0:
-            check.skip('no LINEAR rotation interval')
-        else:
-            check.ok('%d LINEAR rotation intervals keep one hemisphere' % intervals)
-
-
 def check_coverage(result, glb, animations, dump_anim, pairs, records, context):
     """Check 4: every property a paired clip drives either has a compared channel, or (node TRS, weights, visibility
     without a channel) holds the GLB rest value over the window, or (a material factor or layer transform without a
@@ -517,7 +477,6 @@ def check_animation(result, glb, dump, sample, context, unscaled_label=None):
         pairing = None
     pairs = check_clips(result, animations, dump_anim, rows)
     records = compare_channels(result, glb, animations, dump_anim, pairs, rows, pairing, context, unscaled_label)
-    check_hemispheres(result, animations, ac.rows_by_clip(rows), pairs, dump_anim)
     check_coverage(result, glb, animations, dump_anim, pairs, records, context)
     result.checks[1].data['rowsSource'] = rows_source
     return records, pairs, animations
@@ -620,14 +579,15 @@ def mutate_cubic_unscaled(glb_bytes, animations, pairs, records):
 
 
 def mutate_sign_flip(glb_bytes, animations, pairs, records):
-    """Negate one interior key of a rotation sampler (the same orientation, the opposite sign): a LINEAR channel then
-    breaks the hemisphere check (a long-way turn under component-linear nlerp), a CUBICSPLINE channel turns the long way
-    in its normalized cubic. The key is the first interior key not beside a one-step (Loop-wrap) interval."""
+    """Negate one interior key (all three parts) of a CUBICSPLINE rotation sampler: the same orientation with the
+    opposite sign, so the normalized component cubic turns the long way on both of its intervals. A LINEAR rotation is
+    never mutated: the specification's shortest-path slerp plays the negated key identically. The key is the first
+    interior key not beside a one-step (Loop-wrap) interval."""
     by_label = records_by_label(records)
     for animation, source, window, meta in pairs:
         for channel in animation['channels']:
             record = by_label.get(channel.label)
-            if record is None or not record.compared or not channel.is_rotation or channel.interpolation == 'STEP' or len(channel.times) < 3:
+            if record is None or not record.compared or not channel.is_rotation or channel.interpolation != 'CUBICSPLINE' or len(channel.times) < 3:
                 continue
             times = channel.times
             for k in range(1, len(times) - 1):
@@ -636,9 +596,8 @@ def mutate_sign_flip(glb_bytes, animations, pairs, records):
                     continue
                 values = channel.values.copy()
                 values[k] = -values[k]
-                kind = 'hemisphere' if channel.interpolation == 'LINEAR' else 'value'
                 return rewrite_output(glb_bytes, channel, values), {
-                    'channel': channel.label, 'key': k, 'interpolation': channel.interpolation, 'where': channel.label, 'kind': kind,
+                    'channel': channel.label, 'key': k, 'interpolation': channel.interpolation, 'where': channel.label, 'kind': 'value',
                     'description': '%s key %d negated (%s)' % (channel.label, k, channel.interpolation)}
     return None, None
 
@@ -669,7 +628,9 @@ CONTROLS = {
     CONTROL_CUBIC_UNSCALED: {'mutate': mutate_cubic_unscaled, 'file': 'control-cubic-unscaled.glb',
                              'notApplicable': 'not applicable: no compared CUBICSPLINE channel whose interval scaling is visible'},
     CONTROL_SIGN_FLIP: {'mutate': mutate_sign_flip, 'file': 'control-sign-flip.glb',
-                        'notApplicable': 'not applicable: no compared LINEAR or CUBICSPLINE rotation with an interior key'},
+                        'notApplicable': ("not applicable: no compared CUBICSPLINE rotation with an interior key (a LINEAR key's sign is "
+                                          "free under the specification's shortest-path slerp)"),
+                        'syntheticRotation': 'CubicSpline'},
     CONTROL_VISIBILITY: {'mutate': mutate_visibility, 'file': 'control-visibility.glb',
                          'notApplicable': 'not applicable: no compared KHR_node_visibility channel'},
 }
@@ -756,7 +717,11 @@ def synthetic_control_exercise(control_name, work_dir=None, builder=None):
         return None
     import gate1b_synthetic
     work_dir = work_dir or tempfile.mkdtemp(prefix='gate1b-synthetic-b-')
-    artifacts = (builder or gate1b_synthetic.write_pristine_set)(work_dir)
+    if builder is None:
+        # The sign-flip control needs a CUBICSPLINE rotation; every other control runs on the LINEAR-rotation set.
+        rotation = CONTROLS[control_name].get('syntheticRotation', 'Linear')
+        builder = lambda directory: gate1b_synthetic.write_pristine_set(directory, rotation=rotation)
+    artifacts = builder(work_dir)
     sample = {'id': 'synthetic', 'glb': artifacts['glb'], 'dump': artifacts['dump'], 'fidelity': artifacts['fidelity']}
     with open(artifacts['glb'], 'rb') as f:
         glb_bytes = f.read()

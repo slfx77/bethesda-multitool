@@ -29,6 +29,7 @@ import hop_e_anim  # noqa: E402
 import nif_curve_eval as nce  # noqa: E402  (anim_dump put tools/scripts on the path)
 import run_gate1b  # noqa: E402
 from gate1a_common import sha256_file  # noqa: E402
+from glb_reader import Glb  # noqa: E402
 from package_reader import mutate_package  # noqa: E402
 
 F32 = np.float32
@@ -154,13 +155,42 @@ def check_glb_samplers():
     rotation = FakeChannel([0.0, 1.0, 2.0], [0, 0, 0, 1] + negated + [0, 0, 0, 1], 'LINEAR', path='rotation')
     expect(close(ac.rotation_degrees(rotation.sample(0.5), [0, math.sin(math.radians(22.5)), 0, math.cos(math.radians(22.5))]), 0, 1e-6),
            'glTF LINEAR rotation is the shortest-path slerp even across a negated key')
-    expect(rotation.hemisphere_breaks() == [0, 1], 'a negated interior key breaks the hemisphere on both of its intervals')
-    long_way = ac.rotation_degrees(anim_glb.gltf_slerp([0, 0, 0, 1], negated, 0.5), anim_glb.plain_nlerp([0, 0, 0, 1], negated, 0.5))
-    expect(long_way > 170, 'a component-linear nlerp of the negated pair turns the long way (%.1f degrees off the slerp midpoint)' % long_way)
-    pair = FakeChannel([0.0, float(F32(1.0)), float(np.nextafter(F32(1.0), F32(2)))], [0, 0, 0, 1] + q + negated, 'LINEAR', path='rotation')
-    breaks = [k for k in range(2) if float(pair.times[k + 1]) - float(pair.times[k]) > 2 * ac.ulp32(pair.times[k] if pair.times[k] else 1e-30)
-              and np.dot(pair.values[k, 0], pair.values[k + 1, 0]) < 0]
-    expect(breaks == [], 'a one-Float32-step pair (a Loop wrap) is not an interval for the hemisphere rule')
+    zero = [0.0, 0.0, 0.0, 0.0]
+    cubic = FakeChannel([0.0, 1.0], zero + [0, 0, 0, 1] + zero + zero + q + zero, 'CUBICSPLINE', path='rotation')
+    flipped = FakeChannel([0.0, 1.0], zero + [0, 0, 0, 1] + zero + zero + negated + zero, 'CUBICSPLINE', path='rotation')
+    long_way = ac.rotation_degrees(cubic.sample(0.5), flipped.sample(0.5))
+    expect(long_way > 170, 'a negated CUBICSPLINE rotation key turns the normalized cubic the long way (%.1f degrees at the midpoint)' % long_way)
+
+
+def check_linear_sign_is_free(work):
+    """The GLB is judged by the specification alone: negating an interior key of the synthetic set's LINEAR rotation is
+    the same animation under shortest-path slerp, so hop B-anim must pass the mutated GLB exactly as it passes the
+    original. Control: the same negation on the CUBICSPLINE set is reported at that channel."""
+    from dump_reader import Dump
+    from gate1a_common import HopResult
+    for rotation, reported in (('Linear', False), ('CubicSpline', True)):
+        artifacts = gate1b_synthetic.write_pristine_set(os.path.join(work, 'sign-' + rotation), rotation=rotation)
+        with open(artifacts['glb'], 'rb') as f:
+            glb_bytes = f.read()
+        channel = [c for c in anim_glb.GlbAnimations(Glb(glb_bytes)).animations[0]['channels'] if c.is_rotation][0]
+        values = channel.values.copy()
+        values[1] = -values[1]
+        mutated = hop_b_anim.rewrite_output(glb_bytes, channel, values)
+        sample = {'id': 'sign-' + rotation, 'glb': artifacts['glb'], 'dump': artifacts['dump'], 'fidelity': artifacts['fidelity']}
+        pristine = HopResult('B-anim', sample['id'])
+        hop_b_anim.check_animation(pristine, Glb(glb_bytes), Dump(artifacts['dump']), sample, {'dontSample': [], 'sample': sample['id']})
+        broken = [c.name for c in pristine.checks if c.passed is False]
+        expect(not broken, 'the unmutated %s set passes hop B-anim (failed: %s)' % (rotation, broken))
+        expect(channel.interpolation == {'Linear': 'LINEAR', 'CubicSpline': 'CUBICSPLINE'}[rotation],
+               'the %s set writes a %s rotation sampler (got %s)' % (rotation, rotation, channel.interpolation))
+        result = HopResult('B-anim', sample['id'])
+        hop_b_anim.check_animation(result, Glb(mutated), Dump(artifacts['dump']), sample, {'dontSample': [], 'sample': sample['id']})
+        hits = [m for c in result.checks for m in c.mismatches if m.where == channel.label]
+        failed = [c.name for c in result.checks if c.passed is False]
+        if reported:
+            expect(bool(hits), 'a negated CUBICSPLINE rotation key is reported at %s' % channel.label)
+        else:
+            expect(not failed and not hits, 'a negated LINEAR rotation key passes hop B-anim (failed: %s)' % failed)
 
 
 def check_package_evaluation():
@@ -318,6 +348,7 @@ def main(argv=None):
     check_glb_samplers()
     check_package_evaluation()
     check_compare_rules()
+    check_linear_sign_is_free(work)
     check_controls(work)
     check_declarations(work)
     check_gate_policy()

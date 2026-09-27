@@ -11,7 +11,10 @@ baseColorFactor and the base-color KHR_texture_transform offset); the GLB fideli
 ``morph-target-nodes/2/packing``) in both ``fidelity.json`` and the GLB carrier; and the Blender package v4 of the
 same clip (a CubicSpline translation with explicit ``segmentInterpolations``, a LINEAR raw-quaternion rotation, per
 target MorphWeights, NodeVisibility, MaterialAlpha and LayerOffsetU channels, with per-component ``clock-retiming``
-rows). The certificates stated in the rows are MEASURED by this module on a 4,001-point grid with the harness's own
+rows). ``write_pristine_set(..., rotation='CubicSpline')`` swaps the rotation for a CubicSpline one (per-second
+tangents, the dump's triples written unchanged as a glTF CUBICSPLINE sampler) and writes no package: hop B-anim's
+sign-flip control needs a cubic rotation, because on a LINEAR one the specification's slerp makes a key's sign free.
+The certificates stated in the rows are MEASURED by this module on a 4,001-point grid with the harness's own
 samplers and rounded up (a writer states what it measured; a set whose rows understate it fails its own pristine
 checks, which is what keeps a drifted set from standing in for a detection).
 
@@ -69,6 +72,22 @@ TRANSLATION_KEYS = [([0.0, 0.0, 0.0], [1.0, 2.0, 3.0], [0.8, -0.4, 0.2]),
 ROTATION_TIMES = [0.0, 0.5, 1.0, 1.25]
 ROTATION_KEYS = [quat_axis_angle((0, 0, 1), 0), quat_axis_angle((0, 0, 1), 10), quat_axis_angle((0, 1, 1), 20),
                  quat_axis_angle((0, 1, 1), 24)]
+
+
+def rotation_cubic_keys():
+    """(incoming, value, outgoing) per ROTATION_KEYS key: per-second central-difference tangents, zero at both ends."""
+    keys = []
+    n = len(ROTATION_TIMES)
+    for k, q in enumerate(ROTATION_KEYS):
+        if 0 < k < n - 1:
+            span = ROTATION_TIMES[k + 1] - ROTATION_TIMES[k - 1]
+            tangent = [(b - a) / span for a, b in zip(ROTATION_KEYS[k - 1], ROTATION_KEYS[k + 1])]
+        else:
+            tangent = [0.0, 0.0, 0.0, 0.0]
+        keys.append((tangent, list(q), tangent))
+    return keys
+
+
 TARGET0_TIMES, TARGET0_VALUES = [0.0, 0.75, 1.25], [0.0, 1.0, 0.25]
 TARGET1_TIMES, TARGET1_VALUES = [0.0, 1.25], [0.5, 0.0]
 VISIBILITY_TIMES, VISIBILITY_VALUES = [0.0, 0.625], [1.0, 0.0]
@@ -76,8 +95,9 @@ ALPHA_TIMES, ALPHA_VALUES = [0.0, 1.25], [1.0, 0.5]
 OFFSET_TIMES, OFFSET_VALUES = [0.0, 1.25], [0.0, 0.5]
 
 
-def document():
-    """The synthetic dump document (schema 1): four nodes, one morphed mesh, one material with a base-color layer."""
+def document(rotation='Linear'):
+    """The synthetic dump document (schema 1): four nodes, one morphed mesh, one material with a base-color layer.
+    ``rotation`` is the rotation track's interpolation: 'Linear' (ROTATION_KEYS) or 'CubicSpline' (rotation_cubic_keys)."""
     identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
     trs = lambda t: {'translation': t, 'rotation': [0, 0, 0, 1], 'scale': [1, 1, 1]}
     nodes = [
@@ -111,11 +131,16 @@ def document():
                 'tbcParameters': None, 'tbcEndpoints': None, 'gamebryoSquadPolicy': None}
 
     translation_values = [c for key in TRANSLATION_KEYS for part in key for c in part]
-    rotation_values = [c for q in ROTATION_KEYS for c in q]
+    if rotation == 'Linear':
+        rotation_values = [c for q in ROTATION_KEYS for c in q]
+    elif rotation == 'CubicSpline':
+        rotation_values = [c for key in rotation_cubic_keys() for part in key for c in part]
+    else:
+        raise ValueError('synthetic rotation must be Linear or CubicSpline, not %r' % rotation)
     clip = {
         'name': 'SynthClip', 'durationSeconds': None, 'clock': None, 'events': [], 'timing': None, 'sourcePolicy': None,
         'transformTracks': [transform(1, 'Translation', TRANSLATION_TIMES, translation_values, 'Hermite'),
-                            transform(1, 'Rotation', ROTATION_TIMES, rotation_values, 'Linear'),
+                            transform(1, 'Rotation', ROTATION_TIMES, rotation_values, rotation),
                             transform(1, 'Scale', [], [], 'Linear', 'NotDriven')],
         'eulerRotationTracks': [], 'matrixTracks': [], 'transformBases': [], 'morphTracks': [],
         'morphTargetTracks': [{'nodeIndex': 2, 'targetIndex': 0, 'weight': curve(TARGET0_TIMES, TARGET0_VALUES, 'Linear'), 'clock': None},
@@ -185,7 +210,7 @@ def union_weights():
     return knots, values
 
 
-def glb_document(rows):
+def glb_document(rows, rotation='Linear'):
     gltf = {'asset': {'version': '2.0', 'generator': 'gate1b_synthetic'},
             'extensionsUsed': ['KHR_animation_pointer', 'KHR_node_visibility', 'KHR_texture_transform'],
             'extensionsRequired': ['KHR_animation_pointer'],
@@ -219,7 +244,11 @@ def glb_document(rows):
         channels.append({'sampler': len(samplers) - 1, 'target': target})
 
     channel(TRANSLATION_TIMES, gltf_translation_keys(), 'VEC3', 'CUBICSPLINE', {'node': 1, 'path': 'translation'})
-    channel(ROTATION_TIMES, [c for q in ROTATION_KEYS for c in q], 'VEC4', 'LINEAR', {'node': 1, 'path': 'rotation'})
+    if rotation == 'CubicSpline':
+        channel(ROTATION_TIMES, [c for key in rotation_cubic_keys() for part in key for c in part], 'VEC4', 'CUBICSPLINE',
+                {'node': 1, 'path': 'rotation'})
+    else:
+        channel(ROTATION_TIMES, [c for q in ROTATION_KEYS for c in q], 'VEC4', 'LINEAR', {'node': 1, 'path': 'rotation'})
     knots, weights = union_weights()
     channel(knots, weights, 'SCALAR', 'LINEAR', {'node': 2, 'path': 'weights'})
     pointer = lambda p: {'path': 'pointer', 'extensions': {'KHR_animation_pointer': {'pointer': p}}}
@@ -325,26 +354,27 @@ def round_up(value):
     return 0.0 if value == 0 else float(np.nextafter(value * 1.01 + 1e-15, np.inf))
 
 
-def write_pristine_set(work_dir, mutate_rows=None):
-    """dump.json, model.glb, fidelity.json and package.zip under ``work_dir``; returns their paths, SHA-256s and bytes."""
+def write_pristine_set(work_dir, mutate_rows=None, rotation='Linear'):
+    """dump.json, model.glb, fidelity.json and package.zip under ``work_dir``; returns their paths, SHA-256s and bytes.
+    With ``rotation='CubicSpline'`` the rotation is cubic and no package is written (``package`` is None)."""
     import anim_dump
     from dump_reader import Dump
     os.makedirs(work_dir, exist_ok=True)
     dump_path = os.path.join(work_dir, 'dump.json')
     with open(dump_path, 'w', encoding='utf-8') as f:
-        json.dump({'schemaVersion': 1, 'document': document()}, f)
+        json.dump({'schemaVersion': 1, 'document': document(rotation)}, f)
     dump_anim = anim_dump.DumpAnimation(Dump(dump_path))
     factor = float(F32(METERS_PER_UNIT))
     # GLB certificates, measured on the GLB this module writes.
-    probe = anim_glb.GlbAnimations(Glb(glb_document([])))
+    probe = anim_glb.GlbAnimations(Glb(glb_document([], rotation)))
     channels = probe.animations[0]['channels']
     source = lambda key: (lambda t: dump_anim.value(0, key, t)[0])
     translation = round_up(measure(channels[0].sample, source(('node', 1, 'translation')), 'translation', factor))
-    rotation = round_up(measure(channels[1].sample, source(('node', 1, 'rotation')), 'rotation'))
+    rotation_bound = round_up(measure(channels[1].sample, source(('node', 1, 'rotation')), 'rotation'))
     weights = round_up(measure(channels[2].sample, source(('node', 2, 'weights')), 'components'))
     rows, row = row_writer()
     row('animation/transform-tracks/0/clock/value', 'meters', 0.0005, translation)
-    row('animation/transform-tracks/1/clock/value', 'degrees', 0.1, rotation)
+    row('animation/transform-tracks/1/clock/value', 'degrees', 0.1, rotation_bound)
     row('animation/morph-target-tracks/0/clock/value', 'ratio', 5e-7, weights)
     row('animation/morph-target-tracks/1/clock/value', 'ratio', 5e-7, weights)
     row('animation/morph-target-nodes/2/packing', 'weight', 5e-7, 0.0, reason='animation.morph-targets-packed')
@@ -352,13 +382,17 @@ def write_pristine_set(work_dir, mutate_rows=None):
         row('animation/property-tracks/%d/clock/value' % index, 'component', 5e-7, 0.0)
     if mutate_rows is not None:
         rows = mutate_rows(rows)
-    glb_bytes = glb_document(rows)
+    glb_bytes = glb_document(rows, rotation)
     glb_path = os.path.join(work_dir, 'model.glb')
     with open(glb_path, 'wb') as f:
         f.write(glb_bytes)
     fidelity_path = os.path.join(work_dir, 'fidelity.json')
     with open(fidelity_path, 'w', encoding='utf-8') as f:
         json.dump({'schema': 'multitool.mesh-info/1', 'writers': [{'format': 'glb', 'failure': None, 'fidelity': {'rows': rows}}]}, f)
+    if rotation != 'Linear':
+        files = {'dump': dump_path, 'glb': glb_path, 'fidelity': fidelity_path}
+        return {'dump': dump_path, 'glb': glb_path, 'fidelity': fidelity_path, 'package': None, 'glbBytes': glb_bytes,
+                'files': files, 'sha256': {k: sha256_file(v) for k, v in files.items()}}
     # Package certificates, measured on the package this module writes (per component, over max(1, key magnitude)).
     package_path = os.path.join(work_dir, 'package.zip')
     raw_channels = package_channels()

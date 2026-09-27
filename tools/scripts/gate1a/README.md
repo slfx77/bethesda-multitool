@@ -408,7 +408,7 @@ animation; no new producing command) and write their own receipt.
 |---|---|
 | `../nif_curve_eval.py` | The slice-9 A8 evaluator, extended (not duplicated) as the dump evaluator: `dump_curve_node` (the dump's curves in the evaluator's bit form), `clock_map` / `map_clocks` (SceneAnimationClock.Map and the clip-then-track composition with the Float32 rounding between them), CUBICSPLINE components, keyed LINEAR rotations as System.Numerics `Quaternion.Slerp` (`numerics_slerp`) and component-sampled Hermite/CubicSpline/TBC/Step rotations. The A8 inputs never reach the new branches (the NIF reader emits none of those forms); a generated A8 input over every curve kind gives byte-identical output before and after. |
 | `anim_dump.py` | The dump's clips as pose keys (node translation/rotation/scale/weights, node visibility, material factors, layer transforms) with their drivers in ScenePoseEvaluator's order (transform tracks, then Euler tracks; morph tracks, then morph-target tracks; property tracks), rest values (authored TRS, SceneMorphDefaults, visible, source-first material factors), `value(clip, key, t)` at an output time and `track_value` for one track; `clip_clock_window`. Matrix tracks, transform bases and the Xbox 360 Squad estimate are listed as unsupported, never guessed. |
-| `anim_glb.py` | An independent glTF animation reader and sampler: STEP, LINEAR (the specification's shortest-path slerp for rotations), CUBICSPLINE with the tangents multiplied by the key interval (an `unscaled` flag reproduces SharpGLTF's interval-blind sampler for the control only), morph weights, KHR_animation_pointer targets (`/nodes/{n}/extensions/KHR_node_visibility/visible`, `/materials/{m}/...Factor`, emissive strength, specular color, `.../KHR_texture_transform/{offset,scale,rotation}`), the writer's `multitoolAnimationMetadata`, and `hemisphere_breaks`. |
+| `anim_glb.py` | An independent glTF animation reader and sampler: STEP, LINEAR (the specification's shortest-path slerp for rotations), CUBICSPLINE with the tangents multiplied by the key interval (an `unscaled` flag reproduces SharpGLTF's interval-blind sampler for the control only), morph weights, KHR_animation_pointer targets (`/nodes/{n}/extensions/KHR_node_visibility/visible`, `/materials/{m}/...Factor`, emissive strength, specular color, `.../KHR_texture_transform/{offset,scale,rotation}`), and the writer's `multitoolAnimationMetadata`. |
 | `anim_package.py` | The package v4 `animations` reader and a Blender F-curve player re-derived from `import_model.py` (`_animation_coordinates`, `_animation_fcurve`): 32 frames per second, Float32 points, FREE handles one third of the interval away, CONSTANT/LINEAR/BEZIER per interval from `segmentInterpolations`, CONSTANT extrapolation, quaternion components interpolated independently and normalized, XYZ Euler axes; `admission_problems` re-derives the importer refusals a package could otherwise pass with (times inside [0, duration] compared in Float32, finite values, segment-list shape, binary STEP visibility, quaternion amplitude [1/8, 8], the nonnegative LINEAR hemisphere, cubic quaternions only as ComponentPolynomial, morph values in [-10, 10], collapsed or vanishing Float32 handles). |
 | `anim_compare.py` | The shared rules: bounds from the writers' rows, sample times, the discontinuity skip, deviation measures, `compare_series`, channel records, the DON'T-SAMPLE list, `declared_drop`, clock and event equality. |
 | `hop_b_anim.py` | Hop B-anim (GLB against the dump), four checks and four controls, `synthetic_control_exercise`. |
@@ -474,12 +474,12 @@ is counted in the channel record. It ships EMPTY: the 2026-09-26 artifacts neede
 **Hop B-anim checks.** (1) clips: every GLB animation names its source clip, the metadata clock and events equal the
 dump's, the window agrees with the clip clock, every key time lies in the window, and a dump clip that drives tracks
 but has no output animation is declared by a writer row (Dropped/Degraded/Metadata on `animation/channels` or
-`animation/clock`), else a silent drop fails; (2) channels within their certificates; (3) rotation hemispheres: at
-every LINEAR rotation interval midpoint (one-step wrap pairs excluded) the component-linear nlerp of the stored keys
-must equal the slerp within the certificate, because a component-wise player (Blender's glTF importer, which hop B'
-feeds) turns the long way on a negative-dot interval that a shortest-path slerp plays the short way; (4) coverage:
-every driven property has a compared channel or holds the rest value over the window, every channel resolves, and
-what the oracle cannot evaluate is listed with its reason.
+`animation/clock`), else a silent drop fails; (2) channels within their certificates; (3) coverage: every driven
+property has a compared channel or holds the rest value over the window, every channel resolves, and what the oracle
+cannot evaluate is listed with its reason. The GLB is judged by the glTF specification alone (owner, 2026-09-26: the
+GLB and Blender writers are separate output paths and neither is limited by the other): a LINEAR rotation is the
+shortest-path slerp, so a key's sign is free, and how a third-party importer plays it is not a rule of this hop.
+The self-check requires that a negated LINEAR key passes B-anim.
 
 **Hop C-anim checks.** (1) clips: pairing, the window, the importer's admission for every channel, declared drops;
 (2) channels within their certificates, played as Blender plays them; (3) coverage; (4) declarations: the clip
@@ -497,7 +497,7 @@ sum of the certificates, at the union of both writers' keys.
 |---|---|---|---|
 | B-anim | sampler output shifted by one key | the first compared channel with two keys whose shift moves its own samples by more than ten times its bound: key k takes key k+1's value | `value` at that channel |
 | B-anim | CUBICSPLINE tangents unscaled | the first compared CUBICSPLINE channel whose interval scaling is visible: every out-tangent divided by the following interval, every in-tangent by the preceding one, so a specification reader of the copy computes what SharpGLTF's interval-blind sampler computes on the original | `value` at that channel |
-| B-anim | quaternion sign flip on one key | the first interior key (not beside a one-step pair) of a compared LINEAR or CUBICSPLINE rotation negated (same orientation) | `hemisphere` (LINEAR: a long-way turn under component-linear nlerp) or `value` (CUBICSPLINE: a long-way normalized cubic) |
+| B-anim | quaternion sign flip on one key | the first interior key (not beside a one-step pair, all three parts) of a compared CUBICSPLINE rotation negated (same orientation); a LINEAR rotation is never mutated, because the specification's slerp plays it identically; with no corpus CUBICSPLINE rotation it runs on the synthetic set's CubicSpline variant | `value` at that channel (a long-way normalized cubic) |
 | B-anim | visibility value inverted | key 0 of the first compared KHR_node_visibility channel, 0 <-> 1 | `value` at that channel |
 | C-anim | segment policy flipped to LINEAR on a cubic span | `segmentInterpolations` written with the first span whose LINEAR replacement moves the midpoint by more than ten times the bound set to Linear | `value` at that channel |
 | C-anim | quaternion sign flip on one key | an interior non-STEP key (all three parts of a cubic key) of a compared Rotation channel negated | `value` at that channel (a LINEAR channel is also refused by the importer, `importer`) |
@@ -516,8 +516,10 @@ corpus detection only when the synthetic set passes its own pristine checks.
 93 dumps carry 145 clips (3,035 driven tracks). 4 GLBs and 52 packages carry animation (3 samples both). B-anim: 4 of
 4 pass, 110 channels, 16,540 samples compared, 11 skipped at discontinuities, worst 0.773 x the certificate. C-anim: 52
 of 52, 1,200 channels, 72,557 samples, 340 skipped, worst 0.459. E-anim: 3 of 3, 95 channels, 11,704 samples, 7
-skipped, worst 0.771 x the summed certificate. Every control is reached by the corpus and detected (B: 4/4, 1/1, 4/4,
-1/1; C: 17, 8, 9; E: 3, 1); none reads not detected; the 170-degree control is detected and reproduces slice 9.
+skipped, worst 0.771 x the summed certificate. Every control is detected (B: 4/4, 1/1, 1/1 and the sign flip on the
+synthetic CubicSpline set, because no corpus GLB carries a CUBICSPLINE rotation: 24 LINEAR and 6 STEP rotation
+channels; C: 17, 8, 9; E: 3, 1); none reads not detected; the 170-degree control is detected and reproduces slice 9.
+Receipt: `TestOutput/gate1b-harness-20260926/runs/slice10-fdf7964-glb-spec/`.
 
 ## Independence and limits
 
@@ -535,6 +537,7 @@ skipped, worst 0.771 x the summed certificate. Every control is reached by the c
   the manifest carries one.
 - The Blender F-curve player is re-derived from the importer and Blender's documented Bezier behavior, not measured
   in Blender; hop D (owner-run) plays the saved `.blend`.
-- The hemisphere rule is this oracle's portability requirement (the design feeds GLBs to Blender's glTF importer in
-  hop B'); the 2026-09-26 GLBs satisfy it on 2,036 LINEAR rotation intervals, the only negative dots being one-step
-  Loop-wrap pairs of one orientation with opposite signs.
+- No hemisphere rule on the GLB: an earlier revision required component-linear nlerp to equal slerp at every LINEAR
+  rotation midpoint (for Blender's glTF importer); it was removed on the owner's ruling of 2026-09-26. The package
+  keeps its own nonnegative LINEAR hemisphere, because that is the Blender importer's admission rule for the package
+  path (hop C-anim).

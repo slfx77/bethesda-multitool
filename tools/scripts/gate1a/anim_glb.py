@@ -187,16 +187,6 @@ class GlbChannel:
             return value / norm
         return value
 
-    def hemisphere_breaks(self):
-        """For a LINEAR rotation channel: the key intervals whose key dot product is negative. A shortest-path slerp
-        plays such an interval the short way whatever the signs, but a component-wise player (Blender's glTF importer, a
-        plain nlerp or a non-shortest slerp) turns the long way; the writer keeps consecutive keys in one hemisphere."""
-        if not (self.is_rotation and self.interpolation == 'LINEAR'):
-            return []
-        values = self.values[:, 0, :]
-        dots = np.sum(values[:-1] * values[1:], axis=1)
-        return [int(k) for k in np.flatnonzero(dots < 0)]
-
 
 def gltf_slerp(a, b, u):
     """The specification's spherical interpolation of two unit quaternions (shortest path, Appendix C)."""
