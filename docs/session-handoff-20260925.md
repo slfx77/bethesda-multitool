@@ -253,6 +253,11 @@ Read this before section 4, which it changes.
   under SA8 (no writer reads `RestPoseProvenance` yet); the GLB key budget on the largest manifest `.kf`
   (`dlcpittusingautoaxehigh.kf`, 23,685 stored keys); loose `.kf` inputs need `--skeleton`; a directory convert maps
   `idle.nif` and `idle.kf` to one `idle.glb` (planner collision).
+- **Slice 10 at `a795a47` (TestOutput/slice10-at-a795a47-20260926/README.md): checks green but conversions REGRESS**:
+  Blender packages 208 -> 152 of 220 (61: the two Shared writers contradict on clocked clips, GLB derives the window
+  from the clock and refuses an authored duration while Blender requires an explicit duration and never derives one;
+  3: Blender demands animated skin weights sum EXACTLY to 1); GLB loses 2 (NodeVisibility needs KHR_node_visibility,
+  which the approved cut-1b scope lists; one clock over the derived-key budget). These are the next D3 gaps.
 
 - **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
   `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
