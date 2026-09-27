@@ -268,6 +268,11 @@ Read this before section 4, which it changes.
   PROPOSALS for the owner/foundation: (A) and (B) change deliberate foundation rules. Open: X360 `nv_ncr_flag` has
   quantized weights |s-1| = 3.66e-4 (above 2^-12; the design's 1/255 bound would admit it: one constant);
   `citadelflag01` GLB clock budget untouched. Slice 10 chain at `d2d1d15`: `TestOutput/slice10-at-d2d1d15-20260926/`.
+- **Slice 10 at `d2d1d15`:** gate B/C/E 220/220 after the gate readers learned package v4 and KHR_animation_pointer
+  (harness edits uncommitted with slice 10). Blender packages 208 -> 172 (39 samples still regress on deeper Shared limits:
+  cubic handles across keys one Float32 step apart, the clock derived-key budget, animated billboards). OWNER DECISION
+  before any more Shared work: close each gap, or let the Blender writer drop an unpublishable clip with an explicit
+  Dropped row instead of refusing the whole document. Details `TestOutput/slice10-at-d2d1d15-20260926/README.md`.
 
 - **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
   `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
