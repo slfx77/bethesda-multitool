@@ -273,6 +273,11 @@ Read this before section 4, which it changes.
   cubic handles across keys one Float32 step apart, the clock derived-key budget, animated billboards). OWNER DECISION
   before any more Shared work: close each gap, or let the Blender writer drop an unpublishable clip with an explicit
   Dropped row instead of refusing the whole document. Details `TestOutput/slice10-at-d2d1d15-20260926/README.md`.
+- **Cubic bridge `fdf7964`** (writer-gaps branch): Blender emits cubic spans too narrow for a Float32 handle (loop-wrap
+  keys) as LINEAR inside the cubic buffer, as Core already does for matrix clocks. Slice 10 at `fdf7964`: Blender
+  packages 185/220 (208 before), GLB 84 (74 before), gate B/C/E 220/220. 28 regressions left, all foundation-design
+  limits (SA1 clock-rounding certificate budget 14, animated billboards 7, erased handle value 4, window budget 1, X360
+  Squad 1, quantized weights 1): `TestOutput/slice10-at-fdf7964-20260926/README.md`.
 
 - **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
   `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
