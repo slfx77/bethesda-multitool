@@ -33,6 +33,14 @@ outgoing tangents exchanged. Each is reported as the worst ratio of its deviatio
 The output (schema ``nif-curve-eval-result/1``) lists every track's worst ratio, the worst deviation of the file and
 each control's worst ratio. The exit status is 0 whenever the evaluation ran (the caller asserts on the ratios), 2 for
 a usage or input error and 3 when numpy is missing.
+
+Gate 1b (tools/scripts/gate1a/anim_dump.py) imports this module as its dump evaluator. For it this module adds, without
+changing the result of any curve the A8 input can carry: ``dump_curve_node`` (the exact dump's curves in the node form
+above), ``clock_map`` and ``map_clocks`` (SceneAnimationClock.Map and the clip-then-track composition, Float32 between
+the two), CUBICSPLINE components (per-second tangents times the key interval), keyed LINEAR rotations through
+``numerics_slerp`` (System.Numerics Quaternion.Slerp) and component-sampled Hermite/CubicSpline/TBC/Step rotations
+normalized in double. The NIF reader emits none of those rotation or CUBICSPLINE forms, so the A8 tracks keep their
+previous evaluation.
 """
 
 import bisect
@@ -67,6 +75,10 @@ FN_T2 = F32(0.6521196961402893)
 # RE-24 constants.
 PI_F = struct.unpack('<f', struct.pack('<I', 0x40490FDB))[0]
 EPS_F = struct.unpack('<f', struct.pack('<I', 0x3A83126F))[0]
+# Interpolations whose keys are incoming/value/outgoing triples (Shared SceneCurve: "Hermite and CubicSpline keys contain
+# incoming, value and outgoing triples"; GamebryoSquad stores its inner points the same way). CubicSpline joined for
+# gate 1b (ScenePoseChannel.Sample line 26: cubic = CubicSpline or Hermite).
+TRIPLE_INTERPOLATIONS = ('Hermite', 'GamebryoSquad', 'CubicSpline')
 
 
 def f32(bits):
@@ -111,7 +123,7 @@ class Curve:
                 self.controls = [f32(b) for b in s['floats']]
 
     def key_value(self, key, component):
-        if self.interpolation in ('Hermite', 'GamebryoSquad'):
+        if self.interpolation in TRIPLE_INTERPOLATIONS:
             stride = self.width * 3
             return self.values[key * stride + self.width + component]
         return self.values[key * self.width + component]
@@ -196,6 +208,14 @@ def sample_components(curve, t, variant=None):
             m1 = curve.hermite_parts(upper, c, swap)[0]
             magnitude = max(magnitude, abs(float(m0)), abs(float(m1)))
             out.append(F32(hermite(float(p0), float(m0), float(p1), float(m1), amount)))
+        elif curve.interpolation == 'CubicSpline':
+            # Gate 1b: per-second derivatives, each multiplied by the key interval (ScenePoseChannel.Sample line 45,
+            # tangentScale = duration for CubicSpline only); the normalized-segment Hermite above keeps scale 1.
+            duration = float(curve.times[upper]) - float(curve.times[lower])
+            m0 = curve.hermite_parts(lower, c)[1]
+            m1 = curve.hermite_parts(upper, c)[0]
+            magnitude = max(magnitude, abs(float(m0)) * duration, abs(float(m1)) * duration)
+            out.append(F32(hermite(float(p0), duration * float(m0), float(p1), duration * float(m1), amount)))
         elif curve.interpolation == 'Tbc':
             swap = variant == 'tbcContinuityBiasExchanged'
             m0 = tbc_outgoing(curve, lower, c, swap)
@@ -334,6 +354,20 @@ def sample_rotation(curve, t, variant=None, squad_points=None):
         amount = F32((float(t) - float(curve.times[lower])) / (float(curve.times[upper]) - float(curve.times[lower])))
         return normalize_double(counter_warped_components(quaternion_part(curve, lower, 1),
                                                           quaternion_part(curve, upper, 1), amount))
+    if curve.interpolation == 'Linear' and 0 < upper < n:
+        # Gate 1b: a keyed LINEAR quaternion is System.Numerics Quaternion.Slerp (shortest path) of the two keys at the
+        # Float32 segment fraction (ScenePoseChannel.SampleRotation lines 147-153). The NIF reader emits no such track,
+        # so the A8 inputs never reached this branch; before it the curve held its lower key here.
+        lower = upper - 1
+        amount = F32((float(t) - float(curve.times[lower])) / (float(curve.times[upper]) - float(curve.times[lower])))
+        return normalize_double(numerics_slerp(quaternion_part(curve, lower, 1), quaternion_part(curve, upper, 1),
+                                               amount))
+    if curve.interpolation in ('Hermite', 'CubicSpline', 'Tbc', 'Step'):
+        # Gate 1b: every other keyed rotation samples its four components like a vector, then normalizes in double
+        # (ScenePoseChannel.SampleRotation's final branch, lines 159-163, then NormalizeRotation). A Step curve reads
+        # the same lower key as the hold below; the A8 inputs never reached Hermite, CubicSpline or Tbc rotations.
+        values, _ = sample_components(curve, t)
+        return normalize_double(values)
     return normalize_double(quaternion_part(curve, max(0, upper - 1), 1))
 
 
@@ -475,6 +509,128 @@ def angle_degrees(expected_rows, observed_rows):
     sine = math.sqrt(skew[2, 1] ** 2 + skew[0, 2] ** 2 + skew[1, 0] ** 2)
     cosine = (np.trace(relative) - 1.0) * 0.5
     return math.degrees(math.atan2(sine, cosine))
+
+
+# ------------------------------------------------------------------------------------ gate 1b: the exact dump
+# Gate 1b (tools/scripts/gate1a/anim_dump.py) evaluates the exact JSON dump's clips with THIS evaluator rather than a
+# second one. The dump prints every Float32 as its shortest round-trip decimal (Shared docs/model-dump-json.md), so
+# np.float32(decimal) recovers the stored bits; dump_curve_node rebuilds from those decimals the node form the C#
+# harness writes (NifCurveEvalHarness.CurveJson: every float as its bits). The clock functions reproduce
+# SceneAnimationClock.Map and ScenePoseEvaluator.ApplyClip's composition (clip clock, then track clock, each result a
+# Float32), which the A8 inputs never needed because the harness sampled at already-mapped track-local times.
+def bits32(value):
+    """The uint bit pattern of a value rounded to Float32 (a dump decimal parses to the exact stored bits)."""
+    return struct.unpack('<I', struct.pack('<f', float(F32(value))))[0]
+
+
+def _bits_list(values):
+    return [bits32(v) for v in (values or [])]
+
+
+def dump_curve_node(curve, width, interpolation=None, value_key='values'):
+    """A dump curve as the node ``Curve`` reads: a transform track ({property, times, values, interpolation, state,
+    staticValue, spline, tbcParameters, tbcEndpoints}), a SceneCurve ({componentCount, ...} on Euler axes, morph-target
+    weights and property tracks) or a morph track (``value_key='weights'``, width = targetCount, always Keyed)."""
+    node = {
+        'interpolation': interpolation or curve.get('interpolation') or 'Linear',
+        'width': int(width),
+        'state': curve.get('state') or 'Keyed',
+        'times': _bits_list(curve.get('times')),
+        'values': _bits_list(curve.get(value_key)),
+        'static': _bits_list(curve.get('staticValue')) if curve.get('staticValue') is not None else None,
+        'tbc': None, 'startOutgoing': None, 'endIncoming': None,
+    }
+    parameters = curve.get('tbcParameters')
+    if parameters is not None:
+        node['tbc'] = [bits32(p[k]) for p in parameters for k in ('tension', 'continuity', 'bias')]
+    endpoints = curve.get('tbcEndpoints')
+    if endpoints is not None:
+        node['startOutgoing'] = _bits_list(endpoints.get('startOutgoing'))
+        node['endIncoming'] = _bits_list(endpoints.get('endIncoming'))
+    spline = curve.get('spline')
+    if spline is not None:
+        node['spline'] = {
+            'degree': spline['degree'], 'count': spline['controlPointCount'],
+            'start': bits32(spline['startSeconds']), 'stop': bits32(spline['stopSeconds']),
+            'quantized': bool(spline.get('isQuantized')),
+            'shorts': [int(s) for s in spline.get('quantizedControlPoints') or []],
+            'bias': bits32(spline['bias']) if spline.get('bias') is not None else None,
+            'multiplier': bits32(spline['multiplier']) if spline.get('multiplier') is not None else None,
+            'floats': _bits_list(spline.get('controlPoints')),
+        }
+    return node
+
+
+def clock_map(clock, seconds):
+    """SceneAnimationClock.Map (Shared Core/Models/SceneAnimationClock.cs lines 57-77) as a numpy float32.
+
+    ``clock`` is the dump's {frequency, phaseSeconds, startSeconds, stopSeconds, cycle}. Double intermediates, C#'s
+    ``%`` (math.fmod: truncated, the dividend's sign) for the positive modulo, Math.Clamp, the final (float) cast and
+    MathF.BitDecrement of the excluded Loop stop are reproduced as written."""
+    seconds = F32(seconds)
+    if not math.isfinite(float(seconds)):
+        raise ValueError('a clock input must be finite')
+    frequency = float(F32(clock['frequency']))
+    phase = float(F32(clock['phaseSeconds']))
+    start = F32(clock['startSeconds'])
+    stop = F32(clock['stopSeconds'])
+    if float(start) == float(stop):
+        return start
+    local = frequency * float(seconds) + phase
+    cycle = clock['cycle']
+    if cycle == 'Clamp':
+        return F32(min(max(local, float(start)), float(stop)))
+    length = float(stop) - float(start)
+    if cycle == 'Loop':
+        mapped = F32(float(start) + _positive_modulo(local - float(start), length))
+        if mapped >= stop:
+            return np.nextafter(stop, F32(-np.inf))
+        return max(start, mapped)
+    if cycle != 'Reverse':
+        raise ValueError('unknown clock cycle %r' % cycle)
+    offset = _positive_modulo(local - float(start), length * 2)
+    reverse = float(start) + offset if offset <= length else float(stop) - (offset - length)
+    return F32(min(max(reverse, float(start)), float(stop)))
+
+
+def _positive_modulo(value, modulus):
+    remainder = math.fmod(value, modulus)
+    return remainder + modulus if remainder < 0 else remainder
+
+
+def map_clocks(clip_clock, track_clock, seconds):
+    """ScenePoseEvaluator.ApplyClip's composition: the clip clock maps the input first, then the track clock maps the
+    clip clock's Float32 result (``track.Clock?.Map(clipSeconds) ?? clipSeconds``); an absent clock is the identity."""
+    value = F32(seconds)
+    if clip_clock is not None:
+        value = clock_map(clip_clock, value)
+    if track_clock is not None:
+        value = clock_map(track_clock, value)
+    return value
+
+
+def numerics_slerp(first, second, amount):
+    """System.Numerics Quaternion.Slerp in Float32 (X, Y, Z, W): the dot, the shortest-path flip, the 1e-6 linear
+    fallback and the MathF sine weights, as the .NET reference implementation writes them."""
+    epsilon = F32(1e-6)
+    t = F32(amount)
+    cos_omega = F32(F32(F32(first[0] * second[0]) + F32(first[1] * second[1]) + F32(first[2] * second[2])) +
+                    F32(first[3] * second[3]))
+    flip = False
+    if cos_omega < F32(0):
+        flip = True
+        cos_omega = F32(-cos_omega)
+    if cos_omega > F32(1) - epsilon:
+        s1 = F32(1) - t
+        s2 = F32(-t) if flip else t
+    else:
+        omega = F32(math.acos(float(cos_omega)))
+        inverse_sine = F32(F32(1) / F32(math.sin(float(omega))))
+        s1 = F32(F32(math.sin(float(F32((F32(1) - t) * omega)))) * inverse_sine)
+        s2 = F32(F32(math.sin(float(F32(t * omega)))) * inverse_sine)
+        if flip:
+            s2 = F32(-s2)
+    return [F32(first[c] * s1 + second[c] * s2) for c in range(4)]
 
 
 # ------------------------------------------------------------------------------------------------------ evaluation

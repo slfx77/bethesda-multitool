@@ -392,3 +392,149 @@ material reads FAIL overall whatever its hops say.
 - The MASK rule is checked only for the eight-bit Greater path; other alpha algebra is not re-derived.
 - `mesh fidelity --format glb --json` output was seen only for `upperbody`; the row comparison against the
   GLB carrier passed there (143 rows).
+
+# Gate 1b: the animation hops (B-anim, C-anim, E-anim)
+
+Gate 1b has gate 1a's shape over the animation (design `docs/design/model-document-design-20260923.md` sections 7.2
+and 8, "Gate 1b has the same shape plus the 170-degree rotation control"): the GLB against the dump, the Blender
+package against the dump, the two writers against each other, each with controls that must be detected, plus the
+170-degree control. The static hops of gate 1a already pass on animated artifacts; these hops compare the animation.
+They read the same `gate1a-artifacts/1` manifest (`mesh convert`, `mesh package` and `mesh dump` already carry the
+animation; no new producing command) and write their own receipt.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `../nif_curve_eval.py` | The slice-9 A8 evaluator, extended (not duplicated) as the dump evaluator: `dump_curve_node` (the dump's curves in the evaluator's bit form), `clock_map` / `map_clocks` (SceneAnimationClock.Map and the clip-then-track composition with the Float32 rounding between them), CUBICSPLINE components, keyed LINEAR rotations as System.Numerics `Quaternion.Slerp` (`numerics_slerp`) and component-sampled Hermite/CubicSpline/TBC/Step rotations. The A8 inputs never reach the new branches (the NIF reader emits none of those forms); a generated A8 input over every curve kind gives byte-identical output before and after. |
+| `anim_dump.py` | The dump's clips as pose keys (node translation/rotation/scale/weights, node visibility, material factors, layer transforms) with their drivers in ScenePoseEvaluator's order (transform tracks, then Euler tracks; morph tracks, then morph-target tracks; property tracks), rest values (authored TRS, SceneMorphDefaults, visible, source-first material factors), `value(clip, key, t)` at an output time and `track_value` for one track; `clip_clock_window`. Matrix tracks, transform bases and the Xbox 360 Squad estimate are listed as unsupported, never guessed. |
+| `anim_glb.py` | An independent glTF animation reader and sampler: STEP, LINEAR (the specification's shortest-path slerp for rotations), CUBICSPLINE with the tangents multiplied by the key interval (an `unscaled` flag reproduces SharpGLTF's interval-blind sampler for the control only), morph weights, KHR_animation_pointer targets (`/nodes/{n}/extensions/KHR_node_visibility/visible`, `/materials/{m}/...Factor`, emissive strength, specular color, `.../KHR_texture_transform/{offset,scale,rotation}`), the writer's `multitoolAnimationMetadata`, and `hemisphere_breaks`. |
+| `anim_package.py` | The package v4 `animations` reader and a Blender F-curve player re-derived from `import_model.py` (`_animation_coordinates`, `_animation_fcurve`): 32 frames per second, Float32 points, FREE handles one third of the interval away, CONSTANT/LINEAR/BEZIER per interval from `segmentInterpolations`, CONSTANT extrapolation, quaternion components interpolated independently and normalized, XYZ Euler axes; `admission_problems` re-derives the importer refusals a package could otherwise pass with (times inside [0, duration] compared in Float32, finite values, segment-list shape, binary STEP visibility, quaternion amplitude [1/8, 8], the nonnegative LINEAR hemisphere, cubic quaternions only as ComponentPolynomial, morph values in [-10, 10], collapsed or vanishing Float32 handles). |
+| `anim_compare.py` | The shared rules: bounds from the writers' rows, sample times, the discontinuity skip, deviation measures, `compare_series`, channel records, the DON'T-SAMPLE list, `declared_drop`, clock and event equality. |
+| `hop_b_anim.py` | Hop B-anim (GLB against the dump), four checks and four controls, `synthetic_control_exercise`. |
+| `hop_c_anim.py` | Hop C-anim (package against the dump), four checks and three controls, `synthetic_control_exercise`. |
+| `hop_e_anim.py` | Hop E-anim (GLB against the package), two checks and two controls, `synthetic_control_exercise`. |
+| `gate1b_synthetic.py` | The hand-built animated set (dump, GLB, fidelity report, package) the synthetic exercises run on, with certificates measured by this harness and rounded up; and the 170-degree control on slice 9's synthetic pair. |
+| `selfcheck_anim.py` | Hand vectors for every clock and sampler rule, every control on the synthetic set, each hop reading NOT detected on a drifted set, the declarations check, the gate policy and the 170-degree control both ways (exit 1 on any failure). |
+| `run_gate1b.py` | The driver: `receipt.json`, `receipt.md`, `samples/NNNN_<id>/result.json`, synthetic artifacts under `synthetic/`. |
+| `dont_sample.json` | The DON'T-SAMPLE list (empty; see below). |
+
+## How to run
+
+```
+python tools/scripts/gate1a/selfcheck_anim.py
+python tools/scripts/gate1a/run_gate1b.py <OutRoot>/artifacts.json --out <OutRoot>/receipt-1b [--limit N] [--filter s]
+```
+
+No validator, no dotnet, no Blender. On the 2026-09-26 slice-10 artifacts (Shared fdf7964, 220 samples) the run takes
+under a minute.
+
+Why a separate driver: gate 1a's receipt schema, HOPS tuple and control policy are pinned by
+`selfcheck_runner_controls.py` and by the receipts already taken, and the animation hops need other inputs (the GLB
+fidelity rows are their bounds) and report per-channel coverage. `run_gate1b.py` reuses gate 1a's gate-level policy
+functions unchanged (`synthetic_exercise_detected`, `control_status`, `synthetic_exercise_line`, `oracle_identity`), so
+the two gates judge controls identically.
+
+## Oracles
+
+**The source side.** Every hop evaluates the dump at an OUTPUT time `tau`: the clip clock maps `tau`, the track clock
+maps that Float32 result, and the track's curve is sampled there by `nif_curve_eval` (Shared
+docs/scene-animation-clock-lowering.md: "A track is sampled at T(C(tau))"; ScenePoseEvaluator.ApplyClip). Hop B-anim
+compares at the POSE level (the effective value of a node property after every track that drives it), so the writer's
+track-to-channel mapping is not assumed; hop C-anim compares each channel with the track its `sourceDomain` /
+`sourceTrack` names.
+
+**Bounds.** A channel passes when every compared sample is within the writer's CERTIFICATE (the row's
+`observedError`) plus the evaluation slack; the ratio to the design limit (`maximumError`) is recorded beside it. GLB:
+`animation/<domain>/<track>/clock/value` for every track that drives the property (that row includes the observed prior
+conversion error: Hermite/TBC tangents, B-splines, Gamebryo counter-warp and Squad, Euler), else the track's conversion
+row, plus `animation/morph-target-nodes/<n>/packing` for weights; units meters (Euclidean, after the source-unit
+factor), degrees (the angle between normalized rotations), ratio/weight/component (largest absolute component).
+Package: `animation/<domain>/<track>/<component>/clock-retiming` (ratio over `max(1, lowered key magnitude)`, the
+denominator taken per component from the channel's own keys, or degrees for a quaternion) and the rotation rows.
+E-anim: the SUM of both certificates, each converted to the GLB channel's unit. Slack (what no certificate covers:
+Float32 key storage and the two-ulp key placement): 4 Float32 ulps of the value magnitude for scalars, 2e-4 degrees for
+rotations (the A8 tolerances), plus the local speed times 2 ulps of the sample time.
+
+**Sample times.** Every key time of the channel, the quarter points of every key interval and 33 times over the
+playback window, inside `[0, window]` (the window from the GLB metadata's `outputWindowSeconds`, checked against the
+clip clock: one Clamp reach, one Loop interval, out and back for Reverse; the package's `durationSeconds`, checked the
+same way or against an authored duration); at most 1,200 per channel.
+
+**Discontinuities.** A sample is skipped (and counted) when either side jumps within +-4 Float32 steps of it: a Loop
+wrap is two keys one Float32 step apart, and a STEP key or wrap may sit two ulps from the source instant. The jump test
+compares the value at `t - 4 ulp` and `t + 4 ulp` against the larger of the design bound and 100 times the local
+speed over those 8 ulps, where the speed is the SMALLER one-sided difference (a central difference across a wrap reads
+a speed of 1/(2h) and would hide the wrap: that happened on nvdlc03inversalaxe before the fix, the one false failure the
+development runs showed). Everywhere else a discontinuity a writer failed to emit is a mismatch.
+
+**DON'T-SAMPLE list.** `dont_sample.json` takes (sample, clip, channel, from, to, reason) entries; every applied entry
+is counted in the channel record. It ships EMPTY: the 2026-09-26 artifacts needed none.
+
+**Hop B-anim checks.** (1) clips: every GLB animation names its source clip, the metadata clock and events equal the
+dump's, the window agrees with the clip clock, every key time lies in the window, and a dump clip that drives tracks
+but has no output animation is declared by a writer row (Dropped/Degraded/Metadata on `animation/channels` or
+`animation/clock`), else a silent drop fails; (2) channels within their certificates; (3) rotation hemispheres: at
+every LINEAR rotation interval midpoint (one-step wrap pairs excluded) the component-linear nlerp of the stored keys
+must equal the slerp within the certificate, because a component-wise player (Blender's glTF importer, which hop B'
+feeds) turns the long way on a negative-dot interval that a shortest-path slerp plays the short way; (4) coverage:
+every driven property has a compared channel or holds the rest value over the window, every channel resolves, and
+what the oracle cannot evaluate is listed with its reason.
+
+**Hop C-anim checks.** (1) clips: pairing, the window, the importer's admission for every channel, declared drops;
+(2) channels within their certificates, played as Blender plays them; (3) coverage; (4) declarations: the clip
+metadata's clock and ordered events, every metadata channel entry's node, property, target, state and clock, and every
+numeric channel's node, property, target, component offset and width equal the dump track they name.
+
+**Hop E-anim checks.** (1) the two writers carry the same clips; (2) every GLB channel against the package channels on
+the same node property (Translation, Scale, Rotation or the three EulerRotation axes composed as qZ * qY * qX,
+MorphWeights over the rest weights, NodeVisibility, material pointers under B-anim's identity condition) within the
+sum of the certificates, at the union of both writers' keys.
+
+## Controls (each must be detected; a control no sample reaches is exercised on the synthetic set)
+
+| Hop | Control | Mutation | Must be reported |
+|---|---|---|---|
+| B-anim | sampler output shifted by one key | the first compared channel with two keys whose shift moves its own samples by more than ten times its bound: key k takes key k+1's value | `value` at that channel |
+| B-anim | CUBICSPLINE tangents unscaled | the first compared CUBICSPLINE channel whose interval scaling is visible: every out-tangent divided by the following interval, every in-tangent by the preceding one, so a specification reader of the copy computes what SharpGLTF's interval-blind sampler computes on the original | `value` at that channel |
+| B-anim | quaternion sign flip on one key | the first interior key (not beside a one-step pair) of a compared LINEAR or CUBICSPLINE rotation negated (same orientation) | `hemisphere` (LINEAR: a long-way turn under component-linear nlerp) or `value` (CUBICSPLINE: a long-way normalized cubic) |
+| B-anim | visibility value inverted | key 0 of the first compared KHR_node_visibility channel, 0 <-> 1 | `value` at that channel |
+| C-anim | segment policy flipped to LINEAR on a cubic span | `segmentInterpolations` written with the first span whose LINEAR replacement moves the midpoint by more than ten times the bound set to Linear | `value` at that channel |
+| C-anim | quaternion sign flip on one key | an interior non-STEP key (all three parts of a cubic key) of a compared Rotation channel negated | `value` at that channel (a LINEAR channel is also refused by the importer, `importer`) |
+| C-anim | visibility value inverted | key 0 of the first compared NodeVisibility channel | `value` at that channel |
+| E-anim | GLB sampler output shifted by one key, GLB only | as B-anim's | `value` at the GLB channel |
+| E-anim | package cubic span flipped to LINEAR, package only | as C-anim's | `value` at the GLB channel paired with the flipped channel |
+| gate | 170 degrees | slice 9's synthetic pair (identity and 170 degrees about normalize(1, 2, 3), counter-warped nlerp, keys at 0 and 1 s): with 257 inserted keys the GLB and the package pass; the two keys alone, as a GLB LINEAR slerp and as a package LINEAR nlerp, must both be reported; plain slerp and nlerp of the pair must differ by more than 6 degrees | detected only when all of that holds and the three figures reproduce slice 9's receipt (6.7576 slerp versus nlerp; misses 1.7896 and 8.4731) within 0.01 degrees; the self-check shows the same fixture at 20 degrees reading NOT detected |
+
+Verdicts follow gate 1a: a control is detected only when the probe reports the expected kind exactly at the mutated
+channel's label and the pristine run reports nothing there (a pristine mismatch there is masking and reads not
+applicable); a not-detected control marks its hop INVALID and fails the gate; a synthetic exercise stands in for a
+corpus detection only when the synthetic set passes its own pristine checks.
+
+## Results on the 2026-09-26 slice-10 artifacts (Shared fdf7964, 220 samples)
+
+93 dumps carry 145 clips (3,035 driven tracks). 4 GLBs and 52 packages carry animation (3 samples both). B-anim: 4 of
+4 pass, 110 channels, 16,540 samples compared, 11 skipped at discontinuities, worst 0.773 x the certificate. C-anim: 52
+of 52, 1,200 channels, 72,557 samples, 340 skipped, worst 0.459. E-anim: 3 of 3, 95 channels, 11,704 samples, 7
+skipped, worst 0.771 x the summed certificate. Every control is reached by the corpus and detected (B: 4/4, 1/1, 4/4,
+1/1; C: 17, 8, 9; E: 3, 1); none reads not detected; the 170-degree control is detected and reproduces slice 9.
+
+## Independence and limits
+
+- Read, never executed: the glTF 2.0 specification and the KHR_animation_pointer, KHR_node_visibility and
+  KHR_texture_transform texts; Shared `SceneAnimationClock.Map`, `ScenePoseEvaluator.ApplyClip`, `ScenePoseChannel`,
+  `SceneCurve`, `ScenePropertyPoseState` (evaluation order and rest values), docs/scene-animation-clock-lowering.md and
+  docs/model-dump-json.md; `import_model.py`'s channel contract, `_animation_coordinates`, `_animation_fcurve` and
+  `_animation_prepare`; `BlendAdmission.AddAnimationRows` (package rows are indexed by the source clip);
+  `ModelGltfPropertyBinding` (pointer paths). No writer, SharpGLTF, Blender or Shared code runs.
+- A material factor pointer is compared only where the writer's layer projection is the identity (the dump's portable
+  rest equals its source rest); otherwise it is listed as not compared (`SceneTextureLayerProjection` is not
+  reproduced). No GLB of the 2026-09-26 manifest carries a material pointer; the path is exercised by the synthetic set.
+- Matrix tracks, transform bases and the Xbox 360 Squad estimate are not evaluated (Shared refuses the last; the GLB
+  writer refuses matrix clips). PC Squad is evaluated through `nif_curve_eval.sample_squad`, but no GLB or package of
+  the manifest carries one.
+- The Blender F-curve player is re-derived from the importer and Blender's documented Bezier behavior, not measured
+  in Blender; hop D (owner-run) plays the saved `.blend`.
+- The hemisphere rule is this oracle's portability requirement (the design feeds GLBs to Blender's glTF importer in
+  hop B'); the 2026-09-26 GLBs satisfy it on 2,036 LINEAR rotation intervals, the only negative dots being one-step
+  Loop-wrap pairs of one orientation with opposite signs.

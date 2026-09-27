@@ -1618,7 +1618,9 @@ def check_extensions(result, glb):
     check.data['extensionsUsed'] = glb.extensions_used
     check.data['extensionsRequired'] = glb.extensions_required
     check.data['sites'] = glb.extension_sites[:50]
-    unknown = [e for e in glb.extensions_required if e not in ('KHR_texture_transform',)]
+    # KHR_animation_pointer is required by every animated property channel (cut 1b design: KHR_animation_pointer plus
+    # KHR_node_visibility, the latter used but never required).
+    unknown = [e for e in glb.extensions_required if e not in ('KHR_texture_transform', 'KHR_animation_pointer')]
     if unknown:
         check.fail(Mismatch('extensionsRequired', 'unexpected', 'required extensions the design does not declare: %r' % unknown))
     else:

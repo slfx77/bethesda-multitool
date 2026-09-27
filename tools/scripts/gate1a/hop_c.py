@@ -302,7 +302,10 @@ def run(sample, work_dir):
             return result
         package = Package(sample['package'])
         dump = Dump(sample['dump'])
-        result.check('package version').ok('packageVersion %d, %d entries, all stored' % (package.version, len(package.entry_names)))
+        result.check('package version').ok('packageVersion %d, %d entries, all stored%s' % (
+            package.version, len(package.entry_names),
+            '; %d animation clips not compared by the static hops (gate 1b)' % package.animation_count
+            if package.animation_count else ''))
         compare_declarations(result, package, dump)
         compare_streams(result, package, dump)
         compare_images(result, package, dump)

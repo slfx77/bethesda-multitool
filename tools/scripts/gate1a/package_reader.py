@@ -33,9 +33,12 @@ class Package:
         self.entry_names = names
         self.manifest = json_loads(self.zip.read('manifest.json').decode('utf-8'))
         version = self.manifest.get('packageVersion')
-        if version not in (2, 3):
-            raise OracleError('package version %r; the reader knows 2 and 3' % version)
+        # Version 4 (animation) keeps the static layout of 2 and 3 and adds `animations`; the static hops read the static
+        # part and report the clips they do not compare (gate 1b's hops compare animation).
+        if version not in (2, 3, 4):
+            raise OracleError('package version %r; the reader knows 2, 3 and 4' % version)
         self.version = version
+        self.animation_count = len(self.manifest.get('animations') or [])
         for info in self.zip.infolist():
             if info.compress_type != zipfile.ZIP_STORED:
                 raise OracleError('entry %s is compressed (%d); the writer stores every entry' % (info.filename, info.compress_type))
