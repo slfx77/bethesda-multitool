@@ -1,4 +1,4 @@
-# Cut-1b engine animation behavior, reverse-engineered (RE-17 to RE-24, 2026-09-25)
+# Cut-1b engine animation behavior, reverse-engineered (RE-17 to RE-25, 2026-09-25)
 
 Written for the BMT cut-1b animation reader and for the Shared animation vocabulary (G13). Each item answers a
 question the cut-1b plan (`docs/design/cut1b-nif-animation-reader-plan-20260925.md`, section 6) left to reverse
@@ -32,6 +32,7 @@ listings quoted here make each claim re-checkable from the binaries alone.
 | RE-22 | NiTimeController scaled time, cycle handling, sentinels, the active flag, and sequence vs controller clock precedence (FNV/FO3 engine, 20.2.0.7) | confirmed |
 | RE-23 | NiGeomMorpherController with NiMorphData Relative Targets = 1. Does the engine apply morph 0's (Base) weight to the base positions, or ignore it? | confirmed |
 | RE-24 | quaternion TBC and QUADRATIC rotation evaluation (NiTCBRotKey, NiBezRotKey), for SA6; added after the first set | confirmed-with-corrections |
+| RE-25 | NiBillboardNode facing per mode (where it runs, axes, roll, degenerate cases, mode 8), for billboards phase 2; added 2026-09-27 | confirmed-with-corrections |
 
 ## RE-17: linear quaternion evaluation (flip on dot < 0, normalization of non-unit keys, B-spline rotation normalization)
 
@@ -1138,3 +1139,731 @@ Every load-bearing claim reproduced. Read from code in both builds: Squad = Sler
 - Transcendentals in C#: the model evaluates acos, sin and cos in double (Python's math on Windows) and rounds each to float once; that matched the GECK's SSE2 C runtime on every tested value (707 Log, 403 Exp, 93,324 retail inner points). .NET's Math.Acos/Sin/Cos on other platforms or runtimes were not run, so the rule assumes their double results round to the same floats (true for any libm within one double ulp, except in very rare near-tie cases).
 - BSRotAccumTransfInterpolator::Update (39 retail interpolators) also calls NiRotKey::GenInterp, so its keys evaluate as above, but its accumulation step was not examined.
 - Process note: twice a short second Python process overlapped a long run (a JSON read during the oracle, and a stray empty 'python -' that was killed after about two minutes), and a small patch script ran while the census walked. The results were not affected.
+
+## RE-25: NiBillboardNode facing (FNV/FO3 engine), per mode
+
+Added 2026-09-27 with the same method: one investigating agent, then one independent verifying agent that
+re-located the functions and ran its own oracle (its own scene generator, about 600 candidate models including
+the mapping BMT used until now, and its own controls). The FNV PC runtime image is gone, so FNV PC claims rest on
+the GECK, backed by the Fallout 3 runtime and the X360 MemDebug build. Receipts are under
+`TestOutput/cut1b-re-20260927/RE-25/` and `RE-25/verify/`. Verdict: confirmed with corrections; the
+verifier's corrections (listed at the end of its section) override the investigator's text where they differ.
+
+### Investigator
+
+How the Gamebryo engine in Fallout 3 and New Vegas turns an `NiBillboardNode` toward the camera, for every value of the
+mode word, precisely enough to build it in Blender. The method follows RE-20: the engines' own instruction bytes are
+emulated (capstone, RE-20's `emu.py` extended to `emu25.py`), each function is run over random scenes, and the output
+is classified against a fixed set of candidate models, with controls. No Ghidra, Blender, build, dotnet or git write
+was used. Nothing outside this directory was modified.
+
+**Confidence (investigator):** High for every mode's formula, axes and roll reference, and for where the facing runs.
+- Each formula was classified on four binaries: the FNV-era GECK (the target, as in RE-20), the Fallout 3 runtime,
+  Skyrim and Fallout 4.
+- The FNV Xbox 360 MemDebug build agrees on control flow, thresholds and the mode-5 matrix (15 of 15 disassembly facts).
+- The GECK stands in for the FNV PC runtime, which is not in the corpus. RE-20 established this equivalence for the
+  animation code. Here it rests on the Fallout 3 runtime and the X360 FNV build agreeing with the GECK.
+- Lower where stated under Open: the renderer's handling of mode 5's mirrored matrix, and the degenerate cases, which
+  depend on float precision.
+
+Notation used throughout:
+- Matrices are standard column-vector 3x3 matrices, the same convention as RE-20 and the file's row-major Matrix33. A
+  world rotation W has the node's local X, Y and Z axes (in world space) as its columns.
+- The parent's world rotation is P and the node's local rotation, as the interpolators wrote it this frame, is L. The
+  pre-facing world rotation is `W0 = P*L`, and `Y0 = W0*(0,1,0)` is the node's own animated up axis.
+- The node's world position is `p` (the parent transform applied to the local translation) and its world scale is `s`.
+- The Gamebryo camera has world rotation C:
+  - `f` (column 0 of C) is the view direction;
+  - `u` (column 1) is up and `r` (column 2) is right.
+- The camera's world position is `c`, and the direction to it is `t = unit(c - p)`.
+- `minarc(a -> b)` is the shortest-arc rotation that takes unit vector a to unit vector b.
+
+#### Answer
+
+1. **Where the facing runs (Q1), FNV/FO3.** The facing runs in the culling pass. It is computed from the animated
+   pre-facing world rotation.
+   - **Update pass.** The NiBillboardNode vtable (found by RTTI; see item 8) overrides UpdateDownwardPass,
+     UpdateSelectedDownwardPass and UpdateRigidDownwardPass (slots 41-43, GECK 0x82EE10/0x82EDA0/0x82EDD0). They store
+     the update time at +0xB0 and, for slot 41, the update-controllers flag in bit 3 of the mode word at +0xAC. They then
+     call NiNode's own pass.
+     - UpdateWorldData (slot 46) is NOT overridden. It is NiAVObject's, which composes the unfaced world `W = P*L`.
+     - The children are updated from that unfaced world.
+     - Emulated on the GECK and FO3 with the real NiNode::UpdateDownwardPass and NiAVObject::UpdateWorldData:
+       RotateToCamera never executes. The node's world rotation afterwards equals `P*L` within 3e-8, and a child
+       updated in this pass sees `P*L` (`bb_order.out.txt`, part A).
+     - The UpdateWorldBound override (slot 47, GECK 0x82F960) re-centres the bound on the node origin, with radius =
+       child-bound radius + the centre offset. The bound therefore covers every facing orientation.
+   - **Culling pass.** `OnVisible` (slot 53, GECK 0x82F940, FO3 0xCAD1B0) calls `RotateToCamera(culler->camera at
+     +0xC)` unconditionally, then NiNode::OnVisible. RotateToCamera (GECK 0x82F170, FO3 0xCAD1E0):
+     - recomposes the world transform from the parent's current world transform and the node's current local transform
+       (`W0 = P*L`, translation and scale as usual);
+     - builds a face matrix F from the camera, expressed in W0's frame, and sets `W = W0*F`;
+     - re-runs every child's UpdateDownwardPass (vtable +0xA4) with the saved time, the saved update-controllers bit and
+       flags 0, so the whole subtree is recomposed from the faced world.
+   - Emulated: when NiNode::OnVisible is reached, the node's world rotation equals the faced result exactly (0.0), and
+     the child has already been re-updated with (time 0.625 = +0xB0, updateControllers 1, flags 0) (`bb_order.out.txt`,
+     part B).
+   - **Translation and scale are never changed by the facing.** The rotation pivots at the node's world origin `p`.
+     World translation and scale match parent x local within 2.3e-6 absolute and 1.2e-7 on all 8,000 emulated runs.
+   - **Consequence.** The node faces whichever camera the culling process carries (culler +0xC). This is read from the
+     code; which cameras cull the scene at run time was not examined.
+
+2. **The mode word and every value it can take (Q2 enumeration, Q5).**
+   - RotateToCamera uses `flags & 7` (GECK `and eax,7` at 0x82F1CF; FO3, Skyrim and FO4 the same; X360 `lhz +0xD0; and 7`)
+     and switches on 0..5 through a jump table. The groups are: 0 and 3 share a block (3 first calls RotateToCenter),
+     2 and 4 share a block (4 first calls RotateToCenter), and 1 and 5 have their own blocks. 6 and 7 go to the default,
+     where the face matrix stays the identity.
+   - LoadBinary, emulated with a fake NiStream on all four engines (`bb_order.out.txt`, part E):
+     - GECK and FO3 (and X360, by disassembly) store `value | 8`, for NIF >= 10.1.0.2. Bit 3 is the update-controllers
+       flag, not part of the mode.
+     - Skyrim and FO4 store the raw value.
+   - The effective mode is therefore `value & 7`:
+     - 0-5 are as below;
+     - **6 and 7 mean no facing** (`W = W0`);
+     - **8 behaves as 0** (ALWAYS_FACE_CAMERA; this answers RE-14);
+     - **9 behaves as 1**;
+     - 10-15 behave as 2-7.
+   - NiBillboardNode::IsEqual (GECK 0x82EE60) compares only `(flags ^ other.flags) & 7`.
+
+3. **Each mode's function (Q2, Q3).** Settled by classification (item 6). Front is local +Z for modes 0-4. Mode 5 is
+   the exception.
+
+   | mode | name | result (world rotation W) | uses | starts from W0? | roll reference |
+   |---|---|---|---|---|---|
+   | 0 | ALWAYS_FACE_CAMERA | Z = -f; Y = unit(Y0 - (Y0.Z)Z); X = Y x Z | camera **direction** | yes (Y0) | the node's own animated +Y, projected |
+   | 1 | ROTATE_ABOUT_UP | rotate W0 about its own Y0 until +Z points at the projection of (c - p) on the plane perpendicular to Y0 | camera **position** | yes | Y0 is kept exactly |
+   | 2 | RIGID_FACE_CAMERA | W = [r, u, -f]: X = camera right, Y = camera up, Z = toward the viewer | camera **orientation** | no (P and L discarded) | the camera's up; camera roll rolls the card |
+   | 3 | ALWAYS_FACE_CENTER | Z = t; Y = unit(Y0 - (Y0.t)t); X = Y x Z | camera **position** | yes (Y0) | the node's own animated +Y, projected |
+   | 4 | RIGID_FACE_CENTER | W = minarc(-f -> t) * [r, u, -f] | camera position **and** orientation | no | the camera's up, swung by the shortest arc from -f to t |
+   | 5 | BSROTATE_ABOUT_UP | W0 discarded; (a,b) = unit(c.x - p.x, c.y - p.y); W = [[-b, a, 0], [a, b, 0], [0, 0, 1]]: Y = (a,b,0) horizontal toward the camera, Z = world +Z, X = Z x Y. **det = -1: a mirror** | camera position | no (parent and local rotation both discarded) | world +Z |
+   | 6, 7 | (none) | W = W0 | - | yes | - |
+
+   How each result comes about in the code:
+   - Mode 0 is not a minimum-arc turn. The engine takes the camera vectors into W0's frame (`d = W0^T(-f)`,
+     `u' = W0^T u`, `r' = W0^T r`; GECK helper 0x44ECB0 computes M^T v). With `len = sqrt(u'.y^2 + r'.y^2)` and
+     `A = u'.y/len`, `B = r'.y/len`, it forms `F = [A r' - B u' | A u' + B r' | d]` (listing 0x82F398-0x82F4BE). That is
+     Gram-Schmidt of the node's own Y against the view axis. The shortest-arc alternative (a DAMPED_TRACK of W0's +Z) is
+     off by up to 3.10 rad.
+   - Mode 1 computes `l = W0^T (c - p) / s` and `F = Ry(theta)` with `(sin theta, cos theta) = unit(l.x, l.z)`.
+   - Mode 2 sets `F = [r' | u' | d]`, so `W = W0 W0^T [r u -f]`.
+   - Modes 3 and 4 first run RotateToCenter (GECK 0x82EF70), which replaces (-f, u, r) with (t, M u, M r), where
+     `M = MakeRotation(NiACos((-f).t), UnitCross(-f, t))`. The rest is the mode-0 or mode-2 code.
+   - Mode 5 writes the identity into the world rotation first (GECK 0x82F776-0x82F7A6; X360 three SetRow calls on
+     this+0x80). It then computes `l = (c - p)/s` and writes the symmetric F above. Its determinant is -1 on 200 of 200
+     trials, on all four engines. X360: 0x82E65720-0x82E65778 writes the same rows.
+
+4. **Degenerate cases (Q4).** From the code thresholds, then emulated in `bb_oracle.out.txt` "degenerate cases".
+   - **Mode 0.**
+     - If `len <= 1e-6` (0xD2C27C), that is, the view axis is within about 1e-6 rad of +-Y0, the engine uses
+       `F = [-r' | -u' | d]`. The result is `W = [-r, -u, -f]`: the camera frame turned 180 degrees about the view
+       axis. Emulated error vs that: 2.3e-8.
+     - Close to that threshold the result is float32 noise. With the view axis 5e-6 rad off Y0 the engine is 1.5e-2
+       rad from the exact formula (conditioning about 2e5).
+   - **Mode 1.** If `hypot(l.x, l.z) < 1e-12` (0xDBD9B8), the node gets no facing (`W = W0`). The test is on the
+     unnormalized length (world distance divided by the world scale), so it catches only an exactly zero projection. A camera on the
+     float32-rounded Y0 axis still turns the card by a noise-determined angle.
+   - **Mode 5.** If `hypot(l.x, l.y) < 1e-12`, the result is `W = I`, because W0 was already overwritten. This holds
+     for a camera exactly above or below the node.
+   - **Modes 3 and 4.** RotateToCenter handles three cases:
+     - If `|c - p|^2 < 0.001` (0xD32244, a camera within 0.0316 units), it returns false and the node gets **no facing
+       at all** (`W = W0`).
+     - If `(-f).t >= 0.9999989867` (double 0xD9ACD8, float 0.999999), the min-arc is skipped and Z stays -f. Measured:
+       the skip holds up to about 1.45e-3 rad off-axis and is gone at 1.6e-3 (`center_skip_check.out.txt`). The facing
+       is then off the exact direction by at most that angle.
+     - If `|(-f) x t| <= 1e-6` (the camera looking exactly away from the node), UnitCross returns the zero vector and
+       `MakeRotation(pi, 0) = -I`. The frame flips and the result is a **mirror** (det -1) for both modes. Emulated:
+       mode 4 gives `[-r, -u, f]`, and mode 3 gives `[-(Y x Z), Y, Z]`.
+   - **Mode 3, camera position on the node's Y axis.** The mode-0 degenerate branch runs with the RotateToCenter frame:
+     `W = minarc(-f -> t) * [-r, -u, -f]`, with error 1.9e-8 on the GECK and 5.5e-7 on Skyrim.
+   - **Mode 2** has no degenerate case.
+
+5. **FO3/FNV against Skyrim and FO4 (Q6).**
+   - The facing mathematics is the same on all four PC engines. For every mode value over the 200 scenes, the element
+     difference from the GECK is at most:
+     - FO3: 1.1e-6 (mode 3), and at most 6e-7 elsewhere;
+     - Skyrim: bit-identical (0.0);
+     - FO4: 2.4e-6 (mode 3), 6e-7 elsewhere.
+   - FO4's extra mode-3 residual comes from DirectX::XMScalarSinCos (polynomial, 1.78e-7 max error) inside
+     MakeRotation. Stubbing it with exact sin/cos (diagnostic only) takes FO4 mode 3 from 2.06e-6 to 1.09e-6
+     (`fo4_sincos_check.out.txt`). The remainder is SSE float32 rounding, the same as FO3.
+   - The scheduling differs:
+
+     | | FNV (GECK), FO3, X360 FNV | Skyrim | Fallout 4 |
+     |---|---|---|---|
+     | UpdateWorldData | NiAVObject's: world = P*L, **unfaced** | override composes translation and scale only; **the rotation keeps the last faced value** | override composes translation and scale, then **calls RotateToCamera if NiUpdateData +8 holds a camera** |
+     | OnVisible | RotateToCamera **unconditionally** | only if culler +0x10C is set | only if culler +0x11C is set |
+     | children after facing | re-updated inside RotateToCamera (saved time, saved bit 3) | re-updated with time 0 and updateControllers false | not touched by RotateToCamera: on the UpdateWorldData path the update pass composes them afterwards; on the OnVisible path they are not recomposed there (not traced further) |
+     | LoadBinary | stores `value \| 8` | stores `value` | stores `value` |
+
+     All emulated (`bb_order.out.txt`, parts A-E).
+   - Degenerate inputs can land on different branches because of precision. GECK and Skyrim use x87 arithmetic with
+     double-precision intermediates; FO3 and FO4 use float32 SSE. With the camera position on the node's -Y axis and a
+     random view direction, FO3 and FO4 take the main mode-3 branch with a noise-determined up axis, while GECK and
+     Skyrim take the degenerate one. This is not a semantic difference.
+
+6. **Classification (acceptance).** `bb_oracle.py` emulated RotateToCamera 200 times per mode value (file values 0-9)
+   per engine. Each scene has:
+   - a random parent world transform (rotation, translation within +-50, scale 0.5-2);
+   - a random local TRS, including rotation;
+   - a random camera rotation and a random camera position 2-200 units away, independent of the view direction.
+
+   There are 214 candidates, built in float64 from the same float32 inputs, with no algebraic aliases:
+   - the 48 signed axis permutations of the camera frame;
+   - the camera frame applied in local space;
+   - three rigid-centre variants;
+   - 24 "own up, projection" frames, each with a facing axis, a target (-f or t) and an up axis;
+   - 12 shortest-arc (DAMPED_TRACK) turns of W0;
+   - 120 LOCKED_TRACK variants: base W0, identity or parent-only; every lock and track axis; target -f or t; mirrored or
+     not;
+   - no facing, identity, parent-only and local-only.
+
+   Scoring:
+   - The match metric is the largest matrix-element error, the same "component error" convention as RE-20.
+   - The separation metric is the largest angle between corresponding axes, in radians.
+
+   Results:
+
+   | GECK file value | chosen model | max element error | max axis error | next best (max axis error) |
+   |---|---|---|---|---|
+   | 0, 8 | own-up projection, +Z -> -f, Y = Y0 projected | 3.08e-7 | 3.82e-7 | LOCKED_TRACK(lock Y, +Z -> -f) 1.426 |
+   | 1, 9 | LOCKED_TRACK on W0, lock Y, +Z -> camera position | 7.96e-7 | 1.05e-6 (199/200 <= 1e-6) | own-up projection to t, 1.526 |
+   | 2 | camera copy X=+r Y=+u Z=-f | 1.79e-7 | 1.37e-7 | another axis permutation, 1.571 |
+   | 3 | own-up projection, +Z -> t, Y = Y0 projected | 7.45e-7 | 8.02e-7 | LOCKED_TRACK(lock Y, +Z -> t) 1.526 |
+   | 4 | minarc(-f -> t) * [r, u, -f] | 8.09e-7 | 8.73e-7 | a LOCKED_TRACK variant, 2.861 |
+   | 5 | identity base, LOCKED_TRACK(lock Z, +Y -> t), X negated | 7.54e-7 | 7.56e-7 | same with -X tracked, 1.571 |
+   | 6, 7 | no facing (W0) | 2.98e-8 | 4.12e-8 | a DAMPED_TRACK variant, 2.902 |
+
+   Chosen and next-best results by engine:
+   - **GECK:** every mode is SETTLED (element error <= 1e-6 on 200/200; next best > 0.1 rad; the smallest runner-up is
+     1.43 rad).
+   - **FO3 and Skyrim:** SETTLED on every mode, with the same chosen models.
+   - **FO4:** the same chosen models, but mode 3 reaches 2.06e-6 (198/200 trials within 1e-6), for the reason in item 5.
+
+   Excesses on the stricter axis-angle metric:
+   - GECK mode 1 has one trial at 1.05e-6. FO3 modes 1 and 3 and FO4 mode 1 have one trial each at 1.13e-6. FO4 mode 3
+     reaches 2.76e-6.
+   - These are float32 rounding amplified by the scene. Mode 1's worst trial has the camera 2.6 degrees off the lock
+     axis (conditioning 22.1).
+   - On trials with conditioning <= 10, every GECK mode is within 8.7e-7 rad. Error divided by conditioning stays
+     <= 8e-7 on every engine and mode (`bb_oracle.out.txt`, "conditioning:" lines).
+
+   The alternatives the design named (GECK, max axis error):
+   - Mode 0 as a shortest-arc (DAMPED_TRACK) turn: 3.10 rad. As camera-position-based: 3.11. As the rigid camera copy:
+     3.12. With a world-Z up: 3.13.
+   - Mode 1 aimed at the view axis instead of the position: 3.11.
+   - Mode 1 locked about the node's +Z instead of +Y (the current BMT mapping; see item 9): the best +Z-locked
+     candidate is off by 3.11 rad. The engine locks +Y.
+   - Mode 5 locked about the node's own +Z (the current BMT mapping): the best such candidate is off by 3.00 rad.
+   - Mode 3 as DAMPED_TRACK: 3.07. As TRACK_TO with a world-Z up: 3.11.
+   - Mode 4 as a TRACK_TO-style projection of the camera up: 3.13.
+   - Mode 5 without the mirror: 3.14. Keeping the parent rotation: 3.14.
+
+7. **Controls (the classifier discriminates).**
+   - (a) Each mode's winning model, scored against every other mode's outputs, is off by 1.53-3.14 rad. The
+     confusion matrix is diagonal.
+   - (b) Engine outputs rotated by 0.05 rad about a random axis match nothing within tolerance: the best is exactly
+     0.050 rad.
+   - (c) Candidates built from the wrong trial's camera match nothing: the best is 2.91-2.95 rad.
+   - (d) An approximation that replaces every billboard's rotation with the camera's (the design reports that OpenMW
+     and nifskope discard all rotation; their code was not read) equals the engine only for mode 2 (1.4e-7). It is off
+     by 3.02-3.12 rad on modes 0, 1, 3, 4 and 5.
+
+8. **How the functions were located.**
+   - **GECK (no symbols).** TypeDescriptor `.?AVNiBillboardNode@@` at 0xEA72A8 leads to CompleteObjectLocator 0xE30A3C
+     and the vtable at 0xD73D9C. Against NiNode's vtable, the overridden slots are 0, 2, 18-24, 41-43, 47 and 53.
+     OnVisible is slot 53 (0x82F940). It calls 0x82F170 with culler+0xC and then NiNode::OnVisible (0x80FA90); that
+     callee is RotateToCamera. RotateToCamera calls 0x82EF70 (5 arguments, `ret 0x14`), which is RotateToCenter.
+   - **FO3.** The same route: vtable 0xF66340, OnVisible 0xCAD1B0, RotateToCamera 0xCAD1E0, RotateToCenter 0xCADF10.
+   - **Skyrim.** TESV.map: RotateToCamera 0xC41840, RotateToCenter 0xC41490, OnVisible 0xC42050, UpdateWorldData
+     0xC413D0.
+   - **FO4.** PDB dump (fo4_pdb_symbols.txt:6896078-6896161): RotateToCamera 0x141BB7D90, RotateToCenter 0x141BB8AD0,
+     OnVisible 0x141BB8E10, UpdateWorldData 0x141BB7C20.
+   - **X360.** PDB-named RotateToCamera 0x82E64AD8 and RotateToCenter 0x82E647A0. OnVisible (0x82E658B8), the
+     LoadBinary tail (0x82E65CFC) and SetUpdateControllers (0x82359B00) read the same +0xD0 word.
+   - **CRT calls replaced by exact stubs.**
+     - GECK: _CIsqrt 0xC5BB50 and _CIacos 0xC5F480.
+     - FO3: sqrt 0xD7ED50 and acos 0xD89C90.
+     - Skyrim: __CIsqrt, _sqrt, __CIacos and _acos, named in TESV.map.
+     - FO4: the MSVCR110!acosf import thunk.
+   - **Memory convention.** Established by emulating mode 6 (no facing) under both readings:
+     - The x86 engines store matrices row-major (W = P*L within 3.6e-8).
+     - FO4 stores them transposed (memory row k = standard column k).
+     - X360: its vector helper computes `M_mem*v` where the PC computes `M_mem^T*v`, so the X360 stores them
+       transposed too. Its mode-1 face matrix rows are then exactly the PC's Ry(theta) (`x360_crosscheck.out.txt`).
+       Its matrix product (0x82286058) is VMX128 code that capstone cannot decode, so the X360 product order is
+       inferred, not read.
+
+9. **Corrections to the current BMT mapping** (`src/BethesdaMultitool/Core/Modeling/Nif/NifModelBillboards.cs`, read
+   only, not edited). Its remarks say:
+   - mode 0 is "minimum-arc": it is **not**; it is a projection of the node's own +Y.
+   - modes 1, 5 and 9 lock "the world image of the node's local +Z": wrong on both counts. Modes 1 and 9 lock the node's
+     own **+Y** (its animated world image Y0) and track with +Z. Mode 5 locks **world +Z** after discarding the parent
+     and local rotation, tracks with +Y, and mirrors X.
+   - value 8 "keeps its raw mode with no aim": it is mode 0. Values 10, 11 and 12 are modes 2, 3 and 4.
+
+   The pivot rule ("the node origin") is confirmed.
+
+   Census context (`gate1b-gap-designs-20260927/billboards/bb_census.txt`, rest poses):
+   - Mode 1 has local +Y vertical in 4 occurrences and +-X vertical in 4. In the latter four, the engine still locks
+     the node's own +Y, which is horizontal at rest, so those cards swing about a horizontal axis. That is engine
+     behavior, and a reader should not re-orient it.
+   - Modes 2 and 4 ignore the rest orientation entirely.
+   - Mode 5 (+Z vertical in 24 of 24) forces local +Z to world up whatever the rest pose.
+   - Modes 0 and 3 keep the node's own animated +Y as the roll reference.
+
+#### Implementation rule
+
+Applies to NiBillboardNode at NIF 20.2.0.7 (FO3/FNV).
+
+PARSE
+1. Read the u16 Billboard Mode. `effective = value & 7`. The engine forces bit 3 (the update-controllers flag) on at
+   load; it is not part of the mode. Values 8 and 9 are modes 0 and 1. The census's two mode-8 occurrences are
+   ALWAYS_FACE_CAMERA.
+2. Effective 6 or 7 means **no facing**: the node is an ordinary node.
+
+EVALUATE (per frame, after the clip/controller clock (RE-22) and the local TRS (RE-17..24))
+3. Compose the pre-facing world transform as for any node: `W0 = P*L`, `p` and `s` as usual. P is the parent's world
+   rotation after the parent's own facing, if the parent is a billboard.
+4. Replace the world rotation, never the translation or scale, with:
+   - 0: Z = -f (the camera's backward axis, a direction); Y = unit(Y0 - (Y0.Z)Z); X = Y x Z.
+   - 1: rotate W0 about its own Y0 so that +Z points at the projection of (c - p) on the plane perpendicular to Y0.
+   - 2: W = [r, u, -f], the camera's own orientation with that axis assignment.
+   - 3: as mode 0 with Z = unit(c - p).
+   - 4: W = minarc(-f -> unit(c - p)) * [r, u, -f].
+   - 5: W = [[-b, a, 0], [a, b, 0], [0, 0, 1]] with (a, b) = unit(c.xy - p.xy): Y is horizontal toward the camera, Z is
+     world up, X = Z x Y (a mirror, det -1). The parent and local rotations are ignored.
+5. The pivot is the node's world origin `p`. Descendants compose with the faced world: `child.world = faced(node).world
+   * child.local`.
+6. Degenerate fallbacks, if a writer needs them (all measure-zero):
+   - mode 0 with |Y0 x f| <= 1e-6: W = [-r, -u, -f];
+   - modes 1 and 5 with an exactly zero projection: W = W0 (mode 1) or I (mode 5);
+   - modes 3 and 4 with |c - p|^2 < 0.001: W = W0;
+   - modes 3 and 4 within about 1.45e-3 rad of the view axis: Z = -f instead of t;
+   - camera looking exactly away (modes 3 and 4): a mirror.
+
+FIELDS for `SceneBillboard` (suggested):
+- 0: aim CameraPlane (direction), front +Z, up +Y, non-rigid, roll from the node's own +Y.
+- 1 and 9: aim CameraPosition, locked axis = the node's own +Y (node-local, world image Y0), front +Z.
+- 2: CameraPlane, rigid, front +Z, up +Y, roll from the camera.
+- 3: CameraPosition, non-rigid, front +Z, up +Y, roll from the node's own +Y.
+- 4: CameraPosition, rigid, front +Z, up +Y, roll from the camera's up swung by the shortest arc.
+- 5: CameraPosition, locked axis = world +Z, front +Y, mirror X, ignores the parent rotation. This needs a vocabulary
+  item for "world-locked, mirrored" if SceneBillboard lacks one.
+
+#### Acceptance test (what was run)
+
+All scripts ran here, one Python process at a time. Peak memory was 542 MiB (`bb_oracle.py`, which maps the FO4 image).
+- `bb_oracle.py`: 200 trials x 10 mode values x 4 engines, plus degenerate scenes and three controls. 34 s.
+  Output: `bb_oracle.json` (every candidate's error per mode) and `bb_oracle.out.txt`.
+- `bb_order.py`: update pass against culling pass (GECK and FO3 with the real NiNode/NiAVObject update code), the
+  Skyrim and FO4 scheduling, and LoadBinary on all four engines. Output: `bb_order.json`, `bb_order.out.txt`.
+- `bb_blender.py`: the constraint stacks below against the GECK output, in three scenarios:
+  - 200 random scenes;
+  - 200 scenes with the node inside a 40-degree view cone;
+  - 200 in-view scenes with upright authoring (Y0 = world +Z) and a camera without roll.
+- `center_skip_check.py`: the near-axis skip; `fo4_sincos_check.py`: FO4's approximate trig.
+- `x360_crosscheck.py`: 15/15 PASS.
+- `make_listings.py` and `listings/`: every cited function, with `vtables.py`/`vtables.json`, `consts.py`/`consts.out.txt`
+  and the emulator `emu25.py` (built by `make_emu25.py` from RE-20's `emu.py`).
+
+#### Open (not settled)
+
+- **Mode 5's mirror at render time.** Its world matrix has determinant -1 on every engine, X360 included. Whether the
+  FNV renderer flips the cull mode for such a transform, or whether retail mode-5 geometry is double-sided (the
+  census has 24 mode-5 occurrences), was not examined.
+  - A symmetric card looks the same either way, apart from triangle winding.
+  - An asymmetric one is shown horizontally flipped.
+- **The FNV PC runtime is not in the corpus.** The GECK stands in for it: GECK, FO3 runtime, Skyrim and FO4 agree
+  numerically, and the X360 FNV build agrees structurally. The facing code of the shipped FalloutNV.exe was not run.
+- **The X360 matrix product order** (VMX128, 0x82286058) is inferred from the transposed storage, not decoded. The X360
+  was not emulated.
+- **Degenerate handling depends on precision.** In the doubly degenerate mode-3 case (camera position on the node's
+  -Y axis with a view direction needing the min-arc), FO3 and FO4 differ from the GECK. Near the thresholds, every
+  engine's result is float32 noise (item 4).
+- **The acceptance tolerance is met on the element metric.** On the stricter axis-angle metric the GECK exceeds
+  1e-6 on one trial of mode 1 (1.05e-6, camera 2.6 degrees off the lock axis); FO3 exceeds it on modes 1 and 3 and FO4
+  on modes 1 and 3. This is conditioning, as quantified above.
+- **Which cameras cull the scene** (reflections, shadows, the pip-boy) was not traced. The node faces the culler's
+  camera.
+- **Negative or zero world scale** was not exercised. Modes 1 and 5 divide by the world scale, and a zero scale gives
+  NaN.
+
+#### Per mode: formula and Blender constraint
+
+The Blender constraints were not run in Blender (forbidden here). Each was re-implemented from Blender's documented
+behavior and compared with the GECK output (`bb_blender.out.txt`). They assume two things:
+- the constrained object's pre-constraint world matrix is the node's pre-facing world transform, located at the node
+  origin (the design's controller/presentation split provides this);
+- the Blender camera has the same view, that is, its world rotation is [r, u, -f]: Blender cameras look down -Z with +Y
+  up.
+
+- **Mode 0, ALWAYS_FACE_CAMERA (and file value 8).** +Z points back along the camera's view axis. It follows the camera
+  direction, not its position, so there is no parallax. +Y stays as close as possible to the node's own animated +Y.
+  - **No single constraint reproduces it.**
+  - Exact two-constraint stack: COPY_ROTATION(camera), then LOCKED_TRACK(lock Z, track Y, target = a helper on the
+    controller's own +Y axis). Measured error 2.2e-7.
+  - Equivalent: LOCKED_TRACK(lock Y, track Z), then DAMPED_TRACK(Z), both aimed at a helper at (node location + the
+    camera's +Z axis). Measured error 1.9e-7. The helper must take the node location from the controller, not from the
+    constrained object, or Blender reports a dependency cycle.
+  - COPY_ROTATION(camera) alone is exact only when Y0 = world +Z and the camera has no roll (1.2e-7). Otherwise it is
+    off by up to 3.1 rad.
+  - DAMPED_TRACK alone (the "minimum arc" reading) is off by up to 3.0 rad.
+- **Mode 1, ROTATE_ABOUT_UP (and 9).** The card turns about its own animated +Y until +Z faces the camera position.
+  - **LOCKED_TRACK(lock Y, track Z, target = camera) reproduces it exactly** (8.1e-7). The degenerate behavior also
+    agrees: neither turns when the camera is on the axis.
+- **Mode 2, RIGID_FACE_CAMERA.** The card takes the camera's orientation (X right, Y up, Z toward the viewer),
+  ignoring its own rotation.
+  - **COPY_ROTATION(target = camera, world space, Replace) reproduces it exactly** (1.8e-7).
+- **Mode 3, ALWAYS_FACE_CENTER.** +Z points at the camera position; +Y stays as close as possible to the node's own
+  animated +Y.
+  - **No single constraint reproduces it in general.**
+  - Exact stack: LOCKED_TRACK(lock Y, track Z, camera), then DAMPED_TRACK(Z, camera). Measured error 7.4e-7, rising
+    to 2.2e-6 on ill-conditioned scenes, which is float32 noise in the engine.
+  - TRACK_TO(track Z, up Y) is exact only when Y0 = world +Z (2.0e-6). Otherwise it is off by up to 3.1 rad.
+  - The engine differs from the stack only in degenerate zones: no facing within 0.0316 units, Z = -f within about
+    1.45e-3 rad of the view axis, and a mirror when the camera looks exactly away.
+- **Mode 4, RIGID_FACE_CENTER.** The camera's orientation, swung by the shortest arc so that +Z points at the camera
+  position.
+  - **No single constraint reproduces it.**
+  - Exact stack: COPY_ROTATION(camera), then DAMPED_TRACK(Z, camera). Measured error 8.1e-7.
+  - COPY_ROTATION alone is off by the node's angle from the view axis: up to 40 degrees in a 40-degree cone, p95
+    0.685 rad.
+  - TRACK_TO fails on roll: p50 0.14 rad even with a level camera.
+- **Mode 5, BSROTATE_ABOUT_UP.** The parent and animated rotation are discarded. +Z is world up and +Y faces the
+  camera horizontally; X = Z x Y, so the frame is **mirrored**.
+  - **No constraint reproduces it, because constraints cannot produce a reflection.**
+  - Exact construction: a rotation reset (COPY_ROTATION from a world-aligned empty), then LOCKED_TRACK(lock Z,
+    track Y, camera), with the geometry and children under a child object of scale (-1, 1, 1). Measured error 7.5e-7.
+  - Dropping the mirror reverses X: 3.14 rad on that axis, which is not visually lossless for asymmetric textures.
+    Keeping the parent rotation is off by up to 3.1 rad.
+- **Values 6 and 7 (and 14, 15).** No facing. No constraint.
+
+### Verifier
+
+I verified `../ANSWER.md` independently, following `BRIEF.md`. I tried to refute each claim and confirm only what my
+own checks support.
+
+- The research was read-only: Python with capstone, pefile and numpy, one process at a time.
+- No build, dotnet, Ghidra or Blender was run, and nothing was written to git.
+- Everything I produced is in this directory. The investigator's files were not modified (their newest mtime is 08:31,
+  from before this work started).
+- I reused only the instruction emulator class `Emu` from `../emu25.py`, which the brief allows. I wrote my own
+  location walk, object layout, stubs, calling conventions, scene generator, candidate models, classifier and
+  controls. I did not run the investigator's scripts or read their receipts as evidence.
+
+#### Verdicts
+
+| # | Claim | Verdict |
+|---|---|---|
+| 1 | Locations: GECK/FO3 `OnVisible`, `RotateToCamera`, `RotateToCenter`, `UpdateWorldData`; X360 PDB addresses | **CONFIRMED** |
+| 2 | Per-mode formulas (the verifier's own oracle with its own candidates, including the current BMT mapping) | **CONFIRMED WITH CORRECTIONS** (the tolerance for modes 3 and 4) |
+| 3a | Mode 5 produces a determinant −1 (mirror) world rotation on every engine, X360 included | **CONFIRMED** |
+| 3b | Mode 0 is not a minimum-arc turn: +Z = −f is a direction, not the camera position, and +Y is the node's own animated Y0 projected onto the view plane | **CONFIRMED** |
+| 3c | The engine uses `value & 7`; FO3/FNV store `value \| 8` on load; bit 3 is the update-controllers flag; 8 and 9 act as 0 and 1 | **CONFIRMED WITH CORRECTIONS** (the version gate is 10.0.1.2, and older files also get bit 3) |
+| 3d | Facing runs in OnVisible, from P*L recomposed from the current local transform, pivoting at the node origin; the children are re-run; translation and scale are unchanged | **CONFIRMED WITH CORRECTIONS** (two edge branches the claim does not cover) |
+| 4 | Does the renderer compensate for the mode-5 mirror? (not examined by the investigator) | **UNSETTLED in general.** No compensation exists in any cull-mode writer I found. It does not matter for the retail sample's mode-5 geometry, which is all drawn double-sided. |
+| 5 | The Blender constraint stacks in `bb_blender.out.txt` | **CONFIRMED WITH CORRECTIONS** (the tolerance for modes 3 and 4 near the view axis) |
+| extra | The degenerate cases of ANSWER item 4, spot-checked with exact scenes | **CONFIRMED** |
+
+#### 1. Locations: CONFIRMED
+
+Receipts: `v_loc.out.txt`, `v_similar.out.txt`, `v_callers.out.txt`, `v_x360.out.txt`, and the listings
+`v_geck_rtc.lst`, `v_fo3_rtc.lst`, `v_sky_rtc.lst`, `v_fo4_rtc.lst` and `v_x360_*.lst`.
+
+**The RTTI walk** went from TypeDescriptor to CompleteObjectLocator (signature 0, offset 0) to the vtable, and then
+compared the NiBillboardNode vtable with the NiNode vtable.
+- GECK: TypeDescriptor 0xEA72A8, locator 0xE30A3C, vtable 0xD73D9C. FO3: 0x120C844, 0x105674C, 0xF66340.
+- Both vtables have 64 slots. The overridden slots are 0, 2, 18-24, 41-43, 47 and 53, exactly as the answer says.
+- Slot 53 is 0x82F940 (FO3 0xCAD1B0). It does `push [culler+0xC]; call 0x82F170 (0xCAD1E0)`, then calls NiNode's own
+  slot 53, 0x80FA90 (0xC8EE40).
+- Slot 46 is the same function in NiBillboardNode, NiNode and NiAVObject (GECK 0x824420, FO3 0xC948F0), so it is not
+  overridden. Its body is UpdateWorldData: world = parent world × local, or local alone when there is no parent.
+- All addresses the investigator emulated match my walk, with no differences: vtable, OnVisible, RotateToCamera,
+  NiNode::OnVisible, UpdateDownwardPass and LoadBinary (`v_loc.out.txt`, last two lines).
+
+**Only one path reaches RotateToCamera** (`v_callers.out.txt`).
+- In each engine it has exactly one direct caller, the OnVisible above.
+- OnVisible's address appears only as data in the vtable slot (GECK 0xD73E70, FO3 0xF66414).
+- RotateToCenter is called only from RotateToCamera, twice: the mode-3 branch and the mode-4 branch.
+
+**Byte similarity to the named functions** (`v_similar.out.txt`) compares difflib ratios of mnemonic sequences.
+- GECK RotateToCamera against Skyrim's map-named RotateToCamera scores 0.738. The wrong pairing, against Skyrim's
+  RotateToCenter, scores 0.220.
+- GECK RotateToCenter against Skyrim's RotateToCenter scores 0.727, against 0.176 for the wrong pairing. OnVisible
+  scores 0.611, against at most 0.095.
+- FO3 is an SSE build, so its ratios against x64 FO4 are lower, but each is still the row maximum. The constants also
+  match: RotateToCamera loads {1e-12, 1e-6, 1}, and RotateToCenter loads {0.001, 0.999999, 1e-6, ±1}, as in FO4's
+  PDB-named functions.
+- Skyrim's map vtable `??_7NiBillboardNode` is 0x13C629C, which equals the RTTI walk.
+
+**X360.** The PDB list has exactly two NiBillboardNode entries: line 2009 `RotateToCamera @ 0x82E64AD8` and line 8452
+`RotateToCenter @ 0x82E647A0`.
+- A scan for `bl` instructions finds one caller of RotateToCamera, at 0x82E658E0, inside 0x82E658B8.
+- That function does `RotateToCamera(this, [culler+0x98])` and then calls 0x82E3DE98. It is the answer's OnVisible.
+- RotateToCamera decodes as 888 words with none undecodable.
+
+**CRT stubs:**
+- GECK 0xC5BB50 is `_CIsqrt`: it contains fsqrt and works on ST0.
+- GECK 0xC5F480 is `_CIacos`, reached through NiACos 0x8097A0, which clamps its input to [−1, 1].
+- FO3 0xD7ED50 and 0xD89C90 are the SSE2 sqrt and acos. They take a double in xmm0, and sqrt is reached only for
+  negative inputs because sqrtsd is inlined.
+
+The investigator's stub choices are the same.
+
+**Camera axes.** The whole answer rests on f = column 0 being the view direction, u = column 1 up and r = column 2
+right. Skyrim's symbol-named `NiCamera::GetWorldDirection`, `GetWorldUpVector` and `GetWorldRightVector` call
+`NiMatrix3::GetCol(0/1/2)` on the camera's world rotation, and GetCol reads elements [k], [3+k] and [6+k]
+(`v_camaxes.out.txt`). The FNV RotateToCamera reads the camera at +0x68, +0x74 and +0x80 (column 0) and negates it.
+
+#### 2. The verifier's own oracle: CONFIRMED WITH CORRECTIONS
+
+Receipts: `v_oracle.out.txt` and `v_oracle.json`, from `v_engine.py`, `v_models.py` and `v_oracle.py`.
+
+**Scenes.**
+- 300 random scenes per effective mode 0-7, on both the GECK and FO3.
+- Rotations are Haar-random (QR decomposition, not quaternions). Parent translation is within ±100 and local
+  translation within ±10. Scales are log-uniform in [0.25, 4].
+- The camera is 0.5-1000 units away in a random direction, independent of its random orientation.
+- Stored flag words run 0-7. The same scenes are then re-run with words 8-15.
+
+**Candidates.** About 600 per scene, all built from the verifier's own reading. They include:
+- the current BMT mapping: minimum-arc of W0 toward −f (mode 0) or toward t (mode 3) for all six fronts; a lock about
+  the world image of local +Z tracking ±X or ±Y at the camera (modes 1, 5 and 9); Shared's CameraPlane target
+  [r, u, −f] (mode 2); and TRACK_TO with world up or camera up (mode 4);
+- all 48 signed permutations of the camera frame;
+- projection frames: every front axis and target, with up sources W0, world Z, camera up and camera right, proper and
+  mirrored;
+- DAMPED_TRACK and LOCKED_TRACK sweeps on bases W0, I and P, proper and mirrored;
+- the mode-5 formula without the mirror, and the mode-5 formula evaluated in W0's frame.
+
+**How the models are scored.**
+- The models take p from the engine's own float32 world translation. With p composed in float64 from the inputs
+  instead, near cameras inflate the error to as much as 7e-6. That error comes from composition rounding, not from
+  the models; it is shown per mode in the receipt.
+- Aliases are candidates that equal the winner within 1e-4 on every trial. They are grouped with it, and the runner-up
+  is the best candidate outside that group.
+
+| mode | winning model (the ANSWER's) | GECK max element error (within 1e-6) | FO3 | runner-up, max axis error | best current-BMT candidate, max / median axis error |
+|---|---|---|---|---|---|
+| 0 | Z=−f, Y=GS(Y0), X=Y×Z | 2.13e-7 (300/300) | 4.00e-7 (300/300) | LOCKED_TRACK(W0, lock Y, +Z→−f), 1.47 rad | minimum-arc on W0 with front +Z: 3.13 / 0.44 rad |
+| 1 | LOCKED_TRACK(W0, lock Y0, +Z→t) | 4.10e-7 (300/300) | 5.59e-7 (300/300) | the mode-3 model, 1.49 rad | lock Z0 (any track axis): ≥ 3.13 / ≥ 2.20 rad |
+| 2 | [r, u, −f] (same as BMT's CameraPlane target) | 1.79e-7 (300/300) | 2.38e-7 (300/300) | 1.571 rad | the BMT model is the winner |
+| 3 | Z=t, Y=GS(Y0), X=Y×Z | 1.48e-6 (**298/300**) | 1.83e-6 (**299/300**) | the mode-1 model, 1.48 rad | minimum-arc on W0 with front +Z: 3.14 / 0.48 rad |
+| 4 | minarc(−f→t)·[r, u, −f] | 3.86e-7 (300/300) | 1.01e-6 (**299/300**) | 2.99 rad | TRACK_TO with world up or camera up: 3.14 rad |
+| 5 | mirror: rows [−b, a, 0], [a, b, 0], [0, 0, 1] | 1.07e-7 (300/300) | 1.07e-7 (300/300) | a mirrored variant with world-Z up, 1.48 rad | lock Z0: ≥ 3.04 / ≥ 2.0 rad |
+| 6, 7 | W0 (no facing) | 2.98e-8 (300/300) | 9.15e-8 (300/300) | ≥ 2.89 rad | not applicable |
+
+**Controls** (in the same receipt):
+- (a) Confusion matrix of each winner against the other modes' outputs. The diagonal is ≤ 5.2e-7. The smallest
+  off-diagonal entry is 1.40 rad, between modes 1 and 3. Modes 6 and 7 are the same model.
+- (b) Engine outputs rotated by 0.01 rad match nothing: the best miss is 9.7e-3 to 9.97e-3.
+- (c) and (d) are listed under 3b.
+
+**Correction (the tolerance).** Modes 3 and 4 do not meet 1e-6 on every trial. The excesses are float32
+conditioning in the engine, not a different model (`v_cond.out.txt`):
+- They grow as the Gram-Schmidt factor 1/sin∠(Y0, t) grows (factor 10.6 on the random-scene outliers).
+- They also grow as the camera looks more directly at the node, because the engine computes acos of a float32 dot
+  product near 1. The error × θ stays at about 3e-8 (θ = angle(−f, t)).
+- On random scenes the worst case is 1.8e-6.
+
+On 200 scenes with the node inside a 40° view cone (`v_blender.out.txt`, "in view"):
+- 14 of 200 mode-3 trials (15 with the Gram-Schmidt formulation) and 10 of 200 mode-4 trials exceed 1e-6.
+- Outside the skip zone the largest excess is 1.2e-5 rad, at θ = 2.6e-3 to 3.9e-2 rad.
+- One mode-4 trial lies inside the documented skip zone, at θ = 4.3e-4 rad. There the engine equals the skip-branch
+  model (Z stays −f) within 6.0e-8, and misses the exact formula by 3.6e-4.
+
+The answer's "every mode SETTLED, ≤ 1e-6 on 200/200" and its in-view figure of ≤ 2.2e-6 therefore understate the
+near-axis case. The formulas are right, but for modes 3 and 4 they hold to about 3e-8/θ, which is still sub-0.001°
+outside the skip zone.
+
+#### 3a. Mode 5 mirror (det −1) on every engine: CONFIRMED
+
+- **GECK and FO3, by emulation.** det(W) is between −1.0000002 and −0.9999998 on 300 of 300 trials. Every other mode
+  is between 0.9999993 and 1.0000007 (`v_oracle.out.txt`). The mirror model matches to 1.07e-7.
+- **Control.** The same construction without the mirror reverses X on every trial: 3.142 rad at both the max and the
+  median (`v_blender.out.txt`).
+- **GECK, by reading the code** (`v_geck_rtc.lst` 0x82F776-0x82F890).
+  - It writes the identity into the world rotation first.
+  - It computes l = (c−p)/s. When hypot(l.x, l.y) ≥ 1e-12 it writes F = [[−y, x, 0], [x, y, 0], [0, 0, 1]].
+  - F is symmetric with determinant −(x² + y²) = −1.
+- **Skyrim** (`v_sky_rtc.lst`; jump-table slot 5 = 0xC41E81): the same stores at the same stack slots.
+- **FO4** (`v_fo4_rtc.lst`; jump-table slot 5 = 0x141BB8821).
+  - It writes identity rows into the world rotation.
+  - The threshold constant is 1e-12 (0x2B8CBCCC).
+  - F rows are (−b, a, 0, 0) through the sign mask, then (a, b, 0, 0), then (0, 0, 1, 0).
+- **X360** (`v_x360_rtc.lst` 0x82E655E8-0x82E65778).
+  - Three SetRow calls to 0x822EED70 write the identity into this+0x80. That helper stores row r at M+16r
+    (`v_x360.out.txt` shows the helper's code).
+  - l = M_mem·(cam+0xB0 − this+0xB0) / [this+0xBC], and the threshold is 1e-12 at 0x821443B0.
+  - F rows are (−[0x1D4], [0x1D0], 0), ([0x1D0], [0x1D4], 0), (0, 0, 1).
+  - F is symmetric and the world was set to I, so the result is F with det −1 however the undecodable VMX128 product
+    (0x82286058) orders its operands.
+
+#### 3b. Mode 0 is not minimum-arc; Z = −f is a direction and the roll comes from Y0: CONFIRMED
+
+- **Classification.** The Gram-Schmidt model is at 2.1e-7 on the GECK and 4.0e-7 on FO3, 300/300. BMT's minimum-arc
+  reading misses by up to 3.13 rad (median 0.44 rad) for the best front, +Z.
+- **Control (c): the position does not matter.** Moving the camera position by up to ±50 units with its orientation
+  fixed, over 50 scenes, changes the mode-0 output by exactly 0.0. The same move changes the mode-3 output by up to
+  1.985. Rotating the camera by 0.3 rad with its position fixed changes the mode-0 output by up to 0.654.
+- **Control (d): the roll follows the node's own Y.** Spinning the local rotation 1 rad about local Z changes only Y0.
+  The output Z column then changes by 1.2e-7, but the axes change by up to 3.017 rad.
+- **Degenerate case** (`v_degen.out.txt`). With the view axis exactly along ±Y0, W = [−r, −u, −f] with error 0.0 on
+  both engines.
+
+#### 3c. `& 7`, `| 8` on load, the flag and its reader: CONFIRMED WITH CORRECTIONS
+
+- **LoadBinary, emulated** with NiNode::LoadBinary stubbed and a fake NiStream (`v_order.out.txt` D).
+  - At NIF 20.2.0.7, file values 0-15 are stored as `value | 8`: 0→0x8, 1→0x9, 8→0x8, 9→0x9, 10→0xA, and so on.
+  - `& 7` gives 8→0, 9→1, 10→2, 11→3, 12→4, 13→5, and 14 and 15 → 6 and 7 (no facing).
+  - The value is read through the binary stream's +8 read function as one element of size 2.
+- **Correction 1.** The direct u16 read starts at stream version **0x0A000102 = 10.0.1.2**, not "10.1.0.2" as
+  ANSWER item 2 and the X360 fact list say.
+  - This is emulated: 0x0A000101 takes the old path, 0x0A000102 reads directly.
+  - The X360 LoadBinary compares against the same constant, built by `lis 0xa00; ori 0x100; ori 2` (0x82E65CEC).
+- **Correction 2.** Older files take the mode from the NiAVObject flags word the stream holds (+0x284) shifted right
+  by 6, with a bit remap below 4.2.0.3. They too end with `| 8`, so "stores value | 8" holds for every version.
+  X360 also calls SetUpdateControllers(1) = `ori 8` at the end of both paths.
+- **Readers and writers of bit 3.**
+  - RotateToCamera's tail builds the children's NiUpdateData with bUpdateControllers = (flags >> 3) & 1. On the GECK
+    this is `shr al,3; and al,1` at 0x82F8C3. On X360 it is `and 8; cntlzw; xori` at 0x82E657F8.
+  - Emulated: the child's byte is 1 for stored words 8-15 and 0 for 0-7.
+  - Slot 41 (UpdateDownwardPass) writes bit 3 from data.bUpdateControllers. Emulated: bit 3 afterwards equals the data
+    flag. Slots 42 and 43 do not touch bit 3; they only save the time.
+  - IsEqual (slot 23) compares `(a ^ b) & 7`. The GECK's slot 24 also masks with `& 7`.
+- **Bit-identical check.** Stored words 8-15 give a world transform bit-identical to 0-7 on 2400 of 2400 scenes, on
+  both engines.
+
+#### 3d. Where the facing runs: CONFIRMED WITH CORRECTIONS
+
+Receipt: `v_order.out.txt`, run on both engines.
+
+- **(A) The update pass.** Slot 41 runs with the real NiNode::UpdateDownwardPass and the real slot-46 UpdateWorldData;
+  only the node's slot 47 bound update is stubbed, in a heap copy of the vtable.
+  - RotateToCamera never executes, and UpdateWorldData does.
+  - The node's world rotation afterwards equals P@L within 3.0e-8 (GECK) and 8.0e-8 (FO3). The child sees P@L.
+  - +0xB0 takes the data time, and bit 3 follows the data flag.
+- **(B) The culling pass.** Slot 53 runs with NiNode::OnVisible stubbed, over modes 0-7 with 25 scenes each and two
+  children.
+  - The camera argument is the culler's +0xC.
+  - Both children are re-updated before NiNode::OnVisible, with time = +0xB0 (0.625), updateControllers = bit 3 (1)
+    and flags 0. Each child sees the final faced world exactly.
+  - The world at NiNode::OnVisible equals a direct RotateToCamera run exactly (0.0).
+  - Translation and scale equal parent×local within a relative 5.6e-8 (GECK) and 7.3e-8 (FO3), so the pivot is the
+    node origin.
+- **Controls.**
+  - A different stale world rotation in the node before the call changes nothing (0.0), so the facing recomposes
+    rather than using a stored world.
+  - A different local rotation changes the result by at least 0.024 (GECK) and 0.060 (FO3) on modes 0, 1, 3, 6 and 7.
+- **Correction: two edge branches.** The composition in RotateToCamera is unconditional:
+  `NiTransform::operator*` at 0x82F1B5 on the parent's world and the local transform. UpdateWorldData has two branches
+  it bypasses.
+  - When the collision-object pointer at +0x1C is set, UpdateWorldData delegates to the collision object
+    (`call [vtbl+0x90]`).
+  - When NiAVObject flags bit 0x200 is set, UpdateWorldData copies the parent's world and ignores the local transform.
+    Emulated with 0x200 set, RotateToCamera still produces P@L: 8.3e-9 against P@L and 1.41 against P.
+  - In both cases the "pre-facing world" is P*L and not the update pass's world. The world translation and scale the
+    facing writes can then differ from the update pass's. So "translation and scale are never changed" holds relative
+    to parent × local, not in these two cases.
+  - Neither case was checked against retail billboards.
+
+#### 4. The mode-5 mirror at render time: UNSETTLED in general
+
+Receipts: `v_cull2.out.txt`, `v_cull3.out.txt`, `v_cull4.out.txt` and `v_mode5_mat.out.txt`.
+
+**What the renderer does.**
+- NiDX9RenderState (vtable by RTTI: GECK 0xE10C3C, FO3 0x1033518) caches its state in slot 26 (+0x68)
+  SetRenderState. The cache is at [this + state·8 + 0x120], the device at +0x10F8, and the call goes through
+  IDirect3DDevice9 +0xE4.
+- The render-state object sets D3DRS_CULLMODE in ApplyStencil (slot 9: GECK 0xC20C20, FO3 0xD66D20) as
+  `table[2·drawMode + swap]`. drawMode is NiStencilProperty flags bits 10-11, and swap is the renderer-global
+  left/right-swap flag at +0xF4.
+- The constructors fill the table the same way in both engines:
+
+  | draw mode | swap 0 | swap 1 |
+  |---|---|---|
+  | CCW_OR_BOTH | CW | CCW |
+  | CCW | CW | CCW |
+  | CW | CCW | CW |
+  | BOTH | NONE | NONE |
+
+- Only slot 19 (Get) and slot 20 (Set, `mov [this+0xF4], bool`) touch the swap flag.
+- Every other CULLMODE write found is a constant. The render-state default is CW (GECK 0xC2B30B, FO3 0xD69F15). The
+  GECK's editor and tool drawing code writes NONE or CW straight to the device (0x74A021, 0x74D2BB, 0x75E82D and
+  0x761FEC).
+- No write found computes anything from a geometry's world rotation, such as a determinant or a scale sign.
+- A mirrored world matrix flips the screen-space winding, so on single-sided geometry the visible face swaps.
+
+**What this means for retail.** All 24 mode-5 primitives in the gate samples (nukagrenadeexplosion01, 12 each LE and
+BE) use NiStencilProperty draw mode BOTH, which is CULLMODE NONE with or without the swap. They are also unlit. The
+mirror therefore changes the image's handedness (a horizontal flip compared with a proper rotation) but not visibility
+or lighting.
+
+**Not settled:**
+- who calls SetLeftRightSwap and when; it is reached through a virtual call, and I did not trace it;
+- the shader-side handedness of lit or normal-mapped materials;
+- whether single-sided mode-5 geometry exists anywhere in the full retail corpus; I checked only the 220 gate samples.
+
+#### 5. The Blender mappings: CONFIRMED WITH CORRECTIONS
+
+Receipts: `v_blender.out.txt` and `v_blender.json`.
+
+I re-implemented COPY_ROTATION, DAMPED_TRACK, LOCKED_TRACK and TRACK_TO from Blender's documented behavior, not from
+its source. The Blender camera rotation is [r, u, −f]. Each stack was scored against my GECK emulation on the 300
+random scenes per mode and on 200 fresh in-view scenes per mode.
+
+| mode | construction | random scenes | in view | wrong construction (control) |
+|---|---|---|---|---|
+| 0 | A: COPY_ROTATION(cam), then LOCKED_TRACK(lock Z, to Y, empty on own +Y) | 2.1e-7 (300/300) | 3.2e-7 (200/200) | COPY_ROTATION only: 3.13 rad; DAMPED_TRACK only: 3.13 rad; world-Z roll helper: 3.13 rad; position target: 3.13 rad |
+| 0 | B: LOCKED_TRACK(lock Y, to Z, empty at p + camera +Z), then DAMPED_TRACK(Z, same) | 2.1e-7 (300/300) | 3.0e-7 (200/200) | (same controls as A) |
+| 1 | LOCKED_TRACK(lock Y, to Z, camera) | 4.1e-7 (300/300) | 5.8e-7 (200/200) | BMT's lock Z with any track axis: 3.14 rad; direction target: 3.14 rad; −Z: 3.14 rad |
+| 2 | COPY_ROTATION(cam) | 1.8e-7 (300/300) | 1.8e-7 (200/200) | TRACK_TO(Z, up Y): 3.05 rad |
+| 3 | LOCKED_TRACK(lock Y, to Z, camera), then DAMPED_TRACK(Z, camera) | 1.5e-6 (298/300) | **1.2e-5 (186/200)** | DAMPED_TRACK only (BMT): 3.14 rad; TRACK_TO: 3.13 rad; LOCKED_TRACK only: 1.48 rad |
+| 4 | COPY_ROTATION(cam), then DAMPED_TRACK(Z, camera) | 3.9e-7 (300/300) | **3.6e-4 (190/200)** | COPY_ROTATION only: 0.70 rad in view; TRACK_TO: 3.14 rad; the two swapped: 0.70 rad |
+| 5 | COPY_ROTATION(world empty), then LOCKED_TRACK(lock Z, to Y, camera), then a child with scale (−1, 1, 1) | 1.1e-7 (300/300) | 9.9e-8 (200/200) | no mirror: 3.142 rad on every trial; (1, −1, 1) child: 3.142 rad; no reset: 3.14 rad; TRACK_TO(Y, up Z) with the mirror: 1.48 rad |
+
+- Every proposed stack reproduces the engine's formula, and every control fails by at least 0.69 rad.
+- **Correction.** In the in-view scenes, the mode-3 and mode-4 stacks deviate from the engine by up to about 1.2e-5
+  rad outside the skip zone. This is the engine's float32 acos noise near the view axis, described in section 2.
+- Inside the skip zone, cos θ ≥ 0.999999, that is θ ≤ about 1.41e-3 rad. There the engine keeps Z = −f and the stack
+  is off by θ (3.6e-4 here, 1.41e-3 at most).
+- ANSWER's in-view figures, 2.2e-6 for mode 3 and 6.9e-7 for mode 4, understate this; my in-view camera sampling puts
+  more cameras close to the axis.
+- All of this is visually lossless, but it should be stated as a bounded approximation near the axis, not as "exact".
+
+#### Extra: degenerate cases (ANSWER item 4): CONFIRMED
+
+Receipt: `v_degen.out.txt`, with exact axis-aligned scenes on both engines.
+
+| case | result |
+|---|---|
+| Mode 0, view axis along +Y0 | [−r, −u, −f], error 0.0 |
+| Mode 0, view axis along −Y0 | the same rule, error 0.0 |
+| Mode 1, camera exactly on the node's Y axis | W0, error 0.0 (control: the camera on world +Y, which is not the node's axis, turns the node, error 1.0) |
+| Mode 5, camera straight above | I, error 0.0 |
+| Modes 3 and 4, camera 0.01 units away | W0, error 1.2e-8 |
+| Mode 4, camera looking exactly away | [−r, −u, f] with det −1, error 0.0 |
+| Mode 3, camera looking exactly away | [−(Y×Z), Y, Z] with Z = f and det −1, error 0.0 |
+
+#### Not re-verified
+
+These are outside the brief's list:
+- Skyrim and FO4 scheduling (UpdateWorldData and OnVisible gating), and their LoadBinary storing the raw value.
+- The FO4 XMScalarSinCos diagnostic.
+- The GECK UpdateWorldBound re-centring.
+- The census interpretation in ANSWER item 9.
+
+I did read by disassembly the Skyrim and FO4 mode-5 blocks and the similarity of their function bodies, as reported
+above.
+
+#### Corrections to carry into ANSWER.md
+
+1. The direct u16 read of the mode happens at NIF ≥ **10.0.1.2** (0x0A000102). Older files also get `| 8`.
+2. The facing's pre-facing world is always P*L. Where UpdateWorldData would use the collision object (+0x1C) or the
+   parent's world alone (NiAVObject flag 0x200), the facing differs from the update pass, translation and scale
+   included.
+3. Modes 3 and 4 match their formulas to about 3e-8/θ (θ = angle(−f, t)): up to about 1e-5 rad just outside the
+   1.41e-3 rad skip zone, not ≤ 1e-6 everywhere. The same applies to the Blender stacks for modes 3 and 4.
+4. Add to Open: CULLMODE in both engines depends only on the stencil draw mode and a renderer-global left/right-swap
+   flag, with no per-geometry handedness check, and the sample's mode-5 geometry is drawn double-sided (BOTH). The
+   swap flag's callers and single-sided mode-5 geometry elsewhere remain open.
