@@ -8,7 +8,13 @@
   properties have no admission rule a 0.5 offset can break; its F-curve keys and its evaluation then differ).
 * hop D, DDS repack: ``repack_target_image`` picks the image; the repack itself happens inside Blender
   (``inside_blender/repack_dds_control.py``: the image re-encoded through ``save()`` and packed again).
-* hop F, blend: ``swap_blend_factors`` exchanges every material's source and destination factors (E and T swapped).
+* hop F, blend: ``swap_blend_factors`` exchanges every material's source and destination factors (E and T swapped),
+  each swapped equation carrying the display record the writer would give it; ``plant_display_nodes`` (design 6.4
+  control C2) moves every declared two-node or anchored fit's nodes to (0, 1) and every one-node fit's node to 0, so a
+  render that still passes would prove the importer ignores the record's constants.
+* hop F, lit route: ``plant_lit_exponent`` (design 6.4 control C4) replaces every declared power lit curve's exponent
+  (lit over's p 1.5) and every generic linear lit curve's exponent other than 1 (SRC_ALPHA/ZERO's p 2.07) by 1, the lit
+  graph before the display-blend change and before review fixes 2 respectively.
 * hop F, ramp: ``declare_linear_vertex_colors`` declares every primitive's vertex colors Linear (the gamma-space
   step omitted).
 * hop F, orientation: ``flip_dds_images`` stores every DDS image upside down.
@@ -132,7 +138,10 @@ def repack_target_image(package_path):
 
 
 def swap_blend_factors(source_path, target_path):
-    """Exchange sourceFactor and destinationFactor in both equations of every enabled blend (E and T swapped)."""
+    """Exchange sourceFactor and destinationFactor in both equations of every enabled blend (E and T swapped). Each
+    swapped equation takes the display record the writer would give it (``probe_builders.display_record_for_blend``),
+    since the importer refuses an enabled affine blend without one; the control is judged against the UNSWAPPED
+    expectation, so the record only has to be the one a writer would emit."""
     swapped = []
 
     def edit(manifest):
@@ -144,10 +153,61 @@ def swap_blend_factors(source_path, target_path):
                 equation = blend.get(key)
                 if equation:
                     equation['sourceFactor'], equation['destinationFactor'] = equation['destinationFactor'], equation['sourceFactor']
+            blend.pop('display', None)
+            display = builders.display_record_for_blend(blend)
+            if display is not None:
+                blend['display'] = display
             swapped.append(index)
 
     _rewrite_package(source_path, target_path, manifest_edit=edit)
     return {'change': 'source and destination factors exchanged', 'materials': swapped}
+
+
+def planted_display_fit(fit):
+    """The fit control C2 plants in place of a declared one (a new dict): a two-node or anchored fit's nodes at x1 0 and
+    x2 1, a one-node fit's node at 0; an exact fit unchanged."""
+    planted = dict(fit)
+    if planted.get('kind') in ('two', 'anchored'):
+        planted.update(x1=0.0, x2=1.0)
+    elif planted.get('kind') == 'one':
+        planted['xa'] = 0.0
+    return planted
+
+
+def plant_display_nodes(source_path, target_path):
+    """Control C2: every enabled blend's display record keeps its form, but a two-node or anchored fit's nodes become
+    x1 0 and x2 1 and a one-node fit's node 0 (the endpoint and black-anchored graphs); exact fits are untouched. The
+    importer accepts the record (x1 in [0, 1], x2 above it and at most 1), so a render that still matches the PRISTINE
+    expectation would show the importer draws a hard-coded rule instead of the record's constants."""
+    planted = []
+
+    def edit(manifest):
+        for index, material in enumerate(manifest.get('materials') or []):
+            display = ((material.get('renderState') or {}).get('blend') or {}).get('display')
+            if display is None or (display.get('fit') or {}).get('kind') not in ('two', 'anchored', 'one'):
+                continue
+            display['fit'] = planted_display_fit(display['fit'])
+            planted.append(index)
+
+    _rewrite_package(source_path, target_path, manifest_edit=edit)
+    return {'change': 'display fit nodes planted: two-node and anchored (x1, x2) -> (0, 1), one-node xa -> 0', 'materials': planted}
+
+
+def plant_lit_exponent(source_path, target_path):
+    """Control C4: every enabled blend's power lit curve (lit over, p 1.5: m = As, tau = 1 - As, today's lit graph) and
+    every generic linear lit curve whose exponent is not 1 (SRC_ALPHA/ZERO, p 2.07: m = As, the route before review
+    fixes 2) takes p 1; nothing else changes. A linear curve already at exponent 1 is left as it is (and not listed)."""
+    planted = []
+
+    def edit(manifest):
+        for index, material in enumerate(manifest.get('materials') or []):
+            lit = (((material.get('renderState') or {}).get('blend') or {}).get('display') or {}).get('lit')
+            if lit is not None and (lit.get('form') == 'power' or (lit.get('form') == 'linear' and float(lit.get('p', 1.0)) != 1.0)):
+                lit['p'] = 1.0
+                planted.append(index)
+
+    _rewrite_package(source_path, target_path, manifest_edit=edit)
+    return {'change': 'lit exponent planted: power and generic linear lit curves p -> 1', 'materials': planted}
 
 
 def declare_linear_vertex_colors(source_path, target_path):

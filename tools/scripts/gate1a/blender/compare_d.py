@@ -1113,6 +1113,71 @@ def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, w
     stats['pivotObjectsCompared'] += 1
 
 
+def compare_display_record(rec, where, entry, record, stats):
+    """An enabled affine render-state blend is drawn by its display record: ``mt_blend_graph`` keeps the package's record
+    verbatim under ``display`` and names the route ``_display_blend_route`` takes (``display``, ``display-lit``,
+    ``display-lit-fallback``); any other material carries no display record. A record of a NIF factor pair must also be
+    the one the harness restates from set B of display_blend_constants.json (probe_builders.display_record_and_kinds),
+    so a drift between the Shared writer's constants and the committed constants file fails here. A pinned or exact bound
+    must agree exactly (1e-12: a pin divided by 255 on both sides); a bound the writer MEASURED at plan time (an
+    untabulated equation's fit, the generic linear lit curve) within DISPLAY_GRID_TOLERANCE, since C# Math.Pow and numpy
+    np.power may differ in the last ulp and a flipped near-tie among the 64 worst cells moves the refinement (review
+    finding 6); every fit and curve parameter still agrees exactly, the generic lit curve's searched exponent included
+    (review fixes 2: its candidates are a hundredth apart, so only a libm-level tie between two could separate the C#
+    choice from the restated one). The self-check shows each of the three failures at its element."""
+    import probe_builders as builders  # noqa: E402 - imported here: only this check needs the writer restatement
+    display = rules.display_record(entry)
+    if display is None:
+        if record.get('display') is not None:
+            rec.fail(where + '/properties/mt_blend_graph/display', 'value', 'readback %s on a material without an enabled '
+                     'affine render-state blend' % _brief(record.get('display')))
+        return
+    if not _deep_equal(record.get('display'), display):
+        rec.fail(where + '/properties/mt_blend_graph/display', 'value', 'readback %s, expected the package record %s'
+                 % (_brief(record.get('display')), _brief(display)))
+    route = rules.display_route(entry)
+    if record.get('route') != route:
+        rec.fail(where + '/properties/mt_blend_graph/route', 'value', 'readback %r, expected %r' % (record.get('route'), route))
+    blend = (entry.get('renderState') or {}).get('blend')
+    if rules.nif_pair(blend, builders.NIF_FACTORS) is not None:
+        expected, kinds = builders.display_record_and_kinds(blend)
+        if not _display_close(display, expected, kinds):
+            rec.fail(where + '/renderState/blend/display', 'value', 'the package declares %s; set B of display_blend_constants.json gives %s'
+                     % (_brief(display), _brief(expected)))
+        stats['displayRecordsAgainstConstants'] += 1
+    stats['displayRecordsCompared'] += 1
+
+
+DISPLAY_GRID_TOLERANCE = 1e-6 / 255.0  # a writer-measured bound, C# against numpy (normalized units)
+
+
+def _display_close(actual, expected, kinds=None):
+    """Display records equal member for member, numbers within 1e-12, except a bound ``kinds`` names grid-measured
+    (``probe_builders.display_record_and_kinds``: the record's ``bound``, or the lit curve's), held within
+    DISPLAY_GRID_TOLERANCE."""
+    kinds = kinds or {}
+    if not (isinstance(expected, dict) and isinstance(actual, dict)) or set(actual) != set(expected):
+        return _close(actual, expected, 1e-12)
+    for key in expected:
+        if key == 'bound':
+            tolerance = DISPLAY_GRID_TOLERANCE if kinds.get('bound') == 'grid' else 1e-12
+            if not _close(actual[key], expected[key], tolerance):
+                return False
+        elif key == 'lit' and isinstance(expected[key], dict):
+            if not _display_close(actual[key], expected[key], {'bound': kinds.get('lit')}):
+                return False
+        elif not _display_close(actual[key], expected[key]):
+            return False
+    return True
+
+
+def _close(actual, expected, tolerance):
+    """Numbers within ``tolerance``; anything else equal."""
+    if isinstance(expected, (int, float)) and isinstance(actual, (int, float)) and not isinstance(expected, bool):
+        return abs(float(actual) - float(expected)) <= tolerance
+    return actual == expected
+
+
 def compare_properties(rec, package, readback, stats):
     """Every mt_* property the importer copies onto materials, the scene and the root."""
     manifest = package.manifest
@@ -1152,6 +1217,7 @@ def compare_properties(rec, package, readback, stats):
             if not _deep_equal(record.get('emission'), emission) or not _deep_equal(record.get('transmission'), transmission):
                 rec.fail(where + '/properties/mt_blend_graph/terms', 'value', 'readback E %s T %s, expected E %s T %s'
                          % (_brief(record.get('emission')), _brief(record.get('transmission')), _brief(emission), _brief(transmission)))
+            compare_display_record(rec, where, entry, record, stats)
         method = 'BLENDED' if emission is not None else 'DITHERED'
         if material.get('surface_render_method') != method:
             rec.fail(where + '/surface_render_method', 'value', 'readback %r, expected %r' % (material.get('surface_render_method'), method))

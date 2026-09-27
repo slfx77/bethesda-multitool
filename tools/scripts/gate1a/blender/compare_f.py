@@ -3,19 +3,44 @@
 
 Probes (inputs from ``probe_builders``, samples from ``inside_blender/probe_render.py``, both run by the driver):
 
-* Blend pairs. The 11 FNV pairs over five known background colors, six source colors and alphas per pair, each through
+* Blend pairs. The 11 FNV pairs over five known background colors, eleven source colors and alphas per pair (six
+  historical ones and the design 6.4 worst-case sources), each through
   three copies of the source texture (a PNG, an uncompressed BGRA8 DDS and a solid-block BC3 DDS; the corpus ships DDS).
   The measured value of a cell is its rendered scene-linear color encoded with the sRGB curve (the Standard view
-  transform), compared per channel with an analytic result within 1/255, the texel being the cell's own ``sourceBytes``.
-  Two analytic models are computed for every cell and both are reported (per pair, and per container in the table):
-    ``display``: Gamebryo's framebuffer blend, out = sf * Cs + df * Cd on display-encoded values, clamped (the source
-                 renderer's result, which design section 6.1 bounds at 1/255);
-    ``linear``:  the importer's drawn graph, E + clamp(T) * Cd with E and T from ``import_rules`` over linear values
-                 (a Transparent BSDF plus an Emission, which Blender composites in scene-linear space), then encoded.
-  The gate holds the ``--blend-model`` reference (default ``display``); the other is a diagnostic that names which
-  space Blender actually blended in. The sample colors are chosen so the two models differ by more than 1/255 on most
-  pairs, so the probe can tell them apart. Control: every pair's source and destination factors exchanged in a package
-  copy (E and T swapped), judged against the unswapped expectation.
+  transform), compared per channel with analytic results, the texel being the cell's own ``sourceBytes``. Three models
+  are computed for every cell and reported (per pair, and per container in the table):
+    ``drawn``:    the display-space fit the package DECLARES for the pair (``renderState.blend.display``, which the
+                  importer requires and draws; the cell carries it as ``display``), composited as Blender does,
+                  E + T * lin(Cd) through the Standard view (display_blend_math.drawn);
+    ``gamebryo``: Gamebryo's framebuffer blend, out = sf * Cs + df * Cd on display-encoded values, clamped (the source's
+                  result; its framebuffer model is inferred for the Gamebryo PC source, display-blend CHALLENGE item 3);
+    ``linear``:   the retired linear graph, E + clamp(T) * Cd with E and T over linear values (a diagnostic: it names
+                  a render that still composites the old way).
+  The gate is fixed, no switch chooses it: every cell within 1/255 of ``drawn`` (Blender draws the declared graph) and
+  within the declared bound + 1/255 of ``gamebryo`` (the reported bound holds on a real render; Exact pairs, bound 0,
+  within 1/255). A probe-design check beside it (``check_blend_exercise``, design 6.4 check 3, no render): each
+  non-exact pair's declared fit reaches its bound - 2/255 against Gamebryo on some cell, recomputed from the cells' own
+  bytes, so the render exercises the bound it holds (the design's five worst-case sources are there for this).
+  Controls: every pair's source and destination factors exchanged in a package copy (E and T swapped, each swapped
+  equation with the display record the writer would give it), judged against the unswapped ``drawn`` expectation; and
+  C2 (``display_node_control``), every declared two-node or anchored fit's nodes planted at (0, 1) and every one-node
+  fit's node at 0, which must miss the pristine ``drawn`` expectation wherever the planted fit moves it by more than
+  1/255 (a render that still matches would show the importer ignores the record's constants).
+* Lit route (``check_lit_blend``, review finding 3, design 6.4 "lit twin probe"). The importer's OWN lit route, one lit
+  family per lit curve it draws (over: power; SRC_ALPHA/ONE: scaled-power; ONE/ONE: constant; premultiplied over
+  ONE/INV_SRC_ALPHA: the generic linear curve at exponent 1; SRC_ALPHA/ZERO: the generic linear curve at its chosen
+  exponent 2.07, review fixes 2), lit blended cells beside one lit twin per texel drawn with a replace blend (the same
+  forward path as the lit cells) and one opaque twin per texel (``check_lit_twins``: in Cycles the two twins agree within
+  0.25/255, which proves the replace route draws L; EEVEE's deferred path quantizes a dark albedo, so there the opaque
+  twin is a recorded diagnostic), under a sun. Every blended lit cell within 1/255 of m(As) L_twin + tau(As) lin(Cd),
+  L_twin the forward twin's rendered color
+  and (m, tau) the declared curve (the importer draws the lit route it declares), and within the declared lit bound +
+  1/255 of Gamebryo blending the lit display color display(L_twin) (the lit bound holds on a real render). Lit and twin
+  cells are read as inner-block means where the probe measured them (``cellMeans``). Control C4
+  (``lit_exponent_control``): every power or generic linear curve's exponent planted at 1 in a package copy must miss the
+  pristine drawn expectation on the over and SRC_ALPHA/ZERO cells (premultiplied over is at exponent 1 already, so the
+  plant leaves it unchanged and it is not applicable).
+* Both engines, every run (design 6.4): hop F renders every probe and control in Cycles AND EEVEE; no switch chooses.
 * Texel rule (``check_texels``, on the blend-pair probe's OPAQUE cells). Unlit opaque cells (no blend, no alpha test, so
   the importer never links the texture's Alpha output) sample every source texel, alpha below 255 included, through each
   container. Every cell must show its STRAIGHT texel within 1/255: the importer loads every image not declared
@@ -101,19 +126,37 @@ FACTOR_VALUE = {  # the NIF AlphaFunction on display-encoded values (design sect
 
 
 def display_model(sf, df, cs_display, a, cd_display):
-    """Gamebryo's framebuffer blend on display-encoded values, clamped to [0, 1]."""
+    """Gamebryo's framebuffer blend on display-encoded values, clamped to [0, 1] (the ``gamebryo`` model)."""
     s, d = FACTOR_VALUE[sf](cs_display, a), FACTOR_VALUE[df](cs_display, a)
     return [min(1.0, max(0.0, cs_display[c] * s[c] + cd_display[c] * d[c])) for c in range(3)]
 
 
 def linear_model(sf, df, cs_display, a, cd_display):
-    """The importer's drawn graph E + clamp(T) * Cd in scene-linear space, displayed through the sRGB curve."""
-    emission, transmission = rules.material_blend({'renderState': {'blend': builders.blend_state(sf, df)}})
+    """The retired linear graph E + clamp(T) * Cd in scene-linear space, displayed through the sRGB curve (the ``linear``
+    diagnostic; the importer still draws it for portable alpha modes only)."""
+    emission, transmission = rules.material_blend({'renderState': {'blend': builders.blend_state(sf, df, with_display=False)}})
     out = rules.unlit_blend_linear(emission, transmission, [decode(c) for c in cs_display], a, [decode(c) for c in cd_display])
     return [encode(v) for v in out]
 
 
-MODELS = {'display': display_model, 'linear': linear_model}
+def drawn_model(display, sf, df, cs_display, a, cd_display):
+    """The display-space fit a package declares, as Blender draws it: E and T per channel from display-space k0 and k1
+    (display_blend_math.fit_terms, which import_model._display_fit_channel draws node for node), then E + T * lin(Cd)
+    through the Standard view."""
+    return [dbm.drawn(display['fit'], sf, df, cs_display[c], a, cd_display[c]) for c in range(3)]
+
+
+MODELS = ('drawn', 'gamebryo', 'linear')
+CONTROL_MODELS = ('drawn', 'linear')  # the E/T control is decided by the drawn model; linear when drawn is masked
+
+
+def cell_models(cell, sf, df, display):
+    """{model: expected display RGB} for one blend cell under the given factors and display record."""
+    cs = [b / 255.0 for b in cell['sourceBytes'][:3]]
+    a = cell['sourceBytes'][3] / 255.0
+    cd = [b / 255.0 for b in cell['backgroundBytes']]
+    return {'drawn': drawn_model(display, sf, df, cs, a, cd), 'gamebryo': display_model(sf, df, cs, a, cd),
+            'linear': linear_model(sf, df, cs, a, cd)}
 
 
 def load_probe(path):
@@ -158,31 +201,26 @@ def blend_cells(spec):
     return [(cell_id, cell) for cell_id, cell in spec['cells'].items() if cell.get('kind', 'blend') == 'blend']
 
 
-def blend_errors(spec, result, swap_expectation=False):
-    """Per pair: per model, the worst per-channel error over its cells (and per texture container), plus per-cell
-    details."""
+def blend_errors(spec, result):
+    """Per pair: per model, the worst per-channel error over its cells (and per texture container), the declared bound,
+    plus per-cell details. The ``drawn`` expectation uses the display record the cell names (the pristine package's)."""
     samples = _samples(result)
     pairs = {}
     for cell_id, cell in blend_cells(spec):
         sample = samples.get(cell_id)
+        display = cell['display']
         pair = pairs.setdefault(cell['pairIndex'], {'pair': cell['pair'], 'fnvFiles': cell['fnvFiles'], 'cells': [],
                                                     'missing': 0, 'worst': {m: 0.0 for m in MODELS},
-                                                    'worstByContainer': {}})
+                                                    'worstByContainer': {}, 'bound': float(display['bound']),
+                                                    'family': display['family'], 'fit': display['fit']})
         if sample is None:
             pair['missing'] += 1
             continue
-        sf, df = cell['sourceFactor'], cell['destinationFactor']
-        if swap_expectation:
-            sf, df = df, sf
-        cs = [b / 255.0 for b in cell['sourceBytes'][:3]]
-        a = cell['sourceBytes'][3] / 255.0
-        cd = [b / 255.0 for b in cell['backgroundBytes']]
         measured = measured_display(sample)
         container = cell.get('container', 'png')
         entry = {'id': cell_id, 'container': container, 'measured': measured, 'spread': sample.get('spread')}
         by_container = pair['worstByContainer'].setdefault(container, {m: 0.0 for m in MODELS})
-        for name, model in MODELS.items():
-            expected = model(sf, df, cs, a, cd)
+        for name, expected in cell_models(cell, cell['sourceFactor'], cell['destinationFactor'], display).items():
             error = max(abs(measured[c] - expected[c]) for c in range(3))
             entry[name] = {'expected': expected, 'error': error}
             pair['worst'][name] = max(pair['worst'][name], error)
@@ -191,63 +229,70 @@ def blend_errors(spec, result, swap_expectation=False):
     return pairs
 
 
-def classify(worst):
-    fits = [name for name, error in worst.items() if error <= TOLERANCE + EPSILON]
-    return 'both' if len(fits) == 2 else (fits[0] if fits else 'neither')
+def pair_passes(pair):
+    """Blender draws the declared fit (within 1/255) and the declared bound holds (within bound + 1/255 of Gamebryo)."""
+    return (not pair['missing'] and pair['worst']['drawn'] <= TOLERANCE + EPSILON
+            and pair['worst']['gamebryo'] <= pair['bound'] + TOLERANCE + EPSILON)
 
 
-def check_blend(result_obj, spec, probe, reference):
-    check = result_obj.check('blend pairs: rendered cells within 1/255 of the %s model (11 FNV pairs)' % reference)
+def fitting_models(worst):
+    """The models a pair's render fits within 1/255."""
+    return sorted(name for name, error in worst.items() if error <= TOLERANCE + EPSILON)
+
+
+def check_blend(result_obj, spec, probe):
+    check = result_obj.check('blend pairs: rendered cells within 1/255 of the declared display fit and within its bound + 1/255 of '
+                             'Gamebryo (11 FNV pairs)')
     pairs = blend_errors(spec, probe)
     table = []
     for index in sorted(pairs):
         pair = pairs[index]
-        verdict = pair['worst'][reference] <= TOLERANCE + EPSILON and not pair['missing']
-        worst_cell = max(pair['cells'], key=lambda c: c[reference]['error']) if pair['cells'] else None
-        row = {'pair': pair['pair'], 'fnvFiles': pair['fnvFiles'], 'passed': verdict,
-               'worstDisplay255': round(pair['worst']['display'] * 255.0, 3), 'worstLinear255': round(pair['worst']['linear'] * 255.0, 3),
-               'fitsModel': classify(pair['worst']), 'missingSamples': pair['missing'],
+        verdict = pair_passes(pair)
+        worst_cell = max(pair['cells'], key=lambda c: c['drawn']['error']) if pair['cells'] else None
+        row = {'pair': pair['pair'], 'fnvFiles': pair['fnvFiles'], 'passed': verdict, 'family': pair['family'], 'fit': pair['fit'],
+               'bound255': round(pair['bound'] * 255.0, 4), 'worstDrawn255': round(pair['worst']['drawn'] * 255.0, 3),
+               'worstGamebryo255': round(pair['worst']['gamebryo'] * 255.0, 3), 'worstLinear255': round(pair['worst']['linear'] * 255.0, 3),
+               'fitsModels': fitting_models(pair['worst']), 'missingSamples': pair['missing'],
                'worstByContainer255': {container: {name: round(error * 255.0, 3) for name, error in worst.items()}
                                        for container, worst in sorted(pair['worstByContainer'].items())}}
         if worst_cell is not None:
             row['worstCell'] = {'id': worst_cell['id'], 'measured255': [round(v * 255.0, 2) for v in worst_cell['measured']],
-                                'expected255': [round(v * 255.0, 2) for v in worst_cell[reference]['expected']]}
+                                'drawn255': [round(v * 255.0, 2) for v in worst_cell['drawn']['expected']],
+                                'gamebryo255': [round(v * 255.0, 2) for v in worst_cell['gamebryo']['expected']]}
         table.append(row)
         if not verdict:
             check.fail(Mismatch('pair %s' % pair['pair'], 'tolerance' if not pair['missing'] else 'presence',
-                                '%s model: worst %.2f/255 at %s (measured %s, expected %s); display model %.2f/255, linear model '
-                                '%.2f/255; %d sample(s) missing' % (reference, pair['worst'][reference] * 255.0,
-                                                                   (worst_cell or {}).get('id'), row.get('worstCell', {}).get('measured255'),
-                                                                   row.get('worstCell', {}).get('expected255'),
-                                                                   pair['worst']['display'] * 255.0, pair['worst']['linear'] * 255.0,
-                                                                   pair['missing'])))
+                                'drawn model: worst %.2f/255 at %s (measured %s, drawn %s); Gamebryo %.2f/255 against the declared bound '
+                                '%.4f/255 (+1/255); linear %.2f/255; %d sample(s) missing'
+                                % (pair['worst']['drawn'] * 255.0, (worst_cell or {}).get('id'), row.get('worstCell', {}).get('measured255'),
+                                   row.get('worstCell', {}).get('drawn255'), pair['worst']['gamebryo'] * 255.0, pair['bound'] * 255.0,
+                                   pair['worst']['linear'] * 255.0, pair['missing'])))
     check.data['pairs'] = table
-    check.data['reference'] = reference
-    fits = {row['pair']: row['fitsModel'] for row in table}
-    check.data['blenderBlendedIn'] = ('display space' if all(v in ('display', 'both') for v in fits.values()) else
-                                      'linear space' if all(v in ('linear', 'both') for v in fits.values()) else 'mixed or neither')
-    check.ok('%d pairs within 1/255 of the %s model' % (len(table), reference))
+    check.data['reference'] = 'drawn (the declared display fit) and gamebryo within the declared bound'
+    fits = [set(row['fitsModels']) for row in table]
+    check.data['blenderBlendedIn'] = ('the declared display fit' if fits and all('drawn' in f for f in fits) else
+                                      'linear space' if fits and all('linear' in f for f in fits) else 'mixed or neither')
+    check.ok('%d pairs draw their declared fit within 1/255 and hold their bound' % len(table))
     return pairs
 
 
-def blend_control(spec, pristine_pairs, control_probe, reference):
-    """(detected, detail, per-model verdicts). Under each model a pair is applicable when its pristine cells passed that
-    model and the swap changes that model's expectation by more than 1/255; it is detected when the control cells miss
-    the UNSWAPPED expectation by more than 1/255. The reference model decides; when every pair the swap changes is
-    masked under the reference (the pristine render misses it), the other model decides and the detail says so."""
+def blend_control(spec, pristine_pairs, control_probe):
+    """(detected, detail, per-model verdicts). Under each model of CONTROL_MODELS a pair is applicable when its pristine
+    cells passed that model and the swap changes that model's expectation by more than 1/255 (the swapped expectation
+    uses the display record the writer gives the swapped equation); it is detected when the control cells miss the
+    UNSWAPPED expectation by more than 1/255. The drawn model decides; when every pair the swap changes is masked under
+    it (the pristine render misses it), the linear model decides and the detail says so."""
     control_pairs = blend_errors(spec, control_probe)
     swap_change = {}
     for _cell_id, cell in blend_cells(spec):
-        cs = [b / 255.0 for b in cell['sourceBytes'][:3]]
-        a = cell['sourceBytes'][3] / 255.0
-        cd = [b / 255.0 for b in cell['backgroundBytes']]
-        for name, model in MODELS.items():
-            straight = model(cell['sourceFactor'], cell['destinationFactor'], cs, a, cd)
-            swapped = model(cell['destinationFactor'], cell['sourceFactor'], cs, a, cd)
+        sf, df = cell['sourceFactor'], cell['destinationFactor']
+        straight = cell_models(cell, sf, df, cell['display'])
+        swapped = cell_models(cell, df, sf, builders.display_record(df, sf))
+        for name in CONTROL_MODELS:
             key = (cell['pairIndex'], name)
-            swap_change[key] = max(swap_change.get(key, 0.0), max(abs(straight[c] - swapped[c]) for c in range(3)))
+            swap_change[key] = max(swap_change.get(key, 0.0), max(abs(straight[name][c] - swapped[name][c]) for c in range(3)))
     per_model = {}
-    for model in MODELS:
+    for model in CONTROL_MODELS:
         verdicts = []
         for index in sorted(pristine_pairs):
             pair = pristine_pairs[index]
@@ -269,7 +314,7 @@ def blend_control(spec, pristine_pairs, control_probe, reference):
         return '%s model: %d of %d applicable pair(s) detected, %d masked' % (
             model, entry['applicable'] - len(entry['missed']), entry['applicable'], entry['masked'])
 
-    other = next(m for m in MODELS if m != reference)
+    reference, other = CONTROL_MODELS
     for model in (reference, other):
         entry = per_model[model]
         if not entry['applicable']:
@@ -279,6 +324,250 @@ def blend_control(spec, pristine_pairs, control_probe, reference):
             return False, 'E/T swap NOT detected on %s%s; %s; %s' % (', '.join(entry['missed']), note, describe(reference), describe(other)), per_model
         return True, 'E/T swap detected%s; %s; %s' % (note, describe(reference), describe(other)), per_model
     return None, 'masked under both models: no pair both passed pristine and changes under the swap; %s; %s' % (describe(reference), describe(other)), per_model
+
+
+EXERCISE_SLACK255 = 2.0  # design 6.4 check 3: a non-exact pair's worst cell must reach its bound within 2/255
+
+
+def check_blend_exercise(result_obj, spec):
+    """Design 6.4 check 3, a PROBE-DESIGN check that needs no render: for each non-exact pair, the analytic error of its
+    declared fit against Gamebryo, recomputed from every cell's own bytes, reaches the declared bound - 2/255 on some
+    cell. Otherwise the render could not show an understated bound; the design's worst-case sources
+    (``probe_builders.BLEND_WORST_SOURCES``) are there for this."""
+    check = result_obj.check('blend pairs: the probe exercises every declared bound (a cell whose declared fit misses Gamebryo '
+                             'by at least the bound - 2/255; design 6.4 check 3, recomputed from the cells\' bytes)')
+    pairs = {}
+    for cell_id, cell in blend_cells(spec):
+        display = cell['display']
+        if float(display['bound']) == 0.0:
+            continue
+        models = cell_models(cell, cell['sourceFactor'], cell['destinationFactor'], display)
+        error = max(abs(models['drawn'][c] - models['gamebryo'][c]) for c in range(3))
+        entry = pairs.setdefault(cell['pair'], {'bound255': float(display['bound']) * 255.0, 'attained255': 0.0, 'at': None})
+        if error * 255.0 > entry['attained255']:
+            entry.update(attained255=error * 255.0, at=cell_id)
+    for pair, entry in sorted(pairs.items()):
+        if entry['attained255'] < entry['bound255'] - EXERCISE_SLACK255:
+            check.fail(Mismatch('pair %s' % pair, 'probe', 'the probe reaches only %.3f/255 of the declared bound %.4f/255 (at %s)'
+                                % (entry['attained255'], entry['bound255'], entry['at'])))
+    check.data['pairs'] = {pair: {'bound255': round(entry['bound255'], 4), 'attained255': round(entry['attained255'], 4),
+                                  'at': entry['at']} for pair, entry in sorted(pairs.items())}
+    check.ok('%d non-exact pairs exercised within %.0f/255 of their bound' % (len(pairs), EXERCISE_SLACK255))
+    return pairs
+
+
+def display_node_control(spec, pristine_pairs, control_probe):
+    """(detected, detail, per-pair verdicts) of control C2, the planted display nodes (``controls.plant_display_nodes``).
+    A pair is applicable when its pristine cells passed (drawn within 1/255 and the bound held) and the planted fit moves
+    its drawn expectation by more than 1/255 on some cell; it is detected when the control cells miss the PRISTINE drawn
+    expectation by more than 1/255. Exact pairs carry no nodes and are not applicable."""
+    import controls
+    control_pairs = blend_errors(spec, control_probe)
+    change = {}
+    for _cell_id, cell in blend_cells(spec):
+        sf, df = cell['sourceFactor'], cell['destinationFactor']
+        planted = dict(cell['display'], fit=controls.planted_display_fit(cell['display']['fit']))
+        straight = drawn_model(cell['display'], sf, df, *_cell_values(cell))
+        moved = drawn_model(planted, sf, df, *_cell_values(cell))
+        change[cell['pairIndex']] = max(change.get(cell['pairIndex'], 0.0), max(abs(straight[c] - moved[c]) for c in range(3)))
+    verdicts = []
+    for index in sorted(pristine_pairs):
+        pair = pristine_pairs[index]
+        if change.get(index, 0.0) <= TOLERANCE + EPSILON:
+            verdicts.append({'pair': pair['pair'], 'verdict': 'not applicable (the planted nodes leave the expectation unchanged)'})
+        elif not pair_passes(pair):
+            verdicts.append({'pair': pair['pair'], 'verdict': 'masked (the pristine pair fails)'})
+        else:
+            worst = control_pairs[index]['worst']['drawn']
+            verdicts.append({'pair': pair['pair'], 'verdict': 'detected' if worst > TOLERANCE + EPSILON else 'NOT DETECTED',
+                             'controlWorst255': round(worst * 255.0, 3), 'plantedChange255': round(change[index] * 255.0, 3)})
+    applicable = [v for v in verdicts if v['verdict'] in ('detected', 'NOT DETECTED')]
+    missed = [v['pair'] for v in applicable if v['verdict'] == 'NOT DETECTED']
+    masked = sum(1 for v in verdicts if v['verdict'].startswith('masked'))
+    if not applicable:
+        return None, 'masked: no pair both passed pristine and moves under the planted nodes (%d masked)' % masked, verdicts
+    if missed:
+        return False, 'planted display nodes NOT detected on %s (%d of %d applicable, %d masked)' % (
+            ', '.join(missed), len(applicable) - len(missed), len(applicable), masked), verdicts
+    return True, 'planted display nodes detected on %d of %d applicable pair(s), %d masked' % (len(applicable), len(applicable), masked), verdicts
+
+
+def _cell_values(cell):
+    """(Cs, As, Cd) of a cell in display units, as ``drawn_model`` takes them."""
+    return ([b / 255.0 for b in cell['sourceBytes'][:3]], cell['sourceBytes'][3] / 255.0, [b / 255.0 for b in cell['backgroundBytes']])
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Lit route (the lit-blend probe: the importer's own lit route against lit twins)
+# --------------------------------------------------------------------------------------------------------------------
+
+
+def _lit_sample(probe):
+    """cell id -> the sample a lit or twin cell is judged on: the inner-block mean where the probe measured one
+    (``cellMeans``, the display-blend variant's lit pass), else the center sample (the fake)."""
+    means = probe.get('cellMeans') or {}
+    samples = _samples(probe)
+    return lambda cell_id: means.get(cell_id) or samples.get(cell_id)
+
+
+def lit_expectation(cell, twin_linear, display=None):
+    """(drawn, gamebryo) per channel of a lit blended cell from its twin's rendered lit color L (scene-linear): drawn
+    m(As) L + tau(As) lin(Cd) with (m, tau) the declared lit curve (``display``, default the cell's); Gamebryo blends the
+    lit display color display(L)."""
+    display = display or cell['display']
+    a = cell['sourceBytes'][3] / 255.0
+    m, tau = dbm.lit_terms(display['lit'], a)
+    cd = [b / 255.0 for b in cell['backgroundBytes']]
+    drawn = [dbm.display(m * twin_linear[c] + tau * dbm.srgb_decode(cd[c])) for c in range(3)]
+    ld = [dbm.display(twin_linear[c]) for c in range(3)]
+    return drawn, [dbm.gamebryo(cell['sourceFactor'], cell['destinationFactor'], ld[c], a, cd[c]) for c in range(3)]
+
+
+def lit_errors(spec, probe):
+    """Per lit pair: the declared lit curve and bound, the worst drawn and Gamebryo errors over its cells, the cells."""
+    sample_of = _lit_sample(probe)
+    pairs = {}
+    for cell_id, cell in spec['cells'].items():
+        if cell.get('kind') != 'lit':
+            continue
+        lit = cell['display']['lit']
+        pair = pairs.setdefault(cell['pairIndex'], {'pair': cell['pair'], 'form': lit['form'], 'litBound': float(lit['bound']),
+                                                    'cells': [], 'missing': 0, 'worst': {'drawn': 0.0, 'gamebryo': 0.0}})
+        sample, twin = sample_of(cell_id), sample_of(cell['twin'])
+        if sample is None or twin is None:
+            pair['missing'] += 1
+            continue
+        twin_linear = [float(v) for v in twin['linear'][:3]]
+        drawn, target = lit_expectation(cell, twin_linear)
+        measured = measured_display(sample)
+        entry = {'id': cell_id, 'measured': measured, 'twinLinear': twin_linear,
+                 'drawn': {'expected': drawn, 'error': max(abs(measured[c] - drawn[c]) for c in range(3))},
+                 'gamebryo': {'expected': target, 'error': max(abs(measured[c] - target[c]) for c in range(3))}}
+        for model in ('drawn', 'gamebryo'):
+            pair['worst'][model] = max(pair['worst'][model], entry[model]['error'])
+        pair['cells'].append(entry)
+    return pairs
+
+
+def lit_pair_passes(pair):
+    """Blender draws the declared lit curve (within 1/255) and the lit bound holds (within bound + 1/255 of Gamebryo)."""
+    return (not pair['missing'] and pair['worst']['drawn'] <= TOLERANCE + EPSILON
+            and pair['worst']['gamebryo'] <= pair['litBound'] + TOLERANCE + EPSILON)
+
+
+TWIN_AGREEMENT = 0.25 / 255.0  # Cycles: the forward (replace-blend) twin against the opaque twin, display units
+
+
+def check_lit_twins(result_obj, spec, probe):
+    """The lit probe's two twins per texel: the forward twin (``path`` forward, a replace blend, the lit cells'
+    reference) and the opaque twin (``path`` deferred). In Cycles they must agree within ``TWIN_AGREEMENT`` in display
+    units, which proves the replace route draws the lit color L unscaled (a lit-route bug that scaled every lit closure
+    would otherwise cancel between the lit cells and a forward twin). In EEVEE the deferred path quantizes a dark albedo
+    (measured 2026-09-27), so the difference is recorded, not judged. Returns the worst difference in display units."""
+    engine = str((probe.get('settings') or {}).get('engine') or probe.get('engine') or '')
+    check = result_obj.check('lit twins: the forward (replace-blend) twin equals the opaque twin in Cycles within %.2f/255'
+                             % (TWIN_AGREEMENT * 255.0))
+    sample_of = _lit_sample(probe)
+    worst, where, missing, rows = 0.0, None, 0, []
+    for cell_id, cell in sorted(spec['cells'].items()):
+        if cell.get('kind') != 'twin' or cell.get('path') != 'forward':
+            continue
+        opaque_id = cell_id.replace('twin_src', 'twinopaque_src', 1)
+        forward, opaque = sample_of(cell_id), sample_of(opaque_id)
+        if forward is None or opaque is None or opaque_id not in spec['cells']:
+            missing += 1
+            continue
+        difference = max(abs(dbm.display(float(forward['linear'][c])) - dbm.display(float(opaque['linear'][c]))) for c in range(3))
+        rows.append({'texel': cell_id, 'difference255': round(difference * 255.0, 3),
+                     'forwardLinear': [round(float(v), 5) for v in forward['linear'][:3]],
+                     'opaqueLinear': [round(float(v), 5) for v in opaque['linear'][:3]]})
+        if difference > worst:
+            worst, where = difference, cell_id
+    check.data.update({'engine': engine, 'twins': rows, 'worst255': round(worst * 255.0, 3), 'worstTexel': where})
+    if missing or not rows:
+        check.fail(Mismatch('lit twins', 'presence', '%d twin pair(s) missing of %d' % (missing, missing + len(rows))))
+    elif 'EEVEE' in engine.upper():
+        check.ok('EEVEE: recorded only (the deferred path quantizes a dark albedo); worst %.2f/255 at %s' % (worst * 255.0, where))
+        return worst
+    elif worst > TWIN_AGREEMENT + EPSILON:
+        check.fail(Mismatch(where, 'tolerance', 'the forward twin differs from the opaque twin by %.3f/255 (at most %.2f/255)'
+                            % (worst * 255.0, TWIN_AGREEMENT * 255.0)))
+    check.ok('%d twin pair(s) agree within %.2f/255 (worst %.3f/255)' % (len(rows), TWIN_AGREEMENT * 255.0, worst * 255.0))
+    return worst
+
+
+def check_lit_blend(result_obj, spec, probe):
+    """The lit route through the real importer (see the module docstring). Returns the per-pair errors."""
+    families = len({cell['pairIndex'] for cell in spec['cells'].values() if cell.get('kind') == 'lit'})
+    check = result_obj.check('lit route: every blended lit cell within 1/255 of m(As) L_twin + tau(As) Cd (the importer\'s declared '
+                             'lit curve) and within its lit bound + 1/255 of Gamebryo on the lit display color (%d lit families)' % families)
+    pairs = lit_errors(spec, probe)
+    table = []
+    for index in sorted(pairs):
+        pair = pairs[index]
+        verdict = lit_pair_passes(pair)
+        worst = max(pair['cells'], key=lambda c: c['drawn']['error']) if pair['cells'] else None
+        row = {'pair': pair['pair'], 'form': pair['form'], 'passed': verdict, 'litBound255': round(pair['litBound'] * 255.0, 4),
+               'worstDrawn255': round(pair['worst']['drawn'] * 255.0, 3), 'worstGamebryo255': round(pair['worst']['gamebryo'] * 255.0, 3),
+               'missingSamples': pair['missing']}
+        if worst is not None:
+            row['worstCell'] = {'id': worst['id'], 'measured255': [round(v * 255.0, 2) for v in worst['measured']],
+                                'drawn255': [round(v * 255.0, 2) for v in worst['drawn']['expected']],
+                                'twinLinear': [round(v, 5) for v in worst['twinLinear']]}
+        table.append(row)
+        if not verdict:
+            check.fail(Mismatch('lit pair %s' % pair['pair'], 'tolerance' if not pair['missing'] else 'presence',
+                                '%s curve: drawn worst %.2f/255 at %s; Gamebryo %.2f/255 against the lit bound %.4f/255 (+1/255); '
+                                '%d sample(s) or twins missing' % (pair['form'], pair['worst']['drawn'] * 255.0, (worst or {}).get('id'),
+                                                                   pair['worst']['gamebryo'] * 255.0, pair['litBound'] * 255.0, pair['missing'])))
+    check.data['pairs'] = table
+    check.data['engine'] = (probe.get('settings') or {}).get('engine') or probe.get('engine')
+    check.ok('%d lit families draw their declared lit curve within 1/255 and hold their lit bound' % len(table))
+    return pairs
+
+
+PLANTED_EXPONENT_FORMS = ('power', 'linear')  # the lit forms whose exponent control C4 plants at 1
+
+
+def lit_exponent_control(spec, pristine_pairs, control_probe):
+    """(detected, detail, per-pair verdicts) of control C4 (``controls.plant_lit_exponent``: every power or generic
+    linear lit curve takes p 1). A pair is applicable when its declared curve is a power or linear curve, its pristine
+    cells passed, and p 1 moves its drawn expectation by more than 1/255 on some cell (with the control's own twins); it is
+    detected when the control cells miss the PRISTINE drawn expectation by more than 1/255. A linear curve already at
+    exponent 1 (premultiplied over) is not applicable: the plant leaves it unchanged."""
+    control_pairs = lit_errors(spec, control_probe)
+    sample_of = _lit_sample(control_probe)
+    verdicts = []
+    for index in sorted(pristine_pairs):
+        pair = pristine_pairs[index]
+        if pair['form'] not in PLANTED_EXPONENT_FORMS:
+            verdicts.append({'pair': pair['pair'], 'verdict': 'not applicable (not a power or linear curve)'})
+            continue
+        change = 0.0
+        for cell_id, cell in spec['cells'].items():
+            twin = sample_of(cell.get('twin')) if cell.get('kind') == 'lit' and cell['pairIndex'] == index else None
+            if twin is None:
+                continue
+            planted = dict(cell['display'], lit=dict(cell['display']['lit'], p=1.0))
+            twin_linear = [float(v) for v in twin['linear'][:3]]
+            straight, _ = lit_expectation(cell, twin_linear)
+            moved, _ = lit_expectation(cell, twin_linear, planted)
+            change = max(change, max(abs(straight[c] - moved[c]) for c in range(3)))
+        if change <= TOLERANCE + EPSILON:
+            verdicts.append({'pair': pair['pair'], 'verdict': 'not applicable (p 1 leaves the expectation unchanged)'})
+        elif not lit_pair_passes(pair):
+            verdicts.append({'pair': pair['pair'], 'verdict': 'masked (the pristine pair fails)'})
+        else:
+            worst = control_pairs[index]['worst']['drawn']
+            verdicts.append({'pair': pair['pair'], 'verdict': 'detected' if worst > TOLERANCE + EPSILON else 'NOT DETECTED',
+                             'controlWorst255': round(worst * 255.0, 3), 'plantedChange255': round(change * 255.0, 3)})
+    applicable = [v for v in verdicts if v['verdict'] in ('detected', 'NOT DETECTED')]
+    missed = [v['pair'] for v in applicable if v['verdict'] == 'NOT DETECTED']
+    if not applicable:
+        return None, 'masked or not applicable: no power or linear curve pair both passed pristine and moves under p 1', verdicts
+    if missed:
+        return False, 'planted lit exponent NOT detected on %s' % ', '.join(missed), verdicts
+    return True, 'planted lit exponent detected on %s' % ', '.join(v['pair'] for v in applicable), verdicts
 
 
 # --------------------------------------------------------------------------------------------------------------------

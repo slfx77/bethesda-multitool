@@ -394,7 +394,9 @@ def compile_blend_state(blend):
 
 
 def material_blend(entry):
-    """import_model._material_blend (lines 2179-2203): (E terms, T terms) or (None, None) for an undrawn blend."""
+    """import_model._material_blend: (E terms, T terms) or (None, None) for an undrawn blend. An enabled affine
+    render-state blend is then drawn by its display record (``display_record``); a portable Blend or Additive alpha
+    mode by the linear graph (``unlit_blend_linear``)."""
     state = entry.get('renderState') or {}
     alpha_mode = enum(entry.get('alphaMode'), ('Opaque', 'Mask', 'Blend', 'Additive'), 'Opaque')
     blend = state.get('blend')
@@ -422,11 +424,79 @@ def poly(terms, s_rgb, s_a):
 
 
 def unlit_blend_linear(emission_terms, transmission_terms, s_rgb_linear, s_a, d_rgb_linear):
-    """The drawn value of an UNLIT blended surface (import_model._blend_closure lines 2061-2095, unlit route):
-    E = max(poly(E, S, Sa), 0), T = clamp(poly(T, S, Sa), 0, 1), out = E + T * Cd, all in Blender's linear space."""
+    """The LINEAR graph: E = max(poly(E, S, Sa), 0), T = clamp(poly(T, S, Sa), 0, 1), out = E + T * Cd, all in Blender's
+    linear space. The importer draws it only for a portable Blend or Additive alpha mode (import_model._blend_closure,
+    unlit route); a render-state blend drew it before the display-blend change (the 2026-09-25 hop F render recorded in
+    fixtures/hop_f_blend_pairs_20260925.json), and hop F keeps it as the ``linear`` diagnostic model."""
     e = [max(v, 0.0) for v in poly(emission_terms, s_rgb_linear, s_a)]
     t = [min(1.0, max(0.0, v)) for v in poly(transmission_terms, s_rgb_linear, s_a)]
     return [e[c] + t[c] * d_rgb_linear[c] for c in range(3)]
+
+
+def display_record(entry):
+    """The display record an enabled affine render-state blend carries (``renderState.blend.display``, verbatim), which
+    import_model._material_blend requires and keeps as ``mt_blend_graph.display``; None for any other material."""
+    blend = (entry.get('renderState') or {}).get('blend')
+    if blend is None or not bool(blend.get('enabled', True)):
+        return None
+    klass, _emission, _transmission = compile_blend_state(blend)
+    return blend.get('display') if klass == 'Affine' else None
+
+
+def display_route(entry):
+    """import_model._display_blend_route: ``display`` for an unlit surface, ``display-lit`` for a lit one whose record
+    carries a lit curve, ``display-lit-fallback`` for a lit one without; None when no display record is drawn."""
+    display = display_record(entry)
+    if display is None:
+        return None
+    if bool(entry.get('unlit', False)):
+        return 'display'
+    return 'display-lit' if display.get('lit') is not None else 'display-lit-fallback'
+
+
+def display_blend(display, emission_terms, transmission_terms, s_rgb_display, s_a):
+    """(E, T) per channel of the importer's display graph for an unlit surface (import_model._display_fit_channel):
+    Sd = clamp(S) on display values (the importer encodes the linear source and clamps it), a = clamp(Sa),
+    k0 = poly(E terms, Sd, a), k1 = poly(T terms, Sd, a), then display_blend_math.fit_terms of the record's fit."""
+    import display_blend_math as dbm
+    a = min(1.0, max(0.0, float(s_a)))
+    out = []
+    for channel in range(3):
+        sd = min(1.0, max(0.0, float(s_rgb_display[channel])))
+        k0 = _poly1(emission_terms[channel], sd, a)
+        k1 = _poly1(transmission_terms[channel], sd, a)
+        out.append(dbm.fit_terms(display['fit'], k0, k1))
+    return out
+
+
+def _poly1(terms, s, s_a):
+    """c0 + c1*S + c2*Sa + c3*S*S + c4*S*Sa for one channel."""
+    c0, c1, c2, c3, c4 = (float(v) for v in terms)
+    return c0 + c1 * s + c2 * s_a + c3 * s * s + c4 * s * s_a
+
+
+def nif_pair(blend, factors):
+    """'SF/DF' when the blend's color and alpha equations are both one NIF factor pair (``factors``: name -> manifest
+    term, probe_builders.NIF_FACTORS) with Add, else None: the record a C#-written NIF blend must carry is then known."""
+    if blend is None:
+        return None
+    names = {}
+    for key in ('colorEquation', 'alphaEquation'):
+        equation = blend.get(key) or {}
+        if enum(equation.get('operation'), ('Add', 'Subtract', 'ReverseSubtract', 'Min', 'Max'), 'Add') != 'Add':
+            return None
+        pair = []
+        for side in ('sourceFactor', 'destinationFactor'):
+            constant, scale, selector = blend_term(equation.get(side) or {})
+            match = [name for name, term in factors.items()
+                     if (tuple(float(v) for v in term['constant']), tuple(float(v) for v in term['scale']),
+                         enum(term['input'], ('Zero', 'SourceColor', 'DestinationColor', 'SourceAlpha', 'DestinationAlpha',
+                                              'SourceAlphaSaturate'))) == (constant, scale, selector)]
+            if len(match) != 1:
+                return None
+            pair.append(match[0])
+        names[key] = '/'.join(pair)
+    return names['colorEquation'] if names['colorEquation'] == names['alphaEquation'] else None
 
 
 def srgb_encode(x):

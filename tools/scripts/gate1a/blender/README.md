@@ -21,11 +21,11 @@ manual Blender step, no hand-made input.
 | `compare_d.py` | Hop D: the readback dump against the package and the exact dump (geometry, node hierarchy and stored transforms, every copied `mt_*` property, native states, stray skin data); control verdicts with element-boundary matching and masking. |
 | `compare_d_anim.py` | Hop D over the animation (gate 1b): owners keyed by node, primitive and material variant; actions, slots, F-curve keys, FREE handles and per-key modes against the package (bit for bit); rest curves derived from the package; Blender's own `FCurve.evaluate` against Blender's restated arithmetic; NLA tracks, active clips, AnimData settings, visibility drivers, stray owners and scene timing. `PackageModel` also gives the static checks the animation's effects (Euler rotation mode, the visibility split, the first clip's frame-0 pose, widened shape-key sliders). |
 | `blender_fcurve.py` | Blender's keyframe F-curve evaluation restated from `fcurve.cc` (key search with the 1e-4-frame threshold, the flat-span shortcut, Float32 `findzero` coefficients with a double root, Float32 `berekeny`, CONSTANT extrapolation) and the residual bound hop D allows between it and Blender. |
-| `compare_f.py` | Hop F: the two blend models, the ramp, the DDS orientation (render and loaded buffers), the transmission route and its bindings by identity; control verdicts. |
+| `compare_f.py` | Hop F: the blend models (drawn, Gamebryo, linear) and the probe-design exercise check, the importer's lit route against lit twins, the ramp, the DDS orientation (render and loaded buffers), the transmission route and its bindings by identity; control verdicts. |
 | `import_rules.py` | The importer's declared conversions (winding reversal, welding, degenerate faces, UV flip, color storage and domain, attribute layouts and domains, shape keys, image color space and alpha mode, material variants, culling, the E/T blend terms, lighting model, depth bias, shear and billboard offsets). Each function names the importer lines it restates; the ones the design states are also pinned by hand vectors from the design (see "Independence argument"). |
-| `probe_builders.py` | Synthetic inputs, built from bytes: the package writer, PNG / uncompressed DDS / BC1 DDS writers, the hop-D coverage package and its exact dump, the three F probe packages and their render specs, the transmission GLB (T, E and COLOR_0) and its expected bindings, the B' control GLB. |
+| `probe_builders.py` | Synthetic inputs, built from bytes: the package writer, PNG / uncompressed DDS / BC1 DDS writers, the hop-D coverage package and its exact dump, the four F probe packages (blend pairs, lit route, ramp, orientation) and their render specs, the transmission GLB (T, E and COLOR_0) and its expected bindings, the B' control GLB; and the Shared writer's display-record decision restated (`display_record_and_kinds`). |
 | `controls.py` | The control builders: each a copy of a pristine input with one declared change. |
-| `inside_blender/probe_render.py` | Runs INSIDE Blender (hop F): reads the loaded image buffers, sets up an orthographic camera, emission backgrounds and a deterministic Cycles CPU render, saves EXR and PNG, samples the requested pixels. |
+| `inside_blender/probe_render.py` | Runs INSIDE Blender (hop F): reads the loaded image buffers, sets up an orthographic camera, emission backgrounds and a deterministic render in the engine the spec names (Cycles on the CPU or EEVEE), saves EXR and PNG, samples the requested pixels; for the lit probe also a sun and the display-blend variant's engine settings and lit pass (inner-block means). |
 | `inside_blender/repack_dds_control.py` | Runs INSIDE Blender (hop-D control): re-encodes one packed DDS through `save()` and packs it again. |
 | `fake_blender.py`, `fake_bpy.py`, `fake_render.py` | The FAKE Blender for the self-check: a Python script taking Blender's command line. It runs the REAL `readback.py` and the REAL importer's root, geometry, image, object-hierarchy, shape-key, native-state and metadata builders against a recording `bpy` stand-in with a float32 `mathutils`, and computes probe renders analytically, delivering each texel as Cycles does for the alpha mode the importer stored (held to the recorded 2026-09-25 render). It refuses to model `PREMUL`, whose texel is recalled on both readings and not yet rendered. Never used for a gate verdict. |
 | `selfcheck_blender_harness.py` | Proves every non-Blender path with the fake (the run prints its expectation count and `selfcheck.json` records it; see "Self-check"). |
@@ -50,9 +50,10 @@ Defaults: `--artifacts` is the current-pin manifest `TestOutput/pin-66bf702-2026
 57 GLBs, 208 packages) plus the go.nif extra `TestOutput/pin-591d083-20260925/extra-go/artifacts.json`; `--blender` is
 `C:/Program Files/Blender Foundation/Blender 5.1/blender.exe`. Other options: `--limit N` and `--filter TEXT` (corpus
 samples, per hop), `--repeats` (B' processes per GLB, 12 for the gate), `--timeout-seconds 900` (per launch),
-`--render-timeout-seconds 1800` (F probe launches), `--admission-timeout-seconds 3600`, `--blend-model display|linear`
-(the F blend reference, see below), `--engine CYCLES|EEVEE`, `--render-samples 16`, `--retry-failed`, `--dry-run`,
-`--allow-blender-version`. A single hop: `bprime`, `d` or `f` in place of `all`.
+`--render-timeout-seconds 1800` (F probe launches), `--admission-timeout-seconds 3600`, `--render-samples 16`,
+`--retry-failed`, `--dry-run`, `--allow-blender-version`. The F blend reference is fixed (see below) and hop F renders
+every probe in both engines, Cycles and EEVEE, on every run; the former `--blend-model display|linear` and
+`--engine CYCLES|EEVEE` switches are gone. A single hop: `bprime`, `d` or `f` in place of `all`.
 
 Exit codes: 0 every selected hop passed with every control detected; 1 a check failed, or a control was not detected, or
 was never exercised or masked; 2 usage, a refused limit or a Blender that is not 5.1.x; 3 aborted (the admission timeout,
@@ -180,20 +181,41 @@ unrepresentable stream, relative and absolute morphs, a flat-shaded primitive, a
 TRS (a quarter turn with a non-uniform scale), node / material / image extras, native-state rows for every owner kind,
 a BC1 DDS and a Non-Color PNG.
 
-**F (render probes on Blender 5.1).**
-- *Blend pairs.* The 11 FNV pairs as unlit textured cells over five emission background columns, six source colors and
-  alphas per pair, rendered with Cycles on the CPU (no denoising, no adaptive sampling, no clamping, Standard view
-  transform, dither 0) and read back from a 32-bit EXR. The measured display value is the scene-linear sample through the
-  sRGB curve; Blender's own 8-bit PNG is cross-checked against it (a diagnostic). Each cell is compared within 1/255
-  with two analytic results, both reported per pair: `display` (Gamebryo's framebuffer, out = sf * Cs + df * Cd on
-  display-encoded values) and `linear` (the importer's drawn graph E + clamp(T) * Cd composited in scene-linear space).
-  The gate holds `--blend-model` (default `display`, the source's result, which section 6.1 bounds at 1/255); the
-  receipt's `blenderBlendedIn` says which space Blender actually blended in. The sample colors make the two models
-  differ by more than 1/255 on most pairs (up to about 57/255 for SRC_ALPHA/INV_SRC_ALPHA), so the probe can tell them
-  apart. Every pair is drawn through three copies of the source texture: the PNG (whose cells keep their historical
-  ids), an uncompressed BGRA8 DDS with the same bytes, and a BC3 DDS of solid 4 x 4 blocks carrying each source's
-  nearest RGB565-exact color and its exact 8-bit alpha (the corpus ships DDS; Cycles decodes it through its own path and
-  EEVEE may sample the blocks directly). The per-pair table reports the worst error per container.
+**F (render probes on Blender 5.1).** Every probe and every probe control is rendered in BOTH engines on every run
+(design 6.4): Cycles on the CPU and EEVEE, one receipt document per engine (`probes-cycles`, `probes-eevee`) and each
+control once per engine; the engine-independent transmission route has its own document.
+- *Blend pairs.* The 11 FNV pairs as unlit textured cells over five emission background columns, eleven source colors
+  and alphas per pair (the six historical ones and the design 6.4 worst-case sources), rendered with no denoising, no
+  adaptive sampling, no clamping, Standard view transform, dither 0, and read back from a 32-bit EXR. The measured display value is the scene-linear sample through the
+  sRGB curve; Blender's own 8-bit PNG is cross-checked against it (a diagnostic). Every enabled blend in the probe
+  package carries the display record the Shared writer emits for it (`renderState.blend.display`: family, fit, bound,
+  lit curve; `probe_builders.display_record_for_blend` restates the writer's classification over set B of
+  `display_blend_constants.json`), and the importer draws that fit. Three analytic results are reported per cell and
+  pair: `drawn` (the declared fit, E and T from display-space k0 and k1, composited as Blender does, E + T * lin(Cd)
+  through the Standard view), `gamebryo` (the source's framebuffer, out = sf * Cs + df * Cd on display-encoded values,
+  clamped) and `linear` (the retired linear graph, a diagnostic). The gate is fixed, with no switch: every cell within
+  1/255 of `drawn` (Blender draws the declared graph) and within the declared bound + 1/255 of `gamebryo` (the reported
+  bound holds on a real render; Exact pairs have bound 0). The receipt's `blenderBlendedIn` names `the declared display
+  fit`, `linear space` or `mixed or neither`. A probe-design check beside it needs no render (design 6.4 check 3,
+  `check_blend_exercise`): each non-exact pair's declared fit reaches its bound - 2/255 against Gamebryo on some cell,
+  recomputed from the cells' bytes (with the worst-case sources every set-B bound is reached within 0.62/255; over
+  within 0.13), so an understated bound would show in the render. Every pair is drawn through three copies of the
+  source texture: the PNG (whose cells keep their historical ids), an uncompressed BGRA8 DDS with the same bytes, and a
+  BC3 DDS of solid 4 x 4 blocks carrying each source's nearest RGB565-exact color and its exact 8-bit alpha (the corpus
+  ships DDS; Cycles decodes it through its own path and EEVEE may sample the blocks directly). The per-pair table
+  reports the worst error per container.
+- *Lit route* (review finding 3, design 6.4 "lit twin probe"): the importer's OWN lit route, one lit family per lit
+  curve it draws: over (power, p 1.5), SRC_ALPHA/ONE (scaled-power), ONE/ONE (constant), premultiplied over
+  ONE/INV_SRC_ALPHA (the generic linear curve at exponent 1, grid-measured lit bound) and SRC_ALPHA/ZERO (the generic
+  linear curve at its searched exponent 2.07, so the render draws the POWER nodes the exponent adds; review fixes 2).
+  Lit blended cells (five texels at
+  alphas 64, 128, 191, 85 and 255, over the five backgrounds) beside one opaque lit twin per texel (the same material
+  without a blend), under one sun of strength pi at normal incidence (angle 0, no shadow, specular factor 0; no
+  indirect light in Cycles). The expectation needs no lighting model: every blended lit cell within 1/255 of
+  m(As) L_twin + tau(As) lin(Cd), with L_twin the twin's rendered color and (m, tau) the declared curve, and within the
+  declared lit bound + 1/255 of Gamebryo blending the lit display color display(L_twin). Lit and twin cells are read as
+  inner-block means (the display-blend variant's lit pass; in Cycles from a border render at 4096 samples, since
+  Cycles' closure pick makes a lit blended cell noisy).
 - *Texel rule* (display-blend design 4.1 and CHALLENGE items 5 and 6), on the same render: unlit OPAQUE cells (no blend,
   no alpha test, so the importer never links the Alpha output) sample every source texel, alpha 64 to 191 included,
   through each container. Every cell must show its STRAIGHT texel within 1/255, because the importer loads every image
@@ -227,9 +249,11 @@ a BC1 DDS and a Non-Color PNG.
 | D | One shape-key vertex moved by +1 source unit in a package copy (every primitive vertex welded to it moves together) | The comparison of the control's readback against the PRISTINE expectation reports a mismatch AT `mesh M prim P/shape_keys/1` (an element boundary: `shape_keys/10` does not count). |
 | D | One packed DDS re-encoded through `save()` and packed again inside Blender (`inside_blender/repack_dds_control.py`) | The comparison reports `images/<index>/packed_sha256`. |
 | D | One animation key moved: +0.5 on key 1 of component 0 of the first Translation, Scale or MorphWeights channel with two keys or more, in a package copy (`controls.move_animation_key`) | The comparison against the PRISTINE package reports `animations/<clip>/channels/<channel>/0`. |
-| F | Every pair's source and destination factors exchanged in a package copy (E and T swapped) | Every pair whose pristine cells passed the model and whose expectation the swap changes misses the unswapped expectation by more than 1/255, under the reference model (or under the other model when the reference is masked on every such pair; the detail says which). |
-| F | The ramp's vertex colors declared Linear in a package copy (the gamma-space step omitted) | Some cell misses tex * vc by more than 1/255. |
-| F | Both DDS images stored upside down in a package copy | Both DDS quads render wrong while the PNG quad does not change. |
+| F (each engine) | Every pair's source and destination factors exchanged in a package copy (E and T swapped; each swapped equation carries the display record the writer would give it, since the importer refuses an enabled affine blend without one) | Every pair whose pristine cells passed the `drawn` model and whose `drawn` expectation the swap changes misses the unswapped expectation by more than 1/255 (or, when `drawn` is masked on every such pair, the same under the `linear` diagnostic; the detail says which). |
+| F (each engine) | C2, planted display nodes (`controls.plant_display_nodes`): every declared two-node or anchored fit's nodes at (0, 1), every one-node fit's node at 0, in a package copy | Every pair whose pristine cells passed and whose `drawn` expectation the planted fit moves by more than 1/255 misses the PRISTINE expectation by more than 1/255 (separations 4.1 to 14.6/255 on the probe): the importer draws the record's constants, not a hard-coded rule. |
+| F (each engine) | C4, planted lit exponent (`controls.plant_lit_exponent`): every power lit curve (lit over, p 1.5) and every generic linear lit curve whose exponent is not 1 (SRC_ALPHA/ZERO, p 2.07) at p 1 in a package copy | The over and SRC_ALPHA/ZERO lit cells miss the PRISTINE lit expectation by more than 1/255 where the pristine lit pair passed (premultiplied over is already at exponent 1: not applicable). |
+| F (each engine) | The ramp's vertex colors declared Linear in a package copy (the gamma-space step omitted) | Some cell misses tex * vc by more than 1/255. |
+| F (each engine) | Both DDS images stored upside down in a package copy | Both DDS quads render wrong while the PNG quad does not change. |
 | F | The transmission GLB with KHR_materials_transmission stripped | readback exits 3 on the route's expectations AND the copy reads back opaque (`--expect-opaque`, re-evaluated with readback.py's own `check_expectations`). |
 | F | The transmission GLB with E and T exchanged (baseColorTexture <-> emissiveTexture, base color RGB <-> emissive factor; `controls.swap_transmission_terms`), design row F's "E and T swapped (both blend checks)" | The binding identity fails at BOTH sockets: Base Color binds E's bytes and Emission Color binds T's. |
 
@@ -244,15 +268,27 @@ an earlier run is never read.
 
 ## Two questions the F probe answers, and one the owner decides
 
-- **Where Blender blends.** The importer draws a blended surface as a Transparent BSDF plus an Emission, which Blender
-  composites in scene-linear space; Gamebryo blends display-encoded values. Section 6.2 marks the Blender side "Exact
-  (probe pending)". If Blender blends in linear space, the default `display` reference FAILS the partial-alpha and
-  additive pairs (the fake shows up to 57/255) while the `linear` model passes: the receipt then names the space and the
-  owner decides whether the gate holds the source's display-space result (and the importer changes) or the drawn graph
-  (`--blend-model linear`).
+- **Where Blender blends.** Answered: Blender 5.1 composites the Transparent BSDF plus Emission as E + T * Cd in
+  scene-linear light (the 2026-09-25 render, 330 of 330 cells to 0.000/255 once the texel is modeled), while Gamebryo
+  blends display-encoded values (inferred for the Gamebryo PC source: a D3D9 8-bit UNORM target without sRGB write; not
+  established for Xbox 360 or PS3 framebuffers). The importer therefore draws a display-space fit for every enabled
+  affine render-state blend (display-blend implementation 2026-09-27): exact where the source's result is affine in the
+  linear destination, otherwise the set-B fit whose error the fidelity row reports as a bound (over 14.1854/255,
+  additive 13.1153, multiplicative 4.1849, SRC_COLOR/SRC_COLOR 15.9039, SRC_ALPHA/SRC_COLOR 16.1405; lit over 36.4189,
+  lit SRC_ALPHA/ONE 45.5909, lit ONE/ONE 43.637). An equation outside every family and tabulated pair (none in the FNV
+  slice-10 census) draws the candidate fit with the smallest grid-measured bound (premultiplied over: the
+  SRC_ALPHA/SRC_COLOR fit, 16.1935/255), and every other lit-scaled equation the generic linear lit curve (design 3.5,
+  m = s(As)^p, tau = t(As)^p) at the exponent from 0.5 to 3, in hundredths, with the smallest grid-measured lit bound
+  (SRC_ALPHA/ZERO: p 2.07, 6.9032/255 where p 1 measures 73.2697; premultiplied over: p 1, 80.1618/255, since it is
+  ONE/ONE at As 0 and the route keeps tau within [0, 1], which its lighting row states). The probe-only variant (`run_display_blend_probe.py`)
+  measured that Cycles and EEVEE draw those graphs within 1/255 of the model, transmission above 1 included through
+  Value nodes; hop F now checks, in both engines, that the importer's own graph does, lit route included, on the same
+  judgment. Owner decision D1 (the additive trade-off) is taken as set B provisionally; set K (exact over black,
+  80.1618/255 at mid gray) is a data edit in the Shared `BlendDisplayConstants` and in
+  `probe_builders.DISPLAY_ADDITIVE_SET`, then a re-pin of the tests and documents `BlendDisplayConstants`' remarks list.
 - **DDS orientation.** `loadedBufferOrientation` answers the section-6.4 question directly.
 - **Texel rule.** `texelRule` per container says whether Blender hands the graph the straight texel under
-  `CHANNEL_PACKED` in the engine rendered (`--engine CYCLES` or `EEVEE`; run both). Before the fix, 47 opaque materials
+  `CHANNEL_PACKED`, per engine (both are rendered on every run). Before the fix, 47 opaque materials
   in the slice-10 packages (17 packages) rendered darker than their source because their BC2/BC3 base texture carries
   alpha below 255 on nonzero texels.
 - **Color ramp.** Expected to pass as the importer multiplies vertex colors in the declared space (RE-11 is still an
@@ -260,11 +296,13 @@ an earlier run is never read.
 
 ## Estimate
 
-About 1,150 Blender launches for the full run: `--version` (1), B' 58 GLBs x 12 + the control 12 (708), D 209 packages
-plus the synthetic set, import and readback each (420) plus 4 control launches, F 15. Assumed per launch on this host
+About 1,175 Blender launches for the full run: `--version` (1), B' 58 GLBs x 12 + the control 12 (708), D 209 packages
+plus the synthetic set, import and readback each (420) plus 4 control launches, F 39 (per engine 18: four probes and
+their five controls, an import and a probe launch each; plus the transmission route's three readbacks). Assumed per launch on this host
 (not measured, Blender has not been run here): 3 to 5 s for a B' import (Blender start plus a small GLB), 5 to 10 s
 each for a D import and an `--include-values` readback (larger packages up to 20 MB), 10 to 30 s for an F render. That
-gives roughly 45 to 60 min for B', 35 to 70 min for D and 3 to 7 min for F: **about 1.5 to 2.5 hours** when memory is
+gives roughly 45 to 60 min for B', 35 to 70 min for D and 8 to 20 min for F (the lit probe's Cycles border render at 4096
+samples included): **about 1.5 to 2.5 hours** when memory is
 available, plus any admission waits. The smoke run is 48 launches, 5 to 8 minutes. Per-launch peak private bytes
 are expected well under the 4 GiB ceiling (a 20 MB package; the fake measured 0.05 to 0.65 GiB for a Python process).
 
@@ -272,7 +310,8 @@ are expected well under the 4 GiB ceiling (a 20 MB package; the fake measured 0.
 
 - What is independent of the code under test: the readback dump (Blender's stored data, parsed from JSON), every
   package and GLB value (read with the gate-1a readers), the exact mesh dump (the C# side), the blend expectations from
-  the NIF factor definitions (display model), the ramp and orientation expectations typed from the authored bytes, the
+  the NIF factor definitions (the `gamebryo` model) and the declared display fit evaluated by the committed
+  `display_blend_math` (the `drawn` model), the ramp and orientation expectations typed from the authored bytes, the
   transmission bindings read from the GLB itself, and every direct `mt_*` copy (compared with the package member it
   copies).
 - What is NOT independent, said plainly: hop D's geometry expectation applies the importer's DECLARED conversions,
@@ -311,10 +350,20 @@ environment scrub; serial launches and the cross-process Global run mutex; the v
 relaunched, one launch after a deleted receipt, two after a changed input, a failed launch kept until
 `--retry-failed`); `--limit`, `--filter`, `--dry-run`; a missing declared file failing its sample; hop D on a
 hand-typed readback and every mutation (hierarchy, transforms, parent inverses, copied properties, native states, stray
-skin data included); `import_rules` against the design's hand vectors and against the importer; the blend models on hand
-values; every B', D and F verdict including masking, element boundaries and the detail cap; the transmission binding
+skin data included); `import_rules` against the design's hand vectors and against the importer, the importer's display
+graph against `import_rules.display_blend` and its refusal of a record-less blend; the untabulated candidate choice and
+the generic linear lit curve (its searched exponent included) against the numpy mirror of the C# routine; the
+importer's lit factors against `display_blend_math` for every lit form; hop D's display-record checks each failing at
+its element (a changed `mt_blend_graph.display`, an unlit route on a lit surface, a package record drifting from set B)
+and counting records against the constants end to end; the blend models (drawn, Gamebryo, linear) on hand values; the
+probe exercising every declared bound (design 6.4 check 3), failing on bounds planted 3/255 above what the probe
+attains; hop F's bound-holds clauses failing on bounds planted 2/255 below what a render drawing the declared fits and
+curves attains (blend pairs and lit route); every B', D and F verdict including masking, element boundaries and the
+detail cap; hop F in both engines with its twelve controls (C2 and C4 included), the retired lit route failing the lit
+check on the tabulated curves, and an ideal Gamebryo framebuffer failing the drawn and lit checks while holding every
+bound; the transmission binding
 identity and the E/T swap verdict; the DDS writers against both decoders; the probe script's pixel helpers; the control
-builders; and every hop end to end through the fake, passing and failing each way a real run can (crossed E/T
+builders (C2's planted nodes and C4's planted exponent included); and every hop end to end through the fake, passing and failing each way a real run can (crossed E/T
 bindings, a dropped COLOR_0, a masked D candidate, a stale probe result next to a failed control launch, and B'
 controls failing without the signature or in every process included). Use `--skip-end-to-end` for the fast half and `--real-packages N` to
 bound the real-package cross-check.
@@ -340,7 +389,19 @@ bound the real-package cross-check.
   PNG-versus-EXR difference recorded per probe shows it if not.
 - Hop F's viewer half (Khronos Sample Viewer or three.js for the transmission route) is not a Blender hop and is not
   covered here.
-- `EEVEE` is available through `--engine EEVEE` but not the default: Cycles on the CPU renders the Transparent BSDF plus
-  Emission deterministically in background mode without a GPU.
+- Hop F renders both engines on every run (design 6.4), which doubles its launches; EEVEE needs a GPU context in
+  background mode, which the probe-only variant had on this host.
+- Hop D holds `mt_blend_graph.display` to the package's record and `route` to `import_rules.display_route`, and every
+  C#-written record of a NIF factor pair to `probe_builders.display_record_and_kinds` (set B of the committed constants
+  file): a drift between the Shared writer's constants and `display_blend_constants.json` fails hop D. A pinned or exact
+  bound must agree to 1e-12; a bound the writer measured at plan time (an untabulated equation's fit, the generic
+  linear lit curve) within 1e-6/255, since C# `Math.Pow` and numpy may differ in the last ulp (review finding 6); every
+  fit and curve parameter agrees exactly, the generic curve's searched exponent included (its candidates are a
+  hundredth apart, and the restated search reproduces the C# choice on every equation of
+  `derive/review_fixes2_mirror.json`; a libm-level tie between two exponents would read as drift).
+- Design 6.4 control C3 (the texel declared premultiplied) is NOT implemented: the fake refuses to model `PREMUL`,
+  whose texel is recalled on both readings and not yet rendered, so the self-check could not hold an expectation for
+  it, and the importer's `PREMUL` load under a render-state equation is itself an open item (no fidelity row reports
+  it). Hop F's texel rule plus the recorded 2026-09-25 render still discriminate straight from premultiplied texels.
 - A package the importer refuses (`import_model:` on stderr, exit 1) fails its D sample; the admission rows that should
   have kept such an item out of a package are not re-derived here.

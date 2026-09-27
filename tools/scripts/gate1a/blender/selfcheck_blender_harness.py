@@ -24,18 +24,32 @@ Sections:
     included), import_rules against the DESIGN's declared conversions (hand vectors typed from sections 6.2 to 6.4,
     not from the importer), import_rules against the importer's own pure functions (tables, the E/T terms of the 11
     pairs typed by hand, and every real package of the gate manifest when it is present; a disagreement is a finding
-    to adjudicate against the design, never presumed an oracle bug), the two blend models on hand values, the fake's
+    to adjudicate against the design, never presumed an oracle bug), the display records the harness restates for the
+    11 pairs (set B), an untabulated equation (the smallest candidate) and a lit-scaled one (the generic linear lit
+    curve) against the numpy mirror of the C# routine, and the importer's display graph against
+    import_rules.display_blend on a (Cs, As) grid and its lit factors against display_blend_math (every lit form), with
+    the record-less refusal as its control, the three blend models (drawn, Gamebryo, linear) on hand values, the fake's
     texel model against the RECORDED 2026-09-25 Blender render (``fixtures/hop_f_blend_pairs_20260925.json``: STRAIGHT
     reproduces it, straight texels are the control that must miss it, and the unmeasured PREMUL texel is refused) and the
     texel-rule check on analytic renders, the B'
     launch, sample and control verdicts (the control counts only the set-order defect's signature), the D control
     verdict with element-boundary matching and masking past the detail cap, the transmission binding identity and its
     E/T swap verdict, the DDS writers (BC3 included) against both decoders and the blend probe's three texture copies at
-    every cell texel, the probe script's pixel helpers, the control builders
-    against independently built controls, and (when restored) the Khronos validator on the synthetic GLBs.
- 4. Every hop end to end through the fake: everything passes with every control detected; a linear-space compositor
-    fails the display reference and says so; the linear reference passes it with straight texels on every container; an
-    importer that leaves images at Blender's default STRAIGHT fails the texel rule, which names Cycles premultiplication;
+    every cell texel (the design's worst-case sources included), the probe script's pixel helpers, the control builders
+    against independently built controls (C2's planted nodes and C4's planted exponent included), hop D's display-record
+    checks each failing at its element (a changed mt_blend_graph display, an unlit route on a lit surface, a package
+    record drifting from set B), hop F's bound-holds clauses failing on bounds planted below what a render drawing the
+    declared fits attains (blend pairs and lit route) and check 3 failing on bounds planted above what the probe
+    attains, and (when restored) the Khronos validator on the synthetic GLBs.
+ 4. Every hop end to end through the fake: everything passes with every control detected when Blender draws the
+    declared display fit and lit curve, with straight texels on every container, in BOTH engines (hop F renders Cycles
+    and EEVEE on every run: a probes document per engine, the factor-swap, display-node, lit-exponent, ramp and DDS
+    controls per engine); the retired linear-space graph fails the drawn reference and the receipt says so, and the
+    retired lit route fails the lit check on the tabulated curves and on SRC_ALPHA/ZERO's generic curve at exponent 2.07
+    while the generic linear curve at exponent 1 (the same graph) passes; hop D held the blend probe's display records
+    against the constants file; an ideal Gamebryo framebuffer holds every declared bound and lit bound yet fails the drawn
+    and lit checks (hop F judges the graph the package declares); an importer that leaves images at Blender's default STRAIGHT
+    fails the texel rule, which names Cycles premultiplication;
     flipped DDS loading, dropped transmission,
     crossed E/T bindings, a dropped COLOR_0, corrupted shape keys and a refusing importer each fail with their control
     masked; a masked D candidate is skipped and the control still runs; a failed control launch next to a stale probe
@@ -47,6 +61,7 @@ Usage: python selfcheck_blender_harness.py [--out DIR] [--skip-end-to-end] [--re
 """
 
 import argparse
+import collections
 import datetime
 import hashlib
 import io
@@ -75,6 +90,7 @@ import controls  # noqa: E402
 import import_rules as rules  # noqa: E402
 import probe_builders as builders  # noqa: E402
 import run_blender_hops as run  # noqa: E402
+from gate1a_common import HopResult  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(GATE1A, '..', '..', '..'))
 FAKE = os.path.join(HERE, 'fake_blender.py')
@@ -670,6 +686,188 @@ def tiny_readback(readback, manifest, png_sha, png_length):
         'actions': []}
 
 
+DISPLAY_MATERIAL = 'blended'  # the hand-typed blended material of ``display_record_checks``
+
+
+def display_record_readback(entry, record_edit=None):
+    """The readback a Blender import of one blended material would write, TYPED BY HAND from the importer's declared
+    rules: the copied mt_* properties and ``mt_blend_graph`` with the package's display record verbatim and the route the
+    lit surface draws (``display-lit``: the record carries a lit curve). ``record_edit`` changes ``mt_blend_graph``."""
+    emission, transmission = rules.material_blend(entry)
+    record = {'alphaMode': entry['alphaMode'], 'source': 'renderState', 'class': 'Affine', 'emission': emission,
+              'transmission': transmission, 'display': json.loads(json.dumps(entry['renderState']['blend']['display'])),
+              'route': 'display-lit', 'transmissionReadsSourceColor': False}
+    if record_edit is not None:
+        record_edit(record)
+    portable = {member: value for member, value in entry.items() if member not in ('source', 'renderState', 'extras')}
+    props = {'mt_material_index': 0, 'mt_name': entry['name'], 'mt_lighting_model': entry['lightingModel'],
+             'mt_portable': json.dumps(portable), 'mt_render_state': json.dumps(entry['renderState']),
+             'mt_blend_graph': json.dumps(record)}
+    return {'materials': [{'name': entry['name'], 'surface_render_method': 'BLENDED', 'properties': props}]}
+
+
+def display_record_checks(report):
+    """Review fixes 2, finding 5: hop D's display-record checks (``compare_d.compare_display_record``, reached through
+    ``compare_properties`` as a real hop D reaches it) each fail at their element on a hand-typed lit
+    SRC_ALPHA/INV_SRC_ALPHA material: the readback's ``mt_blend_graph.display`` differing from the package record, the
+    route ``display`` recorded on a lit surface, and a package record whose x1 drifts 0.001 from set B (the drift check,
+    the only guard between the Shared BlendDisplayConstants and the committed constants file). The pristine readback
+    passes and counts one record against the constants, so a regression that skips the drift branch (``nif_pair``
+    returning None, a kinds lookup falling through) fails the last expectation."""
+    def run_properties(entry, readback):
+        check = HopResult('D', 'display-record').check('display records')
+        rec = compare_d.Recorder(check)
+        stats = collections.Counter()
+        compare_d.compare_properties(rec, types.SimpleNamespace(manifest={'materials': [entry], 'images': []}), readback, stats)
+        rec.finish()
+        return [where for where in rec.wheres if where.startswith('materials/')], stats
+
+    entry = {'name': DISPLAY_MATERIAL, 'alphaMode': 'Blend', 'unlit': False, 'lightingModel': 'MetallicRoughness',
+             'renderState': {'blend': builders.blend_state('SRC_ALPHA', 'INV_SRC_ALPHA')}}
+    where = 'materials/%s' % DISPLAY_MATERIAL
+    pristine, stats = run_properties(entry, display_record_readback(entry))
+    report.expect('hop D accepts the hand-typed readback of a lit blended material and holds its display record against set B '
+                  '(one record against the constants)',
+                  not pristine and stats['displayRecordsCompared'] == 1 and stats['displayRecordsAgainstConstants'] == 1,
+                  (pristine, dict(stats)))
+
+    def changed_display(record):
+        record['display']['fit']['x1'] += 0.001
+
+    def unlit_route(record):
+        record['route'] = 'display'
+
+    drifted = json.loads(json.dumps(entry))
+    drifted['renderState']['blend']['display']['fit']['x1'] += 0.001
+    cases = (('a display member changed in mt_blend_graph', entry, display_record_readback(entry, changed_display),
+              where + '/properties/mt_blend_graph/display'),
+             ("the route 'display' recorded on a lit surface", entry, display_record_readback(entry, unlit_route),
+              where + '/properties/mt_blend_graph/route'),
+             ('a package record whose x1 drifts 0.001 from set B (the readback copying it)', drifted,
+              display_record_readback(drifted), where + '/renderState/blend/display'))
+    for label, package_entry, readback, element in cases:
+        wheres, _stats = run_properties(package_entry, readback)
+        report.expect('hop D fails %s at %s, and nowhere else on the material' % (label, element),
+                      wheres == [element], wheres)
+
+
+def lit_twin_checks(report):
+    """Hop F's lit-twin check (``compare_f.check_lit_twins``) on synthetic probes: equal twins pass in Cycles; a forward
+    twin 1/255 off the opaque twin (display units) fails in Cycles at that texel; the same offset in EEVEE passes and is
+    recorded (the deferred path quantizes a dark albedo); a missing opaque twin fails."""
+    import display_blend_math as dbm
+    spec = {'cells': {'twin_src0': {'kind': 'twin', 'path': 'forward'}, 'twinopaque_src0': {'kind': 'twin', 'path': 'deferred'},
+                      'twin_src1': {'kind': 'twin', 'path': 'forward'}, 'twinopaque_src1': {'kind': 'twin', 'path': 'deferred'}}}
+    base = {'twin_src0': [0.6, 0.074, 0.0103], 'twin_src1': [0.21, 0.21, 0.21]}
+
+    def probe(engine, offset255=0.0, drop=None):
+        means = {}
+        for cell_id, linear in base.items():
+            shifted = [dbm.srgb_decode(dbm.display(v) + offset255 / 255.0) for v in linear] if cell_id == 'twin_src1' else linear
+            means[cell_id] = {'linear': shifted}
+            means[cell_id.replace('twin_src', 'twinopaque_src')] = {'linear': list(linear)}
+        if drop:
+            means.pop(drop)
+        return {'settings': {'engine': engine}, 'cellMeans': means}
+
+    verdicts = {}
+    for label, engine, offset, drop in (('equal', 'CYCLES', 0.0, None), ('offset', 'CYCLES', 1.0, None),
+                                        ('eevee-offset', 'BLENDER_EEVEE', 1.0, None), ('missing', 'CYCLES', 0.0, 'twinopaque_src0')):
+        result = HopResult('F', 'lit-twins-%s' % label)
+        compare_f.check_lit_twins(result, spec, probe(engine, offset, drop))
+        check = result.checks[0]
+        verdicts[label] = (check.passed, [m.where for m in check.mismatches], check.data.get('worst255'))
+    report.expect('the hop F lit-twin check passes equal twins in Cycles, fails a forward twin 1/255 off the opaque twin in '
+                  'Cycles at that texel, records (passes) the same offset in EEVEE, and fails a missing opaque twin',
+                  verdicts['equal'][0] is True and verdicts['offset'][0] is False and verdicts['offset'][1] == ['twin_src1']
+                  and verdicts['eevee-offset'][0] is True and abs(verdicts['eevee-offset'][2] - 1.0) < 0.01
+                  and verdicts['missing'][0] is False,
+                  verdicts)
+
+
+def bound_holds_checks(report, out, blend_package, blend_spec):
+    """Review fixes 2, finding 6: hop F's bound-holds criterion and check 3 each shown to fail on their own. The fake
+    renders the blend probe and the lit probe drawing exactly the declared fits and curves (``renderModel`` drawn,
+    straight texels), so the drawn half of every check passes; then the declared bounds are planted 2/255 below what the
+    render attains against Gamebryo (``pair_passes`` / ``lit_pair_passes`` allow 1/255), which must fail every planted
+    pair on the Gamebryo criterion alone; and check 3 (``check_blend_exercise``) must fail a bound planted 3/255 above
+    the error the probe attains and pass one planted 1/255 above (its slack is 2/255)."""
+    import fake_render
+    from package_reader import Package
+    work = fresh(out, 'bound-holds')
+
+    def render(package_path, spec):
+        package = Package(package_path)
+        try:
+            modes = {index: 'CHANNEL_PACKED' for index in range(len(package.manifest['images']))}
+        finally:
+            package.close()
+        return fake_render.render(package_path, spec, {'renderModel': 'drawn'}, modes)
+
+    probe = render(blend_package, blend_spec)
+    pristine = HopResult('F', 'bound-holds')
+    pairs = compare_f.check_blend(pristine, blend_spec, probe)
+    understated = json.loads(json.dumps(blend_spec))
+    planted = {}
+    for cell in understated['cells'].values():
+        if cell.get('kind', 'blend') == 'blend' and float(cell['display']['bound']) != 0.0:
+            bound = max(pairs[cell['pairIndex']]['worst']['gamebryo'] - 2.0 / 255.0, 0.0)
+            cell['display'] = dict(cell['display'], bound=bound)
+            planted[cell['pair']] = round(bound * 255.0, 3)
+    result = HopResult('F', 'bound-understated')
+    compare_f.check_blend(result, understated, probe)
+    check = result.checks[0]
+    failed = sorted(m.where for m in check.mismatches)
+    drawn_ok = all(row['worstDrawn255'] <= 1.0 for row in check.data['pairs'])
+    report.expect('hop F\'s blend check fails every non-exact pair whose bound is planted 2/255 below what the fake render '
+                  'attains against Gamebryo, while that render draws every declared fit within 1/255 (the bound-holds clause '
+                  'alone fails them; the pristine bounds pass)',
+                  pristine.checks[0].passed is True and drawn_ok and len(planted) == 8
+                  and failed == sorted('pair %s' % pair for pair in planted),
+                  (pristine.checks[0].passed, drawn_ok, planted, failed))
+
+    exercise = HopResult('F', 'exercise')
+    attained = compare_f.check_blend_exercise(exercise, blend_spec)
+    verdicts = {}
+    for above in (3.0, 1.0):
+        overstated = json.loads(json.dumps(blend_spec))
+        for cell in overstated['cells'].values():
+            if cell.get('kind', 'blend') == 'blend' and cell['pair'] in attained:
+                cell['display'] = dict(cell['display'], bound=(attained[cell['pair']]['attained255'] + above) / 255.0)
+        result = HopResult('F', 'exercise-%g' % above)
+        compare_f.check_blend_exercise(result, overstated)
+        verdicts[above] = (result.checks[0].passed, sorted(m.where for m in result.checks[0].mismatches))
+    report.expect('check 3 fails every non-exact pair whose bound is planted 3/255 above the error the probe attains, and '
+                  'passes bounds planted 1/255 above (within its 2/255 slack)',
+                  exercise.checks[0].passed is True and verdicts[3.0][0] is False
+                  and verdicts[3.0][1] == sorted('pair %s' % pair for pair in attained) and verdicts[1.0] == (True, []),
+                  verdicts)
+
+    lit_package = os.path.join(work, 'lit.zip')
+    lit_spec = builders.build_lit_blend_probe(lit_package, os.path.join(work, 'lit.json'))
+    lit_probe = render(lit_package, lit_spec)
+    pristine = HopResult('F', 'lit-bound-holds')
+    lit_pairs = compare_f.check_lit_blend(pristine, lit_spec, lit_probe)
+    understated = json.loads(json.dumps(lit_spec))
+    planted = {}
+    for cell in understated['cells'].values():
+        if cell.get('kind') == 'lit':
+            bound = max(lit_pairs[cell['pairIndex']]['worst']['gamebryo'] - 2.0 / 255.0, 0.0)
+            cell['display'] = dict(cell['display'], lit=dict(cell['display']['lit'], bound=bound))
+            planted[cell['pair']] = round(bound * 255.0, 3)
+    result = HopResult('F', 'lit-bound-understated')
+    compare_f.check_lit_blend(result, understated, lit_probe)
+    check = result.checks[0]
+    failed = sorted(m.where for m in check.mismatches)
+    drawn_ok = all(row['worstDrawn255'] <= 1.0 for row in check.data['pairs'])
+    report.expect('hop F\'s lit check fails every lit family whose lit bound is planted 2/255 below what the fake render '
+                  'attains against Gamebryo, while the render draws every declared lit curve within 1/255 (the lit '
+                  'bound-holds clause alone fails them; the pristine lit bounds pass)',
+                  pristine.checks[0].passed is True and drawn_ok and len(planted) == len(builders.LIT_BLEND_PAIRS)
+                  and failed == sorted('lit pair %s' % pair for pair in planted),
+                  (pristine.checks[0].passed, drawn_ok, planted, failed))
+
+
 def section_comparators(report, out, real_packages):
     report.section('3. comparators on hand vectors')
     readback = load_readback()
@@ -889,6 +1087,98 @@ def section_comparators(report, out, real_packages):
         agree.append(ours == theirs and ours[0] == 'Affine' and all(ours[1][c] == expected_e and ours[2][c] == expected_t for c in range(3)))
     report.expect('the E/T terms of all 11 FNV pairs equal the hand table, in import_rules and in the importer', all(agree), agree)
 
+    # display-blend: the records the harness restates (set B of display_blend_constants.json, the C# BlendDisplayConstants)
+    # and the importer's display graph against import_rules.display_blend (design 6.2), with the refusal as the control
+    families = {('SRC_ALPHA', 'INV_SRC_ALPHA'): 'over', ('SRC_ALPHA', 'ONE'): 'additive', ('ZERO', 'SRC_COLOR'): 'multiplicative',
+                ('ONE', 'ONE'): 'additive', ('ONE', 'ZERO'): 'exact', ('SRC_COLOR', 'ONE'): 'additive',
+                ('ZERO', 'INV_SRC_ALPHA'): 'multiplicative', ('SRC_COLOR', 'SRC_COLOR'): 'other', ('SRC_ALPHA', 'SRC_COLOR'): 'other',
+                ('SRC_COLOR', 'ZERO'): 'exact', ('ZERO', 'ZERO'): 'exact'}
+    display_rule = getattr(importer, '_display_fit_channel', None)
+    record_faults, graph_worst = [], 0.0
+    for (sf, df, _files) in builders.BLEND_PAIRS:
+        blend = builders.blend_state(sf, df)
+        display = blend.get('display')
+        if display is None or display.get('family') != families[(sf, df)]:
+            record_faults.append('%s/%s: %s' % (sf, df, display))
+            continue
+        if display_rule is None:
+            continue
+        fit = importer._display_record(display, '%s/%s' % (sf, df))['fit']
+        _klass, emission, transmission = rules.compile_blend_state(blend)
+        for i in range(33):
+            for j in range(17):
+                cs, alpha = i / 32.0, j / 16.0
+                ours = rules.display_blend(display, emission, transmission, [cs] * 3, alpha)
+                for channel in range(3):
+                    theirs = display_rule(None, fit, emission[channel], transmission[channel], rules.srgb_decode(cs), alpha)
+                    graph_worst = max(graph_worst, abs(float(theirs[0]) - ours[channel][0]), abs(float(theirs[1]) - ours[channel][1]))
+    report.expect('the display records of all 11 pairs take their set-B family, and the importer\'s display graph (constants folded) '
+                  'equals import_rules.display_blend on a 33 x 17 (Cs, As) grid to 1e-9',
+                  display_rule is not None and not record_faults and graph_worst <= 1e-9,
+                  'the pinned Shared importer %s has no _display_fit_channel: bump the Shared pin together with this harness' % IMPORT_MODEL
+                  if display_rule is None else (record_faults, graph_worst))
+    refusal = None
+    if display_rule is not None:
+        try:
+            importer._material_blend({'name': 'selfcheck', 'renderState': {'blend': builders.blend_state('SRC_ALPHA', 'INV_SRC_ALPHA',
+                                                                                                            with_display=False)}})
+        except importer.PackageError as error:
+            refusal = str(error)
+    report.expect('control: the importer refuses an enabled affine render-state blend that carries no display record',
+                  refusal is not None, refusal)
+    # review fixes: an untabulated equation draws the smallest candidate, a lit-scaled one takes the generic linear lit
+    # curve; both bounds grid-measured, against the numpy mirror of the C# routine (TestOutput/gap-impl-20260927/
+    # display-blend/derive/review_fixes_mirror.json; the Shared C# tests pin the same numbers)
+    premultiplied, kinds = builders.display_record_and_kinds(builders.blend_state('ONE', 'INV_SRC_ALPHA', with_display=False))
+    report.expect('premultiplied over (untabulated) draws the SRC_ALPHA/SRC_COLOR candidate at 16.1935/255, not set A\'s two-node '
+                  'fit at 64.5654, and takes the generic linear lit curve (m 1, tau 1 - As, exponent 1: ONE/ONE at As 0 makes '
+                  'every exponent tie there) at 80.1618/255, both grid-measured',
+                  premultiplied['fit'] == builders.display_record('SRC_ALPHA', 'SRC_COLOR')['fit']
+                  and abs(premultiplied['bound'] * 255.0 - 16.1935) < 1e-3 and kinds == {'bound': 'grid', 'lit': 'grid'}
+                  and {k: v for k, v in premultiplied['lit'].items() if k != 'bound'} == {'form': 'linear', 'p': 1.0, 'm': 1.0,
+                                                                                         'tau': 1.0, 'mAlpha': 0.0, 'tauAlpha': -1.0}
+                  and abs(premultiplied['lit']['bound'] * 255.0 - 80.1618) < 1e-3, (premultiplied, kinds))
+    # review fixes 2, finding 4: the exponent search restated (derive/review_fixes2_mirror.json): SRC_ALPHA/ZERO takes 2.07
+    # at 6.9032/255 where exponent 1 measures 73.2697
+    over_nothing, over_nothing_kinds = builders.display_record_and_kinds(builders.blend_state('SRC_ALPHA', 'ZERO', with_display=False))
+    exponent_one = builders.display_lit_grid_bound(dict(over_nothing['lit'], p=1.0), [0, 0, 0, 0, 1], [0, 0, 0, 0, 0])[0]
+    report.expect('lit SRC_ALPHA/ZERO takes the generic linear lit curve at the searched exponent 2.07 (6.9032/255, grid-measured); '
+                  'control: exponent 1 measures 73.2697/255',
+                  over_nothing['lit']['p'] == 2.07 and abs(over_nothing['lit']['bound'] * 255.0 - 6.9032) < 1e-3
+                  and over_nothing_kinds['lit'] == 'grid' and abs(exponent_one * 255.0 - 73.2697) < 1e-3,
+                  (over_nothing['lit'], exponent_one * 255.0))
+    nudged = json.loads(json.dumps(premultiplied))
+    nudged['bound'] += 0.5e-6 / 255.0
+    nudged['lit']['bound'] += 0.5e-6 / 255.0
+    far = json.loads(json.dumps(premultiplied))
+    far['bound'] += 2e-6 / 255.0
+    pinned = builders.display_record('SRC_ALPHA', 'INV_SRC_ALPHA')
+    pinned_nudged = dict(pinned, bound=pinned['bound'] + 0.5e-6 / 255.0)
+    tolerance_verdicts = (compare_d._display_close(nudged, premultiplied, kinds), compare_d._display_close(far, premultiplied, kinds),
+                          compare_d._display_close(pinned_nudged, pinned, {'bound': 'pinned', 'lit': 'pinned'}))
+    report.expect('hop D holds a writer-measured bound within 1e-6/255 (0.5e-6/255 apart, a libm difference, passes; 2e-6/255 '
+                  'fails) and a pinned bound exactly (0.5e-6/255 apart fails; review finding 6)',
+                  tolerance_verdicts == (True, False, False), tolerance_verdicts)
+    display_record_checks(report)
+    lit_rule = getattr(importer, '_display_lit_factors', None)
+    lit_worst, lit_forms = 0.0, set()
+    import display_blend_math as dbm
+    for sf, df in (('SRC_ALPHA', 'INV_SRC_ALPHA'), ('SRC_ALPHA', 'ONE'), ('ONE', 'ONE'), ('ONE', 'ZERO'), ('ONE', 'INV_SRC_ALPHA'),
+                   ('SRC_ALPHA', 'ZERO')):
+        lit = builders.display_record(sf, df)['lit']
+        lit_forms.add(lit['form'])
+        normalized = importer._display_record(builders.display_record(sf, df), '%s/%s' % (sf, df))['lit'] if lit_rule else None
+        for j in range(65):
+            if lit_rule is None:
+                break
+            ours = dbm.lit_terms(lit, j / 64.0)
+            theirs = lit_rule(None, normalized, j / 64.0)
+            lit_worst = max(lit_worst, abs(float(theirs[0]) - ours[0]), abs(float(theirs[1]) - ours[1]))
+    report.expect('the importer\'s lit factors (constants folded) equal display_blend_math.lit_terms for every lit form it draws '
+                  '(power, scaled-power, constant, linear) on 65 alphas to 1e-12',
+                  lit_rule is not None and lit_forms == {'power', 'scaled-power', 'constant', 'linear'} and lit_worst <= 1e-12,
+                  (sorted(lit_forms), lit_worst))
+
     # every real package: the importer's topology, welding, degenerate faces and attribute elements equal import_rules
     checked, failures = 0, []
     manifest_path = run.DEFAULT_ARTIFACTS[0]
@@ -953,6 +1243,14 @@ def section_comparators(report, out, real_packages):
                   and one_one[0] == [1.0] * 3 and all(abs(v - 0.6858361190643691) < 1e-12 for v in one_one[1])
                   and multiply[0] == [0.25] * 3 and all(abs(v - 0.23696682464454982) < 1e-12 for v in multiply[1]),
                   (display, linear, one_one, multiply))
+    # the drawn model on set-B hand vectors computed with display_blend_math (display-blend implementation 2026-09-27,
+    # derive/csharp_mirror.json handVectorsB; the Shared C# BlendDisplayApproximationTests pin the same numbers)
+    drawn_over = compare_f.drawn_model(builders.display_record('SRC_ALPHA', 'INV_SRC_ALPHA'), 'SRC_ALPHA', 'INV_SRC_ALPHA',
+                                       [204 / 255.0] * 3, 64 / 255.0, [0.0] * 3)
+    drawn_additive = compare_f.drawn_model(builders.display_record('ONE', 'ONE'), 'ONE', 'ONE', [201 / 255.0] * 3, 1.0, [0.0] * 3)
+    report.expect('the drawn model on set-B hand vectors: over 204/64 over black 64.802867/255, ONE/ONE 201 over black 209.419865/255',
+                  all(abs(v * 255.0 - 64.802867) < 1e-4 for v in drawn_over) and all(abs(v * 255.0 - 209.419865) < 1e-4 for v in drawn_additive),
+                  (drawn_over, drawn_additive))
 
     # the fake's texel model against the RECORDED 2026-09-25 Blender render (Blender 5.1.1, Cycles; the importer then left
     # the blend-source PNG at STRAIGHT). The graph is import_rules' restatement of the importer's linear E + T * Cd, the
@@ -1101,9 +1399,19 @@ def section_comparators(report, out, real_packages):
     finally:
         probe_package.close()
     kinds = sorted({(cell.get('kind'), cell.get('container')) for cell in probe_spec['cells'].values()})
-    report.expect('the blend probe draws every pair through a PNG, a BGRA8 DDS and a BC3 DDS copy plus opaque texel cells, and every one of '
-                  'its cells samples a texel that decodes to the cell\'s declared sourceBytes',
-                  not wrong and len(probe_spec['cells']) == 3 * 330 + 3 * 6 and len(kinds) == 6, (wrong[:5], kinds))
+    sources = len(builders.BLEND_SOURCES)
+    report.expect('the blend probe draws every pair through a PNG, a BGRA8 DDS and a BC3 DDS copy plus opaque texel cells (11 sources: '
+                  'the six historical ones and the design\'s five worst-case ones), and every one of its cells samples a texel that '
+                  'decodes to the cell\'s declared sourceBytes',
+                  not wrong and sources == 11 and len(probe_spec['cells']) == 3 * 11 * sources * 5 + 3 * sources and len(kinds) == 6,
+                  (wrong[:5], kinds, len(probe_spec['cells'])))
+    exercise = HopResult('F', 'exercise')
+    exercised = compare_f.check_blend_exercise(exercise, probe_spec)
+    report.expect('design 6.4 check 3: every non-exact pair\'s declared fit reaches its bound - 2/255 on some probe cell (8 pairs)',
+                  exercise.checks[0].passed is not False and len(exercised) == 8,
+                  {pair: (round(e['bound255'], 3), round(e['attained255'], 3)) for pair, e in exercised.items()})
+    bound_holds_checks(report, out, os.path.join(texel_spec_dir, 'blend.zip'), probe_spec)
+    lit_twin_checks(report)
 
     # the probe script's pixel helpers (bottom-up buffers)
     import importlib.util
@@ -1151,10 +1459,39 @@ def section_comparators(report, out, real_packages):
     from glb_reader import Glb
     stripped = Glb.from_path(os.path.join(base, 't-stripped.glb')).json
     same_strip = 'KHR_materials_transmission' not in json.dumps(stripped) and 'KHR_materials_ior' in stripped['extensionsUsed']
+    controls.plant_display_nodes(pristine_blend, os.path.join(base, 'blend-nodes.zip'))
+    pristine_materials = Package(pristine_blend).manifest['materials']
+    planted_materials = Package(os.path.join(base, 'blend-nodes.zip')).manifest['materials']
+
+    def without_fit(material):
+        clone = json.loads(json.dumps(material))
+        display = ((clone.get('renderState') or {}).get('blend') or {}).get('display')
+        if display is not None:
+            display.pop('fit')
+        return clone
+
+    same_nodes = (all(without_fit(a) == without_fit(b) for a, b in zip(pristine_materials, planted_materials))
+                  and all(((b.get('renderState') or {}).get('blend') or {}).get('display', {}).get('fit') ==
+                          controls.planted_display_fit((((a.get('renderState') or {}).get('blend') or {}).get('display') or {}).get('fit') or {})
+                          for a, b in zip(pristine_materials, planted_materials)
+                          if ((a.get('renderState') or {}).get('blend') or {}).get('display') is not None)
+                  and any(((b.get('renderState') or {}).get('blend') or {}).get('display', {}).get('fit', {}).get('x1') == 0.0
+                          for b in planted_materials))
+    lit_pristine = os.path.join(base, 'lit.zip')
+    builders.build_lit_blend_probe(lit_pristine, os.path.join(base, 'lit.json'))
+    planted_lit = controls.plant_lit_exponent(lit_pristine, os.path.join(base, 'lit-exponent.zip'))
+    lit_before = Package(lit_pristine).manifest['materials']
+    lit_after = Package(os.path.join(base, 'lit-exponent.zip')).manifest['materials']
+    changed_lit = [i for i, (a, b) in enumerate(zip(lit_before, lit_after)) if a != b]
+    over_lit = ((lit_after[0].get('renderState') or {}).get('blend') or {}).get('display', {}).get('lit') or {}
+    zero_lit = ((lit_after[4].get('renderState') or {}).get('blend') or {}).get('display', {}).get('lit') or {}
+    same_lit = (changed_lit == planted_lit['materials'] == [0, 4] and over_lit.get('p') == 1.0 and over_lit.get('form') == 'power'
+                and zero_lit.get('p') == 1.0 and zero_lit.get('form') == 'linear')
     report.expect('each control builder changes exactly its element (swap = direct swap, Linear = direct Linear, flip = direct flip, '
-                  'one shape-key vertex +1, transmission stripped and nothing else)',
-                  same_swap and same_ramp and same_flip and same_shape and same_strip,
-                  (same_swap, same_ramp, same_flip, same_shape, same_strip))
+                  'one shape-key vertex +1, transmission stripped, C2 = every declared fit\'s nodes planted and nothing else, '
+                  'C4 = the exponent 1 on lit over and on SRC_ALPHA/ZERO\'s generic curve and nothing else)',
+                  same_swap and same_ramp and same_flip and same_shape and same_strip and same_nodes and same_lit,
+                  (same_swap, same_ramp, same_flip, same_shape, same_strip, same_nodes, same_lit, changed_lit))
 
     # the transmission route's bindings, judged by identity, and the E/T swap control
     swapped_glb = os.path.join(base, 't-swapped.glb')
@@ -1313,22 +1650,39 @@ def control_named(receipt, hop_name, fragment):
     return next((c for c in hop(receipt, hop_name)['controls'] if fragment in c['name']), None)
 
 
-def f_check(receipt, fragment):
-    checks = receipt['hops']['f']['samples'][0]['result']['checks']
-    return next((c for c in checks if fragment in c['name']), None)
+def hop_controls(receipt, hop_name):
+    """The full control entries of a hop (the summary keeps name, verdict and detail only)."""
+    return receipt['hops'][hop_name].get('controls') or []
+
+
+def f_check(receipt, fragment, unit=None):
+    """The first hop-F check whose name contains ``fragment``, over the documents in order (probes-cycles, probes-eevee,
+    transmission), or only in the document ``unit``."""
+    for sample in receipt['hops']['f']['samples']:
+        if unit is not None and sample.get('unit') != unit:
+            continue
+        found = next((c for c in sample['result']['checks'] if fragment in c['name']), None)
+        if found is not None:
+            return found
+    return None
 
 
 def section_end_to_end(report, out, manifest):
     report.section('4. every hop end to end through the fake Blender')
     root = fresh(out, 'end-to-end')
 
-    base = fresh(root, 'all-display')
-    write_scenario(base, renderModel='display', gltfCustomAttributeFailEvery=3)
+    base = fresh(root, 'all-drawn')
+    write_scenario(base, renderModel='drawn', gltfCustomAttributeFailEvery=3)
     code, receipt = drive(os.path.join(base, 'run'), manifest, command='all')
     hops = receipt['summary']['hops']
-    report.expect("all hops pass with every control detected (B' 12 fresh processes, D, F under the display model; 8 controls)",
-                  code == 0 and all(h['passed'] for h in hops.values()) and sum(h['controlsDetected'] for h in hops.values()) == 8,
+    report.expect("all hops pass with every control detected (B' 12 fresh processes, D, F in both engines with Blender drawing the "
+                  "declared display fit and lit curve; 15 controls: B' 1, D 2, F 12)",
+                  code == 0 and all(h['passed'] for h in hops.values()) and sum(h['controlsDetected'] for h in hops.values()) == 15,
                   {k: (v['passed'], v['controlsDetected'], len(v['controls'])) for k, v in hops.items()})
+    against_constants = sum(((sample.get('result') or {}).get('stats') or {}).get('displayRecordsAgainstConstants', 0)
+                            for sample in receipt['hops']['d']['samples'])
+    report.expect('hop D held the blend probe\'s display records against set B of the constants file (review fixes 2, finding 5: '
+                  'the drift check ran, it was not skipped)', against_constants > 0, against_constants)
     report.expect('the receipt records the Blender path, version, SHA-256, limits and each Shared script SHA-256',
                   receipt['blender']['version'] == 'Blender 5.1.0' and receipt['blender']['fake'] and receipt['limits']['minFreeGiB'] == 6.0
                   and set(receipt['scripts']) == {'readback', 'importModel', 'probeRender', 'repack'}, receipt['blender'])
@@ -1337,45 +1691,93 @@ def section_end_to_end(report, out, manifest):
                   launches and all(r['outcome'] and r['seconds'] is not None and r['peakPrivateBytes'] and r['minAvailableBytes'] for r in launches),
                   launches[:1])
 
-    base = fresh(root, 'linear-vs-display')
+    base = fresh(root, 'linear-vs-drawn')
     write_scenario(base, renderModel='linear')
     code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
     blend = f_check(receipt, 'blend pairs')
     et = control_named(receipt, 'f', 'blend-pairs')
-    report.expect('a linear-space compositor fails the display reference, the receipt names linear space, and the E/T control is still detected',
+    report.expect('the retired linear-space graph fails the drawn reference, the receipt names linear space, and the E/T control is still detected',
                   code == 1 and blend['status'] == 'fail' and blend['data']['blenderBlendedIn'] == 'linear space' and et['detected'] is True,
                   (code, blend['status'], blend['data'].get('blenderBlendedIn'), et['detail']))
+    lit = f_check(receipt, 'lit route')
+    lit_rows = {row['pair']: row['passed'] for row in ((lit or {}).get('data') or {}).get('pairs') or []}
+    report.expect('the retired lit route fails the lit check on the tabulated curves (over p 1.5, SRC_ALPHA/ONE, ONE/ONE) and on '
+                  'SRC_ALPHA/ZERO\'s generic curve at exponent 2.07, while the generic linear curve at exponent 1, the same graph, '
+                  'passes on premultiplied over (the lit check discriminates)',
+                  lit is not None and lit['status'] == 'fail' and lit_rows == {'SRC_ALPHA/INV_SRC_ALPHA': False, 'SRC_ALPHA/ONE': False,
+                                                                                'ONE/ONE': False, 'ONE/INV_SRC_ALPHA': True,
+                                                                                'SRC_ALPHA/ZERO': False}, lit_rows)
 
-    base = fresh(root, 'linear-reference')
-    write_scenario(base, renderModel='linear')
-    code, receipt = drive(os.path.join(base, 'run'), manifest, '--blend-model', 'linear', command='f')
-    report.expect('the same compositor passes under --blend-model linear, every F control detected (5)',
-                  code == 0 and hop(receipt, 'f')['controlsDetected'] == 5, (code, hop(receipt, 'f')))
+    base = fresh(root, 'drawn-reference')
+    write_scenario(base, renderModel='drawn')
+    code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
+    report.expect('Blender drawing the declared display fit and lit curve passes hop F in both engines, every F control detected '
+                  '(12: factor swap, display nodes, lit exponent, ramp and DDS per engine, and the two transmission controls)',
+                  code == 0 and hop(receipt, 'f')['controlsDetected'] == 12
+                  and [s['unit'] for s in receipt['hops']['f']['samples']] == ['probes-cycles', 'probes-eevee', 'transmission']
+                  and sorted({c['engine'] for c in hop_controls(receipt, 'f') if c.get('engine')}) == ['CYCLES', 'EEVEE'],
+                  (code, hop(receipt, 'f')))
+    lit = f_check(receipt, 'lit route', 'probes-eevee')
+    report.expect('the lit route passes in EEVEE too, with every lit form the importer draws (power, scaled-power, constant, and '
+                  'linear at exponents 1 and 2.07) within 1/255 of m L_twin + tau Cd and within its lit bound of Gamebryo',
+                  lit is not None and lit['status'] != 'fail'
+                  and sorted(row['form'] for row in lit['data']['pairs']) == ['constant', 'linear', 'linear', 'power', 'scaled-power']
+                  and all(row['passed'] and row['worstGamebryo255'] <= row['litBound255'] + 1.0 for row in lit['data']['pairs']),
+                  (lit or {}).get('data'))
+    exercise = f_check(receipt, 'exercises every declared bound')
+    nodes = control_named(receipt, 'f', 'display-nodes')
+    exponent = control_named(receipt, 'f', 'lit-exponent')
+    report.expect('design 6.4 check 3 passes on the render\'s probe, and controls C2 (planted display nodes) and C4 (planted lit '
+                  'exponent) are detected',
+                  exercise is not None and exercise['status'] != 'fail' and nodes['detected'] is True and exponent['detected'] is True,
+                  ((exercise or {}).get('status'), nodes['detail'], exponent['detail']))
+    blend = f_check(receipt, 'blend pairs')
+    report.expect('the blend-pairs receipt names the declared display fit and every pair holds its bound',
+                  blend is not None and blend['data']['blenderBlendedIn'] == 'the declared display fit'
+                  and all(row['passed'] and row['worstGamebryo255'] <= row['bound255'] + 1.0 for row in blend['data']['pairs']),
+                  (blend or {}).get('data', {}).get('pairs'))
     texels = f_check(receipt, 'texel rule')
     report.expect('the texel rule passes with straight texels on every container (the importer stores CHANNEL_PACKED)',
                   texels is not None and texels['status'] != 'fail'
                   and {k: v['texelRule'] for k, v in ((texels.get('data') or {}).get('containers') or {}).items()} == {'png': 'straight', 'dds-bgra8': 'straight', 'dds-bc3': 'straight'},
                   (texels or {}).get('data'))
 
+    base = fresh(root, 'ideal-gamebryo')
+    write_scenario(base, renderModel='display')
+    code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
+    blend = f_check(receipt, 'blend pairs')
+    over = next((row for row in ((blend or {}).get('data') or {}).get('pairs') or [] if row['pair'] == 'SRC_ALPHA/INV_SRC_ALPHA'), None)
+    report.expect('an ideal Gamebryo framebuffer holds every declared bound but fails the drawn check (hop F judges the fit the '
+                  'package declares, not the source)',
+                  code == 1 and blend is not None and blend['status'] == 'fail' and over is not None and over['worstDrawn255'] > 1.0
+                  and all(row['worstGamebryo255'] <= row['bound255'] + 1.0 for row in blend['data']['pairs']),
+                  (code, over))
+    lit = f_check(receipt, 'lit route')
+    report.expect('an ideal Gamebryo framebuffer blending the lit display color holds every declared lit bound but fails the lit '
+                  'check (hop F judges the lit curve the package declares)',
+                  lit is not None and lit['status'] == 'fail'
+                  and all(row['worstGamebryo255'] <= row['litBound255'] + 1.0 for row in lit['data']['pairs'])
+                  and any(row['worstDrawn255'] > 1.0 for row in lit['data']['pairs']), (lit or {}).get('data'))
+
     base = fresh(root, 'texels-premultiplied')
-    write_scenario(base, renderModel='linear', imageAlphaMode='STRAIGHT')
-    code, receipt = drive(os.path.join(base, 'run'), manifest, '--blend-model', 'linear', command='f')
+    write_scenario(base, renderModel='drawn', imageAlphaMode='STRAIGHT')
+    code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
     texels = f_check(receipt, 'texel rule')
     blend = f_check(receipt, 'blend pairs')
     report.expect("an importer that leaves images at Blender's default STRAIGHT fails the texel rule on every container (named "
-                  "cycles-premultiplied) and fails the blend pairs under the linear reference",
+                  "cycles-premultiplied) and fails the blend pairs under the drawn reference",
                   code == 1 and texels is not None and blend is not None and texels['status'] == 'fail' and blend['status'] == 'fail'
                   and {v['texelRule'] for v in ((texels.get('data') or {}).get('containers') or {}).values()} == {'cycles-premultiplied'},
                   (code, ((texels or {}).get('data') or {}).get('containers'), (blend or {}).get('status')))
 
     base = fresh(root, 'stale-control')
-    write_scenario(base, renderModel='display')
+    write_scenario(base, renderModel='drawn')
     out_dir = os.path.join(base, 'run')
     code_first, _ = drive(out_dir, manifest, command='f')
-    stale = os.path.join(out_dir, 'work', 'f', 'blend-pairs-control', 'probe-result.json')
+    stale = os.path.join(out_dir, 'work', 'f', 'blend-pairs-cycles-factor-swap-control', 'probe-result.json')
     had_result = os.path.isfile(stale)
-    os.remove(os.path.join(out_dir, 'launches', 'f', 'blend-pairs-control', 'import.json'))
-    write_scenario(base, renderModel='display', importFailureMatching=['blend-pairs-control'])
+    os.remove(os.path.join(out_dir, 'launches', 'f', 'blend-pairs-cycles-factor-swap-control', 'import.json'))
+    write_scenario(base, renderModel='drawn', importFailureMatching=['blend-pairs-cycles-factor-swap-control'])
     code, receipt = drive(out_dir, manifest, command='f')
     et = control_named(receipt, 'f', 'blend-pairs')
     report.expect('a control whose import now fails is NEVER EXERCISED even though an earlier run left its probe-result.json (never judged stale)',
@@ -1383,7 +1785,7 @@ def section_end_to_end(report, out, manifest):
                   and 'control launches failed' in et['detail'], (code_first, had_result, code, et['detail']))
 
     base = fresh(root, 'dds-flipped')
-    write_scenario(base, renderModel='display', flipDdsOnLoad=True)
+    write_scenario(base, renderModel='drawn', flipDdsOnLoad=True)
     code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
     check = f_check(receipt, 'DDS orientation')
     orientation = check['data']['loadedBufferOrientation']
@@ -1394,7 +1796,7 @@ def section_end_to_end(report, out, manifest):
                   (check['status'], orientation, flip['detail']))
 
     base = fresh(root, 'transmission-dropped')
-    write_scenario(base, renderModel='display', dropTransmission=True)
+    write_scenario(base, renderModel='drawn', dropTransmission=True)
     code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
     check = f_check(receipt, 'transmission route')
     strip = control_named(receipt, 'f', 'transmission')
@@ -1402,7 +1804,7 @@ def section_end_to_end(report, out, manifest):
                   code == 1 and check['status'] == 'fail' and strip['detected'] is None, (check['firstMismatch'], strip['detail']))
 
     base = fresh(root, 'transmission-crossed')
-    write_scenario(base, renderModel='display', crossTransmissionBindings=True)
+    write_scenario(base, renderModel='drawn', crossTransmissionBindings=True)
     code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
     check = f_check(receipt, 'transmission route')
     swap = control_named(receipt, 'f', 'E/T swap')
@@ -1411,7 +1813,7 @@ def section_end_to_end(report, out, manifest):
                   and not (check['data'].get('readbackFailures') or []) and swap['detected'] is None, (check['firstMismatch'], swap['detail']))
 
     base = fresh(root, 'transmission-no-vertex-color')
-    write_scenario(base, renderModel='display', dropVertexColor=True)
+    write_scenario(base, renderModel='drawn', dropVertexColor=True)
     code, receipt = drive(os.path.join(base, 'run'), manifest, command='f')
     check = f_check(receipt, 'transmission route')
     report.expect('an importer that drops COLOR_0 fails T = baseColor x COLOR_0 (no vertex color into Base Color, no color attribute)',

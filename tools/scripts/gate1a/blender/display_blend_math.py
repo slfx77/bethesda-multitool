@@ -13,7 +13,11 @@ Blender composites a blended surface in scene-linear light, out = E + T * lin(Cd
               E = max(Y1 - T X1, 0)
     anchored  as two, with the second node following the target's saturation point xsat = (1 - k0) / k1 (a safe divide,
               0 where k1 is 0): xs2 = max(min(x2, x1 + frac * max(xsat - x1, 0)), x1 + guard)
-The lit route scales the lit closure: E = m(As) * L, T = tau(As), both blind to the lit color L.
+The lit route scales the lit closure: E = m(As) * L, T = tau(As), both blind to the lit color L. Besides the tabulated
+curves (power, scaled-power, constant), the Shared writer gives every other lit-scaled equation the generic ``linear``
+curve: m = (m + mAlpha * As)^p, tau = (tau + tauAlpha * As)^p, the equation's own source scale and source-alpha
+transmission raised to the exponent p the writer chose by the smallest grid-measured lit bound (display-blend review
+fixes 1 and 2, 2026-09-27; design 3.5, m = s(As)^p, tau = t(As)^p).
 """
 
 import json
@@ -107,7 +111,9 @@ def lit_terms(lit, a):
 
     forms: 'power' m = a^p, tau = (1 - a)^p (SRC_ALPHA/INV_SRC_ALPHA);
            'scaled-power' m = min(mmax, s a^p), tau = min(tmax, 1 + q a^r) (SRC_ALPHA/ONE);
-           'constant' m, tau (ONE/ONE)."""
+           'constant' m, tau (ONE/ONE);
+           'linear' (m + mAlpha a)^p, (tau + tauAlpha a)^p (every other lit-scaled equation; the bases clamped below at
+           0, an exponent of 1 leaving them as they are, as import_model._pow_f does)."""
     form = lit['form']
     a = clamp(a)
     if form == 'power':
@@ -119,6 +125,10 @@ def lit_terms(lit, a):
         return m, tau
     if form == 'constant':
         return float(lit['m']), float(lit['tau'])
+    if form == 'linear':
+        p = float(lit['p'])
+        bases = (max(float(lit['m']) + float(lit['mAlpha']) * a, 0.0), max(float(lit['tau']) + float(lit['tauAlpha']) * a, 0.0))
+        return tuple(base if p == 1.0 else math.pow(base, p) for base in bases)
     raise ValueError('unknown lit form %r' % (form,))
 
 

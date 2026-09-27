@@ -14,7 +14,15 @@ Probe sets:
   absolute morphs, a flat-shaded primitive, a multi-primitive node and a BC1 DDS plus a PNG image.
 * ``build_blend_probe`` (hop F): the 11 FNV blend pairs as unlit textured cells over emission background columns, each
   through three copies of the source texture (a PNG, an uncompressed BGRA8 DDS and a solid-block BC3 DDS), plus unlit
-  OPAQUE cells that sample every source texel (alpha below 255 included) through each copy: the texel-rule cells.
+  OPAQUE cells that sample every source texel (alpha below 255 included) through each copy: the texel-rule cells. Every
+  enabled blend carries the display record the Shared writer emits for it (``display_record_for_blend``), which the
+  importer requires and draws, and each blend cell names it, so hop F judges the fit the package declares. The six
+  historical sources are joined by the design 6.4 worst-case sources, so the probe exercises every declared bound.
+* ``build_lit_blend_probe`` (hop F): the importer's own LIT route, one lit family per curve it draws (over: power,
+  SRC_ALPHA/ONE: scaled-power, ONE/ONE: constant, premultiplied over ONE/INV_SRC_ALPHA: the generic linear curve at
+  exponent 1, SRC_ALPHA/ZERO: the generic linear curve at its chosen exponent 2.07), lit
+  blended cells over the five backgrounds and one opaque lit twin per texel under a sun, so the expectation
+  m(As) L_twin + tau(As) Cd needs no lighting model (design 6.4 "lit twin probe").
 * ``build_ramp_probe`` (hop F): the asymmetric ramp texture times per-row vertex colors, eight-bit and float storage.
 * ``build_orientation_probe`` (hop F): one asymmetric pattern as a PNG, an uncompressed DDS and a BC1 DDS.
 * ``build_transmission_glb`` (hop F) and ``build_custom_attribute_glb`` (the hop B' control).
@@ -161,12 +169,343 @@ BLEND_PAIRS = [('SRC_ALPHA', 'INV_SRC_ALPHA', 3325), ('SRC_ALPHA', 'ONE', 807), 
                ('SRC_COLOR', 'SRC_COLOR', 3), ('SRC_ALPHA', 'SRC_COLOR', 1), ('SRC_COLOR', 'ZERO', 1), ('ZERO', 'ZERO', 1)]
 
 
-def blend_state(source_factor, destination_factor, enabled=True):
-    """The render-state blend block the NIF reader writes: the same factors on the color and alpha equations."""
+def blend_state(source_factor, destination_factor, enabled=True, with_display=True):
+    """The render-state blend block the NIF reader writes: the same factors on the color and alpha equations, plus (when
+    enabled and ``with_display``) the display record the Shared writer emits for it, which the importer requires."""
     equation = {'sourceFactor': NIF_FACTORS[source_factor], 'destinationFactor': NIF_FACTORS[destination_factor],
                 'operation': 'Add', 'clamp': True}
-    return {'colorEquation': json.loads(json.dumps(equation)), 'alphaEquation': json.loads(json.dumps(equation)),
-            'enabled': enabled}
+    blend = {'colorEquation': json.loads(json.dumps(equation)), 'alphaEquation': json.loads(json.dumps(equation)),
+             'enabled': enabled}
+    display = display_record_for_blend(blend) if with_display else None
+    if display is not None:
+        blend['display'] = display
+    return blend
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The writer's display-space decision, restated (Shared BlendDisplayApproximation over BlendDisplayConstants)
+# --------------------------------------------------------------------------------------------------------------------
+#
+# Gamebryo blends display-encoded values; Blender composites E + T * lin(Cd). The Shared writer classifies each enabled
+# affine render-state blend's compiled RGB terms and writes renderState.blend.display {family, fit, bound, lit}; the
+# importer draws that fit. The families and constants are set B of display_blend_constants.json (owner decision D1
+# taken as set B provisionally), the data the C# BlendDisplayConstants carries; compare_d holds every C#-written record of
+# a NIF pair to this restatement, so a drift between the two sides fails hop D. Untabulated equations (no FNV producer in
+# the slice-10 census; the E/T-swap control makes four) draw the candidate fit with the smallest grid-measured bound (the
+# set-B fits, then set A's two-node fit), and every other lit-scaled equation takes the generic linear lit curve, its
+# exponent chosen by the same search as the C# BlendDisplayApproximation.LinearLitRoute and its lit bound grid-measured:
+# the C# BlendDisplayBound routine restated in numpy.
+
+DISPLAY_SET = 'B'
+# Owner decision D1 (the additive trade-off) is taken as set B provisionally; set K (xa = 0, exact over black, 80.1618/255
+# at mid gray) is the alternative. Swapping is a data edit: 'K' here, and BlendDisplayConstants.Additive / LitSourceAlphaOne
+# / LitOneOne in the Shared writer, then the re-pins BlendDisplayConstants' remarks list (hop D's constants check then
+# holds both sides to set K). The untabulated candidates keep the set-B additive fit whatever D1 decides.
+DISPLAY_ADDITIVE_SET = 'B'
+# BlendDisplayConstants.UntabulatedCandidates, in their tie-breaking order: (set, pair whose fit it is).
+DISPLAY_UNTABULATED_CANDIDATES = (('B', 'SRC_ALPHA/INV_SRC_ALPHA'), ('B', 'ONE/ONE'), ('B', 'ZERO/SRC_COLOR'),
+                                  ('B', 'SRC_COLOR/SRC_COLOR'), ('B', 'SRC_ALPHA/SRC_COLOR'), ('A', 'SRC_ALPHA/INV_SRC_ALPHA'))
+DISPLAY_LIT_REPLACE = {'form': 'constant', 'm': 1.0, 'tau': 0.0, 'bound': 0.0}  # BlendDisplayConstants.LitReplace
+DISPLAY_LIT_FACTOR_MAXIMUM = 2.0  # BlendDisplayConstants.LitFactorMaximum (two Mix Shader factors)
+DISPLAY_LINEAR_LIT_TRANSMISSION_MAXIMUM = 1.0  # BlendDisplayConstants.LinearLitTransmissionMaximum
+# BlendDisplayConstants.LitExponentCoarse / LitExponentRefinements / LitExponentReach / LitExponentMinimum / Maximum: the
+# generic lit curve's exponent search, in hundredths (review fixes 2, finding 4; receipt derive/review_fixes2_mirror.py)
+DISPLAY_LIT_EXPONENT_COARSE = (100, 50, 75, 125, 150, 175, 200, 225, 250, 275, 300)
+DISPLAY_LIT_EXPONENT_REFINEMENTS = (5, 1)
+DISPLAY_LIT_EXPONENT_REACH = 4
+DISPLAY_LIT_EXPONENT_RANGE = (50, 300)
+DISPLAY_MARGIN255 = 0.05
+_TERM_ZERO = [0.0, 0.0, 0.0, 0.0, 0.0]
+_TERM_UNIT = [1.0, 0.0, 0.0, 0.0, 0.0]
+_TERM_SOURCE = [0.0, 1.0, 0.0, 0.0, 0.0]
+_TERM_SOURCE_SQUARED = [0.0, 0.0, 0.0, 1.0, 0.0]
+_TERM_SOURCE_ALPHA = [0.0, 0.0, 0.0, 0.0, 1.0]
+_TERM_INVERSE_ALPHA = [1.0, 0.0, -1.0, 0.0, 0.0]
+_DISPLAY_MEMO = {}
+
+
+def _term_range(term):
+    """BlendGraphTerm.ColorRange: (min, max) of c0 + c1 S + c2 Sa + c3 S^2 + c4 S Sa over S and Sa in [0, 1]."""
+    c0, c1, c2, c3, c4 = (float(v) for v in term)
+
+    def quadratic(constant, linear, square):
+        at_one = constant + linear + square
+        low, high = min(constant, at_one), max(constant, at_one)
+        if square != 0.0:
+            stationary = -linear / (2.0 * square)
+            if 0.0 < stationary < 1.0:
+                value = constant + stationary * (linear + stationary * square)
+                low, high = min(low, value), max(high, value)
+        return low, high
+
+    at_zero, at_one = quadratic(c0, c1, c3), quadratic(c0 + c2, c1 + c4, c3)
+    return min(at_zero[0], at_one[0]), max(at_zero[1], at_one[1])
+
+
+def _fit_of(set_name, pair):
+    """A set's fit for ``pair`` as the manifest carries it (numbers as floats)."""
+    fit = dbm.load_constants()['sets'][set_name]['pairs'][pair]['fit']
+    return {key: (value if key == 'kind' else float(value)) for key, value in fit.items()}
+
+
+def _tabulated(pair, lit, set_name=DISPLAY_SET):
+    """A tabulated record from the set's entry for ``pair`` (the family's fit and pin, as BlendDisplayConstants holds them)."""
+    entry = dbm.load_constants()['sets'][set_name]['pairs'][pair]
+    record = {'family': entry['family'], 'fit': _fit_of(set_name, pair), 'bound': float(entry['pin255']) / 255.0}
+    if lit is not None:
+        record['lit'] = lit
+    return record
+
+
+def _lit(pair, set_name=DISPLAY_SET):
+    """The set's lit curve for ``pair`` as the manifest carries it (form, parameters, bound), or None."""
+    curve = dbm.load_constants()['sets'][set_name]['lit'].get(pair)
+    if curve is None:
+        return None
+    out = {'form': curve['form']}
+    for key in ('p', 's', 'mmax', 'tmax', 'q', 'r', 'm', 'tau'):
+        if key in curve:
+            out[key] = float(curve[key])
+    out['bound'] = float(curve['pin255']) / 255.0
+    return out
+
+
+def _lin(x):
+    x = np.maximum(np.asarray(x, dtype=np.float64), 0.0)
+    return np.where(x < 0.04045, x / 12.92, np.power((x + 0.055) / 1.055, 2.4))
+
+
+def _enc(x):
+    x = np.maximum(np.asarray(x, dtype=np.float64), 0.0)
+    return np.where(x < 0.0031308, 12.92 * x, 1.055 * np.power(x, 1.0 / 2.4) - 0.055)
+
+
+def _fit_terms_array(fit, k0, k1):
+    """BlendDisplayFit.Terms on arrays (display_blend_math.fit_terms, vectorized): every form the writer draws."""
+    kind = fit['kind']
+    if kind == 'exact':
+        return _lin(np.clip(k0, 0.0, 1.0)), k1 + 0.0 * k0
+    if kind == 'one':
+        xa = float(fit['xa'])
+        return np.maximum(_lin(np.clip(k0 + xa, 0.0, 1.0)) - float(_lin(xa)), 0.0), np.ones_like(k0 + k1)
+    x1, x2, tmax = float(fit['x1']), float(fit['x2']), float(fit['tmax'])
+    if kind == 'anchored':
+        safe = np.where(k1 != 0.0, k1, 1.0)
+        saturation = np.where(k1 != 0.0, (1.0 - k0) / safe, 0.0)
+        x2 = np.maximum(np.minimum(x2, x1 + float(fit['frac']) * np.maximum(saturation - x1, 0.0)), x1 + float(fit['guard']))
+    elif kind != 'two':
+        raise ValueError('unknown fit kind %r' % (kind,))
+    y1, y2 = _lin(np.clip(k0 + k1 * x1, 0.0, 1.0)), _lin(np.clip(k0 + k1 * x2, 0.0, 1.0))
+    transmission = np.clip((y2 - y1) / (_lin(x2) - float(_lin(x1))), 0.0, tmax)
+    return np.maximum(y1 - transmission * float(_lin(x1)), 0.0), transmission
+
+
+def _poly_array(terms, c, a):
+    return terms[0] + terms[1] * c + terms[2] * a + terms[3] * c * c + terms[4] * c * a
+
+
+def _grid_error(fit, e, t):
+    """Vectorized |drawn - Gamebryo| of a fit on one component's terms (BlendDisplayBound.FitError)."""
+    def error(c, a, x):
+        k0, k1 = _poly_array(e, c, a), _poly_array(t, c, a)
+        emission, transmission = _fit_terms_array(fit, k0, k1)
+        return np.abs(np.clip(_enc(emission + transmission * _lin(x)), 0.0, 1.0) - np.clip(k0 + k1 * x, 0.0, 1.0))
+    return error
+
+
+def _raise(base, p):
+    """BlendDisplayLitCurve's max(base, 0)^p on arrays; an exponent of 1 leaves the base as it is."""
+    base = np.maximum(base, 0.0)
+    return base if p == 1.0 else np.power(base, p)
+
+
+def _lit_grid_error(lit, e, t):
+    """Vectorized lit error of the generic linear curve (BlendDisplayLitCurve.Error): the grid's first coordinate is the lit
+    display color Ld, m lin(Ld) + tau lin(Cd) against clamp(k0(Ld, As) + k1(As) Cd), m = (m + mAlpha As)^p and
+    tau = (tau + tauAlpha As)^p."""
+    p = float(lit['p'])
+
+    def error(c, a, x):
+        m = _raise(float(lit['m']) + float(lit['mAlpha']) * a, p)
+        tau = _raise(float(lit['tau']) + float(lit['tauAlpha']) * a, p)
+        k0, k1 = _poly_array(e, c, a), _poly_array(t, c, a)
+        return np.abs(np.clip(_enc(m * _lin(c) + tau * _lin(x)), 0.0, 1.0) - np.clip(k0 + k1 * x, 0.0, 1.0))
+    return error
+
+
+def _reads_alpha(e, t):
+    """BlendDisplayBound.ReadsAlpha: either term has a source-alpha coefficient."""
+    return any(float(term[2]) != 0.0 or float(term[4]) != 0.0 for term in (e, t))
+
+
+def _grid_routine(error, reads_alpha):
+    """BlendDisplayBound.Measure: (bound, found) in normalized units. Base grid 257 x 1025 (Cs, Cd), As fixed at 1, or
+    33 x 17 x 129 when the terms read As; the 64 worst base cells (error descending, ties by grid order) refined three
+    times by 11^3 grids at a tenth of the spacing, clamped and recentered on each level's first maximum; plus 0.05/255."""
+    n = (33, 17, 129) if reads_alpha else (257, 1, 1025)
+    axes = [np.linspace(0.0, 1.0, n[0]), np.linspace(0.0, 1.0, n[1]) if reads_alpha else np.array([1.0]), np.linspace(0.0, 1.0, n[2])]
+    C, A, X = (v.reshape(-1) for v in np.meshgrid(*axes, indexing='ij'))
+    values = error(C, A, X)
+    best = float(values.max())
+    order = np.argsort(-values, kind='stable')[:64]
+    centers = np.stack([C[order], A[order], X[order]], 1)
+    step = np.array([1.0 / (n[0] - 1), (1.0 / (n[1] - 1)) if reads_alpha else 0.0, 1.0 / (n[2] - 1)])
+    offsets = np.arange(-5, 6)
+    for _level in range(3):
+        step = step / 10.0
+        following = []
+        for center in centers:
+            local = [np.clip(center[k] + step[k] * offsets, 0.0, 1.0) for k in range(3)]
+            if not reads_alpha:
+                local[1] = np.array([1.0])
+            CC, AA, XX = (v.reshape(-1) for v in np.meshgrid(*local, indexing='ij'))
+            local_values = error(CC, AA, XX)
+            j = int(np.argmax(local_values))
+            best = max(best, float(local_values[j]))
+            following.append([CC[j], AA[j], XX[j]])
+        centers = np.array(following)
+    return best + DISPLAY_MARGIN255 / 255.0, best
+
+
+def display_grid_bound(fit, e, t):
+    """BlendDisplayBound.Measure of a fit on one component: (bound, found) in normalized units."""
+    e, t = [float(v) for v in e], [float(v) for v in t]
+    return _grid_routine(_grid_error(fit, e, t), _reads_alpha(e, t))
+
+
+def display_lit_grid_bound(lit, e, t):
+    """BlendDisplayBound.Measure of the generic linear lit curve (BlendDisplayApproximation.LinearLitRoute)."""
+    e, t = [float(v) for v in e], [float(v) for v in t]
+    return _grid_routine(_lit_grid_error(lit, e, t), _reads_alpha(e, t))
+
+
+def _untabulated_record(e, t):
+    """BlendDisplayApproximation.Untabulated: every candidate measured over the distinct RGB components; the smallest
+    bound wins, an equal bound keeping the earlier candidate."""
+    components = [c for c in range(3) if not any(e[k] == e[c] and t[k] == t[c] for k in range(c))]
+    chosen, chosen_bound = None, float('inf')
+    for set_name, pair in DISPLAY_UNTABULATED_CANDIDATES:
+        fit = _fit_of(set_name, pair)
+        bound = max(display_grid_bound(fit, e[c], t[c])[0] for c in components)
+        if bound < chosen_bound:
+            chosen, chosen_bound = fit, bound
+    return {'family': 'other', 'fit': chosen, 'bound': chosen_bound}
+
+
+def _linear_lit(e, t):
+    """BlendDisplayApproximation.LitFactors and LinearLitRoute: the generic linear lit curve with its chosen exponent and
+    grid-measured bound, the exact replace curve for m 1 and tau 0, or None when the terms do not factor into a lit route
+    (the source term the lit color times one factor of the source alpha, the same for R, G and B, within [0, 2] and not
+    identically zero, beside a transmission of the source alpha alone, the same for R, G and B, within [0, 1]). The
+    exponent search: every coarse exponent in order, then for each refinement step REACH steps on each side of the best so
+    far (lower side first, the best skipped); an exponent outside the range or lifting m above 2 is skipped; a strictly
+    smaller bound replaces the best, so a tie keeps the earlier exponent (exponent 1 first)."""
+    if not all(e[c] == e[0] and t[c] == t[0] for c in (1, 2)):
+        return None
+    c0, c1, c2, c3, c4 = e[0]
+    if c0 != 0.0 or c2 != 0.0 or c3 != 0.0 or (c1 == 0.0 and c4 == 0.0):
+        return None
+    t0, t1, t2, t3, t4 = t[0]
+    if t1 != 0.0 or t3 != 0.0 or t4 != 0.0:
+        return None
+    if min(c1, c1 + c4) < 0.0 or max(c1, c1 + c4) > DISPLAY_LIT_FACTOR_MAXIMUM:
+        return None
+    if min(t0, t0 + t2) < 0.0 or max(t0, t0 + t2) > DISPLAY_LINEAR_LIT_TRANSMISSION_MAXIMUM:
+        return None
+    if (c1, c4, t0, t2) == (1.0, 0.0, 0.0, 0.0):
+        return dict(DISPLAY_LIT_REPLACE)
+    factor_maximum = max(c1, c1 + c4)
+    chosen = {}
+
+    def consider(hundredths):
+        if not DISPLAY_LIT_EXPONENT_RANGE[0] <= hundredths <= DISPLAY_LIT_EXPONENT_RANGE[1]:
+            return
+        exponent = hundredths / 100.0
+        if factor_maximum ** exponent > DISPLAY_LIT_FACTOR_MAXIMUM:
+            return
+        lit = {'form': 'linear', 'p': exponent, 'm': c1, 'tau': t0, 'mAlpha': c4, 'tauAlpha': t2}
+        bound = display_lit_grid_bound(lit, e[0], t[0])[0]
+        if not chosen or bound < chosen['lit']['bound']:
+            lit['bound'] = bound
+            chosen.update(hundredths=hundredths, lit=lit)
+
+    for hundredths in DISPLAY_LIT_EXPONENT_COARSE:
+        consider(hundredths)
+    for step in DISPLAY_LIT_EXPONENT_REFINEMENTS:
+        center = chosen['hundredths']
+        for k in range(-DISPLAY_LIT_EXPONENT_REACH, DISPLAY_LIT_EXPONENT_REACH + 1):
+            if k != 0:
+                consider(center + k * step)
+    return chosen['lit']
+
+
+def display_record_and_kinds(blend):
+    """(record, kinds) for a manifest blend state, or (None, None) when the state is disabled or not affine. ``record`` is
+    the display record the Shared writer emits (``renderState.blend.display``); ``kinds`` says where each bound comes from,
+    {'bound': 'exact' | 'pinned' | 'grid', 'lit': None | 'exact' | 'pinned' | 'grid'} (BlendDisplayBoundKind), so a
+    comparison can hold a pinned bound exactly and a grid-measured one within a libm tolerance. Mirrors
+    BlendDisplayApproximation.Classify: exact when every RGB component has T identically 0, or E identically 0 and T
+    identically 1; otherwise the three components must share one pair of terms, which is over, additive (T identically 1,
+    E nonnegative), multiplicative (E identically 0, T within [0, 1]) or a tabulated "other" pair; anything else is
+    untabulated (``_untabulated_record``); an equation without a tabulated lit curve then takes the generic linear one
+    where its terms factor into a lit route (``_linear_lit``)."""
+    if blend is None or not bool(blend.get('enabled', True)):
+        return None, None
+    klass, emission, transmission = rules.compile_blend_state(blend)
+    if klass != 'Affine':
+        return None, None
+    e = [[float(v) for v in term] for term in emission[:3]]
+    t = [[float(v) for v in term] for term in transmission[:3]]
+    key = (tuple(tuple(v) for v in e), tuple(tuple(v) for v in t))
+    if key not in _DISPLAY_MEMO:
+        if all(t[c] == _TERM_ZERO or (e[c] == _TERM_ZERO and t[c] == _TERM_UNIT) for c in range(3)):
+            replace = all(e[c] == _TERM_SOURCE and t[c] == _TERM_ZERO for c in range(3))
+            record, kinds = {'family': 'exact', 'fit': {'kind': 'exact'}, 'bound': 0.0}, {'bound': 'exact', 'lit': None}
+            if replace:
+                record['lit'] = dict(DISPLAY_LIT_REPLACE)
+        else:
+            shared = all(e[c] == e[0] and t[c] == t[0] for c in (1, 2))
+            record = _tabulated_record(e[0], t[0]) if shared else None
+            kinds = {'bound': 'pinned', 'lit': None}
+            if record is None:
+                record, kinds = _untabulated_record(e, t), {'bound': 'grid', 'lit': None}
+        if record.get('lit') is not None:
+            kinds['lit'] = 'exact' if record['lit']['bound'] == 0.0 else 'pinned'
+        else:
+            lit = _linear_lit(e, t)
+            if lit is not None:
+                record['lit'] = lit
+                kinds['lit'] = 'exact' if lit['form'] == 'constant' else 'grid'
+        _DISPLAY_MEMO[key] = (record, kinds)
+    record, kinds = _DISPLAY_MEMO[key]
+    return json.loads(json.dumps(record)), dict(kinds)
+
+
+def display_record_for_blend(blend):
+    """The display record the Shared writer emits for a manifest blend state, or None (``display_record_and_kinds``)."""
+    return display_record_and_kinds(blend)[0]
+
+
+def _tabulated_record(e, t):
+    """The tabulated record for one shared pair of RGB terms, or None (see ``display_record_and_kinds``)."""
+    if e == _TERM_SOURCE_ALPHA and t == _TERM_INVERSE_ALPHA:
+        return _tabulated('SRC_ALPHA/INV_SRC_ALPHA', _lit('SRC_ALPHA/INV_SRC_ALPHA'))
+    if t == _TERM_UNIT and _term_range(e)[0] >= 0.0:
+        lit = (_lit('SRC_ALPHA/ONE', DISPLAY_ADDITIVE_SET) if e == _TERM_SOURCE_ALPHA
+               else _lit('ONE/ONE', DISPLAY_ADDITIVE_SET) if e == _TERM_SOURCE else None)
+        return _tabulated('ONE/ONE', lit, DISPLAY_ADDITIVE_SET)
+    if e == _TERM_ZERO and 0.0 <= _term_range(t)[0] and _term_range(t)[1] <= 1.0:
+        return _tabulated('ZERO/SRC_COLOR', None)
+    if e == _TERM_SOURCE_SQUARED and t == _TERM_SOURCE:
+        return _tabulated('SRC_COLOR/SRC_COLOR', None)
+    if e == _TERM_SOURCE_ALPHA and t == _TERM_SOURCE:
+        return _tabulated('SRC_ALPHA/SRC_COLOR', None)
+    return None
+
+
+def display_record(source_factor, destination_factor):
+    """The display record of a NIF factor pair (``display_record_for_blend`` on its blend state)."""
+    return display_record_for_blend(blend_state(source_factor, destination_factor, with_display=False))
 
 
 def binding(image_index, sampler=0, uv_set=0):
@@ -506,8 +845,12 @@ def build_d_synthetic(path):
 # Hop F: blend pairs, color ramp, DDS orientation
 # --------------------------------------------------------------------------------------------------------------------
 
+# The design 6.4 worst-case sources (display-blend DESIGN.md; the display-blend probe's DB_DESIGN_WORST_SOURCES): with them
+# every non-exact pair's declared set-B fit reaches its bound within 0.62/255 on some cell (compare_f.check_blend_exercise;
+# the six historical sources alone leave over 0.58/255 short, with them 0.13).
+BLEND_WORST_SOURCES = [(227, 227, 227, 139), (211, 0, 211, 243), (12, 203, 227, 255), (231, 231, 231, 255), (255, 255, 255, 199)]
 BLEND_SOURCES = [(255, 255, 255, 255), (128, 128, 128, 128), (204, 77, 26, 64), (51, 153, 230, 191),
-                 (89, 191, 140, 153), (230, 115, 38, 255)]  # display-referred RGBA bytes: Cs and source alpha
+                 (89, 191, 140, 153), (230, 115, 38, 255)] + BLEND_WORST_SOURCES  # display-referred RGBA bytes: Cs and source alpha
 BLEND_BACKGROUNDS = [(0, 0, 0), (255, 255, 255), (128, 128, 128), (64, 153, 230), (230, 102, 51)]  # Cd, display bytes
 # The BC3 copy carries each source's nearest RGB565-exact color with the source alpha unchanged (BC3 stores 8-bit alpha
 # endpoints exactly); its cells state these bytes as their sourceBytes.
@@ -563,6 +906,7 @@ def build_blend_probe(package_path, spec_path, swap_factors=False, engine='CYCLE
             drawn_sf, drawn_df = (df, sf) if swap_factors else (sf, df)
             material = builder.material(layered_material('pair_%02d_%s_%s%s' % (p, sf, df, suffix), image, unlit=True,
                                                          blend=blend_state(drawn_sf, drawn_df)))
+            display = display_record(sf, df)  # what the pristine package declares: every cell is judged against it
             quads = []
             for k in range(len(sources)):
                 row = q * per_container + p * len(BLEND_SOURCES) + k
@@ -574,7 +918,8 @@ def build_blend_probe(package_path, spec_path, swap_factors=False, engine='CYCLE
                                   'pair': '%s/%s' % (sf, df), 'texel': texel, 'vertex': 4 * (len(quads) - 1),
                                   'pairIndex': p, 'sourceFactor': sf, 'destinationFactor': df, 'fnvFiles': files,
                                   'drawnSourceFactor': drawn_sf, 'drawnDestinationFactor': drawn_df, 'mesh': mesh,
-                                  'sourceBytes': list(sources[k]), 'backgroundBytes': list(background)})
+                                  'sourceBytes': list(sources[k]), 'backgroundBytes': list(background),
+                                  'display': display})
             positions, normals, colors, uvs, indices = cell_mesh(quads)
             builder.mesh_name(mesh, 'pair_%02d%s' % (p, suffix))
             builder.primitive(mesh, 0, 'cells', positions, normals, colors, [uvs], indices=indices, material=material)
@@ -605,6 +950,89 @@ def build_blend_probe(package_path, spec_path, swap_factors=False, engine='CYCLE
     spec = spec_document('blend-pairs', layout, cells, background, engine=engine, samples=samples)
     spec['containers'] = containers
     spec['control'] = 'factors swapped (E and T exchanged)' if swap_factors else None
+    _write_json(spec_path, spec)
+    return spec
+
+
+# The lit families the importer draws a lit route for, one per lit curve form: over (power), SRC_ALPHA/ONE (scaled-power),
+# ONE/ONE (constant), premultiplied over (the generic linear curve at exponent 1) and SRC_ALPHA/ZERO (the generic linear
+# curve at its chosen exponent 2.07, so the render draws the POWER nodes the exponent adds; review fixes 2, finding 4).
+LIT_BLEND_PAIRS = (('SRC_ALPHA', 'INV_SRC_ALPHA'), ('SRC_ALPHA', 'ONE'), ('ONE', 'ONE'), ('ONE', 'INV_SRC_ALPHA'),
+                   ('SRC_ALPHA', 'ZERO'))
+# The design's alphas 64, 128 and 191 on colored texels, lit over's worst case (a white texel at As 85/255, about 0.33,
+# over black: its lit display color is 1) and an opaque white texel.
+LIT_BLEND_SOURCES = [(204, 77, 26, 64), (51, 153, 230, 128), (128, 128, 128, 191), (255, 255, 255, 85), (255, 255, 255, 255)]
+LIT_SUN_STRENGTH = float(np.pi)  # W/m^2: a Lambert surface facing the sun then reflects exactly its linear albedo
+LIT_SAMPLES = 4096  # Cycles samples of the lit cells' border render (its closure pick makes a lit blended cell noisy)
+LIT_CELL_MEAN_INSET = 2  # a lit or twin cell is measured over its inner (ppu - 2 * inset)^2 pixels
+
+
+def build_lit_blend_probe(package_path, spec_path, engine='CYCLES', samples=16):
+    """The importer's own lit route (review finding 3, design 6.4 "lit twin probe"): per pair of ``LIT_BLEND_PAIRS`` one
+    LIT blended material (the NIF-shaped layered material, lit, with its render-state blend and the display record the
+    writer emits, lit curve included), one row per source texel over the five background columns; below them one LIT twin
+    per texel drawn with a replace blend (ONE/ZERO: lit curve m 1, tau 0, exact), which shows the lit color L the blended
+    cells scale through the SAME forward (blended) path, and below that one OPAQUE lit twin per texel (the same material
+    without a blend, ``path`` deferred) as a cross-check: in Cycles the two twins must agree (``compare_f.check_lit_twins``,
+    which proves the replace route draws L); EEVEE's deferred path quantizes a dark albedo (measured 2026-09-27: blue
+    0.00977 against lin(26/255) = 0.01033), so there the opaque twin is a recorded diagnostic, not the reference. A sun of
+    strength pi at normal incidence (no shadow, specular factor 0, no indirect light) lights them. The expectation needs
+    no lighting model: m(As) L_twin + tau(As) lin(Cd) (``compare_f.check_lit_blend``). Lit and twin cells are measured
+    as inner-block means (``inside_blender/probe_render.py`` runs the display-blend variant's lit pass). Returns the spec
+    (also written)."""
+    builder = PackageBuilder('gate1a_f_lit_blend')
+    count = len(LIT_BLEND_SOURCES)
+    texture = np.zeros((1, count, 4), dtype=np.uint8)
+    for k, rgba in enumerate(LIT_BLEND_SOURCES):
+        texture[0, k] = rgba
+    data = png_bytes(texture)
+    image = builder.image('textures\\probe\\lit_sources.png', data, 'png', 'sRGB', count, 1)
+    rows = len(LIT_BLEND_PAIRS) * count
+    layout = Layout(max(len(BLEND_BACKGROUNDS), count), rows + 2)
+    cells = []
+    mesh = 0
+    for p, (sf, df) in enumerate(LIT_BLEND_PAIRS):
+        material = builder.material(layered_material('lit_%02d_%s_%s' % (p, sf, df), image, unlit=False, blend=blend_state(sf, df)))
+        display = display_record(sf, df)
+        quads = []
+        for k, source in enumerate(LIT_BLEND_SOURCES):
+            row = p * count + k
+            for j, background in enumerate(BLEND_BACKGROUNDS):
+                quads.append((layout.cell_rect(row, j), texel_uv(k, count), (1.0, 1.0, 1.0, 1.0)))
+                cells.append({'id': 'lit%02d_src%d_bg%d' % (p, k, j), 'kind': 'lit', 'row': row, 'column': j,
+                              'pair': '%s/%s' % (sf, df), 'pairIndex': p, 'sourceFactor': sf, 'destinationFactor': df,
+                              'texel': [k, 0], 'vertex': 4 * (len(quads) - 1), 'mesh': mesh, 'sourceBytes': list(source),
+                              'backgroundBytes': list(background), 'twin': 'twin_src%d' % k, 'display': display})
+        positions, normals, colors, uvs, indices = cell_mesh(quads)
+        builder.mesh_name(mesh, 'lit_%02d' % p)
+        builder.primitive(mesh, 0, 'cells', positions, normals, colors, [uvs], indices=indices, material=material)
+        builder.node('lit_%02d' % p, mesh=mesh)
+        mesh += 1
+    for twin_row, (prefix, path, name, blend) in enumerate((('twin_src', 'forward', 'lit_twin', blend_state('ONE', 'ZERO')),
+                                                            ('twinopaque_src', 'deferred', 'lit_twin_opaque', None))):
+        twin = builder.material(layered_material(name, image, unlit=False, blend=blend))
+        quads = []
+        for k, source in enumerate(LIT_BLEND_SOURCES):
+            quads.append((layout.cell_rect(rows + twin_row, k), texel_uv(k, count), (1.0, 1.0, 1.0, 1.0)))
+            cells.append({'id': '%s%d' % (prefix, k), 'kind': 'twin', 'path': path, 'row': rows + twin_row, 'column': k,
+                          'texel': [k, 0], 'vertex': 4 * (len(quads) - 1), 'mesh': mesh, 'sourceBytes': list(source)})
+        positions, normals, colors, uvs, indices = cell_mesh(quads)
+        builder.mesh_name(mesh, name + 's')
+        builder.primitive(mesh, 0, 'cells', positions, normals, colors, [uvs], indices=indices, material=twin)
+        builder.node(name + 's', mesh=mesh)
+        mesh += 1
+    background = []
+    for j, cd in enumerate(BLEND_BACKGROUNDS):
+        x0, _, x1, _ = layout.cell_rect(0, j)
+        _, y0, _, _ = layout.cell_rect(rows - 1, j)
+        background.append({'id': 'bg%d' % j, 'rect': [x0, y0, x1, layout.y1], 'z': -1.0,
+                           'linear': [rules.srgb_decode(c / 255.0) for c in cd], 'displayBytes': list(cd)})
+    builder.write(package_path)
+    spec = spec_document('lit-blend', layout, cells, background, engine=engine, samples=samples)
+    spec['render']['lighting'] = {'sun': {'strength': LIT_SUN_STRENGTH, 'angle': 0.0, 'rotationEuler': [0.0, 0.0, 0.0],
+                                          'castShadow': False, 'specularFactor': 0.0}}
+    spec['render'].update(pixelsPerUnit=layout.ppu, litSamples=LIT_SAMPLES, cellMeanInset=LIT_CELL_MEAN_INSET)
+    spec['control'] = None
     _write_json(spec_path, spec)
     return spec
 
@@ -1188,7 +1616,7 @@ def db_texel_discriminates(rgba, separation255=2.0):
 
 def db_compiled_terms(sf, df):
     """The RGB E and T terms ([1, S, Sa, S^2, S*Sa] per channel) the importer compiles for the NIF pair."""
-    klass, emission, transmission = rules.compile_blend_state(blend_state(sf, df))
+    klass, emission, transmission = rules.compile_blend_state(blend_state(sf, df, with_display=False))
     if klass != 'Affine':
         raise ValueError('%s/%s does not compile to an affine blend' % (sf, df))
     return [list(t) for t in emission[:3]], [list(t) for t in transmission[:3]]

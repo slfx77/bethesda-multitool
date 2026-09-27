@@ -14,8 +14,15 @@ transparent, the Standard view transform with exposure 0 and gamma 1, dither 0, 
 camera and the background planes (Emission shaders whose colors are the spec's scene-linear values); render; save the
 Render Result as a 32-bit OpenEXR (scene-linear) and as an 8-bit PNG (display-referred, Blender's own view transform);
 load the EXR back and sample the requested pixels, recording each sample's scene-linear RGBA and the spread over its
-3 x 3 neighbourhood (a misaligned sample shows as a nonzero spread). Every setting it applied or could not apply is
+3 x 3 neighborhood (a misaligned sample shows as a nonzero spread). Every setting it applied or could not apply is
 recorded in ``settings`` / ``errors``.
+
+A spec whose render names ``lighting`` (the lit-blend probe, ``probe_builders.build_lit_blend_probe``) also gets, in
+the manner of the display-blend variant beside this file (``display_blend_variant``, whose helpers it reuses): the
+variant's engine settings (no indirect diffuse or glossy light in Cycles; EEVEE's screen-space effects and shadows off),
+one sun (strength, angle, rotation, shadow and specular factor from the spec), and the variant's lit pass, which
+measures every lit and twin cell as an inner-block mean (``cellMeans``; in Cycles from a border render at
+``litSamples``, whose closure pick makes a lit blended cell noisy).
 
 Exit codes: 0 the result was written with no error; 4 the result was written but a step failed (``errors``); 2 usage
 or a Blender older than 5.0; 1 any unhandled error (``--python-exit-code 1``).
@@ -168,6 +175,20 @@ def setup_render(bpy, scene, spec, work, errors, settings):
     settings['backgroundPlanes'] = len(spec.get('background') or [])
 
 
+def add_sun(bpy, scene, sun, errors, settings):
+    """One sun lamp as the spec's render.lighting.sun declares it (the display-blend variant's sun, for the lit probe)."""
+    light = bpy.data.lights.new('gate1a_probe_sun', type='SUN')
+    light.energy = float(sun['strength'])
+    for name, value in (('angle', float(sun['angle'])), ('use_shadow', bool(sun['castShadow'])),
+                        ('specular_factor', float(sun['specularFactor']))):
+        if name in light.bl_rna.properties and _try(errors, 'sun.%s' % name, lambda n=name, v=value: setattr(light, n, v)):
+            settings['sun.%s' % name] = value
+    obj = bpy.data.objects.new('gate1a_probe_sun', light)
+    obj.rotation_euler = tuple(float(v) for v in sun['rotationEuler'])
+    scene.collection.objects.link(obj)
+    settings['sun.energy'] = light.energy
+
+
 def render_and_sample(bpy, scene, spec, work, errors, result):
     bpy.ops.render.render(write_still=False)
     rendered = bpy.data.images.get('Render Result')
@@ -232,7 +253,19 @@ def main():
     if spec.get('render'):
         try:
             setup_render(bpy, scene, spec, args.work, errors, settings)
+            lighting = spec['render'].get('lighting')
+            if lighting:
+                here = os.path.dirname(os.path.abspath(__file__))
+                if here not in sys.path:
+                    sys.path.insert(0, here)
+                import display_blend_variant as variant
+                variant.engine_settings(scene, 'CYCLES' if scene.render.engine == 'CYCLES' else 'EEVEE',
+                                        spec['render'].get('samples') or 16, settings, errors)
+                if lighting.get('sun'):
+                    add_sun(bpy, scene, lighting['sun'], errors, settings)
             render_and_sample(bpy, scene, spec, args.work, errors, result)
+            if lighting:
+                variant.lit_pass(bpy, scene, spec, args.work, errors, settings, result)
         except Exception as failure:  # noqa: BLE001 - the result records the failure; the exit code says so
             errors.append('render: %s: %s' % (type(failure).__name__, failure))
     with open(args.out, 'w', encoding='utf-8', newline='\n') as f:

@@ -430,18 +430,47 @@ Rerun with guard 1/16 (`TestOutput/display-blend-probe-20260927-2/`): **both eng
 20 in each**. D1 inputs (identical in Cycles and EEVEE): additive worst case K 80.16, A 49.65, B 13.12 /255; over black
 K 0, A 49.6, B 13.05.
 
+## 3h. 2026-09-27 afternoon: FNV runtime image, display blend integrated, billboards phase 2 in design
+
+**FNV runtime image.** The owner allowed running the game while away. The DRM-unpacked FalloutNV.exe image was dumped
+without mods (`TestOutput/fnv-runtime-dump-20260927/`; start FalloutNV.exe with `SteamAppId`/`SteamGameId` 22380, read the
+module with ReadProcessMemory at the main menu; the install was left vanilla, an empty `ExitData.mhd` removed). Workflow
+`wf_e764cd68-bff` (4 investigators + 4 verifiers) then settled, in `a40698e9`
+(`docs/formats/nif-animation-engine-behavior-20260925.md` "Runtime re-check" and the new
+`docs/formats/fnv-pc-framebuffer-and-mirror-cull-20260927.md`):
+- RE-17 to RE-24 unchanged on the real runtime; RE-25's facing code byte-identical to the GECK modulo relocations (its
+  near-axis drift and skip-cone edge depend on the camera's float32 view-column norm; live x87 precision unsettled);
+- the PC framebuffer: no sRGB write or read, texture color raw; HDR off = A8R8G8B8 with a clamp per blend; HDR on (the
+  owner's INI) = FP16 with no clamp between layers and one clamp at display (a single layer shows identically);
+- mirrored matrices are drawn uncompensated (no handedness-aware cull); 15 retail single-sided unlit mode-5 geometries are
+  visible only because of the mirror.
+
+**Display blend: integrated.** Implemented by an agent, reviewed (9 findings, all fixed, incl. restoring lit fidelity via
+a generic lit route), reviewed again by a 3-lens workflow (6 findings, all fixed: exponent chosen by the grid-measured lit
+bound, stricter row validation, discriminating self-check controls), then the framebuffer wording moved from inferred to
+reverse-engineered. Shared `a87a7e8` + `9c2e84f`, canonical main fast-forwarded to `9c2e84f`. Real Blender at `a87a7e8`:
+18/18 integration tests; gates 1a/1b PASS (packages 219, GLB 57); hop D 220/220 (3/3 controls); hop F PASS in Cycles and
+EEVEE after one harness fix: EEVEE's opaque (deferred) twin under-reads a dark albedo (blue 0.00977 vs lin(26/255) =
+0.01033), so the lit route is now judged against a replace-blend twin drawn through the same forward path, with the
+opaque twin as a Cycles cross-check (agree to 0.000/255) and an EEVEE diagnostic (0.88/255); EEVEE lit worst 1.06 -> 0.096/255.
+D1 is set B provisionally (a data edit in `BlendDisplayConstants` + the harness setting).
+
+**Billboards phase 2: in design.** Design (`TestOutput/gate1b-gap-designs-20260927/billboards-phase2/DESIGN.md`) ->
+skeptic review (2 high: false mode-3 bound in the skip cone; a work order that could land Converted rows over wrong
+stacks) -> rev2 (exact cone/ball switches via drivers) -> two verifiers (2 high: the driver transform space excludes
+constraints; the mode-4 law overshoots its own 0.1 degree maximum) -> rev3 loop (workflow `wf_fe60719c-f28`, up to three
+revise/verify rounds until no high or medium item) with the runtime findings folded in. Implementation waits for a clean
+verification; the reader, writer, importer and contract then land together (BMT pins only the complete Shared change).
+
 ## 4. Next steps, in order
 
-1. Owner decision D1 (design section 3.4), now with the probe's numbers: additive blends drawn with set B lose at most
-   13.1/255 anywhere (13.0 over black), set A 49.7, today's graph K is exact over black but 80.2/255 at mid grey.
-   Recommended: set B. Then implement the display-blend families in the importer (design sections B and C) from
-   `tools/scripts/gate1a/blender/display_blend_constants.json`, rerun hop F.
-2. Clock Part B after the owner picks tau (2^-14 or 2^-11) and whether Blender uses the tier for its 31 "held steps fit"
-   clocks (`TestOutput/gap-impl-20260927/clock-partb-census/REPORT.md`).
-3. Console signed-lane allowance: absolute 0.5 mm or scale-relative (posed large creatures reach 1.69 mm); owner call.
-4. Billboards phase 2 (engine facing, RE-25).
-5. Owner items still open: the idle.nif/idle.kf output collision; the X360 NaN node file; placeholder skeletons (the
-   chimera `1hpunequip.kf`); PREMUL images feeding render state (0 in the corpus).
+1. Billboards phase 2: when the rev3 loop is clean, implement per the final revision (Shared contract + both writers +
+   importer + package version in one branch, then the BMT reader), with the new D-pose hop in real Blender.
+2. Owner decisions still open: D1 (set B provisional; K is a data edit), clock Part B tau (2^-14 or 2^-11) and the
+   Blender tier for its 31 clocks, the console signed-lane allowance (absolute 0.5 mm or scale-relative), PREMUL images
+   feeding render state, the idle.nif/idle.kf naming rule, the X360 NaN node file, placeholder skeletons.
+3. Clock Part B after the tau decision.
+4. X360/PS3 framebuffer model (the display-blend rows still say "not established" for consoles).
 
 ## 5. Standing rules that bit today
 

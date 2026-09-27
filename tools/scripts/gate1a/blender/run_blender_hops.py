@@ -5,8 +5,16 @@ probes and the transmission route), run serially through the owner's memory gate
 Usage:
     python run_blender_hops.py {bprime,d,f,all} [--out DIR] [--blender PATH] [--artifacts MANIFEST ...]
         [--limit N] [--filter TEXT] [--repeats 12] [--timeout-seconds 900] [--admission-timeout-seconds 3600]
-        [--min-free-gib 6] [--kill-free-gib 2] [--max-private-gib 4] [--blend-model display|linear]
-        [--engine CYCLES|EEVEE] [--render-samples 16] [--retry-failed] [--dry-run]
+        [--min-free-gib 6] [--kill-free-gib 2] [--max-private-gib 4]
+        [--render-samples 16] [--retry-failed] [--dry-run]
+
+Hop F's blend pairs have ONE reference, no switch: each cell within 1/255 of the display fit its package declares and
+within the declared bound + 1/255 of Gamebryo's result (``compare_f.check_blend``); the retired ``--blend-model``
+option chose between two references and is gone. Hop F renders every probe and every probe control in BOTH engines,
+Cycles and EEVEE, on every run (design 6.4); the retired ``--engine`` option chose one and is gone too. The probes: the
+blend pairs (with the factor-swap control and control C2, planted display nodes), the importer's lit route against lit
+twins (with control C4, a planted lit exponent), the asymmetric ramp and DDS orientation (each with its control); then
+the engine-independent transmission route with its two controls.
 
 Every Blender process goes through ``blender_launcher.launch``: one at a time (a named run mutex, serial launches, and
 admission waits while any other blender.exe runs), admitted only at >= 6 GiB available physical memory (polled; the run
@@ -466,9 +474,46 @@ def d_repack_control(runner, units, pristine):
 # Hop F
 # --------------------------------------------------------------------------------------------------------------------
 
-F_PROBES = (('blend-pairs', builders.build_blend_probe, controls.swap_blend_factors),
-            ('color-ramp', builders.build_ramp_probe, controls.declare_linear_vertex_colors),
-            ('dds-orientation', builders.build_orientation_probe, controls.flip_dds_images))
+F_ENGINES = ('CYCLES', 'EEVEE')  # design 6.4: every run renders both engines; no switch chooses one
+# (probe, builder, controls): each control is (label, control-package builder)
+F_PROBES = (('blend-pairs', builders.build_blend_probe, (('factor-swap', controls.swap_blend_factors),
+                                                         ('display-nodes', controls.plant_display_nodes))),
+            ('lit-blend', builders.build_lit_blend_probe, (('lit-exponent', controls.plant_lit_exponent),)),
+            ('color-ramp', builders.build_ramp_probe, (('linear-vertex-colors', controls.declare_linear_vertex_colors),)),
+            ('dds-orientation', builders.build_orientation_probe, (('flipped-dds', controls.flip_dds_images),)))
+
+
+def f_pristine_checks(result_obj, name, spec, probe):
+    """The pristine checks of one probe; returns what its controls are judged against."""
+    if name == 'blend-pairs':
+        values = compare_f.check_blend(result_obj, spec, probe)
+        compare_f.check_blend_exercise(result_obj, spec)
+        compare_f.check_texels(result_obj, spec, probe)
+        return values
+    if name == 'lit-blend':
+        compare_f.check_lit_twins(result_obj, spec, probe)
+        return compare_f.check_lit_blend(result_obj, spec, probe)
+    if name == 'color-ramp':
+        return compare_f.check_ramp(result_obj, spec, probe)
+    return compare_f.check_orientation(result_obj, spec, probe)
+
+
+def f_judge_control(name, label, spec, pristine_values, control_probe):
+    """(detected, detail, extra) of one probe control against the pristine values."""
+    if label == 'factor-swap':
+        detected, detail, verdicts = compare_f.blend_control(spec, pristine_values, control_probe)
+        return detected, detail, {'pairs': verdicts}
+    if label == 'display-nodes':
+        detected, detail, verdicts = compare_f.display_node_control(spec, pristine_values, control_probe)
+        return detected, detail, {'pairs': verdicts}
+    if label == 'lit-exponent':
+        detected, detail, verdicts = compare_f.lit_exponent_control(spec, pristine_values, control_probe)
+        return detected, detail, {'pairs': verdicts}
+    if name == 'color-ramp':
+        detected, detail = compare_f.ramp_control(pristine_values, control_probe, spec)
+        return detected, detail, {}
+    detected, detail, verdicts = compare_f.orientation_control(pristine_values, control_probe, spec)
+    return detected, detail, {'kinds': verdicts}
 
 
 def f_import_and_probe(runner, unit, package, spec_path):
@@ -516,60 +561,58 @@ def _probe_or_fail(result_obj, name, import_receipt, probe_receipt, result_path)
 
 
 def run_f(runner):
-    reference = runner.args.blend_model
-    runner.log('hop F: blend pairs (reference model: %s) and the texel rule, asymmetric ramp, DDS orientation, transmission route; '
-               'each with its control' % reference)
-    result_obj = HopResult('F', 'probes')
+    runner.log('hop F, in Cycles and in EEVEE: blend pairs (the declared display fit, and Gamebryo within its bound) and the '
+               'texel rule, the lit route against lit twins, asymmetric ramp, DDS orientation, each with its controls; then the '
+               'transmission route')
     controls_out = []
     documents = {}
-    for name, build, make_control in F_PROBES:
-        work = runner.work('f', name)
-        package = os.path.join(work, 'package.zip')
-        spec_path = os.path.join(work, 'spec.json')
-        spec = build(package, spec_path, engine=runner.args.engine, samples=runner.args.render_samples)
-        control_package = os.path.join(runner.work('f', name + '-control'), 'package.zip')
-        change = make_control(package, control_package)
-        runner.log('  F %s' % name)
-        pristine = f_import_and_probe(runner, name, package, spec_path)
-        control = f_import_and_probe(runner, name + '-control', control_package, spec_path)
-        if runner.args.dry_run:
-            continue
-        probe, pristine_launch = _probe_or_fail(result_obj, name, *pristine)
-        control_probe, control_launch = _probe_or_fail(HopResult('F', 'control'), name + ' control', *control)
-        entry = {'name': 'F: %s control (%s)' % (name, change.get('change')), 'change': change,
-                 'controlPackageSha256': bl.sha256_file(control_package), 'controlLaunches': control_launch.to_dict()}
-        pristine_values = None
-        if probe is not None:  # the pristine value check runs on any result of this run, even beside a failed launch check
-            if name == 'blend-pairs':
-                pristine_values = compare_f.check_blend(result_obj, spec, probe, reference)
-                compare_f.check_texels(result_obj, spec, probe)
-            elif name == 'color-ramp':
-                pristine_values = compare_f.check_ramp(result_obj, spec, probe)
-            else:
-                pristine_values = compare_f.check_orientation(result_obj, spec, probe)
-        # A control is judged only on launches of this run that ended cleanly, on both sides.
-        if control_launch.passed is False:
-            first = control_launch.mismatches[0]
-            entry.update(detected=None, detail='NEVER EXERCISED: the control launches failed (%s: %s)' % (first.where, str(first.detail)[:300]))
-        elif pristine_launch.passed is False:
-            first = pristine_launch.mismatches[0]
-            entry.update(detected=None, detail='masked: the pristine launches failed (%s: %s)' % (first.where, str(first.detail)[:300]))
-        elif probe is None or control_probe is None:
-            entry.update(detected=None, detail='NEVER EXERCISED: the %s probe produced no result' % ('pristine' if probe is None else 'control'))
-        elif name == 'blend-pairs':
-            detected, detail, verdicts = compare_f.blend_control(spec, pristine_values, control_probe, reference)
-            entry.update(detected=detected, detail=detail, pairs=verdicts)
-        elif name == 'color-ramp':
-            detected, detail = compare_f.ramp_control(pristine_values, control_probe, spec)
-            entry.update(detected=detected, detail=detail)
-        else:
-            detected, detail, verdicts = compare_f.orientation_control(pristine_values, control_probe, spec)
-            entry.update(detected=detected, detail=detail, kinds=verdicts)
-        if probe is not None:
-            cross = compare_f.png_cross_check(probe, spec)
-            documents[name] = {'pngVersusExrMaxDifference': cross}
-        controls_out.append(entry)
-        runner.log('    control: %s' % entry.get('detail'))
+    samples_out = []
+    for engine in F_ENGINES:
+        result_obj = HopResult('F', 'probes-%s' % engine.lower())
+        for name, build, probe_controls in F_PROBES:
+            unit = '%s-%s' % (name, engine.lower())
+            work = runner.work('f', unit)
+            package = os.path.join(work, 'package.zip')
+            spec_path = os.path.join(work, 'spec.json')
+            spec = build(package, spec_path, engine=engine, samples=runner.args.render_samples)
+            runner.log('  F %s %s' % (engine, name))
+            pristine = f_import_and_probe(runner, unit, package, spec_path)
+            launched = []
+            for label, make_control in probe_controls:
+                control_unit = '%s-%s-control' % (unit, label)
+                control_package = os.path.join(runner.work('f', control_unit), 'package.zip')
+                change = make_control(package, control_package)
+                launched.append((label, change, control_package, f_import_and_probe(runner, control_unit, control_package, spec_path)))
+            if runner.args.dry_run:
+                continue
+            probe, pristine_launch = _probe_or_fail(result_obj, '%s %s' % (engine, name), *pristine)
+            pristine_values = None
+            if probe is not None:  # the pristine value check runs on any result of this run, even beside a failed launch check
+                pristine_values = f_pristine_checks(result_obj, name, spec, probe)
+                documents['%s %s' % (engine, name)] = {'pngVersusExrMaxDifference': compare_f.png_cross_check(probe, spec)}
+            for label, change, control_package, control in launched:
+                control_probe, control_launch = _probe_or_fail(HopResult('F', 'control'), '%s %s %s control' % (engine, name, label), *control)
+                entry = {'name': 'F %s: %s %s control (%s)' % (engine, name, label, change.get('change')), 'engine': engine,
+                         'change': change, 'controlPackageSha256': bl.sha256_file(control_package),
+                         'controlLaunches': control_launch.to_dict()}
+                # A control is judged only on launches of this run that ended cleanly, on both sides.
+                if control_launch.passed is False:
+                    first = control_launch.mismatches[0]
+                    entry.update(detected=None, detail='NEVER EXERCISED: the control launches failed (%s: %s)' % (first.where, str(first.detail)[:300]))
+                elif pristine_launch.passed is False:
+                    first = pristine_launch.mismatches[0]
+                    entry.update(detected=None, detail='masked: the pristine launches failed (%s: %s)' % (first.where, str(first.detail)[:300]))
+                elif probe is None or control_probe is None:
+                    entry.update(detected=None, detail='NEVER EXERCISED: the %s probe produced no result' % ('pristine' if probe is None else 'control'))
+                else:
+                    detected, detail, extra = f_judge_control(name, label, spec, pristine_values, control_probe)
+                    entry.update(detected=detected, detail=detail, **extra)
+                controls_out.append(entry)
+                runner.log('    control %s: %s' % (label, entry.get('detail')))
+        if not runner.args.dry_run:
+            samples_out.append(f_document(runner, result_obj, 'probes-%s' % engine.lower(),
+                                          {key: value for key, value in documents.items() if key.startswith(engine + ' ')}))
+    result_obj = HopResult('F', 'transmission')
     # transmission route
     work = runner.work('f', 'transmission')
     glb = os.path.join(work, 'transmission.glb')
@@ -610,14 +653,21 @@ def run_f(runner):
         runner.log('    control: %s' % detail)
     if runner.args.dry_run:
         return {'hop': 'f', 'samples': [], 'controls': []}
+    samples_out.append(f_document(runner, result_obj, 'transmission', {}))
+    return {'hop': 'f', 'samples': samples_out, 'controls': controls_out}
+
+
+def f_document(runner, result_obj, unit, diagnostics):
+    """Write one hop-F result document (the probes of one engine, or the transmission route) and log its checks."""
     result = result_obj.to_dict()
-    result['diagnostics'] = documents
-    document = {'unit': 'probes', 'passed': result['passed'], 'result': result, 'referenceModel': reference}
-    runner.write_result('f', 'probes', document)
+    result['diagnostics'] = diagnostics
+    document = {'unit': unit, 'passed': result['passed'], 'result': result,
+                'referenceModel': 'drawn (the declared display fit or lit curve) and gamebryo within the declared bound'}
+    runner.write_result('f', unit, document)
     for check in result['checks']:
-        runner.log('    %s: %s%s' % ('PASS' if check['status'] != 'fail' else 'FAIL', check['name'],
-                                     (' (%s)' % (check['firstMismatch'] or {}).get('detail')) if check['status'] == 'fail' else ''))
-    return {'hop': 'f', 'samples': [document], 'controls': controls_out}
+        runner.log('    %s %s: %s%s' % (unit, 'PASS' if check['status'] != 'fail' else 'FAIL', check['name'],
+                                        (' (%s)' % (check['firstMismatch'] or {}).get('detail')) if check['status'] == 'fail' else ''))
+    return document
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -731,8 +781,6 @@ def parse_arguments(argv):
     parser.add_argument('--min-free-gib', type=float, default=bl.OWNER_MIN_FREE_BYTES / bl.GIB)
     parser.add_argument('--kill-free-gib', type=float, default=bl.OWNER_KILL_FREE_BYTES / bl.GIB)
     parser.add_argument('--max-private-gib', type=float, default=bl.OWNER_MAX_PRIVATE_BYTES / bl.GIB)
-    parser.add_argument('--blend-model', choices=tuple(compare_f.MODELS), default='display')
-    parser.add_argument('--engine', choices=('CYCLES', 'EEVEE'), default='CYCLES')
     parser.add_argument('--render-samples', type=int, default=16)
     parser.add_argument('--retry-failed', action='store_true')
     parser.add_argument('--dry-run', action='store_true', help='print every launch the run would make; launch nothing')

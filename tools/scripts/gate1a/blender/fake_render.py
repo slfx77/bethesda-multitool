@@ -3,8 +3,10 @@
 
 It stands in for ``inside_blender/probe_render.py`` inside ``fake_blender.py``: it reads the package the fake .blend was
 imported from and returns what a render would sample, using the REAL importer's constant-folding graph helpers
-(``_material_blend``, ``_poly_rgb``, ``_max_rgb``, ``_clamp_rgb``, ``_vertex_color_key``, loaded under ``fake_bpy``) so
-the comparator is checked against the importer's own blend algebra rather than against ``import_rules``.
+(``_material_blend``, ``_display_record``, ``_display_fit_channel``, ``_poly_rgb``, ``_max_rgb``, ``_clamp_rgb``,
+``_vertex_color_key``, loaded under ``fake_bpy``) so the comparator is checked against the importer's own blend algebra
+rather than against ``import_rules`` or ``display_blend_math``. Every helper folds constant inputs in Python, so the
+display graph evaluates for one texel without a node tree.
 
 The texel the graph receives follows Cycles' image loader, as MEASURED on the 2026-09-25 hop-F render (Blender 5.1.1,
 330 of 330 cells to 0.000/255; ``fixtures/hop_f_blend_pairs_20260925.json`` and the self-check hold the fake to it):
@@ -21,11 +23,22 @@ The alpha mode is the one the importer STORED on the image in the fake .blend (`
 the way Blender does when the importer leaves an image at STRAIGHT. EEVEE's STRAIGHT rule (the decoded linear color
 times alpha, recalled) is not modeled: the fake is Cycles.
 
-Scenario switches (see ``fake_blender``): ``renderModel`` ``linear`` (default: Blender composites E + clamp(T) * Cd in
-scene-linear space, which is what the importer's Transparent BSDF plus Emission draws, on the texel above) or ``display``
-(an ideal Gamebryo framebuffer: sf * Cs + df * Cd on display-encoded values, on straight texels); ``flipDdsOnLoad`` (DDS
-rows arrive upside down); ``imageAlphaMode`` (every image rendered with this alpha mode instead of the stored one: the
-importer before the straight-texel fix, which left color images at STRAIGHT).
+Scenario switches (see ``fake_blender``): ``renderModel`` ``drawn`` (default: Blender composites E + T * Cd in
+scene-linear space with E and T the display-space fit the package declares, which is what the importer's Transparent
+BSDF plus Emission draws for a render-state blend, on the texel above), ``linear`` (the retired graph: E + clamp(T) * Cd
+from the compiled terms on linear values, what the importer drew before the display-blend change; a render-state blend
+must now FAIL under it) or ``display`` (an ideal Gamebryo framebuffer: sf * Cs + df * Cd on display-encoded values, on
+straight texels; it holds every declared bound but misses the drawn fit); ``flipDdsOnLoad`` (DDS rows arrive upside
+down); ``imageAlphaMode`` (every image rendered with this alpha mode instead of the stored one: the importer before the
+straight-texel fix, which left color images at STRAIGHT).
+
+The lit-blend probe (``probe_builders.build_lit_blend_probe``): the fake sun makes a lit surface's closure show its
+linear albedo L (a Lambert surface at normal incidence under a sun of strength pi; base and vertex colors white), so a
+twin cell shows L and a blended lit cell, under ``drawn``, the importer's OWN lit route evaluated through its pure
+functions (``_display_blend_route``, ``_display_record``, ``_display_lit_factors``, constants folded): m(As) L +
+tau(As) Cd, or the unlit display fit where the route falls back. ``linear`` is the retired lit route (the lit closure
+times the uniform source scale S(k0 + k1 Sa) in [0, 1], T the clamped polynomial of the unlit color), ``display`` the
+ideal Gamebryo framebuffer blending the lit display color display(L).
 """
 
 import io
@@ -161,11 +174,61 @@ def blend_sample(view, cell, background_linear, config, image_alpha_modes):
         out = [min(1.0, max(0.0, s_display[c] * sf[c] + cd_display[c] * df[c])) for c in range(3)]
         return [decode(v) for v in out]
     delivered = delivered_texel(texel, image_alpha_modes[image], alpha_linked(module, material))
-    emission_terms, transmission_terms, _record = module._material_blend(material)
+    emission_terms, transmission_terms, record = module._material_blend(material)
     s_linear = tuple(decode(v) for v in delivered)
+    if config.get('renderModel', 'drawn') == 'drawn' and record.get('display') is not None:
+        fit = module._display_record(record['display'], material.get('name'))['fit']
+        terms = [module._display_fit_channel(None, fit, emission_terms[c], transmission_terms[c], s_linear[c], s_a) for c in range(3)]
+        return [float(terms[c][0]) + float(terms[c][1]) * background_linear[c] for c in range(3)]
     e = module._max_rgb(None, module._poly_rgb(None, emission_terms[:3], s_linear, s_a), (0.0, 0.0, 0.0))
     t = module._clamp_rgb(None, module._poly_rgb(None, transmission_terms[:3], s_linear, s_a))
     return [e[c] + t[c] * background_linear[c] for c in range(3)]
+
+
+def _straight_or_delivered(view, cell, config, image_alpha_modes):
+    """The display-referred texel RGB a cell's graph receives: straight for the ideal source (``display``), else as
+    Cycles delivers it for the stored alpha mode (``delivered_texel``)."""
+    module = importer()
+    image, texel = _texel(view, cell)
+    if config.get('renderModel') == 'display':
+        return [texel[c] / 255.0 for c in range(3)], texel
+    return delivered_texel(texel, image_alpha_modes[image], alpha_linked(module, view.material(cell['mesh']))), texel
+
+
+def lit_sample(view, cell, background_linear, config, image_alpha_modes):
+    """A lit-blend probe cell (see the module docstring): a twin shows the lit color L; a blended lit cell the render
+    model's lit composite."""
+    module = importer()
+    delivered, texel = _straight_or_delivered(view, cell, config, image_alpha_modes)
+    lit_color = [decode(v) for v in delivered]  # the fake sun: the closure shows the linear albedo
+    if cell['kind'] == 'twin':
+        return lit_color
+    material = view.material(cell['mesh'])
+    s_a = texel[3] / 255.0
+    emission_terms, transmission_terms, record = module._material_blend(material)
+    model = config.get('renderModel', 'drawn')
+    if model == 'display':
+        lit_display = [encode(v) for v in lit_color]
+        equation = material['renderState']['blend']['colorEquation']
+        cd_display = [b / 255.0 for b in cell['backgroundBytes']]
+        sf = _term(equation['sourceFactor'], lit_display, s_a)
+        df = _term(equation['destinationFactor'], lit_display, s_a)
+        return [decode(min(1.0, max(0.0, lit_display[c] * sf[c] + cd_display[c] * df[c]))) for c in range(3)]
+    s_linear = tuple(lit_color)
+    if model == 'linear':
+        scale = module._uniform_source_scale(emission_terms)
+        t = module._clamp_rgb(None, module._poly_rgb(None, transmission_terms[:3], s_linear, s_a))
+        if scale is not None and 0.0 <= min(scale[0], scale[0] + scale[1]) and max(scale[0], scale[0] + scale[1]) <= 1.0:
+            m = scale[0] + scale[1] * s_a
+            return [m * lit_color[c] + t[c] * background_linear[c] for c in range(3)]
+        e = module._max_rgb(None, module._poly_rgb(None, emission_terms[:3], s_linear, s_a), (0.0, 0.0, 0.0))
+        return [e[c] + t[c] * background_linear[c] for c in range(3)]
+    display = module._display_record(record['display'], material.get('name'))
+    if module._display_blend_route(True, display) == 'display-lit':
+        m, tau = module._display_lit_factors(None, display['lit'], s_a)
+        return [float(m) * lit_color[c] + float(tau) * background_linear[c] for c in range(3)]
+    terms = [module._display_fit_channel(None, display['fit'], emission_terms[c], transmission_terms[c], s_linear[c], s_a) for c in range(3)]
+    return [float(terms[c][0]) + float(terms[c][1]) * background_linear[c] for c in range(3)]
 
 
 def opaque_sample(view, cell, config, image_alpha_modes):
@@ -222,7 +285,9 @@ def render(package_path, spec, config, image_alpha_modes):
     samples = []
     for sample in spec.get('samples') or []:
         cell = spec['cells'][sample['id']]
-        if spec['probe'] == 'blend-pairs' and cell.get('kind', 'blend') == 'opaque':
+        if spec['probe'] == 'lit-blend':
+            rgb = lit_sample(view, cell, backgrounds.get(cell['column']), config, modes)
+        elif spec['probe'] == 'blend-pairs' and cell.get('kind', 'blend') == 'opaque':
             rgb = opaque_sample(view, cell, config, modes)
         elif spec['probe'] == 'blend-pairs':
             rgb = blend_sample(view, cell, backgrounds[cell['column']], config, modes)
@@ -234,7 +299,7 @@ def render(package_path, spec, config, image_alpha_modes):
                         'spread': 0.0})
     result = {'schema': 'gate1a-blender-probe/1', 'probe': spec['probe'], 'samples': samples, 'errors': [],
               'engine': (spec.get('render') or {}).get('engine'), 'exr': None, 'png': None,
-              'settings': {'fake': True, 'renderModel': config.get('renderModel', 'linear'),
+              'settings': {'fake': True, 'renderModel': config.get('renderModel', 'drawn'),
                            'flipDdsOnLoad': bool(config.get('flipDdsOnLoad')),
                            'imageAlphaModes': {str(index): mode for index, mode in sorted(modes.items())}}}
     if spec.get('imagePixels'):

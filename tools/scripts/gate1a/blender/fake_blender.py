@@ -29,8 +29,12 @@ Scenario (JSON file named by the environment variable FAKE_BLENDER_SCENARIO), al
   volatileReadbackInvocations [n]      add a varying field to the readback on these invocations (disagreement)
   gltfCustomAttributeMessage "text"    the scripted custom-attribute failure raises this message instead (a failure
                                        that is NOT the set-order defect)
-  renderModel "linear" | "display"     blend compositing in Blender's linear space (the importer's graph, default)
-                                       or in display space (Gamebryo's framebuffer)
+  renderModel "drawn" | "linear" | "display"
+                                       blend compositing: the display fit the package declares, composited in
+                                       Blender's linear space (what the importer draws, default); the retired linear
+                                       graph; or an ideal Gamebryo framebuffer in display space. The lit-blend probe
+                                       likewise: the importer's own lit route, the retired lit route, or Gamebryo on
+                                       the lit display color (``fake_render.lit_sample``)
   flipDdsOnLoad                        DDS images load upside down relative to PNG
   imageAlphaMode "STRAIGHT" | ...      the probe renders every image with this Blender alpha mode instead of the one
                                        the importer stored (STRAIGHT is the importer before the straight-texel fix)
@@ -199,6 +203,8 @@ def _fake_materials(bpy, module, ctx):
             name = str(entry.get('name') or ('material_%04d' % index))
             material = bpy.data.materials.new(name)
             emission, _transmission, record = module._material_blend(entry)
+            if record.get('display') is not None:  # _display_blend_closure records the route its graph takes
+                record['route'] = module._display_blend_route(not bool(entry.get('unlit', False)), record['display'])
             material.surface_render_method = 'BLENDED' if emission is not None else 'DITHERED'
             material.use_backface_culling = culling[0]
             module._set_prop(material, 'mt_name', name)
