@@ -1867,3 +1867,1618 @@ above.
 4. Add to Open: CULLMODE in both engines depends only on the stencil draw mode and a renderer-global left/right-swap
    flag, with no per-geometry handedness check, and the sample's mode-5 geometry is drawn double-sided (BOTH). The
    swap flag's callers and single-sided mode-5 geometry elsewhere remain open.
+
+## Runtime re-check (2026-09-27): RE-17 to RE-25 on the real FalloutNV.exe image
+
+RE-17 to RE-24 used an older runtime image or the GECK, and RE-25 used the GECK only. A fresh runtime image was
+dumped on 2026-09-27 and every FNV claim was re-checked on it. The image is `TestOutput/fnv-runtime-dump-20260927/FalloutNV_runtime_image.bin` (gitignored, local to the BMT worktree): the in-memory FalloutNV.exe 1.4.0.525 module of the vanilla Steam depot build 1510068, read with ReadProcessMemory at the main menu (flat, offset = RVA, base 0x400000, 17,281,024 bytes, SHA-256 a99059f0...809e), verified by RE-20's NiRotKey::GenInterp signature (one hit, VA 0xA28740). Each item was investigated by one agent and checked by a second, independent agent (workflow `wf_e764cd68-bff`); receipts are under `TestOutput/fnv-runtime-re-20260927/<topic>/` and `<topic>/verify/`.
+
+Verdicts: RE-17 to RE-24 confirmed with minor corrections (no FNV claim changes); RE-25 confirmed with corrections
+(the facing code is byte-identical to the GECK modulo relocations; the near-axis drift and the skip-cone edge depend on
+the camera's float32 view-column norm). The verifier's corrections override the investigator's text where they differ.
+
+### RE-17 to RE-24: investigator
+
+##### Question
+
+RE-17 to RE-24 made FNV PC claims from a runtime image that no longer exists, or, for RE-24, from the GECK alone.
+Do those claims hold on today's runtime image? The image is
+`TestOutput/fnv-runtime-dump-20260927/FalloutNV_runtime_image.bin`: Steam build 1510068, FalloutNV.exe 1.4.0.525,
+flat layout, base 0x400000, sha256 a99059f0...809e.
+
+For each item, this answers four questions:
+- Can the cited functions be re-located by signature, without assuming the old addresses?
+- Are they byte-identical to the old image and to the GECK, modulo relocations?
+- Does the item's own FNV emulation give the same results when re-run on the new image?
+- Verdict: confirmed on the runtime, differs, or not re-run.
+
+##### Answer
+
+Every item is confirmed on the new runtime image. No FNV claim of RE-17 to RE-24 changes.
+
+**Old image vs new image.** At the same addresses, the new image is byte-identical to every piece of the old image
+that the receipts saved.
+- Saved instruction lines with raw bytes: 5,772 distinct lines (16,719 bytes, 0xA26B40 to 0xA6E41F), all identical.
+- Saved listing lines without raw bytes: 565, all identical.
+- Differences found: 0.
+- The key-function table values and stride bytes that the spec quotes are also identical.
+
+**Re-location.** 69 functions were located by independent signatures, using no old address. The 53 that have an old
+address sit at exactly that address; none moved.
+
+**Identity with the GECK.** Every function is identical to its GECK counterpart once relocations are masked.
+
+**Emulations.** Each item's FNV emulation was re-run on the new image. Every script reproduces its original receipt
+leaf for leaf; the table below gives the counts.
+
+**RE-24 (priority).** RE-24 now rests on the runtime's own code, not only on the GECK.
+- The runtime's TBC and QUADRATIC rotation chain was located, and every function in it matches the GECK when masked.
+  The chain covers NiTCBRotKey::Interpolate, FillDerivedVals and CalculateDVals, NiBezRotKey::Interpolate and
+  FillDerivedVals, Squad, Slerp, Intermediate, Log, Exp, operator*, FastNormalize, the exact normalize and the CRT
+  acos/sin.
+- RE-24's oracle, run on the runtime, gives the same value for every counter as on the GECK. That holds for units,
+  synthetic groups and retail, at x87 24 and 53 bits, and for the x87 CRT path.
+- Run directly against each other on all 901 retail groups, the runtime and GECK engines give identical bits at both
+  precisions:
+  - filled keys: 139,986 of 139,986;
+  - samples: 138,183 of 138,183;
+  - sequence normalize: 138,183 of 138,183.
+
+| Item | Verdict on the new runtime | Key evidence (receipts in this directory) |
+|---|---|---|
+| RE-17 | **confirmed** | All 16 cited functions are at their old addresses, masked-identical to the GECK and to the old listings. The load/fill/interp tables and the FastNormalize constants are identical. Parts B and C re-run on the new image: 264 and 306 leaves, all equal (`re17/re17_compare.json`). Part D is model-only and was not re-run. |
+| RE-18 | **confirmed** | The full oracle re-run includes the FNV runtime emulation, the GECK located from the new runtime, and the engine retail pass over 65,764 files. 7,240 leaves, all equal (`re18/re18_compare.json`). |
+| RE-19 | **confirmed** | Endpoint oracle over all five builds: 847/847 leaves equal. Retail pass 2: 847/847 equal. New in this pass: every retail component TBC group goes through the runtime's own fill, and endpoints are bit-exact on 2,162/2,162 group instances (4,580 distinct endpoint values), with the GECK identical. Verifier reruns: v_emu 556/556, v_retail 145/145. |
+| RE-20 | **confirmed** | NiEulerRotKey::Interpolate is re-located at 0xA29B10 by a GECK signature, a Skyrim signature and the interp table [rot][4]. Oracle: 6,623/6,623 leaves. Verifier: vemu 100/100, vgen 48/48. |
+| RE-21 | **confirmed** | All 10 functions are at their old addresses and masked-identical to the GECK. The chain derivation and listing are identical. Emulations: weights 168/168, blend 1,528/1,528, verifier full Update under Unicorn 2,398/2,398. |
+| RE-22 | **confirmed; the PC clock is now emulated** | Location and identity confirmed; ComputeScaledTime differs from the GECK only in its per-thread-cache TLS offsets. RE-22 had no FNV PC emulation, so a new one was written: the runtime's own controller and sequence clocks reproduce RE-22's X360 engine values bit for bit at x87 53 and 24 bits, 897/897 and 583/583 samples. |
+| RE-23 | **confirmed** | Oracle: 4,550/4,550 leaves equal. The only difference is its side scan of the removed on-disk FalloutNV_PC.exe, which was skipped. Verifier emulation: 145/145. Callers, vftable slots, NiRTTI name, the +0x41 write scan and the `sete` flag in NiMorphData::LoadBinary are all as claimed (`spot_claims.json`). |
+| RE-24 | **confirmed on the runtime (priority)** | See section D. |
+
+##### Evidence
+
+###### A. The new image against the old image (`harvest_listings.py`, `harvest_textlistings.py`)
+
+The old image survives only in the listings the receipts saved, which record an address, its raw bytes and the
+mnemonic. The harvester reads every `.txt` and `.json` under `cut1b-re-20260925/RE-17..RE-24`, including `verify/`.
+It groups the lines into blocks, one listing array or one contiguous run each. It then attributes each block to
+whichever binary matches most of its lines at the same address:
+- the new runtime (RT);
+- the GECK;
+- Skyrim;
+- FO3.
+
+A tie is marked ambiguous and counted for no binary.
+
+- **RT-attributed:** 5,772 distinct lines (16,719 bytes) across 27 pages, from 0xA26B40 to 0xA6E41F. Every one is
+  identical in the new image, and no RT block has a partially matching line. The files involved are RE-17 (oracle,
+  addendum, vcmp), RE-18, RE-19 (float-fill and FNV listings), RE-20, RE-21 (chain, blend, locate, vdis), RE-22
+  (locate) and RE-23 (oracle, genmorph).
+- **Without raw bytes:** 565 distinct lines in RE-18/verify and the RE-23 fnv_misc, fnv_task and flag41 scans. They
+  were compared as capstone text at the same address, and all are identical.
+- **Tables** (`locate_rt2.json` `tables`). The table addresses were read out of the located code, not from the
+  receipts:
+  - interp 0x11F3C90, create 0x11F3DB0, fill 0x11F3780, strides 0x11F3758, each with float/pos/rot rows at
+    +0 / +0x18 / +0x30;
+  - the rows the spec quotes are equal, value for value: create.rot, fill.rot, interp.rot, stride bytes
+    [20, 20, 36, 64, 72, 20], 0x11F3C98 = 0xA26FE0, 0x11F3DB8 = 0xA27250 and 0x11F378C = 0xA2C7A0.
+
+The unattributed blocks are 12 parser artifacts, and none is attributed to RT: lines whose mnemonic, such as `fadd`,
+happens to be valid hex.
+
+###### B. Re-location and identity with the GECK (`locate_rt.py`, `locate_rt2.py`, `x86match.py`)
+
+Signatures, each searched over RT `.text` only:
+- **GECK signature:** the GECK function's own bytes, with rel32 call targets, absolute disp32 operands and imm32 values
+  of 0x400000 or more wildcarded.
+- **Skyrim map-named signature:** the same masking, strict first and then loose.
+- **The new image's own tables.**
+- **MSVC RTTI vftables in both images:** TypeDescriptor, then the Complete Object Locator, then the vftable.
+- **Call pairing** between located RT/GECK pairs.
+- **RE-21's `##` signature** for StoreTargets.
+- **Vftable-writer scan** for the NiGeomMorpherController constructor and clone.
+
+"Identity" below means the whole function (linear-sweep extent) compared instruction by instruction: equal bytes
+outside the relocation masks, equal internal branch offsets. `.rdata` constants read by paired operands were also
+compared by value.
+
+| Items | Function | Old VA | New VA | Located by | GECK VA | Masked identity |
+|---|---|---|---|---|---|---|
+| 17 | NiQuaternion::LoadBinary | 0xa69800 | 0xa69800 | geck+sky | 0x80f600 | 60/60 |
+| 17 | NiRotKey::LoadBinary | 0xa29640 | 0xa29640 | geck sig + call graph | 0x7e0af0 | 12/12 |
+| 17 24 | NiTransformData::LoadBinary | 0xa4e5d0 | 0xa4e5d0 | sky | 0x7fecb0 | 184/187, loose 187/187 (1) |
+| 17 19 24 | NiRotKey::FillDerivedVals | 0xa28ab0 | 0xa28ab0 | sky+tbl | 0x7e0ec0 | 191/191 |
+| 17 20 24 | NiRotKey::GenInterp | 0xa28740 | 0xa28740 | geck | 0x7e0b80 | 213/213 |
+| 17 | NiLinRotKey::Interpolate | 0xa2ab90 | 0xa2ab90 | sky+tbl | 0x7e2a90 | 12/12 |
+| 17 | NiStepRotKey::Interpolate | 0xa2cf20 | 0xa2cf20 | tbl | 0x7e4d50 | 17/17 |
+| 17 24 | NiQuaternion::Slerp | 0xa6e330 | 0xa6e330 | geck+sky | 0x827bd0 | 89/89 |
+| 17 24 | CounterWarp | 0xa6dc30 | 0xa6dc30 | geck+sky | 0x8274d0 | 30/30 |
+| 17 24 | FastNormalize | 0xa4ff00 | 0xa4ff00 | geck+sky | 0x8007b0 | 86/86 |
+| 17 21 24 | NiBlendTransformInterpolator::StoreSingleValue | 0xa40b30 | 0xa40b30 | geck+sky | 0x805e70 | 69/69 |
+| 17 24 | exact normalize | 0xa38560 | 0xa38560 | geck | 0x7e6bb0 | 42/42 |
+| 17 | NiBSpline(Comp)TransformInterpolator::Update | 0xa50200 / 0xa50f60 | same | vftable slot 35 | 0x800ab0 / 0x8017d0 | 168/168, 172/172 |
+| 17 | GetCompactedValueDegree3; unary operator- | 0xa526b0; 0xa6dbd0 | same | sky | 0x802f60; 0x827470 | 149/149; 14/14 |
+| 17 21 24 | _CIsqrt | 0xec6040 | 0xec6040 | call pair | 0xc5bb50 | 6/6 |
+| 17 | fill thunk; Lin/Step CreateFromStream | 0xa2d670; 0xa2abc0 | same | tbl | ambiguous (2) | old listings identical |
+| 18 | NiBezFloatKey Interpolate / CreateFromStream / Fill | 0xa26fe0 / 0xa27250 / 0xa29680 | same | sky+tbl / tbl / tbl | 0x7df3e0 / 0x7df610 / ret (2) | 27/27, 72/72 |
+| 18 20 | NiFloatKey::GenInterp | 0xa26b40 | 0xa26b40 | geck | 0x7debb0 | 187/187 |
+| 19 | NiTCBFloatKey Fill / CalculateDVals | 0xa2c7a0 / 0xa2c6a0 | same | geck+sky(+tbl) | 0x7e4620 / 0x7e4520 | 75/75, 81/81 |
+| 19 24 | NiTCBRotKey::FillDerivedVals | 0xa2c130 | 0xa2c130 | geck+sky+tbl | 0x7e3fb0 | 48/48 |
+| 19 | NiTCBPosKey::FillDerivedVals | 0xa2b410 | 0xa2b410 | geck+tbl | 0x7e32c0 | 204/204 |
+| 20 | NiEulerRotKey Interpolate / CreateFromStream / Fill / LoadBinary | 0xa29b10 / 0xa2a070 / 0xa29e00 / 0xa29f00 | same | geck+sky+tbl / tbl / tbl / tbl+call | 0x7e1ae0 / 0x7e2040 / 0x7e1dd0 / 0x7e1ed0 | 98/98, 48/48, 27/27, 73/74 loose 74/74 (1) |
+| 21 | ResolveTransformInterpolators | 0xa31910 | 0xa31910 | first 3-push call in StoreTargets | 0x7d9400 | 575/575 (3) |
+| 21 | StoreTargets | 0xa32c70 | 0xa32c70 | `##` signature, unique | 0x7da880 | 286/286 |
+| 21 | AttachInterpolators; SetInterpsWeightAndTime | 0xa30900; 0xa32290 | same | geck+sky | 0x7d83f0; 0x7d9d80 | 48/48; 60/60 |
+| 21 | AddInterpInfo | 0xa36970 | 0xa36970 | vftable +0xDC | 0x7e7d30 | 99/99 (3) |
+| 21 | ComputeNormalizedWeightsFor2; ComputeNormalizedWeights | 0xa36bd0; 0xa37260 | same | geck+sky | 0x7e7f90; 0x7e8610 | 209/209; 262/262 |
+| 21 | BlendValues; NiBlendTransformInterpolator::Update | 0xa40c10; 0xa41110 | same | Update callee; vftable slot 35 | 0x805f50; 0x806450 | 378/378; 36/36 |
+| 22 | NiControllerSequence::ComputeScaledTime | 0xa30970 | 0xa30970 | geck+sky | 0x7d8460 | 110/110 |
+| 22 | DontDoUpdate; Start | 0xa36250; 0xa6cd10 | same | geck+sky | 0x7e75e0; 0x827e70 | 57/57; 9/9 |
+| 22 | NiTimeController::ComputeScaledTime | 0xa6cd60 | 0xa6cd60 | sky (loose) | 0x827ec0 | 194/204, loose 204/204 (4) |
+| 23 | GenMorphInterp | 0xa3aa10 | 0xa3aa10 | geck | 0x7ebde0 | 142/142 |
+| 23 | Update / GetVertexData | 0xa3b080 / 0xa3b010 | same | vftable +0x94 / +0xE8 | 0x7ec450 / 0x7ec3e0 | 69/69, 46/46 |
+| 23 | ctor / clone | 0xa3b550 / 0xa3bb80 | same | vftable writers that store +0x41 | 0x7ec920 / 0x7ecf50 | 28/28, 43/43 |
+| 23 | PointsPlusEqualFloatTimesPoints | 0xa7ec90 | 0xa7ec90 | sky | 0x82ffc0 | 136/136 |
+| 24 | NiTCBRotKey Interpolate / CalculateDVals | 0xa2bc60 / none | 0xa2bc60 / **0xa2beb0** | geck+sky+tbl / geck | 0x7e3b10 / 0x7e3d30 | 16/16, 204/204 |
+| 24 | NiBezRotKey Interpolate / Fill | 0xa28d90 / 0xa28dc0 | same | geck+sky+tbl | 0x7e11a0 / 0x7e11d0 | 16/16, 83/83 |
+| 24 | Squad / Intermediate / Log / Exp / operator* | none | **0xa6e430 / 0xa6dd50 / 0xa6dc90 / 0xa88970 / 0xa2bcf0** | geck(+sky) | 0x827cd0 / 0x8275f0 / 0x827530 / 0x838110 / 0x7e3ba0 | 41/41, 79/79, 61/61, 66/66, 65/65 |
+| 24 | NiTransformInterpolator::Update / NiQuaternionInterpolator::Update / NiPosKey::GenInterp | none | **0xa3fdb0 / 0xa48c80 / 0xa27490** | geck (+vftable) | 0x7f46a0 / 0x7f6bf0 / 0x7df860 | 200/200, 90/90, 182/182 |
+| 24 | CRT acos / sin dispatchers, SSE2 bodies, `__sse2_mathfcns_init` | none | **0xeca1d0 / 0xeca0a0, 0xed9b00 / 0xed9930, 0xed454f** | call pairs, geck | 0xc5f480 / 0xc5f700, 0xc70030 / 0xc70740, 0xc6ecb2 | 21/21, 21/21, 9/9, 9/9, 5/5 |
+| 24 | FastNormalize constant initializers | none | **0xfb51c0 / 0xfb51e0** | geck sig + writes the constants FastNormalize reads | 0xcfc420 / 0xcfc440 | 9/9, 11/11 |
+
+Notes on the table:
+1. The strict differences are table addresses addressed with a base register, for example `mov al, [edi + 0x11f3764]`
+   against `[edi + 0xf1f0fc]`. They are relocations that the strict mask does not wildcard.
+2. These are one-instruction or tiny functions (`jmp`, `ret`) that match many GECK places, and the GECK keeps separate
+   LINEAR and STEP create functions where the runtime has one folded copy. They are confirmed through the old listings
+   and the tables only.
+3. The `.rdata` operands whose values differ (19 in ResolveTransformInterpolators, 2 in AddInterpInfo) are IAT slots.
+   Both images resolve them to KERNEL32!InterlockedIncrement and InterlockedDecrement.
+4. The 10 differing instructions read the per-thread clock cache at TLS offsets [edi+0x2a0..0x2b0] in the runtime
+   against [edi+0x27c..0x28c] in the GECK. That is a TLS layout difference, not a logic difference. RE-22's statement
+   "byte-identical copies ... located by Skyrim's bytes" holds only with member displacements masked (loose).
+
+- **Constants:** every paired `.rdata` float or double constant is equal by value, apart from the IAT slots in note 3.
+- **Vftables:** the vftables of all 18 classes compared have the same slot counts in RT and the GECK.
+
+###### C. Re-runs (copies in `re17/` to `re23/`; `repoint.py` changes only the image-path expression and saves the diff as `*.repoint.txt`)
+
+- **RE-17** (`re17/re17_rt_run.py`). Part B, emulated under RE-17's x86emu at x87 24 and 53 bits, covers:
+  - Slerp, 400 trials;
+  - FastNormalize;
+  - the exact normalize;
+  - FillDerivedVals, including the chain and clamp cases.
+
+  Part C runs the retail controls through the engine's load and GenInterp. Both parts reproduce RE-17's
+  `re17_quat_oracle.json` exactly: B 264/264 leaves, C 306/306.
+- **RE-18** (`re18/re18_bez_engine_oracle.py`). A full re-run: FO4, Skyrim, the FNV runtime (located through its own
+  tables), the GECK (located by identity with the new runtime), and the retail engine pass over 65,764 files. 7,240/7,240
+  leaves are equal, including the D9 recount and the probe sha.
+- **RE-19.**
+  - `re19_endpoint_oracle.py`: 847/847.
+  - `re19_retail_pass2.py`: 847/847, including the plan controls on all five builds.
+  - Added in the copy: all 2,162 component group instances through the runtime and GECK fills. Endpoints are
+    bit-exact on 2,162/2,162 for both; all values 92,067/108,376 against the Float32 model at x87 53 (maximum 3 ulp,
+    interior keys). The counts are identical for RT and the GECK; this is RE-19's documented x87-53 residual.
+  - Verifier: v_emu 556/556, v_retail 145/145. That includes the FNV Steam Disc sweep of 1,324 endpoint values.
+- **RE-20.** `euler_engine_oracle.py` 6,623/6,623; verifier `vemu.py` (GECK 7E1AE0 7DEBB0) 100/100, `vgen.py` 48/48.
+- **RE-21.** `fnv_pc_chain.py` 105/105 with a byte-identical listing file; `fnv_pc_weights_emu.py` 168/168;
+  `fnv_pc_blend_emu.py` 1,528/1,528; verifier `vemu.py` (Unicorn, full Update 0xA41110) 2,398/2,398.
+- **RE-23.** `re23_engine_oracle.py` 4,550/4,550.
+  - Three keys are missing because its side scan of `Sample/ReverseEngineering/.../FalloutNV_PC.exe`, a file that no
+    longer exists, now records `missing`. That is the only edit besides the path.
+  - Verifier `v_emul_fnv.py`: 145/145.
+
+###### D. RE-24 on the runtime (`re24_rt_engine.py`, `re24_rt_oracle.py`, `re24_compare.py`, `re24_rt_vs_geck.py`)
+
+**The engine.** `RuntimeEngine` maps the image flat and uses the re-located VAs. It reads, and does not write, what
+the game's own initialization left in `.data`:
+
+| Dumped value | Address | Value | What it shows |
+|---|---|---|---|
+| `___use_sse2_mathfcns` | 0x1270a64 | 1 | The running game takes the SSE2 C runtime path, as RE-24 assumed. |
+| FastNormalize FACTOR / ADDITIVE | 0x11f3fec / 0x11f3ff0 | 0xbf0852f1 / 0x3f82be63 | Equal to the values RE-24 got by emulating the GECK's static initializers. |
+| interp rot row | 0x11f3cc0 | [2] = 0xa28d90, [3] = 0xa2bc60 | The QUADRATIC and TBC rotation Interpolate entries. |
+
+**The oracle.** RE-24's own code was run unchanged, with the engines swapped. Three runtime configurations were run:
+x87-24 with the SSE2 CRT, x87-53 with the SSE2 CRT, and x87-24 with the x87 CRT; the GECK x87-24 run is kept as a
+cross-check. `re24_compare.json` pairs each runtime configuration with the original GECK configuration of the same
+kind. **Every leaf is equal:**
+- units: 13/13 in each of the three configurations;
+- synthetic: 101/101, 211/211 and 101/101, including the recorded mismatch bits at 53 bits;
+- retail: 46/46 at 24 bits and 101/101 at 53 bits;
+- model measurements 8/8, worst-degree figures 4/4, test vectors 288/288.
+
+At x87-24 with the SSE2 CRT the runtime reproduces RE-24's figures:
+- inner points 93,324/93,324;
+- chain keys 46,662/46,662;
+- samples 138,183/138,183;
+- captured u 138,183/138,183;
+- sequence normalize with the runtime's own 0xa38560: 138,183/138,183.
+
+Every alternative fails with the original counts, for example exact slerp 0, dot flip 137,761 and u in double 138,068.
+The two test vectors (sneak2hhattackspin.kf block 85 and h2haim.kf block 17) are now produced by the runtime engine,
+with the same bits.
+
+**Direct engine against engine** (`re24_rt_vs_geck.json`, all 901 retail groups):
+
+| Configuration | Filled keys | Samples | Sequence normalize |
+|---|---|---|---|
+| Both at 24 bits | 139,986/139,986 | 138,183/138,183 | 138,183/138,183 |
+| Both at 53 bits | 139,986/139,986 | 138,183/138,183 | 138,183/138,183 |
+| **Control:** runtime at 24 bits against GECK at 53 bits | 80,068 | 65,201 | 58,248 |
+
+The comparison can fail: the control's mismatches show that.
+
+**Consequence for RE-24's text.**
+- "FNV PC claims here rest on the GECK" is superseded: they now rest on the runtime's own code as well.
+- The runtime's Squad, Intermediate, Log, Exp, CalculateDVals and the TCB/Bez Interpolate and fill functions, which
+  RE-24 listed as not compared, are located, masked-identical to the GECK and emulated bit-exact.
+- The only PC last-bit caveat left is the x87 precision-control word (see Open).
+- RE-19's open item "rotation endpoint rule not emulated on FNV PC x86" is also closed. The runtime's CalculateDVals
+  inner points, including A_0 and B_last, are bit-exact to RE-24's Float32 model on 93,324/93,324 retail values.
+
+###### E. RE-22: a new PC clock emulation (`re22/re22_pc_clock.py`)
+
+**Layout, read from the runtime listing** (`re22/rt_clock_listings.txt`):
+
+| Object | Field offsets |
+|---|---|
+| Controller | flags u16 +8, frequency +0xC, phase +0x10, lo +0x14, hi +0x18, start +0x1C, last +0x20, weighted +0x24 |
+| Per-thread cache | +0x2a0 to +0x2b0 of the TLS block |
+| Sequence | cycle +0x24, frequency +0x28, begin +0x2C, end +0x30, last +0x34, weighted +0x38, value +0x3C |
+
+**Method.**
+- Only one instruction is intercepted: `mov edx, fs:[0x2c]` at 0xa6cdb8, the TEB TLS pointer, which is given a scratch
+  TLS array.
+- The CRT fmod at 0xec913a runs as code.
+
+**Results.** RE-22's own scenarios and X360-emulated engine values come from `ppc_clock_oracle.json`.
+- Controller clock 0xa6cd60: 897/897 bit-equal at x87 53 and at 24 bits.
+- Sequence clock 0xa30970: 583/583 at both precisions.
+- The per-thread-cache bug that ignores bit 4 reproduces: forward 0.5, then backwards 0.5 warm against 1.5 cold.
+
+**Control.** A simplified alternative clock, in which LOOP includes its end point, disagrees with the X360 values on
+184 samples. The PC engine agrees with it on 0 of them.
+
+##### Controls and their results
+
+| Control | Result |
+|---|---|
+| The listing harvest must not be trivially satisfied | Of the 5,772 RT lines, only 16 are also identical in the GECK at the same address. GECK, Skyrim and FO3 listings are attributed to their own binaries, not to RT. |
+| Masking must be what makes the GECK pattern match | For 36 of the 44 GECK-signature searches, the raw unmasked GECK bytes hit RT 0 times (`locate_rt.stage1.json` `rawUnmaskedHits`). The 8 exceptions are explained. Four functions have no wildcarded operand: QuatLoadBinary, AttachInterpolators, ComputeNormalizedWeightsFor2 and DontDoUpdate. Two call a neighbour at the same relative distance in both images, so even the rel32 bytes agree: Squad calls Slerp at -0x100 in both, and TCBFloatFill calls CalculateDVals at -0x100. The last two are the tiny CRT SSE2 bodies, with 8 hits each. |
+| Uniqueness | Every GECK or Skyrim signature used for a location hits RT exactly once. Where a signature hit several places (NiRotKey::LoadBinary 6, _CIsqrt 9, the CRT dispatchers and SSE2 bodies 8 each, NiQuaternionInterpolator::Update 2, the FastNormalize initializers 4 each), the candidate was chosen by call graph, vftable or data writes, and the choice is recorded in `locate_rt2.json` `locatedBy`. |
+| Old-address independence | Locations come from the GECK, Skyrim, the new image's tables, RTTI vftables and call pairing. The old addresses are only compared afterwards: 53/53 equal. |
+| RE-24 engine equality | Runtime at 24 bits against GECK at 53 bits fails on 72,982 samples. Every model alternative fails as in RE-24. |
+| RE-22 | The loop-end alternative fails on 184/184 and the cache hazard reproduces. |
+| Each item's own alternatives | They are inside the re-run receipts and fail with the original counts. Examples: RE-20's 47 other Euler orders; RE-19's five endpoint hypotheses; RE-23's "Base weight applied" model; RE-17's pairwise-flip and no-clamp models. |
+
+##### Confidence
+
+| Claim | Confidence | Why |
+|---|---|---|
+| The new image equals the old one in the code RE-17 to RE-24 used | High | 16,719 saved bytes plus 565 text lines, and all the quoted table values, are identical. It is the same build (1.4.0.525) at the same load address, with no ASLR (DllCharacteristics 0x8000). |
+| Location and GECK identity | High | Multiple independent signatures agree on every function, and whole-function masked comparisons match. |
+| Emulation results | High | Every re-run reproduces its receipt leaf for leaf. RE-24 is now established on the runtime's own code at both x87 precisions. |
+| Last-bit claims about the running game | Medium | The x87 precision-control word in effect during play is still unknown. Everything was run at both 24 and 53 bits; where they differ, RE-24's Float32 rule matches 24 bits. |
+
+##### Open
+
+- **x87 precision control during gameplay** is still not established, and the dump holds no thread FPU state. A static
+  hint (`fpu_hints.json`, inferred): the CRT startup code at 0xED24B2 calls `_controlfp_s(NULL, _PC_53, _MCW_PC)`,
+  which is MSVC's default-precision setup. Whether the Direct3D 9 device is later created without FPU_PRESERVE, which
+  would switch to 24-bit, was not found; the scan for CreateDevice-shaped call sites found none. Results at both
+  precisions are in the receipts.
+- **Coverage of the old image.** Only what the receipts saved can be compared: code in 0xA26B40 to 0xA6E41F plus the
+  quoted table values. The old image was dumped by the NvseFaceGenProbe plugin under xNVSE, so hook sites elsewhere in
+  it may have differed; none fall in the compared code.
+- **RE-22 fmod.** The PC runs executed the CRT fmod under Unicorn's x87 `fprem` model. It matched RE-22's host-fmod X360
+  values on every sample, but hardware `fprem` was not run separately.
+- **Tiny functions.** The NiLinRotKey fill thunk (one `jmp`), NiBezFloatKey::FillDerivedVals (`ret`) and the folded
+  LINEAR/STEP CreateFromStream have no unique GECK counterpart. They are confirmed through the tables and the old
+  listings only.
+- **RE-21's `SetOnlyUseHighestWeight` caller scan** is still measured on Xenon only. It was not redone on the PC
+  runtime, because no PC address for that setter was established here.
+- **RE-23's side scan** of the DRM-wrapped `FalloutNV_PC.exe` was not re-run; that file was removed.
+- **Not touched by this pass:** RE-17 part D (a model-only corpus pass, with no engine code), the X360 and FO3 halves of
+  the items, and every non-FNV-PC open item in the spec. None of these depends on the runtime image.
+
+##### Receipts (this directory)
+
+**Location and identity**
+- `imgs.py`, `x86match.py`: image views; masking and comparison.
+- `harvest_listings.py`, `.json`, `.out.txt`; `harvest_textlistings.py`, `.json`, `.out.txt`: old against new.
+- `locate_rt.py` with `locate_rt.stage1.json` and `.out.txt`; `locate_rt2.py` with `locate_rt2.json` and `.out.txt`:
+  re-location, tables, vftables, GECK identity and constants.
+- `euler_loadbinary_geck.py`, `.json`; `spot_claims.py`, `.json`; `fpu_hints.py`, `.json`.
+
+**RE-24**
+- `re24_rt_engine.py`, `re24_rt_oracle.py` (a copy of RE-24's oracle with the engines swapped), `re24_rt_oracle.json`,
+  `.out.txt`.
+- `re24_compare.py`, `.json`, `.out.txt`; `re24_rt_vs_geck.py`, `.json`, `.out.txt`.
+- Copied helpers: `re24_engines.py`, `squad_models.py`, `quat_models.py`, `ucharness.py`. The originals are in `orig/`.
+
+**Other items**
+- `re17/`, `re18/`, `re19/`, `re20/`, `re21/`, `re22/`, `re23/`: repointed copies, their outputs and `*_compare.json`,
+  from `jsoncmp.py`.
+
+**Summary and tools**
+- `summary.json` (built by `make_summary.py`); `repoint.py`; `jsoncmp.py`.
+
+**Constraints kept**
+- Read-only on every input.
+- No build, dotnet, Ghidra, Blender or game launch.
+- One Python process at a time; the largest recorded peak working set was 567 MiB, in RE-19's retail pass 2.
+- Nothing was written outside this directory.
+
+### RE-17 to RE-24: verifier
+
+Verifier's verdict: **CONFIRMED WITH CORRECTIONS.** No FNV claim of RE-17 to RE-24 changes. On the new runtime image,
+every cited function sits at its old address, is identical to the GECK outside relocation fields, and behaves as the
+spec says when its own machine code runs. The corrections are small; they concern the ANSWER's bookkeeping and the
+scope of two statements, not any rule.
+
+Everything below was re-derived with my own scripts in this directory. The investigator's classifier, drivers and
+conclusions were not reused. I did reuse input data only: RE-22's scenario list (its X360 values are the comparison
+target, as the investigator used them), and the spec's quoted test-vector bits and addresses.
+
+##### Method (independent of the investigator)
+
+- **Image.** SHA-256 a99059f0...809e matches the receipt. The on-disk FalloutNV.exe SHA-256 3a87f92f... also still
+  matches. The image is flat (file size == SizeOfImage == 0x107B000), DllCharacteristics 0x8000 (no ASLR), COFF stamp
+  2011-07-01. `dump_runtime.py` read it externally with ReadProcessMemory; nothing was injected. (`v_img.py`,
+  `v_img.json`)
+- **Location** (`v_locate.py`, `v_x86.py`). My own capstone-based masking wildcards rel32 targets and image-range
+  disp32/imm32. For each target I searched RT `.text` with two independent anchors:
+  - the GECK function at the spec's GECK address. That anchor was itself re-validated: Skyrim's map-named signature
+    lands on it in the GECK wherever Skyrim's code matches.
+  - the TESV.map-named Skyrim function.
+- **Tables** (`v_tables.py`). The table bases come from the operands of the paired GenInterp and LoadBinary functions.
+  Each RT slot is read two ways: as the value the running game left in `.data`, and as the registration store
+  (`mov dword [slot], imm32`) in `.text`. The GECK side uses its own registration stores.
+- **Ambiguity resolution** (`v_resolve.py`). MSVC RTTI (vftable, then COL, then TypeDescriptor), call pairing, and which
+  candidate writes a constant.
+- **Consistency** (`v_callpairs.py`). Every call edge inside a located RT/GECK pair must agree with every other located
+  pair.
+- **Identity** (`v_x86.compare_functions`). Whole function, linear-sweep extent. Bytes must be equal outside the
+  relocation fields, internal branch offsets equal, and each referenced constant compared by value in both images.
+- **Old against new** (`v_oldnew.py`, `v_oldtext.py`). My own harvester reads every saved listing line in
+  `cut1b-re-20260925/RE-17..RE-24` and tests it at its address against RT, the GECK, Skyrim and FO3. Blocks are
+  attributed by majority. Text-only lines are compared as capstone text.
+- **Emulation.** `v_uc.py` is my own Unicorn harness. It maps the RT flat and the GECK by sections. A call stub sets
+  the x87 control word (0x007F for PC24, 0x027F for PC53) and MXCSR 0x1F80, and re-translates the stub on every call.
+  The GECK engine runs its own FastNormalize static initializers and its registration stores.
+  - `v_model.py` is my own binary32 transcription of RE-24's rule, with 14 switchable alternatives.
+  - The RE-17 to RE-23 checks are separate drivers, each with its own candidate set: `v_items_a/b/c.py` and
+    `v_re22_scen.py`.
+- **Retail data.** `v_extract.py` and `v_extract2.py` are my own BSA v104 reader and NIF 20.2.0.7 walker, covering the
+  11 FNV PC Steam Data BSAs. Parser control: all 123,337 walked animation-data blocks end exactly at their declared
+  size.
+
+##### Per-claim verdicts
+
+| # | Claim (ANSWER.md) | Verdict | Evidence |
+|---|---|---|---|
+| A | The new image equals the old one in all saved code; 0 differences | **CONFIRMED** | 5,465 distinct raw-byte RT lines (15,802 B, 0xA26B40-0xA6E41F), 0 differ. 557 text-only RT lines, 0 differ. Controls must fail and do: 16 raw lines and 0 of the RE-23 text lines match the GECK at the same VA. |
+| B | Functions re-locate without old addresses; all sit at their old addresses | **CONFIRMED** | 66/66 signature targets located. The 43 with a spec-cited old address are 43/43 at it. All 28 table-paired functions and every spec-quoted table value are identical. 81 pairs, 72 call edges agree, 0 conflict. |
+| C | Every function is masked-identical to its GECK counterpart; notes 1-4 | **CONFIRMED WITH CORRECTIONS** | All identical except NiTimeController::ComputeScaledTime (194/204 strict, 204/204 mnemonic and size; the 10 differences are TLS-cache displacements shifted +0x24). Corrections 1 and 2. |
+| D | RE-24 now rests on the runtime's own code, bit-exact at 24 bits; RT = GECK at both precisions | **CONFIRMED** (one wording correction, 4) | Section D below. |
+| E | RE-17 confirmed on the runtime | **CONFIRMED** | Section E. |
+| F | RE-18 confirmed | **CONFIRMED** | Section F. |
+| G | RE-19 confirmed; component endpoints bit-exact through the runtime fill | **CONFIRMED** | Section G. |
+| H | RE-20 confirmed (Euler Interpolate at 0xA29B10 by GECK, Skyrim and table) | **CONFIRMED** | Section H. |
+| I | RE-21 confirmed | **CONFIRMED** | Section I. |
+| J | RE-22 confirmed; the PC clocks reproduce the X360 values bit for bit at x87 53 and 24 bits | **CONFIRMED WITH CORRECTIONS** | Holds for RE-22's 897 + 583 samples at both precisions. At 53 bits it does not hold for non-power-of-two frequencies (correction 3). |
+| K | RE-23 confirmed, including the structural spot claims | **CONFIRMED** | Section K. |
+| L | Controls table (raw bytes hit RT 0 times except 8 explained; uniqueness) | **CONFIRMED WITH CORRECTIONS** | Uniqueness reproduces. The raw-bytes control cannot discriminate for relocation-free functions; there are more of those than the 8 listed (correction 5). |
+| M | Open: in-game x87 precision control unknown; startup `_controlfp_s(NULL, _PC_53, _MCW_PC)` | **CONFIRMED** (hint); in-game PC **UNSETTLED** | 0xED24B1 `push 0x30000; push 0x10000; push 0; call 0xEE1A98`. 0xEE1A98 is the only RT hit of Skyrim's map-named `__controlfp_s` masked signature (`v_spot.json`). |
+
+##### Evidence
+
+###### A. Old image against new (`v_oldnew.json`, `v_oldtext.json`)
+
+- **Raw-byte lines.**
+  - 77 receipt files hold listing lines. My harvester attributes 5,465 distinct lines (15,802 bytes) to RT.
+  - All 5,465 are byte-identical at the same address in the new image.
+  - As a second pass, all 9,586 line occurrences at addresses in 0xA20000-0xA90000 or 0xEC0000-0xEE0000 match RT. The
+    other non-matching lines in the image range are Skyrim, GECK and FO3 listings (0xC0xxxx-0xCFxxxx).
+  - My counts are lower than the ANSWER's (5,772 lines, 16,719 bytes) because my parser is stricter. The substance,
+    zero differences, reproduces.
+- **Text-only lines.**
+  - RE-23: `fnv_misc` 154/154, `fnv_task` 293/293, `fnv_flag41_scan` 13/13.
+  - RE-18 `x86_listings.txt`: 97 RT lines, all equal. Its other 157 lines are Skyrim's.
+  - Control: 0 of the RE-23 lines match the GECK at the same address.
+
+###### B/C. Location, tables and GECK identity (`v_locate.json`, `v_tables.json`, `v_resolve.json`, `v_callpairs.json`, `v_summary.json`, `v_spot*.json`, `v_resolved_cmp.json`)
+
+**Located uniquely by the GECK-masked signature,** with the same unique hit from Skyrim's signature wherever Skyrim's code
+matches, and each at the ANSWER's address:
+- NiTCBRotKey::Interpolate 0xA2BC60, CalculateDVals **0xA2BEB0**, FillDerivedVals 0xA2C130;
+- NiBezRotKey::Interpolate 0xA28D90, FillDerivedVals 0xA28DC0;
+- NiQuaternion Squad **0xA6E430**, Slerp 0xA6E330, Intermediate **0xA6DD50**, Log **0xA6DC90**, Exp **0xA88970**,
+  operator* **0xA2BCF0**;
+- NiTransformInterpolator::Update **0xA3FDB0**, NiPosKey::GenInterp **0xA27490**, `__sse2_mathfcns_init` **0xED454F**;
+- every RE-17 to RE-23 function in the ANSWER's table.
+
+**Resolved independently** where a signature hit more than once:
+- NiQuaternionInterpolator::Update is 0xA48C80: vftable slot 38 of `.?AVNiQuaternionInterpolator@@`. Its twin 0xA3BFB0
+  belongs to NiColorInterpolator. Masked comparison: 90/90.
+- NiBlendTransformInterpolator::Update is 0xA41110: slot 35 of its class. The three look-alikes belong to
+  NiBlendFloat-, NiBlendQuaternion- and BSBlendTreadTransfInterpolator. Masked comparison: 36/36.
+- The CRT dispatchers are acos 0xECA1D0 and sin 0xECA0A0, paired from Log's two calls. Under emulation they return
+  acos(0.5) and sin(0.5) respectively, so the labels are right, even though sin precedes acos in the RT and not in the
+  GECK. Masked comparison: 21/21 each.
+- The SSE2 bodies are 0xED9B00 and 0xED9930, the dispatchers' jump targets; 9/9 each.
+- `_CIsqrt` is 0xEC6040 (6/6). NiRotKey::LoadBinary is 0xA29640 (12/12), paired from the table-paired
+  CreateFromStream.
+- The FastNormalize initializers are 0xFB51C0 and 0xFB51E0, the only candidates that write 0x11F3FF0 and 0x11F3FEC
+  (9/9 and 11/11).
+- NiTimeController::ComputeScaledTime is 0xA6CD60: slot 41 in the same controller vftables in both images.
+
+**Tables.**
+- Dumped values: interp.rot [0xA286E0, 0xA2AB90, 0xA28D90, 0xA2BC60, 0xA29B10, 0xA2CF20]; fill.rot and create.rot as
+  quoted in the spec; 0x11F3C98 = 0xA26FE0; 0x11F3DB8 = 0xA27250; 0x11F378C = 0xA2C7A0; strides [20, 20, 36, 64, 72, 20].
+- Every dumped slot equals the RT's own registration store.
+- Pairing each RT slot's store with the GECK store for the same slot gives 28 functions, 28/28 masked-identical.
+
+**Operand differences.** The only differing operands are:
+- `.data` values the running game initialized: tables, FastNormalize FACTOR/ADDITIVE, the SSE2 flag, the TLS index;
+- relocated pointers: IAT slots and vftables (`v_spot.json`, `v_spot2.json`).
+
+No `.rdata` constant differs. The GECK's own initializers, emulated, write exactly the RT's dumped FastNormalize
+constants (0xBF0852F1, 0x3F82BE63).
+
+**NiTimeController::ComputeScaledTime.**
+- Against the GECK, the 10 non-relocation differences are TLS-cache displacements: RT [edi+0x2A0..0x2B0] against
+  GECK [edi+0x27C..0x28C].
+- Against Skyrim the same 10 appear as [edi+0x5D0..0x5E0], with 204/204 mnemonics matching (`v_cst_vs_skyrim.json`).
+- So the ANSWER's note 4 is right: RE-22's "byte-identical to Skyrim's" holds only with displacements masked.
+
+###### D. RE-24 on the runtime (`v_re24.py`/`.json`, `v_re24_vectors.json`, `v_re24_extra.json`, `v_smoke.json`)
+
+The RT's own functions ran under Unicorn:
+- the fills 0xA2C130 and 0xA28DC0;
+- NiRotKey::GenInterp 0xA28740, reaching the TBC and QUADRATIC Interpolate through the interp table the game left in
+  `.data`;
+- Squad, Slerp, Log, Exp and Intermediate;
+- the exact normalize 0xA38560.
+
+**Units, RT, x87-24.** Every claimed form matches; every alternative fails:
+
+| Function | Claimed form | Alternatives |
+|---|---|---|
+| Log | 700/700 | no threshold 625 |
+| Exp | 400/400 | no threshold 377 |
+| Intermediate | 300/300 | factor -0.5: 0 |
+| Slerp | 400/400 | dot flip 5 of 205 negative-dot cases; exact slerp 0; exact normalize 0 |
+| Squad | 400/400 | weight u 0; weight in double 355; blend operands swapped 0 |
+
+At x87-53 the same units match only 700, 365, 11, 55 and 18. So the harness honors precision control, and the Float32
+rule is the 24-bit behavior.
+
+**Synthetic groups** (150 per kind, n 2..7, T/C/B including 0 and values outside [-1, 1], sign flips, non-unit keys).
+
+TBC:
+- claimed form: inner points 1,364/1,364; samples, u, segment and sequence normalize 2,046/2,046 each;
+- alternatives on inner points: textbook KB weights 5; no chain 500; pre-normalized keys 540;
+- alternatives on samples: dot flip 1,593; exact slerp 0; weight u 300; weight in double 1,944; swapped inner points
+  832; u in double 1,978; linear 0.
+
+QUADRATIC:
+- claimed form: inner points 656/656; samples 1,968/1,968;
+- alternatives: Intermediate factor -0.5: 0; TBC with T=C=B=0: 0; no chain 259.
+
+RT and GECK agree bit for bit on every inner point and sample, at 24 and at 53 bits.
+
+**Retail** (my extraction: 320 distinct FNV PC TBC rotation groups, 12,374 keys).
+- Census reproduced: fnv-pc TBC instances 467 groups / 13,307 keys, XYZ groups 34,916, QUADRATIC rotation 0.
+- x87-24, claimed form:
+  - chain 12,374/12,374; inner points 24,748/24,748;
+  - samples, captured u, segment, and sequence normalize (RT 0xA38560 on RT output) 48,856/48,856 each.
+- Alternatives on inner points: no threshold 24,661; textbook weights 12,652; pre-normalized keys 15,979.
+- Alternatives on samples: dot flip 48,724; exact slerp 2; exact normalize 0; weight u 12,424; weight in double 48,547;
+  swapped inner points 44,827; u in double 48,834; linear 28.
+- RT against GECK: 24,748/24,748 inner points and 49,176/49,176 samples at 24 bits, and the same at 53 bits.
+- Control: RT-24 against GECK-53 matches only 1,831/5,722 and 5,859/11,364.
+- RT-53 against the Float32 rule: 8,471/24,748 and 22,033/48,856.
+- At 53 bits the captured u equals double-then-round on 14,204/14,204. It departs from the float-per-operation value on
+  19 of them, taking the double value each time, as RE-24 says.
+- x87 C-runtime path (flag 0): RT = GECK 7,316/7,316 inner points and 14,525/14,525 samples. That path departs from the
+  model on 31 inner points, which is why the SSE2 flag matters.
+
+**Test vectors**, RT and GECK both bit-equal to the spec:
+- `Fallout - Meshes.bsa` sneak2hhattackspin.kf block 85 (SHA-256 57af6890...): A_0; B_1; t = 0x3D888889 Squad and
+  sequence; t = 0x3F9F258C sequence.
+- h2haim.kf block 17 (f0e9f2bf...): A_0 and t = 0x3F19999A sequence.
+
+**Dumped state.** `___use_sse2_mathfcns` at 0x1270A64, the operand of both dispatchers, is 1.
+
+###### E. RE-17 (`v_items_a.json`)
+
+Through NiRotKey::FillDerivedVals 0xA28AB0:
+- q, -q, -q becomes q, q, q (chain), not q, q, -q (pairwise).
+- 300 random groups: the chain model 300/300; the pairwise model 60.
+- The W clamp applies after the flip; a zero dot never flips; a NaN dot never flips.
+
+Through GenInterp 0xA28740:
+- LINEAR matches the FastNormalized counter-warped Slerp on 1,668/1,668 at 24 bits (339 at 53). Rivals: true slerp 0,
+  plain nlerp with FastNormalize 832.
+- STEP 1,492/1,492 (nearest-key alternative 1,119).
+- -FLT_MAX returns the stored key 0 (200/200); n == 1 returns the raw non-unit key.
+
+FastNormalize of (1, 0, 0, 0) gives 0.9996371.
+
+###### F. RE-18 (`v_items_a.json`, `v_rt_listings.txt`)
+
+- Emulated through NiFloatKey::GenInterp and through the NiBezPosKey fill plus NiPosKey::GenInterp, with random unequal
+  intervals: only "m0 = OutTan_i, m1 = InTan_{i+1}, normalized-segment units" fits, 948/948 on the float path and
+  969/969 on the pos path.
+- Swapped, same-side and per-second hypotheses score 0 to 2.
+- Read from the RT listing: 0xA26FE0 passes (u, key0+4, key0+0xC, key1+4, key1+8) to NiInterpScalar::Bezier 0xA42070.
+
+###### G. RE-19 (`v_items_b.json`)
+
+Through the RT fills 0xA2C7A0 (stride 0x1C) and 0xA2B410 (stride 0x4C), against my binary32 Dv transcription.
+
+**Synthetic, x87-24.**
+- Endpoints: float 512/512, pos 1,068/1,068. Interior values: 1,842/1,842 and 3,672/3,672.
+- Endpoint alternatives: zero 0; endpoint duplicated as its own neighbour 0; plain chord 71; (1-T)*chord 178; real
+  interval 0; closed form in double 254.
+- Single-key groups are untouched.
+- At 53 bits: float endpoints 362/512 (worst 6.9e-7 relative, inside the spec's 2e-6), pos 1,068/1,068.
+
+**Retail** (430 distinct FNV PC component groups: 136 translation, 46 scale, 204 Euler axes, 44 NiFloatData).
+- Endpoints 1,402/1,402 at both precisions. The plain chord and the double closed form reach 1,344, so 58 values
+  discriminate.
+- Interior 20,000/20,000 at 24 bits.
+- No retail endpoint key carries T/C/B.
+
+**Test vectors**, both precisions, SHA prefixes matching:
+- fireball02.nif (e2105724) block 6: EndIncoming 0x3D2F4D78 (chord 0x3D2F4D70).
+- misslauncherfollow01.nif (07bceebc) block 3: StartOutgoing.x 0xC24A2C60; EndIncoming.y 0xC29CA193 (chord 0xC29CA192).
+
+###### H. RE-20 (`v_items_a.json`)
+
+- Key layout, read from the RT listing: counts +0x14, types +0x20, size bytes +0x2C, key pointers +0x30, lastIdx +0x3C,
+  record stride 0x48.
+- Composition: 300 random triples through 0xA29B10. Only qZ(+z)·qY(+y)·qX(+x) fits within 1e-6 (9.6e-8); the runner-up
+  is 1.31 away.
+- Segment rule through 0xA26B40:
+  - LINEAR: t = 0 gives -1 and t = 0.25 gives 0 (extrapolation); t = 1.5 gives 1; t = 3 gives -1 (hold); -FLT_MAX
+    gives 1.
+  - CONST: t = 0 and 0.75 give 1; t = 1.0 and 1.5 give 3.
+  - The clamp alternative fails.
+- GenInterp type 4 uses only the first record: n = 1 and n = 3 give the same result.
+
+###### I. RE-21 (`v_items_c.json`)
+
+Through ComputeNormalizedWeightsFor2 0xA36BD0, with the object layout read from the listing:
+- Equal priority gives n = 0.49999997 for eases 0.21, 0.42, 0.77, 0.84, 0.85, 0.89, 0.91, 0.99, 53/60 and 23/24, and
+  exactly 0.5 for 1, 0.4, 0.5 and 0.25.
+- Sweep of 20,000 log-uniform weights in [2^-10, 1]: 2,751 (13.8%) give 0.49999997.
+  - The model with the float-stored reciprocal matches 20,000/20,000.
+  - The no-store alternative fails on all 2,751.
+  - Identical at 24 and 53 bits.
+- Priorities 26 against 10 give (1, 0). Flag 0x02 with a tie gives (1, 0).
+
+###### J. RE-22 (`v_re22_scen.json`, `v_items_c.json`, `v_re22_seqfreq.json`)
+
+**RE-22's scenario inputs.** 138 controller and 85 sequence scenarios, driven through RT 0xA6CD60 and 0xA30970 with the
+TLS block wired through the game's own TLS index. They equal the recorded X360 engine values on 897/897 and 583/583
+samples, at 24 and at 53 bits.
+
+**My wider set:**
+- 5,684 controller and 1,044 sequence samples, covering frequencies 1, 0.5 and 1.7, phases, APP_INIT, backwards, all
+  cycles, and double and one-sided sentinels. My Float32 rule matches 5,684/5,684 and 1,044/1,044 at 24 bits.
+- At 53 bits the counts drop to 5,418 and 1,011. Every mismatch is at frequency 1.7: 266/1,392 and 33/348, against 0 at
+  frequencies 1.0 and 0.5.
+- Alternatives:
+
+  | Alternative | Result | Fails on |
+  |---|---|---|
+  | LOOP includes its end point | 5,664 | 20 |
+  | REVERSE anchored at lo | 4,780 | 904 |
+  | Sequence honours REVERSE | 879 | 165 |
+  | No end value at the first wrap | 1,039 | 5 |
+
+- The bit-4 cache hazard reproduces: forward 0.5, backwards warm 0.5, backwards cold 1.5.
+
+###### K. RE-23 (`v_items_c.json`, `v_spot*.json`)
+
+GenMorphInterp 0xA3AA10 ran with its real memset and its real 0xA7EC90. Only the virtual calls were stubbed.
+
+| Case | Result |
+|---|---|
+| Relative targets = 1 | Output = M0 + Σ_{j≥1} w_j·M_j on 24/24 at both precisions. Slot 0's Update is called 0 times; its item weight becomes 1.0. |
+| Rival "Base weight applied" | Matches only the 4 Base = 1.0 cases; at most 33.9 units away. |
+| Relative = 0 (control) | Slot 0 is called (16 calls) and the output follows it. |
+| +0x41 set | Base forced to 0.0; the buffer is not cleared; the deltas land on the prior buffer (24/24). |
+| Thresholds | ±0.001f and 0.0011 are applied; nextafter(-0.001f, 0) is skipped. |
+
+Structural facts, all as claimed:
+- The only E8 caller is 0xA3B0E9.
+- vftable 0x1096CEC: +0x94 = 0xA3B080, +0xC4 = 0xA3A8A0, +0xE8 = 0xA3B010.
+- GetRTTI returns 0x11F3728, whose name is "NiGeomMorpherController".
+- NiMorphData::LoadBinary: `cmp byte [esp+0x1b], 1 / sete dl`.
+- The only byte writes to [reg+0x41] in 0xA36000-0xA3C200 are the constructor's (0xA3B580) and the clone's (0xA3BBBB),
+  each after `xor ebx, ebx`.
+
+##### Corrections
+
+1. **ANSWER B, note 2 and the row "fill thunk; Lin/Step CreateFromStream ... ambiguous".** The GECK counterparts are
+   unique, found through the GECK's own registration stores:
+   - The stores put 0x7E5510 into both the LINEAR and the STEP create slots, and 0x7E5500 (`jmp 0x7E0EC0`) into both
+     fill slots. RT 0xA2ABC0 and 0xA2D670 match them: 48/48 and 1/1 masked, and the thunk targets pair.
+   - NiBezFloatKey::FillDerivedVals 0xA29680 pairs with GECK 0x846650 (`ret`) through the float fill row.
+   - "The GECK keeps separate LINEAR and STEP create functions where the runtime has one folded copy" is wrong for the
+     registered functions: the GECK folds them the same way.
+2. **ANSWER B, note 3.** ResolveTransformInterpolators has 20 `.rdata` operand value differences, not 19:
+   - 19 are IAT slots, InterlockedIncrement/Decrement by name in both import tables;
+   - the 20th is `mov dword [esi], vftable` of NiMultiTargetTransformController (RT 0x1096444, GECK 0xDB536C, the same
+     class by RTTI), a relocated pointer.
+   The substance is unchanged: no constant differs.
+3. **RE-22 row, and E, "reproduce RE-22's X360 engine values bit for bit at x87 53 and 24 bits".** This is true for
+   RE-22's scenario set, where every frequency is 1.0 except one at 2.0. It is not a general 53-bit property.
+   - At PC53 the x87 rounds freq·delta + weighted once, at double width.
+   - With a non-power-of-two frequency the PC clocks then differ from the Float32/X360 rule in the last bit: 266/1,392
+     controller and 33/348 sequence samples at frequency 1.7.
+   - At 24 bits they match everywhere. The retail frequency is always 1 (RE-22's census), so there is no retail
+     consequence.
+4. **ANSWER D, dumped-state table: "The running game takes the SSE2 C runtime path".** `___use_sse2_mathfcns = 1` is
+   necessary, not sufficient.
+   - Each dispatcher call also tests MXCSR & 0x1F80 == 0x1F80 and (x87 CW & 0x7F) == 0x7F (RT listing at 0xECA1D0).
+   - The dump holds no thread register state. Windows defaults satisfy both tests, so the fix is to add "with default
+     exception masks".
+5. **Controls table: "36 of the 44 ... raw unmasked GECK bytes hit RT 0 times; the 8 exceptions are explained".** In my
+   target set, three more relocation-free functions hit RT with raw unmasked bytes: NiStepRotKey::Interpolate, the
+   NiQuaternion unary operator-, and NiPoint3::PointsPlusEqualFloatTimesPoints.
+   - The raw-bytes control is non-discriminating for any function without relocatable operands.
+   - Those functions are located by the Skyrim signature and the tables.
+   - This is a scope note on the control, not a location error.
+6. **For the spec text** (not ANSWER errors, found while re-deriving):
+   - RE-24's sneak2hhattackspin.kf block 85 vector is the `Fallout - Meshes.bsa` copy (SHA-256 57af6890..., n 41).
+     DeadMoney, HonestHearts and OldWorldBlues `Main.bsa` ship a different copy (e29313a2..., n 35) that overrides it
+     in load order. That copy gives A_0 = [0xBF68267C, 0x3ED76487, 0, 0], so name the archive with the vector.
+   - The RE-21 verifier's example eases "0.8833 and 0.9583" give 0.49999997 as 53/60 and 23/24. As the literal float
+     decimals they give exactly 0.5.
+   - The "15.3%" figure is specific to that verifier's stride sweep. My log-uniform sweep gives 13.8%.
+
+##### Unsettled
+
+- **In-game precision control.** The x87 precision-control word and MXCSR during gameplay are not established. Only
+  the CRT startup `_controlfp_s(NULL, _PC_53, _MCW_PC)` is. Every result above is given at both precisions: RE-24's
+  and RE-19's Float32 rules are the 24-bit behavior.
+- **Emulated transcendentals and fprem.** Hardware x87 transcendentals were not run. That covers the inline `fsincos`
+  in Exp and in Euler Interpolate, and the `fprem` inside the CRT fmod; they are Unicorn/QEMU softfloat and host-libm
+  based. The SSE2 acos and sin are pure SSE2 code and are emulated exactly.
+- **Retail scope.** My retail checks cover the FNV PC Steam Data archives only; the 19-archive census was not
+  recounted, except where the fnv-pc counts reproduce exactly. The investigator's re-run scripts were not re-executed;
+  independent drivers were used instead.
+- **Not re-done here:**
+  - RE-21: the full Update and BlendValues emulation, and the PC SetOnlyUseHighestWeight caller scan;
+  - RE-17: the B-spline update paths, confirmed only by masked GECK identity plus old-listing identity;
+  - RE-17 part D;
+  - the X360, PS3 and FO3 halves of the items.
+
+##### Receipts (this directory)
+
+- **Image, location, identity:** `v_img.py`/`.json`, `v_x86.py`, `v_locate.py`/`.json`/`.out.txt`,
+  `v_tables.py`/`.json`/`.out.txt`, `v_resolve.py`/`.json`/`.out.txt`, `v_callpairs.py`/`.json`,
+  `v_summary.py`/`.json`, `v_resolved_cmp.json`, `v_spot.py`/`.json`, `v_spot2.py`/`.json`, `v_cst_vs_skyrim.json`,
+  `v_rt_listings.txt`.
+- **Old against new:** `v_oldnew.py`/`.json`/`.out.txt`, `v_oldtext.py`/`.json`.
+- **Emulation:** `v_uc.py` (harness), `v_smoke.py`/`.json`, `v_model.py` (RE-24 binary32 model and alternatives),
+  `v_re24.py`/`.json`/`.out.txt`, `v_re24_vectors.py`/`.json`, `v_re24_extra.py`/`.json`,
+  `v_items_a.py`/`.json`/`.out.txt` (RE-17, 18, 20), `v_items_b.py`/`.json`/`.out.txt` (RE-19),
+  `v_items_c.py`/`.json`/`.out.txt` (RE-21, 22, 23), `v_re22_scen.py`/`.json`, `v_re22_seqfreq.py`/`.json`.
+- **Retail extraction:** `v_extract.py`/`.json`/`.out.txt` and `v_rot_groups_fnvpc.jsonl`;
+  `v_extract2.py`/`.json`/`.out.txt` and `v_tbc_components_fnvpc.jsonl`.
+
+##### Constraints kept
+
+- Read-only on every input.
+- No build, dotnet, Ghidra, Blender or game launch; no git writes.
+- One Python process at a time; the largest held two images of about 17 MB and one Unicorn instance.
+- Nothing was written outside this directory. No investigator file was edited.
+
+### RE-25: investigator
+
+##### Question
+
+RE-25 settled how `NiBillboardNode` turns toward the camera for every mode word. It emulated the FNV-era GECK as a
+stand-in for the FNV PC runtime, which was not available at the time. A fresh module image of the running
+`FalloutNV.exe` (Steam build 1510068, 1.4.0.525) now exists:
+
+- Image: `TestOutput/fnv-runtime-dump-20260927/FalloutNV_runtime_image.bin`, a flat dump with file offset = RVA and
+  base 0x400000.
+- Its receipt records image SHA-256 `a99059f0...`, and RE-20's `NiRotKey::GenInterp` signature at VA 0xA28740.
+
+This re-check answers four things on that image:
+
+1. Where are `RotateToCamera`, `OnVisible`, `UpdateWorldData` (if overridden) and `LoadBinary`?
+2. Is each byte-identical to the GECK function RE-25 emulated, modulo relocations?
+3. When the runtime's own `RotateToCamera` is emulated with RE-25's oracle, do the per-mode models of the RE-25
+   section still hold, including the verifier's corrections?
+4. Where does anything differ from the GECK?
+
+##### Answer
+
+**The facing code in the shipped game is the GECK's code.** Every behaviour RE-25 wrote down, with the verifier's
+corrections, holds on the real runtime. Two of the verifier's numbers need tightening; the numbers are the same on the
+GECK.
+
+- **Located by RTTI, and byte-identical to the GECK modulo relocations.** This covers:
+  - `NiBillboardNode::OnVisible` (slot 53, 0xA7E610), `RotateToCamera` (0xA7DE40) and `RotateToCenter` (0xA7DC40);
+  - `LoadBinary` (slot 19, 0xA7E7B0), the three update-pass overrides (slots 41-43), `UpdateWorldBound` (slot 47) and
+    `IsEqual` (slot 23);
+  - the inherited `NiAVObject::UpdateWorldData` (slot 46, 0xA68C60), which is **not overridden**;
+  - NiNode's `OnVisible` and `UpdateDownwardPass`, `NiACos`, and the CRT `_CIsqrt`, `sqrt` and `_CIacos`.
+
+  Every masked operand is a position in the runtime's own base-relocation table, and every relocation inside a
+  compared instruction is masked. A wildcard signature of each GECK function occurs exactly once in the runtime's
+  `.text`, at the address the vtable gives, and zero times in Fallout 3.
+- **One difference in code:** the NiPoint3 / NiMatrix3 / NiTransform helpers that RotateToCamera and RotateToCenter
+  call are compiled differently in the game.
+  - They are unoptimized frame-pointer builds; the runtime's sqrt goes through its own float wrappers.
+  - On 24,480 differential cases, the eight helpers are bit-identical to the GECK's in every output byte.
+  - The runtime's `RotateToCamera` output is **bit-identical to the GECK's on every scene run**, 19,500 in all:
+    - 4,800 random scenes (300 per stored word 0-15);
+    - 2,600 in-view and near-axis scenes;
+    - 12,080 skip-cone grid runs;
+    - 20 degenerate scenes.
+- **The per-mode models are confirmed on the runtime.** Stored words 0-15, 300 scenes each:
+
+  | stored word | effective mode | model | max error |
+  |---|---|---|---|
+  | 0, 8 | 0 | Z = −f, Y = unit(Y0 − (Y0·Z)Z), X = Y × Z | 4.2e-7 |
+  | 1, 9 | 1 | LOCKED_TRACK: lock Y0, +Z toward the camera position | 7.96e-7 element, 1.05e-6 axis |
+  | 2, 10 | 2 | [r, u, −f] | 1.8e-7 |
+  | 3, 11 | 3 | Z = t, Y = unit(Y0 − (Y0·t)t) | 298/300 within 1e-6; worst 5.5e-6 |
+  | 4, 12 | 4 | minarc(−f → t)·[r, u, −f] | 299/300 within 1e-6; worst 3.6e-6 |
+  | 5, 13 | 5 | [[−b, a, 0], [a, b, 0], [0, 0, 1]], **det −1** (−1.0000002 to −0.9999998) | 7.5e-7 |
+  | 6, 7, 14, 15 | 6, 7 | no facing (W0) | 3e-8 |
+
+  - The worst mode-3 and mode-4 trials are float32 conditioning, as the verifier said: the camera is 1.2 degrees off
+    the node.
+  - The next-best candidate is 1.49-2.98 rad away on every word.
+- **The mode word is confirmed.**
+  - A stored word w and w | 8 give bit-identical results (300/300 for every pair).
+  - `LoadBinary` stores the file value | 8.
+  - The direct u16 read starts at NIF **10.0.1.2**: 0A000101 takes the old flags path, 0A000102 reads the u16.
+  - The old path also ends with | 8.
+  - All of this matches the GECK case for case.
+- **Where the facing runs is confirmed** (update pass against culling pass, the flag-0x200 edge branch, and
+  "recomposed from P*L"). It is identical to the GECK in every number.
+- **Tightening 1: the near-axis drift in modes 3 and 4.** It is bounded by about **1e-7/θ** (θ = angle(−f, t)), not
+  3e-8/θ.
+  - Just outside the skip cone it reaches **8.6e-5 rad** (mode 3, θ = 1.66e-3) and **4.7e-5 rad** (mode 4,
+    θ = 2.0e-3).
+  - The verifier's sample reached 1.2e-5.
+  - Mode 3 carries an extra 1/sin(Y0, t): err·θ·sin(Y0, t) ≤ 1.1e-7.
+- **Tightening 2: the skip cone is not a sharp 1.41e-3 rad.**
+  - The engine stores dot(−f, t) as a float32 and compares it with float32(0.999999). The nominal edge is therefore
+    acos(0.9999989867 − 2^−25) = **1.444e-3 rad**.
+  - Measured, 50% of runs skip at 1.44-1.45e-3 rad.
+  - Float32 rounding of the camera axis and of the direction to the camera spreads the edge per scene. Over
+    1.37e-3 to 1.52e-3 rad, the skipped share falls from 99.9% to 0.2%.
+  - acos(0.999999) = 1.414e-3 (the verifier's figure) lies on the low side of that band.
+- **A runtime-environment finding the GECK stand-in could not show.**
+  - The game creates its Direct3D 9 device **without `D3DCREATE_FPU_PRESERVE`**. The renderer flag word is 0x2D at
+    0x1189478; bit 0x40, which maps to FPU_PRESERVE at 0xE72FA4, is clear.
+  - The device thread's x87 unit therefore very likely runs at 24-bit precision, not the 53-bit that RE-25 and the
+    emulator assume.
+  - A 24-bit sensitivity run leaves every model and every conclusion unchanged: same winners, errors of the same size,
+    and the runtime still bit-identical to the GECK.
+
+Confidence: **high** for the four questions. See Open for the precision-control inference and the thread question.
+
+##### Evidence
+
+###### 1. Location (`locate_runtime.py`, `locate_runtime.out.txt` part 1; `callers_runtime.out.txt`)
+
+**RTTI walk.** The steps are TypeDescriptor, then CompleteObjectLocator (signature 0, offset 0), then the vtable.
+
+| | GECK (RE-25) | runtime |
+|---|---|---|
+| `.?AVNiBillboardNode@@` TypeDescriptor | 0xEA72A8 | 0x118A7D4 |
+| CompleteObjectLocator | 0xE30A3C | 0x110C5FC |
+| NiBillboardNode vtable (64 slots) | 0xD73D9C | **0x102BF44** |
+| NiNode vtable / NiAVObject vtable | 0xDBAE3C / 0xDBAAEC | 0x109B5AC / 0x109B00C |
+| slots overridden against NiNode | 0, 2, 18-24, 41-43, 47, 53 | **the same set** |
+| slot 46 `UpdateWorldData` in NiBillboardNode / NiNode / NiAVObject | 0x824420 ×3 | **0xA68C60 ×3 (not overridden)** |
+| slot 53 `OnVisible` | 0x82F940 | **0xA7E610** |
+| `RotateToCamera` (OnVisible's call with culler+0xC) | 0x82F170 | **0xA7DE40** |
+| `RotateToCenter` (5 arguments, `ret 0x14`) | 0x82EF70 | **0xA7DC40** |
+| slot 19 `LoadBinary` | 0x82FAE0 | **0xA7E7B0** |
+| slots 41 / 42 / 43 (update-pass overrides) | 0x82EE10 / 0x82EDA0 / 0x82EDD0 | 0xA7DAE0 / 0xA7DA80 / 0xA7DAB0 |
+| slot 47 `UpdateWorldBound`, slot 23 `IsEqual` | 0x82F960, 0x82EE60 | 0xA7E630, 0xA7DB30 |
+| NiNode::OnVisible, NiNode::UpdateDownwardPass | 0x80FA90, 0x80FC20 | 0xA5DBE0, 0xA5DD70 |
+| NiACos, `_CIsqrt`, `_CIacos` | 0x8097A0, 0xC5BB50, 0xC5F480 | 0xA58510, 0xEC6040, 0xECA1D0 |
+
+**Callers** (`callers_runtime.out.txt`):
+- `RotateToCamera` has exactly one rel32 caller, 0xA7E61C inside OnVisible, and no absolute references.
+- `RotateToCenter` is called only from RotateToCamera: at 0xA7DEE7 (the mode-3 block) and 0xA7E2BA (the mode-4 block).
+- OnVisible's address occurs once in the whole image, at 0x102C018, which is vtable slot 53. No other vtable inherits
+  it, so every facing in the game goes through this one path.
+
+###### 2. Byte identity modulo relocations (`locate_runtime.out.txt` parts 2-5)
+
+**Method.** The GECK function and the runtime function are decoded in lock-step from their entries, following every
+branch, jump-table entry and call in parallel.
+- Instruction pairs must have equal length and equal bytes, except in three kinds of field:
+  - 4-byte absolute operands, that is displacements or immediates whose value lies in the image;
+  - rel8/rel32 branch fields, whose targets are paired and walked;
+  - jump-table entries.
+- Every masked absolute field in the runtime must be in the runtime's own `IMAGE_DIRECTORY_ENTRY_BASERELOC` table
+  (351,931 HIGHLOW entries, still mapped in the dump). Every relocation that falls inside a compared instruction must be
+  masked.
+
+Results. Every function is IDENTICAL: 0 mismatches, 0 relocation problems, 0 mapping conflicts.
+
+| function | instructions | bytes | masked bytes | relocations checked | VA shift |
+|---|---|---|---|---|---|
+| RotateToCamera | 572 | 1,974 | 142 | 11 (includes the 6-entry jump table 0xA7E5F8; entry offsets equal) | +0x24ECD0 |
+| RotateToCenter | 152 | 501 | 37 | 2 | +0x24ECD0 |
+| OnVisible (slot 53) | 13 | 30 | 8 | 0 | +0x24ECD0 |
+| LoadBinary (slot 19) | 40 | 149 | 6 | 0 | +0x24ECD0 |
+| UpdateDownwardPass (41) / Selected (42) / Rigid (43) | 22 / 16 / 16 | 72 / 44 / 44 | 6 / 4 / 4 | 0 | +0x24ECD0 / +0x24ECE0 |
+| UpdateWorldBound (47), IsEqual (23) | 67, 18 | 223, 45 | 29, 5 | 4, 0 | +0x24ECD0 |
+| NiAVObject::UpdateWorldData (46) and its body | 9 + 41 | 27 + 98 | 5 + 6 | 0 | +0x244840 |
+| NiNode::OnVisible, NiNode::UpdateDownwardPass | 33, 132 | 79, 350 | 9, 48 | 0, 1 | +0x24E150 |
+| NiACos | 20 | 56 | 14 | 2 | +0x24ED70 |
+| `_CIsqrt`, `sqrt` (cdecl entry +0x14), `_CIacos` and their CRT callees | 6 / 64 / 30, then 62-294 each | | | | +0x269080 to +0x26AD50 |
+
+- Of the 64 vtable slots, **45 are identical**, including every overridden billboard slot (18-24, 41-43, 47, 53).
+  The other 19 slots and the helper callees are listed under Differences.
+- **Thresholds.** The facing's thresholds are read at their paired runtime addresses and are equal:
+  - 1e-6 at 0x10959F4 (GECK 0xD2C27C);
+  - 1e-12 at 0x109DEB8;
+  - 0.001 at 0x1017D00;
+  - the double 0.9999989867 at 0x109DEB0;
+  - the identity matrix at 0x11A9448.
+- **Other data references.** 72 were paired. Seventeen differ in content, and all are expected:
+  - `.data` globals the running game had initialised, for example the CRT SSE2 flag 0x1270A64 = 1 and allocator/TLS
+    state;
+  - bound IAT entries;
+  - 16-byte comparison windows that run past a NUL-terminated CRT name string ("pow", "exp", "sin") or past a
+    relocated pointer.
+- **Wildcard signature scan** (GECK bytes with the masked fields wildcarded, over the whole `.text` of each image):
+  - RotateToCamera (2,000 bytes, 166 wildcards), RotateToCenter, OnVisible, LoadBinary, slot 41, UpdateWorldBound and
+    IsEqual each hit **exactly once in the runtime, at the address the vtable gives**. Each hits once in the GECK
+    (itself) and **0 times in Fallout3_PC.exe**.
+  - Slots 42 and 43 are byte-twins of each other in both images, so each of their patterns hits both. The vtable tells
+    them apart.
+- **Controls, all DIFFERENT as required:**
+  - GECK RotateToCamera walked against the runtime's RotateToCenter;
+  - GECK RotateToCamera against FO3's (same engine source, SSE compiler);
+  - GECK RotateToCenter against FO3's;
+  - GECK `_CIsqrt` against runtime `_CIacos`;
+  - the runtime RotateToCamera with one opcode bit flipped (0xA7E070, `fld` to `fadd`).
+
+###### 3. The helpers that differ are numerically identical (`helper_equiv.out.txt`, `helper_equiv_pc24.out.txt`)
+
+RotateToCamera and RotateToCenter call eight math helpers. In the runtime these are different code: `push ebp;
+mov ebp, esp` frames, float32 temporaries, NiPoint3 constructors, and a sqrt reached as `0x457990` (length) → `0x4579E0`
+→ `0x4019B0` → `0x4019D0` → CRT `sqrt` 0xEC6054. The GECK instead calls `_CIsqrt` directly on the x87 value.
+
+Each GECK helper and its runtime twin (paired by call site) were run on the same inputs, and every output byte was
+compared, including ST0. Inputs were 3,000 random cases per helper, plus edge cases:
+- zero and tiny vectors around the 1e-6 unitize threshold;
+- parallel and anti-parallel pairs;
+- angles 0, π and tiny;
+- a zero axis;
+- zero and extreme divisors.
+
+| helper | GECK / runtime | bit-identical |
+|---|---|---|
+| Unitize | 0x40B400 / 0x4A0C10 | 3,200/3,200 |
+| UnitCross | 0x41F120 / 0x53D1A0 | 3,120/3,120 |
+| MakeRotation (sin/cos via 0x4169A0) | 0x44EBB0 / 0x4168A0 | 3,120/3,120 |
+| Matrix3 × Point3 | 0x44EB50 / 0x4B4500 | 3,000/3,000 |
+| Point3 × Matrix3 (Mᵀv) | 0x44ECB0 / 0x4B3AE0 | 3,000/3,000 |
+| Point3 / scalar | 0x41EFD0 / 0x53D280 | 3,040/3,040 |
+| Matrix3 × Matrix3 | 0x40B570 / 0x43F8D0 | 3,000/3,000 |
+| NiTransform × NiTransform | 0x5D6EC0 / 0x62C250 | 3,000/3,000 |
+
+- The same holds with 24-bit x87 precision.
+- **Controls:**
+  - wrong pairings: 0/200 and 0/320 identical;
+  - a 1-ulp change to one input: 200/200 differ.
+- Why they agree: both builds round intermediate results to float32 at the same points, so their different
+  instruction streams compute the same values.
+
+###### 4. RE-25's oracle on the runtime (`bb_oracle.py`, `bb_oracle.out.txt`, `bb_oracle.json`)
+
+RE-25's `bb_oracle.py` is unchanged in its scene generator (seed 20260927), its 214 candidates, its tolerances and its
+verdict rule. What changed:
+- The engines are `fnv` (the runtime, the target) and `geck`.
+- Each stored word 0-15 is written to +0xAC as-is.
+- There are 300 scenes per word. The first 200 are RE-25's own scenes. Mode 3's worst in them, trial #58 at 8.02e-7,
+  is RE-25's GECK figure.
+
+**Memory convention.** Row-major, as for the GECK: mode 6 gives P·L within 2.5e-8, against 0.957 for the transposed
+reading.
+
+**Runtime against GECK.** `max |W_fnv − W_geck| = 0.0`, and the outputs are bit-identical on 300/300 trials for every
+stored word 0-15. The runtime executes 654-1,754 instructions per call, the GECK 311-963: the extra instructions are
+the unoptimized helpers.
+
+**Per word on the runtime:**
+- Words 0, 1, 2, 5, 6 and 7 (and their | 8 twins) are SETTLED.
+  - Word 1 exceeds 1e-6 on the axis-angle metric in one trial: 1.05e-6, with the camera 2.6 degrees off the lock axis
+    (conditioning 22.1).
+- Words 3 and 4 are NOT SETTLED under the strict 1e-6 rule, exactly as the verifier found.
+  - Two trials in mode 3 and one in mode 4 exceed it, at 5.5e-6 and 3.6e-6.
+  - Their conditioning is 49, that is, the camera looks within 1.2 degrees of the node. Error/conditioning stays at or
+    below 7.8e-7.
+  - The runner-up models are 1.526 rad away (mode 3) and 2.910 rad away (mode 4), so the classification is not in
+    doubt.
+- Translation matches parent × local within 2.1e-6 and scale within 1.2e-7 on every run.
+- The determinant is +1 for every mode except 5 and 13, where it is between −1.0000002 and −0.9999998 on 300/300.
+
+**Controls on the runtime outputs:**
+- Confusion matrix of the six winners across modes 0-5: diagonal 0.000; the smallest off-diagonal entry is 1.526
+  (modes 1 and 3).
+- Outputs rotated by 0.05 rad: the best candidate is off by exactly 0.0500, and nothing matches.
+- Candidates built from the wrong trial's camera: the best is 2.94-2.99 rad off.
+- The rigid-camera-everywhere approximation is exact only for mode 2 (0.000) and 3.02-3.13 rad off for the others.
+
+**Degenerate cases.** All 20 of RE-25's hand-built degenerate scenes give the same world matrix on the runtime as on
+the GECK (20/20), with the same classification:
+- mode 0 with the view axis on ±Y0: [−r, −u, −f], 2.3e-8;
+- mode 1 with the camera on the axis: W0, 0.0;
+- mode 5 with the camera straight above or below: I, 0.0;
+- modes 3 and 4 with the camera 0.02 units away: W0;
+- modes 3 and 4 with the camera looking straight away: a mirror, det −1;
+- mode 3 with the camera on the node's Y axis: minarc·[−r, −u, −f];
+- the 5e-6 rad near-degenerate mode-0 case: float noise at 1.5e-2, as in RE-25.
+
+###### 5. The verifier's corrections on the runtime
+
+**(a) Modes 3 and 4 near the view axis** (`inview_check.py`, `inview_check.out.txt`). The scenes follow the
+verifier's construction: camera 2-300 units away, view axis 0-40 degrees off the node. The node is scored against its
+mode's model built with the engine's own float32 world translation.
+- **Mode 3.**
+  - In view (300 scenes): 14 exceed 1e-6. The largest is 3.36e-5 at θ = 1.70e-3.
+  - Near-axis sweep (400 scenes, θ from 1e-4 to 0.1): outside the skip zone the largest error is **8.61e-5 at
+    θ = 1.66e-3**. err·θ ≤ 4.7e-7, and err·θ·sin(Y0, t) ≤ **1.06e-7**.
+  - Inside the skip zone (173 trials) it equals the skip model (Z = −f) within 3.1e-7.
+- **Mode 4.**
+  - In view: outside the skip zone the largest error is 6.3e-6 at θ = 1.4e-2. One in-view trial falls in the skip
+    zone and equals [r, u, −f] within 3.1e-8.
+  - Near-axis sweep: the largest error outside the skip zone is **4.68e-5 at θ = 2.0e-3**, err·θ ≤ **1.01e-7**
+    (1.26e-7 in view).
+  - Inside the skip zone (170 trials) it equals the skip model within 1.2e-7.
+- **Modes 0, 1, 2 and 5 in view:** 0 of 300 exceed 1e-6 (maximum 7.4e-7).
+- The runtime equals the GECK bit for bit on all 2,600 of these scenes.
+- **The correction.** The drift is float32 noise in acos of a float32 dot product whose operands, the camera axis and
+  the unit direction to the camera, are themselves float32. It is about 1e-7/θ (mode 3: 1e-7/(θ·sin(Y0, t))), not
+  3e-8/θ. Just outside the cone it reaches about 1e-4 rad (about 0.005 degrees), which is still visually lossless.
+  The verifier's 1.2e-5 was the largest in its sample, not a bound.
+
+**(b) The skip cone** (`skip_cone.py`, `skip_cone.out.txt`).
+- **Setup.** 80 configurations: mode 4 on all 60 scenes, mode 3 on 20. On each, the view axis was set θ off the
+  direction to the node, on a 2e-6 grid from 1.30e-3 to 1.60e-3 rad.
+- **Control.** Both ends of the grid classify as required (skip at 1.30e-3, face at 1.60e-3) on 80/80.
+- **The mechanism.** The runtime stores dot(−f, t) as float32 (`fstp dword [esp+0x58]` at 0xA7DD7D, GECK 0x82F0AD) and
+  skips when it is at least 0.9999989867 (`fcomp qword [0x109DEB0]` at 0xA7DD85, then `test ah,5; jp`).
+- **Share of runs that skipped, by measured θ:**
+
+  | θ (rad) | skipped |
+  |---|---|
+  | [1.36e-3, 1.38e-3) | 99.9% |
+  | [1.40e-3, 1.42e-3) | 88.3% |
+  | [1.44e-3, 1.45e-3) | **49.7%** |
+  | [1.48e-3, 1.50e-3) | 9.5% |
+  | [1.52e-3, 1.55e-3) | 0.2% |
+
+- **Per configuration.** The largest skipped θ has a median of 1.456e-3 (range 1.394e-3 to 1.524e-3). The smallest
+  faced θ has a median of 1.434e-3 (range 1.370e-3 to 1.504e-3). Skip and face interleave on 72 of the 80 grids.
+- The runtime matches the GECK on 12,080 of 12,080 runs.
+- **The correction.** The edge is a band centred on acos(float32(0.999999) − ulp/2) = 1.4444e-3 rad, about ±7e-5 wide.
+  It is not a sharp 1.414e-3 (acos(0.999999)). RE-25's investigator figure ("holds to 1.45e-3, gone at 1.6e-3") is
+  consistent with the band.
+
+**(c) Mode 5 determinant −1.** Confirmed on the runtime: 300/300 for words 5 and 13 (item 4). The mode-5 code is
+inside the byte-identical RotateToCamera: the identity is written first, then the symmetric F.
+
+**(d) `value & 7`.** Confirmed. Words 8-15 are bit-identical to 0-7 (300/300 per pair). Words 6, 7, 14 and 15 mean no
+facing. The `and eax,7` at GECK 0x82F1CF sits in the identical bytes.
+
+**(e) and (f) LoadBinary** (`load_order_runtime.py` part E). The runtime LoadBinary was emulated with a fake NiStream
+and NiNode::LoadBinary (0xA5DD40) stubbed.
+- **At NIF 20.2.0.7:**
+  - file values 0-15 are stored as value | 8 (0→0x8, ..., 7→0xF, 8→0x8, ..., 15→0xF);
+  - the extras are stored as 16→0x18, 17→0x19, 73→0x49, 256→0x108, 265→0x109 and 65535→0xFFFF;
+  - the read is one element of size 2 into node+0xAC.
+- **Version gate:** file value 1 with an old-path flags word of 0x00DF at stream+0x284.
+
+  | NIF version | stored | read |
+  |---|---|---|
+  | 0A000101 | 0xB | old path |
+  | **0A000102** | 0x9 | **direct u16** |
+  | 0A010002 | 0x9 | direct u16 |
+  | 04020003 | 0xB | old path |
+  | 04020002 | 0xB | old path |
+
+  The old path also ends with | 8.
+- Every case matches the GECK.
+
+**Where the facing runs, and the verifier's edge branch** (parts A-D).
+- **Update pass** (slot 41, with the real NiNode::UpdateDownwardPass and UpdateWorldData):
+  - RotateToCamera never runs;
+  - the node's world rotation equals P·L within 1.4e-8 to 3.0e-8, and the child sees P·L;
+  - +0xB0 takes the update time, and bit 3 follows updateControllers (0x0008 with the flag, 0 without).
+- **Culling pass** (slot 53):
+  - RotateToCamera runs with culler+0xC;
+  - at NiNode::OnVisible the node's world is the faced one (0.0);
+  - the child is re-updated first, with (time 0.625, updateControllers 1, flags 0).
+- **NiAVObject flag 0x200:** RotateToCamera still composes P·L (2.6e-8, against 1.707 for P alone).
+- **Controls:** a stale world rotation changes nothing (0.0), and a different local rotation changes the result by at
+  least 0.067.
+- Every number equals the GECK's (`ABruntimeEqualsGeck: true`).
+
+###### 6. x87 precision in the shipped game (`fpu_mode_check.out.txt`, `listings/fnv_D3D_Initialize_behaviorFlags.txt`)
+
+**What the image shows.**
+- **The flag mapping.** NiDX9Renderer's device set-up (0xE72E60) builds BehaviorFlags at +0x5CC:
+  - `test al,0x40 → or [ebp],2` (**D3DCREATE_FPU_PRESERVE**);
+  - `test al,0x20 → or [ebp],4` (MULTITHREADED).
+- **The call.** It then calls IDirect3D9::CreateDevice (vtable +0x40, 0xE732E9) or CreateDeviceEx (+0x50, 0xE732C0).
+- **Where the flag word comes from.** The flag byte is the third argument, passed down from the renderer Create
+  (0xE76210, one caller at 0x4DAA4C) out of the global 0x1189478. That global's only writer ORs in 4 (0x4DA84D).
+- **Its value in this main-menu dump is 0x2D.** Bit 0x40 is clear, so the device is created without FPU_PRESERVE;
+  it is created multithreaded.
+- **CRT precision control.** The CRT's only `_controlfp(_PC_53, _MCW_PC)` is its start-up initialiser (0xED24B2). No
+  game code restores 53-bit precision.
+
+**What follows (inference).** Direct3D 9's documented default without FPU_PRESERVE is single precision on the thread
+that creates the device. So the x87 unit that runs RotateToCamera is very likely at 24-bit precision, if culling runs
+on that thread (see Open).
+
+**Sensitivity run.** Emulation with precision control at 24 bits (`BB_PC24=1`), following the Intel SDM: only
+FADD/FSUB/FMUL/FDIV and FSQRT round.
+- Every word classifies to the same model (`bb_oracle_pc24.out.txt`):
+  - word 0: 4.9e-7;
+  - word 1: 7.96e-7;
+  - word 2: 2.4e-7;
+  - word 3: 5.5e-6 (298/300);
+  - word 4: 3.0e-6 (299/300);
+  - word 5: 7.5e-7;
+  - words 6 and 7: 8.1e-8.
+- The runners-up are unchanged, and the runtime is still bit-identical to the GECK on all 4,800 trials.
+- In view (`inview_check_pc24.out.txt`):
+  - one mode-1 trial reaches 7.4e-6, with the camera 0.54 degrees off the lock axis; error × sin is 6.9e-8;
+  - just outside the cone, modes 3 and 4 reach 1.1e-4 and 7.8e-5;
+  - one mode-3 trial at θ = 1.39e-3 faced instead of skipping. That lies inside the measured band.
+
+##### Differences from the GECK (complete list found)
+
+1. **The math helpers' code**, listed in section 3. They are different instruction streams but bit-identical in
+   behaviour.
+2. **Trivial vtable stubs compiled differently.**
+   - Slots 3-17 and 34: GECK `xor eax,eax; ret` / `mov eax,ecx; ret` against runtime 0xACBB70 / 0x6815C0, which are
+     frame-pointer builds of the same thing.
+   - Slots 0 and 2 (destructor and RTTI getter) and slot 25.
+   - None is on the facing path.
+3. **Other callees below the update and bound passes, not on the facing path.**
+   - NiNode::UpdateDownwardPass's own callees 0x43D920 and 0x539940 (runtime 0x5467E0 and 0x4EFF50).
+   - The pool allocator 0x8540A0 (runtime 0xAA3E40) that UpdateWorldBound calls when a node has no bound yet. It reads a
+     TLS block field at +0x2B4 where the GECK reads +0x290: a different TLS layout.
+   - The allocator's own callees.
+   - The update pass, which runs this code, gives GECK-identical results (section 5).
+4. **Runtime state, not code.**
+   - `.data` initialised by the running game.
+   - The D3D device created without FPU_PRESERVE, which the GECK stand-in could not reveal. It changes float noise only.
+
+**No difference in the facing behaviour.** Nothing was found that makes the runtime face a billboard differently from
+the GECK.
+
+##### Controls (summary)
+
+| control | must | result |
+|---|---|---|
+| GECK RotateToCamera vs runtime RotateToCenter / FO3 RotateToCamera / FO3 RotateToCenter | differ | differ at the first instruction |
+| GECK `_CIsqrt` vs runtime `_CIacos` (mis-paired) | differ | differ |
+| runtime RotateToCamera with one flipped bit | differ | 1 mismatch caught |
+| every masked field is a runtime base relocation, and no relocation goes unmasked | hold | 0 problems on every walked function |
+| signature scan in Fallout3_PC.exe | 0 hits | 0 for all 9 |
+| helper pairings deliberately wrong / 1-ulp perturbed input | differ | 0/200 and 0/320 identical / 200/200 differ |
+| oracle confusion matrix | off-diagonal > 0.1 rad | ≥ 1.526 |
+| outputs rotated by 0.05 rad | match nothing | best exactly 0.0500 |
+| wrong trial's camera | match nothing | ≥ 2.94 rad |
+| skip-cone grid ends | skip at 1.30e-3, face at 1.60e-3 | 80/80 |
+| LoadBinary at 0A000101 | no direct read | old path (0xB) |
+| stale world before RotateToCamera | no change | 0.0 |
+
+##### Confidence
+
+- **High** that every NiBillboardNode function, and the Gamebryo and CRT code under it, is the GECK's code modulo
+  relocations. The evidence is the lock-step walk plus the relocation-table cross-check, the unique signature hits and
+  the failing controls.
+- **High** that the runtime computes exactly what RE-25 emulated on the GECK (at 53-bit precision). The evidence is
+  bit-identical output on all 19,500 facing runs and all 24,480 helper cases.
+- **High** for the per-mode models, `& 7`, `| 8`, the 10.0.1.2 gate and the mode-5 mirror.
+- **High** for the tightened drift bound and skip band as properties of the emulated arithmetic.
+- **Medium** that the shipped game runs this code at 24-bit x87 precision. The flag is read directly; the thread and
+  Direct3D behaviour are inferred. That question does not affect the models.
+
+##### Open
+
+- **Thread and x87 precision control at run time.** The device is created without FPU_PRESERVE; that is read from the
+  image. Not traced:
+  - which thread creates the device;
+  - which thread runs the culling pass (OnVisible);
+  - whether anything later changes that thread's control word.
+
+  Resolving these needs a live read of the control word. Two limits of the 24-bit sensitivity run:
+  - Its CRT stubs return double-precision sqrt/acos. At a non-default control word the real CRT leaves its fast path
+    (the `cmp word [esp], 0x27F` at 0xEC6068), which can differ by 1 float32 ulp.
+  - The x87 FSIN/FCOS/FSINCOS are emulated with correctly rounded doubles, not the x87's own results. This applies to
+    both the GECK and the runtime.
+- **The facing is emulated, not observed in the live game.** No in-game capture was taken. The dump is a module image
+  only; the game was not launched by this work.
+- **Doubly degenerate inputs at 24-bit precision** were not re-run. These are the camera on the node's axis with a
+  near-skip view, where RE-25 already saw precision-dependent branches between engines.
+- **Carried over from RE-25 and its verifier, unchanged:**
+  - how the renderer treats mode 5's mirror (a stencil draw mode and a global swap flag only; retail mode-5 geometry
+    is double-sided);
+  - which cameras cull the scene;
+  - negative or zero world scale.
+
+##### Files
+
+Everything is under `TestOutput/fnv-runtime-re-20260927/re25-runtime/`.
+
+**Scripts:**
+- `rtimage.py`: the flat runtime image and its base-relocation table.
+- `locate_runtime.py`: the RTTI walk, lock-step byte comparison, signature scan and controls.
+- `callers_runtime.py`: callers and references.
+- `helper_equiv.py`: differential test of the eight helpers.
+- `bb_oracle.py`: RE-25's oracle, runtime and GECK, stored words 0-15, 300 scenes.
+- `inview_check.py`: modes 0-5 in view, and the near-axis sweep for modes 3 and 4.
+- `skip_cone.py`: the skip-edge distribution.
+- `load_order_runtime.py` with `bb_order.py`: LoadBinary, the version gate, the update and culling passes, and the
+  controls.
+- `fpu_mode_check.py`: D3D BehaviorFlags and precision control.
+- `make_listings_runtime.py`: writes `listings/fnv_*.txt`.
+- `rtdis.py`: a disassembly helper.
+
+**Receipts:** `*.out.txt` and `*.json` for each script, `*_pc24.*` for the 24-bit sensitivity runs, and `*.run.log`.
+`rerun_all.log` records the final sequential regeneration of the 53-bit receipts. Largest peak working set: 160 MiB.
+
+**Copies of RE-25's scripts.** `emu25.py`, `bb_engines.py`, `bb_oracle.py` and `bb_order.py` are copies of RE-25's.
+The originals are kept in `orig/`, and each copy's docstring states its changes:
+- the engine `fnv` and its addresses;
+- the stored-word loop and the runtime-against-GECK comparison;
+- an optional x87 24-bit precision mode, off by default.
+
+**Hard rules.** Read-only throughout: no build, dotnet, Ghidra, Blender, game launch or git write; one Python process
+at a time. Nothing outside this directory was modified. No GPL source was read.
+
+### RE-25: verifier
+
+I verified `../ANSWER.md`, the re-check of NiBillboardNode facing on the dumped FalloutNV.exe 1.4.0.525 module image
+(`TestOutput/fnv-runtime-dump-20260927/FalloutNV_runtime_image.bin`, base 0x400000, file offset = RVA).
+
+**Overall: CONFIRMED WITH CORRECTIONS.**
+- The shipped game's facing code is the GECK's, modulo relocations.
+- The runtime reproduces the GECK bit for bit on every scene I ran.
+- Every per-mode model of the RE-25 section holds on the runtime.
+- The corrections concern the investigator's two "tightenings". The near-axis error is larger than stated, sits in the
+  X/Y axes rather than the facing axis, and its size and the skip-cone edge both depend on the float32 norm of the
+  camera's view column, which the answer treats as fixed.
+
+##### How I worked
+
+- **Read-only.** Python with capstone and numpy, one process at a time. No build, dotnet, Ghidra, Blender, game launch
+  or git write. Everything I wrote is in this directory; the investigator's files are untouched.
+- **What I reused.** Only the instruction emulator class `Emu`, from an unmodified copy of RE-25's `emu25.py`
+  (`emu25_copy.py`, SHA-256 `140994f3...`, identical to the RE-25 original). The investigator's copy differs: it adds
+  their 24-bit patch.
+- **What I wrote myself:**
+  - the PE/RTTI reader (`vimg.py`) and the extent walker (`vdis.py`);
+  - the relocation-aware byte comparison and the signature scan (`loc2.py`);
+  - the object layout, which I read off the runtime listings myself (`v_rt_*.lst`);
+  - the driver and stubs (`vdriver.py`), including an independent `fwait` no-op and an independent 24-bit precision mode;
+  - the scene generator, the roughly 80 candidate models and the classifier (`vmodels.py`, `voracle.py`);
+  - the near-axis and skip-cone tests with a float32 replica of the engine's skip decision (`vnear.py`,
+    `vnear_lib.py`, `vdrift*.py`);
+  - LoadBinary and the update and culling passes (`vpass.py`), the degenerate cases (`vdegen.py`), the D3D and x87
+    precision reads (`vfpu*.py`) and a Unitize differential (`vunitize.py`).
+- **What I did not treat as evidence.** I did not run the investigator's scripts or use their receipts.
+
+##### Verdicts
+
+| # | Claim | Verdict |
+|---|---|---|
+| 1 | Locations: vtable, OnVisible (slot 53), RotateToCamera, RotateToCenter, LoadBinary (slot 19), slots 41-43, 47 and 23; UpdateWorldData (slot 46) not overridden | **CONFIRMED** |
+| 2 | Byte-identical to the GECK modulo relocations; 45 of 64 slots identical; the differences are limited to helpers, stubs and off-path callees | **CONFIRMED** |
+| 3 | The runtime's RotateToCamera output is bit-identical to the GECK's on every scene | **CONFIRMED** (13,913 runs, both precisions) |
+| 4 | Per-mode models for stored words 0-15 | **CONFIRMED** |
+| 5 | `value & 7`: w and w\|8 are identical; 6, 7, 14 and 15 mean no facing | **CONFIRMED** |
+| 6 | Mode 5 has determinant −1 | **CONFIRMED** |
+| 7 | LoadBinary stores `value \| 8`; the direct u16 read starts at NIF 10.0.1.2; the old path also ends with `\| 8` | **CONFIRMED** |
+| 8 | Where the facing runs: culling pass, not update pass | **CONFIRMED** (the flag-0x200 edge branch was not re-run by me) |
+| 9 | RE-25's degenerate cases on the runtime | **CONFIRMED** |
+| 10 | Tightening 1: the modes-3/4 near-axis drift is about 1e-7/θ; maxima 8.6e-5 (mode 3) and 4.7e-5 (mode 4); err·θ·sin(Y0,t) ≤ 1.1e-7 | **CONFIRMED WITH CORRECTIONS** |
+| 11 | Tightening 2: the skip edge is a band around 1.4444e-3 rad, about ±7e-5 wide, caused by a float32 dot compared with double 0.9999989867 | **CONFIRMED WITH CORRECTIONS** |
+| 12 | The device is created without D3DCREATE_FPU_PRESERVE (flag word 0x2D), so the game likely runs at 24-bit x87 precision; this changes no model | **Static facts CONFIRMED; run-time precision UNSETTLED** (as the answer says); **24-bit sensitivity CONFIRMED** |
+| 13 | The runtime's differently compiled helpers are numerically identical | **CONFIRMED** on every exercised path, plus a Unitize threshold differential |
+
+##### 1. Locations: CONFIRMED
+
+Receipts: `loc1.out.txt` and `loc1.json`, `vcallers.out.txt`, `v_rt_*.lst`.
+
+**My RTTI walk** found `.?AVNiBillboardNode@@` at TypeDescriptor 0x118A7D4, CompleteObjectLocator 0x110C5FC and the
+vtable at 0x102BF44 (64 slots). NiNode is at 0x109B5AC and NiAVObject at 0x109B00C. The GECK gives 0xEA72A8,
+0xE30A3C and 0xD73D9C.
+
+- **Overridden slots against NiNode:** 0, 2, 18-24, 41-43, 47 and 53, in the runtime, the GECK and FO3 alike.
+- **Slot 46** is 0xA68C60 in all three classes, so it is not overridden. Its body is UpdateWorldData:
+  - it delegates to [+0x1C]->vtbl[+0x90] when that pointer is set;
+  - otherwise it composes parent × local through 0x62C250.
+- **OnVisible (slot 53, 0xA7E610)** does `push [culler+0xC]; call 0xA7DE40`, then NiNode::OnVisible 0xA5DBE0. Its
+  address occurs once in the image, at 0x102C018 (the vtable slot).
+- **RotateToCamera (0xA7DE40)** has exactly one rel32 caller, 0xA7E61C, and no absolute references.
+- **RotateToCenter (0xA7DC40)** is called from 0xA7DEE7 and 0xA7E2BA only.
+- **LoadBinary** is slot 19, 0xA7E7B0. Slots 41, 42 and 43 are 0xA7DAE0, 0xA7DA80 and 0xA7DAB0; slot 47 is 0xA7E630;
+  slot 23 is 0xA7DB30.
+
+Every address in the answer's table matches.
+
+**Layout**, read from the runtime listing:
+
+| field | offset |
+|---|---|
+| parent pointer | +0x18 |
+| local NiTransform (rotation 9 floats row-major, translation 3, scale 1) | +0x34 |
+| world NiTransform | +0x68 |
+| children array / child count (u16) | +0xA0 / +0xA6 |
+| flags (u16), masked with `and eax,7` | +0xAC |
+| time | +0xB0 |
+| camera world rotation / translation | +0x68 / +0x8C |
+
+- The camera's column 0 is read at +0x68, +0x74 and +0x80, then negated.
+- The jump table at 0xA7E5F8 has six entries with targets (0, 1, 2, 0, 2, 5 blocks).
+
+##### 2. Byte identity modulo relocations: CONFIRMED
+
+Receipts: `loc2.out.txt` and `loc2.json`.
+
+**Method, written independently.**
+- Each function's extent is found by recursive descent in each image separately.
+- Instruction offsets and sizes must be equal.
+- A differing byte is allowed only in either of two places:
+  - the rel field of a branch or call that leaves the function;
+  - a 4-byte field starting at a runtime base relocation.
+- **Reverse check.** Every runtime relocation inside a compared instruction must hold a GECK in-image value that differs
+  in bytes, and every GECK absolute operand must sit under a runtime relocation.
+- Value pairs must form a bijection. Jump tables are compared by entry offsets.
+
+**Results.** 0 mismatches and 0 relocation problems for:
+- OnVisible (13 instructions);
+- RotateToCamera (572 instructions, 1,974 bytes, 5 relocations inside instructions, plus the 6-entry table 0xA7E5F8,
+  whose entry offsets are equal and every entry relocated);
+- RotateToCenter (152 instructions, 501 bytes);
+- LoadBinary (40 instructions, 149 bytes);
+- slots 18, 22, 23, 24, 41, 42, 43 and 47;
+- NiAVObject::UpdateWorldData and its body;
+- NiNode::OnVisible and NiNode::UpdateDownwardPass;
+- NiACos, `_CIsqrt` and further callees: 63 identical function pairs in all (`loc2.json`).
+
+**Constants.** The referenced constants are equal:
+- 1e-6 (0x10959F4);
+- 1e-12 (0x109DEB8);
+- 0.001 (0x1017D00);
+- the double 0.9999989867210388 (0x109DEB0);
+- the identity matrix row value 1.0 (0x11A9448).
+
+**Signature scan.** The mask comes from decoding the GECK only (in-image 4-byte operands, external rel32 fields,
+table data). RotateToCamera (1,974 bytes, 172 wildcards), RotateToCenter, OnVisible, LoadBinary, slot 41,
+UpdateWorldBound, IsEqual and UpdateWorldData each hit:
+- exactly once in the runtime, at the vtable address;
+- once in the GECK (itself);
+- 0 times in Fallout3_PC.exe.
+
+**Slot tally.** My extent method reports 42 identical slots. Slots 20, 21 and 30 are one-instruction `jmp` thunks
+to the NiNode or NiObject functions, whose rel32 differs only because of the shift. That makes 45, as the answer says.
+The 19 that differ are the ones the answer lists:
+- slots 0, 2, 3-17, 25 and 34;
+- they are trivial `xor eax,eax/ret`-style stubs, compiled with frame pointers in the runtime.
+
+**The other differences the answer lists**, confirmed as differing code:
+- the eight math helpers (Unitize 0x4A0C10, UnitCross 0x53D1A0, MakeRotation 0x4168A0, 0x4B4500, 0x4B3AE0, 0x53D280,
+  0x43F8D0 and NiTransform × NiTransform 0x62C250);
+- NiNode::UpdateDownwardPass's callees 0x4EFF50 and 0x5467E0;
+- the pool allocator 0xAA3E40 called by UpdateWorldBound (`[ecx+0x2B4]` against the GECK's `[ecx+0x290]`).
+
+**Six more differing callees the answer's "complete list" does not name.** They are two or three calls deep below
+slots 18, 19 and 24, and none is on the facing path:
+
+| GECK | runtime | reached from |
+|---|---|---|
+| 0x5207A0 | 0x4AFF00 | slot 18 |
+| 0x48A410 | 0x62BC90 | slot 18 |
+| 0x683D20 | 0x439090 | slot 19, through NiAVObject::LoadBinary |
+| 0x44FD30 | 0x66B0D0 | slot 19, through NiAVObject::LoadBinary |
+| 0xC2F530 | 0x96AD30 | slot 24 |
+| 0x42DA30 | 0x96AE90 | slot 24 |
+
+Each runtime copy is a `push ebp; mov ebp, esp` frame build of a function the GECK compiles without a frame, the same
+pattern as the helpers.
+
+**Controls, all DIFFERENT as required:**
+- GECK RotateToCamera against runtime RotateToCenter, and the reverse;
+- GECK RotateToCamera against FO3's;
+- GECK slot 42 against runtime slot 41;
+- the runtime RotateToCamera with one bit flipped at 0xA7E070, or in the `and eax,7` immediate.
+
+##### 3. Runtime equals GECK, bit for bit: CONFIRMED
+
+- **Zero byte mismatches** in world rotation, translation, scale and child-call records on every run:
+  - 3,840 random runs (`voracle.out.txt`);
+  - 3,000 aimed and skip-cone runs (`vnear.out.txt`);
+  - 25 degenerate runs plus 16 controls (`vdegen.out.txt`);
+  - 96 OnVisible and 96 update-pass runs (`vpass.out.txt`);
+  - the same 3,840 + 3,000 at 24-bit precision (`*_pc24.out.txt`).
+- **The CRT stubs.**
+  - With the real CRT sqrt executed instead of a stub (after making `fwait` a no-op), both engines give the stubbed
+    result on the smoke scenes.
+  - acos stays stubbed with `math.acos`. The runtime's `_CIacos` jumps to Intel's SSE2 libm body (0xED9B1E: pinsrw,
+    pextrw, mulpd and so on, which the emulator does not implement), and the on-disk GECK takes its x87 `fpatan` path.
+  - The result is rounded to float32 before use, so only a double-ulp difference landing on a float32 rounding
+    boundary could matter. This stub assumption is shared by the investigator's runs.
+
+##### 4-6. Per-mode models, `& 7`, mode-5 mirror: CONFIRMED
+
+Receipt: `voracle.out.txt`, own generator (seed 927001 + m).
+
+**Scenes.**
+- 240 scenes per base mode.
+- Haar rotations from normalized Gaussian quaternions.
+- 10% of scenes have no parent.
+- Parent translation within ±200, scale log-uniform 0.1-10.
+- Local translation within ±20, scale 0.3-3.
+- Camera 0.1-5,000 units away in a random direction, with an independent random orientation.
+
+Each scene ran with stored words m and m|8, on both engines. The models use the engine's own float32 world translation
+for p.
+
+| words | winner (my candidate) | max element error | within 1e-6 | runner-up (max axis error) |
+|---|---|---|---|---|
+| 0, 8 | Z = −f, Y = unit(Y0 − (Y0·Z)Z), X = Y×Z | 2.46e-7 | 240/240 | lock Y0, +Z → −f: 1.489 rad |
+| 1, 9 | lock Y0, +Z toward the camera position | 9.98e-7 (axis 1.03e-6, 1 trial, sin(Y0,t) = 0.087) | 240/240 | mode-3 model: 1.502 |
+| 2, 10 | [r, u, −f] | 1.79e-7 | 240/240 | an axis permutation: 1.571 |
+| 3, 11 | Z = t, Y = GS(Y0) | 6.34e-7 | 240/240 | mode-1 model: 1.484 |
+| 4, 12 | minarc(−f → t)·[r, u, −f] | 3.65e-7 | 240/240 | 3.083 |
+| 5, 13 | [[−b, a, 0], [a, b, 0], [0, 0, 1]], det −1.0000002 to −0.9999998 | 1.05e-7 | 240/240 | 3.044 (the proper-rotation variant also loses) |
+| 6, 7, 14, 15 | W0 = P·L | 2.98e-8 | 240/240 | ≥ 2.947 |
+
+- **Current BMT alternatives.** The candidate set includes the BMT mappings: a lock about Z0 for modes 1 and 5,
+  DAMPED_TRACK, TRACK_TO with world or camera up, and mode 5 in the W0 frame. None wins or aliases.
+- **The rest of the output:**
+  - Translation equals parent × local to 1.4e-7 relative, and scale to 5.8e-8.
+  - The single child is re-updated with time = +0xB0, updateControllers = bit 3 of the stored word and flags 0.
+  - The child sees the final faced world on 240/240 for every word.
+- **The mode word:** w against w|8 is bit-identical on 1,920/1,920 pairs.
+
+**Controls:**
+- **Confusion matrix:** the diagonal is ≤ 1.03e-6; the smallest off-diagonal entry is 1.484.
+- **Outputs rotated by 0.03 rad:** the best candidate is 0.0300 off, so nothing matches.
+- **Candidates built from the next scene's camera:** ≥ 2.81 rad.
+- **Memory convention:** mode 6 equals P@L to 2.98e-8 when read row-major, against 1.82 with transposed storage.
+
+##### 7. LoadBinary: CONFIRMED
+
+Receipt: `vpass.out.txt` part A.
+
+**Read from the listing.**
+- `cmp [stream+0xD8], 0x0A000102; jae` leads to a read through `[stream+0x24C]->[+8]`: one element of size 2 into
+  +0xAC, then `or word [+0xAC], 8`.
+- Otherwise the code takes the u16 at `[stream+0x284]`, remaps it (`((f & 0xE000) << 1) | (f & 0x1FFF)`) when the
+  version is below 0x04020003, then applies `>> 6` and `| 8`.
+
+**Emulated** with my fake stream and NiNode::LoadBinary stubbed, on the runtime and the GECK: 50 of 50 cases match
+that function, and the two engines are equal on every case.
+- File values 0-15 are stored as `value | 8`. The extras store 16 → 0x18, 17 → 0x19, 73 → 0x49, 256 → 0x108,
+  265 → 0x109 and 65535 → 0xFFFF.
+- The version gate falls exactly between 0x0A000101 (old path) and 0x0A000102 (direct read).
+- **Discriminating remap input.** Flags 0xE0C0 give 0x30B below 4.2.0.3 and 0x38B from 4.2.0.3 up.
+- Old-path words can exceed 3 bits (0x7F, 0x38B); `& 7` still selects the mode.
+
+##### 8. Where the facing runs: CONFIRMED
+
+Receipt: `vpass.out.txt` parts B and C.
+
+- **OnVisible**, with culler+0xC = camera A and culler+0x10 = camera B. The world at NiNode::OnVisible equals a direct
+  RotateToCamera with A on 96/96, on both engines. It differs from the result with B on 72/72 (modes 0-5).
+- **Update pass (slot 41)**, run with the real NiNode::UpdateDownwardPass and the real UpdateWorldData through a heap
+  copy of the real vtable, with only slot 47 and two off-path callees stubbed. On 96/96:
+  - RotateToCamera never executes;
+  - W = P·L within 2.98e-8;
+  - +0xB0 takes the time, and bit 3 follows updateControllers;
+  - the mode bits are kept;
+  - the child sees the unfaced world;
+  - the runtime equals the GECK.
+- **Statically**, the update pass's only virtual calls are +0xB8 (UpdateWorldData) and +0xA4 (the children), never
+  +0xD4 (slot 53). This makes RotateToCamera unreachable from it.
+- **Not re-run by me:** the flag-0x200 and collision-object edge branches. RotateToCamera's composition is
+  byte-identical to the GECK's, where RE-25's verifier emulated them.
+
+##### 9. Degenerate cases: CONFIRMED
+
+Receipt: `vdegen.out.txt`. The scenes are built exactly, with W0 = L, no parent and axis-aligned cameras, on both
+engines. All 25 degenerate cases are within 2.2e-7 of RE-25's result:
+
+| case | result |
+|---|---|
+| mode 0, view axis on ±Y0 | [−r, −u, −f] |
+| mode 1, camera exactly on the lock axis | W0 |
+| mode 5, camera straight above or below | I |
+| modes 3 and 4, \|c − p\|² = 3e-4 | W0 |
+| modes 3 and 4, camera looking exactly away | mirror, det −1 |
+| mode 3, camera on the node's Y axis | minarc(−f → t)·[−r, −u, −f] |
+
+Every control just outside a condition is ≥ 0.756 away from the degenerate result (16/16):
+- view axis 1e-3 rad off Y0;
+- camera 1e-3 off vertical;
+- \|c − p\|² = 1.2e-3;
+- camera off the lock axis;
+- the non-degenerate mode-3 formula.
+
+##### 10. Tightening 1, the near-axis drift: CONFIRMED WITH CORRECTIONS
+
+Receipts: `vnear.out.txt`, `vdrift.out.txt`, `vdrift2.out.txt`, `vdrift3.out.txt`, `vdrift5*.out.txt` and
+`vdrift6.out.txt`.
+
+**Confirmed:**
+- The errors outside the skip cone exceed 1e-6.
+- They scale as 1/θ; mode 3 carries an extra 1/sin(Y0, t).
+- Their origin is float32 arithmetic, not a different model.
+- The runtime equals the GECK on every run.
+
+**Correction A: the constant and the maxima are larger than stated.**
+
+| quantity | my result | answer |
+|---|---|---|
+| mode 4, sup of err·θ | 1.62e-7 (`vnear`), 1.61e-7 (`vdrift2`), 1.37e-7 (`vdrift`, 2,500 scenes); median 2.9e-8 | ≤ 1.01e-7 |
+| mode 3, err·θ·sin(Y0, t) | up to 1.68e-7 | ≤ 1.1e-7 |
+| mode 3, largest error | **5.1e-4 rad** at θ = 1.71e-3, sin(Y0, t) = 0.133 (0.03°) | 8.6e-5 |
+| mode 4, largest error | 8.2e-5 at θ = 1.58e-3 | 4.7e-5 |
+
+- The answer's 8.6e-5 and 4.7e-5 are sample maxima, not bounds.
+- Mode 3 grows without limit as the camera approaches the node's Y axis, until the degenerate branch takes over.
+- "About 1e-4 rad just outside the cone" understates mode 3.
+- The RE-25 verifier's 3e-8/θ is the *typical* (median) size.
+
+**Correction B: the facing axis does not drift; X and Y tilt toward it.**
+- Over θ from 1.5e-3 to 1e-2, the engine's Z column equals t within 1.5e-7 rad in both modes.
+- The whole error is a tilt of X and Y out of the plane normal to Z. In mode 4, |X·Z| and |Y·Z| equal the axis error
+  (ratio 0.98-1.02).
+- The output is therefore slightly **non-orthonormal (a shear)**, not a rotated card. A Blender reproduction that stays
+  a proper rotation differs from the engine by exactly this tilt.
+
+**Correction C: the exact mechanism, confirmed per trial.** (My first two attempts at a per-trial prediction,
+`vdrift2` and `vdrift4`, failed their shuffled controls. They measured θ with acos of the un-normalized float32 dot,
+which is itself off by up to 2.4e-5 (`vdrift5b.out.txt`). That failure is what exposed the mechanism below.)
+- RotateToCenter writes Z = t_f32 directly. It turns u and r by α = acos(f32((−f)·t_f32)), an **un-normalized** dot of
+  the camera's float32 view column and the float32 unit vector t_f32.
+- **M is exact.** Captured inside the emulator, M is the rotation it was asked for (|Mᵀ − R(axis, angle)| ≤ 3e-8), and
+  it moves −f in-plane by the requested angle within 2.3e-8.
+- **My replica of the dot is exact.** It equals the engine's own dot, read through a NiACos hook, on 400/400 trials.
+- **Prediction.** |X·Z| = (r·b) sin(θ − α) and |Y·Z| = (u·b) sin(θ − α), where b is the in-plane direction toward t.
+  - Residual: 2.8e-7 absolute, 3.5% relative, over 600 trials.
+  - Control, the prediction taken from the neighbouring trial: 104% residual.
+
+**Correction D: the size is not an intrinsic float32 constant.** Δdot is set by |f| − 1, |t_f32| − 1 and the dot's
+float32 rounding.
+- Scaling the camera's view column by 1 ± 1e-6 raises the median err·θ from 3e-8 to 9.5e-7.
+- Scaling it by 1 + 1e-5 raises it to 1.1e-5, with errors up to 7e-3 rad in mode 3.
+- **Consequence.** "About 1e-7/θ" holds for cameras whose float32 view column is unit to about 1e-7, as in every test
+  scene. The norm error of the game's real camera matrices was not measured.
+
+##### 11. Tightening 2, the skip band: CONFIRMED WITH CORRECTIONS
+
+Receipts: `vnear.out.txt` and `vnear_pc24.out.txt` part 2, `vdrift6.out.txt` part B.
+
+- **The mechanism is confirmed with a discriminating control.**
+  - My float32 replica of the decision (f32 difference, the runtime Unitize rounding points, dot rounded to float32,
+    `>= 0.9999989867210388`) predicts skip or face on 1,400/1,400 runs. At 24-bit precision, with the replica rounding
+    each operation, it predicts 1,400/1,400.
+  - Naive rules miss 53-87 runs per 700: θ < 1.4142e-3 agrees 635 and 613 times; θ < 1.4444e-3 agrees 647 and 642
+    times.
+- **The band is confirmed for unit-norm cameras.**
+  - Skipped share in mode 4: 94.6% at 1.38-1.40e-3, 67.5% at 1.42-1.44e-3, 43.3% at 1.44-1.46e-3, 5.9% at
+    1.48-1.50e-3.
+  - Extremes: the largest skipped θ is 1.502e-3 and 1.496e-3; the smallest faced θ is 1.382e-3 and 1.394e-3.
+  - Predicted centre: acos(f32(0.999999) − 2^-25) = 1.44436e-3.
+- **Correction: the edge moves with the camera's view-column norm**, because the dot is not normalized:
+  edge ≈ sqrt(2(1 − 0.9999989569/(|f|·|t|))). Measured with |f| = 1 + κ:
+
+  | κ | predicted edge | largest skipped θ (mode 4 / mode 3) |
+  |---|---|---|
+  | +1e-6 | 2.021e-3 | 2.029e-3 / 2.025e-3 |
+  | +1e-5 | 4.700e-3 | 4.707e-3 / 4.691e-3 |
+  | −1e-6 | 2.9e-4 | not measured below 2e-3 (no skips above 2e-3, as predicted) |
+
+  So "1.444e-3 ± 7e-5" is the edge for a unit-norm float32 camera, not a fixed engine constant.
+
+##### 12. D3D FPU_PRESERVE and 24-bit precision: static facts CONFIRMED, run time UNSETTLED
+
+Receipts: `vfpu.out.txt`, `vfpu2.out.txt`, `vfpu3.out.txt`.
+
+**Confirmed statically.**
+- The global at 0x1189478 reads 0x2D in the dump.
+- Its only writer is `mov edx,[g]; or edx,4; mov [g],edx` at 0x4DA84D. The getter 0x4DC220 returns it, and it is
+  passed down by the call chain 0x4DAA4C → 0xE76210 → 0xE72E60.
+- In 0xE72E60, `test al,0x40 → or [ebp],2` and `test al,0x20 → or [ebp],4` build BehaviorFlags at +0x5CC.
+  D3DCREATE_FPU_PRESERVE = 2 and MULTITHREADED = 4.
+- The call goes through vtable +0x40 (CreateDevice) or +0x50 (CreateDeviceEx).
+- Bit 0x40 is clear, so FPU_PRESERVE is not requested.
+- 0xED24B2 is `_controlfp_s(NULL, _PC_53, _MCW_PC)`. It is the only caller of 0xEE1A98 and the only `push 0x30000`
+  that feeds a control-word routine.
+- Not checked: I did not rule out every `fldcw` (1,162 byte-pattern candidates).
+
+**Unsettled.** Which thread creates the device, which thread culls, and the live control word, exactly as the answer
+says.
+
+**24-bit sensitivity, confirmed with my own implementation.** Every x87 arithmetic result and fsqrt is rounded to
+binary32.
+- Every word has the same winner (`voracle_pc24.out.txt`).
+- The runtime equals the GECK on 3,840 + 3,000 runs.
+- The mode-6 noise moves from 2.98e-8 to 8.59e-8, which shows the mode is active.
+- Near-axis figures are of the same order: mode 3 up to 7.8e-4 rad, mode 4 up to 8.6e-5.
+- **Shared simplification.** Both implementations use binary32 exponent range where the x87 at 24-bit precision keeps
+  extended range. No overflow occurs in these scenes.
+
+##### 13. Helpers: CONFIRMED on the exercised paths
+
+- **Rounding points, read from the listings.** Runtime length (0x457990) rounds the sum of squares to float32, takes
+  the CRT sqrt of it as a double, and rounds the result to float32. The GECK does the same around `_CIsqrt`.
+- **The Unitize zero threshold is equal.** The GECK uses float32 1e-6; the runtime uses the double
+  9.999999974752427e-07, which is the same value.
+- **Differential, Unitize with the real CRT sqrt:** 562/562 bit-identical at both precisions, including the float32
+  values next to the threshold.
+- **Control:** patching the runtime's threshold double to 3e-6 or 9.9e-7 flips exactly the 4 cases it moves across.
+  A first control at 1.0000001e-6 could not discriminate (no float32 lies between it and the old threshold, because the
+  next float32 above 1e-6 is 1.000000111e-6) and was replaced. `vunitize.out.txt` holds the replacement run only.
+- **Not re-run:** the investigator's own 24,480-case differential of all eight helpers. Every helper runs inside the
+  bit-identical whole-function comparisons of item 3.
+
+##### Corrections
+
+1. **Near-axis error magnitude.** In my samples, mode 4 reaches err·θ = 1.6e-7 and mode 3 reaches
+   err·θ·sin(Y0,t) = 1.7e-7, against the answer's 1.0e-7 and 1.1e-7. The largest errors observed are 5.1e-4 rad for
+   mode 3 (sin(Y0,t) = 0.13) and 8.2e-5 for mode 4, against 8.6e-5 and 4.7e-5. The answer's maxima are sample values,
+   not bounds, and mode 3 is unbounded as sin(Y0,t) goes to 0.
+2. **Where the error sits.** The facing axis Z equals t within 1.5e-7 rad. The error is a tilt of the X and Y columns
+   toward Z, so the output matrix is non-orthonormal (a shear) by that angle, rather than a mis-aimed card.
+3. **The mechanism, stated exactly.** α = acos of an **un-normalized** float32 dot of the camera's float32 view column
+   and the float32 t. M is exact, and Z is written as t. This predicts the per-trial error to 3.5%.
+4. **The drift constant depends on the camera.** The "about 1e-7/θ" size depends on the float32 norm of the camera's
+   view column. A 1e-6 norm error raises it tenfold. The game's real camera norms were not measured.
+5. **The skip edge depends on the camera too.** Edge ≈ sqrt(2(1 − 0.9999989569/(|f||t|))), measured at 2.02e-3 for
+   |f| = 1 + 1e-6 and at 4.70e-3 for 1 + 1e-5. The 1.444e-3 ± 7e-5 band applies to unit-norm cameras only.
+6. **Minor, differences not named in the answer.** Six deep callees below slots 18, 19 and 24 also differ in code
+   (frame-pointer builds; table in item 2). None is on the facing path.
+7. **Minor, the slot tally.** Slots 20, 21 and 30 are `jmp` thunks, so they are identical only modulo their rel32
+   target. The count of 45 identical slots stands.
+8. **Minor, the acos stub.** Both the investigator's runs and mine stub acos. The runtime's real `_CIacos` takes an
+   SSE2 libm path (0xED9B1E) that neither emulator runs. This is a shared assumption with negligible expected effect,
+   because the result is rounded to float32 before use.
+
+##### Files (all in this directory)
+
+**Scripts:**
+- `vimg.py`, `vdis.py`: image, RTTI and extent helpers.
+- `loc1.py`, `loc2.py`: locations, byte identity, signature scan and controls.
+- `vdriver.py`: my driver. It uses the `Emu` class from `emu25_copy.py`.
+- `vmodels.py`, `voracle.py`: scenes, candidates and the classifier.
+- `vnear.py`, `vnear_lib.py`, `vdrift.py`, `vdrift2.py` ... `vdrift6.py`: the near-axis error and the skip cone.
+- `vpass.py`: LoadBinary, OnVisible and the update pass.
+- `vdegen.py`: degenerate cases.
+- `vfpu.py`: the D3D flag and precision reads.
+- `vunitize.py`: the Unitize differential.
+
+**Receipts:** `*.out.txt` and `*.json`, with `*_pc24.*` for the 24-bit runs, and the listings `v_rt_*.lst`.
