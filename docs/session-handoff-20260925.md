@@ -241,8 +241,19 @@ Read this before section 4, which it changes.
   degrees against certified 0.0876/0.0873). All 16 retail PC Squad tracks of the manifest pass the spacing rule
   (closest 0.000397 frame). Evidence `TestOutput/blender-squad-20260926/README.md`. Canonical integration of BOTH
   branches (`merge --ff-only bethesda/blender-gamebryo-squad-v1` brings `add3684` too) waits on the same owner decision.
-- **Slice 10 agent (started ~18:31):** staging the switch-over under `TestOutput/cut1b-slice10-20260926/staging/`
-  (brief there). Its commit waits until the pin carries both branches, so `.blend` export never regresses.
+- **Slice 10: STAGED AND COPIED IN, UNCOMMITTED** (brief + staging `TestOutput/cut1b-slice10-20260926/`): NifModelReader
+  wiring, `.kf` admission (`NifModelAnimationStreamReader`, walk-up or `--skeleton`/`bmt.skeleton`, D4 and D14
+  refusals), `--skeleton` on the six mesh read commands, the D5 re-point of `NifGeometryMorphReader`, a morph gate
+  (`MorphTargetsNotTyped`, so weight tracks never target untyped morphs). Main-session fix: a held (static) visibility
+  value was a Linear Constant, which Shared rejects ('Visibility requires step interpolation'; 4 retail files failed to
+  read) -> Step, with a regression test and A1's expectation fixed. At pin ec24839: default suite = the 7 pre-existing
+  environment failures only (identical to slice 1's baseline), Modeling Bucket-B oracles 3,691 pass / 0 fail. Now
+  testing with the submodule DETACHED at `a795a47` (uncommitted): `TestOutput/slice10-at-a795a47-20260926/`. Commit
+  only after canonical main carries both Blender branches and the pin moves there. Owner items from the agent: D4
+  under SA8 (no writer reads `RestPoseProvenance` yet); the GLB key budget on the largest manifest `.kf`
+  (`dlcpittusingautoaxehigh.kf`, 23,685 stored keys); loose `.kf` inputs need `--skeleton`; a directory convert maps
+  `idle.nif` and `idle.kf` to one `idle.glb` (planner collision).
+
 - **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
   `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
   record `TestOutput/cut1b-slice9-20260926/README.md`. OWNER QUESTION from it: X360 `nvslave_02_go.nif` (the plan's
