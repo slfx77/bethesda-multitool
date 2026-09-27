@@ -378,17 +378,42 @@ Read this before section 4, which it changes.
   `blender-kind3-2/receipt.md` 4 of 4 (3 packages + the synthetic set), both controls detected. With the 206 of 209
   rerun that makes every original D failure resolved.
 
+## 3f. 2026-09-26 evening to 2026-09-27: slice 10 landed, canonical Shared integrated, hop D over animation
+
+Owner rulings (2026-09-26/27; memory `feedback_owner_rulings_2026_09_27`, `feedback_glb_blender_paths_independent`):
+the GLB and Blender writers are separate paths and neither is limited by the other; conversions to glTF and Blender
+must be as visually lossless as possible; integrate the Shared stack; Blender clip gaps are closed one by one (no clip
+dropping); approximate display-space blending in the importer; keep the writer-gap rules (A) and (B) as they are.
+
+| Commit | What |
+| --- | --- |
+| `05c7ce3c` | Gate 1b judges the GLB by the glTF specification alone: B-anim's Blender-motivated hemisphere rule is gone; the sign-flip control mutates CUBICSPLINE rotations (a synthetic CubicSpline set, since no corpus GLB has one). |
+| `bf6fb6a8` | Cut-1b slice 10 (the reader switch-over) plus the pin to canonical Shared main `bffa1af`. Portable build 0 errors, 1,177 targeted tests pass, gates 1a and 1b PASS, smoke, Windows build exit 0 (`TestOutput/pin-bffa1af-20260927/`). |
+| `e9c14983` | Hop D over animation (`compare_d_anim.py`, `blender_fcurve.py`) after a 39-finding adversarial review; pin `48d744a` (readback additions). Real Blender 5.1: 184 of 186 pass, 3 of 3 controls (`TestOutput/gate1b-blender-d-20260927/full-1/`). |
+
+Canonical Shared main was fast-forwarded `ec24839..bffa1af` and then to `48d744a` (the foundation's 15 WIP files were
+byte-identical to `c3ffc93`; a zip is in `TestOutput/shared-integration-20260927/`). The mailbox note was delivered.
+
+The 2 hop D failures are a real writer gap: vertibirdrrevac01 (LE, BE) packs a Loop-wrap pair `q`, `-q` as a LINEAR
+bridge span, which the importer's amplitude proof refuses.
+
+Gap program (28 slice-10 Blender refusals plus the wrap pair): designs and skeptic reviews in
+`TestOutput/gate1b-gap-designs-20260927/<topic>/` (clock-rounding, billboards, erased-handles, one-offs, display-blend).
+Implementation workflow `wf_1679b80b-279` writes five of them in separate Shared worktrees
+(`C:/dev/Multitool-worktrees/shared-<topic>-20260927`, branches `bethesda/gap-<topic>-v1` from `48d744a`):
+clock-exactness (Part A), erased-handles, wrap-sign, straight-texels, x360-squad. Each is then built and tested with
+`TestOutput/gap-impl-20260927/shared-chain.ps1 -Topic <topic>`.
+
 ## 4. Next steps, in order
 
-1. (DONE, then superseded: see 3c.) The SA1 repair is integrated and repaired on main; the pin bump to `68335d3`
-   is the first task now, and it is running.
-2. Blender run: resume if needed; when it finishes, report the receipts to the owner with the blend-model question.
-3. Slices 3 and 5: build, test, review and commit.
-4. (DONE by the foundation, see 3c.) SA3 to SA6 and SA9 are on main. Nothing to claim; map onto them.
-5. Cut-1b slices 4 and 6 to 9 as components. They need the SA3 to SA6 contracts where they touch Euler, property or
-   per-target morph tracks.
-6. Slice 10 (the switch-over) needs SA1 on the pin and every gap closed (owner ruling D3). Slice 11 is Blender
-   animation (SA9).
+1. When `wf_1679b80b-279` lands: build and test each topic branch (one at a time), commit, fast-forward canonical main,
+   pin BMT, rerun the gates and hop D in real Blender, publish a mailbox note.
+2. The remaining gaps, which need more design or an owner decision: billboards (controller/facing split, phase 2 needs
+   RE-25), console signed weight lanes (X360 only until the PS3 shaders are examined), the display-blend families
+   (the T>1 probe first; the additive trade-off is the owner's decision), clock Part B (measure the corpus and choose
+   tau).
+3. Owner items still open: hop F blend model follow-through with the approximated display-space graph; the
+   idle.nif/idle.kf output collision; the X360 NaN node file; placeholder skeletons.
 
 ## 5. Standing rules that bit today
 
