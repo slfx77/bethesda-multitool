@@ -258,6 +258,16 @@ Read this before section 4, which it changes.
   from the clock and refuses an authored duration while Blender requires an explicit duration and never derives one;
   3: Blender demands animated skin weights sum EXACTLY to 1); GLB loses 2 (NodeVisibility needs KHR_node_visibility,
   which the approved cut-1b scope lists; one clock over the derived-key budget). These are the next D3 gaps.
+- **Writer gaps: DONE on Shared branch `bethesda/cut1b-writer-gaps-v1` `d2d1d15`** (stacked on `a795a47`; worktree
+  `C:/dev/Multitool-worktrees/shared-writer-gaps-20260926`; evidence `TestOutput/writer-gaps-20260926/`): (A) Core
+  `SceneClockConversion.PlaybackWindow` (GLB's window moved to Core); Blender uses it when `DurationSeconds` is null;
+  (B) Blender admits near-unit animated skin weights (|s-1| <= 2^-17 per lane, <= 2^-12) with an Approximated
+  `skin/weightNormalization` row; MEASURED in Blender 5.1: the armature divides by the weight sum exactly; (C) GLB
+  `KHR_node_visibility` via KHR_animation_pointer. Also repaired the importer's Python test harnesses (broken since
+  the foundation's WIP `c3ffc93`; 50/50). Core 46, Media 612, Blender portable 591, every real-Blender case passes.
+  PROPOSALS for the owner/foundation: (A) and (B) change deliberate foundation rules. Open: X360 `nv_ncr_flag` has
+  quantized weights |s-1| = 3.66e-4 (above 2^-12; the design's 1/255 bound would admit it: one constant);
+  `citadelflag01` GLB clock budget untouched. Slice 10 chain at `d2d1d15`: `TestOutput/slice10-at-d2d1d15-20260926/`.
 
 - **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
   `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
