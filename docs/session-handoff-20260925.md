@@ -278,6 +278,12 @@ Read this before section 4, which it changes.
   packages 185/220 (208 before), GLB 84 (74 before), gate B/C/E 220/220. 28 regressions left, all foundation-design
   limits (SA1 clock-rounding certificate budget 14, animated billboards 7, erased handle value 4, window budget 1, X360
   Squad 1, quantized weights 1): `TestOutput/slice10-at-fdf7964-20260926/README.md`.
+- **Gate 1b harness: COMMITTED `3b3658ac`** (`tools/scripts/gate1a/run_gate1b.py`, hops B-anim/C-anim/E-anim, the
+  170-degree control, `selfcheck_anim.py`; `nif_curve_eval.py` extended with the dump's curves and clock composition,
+  A8 unchanged: slice 9 A8 + rotation hops still 232 pass). On slice 10 at `fdf7964`: PASS, every control detected
+  (B 4 samples, C 52, E 3; worst 0.773 of the writer's certificate). Owner item: B-anim's hemisphere rule (component-
+  linear nlerp must equal slerp at LINEAR midpoints) is the agent's portability rule for Blender's glTF importer, not
+  the glTF spec. Coverage is thin until the 28 writer regressions close (only 4 animated GLBs).
 
 - **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
   `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
