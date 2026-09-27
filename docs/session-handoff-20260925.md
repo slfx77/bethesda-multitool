@@ -232,6 +232,17 @@ Read this before section 4, which it changes.
   every byte is preserved in `c3ffc93` and in `C:/dev/Multitool-worktrees/foundation-blender-property-wip-backup-20260926/`
   (SHA256SUMS; verified live == backup == commit on all 15). OWNER DECISION: allow the restore + `merge --ff-only`, or do
   it by hand. Do not retry or route around it.**
+- **Blender Squad: DONE on Shared branch `bethesda/blender-gamebryo-squad-v1` `a795a47`** (stacked on `add3684`;
+  worktree `C:/dev/Multitool-worktrees/shared-blender-squad-20260926`): the SA6 certificate moved into Core
+  `Models/Export` (public `SceneGamebryoSquadCertificate`, `SceneGamebryoSquadAnalysis`, `SceneQuaternionGeometry`);
+  GLB unchanged (Media Models 610, Core 58); Blender lowers PC Float32 Squad to the certified LINEAR keys with two
+  Blender refusals (non-positive key dot; keys closer than 2e-4 frame at 32 fps, Blender merging keys within 1e-4
+  frame); Xbox 360 estimate still refused. Blender portable 570; all 15 real-Blender cases pass (Squad 0.045/0.036
+  degrees against certified 0.0876/0.0873). All 16 retail PC Squad tracks of the manifest pass the spacing rule
+  (closest 0.000397 frame). Evidence `TestOutput/blender-squad-20260926/README.md`. Canonical integration of BOTH
+  branches (`merge --ff-only bethesda/blender-gamebryo-squad-v1` brings `add3684` too) waits on the same owner decision.
+- **Slice 10 agent (started ~18:31):** staging the switch-over under `TestOutput/cut1b-slice10-20260926/staging/`
+  (brief there). Its commit waits until the pin carries both branches, so `.blend` export never regresses.
 - **Slice 9: COMMITTED `976c8f78`** (Bucket-B hops A1-anim, A2-anim, A3-anim, A8-sample, 170 degrees, RE-17 +
   `tools/scripts/nif_curve_eval.py`): RUN_BUCKET_B=1 1,599 pass / 25 skip / 0 fail, every control detected. Landing
   record `TestOutput/cut1b-slice9-20260926/README.md`. OWNER QUESTION from it: X360 `nvslave_02_go.nif` (the plan's
