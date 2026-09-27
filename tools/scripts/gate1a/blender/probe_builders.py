@@ -18,6 +18,12 @@ Probe sets:
 * ``build_ramp_probe`` (hop F): the asymmetric ramp texture times per-row vertex colors, eight-bit and float storage.
 * ``build_orientation_probe`` (hop F): one asymmetric pattern as a PNG, an uncompressed DDS and a BC1 DDS.
 * ``build_transmission_glb`` (hop F) and ``build_custom_attribute_glb`` (the hop B' control).
+* ``build_display_blend_probe`` (the display-blend probe, run by ``run_display_blend_probe.py``): the 11 FNV pairs drawn
+  by display-space fits under BOTH constant sets of ``display_blend_constants.json`` (set A: T <= 1; set B: Transparent
+  colors above 1 with E >= 0), through the PNG, BGRA8 and BC3 copies, plus each (set, pair)'s worst-case cell, the
+  additive dark-background profile beside the black-anchored alternative K, the two-cell T > 1 sentinels, lit twins for
+  the lit route with m in [0, 2], and the opaque texel-rule cells. It writes a spec for the probe-only importer variant
+  ``inside_blender/display_blend_variant.py`` (never a package: ``import_model.py`` is not involved).
 """
 
 import hashlib
@@ -34,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from hop_b import rebuild_glb  # noqa: E402
+import display_blend_math as dbm  # noqa: E402
 import import_rules as rules  # noqa: E402
 
 IDENTITY16 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
@@ -912,3 +919,538 @@ def write_synthetic_dump(package_path, dump_path):
         package.close()
     _write_json(dump_path, document)
     return dump_path
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The display-blend probe (display-blend design sections 3 and 7, CHALLENGE items 1, 2, 4, 5 and 7): both constant
+# sets of display_blend_constants.json drawn by the probe-only importer variant, never through import_model.py
+# --------------------------------------------------------------------------------------------------------------------
+
+DB_SETS = ('A', 'B')  # every pair under both constant sets; K (xa = 0) only in the additive profile and worst cells
+DB_STANDARD_BACKGROUNDS = BLEND_BACKGROUNDS
+DB_PROFILE_GREYS = [0, 8, 16, 24, 32, 48, 64, 96, 128, 160, 192, 224, 255]
+DB_SENTINEL_GREYS = [0, 16, 32, 64, 128, 192, 255]
+DB_SENTINEL_T = [0.5, 1.0, 1.5, 2.0, 4.0, 8.0, 16.0]
+DB_SENTINEL_E = [0.0, 0.05]
+DB_SENTINEL_MODES = ('linked', 'socket')  # T and E through Value nodes (as the fits draw them), or as socket defaults
+DB_DESIGN_WORST_SOURCES = [(227, 227, 227, 139), (211, 0, 211, 243), (12, 203, 227, 255), (231, 231, 231, 255),
+                           (255, 255, 255, 199)]  # display-blend design 6.4
+DB_LIT_PAIRS = ('SRC_ALPHA/INV_SRC_ALPHA', 'SRC_ALPHA/ONE', 'ONE/ONE')
+DB_LIT_SOURCES = [(204, 77, 26, 64), (51, 153, 230, 191), (128, 128, 128, 128), (255, 255, 255, 255)]
+DB_ADDITIVE_PAIRS = ('SRC_ALPHA/ONE', 'ONE/ONE', 'SRC_COLOR/ONE')
+DB_SUN_STRENGTH = float(np.pi)  # W/m^2: a Lambert surface facing the sun then reflects exactly its linear albedo
+DB_SIDE_COLUMN = 10  # the pair block takes columns 0-9 (set A, then set B, over the five standard backgrounds)
+DB_SIDE_WIDTH = 13  # the side block: the dark profile's grey ramp is the widest section
+DB_ALPHA_FACTORS = ('SRC_ALPHA', 'INV_SRC_ALPHA')
+DB_LIT_SAMPLES = 4096  # Cycles samples of the lit-row border render
+DB_CELL_MEAN_INSET = 2  # a lit or twin cell is measured over its inner (ppu - 2 * inset)^2 pixels
+
+
+def db_is_exact(fit):
+    """Whether a fit is exact by construction (no nodes, no bound)."""
+    return fit['kind'] == 'exact'
+
+
+def db_control_fit(set_name, fit):
+    """The control's fit for one pristine fit (``constants['controls']``): set A's nodes -> (0, 1) and xa -> 0; set B's
+    tmax -> 1. Exact fits and set K are unchanged."""
+    fit = dict(fit)
+    if set_name == 'A':
+        if fit['kind'] == 'two':
+            fit.update(x1=0.0, x2=1.0)
+        elif fit['kind'] == 'one':
+            fit['xa'] = 0.0
+    elif set_name == 'B' and fit['kind'] in ('two', 'anchored'):
+        fit['tmax'] = 1.0
+    return fit
+
+
+def db_control_lit(pair):
+    """Today's lit graph (the lit control): m = the source scale, tau = the destination factor."""
+    if pair == 'SRC_ALPHA/INV_SRC_ALPHA':
+        return {'form': 'power', 'p': 1.0}
+    if pair == 'SRC_ALPHA/ONE':
+        return {'form': 'scaled-power', 'mmax': 1.0, 'tmax': 1.0, 's': 1.0, 'p': 1.0, 'q': 0.0, 'r': 1.0}
+    return {'form': 'constant', 'm': 1.0, 'tau': 1.0}
+
+
+DB_LIT_DATA_KEYS = ('bound255', 'found255', 'argmax', 'note', 'pin255', 'analyticLower255', 'analyticLowerAt', 'analyticLowerHow',
+                    'unseededFound255', 'polished255', 'clampSensitivity255', 'clampSensitiveAt')
+
+
+def db_lit_parameters(entry):
+    """The drawable part of a lit constants entry (its bound, arg-max, pins and notes are not drawn)."""
+    return {key: value for key, value in entry.items() if key not in DB_LIT_DATA_KEYS}
+
+
+def db_cell_error255(fit, sf, df, cs_byte, as_byte, cd_byte):
+    """|drawn - Gamebryo| of one grey channel, in 8-bit steps."""
+    cs, a, cd = cs_byte / 255.0, as_byte / 255.0, cd_byte / 255.0
+    return abs(dbm.drawn(fit, sf, df, cs, a, cd) - dbm.gamebryo(sf, df, cs, a, cd)) * 255.0
+
+
+def db_worst_bytes(fit, sf, df, argmax, reach=3):
+    """(Cs, As, Cd, error255): the grey byte cell within +-reach steps of the continuous arg-max that maximizes the
+    analytic error (ties to the smallest bytes), so the probe exercises the reported bound."""
+    reads_alpha = sf in DB_ALPHA_FACTORS or df in DB_ALPHA_FACTORS
+
+    def around(value):
+        center = int(round(float(value) * 255.0))
+        return sorted({min(255, max(0, center + d)) for d in range(-reach, reach + 1)})
+
+    best = None
+    for cs in around(argmax[0]):
+        for alpha in (around(argmax[1]) if reads_alpha else [255]):
+            for cd in around(argmax[2]):
+                error = db_cell_error255(fit, sf, df, cs, alpha, cd)
+                if best is None or error > best[3] + 1e-12:
+                    best = (cs, alpha, cd, error)
+    return best
+
+
+def db_lit_cell_error255(lit, sf, df, ld_byte, as_byte, cd_byte):
+    """|drawn - Gamebryo| of one grey lit channel, in 8-bit steps, with the lit color L the texel's linear value (the
+    probe's sun of strength pi makes a Lambert twin reflect exactly its linear albedo): drawn m(As) L + tau(As) lin(Cd),
+    Gamebryo blends the lit display color Ld = the texel byte."""
+    a, cd = as_byte / 255.0, cd_byte / 255.0
+    lit_linear = dbm.srgb_decode(ld_byte / 255.0)
+    m, tau = dbm.lit_terms(lit, a)
+    drawn = dbm.display(m * lit_linear + tau * dbm.srgb_decode(cd))
+    return abs(drawn - dbm.gamebryo(sf, df, ld_byte / 255.0, a, cd)) * 255.0
+
+
+def db_lit_worst_bytes(lit, sf, df, point, reach=3):
+    """(Ld, As, Cd, error255): the grey byte cell within +-reach steps of a continuous (As, Ld, Cd) point that maximizes
+    the analytic lit error (ties to the smallest bytes). ONE/ONE ignores As (alpha 255)."""
+    reads_alpha = sf in DB_ALPHA_FACTORS or df in DB_ALPHA_FACTORS
+
+    def around(value):
+        center = int(round(float(value) * 255.0))
+        return sorted({min(255, max(0, center + d)) for d in range(-reach, reach + 1)})
+
+    best = None
+    for ld in around(point[1]):
+        for alpha in (around(point[0]) if reads_alpha else [255]):
+            for cd in around(point[2]):
+                error = db_lit_cell_error255(lit, sf, df, ld, alpha, cd)
+                if best is None or error > best[3] + 1e-12:
+                    best = (ld, alpha, cd, error)
+    return best
+
+
+def db_clamp_error255(fit, sf, df, cs_byte, as_byte, cd_byte):
+    """How far one grey channel's drawn value moves when the engine clamps the fit's T at 1, in 8-bit steps."""
+    cs, a, cd = cs_byte / 255.0, as_byte / 255.0, cd_byte / 255.0
+    e, t = dbm.fit_terms(fit, *dbm.k_terms(sf, df, cs, a))
+    return abs(dbm.display(dbm.drawn_linear(e, t, cd)) - dbm.display(dbm.drawn_linear(e, min(t, 1.0), cd))) * 255.0
+
+
+def db_lit_clamp_error255(lit, ld_byte, as_byte, cd_byte):
+    """How far one grey lit channel's drawn value moves when the engine clamps tau at 1 (L the texel's linear value)."""
+    m, tau = dbm.lit_terms(lit, as_byte / 255.0)
+    base, cd = m * dbm.srgb_decode(ld_byte / 255.0), dbm.srgb_decode(cd_byte / 255.0)
+    return abs(dbm.display(base + tau * cd) - dbm.display(base + min(tau, 1.0) * cd)) * 255.0
+
+
+def db_best_bytes(error, point, reads_alpha, reach=3):
+    """(first, alpha, background, value): the grey byte cell within +-reach steps of a continuous point (first, alpha,
+    background) that maximizes ``error(first, alpha, background)`` (ties to the smallest bytes)."""
+    def around(value):
+        center = int(round(float(value) * 255.0))
+        return sorted({min(255, max(0, center + d)) for d in range(-reach, reach + 1)})
+
+    best = None
+    for first in around(point[0]):
+        for alpha in (around(point[1]) if reads_alpha else [255]):
+            for cd in around(point[2]):
+                value = error(first, alpha, cd)
+                if best is None or value > best[3] + 1e-12:
+                    best = (first, alpha, cd, value)
+    return best
+
+
+def db_clamp_cases(constants):
+    """(blend, lit): for every set-B fit or lit curve that can draw T above 1, the byte-realized point where a clamp of
+    T at 1 moves the drawn value most (constants' clampSensitiveAt), as dicts {set, pair, source, backgroundByte,
+    clamp255}. The probe draws a cell there so a clamping engine shows on EVERY such pair."""
+    blend, lit = [], []
+    for pair, entry in constants['sets']['B']['pairs'].items():
+        if entry.get('clampSensitiveAt') is None:
+            continue
+        sf, df = pair.split('/')
+        fit = entry['fit']
+        cs, alpha, cd, value = db_best_bytes(lambda c, a, x: db_clamp_error255(fit, sf, df, c, a, x), entry['clampSensitiveAt'],
+                                             sf in DB_ALPHA_FACTORS or df in DB_ALPHA_FACTORS)
+        blend.append({'set': 'B', 'pair': pair, 'source': (cs, cs, cs, alpha), 'backgroundByte': cd, 'clamp255': round(value, 4)})
+    for pair, entry in constants['sets']['B'].get('lit', {}).items():
+        if entry.get('clampSensitiveAt') is None:
+            continue
+        sf, df = pair.split('/')
+        curve = db_lit_parameters(entry)
+        a, ld, cd0 = entry['clampSensitiveAt']
+        ld_byte, alpha, cd, value = db_best_bytes(lambda l, al, x: db_lit_clamp_error255(curve, l, al, x), (ld, a, cd0),
+                                                  sf in DB_ALPHA_FACTORS or df in DB_ALPHA_FACTORS)
+        lit.append({'set': 'B', 'pair': pair, 'locus': 'clamp', 'source': (ld_byte, ld_byte, ld_byte, alpha), 'backgroundByte': cd,
+                    'clamp255': round(value, 4)})
+    return blend, lit
+
+
+def db_profile_k0_bytes(constants):
+    """The k0 levels the additive dark-background profile renders, per set (K, A, B): the k0 of its worst error over
+    the profile's greys, the k0 of its worst error over black when that error is not zero, and the k0 of its global
+    arg-max (ONE/ONE, where k0 = Cs)."""
+    levels = set()
+    for name, rows in constants['darkProfile'].items():
+        worst = max(rows, key=lambda r: r['worst255'])
+        levels.add(int(round(worst['atK0_255'])))
+        if rows[0]['worst255'] > 0.5:
+            levels.add(int(round(rows[0]['atK0_255'])))
+        levels.add(int(round(constants['sets'][name]['pairs']['ONE/ONE']['argmax'][0] * 255.0)))
+    return sorted(level for level in levels if 0 < level < 255)
+
+
+def db_profile_source(pair, k0_byte):
+    """The texel realizing a k0 level for an additive pair (k0 = As for SRC_ALPHA/ONE, Cs for ONE/ONE, Cs^2 for
+    SRC_COLOR/ONE, the last to the nearest byte)."""
+    if pair == 'SRC_ALPHA/ONE':
+        return (255, 255, 255, k0_byte)
+    if pair == 'ONE/ONE':
+        return (k0_byte, k0_byte, k0_byte, 255)
+    c = int(round(np.sqrt(k0_byte / 255.0) * 255.0))
+    return (c, c, c, 255)
+
+
+def db_worst_cases(constants):
+    """(blend, lit): [(set, pair, fit, source rgba, background byte, attained255, bound255)] for every non-exact
+    (set, pair), set K included; and for every lit curve of sets A and B a list of dicts {set, pair, locus, source,
+    backgroundByte, attained255, target255}: the byte-realized SEEDED arg-max (locus 'argmax', target its bound), plus
+    the closed-form pin's locus (locus 'pin', target the pin) where its bytes differ from the arg-max's by more than 3
+    steps. A lit worst case's texel is the grey Ld with alpha As: the probe's sun makes the lit color the texel."""
+    blend, lit = [], []
+    for set_name in ('A', 'B', 'K'):
+        for pair, entry in constants['sets'][set_name]['pairs'].items():
+            fit = entry['fit']
+            if db_is_exact(fit):
+                continue
+            sf, df = pair.split('/')
+            cs, alpha, cd, error = db_worst_bytes(fit, sf, df, entry['argmax'])
+            blend.append((set_name, pair, fit, (cs, cs, cs, alpha), cd, error, entry['bound255']))
+        if set_name not in DB_SETS:
+            continue
+        for pair, entry in (constants['sets'][set_name].get('lit') or {}).items():
+            sf, df = pair.split('/')
+            curve = db_lit_parameters(entry)
+            loci = [('argmax', entry['argmax'], entry['bound255'])]
+            if entry.get('analyticLowerAt') is not None:
+                loci.append(('pin', entry['analyticLowerAt'], entry['analyticLower255']))
+            seen = []
+            for locus, point, target in loci:
+                ld, alpha, cd, error = db_lit_worst_bytes(curve, sf, df, point)
+                if any(max(abs(ld - s[0]), abs(alpha - s[1]), abs(cd - s[2])) <= 3 for s in seen):
+                    continue
+                seen.append((ld, alpha, cd))
+                lit.append({'set': set_name, 'pair': pair, 'locus': locus, 'source': (ld, ld, ld, alpha), 'backgroundByte': cd,
+                            'attained255': round(error, 4), 'target255': target, 'bound255': entry['bound255'],
+                            'point': [round(float(v), 6) for v in point]})
+    return blend, lit
+
+
+def db_sources(constants):
+    """Every texel the probe samples, in a fixed order, deduplicated: the standard and design worst-case sources, each
+    (set, pair) worst case, the profile levels and the lit sources."""
+    ordered = list(BLEND_SOURCES) + list(DB_DESIGN_WORST_SOURCES)
+    blend, lit = db_worst_cases(constants)
+    ordered += [case[3] for case in blend] + [case['source'] for case in lit]
+    clamp_blend, clamp_lit = db_clamp_cases(constants)
+    ordered += [case['source'] for case in clamp_blend + clamp_lit]
+    for pair in DB_ADDITIVE_PAIRS:
+        ordered += [db_profile_source(pair, level) for level in db_profile_k0_bytes(constants)]
+    ordered += list(DB_LIT_SOURCES)
+    out = []
+    for source in ordered:
+        source = tuple(int(v) for v in source)
+        if source not in out:
+            out.append(source)
+    return out
+
+
+def db_texel_discriminates(rgba, separation255=2.0):
+    """Whether an opaque cell of this texel can show the texel rule: alpha 255 or a black color (every reading agrees,
+    nothing to discriminate but nothing to fail), or both premultiplied readings (Cycles floor(c * a / 255), EEVEE
+    lin(c) * a) farther than ``separation255`` from the straight texel on some channel."""
+    color, alpha = [int(v) for v in rgba[:3]], int(rgba[3])
+    if alpha == 255 or max(color) == 0:
+        return True
+    cycles = max(abs(c - (c * alpha) // 255) for c in color)
+    eevee = max(abs(c - dbm.srgb_encode(dbm.srgb_decode(c / 255.0) * alpha / 255.0) * 255.0) for c in color)
+    return min(cycles, eevee) > separation255
+
+
+def db_compiled_terms(sf, df):
+    """The RGB E and T terms ([1, S, Sa, S^2, S*Sa] per channel) the importer compiles for the NIF pair."""
+    klass, emission, transmission = rules.compile_blend_state(blend_state(sf, df))
+    if klass != 'Affine':
+        raise ValueError('%s/%s does not compile to an affine blend' % (sf, df))
+    return [list(t) for t in emission[:3]], [list(t) for t in transmission[:3]]
+
+
+def db_write_images(work_dir, sources):
+    """Write the PNG, BGRA8 DDS and BC3 DDS copies of the probe texture; returns their spec entries. The BC3 copy
+    carries each source's nearest RGB565-exact color with its alpha unchanged."""
+    os.makedirs(os.path.join(work_dir, 'images'), exist_ok=True)
+    containers = []
+    for kind, file_name, _tag, _unused in BLEND_CONTAINERS:
+        texel_sources = sources if kind != 'dds-bc3' else [rgb565_exact(rgba[:3]) + (rgba[3],) for rgba in sources]
+        data, container, width, height, _texel_of = blend_source_image(kind, texel_sources)
+        with open(os.path.join(work_dir, 'images', file_name), 'wb') as f:
+            f.write(data)
+        containers.append({'index': len(containers), 'kind': kind, 'file': 'images/' + file_name, 'container': container,
+                           'width': width, 'height': height, 'sha256': hashlib.sha256(data).hexdigest(),
+                           'sources': [list(s) for s in texel_sources]})
+    return containers
+
+
+class DisplayBlendProbe:
+    """Accumulates the display-blend probe's materials and cells (``build_display_blend_probe`` drives it)."""
+
+    def __init__(self, constants, containers, sources, control):
+        self.constants = constants
+        self.containers = containers
+        self.sources = sources
+        self.source_index = {tuple(s): k for k, s in enumerate(sources)}
+        self.control = control
+        self.materials = []
+        self.cells = []
+        self.side_row = 0
+        self.blend_materials = {}
+        self.lit_materials = {}
+
+    def uv_of(self, k):
+        """Every copy is len(sources) texels (or 4 x 4 blocks) wide and one texel (or block) high, so the texel center
+        is ((k + 0.5) / N, 0.5) in Blender's convention for all three, independent of any row flip."""
+        return [(k + 0.5) / len(self.sources), 0.5]
+
+    def material(self, recipe):
+        self.materials.append(dict(recipe, index=len(self.materials), quads=[]))
+        return self.materials[-1]
+
+    def add(self, material, row, column, background, cell, uv=(0.5, 0.5)):
+        material['quads'].append({'cell': cell['id'], 'uv': list(uv)})
+        cell = dict(cell, material=material['index'], row=row, column=column,
+                    backgroundBytes=None if background is None else [int(v) for v in background])
+        self.cells.append(cell)
+        return cell
+
+    def side_rows(self, count):
+        """The first of ``count`` fresh rows in the side block (one empty row between sections)."""
+        start = self.side_row
+        self.side_row += count + 1
+        return start
+
+    def blend_material(self, set_name, pair, q):
+        key = (set_name, pair, q)
+        if key not in self.blend_materials:
+            entry = self.constants['sets'][set_name]['pairs'][pair]
+            sf, df = pair.split('/')
+            e_terms, t_terms = db_compiled_terms(sf, df)
+            fit = db_control_fit(set_name, entry['fit']) if self.control else dict(entry['fit'])
+            self.blend_materials[key] = self.material({
+                'name': 'db_%s_%s_%s_%s' % (set_name, sf, df, self.containers[q]['kind']), 'kind': 'blend', 'image': q,
+                'set': set_name, 'pair': pair, 'sourceFactor': sf, 'destinationFactor': df, 'family': entry['family'],
+                'fit': fit, 'pristineFit': dict(entry['fit']), 'bound255': entry['bound255'], 'emissionTerms': e_terms,
+                'transmissionTerms': t_terms, 'renderMethod': 'BLENDED'})
+        return self.blend_materials[key]
+
+    def blend_cell(self, cell_id, section, set_name, pair, q, source, background, row, column):
+        material = self.blend_material(set_name, pair, q)
+        k = self.source_index[tuple(source)]
+        self.add(material, row, column, background,
+                 {'id': cell_id, 'kind': 'blend', 'section': section, 'set': set_name, 'pair': pair,
+                  'sourceFactor': material['sourceFactor'], 'destinationFactor': material['destinationFactor'],
+                  'container': self.containers[q]['kind'], 'sourceBytes': list(self.containers[q]['sources'][k]),
+                  'fit': material['fit'], 'pristineFit': material['pristineFit'], 'bound255': material['bound255'],
+                  'family': material['family']}, self.uv_of(k))
+
+    def lit_material(self, set_name, pair):
+        key = (set_name, pair)
+        if key not in self.lit_materials:
+            entry = self.constants['sets'][set_name]['lit'][pair]
+            sf, df = pair.split('/')
+            lit = db_control_lit(pair) if self.control else db_lit_parameters(entry)
+            self.lit_materials[key] = self.material({
+                'name': 'db_lit_%s_%s_%s' % (set_name, sf, df), 'kind': 'lit', 'image': 0, 'set': set_name, 'pair': pair,
+                'sourceFactor': sf, 'destinationFactor': df, 'lit': lit, 'pristineLit': db_lit_parameters(entry),
+                'bound255': entry['bound255'], 'renderMethod': 'BLENDED'})
+        return self.lit_materials[key]
+
+    # sections -------------------------------------------------------------------------------------------------------
+
+    def pair_block(self):
+        """Container x pair x source rows; set A then set B over the five standard backgrounds. Returns its row count."""
+        sources = list(BLEND_SOURCES) + list(DB_DESIGN_WORST_SOURCES)
+        names = ['%s/%s' % (sf, df) for sf, df, _files in BLEND_PAIRS]
+        for q in range(len(self.containers)):
+            for p, pair in enumerate(names):
+                for k, source in enumerate(sources):
+                    row = (q * len(names) + p) * len(sources) + k
+                    for s, set_name in enumerate(DB_SETS):
+                        for j, background in enumerate(DB_STANDARD_BACKGROUNDS):
+                            self.blend_cell('db_%s_%s_p%02d_s%02d_bg%d' % (set_name, self.containers[q]['kind'], p, k, j), 'pairs',
+                                            set_name, pair, q, source, background, row, s * len(DB_STANDARD_BACKGROUNDS) + j)
+        return len(self.containers) * len(names) * len(sources)
+
+    def profile(self):
+        """The additive dark-background profile (PNG): pair x set (K, A, B) x k0 level over the grey ramp."""
+        levels = db_profile_k0_bytes(self.constants)
+        row = self.side_rows(len(DB_ADDITIVE_PAIRS) * 3 * len(levels))
+        for pair in DB_ADDITIVE_PAIRS:
+            for set_name in ('K', 'A', 'B'):
+                for level in levels:
+                    source = db_profile_source(pair, level)
+                    for j, grey in enumerate(DB_PROFILE_GREYS):
+                        self.blend_cell('db_profile_%s_%s_k%03d_cd%03d' % (set_name, pair.replace('/', '_'), level, grey), 'profile',
+                                        set_name, pair, 0, source, (grey, grey, grey), row, DB_SIDE_COLUMN + j)
+                    row += 1
+        return levels
+
+    def sentinels(self):
+        """The two-cell T > 1 probe, widened: constant E and T, no texture, over greys; linked and socket variants."""
+        row = self.side_rows(len(DB_SENTINEL_MODES) * len(DB_SENTINEL_E) * len(DB_SENTINEL_T))
+        for mode in DB_SENTINEL_MODES:
+            for e in DB_SENTINEL_E:
+                for t in DB_SENTINEL_T:
+                    material = self.material({'name': 'db_sentinel_%s_e%g_t%g' % (mode, e, t), 'kind': 'sentinel', 'image': None,
+                                              'sentinel': {'e': e, 't': t, 'mode': mode}, 'renderMethod': 'BLENDED'})
+                    for j, grey in enumerate(DB_SENTINEL_GREYS):
+                        self.add(material, row, DB_SIDE_COLUMN + j, (grey, grey, grey),
+                                 {'id': 'db_sentinel_%s_e%g_t%g_cd%03d' % (mode, e, t, grey), 'kind': 'sentinel',
+                                  'section': 'sentinel', 'e': e, 't': t, 'mode': mode})
+                    row += 1
+
+    def lit_rows(self, lit_cases, clamp_cases=()):
+        """A lit opaque twin, then the lit blended cells: the lit route's E = m(As) * L is judged against the twin's
+        rendered L, so no lighting model is assumed. Worst-case rows carry one cell over their own background. Returns
+        the lit worst-case and lit clamp tables (spec['litWorstCases'], and the 'clamp' rows of spec['clampCases'])."""
+        twin = self.material({'name': 'db_lit_twin', 'kind': 'twin', 'image': 0, 'renderMethod': 'DITHERED'})
+        rows = [(set_name, pair, source, None, None) for set_name in DB_SETS for pair in DB_LIT_PAIRS for source in DB_LIT_SOURCES]
+        rows += [(case['set'], case['pair'], case['source'], case['backgroundByte'], case) for case in list(lit_cases) + list(clamp_cases)]
+        row = self.side_rows(len(rows))
+        table = []
+        for n, (set_name, pair, source, worst_cd, case) in enumerate(rows):
+            material = self.lit_material(set_name, pair)
+            k = self.source_index[tuple(source)]
+            twin_id = 'db_lit_twin_%s_%s_r%02d' % (set_name, pair.replace('/', '_'), n)
+            self.add(twin, row, DB_SIDE_COLUMN, None, {'id': twin_id, 'kind': 'twin', 'section': 'lit', 'sourceBytes': list(source)},
+                     self.uv_of(k))
+            backgrounds = list(DB_STANDARD_BACKGROUNDS) if worst_cd is None else [(worst_cd, worst_cd, worst_cd)]
+            for j, background in enumerate(backgrounds):
+                cell_id = 'db_lit_%s_%s_r%02d_bg%d' % (set_name, pair.replace('/', '_'), n, j)
+                self.add(material, row, DB_SIDE_COLUMN + 1 + j, background,
+                         {'id': cell_id, 'kind': 'lit', 'section': 'lit',
+                          'set': set_name, 'pair': pair, 'sourceFactor': material['sourceFactor'],
+                          'destinationFactor': material['destinationFactor'], 'sourceBytes': list(source), 'twin': twin_id,
+                          'lit': material['lit'], 'pristineLit': material['pristineLit'], 'bound255': material['bound255'],
+                          'worstCase': worst_cd is not None}, self.uv_of(k))
+                if case is not None:
+                    table.append(dict(case, source=list(case['source']), cell=cell_id, twin=twin_id, row=row))
+            row += 1
+        return [t for t in table if t['locus'] != 'clamp'], [dict(t, kind='lit') for t in table if t['locus'] == 'clamp']
+
+    def worst_cells(self, blend_cases):
+        """Each non-exact (set, pair) at its byte-realized arg-max, through every container. Returns the table."""
+        row = self.side_rows(len(blend_cases))
+        table = []
+        for set_name, pair, _fit, source, cd, attained, bound in blend_cases:
+            for q in range(len(self.containers)):
+                self.blend_cell('db_worst_%s_%s_%s' % (set_name, pair.replace('/', '_'), self.containers[q]['kind']), 'worst',
+                                set_name, pair, q, source, (cd, cd, cd), row, DB_SIDE_COLUMN + q)
+            table.append({'set': set_name, 'pair': pair, 'sourceBytes': list(source), 'backgroundByte': cd,
+                          'attained255': round(attained, 4), 'bound255': bound, 'row': row})
+            row += 1
+        return table
+
+    def clamp_cells(self, clamp_cases):
+        """Each set-B fit that can draw T above 1 at its byte-realized clamp-sensitive point (PNG). Returns the table."""
+        row = self.side_rows(len(clamp_cases))
+        table = []
+        for n, case in enumerate(clamp_cases):
+            cell_id = 'db_clamp_B_%s_png' % case['pair'].replace('/', '_')
+            cd = case['backgroundByte']
+            self.blend_cell(cell_id, 'clamp', 'B', case['pair'], 0, case['source'], (cd, cd, cd), row + n, DB_SIDE_COLUMN)
+            table.append(dict(case, kind='blend', source=list(case['source']), cell=cell_id, row=row + n))
+        return table
+
+    def opaque_cells(self):
+        """Every source that can show the texel rule, through every container, unlit, no blend, the Alpha output
+        never linked: opaque texels, and partial-alpha texels whose premultiplied readings sit more than 2/255 from the
+        straight texel (compare_f.check_texels fails a partial-alpha cell that cannot discriminate)."""
+        shown = [k for k in range(len(self.sources))
+                 if all(db_texel_discriminates(info['sources'][k]) for info in self.containers)]
+        row = self.side_rows(len(shown))
+        for q, info in enumerate(self.containers):
+            material = self.material({'name': 'db_opaque_%s' % info['kind'], 'kind': 'opaque', 'image': q, 'renderMethod': 'DITHERED'})
+            for n, k in enumerate(shown):
+                self.add(material, row + n, DB_SIDE_COLUMN + q, None,
+                         {'id': 'db_opaque_%s_src%02d' % (info['kind'], k), 'kind': 'opaque', 'container': info['kind'],
+                          'sourceBytes': list(info['sources'][k])}, self.uv_of(k))
+
+
+def build_display_blend_probe(work_dir, constants=None, control=False, samples=16):
+    """Write the images (``<work>/images``) and the spec (``<work>/spec.json``, or ``spec-control.json``) of the
+    display-blend probe; returns the spec. ``control`` builds the control copy: the same cells, images and layout,
+    with every set-A and set-B fit and every lit curve replaced as ``constants['controls']`` says."""
+    constants = constants or dbm.load_constants()
+    sources = db_sources(constants)
+    containers = db_write_images(work_dir, sources)
+    probe = DisplayBlendProbe(constants, containers, sources, control)
+    pair_rows = probe.pair_block()
+    levels = probe.profile()
+    probe.sentinels()
+    blend_cases, lit_cases = db_worst_cases(constants)
+    clamp_blend, clamp_lit = db_clamp_cases(constants)
+    lit_worst_table, lit_clamp_table = probe.lit_rows(lit_cases, clamp_lit)
+    worst_table = probe.worst_cells(blend_cases)
+    clamp_table = probe.clamp_cells(clamp_blend) + lit_clamp_table
+    probe.opaque_cells()
+
+    grid = Layout(DB_SIDE_COLUMN + DB_SIDE_WIDTH, max(pair_rows, probe.side_row))
+    cells = {}
+    rects = {}
+    occupied = {}
+    for cell in probe.cells:
+        where = (cell['row'], cell['column'])
+        if where in occupied:
+            raise ValueError('cells %s and %s share row %d column %d' % (occupied[where], cell['id'], where[0], where[1]))
+        occupied[where] = cell['id']
+        if cell['id'] in cells:
+            raise ValueError('duplicate display-blend cell id %s' % cell['id'])
+        cell['rect'] = list(grid.cell_rect(cell['row'], cell['column']))
+        cell['pixel'] = grid.cell_pixel(cell['row'], cell['column'])
+        cells[cell['id']] = cell
+        if cell['backgroundBytes'] is not None:
+            rects.setdefault(tuple(cell['backgroundBytes']), []).append(cell['rect'])
+    for material in probe.materials:
+        for quad in material['quads']:
+            quad['rect'] = cells[quad['cell']]['rect']
+    background = [{'id': 'bg_%03d_%03d_%03d' % color, 'displayBytes': list(color),
+                   'linear': [dbm.srgb_decode(c / 255.0) for c in color], 'rects': rect_list, 'z': -1.0}
+                  for color, rect_list in sorted(rects.items())]
+    render = grid.render('CYCLES', samples)
+    render['lighting'] = {'sun': {'strength': DB_SUN_STRENGTH, 'angle': 0.0, 'rotationEuler': [0.0, 0.0, 0.0],
+                                  'castShadow': False, 'specularFactor': 0.0}}
+    # Cycles picks ONE closure per path vertex, so a lit blended cell (a diffuse BSDF beside a Transparent BSDF) passes
+    # the destination through only on the samples that pick the Transparent closure: unbiased but noisy. The variant
+    # renders the lit rows again at litSamples inside a border, and every lit or twin cell is measured as the mean of
+    # its inner block (cellMeanInset pixels in from each edge).
+    render.update(pixelsPerUnit=grid.ppu, litSamples=DB_LIT_SAMPLES, cellMeanInset=DB_CELL_MEAN_INSET)
+    spec = {'schema': 'gate1a-display-blend-spec/1', 'probe': 'display-blend', 'control': bool(control),
+            'controlChange': constants['controls'] if control else None, 'render': render, 'background': background,
+            'images': containers, 'materials': probe.materials,
+            'samples': [{'id': cell_id, 'pixel': cell['pixel']} for cell_id, cell in cells.items()],
+            'cells': cells, 'worstCases': worst_table, 'litWorstCases': lit_worst_table, 'clampCases': clamp_table,
+            'profileLevels': levels, 'profileGreys': DB_PROFILE_GREYS,
+            'sentinelGreys': DB_SENTINEL_GREYS, 'sources': [list(s) for s in sources],
+            'constantsSha256': hashlib.sha256(json.dumps(constants, sort_keys=True).encode('utf-8')).hexdigest(),
+            'constants': constants}
+    _write_json(os.path.join(work_dir, 'spec-control.json' if control else 'spec.json'), spec)
+    return spec

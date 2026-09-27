@@ -404,16 +404,44 @@ Implementation workflow `wf_1679b80b-279` writes five of them in separate Shared
 clock-exactness (Part A), erased-handles, wrap-sign, straight-texels, x360-squad. Each is then built and tested with
 `TestOutput/gap-impl-20260927/shared-chain.ps1 -Topic <topic>`.
 
+## 3g. 2026-09-27: every slice-10 Blender gap closed; the display-blend probe
+
+| Commit | What |
+| --- | --- |
+| `6f753552` | Pin canonical Shared `cc5cda3`: clock exactness Part A (`46d729d`), erased cubic handle ordinates as reported zero derivatives (`686baa0`), quaternion key signs continuous across Loop wraps (`c72baef`, `562de50`), straight texels load CHANNEL_PACKED (`c2caf24`), the X360 Squad estimate published at the unit-normalization centre (`cc5cda3`). Gate 1b jump skips use each side's own local speed. |
+| `9772cc87` | Hop F BC3 probe texels use RGB565 levels on which bit replication and rounding agree. |
+| `12a3faff` | Pin canonical Shared `fa0ae8c`: billboards phase 1 (`9bab278`: controller B + facing child F + pivot empty only where needed; only a basis-changing matrix key still refuses) and the X360 signed engine lanes (`c1adabe`, `fa0ae8c`: signed lane written 0, positives divided by their sum, seam copies welded, a measured displacement row). BMT types the engine lanes (`NifPackedEngineLanes`); `tools/scripts/gate1a/skin_lanes.py` restates the written lanes for hop C. |
+
+At `12a3faff`: Blender packages 219 of the 220 gate samples (the chimera `1hpunequip.kf` has no skeleton: an input gap,
+not a writer refusal), GLB 57; gates 1a and 1b PASS with every control detected; real Blender 5.1 hop D 220 of 220 with 3
+of 3 controls; Bucket-B console oracles 112 pass. Canonical Shared main was fast-forwarded to `fa0ae8c` and the mailbox
+note was published (queued; the foundation is paused).
+
+**Display-blend probe (owner ruling "approximate display space").** The staged probe was promoted into
+`tools/scripts/gate1a/blender/` and run in Blender 5.1 (`TestOutput/display-blend-probe-20260927/`). Cycles: valid, set B
+(Transparent colors above 1) available; worst additive error 13.1/255 against 49.7 (set A, T <= 1) and 80.2 (set K,
+today's black-anchored graph). EEVEE: set B available too, but one validity cell failed: the set-B ONE/ONE cell k242 over
+black drew linear 0.9668 where the fit declares 1.0 (3.8/255). Cause: the anchored fit's guard (1e-4) put its two secant
+nodes so close that T jumps from 0 to tmax (8) across about 3e-5 of Cs at the saturation point, below a GPU's half-float
+texture noise, so a renderer can draw a boundary texel on either side. Fix (`display-blend-probe/set_b_guard.py`,
+`guard-sweep/`): guard 1/16 keeps every node and every set-B bound (re-bounded with the seeded routine: identical to 4
+decimals) and makes a 5e-4 input shift move the drawn value by at most 0.41/255 instead of up to 4.9/255.
+Rerun with guard 1/16 (`TestOutput/display-blend-probe-20260927-2/`): **both engines VALID, set B AVAILABLE, controls 20 of
+20 in each**. D1 inputs (identical in Cycles and EEVEE): additive worst case K 80.16, A 49.65, B 13.12 /255; over black
+K 0, A 49.6, B 13.05.
+
 ## 4. Next steps, in order
 
-1. When `wf_1679b80b-279` lands: build and test each topic branch (one at a time), commit, fast-forward canonical main,
-   pin BMT, rerun the gates and hop D in real Blender, publish a mailbox note.
-2. The remaining gaps, which need more design or an owner decision: billboards (controller/facing split, phase 2 needs
-   RE-25), console signed weight lanes (X360 only until the PS3 shaders are examined), the display-blend families
-   (the T>1 probe first; the additive trade-off is the owner's decision), clock Part B (measure the corpus and choose
-   tau).
-3. Owner items still open: hop F blend model follow-through with the approximated display-space graph; the
-   idle.nif/idle.kf output collision; the X360 NaN node file; placeholder skeletons.
+1. Owner decision D1 (design section 3.4), now with the probe's numbers: additive blends drawn with set B lose at most
+   13.1/255 anywhere (13.0 over black), set A 49.7, today's graph K is exact over black but 80.2/255 at mid grey.
+   Recommended: set B. Then implement the display-blend families in the importer (design sections B and C) from
+   `tools/scripts/gate1a/blender/display_blend_constants.json`, rerun hop F.
+2. Clock Part B after the owner picks tau (2^-14 or 2^-11) and whether Blender uses the tier for its 31 "held steps fit"
+   clocks (`TestOutput/gap-impl-20260927/clock-partb-census/REPORT.md`).
+3. Console signed-lane allowance: absolute 0.5 mm or scale-relative (posed large creatures reach 1.69 mm); owner call.
+4. Billboards phase 2 (engine facing, RE-25).
+5. Owner items still open: the idle.nif/idle.kf output collision; the X360 NaN node file; placeholder skeletons (the
+   chimera `1hpunequip.kf`); PREMUL images feeding render state (0 in the corpus).
 
 ## 5. Standing rules that bit today
 

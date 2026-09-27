@@ -43,6 +43,20 @@ Probes (inputs from ``probe_builders``, samples from ``inside_blender/probe_rend
   ``check_expectations``); and the same GLB with E and T exchanged (``controls.swap_transmission_terms``) must fail the
   identity check at BOTH sockets (design row F: "E and T swapped (both blend checks)").
 
+* Display blend (``check_display_blend``, the display-blend probe run by ``run_display_blend_probe.py``). The 11 pairs
+  under both constant sets of ``display_blend_constants.json`` through the PNG, BGRA8 and BC3 copies, drawn by the
+  probe-only variant ``inside_blender/display_blend_variant.py``, in Cycles and EEVEE. Checks: the node trees Blender
+  holds, read back (links, operations, stored socket defaults), compute every cell's declared model; the texel rule on
+  the probe's opaque cells; every blend cell within 1/255 of its declared fit; every pristine cell within its reported
+  bound + 1/255 of Gamebryo; every blend and lit bound realized by a worst-case cell within 2/255 (probe design,
+  recomputed from the cell's bytes); every set-B pair drawing T > 1 has a cell where a clamp at 1 shows by more than
+  2/255 (probe design); the two-cell T > 1 sentinels' verdict (Transparent BSDF colors above 1 composite
+  unclamped, or clamped at 1), with their non-discriminating rows held to the composite model; the lit route against
+  lit twins; the additive dark-background profile beside the worst case. Every check that needs T > 1 (set B) is an
+  ANSWER check, reported apart from the VALIDITY checks, plus a consistency check between the two. Control
+  (``display_blend_control``): set A's nodes -> (0, 1) and xa -> 0, set B's tmax -> 1, the lit curves -> today's, in a
+  spec copy.
+
 A control is detected only where the pristine probe passed (a pristine failure at the same element masks it; masking is
 reported, never counted as a detection).
 """
@@ -59,6 +73,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from gate1a_common import HopResult, Mismatch  # noqa: E402
+import display_blend_math as dbm  # noqa: E402
 import import_rules as rules  # noqa: E402
 import probe_builders as builders  # noqa: E402
 
@@ -671,3 +686,621 @@ def transmission_swap_control(pristine_passed, receipt, dump_path, bindings):
     if hit <= wheres:
         return True, 'E/T swap detected: Base Color and Emission Color each bind the other image'
     return False, 'NOT detected: the E/T-swapped copy binds %s' % (sorted(wheres & hit) or 'the pristine images')
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# The display-blend probe (run_display_blend_probe.py): both constant sets, both engines, drawn by the probe-only
+# importer variant. Expectations come from display_blend_math, never from the render.
+#
+# Two kinds of check (review 2026-09-27 item 10). VALIDITY checks say whether the probe works: the graphs Blender holds
+# compute the declared models, the texel rule, set A / set K / every T <= 1 cell drawn as declared and within its bound,
+# the worst cells exercise their bounds, the sentinels give a clean verdict and their T <= 1 rows fit the composite
+# model, the lit route on T <= 1, and the consistency of the set-B answer with the sentinel verdict. ANSWER checks are
+# the set-B cells and materials that need T > 1: whether they pass IS the answer (set B available or not), so a clean
+# "clamped at 1" run fails them and still leaves the probe valid.
+# --------------------------------------------------------------------------------------------------------------------
+
+DB_SLACK = TOLERANCE + EPSILON
+DB_ATTAINED_SLACK255 = 2.0  # a worst-case cell must realize its bound within 2/255, or the probe cannot exercise it
+DB_SENTINEL_SEPARATION = 2.0 / 255.0  # a sentinel cell discriminates when the two compositing models differ by this
+DB_READBACK_SLACK = 0.05 / 255.0  # the graph read back from Blender against the declared model (float32 storage)
+
+
+def _channels(bytes_list):
+    return [b / 255.0 for b in bytes_list[:3]]
+
+
+def db_texel_key(cell):
+    """The key of a cell's graph readback (display_blend_variant.texel_key)."""
+    if cell.get('kind') == 'sentinel' or cell.get('sourceBytes') is None:
+        return 'constant'
+    return ','.join(str(int(v)) for v in cell['sourceBytes'])
+
+
+def db_texel_linear(cell):
+    """The cell's straight texel, scene-linear (also the lit color L of a lit cell under the probe's sun of strength pi,
+    where a Lambert surface reflects its linear albedo)."""
+    return [dbm.srgb_decode(b / 255.0) for b in cell['sourceBytes'][:3]]
+
+
+def db_blend_expectation(cell, fit_key='fit'):
+    """(drawn, gamebryo) per channel of a blend cell: the fit ``cell[fit_key]`` and the source's display blend."""
+    sf, df = cell['sourceFactor'], cell['destinationFactor']
+    cs, cd = _channels(cell['sourceBytes']), _channels(cell['backgroundBytes'])
+    a = cell['sourceBytes'][3] / 255.0
+    fit = cell[fit_key]
+    return ([dbm.drawn(fit, sf, df, cs[c], a, cd[c]) for c in range(3)],
+            [dbm.gamebryo(sf, df, cs[c], a, cd[c]) for c in range(3)])
+
+
+def db_transparency(cell, fit_key='fit'):
+    """The largest T any channel of the cell's fit draws (above 1 only under set B)."""
+    sf, df = cell['sourceFactor'], cell['destinationFactor']
+    cs = _channels(cell['sourceBytes'])
+    a = cell['sourceBytes'][3] / 255.0
+    return max(dbm.fit_terms(cell[fit_key], *dbm.k_terms(sf, df, cs[c], a))[1] for c in range(3))
+
+
+def db_lit_transparency(cell, lit_key='lit'):
+    """tau(As) of a lit cell's curve (above 1 only under set B)."""
+    return dbm.lit_terms(cell[lit_key], cell['sourceBytes'][3] / 255.0)[1]
+
+
+def db_material_needs_t_above_one(material):
+    """Whether a material's recipe can draw T above 1 (set B's two-node or anchored fits with tmax > 1, and lit curves
+    whose tau exceeds 1): its graph and cells are ANSWER checks, never validity checks."""
+    if material.get('kind') == 'blend':
+        fit = material['fit']
+        return fit['kind'] in ('two', 'anchored') and float(fit.get('tmax', 1.0)) > 1.0
+    if material.get('kind') == 'lit':
+        lit = material['lit']
+        if lit['form'] == 'constant':
+            return float(lit['tau']) > 1.0
+        if lit['form'] == 'scaled-power':
+            return float(lit['tmax']) > 1.0 and float(lit['q']) > 0.0
+    return False
+
+
+def db_sentinel_models(cell):
+    """(unclamped, clamped at 1): E + T lin(Cd) against E + min(T, 1) lin(Cd), displayed."""
+    cd = dbm.srgb_decode(cell['backgroundBytes'][0] / 255.0)
+    return (dbm.display(cell['e'] + cell['t'] * cd), dbm.display(cell['e'] + min(cell['t'], 1.0) * cd))
+
+
+def db_lit_expectation(cell, twin_linear, lit_key='lit'):
+    """(drawn, gamebryo) per channel of a lit cell from its twin's rendered lit color L (scene-linear): drawn
+    m(As) L + tau(As) lin(Cd); Gamebryo blends the lit display color Ld = display(L)."""
+    a = cell['sourceBytes'][3] / 255.0
+    m, tau = dbm.lit_terms(cell[lit_key], a)
+    cd = _channels(cell['backgroundBytes'])
+    drawn = [dbm.display(m * twin_linear[c] + tau * dbm.srgb_decode(cd[c])) for c in range(3)]
+    ld = [dbm.display(twin_linear[c]) for c in range(3)]
+    return drawn, [dbm.gamebryo(cell['sourceFactor'], cell['destinationFactor'], ld[c], a, cd[c]) for c in range(3)]
+
+
+def db_declared_model(cell):
+    """The displayed RGB the declared recipe draws for a cell, analytically (the graph-readback reference): the fit
+    for a blend cell, m L + tau Cd for a lit cell (L the straight texel), the texel for a twin or opaque cell, the
+    unclamped E + T Cd for a sentinel."""
+    kind = cell['kind']
+    if kind == 'blend':
+        return db_blend_expectation(cell)[0]
+    if kind == 'lit':
+        return db_lit_expectation(cell, db_texel_linear(cell))[0]
+    if kind == 'sentinel':
+        return [db_sentinel_models(cell)[0]] * 3
+    return [dbm.display(v) for v in db_texel_linear(cell)]
+
+
+def db_readback_display(cell, closure):
+    """The displayed RGB of a cell from its material's read-back closure: E + lit * L + T lin(Cd)."""
+    lit = db_texel_linear(cell) if cell['kind'] in ('lit', 'twin') else [0.0, 0.0, 0.0]
+    cd = [dbm.srgb_decode(v) for v in _channels(cell.get('backgroundBytes') or [0, 0, 0])]
+    return [dbm.display(closure['E'][c] + closure['lit'] * lit[c] + closure['T'][c] * cd[c]) for c in range(3)]
+
+
+def _max_error(measured, expected):
+    return max(abs(measured[c] - expected[c]) for c in range(3))
+
+
+def db_evaluate(spec, probe):
+    """Per cell: the measured display RGB and its errors against every model (the input of every check)."""
+    samples = _samples(probe)
+    means = probe.get('cellMeans') or {}
+    out = {}
+    for cell_id, cell in spec['cells'].items():
+        sample = samples.get(cell_id)
+        if cell['kind'] in ('lit', 'twin'):
+            # measured as inner-block means (display_blend_variant.lit_pass), never the single center pixel, which
+            # carries Cycles' closure-pick noise on a lit blended cell
+            sample = means.get(cell_id)
+        entry = {'kind': cell['kind'], 'missing': sample is None}
+        if sample is not None:
+            entry['measured'] = measured_display(sample)
+            entry['linear'] = list(sample['linear'][:3])
+            entry['spread'] = sample.get('spread', max(sample.get('std') or [0.0]))
+        if sample is not None and cell['kind'] == 'blend':
+            drawn, target = db_blend_expectation(cell)
+            entry.update(drawn=drawn, gamebryo=target, drawnError=_max_error(entry['measured'], drawn),
+                         gamebryoError=_max_error(entry['measured'], target), modelError=_max_error(drawn, target),
+                         transparency=db_transparency(cell))
+        elif sample is not None and cell['kind'] == 'sentinel':
+            unclamped, clamped = db_sentinel_models(cell)
+            entry.update(unclamped=unclamped, clamped=clamped, unclampedError=abs(entry['measured'][0] - unclamped),
+                         clampedError=abs(entry['measured'][0] - clamped))
+        out[cell_id] = entry
+    for cell_id, cell in spec['cells'].items():
+        if cell['kind'] != 'lit' or out[cell_id]['missing']:
+            continue
+        twin = out.get(cell['twin'])
+        if twin is None or twin['missing']:
+            out[cell_id]['twinMissing'] = True
+            continue
+        drawn, target = db_lit_expectation(cell, twin['linear'])
+        out[cell_id].update(drawn=drawn, gamebryo=target, drawnError=_max_error(out[cell_id]['measured'], drawn),
+                            gamebryoError=_max_error(out[cell_id]['measured'], target), twinLinear=twin['linear'],
+                            transparency=db_lit_transparency(cell))
+    return out
+
+
+def _group_worst(rows, key):
+    worst = {}
+    for row in rows:
+        k = key(row)
+        if k not in worst or row['error'] > worst[k]['error']:
+            worst[k] = row
+    return worst
+
+
+def _sink(result_obj, answer_obj, is_answer):
+    return answer_obj if (is_answer and answer_obj is not None) else result_obj
+
+
+def db_check_graphs(result_obj, spec, probe, answer_obj=None):
+    """The graph Blender HOLDS computes each cell's declared model (review 2026-09-27 item 8). The variant reads every
+    material's node tree back (display_blend_variant.GraphReader: links, operations, clamp flags and the socket defaults
+    Blender stored) at each texel of its cells; here that read-back closure, composited over the cell's background,
+    must equal the analytic model of the recipe the SPEC declares (not the one the variant echoes) within 0.05/255. So a
+    socket default stored as something else (a color above 1 clamped by its RNA range, say), a missing link or a
+    control spec's constants reaching a pristine judge all fail. A Transparent BSDF color default the variant set that
+    Blender stored otherwise fails too, except on the 'socket' sentinels, whose stored default is what they measure (it
+    is reported). Materials that need T above 1 are judged on ``answer_obj``."""
+    graphs = {g.get('index'): g for g in probe.get('graphs') or []}
+    materials = {m['index']: m for m in spec['materials']}
+    checks = {False: result_obj.check('graphs: the node trees Blender holds (read back) compute every cell\'s declared model '
+                                      'within 0.05/255 (materials drawable with T <= 1)')}
+    if answer_obj is not None:
+        checks[True] = answer_obj.check('graphs (set B, T > 1): the node trees Blender holds (read back) compute every cell\'s '
+                                        'declared model within 0.05/255')
+    else:
+        checks[True] = checks[False]
+    worst = {False: 0.0, True: 0.0}
+    socket_sentinels, stored_otherwise, echo = [], [], []
+    for index, material in materials.items():
+        needs = db_material_needs_t_above_one(material)
+        check = checks[needs]
+        drawn = graphs.get(index)
+        if drawn is None:
+            check.fail(Mismatch('material %s' % material['name'], 'presence', 'no graph record'))
+            continue
+        for key in ('fit', 'lit', 'sentinel'):
+            if material.get(key) is not None and drawn.get(key) != material[key]:
+                echo.append(material['name'])
+                check.fail(Mismatch('material %s/%s' % (material['name'], key), 'value',
+                                    'the variant echoes %s, the spec says %s' % (drawn.get(key), material[key])))
+        if drawn.get('readbackError'):
+            check.fail(Mismatch('material %s' % material['name'], 'readback', drawn['readbackError']))
+        is_socket_sentinel = material.get('kind') == 'sentinel' and material['sentinel']['mode'] == 'socket'
+        for entry in drawn.get('socketDefaults') or []:
+            if any(abs(a - b) > 1e-6 for a, b in zip(entry['set'], entry['stored'])):
+                row = {'material': material['name'], 'set': entry['set'], 'stored': entry['stored']}
+                if is_socket_sentinel:
+                    socket_sentinels.append(row)
+                else:
+                    stored_otherwise.append(row)
+                    check.fail(Mismatch('material %s' % material['name'], 'socket default',
+                                        'set %s, Blender stored %s' % (entry['set'], entry['stored'])))
+        readback = drawn.get('readback') or {}
+        for quad in material['quads']:
+            cell = spec['cells'][quad['cell']]
+            closure = readback.get(db_texel_key(cell))
+            if closure is None:
+                check.fail(Mismatch(cell['id'], 'presence', 'no graph readback for texel %s' % db_texel_key(cell)))
+                continue
+            error = _max_error(db_readback_display(cell, closure), db_declared_model(cell))
+            if is_socket_sentinel:
+                continue  # its model assumes the default was stored as set; what was stored is reported above
+            worst[needs] = max(worst[needs], error)
+            if error > DB_READBACK_SLACK:
+                check.fail(Mismatch(cell['id'], 'readback', 'the read-back graph draws %.3f/255 from the declared model'
+                                    % (error * 255.0)))
+    for needs, check in checks.items():
+        check.data.update(materials=sum(1 for m in materials.values() if db_material_needs_t_above_one(m) == needs),
+                          worstReadback255=round(worst[needs] * 255.0, 5), nodes=sum(int(g.get('nodes') or 0) for g in graphs.values()),
+                          socketDefaultsStoredOtherwise=stored_otherwise, recipeEchoMismatches=echo,
+                          socketSentinelDefaultsStoredOtherwise=socket_sentinels)
+        check.ok('%d materials: the read-back graphs compute their declared models' % check.data['materials'])
+    return {'worstReadback255': {'T <= 1': round(worst[False] * 255.0, 5), 'T > 1': round(worst[True] * 255.0, 5)},
+            'socketDefaultsStoredOtherwise': stored_otherwise, 'socketSentinelDefaultsStoredOtherwise': socket_sentinels}
+
+
+def db_check_drawn(result_obj, spec, evaluation, label, answer_obj=None):
+    """Blender draws the declared fit: every blend cell within 1/255 of its fit's drawn value. Set B is split by
+    whether the cell's fit draws T above 1 (only the sentinels' unclamped verdict makes those drawable); that group is
+    an answer check."""
+    rows = []
+    for cell_id, cell in spec['cells'].items():
+        if cell['kind'] != 'blend':
+            continue
+        entry = evaluation[cell_id]
+        rows.append({'id': cell_id, 'set': cell['set'], 'pair': cell['pair'], 'container': cell['container'],
+                     'section': cell['section'], 'missing': entry['missing'], 'error': entry.get('drawnError', 0.0),
+                     'tAboveOne': db_transparency(cell) > 1.0 + 1e-9})
+    groups = (('A', lambda r: r['set'] == 'A', False), ('K', lambda r: r['set'] == 'K', False),
+              ('B, T <= 1', lambda r: r['set'] == 'B' and not r['tAboveOne'], False),
+              ('B, T > 1', lambda r: r['set'] == 'B' and r['tAboveOne'], True))
+    table = {}
+    for name, keep, is_answer in groups:
+        selected = [r for r in rows if keep(r)]
+        check = _sink(result_obj, answer_obj, is_answer).check('%s drawn: set %s cells within 1/255 of the declared display-space fit '
+                                                               '(%d cells)' % (label, name, len(selected)))
+        worst = _group_worst(selected, lambda r: (r['pair'], r['container']))
+        failures = [r for r in selected if r['missing'] or r['error'] > DB_SLACK]
+        for r in failures[:200]:
+            check.fail(Mismatch(r['id'], 'presence' if r['missing'] else 'tolerance',
+                                'missing' if r['missing'] else '%.2f/255 from the drawn fit' % (r['error'] * 255.0)))
+        if len(failures) > 200:
+            check.data['failuresNotListed'] = len(failures) - 200
+        check.data['failures'] = len(failures)
+        check.data['worst255'] = {'%s %s' % k: round(v['error'] * 255.0, 3) for k, v in sorted(worst.items())}
+        table[name] = {'cells': len(selected), 'failures': len(failures),
+                       'worst255': round(max([r['error'] for r in selected] or [0.0]) * 255.0, 3), 'answer': is_answer}
+        check.ok('%d cells within 1/255' % len(selected)) if selected else check.skip('no cells')
+    return table
+
+
+def db_check_gamebryo(result_obj, spec, evaluation, label, answer_obj=None):
+    """The reported bound holds on the render: every pristine blend cell within bound + 1/255 of Gamebryo (Exact pairs
+    within 1/255); per group and pair, the measured worst beside the bound. Set B's cells that need T > 1 are an answer
+    check, like their drawn check."""
+    table = {}
+    groups = (('A', lambda c: c['set'] == 'A', False), ('K', lambda c: c['set'] == 'K', False),
+              ('B, T <= 1', lambda c: c['set'] == 'B' and db_transparency(c) <= 1.0 + 1e-9, False),
+              ('B, T > 1', lambda c: c['set'] == 'B' and db_transparency(c) > 1.0 + 1e-9, True))
+    for name, keep, is_answer in groups:
+        check = _sink(result_obj, answer_obj, is_answer).check('%s bound: set %s cells within their reported bound + 1/255 of '
+                                                               'Gamebryo' % (label, name))
+        per_pair = {}
+        for cell_id, cell in spec['cells'].items():
+            if cell['kind'] != 'blend' or not keep(cell) or evaluation[cell_id]['missing']:
+                continue
+            error = evaluation[cell_id]['gamebryoError']
+            limit = cell['bound255'] / 255.0 + DB_SLACK
+            pair = per_pair.setdefault(cell['pair'], {'measuredWorst255': 0.0, 'bound255': cell['bound255'], 'cells': 0, 'at': None})
+            pair['cells'] += 1
+            if error * 255.0 > pair['measuredWorst255']:
+                pair['measuredWorst255'], pair['at'] = round(error * 255.0, 3), cell_id
+            if error > limit:
+                check.fail(Mismatch(cell_id, 'bound', '%.2f/255 from Gamebryo, bound %.2f/255' % (error * 255.0, cell['bound255'])))
+        check.data['pairs'] = per_pair
+        table[name] = per_pair
+        check.ok('%d pairs within their bounds' % len(per_pair)) if per_pair else check.skip('no cells')
+    return table
+
+
+def db_check_worst(result_obj, spec, evaluation, label):
+    """The probe exercises every blend bound: each (set, pair)'s byte-realized worst cell (PNG) reaches bound - 2/255,
+    RECOMPUTED here from the cell's own bytes (a probe-design check); the measured error there is reported beside it."""
+    check = result_obj.check('%s worst cells: each non-exact (set, pair) realizes its bound within 2/255' % label)
+    rows = []
+    for case in spec.get('worstCases') or []:
+        cell_id = 'db_worst_%s_%s_png' % (case['set'], case['pair'].replace('/', '_'))
+        cell = spec['cells'].get(cell_id)
+        if cell is None:
+            check.fail(Mismatch(cell_id, 'presence', 'no worst-case cell in the spec'))
+            continue
+        drawn, target = db_blend_expectation(cell)
+        attained = _max_error(drawn, target) * 255.0
+        entry = evaluation.get(cell_id) or {}
+        rows.append(dict(case, attainedFromCell255=round(attained, 4),
+                         measured255=None if entry.get('missing', True) else round(entry['gamebryoError'] * 255.0, 3)))
+        if attained < case['bound255'] - DB_ATTAINED_SLACK255:
+            check.fail(Mismatch(cell_id, 'probe', 'the cell reaches %.2f/255 of a %.2f/255 bound' % (attained, case['bound255'])))
+    check.data['cases'] = rows
+    check.ok('%d worst cells' % len(rows))
+    return rows
+
+
+def db_check_lit_worst(result_obj, spec, evaluation, label):
+    """The probe exercises every lit bound (review 2026-09-27 item 4): each lit (set, pair)'s worst cell, byte-realized
+    at the SEEDED arg-max, reaches its bound - 2/255; a second cell at the closed-form pin's locus (where it differs
+    from the arg-max) reaches the pin - 2/255. Recomputed from each cell's bytes with the lit color L the straight texel
+    (the probe's sun makes the twin reflect exactly that); the render's error at the cell is reported beside it."""
+    check = result_obj.check('%s lit worst cells: each lit (set, pair) realizes its bound (and its closed-form pin) within 2/255' % label)
+    rows = []
+    for case in spec.get('litWorstCases') or []:
+        cell = spec['cells'].get(case['cell'])
+        if cell is None:
+            check.fail(Mismatch(case['cell'], 'presence', 'no lit worst-case cell in the spec'))
+            continue
+        drawn, target = db_lit_expectation(cell, db_texel_linear(cell))
+        attained = _max_error(drawn, target) * 255.0
+        entry = evaluation.get(case['cell']) or {}
+        rows.append(dict(case, attainedFromCell255=round(attained, 4),
+                         measured255=None if entry.get('missing', True) or entry.get('twinMissing') else round(entry['gamebryoError'] * 255.0, 3)))
+        if attained < case['target255'] - DB_ATTAINED_SLACK255:
+            check.fail(Mismatch(case['cell'], 'probe', 'the lit cell reaches %.2f/255 of its %s %.2f/255'
+                                % (attained, case['locus'], case['target255'])))
+    check.data['cases'] = rows
+    check.ok('%d lit worst cells' % len(rows)) if rows else check.skip('no lit worst cells')
+    return rows
+
+
+def db_check_clamp_coverage(result_obj, spec, label):
+    """The probe can see a clamp on every set-B pair that draws T above 1 (a probe-design check, analytic): each such
+    pair, blend and lit, has a clamp-sensitive cell (spec['clampCases']) whose drawn value moves by more than 2/255 when
+    T is clamped at 1, recomputed from the cell's bytes. Without it a clamping engine could pass that pair's answer
+    checks: set B's anchored alpha-over peaks at T 1.07, and no pair-block cell sits where that shows."""
+    check = result_obj.check('%s clamp coverage: every set-B pair drawing T > 1 has a cell where a clamp at 1 shows by '
+                             'more than 2/255' % label)
+    needed = {(m['kind'], m['pair']) for m in spec['materials'] if m.get('set') == 'B' and db_material_needs_t_above_one(m)}
+    covered, rows = set(), []
+    for case in spec.get('clampCases') or []:
+        cell = spec['cells'].get(case['cell'])
+        if cell is None:
+            check.fail(Mismatch(case['cell'], 'presence', 'no clamp cell in the spec'))
+            continue
+        if cell['kind'] == 'blend':
+            sf, df = cell['sourceFactor'], cell['destinationFactor']
+            cs, cd = _channels(cell['sourceBytes']), _channels(cell['backgroundBytes'])
+            a = cell['sourceBytes'][3] / 255.0
+            moved = 0.0
+            for c in range(3):
+                e, t = dbm.fit_terms(cell['fit'], *dbm.k_terms(sf, df, cs[c], a))
+                moved = max(moved, abs(dbm.display(dbm.drawn_linear(e, t, cd[c])) - dbm.display(dbm.drawn_linear(e, min(t, 1.0), cd[c]))))
+        else:
+            m, tau = dbm.lit_terms(cell['lit'], cell['sourceBytes'][3] / 255.0)
+            lit = db_texel_linear(cell)
+            cd = [dbm.srgb_decode(v) for v in _channels(cell['backgroundBytes'])]
+            moved = max(abs(dbm.display(m * lit[c] + tau * cd[c]) - dbm.display(m * lit[c] + min(tau, 1.0) * cd[c])) for c in range(3))
+        rows.append(dict(case, movedFromCell255=round(moved * 255.0, 4)))
+        if moved * 255.0 <= DB_ATTAINED_SLACK255:
+            check.fail(Mismatch(case['cell'], 'probe', 'a clamp of T at 1 moves this cell by only %.2f/255' % (moved * 255.0)))
+        else:
+            covered.add((cell['kind'], cell['pair']))
+    for kind, pair in sorted(needed - covered):
+        check.fail(Mismatch('%s %s' % (kind, pair), 'probe', 'set B draws T > 1 on this pair but no cell can show a clamp'))
+    check.data.update(cases=rows, pairsNeedingCoverage=sorted('%s %s' % k for k in needed))
+    check.ok('%d set-B pairs covered' % len(covered)) if needed else check.skip('no set-B pair draws T > 1')
+    return rows
+
+
+def db_check_sentinels(result_obj, spec, evaluation, label):
+    """The two-cell T > 1 probe: per mode, does Blender composite a Transparent BSDF color above 1 unclamped
+    (E + T lin(Cd)) or clamped at 1? The check passes on either clean verdict; the verdict is the answer. A cell where
+    the two models agree within 2/255 (T <= 1, or both clipped at 1) cannot discriminate, but it must still fit the
+    shared composite model within 1/255 (review 2026-09-27 item 7): those rows are the probe's own check that
+    E + T lin(Cd) holds at all."""
+    verdicts = {}
+    for mode in ('linked', 'socket'):
+        check = result_obj.check('%s sentinels (%s): a clean verdict on Transparent BSDF colors above 1, and every '
+                                 'non-discriminating cell on the composite model' % (label, mode))
+        rows = [(cell_id, cell) for cell_id, cell in spec['cells'].items() if cell['kind'] == 'sentinel' and cell['mode'] == mode]
+        fits = {'unclamped': 0, 'clamped at 1': 0, 'neither': 0}
+        discriminating, shared, detail = 0, 0, []
+        for cell_id, cell in rows:
+            entry = evaluation[cell_id]
+            if entry['missing']:
+                check.fail(Mismatch(cell_id, 'presence', 'no sample'))
+                continue
+            if abs(entry['unclamped'] - entry['clamped']) <= DB_SENTINEL_SEPARATION:
+                shared += 1
+                miss = min(entry['unclampedError'], entry['clampedError'])
+                if miss > DB_SLACK:
+                    detail.append({'id': cell_id, 't': cell['t'], 'e': cell['e'], 'measured255': round(entry['measured'][0] * 255.0, 2),
+                                   'model255': round(entry['unclamped'] * 255.0, 2), 'note': 'non-discriminating cell misses the model'})
+                    check.fail(Mismatch(cell_id, 'model', 'a non-discriminating sentinel is %.2f/255 from E + T lin(Cd)' % (miss * 255.0)))
+                continue
+            discriminating += 1
+            if entry['unclampedError'] <= DB_SLACK:
+                fits['unclamped'] += 1
+            elif entry['clampedError'] <= DB_SLACK:
+                fits['clamped at 1'] += 1
+            else:
+                fits['neither'] += 1
+                detail.append({'id': cell_id, 't': cell['t'], 'e': cell['e'], 'measured255': round(entry['measured'][0] * 255.0, 2),
+                               'unclamped255': round(entry['unclamped'] * 255.0, 2), 'clamped255': round(entry['clamped'] * 255.0, 2)})
+        if not discriminating:
+            verdict = 'indeterminate'
+            check.fail(Mismatch('sentinels %s' % mode, 'probe', 'no discriminating sentinel cell'))
+        elif fits['unclamped'] == discriminating:
+            verdict = 'unclamped'
+        elif fits['clamped at 1'] == discriminating:
+            verdict = 'clamped at 1'
+        else:
+            verdict = 'neither'
+            check.fail(Mismatch('sentinels %s' % mode, 'verdict', 'the discriminating cells split: %s' % fits))
+        check.data.update(verdict=verdict, discriminatingCells=discriminating, sharedModelCells=shared, fits=fits, detail=detail[:40])
+        verdicts[mode] = verdict
+        check.ok('Transparent BSDF colors above 1 composite %s (%d discriminating cells, %d on the shared model)'
+                 % (verdict, discriminating, shared))
+    return verdicts
+
+
+def db_check_lit(result_obj, spec, evaluation, label, pristine=True, answer_obj=None):
+    """The lit route against its twins, per set: drawn within 1/255 of m(As) L + tau(As) Cd with L the twin's render;
+    and, on the pristine spec, within the lit bound + 1/255 of Gamebryo on the lit display color. Set B's cells whose
+    tau exceeds 1 depend on the sentinels' verdict like set B's blend cells: an answer check."""
+    table, twins = {}, []
+    checks = {}
+    present = {(cell['set'], db_lit_transparency(cell) > 1.0 + 1e-9) for cell in spec['cells'].values() if cell['kind'] == 'lit'}
+    for set_name in ('A', 'B'):
+        for is_answer in (False, True):
+            if is_answer and (set_name, True) not in present:
+                continue  # no cell of this set draws tau above 1: no answer check to report
+            scope = 'T > 1' if is_answer else 'T <= 1'
+            sink = _sink(result_obj, answer_obj, is_answer)
+            checks[(set_name, is_answer)] = (
+                sink.check('%s lit: set %s, %s blended lit cells within 1/255 of m(As) L_twin + tau(As) Cd' % (label, set_name, scope)),
+                sink.check('%s lit bound: set %s, %s within the lit bound + 1/255 of Gamebryo on the lit color of the twin'
+                           % (label, set_name, scope)) if pristine else None)
+    counts = {key: 0 for key in checks}
+    for cell_id, cell in spec['cells'].items():
+        if cell['kind'] == 'twin':
+            entry = evaluation[cell_id]
+            if not entry['missing']:
+                expected = db_texel_linear(cell)
+                twins.append(max(abs(entry['linear'][c] - expected[c]) for c in range(3)))
+            continue
+        if cell['kind'] != 'lit':
+            continue
+        is_answer = db_lit_transparency(cell) > 1.0 + 1e-9
+        drawn_check, bound_check = checks[(cell['set'], is_answer)]
+        counts[(cell['set'], is_answer)] += 1
+        entry = evaluation[cell_id]
+        key = '%s %s %s' % (cell['set'], cell['pair'], 'T > 1' if is_answer else 'T <= 1')
+        row = table.setdefault(key, {'drawnWorst255': 0.0, 'gamebryoWorst255': 0.0, 'bound255': cell['bound255'], 'cells': 0})
+        if entry['missing'] or entry.get('twinMissing'):
+            drawn_check.fail(Mismatch(cell_id, 'presence', 'no sample (or no twin sample)'))
+            continue
+        row['cells'] += 1
+        row['drawnWorst255'] = max(row['drawnWorst255'], round(entry['drawnError'] * 255.0, 3))
+        row['gamebryoWorst255'] = max(row['gamebryoWorst255'], round(entry['gamebryoError'] * 255.0, 3))
+        if entry['drawnError'] > DB_SLACK:
+            drawn_check.fail(Mismatch(cell_id, 'tolerance', '%.2f/255 from m L_twin + tau Cd' % (entry['drawnError'] * 255.0)))
+        if bound_check is not None and entry['gamebryoError'] > cell['bound255'] / 255.0 + DB_SLACK:
+            bound_check.fail(Mismatch(cell_id, 'bound', '%.2f/255 from Gamebryo, lit bound %.2f/255'
+                                      % (entry['gamebryoError'] * 255.0, cell['bound255'])))
+    for (set_name, is_answer), (drawn_check, bound_check) in checks.items():
+        scope = 'T > 1' if is_answer else 'T <= 1'
+        groups = {k: v for k, v in table.items() if k.startswith(set_name + ' ') and k.endswith(scope)}
+        drawn_check.data['groups'] = groups
+        # a diagnostic, not a gate: the sun of strength pi makes a Lambert twin reflect its own linear albedo
+        drawn_check.data['twinVersusLinearAlbedo255'] = round(max(twins or [0.0]) * 255.0, 3)
+        if counts[(set_name, is_answer)]:
+            drawn_check.ok('%d lit groups' % len(groups))
+        else:
+            drawn_check.skip('no cells')
+        if bound_check is not None:
+            bound_check.data['groups'] = groups
+            if counts[(set_name, is_answer)]:
+                bound_check.ok('%d lit groups within their bounds' % len(groups))
+            else:
+                bound_check.skip('no cells')
+    return table
+
+
+def db_check_consistency(result_obj, answer_obj, verdicts):
+    """The set-B answer agrees with the 'linked' sentinel verdict (the path every drawn T > 1 takes): unclamped means
+    every answer check passes; clamped at 1 means the answer fails, since set B's T > 1 cells then see the clamp. Any
+    other combination means the probe contradicts itself, which is a validity failure, never an answer."""
+    check = result_obj.check('consistency: the set-B answer agrees with the linked sentinels\' verdict')
+    verdict = verdicts.get('linked')
+    answer_failed = any(c.passed is False for c in answer_obj.checks)
+    answer_ran = any(c.passed is not None for c in answer_obj.checks)
+    check.data.update(linkedVerdict=verdict, answerFailed=answer_failed, answerRan=answer_ran)
+    if verdict == 'unclamped' and answer_failed:
+        check.fail(Mismatch('set B', 'consistency', 'the sentinels composite T > 1 unclamped, yet set B\'s T > 1 checks fail'))
+    elif verdict == 'clamped at 1' and answer_ran and not answer_failed:
+        check.fail(Mismatch('set B', 'consistency', 'the sentinels clamp T at 1, yet every set-B T > 1 check passes: the probe '
+                            'cannot see the clamp on set B'))
+    elif verdict in ('clamped at 1', 'unclamped') and not answer_ran:
+        check.fail(Mismatch('set B', 'probe', 'no set-B cell needs T > 1, so the probe cannot answer'))
+    check.ok('set B %s, linked sentinels %s' % ('fails' if answer_failed else 'passes', verdict))
+
+
+def db_profile(spec, evaluation):
+    """The additive dark-background profile beside the worst case: per (pair, set, k0 level) the measured and the
+    analytic error at each grey; plus the analytic per-grey worst over every k0 (constants['darkProfile'])."""
+    rows = {}
+    for cell_id, cell in spec['cells'].items():
+        if cell['kind'] != 'blend' or cell['section'] != 'profile':
+            continue
+        entry = evaluation[cell_id]
+        key = '%s %s Cs %s' % (cell['pair'], cell['set'], cell['sourceBytes'])
+        grey = cell['backgroundBytes'][0]
+        rows.setdefault(key, {})[grey] = {'model255': round(abs(dbm.drawn(cell['fit'], cell['sourceFactor'], cell['destinationFactor'],
+                                                                           cell['sourceBytes'][0] / 255.0, cell['sourceBytes'][3] / 255.0,
+                                                                           grey / 255.0)
+                                                                 - dbm.gamebryo(cell['sourceFactor'], cell['destinationFactor'],
+                                                                                cell['sourceBytes'][0] / 255.0, cell['sourceBytes'][3] / 255.0,
+                                                                                grey / 255.0)) * 255.0, 3),
+                                          'measured255': None if entry['missing'] else round(entry['gamebryoError'] * 255.0, 3)}
+    worst = {name: {str(r['Cd255']): r['worst255'] for r in profile_rows}
+             for name, profile_rows in (spec['constants'].get('darkProfile') or {}).items()}
+    bounds = {name: spec['constants']['sets'][name]['pairs']['ONE/ONE']['bound255'] for name in ('K', 'A', 'B')}
+    return {'cells': rows, 'analyticWorstOverK0': worst, 'worstCaseBound255': bounds}
+
+
+def check_display_blend(result_obj, spec, probe, label, pristine=True, answer_obj=None):
+    """Every display-blend check on one engine's render; returns (evaluation, summary). With ``answer_obj`` the checks
+    that need T > 1 go there (the set-B answer) and the consistency check joins ``result_obj`` (validity); without it
+    (a control spec) everything lands on ``result_obj``."""
+    evaluation = db_evaluate(spec, probe)
+    graphs = db_check_graphs(result_obj, spec, probe, answer_obj)
+    texels = check_texels(result_obj, spec, probe)
+    drawn = db_check_drawn(result_obj, spec, evaluation, label, answer_obj)
+    bounds = db_check_gamebryo(result_obj, spec, evaluation, label, answer_obj) if pristine else None
+    worst = db_check_worst(result_obj, spec, evaluation, label) if pristine else None
+    lit_worst = db_check_lit_worst(result_obj, spec, evaluation, label) if pristine else None
+    clamp = db_check_clamp_coverage(result_obj, spec, label) if pristine else None
+    sentinels = db_check_sentinels(result_obj, spec, evaluation, label)
+    lit = db_check_lit(result_obj, spec, evaluation, label, pristine, answer_obj)
+    if answer_obj is not None:
+        db_check_consistency(result_obj, answer_obj, sentinels)
+    summary = {'engine': probe.get('engine'), 'graphs': graphs, 'texelRule': texels, 'drawn': drawn, 'bounds': bounds,
+               'worstCells': worst, 'litWorstCells': lit_worst, 'clampCoverage': clamp, 'transparentAboveOne': sentinels, 'lit': lit,
+               'profile': db_profile(spec, evaluation) if pristine else None}
+    return evaluation, summary
+
+
+def display_blend_control(spec, pristine_evaluation, control_spec, control_probe):
+    """(detected, detail, per-group verdicts) of the control spec on one engine. A (set, pair) group is applicable on
+    its cells whose pristine render passed the drawn check and whose expectation the control changes by more than
+    1/255; it is detected when the control render misses the PRISTINE expectation there by more than 1/255. Each
+    group also reports whether the control render matches the control's own constants (the variant draws what the
+    spec says). Blend groups of sets A and B, and the lit groups."""
+    control_evaluation = db_evaluate(control_spec, control_probe)
+    groups = {}
+    for cell_id, cell in spec['cells'].items():
+        if cell['kind'] not in ('blend', 'lit') or cell.get('set') not in ('A', 'B'):
+            continue
+        control_cell = control_spec['cells'][cell_id]
+        pristine_entry, control_entry = pristine_evaluation[cell_id], control_evaluation[cell_id]
+        key = '%s %s %s' % (cell['kind'], cell['set'], cell['pair'])
+        group = groups.setdefault(key, {'changed': 0, 'applicable': 0, 'worstVersusPristine255': 0.0, 'worstVersusOwn255': 0.0})
+        if pristine_entry['missing'] or control_entry['missing'] or pristine_entry.get('twinMissing') or control_entry.get('twinMissing'):
+            continue
+        if cell['kind'] == 'blend':
+            pristine_model = db_blend_expectation(cell)[0]
+            control_model = db_blend_expectation(control_cell)[0]
+        else:
+            pristine_model = db_lit_expectation(cell, pristine_entry['twinLinear'])[0]
+            control_model = db_lit_expectation(control_cell, control_entry['twinLinear'])[0]
+        group['worstVersusOwn255'] = max(group['worstVersusOwn255'], round(_max_error(control_entry['measured'], control_model) * 255.0, 3))
+        if _max_error(pristine_model, control_model) <= DB_SLACK:
+            continue
+        group['changed'] += 1
+        if pristine_entry['drawnError'] > DB_SLACK:
+            continue
+        group['applicable'] += 1
+        group['worstVersusPristine255'] = max(group['worstVersusPristine255'],
+                                              round(_max_error(control_entry['measured'], pristine_model) * 255.0, 3))
+    verdicts = {}
+    for key, group in sorted(groups.items()):
+        if not group['changed']:
+            verdicts[key] = dict(group, verdict='not applicable (the control leaves the expectation unchanged)')
+        elif not group['applicable']:
+            verdicts[key] = dict(group, verdict='masked (the pristine render misses every changed cell)')
+        else:
+            detected = group['worstVersusPristine255'] > TOLERANCE * 255.0 + EPSILON * 255.0
+            verdicts[key] = dict(group, verdict='detected' if detected else 'NOT DETECTED',
+                                 drawsOwnConstants=group['worstVersusOwn255'] <= TOLERANCE * 255.0 + EPSILON * 255.0)
+    applicable = [k for k, v in verdicts.items() if v['verdict'] in ('detected', 'NOT DETECTED')]
+    missed = [k for k in applicable if verdicts[k]['verdict'] == 'NOT DETECTED']
+    masked = [k for k, v in verdicts.items() if v['verdict'].startswith('masked')]
+    if missed:
+        return False, 'control NOT detected on %s' % ', '.join(missed), verdicts
+    if not applicable:
+        return None, 'masked: no group both passed pristine and changes under the control', verdicts
+    return True, 'control detected on %d of %d applicable group(s); %d masked' % (len(applicable), len(applicable), len(masked)), verdicts
