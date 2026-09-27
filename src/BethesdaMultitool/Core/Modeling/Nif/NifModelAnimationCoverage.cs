@@ -9,7 +9,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     classifier over the block type, the reader's decisions about the block (<see cref="NifModelAnimationDisposition" />)
 ///     and, for interpolators and key data, whether only particle controllers reach it. Typed wins when one data block
 ///     feeds typed and native consumers; otherwise the first NativeOnly reason the reader recorded; otherwise the table
-///     row for the type. Not wired into <see cref="NifModelReader" /> or <see cref="NifModelCoverage" /> (slice 10).
+///     row for the type. Since slice 10 <see cref="NifModelReader" /> merges the reader's decisions with the other
+///     sub-readers' and <see cref="NifModelCoverage" /> takes the table row for an undecided animation block.
 /// </summary>
 /// <remarks>
 ///     <para>

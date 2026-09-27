@@ -67,6 +67,7 @@ internal static class MeshCommand
         var entry = CreateEntryOption("The model's path inside an archive input");
         var game = CreateGameOption();
         var platform = CreatePlatformOption();
+        var skeleton = CreateSkeletonOption();
         var dataRoot = CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the invariant model information JSON" };
         var verbose = new Option<bool>("--verbose", "-v") { Description = "Include source metadata and every writer fidelity row" };
@@ -75,13 +76,14 @@ internal static class MeshCommand
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
+        command.Options.Add(skeleton);
         command.Options.Add(dataRoot);
         command.Options.Add(json);
         command.Options.Add(verbose);
         command.SetAction((parse, token) => ExecuteInfoAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(json), parse.GetValue(verbose), Console.Out,
             Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot),
-            platform: parse.GetValue(platform)));
+            platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton)));
         return command;
     }
 
@@ -93,6 +95,7 @@ internal static class MeshCommand
         var entry = CreateEntryOption("For an archive input, one entry to convert; omit to convert every model in it");
         var game = CreateGameOption();
         var platform = CreatePlatformOption();
+        var skeleton = CreateSkeletonOption();
         var dataRoot = CreateDataRootOption();
         var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
         format.AcceptOnlyFromAmong("glb", "blend");
@@ -104,6 +107,7 @@ internal static class MeshCommand
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
+        command.Options.Add(skeleton);
         command.Options.Add(dataRoot);
         command.Options.Add(format);
         command.Options.Add(scale);
@@ -111,7 +115,7 @@ internal static class MeshCommand
         command.SetAction((parse, token) => ExecuteConvertAsync(parse.GetValue(input)!, parse.GetValue(output)!,
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale),
             parse.GetValue(overwrite), Console.Out, Console.Error, token, dataRoots: parse.GetValue(dataRoot),
-            platform: parse.GetValue(platform)));
+            platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton)));
         return command;
     }
 
@@ -144,6 +148,22 @@ internal static class MeshCommand
         };
         option.AcceptOnlyFromAmong("x360", "ps3");
         return option;
+    }
+
+    /// <summary>
+    ///     The skeleton option (cut-1b slice 10, plan section 1.7): the <c>skeleton.nif</c> file a <c>.kf</c> animation
+    ///     stream binds to, which wins over the nearest ancestor <c>skeleton.nif</c> of the stream's own path. It names a
+    ///     file and switches no behavior: a <c>.nif</c> input ignores it. It sets the
+    ///     <see cref="BethesdaModelRegistration.SkeletonOption" /> app option.
+    /// </summary>
+    internal static Option<string?> CreateSkeletonOption()
+    {
+        return new Option<string?>("--skeleton")
+        {
+            Description = "The skeleton.nif file a .kf animation stream binds to, instead of the nearest ancestor " +
+                          "skeleton.nif of the stream's own path; a .nif input ignores it",
+            Arity = ArgumentArity.ExactlyOne
+        };
     }
 
     /// <summary>
@@ -190,12 +210,13 @@ internal static class MeshCommand
     /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
     internal static async Task<int> ExecuteInfoAsync(string input, string? entry, string? game, bool json, bool verbose,
         TextWriter textOutput, Stream jsonOutput, TextWriter error, CancellationToken cancellationToken,
-        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null)
+        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null,
+        string? skeleton = null)
     {
         try
         {
             var result = await BethesdaModelWorkflow.InfoAsync(input, entry, game, platform, dataRoots, memory,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken, skeleton).ConfigureAwait(false);
             var outputToken = result.ExitCode == 130 ? CancellationToken.None : cancellationToken;
             if (json)
             {
@@ -227,13 +248,13 @@ internal static class MeshCommand
     internal static async Task<int> ExecuteConvertAsync(string input, string output, string? entry, string? game,
         string format, double scale, bool overwrite, TextWriter standardOutput, TextWriter error,
         CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
-        string? platform = null)
+        string? platform = null, string? skeleton = null)
     {
         try
         {
             var result = await BethesdaModelWorkflow.ConvertAsync(input, entry, output,
                 new ModelConvertOptions(format, scale, overwrite), game, platform, dataRoots, memory,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken, skeleton).ConfigureAwait(false);
             ModelConvertTextFormatter.Write(standardOutput, result,
                 result.ExitCode == 130 ? CancellationToken.None : cancellationToken);
             return result.ExitCode;

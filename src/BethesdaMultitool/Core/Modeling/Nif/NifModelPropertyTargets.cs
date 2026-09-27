@@ -6,7 +6,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     block shared by several geometries feeds several materials and the engine drives all of them), the layer
 ///     ordinal a (block, slot) pair occupies in each material (<see cref="NifModelMaterialResult.LayerOrigins" />,
 ///     which is what <see cref="Slfx77.Multitool.Core.Models.ScenePropertyTarget.LayerIndex" /> means), and the
-///     materials a placed node draws with (for NiUVController, which targets a geometry). Immutable.
+///     materials a placed node draws with (for NiUVController, which targets a geometry). Since cut-1b slice 10 it also
+///     carries, when built from a geometry result, the morph target count of every placed node's mesh, so the reader
+///     emits a morph weight channel only where Shared's mesh target domain matches (<see cref="AdmitsMorphChannels" />).
+///     Immutable.
 /// </summary>
 internal sealed class NifModelPropertyTargets
 {
@@ -15,22 +18,38 @@ internal sealed class NifModelPropertyTargets
     private readonly IReadOnlyDictionary<int, IReadOnlyList<int>> _materialsByFedBlock;
     private readonly IReadOnlyList<IReadOnlyList<NifModelLayerOrigin>> _layerOrigins;
     private readonly IReadOnlyDictionary<int, IReadOnlyList<int>> _materialsByNode;
+    private readonly IReadOnlyDictionary<int, int>? _morphTargetsByNode;
 
     private NifModelPropertyTargets(
         int materialCount,
         IReadOnlyDictionary<int, IReadOnlyList<int>> materialsByFedBlock,
         IReadOnlyList<IReadOnlyList<NifModelLayerOrigin>> layerOrigins,
-        IReadOnlyDictionary<int, IReadOnlyList<int>> materialsByNode)
+        IReadOnlyDictionary<int, IReadOnlyList<int>> materialsByNode,
+        IReadOnlyDictionary<int, int>? morphTargetsByNode)
     {
         MaterialCount = materialCount;
         _materialsByFedBlock = materialsByFedBlock;
         _layerOrigins = layerOrigins;
         _materialsByNode = materialsByNode;
+        _morphTargetsByNode = morphTargetsByNode;
     }
 
-    /// <summary>No targets: a read with no material stage (a <c>.kf</c>, or a component test without materials).</summary>
+    /// <summary>
+    ///     No targets: a component test without a material or geometry stage. It does not know the document's meshes, so
+    ///     <see cref="AdmitsMorphChannels" /> admits every occurrence (the test assembles its own document).
+    /// </summary>
     public static NifModelPropertyTargets None { get; } = new(0, new Dictionary<int, IReadOnlyList<int>>(), [],
-        new Dictionary<int, IReadOnlyList<int>>());
+        new Dictionary<int, IReadOnlyList<int>>(), null);
+
+    /// <summary>
+    ///     The targets of a <c>.kf</c> document (cut-1b slice 10, D12): the resolved skeleton's nodes only, no material
+    ///     and no mesh, so no property track binds and <see cref="AdmitsMorphChannels" /> admits no occurrence.
+    /// </summary>
+    public static NifModelPropertyTargets SkeletonOnly { get; } = new(0, new Dictionary<int, IReadOnlyList<int>>(),
+        [], new Dictionary<int, IReadOnlyList<int>>(), new Dictionary<int, int>());
+
+    /// <summary>True when the targets were built from a geometry result, so they know which nodes draw which mesh.</summary>
+    public bool KnowsMeshes => _morphTargetsByNode is not null;
 
     /// <summary>The number of document materials.</summary>
     public int MaterialCount { get; }
@@ -61,14 +80,18 @@ internal sealed class NifModelPropertyTargets
         }
 
         var byNode = new Dictionary<int, IReadOnlyList<int>>();
+        Dictionary<int, int>? morphTargetsByNode = null;
         if (geometry is not null)
         {
+            morphTargetsByNode = new Dictionary<int, int>();
             foreach (var (node, mesh) in geometry.MeshByNode)
             {
                 if (mesh < 0 || mesh >= geometry.Meshes.Count)
                 {
                     continue;
                 }
+
+                morphTargetsByNode[node] = MorphTargetCount(geometry.Meshes[mesh]);
 
                 var list = new List<int>();
                 foreach (var primitive in geometry.Meshes[mesh].Primitives)
@@ -84,7 +107,57 @@ internal sealed class NifModelPropertyTargets
         }
 
         return new NifModelPropertyTargets(materials.Materials.Count, materials.MaterialsByFedBlock,
-            materials.LayerOrigins, byNode);
+            materials.LayerOrigins, byNode, morphTargetsByNode);
+    }
+
+    /// <summary>
+    ///     Whether a morph weight channel may address the given occurrences: every one draws a mesh whose primitives each
+    ///     carry exactly <paramref name="targetCount" /> morph targets (Shared validates a whole-vector morph track against
+    ///     the node's mesh target count and a per-target one against its target range). Targets built without a geometry
+    ///     result (<see cref="None" />) admit every occurrence; <see cref="SkeletonOnly" /> admits none.
+    /// </summary>
+    /// <param name="occurrences">The target block's document nodes.</param>
+    /// <param name="targetCount">The morph data's target count (its morphs minus the Base).</param>
+    /// <returns>True when the channel may be emitted on every occurrence.</returns>
+    public bool AdmitsMorphChannels(IReadOnlyList<int> occurrences, int targetCount)
+    {
+        ArgumentNullException.ThrowIfNull(occurrences);
+        if (_morphTargetsByNode is null)
+        {
+            return true;
+        }
+
+        if (targetCount <= 0 || occurrences.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var node in occurrences)
+        {
+            if (!_morphTargetsByNode.TryGetValue(node, out var count) || count != targetCount)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>The morph target count every primitive of a mesh carries, or -1 when they differ or there is none.</summary>
+    private static int MorphTargetCount(Slfx77.Multitool.Core.Models.SceneMesh mesh)
+    {
+        var count = -1;
+        foreach (var primitive in mesh.Primitives)
+        {
+            if (count >= 0 && primitive.MorphTargets.Count != count)
+            {
+                return -1;
+            }
+
+            count = primitive.MorphTargets.Count;
+        }
+
+        return count;
     }
 
     /// <summary>Every material a property or texture-set block feeds, in first-use order; empty when it feeds none.</summary>

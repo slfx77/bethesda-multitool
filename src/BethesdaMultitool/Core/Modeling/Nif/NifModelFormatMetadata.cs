@@ -16,7 +16,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Every text is built from the constants the probe, the reader, the units resolver and the coverage table use,
 ///         so a variant string is exactly the probe's evidence description and a native-only reason is exactly the
 ///         coverage reason. The interim skin, billboard and switch reasons (slices 7 and 8) are stated in words here,
-///         because those constants are retired when their slices land; update the two rules with them.
+///         because those constants are retired when their slices land; update the two rules with them. Cut-1b slice 10
+///         adds the <c>.kf</c> variants (the probe's evidence with <see cref="NifModelProbe.AnimationStreamSuffix" />), the
+///         <c>.kf</c> admission rule and the typed animation rule, and retires the 'later-cut(1b)' rules.
 ///     </para>
 ///     <para>
 ///         Every field stays inside <see cref="ModelStaticAdmissionRule.MaximumTextLength" /> and at most
@@ -28,24 +30,37 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 internal static class NifModelFormatMetadata
 {
     /// <summary>The catalog display name.</summary>
-    public const string DisplayName = "Gamebryo NIF (cut 1a: 20.2.0.7, user 11, BS 14, 21, 26, 32 and 34)";
+    public const string DisplayName =
+        "Gamebryo NIF (20.2.0.7, user 11: scene graphs at BS 14, 21, 26, 32 and 34; .kf animation streams at BS 14, " +
+        "21, 24 to 28 and 30 to 34)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
 
     /// <summary>
-    ///     The supported variants: one per supported BS version and byte order, spelled exactly as the probe's evidence
-    ///     (<see cref="NifModelProbe.Describe" />), for example <c>NIF 20.2.0.7, user 11, BS 34, little-endian</c>.
+    ///     The supported variants, spelled exactly as the probe's evidence: one per scene-graph BS version and byte order
+    ///     (<see cref="NifModelProbe.Describe" />, for example <c>NIF 20.2.0.7, user 11, BS 34, little-endian</c>), then one
+    ///     per <c>.kf</c> BS version and byte order (<see cref="NifModelProbe.DescribeAnimationStream" />, for example
+    ///     <c>NIF 20.2.0.7, user 11, BS 24, little-endian, .kf animation stream</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
-        var variants = new List<string>(NifModelProbe.SupportedBsVersions.Count * 2);
+        var variants = new List<string>(
+            (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
                 false));
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
                 true));
+        }
+
+        foreach (var bs in NifModelProbe.AnimationStreamBsVersions)
+        {
+            variants.Add(NifModelProbe.DescribeAnimationStream(NifModelProbe.SupportedVersion,
+                NifModelProbe.SupportedUserVersion, bs, false));
+            variants.Add(NifModelProbe.DescribeAnimationStream(NifModelProbe.SupportedVersion,
+                NifModelProbe.SupportedUserVersion, bs, true));
         }
 
         return variants.AsReadOnly();
@@ -80,9 +95,10 @@ internal static class NifModelFormatMetadata
             $"the byte order of packed vertex colors ({NifPackedPlatformOption.X360ColorByteOrder} on X360, " +
             $"{NifPackedPlatformOption.Ps3ColorByteOrder} on PS3, measured 2026-09-24 on L1 and L4; L6's order is " +
             $"inferred from them, every retail L6 vertex being white, and its colors carry Assumed provenance with a " +
-            $"{NifPackedGeometryReader.ColorOrderInferredDiagnostic} diagnostic under either platform). Omitted, X360 " +
-            $"is assumed and every packed color stream typed into a primitive gets a " +
-            $"{NifPackedGeometryReader.PlatformAssumedDiagnostic} diagnostic.");
+            $"{NifPackedGeometryReader.ColorOrderInferredDiagnostic} diagnostic under either platform) and the Squad " +
+            $"policy of a big-endian file's TBC and QUADRATIC quaternion rotations. Omitted, X360 is assumed and every " +
+            $"packed color stream typed into a primitive gets a {NifPackedGeometryReader.PlatformAssumedDiagnostic} " +
+            $"diagnostic. A .kf animation stream's clips are in the units of the skeleton they bind to.");
     }
 
     /// <summary>The ordered admission rules.</summary>
@@ -90,7 +106,8 @@ internal static class NifModelFormatMetadata
     {
         var culture = CultureInfo.InvariantCulture;
         var supportedBs = string.Join(", ", NifModelProbe.SupportedBsVersions);
-        var deferredBs = string.Join(", ", NifModelProbe.LaterCutOneBBsVersions);
+        var animationOnlyBs = string.Join(", ", NifModelProbe.AnimationStreamOnlyBsVersions);
+        var streamBs = string.Join(", ", NifModelProbe.AnimationStreamBsVersions);
         var supportedVersion = NifModelProbe.FormatVersion(NifModelProbe.SupportedVersion);
         var ddxFormats = string.Join(", ", NifDdxGate.AdmittedFormats.Select(format => "0x" + format.ToString("X2", culture)));
         return
@@ -103,14 +120,41 @@ internal static class NifModelFormatMetadata
             new ModelStaticAdmissionRule("supported-key",
                 string.Create(culture,
                     $"NIF {supportedVersion}, user version {NifModelProbe.SupportedUserVersion}, BS {supportedBs}, " +
-                    $"little- or big-endian, whose root is not an animation sequence"),
+                    $"little- or big-endian, whose roots are not animation sequences (a scene graph)"),
                 "Supported. The probe is Confirmed when the whole header lies inside the 64 KiB probe prefix and " +
                 "Tentative otherwise; a truncated or malformed header stays Supported so that the read reports the " +
                 "exact corruption."),
-            new ModelStaticAdmissionRule("later-cut-1b-stream",
+            new ModelStaticAdmissionRule("kf-stream",
                 string.Create(culture,
-                    $"NIF {supportedVersion}, user version {NifModelProbe.SupportedUserVersion}, BS {deferredBs}"),
-                "Unsupported with the reason later-cut(1b): these streams are read from cut 1b (animation)."),
+                    $"NIF {supportedVersion}, user version {NifModelProbe.SupportedUserVersion}, BS {streamBs}, little- " +
+                    $"or big-endian, whose every footer root is an NiControllerSequence (a .kf animation stream; block 0 " +
+                    $"stands in when the footer lies beyond the probe prefix)"),
+                string.Create(culture,
+                    $"Supported; the probe evidence ends in \"{NifModelProbe.AnimationStreamSuffix}\". The skeleton is the " +
+                    $"file the {BethesdaModelRegistration.SkeletonOption} option (the CLI's --skeleton) names, else the " +
+                    $"nearest ancestor {NifModelSkeletonResolver.SkeletonFileName} of the stream's virtual path, both " +
+                    $"through the companion resolver: exact names, nearest wins, no compatibility gate. Its nodes are read " +
+                    $"by the scene-graph rules, without its geometry, collision, materials or skins. The clips bind " +
+                    $"within it by exact name bytes; a name it lacks keeps that track native " +
+                    $"(\"{NifModelTargetNames.TargetNotInSkeletonReason}\"). The document is the skeleton's nodes and the " +
+                    $"clips, with a {NifModelSkeletonProvenance.Kind} Document row (path, SHA-256, rule, candidates, bound " +
+                    $"and unbound names). Not supported: no skeleton (\"{NifModelSkeletonResolver.NoSkeletonReason}\"), an " +
+                    $"explicit skeleton that names nothing, an ambiguous, unreadable or out-of-scope skeleton, and a " +
+                    $"stream whose clips drive nothing (\"{NifModelAnimationStreamReader.NoClipExpressibleReason}: \" and " +
+                    $"the first blocking reasons).")),
+            new ModelStaticAdmissionRule("animation-stream-key",
+                string.Create(culture,
+                    $"NIF {supportedVersion}, user version {NifModelProbe.SupportedUserVersion}, BS {animationOnlyBs}, " +
+                    $"whose roots are not animation sequences"),
+                string.Create(culture,
+                    $"Unsupported with the reason {NifModelProbe.AnimationStreamKeyCategory}: these BS versions are read " +
+                    $"only as .kf animation streams. When the footer lies beyond the probe prefix the probe is Supported " +
+                    $"and Tentative (block 0 is only a convention) and the read refuses such a file.")),
+            new ModelStaticAdmissionRule("mixed-roots",
+                "Footer roots that mix an NiSequence with other blocks, or an NiSequence that is not an NiControllerSequence",
+                string.Create(culture,
+                    $"Unsupported with the reason {NifModelProbe.AnimationStreamKeyCategory}: a .kf stream is read only " +
+                    $"when every root is an NiControllerSequence.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 "NIF 20.0.0.4, any user or BS version",
                 "Unsupported with the reason later-cut(2): the Oblivion-era meshes and the FNV 20.0.0.4 .kf files are " +
@@ -118,21 +162,18 @@ internal static class NifModelFormatMetadata
             new ModelStaticAdmissionRule("other-version",
                 "Any other NIF version, user version or BS version",
                 string.Create(culture,
-                    $"Unsupported with the reason other version: outside the cut-1a key ({supportedVersion}, user " +
-                    $"{NifModelProbe.SupportedUserVersion}, BS {supportedBs}).")),
-            new ModelStaticAdmissionRule("kf-root",
-                "A footer root that is an NiSequence, such as NiControllerSequence (block 0 stands in when the footer " +
-                "lies beyond the probe prefix)",
-                "Unsupported with the reason later-cut(1b): a .kf animation stream is recognized but read from cut 1b. " +
-                "The read refuses it as well."),
+                    $"Unsupported with the reason other version: outside the reader's keys ({supportedVersion}, user " +
+                    $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
+                    $"animation stream).")),
             new ModelStaticAdmissionRule("root-type",
-                "A footer root that is not an NiAVObject",
+                "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),
             new ModelStaticAdmissionRule("budgets",
                 string.Create(culture,
                     $"More than {NifModelReader.MaximumSourceBytes} source bytes, more than " +
                     $"{NifModelReader.MaximumBlocks} blocks, or more native-state rows (header, blocks, primitives, " +
-                    $"materials, images and skins) than the {ModelDocument.MaximumNativeStates} a document allows"),
+                    $"materials, images, skins, one per clip and a .kf's skeleton row) than the " +
+                    $"{ModelDocument.MaximumNativeStates} a document allows"),
                 "Not supported: refused before the allocation it would need, or as soon as the row count is known."),
             new ModelStaticAdmissionRule("corrupt-input",
                 "A header, block layout or footer inconsistent with the file, or a strictly decoded block (NiNode " +
@@ -216,8 +257,18 @@ internal static class NifModelFormatMetadata
                 "Controllers, interpolators, sequences, object palettes, keyframe data and other animation data inside " +
                 "a mesh",
                 string.Create(culture,
-                    $"Native only (\"{NifModelCoverage.AnimationReason}\"): kept as native state for cut 1b; no clip " +
-                    $"is created. An object palette that names an otherwise unnamed node is Typed for that name.")),
+                    $"Typed into clips: one per NiControllerSequence in its manager's list order, then one " +
+                    $"\"{NifModelAnimationReader.ControllersClipName}\" clip for the active, free-running transform, morph, " +
+                    $"property and visibility controllers, each with its clock, events and source policy and a " +
+                    $"{NifModelAnimationNativeState.Kind} native row. Transform channels (quaternion, Euler, and TBC or " +
+                    $"QUADRATIC rotations as Gamebryo Squad under the platform's policy), morph weights where the mesh " +
+                    $"carries the typed targets (\"{NifModelAnimationReasons.MorphTargetsNotTyped}\" otherwise), and " +
+                    $"material, texture-transform, UV and visibility tracks where a typed material or node is the target. " +
+                    $"A block or channel outside the Shared vocabulary stays native with its plan 2.1 reason (for example " +
+                    $"\"{NifModelAnimationCoverage.RefractionReason}\" or " +
+                    $"\"{NifModelAnimationReasons.BlendState}\"), and a {NifModelAnimationDiagnostics.NativeBlocksDiagnostic} " +
+                    $"diagnostic summarizes them. An object palette that names an otherwise unnamed node, or binds a " +
+                    $"target, is Typed.")),
             new ModelStaticAdmissionRule("particles-cameras-lights",
                 "Particle systems and their modifiers, cameras and lights",
                 string.Create(culture,

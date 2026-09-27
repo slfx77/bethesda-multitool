@@ -298,6 +298,33 @@ public sealed class NifModelAnimationReaderPropertyTests
     }
 
     /// <summary>
+    ///     An NiVisController whose NiBoolInterpolator holds a static false over an empty NiBoolData yields one Constant
+    ///     NodeVisibility track that is Step (Shared requires step visibility even for a held value; retail FO3 and FNV
+    ///     files carry it) and a valid document hiding the node. Control: a static true keeps the node visible.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StaticVisController_IsAConstantStepTrack(bool bigEndian)
+    {
+        var hidden = ReadFixture(StaticVisibilityFixture(bigEndian, 0));
+        var result = Read(hidden);
+
+        var track = Assert.Single(Assert.Single(result.Clips).PropertyTracks);
+        Assert.Equal(new ScenePropertyTarget(ScenePropertyKind.NodeVisibility, 1), track.Target);
+        Assert.Equal(SceneAnimationChannelState.Constant, track.Curve.State);
+        Assert.Equal(SceneInterpolation.Step, track.Curve.Interpolation);
+        var document = AssembleDocument(hidden, result.Clips);
+        SceneValidation.ValidateStructure(document, TestContext.Current.CancellationToken);
+        Assert.False(SampleVisible(document, 0, 0.5f, 1));
+
+        var shown = ReadFixture(StaticVisibilityFixture(bigEndian, 1));
+        var shownDocument = AssembleDocument(shown, Read(shown).Clips);
+        SceneValidation.ValidateStructure(shownDocument, TestContext.Current.CancellationToken);
+        Assert.True(SampleVisible(shownDocument, 0, 0.5f, 1));
+    }
+
+    /// <summary>
     ///     A shared NiMaterialProperty feeding two materials (ShapeA also carries an NiAlphaProperty, so the two shapes get
     ///     two materials from one property block) yields two MaterialAlpha tracks, one per fed material, and the document
     ///     validates. Control: the cut-1a first-only map names one material, and targets built from it yield one track.
@@ -642,6 +669,20 @@ public sealed class NifModelAnimationReaderPropertyTests
     }
 
     /// <summary>Root (node 0) over Lid (node 1, controller 2); 2 an NiVisController over NiBoolInterpolator 3 and NiBoolData 4 (CONST keys).</summary>
+    /// <summary>As <see cref="VisibilityFixture" /> with the interpolator's static value and an empty NiBoolData.</summary>
+    private static byte[] StaticVisibilityFixture(bool bigEndian, byte value)
+    {
+        var builder = new NifTestFileBuilder(bigEndian, Bs);
+        var root = builder.AddString("Root");
+        var lid = builder.AddString("Lid");
+        Add(builder, 0, "NiNode", Node(root, [1]));
+        Add(builder, 1, "NiNode", Node(lid, [], 2));
+        Add(builder, 2, VisController, SingleInterpController(1, 3, Active | ClampCycle));
+        Add(builder, 3, "NiBoolInterpolator", BoolInterpolator(4, value));
+        Add(builder, 4, "NiBoolData", BoolData(NifModelAnimationMorphTestSupport.Constant));
+        return builder.Build();
+    }
+
     private static byte[] VisibilityFixture(bool bigEndian, params (float Time, byte Value)[] keys)
     {
         var builder = new NifTestFileBuilder(bigEndian, Bs);

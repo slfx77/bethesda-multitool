@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
@@ -10,9 +11,10 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     The cut-1a NIF model reader (design section 2.3, plan sections 2 and 3): 20.2.0.7, user 11, BS 14, 21, 26, 32
-///     and 34, in either byte order, read straight into Shared's <see cref="ModelDocument" /> with an independent census
-///     of every header block.
+///     The NIF model reader (design section 2.3, plan sections 2 and 3; cut-1b plan section 4, slice 10): 20.2.0.7, user 11,
+///     a scene graph at BS 14, 21, 26, 32 and 34 or a <c>.kf</c> animation stream at those and BS 24, 25, 27, 28, 30, 31
+///     and 33, in either byte order, read straight into Shared's <see cref="ModelDocument" /> with an independent census of
+///     every header block.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -32,12 +34,26 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         transforms), with a mesh when their geometry was typed.
 ///     </para>
 ///     <para>
+///         Cut-1b slice 10, the switch-over (owner ruling D1: no option, flag or environment variable switches it): after
+///         the placements, the animation stage (<see cref="NifModelAnimationReader" />) reads the placed graph with the
+///         cut-1a material and geometry targets (<see cref="NifModelPropertyTargets.FromResults" />) under the read's
+///         platform; the document gains its clips, their <c>bmt.nif.animation.clip</c> native rows
+///         (<see cref="NifModelAnimationNativeState" />) and the stage's diagnostic
+///         (<see cref="NifModelAnimationDiagnostics" />); the stage's per-block decisions merge with the other sub-readers'
+///         (Typed wins) and an animation block it made no decision about takes its plan 2.1 table row
+///         (<see cref="NifModelAnimationCoverage" />) instead of the retired 'later-cut(1b): animation' reason; the row
+///         budget counts one row per clip (plan section 2.3). A file whose every footer root is an NiControllerSequence is
+///         a <c>.kf</c> animation stream and is read by <see cref="NifModelAnimationStreamReader" /> (the skeleton from
+///         <see cref="BethesdaModelRegistration.SkeletonOption" />, else the nearest ancestor <c>skeleton.nif</c>).
+///     </para>
+///     <para>
 ///         Reading: the bytes are read once under <see cref="MaximumSourceBytes" /> and hashed, parsed by NifParser,
-///         checked against the cut-1a key, decoded once per block by <see cref="NifBlockDecoder" /> (strict for NiNode
+///         checked against the reader's keys, decoded once per block by <see cref="NifBlockDecoder" /> (strict for NiNode
 ///         subclasses and the geometry, geometry-data and morph-data types; tolerant for the rest, with any failure
 ///         reported as a diagnostic and kept in native state; a property, texture or skin block a sub-reader types must
 ///         nevertheless have decoded exactly), and checked for layout and footer before anything is built. Corrupt input
-///         throws <see cref="InvalidDataException" />; an out-of-scope key or animation root throws
+///         throws <see cref="InvalidDataException" />; an out-of-scope key, a scene graph at an animation-only BS version,
+///         roots that mix a sequence with other blocks, and a <c>.kf</c> with no skeleton or no expressible clip throw
 ///         <see cref="NotSupportedException" />.
 ///     </para>
 ///     <para>
@@ -54,8 +70,9 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     /// <summary>
     ///     The most blocks one file may declare: one native-state row per block plus the header row must fit
     ///     <see cref="ModelDocument.MaximumNativeStates" />, which also keeps the census inside
-    ///     <see cref="ModelSourceCoverage.MaximumElements" />. The per-primitive, per-material and per-image rows are
-    ///     checked once they are known, and a file whose rows together exceed the budget is not supported.
+    ///     <see cref="ModelSourceCoverage.MaximumElements" />. The per-primitive, per-material, per-image, per-skin and
+    ///     per-clip rows are checked once they are known (<see cref="CheckRowBudget" />), and a file whose rows together
+    ///     exceed the budget is not supported.
     /// </summary>
     public const int MaximumBlocks = ModelDocument.MaximumNativeStates - 1;
 
@@ -143,11 +160,21 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var decoder = new NifBlockDecoder(schema, info, bytes);
         var footer = decoder.ValidateLayout();
         var census = NifModelCoverage.Census(decoder.Header);
-        CheckRoots(schema, info, footer);
-        var blocks = DecodeBlocks(decoder, schema, info, cancellationToken);
+        var isAnimationStream = IsAnimationStream(schema, info, footer);
+        if (!isAnimationStream && NifModelProbe.GraphScopeRejection(info.BsVersion) is { } graphRejection)
+        {
+            throw new NotSupportedException(graphRejection);
+        }
 
+        var blocks = DecodeBlocks(decoder, schema, info, cancellationToken);
         var state = new NifModelReadState(item, context.NativeDetail, bytes, sha256, info, schema, decoder, footer,
             blocks);
+        if (isAnimationStream)
+        {
+            return NifModelAnimationStreamReader.Read(FormatId, state, context, cache, census, units, platform,
+                cancellationToken);
+        }
+
         var reachable = NifModelCoverage.ReferenceReachability(blocks, footer.Roots, cancellationToken);
         var palette = NifModelPaletteNames.Read(state, reachable, cancellationToken);
         var graph = NifModelNodeReader.Read(state, palette, cancellationToken);
@@ -172,37 +199,39 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var paletteDispositions = NifModelPaletteNames.Dispositions(graph);
         graph = NifModelNodeReader.WithPlacements(graph, new NifModelNodePlacements(geometry.MeshByNode,
             skinResult.SkinByNode, skinResult.JointNodes, layers.BillboardByNode));
-        var rowCount = 1L + blocks.Length + geometry.PrimitiveRows.Count + materialResult.NativeRows.Count +
-                       textureResult.NativeRows.Count + skinResult.NativeRows.Count;
-        if (rowCount > ModelDocument.MaximumNativeStates)
-        {
-            throw new NotSupportedException(
-                $"The NIF's {blocks.Length} blocks, {geometry.PrimitiveRows.Count} primitives, " +
-                $"{materialResult.NativeRows.Count} materials, {textureResult.NativeRows.Count} images and " +
-                $"{skinResult.NativeRows.Count} skins need more native-state rows than the " +
-                $"{ModelDocument.MaximumNativeStates} a document allows.");
-        }
+
+        // Cut-1b slice 10: the animation stage runs on the placed graph with the cut-1a targets, unconditionally.
+        var targets = NifModelPropertyTargets.FromResults(materialResult, geometry);
+        var animation = NifModelAnimationReader.ReadNif(state, graph, targets, platform, cancellationToken);
+        CheckRowBudget(blocks.Length, geometry.PrimitiveRows.Count, materialResult.NativeRows.Count,
+            textureResult.NativeRows.Count, skinResult.NativeRows.Count, animation.Clips.Count, 0);
+        state.Diagnostics.AddRange(NifModelAnimationDiagnostics.ForClassifications(animation.Clips.Count,
+            NifModelAnimationCoverage.ClassifyFile(state, animation, cancellationToken)));
 
         var dispositions = MergeDispositions(geometry.Dispositions, materialResult.Dispositions,
-            textureResult.Dispositions, skinResult.Dispositions, layers.Dispositions, paletteDispositions);
+            textureResult.Dispositions, skinResult.Dispositions, layers.Dispositions, paletteDispositions,
+            animation.Dispositions);
+        var particleOnly = NifModelAnimationCoverage.ParticleReach(state, cancellationToken);
         var classifications = new ModelSourceClassification[blocks.Length];
         for (var i = 0; i < classifications.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             classifications[i] = NifModelCoverage.Classify(schema, i, blocks[i].Type,
                 graph.OccurrencesByBlock[i].Count > 0, reachable[i],
-                dispositions.TryGetValue(i, out var disposition) ? disposition : null);
+                dispositions.TryGetValue(i, out var disposition) ? disposition : null, particleOnly.Contains(i));
         }
 
+        var clipRows = NifModelAnimationNativeState.Build(state, animation, 0, cancellationToken);
         var prebuiltRows = materialResult.NativeRows.Concat(textureResult.NativeRows).Concat(skinResult.NativeRows)
-            .ToArray();
+            .Concat(clipRows).ToArray();
         var nativeStates = NifModelNativeState.Build(state, graph, geometry, prebuiltRows,
             FedTargets(materialResult, textureResult, skinResult, layers), layers.NodeFactsByBlock, cancellationToken);
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
         var document = new ModelDocument(FormatId, name, [new SceneDefinition(name, graph.RootNodeIndices)],
             graph.Nodes, geometry.Meshes, materialResult.Materials, textureResult.Images, materialResult.Samplers,
-            sourceIdentity: item.Reference.ToString(), skins: skinResult.Skins, diagnostics: state.Diagnostics,
-            units: units, sourceBasis: NifModelUnits.Basis, nativeStates: nativeStates, layerSets: layers.LayerSets)
+            animation.Clips, sourceIdentity: item.Reference.ToString(), skins: skinResult.Skins,
+            diagnostics: state.Diagnostics, units: units, sourceBasis: NifModelUnits.Basis, nativeStates: nativeStates,
+            layerSets: layers.LayerSets)
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256)
         };
@@ -241,8 +270,148 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     }
 
     /// <summary>
+    ///     The native-state row budget (plan section 2.3; cut-1b slice 10): one header row, one row per block, per
+    ///     emitted primitive, material, image and skin, one <c>bmt.nif.animation.clip</c> row per clip and, for a
+    ///     <c>.kf</c>, the <c>bmt.nif.animation.skeleton</c> row must together fit
+    ///     <see cref="ModelDocument.MaximumNativeStates" />.
+    /// </summary>
+    /// <param name="blocks">The file's blocks.</param>
+    /// <param name="primitives">The primitive rows.</param>
+    /// <param name="materials">The material rows.</param>
+    /// <param name="images">The image rows.</param>
+    /// <param name="skins">The skin rows.</param>
+    /// <param name="clips">The clips (one row each).</param>
+    /// <param name="skeletonRows">1 for a <c>.kf</c> (its skeleton provenance row), 0 for a scene graph.</param>
+    /// <exception cref="NotSupportedException">The rows exceed the budget.</exception>
+    internal static void CheckRowBudget(int blocks, int primitives, int materials, int images, int skins, int clips,
+        int skeletonRows)
+    {
+        var rowCount = 1L + blocks + primitives + materials + images + skins + clips + skeletonRows;
+        if (rowCount > ModelDocument.MaximumNativeStates)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The NIF's {blocks} blocks, {primitives} primitives, {materials} materials, {images} images, " +
+                $"{skins} skins, {clips} clips and {skeletonRows} skeleton row(s) need more native-state rows than " +
+                $"the {ModelDocument.MaximumNativeStates} a document allows."));
+        }
+    }
+
+    /// <summary>
+    ///     Classifies the footer roots (plan section 1, self-check 7; cut-1b slice 10): true for a <c>.kf</c> animation
+    ///     stream, whose every root is an NiControllerSequence; false for a scene graph, whose every root must be an
+    ///     NiAVObject.
+    /// </summary>
+    /// <param name="schema">The nif.xml definitions.</param>
+    /// <param name="info">NifParser's header and block table.</param>
+    /// <param name="footer">The validated footer.</param>
+    /// <returns>True for a <c>.kf</c> animation stream.</returns>
+    /// <exception cref="NotSupportedException">
+    ///     An animation-sequence root sits beside a root that is not an NiControllerSequence (or is itself an NiSequence
+    ///     that is not one).
+    /// </exception>
+    /// <exception cref="InvalidDataException">A scene-graph root is not an NiAVObject.</exception>
+    internal static bool IsAnimationStream(NifSchema schema, NifInfo info, NifFooter footer)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentNullException.ThrowIfNull(info);
+        ArgumentNullException.ThrowIfNull(footer);
+        string? sequenceRoot = null;
+        foreach (var root in footer.Roots)
+        {
+            var type = info.Blocks[root].TypeName;
+            if (NifModelProbe.IsAnimationRoot(type))
+            {
+                sequenceRoot ??= type;
+            }
+        }
+
+        if (sequenceRoot is not null)
+        {
+            foreach (var root in footer.Roots)
+            {
+                if (!NifModelProbe.IsAnimationStreamRoot(info.Blocks[root].TypeName))
+                {
+                    throw new NotSupportedException(NifModelProbe.MixedRootsReason(sequenceRoot));
+                }
+            }
+
+            return true;
+        }
+
+        for (var i = 0; i < footer.Roots.Count; i++)
+        {
+            var root = footer.Roots[i];
+            var type = info.Blocks[root].TypeName;
+            if (!schema.Inherits(type, "NiAVObject"))
+            {
+                throw new InvalidDataException(
+                    $"NIF footer root {i} is block {root} ({type}), which is not an NiAVObject.");
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     Decodes every block once: NiNode subclasses and the geometry types strictly, every other block tolerantly (a
+    ///     strict failure is corrupt input).
+    /// </summary>
+    /// <exception cref="InvalidDataException">A strictly decoded block does not decode exactly.</exception>
+    internal static NifDecodedBlock[] DecodeBlocks(NifBlockDecoder decoder, NifSchema schema, NifInfo info,
+        CancellationToken cancellationToken)
+    {
+        var blocks = new NifDecodedBlock[info.Blocks.Count];
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var type = info.Blocks[i].TypeName;
+            var mode = schema.Inherits(type, "NiNode") || NifModelGeometryReader.IsStrictType(type)
+                ? NifDecodeMode.Strict
+                : NifDecodeMode.Tolerant;
+            try
+            {
+                blocks[i] = decoder.Decode(i, mode);
+            }
+            catch (NifDecodeException failure)
+            {
+                throw new InvalidDataException(failure.Message, failure);
+            }
+        }
+
+        return blocks;
+    }
+
+    /// <summary>Adds one diagnostic per block kept from a partial decode (bounded, with one overflow row).</summary>
+    internal static void AddDecodeDiagnostics(NifModelReadState state)
+    {
+        var incomplete = state.Blocks.Where(block => !block.IsComplete).ToList();
+        foreach (var block in incomplete.Take(MaximumDecodeDiagnostics))
+        {
+            var detail = block.Failure?.Message ??
+                         (block.Problems.Count > 0
+                             ? $"{block.Problems.Count} problem(s), first: {block.Problems[0].Message}"
+                             : $"consumed {block.ConsumedBytes} of {block.Size} bytes");
+            if (detail.Length > 2048)
+            {
+                detail = detail[..2048] + " [truncated]";
+            }
+
+            state.Diagnostics.Add(new SceneDiagnostic(DecodeIncompleteDiagnostic, DocumentText.Raw(
+                $"Block {block.Index} ({block.Type}) is kept as native state from a partial decode: {detail}")));
+        }
+
+        if (incomplete.Count > MaximumDecodeDiagnostics)
+        {
+            state.Diagnostics.Add(new SceneDiagnostic(DecodeIncompleteDiagnostic, DocumentText.Raw(
+                $"{incomplete.Count - MaximumDecodeDiagnostics} more block(s) are kept from partial decodes; " +
+                "see their bmt.nif.block native state.")));
+        }
+    }
+
+    /// <summary>
     ///     Merges the sub-readers' coverage decisions. They decide disjoint block kinds (geometry, properties and texture
-    ///     sets, source textures, skins, LOD data, object palettes); should two ever decide the same block, Typed wins.
+    ///     sets, source textures, skins, LOD data, object palettes, and since cut-1b slice 10 the animation blocks); should
+    ///     two ever decide the same block, Typed wins, and between two NativeOnly decisions the earlier argument's.
     /// </summary>
     private static Dictionary<int, NifModelBlockDisposition> MergeDispositions(
         params IReadOnlyDictionary<int, NifModelBlockDisposition>[] decisions)
@@ -292,78 +461,5 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         }
 
         return targets;
-    }
-
-    /// <summary>
-    ///     Every footer root must be an NiAVObject (plan section 1, self-check 7); an animation-sequence root is a
-    ///     <c>.kf</c> stream, which is recognized but read from cut 1b.
-    /// </summary>
-    private static void CheckRoots(NifSchema schema, NifInfo info, NifFooter footer)
-    {
-        for (var i = 0; i < footer.Roots.Count; i++)
-        {
-            var root = footer.Roots[i];
-            var type = info.Blocks[root].TypeName;
-            if (NifModelProbe.IsAnimationRoot(type))
-            {
-                throw new NotSupportedException(NifModelProbe.AnimationRootReason(type));
-            }
-
-            if (!schema.Inherits(type, "NiAVObject"))
-            {
-                throw new InvalidDataException(
-                    $"NIF footer root {i} is block {root} ({type}), which is not an NiAVObject.");
-            }
-        }
-    }
-
-    private static NifDecodedBlock[] DecodeBlocks(NifBlockDecoder decoder, NifSchema schema, NifInfo info,
-        CancellationToken cancellationToken)
-    {
-        var blocks = new NifDecodedBlock[info.Blocks.Count];
-        for (var i = 0; i < blocks.Length; i++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var type = info.Blocks[i].TypeName;
-            var mode = schema.Inherits(type, "NiNode") || NifModelGeometryReader.IsStrictType(type)
-                ? NifDecodeMode.Strict
-                : NifDecodeMode.Tolerant;
-            try
-            {
-                blocks[i] = decoder.Decode(i, mode);
-            }
-            catch (NifDecodeException failure)
-            {
-                throw new InvalidDataException(failure.Message, failure);
-            }
-        }
-
-        return blocks;
-    }
-
-    private static void AddDecodeDiagnostics(NifModelReadState state)
-    {
-        var incomplete = state.Blocks.Where(block => !block.IsComplete).ToList();
-        foreach (var block in incomplete.Take(MaximumDecodeDiagnostics))
-        {
-            var detail = block.Failure?.Message ??
-                         (block.Problems.Count > 0
-                             ? $"{block.Problems.Count} problem(s), first: {block.Problems[0].Message}"
-                             : $"consumed {block.ConsumedBytes} of {block.Size} bytes");
-            if (detail.Length > 2048)
-            {
-                detail = detail[..2048] + " [truncated]";
-            }
-
-            state.Diagnostics.Add(new SceneDiagnostic(DecodeIncompleteDiagnostic, DocumentText.Raw(
-                $"Block {block.Index} ({block.Type}) is kept as native state from a partial decode: {detail}")));
-        }
-
-        if (incomplete.Count > MaximumDecodeDiagnostics)
-        {
-            state.Diagnostics.Add(new SceneDiagnostic(DecodeIncompleteDiagnostic, DocumentText.Raw(
-                $"{incomplete.Count - MaximumDecodeDiagnostics} more block(s) are kept from partial decodes; " +
-                "see their bmt.nif.block native state.")));
-        }
     }
 }

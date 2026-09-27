@@ -8,8 +8,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Cut-1b slices 4, 6, 7 and 14 (plan sections 1.6 and 1.8, owner rulings D6, D7 and D11, RE-21, RE-22 and RE-23,
 ///     SA4): assembles the slice 1, 2, 3, 5, 7 and 14 components into Shared clips. One clip per NiControllerSequence,
 ///     and for a <c>.nif</c> one <c>(controllers)</c> clip for the free-running NiTransformControllers,
-///     NiGeomMorpherControllers and (slice 14) property and visibility controllers. A component that tests call directly:
-///     NifModelReader does not call it until the switch-over (slice 10), so every shipped output is unchanged.
+///     NiGeomMorpherControllers and (slice 14) property and visibility controllers. Since the switch-over (slice 10)
+///     <see cref="NifModelReader" /> calls it on every read: <see cref="ReadNif(NifModelReadState, NifModelNodeGraph, NifModelPropertyTargets, NifPackedPlatformSelection, CancellationToken)" />
+///     on a <c>.nif</c>'s placed graph with the cut-1a targets, and
+///     <see cref="ReadKf(NifModelReadState, NifModelNodeGraph, NifPackedPlatformSelection, CancellationToken)" /> on a
+///     <c>.kf</c> bound to its resolved skeleton (<see cref="NifModelAnimationStreamReader" />). Component tests still call
+///     it directly.
 /// </summary>
 /// <remarks>
 ///     <para>Sequence clips (slice 4):</para>
@@ -75,6 +79,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             reason; two blocks binding one morph both stay native (RE-21 step 7); the others map through
 ///             <see cref="NifModelAnimationMorphs" /> and <see cref="NifModelMorphTracks" /> into one whole-vector track or
 ///             per-target tracks per occurrence, with the controlled block's Priority as each track's source policy.
+///             Slice 10: when the targets know the document's meshes (<see cref="NifModelPropertyTargets.KnowsMeshes" />),
+///             a morph binding whose target occurrences do not all draw a mesh carrying exactly the morph data's targets
+///             stays native (<see cref="NifModelAnimationReasons.MorphTargetsNotTyped" />): the cut-1a readers did not type
+///             those targets, and Shared would refuse the channel. A <c>.kf</c> document has no mesh, so none binds there.
 ///         </item>
 ///         <item>
 ///             A sequence that is admitted becomes a clip even when every one of its channels stays native: the clip then
@@ -143,6 +151,7 @@ internal sealed class NifModelAnimationReader
 
     private readonly NifModelAnimationSource _source;
     private readonly NifModelSquadPolicy _squad;
+    private readonly NifModelPropertyTargets _targets;
     private readonly NifModelPropertyTracks _properties;
     private readonly CancellationToken _cancellationToken;
     private readonly List<SceneAnimation> _clips = [];
@@ -154,6 +163,7 @@ internal sealed class NifModelAnimationReader
     {
         _source = new NifModelAnimationSource(state);
         _squad = NifModelSquadPolicy.Resolve(state.Info.IsBigEndian, platform);
+        _targets = targets;
         _properties = new NifModelPropertyTracks(_source, targets, bindsPropertiesInFile, cancellationToken);
         _cancellationToken = cancellationToken;
     }
@@ -245,7 +255,9 @@ internal sealed class NifModelAnimationReader
 
     /// <summary>
     ///     Reads a <c>.kf</c>'s clips: its footer-root sequences in footer order, bound within the resolved skeleton
-    ///     (slice 3's resolver output). Track node indices are the skeleton graph's.
+    ///     (slice 3's resolver output). Track node indices are the skeleton graph's. The targets are
+    ///     <see cref="NifModelPropertyTargets.SkeletonOnly" /> (D12: the document holds the skeleton's nodes and no mesh or
+    ///     material), so no property or morph channel binds.
     /// </summary>
     /// <param name="state">The <c>.kf</c>'s read state (parsed and decoded; a <c>.kf</c> has no scene graph of its own).</param>
     /// <param name="skeleton">The resolved skeleton's node graph.</param>
@@ -259,7 +271,7 @@ internal sealed class NifModelAnimationReader
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(skeleton);
         ArgumentNullException.ThrowIfNull(platform);
-        var reader = new NifModelAnimationReader(state, platform, NifModelPropertyTargets.None, false,
+        var reader = new NifModelAnimationReader(state, platform, NifModelPropertyTargets.SkeletonOnly, false,
             cancellationToken);
         var targets = NifModelTargetNames.ForSkeleton(skeleton);
         foreach (var root in state.Footer.Roots)
@@ -898,6 +910,13 @@ internal sealed class NifModelAnimationReader
                 continue;
             }
 
+            if (!_targets.AdmitsMorphChannels(group[0].Match.Occurrences, data.MorphCount - 1))
+            {
+                GroupNative(sequence, group, pending, NifModelAnimationReasons.MorphTargetsNotTyped,
+                    NifModelAnimationReasons.MorphTargetsNotTypedCode);
+                continue;
+            }
+
             var slots = new List<(int Ordinal, NifControlledBlockView Block, int Morph)>();
             foreach (var (ordinal, block, _) in group)
             {
@@ -1345,6 +1364,13 @@ internal sealed class NifModelAnimationReader
                 out var dataCode))
         {
             MorpherNative(controller, slotBlocks, dataReason, dataCode);
+            return;
+        }
+
+        if (!_targets.AdmitsMorphChannels(graph.OccurrencesByBlock[target], data.MorphCount - 1))
+        {
+            MorpherNative(controller, slotBlocks, NifModelAnimationReasons.MorphTargetsNotTyped,
+                NifModelAnimationReasons.MorphTargetsNotTypedCode);
             return;
         }
 

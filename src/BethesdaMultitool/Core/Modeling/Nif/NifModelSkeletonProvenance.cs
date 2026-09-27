@@ -6,15 +6,15 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     Cut-1b slice 3: the provenance of a <c>.kf</c>'s resolved skeleton, for the future document native-state row
+///     Cut-1b slice 3: the provenance of a <c>.kf</c>'s resolved skeleton, for the document native-state row
 ///     <c>bmt.nif.animation.skeleton</c> (plan sections 1.7 and 2.2): the chosen path and occurrence, the SHA-256 of the
 ///     skeleton bytes, the rule name, every candidate examined, and the target names that bound and did not bind (with
 ///     their typed reasons).
 /// </summary>
 /// <remarks>
 ///     Names are listed once each, by exact bytes, in the order the caller's matches first give them; the same name
-///     always binds the same way in one map, so nothing is lost. The row itself is emitted from slice 10, when the
-///     reader admits <c>.kf</c> files; <see cref="ToNativeState" /> builds it now so its shape is tested.
+///     always binds the same way in one map, so nothing is lost. Since slice 10 the <c>.kf</c> path
+///     (<see cref="NifModelAnimationStreamReader" />) emits the row with every controlled block's target name.
 /// </remarks>
 internal sealed class NifModelSkeletonProvenance
 {

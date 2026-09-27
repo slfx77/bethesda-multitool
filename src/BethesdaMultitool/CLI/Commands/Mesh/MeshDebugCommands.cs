@@ -33,6 +33,7 @@ internal static class MeshDebugCommands
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
+        var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the result with the shared model information JSON schema" };
         var command = new Command("validate",
@@ -41,11 +42,12 @@ internal static class MeshDebugCommands
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
+        command.Options.Add(skeleton);
         command.Options.Add(dataRoot);
         command.Options.Add(json);
         command.SetAction((parse, token) => ExecuteValidateAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(json), Console.Out, Console.OpenStandardOutput(), Console.Error, token,
-            dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform)));
+            dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton)));
         return command;
     }
 
@@ -64,6 +66,7 @@ internal static class MeshDebugCommands
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
+        var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the shared model information JSON with every fidelity row" };
         var command = new Command("fidelity",
@@ -74,12 +77,13 @@ internal static class MeshDebugCommands
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
+        command.Options.Add(skeleton);
         command.Options.Add(dataRoot);
         command.Options.Add(json);
         command.SetAction((parse, token) => ExecuteFidelityAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale), parse.GetValue(json), Console.Out,
             Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot),
-            platform: parse.GetValue(platform)));
+            platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton)));
         return command;
     }
 
@@ -102,6 +106,7 @@ internal static class MeshDebugCommands
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
+        var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var native = new Option<bool>("--native")
         {
@@ -118,6 +123,7 @@ internal static class MeshDebugCommands
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
+        command.Options.Add(skeleton);
         command.Options.Add(dataRoot);
         command.Options.Add(native);
         command.Options.Add(output);
@@ -125,7 +131,7 @@ internal static class MeshDebugCommands
         command.SetAction((parse, token) => ExecuteDumpAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(native), Console.OpenStandardOutput(), Console.Error, token,
             dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform), outputPath: parse.GetValue(output),
-            overwrite: parse.GetValue(overwrite)));
+            overwrite: parse.GetValue(overwrite), skeleton: parse.GetValue(skeleton)));
         return command;
     }
 
@@ -137,6 +143,7 @@ internal static class MeshDebugCommands
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
+        var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var scale = MeshCommand.CreateScaleOption();
         var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing package; otherwise skip it" };
@@ -147,12 +154,14 @@ internal static class MeshDebugCommands
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
+        command.Options.Add(skeleton);
         command.Options.Add(dataRoot);
         command.Options.Add(scale);
         command.Options.Add(overwrite);
         command.SetAction((parse, token) => ExecutePackageAsync(parse.GetValue(input)!, parse.GetValue(output)!,
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(scale), parse.GetValue(overwrite), Console.Out,
-            Console.Error, token, dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform)));
+            Console.Error, token, dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform),
+            skeleton: parse.GetValue(skeleton)));
         return command;
     }
 
@@ -160,12 +169,13 @@ internal static class MeshDebugCommands
     /// <returns>The Shared exit code (0, or 1 for a read or validation failure), 1 for a failure outside a result, or 130.</returns>
     internal static Task<int> ExecuteValidateAsync(string input, string? entry, string? game, bool json,
         TextWriter textOutput, Stream jsonOutput, TextWriter error, CancellationToken cancellationToken,
-        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null)
+        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null,
+        string? skeleton = null)
     {
         return GuardAsync(async () =>
         {
             var result = await BethesdaModelWorkflow.ValidateAsync(input, entry, game, platform, dataRoots, memory,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken, skeleton).ConfigureAwait(false);
             await WriteInfoAsync(result, json, false, textOutput, jsonOutput, cancellationToken).ConfigureAwait(false);
             return result.ExitCode;
         }, error, cancellationToken);
@@ -176,12 +186,12 @@ internal static class MeshDebugCommands
     internal static Task<int> ExecuteFidelityAsync(string input, string? entry, string? game, string format,
         double scale, bool json, TextWriter textOutput, Stream jsonOutput, TextWriter error,
         CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
-        string? platform = null)
+        string? platform = null, string? skeleton = null)
     {
         return GuardAsync(async () =>
         {
             var result = await BethesdaModelWorkflow.FidelityAsync(input, entry, format, scale, game, platform,
-                dataRoots, memory, cancellationToken).ConfigureAwait(false);
+                dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false);
             await WriteInfoAsync(result, json, true, textOutput, jsonOutput, cancellationToken).ConfigureAwait(false);
             return result.ExitCode;
         }, error, cancellationToken);
@@ -226,6 +236,7 @@ internal static class MeshDebugCommands
     /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
     /// <param name="outputPath">The JSON file to publish instead of writing to <paramref name="jsonOutput" />, or null.</param>
     /// <param name="overwrite">Whether an existing <paramref name="outputPath" /> may be replaced.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null.</param>
     /// <returns>
     ///     The Shared exit code (0 complete, 1 failed or not a model, 2 ambiguous), 1 with a message for a failure outside
     ///     a result (an existing file output without <paramref name="overwrite" /> included), or 130 on cancellation.
@@ -233,15 +244,15 @@ internal static class MeshDebugCommands
     internal static Task<int> ExecuteDumpAsync(string input, string? entry, string? game, bool includeNative,
         Stream jsonOutput, TextWriter error, CancellationToken cancellationToken, ModelMemoryGate? memory = null,
         IReadOnlyList<string>? dataRoots = null, string? platform = null, string? outputPath = null,
-        bool overwrite = false)
+        bool overwrite = false, string? skeleton = null)
     {
         return GuardAsync(async () =>
         {
             var result = outputPath is null
                 ? await BethesdaModelWorkflow.DumpAsync(input, entry, jsonOutput, includeNative, game, platform,
-                    dataRoots, memory, cancellationToken).ConfigureAwait(false)
+                    dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false)
                 : await BethesdaModelWorkflow.DumpToFileAsync(input, entry, outputPath, overwrite, includeNative, game,
-                    platform, dataRoots, memory, cancellationToken).ConfigureAwait(false);
+                    platform, dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false);
             if (result.Reason is { } reason)
             {
                 await error.WriteLineAsync(reason).ConfigureAwait(false);
@@ -272,15 +283,17 @@ internal static class MeshDebugCommands
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="dataRoots">Data folders to resolve textures from; null or empty infers one.</param>
     /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null.</param>
     /// <returns>The Shared exit code (0 published or skipped, 1 failed), 1 with a message outside a result, or 130.</returns>
     internal static Task<int> ExecutePackageAsync(string input, string output, string? entry, string? game,
         double scale, bool overwrite, TextWriter standardOutput, TextWriter error, CancellationToken cancellationToken,
-        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null)
+        ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null,
+        string? skeleton = null)
     {
         return GuardAsync(async () =>
         {
             var result = await BethesdaModelWorkflow.PackageAsync(input, entry, output, scale, overwrite, game, platform,
-                dataRoots, memory, cancellationToken).ConfigureAwait(false);
+                dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false);
             ModelPackageTextFormatter.Write(standardOutput, result, CancellationToken.None);
             return result.ExitCode;
         }, error, cancellationToken);

@@ -36,7 +36,8 @@ public class NifModelPaletteNameTests
     /// <summary>
     ///     The unnamed node takes "Bip01 Head" from the palette and the palette is Typed; the named node keeps "Own" and
     ///     the differing palette name is native only. Control: when every node has its own name, the palette supplies no
-    ///     display name and stays NativeOnly with the animation reason.
+    ///     display name and, since no animation binding used it either, stays NativeOnly with its plan 2.1 row (cut-1b
+    ///     slice 10; the 'later-cut(1b)' reason is retired).
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -60,7 +61,7 @@ public class NifModelPaletteNameTests
 
         var allNamed = Read(Fixture(objects, "Named")).Coverage.GetClassification("block:2");
         Assert.Equal(ModelSourceCoverageKind.NativeOnly, allNamed.Kind);
-        Assert.Equal(NifModelCoverage.AnimationReason, allNamed.Reason);
+        Assert.Equal(NifModelAnimationCoverage.PaletteNoBindingReason, allNamed.Reason);
     }
 
     /// <summary>

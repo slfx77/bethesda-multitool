@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 internal enum NifModelSkeletonRule
 {
     /// <summary>
-    ///     The explicit skeleton path (the future <c>bmt.skeleton</c> option and <c>--skeleton</c> switch), which always
+    ///     The explicit skeleton path (the <c>bmt.skeleton</c> option and the CLI's <c>--skeleton</c>), which always
     ///     wins: when one is supplied the walk-up is not consulted, even when the explicit path is missing.
     /// </summary>
     Explicit,

@@ -279,8 +279,10 @@ public sealed class MeshDebugCommandTests : IDisposable
     }
 
     /// <summary>
-    ///     The variants are exactly the probe's evidence for the ten supported keys, and the default units are the
-    ///     resolver's no-game answer. Control: a deferred key (BS 24) probes Unsupported and is not listed.
+    ///     The variants are exactly the probe's evidence for the ten scene-graph keys and, since cut-1b slice 10, the
+    ///     twenty-four .kf stream keys (every BS version a .kf is read at, both byte orders, with the .kf suffix), and the
+    ///     default units are the resolver's no-game answer. Control: a scene graph at an animation-only BS version (BS 24)
+    ///     probes Unsupported and its evidence is not listed; no rule keeps the retired 'later-cut(1b)' handling.
     /// </summary>
     [Fact]
     public void FormatMetadata_VariantsAreTheKeysTheProbeSupports()
@@ -298,11 +300,27 @@ public sealed class MeshDebugCommandTests : IDisposable
             }
         }
 
-        Assert.Equal(NifTestFileBuilder.CutOneABsVersions.Length * 2, metadata.SupportedVariants.Count);
-        var deferred = NifModelTestSupport.Probe(NifModelTestSupport.IdentityPrefix(
-            "Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 11, 3, 24), isComplete: false);
+        foreach (var bs in NifModelProbe.AnimationStreamBsVersions)
+        {
+            foreach (var bigEndian in new[] { false, true })
+            {
+                var builder = new NifTestFileBuilder(bigEndian, bs);
+                builder.AddBlock("NiControllerSequence", w => w.U32(0));
+                var probe = NifModelTestSupport.Probe(builder.Build());
+                Assert.Equal(ModelProbeKind.Supported, probe.Kind);
+                Assert.Contains(probe.Evidence!.Description, metadata.SupportedVariants);
+            }
+        }
+
+        Assert.Equal((NifTestFileBuilder.CutOneABsVersions.Length + NifModelProbe.AnimationStreamBsVersions.Count) * 2,
+            metadata.SupportedVariants.Count);
+        var deferred = NifModelTestSupport.Probe(NifModelTestSupport.SingleTriShape(Streams(QuadVertices),
+            QuadTriangles, false, 24));
         Assert.Equal(ModelProbeKind.Unsupported, deferred.Kind);
         Assert.DoesNotContain(deferred.Evidence!.Description, metadata.SupportedVariants);
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "kf-stream");
+        Assert.DoesNotContain(metadata.AdmissionRules,
+            rule => rule.Handling.Contains("later-cut(1b)", StringComparison.Ordinal));
         Assert.Equal(GameProfiles.For(BethesdaGame.FalloutNewVegas).Units.MetersPerUnit,
             metadata.DefaultUnits.MetersPerUnit);
         Assert.Equal(SceneValueProvenance.Assumed, metadata.DefaultUnits.Provenance);

@@ -15,8 +15,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Only palettes reachable from the footer roots through Ref links (normally through the root's
 ///     NiControllerManager Object Palette) and decoded exactly are read. When two palette entries give one block
 ///     different names, neither is used and a diagnostic names both. A palette whose names became display names is
-///     Typed (<see cref="Dispositions" />); any other stays NativeOnly with the animation category reason
-///     ("later-cut(1b)"), since the palette otherwise serves animation targeting.
+///     Typed (<see cref="Dispositions" />); since cut-1b slice 10 a palette the animation stage bound a target through
+///     is Typed too, and any other takes the plan 2.1 table row
+///     (<see cref="NifModelAnimationCoverage.PaletteNoBindingReason" />).
 /// </remarks>
 internal sealed class NifModelPaletteNames
 {

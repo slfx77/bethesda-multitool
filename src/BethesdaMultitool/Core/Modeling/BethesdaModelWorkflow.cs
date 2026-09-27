@@ -35,6 +35,13 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         own source). The workflow owns that source and disposes it after the operation and every returned handle.
 ///     </para>
 ///     <para>
+///         Skeletons (cut-1b slice 10): a <c>--skeleton</c> file is opened as a <see cref="BethesdaSkeletonCompanion" />,
+///         its full path becomes the <see cref="BethesdaModelRegistration.SkeletonOption" /> app option, and its resolver
+///         is composed over the texture resolver, so a <c>.kf</c> read finds exactly that file; without it the reader walks
+///         up to the nearest ancestor <c>skeleton.nif</c> through the texture resolver. The workflow owns the companion as
+///         it owns the texture source.
+///     </para>
+///     <para>
 ///         Debug commands (plan section 5, "Debug commands"): <see cref="ValidateAsync" /> and
 ///         <see cref="FidelityAsync" /> go through the Shared inspection operation like <see cref="InfoAsync" />;
 ///         <see cref="DumpAsync" /> goes through the Shared <see cref="ModelDumpOperation" /> (the exact schema-version-1 JSON of
@@ -100,9 +107,13 @@ public static class BethesdaModelWorkflow
     ///     The console a big-endian NIF was shipped for (<c>x360</c> or <c>ps3</c>), or null when not established (the
     ///     reader then assumes X360 and says so).
     /// </param>
+    /// <param name="skeleton">
+    ///     The skeleton path a <c>.kf</c> binds to (<see cref="BethesdaModelRegistration.SkeletonOption" />), exactly as
+    ///     the companion resolver knows it, or null to walk up from the <c>.kf</c>.
+    /// </param>
     /// <returns>The immutable option bag.</returns>
     public static IReadOnlyDictionary<string, string> CreateAppOptions(string? game, string? gameEvidence = null,
-        string? platform = null)
+        string? platform = null, string? skeleton = null)
     {
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(game) && !string.Equals(game, "auto", StringComparison.OrdinalIgnoreCase))
@@ -116,6 +127,11 @@ public static class BethesdaModelWorkflow
             options[BethesdaModelRegistration.PlatformOption] = platform;
         }
 
+        if (!string.IsNullOrWhiteSpace(skeleton))
+        {
+            options[BethesdaModelRegistration.SkeletonOption] = skeleton;
+        }
+
         return options;
     }
 
@@ -124,13 +140,14 @@ public static class BethesdaModelWorkflow
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <returns>A pixel-free inspection request.</returns>
     public static ModelInfoRequest CreateInspectionRequest(ModelInputItem item, string? game,
-        ModelCompanionResolver? resolver = null, string? platform = null)
+        ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            appOptions: CreateAppOptions(game, platform: platform), companionResolver: resolver);
+            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton), companionResolver: resolver);
     }
 
     /// <summary>
@@ -141,18 +158,19 @@ public static class BethesdaModelWorkflow
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <returns>An inspection request with an empty writer list.</returns>
     /// <remarks>
     ///     Success validates the normalized document's structure, not that every source byte is supported (coverage says
     ///     that), that encoded pixels decode, or that a writer can preserve the model.
     /// </remarks>
     public static ModelInfoRequest CreateValidationRequest(ModelInputItem item, string? game,
-        ModelCompanionResolver? resolver = null, string? platform = null)
+        ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            writers: Array.Empty<ModelConvertOptions>(), appOptions: CreateAppOptions(game, platform: platform),
-            companionResolver: resolver);
+            writers: Array.Empty<ModelConvertOptions>(),
+            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton), companionResolver: resolver);
     }
 
     /// <summary>
@@ -164,15 +182,16 @@ public static class BethesdaModelWorkflow
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <returns>A fidelity-resolving inspection request.</returns>
     public static ModelInfoRequest CreateFidelityRequest(ModelInputItem item, ModelConvertOptions options,
-        string? game, ModelCompanionResolver? resolver = null, string? platform = null)
+        string? game, ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(options);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            writers: [options], appOptions: CreateAppOptions(game, platform: platform), companionResolver: resolver,
-            resolveFidelity: true);
+            writers: [options], appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton),
+            companionResolver: resolver, resolveFidelity: true);
     }
 
     /// <summary>
@@ -189,15 +208,16 @@ public static class BethesdaModelWorkflow
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <returns>A pixel-free dump request.</returns>
     /// <exception cref="ArgumentException">The destination is not writable.</exception>
     public static ModelDumpRequest CreateDumpRequest(ModelInputItem item, Stream output, bool includeNative,
-        string? game, ModelCompanionResolver? resolver = null, string? platform = null)
+        string? game, ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(output);
         return new ModelDumpRequest(item, output, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            includeNative, CreateAppOptions(game, platform: platform), resolver);
+            includeNative, CreateAppOptions(game, platform: platform, skeleton: skeleton), resolver);
     }
 
     /// <summary>
@@ -211,18 +231,20 @@ public static class BethesdaModelWorkflow
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <returns>The Shared package request.</returns>
     /// <exception cref="ArgumentException">
     ///     The destination is not a <c>.zip</c>, aliases the physical input, or the options select another writer.
     /// </exception>
     public static ModelPackageRequest CreatePackageRequest(ModelInputItem item, string output,
-        ModelConvertOptions options, string? game, ModelCompanionResolver? resolver = null, string? platform = null)
+        ModelConvertOptions options, string? game, ModelCompanionResolver? resolver = null, string? platform = null,
+        string? skeleton = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(output);
         return new ModelPackageRequest(item, Path.GetFullPath(output), _ => BethesdaModelRegistration.CreateCache(),
-            EstimateMemory, options, appOptions: CreateAppOptions(game, platform: platform),
+            EstimateMemory, options, appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton),
             companionResolver: resolver);
     }
 
@@ -234,13 +256,16 @@ public static class BethesdaModelWorkflow
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and writer planning.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
     /// <returns>The Shared inspection result, with any unretired handles already retired.</returns>
+    /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     public static Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game, string? platform,
         IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? skeleton = null)
     {
-        return InspectAsync(input, entry, dataRoots, memory,
-            (item, resolver) => CreateInspectionRequest(item, game, resolver, platform), cancellationToken);
+        return InspectAsync(input, entry, dataRoots, memory, skeleton,
+            (item, resolver, skeletonPath) => CreateInspectionRequest(item, game, resolver, platform, skeletonPath),
+            cancellationToken);
     }
 
     /// <summary>Validates one model's normalized structure without planning any writer (<c>mesh validate</c>).</summary>
@@ -251,13 +276,16 @@ public static class BethesdaModelWorkflow
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and validation.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
     /// <returns>The Shared inspection result with no writer rows; its exit code is 0 or 1 (130 on cancellation).</returns>
+    /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     public static Task<ModelInfoResult> ValidateAsync(string input, string? entry, string? game, string? platform,
         IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? skeleton = null)
     {
-        return InspectAsync(input, entry, dataRoots, memory,
-            (item, resolver) => CreateValidationRequest(item, game, resolver, platform), cancellationToken);
+        return InspectAsync(input, entry, dataRoots, memory, skeleton,
+            (item, resolver, skeletonPath) => CreateValidationRequest(item, game, resolver, platform, skeletonPath),
+            cancellationToken);
     }
 
     /// <summary>Resolves one writer's complete fidelity without writing a model (<c>mesh fidelity</c>).</summary>
@@ -270,14 +298,17 @@ public static class BethesdaModelWorkflow
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading, preparation and resolution.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
     /// <returns>The Shared inspection result carrying the one writer's resolved report.</returns>
+    /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     public static Task<ModelInfoResult> FidelityAsync(string input, string? entry, string format, double scale,
         string? game, string? platform, IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? skeleton = null)
     {
         var options = new ModelConvertOptions(format, scale);
-        return InspectAsync(input, entry, dataRoots, memory,
-            (item, resolver) => CreateFidelityRequest(item, options, game, resolver, platform), cancellationToken);
+        return InspectAsync(input, entry, dataRoots, memory, skeleton,
+            (item, resolver, skeletonPath) =>
+                CreateFidelityRequest(item, options, game, resolver, platform, skeletonPath), cancellationToken);
     }
 
     /// <summary>
@@ -294,7 +325,9 @@ public static class BethesdaModelWorkflow
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and serialization.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
     /// <returns>The Shared terminal result (exit 0 complete, 1 failed, 2 ambiguous, 130 canceled), handles retired.</returns>
+    /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     /// <remarks>
     ///     The operation reads with the inspection purpose (no pixel decoding) and writes incrementally: a failed or
     ///     canceled dump may leave partial JSON in the destination. A caller needing an atomic file uses
@@ -302,13 +335,15 @@ public static class BethesdaModelWorkflow
     /// </remarks>
     public static async Task<ModelDumpResult> DumpAsync(string input, string? entry, Stream output,
         bool includeNative, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
     {
         ArgumentNullException.ThrowIfNull(output);
+        await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
         await using var companions = OpenTextureCompanions(input, dataRoots);
-        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
-        var request = CreateDumpRequest(opened.Item, output, includeNative, game, resolver, platform);
+        var resolver = ComposeResolver(companions, skeletonCompanion);
+        var request = CreateDumpRequest(opened.Item, output, includeNative, game, resolver, platform,
+            skeletonCompanion?.Path);
         var result = await new ModelDumpOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
@@ -330,6 +365,7 @@ public static class BethesdaModelWorkflow
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading, serialization and publication.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
     /// <returns>The completed Shared result (exit 0), handles retired.</returns>
     /// <exception cref="IOException">
     ///     The destination is the model input, a directory, or an existing file without <paramref name="overwrite" />
@@ -339,7 +375,7 @@ public static class BethesdaModelWorkflow
     /// <exception cref="OperationCanceledException">The dump was canceled; nothing was published.</exception>
     public static async Task<ModelDumpResult> DumpToFileAsync(string input, string? entry, string outputPath,
         bool overwrite, bool includeNative, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
@@ -362,7 +398,8 @@ public static class BethesdaModelWorkflow
         ModelDumpResult? completed = null;
         await StagedStreamExport.WriteGeneratedAsync(destination, async (output, token) =>
         {
-            var result = await DumpAsync(input, entry, output, includeNative, game, platform, dataRoots, memory, token)
+            var result = await DumpAsync(input, entry, output, includeNative, game, platform, dataRoots, memory, token,
+                    skeleton)
                 .ConfigureAwait(false);
             if (result.Status == ModelInfoStatus.Canceled)
             {
@@ -395,6 +432,7 @@ public static class BethesdaModelWorkflow
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading, planning and packaging.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
     /// <returns>The Shared result (Converted or Skipped exit 0, failure 1, canceled 130), handles retired.</returns>
     /// <exception cref="ArgumentException">The output is not a <c>.zip</c> name or aliases the physical input.</exception>
     /// <remarks>
@@ -405,13 +443,14 @@ public static class BethesdaModelWorkflow
     /// </remarks>
     public static async Task<ModelPackageResult> PackageAsync(string input, string? entry, string output,
         double scale, bool overwrite, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
     {
+        await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
         await using var companions = OpenTextureCompanions(input, dataRoots);
-        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
+        var resolver = ComposeResolver(companions, skeletonCompanion);
         var request = CreatePackageRequest(opened.Item, output, new ModelConvertOptions(BlendFormat, scale, overwrite),
-            game, resolver, platform);
+            game, resolver, platform, skeletonCompanion?.Path);
         var result = await new ModelPackageOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
@@ -428,13 +467,19 @@ public static class BethesdaModelWorkflow
     /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels planning, reading, writing and external execution.</param>
+    /// <param name="skeleton">
+    ///     The skeleton file every <c>.kf</c> input binds to (<c>--skeleton</c>), or null for each to walk up to its own
+    ///     nearest ancestor <c>skeleton.nif</c>.
+    /// </param>
     /// <returns>The Shared per-item results; returned handles are retired before the sources close.</returns>
+    /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     public static async Task<ModelConvertResult> ConvertAsync(string input, string? entry, string output,
         ModelConvertOptions options, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentNullException.ThrowIfNull(options);
+        await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         var full = Path.GetFullPath(input);
         IAssetSource source;
         IAsyncEnumerable<ModelInputItem> inputs;
@@ -466,12 +511,13 @@ public static class BethesdaModelWorkflow
         await using (source.ConfigureAwait(false))
         {
             await using var companions = OpenTextureCompanions(full, dataRoots);
-            var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
+            var resolver = ComposeResolver(companions, skeletonCompanion);
             var request = new ModelConvertRequest(
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false),
                 _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-                appOptions: CreateAppOptions(game, platform: platform), companionResolver: resolver);
+                appOptions: CreateAppOptions(game, platform: platform, skeleton: skeletonCompanion?.Path),
+                companionResolver: resolver);
             var writers = CreateWriters();
             var result = await new ModelConvertOperation(new ModelOutputPlanner(CreateReaders(), writers), writers,
                 memory ?? ModelProcessMemoryObserver.CreateGate()).ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
@@ -568,18 +614,30 @@ public static class BethesdaModelWorkflow
     ///     request, executes it and retires the returned handles before the sources close.
     /// </summary>
     private static async Task<ModelInfoResult> InspectAsync(string input, string? entry,
-        IReadOnlyList<string>? dataRoots, ModelMemoryGate? memory,
-        Func<ModelInputItem, ModelCompanionResolver?, ModelInfoRequest> createRequest,
+        IReadOnlyList<string>? dataRoots, ModelMemoryGate? memory, string? skeleton,
+        Func<ModelInputItem, ModelCompanionResolver?, string?, ModelInfoRequest> createRequest,
         CancellationToken cancellationToken)
     {
+        await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
         await using var companions = OpenTextureCompanions(input, dataRoots);
-        var resolver = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
-        var request = createRequest(opened.Item, resolver);
+        var resolver = ComposeResolver(companions, skeletonCompanion);
+        var request = createRequest(opened.Item, resolver, skeletonCompanion?.Path);
         var result = await new ModelInfoOperation(CreateReaders(), CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
         return result;
+    }
+
+    /// <summary>
+    ///     The companion resolver a request carries: the texture companions' (or none, for Shared's default), with the
+    ///     <c>--skeleton</c> companion composed over it when one was given.
+    /// </summary>
+    private static ModelCompanionResolver? ComposeResolver(BethesdaTextureCompanions? companions,
+        BethesdaSkeletonCompanion? skeleton)
+    {
+        var inner = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
+        return skeleton is null ? inner : skeleton.Compose(inner);
     }
 
     /// <summary>Opens one explicitly named model: a loose file in its folder, or one archive entry.</summary>

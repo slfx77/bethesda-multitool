@@ -69,7 +69,8 @@ internal static class NifModelOracleSupport
         Assert.SkipWhen(file.IsDeclinedControl || declined is not null,
             $"{file}: the probe declines it ({declined}); hop A2 asserts the reader declines it too.");
         Assert.SkipWhen(file.IsAnimationStream,
-            $"{file}: a .kf animation stream, which the reader declines until cut 1b; hop A2 asserts the decline.");
+            $"{file}: a .kf animation stream, which has no geometry of its own and needs a skeleton; hop A2 asserts " +
+            "its admission and the cut-1b hops compare its clips.");
     }
 
     /// <summary>

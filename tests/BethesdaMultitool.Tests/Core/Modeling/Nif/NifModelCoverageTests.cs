@@ -160,13 +160,18 @@ public class NifModelCoverageTests
     [InlineData("hkPackedNiTriStripsData", NifModelCoverage.HavokReason)]
     [InlineData("BSMultiBound", NifModelCoverage.MultiBoundReason)]
     [InlineData("BSMultiBoundAABB", NifModelCoverage.MultiBoundReason)]
-    [InlineData("NiTransformController", NifModelCoverage.AnimationReason)]
-    [InlineData("NiGeomMorpherController", NifModelCoverage.AnimationReason)]
-    [InlineData("NiTransformInterpolator", NifModelCoverage.AnimationReason)]
-    [InlineData("NiTransformData", NifModelCoverage.AnimationReason)]
-    [InlineData("NiControllerSequence", NifModelCoverage.AnimationReason)]
-    [InlineData("NiDefaultAVObjectPalette", NifModelCoverage.AnimationReason)]
-    [InlineData("NiTextKeyExtraData", NifModelCoverage.AnimationReason)]
+    [InlineData("NiTransformController", NifModelAnimationCoverage.ControllerUnreachedReason)]
+    [InlineData("NiGeomMorpherController", NifModelAnimationCoverage.MorphUnreachedReason)]
+    [InlineData("NiTransformInterpolator", NifModelAnimationCoverage.CurveUnreachedReason)]
+    [InlineData("NiTransformData", NifModelAnimationCoverage.CurveUnreachedReason)]
+    [InlineData("NiControllerSequence", NifModelAnimationCoverage.SequenceUnlistedReason)]
+    [InlineData("NiDefaultAVObjectPalette", NifModelAnimationCoverage.PaletteNoBindingReason)]
+    [InlineData("NiTextKeyExtraData", NifModelAnimationReasons.TextKeysOutsideClip)]
+    [InlineData("NiAlphaController", NifModelAnimationCoverage.PropertyUnreachedReason)]
+    [InlineData("NiVisController", NifModelAnimationCoverage.VisibilityUnreachedReason)]
+    [InlineData("NiMultiTargetTransformController", NifModelAnimationReasons.MultiTargetBinding)]
+    [InlineData("NiBlendTransformInterpolator", NifModelAnimationReasons.BlendState)]
+    [InlineData("BSFrustumFOVController", NifModelCoverage.CameraLightReason)]
     [InlineData("BSFurnitureMarker", NifModelCoverage.MarkerReason)]
     [InlineData("BSXFlags", NifModelCoverage.ExtraDataReason)]
     [InlineData("NiStringExtraData", NifModelCoverage.ExtraDataReason)]
@@ -175,6 +180,28 @@ public class NifModelCoverageTests
     public void CategoryReason_FollowsThePlanTables(string type, string? expected)
     {
         Assert.Equal(expected, NifModelCoverage.CategoryReason(NifSchema.LoadEmbedded(), type));
+    }
+
+    /// <summary>
+    ///     Cut-1b slice 10: an undecided animation block takes its plan 2.1 table row, never the retired
+    ///     'later-cut(1b): animation' reason; an interpolator reached only from particle controllers takes the particle
+    ///     row. Control: the same interpolator reached from anywhere else keeps the curve row.
+    /// </summary>
+    [Fact]
+    public void Classify_UndecidedAnimationBlock_TakesTheTableRow()
+    {
+        var schema = NifSchema.LoadEmbedded();
+
+        var curve = NifModelCoverage.Classify(schema, 3, "NiTransformInterpolator", false, true);
+        var particle = NifModelCoverage.Classify(schema, 3, "NiFloatInterpolator", false, true,
+            reachedOnlyFromParticles: true);
+        var property = NifModelCoverage.Classify(schema, 3, "NiFloatInterpolator", false, true);
+
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, curve.Kind);
+        Assert.Equal(NifModelAnimationCoverage.CurveUnreachedReason, curve.Reason);
+        Assert.Equal(NifModelCoverage.ParticleReason, particle.Reason);
+        Assert.Equal(NifModelAnimationCoverage.PropertyUnreachedReason, property.Reason);
+        Assert.DoesNotContain("later-cut(1b)", curve.Reason!, StringComparison.Ordinal);
     }
 
     private static void AssertRow(ModelSourceCoverage coverage, string identity, ModelSourceCoverageKind kind,

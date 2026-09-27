@@ -74,5 +74,27 @@ public class BethesdaModelRegistrationTests
         Assert.Equal("bmt.game", BethesdaModelRegistration.GameOption);
         Assert.Equal("bmt.game-evidence", BethesdaModelRegistration.GameEvidenceOption);
         Assert.Equal("bmt.platform", BethesdaModelRegistration.PlatformOption);
+        Assert.Equal("bmt.skeleton", BethesdaModelRegistration.SkeletonOption);
+    }
+
+    /// <summary>
+    ///     Cut-1b slice 10: the workflow's option bag carries the skeleton path exactly as given and omits a blank one.
+    ///     Control: without it the bag has no skeleton key, so a .kf read walks up.
+    /// </summary>
+    [Fact]
+    public void AppOptions_CarryTheSkeletonPathExactly()
+    {
+        const string path = @"C:\data\meshes\Creatures\Skeleton.nif";
+
+        var with = BethesdaModelWorkflow.CreateAppOptions("fnv", skeleton: path);
+        var blank = BethesdaModelWorkflow.CreateAppOptions("fnv", skeleton: " ");
+        var without = BethesdaModelWorkflow.CreateAppOptions("fnv");
+
+        Assert.Equal(path, with[BethesdaModelRegistration.SkeletonOption]);
+        Assert.Equal(path, NifModelSkeletonOption.Resolve(with));
+        Assert.False(blank.ContainsKey(BethesdaModelRegistration.SkeletonOption));
+        Assert.Null(NifModelSkeletonOption.Resolve(blank));
+        Assert.False(without.ContainsKey(BethesdaModelRegistration.SkeletonOption));
+        Assert.Null(NifModelSkeletonOption.Resolve(without));
     }
 }

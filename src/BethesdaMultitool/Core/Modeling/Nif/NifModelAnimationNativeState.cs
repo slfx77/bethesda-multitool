@@ -11,7 +11,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <see cref="NifModelAnimationReader" /> produced, built the way slice 3's
 ///     <see cref="NifModelSkeletonProvenance.ToNativeState" /> builds its row: one <see cref="SceneNativeState" /> per
 ///     clip, target Animation k, version <see cref="PayloadVersion" />, located at the NiControllerSequence block (or at
-///     the <c>(controllers)</c> pseudo-element). Not wired into <see cref="NifModelReader" /> (slice 10).
+///     the <c>(controllers)</c> pseudo-element). Since slice 10 <see cref="NifModelReader" /> emits the rows, clip 0 at
+///     animation index 0.
 /// </summary>
 /// <remarks>
 ///     <para>The payload (version 1):</para>

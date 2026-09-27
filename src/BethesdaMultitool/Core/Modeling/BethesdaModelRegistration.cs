@@ -28,7 +28,16 @@ public static class BethesdaModelRegistration
     /// </summary>
     public const string PlatformOption = "bmt.platform";
 
-    /// <summary>Creates the registry of BMT model readers: the cut-1a NIF reader.</summary>
+    /// <summary>
+    ///     App option naming the skeleton a <c>.kf</c> animation stream binds to (cut-1b slice 10, plan section 1.7), set by
+    ///     the shell from <c>--skeleton</c>. The value names a file and is handed to the read context's companion resolver
+    ///     exactly as given (the shell serves the file it names through that resolver); it wins over the nearest ancestor
+    ///     <c>skeleton.nif</c> of the <c>.kf</c>'s virtual path, and when it names nothing the read is not supported rather
+    ///     than falling back to the walk-up. It names a file and switches no behavior: a <c>.nif</c> read ignores it.
+    /// </summary>
+    public const string SkeletonOption = "bmt.skeleton";
+
+    /// <summary>Creates the registry of BMT model readers: the NIF reader.</summary>
     public static ModelSourceRegistry CreateReaders()
     {
         return new ModelSourceRegistry([new NifModelReader()]);

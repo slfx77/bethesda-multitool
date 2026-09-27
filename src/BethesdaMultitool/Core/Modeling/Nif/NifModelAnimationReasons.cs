@@ -300,6 +300,18 @@ internal static class NifModelAnimationReasons
     public const string MorphDataUnreadableCode = "morphDataUnreadable";
 
     /// <summary>
+    ///     Cut-1b slice 10: a morph binding whose target occurrence draws no mesh carrying exactly the morph data's targets
+    ///     (the cut-1a geometry and morph readers did not type them, for example a vertex count that differs from the
+    ///     geometry's, a packed layout outside the six measured ones, or geometry that yields no primitive). Shared
+    ///     requires a morph channel to match its node's mesh target domain, so no weight track is emitted.
+    /// </summary>
+    public const string MorphTargetsNotTyped =
+        "morph targets not typed on the target's mesh: no weight channel can address them";
+
+    /// <summary>The code of <see cref="MorphTargetsNotTyped" />.</summary>
+    public const string MorphTargetsNotTypedCode = "morphTargetsNotTyped";
+
+    /// <summary>
     ///     A morpher that is not the first NiGeomMorpherController on its target's controller chain: the cut-1a geometry
     ///     reader types only the first one's morph data, so this one's targets do not exist in the mesh.
     /// </summary>

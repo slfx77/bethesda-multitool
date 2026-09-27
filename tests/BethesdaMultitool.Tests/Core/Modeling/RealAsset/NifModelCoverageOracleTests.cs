@@ -14,9 +14,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     files included: the reader's <see cref="ModelSourceCoverage" /> census equals the header block table the
 ///     independent Python probe recorded (count and the type name of every block index), every census element is
 ///     classified Typed or NativeOnly with a reason and nothing is Dropped; a file the probe declines is declined by the
-///     reader's probe in the same category (<c>later-cut(1b)</c> for the BS 24-33 streams, <c>later-cut(2)</c> for
-///     20.0.0.4, <c>other version</c> for the NetImmerse 3.x/4.x markers) and refused by its read; a <c>.kf</c> animation
-///     stream at a supported key is declined as <c>later-cut(1b)</c> while its header block table still matches. On a
+///     reader's probe in the same category (<c>later-cut(2)</c> for 20.0.0.4, <c>other version</c> for the NetImmerse
+///     3.x/4.x markers) and refused by its read. Since cut-1b slice 10 the reader admits every <c>.kf</c> animation stream
+///     at 20.2.0.7, user 11 (the BS 24-33 streams the cut-1a probe declines by BS version included): its probe is
+///     Supported with the <c>.kf</c> evidence, its read here (an in-memory source holding the file alone, so no
+///     skeleton) refuses it with owner ruling D4's reason, and its header block table still matches. On a
 ///     big-endian file the probe tagged as carrying BSPackedAdditionalGeometryData, at least one packed block is Typed
 ///     (slice 10: every retail packed block on both consoles matches one of the six measured layouts and decodes
 ///     exactly under the default assumed platform, TestOutput/packed-semantics-20260924) and any packed block kept
@@ -82,13 +84,15 @@ public sealed class NifModelCoverageOracleTests
         var bytes = Cut1aFixtureResolver.Require(file);
         Assert.Equal(sha256, Cut1aFixtureResolver.Sha256(bytes));
 
-        if (Text(expectation["declined"]) is { } declined)
+        var declined = Text(expectation["declined"]);
+        if (file.IsAnimationStream &&
+            (declined is null || string.Equals(DeclineCategory(declined), LaterCutOneB, StringComparison.Ordinal)))
+        {
+            AssertAnimationStreamNeedsASkeleton(file, bytes, expectation);
+        }
+        else if (declined is not null)
         {
             AssertDeclined(file, bytes, expectation, declined);
-        }
-        else if (file.IsAnimationStream)
-        {
-            AssertAnimationStreamDeclined(file, bytes, expectation);
         }
         else
         {
@@ -128,14 +132,19 @@ public sealed class NifModelCoverageOracleTests
         TestContext.Current.TestOutputHelper?.WriteLine($"{file}: declined by both ({category}); {names.Count} block types.");
     }
 
-    /// <summary>A .kf stream at a supported key: declined as cut 1b, its header block table still matching the probe's.</summary>
-    private static void AssertAnimationStreamDeclined(Cut1aCoverFile file, byte[] bytes, JsonObject expectation)
+    /// <summary>
+    ///     A .kf stream (cut-1b slice 10): Supported by the probe with the .kf evidence, refused by a read with no skeleton
+    ///     in reach with D4's reason (never the retired 'later-cut(1b)' one), its header block table still matching the
+    ///     probe's.
+    /// </summary>
+    private static void AssertAnimationStreamNeedsASkeleton(Cut1aCoverFile file, byte[] bytes, JsonObject expectation)
     {
         var probe = NifModelTestSupport.Probe(bytes);
-        Assert.Equal(ModelProbeKind.Unsupported, probe.Kind);
-        Assert.StartsWith(LaterCutOneB, probe.Reason, StringComparison.Ordinal);
+        Assert.Equal(ModelProbeKind.Supported, probe.Kind);
+        Assert.EndsWith(NifModelProbe.AnimationStreamSuffix, probe.Evidence!.Description, StringComparison.Ordinal);
         var failure = Assert.Throws<NotSupportedException>(() => Read(bytes, file));
-        Assert.StartsWith(LaterCutOneB, failure.Message, StringComparison.Ordinal);
+        Assert.StartsWith(NifModelSkeletonResolver.NoSkeletonReason, failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(LaterCutOneB, failure.Message, StringComparison.Ordinal);
 
         var types = ReaderCensusTypes(bytes);
         Assert.Null(FirstBlockTableMismatch(types, expectation));
@@ -144,7 +153,8 @@ public sealed class NifModelCoverageOracleTests
         // Control: one element dropped from the census is detected by the same comparison.
         Assert.NotNull(FirstBlockTableMismatch(types.Take(types.Count - 1).ToList(), expectation));
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"{file}: animation stream declined ({LaterCutOneB}); {types.Count} blocks match the probe's table.");
+            $"{file}: animation stream admitted and refused for want of a skeleton; {types.Count} blocks match the " +
+            "probe's table.");
     }
 
     /// <summary>A supported model: the reader's coverage census equals the probe's block table and is fully classified.</summary>

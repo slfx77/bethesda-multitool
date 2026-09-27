@@ -118,7 +118,9 @@ public class NifModelGeometryCoverageTests
 
     /// <summary>
     ///     Morph data that is reachable (here through a morpher controller on the root node) but that no placed geometry
-    ///     uses is NativeOnly "unreferenced by placed geometry"; the controller itself is animation.
+    ///     uses is NativeOnly "unreferenced by placed geometry"; the controller is the animation stage's (cut-1b slice 10):
+    ///     its target (the root node) draws no mesh carrying the morph targets, so no weight channel can address them and
+    ///     it stays native with that reason, not the retired 'later-cut(1b)' one.
     /// </summary>
     [Fact]
     public void MorphData_NotUsedByPlacedGeometry_IsUnreferenced()
@@ -136,7 +138,8 @@ public class NifModelGeometryCoverageTests
 
         var result = Read(builder.Build());
 
-        AssertNativeOnly(result.Coverage, "block:1", NifModelCoverage.AnimationReason);
+        AssertNativeOnly(result.Coverage, "block:1", NifModelAnimationReasons.MorphTargetsNotTyped);
+        Assert.Empty(result.Document.Animations);
         AssertNativeOnly(result.Coverage, "block:2", NifModelCoverage.UnusedGeometryDataReason);
         Assert.Empty(result.Document.Meshes);
         SceneValidation.ValidateStructure(result.Document);

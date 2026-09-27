@@ -13,9 +13,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 ///     <see cref="NifBsplineTransformReader.TryReadInterpolatorView" />.
 /// </summary>
 /// <remarks>
-///     The renderer's <see cref="NifGeometryMorphReader" /> reads the same layouts with its own admission rules
-///     (little-endian BS 34 only, flags 72 or 76, LINEAR and QUADRATIC keys) and is untouched; making it a projection of
-///     these views is the owner's D5 follow-up once a build can verify it.
+///     Since cut-1b slice 10 (the owner's D5 follow-up) the renderer's <see cref="NifGeometryMorphReader" /> reads the
+///     same blocks through these views and keeps only its own admission rules on top (little-endian BS 34 only, flags 72
+///     or 76, LINEAR and QUADRATIC keys), so the renderer and the model reader share one decode path.
 /// </remarks>
 internal static class NifGeomMorpherReader
 {

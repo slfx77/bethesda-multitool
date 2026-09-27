@@ -11,7 +11,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 /// <summary>
 ///     NiGeomMorpherController -> NiMorphData through the reader: morphs 1..n become targets named by their frame names,
 ///     Relative Targets 1 gives position deltas and 0 absolute positions, morph 0 is compared bit for bit with the stored
-///     positions, and data that cannot be typed exactly stays native with a diagnostic. The controller is animation (1b).
+///     positions, and data that cannot be typed exactly stays native with a diagnostic. The controller is the animation
+///     stage's (cut-1b slice 10): its stored weights become the (controllers) clip's constant weight tracks where the
+///     targets are typed, and it stays native with the slice-10 reason where they are not.
 /// </summary>
 public class NifModelMorphTests
 {
@@ -61,8 +63,10 @@ public class NifModelMorphTests
 
         Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("block:4").Kind);
         var controller = result.Coverage.GetClassification("block:3");
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly, controller.Kind);
-        Assert.Equal(NifModelCoverage.AnimationReason, controller.Reason);
+        Assert.Equal(ModelSourceCoverageKind.Typed, controller.Kind);
+        var clip = Assert.Single(document.Animations);
+        Assert.Equal(NifModelAnimationReader.ControllersClipName, clip.Name);
+        Assert.Equal(new[] { 0, 1 }, clip.MorphTargetTracks.Select(static track => track.TargetIndex));
         var morph = PrimitivePayload(document, 0)["morph"]!;
         Assert.True((bool)morph["typed"]!);
         Assert.Equal(3, (int)morph["controllerBlock"]!);
@@ -136,6 +140,13 @@ public class NifModelMorphTests
         Assert.Equal(NifModelCoverage.MorphVertexCountReason, row.Reason);
         Assert.Contains(result.Document.Diagnostics, d => d.Code == NifModelMorphReader.NotTypedDiagnostic);
         Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("block:2").Kind);
+
+        // Cut-1b slice 10: with no typed targets on the mesh, the morpher emits no weight channel (Shared would refuse
+        // one) and stays native with the slice-10 reason; the relative test above is the control that types it.
+        Assert.Empty(result.Document.Animations);
+        var controller = result.Coverage.GetClassification("block:3");
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, controller.Kind);
+        Assert.Equal(NifModelAnimationReasons.MorphTargetsNotTyped, controller.Reason);
         SceneValidation.ValidateStructure(result.Document);
     }
 

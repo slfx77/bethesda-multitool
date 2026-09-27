@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
@@ -6,9 +7,9 @@ using static BethesdaMultitool.Tests.Core.Modeling.Nif.NifModelTestSupport;
 namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 
 /// <summary>
-///     The bounded content probe: recognition from the header line alone (never the extension), the cut-1a key
-///     Supported in both byte orders, every out-of-scope key Unsupported with its stated reason, a .kf-style root
-///     declined, and Tentative when the header does not fit the 64 KiB prefix.
+///     The bounded content probe: recognition from the header line alone (never the extension), the scene-graph key
+///     Supported in both byte orders, a .kf stream Supported at its keys (cut-1b slice 10) with the .kf evidence, every
+///     out-of-scope key Unsupported with its stated reason, and Tentative when the header does not fit the 64 KiB prefix.
 /// </summary>
 public class NifModelProbeTests
 {
@@ -124,7 +125,11 @@ public class NifModelProbeTests
         Assert.Equal(identity, result.Evidence!.Description);
     }
 
-    /// <summary>The seven 20.2.0.7 user-11 BS values deferred to cut 1b; the cut-1a neighbors are the control.</summary>
+    /// <summary>
+    ///     Cut-1b slice 10: the seven 20.2.0.7 user-11 BS values only animation streams use. A scene graph at one of them
+    ///     is Unsupported as an animation-stream key (no longer 'later-cut(1b)'); a .kf stream at the same key is Supported
+    ///     with the .kf evidence. The scene-graph neighbors are the control: a scene graph there is Supported.
+    /// </summary>
     [Theory]
     [InlineData(24u, ModelProbeKind.Unsupported)]
     [InlineData(25u, ModelProbeKind.Unsupported)]
@@ -136,40 +141,58 @@ public class NifModelProbeTests
     [InlineData(26u, ModelProbeKind.Supported)]
     [InlineData(32u, ModelProbeKind.Supported)]
     [InlineData(34u, ModelProbeKind.Supported)]
-    public void AnimationOnlyBsVersions_AreUnsupported_LaterCutOneB(uint bs, ModelProbeKind expected)
+    public void AnimationOnlyBsVersions_ReadOnlyAsAnimationStreams(uint bs, ModelProbeKind sceneGraphKind)
     {
-        var result = Probe(TwoNodes(false, bs));
+        var sceneGraph = Probe(TwoNodes(false, bs));
+        var stream = Probe(SequenceRoot(false, bs));
 
-        Assert.Equal(expected, result.Kind);
-        if (expected == ModelProbeKind.Unsupported)
+        Assert.Equal(sceneGraphKind, sceneGraph.Kind);
+        if (sceneGraphKind == ModelProbeKind.Unsupported)
         {
-            Assert.StartsWith("later-cut(1b)", result.Reason);
+            Assert.StartsWith(NifModelProbe.AnimationStreamKeyCategory, sceneGraph.Reason);
+            Assert.DoesNotContain("later-cut(1b)", sceneGraph.Reason!, StringComparison.Ordinal);
         }
-    }
 
-    [Fact]
-    public void KfRootAtBlockZero_IsUnsupported_LaterCutOneB()
-    {
-        var builder = new NifTestFileBuilder(false, 34);
-        builder.AddBlock("NiControllerSequence", w => w.U32(0));
-
-        var result = Probe(builder.Build());
-
-        Assert.Equal(ModelProbeKind.Unsupported, result.Kind);
-        Assert.StartsWith("later-cut(1b)", result.Reason);
-        Assert.Contains("NiControllerSequence", result.Reason);
-        Assert.Equal("NIF 20.2.0.7, user 11, BS 34, little-endian", result.Evidence!.Description);
+        Assert.Equal(ModelProbeKind.Supported, stream.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, stream.Confidence);
+        Assert.Null(stream.Reason);
+        Assert.Equal($"NIF 20.2.0.7, user 11, BS {bs}, little-endian, .kf animation stream",
+            stream.Evidence!.Description);
     }
 
     /// <summary>
-    ///     With the whole file in the prefix the footer names the root, so a NiControllerSequence root behind a NiNode
-    ///     block 0 is found. Control: the same bytes offered as an incomplete prefix fall back to block 0 and are
-    ///     Supported, which shows the complete case really read the footer.
+    ///     A .kf stream (an NiControllerSequence root at block 0) at a scene-graph key is Supported since cut-1b slice 10,
+    ///     with the .kf evidence, in either byte order. Control: the same key with a NiNode root carries the plain scene
+    ///     graph evidence.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KfRootAtBlockZero_IsSupported_AsAnAnimationStream(bool bigEndian)
+    {
+        var result = Probe(SequenceRoot(bigEndian, 34));
+        var control = Probe(TwoNodes(bigEndian, 34));
+        var order = bigEndian ? "big-endian" : "little-endian";
+
+        Assert.Equal(ModelProbeKind.Supported, result.Kind);
+        Assert.Null(result.Reason);
+        Assert.Equal($"NIF 20.2.0.7, user 11, BS 34, {order}{NifModelProbe.AnimationStreamSuffix}",
+            result.Evidence!.Description);
+        Assert.Equal(ModelProbeKind.Supported, control.Kind);
+        Assert.Equal($"NIF 20.2.0.7, user 11, BS 34, {order}", control.Evidence!.Description);
+    }
+
+    /// <summary>
+    ///     With the whole file in the prefix the footer names the root, so an NiControllerSequence root behind a NiNode
+    ///     block 0 makes a BS 24 file a .kf stream (Supported, Confirmed, the .kf evidence). Control: the same bytes offered
+    ///     as an incomplete prefix fall back to block 0, a NiNode; at an animation-only key that convention is not trusted
+    ///     to refuse, so the probe is Supported but Tentative with the plain evidence, which shows the complete case really
+    ///     read the footer. A scene graph whose footer the probe did read is refused (see the theory above).
     /// </summary>
     [Fact]
     public void KfRootNamedByTheFooter_IsFoundWhenTheFileIsComplete()
     {
-        var builder = new NifTestFileBuilder(false, 34);
+        var builder = new NifTestFileBuilder(false, 24);
         AddNode(builder, -1, []);
         builder.AddBlock("NiControllerSequence", w => w.U32(0));
         var bytes = builder.WithRoot(1).Build();
@@ -177,9 +200,42 @@ public class NifModelProbeTests
         var complete = Probe(bytes, isComplete: true);
         var prefixOnly = Probe(bytes, isComplete: false);
 
-        Assert.Equal(ModelProbeKind.Unsupported, complete.Kind);
-        Assert.StartsWith("later-cut(1b)", complete.Reason);
+        Assert.Equal(ModelProbeKind.Supported, complete.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, complete.Confidence);
+        Assert.EndsWith(NifModelProbe.AnimationStreamSuffix, complete.Evidence!.Description, StringComparison.Ordinal);
         Assert.Equal(ModelProbeKind.Supported, prefixOnly.Kind);
+        Assert.Equal(ModelProbeConfidence.Tentative, prefixOnly.Confidence);
+        Assert.DoesNotContain(NifModelProbe.AnimationStreamSuffix, prefixOnly.Evidence!.Description,
+            StringComparison.Ordinal);
+        Assert.Contains(".kf animation stream, which the read checks", prefixOnly.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     An animation-only BS version whose footer the prefix does not reach is Supported and Tentative: the read decides
+    ///     from the footer. Control: a scene-graph BS version with the same truncated prefix is Supported too, but without
+    ///     that note.
+    /// </summary>
+    [Fact]
+    public void AnimationOnlyBsVersion_WithoutARootType_IsTentative()
+    {
+        var result = Probe(IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 11, 3, 24),
+            isComplete: false);
+        var control = Probe(IdentityPrefix("Gamebryo File Format, Version 20.2.0.7", 0x14020007, false, 11, 3, 34),
+            isComplete: false);
+
+        Assert.Equal(ModelProbeKind.Supported, result.Kind);
+        Assert.Equal(ModelProbeConfidence.Tentative, result.Confidence);
+        Assert.Contains(".kf animation stream", result.Reason, StringComparison.Ordinal);
+        Assert.Equal(ModelProbeKind.Supported, control.Kind);
+        Assert.DoesNotContain(".kf animation stream", control.Reason ?? "", StringComparison.Ordinal);
+    }
+
+    /// <summary>A file whose only block is an NiControllerSequence (the minimal .kf the probe tests use).</summary>
+    private static byte[] SequenceRoot(bool bigEndian, uint bs)
+    {
+        var builder = new NifTestFileBuilder(bigEndian, bs);
+        builder.AddBlock("NiControllerSequence", w => w.U32(0));
+        return builder.Build();
     }
 
     /// <summary>

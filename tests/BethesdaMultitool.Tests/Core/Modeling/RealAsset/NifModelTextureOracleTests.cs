@@ -48,7 +48,7 @@ public sealed class NifModelTextureOracleTests
         var expectation = Cut1aProbeExpectations.Require(file);
         Assert.SkipWhen(file.IsDeclinedControl || expectation["declined"] is not null,
             $"{file}: declined by the probe; hop A2 asserts the reader declines it too.");
-        Assert.SkipWhen(file.IsAnimationStream, $"{file}: a .kf animation stream; the reader declines it until cut 1b.");
+        Assert.SkipWhen(file.IsAnimationStream, $"{file}: a .kf animation stream; it binds no texture.");
         var textures = expectation["textures"] as JsonObject;
         Assert.SkipWhen(textures is null, $"{file}: the expectation names no texture build for this file.");
         var build = Text(textures!["build"])!;

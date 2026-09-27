@@ -292,7 +292,8 @@ internal static class NifAnimationExpectations
 
         if (group?["keys"] is not JsonArray { Count: > 0 } keys)
         {
-            return value is 0 or 1 or 2 ? ConstantOf(fallback, origin) : NifAnimationExpectedCurve.Refused(origin,
+            // Shared requires step visibility even for a held value, so the held pose byte is a Step Constant.
+            return value is 0 or 1 or 2 ? ConstantOf(fallback, origin, SceneInterpolation.Step) : NifAnimationExpectedCurve.Refused(origin,
                 "visibilityNotBinary");
         }
 
@@ -926,7 +927,8 @@ internal static class NifAnimationExpectations
     }
 
     /// <summary>A Constant curve of the given bits, or the reader's refusal when there is no value or it is not finite.</summary>
-    private static NifAnimationExpectedCurve ConstantOf(uint[]? bits, string origin)
+    private static NifAnimationExpectedCurve ConstantOf(uint[]? bits, string origin,
+        SceneInterpolation interpolation = SceneInterpolation.Linear)
     {
         if (bits is null)
         {
@@ -934,7 +936,7 @@ internal static class NifAnimationExpectations
         }
 
         return bits.All(static b => float.IsFinite(BitConverter.UInt32BitsToSingle(b)))
-            ? new NifAnimationExpectedCurve(bits.Length, SceneAnimationChannelState.Constant, SceneInterpolation.Linear,
+            ? new NifAnimationExpectedCurve(bits.Length, SceneAnimationChannelState.Constant, interpolation,
                 [], [], bits, null, null, null, null, null, origin)
             : NifAnimationExpectedCurve.Refused(origin, "nonFiniteValue");
     }

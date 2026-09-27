@@ -11,7 +11,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <remarks>
 ///     <list type="number">
 ///         <item>
-///             An explicit skeleton path (the future <c>bmt.skeleton</c> option and <c>--skeleton</c> switch) always wins.
+///             An explicit skeleton path (the <c>bmt.skeleton</c> option and the CLI's <c>--skeleton</c>, slice 10) always wins.
 ///             It is handed to the lookup unchanged and is the only candidate examined; when it names nothing the
 ///             resolution is <see cref="NifModelSkeletonResolutionStatus.ExplicitSkeletonMissing" /> and the walk-up is
 ///             not tried in its place.

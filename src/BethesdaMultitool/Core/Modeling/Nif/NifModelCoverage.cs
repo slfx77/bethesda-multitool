@@ -25,7 +25,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     NativeOnly <see cref="OutsideHierarchyReason" />; the node types of the plan's node table (including
 ///     NiBillboardNode, NiSwitchNode and NiLODNode, whose billboards and layer sets slice 8 types) are Typed when they
 ///     produced a node; and every other type is NativeOnly with its category reason. A property, texture or skin block of
-///     a typed kind that reaches this table fed nothing typed, so its reason says so.
+///     a typed kind that reaches this table fed nothing typed, so its reason says so. Since cut-1b slice 10 the animation
+///     stage (<see cref="NifModelAnimationReader" />) is one of those sub-readers: its per-block decisions join the
+///     others (Typed wins), and an animation block it made no decision about takes its plan 2.1 table row
+///     (<see cref="NifModelAnimationCoverage.TableRow" />, particle reach included) instead of the retired
+///     'later-cut(1b): animation' reason.
 /// </remarks>
 internal static class NifModelCoverage
 {
@@ -141,9 +145,6 @@ internal static class NifModelCoverage
     public const string OtherNodeReason =
         "node subclass outside the cut-1a node table: the node is placed, its subclass fields are native state";
 
-    /// <summary>Reason for controllers, interpolators, sequences and animation data.</summary>
-    public const string AnimationReason = "later-cut(1b): animation";
-
     /// <summary>Reason for particle systems placed as helper nodes.</summary>
     public const string ParticleNodeReason = "particles: no typed vocabulary";
 
@@ -212,12 +213,6 @@ internal static class NifModelCoverage
     private static readonly HashSet<string> TextureTypes = new(StringComparer.Ordinal)
     {
         "BSShaderTextureSet", "NiSourceTexture"
-    };
-
-    private static readonly HashSet<string> AnimationDataTypes = new(StringComparer.Ordinal)
-    {
-        "NiFloatData", "NiPosData", "NiBoolData", "NiColorData", "NiBSplineData", "NiBSplineBasisData",
-        "NiTextKeyExtraData", "BSAnimNotes", "BSAnimNote", "NiStringPalette", "NiUVData", "NiVisData"
     };
 
     private static readonly HashSet<string> ParticleSupportTypes = new(StringComparer.Ordinal)
@@ -291,8 +286,12 @@ internal static class NifModelCoverage
     /// <param name="producedNode">Whether the block was placed as at least one node.</param>
     /// <param name="referenceReachable">Whether the block is reachable from the footer roots through Ref links.</param>
     /// <param name="disposition">A sub-reader's decision for the block, which takes precedence when present.</param>
+    /// <param name="reachedOnlyFromParticles">
+    ///     For an undecided animation interpolator or key-data block: true when only particle controllers reach it
+    ///     (<see cref="NifModelAnimationCoverage.ParticleReach" />), which gives it the particle row.
+    /// </param>
     public static ModelSourceClassification Classify(NifSchema schema, int blockIndex, string type, bool producedNode,
-        bool referenceReachable, NifModelBlockDisposition? disposition = null)
+        bool referenceReachable, NifModelBlockDisposition? disposition = null, bool reachedOnlyFromParticles = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         var identity = Identity(blockIndex);
@@ -315,6 +314,12 @@ internal static class NifModelCoverage
             }
         }
 
+        if (reachedOnlyFromParticles &&
+            NifModelAnimationCoverage.TableRow(schema, type, true) is { } particleRow)
+        {
+            return new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, particleRow.Reason);
+        }
+
         var reason = CategoryReason(schema, type);
         return reason is null
             ? new ModelSourceClassification(identity, ModelSourceCoverageKind.Typed)
@@ -326,7 +331,9 @@ internal static class NifModelCoverage
     ///     and NiLODNode included) and the geometry types the geometry reader decides per block. Order matters: Havok and
     ///     particle controllers are checked before the generic controller rule, particles before geometry. A geometry,
     ///     data, morph data or skin block a sub-reader visited never reaches this table (its disposition wins), so the
-    ///     data and skin rows here name blocks nothing placed and drawable references.
+    ///     data and skin rows here name blocks nothing placed and drawable references. An animation block (a controller,
+    ///     interpolator, sequence, object palette, keyframe data or other animation data) takes its plan 2.1 table row
+    ///     (<see cref="NifModelAnimationCoverage.TableRow" />): the animation stage made no decision about it.
     /// </summary>
     public static string? CategoryReason(NifSchema schema, string type)
     {
@@ -429,11 +436,9 @@ internal static class NifModelCoverage
             return MultiBoundReason;
         }
 
-        if (schema.Inherits(type, "NiTimeController") || schema.Inherits(type, "NiInterpolator") ||
-            schema.Inherits(type, "NiSequence") || schema.Inherits(type, "NiAVObjectPalette") ||
-            schema.Inherits(type, "NiKeyframeData") || AnimationDataTypes.Contains(type))
+        if (NifModelAnimationCoverage.TableRow(schema, type) is { } animation)
         {
-            return AnimationReason;
+            return animation.Reason;
         }
 
         if (schema.Inherits(type, "BSFurnitureMarker"))

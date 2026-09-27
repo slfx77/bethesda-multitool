@@ -225,7 +225,7 @@ internal static class NifModelPropertyCurveMapping
         if (view.DataRef == NoRef)
         {
             return view.Value <= 1 || view.Value == NifBoolInterpolatorView.NoValue
-                ? Constant(interpolator, blocks, fallback, false)
+                ? Constant(interpolator, blocks, fallback, false, SceneInterpolation.Step)
                 : NifModelPropertyCurveResult.Native(interpolator, blocks,
                     NifModelAnimationReasons.VisibilityNotBinary, NifModelAnimationReasons.VisibilityNotBinaryCode);
         }
@@ -245,7 +245,7 @@ internal static class NifModelPropertyCurveMapping
         if (group.Count == 0)
         {
             return view.Value <= 1 || view.Value == NifBoolInterpolatorView.NoValue
-                ? Constant(interpolator, blocks, fallback, false)
+                ? Constant(interpolator, blocks, fallback, false, SceneInterpolation.Step)
                 : NifModelPropertyCurveResult.Native(interpolator, blocks,
                     NifModelAnimationReasons.VisibilityNotBinary, NifModelAnimationReasons.VisibilityNotBinaryCode);
         }
@@ -403,7 +403,7 @@ internal static class NifModelPropertyCurveMapping
 
     /// <summary>A Constant curve over the pose value, or the native reason when there is no finite value to hold.</summary>
     private static NifModelPropertyCurveResult Constant(int interpolator, IReadOnlyList<int> blocks, float[]? value,
-        bool hasCurve)
+        bool hasCurve, SceneInterpolation interpolation = SceneInterpolation.Linear)
     {
         if (value is null)
         {
@@ -421,8 +421,8 @@ internal static class NifModelPropertyCurveMapping
             }
         }
 
-        var curve = new SceneCurve(value.Length, [], [], SceneInterpolation.Linear, SceneAnimationChannelState.Constant,
-            value);
+        // Visibility passes Step: Shared requires binary step visibility even for a held value.
+        var curve = new SceneCurve(value.Length, [], [], interpolation, SceneAnimationChannelState.Constant, value);
         return NifModelPropertyCurveResult.Typed(interpolator, blocks, curve, 0, hasCurve);
     }
 

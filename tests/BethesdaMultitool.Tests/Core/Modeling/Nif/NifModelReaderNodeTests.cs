@@ -266,15 +266,20 @@ public class NifModelReaderNodeTests
         Assert.Empty(shownDocument.LayerSets);
     }
 
+    /// <summary>
+    ///     Cut-1b slice 10: a .kf root is read as an animation stream, which needs a skeleton; with none in the read's
+    ///     source (and no bmt.skeleton) it is not supported with D4's reason, never the retired 'later-cut(1b)' one.
+    /// </summary>
     [Fact]
-    public void Read_KfRoot_IsNotSupported()
+    public void Read_KfRootWithoutASkeleton_IsNotSupported()
     {
         var builder = new NifTestFileBuilder(false, 34);
         builder.AddBlock("NiControllerSequence", w => w.U32(0));
 
         var error = Assert.Throws<NotSupportedException>(() => Read(builder.Build()));
 
-        Assert.StartsWith("later-cut(1b)", error.Message);
+        Assert.StartsWith(NifModelSkeletonResolver.NoSkeletonReason, error.Message);
+        Assert.DoesNotContain("later-cut(1b)", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -296,7 +301,7 @@ public class NifModelReaderNodeTests
 
     [Theory]
     [InlineData(83u, "other version:")]
-    [InlineData(24u, "later-cut(1b)")]
+    [InlineData(24u, NifModelProbe.AnimationStreamKeyCategory)]
     public void Read_KeyOutsideCutOneA_IsNotSupported(uint bs, string reasonPrefix)
     {
         var builder = new NifTestFileBuilder(false, bs);
