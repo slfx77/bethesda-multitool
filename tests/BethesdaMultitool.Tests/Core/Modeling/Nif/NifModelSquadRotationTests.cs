@@ -35,6 +35,13 @@ public sealed class NifModelSquadRotationTests
     private const float SampleTolerance = 5e-7f;
 
     /// <summary>
+    ///     The per-component quaternion image of Shared's Xbox 360 hardware-estimate term (H at most 0.028 degrees,
+    ///     4.9e-4 rad, for outer blend angles up to 90 degrees): a rotation of angle theta moves a unit quaternion's
+    ///     components by at most theta / 2.
+    /// </summary>
+    private const float X360EstimateTolerance = 2.5e-4f;
+
+    /// <summary>
     ///     Fallout - Meshes.bsa meshes/characters/_male/sneak2hhattackspin.kf (SHA-256 57af6890...241c) block 85, keys 0
     ///     to 2 of 41 as stored: time, W, X, Y, Z, tension, continuity, bias. A_0 and B_1 depend on these three keys only.
     /// </summary>
@@ -226,8 +233,9 @@ public sealed class NifModelSquadRotationTests
     /// <summary>
     ///     The policy follows the platform the read resolved (the way the cut-1a packed path does): a little-endian file
     ///     is PC (PcFloat32) and its document validates and samples to the receipt through the evaluator; a big-endian file
-    ///     under the default (X360 assumed) selection is Xbox360Estimate, validates, and Shared's evaluator refuses to
-    ///     sample it (NotSupportedException, Shared's, not the reader's); a big-endian file under the PS3 selection keeps
+    ///     under the default (X360 assumed) selection is Xbox360Estimate, validates, and Shared's evaluator samples it at
+    ///     the unit-normalization centre (Shared certifies the hardware estimate as a separate term), within that term of
+    ///     the PC receipt; a big-endian file under the PS3 selection keeps
     ///     the rotation native with the RE-24 reason while translation and scale stay typed. Control: the PS3 option on a
     ///     little-endian file changes nothing, because the option names the console a big-endian file was shipped for.
     /// </summary>
@@ -259,9 +267,9 @@ public sealed class NifModelSquadRotationTests
         Assert.True(x360.Dispositions[4].IsTyped);
         var x360Document = Assemble(x360Graph, x360.Clips);
         SceneValidation.ValidateStructure(x360Document, TestContext.Current.CancellationToken);
-        var refusal = Assert.Throws<NotSupportedException>(() =>
-            new ScenePoseEvaluator(x360Document, TestContext.Current.CancellationToken));
-        Assert.Contains("Xbox 360", refusal.Message, StringComparison.Ordinal);
+        var x360Pose = Quaternion.CreateFromRotationMatrix(
+            NifModelAnimationReaderTestSupport.SampleLocal(x360Document, 0, F(0x3F19999A), 1));
+        AssertSameRotation(Q(0x3F772EAB, 0xBAFD67C8, 0xBAB61BC9, 0x3E853702), x360Pose, X360EstimateTolerance, F(0x3F19999A));
 
         var ps3 = NifPackedPlatformOption.Resolve(new Dictionary<string, string>(StringComparer.Ordinal)
         {

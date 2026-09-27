@@ -12,7 +12,9 @@ Probe sets:
 * ``build_d_synthetic`` (hop D): a package covering reversed winding, a degenerate triangle, eight-bit and float colors,
   two UV sets, tangents, welded n-gons with every attribute domain, an unrepresentable attribute, relative and
   absolute morphs, a flat-shaded primitive, a multi-primitive node and a BC1 DDS plus a PNG image.
-* ``build_blend_probe`` (hop F): the 11 FNV blend pairs as unlit textured cells over emission background columns.
+* ``build_blend_probe`` (hop F): the 11 FNV blend pairs as unlit textured cells over emission background columns, each
+  through three copies of the source texture (a PNG, an uncompressed BGRA8 DDS and a solid-block BC3 DDS), plus unlit
+  OPAQUE cells that sample every source texel (alpha below 255 included) through each copy: the texel-rule cells.
 * ``build_ramp_probe`` (hop F): the asymmetric ramp texture times per-row vertex colors, eight-bit and float storage.
 * ``build_orientation_probe`` (hop F): one asymmetric pattern as a PNG, an uncompressed DDS and a BC1 DDS.
 * ``build_transmission_glb`` (hop F) and ``build_custom_attribute_glb`` (the hop B' control).
@@ -71,28 +73,56 @@ def rgb565(r, g, b):
     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
 
 
-def dds_bc1_bytes(rgba):
-    """A DXT1 DDS of an image made of solid 4x4 blocks whose colors are exactly representable in RGB565 with alpha
-    255: each block stores color0 == color1 and every selector 0, so any decoder returns the color exactly."""
-    rgba = np.ascontiguousarray(rgba, dtype=np.uint8)
+def rgb565_exact(rgb):
+    """The nearest color whose every channel is exactly representable in RGB565 (the bit-replicated 5/6/5-bit expansion
+    every BC decoder applies), ties to the lower level."""
+    def nearest(value, bits):
+        levels = [(q << (8 - bits)) | (q >> (2 * bits - 8)) for q in range(1 << bits)]
+        return min(levels, key=lambda level: (abs(level - int(value)), level))
+    return (nearest(rgb[0], 5), nearest(rgb[1], 6), nearest(rgb[2], 5))
+
+
+def _solid_blocks(rgba, label, require_opaque):
+    """(width, height, [(rgb565 value, alpha byte)] in block order) of an image of solid 4x4 blocks whose colors are
+    exactly representable in RGB565; refuses anything else, so a probe never depends on a decoder's interpolation."""
     height, width = rgba.shape[:2]
     if width % 4 or height % 4:
-        raise ValueError('BC1 probe images must be a whole number of 4x4 blocks')
-    blocks = b''
+        raise ValueError('%s probe images must be a whole number of 4x4 blocks' % label)
+    out = []
     for by in range(height // 4):
         for bx in range(width // 4):
             block = rgba[by * 4:by * 4 + 4, bx * 4:bx * 4 + 4].reshape(-1, 4)
-            if not (block == block[0]).all() or block[0, 3] != 255:
-                raise ValueError('BC1 probe block (%d, %d) is not one opaque color' % (bx, by))
+            if not (block == block[0]).all() or (require_opaque and block[0, 3] != 255):
+                raise ValueError('%s probe block (%d, %d) is not one %scolor' % (label, bx, by, 'opaque ' if require_opaque else ''))
             r, g, b = (int(v) for v in block[0, :3])
             value = rgb565(r, g, b)
             expanded = ((value >> 11) << 3 | (value >> 11) >> 2, ((value >> 5) & 63) << 2 | ((value >> 5) & 63) >> 4,
                         (value & 31) << 3 | (value & 31) >> 2)
             if expanded != (r, g, b):
                 raise ValueError('color %s is not exactly representable in RGB565' % ((r, g, b),))
-            blocks += struct.pack('<HHI', value, value, 0)
-    header = _dds_header(width, height, 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000, len(blocks), 0x4, b'DXT1', 0, (0, 0, 0, 0))
-    return header + blocks
+            out.append((value, int(block[0, 3])))
+    return width, height, out
+
+
+def dds_bc1_bytes(rgba):
+    """A DXT1 DDS of an image made of solid 4x4 blocks whose colors are exactly representable in RGB565 with alpha
+    255: each block stores color0 == color1 and every selector 0, so any decoder returns the color exactly."""
+    width, height, blocks = _solid_blocks(np.ascontiguousarray(rgba, dtype=np.uint8), 'BC1', True)
+    data = b''.join(struct.pack('<HHI', value, value, 0) for value, _alpha in blocks)
+    header = _dds_header(width, height, 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000, len(data), 0x4, b'DXT1', 0, (0, 0, 0, 0))
+    return header + data
+
+
+def dds_bc3_bytes(rgba):
+    """A DXT5 DDS of an image made of solid 4x4 blocks whose colors are exactly representable in RGB565, with ANY 8-bit
+    alpha. Each alpha block stores alpha0 == alpha1 == the block's alpha with every 3-bit selector 0 (selector 0 is
+    alpha0 in both the eight- and six-value modes), and each color block color0 == color1 with every selector 0 (BC3
+    color blocks are always four-color), so any decoder, including a GPU that samples the blocks directly, returns the
+    color and alpha bytes exactly."""
+    width, height, blocks = _solid_blocks(np.ascontiguousarray(rgba, dtype=np.uint8), 'BC3', False)
+    data = b''.join(struct.pack('<BB6x', alpha, alpha) + struct.pack('<HHI', value, value, 0) for value, alpha in blocks)
+    header = _dds_header(width, height, 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000, len(data), 0x4, b'DXT5', 0, (0, 0, 0, 0))
+    return header + data
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -467,6 +497,15 @@ def build_d_synthetic(path):
 BLEND_SOURCES = [(255, 255, 255, 255), (128, 128, 128, 128), (204, 77, 26, 64), (51, 153, 230, 191),
                  (89, 191, 140, 153), (230, 115, 38, 255)]  # display-referred RGBA bytes: Cs and source alpha
 BLEND_BACKGROUNDS = [(0, 0, 0), (255, 255, 255), (128, 128, 128), (64, 153, 230), (230, 102, 51)]  # Cd, display bytes
+# The BC3 copy carries each source's nearest RGB565-exact color with the source alpha unchanged (BC3 stores 8-bit alpha
+# endpoints exactly); its cells state these bytes as their sourceBytes.
+BLEND_SOURCES_RGB565 = [rgb565_exact(rgba[:3]) + (rgba[3],) for rgba in BLEND_SOURCES]
+# (container kind, file name, cell-id tag, sources). The PNG keeps the historical cell ids (tag None), so the recorded
+# 2026-09-25 render still names its cells; the BGRA8 DDS is a byte copy of the PNG's texels; the BC3 DDS is 4 x 4 solid
+# blocks (display-blend CHALLENGE item 5: the corpus ships DDS, and the earlier probe tested only a PNG).
+BLEND_CONTAINERS = (('png', 'blend_sources.png', None, BLEND_SOURCES),
+                    ('dds-bgra8', 'blend_sources_bgra8.dds', 'bgra8', BLEND_SOURCES),
+                    ('dds-bc3', 'blend_sources_bc3.dds', 'bc3', BLEND_SOURCES_RGB565))
 
 
 def texel_uv(column, width, row=0, height=1):
@@ -474,34 +513,77 @@ def texel_uv(column, width, row=0, height=1):
     return [(column + 0.5) / width, (row + 0.5) / height]
 
 
-def build_blend_probe(package_path, spec_path, swap_factors=False, engine='CYCLES', samples=16):
-    """The 11 pairs as bands of cells: rows = pair x source, columns = background. ``swap_factors`` exchanges the
-    source and destination factors of every pair (the E/T-swap control). Returns the spec dict (also written)."""
-    builder = PackageBuilder('gate1a_f_blend_pairs')
-    texture = np.zeros((1, len(BLEND_SOURCES), 4), dtype=np.uint8)
-    for k, rgba in enumerate(BLEND_SOURCES):
+def blend_source_image(kind, sources):
+    """(payload bytes, container, width, height, texel(k) -> [x, y]) of one copy of the blend-source texture."""
+    if kind == 'dds-bc3':
+        texture = np.zeros((4, 4 * len(sources), 4), dtype=np.uint8)
+        for k, rgba in enumerate(sources):
+            texture[:, 4 * k:4 * k + 4] = rgba
+        return dds_bc3_bytes(texture), 'dds', 4 * len(sources), 4, lambda k: [4 * k + 1, 1]
+    texture = np.zeros((1, len(sources), 4), dtype=np.uint8)
+    for k, rgba in enumerate(sources):
         texture[0, k] = rgba
-    image = builder.image('textures\\probe\\blend_sources.png', png_bytes(texture), 'png', 'sRGB', len(BLEND_SOURCES), 1)
-    layout = Layout(len(BLEND_BACKGROUNDS), len(BLEND_PAIRS) * len(BLEND_SOURCES))
+    if kind == 'dds-bgra8':
+        return dds_bgra8_bytes(texture), 'dds', len(sources), 1, lambda k: [k, 0]
+    return png_bytes(texture), 'png', len(sources), 1, lambda k: [k, 0]
+
+
+def build_blend_probe(package_path, spec_path, swap_factors=False, engine='CYCLES', samples=16):
+    """The 11 pairs as bands of cells, once per copy of the source texture (``BLEND_CONTAINERS``): rows = container x pair
+    x source, columns = background. Below them, one row per source of unlit OPAQUE cells (no blend, no alpha test), one
+    column per container: the importer never links the Alpha output there, so these cells show the texel exactly as
+    Blender's alpha mode delivers it (``compare_f.check_texels``). ``swap_factors`` exchanges the source and destination
+    factors of every pair (the E/T-swap control); it leaves the opaque cells unchanged. Returns the spec (also written)."""
+    builder = PackageBuilder('gate1a_f_blend_pairs')
+    per_container = len(BLEND_PAIRS) * len(BLEND_SOURCES)
+    blend_rows = len(BLEND_CONTAINERS) * per_container
+    layout = Layout(len(BLEND_BACKGROUNDS), blend_rows + len(BLEND_SOURCES))
     cells = []
-    for p, (sf, df, files) in enumerate(BLEND_PAIRS):
-        drawn_sf, drawn_df = (df, sf) if swap_factors else (sf, df)
-        material = builder.material(layered_material('pair_%02d_%s_%s' % (p, sf, df), image, unlit=True,
-                                                     blend=blend_state(drawn_sf, drawn_df)))
+    containers = []
+    mesh = 0
+    for q, (kind, file_name, tag, sources) in enumerate(BLEND_CONTAINERS):
+        data, container, width, height, texel_of = blend_source_image(kind, sources)
+        image = builder.image('textures\\probe\\' + file_name, data, container, 'sRGB', width, height)
+        containers.append({'kind': kind, 'image': image, 'sha256': hashlib.sha256(data).hexdigest(),
+                           'sources': [list(source) for source in sources]})
+        suffix = '' if tag is None else '_' + tag
+        for p, (sf, df, files) in enumerate(BLEND_PAIRS):
+            drawn_sf, drawn_df = (df, sf) if swap_factors else (sf, df)
+            material = builder.material(layered_material('pair_%02d_%s_%s%s' % (p, sf, df, suffix), image, unlit=True,
+                                                         blend=blend_state(drawn_sf, drawn_df)))
+            quads = []
+            for k in range(len(sources)):
+                row = q * per_container + p * len(BLEND_SOURCES) + k
+                texel = texel_of(k)
+                for j, background in enumerate(BLEND_BACKGROUNDS):
+                    quads.append((layout.cell_rect(row, j), texel_uv(texel[0], width, texel[1], height), (1.0, 1.0, 1.0, 1.0)))
+                    cell_id = 'pair%02d_src%d_bg%d' % (p, k, j) if tag is None else 'pair%02d_%s_src%d_bg%d' % (p, tag, k, j)
+                    cells.append({'id': cell_id, 'kind': 'blend', 'container': kind, 'row': row, 'column': j,
+                                  'pair': '%s/%s' % (sf, df), 'texel': texel, 'vertex': 4 * (len(quads) - 1),
+                                  'pairIndex': p, 'sourceFactor': sf, 'destinationFactor': df, 'fnvFiles': files,
+                                  'drawnSourceFactor': drawn_sf, 'drawnDestinationFactor': drawn_df, 'mesh': mesh,
+                                  'sourceBytes': list(sources[k]), 'backgroundBytes': list(background)})
+            positions, normals, colors, uvs, indices = cell_mesh(quads)
+            builder.mesh_name(mesh, 'pair_%02d%s' % (p, suffix))
+            builder.primitive(mesh, 0, 'cells', positions, normals, colors, [uvs], indices=indices, material=material)
+            builder.node('pair_%02d%s' % (p, suffix), mesh=mesh)
+            mesh += 1
+    for q, (kind, _file_name, tag, sources) in enumerate(BLEND_CONTAINERS):
+        _data, _container, width, height, texel_of = blend_source_image(kind, sources)
+        material = builder.material(layered_material('opaque_%s' % kind, containers[q]['image'], unlit=True))
         quads = []
-        for k in range(len(BLEND_SOURCES)):
-            row = p * len(BLEND_SOURCES) + k
-            for j, background in enumerate(BLEND_BACKGROUNDS):
-                quads.append((layout.cell_rect(row, j), texel_uv(k, len(BLEND_SOURCES)), (1.0, 1.0, 1.0, 1.0)))
-                cells.append({'id': 'pair%02d_src%d_bg%d' % (p, k, j), 'row': row, 'column': j, 'pair': '%s/%s' % (sf, df),
-                              'texel': [k, 0], 'vertex': 4 * (len(quads) - 1),
-                              'pairIndex': p, 'sourceFactor': sf, 'destinationFactor': df, 'fnvFiles': files,
-                              'drawnSourceFactor': drawn_sf, 'drawnDestinationFactor': drawn_df, 'mesh': p,
-                              'sourceBytes': list(BLEND_SOURCES[k]), 'backgroundBytes': list(background)})
+        for k in range(len(sources)):
+            row = blend_rows + k
+            texel = texel_of(k)
+            quads.append((layout.cell_rect(row, q), texel_uv(texel[0], width, texel[1], height), (1.0, 1.0, 1.0, 1.0)))
+            cells.append({'id': 'opaque_%s_src%d' % (tag or 'png', k), 'kind': 'opaque', 'container': kind, 'row': row,
+                          'column': q, 'texel': texel, 'vertex': 4 * (len(quads) - 1), 'mesh': mesh,
+                          'sourceBytes': list(sources[k])})
         positions, normals, colors, uvs, indices = cell_mesh(quads)
-        builder.mesh_name(p, 'pair_%02d' % p)
-        builder.primitive(p, 0, 'cells', positions, normals, colors, [uvs], indices=indices, material=material)
-        builder.node('pair_%02d' % p, mesh=p)
+        builder.mesh_name(mesh, 'opaque_%s' % kind)
+        builder.primitive(mesh, 0, 'cells', positions, normals, colors, [uvs], indices=indices, material=material)
+        builder.node('opaque_%s' % kind, mesh=mesh)
+        mesh += 1
     background = []
     for j, cd in enumerate(BLEND_BACKGROUNDS):
         x0, _, x1, _ = layout.cell_rect(0, j)
@@ -509,6 +591,7 @@ def build_blend_probe(package_path, spec_path, swap_factors=False, engine='CYCLE
                            'linear': [rules.srgb_decode(c / 255.0) for c in cd], 'displayBytes': list(cd)})
     builder.write(package_path)
     spec = spec_document('blend-pairs', layout, cells, background, engine=engine, samples=samples)
+    spec['containers'] = containers
     spec['control'] = 'factors swapped (E and T exchanged)' if swap_factors else None
     _write_json(spec_path, spec)
     return spec

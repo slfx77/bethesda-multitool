@@ -30,7 +30,7 @@ its midpoint) so one dense channel cannot dominate the run.
 of it: a Loop wrap is lowered as two keys one Float32 step apart and a STEP key moves the value at an instant whose
 output placement may differ by two ulps, so a comparison exactly there would measure placement, not value. The test is
 the value itself, evaluated at ``t - 4 ulp`` and ``t + 4 ulp`` on each side; a jump larger than the channel bound plus
-slack skips the sample. Everywhere else a discontinuity the writer failed to emit is a mismatch.
+slack (and than that side's OWN local speed over the step) skips the sample. Everywhere else a discontinuity the writer failed to emit is a mismatch.
 
 **DON'T-SAMPLE list.** ``dont_sample.json`` beside this module lists (sample substring, clip, channel substring, time
 range, reason) entries a reviewer accepted; every applied entry is recorded with the samples it removed. It ships
@@ -315,7 +315,14 @@ def compare_series(record, times, actual_at, expected_at, kind, bound, factor=1.
         if jump_skip(actual_at, kind, t32, jump_threshold, factor):
             record.skip('writer discontinuity within 4 Float32 steps')
             continue
-        if jump_skip(lambda s: expected_at(s)[0], kind, t32, jump_threshold, factor):
+        # The source side's jump test uses the SOURCE's own speed: with the writer's speed, a wrong flat writer (a cubic span
+        # written LINEAR, a missing key) would make the source's ordinary slope over +-4 Float32 steps read as a jump, and
+        # the very samples that must fail would be skipped (found by the C-anim segment-flip control on plasmaplate).
+        source_speed = local_speed(lambda s: expected_at(s)[0], kind, t32, factor)
+        source_threshold = max(design, 100 * source_speed * 2 * JUMP_ULPS * ulp32(t32 if t32 else 1e-30))
+        if kind == 'boolean':
+            source_threshold = 0.5
+        if jump_skip(lambda s: expected_at(s)[0], kind, t32, source_threshold, factor):
             record.skip('source discontinuity within 4 Float32 steps')
             continue
         measured = deviation(kind, actual, expected, factor)

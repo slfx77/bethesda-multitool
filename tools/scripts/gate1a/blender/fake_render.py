@@ -6,9 +6,26 @@ imported from and returns what a render would sample, using the REAL importer's 
 (``_material_blend``, ``_poly_rgb``, ``_max_rgb``, ``_clamp_rgb``, ``_vertex_color_key``, loaded under ``fake_bpy``) so
 the comparator is checked against the importer's own blend algebra rather than against ``import_rules``.
 
+The texel the graph receives follows Cycles' image loader, as MEASURED on the 2026-09-25 hop-F render (Blender 5.1.1,
+330 of 330 cells to 0.000/255; ``fixtures/hop_f_blend_pairs_20260925.json`` and the self-check hold the fake to it):
+* ``STRAIGHT`` (Blender's default): the 8-bit texel is associated at load in byte space with truncation,
+  ``floor(c * a / 255)``. Where the Alpha output reaches the material output the color is unassociated (divided by
+  alpha) BEFORE the sRGB decode; otherwise the graph receives the premultiplied color.
+* ``PREMUL``: NOT MODELED; ``delivered_texel`` refuses it. Both recalled readings are unverified: "nothing happens at
+  load, divide by alpha where linked" and "ImBuf unpremultiplies a PREMUL byte buffer at load, then Cycles re-associates
+  it with truncation" (so an unlinked texel would be ``floor(unpremul(c) * a / 255)``, not ``c``). No gate probe or
+  corpus image declares premultiplied alpha, so nothing renders it; hop F must measure it before a fake verdict (the
+  design's C3 control, for instance) may rest on it.
+* ``CHANNEL_PACKED``: the authored straight byte, linked or not (recalled; hop F's texel check measures it).
+The alpha mode is the one the importer STORED on the image in the fake .blend (``image_alpha_modes``), so the fake fails
+the way Blender does when the importer leaves an image at STRAIGHT. EEVEE's STRAIGHT rule (the decoded linear color
+times alpha, recalled) is not modeled: the fake is Cycles.
+
 Scenario switches (see ``fake_blender``): ``renderModel`` ``linear`` (default: Blender composites E + clamp(T) * Cd in
-scene-linear space, which is what the importer's Transparent BSDF plus Emission draws) or ``display`` (an ideal
-Gamebryo framebuffer: sf * Cs + df * Cd on display-encoded values); ``flipDdsOnLoad`` (DDS rows arrive upside down).
+scene-linear space, which is what the importer's Transparent BSDF plus Emission draws, on the texel above) or ``display``
+(an ideal Gamebryo framebuffer: sf * Cs + df * Cd on display-encoded values, on straight texels); ``flipDdsOnLoad`` (DDS
+rows arrive upside down); ``imageAlphaMode`` (every image rendered with this alpha mode instead of the stored one: the
+importer before the straight-texel fix, which left color images at STRAIGHT).
 """
 
 import io
@@ -26,6 +43,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 IMPORT_MODEL = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', 'shared', 'Multitool.Shared', 'src',
                                              'Slfx77.Multitool.Media.Blender', 'Python', 'import_model.py'))
 _IMPORTER = None
+ALPHA_MODES = ('STRAIGHT', 'PREMUL', 'CHANNEL_PACKED')
 
 
 def importer():
@@ -45,6 +63,39 @@ def decode(x):
 def encode(x):
     x = min(max(float(x), 0.0), 1.0)
     return 12.92 * x if x < 0.0031308 else 1.055 * x ** (1.0 / 2.4) - 0.055
+
+
+def delivered_texel(rgba_bytes, alpha_mode, alpha_linked):
+    """The display-referred RGB (before the sRGB decode) that Cycles hands the graph for one 8-bit texel, per the module
+    docstring. ``alpha_linked``: the image node's Alpha output reaches the material output. ``PREMUL`` raises
+    ValueError: its texel is unverified on both readings the module docstring names and must back no verdict."""
+    if alpha_mode not in ALPHA_MODES:
+        raise ValueError('unknown alpha mode %r' % (alpha_mode,))
+    if alpha_mode == 'PREMUL':
+        raise ValueError('the fake does not model PREMUL: its texel is unverified (recalled only) and must back no '
+                         'verdict until hop F measures it')
+    color = [int(v) for v in rgba_bytes[:3]]
+    alpha = int(rgba_bytes[3])
+    if alpha_mode == 'CHANNEL_PACKED':
+        return [v / 255.0 for v in color]
+    stored = [(v * alpha) // 255 for v in color]  # STRAIGHT: associated at load in byte space, truncated
+    if alpha_linked and 0 < alpha < 255:
+        return [(v / 255.0) / (alpha / 255.0) for v in stored]
+    return [v / 255.0 for v in stored]
+
+
+def alpha_linked(module, material):
+    """Whether the importer's graph links the base texture's Alpha output to the material output: an enabled alpha test
+    (or portable Mask), or a drawn blend whose RGB E or T polynomial reads Sa or S*Sa (import_model._build_material)."""
+    emission, transmission, record = module._material_blend(material)
+    test = (material.get('renderState') or {}).get('alphaTest')
+    if test is not None and bool(test.get('enabled', True)):
+        return True
+    if test is None and record.get('source') == 'alphaMode' and record.get('alphaMode') == 'Mask':
+        return True
+    if emission is None:
+        return False
+    return any(float(terms[c][k]) != 0.0 for terms in (emission, transmission) for c in range(3) for k in (2, 4))
 
 
 class PackageView:
@@ -90,25 +141,43 @@ def _term(term, s_rgb, s_a):
     return [constant[c] + scale[c] * source[c] for c in range(3)]
 
 
-def blend_sample(view, cell, background_linear, config):
-    module = importer()
+def _texel(view, cell):
     mesh = cell['mesh']
-    material = view.material(mesh)
-    texel = view.image_topdown(view.base_image(mesh), False)[cell['texel'][1], cell['texel'][0]]
-    s_display = [texel[c] / 255.0 for c in range(3)]
+    image = view.base_image(mesh)
+    return image, view.image_topdown(image, False)[cell['texel'][1], cell['texel'][0]]
+
+
+def blend_sample(view, cell, background_linear, config, image_alpha_modes):
+    module = importer()
+    material = view.material(cell['mesh'])
+    image, texel = _texel(view, cell)
     s_a = texel[3] / 255.0
     if config.get('renderModel') == 'display':
+        s_display = [texel[c] / 255.0 for c in range(3)]  # the ideal source samples straight texels
         equation = material['renderState']['blend']['colorEquation']
         cd_display = [b / 255.0 for b in cell['backgroundBytes']]
         sf = _term(equation['sourceFactor'], s_display, s_a)
         df = _term(equation['destinationFactor'], s_display, s_a)
         out = [min(1.0, max(0.0, s_display[c] * sf[c] + cd_display[c] * df[c])) for c in range(3)]
         return [decode(v) for v in out]
+    delivered = delivered_texel(texel, image_alpha_modes[image], alpha_linked(module, material))
     emission_terms, transmission_terms, _record = module._material_blend(material)
-    s_linear = tuple(decode(v) for v in s_display)
+    s_linear = tuple(decode(v) for v in delivered)
     e = module._max_rgb(None, module._poly_rgb(None, emission_terms[:3], s_linear, s_a), (0.0, 0.0, 0.0))
     t = module._clamp_rgb(None, module._poly_rgb(None, transmission_terms[:3], s_linear, s_a))
     return [e[c] + t[c] * background_linear[c] for c in range(3)]
+
+
+def opaque_sample(view, cell, config, image_alpha_modes):
+    """An unlit opaque cell (white vertex color, base color 1): the emission of the delivered texel. The ``display``
+    scenario is the ideal source, which draws the straight texel."""
+    module = importer()
+    image, texel = _texel(view, cell)
+    if config.get('renderModel') == 'display':
+        delivered = [texel[c] / 255.0 for c in range(3)]
+    else:
+        delivered = delivered_texel(texel, image_alpha_modes[image], alpha_linked(module, view.material(cell['mesh'])))
+    return [decode(v) for v in delivered]
 
 
 def ramp_sample(view, cell):
@@ -134,14 +203,29 @@ def orientation_sample(view, cell, config):
     return [decode(texel[c] / 255.0) for c in range(3)]
 
 
-def render(package_path, spec, config):
+def effective_alpha_modes(image_alpha_modes, config):
+    """The alpha mode each image renders with: the stored one, or the scenario's ``imageAlphaMode`` for every image."""
+    forced = config.get('imageAlphaMode')
+    if forced is None:
+        return dict(image_alpha_modes)
+    if forced not in ALPHA_MODES:
+        raise ValueError('scenario imageAlphaMode %r is not one of %s' % (forced, ALPHA_MODES))
+    return {index: forced for index in image_alpha_modes}
+
+
+def render(package_path, spec, config, image_alpha_modes):
+    """Samples for ``spec`` from the package; ``image_alpha_modes`` maps each image index to the alpha mode the importer
+    stored on its Blender image (``fake_blender.fake_probe`` reads it from the fake .blend)."""
     view = PackageView(package_path)
+    modes = effective_alpha_modes(image_alpha_modes, config)
     backgrounds = {int(b['id'][2:]): b['linear'] for b in spec.get('background') or []}
     samples = []
     for sample in spec.get('samples') or []:
         cell = spec['cells'][sample['id']]
-        if spec['probe'] == 'blend-pairs':
-            rgb = blend_sample(view, cell, backgrounds[cell['column']], config)
+        if spec['probe'] == 'blend-pairs' and cell.get('kind', 'blend') == 'opaque':
+            rgb = opaque_sample(view, cell, config, modes)
+        elif spec['probe'] == 'blend-pairs':
+            rgb = blend_sample(view, cell, backgrounds[cell['column']], config, modes)
         elif spec['probe'] == 'color-ramp':
             rgb = ramp_sample(view, cell)
         else:
@@ -151,14 +235,15 @@ def render(package_path, spec, config):
     result = {'schema': 'gate1a-blender-probe/1', 'probe': spec['probe'], 'samples': samples, 'errors': [],
               'engine': (spec.get('render') or {}).get('engine'), 'exr': None, 'png': None,
               'settings': {'fake': True, 'renderModel': config.get('renderModel', 'linear'),
-                           'flipDdsOnLoad': bool(config.get('flipDdsOnLoad'))}}
+                           'flipDdsOnLoad': bool(config.get('flipDdsOnLoad')),
+                           'imageAlphaModes': {str(index): mode for index, mode in sorted(modes.items())}}}
     if spec.get('imagePixels'):
         images = []
         for index, entry in enumerate(view.manifest['images']):
             topdown = view.image_topdown(index, bool(config.get('flipDdsOnLoad')))
             bottom_up = topdown[::-1].astype(np.float32) / np.float32(255.0)
             images.append({'index': index, 'name': entry['name'], 'size': [int(topdown.shape[1]), int(topdown.shape[0])],
-                           'channels': 4, 'colorspace': 'sRGB', 'is_float': False,
+                           'channels': 4, 'colorspace': 'sRGB', 'is_float': False, 'alpha_mode': modes.get(index),
                            'file_format': 'DDS' if entry['container'] == 'dds' else 'PNG',
                            'pixels': [float(v) for v in bottom_up.reshape(-1)]})
         result['images'] = images

@@ -24,13 +24,19 @@ Sections:
     included), import_rules against the DESIGN's declared conversions (hand vectors typed from sections 6.2 to 6.4,
     not from the importer), import_rules against the importer's own pure functions (tables, the E/T terms of the 11
     pairs typed by hand, and every real package of the gate manifest when it is present; a disagreement is a finding
-    to adjudicate against the design, never presumed an oracle bug), the two blend models on hand values, the B'
+    to adjudicate against the design, never presumed an oracle bug), the two blend models on hand values, the fake's
+    texel model against the RECORDED 2026-09-25 Blender render (``fixtures/hop_f_blend_pairs_20260925.json``: STRAIGHT
+    reproduces it, straight texels are the control that must miss it, and the unmeasured PREMUL texel is refused) and the
+    texel-rule check on analytic renders, the B'
     launch, sample and control verdicts (the control counts only the set-order defect's signature), the D control
     verdict with element-boundary matching and masking past the detail cap, the transmission binding identity and its
-    E/T swap verdict, the DDS writers against both decoders, the probe script's pixel helpers, the control builders
+    E/T swap verdict, the DDS writers (BC3 included) against both decoders and the blend probe's three texture copies at
+    every cell texel, the probe script's pixel helpers, the control builders
     against independently built controls, and (when restored) the Khronos validator on the synthetic GLBs.
  4. Every hop end to end through the fake: everything passes with every control detected; a linear-space compositor
-    fails the display reference and says so; the linear reference passes it; flipped DDS loading, dropped transmission,
+    fails the display reference and says so; the linear reference passes it with straight texels on every container; an
+    importer that leaves images at Blender's default STRAIGHT fails the texel rule, which names Cycles premultiplication;
+    flipped DDS loading, dropped transmission,
     crossed E/T bindings, a dropped COLOR_0, corrupted shape keys and a refusing importer each fail with their control
     masked; a masked D candidate is skipped and the control still runs; a failed control launch next to a stale probe
     result from an earlier run reads NEVER EXERCISED; a B' control that never fails reads NOT DETECTED, one that fails
@@ -643,7 +649,7 @@ def tiny_readback(readback, manifest, png_sha, png_length):
                                       'mt_blend_graph': '{"alphaMode":"Opaque","source":"alphaMode"}',
                                       'mt_portable': json.dumps(manifest['materials'][0])}}],
         'images': [{'name': image['name'], 'is_packed': True, 'packed_sha256': png_sha, 'packed_length': png_length,
-                    'colorspace': 'sRGB', 'alpha_mode': 'STRAIGHT',
+                    'colorspace': 'sRGB', 'alpha_mode': 'CHANNEL_PACKED',  # display-blend design 4.1: never STRAIGHT
                     'properties': {'mt_image_index': 0, 'mt_sha256': png_sha, 'mt_name': image['name'], 'mt_source_container': 'png',
                                    'mt_color_space': 'sRGB', 'mt_role_color_space': 'sRGB', 'mt_packing': 'Original',
                                    'mt_original_container': 'png', 'mt_descriptor': json.dumps(image['descriptor']),
@@ -705,6 +711,8 @@ def section_comparators(report, out, real_packages):
     mutate('an eight-bit color one step off', lambda d: mesh(d)['color_attributes'][0].update(values=bulk(readback, colors, 'f', 4)),
            'mesh 0 prim 0/Color (stored bytes)')
     mutate('a repacked image', lambda d: d['images'][0].update(packed_sha256='0' * 64), 'images/0/packed_sha256')
+    mutate("an image left at Blender's default STRAIGHT alpha mode", lambda d: d['images'][0].update(alpha_mode='STRAIGHT'),
+           'images/0/alpha_mode')
     mutate('an action', lambda d: d['actions'].append({'name': 'Action'}), 'actions')
     mutate('a reversed winding claim', lambda d: mesh(d)['properties'].update(mt_winding_reversed=True),
            'mesh 0 prim 0/properties/mt_winding_reversed')
@@ -779,6 +787,11 @@ def section_comparators(report, out, real_packages):
         '6.2 stencil CounterClockwise: culling on, winding kept': rules.culling({'renderState': {'stencil': {'drawMode': 'CounterClockwise'}}})[:2] == (True, False),
         '6.2 UV sets: Blender UV maps exact up to 8': rules.UV_LAYER_LIMIT == 8,
         '6.4 custom normals: an exact FLOAT_VECTOR corner attribute mt_source_normal': rules.SOURCE_NORMAL_ATTRIBUTE == 'mt_source_normal',
+        'display-blend 4.1 straight texels: PREMUL only for declared premultiplied alpha, else CHANNEL_PACKED, color and Non-Color alike': all(
+            rules.image_alpha_mode({'colorSpace': space, 'descriptor': {'alphaMeaning': meaning}}) == expected
+            for space in ('sRGB', 'Mixed', 'Non-Color')
+            for meaning, expected in (('Unknown', 'CHANNEL_PACKED'), ('Opaque', 'CHANNEL_PACKED'), ('Straight', 'CHANNEL_PACKED'),
+                                      ('Premultiplied', 'PREMUL'), ('Coverage', 'CHANNEL_PACKED'), ('Auxiliary', 'CHANNEL_PACKED'))),
     }
     tiny_plan_package = Package(package)
     tiny_primitive = tiny_plan_package.manifest['meshes'][0]['primitives'][0]
@@ -841,6 +854,19 @@ def section_comparators(report, out, real_packages):
     spaces = [{'colorSpace': v} for v in ('sRGB', 'srgb', 'Mixed', 'Non-Color', 'non_color')] + \
         [{'descriptor': {'colorSpace': 'Linear'}}, {'descriptor': {'colorSpace': 'Srgb'}}, {}]
     report.expect('import_rules.image_color_space equals the importer', all(importer._image_color_space(e, 0) == rules.image_color_space(e) for e in spaces))
+    alphas = [{'colorSpace': space, 'descriptor': {'alphaMeaning': meaning}} for space in ('sRGB', 'Mixed', 'Non-Color')
+              for meaning in ('Unknown', 'Opaque', 'Straight', 'Premultiplied', 'premultiplied', 'Coverage', 'Auxiliary')] + \
+        [{'descriptor': {'alphaMeaning': 'Premultiplied'}, 'payloadDescriptor': {'alphaMeaning': 'Straight'}},
+         {'descriptor': {'alphaMeaning': 'Straight'}, 'payloadDescriptor': {'alphaMeaning': 'Premultiplied'}}, {}]
+    # Resolved once and guarded: a Shared pin that predates the straight-texel fix has no _image_alpha_mode, and that must
+    # read as one named failed expectation, not an AttributeError that aborts the rest of this section.
+    alpha_rule = getattr(importer, '_image_alpha_mode', None)
+    alpha_mismatches = (None if alpha_rule is None else
+                        [(e, alpha_rule(e), rules.image_alpha_mode(e)) for e in alphas if alpha_rule(e) != rules.image_alpha_mode(e)])
+    report.expect('import_rules.image_alpha_mode equals the importer on all %d alpha meaning x color space cases (payload descriptor first)' % len(alphas),
+                  alpha_rule is not None and not alpha_mismatches,
+                  'the pinned Shared importer %s has no _image_alpha_mode: bump the Shared pin together with this harness' % IMPORT_MODEL
+                  if alpha_rule is None else alpha_mismatches)
     keys = [{'colorEncoding': e, 'colorSpace': s} for e in ('UnsignedByteNormalized', 'FloatingPoint', 'UnsignedShortNormalized')
             for s in (None, 'Srgb', 'Linear', 'Unknown')]
     report.expect('import_rules.vertex_color_key equals the importer', all(importer._vertex_color_key(k) == rules.vertex_color_key(k) for k in keys))
@@ -925,6 +951,65 @@ def section_comparators(report, out, real_packages):
                   and multiply[0] == [0.25] * 3 and all(abs(v - 0.23696682464454982) < 1e-12 for v in multiply[1]),
                   (display, linear, one_one, multiply))
 
+    # the fake's texel model against the RECORDED 2026-09-25 Blender render (Blender 5.1.1, Cycles; the importer then left
+    # the blend-source PNG at STRAIGHT). The graph is import_rules' restatement of the importer's linear E + T * Cd, the
+    # graph that render drew, so a later importer graph cannot move this comparison.
+    import fake_render
+    from gate1a_common import HopResult
+    with open(os.path.join(HERE, 'fixtures', 'hop_f_blend_pairs_20260925.json'), 'r', encoding='utf-8') as f:
+        recorded = json.load(f)
+    pair_factors = {'%s/%s' % (sf, df): (sf, df) for sf, df, _files in builders.BLEND_PAIRS}
+
+    def recorded_worst(alpha_mode):
+        worst = {}
+        for cell in recorded['cells'].values():
+            sf, df = pair_factors[cell['pair']]
+            emission, transmission = rules.material_blend({'renderState': {'blend': builders.blend_state(sf, df)}})
+            linked = any(float(terms[c][k]) != 0.0 for terms in (emission, transmission) for c in range(3) for k in (2, 4))
+            texel = fake_render.delivered_texel(cell['sourceBytes'], alpha_mode, linked)
+            drawn = rules.unlit_blend_linear(emission, transmission, [rules.srgb_decode(v) for v in texel], cell['sourceBytes'][3] / 255.0,
+                                             [rules.srgb_decode(b / 255.0) for b in cell['backgroundBytes']])
+            error = max(abs(compare_f.encode(drawn[c]) - compare_f.encode(cell['linear'][c])) for c in range(3)) * 255.0
+            worst[cell['pair']] = max(worst.get(cell['pair'], 0.0), error)
+        return worst
+
+    as_recorded = recorded_worst('STRAIGHT')
+    straight_texels = recorded_worst('CHANNEL_PACKED')
+    report.expect('the fake texel model reproduces the recorded Blender render under STRAIGHT (the importer it was made with) within '
+                  '0.01/255 on all 330 cells of the 11 pairs', len(recorded['cells']) == 330 and len(as_recorded) == 11
+                  and max(as_recorded.values()) <= 0.01, as_recorded)
+    report.expect('control: straight texels miss that render, by more than 150/255 on ONE/ZERO (alpha unlinked, so Cycles premultiplied) '
+                  'and by more than 1/255 on SRC_ALPHA/INV_SRC_ALPHA (the byte truncation survives the unassociate)',
+                  straight_texels.get('ONE/ZERO', 0.0) > 150.0 and straight_texels.get('SRC_ALPHA/INV_SRC_ALPHA', 0.0) > 1.0, straight_texels)
+    report.expect('CHANNEL_PACKED delivers the authored straight texel whether or not the Alpha output is linked',
+                  all(fake_render.delivered_texel(c['sourceBytes'], 'CHANNEL_PACKED', linked) == [v / 255.0 for v in c['sourceBytes'][:3]]
+                      for c in recorded['cells'].values() for linked in (False, True)))
+    premul_refusals = []
+    for linked in (False, True):
+        try:
+            premul_refusals.append(('delivered', fake_render.delivered_texel([204, 77, 26, 64], 'PREMUL', linked)))
+        except ValueError as error:
+            premul_refusals.append(('refused', str(error)))
+    report.expect('the fake refuses to model PREMUL, linked or not (its texel is recalled on both sides and must back no verdict)',
+                  [kind for kind, _detail in premul_refusals] == ['refused', 'refused'], premul_refusals)
+
+    texel_spec_dir = fresh(out, 'texel-rule')
+    texel_spec = builders.build_blend_probe(os.path.join(texel_spec_dir, 'blend.zip'), os.path.join(texel_spec_dir, 'blend.spec.json'))
+
+    def analytic_texels(model):
+        samples = [{'id': cell_id, 'linear': [compare_f.decode(v) for v in compare_f.texel_model(model, cell['sourceBytes'])] + [1.0]}
+                   for cell_id, cell in texel_spec['cells'].items() if cell.get('kind') == 'opaque']
+        hop_result = HopResult('F', 'texels')
+        table = compare_f.check_texels(hop_result, texel_spec, {'samples': samples, 'settings': {'engine': 'CYCLES'}})
+        return hop_result.checks[0].passed, {kind: row['texelRule'] for kind, row in table.items()}
+
+    verdicts = {model: analytic_texels(model) for model in compare_f.TEXEL_MODELS}
+    report.expect('the texel rule passes a straight render and fails both premultiplied renders on every container, naming the rule '
+                  '(the probe discriminates: every partial-alpha opaque cell separates the hypotheses by more than 2/255)',
+                  verdicts['straight'] == (True, {'png': 'straight', 'dds-bgra8': 'straight', 'dds-bc3': 'straight'})
+                  and all(verdicts[m][0] is False and set(verdicts[m][1].values()) == {m} for m in compare_f.TEXEL_MODELS[1:]),
+                  verdicts)
+
     # B' verdicts on hand-built receipts
     ok = {'name': 'import-01', 'run': {'outcome': 'ok', 'exitCode': 0}}
     crash = {'name': 'import-02', 'run': {'outcome': 'nonzero-exit', 'exitCode': 1}, 'stderrTail': 'ValueError: concatenation'}
@@ -978,6 +1063,44 @@ def section_comparators(report, out, real_packages):
         refused = True
     report.expect('the DDS writers decode to the authored pattern, rows top to bottom, in both decoders; BC1 refuses a non-565 color',
                   all(results) and refused, results)
+    translucent = pattern.copy()
+    for by in range(4):
+        for bx in range(4):
+            translucent[by * 4:by * 4 + 4, bx * 4:bx * 4 + 4, 3] = (0, 1, 64, 128, 191, 254, 255, 17, 200, 3, 99, 250, 7, 160, 90, 33)[by * 4 + bx]
+    bc3 = builders.dds_bc3_bytes(translucent)
+    bc3_exact = np.array_equal(decode_numpy(bc3)[0], translucent) and np.array_equal(decode_pillow(bc3)[0], translucent)
+    try:
+        bad = translucent.copy()
+        bad[0:4, 0:4, :3] = (10, 10, 10)
+        builders.dds_bc3_bytes(bad)
+        bc3_refused = False
+    except ValueError:
+        bc3_refused = True
+    exact = [builders.rgb565_exact(s[:3]) for s in builders.BLEND_SOURCES]
+    idempotent = all(builders.rgb565_exact(c) == c for c in exact) and builders.rgb565_exact((128, 128, 128)) == (132, 130, 132)
+    report.expect('the BC3 writer returns every color and 8-bit alpha exactly in both decoders (16 alphas, 0 and 255 included) and refuses a '
+                  'non-565 color; rgb565_exact is idempotent (128 -> 132/130/132)', bc3_exact and bc3_refused and idempotent,
+                  (bc3_exact, bc3_refused, exact))
+    from PIL import Image as PilImage
+    probe_spec = texel_spec  # the blend probe built for the texel-rule check above
+    probe_package = Package(os.path.join(texel_spec_dir, 'blend.zip'))
+    try:
+        decoded = {}
+        for index, entry in enumerate(probe_package.manifest['images']):
+            data = probe_package.image_payload(entry)
+            decoded[index] = (decode_numpy(data)[0] if data[:4] == b'DDS '
+                              else np.asarray(PilImage.open(io.BytesIO(data)).convert('RGBA'), dtype=np.uint8))
+        materials = probe_package.manifest['materials']
+        meshes = probe_package.manifest['meshes']
+        wrong = [cell_id for cell_id, cell in probe_spec['cells'].items()
+                 if decoded[materials[meshes[cell['mesh']]['primitives'][0]['material']]['source']['layers'][0]['binding']['image']]
+                 [cell['texel'][1], cell['texel'][0]].tolist() != cell['sourceBytes']]
+    finally:
+        probe_package.close()
+    kinds = sorted({(cell.get('kind'), cell.get('container')) for cell in probe_spec['cells'].values()})
+    report.expect('the blend probe draws every pair through a PNG, a BGRA8 DDS and a BC3 DDS copy plus opaque texel cells, and every one of '
+                  'its cells samples a texel that decodes to the cell\'s declared sourceBytes',
+                  not wrong and len(probe_spec['cells']) == 3 * 330 + 3 * 6 and len(kinds) == 6, (wrong[:5], kinds))
 
     # the probe script's pixel helpers (bottom-up buffers)
     import importlib.util
@@ -1225,6 +1348,22 @@ def section_end_to_end(report, out, manifest):
     code, receipt = drive(os.path.join(base, 'run'), manifest, '--blend-model', 'linear', command='f')
     report.expect('the same compositor passes under --blend-model linear, every F control detected (5)',
                   code == 0 and hop(receipt, 'f')['controlsDetected'] == 5, (code, hop(receipt, 'f')))
+    texels = f_check(receipt, 'texel rule')
+    report.expect('the texel rule passes with straight texels on every container (the importer stores CHANNEL_PACKED)',
+                  texels is not None and texels['status'] != 'fail'
+                  and {k: v['texelRule'] for k, v in ((texels.get('data') or {}).get('containers') or {}).items()} == {'png': 'straight', 'dds-bgra8': 'straight', 'dds-bc3': 'straight'},
+                  (texels or {}).get('data'))
+
+    base = fresh(root, 'texels-premultiplied')
+    write_scenario(base, renderModel='linear', imageAlphaMode='STRAIGHT')
+    code, receipt = drive(os.path.join(base, 'run'), manifest, '--blend-model', 'linear', command='f')
+    texels = f_check(receipt, 'texel rule')
+    blend = f_check(receipt, 'blend pairs')
+    report.expect("an importer that leaves images at Blender's default STRAIGHT fails the texel rule on every container (named "
+                  "cycles-premultiplied) and fails the blend pairs under the linear reference",
+                  code == 1 and texels is not None and blend is not None and texels['status'] == 'fail' and blend['status'] == 'fail'
+                  and {v['texelRule'] for v in ((texels.get('data') or {}).get('containers') or {}).values()} == {'cycles-premultiplied'},
+                  (code, ((texels or {}).get('data') or {}).get('containers'), (blend or {}).get('status')))
 
     base = fresh(root, 'stale-control')
     write_scenario(base, renderModel='display')

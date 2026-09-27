@@ -27,8 +27,8 @@ manual Blender step, no hand-made input.
 | `controls.py` | The control builders: each a copy of a pristine input with one declared change. |
 | `inside_blender/probe_render.py` | Runs INSIDE Blender (hop F): reads the loaded image buffers, sets up an orthographic camera, emission backgrounds and a deterministic Cycles CPU render, saves EXR and PNG, samples the requested pixels. |
 | `inside_blender/repack_dds_control.py` | Runs INSIDE Blender (hop-D control): re-encodes one packed DDS through `save()` and packs it again. |
-| `fake_blender.py`, `fake_bpy.py`, `fake_render.py` | The FAKE Blender for the self-check: a Python script taking Blender's command line. It runs the REAL `readback.py` and the REAL importer's root, geometry, image, object-hierarchy, shape-key, native-state and metadata builders against a recording `bpy` stand-in with a float32 `mathutils`, and computes probe renders analytically. Never used for a gate verdict. |
-| `selfcheck_blender_harness.py` | Proves every non-Blender path with the fake (105 expectations; see "Self-check"). |
+| `fake_blender.py`, `fake_bpy.py`, `fake_render.py` | The FAKE Blender for the self-check: a Python script taking Blender's command line. It runs the REAL `readback.py` and the REAL importer's root, geometry, image, object-hierarchy, shape-key, native-state and metadata builders against a recording `bpy` stand-in with a float32 `mathutils`, and computes probe renders analytically, delivering each texel as Cycles does for the alpha mode the importer stored (held to the recorded 2026-09-25 render). It refuses to model `PREMUL`, whose texel is recalled on both readings and not yet rendered. Never used for a gate verdict. |
+| `selfcheck_blender_harness.py` | Proves every non-Blender path with the fake (the run prints its expectation count and `selfcheck.json` records it; see "Self-check"). |
 
 ## How to run
 
@@ -173,7 +173,19 @@ a BC1 DDS and a Non-Color PNG.
   The gate holds `--blend-model` (default `display`, the source's result, which section 6.1 bounds at 1/255); the
   receipt's `blenderBlendedIn` says which space Blender actually blended in. The sample colors make the two models
   differ by more than 1/255 on most pairs (up to about 57/255 for SRC_ALPHA/INV_SRC_ALPHA), so the probe can tell them
-  apart.
+  apart. Every pair is drawn through three copies of the source texture: the PNG (whose cells keep their historical
+  ids), an uncompressed BGRA8 DDS with the same bytes, and a BC3 DDS of solid 4 x 4 blocks carrying each source's
+  nearest RGB565-exact color and its exact 8-bit alpha (the corpus ships DDS; Cycles decodes it through its own path and
+  EEVEE may sample the blocks directly). The per-pair table reports the worst error per container.
+- *Texel rule* (display-blend design 4.1 and CHALLENGE items 5 and 6), on the same render: unlit OPAQUE cells (no blend,
+  no alpha test, so the importer never links the Alpha output) sample every source texel, alpha 64 to 191 included,
+  through each container. Every cell must show its STRAIGHT texel within 1/255, because the importer loads every image
+  not declared premultiplied as `CHANNEL_PACKED`. Two hypotheses are reported beside it, and the receipt's `texelRule`
+  names the one the render fits per container: `cycles-premultiplied` (Blender's default STRAIGHT in Cycles,
+  floor(c * a / 255) in byte space, measured on the 2026-09-25 render) and `eevee-premultiplied` (STRAIGHT in EEVEE, the
+  decoded color times alpha, recalled). The check also fails when a partial-alpha cell separates the hypotheses by 2/255
+  or less, so a passing render has excluded premultiplication; the alpha-255 cells agree under every hypothesis. The
+  separations on the probe are 27.7 to 96.3/255.
 - *Asymmetric color ramp* (section 6.3): 16 asymmetric texels times 8 vertex colors, eight-bit and float storage, unlit;
   the expectation is the gamma-space product tex * vc.
 - *DDS orientation* (section 6.4): one asymmetric 16 x 16 pattern as a PNG, an uncompressed DDS and a BC1 DDS (solid
@@ -222,6 +234,10 @@ an earlier run is never read.
   owner decides whether the gate holds the source's display-space result (and the importer changes) or the drawn graph
   (`--blend-model linear`).
 - **DDS orientation.** `loadedBufferOrientation` answers the section-6.4 question directly.
+- **Texel rule.** `texelRule` per container says whether Blender hands the graph the straight texel under
+  `CHANNEL_PACKED` in the engine rendered (`--engine CYCLES` or `EEVEE`; run both). Before the fix, 47 opaque materials
+  in the slice-10 packages (17 packages) rendered darker than their source because their BC2/BC3 base texture carries
+  alpha below 255 on nonzero texels.
 - **Color ramp.** Expected to pass as the importer multiplies vertex colors in the declared space (RE-11 is still an
   inference about Gamebryo).
 
@@ -297,9 +313,12 @@ bound the real-package cross-check.
   the pristine transmission check fails with readback's own message, which then concerns readback.py, not the importer.
 - Node rotation is not in readback.py's object dump (see "What D does NOT compare"). Adding `rotation_quaternion` (or
   `matrix_basis`) to `_dump_object` in Shared would let hop D compare it bit for bit against the authored TRS.
-- The blend-pair sources include low alphas (64/255). If Cycles stores eight-bit straight-alpha textures premultiplied,
-  those cells can differ by about 1/255 for a reason unrelated to the blend space; the per-pair worst cell and the
-  per-model errors in `results/f/probes.json` show which source and alpha a failure comes from.
+- The blend-pair sources include low alphas (64/255). The 2026-09-25 render measured what Blender's default STRAIGHT does
+  to them in Cycles: the texel is associated in byte space with truncation, then unassociated before the sRGB decode
+  only where the Alpha output is linked (a 1.03/255 residue on the alpha pairs, 153 to 200/255 on the pairs that never
+  read alpha). The importer now loads `CHANNEL_PACKED`; `fixtures/hop_f_blend_pairs_20260925.json` keeps that render so
+  the self-check holds `fake_render.delivered_texel` to it. The importer's `PREMUL` branch (images declared
+  premultiplied) is exercised by neither hop D nor hop F: no probe or corpus image declares premultiplied alpha.
 - The EXR from `save_render` is taken as scene-linear (the Standard view transform applies to the PNG only); the
   PNG-versus-EXR difference recorded per probe shows it if not.
 - Hop F's viewer half (Khronos Sample Viewer or three.js for the transmission route) is not a Blender hop and is not

@@ -3,10 +3,11 @@
 
 Probes (inputs from ``probe_builders``, samples from ``inside_blender/probe_render.py``, both run by the driver):
 
-* Blend pairs. The 11 FNV pairs over five known background colors, six source colors and alphas per pair. The measured
-  value of a cell is its rendered scene-linear color encoded with the sRGB curve (the Standard view transform), compared
-  per channel with an analytic result within 1/255. Two analytic models are computed for every cell and both are
-  reported:
+* Blend pairs. The 11 FNV pairs over five known background colors, six source colors and alphas per pair, each through
+  three copies of the source texture (a PNG, an uncompressed BGRA8 DDS and a solid-block BC3 DDS; the corpus ships DDS).
+  The measured value of a cell is its rendered scene-linear color encoded with the sRGB curve (the Standard view
+  transform), compared per channel with an analytic result within 1/255, the texel being the cell's own ``sourceBytes``.
+  Two analytic models are computed for every cell and both are reported (per pair, and per container in the table):
     ``display``: Gamebryo's framebuffer blend, out = sf * Cs + df * Cd on display-encoded values, clamped (the source
                  renderer's result, which design section 6.1 bounds at 1/255);
     ``linear``:  the importer's drawn graph, E + clamp(T) * Cd with E and T from ``import_rules`` over linear values
@@ -15,6 +16,14 @@ Probes (inputs from ``probe_builders``, samples from ``inside_blender/probe_rend
   space Blender actually blended in. The sample colors are chosen so the two models differ by more than 1/255 on most
   pairs, so the probe can tell them apart. Control: every pair's source and destination factors exchanged in a package
   copy (E and T swapped), judged against the unswapped expectation.
+* Texel rule (``check_texels``, on the blend-pair probe's OPAQUE cells). Unlit opaque cells (no blend, no alpha test, so
+  the importer never links the texture's Alpha output) sample every source texel, alpha below 255 included, through each
+  container. Every cell must show its STRAIGHT texel within 1/255: the importer loads every image not declared
+  premultiplied as CHANNEL_PACKED (display-blend design 4.1). Two premultiplied hypotheses are reported beside it, so the
+  receipt names the rule Blender applied: ``cycles-premultiplied`` (STRAIGHT in Cycles, floor(c * a / 255), measured on
+  the 2026-09-25 render) and ``eevee-premultiplied`` (STRAIGHT in EEVEE, the decoded color times alpha, recalled). The
+  check also fails when a partial-alpha cell cannot tell the hypotheses apart (a probe-design guard), so a passing
+  render has excluded premultiplication on every container. The alpha-255 cells agree under every hypothesis.
 * Asymmetric color ramp. Sixteen asymmetric texels times eight vertex colors, eight-bit and float storage, unlit: the
   expectation is the gamma-space product tex * vc (RE-11, design section 6.3). Control: the vertex colors declared Linear
   in a package copy (the gamma-space step omitted), which must miss the expectation by more than 1/255 somewhere.
@@ -128,14 +137,22 @@ def _samples(result):
 # --------------------------------------------------------------------------------------------------------------------
 
 
+def blend_cells(spec):
+    """(id, cell) of the blend-pair cells; the probe's opaque texel-rule cells (``kind`` 'opaque') are not blend cells.
+    A spec written before the texel cells existed has no ``kind``: every cell is then a blend cell."""
+    return [(cell_id, cell) for cell_id, cell in spec['cells'].items() if cell.get('kind', 'blend') == 'blend']
+
+
 def blend_errors(spec, result, swap_expectation=False):
-    """Per pair: per model, the worst per-channel error over its cells, plus per-cell details."""
+    """Per pair: per model, the worst per-channel error over its cells (and per texture container), plus per-cell
+    details."""
     samples = _samples(result)
     pairs = {}
-    for cell_id, cell in spec['cells'].items():
+    for cell_id, cell in blend_cells(spec):
         sample = samples.get(cell_id)
         pair = pairs.setdefault(cell['pairIndex'], {'pair': cell['pair'], 'fnvFiles': cell['fnvFiles'], 'cells': [],
-                                                    'missing': 0, 'worst': {m: 0.0 for m in MODELS}})
+                                                    'missing': 0, 'worst': {m: 0.0 for m in MODELS},
+                                                    'worstByContainer': {}})
         if sample is None:
             pair['missing'] += 1
             continue
@@ -146,12 +163,15 @@ def blend_errors(spec, result, swap_expectation=False):
         a = cell['sourceBytes'][3] / 255.0
         cd = [b / 255.0 for b in cell['backgroundBytes']]
         measured = measured_display(sample)
-        entry = {'id': cell_id, 'measured': measured, 'spread': sample.get('spread')}
+        container = cell.get('container', 'png')
+        entry = {'id': cell_id, 'container': container, 'measured': measured, 'spread': sample.get('spread')}
+        by_container = pair['worstByContainer'].setdefault(container, {m: 0.0 for m in MODELS})
         for name, model in MODELS.items():
             expected = model(sf, df, cs, a, cd)
             error = max(abs(measured[c] - expected[c]) for c in range(3))
             entry[name] = {'expected': expected, 'error': error}
             pair['worst'][name] = max(pair['worst'][name], error)
+            by_container[name] = max(by_container[name], error)
         pair['cells'].append(entry)
     return pairs
 
@@ -171,7 +191,9 @@ def check_blend(result_obj, spec, probe, reference):
         worst_cell = max(pair['cells'], key=lambda c: c[reference]['error']) if pair['cells'] else None
         row = {'pair': pair['pair'], 'fnvFiles': pair['fnvFiles'], 'passed': verdict,
                'worstDisplay255': round(pair['worst']['display'] * 255.0, 3), 'worstLinear255': round(pair['worst']['linear'] * 255.0, 3),
-               'fitsModel': classify(pair['worst']), 'missingSamples': pair['missing']}
+               'fitsModel': classify(pair['worst']), 'missingSamples': pair['missing'],
+               'worstByContainer255': {container: {name: round(error * 255.0, 3) for name, error in worst.items()}
+                                       for container, worst in sorted(pair['worstByContainer'].items())}}
         if worst_cell is not None:
             row['worstCell'] = {'id': worst_cell['id'], 'measured255': [round(v * 255.0, 2) for v in worst_cell['measured']],
                                 'expected255': [round(v * 255.0, 2) for v in worst_cell[reference]['expected']]}
@@ -200,7 +222,7 @@ def blend_control(spec, pristine_pairs, control_probe, reference):
     masked under the reference (the pristine render misses it), the other model decides and the detail says so."""
     control_pairs = blend_errors(spec, control_probe)
     swap_change = {}
-    for cell in spec['cells'].values():
+    for _cell_id, cell in blend_cells(spec):
         cs = [b / 255.0 for b in cell['sourceBytes'][:3]]
         a = cell['sourceBytes'][3] / 255.0
         cd = [b / 255.0 for b in cell['backgroundBytes']]
@@ -242,6 +264,101 @@ def blend_control(spec, pristine_pairs, control_probe, reference):
             return False, 'E/T swap NOT detected on %s%s; %s; %s' % (', '.join(entry['missed']), note, describe(reference), describe(other)), per_model
         return True, 'E/T swap detected%s; %s; %s' % (note, describe(reference), describe(other)), per_model
     return None, 'masked under both models: no pair both passed pristine and changes under the swap; %s; %s' % (describe(reference), describe(other)), per_model
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Texel rule (the blend-pair probe's opaque cells)
+# --------------------------------------------------------------------------------------------------------------------
+
+TEXEL_MODELS = ('straight', 'cycles-premultiplied', 'eevee-premultiplied')
+# A partial-alpha cell discriminates only when every wrong hypothesis sits this far from the straight texel.
+TEXEL_SEPARATION = 2.0 / 255.0
+
+
+def texel_model(name, source_bytes):
+    """The display-referred RGB an unlit opaque cell shows for its 8-bit texel under one hypothesis:
+    ``straight``: the authored byte (CHANNEL_PACKED in either engine; also what the source renderer samples);
+    ``cycles-premultiplied``: Blender's default STRAIGHT in Cycles with the Alpha output unlinked, floor(c * a / 255) in
+    byte space (measured on the 2026-09-25 render, display-blend design section 1);
+    ``eevee-premultiplied``: STRAIGHT in EEVEE with the Alpha output unlinked, the decoded linear color times alpha
+    (``color_alpha_premultiply``; recalled, not yet rendered)."""
+    color, alpha = [int(v) for v in source_bytes[:3]], int(source_bytes[3])
+    if name == 'straight':
+        return [v / 255.0 for v in color]
+    if name == 'cycles-premultiplied':
+        return [((v * alpha) // 255) / 255.0 for v in color]
+    if name == 'eevee-premultiplied':
+        return [encode(decode(v / 255.0) * (alpha / 255.0)) for v in color]
+    raise ValueError('unknown texel model %r' % (name,))
+
+
+def texel_separation(source_bytes):
+    """The smallest distance (per-channel maximum, display units) between the straight texel and each premultiplied
+    hypothesis; zero for an opaque or black texel, where every hypothesis agrees."""
+    straight = texel_model('straight', source_bytes)
+    return min(max(abs(straight[c] - texel_model(name, source_bytes)[c]) for c in range(3)) for name in TEXEL_MODELS[1:])
+
+
+def texel_errors(spec, probe):
+    """Per container: per hypothesis, the worst per-channel error over the opaque cells, plus per-cell details."""
+    samples = _samples(probe)
+    containers = {}
+    for cell_id, cell in spec['cells'].items():
+        if cell.get('kind') != 'opaque':
+            continue
+        entry = containers.setdefault(cell['container'], {'cells': [], 'missing': 0, 'worst': {m: 0.0 for m in TEXEL_MODELS},
+                                                          'discriminating': 0})
+        sample = samples.get(cell_id)
+        if sample is None:
+            entry['missing'] += 1
+            continue
+        measured = measured_display(sample)
+        row = {'id': cell_id, 'sourceBytes': cell['sourceBytes'], 'measured': measured,
+               'separation': texel_separation(cell['sourceBytes'])}
+        for name in TEXEL_MODELS:
+            expected = texel_model(name, cell['sourceBytes'])
+            error = max(abs(measured[c] - expected[c]) for c in range(3))
+            row[name] = {'expected': expected, 'error': error}
+            entry['worst'][name] = max(entry['worst'][name], error)
+        if cell['sourceBytes'][3] < 255 and max(cell['sourceBytes'][:3]) > 0:
+            entry['discriminating'] += 1
+        entry['cells'].append(row)
+    return containers
+
+
+def check_texels(result_obj, spec, probe):
+    """The texel rule on the blend-pair probe's opaque cells (see the module docstring). Returns the per-container
+    table, or None for a spec without opaque cells (a probe built before they existed)."""
+    if not any(cell.get('kind') == 'opaque' for cell in spec['cells'].values()):
+        return None
+    check = result_obj.check('texel rule: every opaque cell shows its straight texel within 1/255 (PNG, DDS BGRA8, DDS BC3)')
+    containers = texel_errors(spec, probe)
+    table = {}
+    for container, entry in sorted(containers.items()):
+        if entry['missing']:
+            check.fail(Mismatch('texels %s' % container, 'presence', '%d opaque sample(s) missing' % entry['missing']))
+        if not entry['discriminating']:
+            check.fail(Mismatch('texels %s' % container, 'probe', 'no opaque cell has a partial alpha and a nonzero color, '
+                                'so no premultiplication could show'))
+        for row in entry['cells']:
+            partial = row['sourceBytes'][3] < 255 and max(row['sourceBytes'][:3]) > 0
+            if partial and row['separation'] <= TEXEL_SEPARATION:
+                check.fail(Mismatch(row['id'], 'probe', 'the premultiplied hypotheses sit within %.2f/255 of the straight '
+                                    'texel %s, so this cell cannot discriminate' % (row['separation'] * 255.0, row['sourceBytes'])))
+            if row['straight']['error'] > TOLERANCE + EPSILON:
+                check.fail(Mismatch(row['id'], 'tolerance', 'measured %s, straight texel %s (%.2f/255); cycles-premultiplied '
+                                    '%.2f/255, eevee-premultiplied %.2f/255' % (
+                                        [round(v * 255.0, 2) for v in row['measured']], row['sourceBytes'][:3],
+                                        row['straight']['error'] * 255.0, row['cycles-premultiplied']['error'] * 255.0,
+                                        row['eevee-premultiplied']['error'] * 255.0)))
+        fits = [name for name in TEXEL_MODELS if entry['worst'][name] <= TOLERANCE + EPSILON]
+        table[container] = {'worst255': {name: round(error * 255.0, 3) for name, error in entry['worst'].items()},
+                            'texelRule': ' and '.join(fits) if fits else 'neither', 'cells': len(entry['cells']),
+                            'discriminatingCells': entry['discriminating'], 'missingSamples': entry['missing']}
+    check.data['containers'] = table
+    check.data['engine'] = (probe.get('settings') or {}).get('engine') or probe.get('engine')
+    check.ok('%d containers show straight texels on every opaque cell' % len(table))
+    return table
 
 
 # --------------------------------------------------------------------------------------------------------------------

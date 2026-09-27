@@ -31,6 +31,8 @@ Scenario (JSON file named by the environment variable FAKE_BLENDER_SCENARIO), al
   renderModel "linear" | "display"     blend compositing in Blender's linear space (the importer's graph, default)
                                        or in display space (Gamebryo's framebuffer)
   flipDdsOnLoad                        DDS images load upside down relative to PNG
+  imageAlphaMode "STRAIGHT" | ...      the probe renders every image with this Blender alpha mode instead of the one
+                                       the importer stored (STRAIGHT is the importer before the straight-texel fix)
   dropTransmission                     the glTF importer ignores KHR_materials_transmission
   crossTransmissionBindings            the glTF importer wires baseColorTexture to Emission Color and emissiveTexture
                                        to Base Color (an importer that exchanges E and T)
@@ -447,16 +449,22 @@ def _write(path, document):
             json.dump(document, f, indent=1)
 
 
+def stored_alpha_modes(data):
+    """{document image index: alpha_mode} as the importer's ``_load_images`` stored them on the fake .blend's images."""
+    return {int(image.get('mt_image_index')): image.alpha_mode for image in data.images if image.get('mt_image_index') is not None}
+
+
 def fake_probe(script_args, config):
     """Emulates inside_blender/probe_render.py: samples and image pixels computed from the package the fake .blend
-    came from, under the scenario's render model (see compare_f for the two models)."""
+    came from, under the scenario's render model (see compare_f for the two models), with each image's texel delivered
+    as Cycles delivers it for the alpha mode the importer stored (``fake_render.delivered_texel``)."""
     import fake_bpy
     import fake_render
     blend, spec_path, out = _arg(script_args, '--blend'), _arg(script_args, '--spec'), _arg(script_args, '--out')
     data = fake_bpy.load_fake_blend(blend)
     with open(spec_path, 'r', encoding='utf-8') as f:
         spec = json.load(f)
-    result = fake_render.render(data.fake_package, spec, config)
+    result = fake_render.render(data.fake_package, spec, config, stored_alpha_modes(data))
     result['blenderVersion'] = fake_bpy.VERSION_STRING
     _write(out, result)
     return 0

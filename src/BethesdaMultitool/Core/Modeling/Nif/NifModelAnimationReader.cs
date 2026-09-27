@@ -47,7 +47,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             QUADRATIC quaternion rotation becomes a Squad track under the platform policy the read resolved the way
 ///             the cut-1a packed-geometry path does (<see cref="NifPackedPlatformSelection" />,
 ///             <see cref="NifModelSquadPolicy" />): a little-endian file is PC (PcFloat32), a big-endian one X360
-///             (Xbox360Estimate, which Shared holds but refuses to sample) or PS3 (refused).
+///             (Xbox360Estimate, which Shared samples at the unit-normalization centre under a certified hardware-estimate term) or PS3 (refused).
 ///         </item>
 ///         <item>
 ///             Source policy: slice 2 (<see cref="NifModelSourcePolicyMapping" />): the controlled block's Priority per

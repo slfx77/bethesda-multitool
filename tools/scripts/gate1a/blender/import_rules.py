@@ -169,15 +169,17 @@ def image_color_space(entry):
     return 'sRGB'
 
 
-def image_alpha_mode(entry, color_space):
-    """import_model._load_images (lines 745-750): CHANNEL_PACKED for Non-Color, PREMUL for premultiplied, else the
-    Blender default (STRAIGHT)."""
+def image_alpha_mode(entry):
+    """import_model._image_alpha_mode (Shared bethesda/gap-straight-texels-v1 on 48d744a, lines 759-777; applied by
+    _load_images line 817): PREMUL when the payload descriptor (else the source descriptor) declares premultiplied
+    alpha, otherwise CHANNEL_PACKED, for color and Non-Color images alike. Never Blender's default STRAIGHT, which hands
+    a Color output whose Alpha output is unlinked premultiplied (Cycles floor(c * a / 255) on the 8-bit texel, the
+    2026-09-25 hop F render); the source samples the stored texel as is, which is straight color unless the image is
+    declared premultiplied (display-blend design section 4.1)."""
     descriptor = entry.get('payloadDescriptor') or entry.get('descriptor') or {}
-    if color_space == 'Non-Color':
-        return 'CHANNEL_PACKED'
     if str(descriptor.get('alphaMeaning') or '').lower() == 'premultiplied':
         return 'PREMUL'
-    return 'STRAIGHT'
+    return 'CHANNEL_PACKED'
 
 
 # --------------------------------------------------------------------------------------------------------------------

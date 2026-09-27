@@ -517,7 +517,8 @@ def _probe_or_fail(result_obj, name, import_receipt, probe_receipt, result_path)
 
 def run_f(runner):
     reference = runner.args.blend_model
-    runner.log('hop F: blend pairs (reference model: %s), asymmetric ramp, DDS orientation, transmission route; each with its control' % reference)
+    runner.log('hop F: blend pairs (reference model: %s) and the texel rule, asymmetric ramp, DDS orientation, transmission route; '
+               'each with its control' % reference)
     result_obj = HopResult('F', 'probes')
     controls_out = []
     documents = {}
@@ -541,6 +542,7 @@ def run_f(runner):
         if probe is not None:  # the pristine value check runs on any result of this run, even beside a failed launch check
             if name == 'blend-pairs':
                 pristine_values = compare_f.check_blend(result_obj, spec, probe, reference)
+                compare_f.check_texels(result_obj, spec, probe)
             elif name == 'color-ramp':
                 pristine_values = compare_f.check_ramp(result_obj, spec, probe)
             else:

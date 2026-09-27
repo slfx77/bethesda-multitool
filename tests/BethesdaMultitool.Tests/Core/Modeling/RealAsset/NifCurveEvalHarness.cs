@@ -18,8 +18,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         nonnegative absolute time and sent at the track-local time the evaluator actually sampled.
 ///     </para>
 ///     <para>
-///         Not sampled, and counted by reason: a Squad rotation under the X360 estimate policy (Shared refuses to sample
-///         it), and a track on a node without an authored TRS (the evaluator drives components only). A channel that is
+///         Not sampled, and counted by reason: a Squad rotation under the X360 estimate policy (Shared samples it at the
+///         unit-normalization centre, which this oracle's evaluator does not model), and a track on a node without an authored TRS (the evaluator drives components only). A channel that is
 ///         Constant or NotDriven has no curve to evaluate. Property and morph curves are not sampled here: A1-anim
 ///         compares their payloads bit for bit and the evaluator exposes them only through materials and meshes that the
 ///         node-only document does not carry.
@@ -31,7 +31,7 @@ internal static class NifCurveEvalHarness
     public const string InputSchema = "nif-curve-eval/1";
 
     /// <summary>The NotSampled reason of a Squad rotation under the X360 estimate policy.</summary>
-    public const string X360SquadReason = "Squad under the X360 estimate policy: Shared refuses to sample it";
+    public const string X360SquadReason = "Squad under the X360 estimate policy: Shared samples the unit-normalization centre, which this oracle does not model";
 
     /// <summary>The NotSampled reason of a track on a node without an authored TRS.</summary>
     public const string MatrixNodeReason = "node without an authored TRS";

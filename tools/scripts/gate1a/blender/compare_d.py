@@ -666,7 +666,7 @@ def compare_images(rec, package, readback, stats):
         color_space = rules.image_color_space(entry)
         if image.get('colorspace') != color_space:
             rec.fail(where + '/colorspace', 'value', 'readback %r, expected %r' % (image.get('colorspace'), color_space))
-        alpha = rules.image_alpha_mode(entry, color_space)
+        alpha = rules.image_alpha_mode(entry)
         if image.get('alpha_mode') != alpha:
             rec.fail(where + '/alpha_mode', 'value', 'readback %r, expected %r' % (image.get('alpha_mode'), alpha))
         mt_sha = (image.get('properties') or {}).get('mt_sha256')
