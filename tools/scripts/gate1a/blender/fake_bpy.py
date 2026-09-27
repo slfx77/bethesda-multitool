@@ -7,10 +7,11 @@ With it, ``fake_blender.py`` runs the REAL Shared scripts without Blender:
   checks, its exit codes), reading the data a fake import saved;
 * ``import_model.py``: its pure functions and its geometry, image, shape-key, root, object-hierarchy, native-state and
   scene-metadata builders (``_make_root``, ``_load_images``, ``_make_meshes`` / ``_build_primitive_mesh``,
-  ``_make_objects``, ``_apply_shape_keys``, ``_attach_native_states``, ``_apply_scene_settings``,
-  ``_apply_document_metadata``, ``_summary``) run against these mocks, with a float32 ``mathutils`` stand-in (``Matrix``,
-  ``Vector``, ``Quaternion``); only the material node graphs, armature bones, skin weights and billboard constraints
-  are emulated in ``fake_blender``.
+  ``_make_objects`` (with the billboard anchor constraint), ``_apply_billboards``, ``_apply_shape_keys``,
+  ``_attach_native_states``, ``_apply_scene_settings``, ``_apply_document_metadata``, ``_summary``) run against these
+  mocks, with a float32 ``mathutils`` stand-in (``Matrix``, ``Vector``, ``Quaternion``) and a recording
+  ``Object.constraints``; only the material node graphs, armature bones and skin weights are emulated in
+  ``fake_blender``. A constraint is recorded, never evaluated.
 
 So the hop-D comparison is checked against the importer's own geometry code and readback's own dump layout, not
 against a second copy of the harness's rules. The mocks store what the scripts write (``foreach_set``, custom
@@ -77,6 +78,12 @@ class Vector:
     @property
     def length(self):
         return float(np.sqrt(np.dot(self._v, self._v)))
+
+    def normalize(self):
+        """In place, as mathutils (import_model._axis classifies typed billboard directions with it)."""
+        length = self.length
+        if length > 0.0:
+            self._v = (self._v / np.float32(length)).astype(np.float32)
 
     def dot(self, other):
         return float(np.dot(self._v, _values(other)))
@@ -541,13 +548,30 @@ def _image_format(data):
     return 'PNG', [0, 0]
 
 
+class Constraint:
+    """One object constraint: name, type, mute, influence and target, plus whatever settings the importer assigns
+    (readback.py dumps the settings it lists when present)."""
+
+    def __init__(self, kind):
+        self.type, self.name, self.mute, self.influence, self.target, self.space_object = kind, kind.title(), False, 1.0, None, None
+
+
+class Constraints(list):
+    """Object.constraints: ``new(type)`` appends a constraint, as import_model's billboard and anchor code call it."""
+
+    def new(self, kind):
+        constraint = Constraint(kind)
+        self.append(constraint)
+        return constraint
+
+
 class Object(IDBlock):
     def __init__(self, name, data=None, kind=None):
         super().__init__(name=name, data=data, type=kind or ('MESH' if isinstance(data, Mesh) else 'EMPTY'), parent=None,
                          parent_type='OBJECT', parent_bone='', matrix_local=_identity(), matrix_parent_inverse=_identity(),
                          matrix_world=_identity(), location=[0.0, 0.0, 0.0], rotation_mode='QUATERNION',
                          scale=[1.0, 1.0, 1.0], hide_viewport=False, hide_render=False, hide_select=False,
-                         empty_display_type='PLAIN_AXES', users_collection=[], modifiers=[], constraints=[],
+                         empty_display_type='PLAIN_AXES', users_collection=[], modifiers=[], constraints=Constraints(),
                          vertex_groups=[])
 
     @property

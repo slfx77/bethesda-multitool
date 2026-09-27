@@ -59,7 +59,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Console packed geometry (slice 10): its partitions were read and checked by <see cref="NifPackedGeometryReader" />
 ///         (they give the primitive's vertex order) and the influences come from the packed weight and bone-index
 ///         channels (<see cref="NifModelSkinInfluences.FromPacked" />): stride 4 in packed order, slot k = the owning
-///         partition's Bones[decoded index], the slot-3 sentinel read as 0, no renormalization. The console NiSkinData
+///         partition's Bones[decoded index]; on the Xbox 360 the fourth weight is the engine's derived lane
+///         1f - ((w0 + w1) + w2) on the stored slot-3 bone and the stored fourth half is never read
+///         (<see cref="NifPackedEngineLanes" />), on the PS3 the stored halves are typed with the slot-3 sentinel read as
+///         0; no renormalization. The console NiSkinData
 ///         stores no vertex weights (Has Vertex Weights 0 on every sampled skin), and the NiSkinData path is not used
 ///         even when it does; its state is recorded. The partition block is Typed (it fed the vertex order and the
 ///         influences), and a dismember instance's body parts become face streams through

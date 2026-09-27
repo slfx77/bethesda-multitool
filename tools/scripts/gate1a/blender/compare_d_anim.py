@@ -11,7 +11,11 @@ F-curve points, FREE handles and modes restate ``_animation_coordinates`` / ``_a
 ``_animation_visibility_owners`` declare (read, never run):
 
 * owners: every clip has one slotted action per owner the importer creates for ANY clip (``global_owners``): a node
-  object for TRS, ``LocalMatrix``/``PostTransform`` and visibility channels; a shape-key block per morph primitive
+  object for TRS, ``LocalMatrix``/``PostTransform`` and visibility channels (for a camera-facing node, its controller,
+  the object carrying ``mt_node_index`` and ``mt_local_matrix``; its presentation child ``<name>.mt_facing``
+  (``mt_facing_node_index``), any pivot empty ``<name>.mt_pivot`` (``mt_pivot_node_index``) and any anchor empty
+  ``<name>.mt_anchor`` (``mt_anchor_node_index``) are new objects that must carry no action, NLA track or driver); a
+  shape-key block per morph primitive
   (a primitive with morph targets) of a morph-animated node; a material node tree per vertex-color variant
   (``import_rules.material_variant_keys``) of a material that a material property targets. Owners are keyed by
   (kind, node, primitive) and (kind, material, variant), so a missing primitive or variant action is reported;
@@ -26,7 +30,10 @@ F-curve points, FREE handles and modes restate ``_animation_coordinates`` / ``_a
   policy, and on a cubic channel FREE handles equal bit for bit to the one-third handles;
 * rest curves: the set is DERIVED from the package, not read from the importer's list: an OBJECT owner of a node with
   TRS-family channels rests location, scale, rotation (Euler for an Euler-animated node, else W, X, Y, Z) and the 16
-  ``matrix_parent_inverse`` components (identity for a node with TRS, the local matrix for a matrix-only node), a
+  ``matrix_parent_inverse`` components. The importer keys the object's stored static parent inverse
+  (``_animation_parent_inverse_rest``); in a version-4 package that is identity for a node with TRS (a camera-facing
+  parent's pivot or residual lives on its pivot empty, never on the child) and the exact local matrix for a matrix-only
+  node (an identity parent inverse is not multiplied in), so the expectation below is unchanged by the controller split; a
   LocalMatrix clip replaces the TRS rests by 0, 1 and identity, a visibility node rests ``["mt_visibility"]`` at 1, a
   KEY owner rests every block at the importer's morph default (node weights, else mesh weights, else 0); minus what the
   clip animates. Each rest curve is one key at frame 0, CONSTANT, equal to its expected value (an Euler rest and a
@@ -346,12 +353,18 @@ class ReadbackAnimation:
         self.materials = {m['name']: m for m in readback.get('materials') or []}
         self.node_objects = {}
         self.primitive_objects = []
+        # A camera-facing node's presentation child and pivot empty: new objects, never an action owner.
+        self.presentation_objects = {}
         for obj in readback.get('objects') or []:
             props = _props(obj)
             if 'mt_local_matrix' in props and 'mt_node_index' in props:
                 self.node_objects.setdefault(int(props['mt_node_index']), []).append(obj)
             if 'mt_primitive_index' in props:
                 self.primitive_objects.append(obj)
+            for key, label in (('mt_facing_node_index', 'presentation child'), ('mt_pivot_node_index', 'pivot empty'),
+                               ('mt_anchor_node_index', 'anchor empty')):
+                if key in props:
+                    self.presentation_objects[obj['name']] = '%s of node %s' % (label, props[key])
         self.keys = []
         for mesh in readback.get('meshes') or []:
             key = mesh.get('shape_keys')
@@ -564,6 +577,14 @@ def _compare_action_curves(srec, erec, label, ci, channels, fcurves, props, owne
     listed = listed if isinstance(listed, list) else []
     listed_index = {(r.get('dataPath'), int(r.get('component', -1))): r for r in listed if isinstance(r, dict)}
     for channel in channels:
+        if (owner_key[0] == 'OBJECT' and channel.property == 'LocalMatrix'
+                and rules.matrix_keys_location(model.nodes[owner_key[1]])):
+            # A camera-facing node without TRS keeps its decomposed controller, and the importer keys this channel's
+            # translation lanes as the controller's location (import_rules.matrix_keys_location). BMT emits no such node,
+            # so it is reported as unmodeled rather than compared against the parent-inverse layout it does not use.
+            srec.fail(channel_where(ci, channel.index, 12), 'unmodeled', 'a complete-matrix channel on camera-facing node %d '
+                      'without TRS keys the controller location; compare_d_anim does not model it' % owner_key[1])
+            continue
         for component in range(channel.width):
             where = channel_where(ci, channel.index, component)
             expected = anim_package.fcurve(channel, component)
@@ -755,6 +776,7 @@ def _compare_stash(orec, label, action, slots, frame_end, view, owner_key, stats
 def _owner_matches(view, owner, owner_key):
     kind, index, extra = owner_key
     if kind == 'OBJECT':
+        # The controller: a camera-facing node's presentation child and pivot empty carry neither property.
         obj = view.objects.get(owner.get('owner'))
         return obj is not None and 'mt_local_matrix' in _props(obj) and int(_props(obj).get('mt_node_index', -1)) == index
     if kind == 'KEY':
@@ -872,6 +894,11 @@ def _compare_strays(orec, view, importer_owners, driver_owners):
     for owner in view.owners:
         key = (owner.get('kind'), owner.get('owner'))
         where = 'animation_data/%s %s' % key
+        presented = view.presentation_objects.get(owner.get('owner')) if owner.get('kind') == 'OBJECT' else None
+        if presented is not None and (owner.get('drivers') or owner.get('action') is not None or owner.get('nla_tracks')):
+            # Actions stay on the controller, whose evaluated world is the camera-free source pose.
+            orec.fail(where, 'presence', 'the %s carries an action, NLA track or driver; actions stay on the controller' % presented)
+            continue
         if owner.get('drivers') and key not in driver_owners:
             orec.fail(where, 'presence', '%d driver(s) on an ID the importer does not drive' % len(owner['drivers']))
         if (owner.get('action') is not None or owner.get('nla_tracks')) and key not in importer_owners:

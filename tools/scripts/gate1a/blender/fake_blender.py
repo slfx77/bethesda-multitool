@@ -11,9 +11,10 @@ What each script does here:
 * ``tools/blender/readback.py`` (the REAL script): ``main()`` runs unchanged against ``fake_bpy``; ``--blend`` opens a
   fake .blend written by the fake import, ``--import-glb`` goes through ``fake_gltf_import``.
 * ``import_model.py`` (the REAL script's functions): ``fake_import`` runs its manifest parser and checks, its root,
-  image loader, mesh builder, object hierarchy, shape keys, native states and document metadata against ``fake_bpy``
-  (with its float32 mathutils); the material node graphs, armatures (no bones), skin weights and billboard
-  constraints are emulated.
+  image loader, mesh builder, object hierarchy (the camera-facing controller, presentation child, pivot and anchor
+  empties and the anchor constraint included), billboard constraints and their records (``_apply_billboards``), shape
+  keys, native states and document metadata against ``fake_bpy`` (with its float32 mathutils; constraints are recorded,
+  never evaluated); the material node graphs, armatures (no bones) and skin weights are emulated.
 * ``inside_blender/repack_dds_control.py``: the fake re-encodes the target image as PNG and packs it again.
 * ``inside_blender/probe_render.py``: the fake computes the probe samples analytically (``render_model``).
 
@@ -151,6 +152,8 @@ def fake_import(script_path, script_args, config):
                 if corrupt and geometry.mesh.shape_keys is not None:
                     for block in geometry.mesh.shape_keys.key_blocks[1:]:
                         block.data.fields['co'] = block.data.fields['co'] + np.float32(0.5)
+            # The real importer's order: billboards after the objects, skins and shape keys, before the native states.
+            module._apply_billboards(ctx)
             module._attach_native_states(ctx)
             module._apply_document_metadata(ctx)
             bpy.data.fake_package = os.path.abspath(package_path)

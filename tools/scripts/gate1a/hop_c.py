@@ -10,6 +10,7 @@ Control: one face index flipped (the second and third corner of the first triang
 of the package.
 """
 
+import skin_lanes
 import os
 import traceback
 
@@ -116,11 +117,17 @@ def compare_streams(result, package, dump):
                 check.fail(Mismatch(label + '/skin', 'stride', 'package %r, dump %d' % (influences.get('influencesPerVertex'), prim.influences_per_vertex)))
                 return
             streams += 2
-            mismatch = first_int_mismatch(package.stream(influences['joints']).reshape(-1), prim.joint_indices, label + '/skin.joints')
+            # The Blender writer lowers console signed engine lanes and welds seam copies (skin_lanes restates the rule).
+            points_for_lanes = prim.point_indices['values'] if prim.point_indices is not None else None
+            expected_joints, expected_weights, signed, welded = skin_lanes.written_lanes(
+                prim.joint_indices, prim.weights, prim.influences_per_vertex, points_for_lanes)
+            check.data['skinLanesSigned'] = check.data.get('skinLanesSigned', 0) + signed
+            check.data['skinLanesWelded'] = check.data.get('skinLanesWelded', 0) + welded
+            mismatch = first_int_mismatch(package.stream(influences['joints']).reshape(-1), expected_joints, label + '/skin.joints')
             if mismatch:
                 check.fail(mismatch)
                 return
-            mismatch = first_bit_mismatch(package.stream(influences['weights']).reshape(-1), prim.weights, label + '/skin.weights')
+            mismatch = first_bit_mismatch(package.stream(influences['weights']).reshape(-1), expected_weights, label + '/skin.weights')
             if mismatch:
                 check.fail(mismatch)
                 return

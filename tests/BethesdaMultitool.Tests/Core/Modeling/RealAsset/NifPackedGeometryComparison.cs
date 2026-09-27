@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
@@ -31,7 +32,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         because the console file carries only partition triangles and a PC NiTriShapeData may hold triangles no
 ///         partition does: giantant.nif shape 5 stores 90 there against 88 in both partition sets, so the data block
 ///         is tallied, never the oracle), influences equal the PC partition's weights and bone indices slot for slot
-///         within one half ulp, and colors equal the PC floats within one byte under the platform's order. The oracle
+///         within one half ulp (PS3, the stored lanes) or, on the X360, equal slot for slot and bit for bit the engine
+///         rule applied to the PC partition (the nearest-even halves of PC slots 0-2 on their bones plus the derived
+///         1f - ((w0 + w1) + w2) on the PC slot-3 bone; see <see cref="CompareEngineLanes" />), the platform deciding which
+///         reading the reader must have applied, and colors equal the PC floats within one byte under the platform's
+///         order. The oracle
 ///         is the PC reader over the PC file plus the PC NiSkinPartition read independently by
 ///         <see cref="NifSkinPartitionView" />.
 ///     </para>
@@ -48,7 +53,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         half ulp is at least 2^-12, the tolerance floor, and the near-zero branch cannot rescue it) moved by a
 ///         single half ulp fails the exactness rule and moved by two leaves the one-ulp tolerance; on a file whose
 ///         decoded colors can tell the two consoles apart, the other platform's byte order fails the color comparison;
-///         and inside the comparison, one skinned triangle with its winding reversed fails the triangle multiset.
+///         inside the comparison, one skinned triangle with its winding reversed fails the triangle multiset; and on
+///         every X360 skinned vertex whose derived weight is nonzero on a slot-3 bone other than joint 0, the same weight
+///         moved to joint 0 fails the engine-lane comparison (counted in the tally).
 ///     </para>
 ///     <para>
 ///         Two color censuses, one per consumer: <see cref="IsOrderSensitive" /> is the reader's byte rule (R, G, B not
@@ -69,9 +76,21 @@ internal static class NifPackedGeometryComparison
     ///     Compares every shape of a console document (already read under its platform) with the PC document's shape of
     ///     the same ordinal, asserting on the first disagreement, and returns the tally.
     /// </summary>
+    /// <param name="console">The console document, read under <paramref name="platform" />.</param>
+    /// <param name="pc">The PC twin's document.</param>
+    /// <param name="pcBytes">The PC twin's bytes, for its partitions.</param>
+    /// <param name="relativePath">The file, for messages.</param>
+    /// <param name="platform">
+    ///     The platform the console document was read under (<c>x360</c> or <c>ps3</c>): it decides the lanes the reader
+    ///     must have typed (the X360 engine lanes, the PS3 stored lanes), so a reader that regressed to the other reading
+    ///     fails instead of switching comparisons.
+    /// </param>
     public static NifPackedGeometryComparisonResult Compare(ModelDocument console, ModelDocument pc, byte[] pcBytes,
-        string relativePath)
+        string relativePath, string platform)
     {
+        Assert.True(platform is NifPackedPlatformOption.X360Value or NifPackedPlatformOption.Ps3Value,
+            $"{relativePath}: unknown platform '{platform}'.");
+        var engineLanes = platform == NifPackedPlatformOption.X360Value;
         SceneValidation.ValidateStructure(console);
         Assert.DoesNotContain(console.Diagnostics, d => d.Code == NifPackedGeometryReader.PlatformAssumedDiagnostic);
         Assert.DoesNotContain(console.Diagnostics, d => d.Code == NifPackedGeometryReader.NotTypedDiagnostic);
@@ -150,7 +169,17 @@ internal static class NifPackedGeometryComparison
             if (primitive.SkinInfluences is { } influences)
             {
                 var pcPartition = pcPartitions[pcBlock];
-                CompareInfluences(stats, influences, primitive, pcPartition, where);
+                var lanes = (string?)payload["skin"]?["influences"]?["lanes"];
+                Assert.True(lanes == (engineLanes ? "engine" : "stored"),
+                    $"{where}: a {platform} read typed the '{lanes}' lanes, not the {(engineLanes ? "engine" : "stored")} lanes.");
+                if (engineLanes)
+                {
+                    CompareEngineLanes(stats, influences, primitive, pcPartition, where);
+                }
+                else
+                {
+                    CompareInfluences(stats, influences, primitive, pcPartition, where);
+                }
             }
         }
 
@@ -525,6 +554,177 @@ internal static class NifPackedGeometryComparison
         }
 
         Assert.Equal(primitive.Vertices.Count, vertex);
+    }
+
+    /// <summary>
+    ///     X360 engine lanes against the engine rule applied to the PC partition, slot for slot and bit for bit: the
+    ///     expected lanes are <see cref="EngineLanes" /> over the nearest-even binary16 of the PC slot 0-2 weights on the PC
+    ///     partition's Bones[index], with the derived weight on Bones[slot-3 index]. Exact, with no allowance, because the
+    ///     measurement licenses it (measurement/engine_lane_oracle_census.json, 2026-09-27, every X360 file with packed
+    ///     skinned geometry and a PC twin: 776 files, 4,142 shapes, 2,254,311 vertices): the console halves ARE the
+    ///     nearest-even halves of the PC weights on every slot 0-2, so the derived weight equals the one derived from the PC
+    ///     side on every vertex, and the console slot-3 bone equals the PC slot-3 bone on every one of the 757,265 vertices
+    ///     whose derived weight is nonzero. So the derived weight's JOINT is pinned, not only its value: the earlier
+    ///     joint-for-joint comparison with a per-weight allowance of at least 3 x 2^-12 could not see a derived weight
+    ///     (at most 3 x 2^-13 in magnitude where negative) put on the wrong joint.
+    ///     Control, on every vertex where it can apply: the same rule with joint 0 in place of the slot-3 bone (a reader
+    ///     that put r on the stored reading's joint-0 padding, merging it into a joint-0 lane when there is one) must be
+    ///     reported by the same comparison. It applies where r is nonzero and the slot-3 bone is not joint 0; it is
+    ///     unobservable only where both placements round away inside a merge, which is counted apart.
+    /// </summary>
+    private static void CompareEngineLanes(NifPackedGeometryTally stats, SceneSkinInfluences influences,
+        ScenePrimitive primitive, IReadOnlyList<NifSkinPartitionView> pcPartitions, string where)
+    {
+        Assert.Equal(4, influences.InfluencesPerVertex);
+        var vertex = 0;
+        var joints = new int[4];
+        var weights = new float[4];
+        var controlJoints = new int[4];
+        var controlWeights = new float[4];
+        foreach (var partition in pcPartitions)
+        {
+            Assert.NotNull(partition.Weights);
+            Assert.NotNull(partition.BoneIndices);
+            Assert.Equal(4, partition.WeightsPerVertex);
+            for (var local = 0; local < partition.VertexCount; local++, vertex++)
+            {
+                var pc = partition.Weights[local];
+                var bones = partition.BoneIndices[local];
+                var h0 = NearestHalf(pc[0]);
+                var h1 = NearestHalf(pc[1]);
+                var h2 = NearestHalf(pc[2]);
+                var residual = (float)(1f - (float)((float)(h0 + h1) + h2));
+                var slot3 = residual == 0f ? 0 : partition.Bones[bones[3]];
+                var carrier = EngineLanes(h0, h1, h2, Joint(partition, bones, 0, h0), Joint(partition, bones, 1, h1),
+                    Joint(partition, bones, 2, h2), slot3, joints, weights, out _);
+                var mismatch = EngineLaneMismatch(influences.JointIndices, influences.Weights, vertex * 4, joints, weights);
+                Assert.True(mismatch is null, $"{where}: packed vertex {vertex} {mismatch}");
+                double sum = 0;
+                for (var k = 0; k < 4; k++)
+                {
+                    sum += influences.Weights[vertex * 4 + k];
+                }
+
+                Assert.True(Math.Abs(sum - 1) <= 4 * Math.Pow(2, -24),
+                    $"{where}: packed vertex {vertex} engine lanes sum to {sum:R}, not one within Float32 rounding");
+
+                if (residual != 0f && slot3 != 0)
+                {
+                    var controlCarrier = EngineLanes(h0, h1, h2, Joint(partition, bones, 0, h0), Joint(partition, bones, 1, h1),
+                        Joint(partition, bones, 2, h2), 0, controlJoints, controlWeights, out _);
+                    // Decided from the lanes' structure, not by the comparison under test: the placement is observable
+                    // unless both readings merge r into a lane and round it away there.
+                    float[] stored = [h0, h1, h2];
+                    var hidden = carrier is >= 0 and < 3 && weights[carrier] == stored[carrier] &&
+                                 controlCarrier is >= 0 and < 3 && controlWeights[controlCarrier] == stored[controlCarrier];
+                    if (hidden)
+                    {
+                        stats.EngineLaneJointUnobservable++;
+                    }
+                    else
+                    {
+                        Assert.True(EngineLaneMismatch(controlJoints, controlWeights, 0, joints, weights) is not null,
+                            $"{where}: packed vertex {vertex}: its derived weight moved from joint {slot3} to joint 0 passed " +
+                            $"the engine-lane comparison");
+                        stats.EngineLaneJointControls++;
+                    }
+                }
+
+                stats.EngineLanes++;
+                stats.Influences += 4;
+            }
+        }
+
+        Assert.Equal(primitive.Vertices.Count, vertex);
+
+        static int Joint(NifSkinPartitionView partition, byte[] bones, int slot, float weight)
+        {
+            return weight == 0f ? 0 : partition.Bones[bones[slot]];
+        }
+    }
+
+    /// <summary>The nearest-even binary16 of a PC Float32 weight, widened back exactly.</summary>
+    internal static float NearestHalf(float value)
+    {
+        return (float)(Half)value;
+    }
+
+    /// <summary>
+    ///     The X360 engine rule, stated here independently of the reader (<c>NifPackedEngineLanes.Derive</c>): slots 0-2
+    ///     carry the three stored weights on their joints (joint 0 for a zero weight); the derived weight
+    ///     r = 1f - ((w0 + w1) + w2) goes to the slot-3 joint, added in Float32 to the first positive slot 0-2 lane on that
+    ///     joint (slot 3 then a zero lane; a sum of exactly zero is itself a zero lane padded with joint 0), else into slot 3.
+    /// </summary>
+    /// <param name="w0">Slot 0's stored weight.</param>
+    /// <param name="w1">Slot 1's stored weight.</param>
+    /// <param name="w2">Slot 2's stored weight.</param>
+    /// <param name="j0">Slot 0's joint (0 when its weight is 0).</param>
+    /// <param name="j1">Slot 1's joint (0 when its weight is 0).</param>
+    /// <param name="j2">Slot 2's joint (0 when its weight is 0).</param>
+    /// <param name="slot3Joint">The joint the derived weight goes to.</param>
+    /// <param name="joints">Receives the four joints.</param>
+    /// <param name="weights">Receives the four weights.</param>
+    /// <param name="residual">Receives r.</param>
+    /// <returns>The slot that carries r (3, or the merged slot 0-2), or -1 when r is zero or cancels its lane.</returns>
+    internal static int EngineLanes(float w0, float w1, float w2, int j0, int j1, int j2, int slot3Joint, int[] joints,
+        float[] weights, out float residual)
+    {
+        weights[0] = w0;
+        weights[1] = w1;
+        weights[2] = w2;
+        weights[3] = 0f;
+        joints[0] = j0;
+        joints[1] = j1;
+        joints[2] = j2;
+        joints[3] = 0;
+        residual = (float)(1f - (float)((float)(w0 + w1) + w2));
+        if (residual == 0f)
+        {
+            return -1;
+        }
+
+        for (var k = 0; k < 3; k++)
+        {
+            if (weights[k] > 0f && joints[k] == slot3Joint)
+            {
+                weights[k] = (float)(weights[k] + residual);
+                if (weights[k] != 0f)
+                {
+                    return k;
+                }
+
+                weights[k] = 0f;
+                joints[k] = 0;
+                return -1;
+            }
+        }
+
+        weights[3] = residual;
+        joints[3] = slot3Joint;
+        return 3;
+    }
+
+    /// <summary>
+    ///     The first disagreement between four console lanes (at <paramref name="offset" />) and four expected lanes, slot
+    ///     for slot: the joint exactly and the weight bit for bit, or null when all four agree.
+    /// </summary>
+    internal static string? EngineLaneMismatch(IReadOnlyList<int> consoleJoints, IReadOnlyList<float> consoleWeights,
+        int offset, int[] joints, float[] weights)
+    {
+        for (var k = 0; k < 4; k++)
+        {
+            var joint = consoleJoints[offset + k];
+            var weight = consoleWeights[offset + k];
+            if (joint != joints[k] ||
+                BitConverter.SingleToUInt32Bits(weight) != BitConverter.SingleToUInt32Bits(weights[k]))
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"engine lane {k} is (joint {joint}, {weight:R}), the engine rule over the PC twin gives (joint " +
+                    $"{joints[k]}, {weights[k]:R})");
+            }
+        }
+
+        return null;
     }
 
     private static void Compare(NifPackedChannelCensus census, Vector3 console, Vector3 pc, bool half, string where,

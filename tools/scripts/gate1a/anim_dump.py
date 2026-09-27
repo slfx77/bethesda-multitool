@@ -110,8 +110,9 @@ class DumpClip:
             if track.get('state') == 'NotDriven':
                 self.not_driven.append(('transform-tracks', ti, key))
                 continue
-            if track.get('interpolation') == 'GamebryoSquad' and track.get('gamebryoSquadPolicy') not in (None, 'PcFloat32'):
-                # ScenePoseEvaluator.RequireSupportedAnimation refuses the Xbox 360 estimate; so does the oracle.
+            if track.get('interpolation') == 'GamebryoSquad' and track.get('gamebryoSquadPolicy') not in (None, 'PcFloat32', 'Xbox360Estimate'):
+                # nif_curve_eval samples PcFloat32 (Blow FastNormalize) and Xbox360Estimate (the unit-normalization centre
+                # Shared publishes since cc5cda3); any other policy is listed as driven but not compared.
                 self.unsupported.append(('transform-tracks', ti, key, 'Gamebryo Squad policy %r has no implemented sampler'
                                          % track.get('gamebryoSquadPolicy')))
                 continue

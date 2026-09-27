@@ -26,13 +26,21 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     </para>
 ///     <para>
 ///         From the packed streams (slice 10, console layouts L3 and L4): the primitive's vertices are in partition order,
-///         so vertex v of partition p takes its four decoded weights (the slot-3 sentinel already read as 0 by the
-///         decoder) and joints = the partition's Bones[decoded bone index] for slots 0..3, stride 4, stored slot for
-///         slot (a vertex may use slot 3 with slots 1 and 2 empty). Nothing is renormalized: the weights are binary16,
-///         so the four slots sum to one only within the half's precision (measured within 2e-3, wider than the 1e-4 of
-///         Shared's legacy interpretation), and the facts record the largest deviation
-///         (<c>weightSumMaxDeviation</c>) with <see cref="PackedWeightSumNote" /> so a later lowering step can state
-///         the loss as the format's. A decoded bone index at or beyond the partition's Num Bones is corrupt input.
+///         stride 4. On the Xbox 360 (the read's resolved packed platform) vertex v of partition p takes the engine's
+///         lanes (<see cref="NifPackedEngineLanes" />): slots 0-2 as stored on the partition's Bones[decoded bone index],
+///         and the fourth weight derived as 1f - ((w0 + w1) + w2) on the stored slot-3 bone, merged into a positive slot
+///         on the same joint, a signed lane when negative on an otherwise unused joint; the stored fourth half is never
+///         read (the engine never loads it), so the sentinel and the residual halves are census facts only, and the
+///         lanes sum to one within Float32 rounding. The facts' <c>storedSlot3NotTheEngineWeight</c> counts the vertices
+///         whose decoded fourth half, taken before the sentinel rule (a stored 1.0 counts as 1.0), is not the derived
+///         weight. The resolved platform is the shell's <c>--platform</c> option when given and the assumed X360
+///         otherwise, so a PS3 file keeps its stored lanes only when the option names it; under the assumption the
+///         engine lanes carry provenance Assumed. On the PS3, whose skinning shaders have not been examined, the
+///         four decoded weights are typed stored slot for slot (the slot-3 sentinel read as 0 by the decoder; a vertex
+///         may use slot 3 with slots 1 and 2 empty); they are binary16, so they sum to one only within the half's
+///         precision, and the facts record the largest deviation (<c>weightSumMaxDeviation</c>) with
+///         <see cref="PackedWeightSumNote" />. A decoded bone index at or beyond the partition's Num Bones is corrupt
+///         input, in every slot.
 ///     </para>
 ///     <para>
 ///         A non-finite weight cannot be carried (Shared rejects it), so the influences are not typed and the caller
@@ -45,9 +53,13 @@ internal static class NifModelSkinInfluences
     /// <summary>The slots per vertex of the packed weight and bone-index channels.</summary>
     public const int PackedStride = 4;
 
-    /// <summary>The rule recorded for influences built from the packed streams.</summary>
+    /// <summary>
+    ///     The rule recorded for influences built from the packed streams' stored lanes: the PS3 reading, kept until the
+    ///     PS3 skinning shaders are examined (the X360 reading is <see cref="NifPackedEngineLanes.Rule" />).
+    /// </summary>
     public const string PackedRule =
-        "stride 4 in packed (partition) order; slot k = (partition Bones[byte 3 - k of the bone-index word], " +
+        "stride 4 in packed (partition) order; stored lanes (PS3: skinning shaders not examined, the X360 engine rule " +
+        "not applied); slot k = (partition Bones[byte 3 - k of the bone-index word], " +
         "half k of the weight channel); a slot-3 weight of exactly 1.0 beside three weights summing to 1 within 2e-3 " +
         "is a sentinel read as 0; slot-3 halves of 2^-24 / 2^-23 are the exporter's residual on <= 3-slot vertices " +
         "(X360 1,745 L3 + 125 L4) and are counted separately, not zeroed; slots stored slot for slot, except that a " +
@@ -57,10 +69,11 @@ internal static class NifModelSkinInfluences
         "only there, 0 in a weighted slot); no sorting, pruning or normalization";
 
     /// <summary>
-    ///     The note recorded with a packed skin's weight sums: the weights are binary16, so a vertex's four slots sum to
-    ///     one only within the half's precision (measured: within 2e-3 on every retail vertex after the sentinel rule),
-    ///     which is wider than the 1e-4 Shared's legacy interpretation demands; the deviation is the format's, not a
-    ///     decode error, and nothing renormalizes it.
+    ///     The note recorded with a stored-lane (PS3) packed skin's weight sums: the weights are binary16, so a vertex's
+    ///     four slots sum to one only within the half's precision (measured: within 2e-3 on every retail vertex after the
+    ///     sentinel rule), which is wider than the 1e-4 Shared's legacy interpretation demands; the deviation is the
+    ///     format's, not a decode error, and nothing renormalizes it. The X360 engine lanes sum to one within Float32
+    ///     rounding instead (<see cref="NifPackedEngineLanes.WeightSumNote" />).
     /// </summary>
     public const string PackedWeightSumNote =
         "weights are binary16: the four slots sum to 1 within the half's precision (measured within 2e-3 on every " +
@@ -263,16 +276,22 @@ internal static class NifModelSkinInfluences
         ArgumentNullException.ThrowIfNull(packed);
         ArgumentNullException.ThrowIfNull(partitions);
         ArgumentNullException.ThrowIfNull(partitionStarts);
+        // The X360 engine derives the fourth weight and never reads the stored one; the rule is data-driven by the read's
+        // resolved packed platform, and PS3 keeps the stored lanes until its skinning shaders are examined.
+        var engine = packed.Platform.Platform == NifPackedPlatform.X360;
         var facts = new JsonObject
         {
             ["source"] = "BSPackedAdditionalGeometryData",
-            ["rule"] = PackedRule,
+            ["rule"] = engine ? NifPackedEngineLanes.Rule : PackedRule,
+            ["lanes"] = engine ? "engine" : "stored",
+            ["platform"] = packed.Platform.OptionValue,
+            ["platformAssumed"] = packed.Platform.IsAssumed,
             ["packedBlock"] = packed.BlockIndex,
             ["layout"] = packed.Layout.Id,
             ["sentinelSlot3ReadAsZero"] = packed.SentinelWeights,
             ["slot3NonZero"] = packed.Slot3NonZero,
             ["slot3Residual"] = packed.Slot3Residual,
-            ["weightSumNote"] = PackedWeightSumNote
+            ["weightSumNote"] = engine ? NifPackedEngineLanes.WeightSumNote : PackedWeightSumNote
         };
         if (packed.Weights is not { } weights || packed.BoneIndices is not { } boneIndices)
         {
@@ -292,16 +311,20 @@ internal static class NifModelSkinInfluences
         var values = new float[vertexCount * PackedStride];
         var counts = new int[vertexCount];
         var paddedSlots = 0;
+        var kinds = new int[Enum.GetValues<NifPackedEngineLaneKind>().Length];
+        double maximumResidual = 0, maximumNegativeResidual = 0;
+        var storedSlot3Unread = 0;
         foreach (var partition in partitions)
         {
             var start = partitionStarts[partition.Ordinal];
             for (var local = 0; local < partition.VertexCount; local++)
             {
                 var vertex = start + local;
+                var offset = vertex * PackedStride;
                 counts[vertex] = PackedStride;
                 for (var k = 0; k < PackedStride; k++)
                 {
-                    var bone = boneIndices[vertex * PackedStride + k];
+                    var bone = boneIndices[offset + k];
                     if (bone >= partition.Bones.Count)
                     {
                         throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
@@ -309,18 +332,71 @@ internal static class NifModelSkinInfluences
                             $"slot {k} names bone {bone}, which is not below partition {partition.Ordinal}'s " +
                             $"{partition.Bones.Count} bones."));
                     }
+                }
 
-                    var weight = weights[vertex * PackedStride + k];
+                if (engine)
+                {
+                    var kind = NifPackedEngineLanes.Derive(weights.AsSpan(offset, PackedStride),
+                        boneIndices.AsSpan(offset, PackedStride), partition.Bones, joints.AsSpan(offset, PackedStride),
+                        values.AsSpan(offset, PackedStride), out var residual);
+                    kinds[(int)kind]++;
+                    maximumResidual = Math.Max(maximumResidual, Math.Abs(residual));
+                    if (residual < 0f)
+                    {
+                        maximumNegativeResidual = Math.Max(maximumNegativeResidual, -residual);
+                    }
+
+                    // The decoded fourth half before the sentinel rule: a stored 1.0 sentinel is exactly a value the
+                    // engine never reads, so it counts wherever it is not the derived weight.
+                    var storedFourth = packed.StoredSlot3Weights is { } fourth ? fourth[vertex] : weights[offset + 3];
+                    if (BitConverter.SingleToUInt32Bits(storedFourth) != BitConverter.SingleToUInt32Bits(residual))
+                    {
+                        storedSlot3Unread++;
+                    }
+
+                    for (var k = 0; k < PackedStride; k++)
+                    {
+                        if (values[offset + k] == 0f)
+                        {
+                            paddedSlots++;
+                        }
+                    }
+
+                    continue;
+                }
+
+                for (var k = 0; k < PackedStride; k++)
+                {
+                    var weight = weights[offset + k];
                     var unused = weight == 0f;
                     if (unused)
                     {
                         paddedSlots++;
                     }
 
-                    joints[vertex * PackedStride + k] = unused ? 0 : partition.Bones[bone];
-                    values[vertex * PackedStride + k] = weight;
+                    joints[offset + k] = unused ? 0 : partition.Bones[boneIndices[offset + k]];
+                    values[offset + k] = weight;
                 }
             }
+        }
+
+        if (engine)
+        {
+            facts["engineLanes"] = new JsonObject
+            {
+                ["derivedZero"] = kinds[(int)NifPackedEngineLaneKind.Zero],
+                ["newLane"] = kinds[(int)NifPackedEngineLaneKind.NewLane],
+                ["mergedPositive"] = kinds[(int)NifPackedEngineLaneKind.MergedPositive],
+                ["mergedNegative"] = kinds[(int)NifPackedEngineLaneKind.MergedNegative],
+                ["signedLane"] = kinds[(int)NifPackedEngineLaneKind.Signed],
+                ["maximumAbsoluteDerivedWeight"] = maximumResidual,
+                ["maximumNegativeDerivedWeight"] = maximumNegativeResidual,
+                ["storedSlot3NotTheEngineWeight"] = storedSlot3Unread,
+                ["provenance"] = (packed.Platform.IsAssumed ? SceneValueProvenance.Assumed : SceneValueProvenance.ReverseEngineered)
+                    .ToString(),
+                ["platformSource"] = packed.Platform.Source,
+                ["evidence"] = NifPackedEngineLanes.Evidence
+            };
         }
 
         facts["zeroWeightSlotsPaddedWithJointZero"] = paddedSlots;

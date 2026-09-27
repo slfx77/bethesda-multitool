@@ -87,7 +87,7 @@ public sealed class NifConsoleGeometryOracleTests
     private static void ComparePacked(Cut1aCoverFile file, byte[] consoleBytes, byte[] pcBytes, ModelDocument console,
         ModelDocument pc, string platform)
     {
-        var result = NifPackedGeometryComparison.Compare(console, pc, pcBytes, file.Entry);
+        var result = NifPackedGeometryComparison.Compare(console, pc, pcBytes, file.Entry, platform);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Summary(file.Entry, platform));
 
         // Control 1: one matched packed position component moved by one half ulp fails the exactness rule, by two the

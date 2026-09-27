@@ -235,8 +235,11 @@ def check_coverage(result, animations, dump_anim, pairs, context):
         for key, drivers in dclip.drivers.items():
             for driver in drivers:
                 driven[(driver.domain, driver.index)] = (key, driver)
+        # A track the dump drives but this oracle cannot evaluate (an Xbox 360 Squad, an unimplemented Euler order) is
+        # still a driven track: its channel is listed as not compared with the reason, never a pairing failure.
+        unevaluable = {(entry[0], entry[1]) for entry in getattr(dclip, 'unsupported', [])}
         for channel in clip['channels']:
-            if (channel.domain, channel.track) not in driven:
+            if (channel.domain, channel.track) not in driven and (channel.domain, channel.track) not in unevaluable:
                 check.fail(Mismatch(channel.label, 'pairing', 'names %s/%s, which is not a driven track of dump clip %d'
                                     % (channel.domain, channel.track, source)))
         for (domain, index), (key, driver) in driven.items():

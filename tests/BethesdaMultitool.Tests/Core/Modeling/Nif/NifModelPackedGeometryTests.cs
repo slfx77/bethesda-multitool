@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     Slice 10, the console packed geometry (plan section 6, row 10): the six measured layouts decode to the exactly
 ///     widened halves and copied floats, vertex colors follow the platform's byte order (L6's order being inferred and
 ///     reported as such), bone indices are read from the reversed word, the slot-3 weight sentinel reads as 0 while a
-///     real fourth influence and the exporter's residual are kept and counted apart, weight sums are recorded with
-///     their half-precision deviation and never renormalized, a skinned shape's vertex domain is the partition order
+///     real fourth influence and the exporter's residual are kept and counted apart on the PS3 (stored lanes), the X360
+///     types the engine's lanes (the fourth weight derived as one minus the stored three, the stored fourth half never
+///     read), weight sums are recorded with their half-precision deviation and never renormalized, a skinned shape's vertex domain is the partition order
 ///     with point indices and offset triangles (one position per shape vertex), and everything outside the measurement
 ///     stays native state with a precise reason and no color diagnostic. Every fixture is laid out from the
 ///     measurement table by <see cref="NifTestPackedLayouts" />, never from the production layout table.
@@ -393,7 +394,8 @@ public class NifModelPackedGeometryTests
     ///     exporter's residual) is carried raw and counted apart from the non-zero fourth weights. Controls: the raw
     ///     reading keeps 1.0 in the sentinel slots and fails the equality; a decoder that zeroes every slot-3 1.0 fails
     ///     the [0, 0, 0, 1] vertex; a renormalizing decoder fails the 0.9 sum; and a single non-zero count would read
-    ///     5 where the two counts read 4 and 1.
+    ///     5 where the two counts read 4 and 1. Read under the PS3, which keeps the stored lanes; the X360 reading of the
+    ///     same bytes derives the fourth weight instead (<see cref="EngineLanes_DeriveTheFourthWeight_OnX360" />).
     /// </summary>
     [Fact]
     public void SentinelWeight_ReadsAsZero_ButARealFourthInfluenceIsKept()
@@ -412,7 +414,7 @@ public class NifModelPackedGeometryTests
             1f, 0f, 0f, residual
         ]);
 
-        var document = Read(new NifPackedSkinFixture { Data = weights, Partitions = ThreeAndSix }.Build(), X360).Document;
+        var document = Read(new NifPackedSkinFixture { Data = weights, Partitions = ThreeAndSix }.Build(), Ps3).Document;
         var influences = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(document, "Body").SkinInfluences);
 
         var expected = weights.Weights!.Select(NifTestPackedLayouts.RoundTrip).ToArray();
@@ -441,6 +443,9 @@ public class NifModelPackedGeometryTests
         Assert.Equal(4, (int)skinFacts["slot3NonZero"]!);
         Assert.Equal(1, (int)skinFacts["slot3Residual"]!);
         Assert.False((bool)skinFacts["normalized"]!);
+        Assert.Equal("stored", (string)skinFacts["lanes"]!);
+        Assert.Equal(NifModelSkinInfluences.PackedRule, (string)skinFacts["rule"]!);
+        Assert.Null(skinFacts["engineLanes"]);
         Assert.Equal([0, 1, 2, 2, 3, 1, 0, 3, 1], Assert.IsType<ScenePointIndices>(PrimitiveOf(document, "Body").PointIndices).Values);
         SceneValidation.ValidateStructure(document);
     }
@@ -449,7 +454,9 @@ public class NifModelPackedGeometryTests
     ///     The packed weights are binary16, so a vertex's four slots sum to one only within the half's precision; the
     ///     influences keep the widened halves and the facts record the largest deviation with the note naming the
     ///     precision, so a later lowering step can state the loss as the format's. Control: a renormalizing decoder
-    ///     would report a zero deviation and unit sums; the fixture whose halves are exact reports zero.
+    ///     would report a zero deviation and unit sums; the fixture whose halves are exact reports zero. Read under the
+    ///     PS3 (the stored lanes); on the X360 the engine lanes of the same vertex sum to exactly one
+    ///     (<see cref="EngineLanes_TheFlagHalves_ThroughTheReader_OnX360" />).
     /// </summary>
     [Fact]
     public void PackedWeightSums_RecordTheHalfDeviation_WithoutRenormalizing()
@@ -458,7 +465,7 @@ public class NifModelPackedGeometryTests
         data.Weights![4] = 0.3f;
         data.Weights[5] = 0.7f;
 
-        var document = Read(new NifPackedSkinFixture { Data = data }.Build(), X360).Document;
+        var document = Read(new NifPackedSkinFixture { Data = data }.Build(), Ps3).Document;
         var influences = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(document, "Body").SkinInfluences);
 
         Assert.Equal(NifTestPackedLayouts.RoundTrip(0.3f), influences.Weights[4]);
@@ -471,9 +478,187 @@ public class NifModelPackedGeometryTests
         Assert.Equal(NifModelSkinInfluences.PackedWeightSumNote, (string)facts["weightSumNote"]!);
         Assert.False((bool)facts["normalized"]!);
 
-        var exact = PrimitivePayload(Read(new NifPackedSkinFixture().Build(), X360).Document, 0)["skin"]!["influences"]!;
+        var exact = PrimitivePayload(Read(new NifPackedSkinFixture().Build(), Ps3).Document, 0)["skin"]!["influences"]!;
         Assert.Equal(0.0, (double)exact["weightSumMaxDeviation"]!);
         Assert.Equal(0, (int)exact["verticesWhoseSumIsNotOneWithin1e-4"]!);
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     On the X360 the influences are the engine's lanes: slots 0-2 as stored, the fourth weight derived as
+    ///     1f - ((w0 + w1) + w2) on the stored slot-3 bone (partition Bones[byte 0]; joint 0 in partition 0, joint 2 in
+    ///     partition 1), merged into a positive lane on the same joint; the stored fourth half is never read. On the nine
+    ///     vertices of <see cref="SentinelWeight_ReadsAsZero_ButARealFourthInfluenceIsKept" />: the sentinel vertex keeps
+    ///     its three weights (r = 0), the 0.9-sum vertex gets its missing 0.1 on joint 2 (merged, sum exactly one), the
+    ///     [0.3, 0.7, 0, 1] vertex's r = -2^-12 merges into its joint-2 lane, [0, 0, 0, 1] becomes a new lane of 1 on
+    ///     joint 2, and the residual half 2^-24 is gone. The stored fourth half is not the engine's weight on four
+    ///     vertices, counted on the decoded half before the sentinel rule: the sentinel vertex 0 (stored 1.0, r = 0), the
+    ///     [0.3, 0.7, 0, 1] sentinel (r = -2^-12), [0.3, 0.3, 0, 0.3] and the 2^-24 residual; comparing after the sentinel
+    ///     rule would miss vertex 0 and read 3. Control: the PS3 reading of the same bytes keeps the stored lanes and the
+    ///     0.9 sum.
+    /// </summary>
+    [Fact]
+    public void EngineLanes_DeriveTheFourthWeight_OnX360()
+    {
+        var weights = NineVertices(
+        [
+            0.5f, 0.3f, 0.2f, 1f,
+            0.25f, 0.25f, 0.25f, 0.25f,
+            0.4f, 0f, 0f, 0.6f,
+            0.3f, 0.7f, 0f, 1f,
+            1f, 0f, 0f, 0f,
+            0.5f, 0.5f, 0f, 0f,
+            0f, 0f, 0f, 1f,
+            0.3f, 0.3f, 0f, 0.3f,
+            1f, 0f, 0f, 1f / 16777216f
+        ]);
+        var bytes = new NifPackedSkinFixture { Data = weights, Partitions = ThreeAndSix }.Build();
+        var document = Read(bytes, X360).Document;
+        var influences = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(document, "Body").SkinInfluences);
+
+        int[] joints = [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 2, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 2, 2, 1, 0, 0, 2, 0, 0, 0];
+        float[] lanes =
+        [
+            0.5f, 0.300048828125f, 0.199951171875f, 0f,
+            0.5f, 0.25f, 0.25f, 0f,
+            1f, 0f, 0f, 0f,
+            0.2998046875f, 0.7001953125f, 0f, 0f,
+            1f, 0f, 0f, 0f,
+            0.5f, 0.5f, 0f, 0f,
+            0f, 0f, 0f, 1f,
+            0.699951171875f, 0.300048828125f, 0f, 0f,
+            1f, 0f, 0f, 0f
+        ];
+        Assert.Equal(joints, influences.JointIndices);
+        Assert.Equal(Bits(lanes), Bits(influences.Weights));
+        var facts = PrimitivePayload(document, 0)["skin"]!["influences"]!;
+        Assert.Equal("engine", (string)facts["lanes"]!);
+        Assert.Equal("x360", (string)facts["platform"]!);
+        Assert.False((bool)facts["platformAssumed"]!);
+        Assert.Equal(NifPackedEngineLanes.Rule, (string)facts["rule"]!);
+        Assert.Equal(NifPackedEngineLanes.WeightSumNote, (string)facts["weightSumNote"]!);
+        Assert.Equal(0.0, (double)facts["weightSumMaxDeviation"]!);
+        Assert.Equal(0, (int)facts["verticesWhoseSumIsNotOneWithin1e-4"]!);
+        var engine = facts["engineLanes"]!;
+        Assert.Equal(4, (int)engine["derivedZero"]!);
+        Assert.Equal(3, (int)engine["mergedPositive"]!);
+        Assert.Equal(1, (int)engine["mergedNegative"]!);
+        Assert.Equal(1, (int)engine["newLane"]!);
+        Assert.Equal(0, (int)engine["signedLane"]!);
+        Assert.Equal(1.0, (double)engine["maximumAbsoluteDerivedWeight"]!);
+        Assert.Equal(0.000244140625, (double)engine["maximumNegativeDerivedWeight"]!);
+        Assert.Equal(4, (int)engine["storedSlot3NotTheEngineWeight"]!);
+        Assert.Equal("ReverseEngineered", (string)engine["provenance"]!);
+        // The packed decode itself is unchanged: its census still counts the stored fourth halves.
+        Assert.Equal(2, (int)PrimitivePayload(document, 0)["packed"]!["weights"]!["sentinelSlot3ReadAsZero"]!);
+
+        var stored = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(Read(bytes, Ps3).Document, "Body").SkinInfluences);
+        Assert.NotEqual(Bits(lanes), Bits(stored.Weights));
+        Assert.Equal(0.900146484375, (double)stored.Weights[28] + stored.Weights[29] + stored.Weights[30] + stored.Weights[31]);
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     Without the platform option the packed platform is not established and X360 stands in as Assumed, so the reader
+    ///     types the X360 engine lanes, exactly the lanes a declared X360 read gives, but records them with provenance
+    ///     Assumed, platformAssumed true and the assumption as their platform source. A PS3 file therefore keeps its stored
+    ///     lanes only when the shell passes the platform option (<c>--platform ps3</c>). Control: the declared X360 read
+    ///     records ReverseEngineered and the option as its source; the declared PS3 read keeps the stored lanes.
+    /// </summary>
+    [Fact]
+    public void EngineLanes_UnderTheAssumedPlatform_AreTheX360LanesWithAssumedProvenance()
+    {
+        var weights = NineVertices(
+        [
+            0.5f, 0.3f, 0.2f, 1f,
+            0.25f, 0.25f, 0.25f, 0.25f,
+            0.4f, 0f, 0f, 0.6f,
+            0.3f, 0.7f, 0f, 1f,
+            1f, 0f, 0f, 0f,
+            0.5f, 0.5f, 0f, 0f,
+            0f, 0f, 0f, 1f,
+            0.3f, 0.3f, 0f, 0.3f,
+            1f, 0f, 0f, 1f / 16777216f
+        ]);
+        var bytes = new NifPackedSkinFixture { Data = weights, Partitions = ThreeAndSix }.Build();
+        var assumed = Read(bytes).Document;
+        var declared = Read(bytes, X360).Document;
+        var lanes = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(assumed, "Body").SkinInfluences);
+        var x360 = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(declared, "Body").SkinInfluences);
+
+        Assert.Equal(x360.JointIndices, lanes.JointIndices);
+        Assert.Equal(Bits(x360.Weights.ToArray()), Bits(lanes.Weights.ToArray()));
+        var facts = PrimitivePayload(assumed, 0)["skin"]!["influences"]!;
+        Assert.Equal("engine", (string)facts["lanes"]!);
+        Assert.Equal("x360", (string)facts["platform"]!);
+        Assert.True((bool)facts["platformAssumed"]!);
+        Assert.Equal(NifPackedEngineLanes.Rule, (string)facts["rule"]!);
+        var engine = facts["engineLanes"]!;
+        Assert.Equal(nameof(SceneValueProvenance.Assumed), (string)engine["provenance"]!);
+        Assert.Equal(NifPackedPlatformOption.AssumedEvidence, (string)engine["platformSource"]!);
+
+        var declaredEngine = PrimitivePayload(declared, 0)["skin"]!["influences"]!["engineLanes"]!;
+        Assert.Equal(nameof(SceneValueProvenance.ReverseEngineered), (string)declaredEngine["provenance"]!);
+        Assert.Equal($"{BethesdaModelRegistration.PlatformOption}=x360", (string)declaredEngine["platformSource"]!);
+        Assert.False((bool)PrimitivePayload(declared, 0)["skin"]!["influences"]!["platformAssumed"]!);
+        var ps3 = PrimitivePayload(Read(bytes, Ps3).Document, 0)["skin"]!["influences"]!;
+        Assert.Equal("stored", (string)ps3["lanes"]!);
+        Assert.Null(ps3["engineLanes"]);
+        SceneValidation.ValidateStructure(assumed);
+    }
+
+    /// <summary>
+    ///     The exact binary16 halves of nv_ncr_flag's vertex 44 (0.55859375, 0.31884765625, 0.1229248046875, Float32 sum
+    ///     1.0003662109375) through the whole reader, with a partition whose Bones are [0, 1, 2]: the slot-3 byte naming
+    ///     bone 1 merges r = -3 * 2^-13 into the joint-1 lane. A two-lane vertex (0.55859375, 0.44189453125) whose slot-3
+    ///     byte names the unused bone 2 keeps r = -2^-11 as a signed lane on joint 2, and nv_ncr_flag's vertex 31 halves
+    ///     (0.7998046875, 0.199951171875) get a new lane of +2^-12 on joint 2. Every vertex sums to exactly one. Control:
+    ///     the PS3 reading of the same bytes keeps the stored lanes, and vertex 0 then sums to 1.0003662109375.
+    /// </summary>
+    [Fact]
+    public void EngineLanes_TheFlagHalves_ThroughTheReader_OnX360()
+    {
+        float[] stored =
+        [
+            0.55859375f, 0.31884765625f, 0.1229248046875f, 0f,
+            0.55859375f, 0.44189453125f, 0f, 0f,
+            0.7998046875f, 0.199951171875f, 0f, 0f
+        ];
+        byte[] bones = [0, 1, 2, 1, 0, 1, 0, 2, 0, 1, 0, 2];
+        var partitions = new[]
+        {
+            new NifTestSkinPartition
+            {
+                VertexCount = 3, Bones = [0, 1, 2], WeightsPerVertex = 4, VertexMap = [0, 1, 2], Triangles = [0, 1, 2]
+            }
+        };
+        var bytes = new NifPackedSkinFixture { Data = ThreeVertices(stored, bones), Partitions = partitions, DeclaredVertices = 3 }
+            .Build();
+        var document = Read(bytes, X360).Document;
+        var influences = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(document, "Body").SkinInfluences);
+
+        Assert.Equal([0, 1, 2, 0, 0, 1, 0, 2, 0, 1, 0, 2], influences.JointIndices);
+        Assert.Equal(Bits(
+        [
+            0.55859375f, 0.3184814453125f, 0.1229248046875f, 0f,
+            0.55859375f, 0.44189453125f, 0f, -0.00048828125f,
+            0.7998046875f, 0.199951171875f, 0f, 0.000244140625f
+        ]), Bits(influences.Weights));
+        for (var vertex = 0; vertex < 3; vertex++)
+        {
+            Assert.Equal(1.0, influences.Weights.Skip(vertex * 4).Take(4).Sum(static weight => (double)weight));
+        }
+
+        var engine = PrimitivePayload(document, 0)["skin"]!["influences"]!["engineLanes"]!;
+        Assert.Equal(1, (int)engine["mergedNegative"]!);
+        Assert.Equal(1, (int)engine["signedLane"]!);
+        Assert.Equal(1, (int)engine["newLane"]!);
+        Assert.Equal(0.00048828125, (double)engine["maximumNegativeDerivedWeight"]!);
+        Assert.Equal(1, (int)PrimitivePayload(document, 0)["skin"]!["influences"]!["negativeWeights"]!);
+
+        var ps3 = Assert.IsType<SceneSkinInfluences>(PrimitiveOf(Read(bytes, Ps3).Document, "Body").SkinInfluences);
+        Assert.Equal(1.0003662109375, ps3.Weights.Take(4).Sum(static weight => (double)weight));
+        Assert.Equal([0, 1, 2, 0], ps3.JointIndices.Take(4));
         SceneValidation.ValidateStructure(document);
     }
 
@@ -782,6 +967,38 @@ public class NifModelPackedGeometryTests
             uvs[i * 2] = points[i] * 0.25f;
             uvs[i * 2 + 1] = 0.5f;
             bones[i * 4 + 1] = 1;
+        }
+
+        return new NifTestPackedVertexData
+        {
+            Positions = positions,
+            Normals = normals,
+            Uvs = uvs,
+            Tangents = tangents,
+            Bitangents = bitangents,
+            Weights = weights,
+            BoneIndices = bones
+        };
+    }
+
+    /// <summary>
+    ///     Three packed vertices at (0, 0, 0), (1, 0, 0) and (0, 1, 0) for a single three-vertex partition, with the given
+    ///     weights and bone-index bytes (slot order).
+    /// </summary>
+    private static NifTestPackedVertexData ThreeVertices(float[] weights, byte[] bones)
+    {
+        float[] positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f];
+        var normals = new float[9];
+        var tangents = new float[9];
+        var bitangents = new float[9];
+        var uvs = new float[6];
+        for (var i = 0; i < 3; i++)
+        {
+            normals[i * 3 + 2] = 1f;
+            tangents[i * 3] = 1f;
+            bitangents[i * 3 + 1] = 1f;
+            uvs[i * 2] = i * 0.25f;
+            uvs[i * 2 + 1] = 0.5f;
         }
 
         return new NifTestPackedVertexData

@@ -137,10 +137,26 @@ cannot shrink the gate silently.
     `hide_render` / `hide_viewport` drivers on primitive objects; the scene's 32 frames per second, frame range and
     `mt_animation_*` properties;
 - the importer's own summary counts;
-- the node hierarchy (every node object's parent is its package parent's object or `mt_root`; skinned primitives sit
-  under `mt_root`), `mt_local_matrix` bit for bit, the stored location and scale (the authored TRS as float32; a node
+- the node hierarchy (every node object's parent is its package parent's attach object or `mt_root`; skinned primitives
+  sit under `mt_root`), `mt_local_matrix` bit for bit, the stored location and scale (the authored TRS as float32; a node
   without TRS decomposes its matrix, scale within a declared 1e-5 relative bound), the rotation mode, the object type,
   and every `matrix_parent_inverse` the importer sets;
+- camera-facing nodes (a typed billboard, or a legacy presentation billboard other than None; the Shared billboards gap,
+  phase 1): the node object is the controller (EMPTY, never the mesh object, the source TRS even with an anchor or, without
+  TRS, the decomposition in every package version, no constraint, neither `mt_billboard_constraint` nor
+  `mt_billboard_raw_mode`, every action); one presentation child `<name>.mt_facing` per such node
+  (`mt_facing_node_index`, parented to the controller, identity parent inverse, location zero, unit scale,
+  `mt_billboard_constraint` listing the facing constraint types and `mt_billboard_raw_mode` exactly when the typed
+  billboard has one, and exactly these constraints: `import_rules.anchor_constraint` first for a nonzero anchor (a
+  COPY_LOCATION with offset in mt_root's custom space toward the anchor empty), then the facing constraints
+  `import_rules.billboard_constraints` restates: name, type, target and settings); one anchor empty `<name>.mt_anchor`
+  exactly where `import_rules.anchor_empty` gives an anchor (`mt_anchor_node_index`, parented to mt_root, identity parent
+  inverse, the Float32 document anchor as its location); one pivot empty `<name>.mt_pivot` exactly where
+  `import_rules.pivot_empty` says (`mt_pivot_node_index`, parented to the presentation child, `Translation(-pivot)` or the
+  shear residual as its parent inverse); the node's children and primitives under the pivot empty or else the
+  presentation child with an identity parent inverse; and, in the animation, no action, NLA track or driver on a
+  presentation child, pivot empty or anchor empty (a complete-matrix channel on a camera-facing node without TRS, which
+  keys the controller's location, is reported as unmodeled: BMT emits no such node);
 - every `mt_*` property the importer copies from the package, on nodes, primitive children, materials, images, meshes,
   shape keys, the scene and the root (the stored value, or the JSON text `_set_prop` writes), with the lighting model,
   the blend record's E and T terms and the surface render method they imply, and `mt_attributes` naming attributes
@@ -152,10 +168,11 @@ cannot shrink the gate silently.
 What D does NOT compare, stated rather than implied: node ROTATION (readback.py dumps neither `rotation_quaternion` nor
 `matrix_basis`, and the importer sets location, rotation and scale without updating the view layer before it saves, so
 the saved `matrix_world` / `matrix_local` are not guaranteed to reflect them; rotation is covered only through
-`mt_local_matrix`); the parent inverse under a sheared parent and the location of a billboard
-with a nonzero anchor (both depend on Blender's own decomposition; the corpus has 0 of each and every skip is counted
-in the result's `stats`); the material node graphs and their texture bindings (hop F's renders judge the drawn result);
-armature bones and vertex-group weights; the derived `mt_billboard_constraint` value.
+`mt_local_matrix`); the parent inverse under a sheared parent (it depends on Blender's own decomposition; the corpus has 0
+and every skip is counted in the result's `stats`); a locked-track constraint on a singular rest world
+(`billboardConstraintsNotCompared`); the material node graphs and their texture bindings (hop F's renders judge the
+drawn result); armature bones and vertex-group weights; the derived `mt_billboard_constraint` JSON beyond its listed
+constraint types (the constraints themselves are compared).
 
 A synthetic package (`probe_builders.build_d_synthetic`, with its exact dump) joins the corpus samples: reversed winding,
 a degenerate triangle, eight-bit and float colors, two UV sets, tangents, welded n-gons with every attribute domain, an

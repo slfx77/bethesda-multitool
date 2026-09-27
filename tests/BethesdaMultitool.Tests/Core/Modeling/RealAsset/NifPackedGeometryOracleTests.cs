@@ -103,7 +103,7 @@ public sealed class NifPackedGeometryOracleTests
         var options = new Dictionary<string, string> { [BethesdaModelRegistration.PlatformOption] = platform };
         var console = Read(consoleBytes, options, path: relativePath).Document;
         var pc = Read(pcBytes, path: relativePath).Document;
-        var result = NifPackedGeometryComparison.Compare(console, pc, pcBytes, relativePath);
+        var result = NifPackedGeometryComparison.Compare(console, pc, pcBytes, relativePath, platform);
         Assert.Equal(layouts.Split(',').Order(), result.Layouts.Order());
         Assert.Equal(0, result.InlineShapes);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Summary(relativePath, platform));
@@ -128,6 +128,40 @@ public sealed class NifPackedGeometryOracleTests
             Assert.True(NifPackedGeometryComparison.CountColorDisagreements(misread, pc) > 0,
                 $"{relativePath}: the wrong platform's color order was not detected");
         }
+    }
+
+    /// <summary>
+    ///     nv_ncr_flag, the gate file, under the X360: the comparison checks its engine lanes bit for bit against the
+    ///     engine rule over the PC twin's partition, and the joint-0 control (the derived weight moved from its slot-3 bone
+    ///     to joint 0) fails on exactly the 110 vertices, 55 per skinned shape, whose derived weight is nonzero on a
+    ///     slot-3 bone other than joint 0, none of them unobservable (measured by
+    ///     measurement/engine_lane_control_reach.py, TestOutput/gap-impl-20260927/console-weights). All 242 skinned packed
+    ///     vertices are compared as engine lanes. Control: the comparison takes the platform from the caller, not from the
+    ///     reader's facts, so the same X360 document compared as a PS3 read fails on its engine lanes.
+    /// </summary>
+    [Fact]
+    public void EngineLanes_TheFlagsDerivedWeightsSitOnTheirSlot3Bones()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        const string relativePath = "meshes/clutter/flags/nv_ncr_flag.nif";
+        var consoleBytes = ReadFixture(X360Data, relativePath);
+        var pcBytes = ReadFixture(PcData, relativePath);
+        Assert.Equal("1795f49c5f3557b5ceaf0d917291e6f0d63424f8a8750fd141e1f918d2ee1996",
+            Convert.ToHexStringLower(SHA256.HashData(consoleBytes)));
+        Assert.Equal("6118b65095d24b1435954a42d93e2fb75edc326f51605e2acf0f61442efad5fe",
+            Convert.ToHexStringLower(SHA256.HashData(pcBytes)));
+        var pc = Read(pcBytes, path: relativePath).Document;
+
+        var x360 = new Dictionary<string, string> { [BethesdaModelRegistration.PlatformOption] = "x360" };
+        var console = Read(consoleBytes, x360, path: relativePath).Document;
+        var result = NifPackedGeometryComparison.Compare(console, pc, pcBytes, relativePath, "x360");
+        TestContext.Current.TestOutputHelper?.WriteLine(result.Summary(relativePath, "x360"));
+        Assert.Equal(242, result.Tally.EngineLanes);
+        Assert.Equal(110, result.Tally.EngineLaneJointControls);
+        Assert.Equal(0, result.Tally.EngineLaneJointUnobservable);
+
+        var error = Assert.ThrowsAny<Exception>(() => NifPackedGeometryComparison.Compare(console, pc, pcBytes, relativePath, "ps3"));
+        Assert.Contains("typed the 'engine' lanes", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Reads a fixture from a build's Data folder (loose files over archives).</summary>

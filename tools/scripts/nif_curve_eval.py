@@ -109,6 +109,9 @@ class Curve:
         self.end_incoming = [f32(b) for b in node.get('endIncoming') or []]
         self.spline = node.get('spline')
         self.squad_tbc = node.get('squadTbc')
+        # Shared SceneGamebryoSquadPolicy: PcFloat32 (Blow FastNormalize) or Xbox360Estimate (the unit-normalization
+        # centre, each factor 1f / MathF.Sqrt(s)); None for every other curve.
+        self.squad_policy = node.get('squadPolicy')
         if self.spline is not None:
             s = self.spline
             self.degree = s['degree']
@@ -319,9 +322,15 @@ def fast_step(value):
     return ((value - FN_N) * FN_F) + FN_A
 
 
-def fast_normalize_interp(first, second, amount):
+def fast_normalize_interp(first, second, amount, center=False):
+    """The counter-warped interpolation normalized by the PC Blow FastNormalize factor, or with ``center`` by the Xbox
+    360 unit-normalization centre 1f / MathF.Sqrt(s) (two correctly rounded Float32 operations; Shared
+    SceneGamebryoSquad, cc5cda3), in the same Float32 order."""
     x, y, z, w = counter_warped_components(first, second, amount)
     squared = ((x * x + y * y) + z * z) + w * w
+    if center:
+        factor = F32(F32(1.0) / F32(np.sqrt(F32(squared))))
+        return [x * factor, factor * y, z * factor, factor * w]
     factor = fast_step(squared)
     if not squared > FN_T1:
         factor = factor * fast_step((factor * factor) * squared)
@@ -372,7 +381,9 @@ def sample_rotation(curve, t, variant=None, squad_points=None):
 
 
 def sample_squad(curve, t, points=None):
-    """Shared's GamebryoSquad sampler (RE-24, PC FastNormalize), optionally with replacement inner points."""
+    """Shared's GamebryoSquad sampler (RE-24), optionally with replacement inner points: the PC Blow FastNormalize, or
+    for an Xbox360Estimate curve the unit-normalization centre in every normalization (Shared cc5cda3)."""
+    center = getattr(curve, 'squad_policy', None) == 'Xbox360Estimate'
     times = curve.times
     n = len(times)
     key = lambda k: quaternion_part(curve, k, 1)
@@ -393,10 +404,10 @@ def sample_squad(curve, t, points=None):
     numerator = F32(t - times[lower - 1])
     duration = F32(times[lower] - times[lower - 1])
     amount = F32(numerator / duration)
-    endpoints = fast_normalize_interp(key(lower - 1), key(lower), amount)
-    controls = fast_normalize_interp(outgoing(lower - 1), incoming(lower), amount)
+    endpoints = fast_normalize_interp(key(lower - 1), key(lower), amount, center)
+    controls = fast_normalize_interp(outgoing(lower - 1), incoming(lower), amount, center)
     weight = F32(F32(F32(2) * amount) * F32(F32(1) - amount))
-    return fast_normalize_interp(endpoints, controls, weight)
+    return fast_normalize_interp(endpoints, controls, weight, center)
 
 
 # RE-24 inner points (Float32, W, X, Y, Z tuples), used by the TBC exchange control on Squad curves.
@@ -539,6 +550,7 @@ def dump_curve_node(curve, width, interpolation=None, value_key='values'):
         'values': _bits_list(curve.get(value_key)),
         'static': _bits_list(curve.get('staticValue')) if curve.get('staticValue') is not None else None,
         'tbc': None, 'startOutgoing': None, 'endIncoming': None,
+        'squadPolicy': curve.get('gamebryoSquadPolicy'),
     }
     parameters = curve.get('tbcParameters')
     if parameters is not None:

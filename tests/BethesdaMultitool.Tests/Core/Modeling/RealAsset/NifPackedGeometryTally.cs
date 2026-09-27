@@ -23,6 +23,21 @@ internal sealed class NifPackedGeometryTally
     /// <summary>Packed influence slots compared against the PC partition.</summary>
     public int Influences { get; set; }
 
+    /// <summary>X360 packed vertices whose engine lanes were compared bit for bit against the engine rule over the PC twin.</summary>
+    public int EngineLanes { get; set; }
+
+    /// <summary>
+    ///     X360 packed vertices on which the joint-0 control ran and failed as required: the derived weight is nonzero on a
+    ///     slot-3 bone other than joint 0, and the same weight moved to joint 0 is reported by the comparison.
+    /// </summary>
+    public int EngineLaneJointControls { get; set; }
+
+    /// <summary>
+    ///     X360 packed vertices where the derived weight is nonzero on a slot-3 bone other than joint 0 but its placement
+    ///     cannot be observed: both placements merge it into a lane and round it away there.
+    /// </summary>
+    public int EngineLaneJointUnobservable { get; set; }
+
     /// <summary>Components of inline console shapes compared bit for bit (positions, normals, UVs, tangents, colors, weights).</summary>
     public int InlineComponents { get; set; }
 
@@ -40,7 +55,9 @@ internal sealed class NifPackedGeometryTally
     {
         return string.Create(CultureInfo.InvariantCulture,
             $"positions {Positions}, normals {Normals}, uvs {Uvs}, tangents {Tangents}, colors {Colors}, influence " +
-            $"slots {Influences}, inline components {InlineComponents}, PC data-block triangles outside the PC " +
+            $"slots {Influences} (X360 engine-lane vertices {EngineLanes}, joint-0 controls failed as required " +
+            $"{EngineLaneJointControls}, unobservable {EngineLaneJointUnobservable}), inline components " +
+            $"{InlineComponents}, PC data-block triangles outside the PC " +
             $"partitions {DataBlockTrianglesNotInPartitions}, PC partition triangles outside the data block " +
             $"{PartitionTrianglesNotInDataBlock}");
     }

@@ -100,6 +100,14 @@ internal sealed class NifPackedGeometryStreams
     /// <summary>Bone indices for partition slots 0..3 (into the owning partition's bone list); null for a static layout.</summary>
     public byte[]? BoneIndices { get; }
 
+    /// <summary>
+    ///     The decoded slot-3 weight half of every packed vertex before the sentinel rule (a stored 1.0 sentinel is 1.0
+    ///     here, where <see cref="Weights" /> reads it as 0), one per vertex; null for a static layout. The X360 engine
+    ///     never reads it (<see cref="NifPackedEngineLanes" />), and the influences' facts count the vertices where it is
+    ///     not the engine's derived weight.
+    /// </summary>
+    public float[]? StoredSlot3Weights { get; init; }
+
     /// <summary>Tangent or bitangent components that are NaN or infinite (the tangent basis is then not typed).</summary>
     public int TangentFrameNonFinite { get; }
 
@@ -208,7 +216,9 @@ internal sealed class NifPackedGeometryStreams
                 ["rule"] = "four halves = partition slots 0..3, stored slot for slot; a slot-3 value of exactly 1.0 " +
                            "whose siblings sum to 1 within 2e-3 is a sentinel and reads as 0; no renormalization; " +
                            "slot-3 halves of 2^-24 / 2^-23 are the exporter's residual on <= 3-slot vertices (X360 " +
-                           "1,745 L3 + 125 L4) and are counted separately, not zeroed",
+                           "1,745 L3 + 125 L4) and are counted separately, not zeroed; this is the decoded channel, " +
+                           "whose slot 3 the X360 skin influences never read (the engine derives the fourth weight, " +
+                           "NifPackedEngineLanes)",
                 ["boneIndexRule"] = "slot k = byte[3 - k] of the big-endian uint32; indexes the owning partition's " +
                                     "bone list"
             };

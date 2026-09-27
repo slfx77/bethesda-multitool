@@ -143,6 +143,150 @@ def billboard_offset(node):
     return pivot, anchor
 
 
+# --------------------------------------------------------------------------------------------------------------------
+# Camera-facing nodes: controller, presentation child, pivot empty (Shared billboards gap, phase 1)
+# --------------------------------------------------------------------------------------------------------------------
+
+BILLBOARD_MODES = ('None', 'AxialY', 'CameraPlane')  # import_model.BILLBOARD_MODES
+BILLBOARD_AIMS = ('CameraPlane', 'CameraPosition')  # import_model.BILLBOARD_AIMS
+BILLBOARD_ROLLS = ('Camera', 'FixedUp')  # import_model.BILLBOARD_ROLLS
+
+
+def camera_facing(node):
+    """import_model._camera_facing: a typed billboard, or a legacy presentation billboard other than None. Such a node is
+    a controller object (``mt_node_index``, the exact source transform, decomposed in every package version when the node
+    has no TRS, every action, no constraint, never the single mesh object) plus a presentation child ``<name>.mt_facing``
+    (``mt_facing_node_index``) at the identity carrying the anchor constraint (``anchor_constraint``) and the facing
+    constraint. An unknown legacy mode reads as not camera-facing here; the importer refuses it."""
+    if node.get('billboard') is not None:
+        return True
+    legacy = enum((node.get('presentation') or {}).get('legacyBillboard'), BILLBOARD_MODES, 'None')
+    return legacy is not None and legacy != 'None'
+
+
+def pivot_empty(node):
+    """Whether import_model._create_presentation_objects adds the constant pivot empty ``<name>.mt_pivot``
+    (``mt_pivot_node_index``): a camera-facing node whose children compose with a nonidentity
+    ``residual @ Translation(-pivot)``, i.e. a nonzero typed pivot, or the shear residual of a matrix node. The package
+    version does not matter: a camera-facing node without TRS keeps its decomposed controller in version 4 too (its facing
+    constraint must see an unsheared basis), so its residual lives here in every version."""
+    if not camera_facing(node):
+        return False
+    if any(vector((node.get('billboard') or {}).get('pivot'), 3, (0.0, 0.0, 0.0))):
+        return True
+    return node.get('trs') is None and node_has_shear(node.get('localMatrix') or [0.0] * 16)
+
+
+def matrix_keys_location(node):
+    """import_model._matrix_keys_location: a camera-facing node without TRS, whose admitted complete-matrix channels
+    (every key on the rest basis) key the decomposed controller's location from lanes M41..M43, never its
+    ``matrix_parent_inverse``."""
+    return node.get('trs') is None and camera_facing(node)
+
+
+def document_worlds(nodes):
+    """Rest document worlds W_i = W_parent @ L_i (column-vector, float64, no root) from the package's row-major local
+    matrices, as import_model._node_worlds composes them (there in float32)."""
+    worlds = [None] * len(nodes)
+    for start in range(len(nodes)):
+        chain, index = [], start
+        while index is not None and worlds[index] is None:
+            if index in chain:
+                raise ValueError('node %d is its own ancestor' % index)
+            chain.append(index)
+            parent = nodes[index].get('parent')
+            index = None if parent is None else int(parent)
+        for index in reversed(chain):
+            local = np.asarray([float(v) for v in nodes[index].get('localMatrix') or [0.0] * 16],
+                               dtype=np.float64).reshape(4, 4).T
+            parent = nodes[index].get('parent')
+            worlds[index] = local if parent is None else worlds[int(parent)] @ local
+    return worlds
+
+
+def anchor_empty(node):
+    """import_model._place_billboard_anchor: the Float32 document-space anchor the empty ``<name>.mt_anchor``
+    (``mt_anchor_node_index``, parented to mt_root with an identity parent inverse) stores as its location, or None when
+    the typed billboard declares no nonzero anchor (every NIF billboard). The presentation child itself stays at the
+    identity; no basis is inverted."""
+    anchor = vector((node.get('billboard') or {}).get('anchor'), 3, (0.0, 0.0, 0.0))
+    if not any(anchor):
+        return None
+    return [float(np.float32(v)) for v in anchor]
+
+
+def anchor_constraint(node):
+    """The presentation child's first constraint for a nonzero anchor, as (name, type, target, settings) with target
+    'anchor' (the ``<name>.mt_anchor`` empty); its ``space_object`` is mt_root. None without an anchor."""
+    if anchor_empty(node) is None:
+        return None
+    return ('mt_billboard_anchor', 'COPY_LOCATION', 'anchor',
+            {'use_offset': True, 'owner_space': 'CUSTOM', 'target_space': 'CUSTOM'})
+
+
+def _axis(direction, tolerance=1e-6):
+    """import_model._axis: ('X'|'Y'|'Z', sign) when a direction lies on one axis after normalization, else None."""
+    d = np.asarray(direction, dtype=np.float64)
+    length = float(np.linalg.norm(d))
+    if not length > 0 or not math.isfinite(length):
+        return None
+    d = d / length
+    for index, name in enumerate(('X', 'Y', 'Z')):
+        if max(abs(float(d[other])) for other in range(3) if other != index) <= tolerance:
+            return name, 1 if d[index] > 0 else -1
+    return None
+
+
+def _track_axis(axis):
+    """import_model._track_axis."""
+    return ('TRACK_' if axis[1] > 0 else 'TRACK_NEGATIVE_') + axis[0]
+
+
+def billboard_constraints(node, world):
+    """import_model._typed_billboard_constraints / _legacy_billboard_constraints: the constraints the presentation child
+    carries, as [(name, type, target, settings)] with target 'billboard' (the mt_billboard_target empty) or 'root'
+    (mt_root). None for a locked axis on a singular rest world, where the importer's float32 ``inverted_safe`` decides
+    and this float64 restatement cannot (not compared, counted). Shared's
+    tests/Slfx77.Multitool.Media.Blender.Tests/Python/billboard_constraint_vectors.json pins the importer's builders and
+    the C# mirror to one table; re-run TestOutput/gap-impl-20260927/billboards/import_rules_vector_check.py against it
+    after editing this function."""
+    world_settings = {'mix_mode': 'REPLACE', 'target_space': 'WORLD', 'owner_space': 'WORLD'}
+    billboard = node.get('billboard')
+    if billboard is None:
+        legacy = enum((node.get('presentation') or {}).get('legacyBillboard'), BILLBOARD_MODES, 'None')
+        if legacy == 'CameraPlane':
+            return [('mt_billboard', 'COPY_ROTATION', 'billboard', world_settings)]
+        if legacy == 'AxialY':
+            return [('mt_billboard_reset', 'COPY_ROTATION', 'root', world_settings),
+                    ('mt_billboard', 'LOCKED_TRACK', 'billboard', {'lock_axis': 'LOCK_Y', 'track_axis': 'TRACK_Z'})]
+        return []
+    aim, rigid = billboard.get('aim'), billboard.get('rigid')
+    if aim is None or rigid is None or billboard.get('front') is None or billboard.get('up') is None:
+        return []
+    aim = enum(aim, BILLBOARD_AIMS)
+    front, up = _axis(vector(billboard['front'], 3, None)), _axis(vector(billboard['up'], 3, None))
+    if front is None or up is None:
+        return []
+    if billboard.get('lockedAxis') is not None:
+        linear = np.asarray(world, dtype=np.float64)[:3, :3]
+        if np.linalg.det(linear) == 0.0:
+            return None
+        locked = _axis(np.linalg.inv(linear) @ np.asarray(vector(billboard['lockedAxis'], 3, None), dtype=np.float64))
+        if locked is None or locked[0] == front[0]:
+            return []
+        return [('mt_billboard', 'LOCKED_TRACK', 'billboard', {'lock_axis': 'LOCK_' + locked[0], 'track_axis': _track_axis(front)})]
+    if aim == 'CameraPosition' and bool(rigid):
+        if billboard.get('roll') is None:
+            return []
+        if up[1] < 0 or up[0] == front[0]:
+            return [('mt_billboard', 'DAMPED_TRACK', 'billboard', {'track_axis': _track_axis(front)})]
+        return [('mt_billboard', 'TRACK_TO', 'billboard', {'track_axis': _track_axis(front), 'up_axis': 'UP_' + up[0],
+                                                          'use_target_z': enum(billboard.get('roll'), BILLBOARD_ROLLS) == 'Camera'})]
+    if aim == 'CameraPlane' and bool(rigid) and front == ('Z', 1) and up == ('Y', 1):
+        return [('mt_billboard', 'COPY_ROTATION', 'billboard', world_settings)]
+    return [('mt_billboard', 'DAMPED_TRACK', 'billboard', {'track_axis': _track_axis(front)})]
+
+
 def vector(value, count, default):
     """import_model._vec (lines 498-515): a list, or an x/y/z/w object; ``default`` when absent."""
     if value is None:

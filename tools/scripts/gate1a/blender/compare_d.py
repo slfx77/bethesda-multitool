@@ -19,23 +19,43 @@ and alpha mode, and the animation (``compare_d_anim``: actions, F-curves, Blende
 visibility drivers and scene timing against the package; a package without animations must read back no action).
 
 Also compared (``compare_nodes``, ``compare_properties``, ``compare_native_states``, ``compare_absences``): the node
-hierarchy (each node object's parent is its package parent's object, or ``mt_root``; skinned primitives sit under
+hierarchy (each node object's parent is its package parent's attach object, or ``mt_root``; skinned primitives sit under
 ``mt_root``), ``mt_local_matrix`` bit for bit, the stored location and scale (the authored TRS as float32; a node without
 TRS decomposes its matrix, scale within a declared 1e-5 relative bound), the rotation mode, the object type, every
-``matrix_parent_inverse`` the importer sets (identity, or the parent's billboard pivot), and every ``mt_*`` property the
-importer copies from the package on nodes, materials, images, meshes, shape keys, the scene and the root (compared as the
-stored value, or as the JSON text ``import_model._set_prop`` writes), the lighting model, the blend record and the
-surface render method it implies, the per-owner ``mt_native`` rows, polygon material indices, and that no vertex group,
-modifier, armature or constraint appears where the package declares no skin, depth bias or billboard.
+``matrix_parent_inverse`` the importer sets (identity, or the parent's billboard pivot on its pivot empty), and every
+``mt_*`` property the importer copies from the package on nodes, materials, images, meshes, shape keys, the scene and the
+root (compared as the stored value, or as the JSON text ``import_model._set_prop`` writes), the lighting model, the blend
+record and the surface render method it implies, the per-owner ``mt_native`` rows, polygon material indices, and that no
+vertex group, modifier, armature or constraint appears where the package declares no skin, depth bias or billboard.
+
+Camera-facing nodes (``import_rules.camera_facing``: a typed billboard, or a legacy presentation billboard other than
+None; the Shared billboards gap, phase 1) are a controller plus a presentation child, and hop D expects exactly that:
+* the controller is the node object (``mt_node_index``, ``mt_local_matrix``): EMPTY, never the single mesh object, its
+  stored location and scale the source TRS in float32 or, without TRS, the decomposition in every package version (never
+  moved to the anchor), no constraint, and neither ``mt_billboard_constraint`` nor ``mt_billboard_raw_mode``;
+* one presentation child per camera-facing node (``mt_facing_node_index``, no ``mt_node_index``): EMPTY, parented to the
+  controller, identity ``matrix_parent_inverse``, location zero, scale 1, ``mt_billboard_constraint`` (whose listed
+  constraint types are the facing constraints below) and ``mt_billboard_raw_mode`` exactly when the typed billboard has a
+  raw mode, and exactly these constraints, which only it may carry: the anchor's ``import_rules.anchor_constraint`` first
+  (a COPY_LOCATION with offset in mt_root's custom space toward the anchor empty; none without an anchor), then the facing
+  constraints ``import_rules.billboard_constraints`` restates (name, type, target, settings);
+* one anchor empty (``mt_anchor_node_index``) exactly where ``import_rules.anchor_empty`` gives an anchor: EMPTY, parented
+  to mt_root, identity ``matrix_parent_inverse``, location the Float32 document anchor, no constraint;
+* one pivot empty (``mt_pivot_node_index``) exactly where ``import_rules.pivot_empty`` says, parented to the presentation
+  child, carrying ``Translation(-pivot)`` as its ``matrix_parent_inverse``;
+* the node's children and primitive objects hang under the pivot empty or else the presentation child, with an identity
+  ``matrix_parent_inverse``. The import summary counts the three kinds (``presentationObjects``, ``pivotObjects``,
+  ``anchorObjects``).
 
 NOT compared, stated rather than implied: node ROTATION (readback.py dumps neither ``rotation_quaternion`` nor
 ``matrix_basis``, and the importer sets location, rotation and scale without updating the view layer before it saves,
 so the saved ``matrix_world`` / ``matrix_local`` are not guaranteed to reflect them; rotation is covered only through
-``mt_local_matrix``), the parent inverse under a sheared parent and the location of a
-billboard with a nonzero anchor (both depend on Blender's own decomposition; the corpus has 0 of each, and every skip is
-counted in ``stats``), the material node graphs and their texture bindings (hop F's renders judge the drawn result), the
-armature bones and vertex-group weights, and the derived ``mt_billboard_constraint`` / ``mt_morph_targets`` values beyond
-their listed members.
+``mt_local_matrix``), the parent inverse under a sheared parent (it depends on Blender's own decomposition; the corpus has
+0, and every skip is counted in ``stats``), a locked-track constraint on a singular rest world (the importer's float32
+``inverted_safe`` decides; counted as ``billboardConstraintsNotCompared``), the material node graphs and their texture
+bindings (hop F's renders judge the drawn result), the armature bones and vertex-group weights, and the derived
+``mt_billboard_constraint`` / ``mt_morph_targets`` JSON beyond their listed members (the constraints themselves are
+compared).
 
 Controls (each must be detected, ``control_verdict``): one shape-key vertex moved in a package copy; a DDS image
 re-encoded through ``save()`` and packed again. A control counts only when its mismatch appears at the mutated element
@@ -712,6 +732,25 @@ def compare_objects_and_properties(rec, package, readback, stats):
     extra_nodes = sorted(set(node_objects) - set(range(len(nodes))))
     if extra_nodes:
         rec.fail('nodes', 'presence', 'objects name absent nodes %s' % extra_nodes)
+    # Camera-facing nodes: one presentation child each, a pivot empty exactly where the child inverse is not identity, and
+    # an anchor empty exactly where a typed billboard declares a nonzero anchor.
+    for key, label, wanted, stat in (('mt_facing_node_index', 'presentation child', rules.camera_facing, 'presentationObjects'),
+                                     ('mt_pivot_node_index', 'pivot empty', rules.pivot_empty, 'pivotObjects'),
+                                     ('mt_anchor_node_index', 'anchor empty', lambda n: rules.anchor_empty(n) is not None,
+                                      'anchorObjects')):
+        found = {}
+        for obj in objects:
+            props = obj.get('properties') or {}
+            if key in props:
+                found.setdefault(int(props[key]), []).append(obj)
+        for index, node in enumerate(nodes):
+            expected = 1 if wanted(node) else 0
+            if len(found.get(index, [])) != expected:
+                rec.fail('nodes/%d/%s' % (index, key), 'presence', 'expected %d %s, found %d' % (expected, label, len(found.get(index, []))))
+        extra = sorted(set(found) - set(range(len(nodes))))
+        if extra:
+            rec.fail('objects', 'presence', '%s objects name absent nodes %s' % (label, extra))
+        stats[stat] = sum(len(objs) for objs in found.values())
     expected_primitive_objects = Counter()
     for index, node in enumerate(nodes):
         if node.get('mesh') is None:
@@ -797,9 +836,27 @@ def _node_objects(readback):
     return {index: objects[0] for index, objects in found.items() if len(objects) == 1}
 
 
+def _indexed_objects(readback, key):
+    """{node index: object} for the objects carrying ``key`` (``mt_facing_node_index``, ``mt_pivot_node_index``);
+    duplicates and absences are reported by compare_objects_and_properties."""
+    found = {}
+    for obj in readback.get('objects') or []:
+        props = obj.get('properties') or {}
+        if key in props:
+            found.setdefault(int(props[key]), []).append(obj)
+    return {index: objects[0] for index, objects in found.items() if len(objects) == 1}
+
+
+def _children_inverse(node):
+    """The matrix_parent_inverse of an object parented to a node's attach object: identity under a camera-facing node
+    (its pivot empty carries the pivot and any residual), else ``_child_inverse``."""
+    return IDENTITY4 if rules.camera_facing(node) else _child_inverse(node)
+
+
 def _child_inverse(node):
-    """The matrix_parent_inverse the importer gives a node's children: identity, a translation by minus the billboard
-    pivot, or None when a shear residual makes it depend on Blender's own decomposition (not compared)."""
+    """The residual @ Translation(-pivot) a node's children compose with: identity, a translation by minus the billboard
+    pivot, or None when a shear residual makes it depend on Blender's own decomposition (not compared). For a
+    camera-facing node it is the pivot empty's own matrix_parent_inverse (``_children_inverse`` gives the children's)."""
     if node.get('trs') is None and rules.node_has_shear(node.get('localMatrix') or [0.0] * 16):
         return None
     offset = rules.billboard_offset(node)
@@ -828,6 +885,26 @@ def compare_nodes(rec, package, readback, stats, model=None):
     nodes = manifest.get('nodes') or []
     objects = _node_objects(readback)
     root_name = _root_object_name(readback)
+    facing_objects = _indexed_objects(readback, 'mt_facing_node_index')
+    pivot_objects = _indexed_objects(readback, 'mt_pivot_node_index')
+    anchor_objects = _indexed_objects(readback, 'mt_anchor_node_index')
+    scenes = readback.get('scenes') or []
+    target_name = ((scenes[0].get('properties') or {}) if scenes else {}).get('mt_billboard_target') or 'mt_billboard_target'
+    try:
+        worlds = rules.document_worlds(nodes)
+    except (ValueError, TypeError) as failure:
+        rec.fail('nodes', 'package', 'the package node worlds cannot be composed: %s' % failure)
+        return
+
+    def attach_name(index):
+        """The object a node's children and primitives parent to: its pivot empty or presentation child when it is
+        camera-facing, else its node object."""
+        node = nodes[index]
+        if rules.camera_facing(node):
+            holder = pivot_objects.get(index) if rules.pivot_empty(node) else facing_objects.get(index)
+            return (holder or {}).get('name')
+        return (objects.get(index) or {}).get('name')
+
     for index, node in enumerate(nodes):
         obj = objects.get(index)
         if obj is None:
@@ -856,56 +933,59 @@ def compare_nodes(rec, package, readback, stats, model=None):
         if sheared != ('mt_shear_residual' in props):
             rec.fail(where + '/properties/mt_shear_residual', 'presence', 'present %s, expected %s (shear %s)'
                      % ('mt_shear_residual' in props, sheared, sheared))
-        # hierarchy: the package parent's object, or mt_root
-        expected_parent = root_name if parent is None else (objects.get(int(parent)) or {}).get('name')
+        # hierarchy: the package parent's attach object, or mt_root
+        expected_parent = root_name if parent is None else attach_name(int(parent))
         if expected_parent is None or obj.get('parent') != expected_parent:
             rec.fail(where + '/parent', 'value', 'readback %r, expected %r (package parent %r)' % (obj.get('parent'), expected_parent, parent))
-        # object type: the primitive's mesh object only for a lone, unskinned, unsheared, unanchored primitive
+        # object type: the primitive's mesh object only for a lone, unskinned, unsheared primitive of a node that is not
+        # camera-facing (a camera-facing controller never holds geometry)
+        facing = rules.camera_facing(node)
         primitives = (manifest['meshes'][int(node['mesh'])].get('primitives') or []) if node.get('mesh') is not None else []
         single = (len(primitives) == 1 and node.get('skin') is None and not sheared and rules.billboard_offset(node) is None
-                  and not visibility_split)
+                  and not visibility_split and not facing)
         if obj.get('type') != ('MESH' if single else 'EMPTY'):
             rec.fail(where + '/type', 'value', 'readback %r, expected %r' % (obj.get('type'), 'MESH' if single else 'EMPTY'))
         # stored transform (rotation: see the module docstring)
         rotation_mode = 'XYZ' if index in euler_nodes else 'QUATERNION'
         if obj.get('rotation_mode') != rotation_mode:
             rec.fail(where + '/rotation_mode', 'value', 'readback %r, expected %s' % (obj.get('rotation_mode'), rotation_mode))
-        if rules.billboard_offset(node) is not None:
-            stats['billboardAnchorLocationsNotCompared'] += 1
+        # The controller keeps the source transform even with an anchor: the anchor lives on the presentation child.
+        trs = node.get('trs')
+        if trs is not None:
+            location = _f32(rules.vector(trs.get('translation'), 3, (0.0, 0.0, 0.0)))
+            scale = _f32(rules.vector(trs.get('scale'), 3, (1.0, 1.0, 1.0)))
+            exact_scale = True
         else:
-            trs = node.get('trs')
-            if trs is not None:
-                location = _f32(rules.vector(trs.get('translation'), 3, (0.0, 0.0, 0.0)))
-                scale = _f32(rules.vector(trs.get('scale'), 3, (1.0, 1.0, 1.0)))
-                exact_scale = True
-            else:
-                m = np.asarray(expected_local, dtype=np.float64).reshape(4, 4)
-                location = _f32(m[3, :3])
-                lengths = np.linalg.norm(m[:3, :3], axis=1)
-                scale = (-lengths if np.linalg.det(m[:3, :3]) < 0 else lengths).tolist()
-                exact_scale = False
-                stats['nodesDecomposed'] += 1
-            if any(key[0] == index for key in pose):
-                # The first clip is active at frame 0 on this OBJECT owner, so the saved object holds that pose.
-                location = [pose.get((index, 'location', i), location[i]) for i in range(3)]
-                scale = [pose.get((index, 'scale', i), scale[i]) for i in range(3)]
-                exact_scale = True
-                stats['nodesHoldingFirstClipPose'] += 1
-            actual_location = obj.get('location')
-            if not isinstance(actual_location, list) or [float(v) for v in actual_location] != location:
-                rec.fail(where + '/location', 'value', 'readback %r, expected %r' % (actual_location, location))
-            actual_scale = obj.get('scale')
-            if not isinstance(actual_scale, list) or len(actual_scale) != 3:
-                rec.fail(where + '/scale', 'presence', 'readback %r' % (actual_scale,))
-            elif exact_scale and [float(v) for v in actual_scale] != scale:
-                rec.fail(where + '/scale', 'value', 'readback %r, expected %r' % (actual_scale, scale))
-            elif not exact_scale and any(abs(float(a) - e) > LOCATION_SCALE_RELATIVE * max(1.0, abs(e)) for a, e in zip(actual_scale, scale)):
-                rec.fail(where + '/scale', 'tolerance', 'readback %r, expected %r within %g relative' % (actual_scale, scale, LOCATION_SCALE_RELATIVE))
-        expected_inverse = IDENTITY4 if parent is None else _child_inverse(nodes[int(parent)])
+            m = np.asarray(expected_local, dtype=np.float64).reshape(4, 4)
+            location = _f32(m[3, :3])
+            lengths = np.linalg.norm(m[:3, :3], axis=1)
+            scale = (-lengths if np.linalg.det(m[:3, :3]) < 0 else lengths).tolist()
+            exact_scale = False
+            stats['nodesDecomposed'] += 1
+        if any(key[0] == index for key in pose):
+            # The first clip is active at frame 0 on this OBJECT owner, so the saved object holds that pose.
+            location = [pose.get((index, 'location', i), location[i]) for i in range(3)]
+            scale = [pose.get((index, 'scale', i), scale[i]) for i in range(3)]
+            exact_scale = True
+            stats['nodesHoldingFirstClipPose'] += 1
+        actual_location = obj.get('location')
+        if not isinstance(actual_location, list) or [float(v) for v in actual_location] != location:
+            rec.fail(where + '/location', 'value', 'readback %r, expected %r' % (actual_location, location))
+        actual_scale = obj.get('scale')
+        if not isinstance(actual_scale, list) or len(actual_scale) != 3:
+            rec.fail(where + '/scale', 'presence', 'readback %r' % (actual_scale,))
+        elif exact_scale and [float(v) for v in actual_scale] != scale:
+            rec.fail(where + '/scale', 'value', 'readback %r, expected %r' % (actual_scale, scale))
+        elif not exact_scale and any(abs(float(a) - e) > LOCATION_SCALE_RELATIVE * max(1.0, abs(e)) for a, e in zip(actual_scale, scale)):
+            rec.fail(where + '/scale', 'tolerance', 'readback %r, expected %r within %g relative' % (actual_scale, scale, LOCATION_SCALE_RELATIVE))
+        expected_inverse = IDENTITY4 if parent is None else _children_inverse(nodes[int(parent)])
         if expected_inverse is None:
             stats['shearedParentInversesNotCompared'] += 1
         elif not _matrix_equal(obj.get('matrix_parent_inverse'), expected_inverse):
             rec.fail(where + '/matrix_parent_inverse', 'value', 'readback %s, expected %s' % (_brief(obj.get('matrix_parent_inverse')), expected_inverse))
+        if facing:
+            _compare_presentation(rec, index, node, obj, facing_objects.get(index), pivot_objects.get(index),
+                                  anchor_objects.get(index), worlds[index], root_name, target_name, stats)
         stats['nodesCompared'] += 1
     # primitive child objects of multi-primitive, skinned, sheared or anchored nodes
     for obj in readback.get('objects') or []:
@@ -918,10 +998,10 @@ def compare_nodes(rec, package, readback, stats, model=None):
         node = nodes[index]
         where = 'objects/%s' % obj.get('name')
         skinned = node.get('skin') is not None
-        expected_parent = root_name if skinned else (objects.get(index) or {}).get('name')
+        expected_parent = root_name if skinned else attach_name(index)
         if expected_parent is None or obj.get('parent') != expected_parent:
             rec.fail(where + '/parent', 'value', 'readback %r, expected %r' % (obj.get('parent'), expected_parent))
-        expected_inverse = IDENTITY4 if skinned else _child_inverse(node)
+        expected_inverse = IDENTITY4 if skinned else _children_inverse(node)
         if expected_inverse is None:
             stats['shearedParentInversesNotCompared'] += 1
         elif not _matrix_equal(obj.get('matrix_parent_inverse'), expected_inverse):
@@ -932,6 +1012,105 @@ def compare_nodes(rec, package, readback, stats, model=None):
         expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(node.get('name') or ''))
         expect_property(rec, where + '/properties/mt_mesh_index', props, 'mt_mesh_index', int(node['mesh']) if node.get('mesh') is not None else None)
         stats['primitiveChildrenCompared'] += 1
+
+
+def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, world, root_name, target_name, stats):
+    """A camera-facing node's presentation child (and pivot and anchor empties): parentage, identity parent inverse,
+    identity location and unit scale, the mt_* identity properties, the billboard properties that moved from the
+    controller, and exactly the anchor and facing constraints import_rules restates."""
+    controller_props = controller.get('properties') or {}
+    for moved in ('mt_billboard_constraint', 'mt_billboard_raw_mode'):
+        if moved in controller_props:
+            rec.fail('nodes/%d/properties/%s' % (index, moved), 'presence',
+                     'the controller carries %s, which belongs on the presentation child' % moved)
+    if facing is None:
+        return  # presence is compare_objects_and_properties' check
+    where = 'nodes/%d/presentation' % index
+    props = facing.get('properties') or {}
+    expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(node.get('name') or ''))
+    for forbidden in ('mt_node_index', 'mt_local_matrix', 'mt_primitive_index'):
+        if forbidden in props:
+            rec.fail(where + '/properties/' + forbidden, 'presence', 'the presentation child carries %s, which identifies the controller' % forbidden)
+    if facing.get('type') != 'EMPTY':
+        rec.fail(where + '/type', 'value', 'readback %r, expected EMPTY' % facing.get('type'))
+    if facing.get('parent') != controller.get('name'):
+        rec.fail(where + '/parent', 'value', 'readback %r, expected the controller %r' % (facing.get('parent'), controller.get('name')))
+    if not _matrix_equal(facing.get('matrix_parent_inverse'), IDENTITY4):
+        rec.fail(where + '/matrix_parent_inverse', 'value', 'readback %s, expected identity' % _brief(facing.get('matrix_parent_inverse')))
+    if [float(v) for v in facing.get('location') or []] != [0.0, 0.0, 0.0]:
+        rec.fail(where + '/location', 'value', 'readback %r, expected zero (the anchor is a constraint, never a stored offset)'
+                 % (facing.get('location'),))
+    if [float(v) for v in facing.get('scale') or []] != [1.0, 1.0, 1.0]:
+        rec.fail(where + '/scale', 'value', 'readback %r, expected unit scale' % (facing.get('scale'),))
+    raw_mode = (node.get('billboard') or {}).get('rawMode')
+    expect_property(rec, where + '/properties/mt_billboard_raw_mode', props, 'mt_billboard_raw_mode',
+                    int(raw_mode) if raw_mode is not None else None)
+    facing_constraints = rules.billboard_constraints(node, world)
+    record = props.get('mt_billboard_constraint')
+    if record is None:
+        rec.fail(where + '/properties/mt_billboard_constraint', 'presence', 'absent, expected the facing constraint record')
+    elif facing_constraints is not None:
+        try:
+            listed = json.loads(record) if isinstance(record, str) else record
+            listed_types = [row.get('type') for row in listed.get('constraints') or []]
+        except (TypeError, ValueError, AttributeError):
+            listed_types = None
+        if listed_types != [kind for _name, kind, _role, _settings in facing_constraints]:
+            rec.fail(where + '/properties/mt_billboard_constraint', 'value', 'lists %r, expected the facing constraints %r'
+                     % (listed_types, [kind for _name, kind, _role, _settings in facing_constraints]))
+    anchor_constraint = rules.anchor_constraint(node)
+    expected = None if facing_constraints is None else ([anchor_constraint] if anchor_constraint else []) + facing_constraints
+    actual = facing.get('constraints') or []
+    if expected is None:
+        stats['billboardConstraintsNotCompared'] += 1
+    elif len(actual) != len(expected):
+        rec.fail(where + '/constraints', 'count', 'readback %s, expected %s' % ([(a.get('name'), a.get('type')) for a in actual],
+                                                                             [(e[0], e[1]) for e in expected]))
+    else:
+        for position, ((name, kind, role, settings), constraint) in enumerate(zip(expected, actual)):
+            want_target = {'billboard': target_name, 'root': root_name, 'anchor': (anchor or {}).get('name')}[role]
+            got = (constraint.get('name'), constraint.get('type'), constraint.get('target'))
+            if got != (name, kind, want_target):
+                rec.fail('%s/constraints/%d' % (where, position), 'value', 'readback %r, expected %r' % (got, (name, kind, want_target)))
+            for key, value in settings.items():
+                if constraint.get(key) != value:
+                    rec.fail('%s/constraints/%d/%s' % (where, position, key), 'value', 'readback %r, expected %r' % (constraint.get(key), value))
+            if role == 'anchor' and constraint.get('space_object') != root_name:
+                rec.fail('%s/constraints/%d/space_object' % (where, position), 'value', 'readback %r, expected mt_root %r'
+                         % (constraint.get('space_object'), root_name))
+        stats['billboardConstraintsCompared'] += len(expected)
+    location = rules.anchor_empty(node)
+    if location is not None and anchor is not None:
+        awhere = 'nodes/%d/anchor' % index
+        expect_property(rec, awhere + '/properties/mt_name', anchor.get('properties') or {}, 'mt_name', str(node.get('name') or ''))
+        if anchor.get('type') != 'EMPTY':
+            rec.fail(awhere + '/type', 'value', 'readback %r, expected EMPTY' % anchor.get('type'))
+        if anchor.get('parent') != root_name:
+            rec.fail(awhere + '/parent', 'value', 'readback %r, expected mt_root %r' % (anchor.get('parent'), root_name))
+        if not _matrix_equal(anchor.get('matrix_parent_inverse'), IDENTITY4):
+            rec.fail(awhere + '/matrix_parent_inverse', 'value', 'readback %s, expected identity' % _brief(anchor.get('matrix_parent_inverse')))
+        if [float(v) for v in anchor.get('location') or []] != location:
+            rec.fail(awhere + '/location', 'value', 'readback %r, expected the document anchor %r' % (anchor.get('location'), location))
+        stats['anchorObjectsCompared'] += 1
+    stats['presentationObjectsCompared'] += 1
+    if pivot is None:
+        return  # presence is compare_objects_and_properties' check
+    where = 'nodes/%d/pivot' % index
+    props = pivot.get('properties') or {}
+    expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(node.get('name') or ''))
+    if pivot.get('type') != 'EMPTY':
+        rec.fail(where + '/type', 'value', 'readback %r, expected EMPTY' % pivot.get('type'))
+    if pivot.get('parent') != facing.get('name'):
+        rec.fail(where + '/parent', 'value', 'readback %r, expected the presentation child %r' % (pivot.get('parent'), facing.get('name')))
+    expected_inverse = _child_inverse(node)
+    if expected_inverse is None:
+        stats['shearedParentInversesNotCompared'] += 1
+    elif not _matrix_equal(pivot.get('matrix_parent_inverse'), expected_inverse):
+        rec.fail(where + '/matrix_parent_inverse', 'value', 'readback %s, expected %s' % (_brief(pivot.get('matrix_parent_inverse')), expected_inverse))
+    if [float(v) for v in pivot.get('location') or []] != [0.0, 0.0, 0.0] or [float(v) for v in pivot.get('scale') or []] != [1.0, 1.0, 1.0]:
+        rec.fail(where + '/transform', 'value', 'the pivot empty keeps the identity transform; readback location %r scale %r'
+                 % (pivot.get('location'), pivot.get('scale')))
+    stats['pivotObjectsCompared'] += 1
 
 
 def compare_properties(rec, package, readback, stats):
@@ -1135,11 +1314,13 @@ def compare_absences(rec, package, readback, stats):
             if not allowed:
                 rec.fail(where + '/modifiers', 'presence', 'modifier %r (%s) where the package declares no %s'
                          % (modifier.get('name'), modifier.get('type'), 'skin' if modifier.get('type') == 'ARMATURE' else 'depth bias'))
-        billboard = 'mt_local_matrix' in props and (node.get('billboard') is not None or
-                                                    _norm((node.get('presentation') or {}).get('legacyBillboard') or 'None') != 'none')
+        # Only a camera-facing node's presentation child carries mt_billboard* constraints; never its controller.
+        facing_index = int(props.get('mt_facing_node_index', -1))
+        billboard = 0 <= facing_index < len(nodes) and rules.camera_facing(nodes[facing_index])
         for constraint in obj.get('constraints') or []:
             if not billboard or not str(constraint.get('name') or '').startswith('mt_billboard'):
-                rec.fail(where + '/constraints', 'presence', 'constraint %r on an object whose node declares no billboard' % constraint.get('name'))
+                rec.fail(where + '/constraints', 'presence', 'constraint %r on an object that is not the presentation child of a '
+                         'camera-facing node' % constraint.get('name'))
     stats['armatures'] = len(armature_objects)
 
 
@@ -1154,7 +1335,10 @@ def compare_import_summary(rec, package, summary):
                 'missingImages': sum(1 for image in manifest.get('images') or [] if not image.get('path')),
                 'materials': sum(len(k) for k in rules.material_variant_keys(manifest)) if manifest.get('materials') else 0,
                 'animationCount': int(manifest.get('animationCount') or 0),
-                'packageVersion': int(manifest.get('packageVersion'))}
+                'packageVersion': int(manifest.get('packageVersion')),
+                'presentationObjects': sum(1 for node in manifest.get('nodes') or [] if rules.camera_facing(node)),
+                'pivotObjects': sum(1 for node in manifest.get('nodes') or [] if rules.pivot_empty(node)),
+                'anchorObjects': sum(1 for node in manifest.get('nodes') or [] if rules.anchor_empty(node) is not None)}
     for key, value in expected.items():
         if summary.get(key) != value:
             rec.fail('import/summary/%s' % key, 'value', 'importer reports %r, expected %r' % (summary.get(key), value))

@@ -679,8 +679,11 @@ def section_comparators(report, out, real_packages):
     from package_reader import Package
     png = Package(package).image_payload(manifest['images'][0])
     png_sha = hashlib.sha256(png).hexdigest()
+    # presentationObjects / pivotObjects / anchorObjects: the importer's camera-facing counts (Shared billboards gap); the
+    # tiny package has none.
     summary = json.dumps({'schema': 'multitool.blender-import/1', 'primitiveMeshes': 1, 'nodes': 1, 'images': 1, 'missingImages': 0,
-                          'materials': 1, 'animationCount': 0, 'packageVersion': 2})
+                          'materials': 1, 'animationCount': 0, 'packageVersion': 2, 'presentationObjects': 0, 'pivotObjects': 0,
+                          'anchorObjects': 0})
     receipts = ({'run': {'outcome': 'ok'}, 'stdoutTail': summary}, {'run': {'outcome': 'ok'}})
 
     def compare(document):

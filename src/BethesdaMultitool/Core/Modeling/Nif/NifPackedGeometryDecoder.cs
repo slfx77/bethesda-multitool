@@ -226,6 +226,7 @@ internal static class NifPackedGeometryDecoder
         var tangents = new float[vertexCount * 3];
         var colors = layout.HasVertexColors ? new float[vertexCount * 4] : null;
         var weights = layout.IsSkinned ? new float[vertexCount * 4] : null;
+        var storedSlot3 = layout.IsSkinned ? new float[vertexCount] : null;
         var boneIndices = layout.IsSkinned ? new byte[vertexCount * 4] : null;
         var censuses = new List<NifPackedHalfCensus>();
         int tangentFrameNonFinite = 0, texCoordNonFinite = 0, weightNonFinite = 0, sentinels = 0, slot3NonZero = 0,
@@ -254,8 +255,8 @@ internal static class NifPackedGeometryDecoder
                         ref colorOrderSensitive);
                     break;
                 case NifPackedStreamEncoding.HalfWeights4:
-                    DecodeWeights(stream, payload, vertexCount, stride, weights!, ref weightNonFinite, ref sentinels,
-                        ref slot3NonZero, ref slot3Residual);
+                    DecodeWeights(stream, payload, vertexCount, stride, weights!, storedSlot3!, ref weightNonFinite,
+                        ref sentinels, ref slot3NonZero, ref slot3Residual);
                     break;
                 case NifPackedStreamEncoding.UByte4Reversed:
                     DecodeBoneIndices(stream, payload, vertexCount, stride, boneIndices!);
@@ -268,7 +269,10 @@ internal static class NifPackedGeometryDecoder
         return new NifPackedGeometryStreams(block.Index, layout, platform, vertexCount, payloadOffset, positions,
             normals, texCoords, bitangents, tangents, colors, weights, boneIndices, tangentFrameNonFinite,
             texCoordNonFinite, weightNonFinite, sentinels, slot3NonZero, slot3Residual, colorOrderSensitive,
-            censuses.AsReadOnly(), structure);
+            censuses.AsReadOnly(), structure)
+        {
+            StoredSlot3Weights = storedSlot3
+        };
     }
 
     private static float[] Target3(NifPackedStreamKind kind, float[] positions, float[] normals, float[] bitangents,
@@ -401,9 +405,13 @@ internal static class NifPackedGeometryDecoder
     ///     sentinel and reads as 0; no renormalization. Any other non-zero slot-3 half is kept raw and counted: a
     ///     value at or below <see cref="ResidualSlot3Bits" /> (2^-24 or 2^-23, the exporter's residual on vertices
     ///     whose PC partition uses at most three slots) as a residual, anything larger as a non-zero fourth weight.
+    ///     The decoded fourth half itself, before the sentinel rule, is kept per vertex in
+    ///     <paramref name="storedSlot3" /> (the X360 engine never reads it; the influences' facts count where it
+    ///     differs from the engine's weight).
     /// </summary>
     private static void DecodeWeights(NifPackedStream stream, ReadOnlySpan<byte> payload, int vertexCount,
-        int stride, float[] target, ref int nonFinite, ref int sentinels, ref int slot3NonZero, ref int slot3Residual)
+        int stride, float[] target, float[] storedSlot3, ref int nonFinite, ref int sentinels, ref int slot3NonZero,
+        ref int slot3Residual)
     {
         var residualCeiling = NifPackedHalf.ToSingle(ResidualSlot3Bits);
         for (var v = 0; v < vertexCount; v++)
@@ -422,6 +430,7 @@ internal static class NifPackedGeometryDecoder
 
             var siblings = (double)target[v * 4] + target[v * 4 + 1] + target[v * 4 + 2];
             var w3 = target[v * 4 + 3];
+            storedSlot3[v] = w3;
             if (w3 == 1f && Math.Abs(siblings - 1.0) <= SentinelSiblingTolerance)
             {
                 target[v * 4 + 3] = 0f;
