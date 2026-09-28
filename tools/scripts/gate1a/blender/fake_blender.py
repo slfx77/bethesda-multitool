@@ -459,8 +459,18 @@ def _write(path, document):
 
 
 def stored_alpha_modes(data):
-    """{document image index: alpha_mode} as the importer's ``_load_images`` stored them on the fake .blend's images."""
-    return {int(image.get('mt_image_index')): image.alpha_mode for image in data.images if image.get('mt_image_index') is not None}
+    """{document image index: alpha_mode} of each image's CANONICAL datablock (always CHANNEL_PACKED since the per-use
+    PREMUL rule, Shared 314f125). A " [PREMUL]" variant datablock shares the index; where only a variant exists its mode
+    is kept, so ``fake_render.delivered_texel`` refuses it rather than backing a verdict on an unmeasured texel."""
+    result = {}
+    for image in data.images:
+        index = image.get('mt_image_index')
+        if index is None:
+            continue
+        index = int(index)
+        if index not in result or image.alpha_mode == 'CHANNEL_PACKED':
+            result[index] = image.alpha_mode
+    return result
 
 
 def fake_probe(script_args, config):

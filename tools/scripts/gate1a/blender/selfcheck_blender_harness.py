@@ -988,11 +988,18 @@ def section_comparators(report, out, real_packages):
         '6.2 stencil CounterClockwise: culling on, winding kept': rules.culling({'renderState': {'stencil': {'drawMode': 'CounterClockwise'}}})[:2] == (True, False),
         '6.2 UV sets: Blender UV maps exact up to 8': rules.UV_LAYER_LIMIT == 8,
         '6.4 custom normals: an exact FLOAT_VECTOR corner attribute mt_source_normal': rules.SOURCE_NORMAL_ATTRIBUTE == 'mt_source_normal',
-        'display-blend 4.1 straight texels: PREMUL only for declared premultiplied alpha, else CHANNEL_PACKED, color and Non-Color alike': all(
-            rules.image_alpha_mode({'colorSpace': space, 'descriptor': {'alphaMeaning': meaning}}) == expected
-            for space in ('sRGB', 'Mixed', 'Non-Color')
-            for meaning, expected in (('Unknown', 'CHANNEL_PACKED'), ('Opaque', 'CHANNEL_PACKED'), ('Straight', 'CHANNEL_PACKED'),
-                                      ('Premultiplied', 'PREMUL'), ('Coverage', 'CHANNEL_PACKED'), ('Auxiliary', 'CHANNEL_PACKED'))),
+        'per-use PREMUL (Shared 314f125): canonical datablocks CHANNEL_PACKED whatever the descriptor; PREMUL only for a declared premultiplied color base sample on portable Blend/Additive': (
+            all(rules.image_alpha_mode({'colorSpace': space, 'descriptor': {'alphaMeaning': meaning}}) == 'CHANNEL_PACKED'
+                for space in ('sRGB', 'Mixed', 'Non-Color')
+                for meaning in ('Unknown', 'Opaque', 'Straight', 'Premultiplied', 'Coverage', 'Auxiliary'))
+            and rules.image_alpha_mode({'colorSpace': 'sRGB', 'descriptor': {'alphaMeaning': 'Premultiplied'}},
+                                       {'alphaMode': 'Blend'}, True) == 'PREMUL'
+            and rules.image_alpha_mode({'colorSpace': 'Non-Color', 'descriptor': {'alphaMeaning': 'Premultiplied'}},
+                                       {'alphaMode': 'Blend'}, True) == 'CHANNEL_PACKED'
+            and rules.image_alpha_mode({'colorSpace': 'sRGB', 'descriptor': {'alphaMeaning': 'Premultiplied'}},
+                                       {'alphaMode': 'Blend', 'source': {}}, True) == 'CHANNEL_PACKED'
+            and rules.image_alpha_mode({'colorSpace': 'sRGB', 'descriptor': {'alphaMeaning': 'Premultiplied'}},
+                                       {'alphaMode': 'Blend'}, False) == 'CHANNEL_PACKED'),
     }
     tiny_plan_package = Package(package)
     tiny_primitive = tiny_plan_package.manifest['meshes'][0]['primitives'][0]
@@ -1055,19 +1062,36 @@ def section_comparators(report, out, real_packages):
     spaces = [{'colorSpace': v} for v in ('sRGB', 'srgb', 'Mixed', 'Non-Color', 'non_color')] + \
         [{'descriptor': {'colorSpace': 'Linear'}}, {'descriptor': {'colorSpace': 'Srgb'}}, {}]
     report.expect('import_rules.image_color_space equals the importer', all(importer._image_color_space(e, 0) == rules.image_color_space(e) for e in spaces))
-    alphas = [{'colorSpace': space, 'descriptor': {'alphaMeaning': meaning}} for space in ('sRGB', 'Mixed', 'Non-Color')
-              for meaning in ('Unknown', 'Opaque', 'Straight', 'Premultiplied', 'premultiplied', 'Coverage', 'Auxiliary')] + \
-        [{'descriptor': {'alphaMeaning': 'Premultiplied'}, 'payloadDescriptor': {'alphaMeaning': 'Straight'}},
-         {'descriptor': {'alphaMeaning': 'Straight'}, 'payloadDescriptor': {'alphaMeaning': 'Premultiplied'}}, {}]
-    # Resolved once and guarded: a Shared pin that predates the straight-texel fix has no _image_alpha_mode, and that must
-    # read as one named failed expectation, not an AttributeError that aborts the rest of this section.
+    _affine = builders.blend_state('SRC_ALPHA', 'INV_SRC_ALPHA', with_display=False)
+    _disabled = builders.blend_state('SRC_ALPHA', 'INV_SRC_ALPHA', enabled=False, with_display=False)
+    _materials = [None, {'alphaMode': 'Blend'}, {'alphaMode': 'Additive'}, {'alphaMode': 'Opaque'}, {'alphaMode': 'Mask'},
+                  {'alphaMode': 'Blend', 'source': {}},
+                  {'alphaMode': 'Blend', 'renderState': {'alphaTest': {'enabled': True}}},
+                  {'alphaMode': 'Blend', 'renderState': {'alphaTest': {'enabled': False}}},
+                  {'alphaMode': 'Blend', 'renderState': {'blend': _affine}},
+                  {'alphaMode': 'Blend', 'renderState': {'blend': _disabled}}]
+    alphas = [({'colorSpace': space, 'descriptor': {'alphaMeaning': meaning}}, material, portable)
+              for space in ('sRGB', 'Mixed', 'Non-Color')
+              for meaning in ('Unknown', 'Premultiplied', 'premultiplied')
+              for material in _materials for portable in (False, True)] + \
+        [({'descriptor': {'alphaMeaning': 'Premultiplied'}, 'payloadDescriptor': {'alphaMeaning': 'Straight'}}, {'alphaMode': 'Blend'}, True),
+         ({'descriptor': {'alphaMeaning': 'Straight'}, 'payloadDescriptor': {'alphaMeaning': 'Premultiplied'}}, {'alphaMode': 'Blend'}, True),
+         ({}, None, False)]
+    # Resolved once and guarded: a Shared pin whose _image_alpha_mode predates the per-use PREMUL rule (or is absent)
+    # must read as one named failed expectation, not a TypeError that aborts the rest of this section.
     alpha_rule = getattr(importer, '_image_alpha_mode', None)
-    alpha_mismatches = (None if alpha_rule is None else
-                        [(e, alpha_rule(e), rules.image_alpha_mode(e)) for e in alphas if alpha_rule(e) != rules.image_alpha_mode(e)])
-    report.expect('import_rules.image_alpha_mode equals the importer on all %d alpha meaning x color space cases (payload descriptor first)' % len(alphas),
+    try:
+        alpha_mismatches = (None if alpha_rule is None else
+                            [(e, m, pb, alpha_rule(e, m, pb), rules.image_alpha_mode(e, m, pb))
+                             for e, m, pb in alphas if alpha_rule(e, m, pb) != rules.image_alpha_mode(e, m, pb)])
+    except TypeError as failure:
+        alpha_rule, alpha_mismatches = None, None
+        _alpha_note = 'the pinned Shared importer takes no per-use arguments (%s): bump the Shared pin together with this harness' % failure
+    else:
+        _alpha_note = 'the pinned Shared importer %s has no _image_alpha_mode: bump the Shared pin together with this harness' % IMPORT_MODEL
+    report.expect('import_rules.image_alpha_mode equals the importer on all %d per-use cases (meaning x space x material x portable-base; payload descriptor first)' % len(alphas),
                   alpha_rule is not None and not alpha_mismatches,
-                  'the pinned Shared importer %s has no _image_alpha_mode: bump the Shared pin together with this harness' % IMPORT_MODEL
-                  if alpha_rule is None else alpha_mismatches)
+                  _alpha_note if alpha_rule is None else alpha_mismatches)
     keys = [{'colorEncoding': e, 'colorSpace': s} for e in ('UnsignedByteNormalized', 'FloatingPoint', 'UnsignedShortNormalized')
             for s in (None, 'Srgb', 'Linear', 'Unknown')]
     report.expect('import_rules.vertex_color_key equals the importer', all(importer._vertex_color_key(k) == rules.vertex_color_key(k) for k in keys))

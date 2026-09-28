@@ -666,10 +666,28 @@ def compare_images(rec, package, readback, stats):
             if blender:
                 rec.fail(where, 'presence', 'the package image is missing, yet Blender holds %d image(s) for it' % len(blender))
             continue
-        if len(blender) != 1:
-            rec.fail(where, 'presence', 'expected one Blender image, found %d' % len(blender))
+        # Per-use PREMUL (Shared 314f125): the canonical datablock is always CHANNEL_PACKED; a " [PREMUL]" variant
+        # datablock exists exactly when some material's base-color sample selects PREMUL.
+        canonical = [i for i in blender if i.get('alpha_mode') == 'CHANNEL_PACKED']
+        variants = [i for i in blender if i.get('alpha_mode') != 'CHANNEL_PACKED']
+        if len(canonical) != 1:
+            if len(blender) == 1:
+                rec.fail(where + '/alpha_mode', 'value', "readback %r, expected the canonical 'CHANNEL_PACKED' datablock"
+                         % blender[0].get('alpha_mode'))
+            else:
+                rec.fail(where, 'presence', 'expected one canonical CHANNEL_PACKED Blender image, found %d (of %d)'
+                         % (len(canonical), len(blender)))
             continue
-        image = blender[0]
+        expected_variant = rules.premultiplied_variant_expected(entry, index, package.manifest.get('materials'))
+        if expected_variant:
+            if len(variants) != 1 or variants[0].get('alpha_mode') != 'PREMUL':
+                rec.fail(where + '/premultiplied variant', 'presence',
+                         'expected one PREMUL variant datablock, found %r' % [i.get('alpha_mode') for i in variants])
+        elif variants:
+            rec.fail(where + '/premultiplied variant', 'presence',
+                     'no material base-color sample selects PREMUL, yet Blender holds variant(s) %r'
+                     % [i.get('alpha_mode') for i in variants])
+        image = canonical[0]
         try:
             data = package.image_payload(entry)
         except OracleError as failure:
@@ -686,9 +704,11 @@ def compare_images(rec, package, readback, stats):
         color_space = rules.image_color_space(entry)
         if image.get('colorspace') != color_space:
             rec.fail(where + '/colorspace', 'value', 'readback %r, expected %r' % (image.get('colorspace'), color_space))
-        alpha = rules.image_alpha_mode(entry)
-        if image.get('alpha_mode') != alpha:
-            rec.fail(where + '/alpha_mode', 'value', 'readback %r, expected %r' % (image.get('alpha_mode'), alpha))
+        if expected_variant and len(variants) == 1:
+            variant = variants[0]
+            if variant.get('packed_sha256') != digest:
+                rec.fail(where + '/premultiplied variant/packed_sha256', 'value',
+                         'variant bytes hash to %s, the package holds %s' % (variant.get('packed_sha256'), digest))
         mt_sha = (image.get('properties') or {}).get('mt_sha256')
         if mt_sha != str(entry.get('sha256') or '').lower():
             rec.fail(where + '/properties/mt_sha256', 'value', 'readback %r, expected %r' % (mt_sha, entry.get('sha256')))

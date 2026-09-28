@@ -313,17 +313,42 @@ def image_color_space(entry):
     return 'sRGB'
 
 
-def image_alpha_mode(entry):
-    """import_model._image_alpha_mode (Shared bethesda/gap-straight-texels-v1 on 48d744a, lines 759-777; applied by
-    _load_images line 817): PREMUL when the payload descriptor (else the source descriptor) declares premultiplied
-    alpha, otherwise CHANNEL_PACKED, for color and Non-Color images alike. Never Blender's default STRAIGHT, which hands
-    a Color output whose Alpha output is unlinked premultiplied (Cycles floor(c * a / 255) on the 8-bit texel, the
-    2026-09-25 hop F render); the source samples the stored texel as is, which is straight color unless the image is
-    declared premultiplied (display-blend design section 4.1)."""
+def image_alpha_mode(entry, material=None, portable_base=False):
+    """import_model._image_alpha_mode (Shared 314f125, on canonical main 0152179 at lines 806-831; applied per SAMPLE by
+    _convert_binding line 2016): the interpretation of one sample, not of the image. The canonical datablock every image
+    loads (_load_images, lines 846-862) is always CHANNEL_PACKED; PREMUL selects a separate cached " [PREMUL]" variant
+    datablock (_image_variant, lines 864-912) and requires ALL of: a color base sample (``portable_base``, the
+    base-color slot wanting color), a material without an explicit source-layer program, a payload descriptor (else the
+    source descriptor) declaring premultiplied alpha, a color space other than Non-Color, no active alpha test, a
+    portable Blend or Additive alpha mode, and no render-state blend that is enabled and Affine (an enabled affine
+    equation, and any DISABLED blend, keep the stored channels). Never Blender's default STRAIGHT, which hands a Color
+    output whose Alpha output is unlinked premultiplied (Cycles floor(c * a / 255) on the 8-bit texel, the 2026-09-25
+    hop F render)."""
     descriptor = entry.get('payloadDescriptor') or entry.get('descriptor') or {}
-    if str(descriptor.get('alphaMeaning') or '').lower() == 'premultiplied':
-        return 'PREMUL'
-    return 'CHANNEL_PACKED'
+    if (not portable_base or material is None or material.get('source') is not None or
+            str(descriptor.get('alphaMeaning') or '').lower() != 'premultiplied' or
+            image_color_space(entry) == 'Non-Color'):
+        return 'CHANNEL_PACKED'
+    state = material.get('renderState') or {}
+    alpha_test = state.get('alphaTest')
+    if alpha_test is not None and bool(alpha_test.get('enabled', True)):
+        return 'CHANNEL_PACKED'
+    if enum(material.get('alphaMode'), ('Opaque', 'Mask', 'Blend', 'Additive'), 'Opaque') not in ('Blend', 'Additive'):
+        return 'CHANNEL_PACKED'
+    blend = state.get('blend')
+    if blend is not None and (not bool(blend.get('enabled', True)) or compile_blend_state(blend)[0] == 'Affine'):
+        return 'CHANNEL_PACKED'
+    return 'PREMUL'
+
+
+def premultiplied_variant_expected(entry, index, materials):
+    """Whether the importer creates the " [PREMUL]" variant datablock of image ``index``: some material samples it as
+    its base-color texture (the only ``portable_base`` route) and ``image_alpha_mode`` selects PREMUL for that use."""
+    for material in materials or []:
+        binding = material.get('texture') or {}
+        if binding.get('image') == index and image_alpha_mode(entry, material, True) == 'PREMUL':
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------------------------------------------------
