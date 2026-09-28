@@ -11,7 +11,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 ///     targets in 20.2.0.7 and the bundled-schema-defined palette-offset targets in little-endian
 ///     Oblivion 20.0.0.4/.5 BS11. Unlike the embedded-NIF collector, this reader does not choose an
 ///     idle clip, consult BSX flags, or invent destination object refs: a KF controlled block
-///     identifies its future rig target by name.
+///     identifies its future rig target by name. The lossless per-version sequence views are
+///     <see cref="TryReadSequenceView" /> (20.2.0.7) and <see cref="TryReadOblivionSequenceView" />
+///     (little-endian 20.0.0.4/.5 BS 11, cut 2).
 /// </summary>
 internal static class NifControllerSequenceNameTrackReader
 {
@@ -225,6 +227,136 @@ internal static class NifControllerSequenceNameTrackReader
             BinaryUtils.ReadUInt32(data, pos + 28, be),
             BinaryUtils.ReadInt32(data, pos + InterpolatorDataRefOffset, be));
         return true;
+    }
+
+    /// <summary>
+    ///     Reads a little-endian 20.0.0.4/20.0.0.5 BS 11 NiControllerSequence losslessly
+    ///     (<see cref="NifOblivionControllerSequenceView" />): the inline Name, every 33-byte controlled block with its
+    ///     refs, Priority byte, String Palette ref and five StringOffsets (each also resolved through the palette),
+    ///     then Weight, Text Keys, the raw Cycle Type, the clock as raw bits, Manager, the inline Accum Root Name and
+    ///     the sequence's own String Palette ref, which ends the version's layout. Only what bounds the read is
+    ///     checked; exact consumption is reported (<see cref="NifOblivionControllerSequenceView.TailExact" />).
+    ///     <see cref="TryReadSequenceView" /> (20.2.0.7) and <see cref="ReadAll" /> are unchanged; cut 2's model-reader
+    ///     integration consumes this view (TestOutput/cut2-prep-20260928/kf2004/IMPLEMENTATION.md).
+    /// </summary>
+    internal static bool TryReadOblivionSequenceView(
+        byte[] data,
+        NifInfo nif,
+        BlockInfo sequence,
+        [NotNullWhen(true)] out NifOblivionControllerSequenceView? view)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(nif);
+        ArgumentNullException.ThrowIfNull(sequence);
+        view = null;
+        var oblivion = nif.BinaryVersion is NifVersions.Gamebryo20004 or NifVersions.Gamebryo20005 &&
+                       nif.BsVersion == OblivionBsVersion &&
+                       nif.UserVersion is 10 or 11 &&
+                       nif.HasInlineStrings &&
+                       !nif.IsBigEndian;
+        if (sequence.TypeName != "NiControllerSequence" || !oblivion || !HasReadableSpan(data, sequence, 48))
+        {
+            return false;
+        }
+
+        var sequenceStart = sequence.DataOffset;
+        var sequenceEnd = sequenceStart + sequence.Size;
+        var pos = sequenceStart;
+        if (!TryReadSizedString(data, ref pos, sequenceEnd, false, out var name) || pos + 8L > sequenceEnd)
+        {
+            return false;
+        }
+
+        var controlledBlockCount = BinaryUtils.ReadInt32(data, pos, false);
+        var arrayGrowBy = BinaryUtils.ReadUInt32(data, pos + 4, false);
+        pos += 8;
+        if (controlledBlockCount is < 0 or > MaxControlledBlocks)
+        {
+            return false;
+        }
+
+        var controlledStart = pos;
+        var tailLong = controlledStart + (long)controlledBlockCount * OblivionControlledBlockStride;
+        // Weight through Manager (28), the AccumRoot SizedString length (4), and palette ref (4).
+        if (tailLong < controlledStart || tailLong + 36L > sequenceEnd)
+        {
+            return false;
+        }
+
+        var controlledBlocks = new NifOblivionControlledBlockView[controlledBlockCount];
+        for (var index = 0; index < controlledBlocks.Length; index++)
+        {
+            var blockStart = controlledStart + index * OblivionControlledBlockStride;
+            var paletteRef = BinaryUtils.ReadInt32(data, blockStart + OblivionPaletteRefOffset, false);
+            var nodeNameOffset = BinaryUtils.ReadUInt32(data, blockStart + OblivionNodeNameOffset, false);
+            var propertyTypeOffset = BinaryUtils.ReadUInt32(data, blockStart + OblivionNodeNameOffset + 4, false);
+            var controllerTypeOffset = BinaryUtils.ReadUInt32(data, blockStart + OblivionNodeNameOffset + 8, false);
+            var controllerIdOffset = BinaryUtils.ReadUInt32(data, blockStart + OblivionNodeNameOffset + 12, false);
+            var interpolatorIdOffset = BinaryUtils.ReadUInt32(data, blockStart + OblivionNodeNameOffset + 16, false);
+            controlledBlocks[index] = new NifOblivionControlledBlockView(
+                blockStart,
+                BinaryUtils.ReadInt32(data, blockStart, false),
+                BinaryUtils.ReadInt32(data, blockStart + 4, false),
+                data[blockStart + 8],
+                paletteRef,
+                nodeNameOffset,
+                propertyTypeOffset,
+                controllerTypeOffset,
+                controllerIdOffset,
+                interpolatorIdOffset,
+                ResolveOptionalPaletteString(data, nif, paletteRef, nodeNameOffset),
+                ResolveOptionalPaletteString(data, nif, paletteRef, propertyTypeOffset),
+                ResolveOptionalPaletteString(data, nif, paletteRef, controllerTypeOffset),
+                ResolveOptionalPaletteString(data, nif, paletteRef, controllerIdOffset),
+                ResolveOptionalPaletteString(data, nif, paletteRef, interpolatorIdOffset));
+        }
+
+        var tail = (int)tailLong;
+        var weightBits = BinaryUtils.ReadUInt32(data, tail, false);
+        var textKeysRef = BinaryUtils.ReadInt32(data, tail + 4, false);
+        var rawCycle = BinaryUtils.ReadUInt32(data, tail + 8, false);
+        var frequencyBits = BinaryUtils.ReadUInt32(data, tail + 12, false);
+        var startTimeBits = BinaryUtils.ReadUInt32(data, tail + 16, false);
+        var stopTimeBits = BinaryUtils.ReadUInt32(data, tail + 20, false);
+        var managerRef = BinaryUtils.ReadInt32(data, tail + 24, false);
+        pos = tail + 28;
+        if (!TryReadSizedString(data, ref pos, sequenceEnd, false, out var accumRootName) || pos + 4L > sequenceEnd)
+        {
+            return false;
+        }
+
+        var sequencePaletteRef = BinaryUtils.ReadInt32(data, pos, false);
+        pos += 4;
+        if (!IsOptionalStringPaletteRef(nif, sequencePaletteRef))
+        {
+            return false;
+        }
+
+        view = new NifOblivionControllerSequenceView(
+            name,
+            arrayGrowBy,
+            controlledBlocks,
+            weightBits,
+            textKeysRef,
+            rawCycle,
+            frequencyBits,
+            startTimeBits,
+            stopTimeBits,
+            managerRef,
+            accumRootName,
+            sequencePaletteRef,
+            pos == sequenceEnd);
+        return true;
+    }
+
+    /// <summary>
+    ///     One StringOffset resolved through its controlled block's palette, or null: the empty sentinels (0xFFFFFFFF
+    ///     and 0x0000FFFF), a ref that is not an NiStringPalette, and an offset that does not start a NUL-delimited
+    ///     palette entry all resolve to nothing, exactly as <see cref="TryResolvePaletteString" /> judges them.
+    /// </summary>
+    private static string? ResolveOptionalPaletteString(byte[] data, NifInfo nif, int paletteRef, uint stringOffset)
+    {
+        return TryResolvePaletteString(data, nif, paletteRef, stringOffset, out var value) ? value : null;
     }
 
     private static bool TryReadModernSequence(

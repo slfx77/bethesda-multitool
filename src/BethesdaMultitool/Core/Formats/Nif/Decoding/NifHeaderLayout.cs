@@ -5,10 +5,14 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 namespace BethesdaMultitool.Core.Formats.Nif.Decoding;
 
 /// <summary>
-///     Where each part of a 20.2.0.5+ Bethesda NIF header sits, re-read independently of <see cref="NifParser" /> so
-///     the decoder can keep the raw string table and check the parser's block table against the bytes. NifParser
-///     exposes no positions and decodes strings lossily, so this walk exists; it is checked against the parser's
-///     <see cref="NifInfo" /> and refuses to proceed if the two disagree.
+///     Where each part of a Bethesda NIF header sits, re-read independently of <see cref="NifParser" /> so the
+///     decoder can keep the raw string table and check the parser's block table against the bytes. NifParser exposes
+///     no positions and decodes strings lossily, so this walk exists; it is checked against the parser's
+///     <see cref="NifInfo" /> and refuses to proceed if the two disagree. Headers at 20.2.0.5 and later carry the
+///     Block Size array and the string table; the one earlier identity the decoder reads, little-endian 20.0.0.4 at
+///     user 10 or 11 with BS 11 (the five FNV-shipped <c>.kf</c>, cut 2), has neither, so its block sizes come from
+///     NifParser's legacy measure walk (Parser/NifParser.cs, MeasureLegacyBlocks) and its string table is empty
+///     (every string is stored inline; nif.xml <c>string</c> until 20.0.0.5).
 /// </summary>
 /// <remarks>
 ///     Byte order: the header string, version, user version, block count and BS version are little-endian even in a
@@ -21,6 +25,12 @@ internal sealed class NifHeaderLayout
     private const uint FirstVersionWithBlockSizes = 0x14020005;
     private const int MaxHeaderLineSearch = 60;
     private const int MaxBlockTypeNameLength = 256;
+
+    /// <summary>The one pre-20.2.0.5 identity the decoder reads (<see cref="NifVersions.Gamebryo20004" />).</summary>
+    private const uint LegacyKfVersion = NifVersions.Gamebryo20004;
+
+    /// <summary>The BS stream version of that identity (the FNV-shipped 20.0.0.4 <c>.kf</c> are BS 11).</summary>
+    private const uint LegacyKfBsVersion = 11;
 
     private NifHeaderLayout()
     {
@@ -65,7 +75,10 @@ internal sealed class NifHeaderLayout
     /// <summary>
     ///     Re-reads the header of <paramref name="file" /> and checks it against <paramref name="info" />.
     /// </summary>
-    /// <exception cref="NotSupportedException">The version predates the Block Size array (20.2.0.5).</exception>
+    /// <exception cref="NotSupportedException">
+    ///     The version predates the Block Size array (20.2.0.5) and is not the one legacy identity the decoder reads
+    ///     (little-endian 20.0.0.4, user 10 or 11, BS 11).
+    /// </exception>
     /// <exception cref="InvalidDataException">
     ///     The header is truncated or implausible, or disagrees with what <see cref="NifParser" /> recorded.
     /// </exception>
@@ -74,8 +87,7 @@ internal sealed class NifHeaderLayout
         ArgumentNullException.ThrowIfNull(info);
         if (info.BinaryVersion < FirstVersionWithBlockSizes)
         {
-            throw new NotSupportedException(
-                $"NIF version 0x{info.BinaryVersion:X8} has no Block Size array; the block decoder needs 20.2.0.5 or later.");
+            return ReadLegacyOblivionKf(file, info);
         }
 
         var newline = file[..Math.Min(MaxHeaderLineSearch, file.Length)].IndexOf((byte)0x0A);
@@ -161,6 +173,115 @@ internal sealed class NifHeaderLayout
             BlockTypeIndices = typeIndices,
             BlockSizes = sizes,
             Strings = new NifHeaderStringTable(stringTableOffset, maxStringLength, strings),
+            Groups = groups,
+            HeaderEnd = reader.Position
+        };
+        layout.CheckAgainst(info);
+        return layout;
+    }
+
+    /// <summary>
+    ///     Re-reads a pre-20.2.0.5 header. Only little-endian 20.0.0.4 at user 10 or 11 with BS 11 is read (the
+    ///     FNV-shipped <c>.kf</c> identity, measured over the five files in
+    ///     <c>TestOutput/cut2-prep-20260928/kf2004/report.txt</c>); every other early identity keeps the
+    ///     <see cref="NotSupportedException" /> refusal. The header holds no Block Size array (since 20.2.0.5) and no
+    ///     string table (since 20.1.0.1), so the block sizes are taken from NifParser's legacy measure walk (the
+    ///     schema converter, an implementation independent of <see cref="NifBlockWalker" />, whose walk the decoder
+    ///     then checks block by block against those sizes) and <see cref="Strings" /> is empty with its offset at the
+    ///     header end (nothing is stored there; block strings are inline SizedStrings).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The identity is not the one legacy identity the decoder reads.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The header is truncated or implausible, the measure walk could not size every block, or the re-read
+    ///     disagrees with what <see cref="NifParser" /> recorded.
+    /// </exception>
+    private static NifHeaderLayout ReadLegacyOblivionKf(ReadOnlySpan<byte> file, NifInfo info)
+    {
+        if (info.BinaryVersion != LegacyKfVersion || info.IsBigEndian ||
+            info.UserVersion is not (10 or 11) || info.BsVersion != LegacyKfBsVersion)
+        {
+            throw new NotSupportedException(
+                $"NIF version 0x{info.BinaryVersion:X8} has no Block Size array; the block decoder reads 20.2.0.5 " +
+                "or later, and of the earlier versions only little-endian 20.0.0.4 at user 10 or 11, BS 11 (the " +
+                "FNV-shipped .kf identity), whose block sizes come from the legacy measure walk.");
+        }
+
+        if (info.Blocks.Count != info.BlockCount)
+        {
+            throw new InvalidDataException(
+                $"NIF legacy header at 20.0.0.4 declares {info.BlockCount} blocks but the measure walk sized " +
+                $"{info.Blocks.Count}; without a header Block Size array an unsized block leaves no trustworthy " +
+                "layout.");
+        }
+
+        var newline = file[..Math.Min(MaxHeaderLineSearch, file.Length)].IndexOf((byte)0x0A);
+        if (newline < 0)
+        {
+            throw new InvalidDataException("NIF header line has no newline within its first 60 bytes.");
+        }
+
+        var reader = new HeaderReader(file, newline + 1);
+        var version = reader.U32Le("Version");
+        var bigEndian = reader.U8("Endian Type") == 0;
+        var userVersion = reader.U32Le("User Version"); // present since 10.0.1.8
+        var blockCount = reader.U32Le("Num Blocks");
+        if (blockCount > int.MaxValue)
+        {
+            throw new InvalidDataException($"NIF header declares {blockCount} blocks.");
+        }
+
+        // #BSSTREAMHEADER# holds for this identity (10.1.0.0 to 20.0.0.4 with user version 3 to 11).
+        var bsVersion = reader.U32Le("BS Version");
+        SkipStreamHeaderStrings(ref reader, bsVersion);
+        reader.BigEndian = bigEndian;
+        var typeCount = reader.U16("Num Block Types");
+        var typeNames = new string[typeCount];
+        for (var i = 0; i < typeCount; i++)
+        {
+            var length = reader.U32("Block Type name length");
+            if (length > MaxBlockTypeNameLength)
+            {
+                throw new InvalidDataException($"NIF block type name {i} declares {length} bytes.");
+            }
+
+            typeNames[i] = Encoding.Latin1.GetString(reader.Bytes((int)length, "Block Type name"));
+        }
+
+        var count = (int)blockCount;
+        reader.RequireCount(count, 2, "Block Type Index array");
+        var typeIndices = new ushort[count];
+        for (var i = 0; i < count; i++)
+        {
+            typeIndices[i] = reader.U16("Block Type Index");
+        }
+
+        // No Block Size array and no Num Strings / Max String Length / Strings here: 20.0.0.4 predates both.
+        var groupCount = reader.U32("Num Groups");
+        reader.RequireCount(groupCount, 4, "groups");
+        var groups = new uint[(int)groupCount];
+        for (var i = 0; i < groups.Length; i++)
+        {
+            groups[i] = reader.U32("Group");
+        }
+
+        var sizes = new uint[count];
+        for (var i = 0; i < count; i++)
+        {
+            sizes[i] = (uint)info.Blocks[i].Size;
+        }
+
+        var layout = new NifHeaderLayout
+        {
+            HeaderString = Encoding.Latin1.GetString(file[..newline]),
+            Version = version,
+            IsBigEndian = bigEndian,
+            UserVersion = userVersion,
+            BsVersion = bsVersion,
+            BlockCount = count,
+            BlockTypeNames = typeNames,
+            BlockTypeIndices = typeIndices,
+            BlockSizes = sizes,
+            Strings = new NifHeaderStringTable(reader.Position, 0, []),
             Groups = groups,
             HeaderEnd = reader.Position
         };
