@@ -25,9 +25,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         (<see cref="NifModelTextureSource" />: companions resolved through the read context, DDS descriptors, the DDX
 ///         gate), the skins of PC-layout geometry with their joints, inverse binds, influences and dismember face
 ///         streams (<see cref="NifModelSkinReader" />), switch, LOD and hidden layer sets and billboards
-///         (<see cref="NifModelLayerReader" />), native state for the header, every block, every primitive, material,
-///         image and skin, and complete coverage. Slice 10 adds the X360 and PS3 packed geometry and skins
-///         (<see cref="NifPackedGeometryReader" />, <see cref="NifPackedGeometryDecoder" />): the six measured layouts
+///         (<see cref="NifModelLayerReader" />; the billboard facing and the document's reflected-face rule follow the
+///         read's <see cref="NifModelBillboardSource" />, and after the animation stage
+///         <see cref="NifModelBillboardScaleSign" /> reports the billboards whose world scale is not positive), native
+///         state for the header, every block, every primitive, material, image and skin, and complete coverage. Slice 10
+///         adds the X360 and PS3 packed geometry and skins (<see cref="NifPackedGeometryReader" />,
+///         <see cref="NifPackedGeometryDecoder" />): the six measured layouts
 ///         are typed under the platform named by <see cref="BethesdaModelRegistration.PlatformOption" /> (X360 assumed
 ///         with a diagnostic when it is not set), and a packed block outside them is NativeOnly with a precise reason;
 ///         nothing is fabricated for it. Geometry blocks placed in the hierarchy always become nodes (with their
@@ -182,7 +185,8 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         state.Diagnostics.AddRange(palette.Diagnostics);
         AddDecodeDiagnostics(state);
 
-        var layers = NifModelLayerReader.Read(state, graph, cancellationToken);
+        var billboardSource = NifModelBillboardSource.Resolve(info, context.AppOptions, platform);
+        var layers = NifModelLayerReader.Read(state, graph, billboardSource, cancellationToken);
         var skins = new NifModelSkinReader(state, graph, cancellationToken);
         var textures = new NifModelTextureSource(state, context, cache, _codec, cancellationToken);
         var materials = new NifModelMaterialReader(state, graph, textures, cancellationToken);
@@ -207,6 +211,8 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
             textureResult.NativeRows.Count, skinResult.NativeRows.Count, animation.Clips.Count, 0);
         state.Diagnostics.AddRange(NifModelAnimationDiagnostics.ForClassifications(animation.Clips.Count,
             NifModelAnimationCoverage.ClassifyFile(state, animation, cancellationToken)));
+        state.Diagnostics.AddRange(
+            NifModelBillboardScaleSign.Report(graph, layers, animation.Clips, cancellationToken));
 
         var dispositions = MergeDispositions(geometry.Dispositions, materialResult.Dispositions,
             textureResult.Dispositions, skinResult.Dispositions, layers.Dispositions, paletteDispositions,
@@ -233,7 +239,8 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
             diagnostics: state.Diagnostics, units: units, sourceBasis: NifModelUnits.Basis, nativeStates: nativeStates,
             layerSets: layers.LayerSets)
         {
-            SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256)
+            SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256),
+            ReflectedFaces = billboardSource.ReflectedFaces
         };
         var coverage = NifModelCoverage.Build(item.Reference, decoder.Header, census, classifications,
             cancellationToken);

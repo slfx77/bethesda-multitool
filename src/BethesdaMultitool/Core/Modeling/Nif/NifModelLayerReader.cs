@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using Slfx77.Multitool.Core.Models;
@@ -33,6 +32,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Hidden flag (NiAVObject Flags bit 0): one set <c>hidden:{block}</c> holding every occurrence of the block,
 ///         default-off, source kind <see cref="HiddenSourceKind" />. A visible node belongs to no hidden set.
 ///     </para>
+///     <para>
+///         NiBillboardNode: every occurrence of the block gets the same <see cref="SceneBillboard" />, mapped from the
+///         stored Billboard Mode under the read's <see cref="NifModelBillboardSource" /> (<see cref="NifModelBillboards" />,
+///         RE-25); effective modes 6 and 7 give no billboard. The native payload keeps the stored <c>mode</c> and adds the
+///         effective mode, the update-controllers bit, the source key and both provenances. A facing that is Assumed for
+///         the source key is reported once per block (<see cref="BillboardDiagnostic" />). After the animation stage,
+///         <see cref="NifModelBillboardScaleSign" /> adds a <c>scaleSign</c> entry to the payload of a block with an
+///         occurrence whose world scale is not positive, which the contract cannot carry.
+///     </para>
 /// </remarks>
 internal static class NifModelLayerReader
 {
@@ -51,22 +59,27 @@ internal static class NifModelLayerReader
     /// <summary>Diagnostic code for a LOD node whose finest level could not be established from its data.</summary>
     public const string LodDefaultDiagnostic = "bmt.nif.lod-default";
 
-    /// <summary>Diagnostic code for a billboard occurrence whose aim is unresolved.</summary>
-    public const string BillboardDiagnostic = "bmt.nif.billboard-unresolved";
+    /// <summary>Diagnostic code for a billboard block whose facing rule is Assumed for the read's source key.</summary>
+    public const string BillboardDiagnostic = "bmt.nif.billboard-assumed";
 
     /// <summary>The rule recorded for a LOD node's default level.</summary>
     public const string FinestLevelRule =
         "default-on = the level whose NiRangeLODData Near Extent is smallest (ties: lowest ordinal)";
 
     /// <summary>Reads the layer sets and billboards of every placed block.</summary>
+    /// <param name="state">The read state.</param>
+    /// <param name="graph">The placed node graph.</param>
+    /// <param name="billboardSource">The read's source key, which the billboard provenance and evidence follow.</param>
+    /// <param name="cancellationToken">Observed per block and per member.</param>
     /// <exception cref="InvalidDataException">A placed switch, LOD or billboard node lacks a field the reader needs.</exception>
     /// <exception cref="NotSupportedException">The file needs more layer sets than a document allows.</exception>
     public static NifModelLayerResult Read(NifModelReadState state, NifModelNodeGraph graph,
-        CancellationToken cancellationToken)
+        NifModelBillboardSource billboardSource, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(graph);
-        var context = new Context(state, graph, cancellationToken);
+        ArgumentNullException.ThrowIfNull(billboardSource);
+        var context = new Context(state, graph, billboardSource, cancellationToken);
         foreach (var block in graph.FactsByBlock.Keys.Order())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -266,35 +279,23 @@ internal static class NifModelLayerReader
         return ordinal;
     }
 
+    /// <summary>
+    ///     Types one NiBillboardNode block: the same billboard for every occurrence (none for effective modes 6 and 7),
+    ///     the native payload, and one diagnostic when the facing is Assumed for the source key.
+    /// </summary>
     private static void AddBillboards(Context context, NifModelNodeFacts facts, JsonObject extra)
     {
         var block = context.State.Blocks[facts.BlockIndex];
         var mode = NifModelPropertyFields.Integer(block, block.Root, "Billboard Mode").RawBits;
-        var axes = new List<JsonNode?>();
-        var unresolved = 0;
-        SceneBillboard? first = null;
-        foreach (var occurrence in context.Graph.OccurrencesByBlock[facts.BlockIndex])
+        var effective = NifModelBillboards.EffectiveMode(mode);
+        var billboard = NifModelBillboards.Map(mode, context.BillboardSource);
+        var occurrences = context.Graph.OccurrencesByBlock[facts.BlockIndex];
+        if (billboard is not null)
         {
-            var worldUp = WorldUp(context, occurrence);
-            var (billboard, reason) = NifModelBillboards.Map(mode, worldUp);
-            context.Billboards[occurrence] = billboard;
-            first ??= billboard;
-            if (billboard.LockedAxis is { } axis && axes.Count < NifModelNativeValues.MaximumInlineElements)
+            foreach (var occurrence in occurrences)
             {
-                axes.Add(new JsonObject
-                {
-                    ["node"] = occurrence,
-                    ["lockedAxis"] = new JsonArray(NifModelNativeValues.Float(axis.X), NifModelNativeValues.Float(axis.Y),
-                        NifModelNativeValues.Float(axis.Z))
-                });
-            }
-
-            if (reason is not null)
-            {
-                unresolved++;
-                context.Diagnostics.Add(BillboardDiagnostic, string.Create(CultureInfo.InvariantCulture,
-                    $"Block {facts.BlockIndex} ({facts.TypeName}), node {occurrence}: {reason}; the raw mode is kept " +
-                    $"with no aim."));
+                context.CancellationToken.ThrowIfCancellationRequested();
+                context.Billboards[occurrence] = billboard;
             }
         }
 
@@ -302,44 +303,34 @@ internal static class NifModelLayerReader
         {
             ["mode"] = JsonValue.Create(mode),
             ["modeName"] = NifModelBillboards.ModeName(mode),
-            ["aim"] = first?.Aim?.ToString(),
-            ["rigid"] = first?.Rigid is { } rigid ? JsonValue.Create(rigid) : null,
-            ["unresolvedOccurrences"] = unresolved,
-            ["aimProvenance"] = "Assumed",
-            ["aimEvidence"] = NifModelBillboards.IsRotateAboutUp(mode)
-                ? "plan mapping (camera position, rotation locked to the node's up axis); nif.xml describes " +
-                  "ROTATE_ABOUT_UP as aligning the billboard and camera forward vectors, a camera-plane aim, so the " +
-                  "aim is not established until RE-14 covers it"
-                : "plan mapping from the nif.xml BillboardMode descriptions; the engine's facing rule is not measured",
-            ["pivotAndAnchor"] = NifModelBillboards.PivotRule,
-            ["frontUpRoll"] = NifModelBillboards.OrientationRule
+            ["effectiveMode"] = effective,
+            ["effectiveModeName"] = NifModelBillboards.ModeName((ulong)effective),
+            ["updateControllersBit"] = (mode & NifModelBillboards.UpdateControllersBit) != 0,
+            ["occurrences"] = occurrences.Count,
+            ["sourceKey"] = context.BillboardSource.Description,
+            ["pivotAndAnchor"] = NifModelBillboards.PivotRule
         };
-        if (NifModelBillboards.IsRotateAboutUp(mode))
+        if (billboard is null)
         {
-            node["lockedAxisRule"] = NifModelBillboards.LockedAxisRule;
-            node["lockedAxes"] = new JsonArray(axes.ToArray());
+            node["facing"] = NifModelBillboards.NoFacingRule;
+            extra["billboard"] = node;
+            return;
+        }
+
+        node["aim"] = billboard.Aim?.ToString();
+        node["rigid"] = billboard.Rigid is { } rigid ? JsonValue.Create(rigid) : null;
+        node["roll"] = billboard.Roll?.ToString();
+        node["lockedAxisFrame"] = billboard.LockedAxisFrame?.ToString();
+        node["facingProvenance"] = billboard.FacingProvenance.ToString();
+        node["scheduleProvenance"] = billboard.ScheduleProvenance.ToString();
+        if (context.BillboardSource.AssumedReason is { } reason)
+        {
+            context.Diagnostics.Add(BillboardDiagnostic, string.Create(CultureInfo.InvariantCulture,
+                $"Block {facts.BlockIndex} ({facts.TypeName}): the facing of Billboard Mode {mode} (effective mode " +
+                $"{effective}) is Assumed for this read because {reason}; the FNV/Fallout 3 encoding is kept."));
         }
 
         extra["billboard"] = node;
-    }
-
-    /// <summary>
-    ///     The world image of the node's local +Z: (0, 0, 1) transformed as a direction (row vector) by the node's local
-    ///     matrix, then each ancestor's, in double, rounded to Float32 once.
-    /// </summary>
-    private static Vector3 WorldUp(Context context, int node)
-    {
-        double x = 0, y = 0, z = 1;
-        for (var current = node; current >= 0; current = context.ParentByNode[current])
-        {
-            var m = context.Graph.Nodes[current].LocalTransform;
-            var nx = x * m.M11 + y * m.M21 + z * m.M31;
-            var ny = x * m.M12 + y * m.M22 + z * m.M32;
-            var nz = x * m.M13 + y * m.M23 + z * m.M33;
-            (x, y, z) = (nx, ny, nz);
-        }
-
-        return new Vector3((float)x, (float)y, (float)z);
     }
 
     /// <summary>For each stored child ordinal, its position in the node's non-null child list, or -1 for a null child.</summary>
@@ -361,29 +352,22 @@ internal static class NifModelLayerReader
     {
         private long _members;
 
-        public Context(NifModelReadState state, NifModelNodeGraph graph, CancellationToken cancellationToken)
+        public Context(NifModelReadState state, NifModelNodeGraph graph, NifModelBillboardSource billboardSource,
+            CancellationToken cancellationToken)
         {
             State = state;
             Graph = graph;
+            BillboardSource = billboardSource;
             CancellationToken = cancellationToken;
-            ParentByNode = new int[graph.Nodes.Count];
-            Array.Fill(ParentByNode, -1);
-            for (var node = 0; node < graph.Nodes.Count; node++)
-            {
-                foreach (var child in graph.Nodes[node].Children)
-                {
-                    ParentByNode[child] = node;
-                }
-            }
         }
 
         public NifModelReadState State { get; }
 
         public NifModelNodeGraph Graph { get; }
 
-        public CancellationToken CancellationToken { get; }
+        public NifModelBillboardSource BillboardSource { get; }
 
-        public int[] ParentByNode { get; }
+        public CancellationToken CancellationToken { get; }
 
         public List<SceneLayerSet> Sets { get; } = [];
 

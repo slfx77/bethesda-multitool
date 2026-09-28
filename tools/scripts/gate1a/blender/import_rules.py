@@ -242,14 +242,16 @@ def _track_axis(axis):
     return ('TRACK_' if axis[1] > 0 else 'TRACK_NEGATIVE_') + axis[0]
 
 
-def billboard_constraints(node, world):
+def billboard_constraints(node, world, manifest=None):
     """import_model._typed_billboard_constraints / _legacy_billboard_constraints: the constraints the presentation child
     carries, as [(name, type, target, settings)] with target 'billboard' (the mt_billboard_target empty) or 'root'
-    (mt_root). None for a locked axis on a singular rest world, where the importer's float32 ``inverted_safe`` decides
-    and this float64 restatement cannot (not compared, counted). Shared's
-    tests/Slfx77.Multitool.Media.Blender.Tests/Python/billboard_constraint_vectors.json pins the importer's builders and
-    the C# mirror to one table; re-run TestOutput/gap-impl-20260927/billboards/import_rules_vector_check.py against it
-    after editing this function."""
+    (mt_root), or, for a typed construction in a version-6 or version-7 ``manifest`` (``typed_facing``), a helper role
+    of ``FACING_HELPER_SUFFIXES`` ('plane', 'camera_up', 'document_up'; ``typed_facing_constraints``). None for a locked
+    axis on a singular rest world, where the importer's float32 ``inverted_safe`` decides and this float64 restatement
+    cannot (not compared, counted). An extended declaration without a typed construction gets no constraint (lines
+    4653-4656). Shared's tests/Slfx77.Multitool.Media.Blender.Tests/Python/billboard_constraint_vectors.json pins the
+    importer's phase-1 builders and the C# mirror to one table; re-run
+    TestOutput/gap-impl-20260927/billboards/import_rules_vector_check.py against it after editing this function."""
     world_settings = {'mix_mode': 'REPLACE', 'target_space': 'WORLD', 'owner_space': 'WORLD'}
     billboard = node.get('billboard')
     if billboard is None:
@@ -259,6 +261,12 @@ def billboard_constraints(node, world):
         if legacy == 'AxialY':
             return [('mt_billboard_reset', 'COPY_ROTATION', 'root', world_settings),
                     ('mt_billboard', 'LOCKED_TRACK', 'billboard', {'lock_axis': 'LOCK_Y', 'track_axis': 'TRACK_Z'})]
+        return []
+    kind = typed_facing(manifest, node)
+    if kind is not None:
+        return [(name, kind_name, role, settings)
+                for name, kind_name, role, settings, _gate in typed_facing_constraints(billboard, kind)]
+    if extended_declaration(billboard):
         return []
     aim, rigid = billboard.get('aim'), billboard.get('rigid')
     if aim is None or rigid is None or billboard.get('front') is None or billboard.get('up') is None:
@@ -285,6 +293,282 @@ def billboard_constraints(node, world):
     if aim == 'CameraPlane' and bool(rigid) and front == ('Z', 1) and up == ('Y', 1):
         return [('mt_billboard', 'COPY_ROTATION', 'billboard', world_settings)]
     return [('mt_billboard', 'DAMPED_TRACK', 'billboard', {'track_axis': _track_axis(front)})]
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Typed facing (package versions 6 and 7) and reflected faces (version 7): Shared 0152179's import_model.py
+# --------------------------------------------------------------------------------------------------------------------
+# Line numbers below are import_model.py at canonical Shared 0152179. These restate the importer (read, never run); the
+# 0152179 importer's own pure functions are what TestOutput/billboards-reader-20260928's review-fix check compared them
+# with (typed kinds, constraint rows, helpers and drivers, executed against recording stand-ins for bpy).
+
+EXTENDED_ROLLS = ('nodeup', 'cameraswung')  # import_model._typed_billboard_constraints line 4655, lower-cased
+REFLECTED_FACE_RULES = ('AuthoredFront', 'DrawnWinding')  # import_model._reflection_rule line 1779
+REFLECTED_FACE_MODIFIER = 'mt_reflected_face_winding'  # import_model._reflected_face_group / _reflected_face_modifier
+# import_model._matrix_determinant_variables (lines 1793-1801): the evaluated final linear transform's determinant.
+DETERMINANT_EXPRESSION = 'm00*(m11*m22-m12*m21)-m01*(m10*m22-m12*m20)+m02*(m10*m21-m11*m20)'
+# The helper empties import_model._typed_facing_constraints creates, by role (``_facing_helper`` names each
+# ``clip_name(<controller name> + suffix)``).
+FACING_HELPER_SUFFIXES = {
+    'origin': '.mt_facing_origin', 'camera': '.mt_camera_frame', 'plane': '.mt_camera_front', 'camera_up': '.mt_camera_up',
+    'arc': '.mt_camera_arc', 'document': '.mt_document_frame', 'document_up': '.mt_document_up',
+    'lock': '.mt_lock_handedness', 'reflection': '.mt_reflection',
+}
+
+
+def extended_declaration(billboard):
+    """import_model._typed_billboard_constraints lines 4653-4656 (and _check_manifest's ``extended``): a declaration the
+    phase-1 constraints cannot reproduce (a lock frame, a reflection, a threshold, or a NodeUp or CameraSwung roll)."""
+    return (billboard.get('lockedAxisFrame') is not None or billboard.get('reflection') is not None or
+            billboard.get('planeFallbackCosine') is not None or billboard.get('unfacedDistanceSquared') is not None or
+            str(billboard.get('roll') or '').lower() in EXTENDED_ROLLS)
+
+
+def _declared_axis(value):
+    """import_model._axis on a raw manifest value: None for an absent value, else this module's ``_axis``."""
+    if value is None:
+        return None
+    return _axis(vector(value, 3, (0.0, 0.0, 0.0)))
+
+
+def typed_facing_kind(billboard):
+    """import_model._typed_facing_kind (lines 4429-4455), which matches Shared's BlendBillboardConstraints.ExtendedKind:
+    the version-six construction of a typed billboard, or 'None'. Names are compared exactly, as the importer does."""
+    aim, rigid = billboard.get('aim'), billboard.get('rigid')
+    front = _declared_axis(billboard.get('front'))
+    if aim not in BILLBOARD_AIMS or rigid is None or front is None:
+        return 'None'
+    if billboard.get('reflection') is not None and _declared_axis(billboard['reflection']) is None:
+        return 'None'
+    up = _declared_axis(billboard.get('up'))
+    if billboard.get('lockedAxis') is not None:
+        frame = billboard.get('lockedAxisFrame')
+        locked = _declared_axis(billboard['lockedAxis'])
+        if frame == 'Node':
+            return 'NodeLocked' if locked is not None and locked[0] != front[0] else 'None'
+        return 'DocumentLocked' if frame == 'Document' and up is not None and up[0] != front[0] else 'None'
+    prefix = 'Plane' if aim == 'CameraPlane' else 'Position'
+    if not rigid:
+        return prefix + 'MinimumArc'
+    if up is None or up[0] == front[0]:
+        return 'None'
+    roll = billboard.get('roll')
+    if roll in ('NodeUp', 'FixedUp'):
+        return prefix + roll
+    if (prefix, roll) in (('Plane', 'Camera'), ('Position', 'CameraSwung')):
+        return prefix + roll
+    return 'None'
+
+
+def typed_facing(manifest, node):
+    """The typed construction import_model._typed_billboard_constraints builds for a node (lines 4648-4651): the kind of
+    its typed billboard in a version-6 or version-7 package, or None (no typed billboard, an earlier package, or kind
+    'None', which falls back to the phase-1 rules)."""
+    billboard = node.get('billboard')
+    if billboard is None or manifest is None or manifest.get('packageVersion') not in (6, 7):
+        return None
+    kind = typed_facing_kind(billboard)
+    return None if kind == 'None' else kind
+
+
+def _typed_thresholds(billboard):
+    """(near, cosine, arc): import_model._typed_facing_constraints lines 4549-4557. ``near`` is the unfaced-ball test's
+    driver text or 'False', ``cosine`` the plane-fallback cosine (CameraPosition only), ``arc`` whether the camera-arc
+    helper exists."""
+    radius = billboard.get('unfacedDistanceSquared')
+    cosine = billboard.get('planeFallbackCosine') if billboard.get('aim') == 'CameraPosition' else None
+    near = 'd*d < %.17g*k*k' % float(radius) if radius is not None and radius > 0 else 'False'
+    return near, cosine, cosine is not None
+
+
+def typed_facing_constraints(billboard, kind):
+    """import_model._typed_facing_constraints (lines 4523-4605): the presentation child's facing constraints in order, as
+    (name, type, target role, settings, gate); target roles 'billboard' (mt_billboard_target) or a helper role of
+    ``FACING_HELPER_SUFFIXES`` ('plane', 'camera_up', 'document_up'); gate 'live', 'face' or 'plane'."""
+    front = _declared_axis(billboard['front'])
+    up = _declared_axis(billboard.get('up'))
+    _near, cosine, _arc = _typed_thresholds(billboard)
+    rows = []
+
+    def gated(kind_name, role, gate='live', **settings):
+        rows.append(('mt_billboard_%02d' % len(rows), kind_name, role, settings, gate))
+
+    def aim_stack(role, gate):
+        if kind == 'NodeLocked':
+            locked = _declared_axis(billboard['lockedAxis'])
+            gated('LOCKED_TRACK', role, gate, lock_axis='LOCK_' + locked[0], track_axis=_track_axis(front))
+        elif kind == 'DocumentLocked':
+            gated('LOCKED_TRACK', role, gate, lock_axis='LOCK_' + up[0], track_axis=_track_axis(front))
+        elif kind.endswith('NodeUp') or kind.endswith('FixedUp'):
+            gated('LOCKED_TRACK', role, gate, lock_axis='LOCK_' + up[0], track_axis=_track_axis(front))
+            gated('DAMPED_TRACK', role, gate, track_axis=_track_axis(front))
+        else:
+            gated('DAMPED_TRACK', role, gate, track_axis=_track_axis(front))
+
+    if kind in ('PlaneCamera', 'PositionCameraSwung'):
+        gated('DAMPED_TRACK', 'plane', track_axis=_track_axis(front))
+        gated('LOCKED_TRACK', 'camera_up', lock_axis='LOCK_' + front[0], track_axis=_track_axis(up))
+        if kind == 'PositionCameraSwung':
+            gated('DAMPED_TRACK', 'billboard', 'face', track_axis=_track_axis(front))
+    else:
+        if kind == 'DocumentLocked' or kind.endswith('FixedUp'):
+            gated('DAMPED_TRACK', 'document_up', track_axis=_track_axis(up))
+        if billboard['aim'] == 'CameraPlane':
+            aim_stack('plane', 'live')
+        else:
+            aim_stack('billboard', 'face')
+            if cosine is not None:
+                aim_stack('plane', 'plane')
+    return rows
+
+
+def typed_facing_helpers(billboard, kind):
+    """The helper empties of import_model._typed_facing_constraints (``_facing_helper``, lines 4458-4468: EMPTY, an
+    identity parent inverse, rotation mode QUATERNION, ``mt_billboard_helper_node_index``), in creation order, as
+    (role, parent role, constraints). A parent role is 'controller' (the node object), 'billboard' (mt_billboard_target),
+    'root' (mt_root), another helper's role, or 'presentation' for the two helpers ``_facing_insert`` places between the
+    presentation child and its children ('lock', then 'reflection', which then holds 'lock'). A constraint is (name, type,
+    target role, settings); the anchor's COPY_LOCATION on the origin keeps Blender's default name (None: not compared)."""
+    anchor = any(vector(billboard.get('anchor'), 3, (0.0, 0.0, 0.0)))
+    world = {'owner_space': 'WORLD', 'target_space': 'WORLD'}
+    helpers = [('origin', 'controller', [(None, 'COPY_LOCATION', 'anchor',
+                                          {'use_offset': True, 'owner_space': 'CUSTOM', 'target_space': 'CUSTOM'})]
+                if anchor else []),
+               ('camera', 'billboard', [('mt_anchor_position', 'COPY_LOCATION', 'origin', dict(world))]),
+               ('plane', 'camera', []),
+               ('camera_up', 'camera', [])]
+    if _typed_thresholds(billboard)[2]:
+        helpers.append(('arc', 'billboard', [('mt_camera_angle', 'DAMPED_TRACK', 'origin', {'track_axis': 'TRACK_NEGATIVE_Z'})]))
+    if kind == 'DocumentLocked' or kind.endswith('FixedUp'):
+        helpers.append(('document', 'root', [('mt_anchor_position', 'COPY_LOCATION', 'origin', dict(world))]))
+        helpers.append(('document_up', 'document', []))
+    inserted = []
+    if kind == 'NodeLocked':
+        inserted.append('lock')
+    if billboard.get('reflection') is not None:
+        inserted.append('reflection')
+    # Each _facing_insert moves the presentation child's children under the new helper, so the last inserted hangs from
+    # the presentation child and every earlier one from the next.
+    for position, role in enumerate(inserted):
+        helpers.append((role, inserted[position + 1] if position + 1 < len(inserted) else 'presentation', []))
+    return helpers
+
+
+def typed_facing_attach(billboard, kind):
+    """The helper role a typed node's children, primitives and pivot empty hang from after ``_facing_insert``: the first
+    inserted helper ('lock' before 'reflection'), or None when nothing is inserted."""
+    if kind == 'NodeLocked':
+        return 'lock'
+    if billboard.get('reflection') is not None:
+        return 'reflection'
+    return None
+
+
+def typed_facing_drivers(billboard, kind, pivot_empty_present):
+    """The simple-expression drivers import_model._typed_facing_constraints adds (lines 4562-4637), as
+    {(owner role, data path, array index): (expression, {variable: (type, [target roles])})}; owner roles 'presentation',
+    'pivot' or a helper role, target roles as in ``typed_facing_helpers`` plus 'controller' and 'root'. Only the
+    declaration decides them: a gate needs the unfaced ball (``near``) or, off the live gate, the plane-fallback cone."""
+    near, cosine, arc = _typed_thresholds(billboard)
+    cone = 'qx*qx+qy*qy <= %.17g' % ((1.0 - float(cosine)) * .5) if cosine is not None else 'False'
+    expressions = {'live': '0.0 if (%s) else 1.0' % near,
+                   'face': '0.0 if ((%s) or (%s)) else 1.0' % (near, cone),
+                   'plane': '0.0 if (%s) else (1.0 if (%s) else 0.0)' % (near, cone)}
+    gate_variables = {'d': ('LOC_DIFF', ['billboard', 'origin']), 'k': ('TRANSFORMS', ['root'])}
+    if arc:
+        gate_variables.update({'qx': ('TRANSFORMS', ['arc']), 'qy': ('TRANSFORMS', ['arc'])})
+    near_variables = {'d': ('LOC_DIFF', ['billboard', 'origin']), 'k': ('TRANSFORMS', ['root'])}
+    drivers = {}
+    for name, _type, _role, _settings, gate in typed_facing_constraints(billboard, kind):
+        if near != 'False' or gate != 'live' and cosine is not None:
+            drivers[('presentation', 'constraints["%s"].influence' % name, 0)] = (expressions[gate], dict(gate_variables))
+    if kind == 'NodeLocked':
+        determinant = {'m%d%d' % (r, c): ('SINGLE_PROP', ['controller']) for r in range(3) for c in range(3)}
+        front = _declared_axis(billboard['front'])
+        locked = _declared_axis(billboard['lockedAxis'])
+        axis = next(i for i, name in enumerate('XYZ') if name not in (front[0], locked[0]))
+        if near != 'False':
+            drivers[('lock', 'scale', axis)] = ('1.0 if (%s) else (-1.0 if (%s) < 0.0 else 1.0)' % (near, DETERMINANT_EXPRESSION),
+                                                dict(determinant, **near_variables))
+        else:
+            drivers[('lock', 'scale', axis)] = ('-1.0 if (%s) < 0.0 else 1.0' % DETERMINANT_EXPRESSION, determinant)
+    if billboard.get('reflection') is not None and near != 'False':
+        axis = 'XYZ'.index(_declared_axis(billboard['reflection'])[0])
+        drivers[('reflection', 'scale', axis)] = ('1.0 if (%s) else -1.0' % near, dict(near_variables))
+    if near != 'False':
+        # The anchor and pivot gates read no camera arc (``_facing_gate_driver`` without ``arc``).
+        if anchor_empty({'billboard': billboard}) is not None:
+            drivers[('presentation', 'constraints["mt_billboard_anchor"].influence', 0)] = (expressions['live'],
+                                                                                          dict(near_variables))
+        if pivot_empty_present:
+            for index, value in enumerate(vector(billboard.get('pivot'), 3, (0.0, 0.0, 0.0))):
+                if value != 0:
+                    drivers[('pivot', 'location', index)] = ('%.17g if (%s) else 0.0' % (value, near), dict(near_variables))
+    return drivers
+
+
+def typed_facing_reflection_scale(billboard):
+    """The stored scale of the 'reflection' helper (import_model lines 4625-4627): -1 on the reflection axis, else 1;
+    None when a driver sets it (a declared unfaced ball), whose saved value depends on Blender's last evaluation."""
+    if billboard.get('reflection') is None or _typed_thresholds(billboard)[0] != 'False':
+        return None
+    scale = [1.0, 1.0, 1.0]
+    scale['XYZ'.index(_declared_axis(billboard['reflection'])[0])] = -1.0
+    return scale
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Reflected faces (package version 7)
+# --------------------------------------------------------------------------------------------------------------------
+
+
+def reflection_rule(manifest):
+    """import_model._reflection_rule (lines 1774-1781): the declared face rule, only at package version 7 (the package
+    reader refuses a version-7 package without one); None otherwise."""
+    if manifest.get('packageVersion') != 7:
+        return None
+    declaration = manifest.get('reflectedFaces')
+    if isinstance(declaration, dict) and declaration.get('rule') in REFLECTED_FACE_RULES:
+        return declaration['rule']
+    return None
+
+
+def never_drawn(manifest, node, primitive):
+    """import_model._never_drawn (lines 1784-1790): a NoDraw node role or primitive purpose, or a material culling
+    FrontAndBack (names compared exactly, as the importer does)."""
+    index = primitive.get('material')
+    material = {} if index is None else (manifest.get('materials') or [])[int(index)]
+    return (node.get('role') == 'NoDraw' or primitive.get('purpose') == 'NoDraw'
+            or (material.get('renderState') or {}).get('cull') == 'FrontAndBack')
+
+
+def reflected_face_policy(manifest, node, primitive):
+    """import_model._apply_reflected_faces (lines 1850-1880): the ``mt_reflected_face_policy`` of a primitive object in a
+    version-7 package, or None without a rule. 'notDrawn' also hides the object (render and viewport), and only
+    'drawnWinding' adds the ``mt_reflected_face_winding`` NODES modifier with its determinant driver
+    (``reflected_face_driver``)."""
+    rule = reflection_rule(manifest)
+    if rule is None:
+        return None
+    if never_drawn(manifest, node, primitive):
+        return 'notDrawn'
+    if primitive.get('material') is None:
+        return 'unresolvedMissingMaterial'
+    if not culling(manifest['materials'][int(primitive['material'])])[0]:
+        return 'bothSides'
+    if rule == 'DrawnWinding':
+        return 'drawnWinding'
+    if node.get('skin') is not None:
+        return 'unresolvedSkinnedAuthoredFront'
+    return 'nativeAuthoredFront'
+
+
+def reflected_face_driver():
+    """import_model._reflected_face_modifier (lines 1836-1847): the driver on the modifier's Flip input, as (data path
+    prefix, expression, {variable: (type, [target roles])}); the one target role 'self' is the primitive object itself,
+    and the input's socket identifier (Blender's) is not restated."""
+    variables = {'m%d%d' % (r, c): ('SINGLE_PROP', ['self']) for r in range(3) for c in range(3)}
+    return 'modifiers["%s"]' % REFLECTED_FACE_MODIFIER, '(%s) < 0.0' % DETERMINANT_EXPRESSION, variables
 
 
 def vector(value, count, default):

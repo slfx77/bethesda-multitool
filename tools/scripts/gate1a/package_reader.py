@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: 0BSD
-"""The Blender package (v2 and v3) reader: manifest.json, packed streams and image entries.
+"""The Blender package (versions 2 to 7) reader: manifest.json, packed streams and image entries.
 
 Layout from Media.Blender's writer documentation (BlenderPackageWriter.cs remarks, BlenderPackageStreams.cs
 remarks, BlenderPackageGeometryMapper.cs remarks, BlenderPackageImageMapper.cs) and the manifest
@@ -34,10 +34,34 @@ class Package:
         self.manifest = json_loads(self.zip.read('manifest.json').decode('utf-8'))
         version = self.manifest.get('packageVersion')
         # Version 4 (animation) keeps the static layout of 2 and 3 and adds `animations`; the static hops read the static
-        # part and report the clips they do not compare (gate 1b's hops compare animation).
-        if version not in (2, 3, 4):
-            raise OracleError('package version %r; the reader knows 2, 3 and 4' % version)
+        # part and report the clips they do not compare (gate 1b's hops compare animation). Versions 5 (retained extended
+        # facing), 6 (typed facing) and 7 (reflected faces) name their layout separately in `evaluationVersion` (2, 3 or
+        # 4) and add only declarations the streams do not depend on (Shared 0152179, BlenderPackageManifest and
+        # import_model._evaluation_version / _check_manifest / _reflection_rule, restated here, never imported).
+        if isinstance(version, bool) or version not in (2, 3, 4, 5, 6, 7):
+            raise OracleError('package version %r; the reader knows 2 to 7' % (version,))
+        evaluation = self.manifest.get('evaluationVersion')
+        if version in (5, 6, 7):
+            if isinstance(evaluation, bool) or not isinstance(evaluation, int) or evaluation not in (2, 3, 4):
+                raise OracleError('package version %d requires evaluationVersion 2, 3 or 4, not %r' % (version, evaluation))
+        elif evaluation is not None:
+            raise OracleError('evaluationVersion %r requires package version 5, 6 or 7 (the package is %d)'
+                              % (evaluation, version))
+        else:
+            evaluation = version
+        reflected = self.manifest.get('reflectedFaces')
+        if reflected is not None and version not in (5, 6, 7):
+            raise OracleError('reflectedFaces requires package version 5, 6 or 7 (the package is %d)' % version)
+        if version == 7 and (not isinstance(reflected, dict) or
+                             reflected.get('rule') not in ('AuthoredFront', 'DrawnWinding')):
+            raise OracleError('package version 7 requires a reflectedFaces declaration with rule AuthoredFront or '
+                              'DrawnWinding, not %r' % (reflected,))
         self.version = version
+        # The static (2), projected-bind (3) or numeric-animation (4) layout the streams follow.
+        self.evaluation_version = evaluation
+        # The document's reflected-face declaration ({rule, provenance, evidence}), or None; a declaration, never a
+        # stream the static hops compare.
+        self.reflected_faces = reflected
         self.animation_count = len(self.manifest.get('animations') or [])
         for info in self.zip.infolist():
             if info.compress_type != zipfile.ZIP_STORED:

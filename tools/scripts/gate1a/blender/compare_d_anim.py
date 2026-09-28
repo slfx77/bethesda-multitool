@@ -53,7 +53,12 @@ F-curve points, FREE handles and modes restate ``_animation_coordinates`` / ``_a
   ``visible<0.5`` (``1`` exactly when the package says it is never drawn); every driver is a valid SCRIPTED driver whose
   variables are valid SINGLE_PROP variables on OBJECT targets;
 * the scene: 32 frames per second, frame range [0, max(1, ceil(longest duration x 32))], ``mt_animation_fps``,
-  ``mt_active_animation_index``, ``mt_animation_sources``.
+  ``mt_active_animation_index``, ``mt_animation_sources``;
+* the construction drivers, animated or not (``construction_drivers``; Shared 0152179, package versions 6 and 7): every
+  gate and handedness driver of a typed-facing construction (``import_rules.typed_facing_drivers``) and the winding
+  driver on every drawn-winding primitive object (``import_rules.reflected_face_driver``), each a valid SCRIPTED driver
+  with exactly the importer's expression and variables; they are the only drivers a presentation child or a helper may
+  carry, and no other driver is allowed where the package declares no animation.
 
 ``PackageModel`` also hands hop D's static checks (``compare_d``) what the animation changes there: the Euler-animated
 nodes (rotation mode XYZ), whether visibility splits geometry from its controller, the first clip's frame-0 pose that
@@ -421,9 +426,123 @@ def _owner_label(owner_key):
     return '%s %s%s' % (kind, index, '' if extra is None else ' %s' % (extra,))
 
 
+def construction_drivers(manifest, readback):
+    """The drivers import_model adds outside the clips (Shared 0152179, package versions 6 and 7), as
+    {(owner object name, data path, array index): (expression, {variable: (type, [target object names])}, prefix)}:
+    the gates and handedness of every typed-facing construction (``import_rules.typed_facing_drivers``) and the winding
+    driver of every drawn-winding primitive object (``import_rules.reflected_face_driver``). ``prefix`` marks the winding
+    driver, whose data path ends in the Flip input's Blender socket identifier and is matched by its
+    'modifiers["mt_reflected_face_winding"]' prefix. Owners are named from the readback: a typed node's helpers as
+    ``clip_name(<controller name> + suffix)``, the way _facing_helper names them."""
+    nodes = manifest.get('nodes') or []
+    named = {}
+    for obj in readback.get('objects') or []:
+        props = _props(obj)
+        if 'mt_local_matrix' in props and 'mt_node_index' in props:
+            named.setdefault('controller', {}).setdefault(int(props['mt_node_index']), obj.get('name'))
+        for key, role in (('mt_facing_node_index', 'presentation'), ('mt_pivot_node_index', 'pivot'),
+                          ('mt_anchor_node_index', 'anchor')):
+            if key in props:
+                named.setdefault(role, {}).setdefault(int(props[key]), obj.get('name'))
+    roots = [r for r in readback.get('roots') or [] if r.get('name') == 'mt_root' or _props(r).get('mt_name') == 'mt_root']
+    root_name = roots[0].get('name') if len(roots) == 1 else 'mt_root'
+    scenes = readback.get('scenes') or []
+    target_name = (_props(scenes[0]).get('mt_billboard_target') if scenes else None) or 'mt_billboard_target'
+    expected = {}
+    for index, node in enumerate(nodes):
+        kind = rules.typed_facing(manifest, node)
+        controller = named.get('controller', {}).get(index)
+        if kind is None or controller is None:
+            continue  # an absent controller is compare_d's presence failure
+        names = {role: named.get(role, {}).get(index) for role in ('controller', 'presentation', 'pivot', 'anchor')}
+        names.update(root=root_name, billboard=target_name)
+        for role, suffix in rules.FACING_HELPER_SUFFIXES.items():
+            names[role] = rules.clip_name(controller + suffix)
+        for (owner, path, array_index), (expression, variables) in rules.typed_facing_drivers(
+                node['billboard'], kind, rules.pivot_empty(node)).items():
+            expected[(names[owner], path, array_index)] = (
+                expression, {name: (kind_name, [names[r] for r in roles]) for name, (kind_name, roles) in variables.items()},
+                False)
+    prefix, expression, variables = rules.reflected_face_driver()
+    for obj in readback.get('objects') or []:
+        props = _props(obj)
+        if 'mt_primitive_index' not in props:
+            continue
+        index = int(props.get('mt_node_index', -1))
+        if not 0 <= index < len(nodes) or nodes[index].get('mesh') is None:
+            continue
+        primitives = (manifest.get('meshes') or [])[int(nodes[index]['mesh'])].get('primitives') or []
+        position = int(props['mt_primitive_index'])
+        if 0 <= position < len(primitives) and \
+                rules.reflected_face_policy(manifest, nodes[index], primitives[position]) == 'drawnWinding':
+            expected[(obj.get('name'), prefix, 0)] = (
+                expression, {name: (kind_name, [obj.get('name')]) for name, (kind_name, _roles) in variables.items()}, True)
+    return expected
+
+
+def _compare_construction_drivers(rec, manifest, readback, stats):
+    """Each construction driver present once, SCRIPTED, valid, with exactly its expression and variables (a matrix
+    variable reading ``matrix_world[r][c]`` of its own name); returns ((owner, data path, index) of every matched
+    driver, the number expected)."""
+    expected = construction_drivers(manifest, readback)
+    actual = {}
+    for owner in readback.get('animation_data') or []:
+        if owner.get('kind') == 'OBJECT':
+            for driver in owner.get('drivers') or []:
+                actual[(owner.get('owner'), driver.get('data_path'), driver.get('array_index'))] = driver
+    accounted = set()
+    for (name, path, index), (expression, variables, prefix) in sorted(expected.items(), key=str):
+        where = 'objects/%s/driver %s[%d]' % (name, path, index)
+        matches = [key for key in actual if key[0] == name and key[2] == index and
+                   (str(key[1]).startswith(path) if prefix else key[1] == path)]
+        if len(matches) != 1:
+            rec.fail(where, 'presence', '%d matching drivers, expected 1' % len(matches))
+            continue
+        accounted.add(matches[0])
+        driver = actual[matches[0]]
+        problems = []
+        if driver.get('type') != 'SCRIPTED':
+            problems.append('type %r' % driver.get('type'))
+        if driver.get('expression') != expression:
+            problems.append('expression %r, expected %r' % (driver.get('expression'), expression))
+        if driver.get('is_valid') is False:
+            problems.append('invalid driver')
+        got = {}
+        for variable in driver.get('variables') or []:
+            targets = variable.get('targets') or []
+            got[variable.get('name')] = (variable.get('type'), [t.get('id') for t in targets if t.get('id') is not None])
+            if variable.get('is_name_valid') is False:
+                problems.append('variable %r: invalid name' % variable.get('name'))
+            if variable.get('type') == 'SINGLE_PROP':
+                wanted = 'matrix_world[%s][%s]' % (str(variable.get('name'))[1:2], str(variable.get('name'))[2:3])
+                if (targets[0] if targets else {}).get('data_path') != wanted:
+                    problems.append('variable %r reads %r, expected %r' % (variable.get('name'),
+                                                                        (targets[0] if targets else {}).get('data_path'), wanted))
+        if got != variables:
+            problems.append('variables %r, expected %r' % (got, variables))
+        if problems:
+            rec.fail(where, 'driver', '; '.join(problems))
+        stats['constructionDrivers'] += 1
+    return accounted, len(expected)
+
+
+def _unaccounted_drivers(owner, accounted):
+    """An owner's drivers that are not construction drivers (every driver of a non-OBJECT owner)."""
+    return [driver for driver in owner.get('drivers') or [] if owner.get('kind') != 'OBJECT' or
+            (owner.get('owner'), driver.get('data_path'), driver.get('array_index')) not in accounted]
+
+
 def compare_animation(result, recorder_class, package, readback, stats):
     """Adds hop D's animation checks to ``result`` (a gate1a HopResult). A package without animations must read back
-    with no action, NLA track or driver."""
+    with no action, NLA track or driver but the construction drivers the package declares."""
+    construction = result.check('construction drivers: typed-facing gates and handedness, reflected-face winding '
+                                '(package versions 6 and 7)')
+    crec = recorder_class(construction)
+    accounted, expected_construction = _compare_construction_drivers(crec, package.manifest, readback, stats)
+    if expected_construction:
+        crec.finish('%d construction drivers' % expected_construction)
+    else:
+        construction.skip('the package declares no typed facing and no drawn-winding primitive')
     try:
         model = package_model(package)
     except OracleError as failure:
@@ -438,7 +557,8 @@ def compare_animation(result, recorder_class, package, readback, stats):
         actions = readback.get('actions') or []
         if actions:
             rec.fail('actions', 'presence', '%d action(s): %s' % (len(actions), [a.get('name') for a in actions][:5]))
-        stray = [o for o in readback.get('animation_data') or [] if o.get('action') or o.get('nla_tracks') or o.get('drivers')]
+        stray = [o for o in readback.get('animation_data') or []
+                 if o.get('action') or o.get('nla_tracks') or _unaccounted_drivers(o, accounted)]
         if stray:
             rec.fail('animation_data', 'presence', '%d owner(s) carry an action, NLA track or driver: %s'
                      % (len(stray), [o.get('owner') for o in stray][:5]))
@@ -519,7 +639,7 @@ def compare_animation(result, recorder_class, package, readback, stats):
     driver_owners = set()
     if model.visibility_enabled:
         driver_owners = _compare_visibility_drivers(orec, view, model, stats)
-    _compare_strays(orec, view, importer_owners, driver_owners)
+    _compare_strays(orec, view, importer_owners, driver_owners, accounted)
     _compare_scene(screc, readback, model, first_clip)
     evaluation.data['worstRatioToResidualBound'] = worst['ratio']
     evaluation.data['blenderVersusIdeal'] = dict(sorted(ideal.items()))
@@ -890,17 +1010,20 @@ def _compare_visibility_drivers(orec, view, model, stats):
     return allowed
 
 
-def _compare_strays(orec, view, importer_owners, driver_owners):
+def _compare_strays(orec, view, importer_owners, driver_owners, accounted=frozenset()):
+    """No action, NLA track or driver the importer does not create; the construction drivers (``accounted``, compared
+    by _compare_construction_drivers) are the only drivers a presentation child or a typed-facing helper carries."""
     for owner in view.owners:
         key = (owner.get('kind'), owner.get('owner'))
         where = 'animation_data/%s %s' % key
         presented = view.presentation_objects.get(owner.get('owner')) if owner.get('kind') == 'OBJECT' else None
-        if presented is not None and (owner.get('drivers') or owner.get('action') is not None or owner.get('nla_tracks')):
+        drivers = _unaccounted_drivers(owner, accounted)
+        if presented is not None and (drivers or owner.get('action') is not None or owner.get('nla_tracks')):
             # Actions stay on the controller, whose evaluated world is the camera-free source pose.
             orec.fail(where, 'presence', 'the %s carries an action, NLA track or driver; actions stay on the controller' % presented)
             continue
-        if owner.get('drivers') and key not in driver_owners:
-            orec.fail(where, 'presence', '%d driver(s) on an ID the importer does not drive' % len(owner['drivers']))
+        if drivers and key not in driver_owners:
+            orec.fail(where, 'presence', '%d driver(s) on an ID the importer does not drive' % len(drivers))
         if (owner.get('action') is not None or owner.get('nla_tracks')) and key not in importer_owners:
             orec.fail(where, 'presence', 'an action or NLA track on an ID the importer does not animate')
 

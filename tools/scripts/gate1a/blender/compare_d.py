@@ -26,7 +26,8 @@ TRS decomposes its matrix, scale within a declared 1e-5 relative bound), the rot
 ``mt_*`` property the importer copies from the package on nodes, materials, images, meshes, shape keys, the scene and the
 root (compared as the stored value, or as the JSON text ``import_model._set_prop`` writes), the lighting model, the blend
 record and the surface render method it implies, the per-owner ``mt_native`` rows, polygon material indices, and that no
-vertex group, modifier, armature or constraint appears where the package declares no skin, depth bias or billboard.
+vertex group, modifier, armature or constraint appears where the package declares no skin, depth bias, billboard or
+(version 7) drawn-winding reflected-face rule.
 
 Camera-facing nodes (``import_rules.camera_facing``: a typed billboard, or a legacy presentation billboard other than
 None; the Shared billboards gap, phase 1) are a controller plus a presentation child, and hop D expects exactly that:
@@ -46,6 +47,26 @@ None; the Shared billboards gap, phase 1) are a controller plus a presentation c
 * the node's children and primitive objects hang under the pivot empty or else the presentation child, with an identity
   ``matrix_parent_inverse``. The import summary counts the three kinds (``presentationObjects``, ``pivotObjects``,
   ``anchorObjects``).
+
+Package versions 6 and 7 (canonical Shared 0152179): a typed billboard whose ``import_rules.typed_facing`` kind is not
+'None' is built by import_model._typed_facing_constraints instead, and hop D expects exactly that construction:
+* the presentation child's facing constraints are ``import_rules.typed_facing_constraints`` (``mt_billboard_00``,
+  ``mt_billboard_01``... toward mt_billboard_target or a helper), after any anchor constraint;
+* the helper empties ``import_rules.typed_facing_helpers`` lists (``mt_billboard_helper_node_index``, each named
+  ``<controller>`` + its suffix): EMPTY, the stated parent, identity ``matrix_parent_inverse``, rotation mode QUATERNION,
+  exactly the stated constraints, stored location zero except the camera-front and camera-up helpers (the lever, a power
+  of two in meters, on +Z and +Y; ``_facing_lever`` restated) and the document-up helper (the lock axis times the lever
+  over the root scale), and unit scale except the reflection helper (-1 on its axis unless a driver sets it) and the
+  lock-handedness helper (driven, not compared);
+* the helpers ``_facing_insert`` places between the presentation child and the node's content (a node lock's, then a
+  reflection's, which then holds the first) hold the node's children, primitives and pivot empty;
+* their drivers are ``compare_d_anim``'s construction drivers.
+A typed billboard whose kind is 'None', and every extended declaration in a version-5 package, gets no facing
+constraint (``import_rules.extended_declaration``). Package version 7 (reflected faces,
+``compare_reflected_faces``): every primitive object carries ``mt_reflected_face_policy``
+(``import_rules.reflected_face_policy``), exactly the 'drawnWinding' ones carry the ``mt_reflected_face_winding`` NODES
+modifier (its determinant driver is a construction driver), 'notDrawn' objects are hidden in render and viewport, and a
+lone never-drawn primitive is no longer its node's mesh object.
 
 NOT compared, stated rather than implied: node ROTATION (readback.py dumps neither ``rotation_quaternion`` nor
 ``matrix_basis``, and the importer sets location, rotation and scale without updating the view layer before it saves,
@@ -771,6 +792,22 @@ def compare_objects_and_properties(rec, package, readback, stats):
         if extra:
             rec.fail('objects', 'presence', '%s objects name absent nodes %s' % (label, extra))
         stats[stat] = sum(len(objs) for objs in found.values())
+    # Typed facing (package versions 6 and 7): the helper empties import_model._typed_facing_constraints creates.
+    helpers_found = {}
+    for obj in objects:
+        props = obj.get('properties') or {}
+        if 'mt_billboard_helper_node_index' in props:
+            helpers_found.setdefault(int(props['mt_billboard_helper_node_index']), []).append(obj)
+    for index, node in enumerate(nodes):
+        kind = rules.typed_facing(manifest, node)
+        expected = len(rules.typed_facing_helpers(node['billboard'], kind)) if kind is not None else 0
+        if len(helpers_found.get(index, [])) != expected:
+            rec.fail('nodes/%d/mt_billboard_helper_node_index' % index, 'presence', 'expected %d typed-facing helper(s) '
+                     '(kind %s), found %d' % (expected, kind, len(helpers_found.get(index, []))))
+    extra = sorted(set(helpers_found) - set(range(len(nodes))))
+    if extra:
+        rec.fail('objects', 'presence', 'typed-facing helpers name absent nodes %s' % extra)
+    stats['typedFacingHelperObjects'] = sum(len(objs) for objs in helpers_found.values())
     expected_primitive_objects = Counter()
     for index, node in enumerate(nodes):
         if node.get('mesh') is None:
@@ -908,6 +945,7 @@ def compare_nodes(rec, package, readback, stats, model=None):
     facing_objects = _indexed_objects(readback, 'mt_facing_node_index')
     pivot_objects = _indexed_objects(readback, 'mt_pivot_node_index')
     anchor_objects = _indexed_objects(readback, 'mt_anchor_node_index')
+    helper_objects = _helper_objects(readback)
     scenes = readback.get('scenes') or []
     target_name = ((scenes[0].get('properties') or {}) if scenes else {}).get('mt_billboard_target') or 'mt_billboard_target'
     try:
@@ -915,14 +953,25 @@ def compare_nodes(rec, package, readback, stats, model=None):
     except (ValueError, TypeError) as failure:
         rec.fail('nodes', 'package', 'the package node worlds cannot be composed: %s' % failure)
         return
+    typed = {index: rules.typed_facing(manifest, node) for index, node in enumerate(nodes)}
+    lever = _facing_lever(manifest, nodes, worlds) if any(kind is not None for kind in typed.values()) else None
+
+    def inserted_name(index):
+        """The helper _facing_insert placed innermost between a typed node's presentation child and its content, or None."""
+        role = rules.typed_facing_attach(nodes[index]['billboard'], typed[index]) if typed[index] is not None else None
+        controller = objects.get(index)
+        if role is None or controller is None:
+            return None
+        return rules.clip_name(str(controller.get('name')) + rules.FACING_HELPER_SUFFIXES[role])
 
     def attach_name(index):
-        """The object a node's children and primitives parent to: its pivot empty or presentation child when it is
-        camera-facing, else its node object."""
+        """The object a node's children and primitives parent to: its pivot empty, else the helper a typed construction
+        inserted, else its presentation child when it is camera-facing; else its node object."""
         node = nodes[index]
         if rules.camera_facing(node):
-            holder = pivot_objects.get(index) if rules.pivot_empty(node) else facing_objects.get(index)
-            return (holder or {}).get('name')
+            if rules.pivot_empty(node):
+                return (pivot_objects.get(index) or {}).get('name')
+            return inserted_name(index) or (facing_objects.get(index) or {}).get('name')
         return (objects.get(index) or {}).get('name')
 
     for index, node in enumerate(nodes):
@@ -958,11 +1007,13 @@ def compare_nodes(rec, package, readback, stats, model=None):
         if expected_parent is None or obj.get('parent') != expected_parent:
             rec.fail(where + '/parent', 'value', 'readback %r, expected %r (package parent %r)' % (obj.get('parent'), expected_parent, parent))
         # object type: the primitive's mesh object only for a lone, unskinned, unsheared primitive of a node that is not
-        # camera-facing (a camera-facing controller never holds geometry)
+        # camera-facing (a camera-facing controller never holds geometry) and, in a version-7 package, is drawn
+        # (import_model._create_node_object: a never-drawn primitive is hidden, so it never shares its controller)
         facing = rules.camera_facing(node)
         primitives = (manifest['meshes'][int(node['mesh'])].get('primitives') or []) if node.get('mesh') is not None else []
         single = (len(primitives) == 1 and node.get('skin') is None and not sheared and rules.billboard_offset(node) is None
-                  and not visibility_split and not facing)
+                  and not visibility_split and not facing
+                  and not (manifest.get('packageVersion') == 7 and rules.never_drawn(manifest, node, primitives[0])))
         if obj.get('type') != ('MESH' if single else 'EMPTY'):
             rec.fail(where + '/type', 'value', 'readback %r, expected %r' % (obj.get('type'), 'MESH' if single else 'EMPTY'))
         # stored transform (rotation: see the module docstring)
@@ -1004,8 +1055,11 @@ def compare_nodes(rec, package, readback, stats, model=None):
         elif not _matrix_equal(obj.get('matrix_parent_inverse'), expected_inverse):
             rec.fail(where + '/matrix_parent_inverse', 'value', 'readback %s, expected %s' % (_brief(obj.get('matrix_parent_inverse')), expected_inverse))
         if facing:
+            names = _facing_names(obj, facing_objects.get(index), anchor_objects.get(index), root_name, target_name)
             _compare_presentation(rec, index, node, obj, facing_objects.get(index), pivot_objects.get(index),
-                                  anchor_objects.get(index), worlds[index], root_name, target_name, stats)
+                                  anchor_objects.get(index), worlds[index], names, manifest, inserted_name(index), stats)
+            if typed[index] is not None:
+                _compare_typed_helpers(rec, index, node, typed[index], names, helper_objects, lever, manifest, stats)
         stats['nodesCompared'] += 1
     # primitive child objects of multi-primitive, skinned, sheared or anchored nodes
     for obj in readback.get('objects') or []:
@@ -1034,10 +1088,114 @@ def compare_nodes(rec, package, readback, stats, model=None):
         stats['primitiveChildrenCompared'] += 1
 
 
-def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, world, root_name, target_name, stats):
+def _facing_names(controller, facing, anchor, root_name, target_name):
+    """Object names by the roles import_rules uses: the controller, the presentation child, the anchor empty, mt_root,
+    the billboard target and every typed-facing helper (``clip_name(<controller name> + suffix)``, as _facing_helper
+    names it)."""
+    names = {'controller': controller.get('name'), 'presentation': (facing or {}).get('name'),
+             'anchor': (anchor or {}).get('name'), 'root': root_name, 'billboard': target_name}
+    for role, suffix in rules.FACING_HELPER_SUFFIXES.items():
+        names[role] = rules.clip_name(str(controller.get('name')) + suffix)
+    return names
+
+
+def _helper_objects(readback):
+    """{(node index, object name): object} for the typed-facing helpers (``mt_billboard_helper_node_index``)."""
+    found = {}
+    for obj in readback.get('objects') or []:
+        props = obj.get('properties') or {}
+        if 'mt_billboard_helper_node_index' in props:
+            found[(int(props['mt_billboard_helper_node_index']), obj.get('name'))] = obj
+    return found
+
+
+def _facing_lever(manifest, nodes, worlds):
+    """import_model._facing_lever (lines 4508-4520) in float64: 2 ** ceil(log2(extent)) meters, where extent is the
+    larger of 1 and 4 x the root scale x the largest |rest document world translation + billboard anchor| over every
+    node. None (the helper locations are then not compared) when a node's value lies within 1e-6 relative of a power of
+    two, where the importer's Float32 worlds could round across it."""
+    root = manifest.get('root') or {}
+    scale = float(root['scale']) if root.get('scale') is not None else float((manifest.get('units') or {}).get('metersPerUnit') or 1.0)
+    extent = 1.0
+    for node, world in zip(nodes, worlds):
+        anchor = np.asarray(rules.vector((node.get('billboard') or {}).get('anchor'), 3, (0.0, 0.0, 0.0)), dtype=np.float64)
+        value = 4.0 * scale * float(np.linalg.norm(np.asarray(world, dtype=np.float64)[:3, 3] + anchor))
+        if value >= 1.0 and abs(value - 2.0 ** round(math.log2(value))) <= 1e-6 * value:
+            return None
+        extent = max(extent, value)
+    return 2.0 ** math.ceil(math.log2(extent))
+
+
+def _compare_typed_helpers(rec, index, node, kind, names, helper_objects, lever, manifest, stats):
+    """The helper empties of a typed construction (import_rules.typed_facing_helpers): presence by name, EMPTY, parent,
+    identity parent inverse, rotation mode QUATERNION, stored location and scale, and exactly the stated constraints."""
+    billboard = node['billboard']
+    root = manifest.get('root') or {}
+    root_scale = float(root['scale']) if root.get('scale') is not None else float((manifest.get('units') or {}).get('metersPerUnit') or 1.0)
+    reflection_scale = rules.typed_facing_reflection_scale(billboard)
+    for role, parent_role, constraints in rules.typed_facing_helpers(billboard, kind):
+        where = 'nodes/%d/typedFacing/%s' % (index, role)
+        helper = helper_objects.get((index, names[role]))
+        if helper is None:
+            rec.fail(where, 'presence', 'no helper %r carrying mt_billboard_helper_node_index %d (kind %s)' % (names[role], index, kind))
+            continue
+        if helper.get('type') != 'EMPTY':
+            rec.fail(where + '/type', 'value', 'readback %r, expected EMPTY' % helper.get('type'))
+        if helper.get('parent') != names[parent_role]:
+            rec.fail(where + '/parent', 'value', 'readback %r, expected %r (%s)' % (helper.get('parent'), names[parent_role], parent_role))
+        if not _matrix_equal(helper.get('matrix_parent_inverse'), IDENTITY4):
+            rec.fail(where + '/matrix_parent_inverse', 'value', 'readback %s, expected identity' % _brief(helper.get('matrix_parent_inverse')))
+        if helper.get('rotation_mode') != 'QUATERNION':
+            rec.fail(where + '/rotation_mode', 'value', 'readback %r, expected QUATERNION' % helper.get('rotation_mode'))
+        location = [0.0, 0.0, 0.0]
+        if role in ('plane', 'camera_up', 'document_up'):
+            if lever is None:
+                location = None
+                stats['typedFacingHelperLocationsNotCompared'] += 1
+            elif role == 'plane':
+                location = [0.0, 0.0, lever]
+            elif role == 'camera_up':
+                location = [0.0, lever, 0.0]
+            else:
+                axis = np.asarray(rules.vector(billboard['lockedAxis'], 3, (0.0, 0.0, 0.0)), dtype=np.float64)
+                location = (axis / np.linalg.norm(axis) * (lever / root_scale)).tolist()
+        actual = [float(v) for v in helper.get('location') or []]
+        if location is not None and (len(actual) != 3 or any(abs(a - e) > 1e-6 * max(1.0, abs(e)) for a, e in zip(actual, location))):
+            rec.fail(where + '/location', 'value', 'readback %r, expected %r' % (helper.get('location'), location))
+        scale = [1.0, 1.0, 1.0]
+        if role == 'reflection':
+            scale = reflection_scale
+        elif role == 'lock':
+            scale = None  # driven by the determinant of the evaluated controller
+        if scale is None:
+            stats['typedFacingDrivenScalesNotCompared'] += 1
+        elif [float(v) for v in helper.get('scale') or []] != scale:
+            rec.fail(where + '/scale', 'value', 'readback %r, expected %r' % (helper.get('scale'), scale))
+        actual_constraints = helper.get('constraints') or []
+        if len(actual_constraints) != len(constraints):
+            rec.fail(where + '/constraints', 'count', 'readback %s, expected %s' % (
+                [(c.get('name'), c.get('type')) for c in actual_constraints], [(c[0], c[1]) for c in constraints]))
+        else:
+            for position, ((name, kind_name, target_role, settings), constraint) in enumerate(zip(constraints, actual_constraints)):
+                cwhere = '%s/constraints/%d' % (where, position)
+                got = (constraint.get('type'), constraint.get('target'))
+                if got != (kind_name, names[target_role]) or (name is not None and constraint.get('name') != name):
+                    rec.fail(cwhere, 'value', 'readback %r, expected %r' % ((constraint.get('name'),) + got,
+                                                                           (name, kind_name, names[target_role])))
+                for key, value in settings.items():
+                    if constraint.get(key) != value:
+                        rec.fail('%s/%s' % (cwhere, key), 'value', 'readback %r, expected %r' % (constraint.get(key), value))
+                if target_role == 'anchor' and constraint.get('space_object') != names['root']:
+                    rec.fail(cwhere + '/space_object', 'value', 'readback %r, expected mt_root %r' % (constraint.get('space_object'), names['root']))
+        stats['typedFacingHelpersCompared'] += 1
+
+
+def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, world, names, manifest, inserted, stats):
     """A camera-facing node's presentation child (and pivot and anchor empties): parentage, identity parent inverse,
     identity location and unit scale, the mt_* identity properties, the billboard properties that moved from the
-    controller, and exactly the anchor and facing constraints import_rules restates."""
+    controller, and exactly the anchor and facing constraints import_rules restates (typed in a version-6 or version-7
+    package). ``inserted`` names the helper a typed construction placed above the pivot empty, or is None."""
+    root_name, target_name = names['root'], names['billboard']
     controller_props = controller.get('properties') or {}
     for moved in ('mt_billboard_constraint', 'mt_billboard_raw_mode'):
         if moved in controller_props:
@@ -1065,7 +1223,7 @@ def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, w
     raw_mode = (node.get('billboard') or {}).get('rawMode')
     expect_property(rec, where + '/properties/mt_billboard_raw_mode', props, 'mt_billboard_raw_mode',
                     int(raw_mode) if raw_mode is not None else None)
-    facing_constraints = rules.billboard_constraints(node, world)
+    facing_constraints = rules.billboard_constraints(node, world, manifest)
     record = props.get('mt_billboard_constraint')
     if record is None:
         rec.fail(where + '/properties/mt_billboard_constraint', 'presence', 'absent, expected the facing constraint record')
@@ -1088,7 +1246,7 @@ def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, w
                                                                              [(e[0], e[1]) for e in expected]))
     else:
         for position, ((name, kind, role, settings), constraint) in enumerate(zip(expected, actual)):
-            want_target = {'billboard': target_name, 'root': root_name, 'anchor': (anchor or {}).get('name')}[role]
+            want_target = names[role]
             got = (constraint.get('name'), constraint.get('type'), constraint.get('target'))
             if got != (name, kind, want_target):
                 rec.fail('%s/constraints/%d' % (where, position), 'value', 'readback %r, expected %r' % (got, (name, kind, want_target)))
@@ -1120,8 +1278,10 @@ def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, w
     expect_property(rec, where + '/properties/mt_name', props, 'mt_name', str(node.get('name') or ''))
     if pivot.get('type') != 'EMPTY':
         rec.fail(where + '/type', 'value', 'readback %r, expected EMPTY' % pivot.get('type'))
-    if pivot.get('parent') != facing.get('name'):
-        rec.fail(where + '/parent', 'value', 'readback %r, expected the presentation child %r' % (pivot.get('parent'), facing.get('name')))
+    expected_parent = inserted or facing.get('name')
+    if pivot.get('parent') != expected_parent:
+        rec.fail(where + '/parent', 'value', 'readback %r, expected %s %r' % (
+            pivot.get('parent'), 'the inserted typed-facing helper' if inserted else 'the presentation child', expected_parent))
     expected_inverse = _child_inverse(node)
     if expected_inverse is None:
         stats['shearedParentInversesNotCompared'] += 1
@@ -1389,18 +1549,30 @@ def compare_absences(rec, package, readback, stats):
         if obj.get('vertex_groups') and not skinned_primitive:
             rec.fail(where + '/vertex_groups', 'presence', '%d vertex group(s) on an object that draws no skinned primitive' % len(obj['vertex_groups']))
         biased = False
+        winding = False
         if is_primitive and node.get('mesh') is not None:
             primitives = manifest['meshes'][int(node['mesh'])].get('primitives') or []
             position = int(props['mt_primitive_index'])
             material = primitives[position].get('material') if 0 <= position < len(primitives) else None
             biased = material is not None and rules.has_depth_bias(materials[int(material)])
+            winding = 0 <= position < len(primitives) and \
+                rules.reflected_face_policy(manifest, node, primitives[position]) == 'drawnWinding'
         for modifier in obj.get('modifiers') or []:
             allowed = (modifier.get('type') == 'ARMATURE' and skinned_primitive) or \
-                      (modifier.get('type') == 'DISPLACE' and modifier.get('name') == 'mt_depth_bias' and biased)
+                      (modifier.get('type') == 'DISPLACE' and modifier.get('name') == 'mt_depth_bias' and biased) or \
+                      (modifier.get('type') == 'NODES' and modifier.get('name') == rules.REFLECTED_FACE_MODIFIER and winding)
             if not allowed:
+                declared = {'ARMATURE': 'skin', 'NODES': 'drawn-winding reflected-face rule'}.get(modifier.get('type'), 'depth bias')
                 rec.fail(where + '/modifiers', 'presence', 'modifier %r (%s) where the package declares no %s'
-                         % (modifier.get('name'), modifier.get('type'), 'skin' if modifier.get('type') == 'ARMATURE' else 'depth bias'))
-        # Only a camera-facing node's presentation child carries mt_billboard* constraints; never its controller.
+                         % (modifier.get('name'), modifier.get('type'), declared))
+        if winding and sum(1 for modifier in obj.get('modifiers') or [] if modifier.get('type') == 'NODES' and
+                           modifier.get('name') == rules.REFLECTED_FACE_MODIFIER) != 1:
+            rec.fail(where + '/modifiers', 'presence', 'expected one %r NODES modifier (the DrawnWinding rule)' % rules.REFLECTED_FACE_MODIFIER)
+        # Only a camera-facing node's presentation child carries mt_billboard* constraints; never its controller. A
+        # typed-facing helper's constraints are compared by _compare_typed_helpers.
+        helper_index = int(props.get('mt_billboard_helper_node_index', -1))
+        if 0 <= helper_index < len(nodes) and rules.typed_facing(manifest, nodes[helper_index]) is not None:
+            continue
         facing_index = int(props.get('mt_facing_node_index', -1))
         billboard = 0 <= facing_index < len(nodes) and rules.camera_facing(nodes[facing_index])
         for constraint in obj.get('constraints') or []:
@@ -1408,6 +1580,34 @@ def compare_absences(rec, package, readback, stats):
                 rec.fail(where + '/constraints', 'presence', 'constraint %r on an object that is not the presentation child of a '
                          'camera-facing node' % constraint.get('name'))
     stats['armatures'] = len(armature_objects)
+
+
+def compare_reflected_faces(rec, package, readback, stats):
+    """Package version 7 (import_model._apply_reflected_faces): each primitive object's ``mt_reflected_face_policy``
+    (``import_rules.reflected_face_policy``), and every 'notDrawn' object hidden in render and viewport. The modifier is
+    compare_absences' check and its driver compare_d_anim's."""
+    manifest = package.manifest
+    nodes = manifest.get('nodes') or []
+    for obj in readback.get('objects') or []:
+        props = obj.get('properties') or {}
+        if 'mt_primitive_index' not in props:
+            continue
+        index = int(props.get('mt_node_index', -1))
+        if not 0 <= index < len(nodes) or nodes[index].get('mesh') is None:
+            continue  # reported by compare_objects_and_properties
+        primitives = manifest['meshes'][int(nodes[index]['mesh'])].get('primitives') or []
+        position = int(props['mt_primitive_index'])
+        if not 0 <= position < len(primitives):
+            continue
+        where = 'objects/%s' % obj.get('name')
+        policy = rules.reflected_face_policy(manifest, nodes[index], primitives[position])
+        expect_property(rec, where + '/properties/mt_reflected_face_policy', props, 'mt_reflected_face_policy', policy)
+        if policy == 'notDrawn' and not (obj.get('hide_render') is True and obj.get('hide_viewport') is True):
+            rec.fail(where + '/hide', 'value', 'a never-drawn primitive shows (hide_render %r, hide_viewport %r)'
+                     % (obj.get('hide_render'), obj.get('hide_viewport')))
+        if policy is not None:
+            stats['reflectedFacePolicies'] += 1
+            stats['reflectedFaceWindingModifiers'] += policy == 'drawnWinding'
 
 
 def compare_import_summary(rec, package, summary):
@@ -1569,6 +1769,16 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
     rec = Recorder(absences)
     compare_absences(rec, package, readback, stats)
     rec.finish()
+
+    reflected = result.check('reflected faces: per-primitive policy and hidden never-drawn objects (package version 7)')
+    rule = rules.reflection_rule(package.manifest)
+    if rule is None:
+        reflected.skip('the package declares no reflected-face rule (package version %s)' % package.manifest.get('packageVersion'))
+    else:
+        rec = Recorder(reflected)
+        compare_reflected_faces(rec, package, readback, stats)
+        rec.finish('%s: %d primitive policies, %d winding modifiers' % (rule, stats['reflectedFacePolicies'],
+                                                                         stats['reflectedFaceWindingModifiers']))
 
     compare_d_anim.compare_animation(result, Recorder, package, readback, stats)
     package.close()

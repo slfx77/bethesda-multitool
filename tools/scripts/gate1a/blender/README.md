@@ -158,13 +158,23 @@ cannot shrink the gate silently.
   presentation child with an identity parent inverse; and, in the animation, no action, NLA track or driver on a
   presentation child, pivot empty or anchor empty (a complete-matrix channel on a camera-facing node without TRS, which
   keys the controller's location, is reported as unmodeled: BMT emits no such node);
+- package versions 6 and 7 (canonical Shared 0152179): a typed billboard with a typed construction
+  (`import_rules.typed_facing`) is compared as `_typed_facing_constraints` builds it: the presentation child's
+  `mt_billboard_NN` constraints (`import_rules.typed_facing_constraints`), every helper empty
+  (`import_rules.typed_facing_helpers`: name, parent, identity parent inverse, rotation mode, stored location and scale,
+  constraints), the node's content under the helper a node lock or a reflection inserts, and every gate and handedness
+  driver (`compare_d_anim.construction_drivers`, exact expression and variables); in version 7, every primitive object's
+  `mt_reflected_face_policy`, the `mt_reflected_face_winding` NODES modifier and its determinant driver exactly on the
+  drawn-winding primitives, never-drawn objects hidden, and no lone never-drawn primitive as its node's mesh object.
+  The restatements were compared with the 0152179 importer's own functions, executed against recording stand-ins for
+  bpy (TestOutput/billboards-reader-20260928, review fixes);
 - every `mt_*` property the importer copies from the package, on nodes, primitive children, materials, images, meshes,
   shape keys, the scene and the root (the stored value, or the JSON text `_set_prop` writes), with the lighting model,
   the blend record's E and T terms and the surface render method they imply, and `mt_attributes` naming attributes
   that exist with their declared type and domain;
 - `mt_native`: every owner a native-state row targets holds exactly its rows, in order, and no other owner holds any;
 - polygon material indices, and no vertex group, modifier, armature or constraint where the package declares no skin,
-  depth bias or billboard.
+  depth bias, billboard or (version 7) drawn-winding reflected-face rule.
 
 What D does NOT compare, stated rather than implied: node ROTATION (readback.py dumps neither `rotation_quaternion` nor
 `matrix_basis`, and the importer sets location, rotation and scale without updating the view layer before it saves, so
@@ -173,7 +183,9 @@ the saved `matrix_world` / `matrix_local` are not guaranteed to reflect them; ro
 and every skip is counted in the result's `stats`); a locked-track constraint on a singular rest world
 (`billboardConstraintsNotCompared`); the material node graphs and their texture bindings (hop F's renders judge the
 drawn result); armature bones and vertex-group weights; the derived `mt_billboard_constraint` JSON beyond its listed
-constraint types (the constraints themselves are compared).
+constraint types (the constraints themselves are compared); a typed-facing helper's lever location when a node's
+extent lies within 1e-6 of a power of two (`typedFacingHelperLocationsNotCompared`), and the driven scale of a
+lock-handedness helper (`typedFacingDrivenScalesNotCompared`).
 
 A synthetic package (`probe_builders.build_d_synthetic`, with its exact dump) joins the corpus samples: reversed winding,
 a degenerate triangle, eight-bit and float colors, two UV sets, tangents, welded n-gons with every attribute domain, an
