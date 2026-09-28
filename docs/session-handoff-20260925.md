@@ -462,15 +462,30 @@ constraints; the mode-4 law overshoots its own 0.1 degree maximum) -> rev3 loop 
 revise/verify rounds until no high or medium item) with the runtime findings folded in. Implementation waits for a clean
 verification; the reader, writer, importer and contract then land together (BMT pins only the complete Shared change).
 
+## 3i. 2026-09-28: the foundation's takeover adopted; the BMT billboard reader emits the extended contract
+
+The weekly limit stopped Bethesda 09-27 ~14:50 mid-workflow. The foundation (owner-authorized) implemented every Shared
+claim we held: scale-relative signed-lane allowance, clock Part B, per-use PREMUL (our route-dependent draft was not
+route-dependent and is withdrawn), D1-confirmed wording, and billboards phase 2's whole Shared side (extended contracts +
+ideal evaluator `5ff50b5`, typed Blender facing `c7bb6e9`, reflected faces `56c5f3a`/`d621afb`, native `f9b94be`). On
+resume Bethesda released all Shared claims (mailbox) and returned to BMT-only work.
+
+| Commit | What |
+| --- | --- |
+| `3f69ae50` | Pin canonical Shared `0152179` + the harness restatement of per-use PREMUL (canonical datablock always CHANNEL_PACKED; a " [PREMUL]" variant only for a declared-premultiplied color base sample on portable Blend/Additive). Chain green; gates 1a/1b PASS; hop D 220/220; hop F both engines; self-check 144/144. |
+| `d572fb94` | The NIF reader emits the extended billboard contract engine-faithfully (RE-25 as re-checked on the real runtime): value & 7, per-mode encodings, thresholds, the mode-5 mirror, DrawnWinding, provenance with evidence text, a scale-sign diagnostic stage. Tests pin the 18 engine vectors + 218 cone/ball cells through Shared's evaluator (worst 4.8e-7; old-mapping control misses by 0.938 rad). Verified: builds 0 errors, targeted 1,287, gates 1a/1b PASS, hop D 220/220 over the VERSION 7 packages, hop F both engines. 74 GLBs now carry the honest `reflected-face-unlowered` Degraded row (the GLB writer's gap, reported to the foundation). |
+
+Housekeeping: 16 merged `bethesda/*` Shared worktrees + branches removed (uncommitted remnants archived in
+`TestOutput/owner-rulings-20260927/worktree-final-state/`); 3 kept (not in main's ancestry). Owner decisions all
+answered 09-27 (D1 = B confirmed; clock jitter not reproduced when imperceptible; scale-relative signed lanes; PREMUL
+route-dependent) and implemented by the foundation.
+
 ## 4. Next steps, in order
 
-1. Billboards phase 2: when the rev3 loop is clean, implement per the final revision (Shared contract + both writers +
-   importer + package version in one branch, then the BMT reader), with the new D-pose hop in real Blender.
-2. Owner decisions still open: D1 (set B provisional; K is a data edit), clock Part B tau (2^-14 or 2^-11) and the
-   Blender tier for its 31 clocks, the console signed-lane allowance (absolute 0.5 mm or scale-relative), PREMUL images
-   feeding render state, the idle.nif/idle.kf naming rule, the X360 NaN node file, placeholder skeletons.
-3. Clock Part B after the tau decision.
-4. X360/PS3 framebuffer model (the display-blend rows still say "not established" for consoles).
+1. Foundation-owned, tracked in its mailbox section: the GLB writer's DrawnWinding lowering (74 honest Degraded rows),
+   the lit single-sided normals row, the billboard evidence-text cost, a scale-sign contract member, native/AWE gates.
+2. BMT next program work (when resumed): the cut-1c plan (`docs/design/` XnGine .3D/.3DC), the A1/A3 BE field rows, and
+   the completion-program queue (Phase F) in this plan's earlier sections.
 
 ## 5. Standing rules that bit today
 
