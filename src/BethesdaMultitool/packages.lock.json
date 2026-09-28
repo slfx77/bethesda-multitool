@@ -102,11 +102,6 @@
           "SixLabors.ImageSharp": "3.1.7"
         }
       },
-      "CommunityToolkit.HighPerformance": {
-        "type": "Transitive",
-        "resolved": "8.4.0",
-        "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
-      },
       "Magick.NET.Core": {
         "type": "Transitive",
         "resolved": "14.14.0",
@@ -169,6 +164,8 @@
       "slfx77.multitool.media": {
         "type": "Project",
         "dependencies": {
+          "BCnEncoder.Net": "[2.2.0, )",
+          "CommunityToolkit.HighPerformance": "[8.4.0, )",
           "SharpGLTF.Core": "[1.0.6, )",
           "SixLabors.ImageSharp": "[3.1.12, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
@@ -187,6 +184,12 @@
         "dependencies": {
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )"
         }
+      },
+      "CommunityToolkit.HighPerformance": {
+        "type": "CentralTransitive",
+        "requested": "[8.4.0, )",
+        "resolved": "8.4.0",
+        "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
       },
       "SixLabors.ImageSharp": {
         "type": "CentralTransitive",
@@ -403,11 +406,6 @@
         "resolved": "8.2.1",
         "contentHash": "LWuhy8cQKJ/MYcy3XafJ916U3gPH/YDvYoNGWyQWN11aiEKCZszzPOTJAOvBjP9yG8vHmIcCyPUt4L82OK47Iw=="
       },
-      "CommunityToolkit.HighPerformance": {
-        "type": "Transitive",
-        "resolved": "8.4.0",
-        "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
-      },
       "CommunityToolkit.WinUI.Extensions": {
         "type": "Transitive",
         "resolved": "8.2.251219",
@@ -587,6 +585,8 @@
       "slfx77.multitool.media": {
         "type": "Project",
         "dependencies": {
+          "BCnEncoder.Net": "[2.2.0, )",
+          "CommunityToolkit.HighPerformance": "[8.4.0, )",
           "SharpGLTF.Core": "[1.0.6, )",
           "SixLabors.ImageSharp": "[3.1.12, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
@@ -627,6 +627,12 @@
           "Vortice.Direct3D12": "[3.8.2, )",
           "Vortice.WinUI": "[3.8.3, )"
         }
+      },
+      "CommunityToolkit.HighPerformance": {
+        "type": "CentralTransitive",
+        "requested": "[8.4.0, )",
+        "resolved": "8.4.0",
+        "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
       },
       "SixLabors.ImageSharp": {
         "type": "CentralTransitive",
