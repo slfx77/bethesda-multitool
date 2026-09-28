@@ -245,8 +245,9 @@ internal static class NifModelAnimationStreamReader
         var info = NifParser.Parse(bytes)
                    ?? throw new InvalidDataException(
                        $"The skeleton '{path}' header could not be parsed (truncated or malformed).");
-        var rejection = NifModelProbe.ScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion) ??
-                        NifModelProbe.GraphScopeRejection(info.BsVersion);
+        var rejection =
+            NifModelProbe.ScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian) ??
+            NifModelProbe.GraphScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian);
         if (rejection is not null)
         {
             throw new NotSupportedException($"The skeleton '{path}' is not a scene graph the reader reads: {rejection}");

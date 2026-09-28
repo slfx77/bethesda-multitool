@@ -1,18 +1,23 @@
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
+using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
 /// <summary>
-///     Cut-2 preparation (TestOutput/cut2-prep-20260928/kf2004): the five FNV-shipped 20.0.0.4 <c>.kf</c> files (the
-///     cut-1b decline controls, byte-identical across the FNV PC, PS3, X360 and FO3 PC Meshes BSAs, and the only five
-///     20.0.0.4 <c>.kf</c> among the 4,316 in the FNV PC Meshes BSA) decode through the one decode path:
+///     Cut-2 preparation (TestOutput/cut2-prep-20260928/kf2004) and carry (kf2004-carry): the five FNV-shipped
+///     20.0.0.4 <c>.kf</c> files (the cut-1b decline controls until cut 2, byte-identical across the FNV PC, PS3, X360
+///     and FO3 PC Meshes BSAs, and the only five 20.0.0.4 <c>.kf</c> among the 4,316 in the FNV PC Meshes BSA) decode
+///     through the one decode path:
 ///     <see cref="NifHeaderLayout" />'s legacy branch, <see cref="NifBlockDecoder" /> strict over every block with the
 ///     layout tiling to the footer, and <see cref="NifControllerSequenceNameTrackReader.TryReadOblivionSequenceView" />.
 ///     Every pinned fact was measured independently by the Python walker in that directory (report.txt, facts.json),
@@ -21,9 +26,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// </summary>
 /// <remarks>
 ///     Controls: the 20.2.0.7 sequence view still refuses every file (as the cut-1b view oracle also asserts); a
-///     corrupted BS version field must keep the decoder's refusal; and the model probe still declines the files with
-///     <c>later-cut(2)</c>; the cut-2 integration flips exactly that last assertion (and the gate-1a/1b expectation
-///     rows) when the read carries the files end to end.
+///     corrupted BS version field must keep the decoder's refusal. Since cut 2 the model probe admits the files as
+///     <c>.kf</c> streams and <see cref="NifModelReader" /> carries each end to end with the manifest's pinned skeleton
+///     (<see cref="Read_CarriesTheFile_WithThePinnedSkeleton" />); the renderer's runtime reader carries their B-spline
+///     tracks (<see cref="RuntimeReader_CarriesTheBsplineTracks" />).
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -222,22 +228,146 @@ public sealed class NifKf2004RetailDecodeTests
     }
 
     /// <summary>
-    ///     The model probe still declines the five files with <c>later-cut(2)</c>: this slice changes no reader gate.
-    ///     The cut-2 integration that carries them end to end flips this assertion to Supported with the <c>.kf</c>
-    ///     suffix, together with the manifest decline rows and the gate-1a/1b expectation rows
-    ///     (TestOutput/cut2-prep-20260928/kf2004/IMPLEMENTATION.md).
+    ///     Cut 2: the model probe admits the five files as <c>.kf</c> animation streams (Supported, Confirmed, the .kf
+    ///     evidence with the file's own user version), and the manifest carries them as rows the reader reads, each
+    ///     with a pinned skeleton. Control: the same bytes with the endian byte flipped to big-endian are outside the
+    ///     key and stay later-cut(2).
     /// </summary>
     [Theory]
     [MemberData(nameof(Rows))]
-    public void Probe_StillDeclines(string entry, string sha256)
+    public void Probe_AdmitsTheFile(string entry, string sha256)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var (_, file, bytes) = Load(entry, sha256);
-        Assert.True(file.IsDeclinedControl, $"{file}: no longer a manifest decline control; update these pins.");
+        Assert.False(file.IsDeclinedControl, $"{file}: still a manifest decline control; the cut-2 carry flips it.");
+        Assert.True(file.NeedsSkeleton, $"{file}: not a .kf the reader reads.");
+        Assert.NotNull(file.Skeleton);
+        var info = NifParser.Parse(bytes);
+        Assert.NotNull(info);
+
         var result = NifModelTestSupport.Probe(bytes);
-        Assert.Equal(ModelProbeKind.Unsupported, result.Kind);
-        Assert.NotNull(result.Reason);
-        Assert.StartsWith("later-cut(2)", result.Reason, StringComparison.Ordinal);
+        Assert.Equal(ModelProbeKind.Supported, result.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, result.Confidence);
+        Assert.Null(result.Reason);
+        Assert.Equal($"NIF 20.0.0.4, user {info.UserVersion}, BS 11, little-endian{NifModelProbe.AnimationStreamSuffix}",
+            result.Evidence!.Description);
+
+        var bigEndian = (byte[])bytes.Clone();
+        bigEndian[Array.IndexOf(bigEndian, (byte)0x0A) + 5] = 0;
+        var control = NifModelTestSupport.Probe(bigEndian);
+        Assert.Equal(ModelProbeKind.Unsupported, control.Kind);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, control.Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Cut 2, end to end: <see cref="NifModelReader" /> reads each file with the manifest's pinned skeleton (given as
+    ///     the explicit skeleton) into a document whose one clip is the sequence, with the measured clock, the measured
+    ///     text keys as events, weight 1 and the accumulation root 'Bip01' bound to a node, transform tracks on skeleton
+    ///     nodes only, every block Typed or NativeOnly with a reason (the NiStringPalette Typed through the bindings, the
+    ///     sequence and its text keys Typed), the clip row carrying the stored palette offsets, and the skeleton
+    ///     provenance naming every distinct target once. Control: a skeleton with no Bip01 node keeps every track native
+    ///     and the read refuses the file for want of an expressible clip.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Rows))]
+    public void Read_CarriesTheFile_WithThePinnedSkeleton(string entry, string sha256)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var (expected, file, bytes) = Load(entry, sha256);
+        Assert.NotNull(file.Skeleton);
+        var skeletonBytes = Cut1bFixtureResolver.Require(Cut1bCoverManifest.Require(file.Skeleton.Sha256));
+        var skeletonName = "pinned/" + file.Skeleton.Entry;
+        var options = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [BethesdaModelRegistration.SkeletonOption] = skeletonName
+        };
+        var info = NifParser.Parse(bytes);
+        Assert.NotNull(info);
+        Assert.True(NifControllerSequenceNameTrackReader.TryReadOblivionSequenceView(bytes, info, info.Blocks[0], out var view));
+        var targets = view.ControlledBlocks.Select(static b => b.NodeName!).Distinct(StringComparer.Ordinal).ToList();
+
+        var result = NifModelTestSupport.ReadWith(bytes, NifModelKfFixtures.OneFile(skeletonName, skeletonBytes),
+            path: entry, options: options);
+
+        var document = result.Document;
+        var clip = Assert.Single(document.Animations);
+        Assert.Equal(expected.SequenceName, clip.Name);
+        var clock = Assert.IsType<SceneAnimationClock>(clip.Clock);
+        Assert.Equal(1f, clock.Frequency);
+        Assert.Equal(0f, clock.StartSeconds);
+        Assert.Equal(expected.StopTime, clock.StopSeconds);
+        Assert.Equal(expected.RawCycle == 0u ? SceneAnimationCycle.Loop : SceneAnimationCycle.Clamp, clock.Cycle);
+        Assert.Equal(expected.TextKeyCount, clip.Events.Count);
+        Assert.Equal(("start", 0f), (clip.Events[0].Text, clip.Events[0].TimeSeconds));
+        Assert.Equal(("end", expected.StopTime), (clip.Events[^1].Text, clip.Events[^1].TimeSeconds));
+        var policy = Assert.IsType<SceneAnimationSourcePolicy>(clip.SourcePolicy);
+        Assert.Equal(1f, policy.Weight);
+        Assert.Equal("Bip01", policy.AccumulationRoot!.SourceName);
+        Assert.NotNull(policy.AccumulationRoot.NodeIndex);
+        Assert.NotEmpty(clip.TransformTracks);
+        Assert.All(clip.TransformTracks, track => Assert.InRange(track.NodeIndex, 0, document.Nodes.Count - 1));
+
+        var coverage = result.Coverage;
+        Assert.Equal(expected.Blocks, coverage.TotalCount);
+        Assert.Equal(0, coverage.DroppedCount);
+        Assert.Equal(ModelSourceCoverageKind.Typed, coverage.GetClassification("block:0").Kind);
+        Assert.Equal(ModelSourceCoverageKind.Typed, coverage.GetClassification("block:2").Kind);
+        Assert.Equal(ModelSourceCoverageKind.Typed, coverage.GetClassification($"block:{expected.TextKeysRef}").Kind);
+        Assert.All(coverage.Classifications, c => Assert.True(
+            c.Kind == ModelSourceCoverageKind.Typed || !string.IsNullOrWhiteSpace(c.Reason),
+            $"{file}: {c.ElementIdentity} is {c.Kind} without a reason."));
+
+        var extras = JsonNode.Parse(clip.ExtrasJson!)!.AsObject()[NifModelAnimationExtras.Key]!.AsObject();
+        var palette = extras["stringPalette"]!.AsObject();
+        Assert.Equal(2, (int)palette["sequencePalette"]!);
+        var stored = palette["controlledBlocks"]!.AsArray();
+        Assert.Equal(73, stored.Count);
+        Assert.Equal(0u, (uint)stored[0]!["nodeNameOffset"]!);
+        Assert.All(stored, b => Assert.Equal(2, (int)b!["palette"]!));
+        Assert.Equal(73, extras["controlledBlocks"]!.AsArray().Count);
+        Assert.All(extras["controlledBlocks"]!.AsArray(),
+            b => Assert.Equal("NiTransformController", (string)b!["controllerType"]!));
+
+        var provenance = JsonNode.Parse(Assert.Single(NifModelTestSupport.Rows(document, NifModelSkeletonProvenance.Kind))
+            .PayloadJson)!.AsObject();
+        var matched = provenance["matched"]!.AsArray().Select(static n => (string)n!["text"]!).ToList();
+        var unmatched = provenance["unmatched"]!.AsArray().Select(static n => (string)n!["name"]!["text"]!).ToList();
+        Assert.NotEmpty(matched);
+        Assert.Equal(targets.OrderBy(static t => t, StringComparer.Ordinal),
+            matched.Concat(unmatched).OrderBy(static t => t, StringComparer.Ordinal));
+        SceneValidation.ValidateStructure(document);
+
+        var other = new NifTestFileBuilder(false, 34);
+        NifModelTestSupport.AddNode(other, other.AddString("Unrelated Root"), []);
+        var refusal = Assert.Throws<NotSupportedException>(() => NifModelTestSupport.ReadWith(bytes,
+            NifModelKfFixtures.OneFile(skeletonName, other.Build()), path: entry, options: options));
+        Assert.StartsWith(NifModelAnimationStreamReader.NoClipExpressibleReason, refusal.Message,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Cut 2: the renderer's runtime reader carries the B-spline transform tracks of the five files as it does on a
+    ///     20.2.0.7 stream, one per NiBSplineCompTransformInterpolator of the header census, counting none of them
+    ///     unsupported; the NiTransformInterpolator tracks are read as before. pistolvariant01.kf, with no B-spline
+    ///     block, is the control that the count is the census's and not a constant.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Rows))]
+    public void RuntimeReader_CarriesTheBsplineTracks(string entry, string sha256)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var (expected, file, bytes) = Load(entry, sha256);
+        var info = NifParser.Parse(bytes);
+        Assert.NotNull(info);
+        var splines = expected.Census.SingleOrDefault(static c => c.Type == "NiBSplineCompTransformInterpolator").Count;
+
+        var clip = Assert.Single(NifControllerSequenceNameTrackReader.ReadAll(bytes, info));
+
+        Assert.Equal(expected.SequenceName, clip.Name);
+        Assert.Equal(0, clip.UnsupportedTransformTrackCount);
+        Assert.Equal(splines, clip.BsplineTracks?.Length ?? 0);
+        Assert.True(clip.Tracks.Length + splines <= 73, $"{file}: {clip.Tracks.Length} tracks and {splines} splines.");
+        Assert.All(clip.BsplineTracks ?? [], static track => Assert.StartsWith("Bip01", track.NodeName, StringComparison.Ordinal));
     }
 
     private static (Expected Expected, Cut1bCoverFile File, byte[] Bytes) Load(string entry, string sha256)

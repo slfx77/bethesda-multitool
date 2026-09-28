@@ -2,25 +2,25 @@
  "tool": "nif_cover.py",
  "manifestSchema": 2,
  "inputs": [
-  "TestOutput/cut1b-cover-20260925/census/00.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/01.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/02.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/03.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/04.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/05.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/06.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/07.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/08.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/09.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/10.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/11.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/12.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/13.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/14.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/15.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/16.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/17.jsonl",
-  "TestOutput/cut1b-cover-20260925/census/18.jsonl"
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/00.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/01.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/02.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/03.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/04.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/05.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/06.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/07.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/08.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/09.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/10.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/11.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/12.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/13.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/14.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/15.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/16.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/17.jsonl",
+  "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/census/18.jsonl"
  ],
  "options": {
   "milpSeconds": 120.0,
@@ -33,27 +33,27 @@
   "mergeKeys": false,
   "scope": "cut1b",
   "payloads": true,
-  "pins": "TestOutput/cut1b-cover-20260925/pins.json"
+  "pins": "TestOutput/cut2-prep-20260928/kf2004-carry/cut1b/pins.json"
  },
  "input": {
   "records": 84957,
   "filteredOut": 0,
   "skippedErrors": 0,
-  "skippedDeclined": 20,
+  "skippedDeclined": 0,
   "unmappedSources": {},
   "outOfScope": 59315
  },
  "totals": {
   "keys": 17,
-  "coverFiles": 165,
+  "coverFiles": 168,
   "floorFiles": 0,
-  "declinedControlFiles": 5,
+  "declinedControlFiles": 0,
   "files": 230,
   "bytes": 27123278,
-  "greedyTotal": 171,
-  "greedyPrunedTotal": 169,
-  "exactTotal": 165,
-  "controlFiles": 34,
+  "greedyTotal": 174,
+  "greedyPrunedTotal": 172,
+  "exactTotal": 168,
+  "controlFiles": 36,
   "pinnedFiles": 48,
   "skeletonFiles": 26,
   "provedOptimalKeys": 17,
@@ -73,13 +73,13 @@
    "fileKind": ".kf",
    "records": 12,
    "recordsWithErrorsSkipped": 0,
-   "recordsDeclined": 12,
-   "uniqueFiles": 0,
-   "distinctItemSets": 0,
+   "recordsDeclined": 0,
+   "uniqueFiles": 3,
+   "distinctItemSets": 1,
    "items": {
-    "blockTypes": 0,
-    "tags": 0,
-    "total": 0
+    "blockTypes": 8,
+    "tags": 22,
+    "total": 30
    },
    "gamePlatforms": {
     "FNV/PC": 3,
@@ -95,38 +95,60 @@
    },
    "cover": {
     "method": "milp",
-    "count": 0,
-    "bytes": 0,
+    "count": 1,
+    "bytes": 17153,
     "greedy": {
-     "count": 0,
-     "bytes": 0
+     "count": 1,
+     "bytes": 17153
     },
     "greedyPruned": {
-     "count": 0,
-     "bytes": 0
+     "count": 1,
+     "bytes": 17153
     },
     "milp": {
      "available": true,
      "status": 0,
-     "message": "empty",
+     "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
      "provedOptimal": true,
      "bytesProved": true,
-     "candidates": 0,
+     "candidates": 1,
      "timeLimitSeconds": 120.0,
-     "countStage": null,
-     "bytesStage": null,
-     "count": 0,
-     "bytes": 0
+     "countStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 1.0,
+      "mip_node_count": 0
+     },
+     "bytesStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 17153.0,
+      "mip_node_count": 0
+     },
+     "mip_gap": 0.0,
+     "mip_dual_bound": 1.0,
+     "mip_node_count": 0,
+     "count": 1,
+     "bytes": 17153
     }
    },
-   "floor": {},
+   "floor": {
+    "FNV/PC": null,
+    "FNV/PS3": null,
+    "FNV/X360": null,
+    "FO3/PC": null
+   },
    "floorUnavailable": [],
    "floorFiles": 0,
-   "declinedControl": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
+   "declinedControl": null,
    "files": [
     {
-     "role": "declined-control",
-     "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+     "role": "cover",
+     "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
      "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
      "sha256": "ae67a97ca68d4c5ca06d1aea412ab873fa6211f906ac924f7e0dcf64c1fd5d2f",
      "identity": "sha256",
@@ -137,21 +159,53 @@
       "FNV/X360",
       "FO3/PC"
      ],
-     "itemCount": 0,
-     "blockTypes": [],
-     "tags": [],
-     "identicalItemSetFiles": 1,
+     "itemCount": 30,
+     "blockTypes": [
+      "NiBSplineBasisData",
+      "NiBSplineCompTransformInterpolator",
+      "NiBSplineData",
+      "NiControllerSequence",
+      "NiStringPalette",
+      "NiTextKeyExtraData",
+      "NiTransformData",
+      "NiTransformInterpolator"
+     ],
+     "tags": [
+      "anim:animated",
+      "anim:bspline:NiBSplineCompTransformInterpolator/rotation/handle",
+      "anim:bspline:NiBSplineCompTransformInterpolator/scale/absent",
+      "anim:bspline:NiBSplineCompTransformInterpolator/translation/absent",
+      "anim:bspline:NiBSplineCompTransformInterpolator/translation/handle",
+      "anim:key:NiTransformData/rotation/LINEAR_KEY",
+      "anim:key:NiTransformData/translation/LINEAR_KEY",
+      "anim:quat:nonUnit",
+      "anim:seq:cb=NiTransformController|NiBSplineCompTransformInterpolator|ctrlRef=n",
+      "anim:seq:cb=NiTransformController|NiTransformInterpolator|ctrlRef=n",
+      "anim:seq:cycle=LOOP",
+      "anim:state:NiBSplineCompTransformInterpolator/rotation/keyed",
+      "anim:state:NiBSplineCompTransformInterpolator/scale/notDriven",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/constant",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/keyed",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/notDriven",
+      "anim:state:NiTransformInterpolator/rotation/constant",
+      "anim:state:NiTransformInterpolator/rotation/keyed+fallback",
+      "anim:state:NiTransformInterpolator/scale/constant",
+      "anim:state:NiTransformInterpolator/scale/notDriven",
+      "anim:state:NiTransformInterpolator/translation/constant",
+      "anim:state:NiTransformInterpolator/translation/keyed+fallback"
+     ],
+     "identicalItemSetFiles": 3,
      "alsoIn": [
+      {
+       "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
+       "gamePlatform": "FNV/X360",
+       "identity": "sha256"
+      },
       {
        "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
        "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
        "gamePlatform": "FNV/PS3",
-       "identity": "sha256"
-      },
-      {
-       "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
-       "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
-       "gamePlatform": "FNV/PC",
        "identity": "sha256"
       },
       {
@@ -161,16 +215,22 @@
        "identity": "sha256"
       }
      ],
-     "declined": "version 20.0.0.4: outside cut 1a (only 20.2.0.7 is walked)",
      "controls": [
       {
-       "name": "decline control: 20.0.0.4 .kf (talk_handsatside_still2.kf)",
-       "note": "plan 1.7: the five FNV 20.0.0.4 .kf stay Unsupported (cut 2); FNV PC Meshes"
+       "name": "carried 20.0.0.4 .kf (cut 2): talk_handsatside_still2.kf",
+       "note": "cut 2 (2026-09-28): the five FNV 20.0.0.4 .kf are read by the model reader as its one pre-20.2.0.5 key (little-endian, user 10 or 11, BS 11) and walked by the probe; carried by pin when the key cover does not choose the file; FNV PC Meshes"
       }
-     ]
+     ],
+     "skeleton": {
+      "sha256": "c6667dd94fd10392f851f748438b7c69c0d2cb407448becae6431d5ed1994c4c",
+      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+      "entry": "meshes/characters/_male/skeleton.nif",
+      "gamePlatform": "FNV/PC",
+      "rule": "walk-up"
+     }
     },
     {
-     "role": "declined-control",
+     "role": "control",
      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
      "entry": "meshes/characters/_male/idleanims/talk_handsatside_moving.kf",
      "sha256": "1f9eefa220b814722068f614e6c9941aa23ce5a4660f1156967a2db555b2d213",
@@ -182,7 +242,7 @@
       "FNV/X360",
       "FO3/PC"
      ],
-     "itemCount": 8,
+     "itemCount": 30,
      "blockTypes": [
       "NiBSplineBasisData",
       "NiBSplineCompTransformInterpolator",
@@ -193,7 +253,30 @@
       "NiTransformData",
       "NiTransformInterpolator"
      ],
-     "tags": [],
+     "tags": [
+      "anim:animated",
+      "anim:bspline:NiBSplineCompTransformInterpolator/rotation/handle",
+      "anim:bspline:NiBSplineCompTransformInterpolator/scale/absent",
+      "anim:bspline:NiBSplineCompTransformInterpolator/translation/absent",
+      "anim:bspline:NiBSplineCompTransformInterpolator/translation/handle",
+      "anim:key:NiTransformData/rotation/LINEAR_KEY",
+      "anim:key:NiTransformData/translation/LINEAR_KEY",
+      "anim:quat:nonUnit",
+      "anim:seq:cb=NiTransformController|NiBSplineCompTransformInterpolator|ctrlRef=n",
+      "anim:seq:cb=NiTransformController|NiTransformInterpolator|ctrlRef=n",
+      "anim:seq:cycle=LOOP",
+      "anim:state:NiBSplineCompTransformInterpolator/rotation/keyed",
+      "anim:state:NiBSplineCompTransformInterpolator/scale/notDriven",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/constant",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/keyed",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/notDriven",
+      "anim:state:NiTransformInterpolator/rotation/constant",
+      "anim:state:NiTransformInterpolator/rotation/keyed+fallback",
+      "anim:state:NiTransformInterpolator/scale/constant",
+      "anim:state:NiTransformInterpolator/scale/notDriven",
+      "anim:state:NiTransformInterpolator/translation/constant",
+      "anim:state:NiTransformInterpolator/translation/keyed+fallback"
+     ],
      "identicalItemSetFiles": 0,
      "alsoIn": [
       {
@@ -215,16 +298,22 @@
        "identity": "sha256"
       }
      ],
-     "declined": "version 20.0.0.4: outside cut 1a (only 20.2.0.7 is walked)",
      "controls": [
       {
-       "name": "decline control: 20.0.0.4 .kf (talk_handsatside_moving.kf)",
-       "note": "plan 1.7: the five FNV 20.0.0.4 .kf stay Unsupported (cut 2); FNV PC Meshes"
+       "name": "carried 20.0.0.4 .kf (cut 2): talk_handsatside_moving.kf",
+       "note": "cut 2 (2026-09-28): the five FNV 20.0.0.4 .kf are read by the model reader as its one pre-20.2.0.5 key (little-endian, user 10 or 11, BS 11) and walked by the probe; carried by pin when the key cover does not choose the file; FNV PC Meshes"
       }
-     ]
+     ],
+     "skeleton": {
+      "sha256": "c6667dd94fd10392f851f748438b7c69c0d2cb407448becae6431d5ed1994c4c",
+      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+      "entry": "meshes/characters/_male/skeleton.nif",
+      "gamePlatform": "FNV/PC",
+      "rule": "walk-up"
+     }
     },
     {
-     "role": "declined-control",
+     "role": "control",
      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
      "entry": "meshes/characters/_male/idleanims/talk_handsatside_moving2.kf",
      "sha256": "1b4799551f26b02524ae9a6bf6c0066361bbf68440494ba95711baa75de3892f",
@@ -236,7 +325,7 @@
       "FNV/X360",
       "FO3/PC"
      ],
-     "itemCount": 8,
+     "itemCount": 30,
      "blockTypes": [
       "NiBSplineBasisData",
       "NiBSplineCompTransformInterpolator",
@@ -247,7 +336,30 @@
       "NiTransformData",
       "NiTransformInterpolator"
      ],
-     "tags": [],
+     "tags": [
+      "anim:animated",
+      "anim:bspline:NiBSplineCompTransformInterpolator/rotation/handle",
+      "anim:bspline:NiBSplineCompTransformInterpolator/scale/absent",
+      "anim:bspline:NiBSplineCompTransformInterpolator/translation/absent",
+      "anim:bspline:NiBSplineCompTransformInterpolator/translation/handle",
+      "anim:key:NiTransformData/rotation/LINEAR_KEY",
+      "anim:key:NiTransformData/translation/LINEAR_KEY",
+      "anim:quat:nonUnit",
+      "anim:seq:cb=NiTransformController|NiBSplineCompTransformInterpolator|ctrlRef=n",
+      "anim:seq:cb=NiTransformController|NiTransformInterpolator|ctrlRef=n",
+      "anim:seq:cycle=LOOP",
+      "anim:state:NiBSplineCompTransformInterpolator/rotation/keyed",
+      "anim:state:NiBSplineCompTransformInterpolator/scale/notDriven",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/constant",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/keyed",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/notDriven",
+      "anim:state:NiTransformInterpolator/rotation/constant",
+      "anim:state:NiTransformInterpolator/rotation/keyed+fallback",
+      "anim:state:NiTransformInterpolator/scale/constant",
+      "anim:state:NiTransformInterpolator/scale/notDriven",
+      "anim:state:NiTransformInterpolator/translation/constant",
+      "anim:state:NiTransformInterpolator/translation/keyed+fallback"
+     ],
      "identicalItemSetFiles": 0,
      "alsoIn": [
       {
@@ -269,13 +381,19 @@
        "identity": "sha256"
       }
      ],
-     "declined": "version 20.0.0.4: outside cut 1a (only 20.2.0.7 is walked)",
      "controls": [
       {
-       "name": "decline control: 20.0.0.4 .kf (talk_handsatside_moving2.kf)",
-       "note": "plan 1.7: the five FNV 20.0.0.4 .kf stay Unsupported (cut 2); FNV PC Meshes"
+       "name": "carried 20.0.0.4 .kf (cut 2): talk_handsatside_moving2.kf",
+       "note": "cut 2 (2026-09-28): the five FNV 20.0.0.4 .kf are read by the model reader as its one pre-20.2.0.5 key (little-endian, user 10 or 11, BS 11) and walked by the probe; carried by pin when the key cover does not choose the file; FNV PC Meshes"
       }
-     ]
+     ],
+     "skeleton": {
+      "sha256": "c6667dd94fd10392f851f748438b7c69c0d2cb407448becae6431d5ed1994c4c",
+      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+      "entry": "meshes/characters/_male/skeleton.nif",
+      "gamePlatform": "FNV/PC",
+      "rule": "walk-up"
+     }
     }
    ]
   },
@@ -291,13 +409,13 @@
    "fileKind": ".kf",
    "records": 8,
    "recordsWithErrorsSkipped": 0,
-   "recordsDeclined": 8,
-   "uniqueFiles": 0,
-   "distinctItemSets": 0,
+   "recordsDeclined": 0,
+   "uniqueFiles": 2,
+   "distinctItemSets": 2,
    "items": {
-    "blockTypes": 0,
-    "tags": 0,
-    "total": 0
+    "blockTypes": 8,
+    "tags": 22,
+    "total": 30
    },
    "gamePlatforms": {
     "FNV/PC": 2,
@@ -313,38 +431,60 @@
    },
    "cover": {
     "method": "milp",
-    "count": 0,
-    "bytes": 0,
+    "count": 2,
+    "bytes": 156401,
     "greedy": {
-     "count": 0,
-     "bytes": 0
+     "count": 2,
+     "bytes": 156401
     },
     "greedyPruned": {
-     "count": 0,
-     "bytes": 0
+     "count": 2,
+     "bytes": 156401
     },
     "milp": {
      "available": true,
      "status": 0,
-     "message": "empty",
+     "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
      "provedOptimal": true,
      "bytesProved": true,
-     "candidates": 0,
+     "candidates": 2,
      "timeLimitSeconds": 120.0,
-     "countStage": null,
-     "bytesStage": null,
-     "count": 0,
-     "bytes": 0
+     "countStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 2.0,
+      "mip_node_count": 0
+     },
+     "bytesStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 156401.0,
+      "mip_node_count": 0
+     },
+     "mip_gap": 0.0,
+     "mip_dual_bound": 2.0,
+     "mip_node_count": 0,
+     "count": 2,
+     "bytes": 156401
     }
    },
-   "floor": {},
+   "floor": {
+    "FNV/PC": null,
+    "FNV/PS3": null,
+    "FNV/X360": null,
+    "FO3/PC": null
+   },
    "floorUnavailable": [],
    "floorFiles": 0,
-   "declinedControl": "meshes/characters/_male/idleanims/eatidle.kf",
+   "declinedControl": null,
    "files": [
     {
-     "role": "declined-control",
-     "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+     "role": "cover",
+     "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
      "entry": "meshes/characters/_male/idleanims/eatidle.kf",
      "sha256": "b08b722812a2403f5e8c445dedc04080cf0d1e0a2401e3940f827fd2ece28b62",
      "identity": "sha256",
@@ -355,21 +495,52 @@
       "FNV/X360",
       "FO3/PC"
      ],
-     "itemCount": 0,
-     "blockTypes": [],
-     "tags": [],
+     "itemCount": 29,
+     "blockTypes": [
+      "NiBSplineBasisData",
+      "NiBSplineCompTransformInterpolator",
+      "NiBSplineData",
+      "NiControllerSequence",
+      "NiStringPalette",
+      "NiTextKeyExtraData",
+      "NiTransformData",
+      "NiTransformInterpolator"
+     ],
+     "tags": [
+      "anim:animated",
+      "anim:bspline:NiBSplineCompTransformInterpolator/rotation/handle",
+      "anim:bspline:NiBSplineCompTransformInterpolator/scale/absent",
+      "anim:bspline:NiBSplineCompTransformInterpolator/translation/absent",
+      "anim:key:NiTransformData/rotation/LINEAR_KEY",
+      "anim:key:NiTransformData/translation/LINEAR_KEY",
+      "anim:quat:nonUnit",
+      "anim:seq:cb=NiTransformController|NiBSplineCompTransformInterpolator|ctrlRef=n",
+      "anim:seq:cb=NiTransformController|NiTransformInterpolator|ctrlRef=n",
+      "anim:seq:cycle=CLAMP",
+      "anim:state:NiBSplineCompTransformInterpolator/rotation/keyed",
+      "anim:state:NiBSplineCompTransformInterpolator/scale/notDriven",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/constant",
+      "anim:state:NiBSplineCompTransformInterpolator/translation/notDriven",
+      "anim:state:NiTransformInterpolator/rotation/constant",
+      "anim:state:NiTransformInterpolator/rotation/keyed+fallback",
+      "anim:state:NiTransformInterpolator/scale/constant",
+      "anim:state:NiTransformInterpolator/scale/notDriven",
+      "anim:state:NiTransformInterpolator/translation/constant",
+      "anim:state:NiTransformInterpolator/translation/keyed+fallback",
+      "anim:state:NiTransformInterpolator/translation/notDriven"
+     ],
      "identicalItemSetFiles": 1,
      "alsoIn": [
+      {
+       "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/characters/_male/idleanims/eatidle.kf",
+       "gamePlatform": "FNV/X360",
+       "identity": "sha256"
+      },
       {
        "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
        "entry": "meshes/characters/_male/idleanims/eatidle.kf",
        "gamePlatform": "FNV/PS3",
-       "identity": "sha256"
-      },
-      {
-       "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
-       "entry": "meshes/characters/_male/idleanims/eatidle.kf",
-       "gamePlatform": "FNV/PC",
        "identity": "sha256"
       },
       {
@@ -379,16 +550,22 @@
        "identity": "sha256"
       }
      ],
-     "declined": "version 20.0.0.4: outside cut 1a (only 20.2.0.7 is walked)",
      "controls": [
       {
-       "name": "decline control: 20.0.0.4 .kf (eatidle.kf)",
-       "note": "plan 1.7: the five FNV 20.0.0.4 .kf stay Unsupported (cut 2); FNV PC Meshes"
+       "name": "carried 20.0.0.4 .kf (cut 2): eatidle.kf",
+       "note": "cut 2 (2026-09-28): the five FNV 20.0.0.4 .kf are read by the model reader as its one pre-20.2.0.5 key (little-endian, user 10 or 11, BS 11) and walked by the probe; carried by pin when the key cover does not choose the file; FNV PC Meshes"
       }
-     ]
+     ],
+     "skeleton": {
+      "sha256": "c6667dd94fd10392f851f748438b7c69c0d2cb407448becae6431d5ed1994c4c",
+      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+      "entry": "meshes/characters/_male/skeleton.nif",
+      "gamePlatform": "FNV/PC",
+      "rule": "walk-up"
+     }
     },
     {
-     "role": "declined-control",
+     "role": "cover",
      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
      "entry": "meshes/characters/_male/idleanims/pistolvariant01.kf",
      "sha256": "d680b381b02175de02b55f984ace8a580c94f1cce086ec596ec91546242c9a79",
@@ -400,7 +577,7 @@
       "FNV/X360",
       "FO3/PC"
      ],
-     "itemCount": 5,
+     "itemCount": 19,
      "blockTypes": [
       "NiControllerSequence",
       "NiStringPalette",
@@ -408,8 +585,23 @@
       "NiTransformData",
       "NiTransformInterpolator"
      ],
-     "tags": [],
-     "identicalItemSetFiles": 0,
+     "tags": [
+      "anim:animated",
+      "anim:key:NiTransformData/rotation/LINEAR_KEY",
+      "anim:key:NiTransformData/translation/LINEAR_KEY",
+      "anim:key:NiTransformData/xyz/QUADRATIC_KEY",
+      "anim:quat:nonUnit",
+      "anim:seq:cb=NiTransformController|NiTransformInterpolator|ctrlRef=n",
+      "anim:seq:cycle=CLAMP",
+      "anim:state:NiTransformInterpolator/rotation/constant",
+      "anim:state:NiTransformInterpolator/rotation/keyed+fallback",
+      "anim:state:NiTransformInterpolator/scale/constant",
+      "anim:state:NiTransformInterpolator/scale/notDriven",
+      "anim:state:NiTransformInterpolator/translation/constant",
+      "anim:state:NiTransformInterpolator/translation/keyed+fallback",
+      "anim:state:NiTransformInterpolator/translation/notDriven"
+     ],
+     "identicalItemSetFiles": 1,
      "alsoIn": [
       {
        "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
@@ -430,13 +622,19 @@
        "identity": "sha256"
       }
      ],
-     "declined": "version 20.0.0.4: outside cut 1a (only 20.2.0.7 is walked)",
      "controls": [
       {
-       "name": "decline control: 20.0.0.4 .kf (pistolvariant01.kf)",
-       "note": "plan 1.7: the five FNV 20.0.0.4 .kf stay Unsupported (cut 2); FNV PC Meshes"
+       "name": "carried 20.0.0.4 .kf (cut 2): pistolvariant01.kf",
+       "note": "cut 2 (2026-09-28): the five FNV 20.0.0.4 .kf are read by the model reader as its one pre-20.2.0.5 key (little-endian, user 10 or 11, BS 11) and walked by the probe; carried by pin when the key cover does not choose the file; FNV PC Meshes"
       }
-     ]
+     ],
+     "skeleton": {
+      "sha256": "c6667dd94fd10392f851f748438b7c69c0d2cb407448becae6431d5ed1994c4c",
+      "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+      "entry": "meshes/characters/_male/skeleton.nif",
+      "gamePlatform": "FNV/PC",
+      "rule": "walk-up"
+     }
     }
    ]
   },
@@ -10676,6 +10874,11 @@
      "identicalItemSetFiles": 2,
      "alsoIn": [],
      "skeletonFor": [
+      "ae67a97ca68d4c5ca06d1aea412ab873fa6211f906ac924f7e0dcf64c1fd5d2f",
+      "1f9eefa220b814722068f614e6c9941aa23ce5a4660f1156967a2db555b2d213",
+      "1b4799551f26b02524ae9a6bf6c0066361bbf68440494ba95711baa75de3892f",
+      "b08b722812a2403f5e8c445dedc04080cf0d1e0a2401e3940f827fd2ece28b62",
+      "d680b381b02175de02b55f984ace8a580c94f1cce086ec596ec91546242c9a79",
       "83eed415d94b2b3cee956e3b5fa6eb882bbae0fc4fe08ba151f4737782521c91",
       "8f0bfd95f8b99e968cd26d880f554503a8fb14796578f117e7942d79be164112",
       "0dca9a1a772fae35b2aeee778c509c4649a31c2f6d7c70c5cbace5790da811b5",
@@ -17821,54 +18024,54 @@
     "addedByPin": true
    },
    {
-    "name": "decline control: 20.0.0.4 .kf (eatidle.kf)",
+    "name": "carried 20.0.0.4 .kf (cut 2): eatidle.kf",
     "sha256": "b08b722812a2403f5e8c445dedc04080cf0d1e0a2401e3940f827fd2ece28b62",
-    "role": "declined-control",
+    "role": "cover",
     "key": "20.0.0.4/uv11/bs11/LE/.kf",
-    "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+    "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
     "entry": "meshes/characters/_male/idleanims/eatidle.kf",
     "addedByPin": false
    },
    {
-    "name": "decline control: 20.0.0.4 .kf (pistolvariant01.kf)",
+    "name": "carried 20.0.0.4 .kf (cut 2): pistolvariant01.kf",
     "sha256": "d680b381b02175de02b55f984ace8a580c94f1cce086ec596ec91546242c9a79",
-    "role": "declined-control",
+    "role": "cover",
     "key": "20.0.0.4/uv11/bs11/LE/.kf",
     "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
     "entry": "meshes/characters/_male/idleanims/pistolvariant01.kf",
-    "addedByPin": true
+    "addedByPin": false
    },
    {
-    "name": "decline control: 20.0.0.4 .kf (talk_handsatside_moving.kf)",
+    "name": "carried 20.0.0.4 .kf (cut 2): talk_handsatside_moving.kf",
     "sha256": "1f9eefa220b814722068f614e6c9941aa23ce5a4660f1156967a2db555b2d213",
-    "role": "declined-control",
+    "role": "control",
     "key": "20.0.0.4/uv10/bs11/LE/.kf",
     "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
     "entry": "meshes/characters/_male/idleanims/talk_handsatside_moving.kf",
     "addedByPin": true
    },
    {
-    "name": "decline control: 20.0.0.4 .kf (talk_handsatside_moving2.kf)",
+    "name": "carried 20.0.0.4 .kf (cut 2): talk_handsatside_moving2.kf",
     "sha256": "1b4799551f26b02524ae9a6bf6c0066361bbf68440494ba95711baa75de3892f",
-    "role": "declined-control",
+    "role": "control",
     "key": "20.0.0.4/uv10/bs11/LE/.kf",
     "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
     "entry": "meshes/characters/_male/idleanims/talk_handsatside_moving2.kf",
     "addedByPin": true
    },
    {
-    "name": "decline control: 20.0.0.4 .kf (talk_handsatside_still2.kf)",
+    "name": "carried 20.0.0.4 .kf (cut 2): talk_handsatside_still2.kf",
     "sha256": "ae67a97ca68d4c5ca06d1aea412ab873fa6211f906ac924f7e0dcf64c1fd5d2f",
-    "role": "declined-control",
+    "role": "cover",
     "key": "20.0.0.4/uv10/bs11/LE/.kf",
-    "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+    "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
     "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
     "addedByPin": false
    }
   ],
   "skeletons": {
-   "kfFiles": 78,
-   "walkUp": 75,
+   "kfFiles": 83,
+   "walkUp": 80,
    "fo3Fallback": 3,
    "missing": [],
    "skeletonFiles": 26,

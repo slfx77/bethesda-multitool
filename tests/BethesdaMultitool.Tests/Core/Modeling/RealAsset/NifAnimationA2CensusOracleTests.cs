@@ -77,6 +77,50 @@ public sealed class NifAnimationA2CensusOracleTests
         Assert.True(diffs.Count == 0, $"{read}:\n  " + string.Join("\n  ", diffs.Take(40)));
     }
 
+    /// <summary>One theory row per 20.0.0.4 manifest file (the five FNV .kf carried since cut 2).</summary>
+    public static TheoryData<string, string> LegacyKfRows()
+    {
+        var rows = new TheoryData<string, string>();
+        foreach (var file in Cut1bCoverManifest.Files)
+        {
+            if (file.Key.StartsWith("20.0.0.4/", StringComparison.Ordinal))
+            {
+                rows.Add(file.Entry, file.Sha256);
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    ///     Cut 2, the five 20.0.0.4 rows: every NiStringPalette of the file is Typed, because every controlled block
+    ///     bound its target through it (D-kf2: the palette is what target resolution consumes), and the file's every
+    ///     animation block is classified once (the theory above). Control: with no decision about it the same block
+    ///     takes the plan 2.1 table row, NativeOnly with <see cref="NifModelAnimationCoverage.StringPaletteCode" />, so
+    ///     the Typed outcome is the reader's decision and not the table's default.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LegacyKfRows))]
+    public void LegacyKfRows_TheStringPaletteIsTypedThroughItsBindings(string entry, string sha256)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var read = Cut1bAnimationStage.Load(entry, sha256);
+        Assert.False(read.File.IsDeclinedControl, $"{read}: still a decline control.");
+        var classifications = NifModelAnimationCoverage.ClassifyFile(read.State, read.Result,
+            TestContext.Current.CancellationToken);
+        var palettes = classifications.Where(c => read.State.Blocks[c.Block].Type == "NiStringPalette").ToList();
+
+        Assert.NotEmpty(palettes);
+        Assert.All(palettes, palette => Assert.True(palette.IsTyped,
+            $"{read}: NiStringPalette block {palette.Block} is {palette.Kind} ('{palette.Reason}')."));
+        Assert.NotEmpty(read.Result.Clips);
+
+        var undecided = NifModelAnimationCoverage.Classify(read.State.Schema, palettes[0].Block, "NiStringPalette", []);
+        Assert.NotNull(undecided);
+        Assert.False(undecided.Value.IsTyped);
+        Assert.Equal(NifModelAnimationCoverage.StringPaletteCode, undecided.Value.Code);
+    }
+
     [Fact]
     public void Control_OneBlockRemovedFromTheClassification_IsReportedUnclassified()
     {
@@ -151,11 +195,6 @@ public sealed class NifAnimationA2CensusOracleTests
         var types = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var file in Cut1bCoverManifest.Files)
         {
-            if (file.IsDeclinedControl)
-            {
-                continue;
-            }
-
             JsonObject record;
             try
             {

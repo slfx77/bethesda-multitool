@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
+using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Core.Formats.Nif.Decoding;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
@@ -23,9 +24,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     identity must keep the decoder's <see cref="NotSupportedException" /> (BS 12, user 9, and 20.0.0.5, which the
 ///     renderer's clip reader accepts but the decoder deliberately does not until a shipped file exists); a corrupted
 ///     sequence body and a truncated file must abort the measure walk and refuse the whole block list
-///     (<see cref="InvalidDataException" />), never emit wrong offsets; and the model probe still declines the
-///     identity with <c>later-cut(2)</c>; the cut-2 integration flips exactly that assertion to Supported with the
-///     <c>.kf</c> suffix, so this pin fails loudly when the gate moves without its oracles.
+///     (<see cref="InvalidDataException" />), never emit wrong offsets; and the model probe admits the identity as a
+///     <c>.kf</c> stream (cut 2) while a 20.0.0.4 scene graph of the same identity stays <c>later-cut(2)</c>.
 /// </remarks>
 public sealed class NifKf2004LegacyDecodeTests
 {
@@ -177,18 +177,28 @@ public sealed class NifKf2004LegacyDecodeTests
     }
 
     /// <summary>
-    ///     The model probe still declines the identity with <c>later-cut(2)</c>: the reader's gate is unchanged by
-    ///     this slice. The cut-2 integration that carries the five files flips this assertion to
-    ///     <see cref="ModelProbeKind.Supported" /> with the <c>.kf</c> evidence suffix, together with the gate-1a and
-    ///     gate-1b expectation rows for those files (TestOutput/cut2-prep-20260928/kf2004/IMPLEMENTATION.md).
+    ///     Cut 2: the model probe admits the identity as a <c>.kf</c> animation stream (Supported, Confirmed, the .kf
+    ///     evidence suffix), together with the gate-1a and gate-1b rows for the five files
+    ///     (TestOutput/cut2-prep-20260928/kf2004-carry/IMPLEMENTATION.md). Control: the scene-graph fixture of the
+    ///     same identity stays later-cut(2), and the header layout still reads it (the decline is the roots', not the
+    ///     header's).
     /// </summary>
     [Fact]
-    public void Probe_StillDeclinesTheLegacyKfIdentity()
+    public void Probe_AdmitsTheLegacyKfIdentity_AndDeclinesItsSceneGraph()
     {
         var result = NifModelTestSupport.Probe(NifKf2004Fixtures.Build());
-        Assert.Equal(ModelProbeKind.Unsupported, result.Kind);
-        Assert.NotNull(result.Reason);
-        Assert.StartsWith("later-cut(2)", result.Reason, StringComparison.Ordinal);
-        Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian", result.Evidence!.Description);
+        Assert.Equal(ModelProbeKind.Supported, result.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, result.Confidence);
+        Assert.Null(result.Reason);
+        Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian" + NifModelProbe.AnimationStreamSuffix,
+            result.Evidence!.Description);
+
+        var sceneGraph = NifKf2004Fixtures.BuildSceneGraph();
+        var control = NifModelTestSupport.Probe(sceneGraph);
+        Assert.Equal(ModelProbeKind.Unsupported, control.Kind);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, control.Reason, StringComparison.Ordinal);
+        var decoder = NifDecodingTestSupport.Open(sceneGraph);
+        Assert.Equal(new[] { "NiNode" }, decoder.Header.BlockTypeNames);
+        Assert.Equal(new[] { 0 }, decoder.ValidateLayout().Roots.ToArray());
     }
 }

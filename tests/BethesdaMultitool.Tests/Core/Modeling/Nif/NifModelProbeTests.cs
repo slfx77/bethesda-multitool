@@ -8,8 +8,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 
 /// <summary>
 ///     The bounded content probe: recognition from the header line alone (never the extension), the scene-graph key
-///     Supported in both byte orders, a .kf stream Supported at its keys (cut-1b slice 10) with the .kf evidence, every
-///     out-of-scope key Unsupported with its stated reason, and Tentative when the header does not fit the 64 KiB prefix.
+///     Supported in both byte orders, a .kf stream Supported at its keys (cut-1b slice 10, and since cut 2 the
+///     little-endian 20.0.0.4 key at user 10 or 11, BS 11) with the .kf evidence, every out-of-scope key Unsupported
+///     with its stated reason (a 20.0.0.4 scene graph, a 20.0.0.4 stream with a block type outside the eight the
+///     reader measured, or a 20.0.0.4 stream at any other user or BS version or in big-endian order, with
+///     later-cut(2)), and Tentative when the header does not fit the 64 KiB prefix.
 /// </summary>
 public class NifModelProbeTests
 {
@@ -85,17 +88,89 @@ public class NifModelProbeTests
         Assert.InRange(evidence.ByteLength, 1, bytes.Length);
     }
 
-    [Fact]
-    public void Version20004_IsUnsupported_LaterCutTwo()
+    /// <summary>
+    ///     Cut 2: the little-endian 20.0.0.4 <c>.kf</c> key (user 10 or 11, BS 11) is Supported and Confirmed with the
+    ///     .kf evidence, its root taken from block 0 because the header has no Block Size array. Control: the same
+    ///     identity over a scene graph (block 0 an NiNode) stays Unsupported with later-cut(2), Confirmed, and its
+    ///     evidence is the plain identity.
+    /// </summary>
+    [Theory]
+    [InlineData(10u)]
+    [InlineData(11u)]
+    public void LegacyKfKey_IsSupported_AsAnAnimationStream(uint userVersion)
     {
-        var prefix = IdentityPrefix("Gamebryo File Format, Version 20.0.0.4", 0x14000004, false, 11, 3, 11);
+        var result = Probe(NifKf2004Fixtures.Build(userVersion: userVersion));
+        var sceneGraph = Probe(NifKf2004Fixtures.BuildSceneGraph());
 
-        var result = Probe(prefix, isComplete: false);
+        Assert.Equal(ModelProbeKind.Supported, result.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, result.Confidence);
+        Assert.Null(result.Reason);
+        Assert.Equal($"NIF 20.0.0.4, user {userVersion}, BS 11, little-endian{NifModelProbe.AnimationStreamSuffix}",
+            result.Evidence!.Description);
+
+        Assert.Equal(ModelProbeKind.Unsupported, sceneGraph.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, sceneGraph.Confidence);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, sceneGraph.Reason, StringComparison.Ordinal);
+        Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian", sceneGraph.Evidence!.Description);
+    }
+
+    /// <summary>
+    ///     Cut 2, the review fix (one definition of the key for both gate instruments): the key identity over a block
+    ///     type outside the eight the reader measured (an Oblivion <c>.kf</c> driving a float or a bool; 17 of 598 in
+    ///     the measured sample) is Unsupported with later-cut(2) naming that type, Confirmed, with the plain identity
+    ///     as evidence, which is the Python probe's decision for the same bytes. Control: the same file without the
+    ///     sixth block is Supported, so a probe deciding from the identity and block 0 alone fails this theory.
+    /// </summary>
+    [Theory]
+    [InlineData("NiFloatData")]
+    [InlineData("NiBoolData")]
+    public void LegacyKfWithAnUnmeasuredBlockType_IsUnsupported_LaterCutTwo(string blockType)
+    {
+        var result = Probe(NifKf2004Fixtures.Build(extraBlockType: blockType));
+        var control = Probe(NifKf2004Fixtures.Build());
 
         Assert.Equal(ModelProbeKind.Unsupported, result.Kind);
         Assert.Equal(ModelProbeConfidence.Confirmed, result.Confidence);
-        Assert.StartsWith("later-cut(2)", result.Reason);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, result.Reason, StringComparison.Ordinal);
+        Assert.Contains($"; {blockType} is not among them", result.Reason, StringComparison.Ordinal);
         Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian", result.Evidence!.Description);
+
+        Assert.Equal(ModelProbeKind.Supported, control.Kind);
+        Assert.Null(control.Reason);
+    }
+
+    /// <summary>
+    ///     Every other 20.0.0.4 identity stays later-cut(2) from the identity alone (Confirmed, the plain evidence): a BS
+    ///     version other than 11, a user version outside 10 and 11, and the big-endian order, each on the .kf bytes that
+    ///     the key admits (the control that the key is exact). A 20.0.0.4 identity prefix with no readable type table
+    ///     (the pre-cut-2 fixture) is Unsupported too, Tentative because block 0 could not be read.
+    /// </summary>
+    [Theory]
+    [InlineData(11u, 12u, false)]
+    [InlineData(9u, 11u, false)]
+    [InlineData(11u, 11u, true)]
+    public void OtherLegacyIdentities_StayUnsupported_LaterCutTwo(uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        var bytes = NifKf2004Fixtures.Build(userVersion: userVersion, bsVersion: bsVersion);
+        if (bigEndian)
+        {
+            var newline = Array.IndexOf(bytes, (byte)0x0A);
+            bytes[newline + 5] = 0; // the endian byte: 0 is big-endian
+        }
+
+        var result = Probe(bytes);
+        var prefix = Probe(IdentityPrefix("Gamebryo File Format, Version 20.0.0.4", 0x14000004, false, 11, 3, 11),
+            isComplete: false);
+
+        Assert.Equal(ModelProbeKind.Unsupported, result.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, result.Confidence);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, result.Reason, StringComparison.Ordinal);
+        Assert.Equal($"NIF 20.0.0.4, user {userVersion}, BS {bsVersion}, {(bigEndian ? "big-endian" : "little-endian")}",
+            result.Evidence!.Description);
+
+        Assert.Equal(ModelProbeKind.Unsupported, prefix.Kind);
+        Assert.Equal(ModelProbeConfidence.Tentative, prefix.Confidence);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, prefix.Reason, StringComparison.Ordinal);
     }
 
     public static TheoryData<byte[], string> OtherVersions => new()

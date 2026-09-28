@@ -39,7 +39,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <item>NiGeomMorpherController: <see cref="MorphUnreachedReason" />.</item>
 ///         <item>Transform controllers (NiKeyframeController and subclasses): <see cref="ControllerUnreachedReason" />; transform interpolators and their data: <see cref="CurveUnreachedReason" />.</item>
 ///         <item>Material, texture and UV controllers, the float, Point3 and color interpolators, the float and Point3 B-splines, and NiFloatData, NiPosData, NiColorData, NiUVData: <see cref="PropertyUnreachedReason" />.</item>
-///         <item>NiStringPalette: <see cref="StringPaletteReason" />.</item>
+///         <item>
+///             NiStringPalette: <see cref="StringPaletteReason" />. Cut 2: in a 20.0.0.4 <c>.kf</c> the palette is what
+///             every controlled block names its target through, so the reader records it Typed when a controlled block
+///             it resolved a target through joined a clip (<see cref="NifModelAnimationReader" />); the row is for a
+///             palette no admitted binding used (a sequence kept native, or a palette nothing references).
+///         </item>
 ///         <item>Any other NiTimeController, NiInterpolator or animation data type: <see cref="OtherControllerReason" />, <see cref="OtherInterpolatorReason" />, <see cref="OtherAnimationDataReason" />.</item>
 ///     </list>
 ///     <para>
@@ -126,8 +131,8 @@ internal static class NifModelAnimationCoverage
     /// <summary>The code of <see cref="CurveUnreachedReason" />.</summary>
     public const string CurveUnreachedCode = "curveUnreached";
 
-    /// <summary>NiStringPalette (a pre-20.1 sequence's string store).</summary>
-    public const string StringPaletteReason = "string palette: no typed vocabulary";
+    /// <summary>NiStringPalette (a pre-20.1 sequence's string store) that no admitted controlled block resolved a target through.</summary>
+    public const string StringPaletteReason = "string palette: no controlled block of a clip bound a target through it";
 
     /// <summary>The code of <see cref="StringPaletteReason" />.</summary>
     public const string StringPaletteCode = "stringPalette";

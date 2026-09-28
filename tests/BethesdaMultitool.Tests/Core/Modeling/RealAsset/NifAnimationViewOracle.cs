@@ -20,9 +20,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     </para>
 ///     <para>
 ///         Of the record's <c>animation</c> facts, these are compared whole (every member but the type and kind labels):
-///         NiControllerSequence (controlled blocks with Priority and names, the raw clock, the anim-note tail),
-///         NiTextKeyExtraData, NiTransformInterpolator and BSRotAccumTransfInterpolator, the B-spline blocks and the key
-///         data blocks. For every controller the 26-byte NiTimeController header is compared, member by member from a
+///         NiControllerSequence (controlled blocks with Priority and names, the raw clock, the anim-note tail; on a
+///         20.0.0.4 stream the Oblivion view's inline names, palette refs and stored offsets beside the resolved
+///         strings, cut 2), NiStringPalette (cut 2), NiTextKeyExtraData, NiTransformInterpolator and
+///         BSRotAccumTransfInterpolator, the B-spline blocks and the key data blocks. For every controller the 26-byte NiTimeController header is compared, member by member from a
 ///         fixed list (links, flags and their named bits, the clock as bits including sentinels), so a header member the
 ///         renderer stops emitting is a difference.
 ///     </para>
@@ -246,6 +247,19 @@ internal static class NifAnimationViewOracle
         {
             case "NiControllerSequence":
             {
+                if (nif.HasInlineStrings)
+                {
+                    // A 20.0.0.4 stream (cut 2): the Oblivion view, which the 20.2.0.7 view refuses.
+                    if (!NifControllerSequenceNameTrackReader.TryReadOblivionSequenceView(bytes, nif, block,
+                            out var legacy))
+                    {
+                        return Refused(report, path);
+                    }
+
+                    RequireExact(legacy.TailExact, report, path);
+                    return NifAnimationViewJson.OblivionSequence(legacy);
+                }
+
                 if (!NifControllerSequenceNameTrackReader.TryReadSequenceView(bytes, nif, block, out var view))
                 {
                     return Refused(report, path);
@@ -253,6 +267,16 @@ internal static class NifAnimationViewOracle
 
                 RequireExact(view.TailExact, report, path);
                 return NifAnimationViewJson.Sequence(view, strings);
+            }
+            case "NiStringPalette":
+            {
+                if (!NifControllerSequenceNameTrackReader.TryReadStringPaletteView(bytes, nif, block, out var palette))
+                {
+                    return Refused(report, path);
+                }
+
+                RequireExact(palette.ConsumedExactly, report, path);
+                return NifAnimationViewJson.StringPalette(palette);
             }
             case "NiTextKeyExtraData":
             {

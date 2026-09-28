@@ -12,7 +12,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     The named-control rows are the plan's own table (docs/design/cut1b-nif-animation-reader-plan-20260925.md,
 ///     "Named controls", and the section 1.5 event controls), each SHA-256 re-measured from its archive with the
 ///     probe's BSA reader on 2026-09-25 (42 of 42 reproduced); the existing Bucket-B B-spline file and the five
-///     20.0.0.4 decline controls were measured the same day. They are independent of the manifest, so a regenerated
+///     20.0.0.4 <c>.kf</c> were measured the same day (decline controls then, carried rows since cut 2, 2026-09-28,
+///     three as their keys' exact cover and two by pin). They are independent of the manifest, so a regenerated
 ///     manifest that loses a control, or pins another copy of it, fails here. The two provisional skeleton pins are the
 ///     two namespace conflicts the census measured on 2026-09-25 that a manifest <c>.kf</c> walks up to.
 /// </remarks>
@@ -170,20 +171,29 @@ public sealed class Cut1bCoverManifestTests
         Assert.Contains("provisional exactly when", exception.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     Cut 2: the manifest carries no decline control any more; the five 20.0.0.4 <c>.kf</c> are rows the reader reads
+    ///     (cover or pinned control, each with a skeleton and its carried-control name), and every <c>.kf</c> pins a
+    ///     skeleton.
+    /// </summary>
     [Fact]
-    public void CheckedInManifest_PinsDeclineControlsAndASkeletonForEveryKf()
+    public void CheckedInManifest_CarriesTheLegacyKfAndPinsASkeletonForEveryKf()
     {
         Assert.SkipWhen(Cut1bCoverManifest.Path is null, $"{Cut1bCoverManifest.RelativePath} is not present.");
         var files = Cut1bCoverManifest.Files;
         Assert.NotEmpty(files);
-        var declined = files.Where(f => f.IsDeclinedControl).ToList();
-        Assert.Equal(5, declined.Count);
-        Assert.All(declined, f =>
+        Assert.DoesNotContain(files, static f => f.IsDeclinedControl);
+        var legacy = files.Where(f => f.Key.StartsWith("20.0.0.4/", StringComparison.Ordinal)).ToList();
+        Assert.Equal(5, legacy.Count);
+        Assert.All(legacy, f =>
         {
             Assert.True(f.IsAnimationStream, f.ToString());
-            Assert.StartsWith("20.0.0.4/", f.Key, StringComparison.Ordinal);
-            Assert.StartsWith("version 20.0.0.4: ", f.Declined, StringComparison.Ordinal);
+            Assert.True(f.NeedsSkeleton, f.ToString());
+            Assert.Null(f.Declined);
+            Assert.True(f.Role is Cut1bCoverFile.CoverRole or Cut1bCoverFile.ControlRole, f.ToString());
+            Assert.Contains(f.Controls, c => c.StartsWith("carried 20.0.0.4 .kf (cut 2): ", StringComparison.Ordinal));
         });
+        Assert.Equal(3, legacy.Count(static f => f.Role == Cut1bCoverFile.CoverRole));
         var kfs = files.Where(f => f.NeedsSkeleton).ToList();
         Assert.NotEmpty(kfs);
         Assert.All(kfs, f => Assert.True(f.Skeleton is not null, $"{f}: {f.SkeletonMissing}"));
@@ -322,19 +332,19 @@ public sealed class Cut1bCoverManifestTests
     [InlineData("existing Bucket-B B-spline file (FnvNightstalkerBsplineAnimationRetailTests)",
         "meshes/creatures/nightstalker/h2hattackleft.kf",
         "5ceb69c927cf1b6bd3532d4ff535178a2b0f668c1d05b038b37828607429e6b8")]
-    [InlineData("decline control: 20.0.0.4 .kf (eatidle.kf)",
+    [InlineData("carried 20.0.0.4 .kf (cut 2): eatidle.kf",
         "meshes/characters/_male/idleanims/eatidle.kf",
         "b08b722812a2403f5e8c445dedc04080cf0d1e0a2401e3940f827fd2ece28b62")]
-    [InlineData("decline control: 20.0.0.4 .kf (pistolvariant01.kf)",
+    [InlineData("carried 20.0.0.4 .kf (cut 2): pistolvariant01.kf",
         "meshes/characters/_male/idleanims/pistolvariant01.kf",
         "d680b381b02175de02b55f984ace8a580c94f1cce086ec596ec91546242c9a79")]
-    [InlineData("decline control: 20.0.0.4 .kf (talk_handsatside_moving.kf)",
+    [InlineData("carried 20.0.0.4 .kf (cut 2): talk_handsatside_moving.kf",
         "meshes/characters/_male/idleanims/talk_handsatside_moving.kf",
         "1f9eefa220b814722068f614e6c9941aa23ce5a4660f1156967a2db555b2d213")]
-    [InlineData("decline control: 20.0.0.4 .kf (talk_handsatside_moving2.kf)",
+    [InlineData("carried 20.0.0.4 .kf (cut 2): talk_handsatside_moving2.kf",
         "meshes/characters/_male/idleanims/talk_handsatside_moving2.kf",
         "1b4799551f26b02524ae9a6bf6c0066361bbf68440494ba95711baa75de3892f")]
-    [InlineData("decline control: 20.0.0.4 .kf (talk_handsatside_still2.kf)",
+    [InlineData("carried 20.0.0.4 .kf (cut 2): talk_handsatside_still2.kf",
         "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
         "ae67a97ca68d4c5ca06d1aea412ab873fa6211f906ac924f7e0dcf64c1fd5d2f")]
     public void NamedControl_IsPinnedAtThePlanDigest(string name, string entry, string sha256)

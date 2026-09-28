@@ -16,6 +16,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     fields the model reader takes from the decoded blocks. Every method checks the block type first and refuses rather
 ///     than guessing.
 /// </summary>
+/// <remarks>
+///     Cut 2, the 20.0.0.4 <c>.kf</c> key (<see cref="NifModelProbe.IsLegacyKfKey" />): the file stores no header string
+///     table and its sequences are the Oblivion layout, so <see cref="Strings" /> is the table
+///     <see cref="NifModelLegacyKfStrings" /> synthesizes from the inline names and the String Palette entries, and
+///     <see cref="TryReadSequence" /> returns the Oblivion view mapped into the 20.2.0.7 shape with synthesized indices;
+///     every other method is unchanged, the track data being layout-identical. <see cref="TryReadLegacySequence" /> keeps
+///     the Oblivion view reachable for the extras and the palette decisions. For any other file nothing here changes.
+/// </remarks>
 internal sealed class NifModelAnimationSource
 {
     /// <summary>The ancestor type of every controller block (nif.xml NiTimeController).</summary>
@@ -43,6 +51,7 @@ internal sealed class NifModelAnimationSource
     private const string UvDataType = "NiUVData";
 
     private readonly byte[] _bytes;
+    private readonly NifModelLegacyKfStrings? _legacy;
 
     /// <summary>Wraps a read state.</summary>
     /// <param name="state">The read state (the file bytes, NifParser's block table and the decoded blocks).</param>
@@ -54,13 +63,20 @@ internal sealed class NifModelAnimationSource
                  segment.Offset == 0 && segment.Count == array.Length
             ? array
             : state.File.ToArray();
+        _legacy = NifModelLegacyKfStrings.TryBuild(_bytes, state.Info, state.Header.Strings.Offset);
     }
 
     /// <summary>The read state.</summary>
     public NifModelReadState State { get; }
 
-    /// <summary>The file's raw header string table.</summary>
-    public NifHeaderStringTable Strings => State.Header.Strings;
+    /// <summary>
+    ///     The file's raw header string table; for a 20.0.0.4 <c>.kf</c> the table synthesized from its inline names and
+    ///     palette entries (<see cref="NifModelLegacyKfStrings" />), which every string index this source hands out indexes.
+    /// </summary>
+    public NifHeaderStringTable Strings => _legacy?.Table ?? State.Header.Strings;
+
+    /// <summary>True for the 20.0.0.4 <c>.kf</c> key (cut 2), whose sequences read through the Oblivion view.</summary>
+    public bool IsLegacyKf => _legacy is not null;
 
     /// <summary>The number of blocks.</summary>
     public int BlockCount => State.Blocks.Count;
@@ -108,16 +124,38 @@ internal sealed class NifModelAnimationSource
         return info.DataOffset + info.Size;
     }
 
-    /// <summary>Reads an NiControllerSequence through the slice-1 view reader.</summary>
+    /// <summary>
+    ///     Reads an NiControllerSequence through the slice-1 view reader; for a 20.0.0.4 <c>.kf</c> the Oblivion view
+    ///     mapped into this shape, its string fields indexing <see cref="Strings" /> (see the type remarks).
+    /// </summary>
     /// <param name="block">The block index.</param>
     /// <param name="view">The view.</param>
-    /// <returns>False when the block is not a readable 20.2.0.7 sequence.</returns>
+    /// <returns>False when the block is not a readable sequence.</returns>
     public bool TryReadSequence(int block, [NotNullWhen(true)] out NifControllerSequenceView? view)
     {
         view = null;
+        if (_legacy is not null)
+        {
+            view = IsBlock(block) ? _legacy.Mapped(block) : null;
+            return view is not null;
+        }
+
         return IsBlock(block) &&
                NifControllerSequenceNameTrackReader.TryReadSequenceView(_bytes, State.Info, State.Info.Blocks[block],
                    out view);
+    }
+
+    /// <summary>
+    ///     The Oblivion view of a 20.0.0.4 <c>.kf</c> sequence (cut 2): the inline names, each controlled block's String
+    ///     Palette ref and five stored offsets beside their resolved text, and the sequence's own palette ref.
+    /// </summary>
+    /// <param name="block">The block index.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>False for any other file, or when the block is not a readable sequence.</returns>
+    public bool TryReadLegacySequence(int block, [NotNullWhen(true)] out NifOblivionControllerSequenceView? view)
+    {
+        view = _legacy is not null && IsBlock(block) ? _legacy.Legacy(block) : null;
+        return view is not null;
     }
 
     /// <summary>Reads the NiTimeController header of any controller block.</summary>

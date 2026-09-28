@@ -35,7 +35,15 @@ SCOPE
     other block type (every .nif: an NiNode at least) is DECLINED: nif.xml gives BS 24 and 25 an
     NiMaterialProperty layout no supported stream has (Ambient/Diffuse "#BSVER# #LT# 26" together
     with Emissive Mult "#BSVER# #GT# 21"), and the corpus holds no .nif at any of the seven.
-    Every other key (3.3.0.13, 4.x, 10.x, 20.0.0.4, 20.0.0.5, bs 83+, ...) is DECLINED with
+    Since cut 2 (2026-09-28) BOTH scopes also walk the little-endian 20.0.0.4 .kf animation stream at
+    user 10 or 11, BS 11 (LEGACY_KF_*: the Oblivion-era .kf identity, of which FNV ships five files; the
+    reader's one pre-20.2.0.5 key), when every block type is one of the eight measured on those five and
+    block 0 is the NiControllerSequence root (the C# probe's root rule); a 20.0.0.4 file of any other
+    shape (big-endian, another user or BS version, a block type outside the eight, so every 20.0.0.4
+    scene graph and the Oblivion .kf driving floats or bools, or another block 0) is declined with a
+    reason naming the version. The C# gate applies the same rules (NifModelProbe.IsLegacyKfKey,
+    LegacyKfBlockTypes, LegacyKfBlockTypeRejection), so the two instruments decline the same files.
+    Every other key (3.3.0.13, 4.x, 10.x, 20.0.0.5, bs 83+, ...) is DECLINED with
     a reason; its block-type table is still listed when the header carries one.
 
     Scope parameter (2026-09-25). parse_header, walk and probe_bytes take scope='cut1a' (the DEFAULT)
@@ -354,6 +362,32 @@ ANIMATION_BS_TYPES = frozenset((
     'NiFloatInterpolator', 'NiFloatData', 'NiPoint3Interpolator', 'NiPosData', 'BSAnimNotes', 'BSAnimNote',
     'BSRotAccumTransfInterpolator', 'BSTreadTransfInterpolator'))
 ANIM_NOTE_TYPE = ['ANT_INVALID', 'ANT_GRABIK', 'ANT_LOOKIK']
+# Cut 2 (2026-09-28): the one pre-20.2.0.5 key walked, as a .kf animation stream only, at BOTH scopes (see SCOPE):
+# little-endian 20.0.0.4 at user 10 or 11, BS 11. That identity is the Oblivion-era .kf identity, NOT the five
+# FNV-shipped files' alone (the only five among the 4,316 .kf of the FNV PC Meshes BSA; byte-identical on FNV
+# PC/PS3/X360 and FO3 PC): measured 2026-09-28 on the first 600 .kf of Oblivion's Meshes BSA, 598 carry it (550 at
+# user 11, 48 at user 10; the other 2 are 10.2.0.0). The header has no Block Size array (since 20.2.0.5) and no
+# string table (since 20.1.0.1), so walk() measures each block by what its parser consumes and every `string` is an
+# inline SizedString. Only the eight block types the five files use were checked against nif.xml at this version
+# (TestOutput/cut2-prep-20260928/kf2004: exact tiling on all five, with counter-shape controls that desync); a
+# 20.0.0.4 file with any other block type is declined, naming the first in sorted order (17 of the 598: NiFloatData
+# 15, NiBoolData 1, NiBSplineCompFloatInterpolator 1; the unmeasured types across them are NiFloatInterpolator,
+# NiFloatData, NiBoolInterpolator, NiBoolData and NiBSplineCompFloatInterpolator), and so is a file whose block 0
+# is not an NiControllerSequence (the C# probe reads the root from block 0, the footer being out of its reach). The
+# C# reader applies the same rules (NifModelProbe.LegacyKfBlockTypes, LegacyKfBlockTypeRejection), so the gate's
+# expectation rows and the reader's probe agree on every file of the identity.
+LEGACY_KF_VERSION = 0x14000004
+LEGACY_KF_USER_VERSIONS = (10, 11)
+LEGACY_KF_BS = 11
+LEGACY_KF_TYPES = frozenset((
+    'NiControllerSequence', 'NiTextKeyExtraData', 'NiStringPalette', 'NiTransformInterpolator', 'NiTransformData',
+    'NiBSplineCompTransformInterpolator', 'NiBSplineData', 'NiBSplineBasisData'))
+# The five ControlledBlock strings a 20.0.0.4 sequence names through its String Palette (nif.xml ControlledBlock at
+# 10.2.0.0 to 20.1.0.0), in file order; each is stored as <name>Offset and resolved into <name> after the walk.
+LEGACY_OFFSET_FIELDS = ('nodeName', 'propertyType', 'controllerType', 'controllerId', 'interpolatorId')
+# Both empty StringOffset sentinels the runtime resolver honors (the five retail files store only 0xFFFFFFFF).
+LEGACY_EMPTY_OFFSETS = (0xFFFFFFFF, 0x0000FFFF)
+LEGACY_PALETTE_ENTRY_MAX = 512  # the runtime resolver's MaxInlineStringBytes
 # Scope (see SCOPE): 'cut1a' (the default) reproduces the cut-1a probe exactly; 'cut1b' is the widened walk.
 SCOPES = ('cut1a', 'cut1b')
 DEFAULT_SCOPE = 'cut1a'
@@ -535,7 +569,10 @@ class Cur:
         return [self.ref(kind) for _ in range(n)]
 
     def string(self):
-        """NiFixedString: index into the header string table."""
+        """NiFixedString: index into the header string table; before 20.1.0.1 (ctx.inline_strings) an inline
+        SizedString, nif.xml `string` until 20.0.0.5."""
+        if self.ctx.inline_strings:
+            return self.sized()
         v = self.u32()
         if v == NULL_REF:
             return None
@@ -573,6 +610,7 @@ class Ctx:
         self.bs = 0
         self.payloads = False  # walk(..., payloads=True): the parsers add a 'payload' key (see PAYLOADS)
         self.scope = DEFAULT_SCOPE  # walk(..., scope=...): see SCOPE
+        self.inline_strings = False  # walk(): the file predates the header string table (20.1.0.1)
         self.S_u16 = struct.Struct(e + 'H')
         self.S_i16 = struct.Struct(e + 'h')
         self.S_u32 = struct.Struct(e + 'I')
@@ -662,8 +700,13 @@ def parse_header(data, scope=None):
         if i >= nt:
             raise Decline('block type index %d beyond the %d-entry type table' % (i, nt))
     h['typeIndex'] = idx
-    # Scope gate: only 20.2.0.7 / uv 11 / bs 14,21,26,32,34 is walked.
-    if ver != SUPPORTED_VERSION:
+    # Scope gate: 20.2.0.7 / uv 11 / bs 14,21,26,32,34 is walked, and since cut 2 the little-endian 20.0.0.4 .kf
+    # animation stream at user 10 or 11, BS 11 (LEGACY_KF_*), at both scopes.
+    if ver == LEGACY_KF_VERSION:
+        reason = legacy_kf_decline(uv, bs, be, names, idx)
+        if reason:
+            raise Decline(reason)
+    elif ver != SUPPORTED_VERSION:
         raise Decline('version %s: outside cut 1a (only 20.2.0.7 is walked)' % vstr(ver))
     if ver >= 0x14020005:
         sizes = list(struct.unpack_from(e + 'I' * nb, data, pos)) if nb else []
@@ -684,6 +727,8 @@ def parse_header(data, scope=None):
     ng = struct.unpack_from(e + 'I', data, pos)[0]
     pos += 4 + 4 * ng
     h['dataStart'] = pos
+    if ver == LEGACY_KF_VERSION:
+        return h  # its user and BS versions are the key's own (legacy_kf_decline checked them)
     if uv != SUPPORTED_USER_VERSION:
         raise Decline('user version %d: outside cut 1a (only 11 is walked)' % uv)
     if bs in ANIMATION_BS and scope == 'cut1b':
@@ -697,6 +742,33 @@ def parse_header(data, scope=None):
         raise Decline('BS version %d: outside cuts 1a and 1b (14, 21, 26, 32, 34 are walked, and 24, 25, 27, 28, '
                       '30, 31, 33 for animation files)' % bs)
     return h
+
+
+def legacy_kf_decline(uv, bs, be, names, idx):
+    """The reason a 20.0.0.4 file is outside the walk (None when it is the LEGACY_KF_* .kf key: the identity, every
+    block's type in LEGACY_KF_TYPES, and block 0 an NiControllerSequence, the three rules NifModelProbe applies):
+    every reason names the version, which is how the C# hop A2 maps it to the reader's later-cut(2) category, and
+    never the phrase 'BS version', which that hop reserves for the 20.2.0.7 animation-only BS keys. The type rule is
+    checked before the root rule so that a scene graph's reason names its first foreign type, as it did before the
+    root rule existed (the checked-in collisionboxstatic.nif row)."""
+    if be:
+        what = 'big-endian'
+    elif uv not in LEGACY_KF_USER_VERSIONS:
+        what = 'user %d' % uv
+    elif bs != LEGACY_KF_BS:
+        what = 'BS %d' % bs
+    else:
+        other = sorted({names[i] for i in idx} - LEGACY_KF_TYPES)
+        if other:
+            return ('version 20.0.0.4: walked only as a .kf animation stream (cut 2); %s is not an animation block '
+                    'checked against nif.xml at this version' % other[0])
+        root = names[idx[0]] if idx else None
+        if root == 'NiControllerSequence':
+            return None
+        return ('version 20.0.0.4: walked only as a .kf animation stream (cut 2); block 0 is %s, not the '
+                'NiControllerSequence root the stream is read from' % (root or 'absent'))
+    return ('version 20.0.0.4: walked only as a little-endian .kf animation stream at user 10 or 11, BS 11 (cut 2); '
+            'this file is %s' % what)
 
 
 def key_string(h):
@@ -1727,6 +1799,16 @@ def p_textkeys(c, o):
     n = c.u32()
     c.count(n, 8)
     kpos = c.p
+    if c.ctx.inline_strings:
+        # Key<string> before 20.1.0.1 (cut 2, the 20.0.0.4 .kf): Time + an inline SizedString, so the keys have no
+        # fixed stride; the times are checked as read, with check_times' rule (non-decreasing, never NaN).
+        keys = [{'time': c.f32(), 'value': c.string()} for _ in range(n)]
+        o['textKeys'] = keys
+        for i in range(1, n):
+            t, prev = keys[i]['time'], keys[i - 1]['time']
+            if t < prev or t != t:
+                raise ProbeError('key times not sorted at key %d of %d (%g after %g)' % (i, n, t, prev))
+        return
     o['textKeys'] = [{'time': c.f32(), 'value': c.string()} for _ in range(n)]
     check_times(c, kpos, n, 8)
 
@@ -1890,7 +1972,39 @@ def p_sequence(c, o):
     every stream walked here); Anim Notes, a Ref to BSAnimNotes, vercond "(#BSVER# #GTE# 24) #AND#
     (#BSVER# #LTE# 28)"; Num Anim Note Arrays (ushort) and Anim Note Arrays (Ref x Num), vercond
     "#BSVER# #GT# 28". Every other field of NiSequence, NiControllerSequence and ControlledBlock in
-    range at 20.2.0.7 carries no vercond."""
+    range at 20.2.0.7 carries no vercond.
+
+    At 20.0.0.4 (cut 2, LEGACY_KF_*): NiSequence.Name and Accum Root Name are inline SizedStrings; a ControlledBlock is
+    the 33-byte palette form of 10.2.0.0 to 20.1.0.0 (Interpolator, Controller, Priority (vercond #BSSTREAM#), String
+    Palette ref, then the five StringOffsets Node Name / Property Type / Controller Type / Controller ID /
+    Interpolator ID); the sequence ends with its own String Palette ref (since 10.1.0.113 until 20.1.0.0) and stores
+    no anim-note field (since 20.2.0.7) and no Phase (until 10.4.0.1). Every offset is kept as <name>Offset and
+    resolved into <name> by resolve_legacy_palettes once the palette blocks have been walked."""
+    if c.ctx.inline_strings:
+        o['name'] = c.sized()
+        n = c.u32()
+        o['arrayGrowBy'] = c.u32()
+        c.count(n, 33)
+        blocks = []
+        for _ in range(n):
+            b = {'interpolator': c.ref('interpolator'), 'controller': c.ref('controller'), 'priority': c.u8(),
+                 'stringPalette': c.ref('palette')}
+            for f in LEGACY_OFFSET_FIELDS:
+                b[f + 'Offset'] = c.u32()
+            for f in LEGACY_OFFSET_FIELDS:
+                b[f] = None
+            blocks.append(b)
+        o['controlledBlocks'] = blocks
+        o['weight'] = c.f32()
+        o['textKeys'] = c.ref('extra')
+        o['cycleType'] = name_of(CYCLE_TYPE, c.u32())
+        o['frequency'] = c.f32()
+        o['startTime'] = c.f32()
+        o['stopTime'] = c.f32()
+        o['manager'] = c.ref('controller')
+        o['accumRootName'] = c.sized()
+        o['stringPalette'] = c.ref('palette')
+        return
     o['name'] = c.string()
     n = c.u32()
     o['arrayGrowBy'] = c.u32()
@@ -2291,14 +2405,19 @@ def walk(data, h, payloads=False, scope=None):
     ctx.bs = h['bsVersion']
     ctx.payloads = bool(payloads)
     ctx.scope = resolve_scope(scope)
+    ctx.inline_strings = h['version'] < 0x14010001
+    # Measure mode (cut 2): a header before 20.2.0.5 carries no Block Size array, so each block's size is what its
+    # parser consumed, the next block starts there, and a block that does not parse (or has no parser) leaves no
+    # trustworthy boundary: the walk aborts and every later block is reported unsized.
+    measure = h['version'] < 0x14020005
     blocks = []
     errors = []
     pos = h['dataStart']
     n = len(data)
     for i in range(nb):
         tn = names[h['typeIndex'][i]]
-        size = h['sizes'][i]
-        end = pos + size
+        size = None if measure else h['sizes'][i]
+        end = n if measure else pos + size
         blk = {'i': i, 'type': tn, 'offset': pos, 'size': size}
         if end > n:
             errors.append('walk truncated: block %d (%s) declares %d bytes at %d, file is %d bytes' % (
@@ -2308,22 +2427,42 @@ def walk(data, h, payloads=False, scope=None):
                            'truncated': True} for j in range(i + 1, nb))
             return blocks, errors
         fn = None if ctx.scope == 'cut1a' and tn in CUT1B_PARSED_TYPES else P.get(tn)
+        if fn is None and measure:
+            errors.append('walk aborted: block %d (%s) has no parser and the header has no Block Size array' % (i, tn))
+            blk['parsed'] = None
+            blocks.append(blk)
+            blocks.extend({'i': j, 'type': names[h['typeIndex'][j]], 'offset': None, 'size': None, 'truncated': True}
+                          for j in range(i + 1, nb))
+            return blocks, errors
         if fn is not None:
             ctx.block_start = pos
             ctx.block_index = i
             c = Cur(data, pos, end, ctx)
             try:
                 fn(c, blk)
-                if c.p != end:
+                if measure:
+                    size = c.p - pos
+                    end = c.p
+                    blk['size'] = size
+                elif c.p != end:
                     raise ProbeError('size mismatch: parsed %d of %d declared bytes' % (c.p - pos, size))
                 blk['parsed'] = True
             except ProbeError as e:
                 errors.append('%s#%d: %s' % (tn, i, e))
                 blk = {'i': i, 'type': tn, 'offset': pos, 'size': size, 'parsed': False, 'error': str(e)}
+                if measure:
+                    errors.append('walk aborted: block %d (%s) did not parse and the header has no Block Size array'
+                                  % (i, tn))
+                    blocks.append(blk)
+                    blocks.extend({'i': j, 'type': names[h['typeIndex'][j]], 'offset': None, 'size': None,
+                                   'truncated': True} for j in range(i + 1, nb))
+                    return blocks, errors
         else:
             blk['parsed'] = None  # no parser: skipped by size
         blocks.append(blk)
         pos = end
+    if measure:
+        resolve_legacy_palettes(blocks, errors)
     # Footer: num roots + refs, ending exactly at EOF.
     if pos + 4 > n:
         errors.append('footer missing')
@@ -2337,6 +2476,48 @@ def walk(data, h, payloads=False, scope=None):
                 if r != NULL_REF and r >= nb:
                     errors.append('footer root %d out of range' % r)
     return blocks, errors
+
+
+def legacy_palette_string(blocks, palette_ref, offset):
+    """One 20.0.0.4 StringOffset resolved through its NiStringPalette exactly as the runtime resolver
+    (NifControllerSequenceNameTrackReader.TryResolvePaletteString) judges it, or None: an empty sentinel
+    (LEGACY_EMPTY_OFFSETS), a ref that is not a parsed NiStringPalette whose repeated Length equals its byte count, an
+    offset at or past the palette end, an offset that does not start a NUL-delimited entry, an entry longer than
+    LEGACY_PALETTE_ENTRY_MAX bytes or with no terminator within them, and an empty or ASCII-whitespace-only entry.
+    The palette text is Latin-1 (one character per byte), so character offsets are byte offsets."""
+    if offset in LEGACY_EMPTY_OFFSETS or palette_ref < 0 or palette_ref >= len(blocks):
+        return None
+    pb = blocks[palette_ref]
+    if pb.get('type') != 'NiStringPalette' or not pb.get('parsed'):
+        return None
+    raw = pb['palette']
+    if pb['length'] != len(raw) or offset >= len(raw):
+        return None
+    if offset > 0 and raw[offset - 1] != '\0':
+        return None
+    end = raw.find('\0', offset, offset + LEGACY_PALETTE_ENTRY_MAX + 1)
+    if end < 0 or end == offset:
+        return None
+    value = raw[offset:end]
+    if not value.strip(' \t\n\x0b\x0c\r'):
+        return None
+    return value
+
+
+def resolve_legacy_palettes(blocks, errors):
+    """After a measure walk: every parsed 20.0.0.4 NiControllerSequence gets each controlled block's five
+    <name>Offset fields resolved into <name> (legacy_palette_string). A non-sentinel offset that does not resolve is
+    reported as an error on the sequence and left None; nothing is guessed."""
+    for b in blocks:
+        if b.get('type') != 'NiControllerSequence' or not b.get('parsed') or 'stringPalette' not in b:
+            continue
+        for ordinal, cb in enumerate(b['controlledBlocks']):
+            for f in LEGACY_OFFSET_FIELDS:
+                off = cb[f + 'Offset']
+                cb[f] = legacy_palette_string(blocks, cb['stringPalette'], off)
+                if cb[f] is None and off not in LEGACY_EMPTY_OFFSETS:
+                    errors.append('NiControllerSequence#%d: controlled block %d %s offset %d does not resolve through '
+                                  'palette %d' % (b['i'], ordinal, f, off, cb['stringPalette']))
 
 
 # =====================================================================================================

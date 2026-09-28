@@ -55,6 +55,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Strings are the Latin-1 text of the stored bytes (one character per byte, so the text is exact), and null for the
 ///         NULL string or an index outside the table; the index beside each keeps the difference.
 ///     </para>
+///     <para>
+///         A sequence of a 20.0.0.4 <c>.kf</c> (cut 2) adds <c>stringPalette</c>: <c>stringTable</c> (the note that the
+///         file stores no header string table, so <c>nameIndex</c>, <c>accumRootNameIndex</c> and the controlled blocks'
+///         <c>*Index</c> members index the table the reader synthesizes, <see cref="NifModelLegacyKfStrings" />, -1 for an
+///         empty sentinel and -2 for an offset that does not resolve), <c>sequencePalette</c> (the sequence's own String
+///         Palette ref as stored) and <c>controlledBlocks</c> (each block's <c>ordinal</c>, <c>palette</c> ref and the five
+///         stored offsets <c>nodeNameOffset</c>, <c>propertyTypeOffset</c>, <c>controllerTypeOffset</c>,
+///         <c>controllerIdOffset</c>, <c>interpolatorIdOffset</c>). The member is absent for every other stream, whose
+///         extras are unchanged.
+///     </para>
 /// </remarks>
 internal static class NifModelAnimationExtras
 {
@@ -76,6 +86,11 @@ internal static class NifModelAnimationExtras
     /// <summary>The <c>kind</c> of an embedded property or visibility controller in the <c>(controllers)</c> clip (slice 14).</summary>
     public const string PropertyKind = "property";
 
+    /// <summary>The <c>stringPalette</c> member's note on the synthesized string table of a 20.0.0.4 stream (cut 2).</summary>
+    public const string SynthesizedStringTableNote =
+        "20.0.0.4: no header string table; the *Index members index the table the reader synthesizes from the inline " +
+        "names and the NiStringPalette entries (-1 an empty sentinel, -2 an offset that does not resolve)";
+
     /// <summary>The ExtrasJson of a sequence clip.</summary>
     /// <param name="sequenceBlock">The NiControllerSequence block.</param>
     /// <param name="view">Its lossless view.</param>
@@ -84,6 +99,7 @@ internal static class NifModelAnimationExtras
     /// <param name="eulerTracks">One source entry per clip Euler rotation track, in track order; null for none.</param>
     /// <param name="morphTracks">One source entry per clip morph track, in emission order; null for none.</param>
     /// <param name="propertyTracks">One source entry per clip property track, in track order; null for none.</param>
+    /// <param name="legacy">The Oblivion view of a 20.0.0.4 sequence (cut 2), whose stored palette refs and offsets are recorded; null otherwise.</param>
     /// <returns>The JSON object text.</returns>
     public static string ForSequence(
         int sequenceBlock,
@@ -92,7 +108,8 @@ internal static class NifModelAnimationExtras
         IReadOnlyList<NifModelTrackSource> tracks,
         IReadOnlyList<NifModelEulerTrackSource>? eulerTracks = null,
         IReadOnlyList<NifModelMorphTrackSource>? morphTracks = null,
-        IReadOnlyList<NifModelPropertyTrackSource>? propertyTracks = null)
+        IReadOnlyList<NifModelPropertyTrackSource>? propertyTracks = null,
+        NifOblivionControllerSequenceView? legacy = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentNullException.ThrowIfNull(strings);
@@ -153,7 +170,39 @@ internal static class NifModelAnimationExtras
             ["morphTracks"] = MorphTracks(morphTracks ?? [], "controlledBlock"),
             ["propertyTracks"] = PropertyTracks(propertyTracks ?? [], "controlledBlock")
         };
+        if (legacy is not null)
+        {
+            clip["stringPalette"] = StringPalette(legacy);
+        }
+
         return new JsonObject { [Key] = clip }.ToJsonString();
+    }
+
+    /// <summary>The <c>stringPalette</c> member of a 20.0.0.4 sequence: the stored palette refs and offsets (see the remarks).</summary>
+    private static JsonObject StringPalette(NifOblivionControllerSequenceView legacy)
+    {
+        var blocks = new JsonArray();
+        for (var ordinal = 0; ordinal < legacy.ControlledBlocks.Length; ordinal++)
+        {
+            var block = legacy.ControlledBlocks[ordinal];
+            blocks.Add(new JsonObject
+            {
+                ["ordinal"] = ordinal,
+                ["palette"] = block.StringPaletteRef,
+                ["nodeNameOffset"] = block.NodeNameOffset,
+                ["propertyTypeOffset"] = block.PropertyTypeOffset,
+                ["controllerTypeOffset"] = block.ControllerTypeOffset,
+                ["controllerIdOffset"] = block.ControllerIdOffset,
+                ["interpolatorIdOffset"] = block.InterpolatorIdOffset
+            });
+        }
+
+        return new JsonObject
+        {
+            ["stringTable"] = SynthesizedStringTableNote,
+            ["sequencePalette"] = legacy.StringPaletteRef,
+            ["controlledBlocks"] = blocks
+        };
     }
 
     /// <summary>The ExtrasJson of the <c>(controllers)</c> clip.</summary>

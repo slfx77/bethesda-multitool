@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     files included: the reader's <see cref="ModelSourceCoverage" /> census equals the header block table the
 ///     independent Python probe recorded (count and the type name of every block index), every census element is
 ///     classified Typed or NativeOnly with a reason and nothing is Dropped; a file the probe declines is declined by the
-///     reader's probe in the same category (<c>later-cut(2)</c> for 20.0.0.4, <c>other version</c> for the NetImmerse
-///     3.x/4.x markers) and refused by its read. Since cut-1b slice 10 the reader admits every <c>.kf</c> animation stream
+///     reader's probe in the same category (<c>later-cut(2)</c> for a 20.0.0.4 scene graph, <c>other version</c> for the
+///     NetImmerse 3.x/4.x markers) and refused by its read. Since cut 2 the little-endian 20.0.0.4 <c>.kf</c> at user
+///     10 or 11, BS 11 is admitted like every other stream (<see cref="LegacyKf_IsAdmitted_AndItsSceneGraphTwinStaysDeclined" />). Since cut-1b slice 10 the reader admits every <c>.kf</c> animation stream
 ///     at 20.2.0.7, user 11 (the BS 24-33 streams the cut-1a probe declines by BS version included): its probe is
 ///     Supported with the <c>.kf</c> evidence, its read here (an in-memory source holding the file alone, so no
 ///     skeleton) refuses it with owner ruling D4's reason, and its header block table still matches. On a
@@ -98,6 +99,54 @@ public sealed class NifModelCoverageOracleTests
         {
             AssertCoverage(file, bytes, expectation);
         }
+    }
+
+    /// <summary>
+    ///     Cut 2: the manifest's 20.0.0.4 <c>.kf</c> rows (talk_handsatside_still2.kf and the uv11 key's cover, eatidle.kf)
+    ///     are walked by the probe and admitted by the reader's probe with the .kf evidence, and the manifest's 20.0.0.4
+    ///     scene graph (collisionboxstatic.nif, the same identity's decline control) is declined by both in the
+    ///     later-cut(2) category and refused by the read with that reason. Each is the other's control: the version key is
+    ///     the same, only the roots differ.
+    /// </summary>
+    [Fact]
+    public void LegacyKf_IsAdmitted_AndItsSceneGraphTwinStaysDeclined()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var legacy = Cut1aCoverManifest.Files.Where(f => f.Key.StartsWith("20.0.0.4/", StringComparison.Ordinal))
+            .ToList();
+        var streams = legacy.Where(static f => f.IsAnimationStream).ToList();
+        var sceneGraphs = legacy.Where(static f => !f.IsAnimationStream).ToList();
+        Assert.NotEmpty(streams);
+        var twin = Assert.Single(sceneGraphs);
+        Assert.EndsWith("collisionboxstatic.nif", twin.Entry, StringComparison.Ordinal);
+        Assert.True(twin.IsDeclinedControl);
+
+        foreach (var stream in streams)
+        {
+            Assert.False(stream.IsDeclinedControl, $"{stream}: still a decline control.");
+            var expectation = Cut1aProbeExpectations.Require(stream);
+            Assert.Null(expectation["declined"]);
+            var bytes = Cut1aFixtureResolver.Require(stream);
+            var probe = NifModelTestSupport.Probe(bytes);
+            Assert.Equal(ModelProbeKind.Supported, probe.Kind);
+            Assert.Equal(ModelProbeConfidence.Confirmed, probe.Confidence);
+            Assert.StartsWith("NIF 20.0.0.4, user ", probe.Evidence!.Description, StringComparison.Ordinal);
+            Assert.EndsWith(NifModelProbe.AnimationStreamSuffix, probe.Evidence.Description, StringComparison.Ordinal);
+            var failure = Assert.Throws<NotSupportedException>(() => Read(bytes, stream));
+            Assert.StartsWith(NifModelSkeletonResolver.NoSkeletonReason, failure.Message, StringComparison.Ordinal);
+        }
+
+        var twinExpectation = Cut1aProbeExpectations.Require(twin);
+        var twinDeclined = Text(twinExpectation["declined"]);
+        Assert.NotNull(twinDeclined);
+        Assert.Equal(LaterCutTwo, DeclineCategory(twinDeclined));
+        var twinBytes = Cut1aFixtureResolver.Require(twin);
+        var twinProbe = NifModelTestSupport.Probe(twinBytes);
+        Assert.Equal(ModelProbeKind.Unsupported, twinProbe.Kind);
+        Assert.StartsWith(LaterCutTwo, twinProbe.Reason, StringComparison.Ordinal);
+        Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian", twinProbe.Evidence!.Description);
+        var twinFailure = Assert.Throws<NotSupportedException>(() => Read(twinBytes, twin));
+        Assert.StartsWith(LaterCutTwo, twinFailure.Message, StringComparison.Ordinal);
     }
 
     /// <summary>The probe declines the file: the reader's probe declines it in the same category and its read refuses it.</summary>

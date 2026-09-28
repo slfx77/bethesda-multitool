@@ -257,6 +257,63 @@ internal static class NifAnimationViewJson
         return sequence;
     }
 
+    /// <summary>
+    ///     The probe's record of a 20.0.0.4 NiControllerSequence (cut 2, <c>p_sequence</c> at the inline-string
+    ///     branch): the inline Name and Accum Root Name as Latin-1 text of their stored bytes, each controlled block's
+    ///     refs, Priority, String Palette ref, the five stored offsets and the five resolved strings, the raw clock and the
+    ///     sequence's own palette ref.
+    /// </summary>
+    public static JsonObject OblivionSequence(NifOblivionControllerSequenceView view)
+    {
+        var blocks = new JsonArray();
+        foreach (var block in view.ControlledBlocks)
+        {
+            blocks.Add(new JsonObject
+            {
+                ["interpolator"] = block.InterpolatorRef,
+                ["controller"] = block.ControllerRef,
+                ["priority"] = block.Priority,
+                ["stringPalette"] = block.StringPaletteRef,
+                ["nodeNameOffset"] = block.NodeNameOffset,
+                ["propertyTypeOffset"] = block.PropertyTypeOffset,
+                ["controllerTypeOffset"] = block.ControllerTypeOffset,
+                ["controllerIdOffset"] = block.ControllerIdOffset,
+                ["interpolatorIdOffset"] = block.InterpolatorIdOffset,
+                ["nodeName"] = block.NodeName,
+                ["propertyType"] = block.PropertyType,
+                ["controllerType"] = block.ControllerType,
+                ["controllerId"] = block.ControllerId,
+                ["interpolatorId"] = block.InterpolatorId
+            });
+        }
+
+        return new JsonObject
+        {
+            ["name"] = Encoding.Latin1.GetString(view.NameBytes.Span),
+            ["arrayGrowBy"] = view.ArrayGrowBy,
+            ["controlledBlocks"] = blocks,
+            ["weightBits"] = view.WeightBits,
+            ["textKeys"] = view.TextKeysRef,
+            ["cycleType"] = CycleName(view.RawCycle),
+            ["frequencyBits"] = view.FrequencyBits,
+            ["startTimeBits"] = view.StartTimeBits,
+            ["stopTimeBits"] = view.StopTimeBits,
+            ["manager"] = view.ManagerRef,
+            ["accumRootName"] = Encoding.Latin1.GetString(view.AccumRootNameBytes.Span),
+            ["stringPalette"] = view.StringPaletteRef
+        };
+    }
+
+    /// <summary>The probe's record of an NiStringPalette (<c>p_stringpalette</c>): the palette as Latin-1 text and the repeated Length.</summary>
+    public static JsonObject StringPalette(in NifStringPaletteView view)
+    {
+        return new JsonObject
+        {
+            ["palette"] = Encoding.Latin1.GetString(view.Palette.Span),
+            ["length"] = view.Length
+        };
+    }
+
     /// <summary>An NiTextKeyExtraData's animation facts: the name and every key as stored, labels as Latin-1.</summary>
     public static JsonObject TextKeys(NifTextKeyExtraDataView view, NifHeaderStringTable strings)
     {

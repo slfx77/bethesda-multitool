@@ -18,25 +18,28 @@
   "floor": true,
   "keyFilter": [],
   "sourceMap": null,
-  "mergeKeys": false
+  "mergeKeys": false,
+  "pins": "TestOutput/cut2-prep-20260928/kf2004-carry/cut1a/pins.json"
  },
  "input": {
   "records": 96694,
   "filteredOut": 0,
   "skippedErrors": 0,
-  "skippedDeclined": 2321,
+  "skippedDeclined": 2296,
   "unmappedSources": {}
  },
  "totals": {
   "keys": 17,
-  "coverFiles": 219,
+  "coverFiles": 221,
   "floorFiles": 1,
-  "declinedControlFiles": 11,
-  "files": 231,
-  "bytes": 38578480,
-  "greedyTotal": 237,
-  "greedyPrunedTotal": 236,
-  "exactTotal": 219,
+  "declinedControlFiles": 10,
+  "files": 232,
+  "bytes": 38605954,
+  "greedyTotal": 239,
+  "greedyPrunedTotal": 238,
+  "exactTotal": 221,
+  "controlFiles": 0,
+  "pinnedFiles": 1,
   "provedOptimalKeys": 17,
   "bytesProvedKeys": 17,
   "exactUnprovedKeys": 0
@@ -112,7 +115,8 @@
      "blockTypes": [],
      "tags": [],
      "identicalItemSetFiles": 1,
-     "alsoIn": []
+     "alsoIn": [],
+     "declined": "version 3.3.0.13: no block-type table, no block sizes (cut 2 or later)"
     }
    ]
   },
@@ -186,7 +190,8 @@
      "blockTypes": [],
      "tags": [],
      "identicalItemSetFiles": 1,
-     "alsoIn": []
+     "alsoIn": [],
+     "declined": "version 4.2.1.0: no block-type table, no block sizes (cut 2 or later)"
     }
    ]
   },
@@ -201,13 +206,13 @@
    "endianness": "LE",
    "records": 15,
    "recordsWithErrorsSkipped": 0,
-   "recordsDeclined": 15,
-   "uniqueFiles": 0,
-   "distinctItemSets": 0,
+   "recordsDeclined": 0,
+   "uniqueFiles": 3,
+   "distinctItemSets": 1,
    "items": {
-    "blockTypes": 0,
-    "tags": 0,
-    "total": 0
+    "blockTypes": 8,
+    "tags": 3,
+    "total": 11
    },
    "gamePlatforms": {
     "FNV/PC": 6,
@@ -224,39 +229,61 @@
    },
    "cover": {
     "method": "milp",
-    "count": 0,
-    "bytes": 0,
+    "count": 1,
+    "bytes": 17153,
     "greedy": {
-     "count": 0,
-     "bytes": 0
+     "count": 1,
+     "bytes": 17153
     },
     "greedyPruned": {
-     "count": 0,
-     "bytes": 0
+     "count": 1,
+     "bytes": 17153
     },
     "milp": {
      "available": true,
      "status": 0,
-     "message": "empty",
+     "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
      "provedOptimal": true,
      "bytesProved": true,
-     "candidates": 0,
+     "candidates": 1,
      "timeLimitSeconds": 120.0,
-     "countStage": null,
-     "bytesStage": null,
-     "count": 0,
-     "bytes": 0
+     "countStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 1.0,
+      "mip_node_count": 0
+     },
+     "bytesStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 17153.0,
+      "mip_node_count": 0
+     },
+     "mip_gap": 0.0,
+     "mip_dual_bound": 1.0,
+     "mip_node_count": 0,
+     "count": 1,
+     "bytes": 17153
     }
    },
-   "floor": {},
+   "floor": {
+    "FNV/PC": null,
+    "FNV/PS3": null,
+    "FNV/X360": null,
+    "FO3/PC": null
+   },
    "floorUnavailable": [],
    "floorFiles": 0,
-   "declinedControl": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
+   "declinedControl": null,
    "files": [
     {
-     "role": "declined-control",
-     "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
-     "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
+     "role": "cover",
+     "source": "Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes",
+     "entry": "characters/_male/idleanims/talk_handsatside_still2.kf",
      "sha256": "ae67a97ca68d4c5ca06d1aea412ab873fa6211f906ac924f7e0dcf64c1fd5d2f",
      "identity": "sha256",
      "size": 17153,
@@ -266,11 +293,30 @@
       "FNV/X360",
       "FO3/PC"
      ],
-     "itemCount": 0,
-     "blockTypes": [],
-     "tags": [],
-     "identicalItemSetFiles": 1,
+     "itemCount": 11,
+     "blockTypes": [
+      "NiBSplineBasisData",
+      "NiBSplineCompTransformInterpolator",
+      "NiBSplineData",
+      "NiControllerSequence",
+      "NiStringPalette",
+      "NiTextKeyExtraData",
+      "NiTransformData",
+      "NiTransformInterpolator"
+     ],
+     "tags": [
+      "cycle=LOOP",
+      "interp=NiBSplineCompTransformInterpolator",
+      "interp=NiTransformInterpolator"
+     ],
+     "identicalItemSetFiles": 3,
      "alsoIn": [
+      {
+       "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
+       "gamePlatform": "FNV/X360",
+       "identity": "sha256"
+      },
       {
        "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
        "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
@@ -281,12 +327,6 @@
        "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
        "entry": "meshes/characters/_male/idleanims/talk_handsatside_still2.kf",
        "gamePlatform": "FO3/PC",
-       "identity": "sha256"
-      },
-      {
-       "source": "Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes",
-       "entry": "characters/_male/idleanims/talk_handsatside_still2.kf",
-       "gamePlatform": "FNV/PC",
        "identity": "sha256"
       },
       {
@@ -310,13 +350,13 @@
    "endianness": "LE",
    "records": 15,
    "recordsWithErrorsSkipped": 0,
-   "recordsDeclined": 15,
-   "uniqueFiles": 0,
-   "distinctItemSets": 0,
+   "recordsDeclined": 5,
+   "uniqueFiles": 2,
+   "distinctItemSets": 2,
    "items": {
-    "blockTypes": 0,
-    "tags": 0,
-    "total": 0
+    "blockTypes": 8,
+    "tags": 3,
+    "total": 11
    },
    "gamePlatforms": {
     "FNV/PC": 6,
@@ -333,35 +373,114 @@
    },
    "cover": {
     "method": "milp",
-    "count": 0,
-    "bytes": 0,
+    "count": 1,
+    "bytes": 27474,
     "greedy": {
-     "count": 0,
-     "bytes": 0
+     "count": 1,
+     "bytes": 27474
     },
     "greedyPruned": {
-     "count": 0,
-     "bytes": 0
+     "count": 1,
+     "bytes": 27474
     },
     "milp": {
      "available": true,
      "status": 0,
-     "message": "empty",
+     "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
      "provedOptimal": true,
      "bytesProved": true,
-     "candidates": 0,
+     "candidates": 2,
      "timeLimitSeconds": 120.0,
-     "countStage": null,
-     "bytesStage": null,
-     "count": 0,
-     "bytes": 0
+     "countStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 1.0,
+      "mip_node_count": 0
+     },
+     "bytesStage": {
+      "status": 0,
+      "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+      "success": true,
+      "mip_gap": 0.0,
+      "mip_dual_bound": 27474.0,
+      "mip_node_count": 0
+     },
+     "mip_gap": 0.0,
+     "mip_dual_bound": 1.0,
+     "mip_node_count": 0,
+     "count": 1,
+     "bytes": 27474
     }
    },
-   "floor": {},
+   "floor": {
+    "FNV/PC": null,
+    "FNV/PS3": null,
+    "FNV/X360": null,
+    "FO3/PC": null
+   },
    "floorUnavailable": [],
    "floorFiles": 0,
-   "declinedControl": "meshes/triggers/collisionboxstatic.nif",
+   "declinedControl": null,
    "files": [
+    {
+     "role": "cover",
+     "source": "Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes",
+     "entry": "characters/_male/idleanims/eatidle.kf",
+     "sha256": "b08b722812a2403f5e8c445dedc04080cf0d1e0a2401e3940f827fd2ece28b62",
+     "identity": "sha256",
+     "size": 27474,
+     "gamePlatforms": [
+      "FNV/PC",
+      "FNV/PS3",
+      "FNV/X360",
+      "FO3/PC"
+     ],
+     "itemCount": 11,
+     "blockTypes": [
+      "NiBSplineBasisData",
+      "NiBSplineCompTransformInterpolator",
+      "NiBSplineData",
+      "NiControllerSequence",
+      "NiStringPalette",
+      "NiTextKeyExtraData",
+      "NiTransformData",
+      "NiTransformInterpolator"
+     ],
+     "tags": [
+      "cycle=CLAMP",
+      "interp=NiBSplineCompTransformInterpolator",
+      "interp=NiTransformInterpolator"
+     ],
+     "identicalItemSetFiles": 1,
+     "alsoIn": [
+      {
+       "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/characters/_male/idleanims/eatidle.kf",
+       "gamePlatform": "FNV/X360",
+       "identity": "sha256"
+      },
+      {
+       "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+       "entry": "meshes/characters/_male/idleanims/eatidle.kf",
+       "gamePlatform": "FNV/PS3",
+       "identity": "sha256"
+      },
+      {
+       "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/characters/_male/idleanims/eatidle.kf",
+       "gamePlatform": "FO3/PC",
+       "identity": "sha256"
+      },
+      {
+       "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/characters/_male/idleanims/eatidle.kf",
+       "gamePlatform": "FNV/PC",
+       "identity": "sha256"
+      }
+     ]
+    },
     {
      "role": "declined-control",
      "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
@@ -375,10 +494,20 @@
       "FNV/X360",
       "FO3/PC"
      ],
-     "itemCount": 0,
-     "blockTypes": [],
+     "itemCount": 9,
+     "blockTypes": [
+      "BSXFlags",
+      "NiMaterialProperty",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTriStrips",
+      "NiTriStripsData",
+      "bhkBoxShape",
+      "bhkCollisionObject",
+      "bhkRigidBodyT"
+     ],
      "tags": [],
-     "identicalItemSetFiles": 1,
+     "identicalItemSetFiles": 0,
      "alsoIn": [
       {
        "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
@@ -403,6 +532,13 @@
        "entry": "meshes/triggers/collisionboxstatic.nif",
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
+      }
+     ],
+     "declined": "version 20.0.0.4: walked only as a .kf animation stream (cut 2); BSXFlags is not an animation block checked against nif.xml at this version",
+     "controls": [
+      {
+       "name": "decline control: 20.0.0.4 scene graph (collisionboxstatic.nif)",
+       "note": "cut 2 (2026-09-28): a 20.0.0.4 SCENE GRAPH stays declined (later-cut(2)) while the 20.0.0.4 .kf of the same key is read; pinned because the key now has a cover and the tool keeps an automatic decline control only for a wholly declined key"
       }
      ]
     }
@@ -1156,7 +1292,8 @@
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
       }
-     ]
+     ],
+     "declined": "BS version 24: outside cut 1a (only 14, 21, 26, 32, 34 are walked)"
     }
    ]
   },
@@ -1265,7 +1402,8 @@
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
       }
-     ]
+     ],
+     "declined": "BS version 25: outside cut 1a (only 14, 21, 26, 32, 34 are walked)"
     }
    ]
   },
@@ -1628,7 +1766,8 @@
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
       }
-     ]
+     ],
+     "declined": "BS version 27: outside cut 1a (only 14, 21, 26, 32, 34 are walked)"
     }
    ]
   },
@@ -1737,7 +1876,8 @@
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
       }
-     ]
+     ],
+     "declined": "BS version 28: outside cut 1a (only 14, 21, 26, 32, 34 are walked)"
     }
    ]
   },
@@ -1846,7 +1986,8 @@
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
       }
-     ]
+     ],
+     "declined": "BS version 30: outside cut 1a (only 14, 21, 26, 32, 34 are walked)"
     }
    ]
   },
@@ -1955,7 +2096,8 @@
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
       }
-     ]
+     ],
+     "declined": "BS version 31: outside cut 1a (only 14, 21, 26, 32, 34 are walked)"
     }
    ]
   },
@@ -2368,7 +2510,8 @@
        "gamePlatform": "FNV/PC",
        "identity": "sha256"
       }
-     ]
+     ],
+     "declined": "BS version 33: outside cut 1a (only 14, 21, 26, 32, 34 are walked)"
     }
    ]
   },
@@ -15814,5 +15957,19 @@
     }
    ]
   }
- ]
+ ],
+ "additions": {
+  "pins": [
+   {
+    "name": "decline control: 20.0.0.4 scene graph (collisionboxstatic.nif)",
+    "sha256": "c2cf45ddec22991fa627bd84b9a3da0b44ddb05ea03c8fdc50f97af80d5fc39d",
+    "role": "declined-control",
+    "key": "20.0.0.4/uv11/bs11/LE",
+    "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+    "entry": "meshes/triggers/collisionboxstatic.nif",
+    "addedByPin": true
+   }
+  ],
+  "skeletons": null
+ }
 }

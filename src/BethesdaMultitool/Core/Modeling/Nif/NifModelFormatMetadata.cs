@@ -32,7 +32,7 @@ internal static class NifModelFormatMetadata
     /// <summary>The catalog display name.</summary>
     public const string DisplayName =
         "Gamebryo NIF (20.2.0.7, user 11: scene graphs at BS 14, 21, 26, 32 and 34; .kf animation streams at BS 14, " +
-        "21, 24 to 28 and 30 to 34)";
+        "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -41,12 +41,14 @@ internal static class NifModelFormatMetadata
     ///     The supported variants, spelled exactly as the probe's evidence: one per scene-graph BS version and byte order
     ///     (<see cref="NifModelProbe.Describe" />, for example <c>NIF 20.2.0.7, user 11, BS 34, little-endian</c>), then one
     ///     per <c>.kf</c> BS version and byte order (<see cref="NifModelProbe.DescribeAnimationStream" />, for example
-    ///     <c>NIF 20.2.0.7, user 11, BS 24, little-endian, .kf animation stream</c>).
+    ///     <c>NIF 20.2.0.7, user 11, BS 24, little-endian, .kf animation stream</c>), then (cut 2) one per user version
+    ///     of the little-endian 20.0.0.4 <c>.kf</c> key (<c>NIF 20.0.0.4, user 10, BS 11, little-endian, .kf animation stream</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
-            (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2);
+            (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
+            NifModelProbe.LegacyKfUserVersions.Count);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -61,6 +63,12 @@ internal static class NifModelFormatMetadata
                 NifModelProbe.SupportedUserVersion, bs, false));
             variants.Add(NifModelProbe.DescribeAnimationStream(NifModelProbe.SupportedVersion,
                 NifModelProbe.SupportedUserVersion, bs, true));
+        }
+
+        foreach (var userVersion in NifModelProbe.LegacyKfUserVersions)
+        {
+            variants.Add(NifModelProbe.DescribeAnimationStream(NifModelProbe.LegacyKfVersion, userVersion,
+                NifModelProbe.LegacyKfBsVersion, false));
         }
 
         return variants.AsReadOnly();
@@ -155,16 +163,38 @@ internal static class NifModelFormatMetadata
                 string.Create(culture,
                     $"Unsupported with the reason {NifModelProbe.AnimationStreamKeyCategory}: a .kf stream is read only " +
                     $"when every root is an NiControllerSequence.")),
+            new ModelStaticAdmissionRule("kf-stream-20004",
+                string.Create(culture,
+                    $"NIF {NifModelProbe.FormatVersion(NifModelProbe.LegacyKfVersion)}, user version " +
+                    $"{string.Join(" or ", NifModelProbe.LegacyKfUserVersions)}, BS {NifModelProbe.LegacyKfBsVersion}, " +
+                    $"little-endian, whose block 0 (the probe: its header has no Block Size array, so the footer is out of " +
+                    $"reach) and every footer root (the read) is an NiControllerSequence, and whose every block uses one " +
+                    $"of the eight types measured on the five FNV-shipped 20.0.0.4 .kf " +
+                    $"({string.Join(", ", NifModelProbe.LegacyKfBlockTypes)}): the Oblivion-era .kf identity, bounded " +
+                    $"to the measured layouts (cut 2)"),
+                string.Create(culture,
+                    $"Supported as a .kf animation stream by the kf-stream rule, its blocks sized by NifParser's legacy " +
+                    $"measure walk. The sequence Name and Accum Root Name are inline strings and each controlled block " +
+                    $"names its five strings through an NiStringPalette; the reader builds the file's string table from " +
+                    $"them and binds, maps and records the clip exactly as for a 20.2.0.7 stream, the clip extras and " +
+                    $"native row keeping the stored palette offsets. An NiStringPalette a bound controlled block " +
+                    $"resolved through is Typed; one no binding used keeps the reason " +
+                    $"\"{NifModelAnimationCoverage.StringPaletteReason}\".")),
             new ModelStaticAdmissionRule("later-cut-2-version",
-                "NIF 20.0.0.4, any user or BS version",
-                "Unsupported with the reason later-cut(2): the Oblivion-era meshes and the FNV 20.0.0.4 .kf files are " +
-                "read from cut 2."),
+                "NIF 20.0.0.4 outside that key (a scene graph, another user or BS version, big-endian order, or a .kf " +
+                "stream with a block type outside the eight measured ones, such as the NiFloatData, NiBoolData and " +
+                "NiBSplineCompFloatInterpolator of 17 in a 600-file Oblivion sample)",
+                string.Create(culture,
+                    $"Unsupported with the reason {NifModelProbe.LaterCutTwoCategory}: the Oblivion-era meshes, and the " +
+                    $"Oblivion .kf block types not yet measured at this version, are read from cut 2 as they are " +
+                    $"measured; only the little-endian .kf animation stream at user 10 or 11, BS 11 over the eight " +
+                    $"measured types is read.")),
             new ModelStaticAdmissionRule("other-version",
                 "Any other NIF version, user version or BS version",
                 string.Create(culture,
                     $"Unsupported with the reason other version: outside the reader's keys ({supportedVersion}, user " +
                     $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
-                    $"animation stream).")),
+                    $"animation stream; and the little-endian 20.0.0.4 .kf animation stream at user 10 or 11, BS 11).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),

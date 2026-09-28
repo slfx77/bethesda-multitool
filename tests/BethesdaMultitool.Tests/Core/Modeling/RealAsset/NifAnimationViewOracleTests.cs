@@ -27,8 +27,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         with continuity != bias can discriminate it.
 ///     </para>
 ///     <para>
-///         The five 20.0.0.4 decline controls carry no payloads (the probe declines them); their row asserts that the
-///         sequence view refuses them too. A container absent from this machine skips its row.
+///         Cut 2: the five FNV 20.0.0.4 <c>.kf</c> (the former decline controls) are compared like every other row,
+///         their sequences through the Oblivion view and their NiStringPalette through the palette view;
+///         <see cref="LegacyKfRows_TheOblivionViewReadsWhatTheModernViewRefuses" /> pins that the two version-keyed
+///         sequence views discriminate on them. A container absent from this machine skips its row.
 ///     </para>
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
@@ -43,7 +45,7 @@ public sealed class NifAnimationViewOracleTests
         "existing Bucket-B B-spline file (FnvNightstalkerBsplineAnimationRetailTests)";
     private const string NonUnitControl = "Non-unit quaternion";
 
-    /// <summary>One theory row per manifest file the probe walked (every file but the decline controls).</summary>
+    /// <summary>One theory row per manifest file the probe walked (every file but a decline control, of which there is none since cut 2).</summary>
     public static TheoryData<string, string> WalkedRows()
     {
         var rows = new TheoryData<string, string>();
@@ -58,17 +60,29 @@ public sealed class NifAnimationViewOracleTests
         return rows;
     }
 
+    /// <summary>One theory row per 20.0.0.4 manifest file (the five FNV .kf carried since cut 2).</summary>
+    public static TheoryData<string, string> LegacyKfRows()
+    {
+        var rows = new TheoryData<string, string>();
+        foreach (var file in Cut1bCoverManifest.Files)
+        {
+            if (file.Key.StartsWith("20.0.0.4/", StringComparison.Ordinal))
+            {
+                rows.Add(file.Entry, file.Sha256);
+            }
+        }
+
+        return rows;
+    }
+
     [Theory]
     [MemberData(nameof(Cut1bCoverManifest.Rows), MemberType = typeof(Cut1bCoverManifest))]
     public void EveryManifestFile_ViewsMatchTheProbeBitForBit(string entry, string sha256)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var (file, record, bytes) = Load(entry, sha256);
-        if (file.IsDeclinedControl)
-        {
-            AssertDeclined(file, record, bytes);
-            return;
-        }
+        Assert.False(file.IsDeclinedControl, $"{file}: a decline control; the cut-1b manifest carries none since cut 2.");
+        Assert.Null(record["declined"]);
 
         var report = NifAnimationViewOracle.Compare(bytes, record, NifAnimationViewJsonOptions.Faithful);
 
@@ -327,19 +341,34 @@ public sealed class NifAnimationViewOracleTests
     }
 
     /// <summary>
-    ///     A decline control: the probe declined it (20.0.0.4, outside the walk) and carries no payloads, and the view
-    ///     that is version-gated to 20.2.0.7 (the sequence view) refuses every sequence NifParser finds in it.
+    ///     Cut 2, the five 20.0.0.4 rows: the probe walked them (payloads and a sequence fact are present, no decline),
+    ///     the Oblivion sequence view reads every sequence exactly with the palette-resolved Controller Type the binder
+    ///     tests for, and, the control, the 20.2.0.7 sequence view still refuses every one of those sequences (the two
+    ///     version-keyed views discriminate on retail bytes).
     /// </summary>
-    private static void AssertDeclined(Cut1bCoverFile file, JsonObject record, byte[] bytes)
+    [Theory]
+    [MemberData(nameof(LegacyKfRows))]
+    public void LegacyKfRows_TheOblivionViewReadsWhatTheModernViewRefuses(string entry, string sha256)
     {
-        Assert.False(string.IsNullOrEmpty(record["declined"]?.GetValue<string>()), $"{file}: not declined by the probe.");
-        Assert.Null(record["payloads"]);
-        var nif = NifParser.Parse(bytes);
-        Assert.True(nif is not null, $"{file}: NifParser could not parse the file.");
-        Assert.NotEqual(NifVersions.Gamebryo202007, nif.BinaryVersion);
-        foreach (var block in nif.Blocks.Where(static block => block.TypeName == "NiControllerSequence"))
+        BucketBTestGuard.SkipUnlessEnabled();
+        var (file, record, bytes) = Load(entry, sha256);
+        Assert.False(file.IsDeclinedControl, $"{file}: still a decline control.");
+        Assert.True(file.NeedsSkeleton, $"{file}: not a .kf the reader reads.");
+        Assert.Null(record["declined"]);
+        Assert.NotEmpty(record["payloads"]!.AsArray());
+        var nif = Parse(file, bytes);
+        Assert.Equal(NifVersions.Gamebryo20004, nif.BinaryVersion);
+        var sequences = nif.Blocks.Where(static block => block.TypeName == "NiControllerSequence").ToList();
+        Assert.NotEmpty(sequences);
+        foreach (var block in sequences)
         {
-            Assert.False(NifControllerSequenceNameTrackReader.TryReadSequenceView(bytes, nif, block, out _));
+            Assert.True(NifControllerSequenceNameTrackReader.TryReadOblivionSequenceView(bytes, nif, block, out var view),
+                $"{file}: the Oblivion view refused block {block.Index}.");
+            Assert.True(view.TailExact, $"{file}: block {block.Index} does not end exactly.");
+            Assert.All(view.ControlledBlocks, static controlled =>
+                Assert.Equal("NiTransformController", controlled.ControllerType));
+            Assert.False(NifControllerSequenceNameTrackReader.TryReadSequenceView(bytes, nif, block, out _),
+                $"{file}: the 20.2.0.7 view read a 20.0.0.4 sequence.");
         }
     }
 

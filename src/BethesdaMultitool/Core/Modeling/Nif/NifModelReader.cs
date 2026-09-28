@@ -11,10 +11,13 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     The NIF model reader (design section 2.3, plan sections 2 and 3; cut-1b plan section 4, slice 10): 20.2.0.7, user 11,
-///     a scene graph at BS 14, 21, 26, 32 and 34 or a <c>.kf</c> animation stream at those and BS 24, 25, 27, 28, 30, 31
-///     and 33, in either byte order, read straight into Shared's <see cref="ModelDocument" /> with an independent census of
-///     every header block.
+///     The NIF model reader (design section 2.3, plan sections 2 and 3; cut-1b plan section 4, slice 10; cut 2): 20.2.0.7,
+///     user 11, a scene graph at BS 14, 21, 26, 32 and 34 or a <c>.kf</c> animation stream at those and BS 24, 25, 27, 28,
+///     30, 31 and 33, in either byte order, and since cut 2 a <c>.kf</c> animation stream at the one pre-20.2.0.5 key,
+///     little-endian 20.0.0.4 at user 10 or 11, BS 11 (<see cref="NifModelProbe.IsLegacyKfKey" />: the Oblivion-era
+///     <c>.kf</c> identity, of which FNV ships five files, bounded to the eight block types measured on them,
+///     <see cref="NifModelProbe.LegacyKfBlockTypes" />), read straight into Shared's <see cref="ModelDocument" /> with an
+///     independent census of every header block.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -47,7 +50,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         (<see cref="NifModelAnimationCoverage" />) instead of the retired 'later-cut(1b): animation' reason; the row
 ///         budget counts one row per clip (plan section 2.3). A file whose every footer root is an NiControllerSequence is
 ///         a <c>.kf</c> animation stream and is read by <see cref="NifModelAnimationStreamReader" /> (the skeleton from
-///         <see cref="BethesdaModelRegistration.SkeletonOption" />, else the nearest ancestor <c>skeleton.nif</c>).
+///         <see cref="BethesdaModelRegistration.SkeletonOption" />, else the nearest ancestor <c>skeleton.nif</c>). Cut 2:
+///         the 20.0.0.4 <c>.kf</c> key goes through the same path, its header sized by NifParser's legacy measure walk
+///         (<see cref="NifHeaderLayout" />) and its sequences read through the Oblivion view
+///         (<see cref="NifModelAnimationSource" />: the inline names and the String Palette entries become the file's
+///         string table); a 20.0.0.4 file whose roots are not all sequences is refused with the <c>later-cut(2)</c> reason,
+///         and so is a stream whose blocks use a type outside the eight measured ones
+///         (<see cref="NifModelProbe.LegacyKfBlockTypeRejection" />, the rule the probe and the Python gate probe apply),
+///         before any block is decoded.
 ///     </para>
 ///     <para>
 ///         Reading: the bytes are read once under <see cref="MaximumSourceBytes" /> and hashed, parsed by NifParser,
@@ -148,7 +158,8 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var info = NifParser.Parse(bytes)
                    ?? throw new InvalidDataException("The NIF header could not be parsed (truncated or malformed).");
-        if (NifModelProbe.ScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion) is { } rejection)
+        if (NifModelProbe.ScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian)
+            is { } rejection)
         {
             throw new NotSupportedException(rejection);
         }
@@ -164,9 +175,18 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var footer = decoder.ValidateLayout();
         var census = NifModelCoverage.Census(decoder.Header);
         var isAnimationStream = IsAnimationStream(schema, info, footer);
-        if (!isAnimationStream && NifModelProbe.GraphScopeRejection(info.BsVersion) is { } graphRejection)
+        if (!isAnimationStream &&
+            NifModelProbe.GraphScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian)
+                is { } graphRejection)
         {
             throw new NotSupportedException(graphRejection);
+        }
+
+        if (isAnimationStream &&
+            NifModelProbe.LegacyKfBlockTypeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion,
+                info.IsBigEndian, info.Blocks.Select(static block => block.TypeName)) is { } typeRejection)
+        {
+            throw new NotSupportedException(typeRejection);
         }
 
         var blocks = DecodeBlocks(decoder, schema, info, cancellationToken);

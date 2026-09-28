@@ -262,7 +262,8 @@ internal static class NifControllerSequenceNameTrackReader
         var sequenceStart = sequence.DataOffset;
         var sequenceEnd = sequenceStart + sequence.Size;
         var pos = sequenceStart;
-        if (!TryReadSizedString(data, ref pos, sequenceEnd, false, out var name) || pos + 8L > sequenceEnd)
+        if (!TryReadSizedStringRaw(data, ref pos, sequenceEnd, false, out var nameBytes, out var name) ||
+            pos + 8L > sequenceEnd)
         {
             return false;
         }
@@ -320,7 +321,8 @@ internal static class NifControllerSequenceNameTrackReader
         var stopTimeBits = BinaryUtils.ReadUInt32(data, tail + 20, false);
         var managerRef = BinaryUtils.ReadInt32(data, tail + 24, false);
         pos = tail + 28;
-        if (!TryReadSizedString(data, ref pos, sequenceEnd, false, out var accumRootName) || pos + 4L > sequenceEnd)
+        if (!TryReadSizedStringRaw(data, ref pos, sequenceEnd, false, out var accumRootBytes, out var accumRootName) ||
+            pos + 4L > sequenceEnd)
         {
             return false;
         }
@@ -334,6 +336,7 @@ internal static class NifControllerSequenceNameTrackReader
 
         view = new NifOblivionControllerSequenceView(
             name,
+            nameBytes,
             arrayGrowBy,
             controlledBlocks,
             weightBits,
@@ -344,8 +347,75 @@ internal static class NifControllerSequenceNameTrackReader
             stopTimeBits,
             managerRef,
             accumRootName,
+            accumRootBytes,
             sequencePaletteRef,
             pos == sequenceEnd);
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads an NiStringPalette block losslessly (<see cref="NifStringPaletteView" />; cut 2): the Palette SizedString's
+    ///     bytes as stored and the repeated Length word as stored. Only what bounds the read is checked; exact consumption
+    ///     is reported. Whether the Length equals the byte count is the caller's check, exactly as in the palette resolver.
+    /// </summary>
+    internal static bool TryReadStringPaletteView(byte[] data, NifInfo nif, BlockInfo block, out NifStringPaletteView view)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(nif);
+        ArgumentNullException.ThrowIfNull(block);
+        view = default;
+        if (block.TypeName != "NiStringPalette" || !HasReadableSpan(data, block, 8))
+        {
+            return false;
+        }
+
+        var pos = block.DataOffset;
+        var end = block.DataOffset + block.Size;
+        var paletteLength = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
+        pos += 4;
+        if (paletteLength > (uint)(end - pos - 4))
+        {
+            return false;
+        }
+
+        var palette = data.AsMemory(pos, (int)paletteLength);
+        pos += (int)paletteLength;
+        var length = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
+        pos += 4;
+        view = new NifStringPaletteView(palette, length, pos == end);
+        return true;
+    }
+
+    /// <summary>True for the two empty StringOffset sentinels the palette resolver honors (0xFFFFFFFF and 0x0000FFFF).</summary>
+    internal static bool IsEmptyPaletteOffset(uint stringOffset)
+    {
+        return stringOffset is uint.MaxValue or 0x0000FFFF;
+    }
+
+    /// <summary>
+    ///     One StringOffset resolved through its palette to the stored bytes of the NUL-delimited entry it starts (cut 2:
+    ///     the model reader's string table for a 20.0.0.4 <c>.kf</c>), under exactly the rule
+    ///     <see cref="TryResolvePaletteString" /> applies: false for an empty sentinel, a ref that is not an
+    ///     NiStringPalette consuming its block exactly with a matching repeated Length, an offset outside the palette or
+    ///     not at an entry start, an entry longer than 512 bytes or without a terminator within them, and an entry that is
+    ///     empty or ASCII whitespace.
+    /// </summary>
+    internal static bool TryResolvePaletteStringBytes(
+        byte[] data,
+        NifInfo nif,
+        int paletteRef,
+        uint stringOffset,
+        out ReadOnlyMemory<byte> bytes)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(nif);
+        bytes = ReadOnlyMemory<byte>.Empty;
+        if (!TryResolvePaletteStringCore(data, nif, paletteRef, stringOffset, out var value, out var start))
+        {
+            return false;
+        }
+
+        bytes = data.AsMemory(start, value.Length);
         return true;
     }
 
@@ -512,7 +582,11 @@ internal static class NifControllerSequenceNameTrackReader
     ///     Reads the palette-backed standalone-KF layout used by Oblivion. The legacy NIF parser
     ///     recovers these block ranges by schema-walking native PC little-endian bytes; until that
     ///     measurement path becomes source-endian-aware, big-endian TES4 KFs are rejected at the
-    ///     public gate rather than interpreted using untrustworthy block boundaries.
+    ///     public gate rather than interpreted using untrustworthy block boundaries. Since cut 2 the
+    ///     B-spline transform interpolators are read as on the 20.2.0.7 path (their layout is
+    ///     identical at 20.0.0.4, measured over the five FNV-shipped files: 57, 59, 59 and 16 of the
+    ///     73 controlled blocks of four of them), so the clip carries them instead of counting them
+    ///     as unsupported transform tracks.
     /// </summary>
     private static bool TryReadOblivionSequence(
         byte[] data,
@@ -589,6 +663,8 @@ internal static class NifControllerSequenceNameTrackReader
         }
 
         var tracks = new List<NifNodeTrack>(controlledBlockCount);
+        var bsplineTracks = new List<NifNameTargetedBsplineTransformTrack>(controlledBlockCount);
+        long decodedBsplineScalarCount = 0;
         var unsupportedTransformTrackCount = 0;
         for (var index = 0; index < controlledBlockCount; index++)
         {
@@ -615,6 +691,25 @@ internal static class NifControllerSequenceNameTrackReader
             }
 
             var interpolator = nif.Blocks[interpolatorRef];
+            if (interpolator.TypeName is
+                "NiBSplineTransformInterpolator" or
+                "NiBSplineCompTransformInterpolator")
+            {
+                if (!NifBsplineTransformReader.TryRead(
+                        data,
+                        nif,
+                        interpolator,
+                        nodeName,
+                        ref decodedBsplineScalarCount,
+                        out var bsplineTrack))
+                {
+                    return false;
+                }
+
+                bsplineTracks.Add(bsplineTrack);
+                continue;
+            }
+
             if (interpolator.TypeName != "NiTransformInterpolator")
             {
                 if (IsUnsupportedTransformInterpolator(interpolator.TypeName))
@@ -646,7 +741,8 @@ internal static class NifControllerSequenceNameTrackReader
             string.IsNullOrWhiteSpace(accumRootValue) ? null : accumRootValue,
             tracks.ToArray(),
             textKeys,
-            unsupportedTransformTrackCount);
+            unsupportedTransformTrackCount,
+            bsplineTracks.ToArray());
         return true;
     }
 
@@ -830,6 +926,22 @@ internal static class NifControllerSequenceNameTrackReader
         bool be,
         out string value)
     {
+        return TryReadSizedStringRaw(data, ref pos, end, be, out _, out value);
+    }
+
+    /// <summary>
+    ///     A SizedString as its stored bytes and its ASCII decoding (one character per byte, so the two have one length);
+    ///     the same bounds as <see cref="TryReadSizedString" />, which is this reader without the bytes.
+    /// </summary>
+    private static bool TryReadSizedStringRaw(
+        byte[] data,
+        ref int pos,
+        int end,
+        bool be,
+        out ReadOnlyMemory<byte> raw,
+        out string value)
+    {
+        raw = ReadOnlyMemory<byte>.Empty;
         value = string.Empty;
         if (pos < 0 || pos + 4L > end || end > data.Length)
         {
@@ -843,6 +955,7 @@ internal static class NifControllerSequenceNameTrackReader
             return false;
         }
 
+        raw = data.AsMemory(pos, (int)length);
         value = Encoding.ASCII.GetString(data, pos, (int)length);
         pos += (int)length;
         return true;
@@ -862,10 +975,27 @@ internal static class NifControllerSequenceNameTrackReader
         uint stringOffset,
         out string value)
     {
+        return TryResolvePaletteStringCore(data, nif, paletteRef, stringOffset, out value, out _);
+    }
+
+    /// <summary>
+    ///     The one palette rule: the resolved entry as ASCII text and the absolute offset of its first byte (its byte
+    ///     count is the text's length). <see cref="TryResolvePaletteString" /> and
+    ///     <see cref="TryResolvePaletteStringBytes" /> are this core without one of the two outputs.
+    /// </summary>
+    private static bool TryResolvePaletteStringCore(
+        byte[] data,
+        NifInfo nif,
+        int paletteRef,
+        uint stringOffset,
+        out string value,
+        out int stringStart)
+    {
         value = string.Empty;
+        stringStart = 0;
         // Both encodings are used as the empty StringOffset sentinel by NIF tooling. A node target
         // is required, so neither is a resolvable value here.
-        if (stringOffset is uint.MaxValue or 0x0000FFFF ||
+        if (IsEmptyPaletteOffset(stringOffset) ||
             paletteRef < 0 || paletteRef >= nif.Blocks.Count)
         {
             return false;
@@ -904,7 +1034,7 @@ internal static class NifControllerSequenceNameTrackReader
             return false;
         }
 
-        var stringStart = payloadStart + (int)stringOffset;
+        stringStart = payloadStart + (int)stringOffset;
         // Offsets point to the beginning of a NUL-delimited entry, never into the middle of one.
         if (stringOffset > 0 && data[stringStart - 1] != 0)
         {

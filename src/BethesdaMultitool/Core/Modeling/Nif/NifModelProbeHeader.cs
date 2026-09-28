@@ -5,10 +5,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
 ///     The bounded header walk behind <see cref="NifModelReader.Probe" /> for the cut-1a key (20.2.0.7, user 11,
-///     BS 14 to 34). It starts after the BS version, reads the three BSStreamHeader export strings (Author, Process
-///     Script, Export Script; BS below 103 has no Max Filepath and BS below 131 no Unknown Int), the block-type table,
-///     the per-block type indices and sizes, the string table and the groups, and reports exactly where a 64 KiB prefix
-///     ran out. <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does
+///     BS 14 to 34) and, since cut 2, the 20.0.0.4 <c>.kf</c> key. It starts after the BS version, reads the three
+///     BSStreamHeader export strings (Author, Process Script, Export Script; BS below 103 has no Max Filepath and BS
+///     below 131 no Unknown Int), the block-type table, the per-block type indices, then the sizes (20.2.0.5 and later),
+///     the string table (20.1.0.1 and later) and the groups, and reports exactly where a 64 KiB prefix ran out. A
+///     20.0.0.4 header has neither the Block Size array nor the string table, so its walk ends after the groups with
+///     <see cref="HasBlockSizes" /> false and the footer out of the probe's reach. <c>NifParser.Parse</c> cannot be used on a prefix because it returns null both for a header that does
 ///     not fit and for a malformed one; this walk tells the two apart and keeps the type table it did read.
 /// </summary>
 /// <remarks>
@@ -44,15 +46,21 @@ internal sealed class NifModelProbeHeader
     /// <summary>The per-block type indices read so far (complete only when the walk passed them).</summary>
     public IReadOnlyList<ushort> BlockTypeIndices { get; private init; } = [];
 
-    /// <summary>The per-block sizes (complete only when the walk passed them).</summary>
+    /// <summary>The per-block sizes (complete only when the walk passed them; empty when the header stores none).</summary>
     public IReadOnlyList<uint> BlockSizes { get; private init; } = [];
+
+    /// <summary>True when the header stores a Block Size array (20.2.0.5 and later), so a complete walk locates the footer.</summary>
+    public bool HasBlockSizes { get; private init; }
 
     /// <summary>Walks the header from <paramref name="start" /> (the first export string) through the groups.</summary>
     /// <param name="content">The bounded prefix, starting at file offset 0.</param>
     /// <param name="start">The offset of the Author export string (one past the BS version).</param>
     /// <param name="blockCount">The header's Num Blocks.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian (endian byte 0).</param>
-    public static NifModelProbeHeader Read(ReadOnlySpan<byte> content, int start, uint blockCount, bool bigEndian)
+    /// <param name="hasBlockSizes">Whether the header stores the Block Size array (20.2.0.5 and later).</param>
+    /// <param name="hasStringTable">Whether the header stores the string table (20.1.0.1 and later).</param>
+    public static NifModelProbeHeader Read(ReadOnlySpan<byte> content, int start, uint blockCount, bool bigEndian,
+        bool hasBlockSizes = true, bool hasStringTable = true)
     {
         var names = new List<string>();
         var indices = new List<ushort>();
@@ -113,7 +121,7 @@ internal sealed class NifModelProbeHeader
             indices.Add(index);
         }
 
-        for (var i = 0; i < blockCount; i++)
+        for (var i = 0; hasBlockSizes && i < blockCount; i++)
         {
             if (!cursor.TryU32(out var size))
             {
@@ -128,7 +136,8 @@ internal sealed class NifModelProbeHeader
             sizes.Add(size);
         }
 
-        if (!cursor.TryU32(out var stringCount) || !cursor.TryU32(out _))
+        var stringCount = 0u;
+        if (hasStringTable && (!cursor.TryU32(out stringCount) || !cursor.TryU32(out _)))
         {
             return Exhausted("the string table", content.Length, names, indices, sizes);
         }
@@ -171,7 +180,8 @@ internal sealed class NifModelProbeHeader
             HeaderEnd = cursor.Position,
             BlockTypeNames = names,
             BlockTypeIndices = indices,
-            BlockSizes = sizes
+            BlockSizes = sizes,
+            HasBlockSizes = hasBlockSizes
         };
     }
 

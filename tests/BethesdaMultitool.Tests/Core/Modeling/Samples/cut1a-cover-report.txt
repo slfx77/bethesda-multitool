@@ -1,14 +1,15 @@
 nif_cover.py manifest schema 2
 inputs: <evidence>/fnv_loose.jsonl, <evidence>/fnv_steam.jsonl, <evidence>/fo3.jsonl, <evidence>/oblivion_declines.jsonl, <evidence>/ps3.jsonl, <evidence>/skyrim_le.jsonl, <evidence>/x360_final.jsonl
-options: {"floor": true, "includeDeclined": false, "includeErrors": false, "keyFilter": [], "mergeKeys": false, "milpSeconds": 120.0, "sourceMap": null, "tieOrder": "sha"}
-records 96694, filtered out 0, skipped with errors 0, skipped declined 2321, unmapped sources 0
-keys 17: cover files 219 (greedy 237, greedy+prune 236, exact 219 over the 17 of 17 keys proved optimal, 0 unproved, bytes proved on 17), floor files 1, declined controls 11, total files 231, 38.6 MB
+options: {"floor": true, "includeDeclined": false, "includeErrors": false, "keyFilter": [], "mergeKeys": false, "milpSeconds": 120.0, "pins": "TestOutput/cut2-prep-20260928/kf2004-carry/cut1a/pins.json", "sourceMap": null, "tieOrder": "sha"}
+records 96694, filtered out 0, skipped with errors 0, skipped declined 2296, unmapped sources 0
+keys 17: cover files 221 (greedy 239, greedy+prune 238, exact 221 over the 17 of 17 keys proved optimal, 0 unproved, bytes proved on 17), floor files 1, declined controls 10, total files 232, 38.6 MB
+additions: 1 pinned control(s) (1 added by the pin, the rest already in the cover), control files 0, skeleton files 0, declined controls 10
 
 key                    end  records declined   unique   sets types tags greedy pruned exact       method         proof floor game/platform records
 3.3.0.13/uv0/bs0/LE    LE         1        1        0      0     0    0      0      0 0           declined-control   yes     0 Oblivion/PC:1
 4.2.1.0/uv0/bs0/LE     LE         1        1        0      0     0    0      0      0 0           declined-control   yes     0 Oblivion/PC:1
-20.0.0.4/uv10/bs11/LE  LE        15       15        0      0     0    0      0      0 0           declined-control   yes     0 FNV/PC:6, FNV/PS3:3, FNV/X360:3, FO3/PC:3
-20.0.0.4/uv11/bs11/LE  LE        15       15        0      0     0    0      0      0 0           declined-control   yes     0 FNV/PC:6, FNV/PS3:3, FNV/X360:3, FO3/PC:3
+20.0.0.4/uv10/bs11/LE  LE        15        0        3      1     8    3      1      1 1           milp             yes     0 FNV/PC:6, FNV/PS3:3, FNV/X360:3, FO3/PC:3
+20.0.0.4/uv11/bs11/LE  LE        15        5        2      2     8    3      1      1 1           milp             yes     0 FNV/PC:6, FNV/PS3:3, FNV/X360:3, FO3/PC:3
 20.2.0.7/uv11/bs14/LE  LE        45        0        7      3    22   21      3      3 3           milp             yes     0 FNV/PC:18, FNV/PS3:9, FNV/X360:9, FO3/PC:9
 20.2.0.7/uv11/bs21/LE  LE       155        0       30      8    21   17      4      4 4           milp             yes     0 FNV/PC:62, FNV/PS3:31, FNV/X360:31, FO3/PC:31
 20.2.0.7/uv11/bs24/LE  LE        27       27        0      0     0    0      0      0 0           declined-control   yes     0 FNV/PC:12, FNV/PS3:5, FNV/X360:5, FO3/PC:5
@@ -25,17 +26,23 @@ key                    end  records declined   unique   sets types tags greedy p
 
 == 3.3.0.13/uv0/bs0/LE  (NetImmerse File Format, Version 3.3.0.13)  every record declined by the probe (1): one decline control, no cover
   declined-control      1822 B   0 items Oblivion/PC          Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa :: meshes/marker_radius.nif  sha256 355923aac023800d
+        declined: version 3.3.0.13: no block-type table, no block sizes (cut 2 or later)
 
 == 4.2.1.0/uv0/bs0/LE  (NetImmerse File Format, Version 4.2.1.0)  every record declined by the probe (1): one decline control, no cover
   declined-control      3026 B   0 items Oblivion/PC          Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa :: meshes/marker_map.nif  sha256 0269125fa2a2645b
+        declined: version 4.2.1.0: no block-type table, no block sizes (cut 2 or later)
 
-== 20.0.0.4/uv10/bs11/LE  (Gamebryo File Format, Version 20.0.0.4)  every record declined by the probe (15): one decline control, no cover
-  declined-control     17153 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf  sha256 ae67a97ca68d4c5c
-        also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: characters/_male/idleanims/talk_handsatside_still2.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf
+== 20.0.0.4/uv10/bs11/LE  (Gamebryo File Format, Version 20.0.0.4)  1 cover + 0 floor files, 11 items (8 block types + 3 tags), method milp
+  cover                17153 B  11 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: characters/_male/idleanims/talk_handsatside_still2.kf  sha256 ae67a97ca68d4c5c
+        also in (sha256): Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf; Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_handsatside_still2.kf
 
-== 20.0.0.4/uv11/bs11/LE  (Gamebryo File Format, Version 20.0.0.4)  every record declined by the probe (15): one decline control, no cover
-  declined-control      3233 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/triggers/collisionboxstatic.nif  sha256 c2cf45ddec22991f
+== 20.0.0.4/uv11/bs11/LE  (Gamebryo File Format, Version 20.0.0.4)  1 cover + 0 floor files, 11 items (8 block types + 3 tags), method milp
+  cover                27474 B  11 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: characters/_male/idleanims/eatidle.kf  sha256 b08b722812a2403f
+        also in (sha256): Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/eatidle.kf; Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/characters/_male/idleanims/eatidle.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/eatidle.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/eatidle.kf
+  declined-control      3233 B   9 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/triggers/collisionboxstatic.nif  sha256 c2cf45ddec22991f
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/triggers/collisionboxstatic.nif; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/triggers/collisionboxstatic.nif; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: triggers/collisionboxstatic.nif; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/triggers/collisionboxstatic.nif
+        control: decline control: 20.0.0.4 scene graph (collisionboxstatic.nif)
+        declined: version 20.0.0.4: walked only as a .kf animation stream (cut 2); BSXFlags is not an animation block checked against nif.xml at this version
 
 == 20.2.0.7/uv11/bs14/LE  (Gamebryo File Format, Version 20.2.0.7)  3 cover + 0 floor files, 43 items (22 block types + 21 tags), method milp
   cover                 3187 B  32 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: interface/testloadanim02d.nif  sha256 78fbfe22a02ab9b4
@@ -58,10 +65,12 @@ key                    end  records declined   unique   sets types tags greedy p
 == 20.2.0.7/uv11/bs24/LE  (Gamebryo File Format, Version 20.2.0.7)  every record declined by the probe (27): one decline control, no cover
   declined-control      8190 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_headnodsingle_neutral.kf  sha256 d88590de0a9b8242
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/characters/_male/idleanims/talk_headnodsingle_neutral.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_headnodsingle_neutral.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: characters/_male/idleanims/talk_headnodsingle_neutral.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_headnodsingle_neutral.kf
+        declined: BS version 24: outside cut 1a (only 14, 21, 26, 32, 34 are walked)
 
 == 20.2.0.7/uv11/bs25/LE  (Gamebryo File Format, Version 20.2.0.7)  every record declined by the probe (144): one decline control, no cover
   declined-control     22161 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_lhopenleft050.kf  sha256 cacff9d313a59711
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/characters/_male/idleanims/talk_lhopenleft050.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_lhopenleft050.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: characters/_male/idleanims/talk_lhopenleft050.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/talk_lhopenleft050.kf
+        declined: BS version 25: outside cut 1a (only 14, 21, 26, 32, 34 are walked)
 
 == 20.2.0.7/uv11/bs26/LE  (Gamebryo File Format, Version 20.2.0.7)  3 cover + 0 floor files, 47 items (21 block types + 26 tags), method milp
   cover                29001 B  33 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/dungeons/vaultruined/clutter/terminalinterfacer01.nif  sha256 ebcd67fada3d0c9d
@@ -73,18 +82,22 @@ key                    end  records declined   unique   sets types tags greedy p
 == 20.2.0.7/uv11/bs27/LE  (Gamebryo File Format, Version 20.2.0.7)  every record declined by the probe (395): one decline control, no cover
   declined-control     13596 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/robobrain/idleanims/specialidle_search.kf  sha256 dc06a294fecc9e0b
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/creatures/robobrain/idleanims/specialidle_search.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/robobrain/idleanims/specialidle_search.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: creatures/robobrain/idleanims/specialidle_search.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/creatures/robobrain/idleanims/specialidle_search.kf
+        declined: BS version 27: outside cut 1a (only 14, 21, 26, 32, 34 are walked)
 
 == 20.2.0.7/uv11/bs28/LE  (Gamebryo File Format, Version 20.2.0.7)  every record declined by the probe (10): one decline control, no cover
   declined-control     16152 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/robobrain/idleanims/specialidle_h2hintimidate02.kf  sha256 971772cda3408ca9
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/creatures/robobrain/idleanims/specialidle_h2hintimidate02.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/robobrain/idleanims/specialidle_h2hintimidate02.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: creatures/robobrain/idleanims/specialidle_h2hintimidate02.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/creatures/robobrain/idleanims/specialidle_h2hintimidate02.kf
+        declined: BS version 28: outside cut 1a (only 14, 21, 26, 32, 34 are walked)
 
 == 20.2.0.7/uv11/bs30/LE  (Gamebryo File Format, Version 20.2.0.7)  every record declined by the probe (85): one decline control, no cover
   declined-control      3334 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/surgeryheadheavypain.kf  sha256 c4fba41cb32dbc9e
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/characters/_male/idleanims/surgeryheadheavypain.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/surgeryheadheavypain.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: characters/_male/idleanims/surgeryheadheavypain.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/characters/_male/idleanims/surgeryheadheavypain.kf
+        declined: BS version 30: outside cut 1a (only 14, 21, 26, 32, 34 are walked)
 
 == 20.2.0.7/uv11/bs31/LE  (Gamebryo File Format, Version 20.2.0.7)  every record declined by the probe (176): one decline control, no cover
   declined-control       645 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/libertyprime/talking.kf  sha256 8d9c9e5e96c1ecd8
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/creatures/libertyprime/talking.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/libertyprime/talking.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: creatures/libertyprime/talking.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/creatures/libertyprime/talking.kf
+        declined: BS version 31: outside cut 1a (only 14, 21, 26, 32, 34 are walked)
 
 == 20.2.0.7/uv11/bs32/LE  (Gamebryo File Format, Version 20.2.0.7)  4 cover + 0 floor files, 43 items (20 block types + 23 tags), method milp
   cover                  715 B   8 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: creatures/protectron/talking.kf  sha256 96a59f1ba60ea50a
@@ -98,6 +111,7 @@ key                    end  records declined   unique   sets types tags greedy p
 == 20.2.0.7/uv11/bs33/LE  (Gamebryo File Format, Version 20.2.0.7)  every record declined by the probe (1452): one decline control, no cover
   declined-control       716 B   0 items FNV/PC,FNV/PS3,FNV/X360,FO3/PC Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/queenant/idleanims/specialidle_head1.kf  sha256 47f390ddba1b8afa
         also in (sha256): Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA :: meshes/creatures/queenant/idleanims/specialidle_head1.kf; Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa :: meshes/creatures/queenant/idleanims/specialidle_head1.kf; Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: creatures/queenant/idleanims/specialidle_head1.kf; <SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa :: meshes/creatures/queenant/idleanims/specialidle_head1.kf
+        declined: BS version 33: outside cut 1a (only 14, 21, 26, 32, 34 are walked)
 
 == 20.2.0.7/uv11/bs34/LE  (Gamebryo File Format, Version 20.2.0.7)  110 cover + 1 floor files, 467 items (162 block types + 305 tags), method milp
   cover                 1039 B  18 items FNV/PC,FO3/PC        Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes :: clutter/blackrefblock256.nif  sha256 c4b3c7c7465b1bb6

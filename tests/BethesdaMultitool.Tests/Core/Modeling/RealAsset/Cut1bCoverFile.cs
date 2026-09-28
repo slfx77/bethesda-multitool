@@ -44,7 +44,11 @@ internal sealed record Cut1bCoverFile(
     /// <summary>A (game, platform) floor file.</summary>
     public const string FloorRole = "floor";
 
-    /// <summary>A file the probe and the reader decline (the 20.0.0.4 <c>.kf</c>).</summary>
+    /// <summary>
+    ///     A file the probe and the reader decline. The five 20.0.0.4 <c>.kf</c> carried this role until cut 2 (2026-09-28)
+    ///     read them; the checked-in cut-1b manifest now has no file in this role, and the parser keeps it for a future
+    ///     wholly declined key.
+    /// </summary>
     public const string DeclinedControlRole = "declined-control";
 
     /// <summary>

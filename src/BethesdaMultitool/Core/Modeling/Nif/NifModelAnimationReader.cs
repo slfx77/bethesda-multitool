@@ -123,6 +123,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Manager-side state stays native: every NiBlend*Interpolator (<see cref="NifModelAnimationReasons.BlendState" />)
 ///         and NiMultiTargetTransformController (<see cref="NifModelAnimationReasons.MultiTargetBinding" />).
 ///     </para>
+///     <para>
+///         Cut 2, the 20.0.0.4 <c>.kf</c> key: the source hands the same sequence view, its strings indexing the table it
+///         synthesizes from the inline names and the String Palette entries (<see cref="NifModelAnimationSource" />), so
+///         every rule above applies unchanged. Two additions: a controlled block that bound its target resolved that
+///         target through its NiStringPalette, which is therefore Typed (the 20.2.0.7 object-palette rule, applied to the
+///         palette the block names); and the clip extras record the stored palette refs and offsets
+///         (<see cref="NifModelAnimationExtras" />), the synthesized indices being the reader's, not the file's.
+///     </para>
 /// </remarks>
 internal sealed class NifModelAnimationReader
 {
@@ -384,6 +392,7 @@ internal sealed class NifModelAnimationReader
         }
 
         var strings = _source.Strings;
+        _source.TryReadLegacySequence(sequence, out var legacy);
         if (!NifAnimationStrings.TryGetRaw(strings, view.NameIndex, out var nameBytes, out _))
         {
             SequenceNative(sequence, view, NifModelAnimationReasons.SequenceNameUnresolved,
@@ -444,6 +453,7 @@ internal sealed class NifModelAnimationReader
                 pending.Add(Typed(paletteBlock, sequence, ordinal, null));
             }
 
+            AddStringPaletteTyped(legacy, ordinal, sequence, pending);
             var channels = NifModelInterpolatorChannels.Map(_source, block.InterpolatorRef, _squad);
             AddTracks(channels, match.Occurrences, null, clock.Clock, NifModelSourcePolicyMapping.MapTrack(block),
                 sequence, ordinal, tracks, eulerTracks, sources, eulerSources, pending);
@@ -482,7 +492,7 @@ internal sealed class NifModelAnimationReader
             Encoding.Latin1.GetString(nameBytes.Span),
             morphVectors,
             NifModelAnimationExtras.ForSequence(sequence, view, strings, sources, eulerSources, morphSources,
-                propertySources),
+                propertySources, legacy),
             tracks,
             clock: clock.Clock,
             timing: Timing,
@@ -875,6 +885,8 @@ internal sealed class NifModelAnimationReader
                 pending.Add(Typed(paletteBlock, sequence, ordinal, null));
             }
 
+            _source.TryReadLegacySequence(sequence, out var legacyView);
+            AddStringPaletteTyped(legacyView, ordinal, sequence, pending);
             if (!byTarget.TryGetValue(match.TargetBlock, out var group))
             {
                 group = [];
@@ -1094,6 +1106,25 @@ internal sealed class NifModelAnimationReader
 
         pending.Add(Typed(textKeys, sequence, NoOrdinal, null));
         return mapped.Events;
+    }
+
+    /// <summary>
+    ///     Cut 2: a 20.0.0.4 controlled block that bound its target resolved that target's name through the NiStringPalette
+    ///     it names, so that palette is Typed (recorded per binding, as the object palette is on a 20.2.0.7 stream).
+    /// </summary>
+    private void AddStringPaletteTyped(NifOblivionControllerSequenceView? legacy, int ordinal, int sequence,
+        List<NifModelAnimationDisposition> pending)
+    {
+        if (legacy is null || ordinal >= legacy.ControlledBlocks.Length)
+        {
+            return;
+        }
+
+        var palette = legacy.ControlledBlocks[ordinal].StringPaletteRef;
+        if (_source.Is(palette, "NiStringPalette"))
+        {
+            pending.Add(Typed(palette, sequence, ordinal, null));
+        }
     }
 
     /// <summary>Keeps the whole sequence native: the sequence, every controlled block's interpolator and data, its text keys.</summary>
