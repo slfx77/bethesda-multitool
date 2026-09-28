@@ -12,7 +12,10 @@ public static class BethesdaModelRegistration
 {
     /// <summary>
     ///     App option naming the game whose units apply (<c>fnv</c>, <c>fo3</c>, a game name, or <c>auto</c> for not
-    ///     established). Set by the shell from <c>--game</c> or from the ESM detected under the data root.
+    ///     established). Set by the shell from <c>--game</c> or from the ESM detected under the data root. Cut 1c extends
+    ///     the accepted values with <c>daggerfall</c>, <c>battlespire</c> and <c>redguard</c> for the XnGine readers; a
+    ///     NIF item read under one of those values throws, and an XnGine item read under a NIF-era value throws, because
+    ///     the user asserted a game the file cannot belong to.
     /// </summary>
     public const string GameOption = "bmt.game";
 
@@ -36,6 +39,25 @@ public static class BethesdaModelRegistration
     ///     than falling back to the walk-up. It names a file and switches no behavior: a <c>.nif</c> read ignores it.
     /// </summary>
     public const string SkeletonOption = "bmt.skeleton";
+
+    /// <summary>
+    ///     App option naming the classic (pre-plugin-era) install an input sits in, as a <see cref="Games.BethesdaGame" />
+    ///     name (<c>Daggerfall</c>, <c>Battlespire</c>, <c>Redguard</c>, or another classic title the locator knows).
+    ///     Cut-1c plan section 6.2, step 3: the shell sets it once per input path from
+    ///     <see cref="Games.ClassicGameLocator.DetectRootForFile" /> unless <c>--game</c> was given, and the XnGine game
+    ///     identity consults it after the container facts and before the content rules. It is a key SEPARATE from
+    ///     <see cref="GameOption" /> on purpose: a detected classic install must never reach
+    ///     <see cref="NifModelUnits" />, which refuses every value that names no Gamebryo game, so a NIF read under a
+    ///     detected Daggerfall install keeps working. A value the XnGine identity does not recognize as an XnGine game
+    ///     (an Arena or Fallout install) answers nothing and is recorded as a diagnostic.
+    /// </summary>
+    public const string ClassicGameOption = "bmt.classic-game";
+
+    /// <summary>
+    ///     App option stating how the shell established <see cref="ClassicGameOption" /> (the detected install root),
+    ///     quoted in the identity evidence.
+    /// </summary>
+    public const string ClassicGameEvidenceOption = "bmt.classic-game-evidence";
 
     /// <summary>Creates the registry of BMT model readers: the NIF reader.</summary>
     public static ModelSourceRegistry CreateReaders()

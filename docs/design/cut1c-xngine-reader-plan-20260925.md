@@ -339,7 +339,7 @@ Elsewhere under `BMT/Core/`:
 - `Imaging/IndexedPngEncoder.cs`: color type 3 at 8 bits, with IHDR, PLTE, tRNS when declared, IDAT through ZLibStream, and IEND, each with CRC-32.
 
 **Changed files**
-- `BethesdaModelRegistration.cs`: register both readers; composite cache; a `bmt.classic-game` option key with its evidence key.
+- `BethesdaModelRegistration.cs`: register both readers; composite cache. (The `bmt.classic-game` option key and its evidence key landed with slice 3, as the constants the identity chain reads; slice 8 sets them from the shell and adds no key.)
 - `BethesdaModelWorkflow.cs`: section 7.
 - `AssetBrowse/BethesdaBrowseSource.cs`:
   - implements `ClassicContainerFacts`;
