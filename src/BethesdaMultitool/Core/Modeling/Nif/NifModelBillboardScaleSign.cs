@@ -12,8 +12,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <remarks>
 ///     <para>
 ///         The engine replaces only the world rotation and keeps the uniform world scale, sign included, as a separate
-///         scalar (RE-25 item 1), so under a negative scale it draws s F. <see cref="SceneBillboard" /> has no member for
-///         that sign, and the pre-facing matrix cannot carry it: an improper stored rotation, which the engine drops, reads
+///         scalar (RE-25 item 1), so under a negative scale it draws s F. <see cref="SceneBillboard.SourceScale" />
+///         retains the rest sign, but only as metadata no writer lowers, and has no member for a scale value a clip
+///         states; the pre-facing matrix cannot carry either: an improper stored rotation, which the engine drops, reads
 ///         to the same matrix (<see cref="NifModelTransform" /> writes it as a negated TRS scale). A writer therefore
 ///         presents |s| with the encoding's own handedness. For effective modes 0 and 2 to 5 that misses the engine's card
 ///         by up to a point reflection (VERIFY-rev4-math W7; element error over |s| from 1.36 to 2.0 on the 18 RE-25
@@ -21,14 +22,26 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         undefined at 0, as mode 5's is. RE-25 did not exercise a nonpositive scale.
 ///     </para>
 ///     <para>
-///         Rule, per occurrence: the rest world scale is the product of the stored uniform Scale fields from the node to
-///         the root; a stated scale value is a key value, a B-spline control (a clamped B-spline stays inside the hull of
-///         its controls) or the constant of a Scale track of any clip in this document on the node or an ancestor. The
-///         occurrence is reported when either is negative (every facing mode), or zero for effective modes 1 and 5 (a zero
-///         scale gives modes 0, 2, 3 and 4 a zero-extent card in the engine and in a writer alike). Not seen: a value an
+///         Rule, per occurrence: the rest world scale is the signed product of the stored uniform Scale fields along
+///         the chain, read from the occurrence's <see cref="SceneBillboard.SourceScale" /> so the report and the
+///         declaration always carry the same value (<see cref="NifModelBillboards.SourceScale" />: root first, in
+///         double); an occurrence whose product is left unstated
+///         (<see cref="NifModelLayerReader.SourceScaleDiagnostic" />) is checked on its stated values only. A stated
+///         scale value is a key value, a B-spline control (a clamped B-spline stays inside the hull of its controls) or
+///         the constant of a Scale track of any clip in this document on the node or an ancestor. The occurrence is
+///         reported when either is negative (every facing mode), or zero for effective modes 1 and 5 (a zero scale gives
+///         modes 0, 2, 3 and 4 a zero-extent card in the engine and in a writer alike). Not seen: a value an
 ///         interpolated segment reaches between positive keys, and clips outside this file (<c>.kf</c> streams). Only the
 ///         reader knows the stored Scale fields, so it reports the gap: one diagnostic per block
 ///         (<see cref="Diagnostic" />) and a <see cref="PayloadKey" /> entry in the block's native <c>billboard</c> payload.
+///     </para>
+///     <para>
+///         The rest half is kept beside the <see cref="SceneBillboard.SourceScale" /> declaration, whose writer rows
+///         (<c>billboard/source-scale</c>, Degraded for a negative or zero scalar) state the same gap, because the
+///         foundation's adapter note for Shared 853b6f1 says to keep the existing reader diagnostics until engine handling
+///         is implemented and checked, and the RE-25 runtime evidence excludes nonpositive scales. It may be retired once
+///         Shared implements and checks engine facing for nonpositive scales; the stated-value half stays until the
+///         contract can carry a sampled scale.
 ///     </para>
 ///     <para>
 ///         The check runs after the animation stage because the Scale keys are decoded there, by the reader's one
@@ -46,16 +59,18 @@ internal static class NifModelBillboardScaleSign
 
     /// <summary>The recorded rule of the check.</summary>
     public const string Rule =
-        "reported: an occurrence whose rest world scale (the product of the stored Scale fields from the node to the " +
-        "root) or a stated Scale value on its chain (a key, B-spline control or constant of a Scale track in this " +
-        "document's clips) is negative, or is zero for effective modes 1 and 5; not seen: values an interpolated " +
-        "segment reaches between positive keys, and clips outside this file";
+        "reported: an occurrence whose rest world scale (the signed product of the stored Scale fields along its " +
+        "chain, the same value its SceneBillboard.SourceScale carries) or a stated Scale value on its chain (a key, " +
+        "B-spline control or constant of a Scale track in this document's clips) is negative, or is zero for " +
+        "effective modes 1 and 5; not seen: values an interpolated segment reaches between positive keys, and clips " +
+        "outside this file";
 
     /// <summary>The contract gap every report states.</summary>
     public const string ContractGap =
         "The engine replaces only the world rotation and keeps the uniform scale's sign (RE-25 item 1), but " +
-        "SceneBillboard has no member for that sign and the pre-facing matrix cannot carry it (an improper stored " +
-        "rotation, which the engine drops, reads to the same matrix), so a writer presents |s| with the encoding's " +
+        "SceneBillboard.SourceScale retains only the rest sign, as metadata no writer lowers, and has no member for a " +
+        "stated clip value, and the pre-facing matrix cannot carry either (an improper stored rotation, which the " +
+        "engine drops, reads to the same matrix), so a writer presents |s| with the encoding's " +
         "handedness: for effective modes 0 and 2 to 5 the card misses the engine's by up to a point reflection " +
         "(VERIFY-rev4-math W7); RE-25's mode-1 formula divides by s, which cancels a negative sign, and modes 1 and 5 " +
         "are undefined at a zero scale (RE-25 did not exercise a nonpositive scale). The encoding is kept.";
@@ -109,7 +124,7 @@ internal static class NifModelBillboardScaleSign
             foreach (var (node, billboard) in group.OrderBy(pair => pair.Key))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (Check(graph, parentByNode, blockByNode, stated, node, billboard) is { } occurrence)
+                if (Check(parentByNode, stated, node, billboard) is { } occurrence)
                 {
                     reported.Add(occurrence);
                 }
@@ -129,28 +144,26 @@ internal static class NifModelBillboardScaleSign
         return sink.ToList();
     }
 
-    /// <summary>The occurrence's findings, or null when its world scale is positive at rest and at every stated one.</summary>
-    private static Occurrence? Check(NifModelNodeGraph graph, int[] parentByNode, int[] blockByNode,
-        Dictionary<int, StatedScale> stated, int node, SceneBillboard billboard)
+    /// <summary>
+    ///     The occurrence's findings, or null when its world scale is positive at rest and at every stated one. The rest
+    ///     world scale is the occurrence's declared <see cref="SceneBillboard.SourceScale" />, never recomputed here.
+    /// </summary>
+    private static Occurrence? Check(int[] parentByNode, Dictionary<int, StatedScale> stated, int node,
+        SceneBillboard billboard)
     {
         var effective = billboard.RawMode is { } raw ? NifModelBillboards.EffectiveMode(raw) : -1;
         var zeroMatters = effective is 1 or 5;
-        var rest = 1.0;
+        var rest = billboard.SourceScale?.RestWorldScale;
         var keys = new List<StatedScale>();
         for (var current = node; current >= 0; current = parentByNode[current])
         {
-            if (blockByNode[current] >= 0 && graph.FactsByBlock.TryGetValue(blockByNode[current], out var facts))
-            {
-                rest *= facts.Scale;
-            }
-
             if (stated.TryGetValue(current, out var value) && (value.Value < 0 || (value.Value == 0 && zeroMatters)))
             {
                 keys.Add(value);
             }
         }
 
-        var restReported = rest < 0 || (rest == 0 && zeroMatters);
+        var restReported = rest is { } restScale && (restScale < 0 || (restScale == 0 && zeroMatters));
         return restReported || keys.Count > 0 ? new Occurrence(node, rest, restReported, keys) : null;
     }
 
@@ -258,7 +271,7 @@ internal static class NifModelBillboardScaleSign
             listed.Add(new JsonObject
             {
                 ["node"] = occurrence.Node,
-                ["restWorldScale"] = NifModelNativeValues.Double(occurrence.RestWorldScale),
+                ["restWorldScale"] = occurrence.RestWorldScale is { } rest ? NifModelNativeValues.Double(rest) : null,
                 ["restReported"] = occurrence.RestReported,
                 ["statedScales"] = keys
             });
@@ -280,7 +293,8 @@ internal static class NifModelBillboardScaleSign
         var first = reported[0];
         var where = first.RestReported
             ? string.Create(CultureInfo.InvariantCulture,
-                $"node {first.Node} at rest (the product of the stored Scale fields is {first.RestWorldScale:R})")
+                $"node {first.Node} at rest (the product of the stored Scale fields is " +
+                $"{first.RestWorldScale.GetValueOrDefault():R})")
             : string.Create(CultureInfo.InvariantCulture,
                 $"node {first.Node} in clip {first.Keys[0].Clip} '{first.Keys[0].ClipName}' (a Scale value of node " +
                 $"{first.Keys[0].Node} is {first.Keys[0].Value:R})");
@@ -298,8 +312,10 @@ internal static class NifModelBillboardScaleSign
 
     /// <summary>One reported billboard occurrence.</summary>
     /// <param name="Node">The occurrence's node index.</param>
-    /// <param name="RestWorldScale">The product of the stored Scale fields from the node to the root.</param>
+    /// <param name="RestWorldScale">
+    ///     The occurrence's declared <see cref="SceneBillboard.SourceScale" /> value, or null when it is unstated.
+    /// </param>
     /// <param name="RestReported">Whether the rest world scale alone reports the occurrence.</param>
     /// <param name="Keys">The reported stated values on the chain, nearest node first.</param>
-    private sealed record Occurrence(int Node, double RestWorldScale, bool RestReported, List<StatedScale> Keys);
+    private sealed record Occurrence(int Node, double? RestWorldScale, bool RestReported, List<StatedScale> Keys);
 }

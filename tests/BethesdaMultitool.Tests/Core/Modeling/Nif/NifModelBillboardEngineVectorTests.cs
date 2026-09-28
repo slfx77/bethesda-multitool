@@ -295,16 +295,20 @@ public class NifModelBillboardEngineVectorTests
     }
 
     /// <summary>
-    ///     The contract gap <see cref="BethesdaMultitool.Core.Modeling.Nif.NifModelBillboardScaleSign" /> reports
-    ///     (review F1; VERIFY-rev4-math W7): each vector's scene with its world scale negated. The engine keeps the
-    ///     negative scalar through the facing (RE-25 item 1) and draws s F, with F its faced rotation (for mode 1,
-    ///     RE-25's formula divides the camera offset by s, so F is the vector's rotation turned a further half turn
-    ///     about its +Y); the evaluator sees only the matrix, keeps |s| and lets the encoding set the handedness. For
-    ///     effective modes 0 and 2 to 5 the reader's encoding therefore misses the engine by more than 1 per element
-    ///     over |s| (measured by the replica before staging: at least 1.356, mode 0; mode 5 exactly 2, the point
-    ///     reflection); for mode 1 it matches within the element tolerance (measured 1.3e-7). RE-25 did not exercise a
-    ///     negative scale, so the mode-1 agreement is the formula's, and the reader reports mode 1 as well. Control:
-    ///     the same vectors at their positive scale match the engine
+    ///     The gap a negative world scale leaves when only the matrix is seen (review F1; VERIFY-rev4-math W7), which
+    ///     the reader declares as <see cref="SceneBillboard.SourceScale" />, reports with
+    ///     <see cref="BethesdaMultitool.Core.Modeling.Nif.NifModelBillboardScaleSign" /> and both writers classify as
+    ///     Degraded (<see cref="NifModelBillboardSourceScaleTests" />): each vector's scene with its world scale
+    ///     negated. The engine keeps the negative scalar through the facing (RE-25 item 1) and draws s F, with F its
+    ///     faced rotation (for mode 1, RE-25's formula divides the camera offset by s, so F is the vector's rotation
+    ///     turned a further half turn about its +Y); the evaluator sees only the matrix, keeps |s| and lets the
+    ///     encoding set the handedness. For effective modes 0 and 2 to 5 the reader's encoding therefore misses the
+    ///     engine by more than 1 per element over |s| (measured by the replica before staging: at least 1.356, mode 0;
+    ///     mode 5 exactly 2, the point reflection); for mode 1 it matches within the element tolerance (measured
+    ///     1.3e-7). RE-25 did not exercise a negative scale, so the mode-1 agreement is the formula's, and the reader
+    ///     declares and reports mode 1 as well. Mode 5's formula also divides the camera offset by s (the foundation's
+    ///     review of Shared 853b6f1), so the mode-5 miss is measured against this replica, not an engine oracle for a
+    ///     negative scale. Control: the same vectors at their positive scale match the engine
     ///     (<see cref="ReaderEncoding_ReproducesTheEngineVectors" />), so the miss is the sign alone.
     /// </summary>
     [Theory]

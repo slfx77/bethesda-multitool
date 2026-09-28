@@ -29,8 +29,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         gate), the skins of PC-layout geometry with their joints, inverse binds, influences and dismember face
 ///         streams (<see cref="NifModelSkinReader" />), switch, LOD and hidden layer sets and billboards
 ///         (<see cref="NifModelLayerReader" />; the billboard facing and the document's reflected-face rule follow the
-///         read's <see cref="NifModelBillboardSource" />, and after the animation stage
-///         <see cref="NifModelBillboardScaleSign" /> reports the billboards whose world scale is not positive), native
+///         read's <see cref="NifModelBillboardSource" />, each billboard occurrence declares its rest world scalar as
+///         <see cref="SceneBillboard.SourceScale" />, and after the animation stage
+///         <see cref="NifModelBillboardScaleSign" /> reports the billboards whose world scale is not positive, at rest
+///         or at a scale value a clip states), native
 ///         state for the header, every block, every primitive, material, image and skin, and complete coverage. Slice 10
 ///         adds the X360 and PS3 packed geometry and skins (<see cref="NifPackedGeometryReader" />,
 ///         <see cref="NifPackedGeometryDecoder" />): the six measured layouts

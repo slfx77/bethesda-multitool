@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     (<c>value &amp; 7</c>, RE-25), keeps the stored value as <see cref="SceneBillboard.RawMode" /> and in the native
 ///     payload, and effective modes 6 and 7 leave an ordinary node. Engine agreement is
 ///     <see cref="NifModelBillboardEngineVectorTests" />; provenance per source key is
-///     <see cref="NifModelBillboardSourceTests" />.
+///     <see cref="NifModelBillboardSourceTests" />; each occurrence's rest world scalar
+///     (<see cref="SceneBillboard.SourceScale" />) is <see cref="NifModelBillboardSourceScaleTests" />.
 /// </summary>
 public class NifModelBillboardTests
 {
@@ -213,7 +214,9 @@ public class NifModelBillboardTests
     /// <summary>
     ///     The encoding no longer depends on the occurrence's world: a block placed under a parent with a quarter turn
     ///     about X and scale 2 and under an identity parent gets one encoding, whose mode-1 lock is the node-local +Y and
-    ///     whose mode-5 lock is document +Z. Control: the two occurrences really are in different worlds, since the world
+    ///     whose mode-5 lock is document +Z. Only <see cref="SceneBillboard.SourceScale" /> differs, because it is the
+    ///     occurrence's own chain: 1 x 2 x 1 under the turned parent and 1 x 1 x 1 under the plain one, with evidence
+    ///     naming blocks 0, 1, 3 and 0, 2, 3. Control: the two occurrences really are in different worlds, since the world
     ///     images of their local +Z (the retired rule's lock, magnitude kept) are (0, -2, 0) and (0, 0, 1), so one shared
     ///     encoding could not come from that rule.
     /// </summary>
@@ -238,7 +241,15 @@ public class NifModelBillboardTests
         Assert.Equal(["Root", "Turned", "Billboard", "Plain", "Billboard"], document.Nodes.Select(n => n.Name));
         var under = Assert.IsType<SceneBillboard>(document.Nodes[2].Billboard);
         var plain = Assert.IsType<SceneBillboard>(document.Nodes[4].Billboard);
-        Assert.Same(under, plain);
+        NifModelBillboardSourceScaleTests.AssertSameEncoding(plain, under);
+        var underScale = Assert.IsType<SceneBillboardSourceScale>(under.SourceScale);
+        var plainScale = Assert.IsType<SceneBillboardSourceScale>(plain.SourceScale);
+        Assert.Equal(2.0, underScale.RestWorldScale);
+        Assert.Equal(1.0, plainScale.RestWorldScale);
+        Assert.Equal("NiAVObject Scale, root to node: block 0 (1) x block 1 (2) x block 3 (1) = 2 " +
+                     "(exact double product of the stored float32 values)", underScale.Evidence);
+        Assert.Equal("NiAVObject Scale, root to node: block 0 (1) x block 2 (1) x block 3 (1) = 1 " +
+                     "(exact double product of the stored float32 values)", plainScale.Evidence);
         Assert.Equal(new Vector3(x, y, z), under.LockedAxis);
         Assert.Equal(frame, under.LockedAxisFrame);
         Assert.Equal(2, (int)BlockPayload(document, 3)["node"]!["billboard"]!["occurrences"]!);
@@ -258,7 +269,9 @@ public class NifModelBillboardTests
     ///     A negative rest world scale (review F1): the root's stored Scale -1.25 over the billboard is reported once per
     ///     block with a native <c>scaleSign</c> entry naming the occurrence and the product of the stored Scale fields,
     ///     for every facing mode (DESIGN-rev4 6.7: RE-25 did not exercise a negative scale), and the encoding is the one
-    ///     the positive scale gets. Control: the root's Scale +1.25 reports nothing.
+    ///     the positive scale gets. The report is kept beside the <see cref="SceneBillboard.SourceScale" /> declaration
+    ///     (the foundation's adapter note for Shared 853b6f1), and the entry's value is the one the declaration carries.
+    ///     Control: the root's Scale +1.25 reports nothing.
     /// </summary>
     [Theory]
     [InlineData(0)]
@@ -286,6 +299,8 @@ public class NifModelBillboardTests
         Assert.Equal(-1.25, (double)occurrence["restWorldScale"]!);
         Assert.True((bool)occurrence["restReported"]!);
         Assert.Empty(occurrence["statedScales"]!.AsArray());
+        var declared = Assert.IsType<SceneBillboardSourceScale>(negative.Nodes[1].Billboard!.SourceScale);
+        Assert.Equal(declared.RestWorldScale, (double)occurrence["restWorldScale"]!);
 
         var kept = Assert.IsType<SceneBillboard>(negative.Nodes[1].Billboard);
         var reference = Assert.IsType<SceneBillboard>(positive.Nodes[1].Billboard);
@@ -306,7 +321,9 @@ public class NifModelBillboardTests
     /// <summary>
     ///     A zero rest world scale is reported for effective modes 1 and 5 only: RE-25's formulas for those modes divide
     ///     by the scale, while modes 0, 2, 3 and 4 draw a zero-extent card in the engine and in a writer alike
-    ///     (DESIGN-rev4 6.7). The negative case above reports every mode, so this pins the zero rule separately.
+    ///     (DESIGN-rev4 6.7). The negative case above reports every mode, so this pins the zero rule separately. The
+    ///     zero <see cref="SceneBillboard.SourceScale" /> is declared for every mode, so the report's mode rule is its
+    ///     own, and a reported entry carries the declared value.
     /// </summary>
     [Theory]
     [InlineData(0, false)]
@@ -322,6 +339,8 @@ public class NifModelBillboardTests
         var document = Read(Fixture((ushort)storedValue, rootScale: 0f), FnvOptions(false)).Document;
 
         Assert.NotNull(document.Nodes[1].Billboard);
+        var declared = Assert.IsType<SceneBillboardSourceScale>(document.Nodes[1].Billboard!.SourceScale);
+        Assert.Equal(0.0, declared.RestWorldScale);
         Assert.Equal(reported ? 1 : 0,
             document.Diagnostics.Count(d => d.Code == NifModelBillboardScaleSign.Diagnostic));
         var entry = BlockPayload(document, 1)["node"]!["billboard"]![NifModelBillboardScaleSign.PayloadKey];
@@ -329,6 +348,7 @@ public class NifModelBillboardTests
         if (entry is not null)
         {
             Assert.Equal(0.0, (double)entry["reported"]![0]!["restWorldScale"]!);
+            Assert.Equal(declared.RestWorldScale, (double)entry["reported"]![0]!["restWorldScale"]!);
         }
     }
 
@@ -336,7 +356,8 @@ public class NifModelBillboardTests
     ///     The rest world scale is the product of the stored Scale fields along the chain: the root's -2 over the
     ///     billboard's own -0.5 is +1, which the engine draws like a positive scale, so nothing is reported. Control: the
     ///     root's -2 over the billboard's +0.5 is -1 and is reported, so a rule that reported any negative stored Scale, or
-    ///     only the billboard's own, would fail one of the two.
+    ///     only the billboard's own, would fail one of the two. <see cref="SceneBillboard.SourceScale" /> declares the
+    ///     same +1 and -1, with the chain in its evidence.
     /// </summary>
     [Fact]
     public void RestWorldScale_IsTheProductAlongTheChain()
@@ -349,14 +370,20 @@ public class NifModelBillboardTests
         Assert.Single(negative.Diagnostics, d => d.Code == NifModelBillboardScaleSign.Diagnostic);
         var entry = BlockPayload(negative, 1)["node"]!["billboard"]![NifModelBillboardScaleSign.PayloadKey]!;
         Assert.Equal(-1.0, (double)entry["reported"]![0]!["restWorldScale"]!);
+        var cancelledScale = Assert.IsType<SceneBillboardSourceScale>(cancelled.Nodes[1].Billboard!.SourceScale);
+        var negativeScale = Assert.IsType<SceneBillboardSourceScale>(negative.Nodes[1].Billboard!.SourceScale);
+        Assert.Equal(1.0, cancelledScale.RestWorldScale);
+        Assert.Equal(-1.0, negativeScale.RestWorldScale);
+        Assert.Equal("NiAVObject Scale, root to node: block 0 (-2) x block 1 (-0.5) = 1 " +
+                     "(exact double product of the stored float32 values)", cancelledScale.Evidence);
     }
 
     /// <summary>
     ///     A scale key on the chain: the root's free-running controller keys its Scale from 1 to the last key. A negative
     ///     key is reported for every facing mode and a zero key for modes 1 and 5, naming the clip, the keyed node and the
-    ///     smallest value; the rest world scale (1) is not what reports it. Controls: a positive last key reports nothing,
-    ///     and a zero key under mode 2 reports nothing; in every case the clip really keys the root's Scale to the last
-    ///     key, so a silence is not a missed track.
+    ///     smallest value; the rest world scale (1, the declared <see cref="SceneBillboard.SourceScale" />) is not what
+    ///     reports it. Controls: a positive last key reports nothing, and a zero key under mode 2 reports nothing; in every
+    ///     case the clip really keys the root's Scale to the last key, so a silence is not a missed track.
     /// </summary>
     [Theory]
     [InlineData(2, -0.5f, true)]
@@ -372,6 +399,8 @@ public class NifModelBillboardTests
 
         var clip = Assert.Single(document.Animations);
         Assert.Equal(NifModelAnimationReader.ControllersClipName, clip.Name);
+        var restScale = Assert.IsType<SceneBillboardSourceScale>(document.Nodes[1].Billboard!.SourceScale);
+        Assert.Equal(1.0, restScale.RestWorldScale);
         var track = Assert.Single(clip.TransformTracks, t => t.Property == SceneTransformProperty.Scale);
         Assert.Equal(0, track.NodeIndex);
         Assert.Contains(lastScaleKey, track.Values);
@@ -389,6 +418,7 @@ public class NifModelBillboardTests
         var occurrence = entry!["reported"]![0]!;
         Assert.False((bool)occurrence["restReported"]!);
         Assert.Equal(1.0, (double)occurrence["restWorldScale"]!);
+        Assert.Equal(restScale.RestWorldScale, (double)occurrence["restWorldScale"]!);
         var stated = occurrence["statedScales"]![0]!;
         Assert.Equal(0, (int)stated["node"]!);
         Assert.Equal(0, (int)stated["clip"]!);

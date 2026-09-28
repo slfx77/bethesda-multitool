@@ -33,13 +33,18 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         default-off, source kind <see cref="HiddenSourceKind" />. A visible node belongs to no hidden set.
 ///     </para>
 ///     <para>
-///         NiBillboardNode: every occurrence of the block gets the same <see cref="SceneBillboard" />, mapped from the
-///         stored Billboard Mode under the read's <see cref="NifModelBillboardSource" /> (<see cref="NifModelBillboards" />,
-///         RE-25); effective modes 6 and 7 give no billboard. The native payload keeps the stored <c>mode</c> and adds the
-///         effective mode, the update-controllers bit, the source key and both provenances. A facing that is Assumed for
-///         the source key is reported once per block (<see cref="BillboardDiagnostic" />). After the animation stage,
+///         NiBillboardNode: every occurrence of the block gets the encoding mapped from the stored Billboard Mode under
+///         the read's <see cref="NifModelBillboardSource" /> (<see cref="NifModelBillboards" />, RE-25), and its own
+///         <see cref="SceneBillboard.SourceScale" />: the signed product of the stored Scale fields along its chain from the
+///         document root (<see cref="NifModelBillboards.SourceScale" />), so two occurrences of one block under different
+///         ancestors differ in that member only. Effective modes 6 and 7 give no billboard. The native payload keeps the
+///         stored <c>mode</c> and adds the effective mode, the update-controllers bit, the source key and both
+///         provenances. A facing that is Assumed for the source key is reported once per block
+///         (<see cref="BillboardDiagnostic" />), and so is a block with an occurrence whose product double cannot state
+///         (<see cref="SourceScaleDiagnostic" />; that occurrence's scale is left unstated). After the animation stage,
 ///         <see cref="NifModelBillboardScaleSign" /> adds a <c>scaleSign</c> entry to the payload of a block with an
-///         occurrence whose world scale is not positive, which the contract cannot carry.
+///         occurrence whose world scale is not positive, at rest (the value its SourceScale declares) or at a scale value
+///         a clip states.
 ///     </para>
 /// </remarks>
 internal static class NifModelLayerReader
@@ -61,6 +66,12 @@ internal static class NifModelLayerReader
 
     /// <summary>Diagnostic code for a billboard block whose facing rule is Assumed for the read's source key.</summary>
     public const string BillboardDiagnostic = "bmt.nif.billboard-assumed";
+
+    /// <summary>
+    ///     Diagnostic code for a billboard block with an occurrence whose product of stored Scale fields overflows or
+    ///     underflows double, so its <see cref="SceneBillboard.SourceScale" /> is left unstated.
+    /// </summary>
+    public const string SourceScaleDiagnostic = "bmt.nif.billboard-source-scale";
 
     /// <summary>The rule recorded for a LOD node's default level.</summary>
     public const string FinestLevelRule =
@@ -280,8 +291,9 @@ internal static class NifModelLayerReader
     }
 
     /// <summary>
-    ///     Types one NiBillboardNode block: the same billboard for every occurrence (none for effective modes 6 and 7),
-    ///     the native payload, and one diagnostic when the facing is Assumed for the source key.
+    ///     Types one NiBillboardNode block: for every occurrence the block's encoding with the occurrence's own source
+    ///     scale (no billboard for effective modes 6 and 7), the native payload, one diagnostic when the facing is Assumed
+    ///     for the source key and one when an occurrence's source scale is left unstated.
     /// </summary>
     private static void AddBillboards(Context context, NifModelNodeFacts facts, JsonObject extra)
     {
@@ -292,10 +304,26 @@ internal static class NifModelLayerReader
         var occurrences = context.Graph.OccurrencesByBlock[facts.BlockIndex];
         if (billboard is not null)
         {
+            var unstated = new List<int>();
             foreach (var occurrence in occurrences)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                context.Billboards[occurrence] = billboard;
+                var sourceScale = NifModelBillboards.SourceScale(context.Chain(occurrence));
+                if (sourceScale is null)
+                {
+                    unstated.Add(occurrence);
+                }
+
+                context.Billboards[occurrence] = NifModelBillboards.Map(mode, context.BillboardSource, sourceScale)!;
+            }
+
+            if (unstated.Count > 0)
+            {
+                context.Diagnostics.Add(SourceScaleDiagnostic, string.Format(CultureInfo.InvariantCulture,
+                    "Block {0} ({1}): {2} of {3} occurrence(s), first node {4}, have a product of the stored Scale " +
+                    "fields (root to node) that overflows or underflows double although no factor is zero; their " +
+                    "SourceScale is left unstated (null, which is not a scale of one).",
+                    facts.BlockIndex, facts.TypeName, unstated.Count, occurrences.Count, unstated[0]));
             }
         }
 
@@ -350,7 +378,9 @@ internal static class NifModelLayerReader
     /// <summary>The mutable state of one layer read.</summary>
     private sealed class Context
     {
+        private int[]? _blockByNode;
         private long _members;
+        private int[]? _parentByNode;
 
         public Context(NifModelReadState state, NifModelNodeGraph graph, NifModelBillboardSource billboardSource,
             CancellationToken cancellationToken)
@@ -395,11 +425,71 @@ internal static class NifModelLayerReader
             Sets.Add(set);
         }
 
+        /// <summary>
+        ///     The chain of one occurrence, root first: from the document root down to and including the occurrence, each
+        ///     node's block index and that block's stored Scale.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">A node on the chain is no block's occurrence (a graph invariant).</exception>
+        public List<(int Block, float Scale)> Chain(int node)
+        {
+            var (parents, blocks) = Ancestry();
+            var chain = new List<(int Block, float Scale)>();
+            for (var current = node; current >= 0; current = parents[current])
+            {
+                CancellationToken.ThrowIfCancellationRequested();
+                var block = blocks[current];
+                if (block < 0)
+                {
+                    throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                        $"Node {current} on the chain of node {node} is no block's occurrence."));
+                }
+
+                chain.Add((block, Graph.FactsByBlock[block].Scale));
+            }
+
+            chain.Reverse();
+            return chain;
+        }
+
         /// <summary>A LOD data block is always NativeOnly; the first LOD node occurrence it serves is its row target.</summary>
         public void MarkLodData(int block, int node)
         {
             Dispositions.TryAdd(block, NifModelBlockDisposition.NativeOnly(NifModelCoverage.LodDataReason));
             NodeByFedBlock.TryAdd(block, node);
+        }
+
+        /// <summary>Each node's parent (-1 for a root) and block (-1 for none), built once on the first chain.</summary>
+        private (int[] Parents, int[] Blocks) Ancestry()
+        {
+            if (_parentByNode is { } knownParents && _blockByNode is { } knownBlocks)
+            {
+                return (knownParents, knownBlocks);
+            }
+
+            var parents = new int[Graph.Nodes.Count];
+            Array.Fill(parents, -1);
+            for (var node = 0; node < Graph.Nodes.Count; node++)
+            {
+                CancellationToken.ThrowIfCancellationRequested();
+                foreach (var child in Graph.Nodes[node].Children)
+                {
+                    parents[child] = node;
+                }
+            }
+
+            var blocks = new int[Graph.Nodes.Count];
+            Array.Fill(blocks, -1);
+            for (var block = 0; block < Graph.OccurrencesByBlock.Count; block++)
+            {
+                foreach (var node in Graph.OccurrencesByBlock[block])
+                {
+                    blocks[node] = block;
+                }
+            }
+
+            _parentByNode = parents;
+            _blockByNode = blocks;
+            return (parents, blocks);
         }
     }
 }

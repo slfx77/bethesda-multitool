@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Numerics;
+using System.Text;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Nif;
@@ -73,6 +75,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         frame [-r, -u, -f] within 1e-6 of +-Y0, mode 1's and mode 5's exact-zero projection (W0, and I for mode 5),
 ///         and the mirror of modes 3 and 4 when the camera looks exactly away from the node.
 ///     </para>
+///     <para>
+///         Each occurrence also declares its own <see cref="SceneBillboard.SourceScale" /> (<see cref="SourceScale" />):
+///         the signed product of the stored NiAVObject Scale fields from the document root down to and including the
+///         billboard node, which the engine keeps through the facing (RE-25 item 1) and which no matrix of the document
+///         establishes. It does not change the encoding.
+///     </para>
 /// </remarks>
 internal static class NifModelBillboards
 {
@@ -99,6 +107,27 @@ internal static class NifModelBillboards
     public const string PivotRule =
         "pivot and anchor (0, 0, 0): the node's world origin (RE-25: the rotation pivots at the node origin; translation " +
         "and scale are unchanged)";
+
+    /// <summary>The opening of every <see cref="SceneBillboardSourceScale.Evidence" /> the reader writes.</summary>
+    public const string SourceScaleEvidencePrefix = "NiAVObject Scale, root to node: ";
+
+    /// <summary>The closing of the evidence of a product no step of which rounded.</summary>
+    public const string ExactProductNote = "(exact double product of the stored float32 values)";
+
+    /// <summary>The closing of the evidence of a product at least one step of which rounded.</summary>
+    public const string RoundedProductNote = "(double product of the stored float32 values, rounded)";
+
+    /// <summary>
+    ///     The most chain links the evidence lists; a longer chain lists its first and last half of this many and counts
+    ///     the links between them.
+    /// </summary>
+    public const int MaximumEvidenceLinks = 16;
+
+    /// <summary>
+    ///     The smallest product magnitude, 2^-968, at which a fused multiply-add still proves a step exact: below it the
+    ///     step's rounding error may itself be too small for a double, so the step is counted as rounded.
+    /// </summary>
+    private static readonly double ExactResidualFloor = Math.ScaleB(1.0, -968);
 
     /// <summary>The recorded rule for effective modes 6 and 7.</summary>
     public const string NoFacingRule =
@@ -138,8 +167,13 @@ internal static class NifModelBillboards
     /// <summary>Maps one stored mode under one source key.</summary>
     /// <param name="rawMode">The stored Billboard Mode, kept as <see cref="SceneBillboard.RawMode" />.</param>
     /// <param name="source">The read's source key (provenance, evidence and the plane-fallback edge).</param>
+    /// <param name="sourceScale">
+    ///     The occurrence's rest world scalar (<see cref="SourceScale" />), or null to leave it unstated. It does not change
+    ///     any other field.
+    /// </param>
     /// <returns>The billboard, or null for effective modes 6 and 7, which do not face.</returns>
-    public static SceneBillboard? Map(ulong rawMode, NifModelBillboardSource source)
+    public static SceneBillboard? Map(ulong rawMode, NifModelBillboardSource source,
+        SceneBillboardSourceScale? sourceScale = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         var zero = Vector3.Zero;
@@ -151,28 +185,155 @@ internal static class NifModelBillboards
         {
             0 => new SceneBillboard(SceneBillboardAim.CameraPlane, null, true, zero, zero, rawMode, Vector3.UnitZ,
                 Vector3.UnitY, SceneBillboardRoll.NodeUp, lockedAxisFrame: null, facingProvenance: facing,
-                facingEvidence: facingEvidence, scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence),
+                facingEvidence: facingEvidence, scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence)
+            {
+                SourceScale = sourceScale
+            },
             1 => new SceneBillboard(SceneBillboardAim.CameraPosition, Vector3.UnitY, false, zero, zero, rawMode,
                 Vector3.UnitZ, Vector3.UnitY, null, SceneBillboardAxisFrame.Node, facingProvenance: facing,
-                facingEvidence: facingEvidence, scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence),
+                facingEvidence: facingEvidence, scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence)
+            {
+                SourceScale = sourceScale
+            },
             2 => new SceneBillboard(SceneBillboardAim.CameraPlane, null, true, zero, zero, rawMode, Vector3.UnitZ,
                 Vector3.UnitY, SceneBillboardRoll.Camera, lockedAxisFrame: null, facingProvenance: facing,
-                facingEvidence: facingEvidence, scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence),
+                facingEvidence: facingEvidence, scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence)
+            {
+                SourceScale = sourceScale
+            },
             3 => new SceneBillboard(SceneBillboardAim.CameraPosition, null, true, zero, zero, rawMode, Vector3.UnitZ,
                 Vector3.UnitY, SceneBillboardRoll.NodeUp, lockedAxisFrame: null,
                 planeFallbackCosine: PlaneFallbackCosine, unfacedDistanceSquared: UnfacedDistanceSquared,
                 planeFallbackEdge: source.PlaneFallbackEdge, facingProvenance: facing, facingEvidence: facingEvidence,
-                scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence),
+                scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence)
+            {
+                SourceScale = sourceScale
+            },
             4 => new SceneBillboard(SceneBillboardAim.CameraPosition, null, true, zero, zero, rawMode, Vector3.UnitZ,
                 Vector3.UnitY, SceneBillboardRoll.CameraSwung, lockedAxisFrame: null,
                 planeFallbackCosine: PlaneFallbackCosine, unfacedDistanceSquared: UnfacedDistanceSquared,
                 planeFallbackEdge: source.PlaneFallbackEdge, facingProvenance: facing, facingEvidence: facingEvidence,
-                scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence),
+                scheduleProvenance: schedule, scheduleEvidence: scheduleEvidence)
+            {
+                SourceScale = sourceScale
+            },
             5 => new SceneBillboard(SceneBillboardAim.CameraPosition, Vector3.UnitZ, true, zero, zero, rawMode,
                 Vector3.UnitY, Vector3.UnitZ, null, SceneBillboardAxisFrame.Document, reflection: Vector3.UnitX,
                 facingProvenance: facing, facingEvidence: facingEvidence, scheduleProvenance: schedule,
-                scheduleEvidence: scheduleEvidence),
+                scheduleEvidence: scheduleEvidence)
+            {
+                SourceScale = sourceScale
+            },
             _ => null
         };
+    }
+
+    /// <summary>
+    ///     The occurrence's <see cref="SceneBillboard.SourceScale" />: the signed product of the stored NiAVObject Scale
+    ///     fields from the document root down to and including the billboard node, multiplied in double in that order.
+    /// </summary>
+    /// <param name="chain">The occurrence's chain, root first: each link's block index and stored Scale.</param>
+    /// <returns>
+    ///     The declaration, or null (unstated) when the double product overflows, or underflows to zero although no
+    ///     stored Scale is zero, so that it could state neither the scalar nor its sign class.
+    /// </returns>
+    /// <exception cref="ArgumentException">The chain is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A stored Scale is not finite.</exception>
+    /// <remarks>
+    ///     <para>
+    ///         The value is read from the fields, never from a matrix. The engine keeps the uniform world scale, sign
+    ///         included, as a scalar of its own and replaces only the rotation (RE-25 item 1), while a negative stored
+    ///         Scale over an improper stored rotation reads to the same matrix as the positive Scale over the proper
+    ///         rotation: <see cref="NifModelTransform" /> writes the first as a positive TRS scale, and the composed
+    ///         matrix's determinant is positive. Neither recovers the engine's scalar.
+    ///     </para>
+    ///     <para>
+    ///         Provenance is <see cref="SceneValueProvenance.Authored" /> for every source key: each factor is a Scale field
+    ///         stored in the stream and read verbatim, the contract defines the value as their product, and no engine
+    ///         behavior is inferred (the facing provenance qualifies the facing on its own). A zero factor gives the zero
+    ///         whose sign is the product of the factors' signs, as IEEE multiplication gives it, exactly. Otherwise each
+    ///         step is checked with a fused multiply-add, and the evidence says the product is exact only when no step
+    ///         rounded (a product of two float32 values always fits a double; a longer chain of general values can round).
+    ///     </para>
+    /// </remarks>
+    public static SceneBillboardSourceScale? SourceScale(IReadOnlyList<(int Block, float Scale)> chain)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        if (chain.Count == 0)
+        {
+            throw new ArgumentException("A billboard occurrence's chain holds at least its own node.", nameof(chain));
+        }
+
+        var zero = false;
+        var negative = false;
+        foreach (var (_, scale) in chain)
+        {
+            if (!float.IsFinite(scale))
+            {
+                throw new ArgumentOutOfRangeException(nameof(chain), scale, "Every stored Scale is finite.");
+            }
+
+            zero |= scale == 0f;
+            negative ^= float.IsNegative(scale);
+        }
+
+        double product;
+        var exact = true;
+        if (zero)
+        {
+            product = negative ? double.NegativeZero : 0.0;
+        }
+        else
+        {
+            product = 1.0;
+            foreach (var (_, scale) in chain)
+            {
+                var next = product * scale;
+                if (!double.IsFinite(next) || next == 0)
+                {
+                    return null;
+                }
+
+                exact &= Math.Abs(next) >= ExactResidualFloor && Math.FusedMultiplyAdd(product, scale, -next) == 0;
+                product = next;
+            }
+        }
+
+        return new SceneBillboardSourceScale(product, SceneValueProvenance.Authored, Evidence(chain, product, exact));
+    }
+
+    /// <summary>
+    ///     The evidence of one product: every link as <c>block {index} ({Scale})</c> from the root, the first and last
+    ///     <see cref="MaximumEvidenceLinks" /> / 2 of a longer chain with the count between them, the product, and whether
+    ///     it is exact.
+    /// </summary>
+    private static string Evidence(IReadOnlyList<(int Block, float Scale)> chain, double product, bool exact)
+    {
+        var elided = chain.Count > MaximumEvidenceLinks;
+        var head = elided ? MaximumEvidenceLinks / 2 : chain.Count;
+        var tail = elided ? chain.Count - MaximumEvidenceLinks / 2 : chain.Count;
+        var text = new StringBuilder(SourceScaleEvidencePrefix);
+        for (var i = 0; i < head; i++)
+        {
+            if (i > 0)
+            {
+                text.Append(" x ");
+            }
+
+            text.Append(CultureInfo.InvariantCulture, $"block {chain[i].Block} ({chain[i].Scale:R})");
+        }
+
+        if (elided)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" x ({tail - head} links not listed)");
+        }
+
+        for (var i = tail; i < chain.Count; i++)
+        {
+            text.Append(CultureInfo.InvariantCulture, $" x block {chain[i].Block} ({chain[i].Scale:R})");
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $" = {product:R} ");
+        return text.Append(exact ? ExactProductNote : RoundedProductNote).ToString();
     }
 }
