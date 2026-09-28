@@ -480,12 +480,51 @@ Housekeeping: 16 merged `bethesda/*` Shared worktrees + branches removed (uncomm
 answered 09-27 (D1 = B confirmed; clock jitter not reproduced when imperceptible; scale-relative signed lanes; PREMUL
 route-dependent) and implemented by the foundation.
 
+## 3j. 2026-09-28 (10:00 to 15:00): the foundation delivered the cut-1c asks; pin, Linux gate, slices 3-4, the .kf carry
+
+- **Foundation deliveries (canonical Shared main):** SA1 `ScenePalette` (`04ba005`: `ModelDocument(palettes:)`,
+  `SceneImageSource(paletteIndex:)`, `SceneElementKind.Palette`; both writers emit `Dropped source.palette-provenance-omitted`;
+  a Blender package moves to revision 8 only when a native row targets a palette), SA4 (`585dd1f`: Int16x2/UInt16x2
+  widen to INT32_2D in Blender, no reader change), SA6 (`c674b2a`, verified `cbdbf3d`: `ScenePointIndices(...,
+  sourceDomainId:)` from real source identity), SA3 as a gate-scope ruling (keep the Dropped rows; the gate enumerates
+  the reasons it allows with reader evidence per reason), the layering policy adopted (`244b8ad`), and
+  `SceneBillboard.SourceScale` (`853b6f1`) for the cut-1b scale-sign case. API note: Shared `docs/xngine-shared-contracts.md`.
+- **BMT commits (local only):** `471c3086` cut-1c plan, second amendment (slice 10 folds into 7, slice 11 =
+  sourceDomainId + the enumerated gate allowance, slice 12 no reader change, M-T to M-C recorded, SA2 not triggered);
+  `6c5c1fdb` pin Shared main `2e7af70` (code tip `1fac23d`: portable build 0 errors, targeted 1,357, Bucket-B console
+  112, gate 1a PASS 220/220, gate 1b PASS, smoke; Windows main-app build 0 errors at `7f7f5a44`; evidence
+  `TestOutput/pin-1fac23d-20260928/`); `7f7f5a44` Phase F item 8 Linux portability (`Core/Utils/EnginePath` splits
+  engine paths on both separators, `HostPath` joins with the host separator and retries an exact miss ignoring case
+  on a case-sensitive host; 26 product fixes plus the seven excluded-area one-liners; seven local-only source pins now
+  skip naming their path; Windows default suite 22,205 with 0 failures, Linux default suite 22,205 with 0 failures, was
+  45; evidence `TestOutput/linux-gate-20260928/`); `9b17ed38` cut-1c slices 3-4 (units, game identity, container
+  facts, tiling; stored-UV mode, .3DC accessors, texture and BSI header reads; legacy `classic mesh export` byte-identical
+  on 25/25 cover GLBs); `0ea6cf04` cut-2 20.0.0.4 `.kf` carry (the five FNV idle animations through the 20.2.0.7 path
+  with a synthesized string table; probe and reader share one identity plus the block-0 rule; gate manifests and
+  expectations regenerated, every other row byte-identical; gates 1a and 1b PASS at `TestOutput/land-20260928/`).
+- **Pre-existing Bucket-B failure, not today's:** `RedguardSceneRetailTests` placement pins (Island 510 -> 509, all
+  maps 1,552 -> 1,551, the catacomb sign control) fail identically at `6c5c1fdb`, `7f7f5a44` and the landing
+  (`TestOutput/land-20260928/bisect.ps1`); the pins date from the worktree base `c94ac2f1`, the RGM reader is unchanged
+  since, and `ISLAND.RGM` is byte-identical between the Steam install and the staged build. One placement fewer with
+  `HasMesh` and a non-empty `MeshStem` reaches the assembler; the cause is not found. Backlog.
+- **Mailbox:** published 10:55 (pin verified, asks adopted, picker instruction re-raised: the foundation closed
+  PID15620 before a destination was selected and has not answered the owner's autonomous-picker instruction).
+- **Owner question answered:** the awesome-copilot `winui` plugin is Microsoft's `microsoft/win-dev-skills`, packaged
+  for Copilot, Claude Code and Codex; not installed (a user-scope change), assessment given in chat.
+- **In flight at the time of writing:** workflow `cut1c-slices56` (the `.3D` reader, then the `.3DC` reader, staged under
+  `TestOutput/cut1c-20260928/slice56/`) and the SourceScale adoption agent (`TestOutput/billboards-sourcescale-20260928/`).
+
 ## 4. Next steps, in order
 
-1. Foundation-owned, tracked in its mailbox section: the GLB writer's DrawnWinding lowering (74 honest Degraded rows),
-   the lit single-sided normals row, the billboard evidence-text cost, a scale-sign contract member, native/AWE gates.
-2. BMT next program work (when resumed): the cut-1c plan (`docs/design/` XnGine .3D/.3DC), the A1/A3 BE field rows, and
-   the completion-program queue (Phase F) in this plan's earlier sections.
+1. Land slices 5-6 (build, the Modeling/XnGine/Redguard suites with Bucket-B on, the A6/A7 oracle rows, commit), then
+   the SourceScale adoption (build, billboard tests, gates 1a/1b), then slice 7 (typed palettes on SA1), 8 (workflow
+   plumbing and archive naming), 9 (gate-1c harness), 11 (the enumerated gate allowance), 13 (gate 1c).
+2. Cut 2 remainder: Starfield `.mesh`, Shadowkey, `mesh census`, the 3XDR mip-chain decode, WinUI ExternalToolsSettings,
+   D3D12 renderer admission, 20.0.0.4 scene graphs, cameras/lights/markers.
+3. Phase F items 3-7 (shell/context/status, TB1-TB6, rendering/capture, records/dialogue, quality: the four remaining
+   layering crossings as design decisions; the Redguard placement pins above).
+4. Foundation-owned, tracked in its mailbox section: the picker route (owner instruction), the GLB DrawnWinding
+   lowering, the lit single-sided normals row, the billboard evidence-text cost.
 
 ## 5. Standing rules that bit today
 
