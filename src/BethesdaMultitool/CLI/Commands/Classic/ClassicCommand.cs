@@ -324,6 +324,13 @@ public static class ClassicCommand
                 scene.MissingNames.Count, Markup.Escape(string.Join(", ", scene.MissingNames.Take(12))));
         }
 
+        // An empty ROB placeholder stands for the loose .3DC of its name, drawn in its keyframe pose with the
+        // reference UVs. Both are approximations, so say so; the GUI's 3D level pane shows the same line.
+        if (level.LooseKeyframeNote is { } looseNote)
+        {
+            AnsiConsole.MarkupLine("  {0}", Markup.Escape(looseNote));
+        }
+
         if (level.Flats.MissingTextures.Count > 0)
         {
             AnsiConsole.MarkupLine("  [yellow]{0} flat texture(s) unresolved:[/] {1}",

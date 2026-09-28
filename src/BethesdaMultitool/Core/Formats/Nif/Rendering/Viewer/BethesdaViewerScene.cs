@@ -193,6 +193,13 @@ internal sealed class BethesdaViewerScene
     internal List<BethesdaViewerAnimationClip> AnimationClips { get; } = [];
 
     /// <summary>
+    ///     Plain-text statements of approximations the source's assembler made, one line each, for a host to
+    ///     show beside the scene rather than drop (a Redguard placeholder drawn from its loose <c>.3DC</c> in
+    ///     keyframe pose, for one). Empty when the assembler states none. No renderer reads them.
+    /// </summary>
+    internal List<string> SourceNotes { get; } = [];
+
+    /// <summary>
     ///     Deterministic external-skeleton/KF discovery metadata for a raw NIF. This is a deep
     ///     metadata snapshot only: it deliberately contains no VFS, archive lease, reader, stream,
     ///     payload bytes, or callback into the browser service. The Animation tab presents this

@@ -753,7 +753,12 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
                 _meshViewer.Visibility = Visibility.Visible;
                 _meshViewer.SetScene(scene);
-                SetPreviewStatus($"{node.Name} - {scene.Nodes.Count:N0} node(s)");
+
+                // A source note states an approximation the assembler made (a Redguard placeholder drawn in
+                // its keyframe pose, for one); it is shown, never dropped.
+                SetPreviewStatus(scene.SourceNotes.Count == 0
+                    ? $"{node.Name} - {scene.Nodes.Count:N0} node(s)"
+                    : $"{node.Name} - {scene.Nodes.Count:N0} node(s) - {string.Join("; ", scene.SourceNotes)}");
             });
     }
 
