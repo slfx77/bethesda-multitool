@@ -243,6 +243,68 @@ public sealed class MeshDebugCommandTests : IDisposable
     }
 
     /// <summary>
+    ///     Cut 2, BC7/BC6H DDS through the real command surface. A typed BC7 texture (DXGI 98) resolved through
+    ///     <c>--data-root</c> flows to Shared's decoders: <c>mesh fidelity --format glb</c> resolves its pixels row
+    ///     Converted with no writer failure. A BC6H texture (DXGI 95), which Shared's inspection refuses, gets the
+    ///     honest rows instead: <c>mesh info</c> plans a Degraded <c>image.unsupported</c> pixels row naming Shared's
+    ///     reason, and resolution reports that reason as the GLB writer's failure rather than inventing pixels. Each
+    ///     format is the other's control through an identical harness.
+    /// </summary>
+    [Theory]
+    [InlineData(98u, true)]
+    [InlineData(95u, false)]
+    public async Task Fidelity_Bc7FlowsToShared_AndBc6hKeepsHonestRows(uint dxgiFormat, bool supported)
+    {
+        var data = Path.Combine(_directory, "data");
+        Directory.CreateDirectory(Path.Combine(data, "textures", "t"));
+        await File.WriteAllBytesAsync(Path.Combine(data, "textures", "t", "base.dds"),
+            SyntheticDds.Dx10(dxgiFormat, 4, 4, new byte[16]), TestContext.Current.CancellationToken);
+        var model = WriteNif("textured.nif", TexturedFixture(@"textures\t\base.dds"));
+
+        var infoJson = new MemoryStream();
+        var infoExit = await MeshCommand.ExecuteInfoAsync(model, null, "fnv", true, true, new StringWriter(),
+            infoJson, new StringWriter(), TestContext.Current.CancellationToken, AmpleMemory(), [data]);
+        var fidelityJson = new MemoryStream();
+        var fidelityError = new StringWriter();
+        var fidelityExit = await MeshDebugCommands.ExecuteFidelityAsync(model, null, "fnv", "glb", 1, true,
+            new StringWriter(), fidelityJson, fidelityError, TestContext.Current.CancellationToken, AmpleMemory(),
+            [data]);
+
+        Assert.Equal(0, infoExit);
+
+        // Shared's fidelity result exits 1 when a writer fails (the BC6H plan throws inside the GLB writer and is
+        // reported as the per-writer failure); the JSON is still written first, so the rows below stay checkable.
+        Assert.Equal(supported ? 0 : 1, fidelityExit);
+        Assert.Equal(string.Empty, fidelityError.ToString());
+        using var info = JsonDocument.Parse(infoJson.ToArray());
+        var infoGlb = info.RootElement.GetProperty("writers").EnumerateArray()
+            .Single(writer => writer.GetProperty("format").GetString() == "glb");
+        var pixels = Assert.Single(infoGlb.GetProperty("fidelity").GetProperty("rows").EnumerateArray(),
+            row => row.GetProperty("featureId").GetString() == "pixels" &&
+                   row.GetProperty("target").GetProperty("kind").GetString() == "Image");
+        using var fidelity = JsonDocument.Parse(fidelityJson.ToArray());
+        var glb = Assert.Single(fidelity.RootElement.GetProperty("writers").EnumerateArray());
+        if (supported)
+        {
+            Assert.Equal("image.pixel-preparation-pending", pixels.GetProperty("reasonCode").GetString());
+            Assert.Equal(JsonValueKind.Null, glb.GetProperty("failure").ValueKind);
+            Assert.Equal(0, glb.GetProperty("fidelity").GetProperty("pending").GetInt32());
+            var resolved = Assert.Single(glb.GetProperty("fidelity").GetProperty("rows").EnumerateArray(),
+                row => row.GetProperty("featureId").GetString() == "pixels" &&
+                       row.GetProperty("target").GetProperty("kind").GetString() == "Image");
+            Assert.Equal("Converted", resolved.GetProperty("outcome").GetString());
+        }
+        else
+        {
+            Assert.Equal("Degraded", pixels.GetProperty("outcome").GetString());
+            Assert.Equal("image.unsupported", pixels.GetProperty("reasonCode").GetString());
+            Assert.Contains("DXGI", pixels.GetProperty("description").GetString(), StringComparison.Ordinal);
+            Assert.Contains("not an implemented", glb.GetProperty("failure").GetString(),
+                StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     ///     <c>mesh formats</c> lists bmt.nif with its variants and default units, and its JSON carries the same format id.
     ///     Control: a reader without format metadata prints "metadata: unavailable" and none of these lines.
     /// </summary>

@@ -24,10 +24,12 @@ internal static class NifTextureDescriptors
     {
         ArgumentNullException.ThrowIfNull(info);
         var levels = (int)Math.Clamp(info.DeclaredMipCount, 1, SceneTextureDescriptor.MaximumMipLevels);
+        // Every block compression Shared's inspection admits (its layout says BC1 through BC5, BC7, or none).
+        // BC6H never reaches this method: inspection refuses it, so a BC6H file takes FromDdsHeader instead.
         int? blockBytes = info.Compression switch
         {
             "BC1" or "BC4" => 8,
-            "BC2" or "BC3" or "BC5" => 16,
+            "BC2" or "BC3" or "BC5" or "BC7" => 16,
             _ => null
         };
         var mips = new List<SceneTextureMip>(levels);

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Modeling.Nif;
@@ -100,6 +101,111 @@ public class NifModelTextureSourceTests
             Assert.Equal(SceneTextureMipPresence.Unknown, source.Descriptor.MipLevels[0].Presence);
         }
 
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     A typed BC7 DDS (DXGI 98) is admitted by Shared's inspection since its BC7 adoption: no header-fallback
+    ///     diagnostic, a DXGI descriptor with RGBA channels at 8 bits per pixel, and lower-mip presence measured from
+    ///     the stored bytes (a BC7 block is 16 bytes). Control: the same declared chain truncated after level 1 reads
+    ///     Missing for levels 2 and 3, which a reader that did not know BC7's block size would call Unknown.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Bc7Descriptor_MipPresenceFollowsTheStoredBytes(bool complete)
+    {
+        // 8x8 with 4 declared mips: level sizes 64, 16, 16, 16; the truncated variant stores only levels 0 and 1.
+        var data = new byte[complete ? 112 : 80];
+        var dds = SyntheticDds.Dx10(98, 8, 8, data, 4);
+        var document = ReadTextures(PerPixel(0, @"textures\t\bc7.dds"), (@"textures\t\bc7.dds", dds)).Document;
+        var source = Assert.Single(document.Images).Source!;
+
+        Assert.DoesNotContain(document.Diagnostics, d => d.Code == NifModelTextureSource.DdsHeaderDiagnostic);
+        Assert.Equal("BC7", source.Descriptor.Compression);
+        Assert.Equal("DXGI", source.Descriptor.PixelFormatNamespace);
+        Assert.Equal("98", source.Descriptor.PixelFormatCode);
+        Assert.Equal(8d, source.Descriptor.BitsPerPixel);
+        Assert.Equal(SceneTextureChannels.Rgba, source.Descriptor.Channels);
+        Assert.Empty(source.DisplayTransforms);
+        Assert.Equal(4, source.Descriptor.MipLevels.Count);
+        Assert.Equal(SceneTextureMipPresence.Authored, source.Descriptor.MipLevels[0].Presence);
+        Assert.Equal(SceneTextureMipPresence.Authored, source.Descriptor.MipLevels[1].Presence);
+        var lower = complete ? SceneTextureMipPresence.Authored : SceneTextureMipPresence.Missing;
+        Assert.Equal(lower, source.Descriptor.MipLevels[2].Presence);
+        Assert.Equal(lower, source.Descriptor.MipLevels[3].Presence);
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     BC7_UNORM_SRGB (DXGI 99) declares sRGB with Authored provenance, straight from the format; control:
+    ///     BC7_UNORM (98) leaves the color space Unknown.
+    /// </summary>
+    [Theory]
+    [InlineData(98u, false)]
+    [InlineData(99u, true)]
+    public void Bc7ColorSpace_FollowsTheDxgiFormat(uint dxgiFormat, bool srgb)
+    {
+        var dds = SyntheticDds.Dx10(dxgiFormat, 4, 4, new byte[16]);
+        var source = Assert.Single(ReadTextures(PerPixel(0, @"textures\t\a.dds"), (@"textures\t\a.dds", dds))
+            .Document.Images).Source!;
+
+        Assert.Equal(srgb ? SceneColorSpace.Srgb : SceneColorSpace.Unknown, source.Descriptor.ColorSpace);
+        Assert.Equal(srgb ? SceneValueProvenance.Authored : SceneValueProvenance.Unknown,
+            source.Descriptor.ColorSpaceProvenance);
+    }
+
+    /// <summary>
+    ///     A DX10 format Shared's inspection refuses (BC6H_UF16, DXGI 95, and half-float RGBA, DXGI 10) keeps its
+    ///     original bytes with BMT's header-only descriptor (mips Unknown, the format named) and the dds-header
+    ///     diagnostic, so the row stays honest without a pixel path. Control: typed BC7 (98), the same shape through
+    ///     the same reader, takes the inspected path with no diagnostic and an Authored level zero.
+    /// </summary>
+    [Theory]
+    [InlineData(95u, 16, "BC6H", true)]
+    [InlineData(10u, 128, null, true)]
+    [InlineData(98u, 16, "BC7", false)]
+    public void SharedRefusedFormats_UseTheHeaderPathWithADiagnostic(uint dxgiFormat, int dataBytes,
+        string? compression, bool refused)
+    {
+        var dds = SyntheticDds.Dx10(dxgiFormat, 4, 4, new byte[dataBytes]);
+        var document = ReadTextures(PerPixel(0, @"textures\t\a.dds"), (@"textures\t\a.dds", dds)).Document;
+        var source = Assert.Single(document.Images).Source!;
+
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(dds)), source.Original!.Sha256);
+        Assert.Equal("DXGI", source.Descriptor.PixelFormatNamespace);
+        Assert.Equal(dxgiFormat.ToString(CultureInfo.InvariantCulture), source.Descriptor.PixelFormatCode);
+        Assert.Equal(compression, source.Descriptor.Compression);
+        Assert.Equal(refused,
+            document.Diagnostics.Any(d => d.Code == NifModelTextureSource.DdsHeaderDiagnostic));
+        Assert.Equal(refused ? SceneTextureMipPresence.Unknown : SceneTextureMipPresence.Authored,
+            source.Descriptor.MipLevels[0].Presence);
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     A legacy numeric-FourCC float DDS (D3DFMT 113, the header BMT's own BA2 extraction writes for
+    ///     R16G16B16A16_FLOAT) keeps its original bytes, names the code in hex under the FourCC namespace and carries
+    ///     the dds-header diagnostic. Control in the same run: a DXT1 of the same extent takes the inspected path with
+    ///     no diagnostic.
+    /// </summary>
+    [Fact]
+    public void LegacyFloatFourCc_UsesTheHeaderPathWithADiagnostic()
+    {
+        var half = SyntheticDds.FourCc("q", 4, 4, new byte[128]); // "q" = 0x71 = D3DFMT_A16B16G16R16F, NUL-padded
+        var control = SyntheticDds.Dxt1Single(SyntheticDds.OpaqueDxt1Block);
+        var document = ReadTextures(PerPixel(0, @"textures\t\half.dds", "", @"textures\t\plain.dds"),
+            (@"textures\t\half.dds", half), (@"textures\t\plain.dds", control)).Document;
+        var floatSource = document.Images[0].Source!;
+        var controlSource = document.Images[1].Source!;
+
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(half)), floatSource.Original!.Sha256);
+        Assert.Equal("FourCC", floatSource.Descriptor.PixelFormatNamespace);
+        Assert.Equal("0x00000071", floatSource.Descriptor.PixelFormatCode);
+        Assert.Null(floatSource.Descriptor.Compression);
+        Assert.Single(document.Diagnostics, d => d.Code == NifModelTextureSource.DdsHeaderDiagnostic);
+        Assert.Equal("DXT1", controlSource.Descriptor.PixelFormatCode);
+        Assert.Equal(SceneTextureMipPresence.Authored, controlSource.Descriptor.MipLevels[0].Presence);
         SceneValidation.ValidateStructure(document);
     }
 
