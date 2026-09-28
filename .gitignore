@@ -138,7 +138,9 @@ tools/scripts/*
 !tools/scripts/nif_cover.README.md
 !tools/scripts/nif_cover_expectations.py
 !tools/scripts/gate1a/
+!tools/scripts/gate1c/
 !tools/scripts/gate1a/**
+!tools/scripts/gate1c/**
 
 # Reproducible GLB export-render comparison; captures remain under TestOutput.
 !tools/validation/
