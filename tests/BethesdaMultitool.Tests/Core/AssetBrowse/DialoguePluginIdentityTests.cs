@@ -1,5 +1,5 @@
 using System.Text;
-using BethesdaMultitool.Core.Media.Audio.Dialogue;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;

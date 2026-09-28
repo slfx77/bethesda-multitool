@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
-using BethesdaMultitool.Core.Formats.Esm.Parsing;
 
-namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
+namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 
 /// <summary>Resolves original plugin ownership from a complete Fallout TES4 master table.</summary>
 public static class DialoguePluginIdentity

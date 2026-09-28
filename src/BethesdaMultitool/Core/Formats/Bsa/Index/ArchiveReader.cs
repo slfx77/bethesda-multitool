@@ -44,7 +44,7 @@ public sealed class ArchiveReader : IDisposable
     internal IArchiveBackend Backend { get; }
 
     /// <summary>True when the underlying container is a BA2 (vs a classic BSA).</summary>
-    public bool IsBa2 => Backend is Ba2Backend;
+    public bool IsBa2 => Backend is IBa2ExtractorSource;
 
     /// <summary>Short format label for display: <c>"BSA"</c> or <c>"BA2"</c> (more as families land).</summary>
     public string FormatName => Backend.FormatName;
@@ -72,14 +72,14 @@ public sealed class ArchiveReader : IDisposable
     ///     BSA/Xbox-360 conversion path (DDX→DDS, XMA→WAV, NIF endian swap), which has no analogue in
     ///     any other family because they are already PC formats.
     /// </summary>
-    public BsaExtractor? AsBsaExtractor => (Backend as BsaBackend)?.Extractor;
+    public BsaExtractor? AsBsaExtractor => (Backend as IBsaExtractorSource)?.Extractor;
 
     /// <summary>
     ///     The underlying BA2 extractor, non-null only for a BA2. Counterpart of
     ///     <see cref="AsBsaExtractor" /> for callers that need record-typed extraction
     ///     (e.g. texture sources built over a shared <see cref="ArchiveReader" /> handle).
     /// </summary>
-    public Ba2Extractor? AsBa2Extractor => (Backend as Ba2Backend)?.Extractor;
+    public Ba2Extractor? AsBa2Extractor => (Backend as IBa2ExtractorSource)?.Extractor;
 
     public void Dispose()
     {
@@ -134,7 +134,7 @@ public sealed class ArchiveReader : IDisposable
         }
 
         byte[] data;
-        if (Backend is BsaBackend bsa && entry.Record is BsaFileRecord bsaRecord)
+        if (Backend is IBsaExtractorSource bsa && entry.Record is BsaFileRecord bsaRecord)
         {
             data = bsa.Extractor.ExtractFileBounded(bsaRecord, maximumBytes);
         }
@@ -192,14 +192,14 @@ public sealed class ArchiveReader : IDisposable
     public byte[]? ReadFile(string fullPath)
     {
         var normalized = Normalize(fullPath);
-        if (Backend is BsaBackend bsa)
+        if (Backend is IBsaExtractorSource bsa)
         {
             return GetBsaFileIndex().TryGetValue(normalized, out var record)
                 ? bsa.Extractor.ExtractFile(record)
                 : null;
         }
 
-        if (Backend is Ba2Backend ba2)
+        if (Backend is IBa2ExtractorSource ba2)
         {
             return GetBa2FileIndex().TryGetValue(normalized, out var record)
                 ? ba2.Extractor.ExtractFile(record)
@@ -297,18 +297,4 @@ public sealed class ArchiveReader : IDisposable
     {
         return path.Replace('/', '\\');
     }
-
-    /// <summary>
-    ///     One archive entry. Carries the resolved, format-neutral metadata every consumer needs
-    ///     (path, size, offset, compressed state) plus the backing format record used to extract it.
-    /// </summary>
-    public sealed record ArchiveEntry(
-        string FullPath,
-        string FolderPath,
-        string Name,
-        string Extension,
-        long Size,
-        long Offset,
-        bool Compressed,
-        object Record);
 }

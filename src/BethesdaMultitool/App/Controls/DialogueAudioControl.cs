@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Audio;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Playback;
+using DialoguePluginIdentity = BethesdaMultitool.Core.Formats.Esm.Parsing.DialoguePluginIdentity;
 
 namespace BethesdaMultitool;
 

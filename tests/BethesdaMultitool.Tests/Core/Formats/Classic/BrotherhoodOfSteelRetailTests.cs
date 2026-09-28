@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
+using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 
@@ -601,7 +602,7 @@ public sealed class BrotherhoodOfSteelRetailTests
     }
 
     /// <summary>The distinct record hashes in one .DDF.</summary>
-    private static HashSet<uint> ReadHashes(ArchiveReader disc, ArchiveReader.ArchiveEntry entry)
+    private static HashSet<uint> ReadHashes(ArchiveReader disc, ArchiveEntry entry)
     {
         var file = BosDataFile.Parse(disc.ReadFile(entry.FullPath)!, entry.Name);
         return [.. file.Records.Select(r => r.Hash)];
