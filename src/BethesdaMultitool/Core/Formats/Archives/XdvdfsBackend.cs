@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.DiscImage.Chd;
+using BethesdaMultitool.Core.Utils;
 using Microsoft.Win32.SafeHandles;
 
 namespace BethesdaMultitool.Core.Formats.Archives;
@@ -126,7 +127,9 @@ internal sealed class XdvdfsBackend : IArchiveBackend
             throw new InvalidOperationException($"Archive entry path is not extractable: '{record.FullPath}'.");
         }
 
-        var target = Path.Combine(outputDir, relative);
+        // `relative` is backslash-normalized above; re-spell it for the host so a Unix extraction
+        // creates the directory tree instead of one file with backslashes in its name.
+        var target = HostPath.Combine(outputDir, relative);
         if (!overwrite && File.Exists(target))
         {
             return false;

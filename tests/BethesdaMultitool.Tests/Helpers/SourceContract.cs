@@ -29,6 +29,23 @@ internal static class SourceContract
     }
 
     /// <summary>
+    ///     Read reference material that lives OUTSIDE the repository — a Ghidra decompile under
+    ///     <c>tools/GhidraProject/</c>, a harness script under <c>scratchpad/</c>, vendored source
+    ///     under <c>Sample/Reference_Code/</c> — all of which <c>.gitignore</c> keeps out of every
+    ///     clone. A pin against such a file cannot run where the file is absent (CI, a worktree,
+    ///     another machine), so it SKIPS there naming the path, rather than failing with a
+    ///     DirectoryNotFoundException or passing without having read anything.
+    /// </summary>
+    public static string ReadLocalReference(params string[] relativePath)
+    {
+        var relative = Path.Combine(relativePath);
+        var path = Path.Combine(RepoRoot, relative);
+        Assert.SkipWhen(!File.Exists(path),
+            $"Local-only reference material not present in this checkout (gitignored): {relative}.");
+        return ReadNormalized(path);
+    }
+
+    /// <summary>
     ///     Read a source file with line endings normalized to LF. Markers in these tests are C#
     ///     string literals containing bare <c>\n</c>, but the checked-out line endings are not
     ///     fixed: this repo's working tree holds LF while the GitHub Windows runner image sets

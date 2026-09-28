@@ -747,7 +747,9 @@ public sealed class AssetPackingService
                 continue;
             }
 
-            var absolute = Path.Combine(root, relative);
+            // `relative` is engine-spelled; re-spell it for the host, or a Unix run writes one file
+            // literally named "music\endgame\endgame_02.mp3" beside the archives.
+            var absolute = HostPath.Combine(root, relative);
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(absolute)!);

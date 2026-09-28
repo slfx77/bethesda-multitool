@@ -16,6 +16,7 @@ using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
 using Spectre.Console;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.CLI.Commands.Classic;
 
@@ -2596,12 +2597,14 @@ public static class ClassicCommand
                 RunArena(root, source is "all" or "template", source is "all" or "inf", filter, limit, ref printed);
                 break;
             case BethesdaGame.Daggerfall:
-                RunDaggerfall(Path.Combine(root, profile.ClassicLooseRoot), source is "all" or "text",
+                RunDaggerfall(HostPath.ResolveDirectory(root, profile.ClassicLooseRoot), source is "all" or "text",
                     source is "all" or "books", source is "all" or "quests", filter, limit, ref printed);
                 break;
             case BethesdaGame.Redguard:
-                RunRedguardText(Path.Combine(root, profile.ClassicLooseRoot, RedguardRtxFile.FileName), filter, limit,
-                    ref printed);
+                RunRedguardText(
+                    HostPath.TryResolveExisting(root, profile.ClassicLooseRoot + "\\" + RedguardRtxFile.FileName)
+                    ?? HostPath.Combine(root, profile.ClassicLooseRoot + "\\" + RedguardRtxFile.FileName),
+                    filter, limit, ref printed);
                 break;
             default:
                 throw new NotSupportedException(

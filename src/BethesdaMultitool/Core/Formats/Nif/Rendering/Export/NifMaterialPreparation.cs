@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using Slfx77.Multitool.Core.Models;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
@@ -727,7 +728,7 @@ internal static class NifMaterialPreparation
             return fallbackFileName;
         }
 
-        var fileName = Path.GetFileNameWithoutExtension(texturePath);
+        var fileName = EnginePath.FileNameWithoutExtension(texturePath);
         return string.IsNullOrWhiteSpace(fileName)
             ? fallbackFileName
             : fileName + ".png";
@@ -741,7 +742,7 @@ internal static class NifMaterialPreparation
             return suffix + ".png";
         }
 
-        var fileName = Path.GetFileNameWithoutExtension(texturePath);
+        var fileName = EnginePath.FileNameWithoutExtension(texturePath);
         return string.IsNullOrWhiteSpace(fileName)
             ? suffix + ".png"
             : fileName + "." + suffix + ".png";
