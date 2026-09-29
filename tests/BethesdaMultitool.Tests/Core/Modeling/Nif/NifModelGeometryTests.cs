@@ -286,19 +286,21 @@ public class NifModelGeometryTests
     }
 
     /// <summary>
-    ///     Tangent xyz is the stored Tangents array, raw (a length-2 tangent stays length 2), and w is
-    ///     sign(dot(cross(N, T), B)): +1, -1, and +1 for a zero bitangent, counted as undetermined. The exact bitangents
-    ///     stay in native state. Control: the reversed product cross(T, N) gives the opposite sign on both determined
-    ///     vertices.
+    ///     Tangent xyz is the stored Bitangents array, raw (a length-2 direction stays length 2): it is the array that
+    ///     runs along +dP/du, which glTF's TANGENT requires (see <see cref="NifModelTangentFrameTests" /> for the frame
+    ///     pinned against UVs). w is sign(dot(cross(N, Bitangents), -Tangents)): +1, -1, and +1 for a zero Tangents
+    ///     element, counted as undetermined. Both stored arrays stay in native state under their nif.xml names. Controls:
+    ///     the unnegated product sign(dot(cross(N, Bitangents), Tangents)) gives the opposite sign on both determined
+    ///     vertices, and the xyz is not the stored Tangents array.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Tangents_KeepTheStoredDirection_AndTakeTheirSignFromTheBitangents(bool bigEndian)
+    public void Tangents_TakeTheStoredBitangentsDirection_AndTheirSignFromBothArrays(bool bigEndian)
     {
         float[] normals = [0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f];
-        float[] tangents = [1f, 0f, 0f, 2f, 0f, 0f, 1f, 0f, 0f];
-        float[] bitangents = [0f, 1f, 0f, 0f, -1f, 0f, 0f, 0f, 0f];
+        float[] tangents = [0f, -1f, 0f, 0f, 1f, 0f, 0f, 0f, 0f];
+        float[] bitangents = [1f, 0f, 0f, 2f, 0f, 0f, 1f, 0f, 0f];
         var streams = new NifTestGeometryStreams
         {
             Vertices = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
@@ -315,13 +317,16 @@ public class NifModelGeometryTests
             [new Vector4(1f, 0f, 0f, 1f), new Vector4(2f, 0f, 0f, -1f), new Vector4(1f, 0f, 0f, 1f)], values);
         var payload = PrimitivePayload(document, 0)["tangents"]!;
         Assert.True((bool)payload["typed"]!);
+        Assert.Equal("Bitangents", (string)payload["xyz"]!);
+        Assert.Equal("Tangents", (string)payload["handednessFrom"]!);
         Assert.Equal(1, (int)payload["handedness"]!["positive"]!);
         Assert.Equal(1, (int)payload["handedness"]!["negative"]!);
         Assert.Equal(1, (int)payload["handedness"]!["undeterminedAsPositive"]!);
+        Assert.Equal(NifModelGeometryData.HandednessRule, (string)payload["rule"]!);
         Assert.Equal(nameof(SceneValueProvenance.Assumed), (string)payload["provenance"]!);
-        var stored = PrimitivePayload(document, 0)["bitangents"]!.AsArray()
-            .SelectMany(element => element!.AsArray().Select(component => (float)component!)).ToArray();
-        Assert.Equal(Bits(bitangents), Bits(stored));
+        var frame = PrimitivePayload(document, 0)["storedTangentFrame"]!;
+        Assert.Equal(Bits(tangents), Bits(Components(frame["Tangents"]!)));
+        Assert.Equal(Bits(bitangents), Bits(Components(frame["Bitangents"]!)));
         SceneValidation.ValidateStructure(document);
 
         for (var i = 0; i < 2; i++)
@@ -329,7 +334,8 @@ public class NifModelGeometryTests
             var n = new Vector3(normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]);
             var t = new Vector3(tangents[i * 3], tangents[i * 3 + 1], tangents[i * 3 + 2]);
             var b = new Vector3(bitangents[i * 3], bitangents[i * 3 + 1], bitangents[i * 3 + 2]);
-            Assert.NotEqual(values[i].W, (float)MathF.Sign(Vector3.Dot(Vector3.Cross(t, n), b)));
+            Assert.NotEqual(values[i].W, (float)MathF.Sign(Vector3.Dot(Vector3.Cross(n, b), t)));
+            Assert.NotEqual(t, new Vector3(values[i].X, values[i].Y, values[i].Z));
         }
     }
 
@@ -501,6 +507,12 @@ public class NifModelGeometryTests
     private static uint Bit(float value)
     {
         return BitConverter.SingleToUInt32Bits(value);
+    }
+
+    /// <summary>The components of a native array value written element-major (an array of arrays of numbers).</summary>
+    private static float[] Components(JsonNode node)
+    {
+        return node.AsArray().SelectMany(element => element!.AsArray().Select(component => (float)component!)).ToArray();
     }
 
     private static uint[] Bits(IEnumerable<float> values)

@@ -31,7 +31,9 @@ public class NifModelPackedGeometryTests
 
     /// <summary>
     ///     Every layout decodes to the exact half round trip (or the copied float3 frame of L5 and L6), with UV set 0,
-    ///     the tangent basis with its handedness, and colors where the layout has them; the shape, data and packed
+    ///     the tangent basis with its handedness (the Bitangent channel as the xyz, w = sign(dot(cross(N, Bitangent),
+    ///     -Tangent)); <see cref="NifModelTangentFrameTests" /> pins it against the UVs), and colors where the layout has
+    ///     them; the shape, data and packed
     ///     blocks are Typed and the primitive facts name the layout, stride and the fourth-half census. Control: a
     ///     truncating half-to-float (two mantissa bits dropped) yields a different position sequence than the one
     ///     asserted, so a lossy decoder fails this test.
@@ -75,12 +77,14 @@ public class NifModelPackedGeometryTests
         var tangents = Assert.IsType<SceneTangents>(primitive.Tangents);
         for (var i = 0; i < data.VertexCount; i++)
         {
-            var t = Rounded(data.Tangents, i, half);
-            var n = Rounded(data.Normals, i, half);
+            // The Bitangent channel (the lower-offset frame stream, the PC Bitangents array) runs along +dP/du and is
+            // the xyz; the Tangent channel enters only the handedness.
             var b = Rounded(data.Bitangents, i, half);
-            var dot = Vector3.Dot(Vector3.Cross(n, t), b);
+            var n = Rounded(data.Normals, i, half);
+            var t = Rounded(data.Tangents, i, half);
+            var dot = Vector3.Dot(Vector3.Cross(n, b), -t);
             var w = dot < 0 ? -1f : 1f;
-            Assert.Equal(new Vector4(t, w), tangents.Values[i]);
+            Assert.Equal(new Vector4(b, w), tangents.Values[i]);
         }
 
         Assert.Equal(SceneNormalMode.Vertex, primitive.NormalMode);

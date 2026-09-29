@@ -218,7 +218,10 @@ internal static class NifModelFormatMetadata
             new ModelStaticAdmissionRule("geometry",
                 "NiTriShape, BSSegmentedTriShape and NiTriStrips placed in the hierarchy",
                 "Typed: stored positions, normals, colors, texture coordinates, triangles (strips triangulated with " +
-                "parity) and morph targets. Repeated-index triangles are dropped and counted. A geometry without a " +
+                "parity) and morph targets. Repeated-index triangles are dropped and counted. The stored tangent " +
+                "frame becomes glTF-defined tangents: xyz is the stored Bitangents array, raw (it runs along +dP/du; " +
+                "nif.xml's Tangents runs along +dP/dv), and w = sign(dot(cross(N, Bitangents), -Tangents)) per vertex; " +
+                "both arrays stay native state under their nif.xml names. A geometry without a " +
                 string.Create(culture,
                     $"vertex or triangle is native only (\"{NifModelCoverage.EmptyGeometryReason}\") and its node stays " +
                     $"placed.")),
@@ -231,7 +234,9 @@ internal static class NifModelFormatMetadata
                     $"six measured layouts (L1 static with colors, L2 static, L3 skinned, L4 skinned with colors, L5 " +
                     $"and L6 interface with float normals): positions, normals, UV set 0 and the tangent frame as " +
                     $"exactly widened big-endian halves or copied floats (the fourth half of each half4 channel is a " +
-                    $"constant 1.0, recorded, never the bitangent sign), colors as bytes / 255 in the platform's " +
+                    $"constant 1.0, recorded, never the bitangent sign; the lower-offset Bitangent channel is the tangent " +
+                    $"xyz and the Tangent channel enters only w, exactly as the PC arrays), colors as bytes / 255 in " +
+                    $"the platform's " +
                     $"byte order, triangles from the data block (static: packed vertex i is shape vertex i) or from the " +
                     $"NiSkinPartition offset per partition (skinned: the vertex domain is the concatenated vertex maps, " +
                     $"stated by point indices, never welded). L6's color byte order is inferred from L1 and L4 (every " +

@@ -23,12 +23,16 @@ internal sealed class NifTestGeometryStreams
     public float[]? Normals { get; init; }
 
     /// <summary>
-    ///     Tangents, three floats per vertex. Setting them sets BS Data Flags bit 12; they are written (with
-    ///     <see cref="Bitangents" />) only when normals are present, as nif.xml's condition requires.
+    ///     Tangents (nif.xml name), three floats per vertex; in retail files the array that runs along +dP/dv. Setting
+    ///     them sets BS Data Flags bit 12; they are written (with <see cref="Bitangents" />) only when normals are
+    ///     present, as nif.xml's condition requires.
     /// </summary>
     public float[]? Tangents { get; init; }
 
-    /// <summary>Bitangents, three floats per vertex (required with <see cref="Tangents" />).</summary>
+    /// <summary>
+    ///     Bitangents (nif.xml name), three floats per vertex (required with <see cref="Tangents" />); in retail files the
+    ///     array that runs along +dP/du, which the reader types as the glTF tangent.
+    /// </summary>
     public float[]? Bitangents { get; init; }
 
     /// <summary>Vertex colors as float values, four per vertex, or null for Has Vertex Colors = 0.</summary>

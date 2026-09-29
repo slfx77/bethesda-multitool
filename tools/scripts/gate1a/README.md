@@ -21,6 +21,7 @@ textures and on synthetic files; `dds_decode.py` records which decoder handled e
 | `gate1a_synthetic.py` | The hand-built hop-B artifact set (one implementation): the two-primitive dump (since 591d083 the first primitive carries two unreferenced zero-direction tangent lanes, one of each handedness, beside its normalized lane) and one MASK material, the GLB the pinned writer would emit for it, the fidelity rows (the filled, placeholder and geometry/tangent-normalization rows written out by hand); `write_pristine_set(dir)` writes `dump.json`, `model.glb` and `fidelity.json` and returns their SHA-256s; `build_package(path)` writes the Blender package (v3) of the same primitives with their source lanes, for hop E. Used by `selfcheck_hop_b_paths.py`, `selfcheck_tangents.py` (hop E) and `hop_b.synthetic_control_exercise`. |
 | `selfcheck_hop_b_paths.py` | Variants of the `gate1a_synthetic` set exercising the hop-B paths no produced artifact of the 2026-09-24 manifest reaches (exit 1 on any failed expectation): the placeholder and reconstructed zero-normal lanes and the reconstructed unit-length bound, the derived `geometry/normals` rows, the morph-tangent row's presence, the tangent placeholder lanes (four wrong stored forms), the invalid tangent classes that stay refused, every tangent row the writer can and cannot emit (counts, featureIds, outcomes, bounds, missing rows), duplicated rows (in the report only, or in both the report and the carrier: filled, tangent placeholder, `geometry/normals`, normal placeholder and morph-tangent rows, and a wrong-count filled row ahead of the right one), the refusal evidence's previous-pin verdict and quoted refusal text, placeholders alone driving the morph-tangent row, the three accessor controls and their masking cases, the w flip's lane choice, the MASK control, the driver's synthetic exercise of all four, and that exercise reading NOT detected on a drifted set (a wrong stored TANGENT lane, a wrong stored tangent placeholder, a fidelity report missing a row, a wrong MASK cutoff) even where the control's own verdict is a detection. |
 | `selfcheck_runner_controls.py` | Self-check of the driver's gate-level control policy on hand-built receipts (exit 1 on any failed expectation): a never-reached control with the synthetic exercise forced to not detected reads NEVER EXERCISED and fails the gate, forced to detected reads EXERCISED SYNTHETICALLY and passes, no exercise or a raising one stays NEVER EXERCISED, an exercise reporting detected on a set whose own pristine check failed stays NEVER EXERCISED (forced, and through the real dispatch on a drifted `gate1a_synthetic` set), a not-detected or detected control is never exercised synthetically, the real dispatch runs hop B's three accessor controls and its MASK control to a detection, and never-reached tangent placeholder and MASK controls reach EXERCISED SYNTHETICALLY through it (NEVER EXERCISED when forced not detected or on a drifted set); and the refusal-evidence detail of a partial sample (`record_refusal_evidence`), which names the previous pin's tangent refusal and the quoted refusal text. |
+| `tangent_frame_census.py` | A RECORD, not a hop (the driver does not run it): does each GLB's TANGENT follow glTF's frame, judged from the GLB's own POSITION, NORMAL, TEXCOORD_0 and indices (TANGENT.xyz along +dP/du, cross(N, T) * w along -dP/dv, the per-vertex frame and exclusion classes of TestOutput/nif-tangent-frame-20260928's independent measurement). Hops B, C and E compare the artifacts with the dump, so they pass whichever stored array the reader types; this record is what sees the mapping. It also counts glTF's per-triangle rule, which no per-vertex rate can see: the triangles whose three TANGENT.w differ ("its tangent space is considered undefined"), how many are UV-non-degenerate and how many touch a mirror-seam vertex (reported, not gated: a source frame that flips across a shared seam vertex, which the reader may not split). `--min-along` / `--min-w` make it a check; `--selfcheck` pins it on hand-built quads (the swapped axis, the DirectX sense, a constant w and a mirror seam each fail or are excluded as they must, and a triangle across a seam whose vertices carry different w is counted once). |
 | `hop_c.py` | Hop C: package streams and images versus the dump; one control. |
 | `hop_e.py` | Hop E: GLB versus package; one control. |
 | `run_gate1a.py` | Driver over a `gate1a-artifacts/1` manifest; writes `receipt.json`, `receipt.md`, one `samples/NNNN_<id>/result.json` per sample as soon as it completes, and for every control the corpus never reached the artifacts of its synthetic exercise under `synthetic/hop-<hop>/<control>/` (`model.glb`, `dump.json`, `fidelity.json` and the mutated copy, e.g. `control-placeholder-normal.glb`). |
@@ -89,6 +90,19 @@ Self-check of the tangent and direction rules on hand vectors, and of hop E's us
 
 ```
 python tools/scripts/gate1a/selfcheck_tangents.py
+```
+
+Tangent-frame record over produced GLBs (no dump, package or writer code read; exit 1 only below a threshold given on
+the command line, and on `--selfcheck` failures). On the 2026-09-28 pin-0152179 GLBs, produced by the reader before
+the tangent mapping fix, it records TANGENT along +dP/du on 0.06% of 92,315 scored vertices and along +dP/dv on 98.6%
+(the stored V axis typed as TANGENT); after the fix the independent measurement predicts about 99.9% along +dP/du.
+Per triangle, 2,652 of those GLBs' 89,405 triangles carry mixed w (2,474 UV-non-degenerate; 1,009 of them in
+`landscape/trees/wastelandhedgerow04.nif`, 998 at a UV-winding seam); the fix leaves w bit-identical, so the count is
+a source property, not a regression:
+
+```
+python tools/scripts/gate1a/tangent_frame_census.py --selfcheck
+python tools/scripts/gate1a/tangent_frame_census.py <OutRoot>/artifacts.json --out <OutRoot>/tangent-frame --min-along 0.998
 ```
 
 Self-check of hop B's zero-normal, fidelity-row and control paths on the hand-built GLB, dump and report of
@@ -349,7 +363,11 @@ material reads FAIL overall whatever its hops say.
   handedness and length only) and which 591d083 fills, but at 591d083 the item is refused for its material instead
   (the Blend alpha-equation limit its `partialReasons` name), so there is still no GLB; its hop-B refusal evidence now
   reads 8 placeholder lanes and no tangent refusal under the pinned rule, beside the previous pin's refusal of those
-  8 lanes and the refusal text each manifest quotes (see the refusal-evidence item below). The combat-armor go.nif
+  8 lanes and the refusal text each manifest quotes (see the refusal-evidence item below). Since the reader's tangent
+  mapping fix (2026-09-28: the typed xyz is the stored Bitangents array, which runs along +dP/du) the same 8 lanes are
+  still zero directions: both stored arrays are zero there (TestOutput/nif-tangent-frame-20260928/impact, re-derived
+  from the NIF for every cover shape: the invalid, placeholder and handedness decisions are unchanged on all 978
+  tangent-bearing shapes but one refused gauss-scope shape that gains a second invalid lane). The combat-armor go.nif
   of FNV PC (`meshes/armor/combatarmor/m/go.nif`, 12 unreferenced lanes with zero normals AND zero tangents, all w
   +1, beside one normalized lane) is the one corpus file whose 591d083 GLB carries both placeholders; it was produced
   by hand outside the manifest (`TestOutput/pin-591d083-20260925/extra-go/artifacts.json`) and on it the new oracle

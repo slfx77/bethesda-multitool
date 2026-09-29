@@ -19,10 +19,17 @@ internal enum NifPackedStreamKind
     /// <summary>UV set 0 (the PC UV Sets row 0).</summary>
     TexCoord,
 
-    /// <summary>The bitangent (the PC Bitangents array, nif.xml name).</summary>
+    /// <summary>
+    ///     The bitangent (the PC Bitangents array, nif.xml name), stored at the lower offset of the frame pair. Despite
+    ///     the name it runs along +dP/du and is the glTF tangent direction (measured 2026-09-28,
+    ///     <see cref="NifModelGeometryData.TangentMappingEvidence" />).
+    /// </summary>
     Bitangent,
 
-    /// <summary>The tangent (the PC Tangents array).</summary>
+    /// <summary>
+    ///     The tangent (the PC Tangents array), stored at the higher offset of the frame pair. It runs along +dP/dv and
+    ///     enters only the glTF handedness (<see cref="NifModelGeometryData.HandednessRule" />).
+    /// </summary>
     Tangent,
 
     /// <summary>The four partition-slot bone weights of a skinned vertex.</summary>

@@ -85,10 +85,16 @@ internal sealed class NifPackedGeometryStreams
     /// <summary>UV set 0, two per vertex.</summary>
     public float[] TexCoords { get; }
 
-    /// <summary>Bitangents (the PC Bitangents array), three per vertex.</summary>
+    /// <summary>
+    ///     Bitangents (the PC Bitangents array), three per vertex: the stream that runs along +dP/du, so the typed
+    ///     tangent xyz (<see cref="NifModelGeometryData.TangentMappingRule" />).
+    /// </summary>
     public float[] Bitangents { get; }
 
-    /// <summary>Tangents (the PC Tangents array), three per vertex.</summary>
+    /// <summary>
+    ///     Tangents (the PC Tangents array), three per vertex: the stream that runs along +dP/dv, used only for the
+    ///     handedness.
+    /// </summary>
     public float[] Tangents { get; }
 
     /// <summary>Vertex colors as R, G, B, A in 0..1 (byte / 255), four per vertex; null for a layout without them.</summary>

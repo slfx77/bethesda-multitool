@@ -21,9 +21,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         kept raw in <see cref="SceneVertex.Color" /> and in the primary attribute <see cref="VertexColorAttribute" />
 ///         (Float32 x4, sRGB Assumed per RE-11); a block holding any non-finite color keeps its exact bits in the
 ///         non-primary <see cref="RawVertexColorAttribute" /> (UInt32 x4, because Shared rejects non-finite Float32
-///         attributes), neutral portable colors and a diagnostic. Tangents: the stored "Tangents" xyz, with
-///         w = sign(dot(cross(N, T), B)) and +1 where that is zero or not finite (counted, Assumed); the stored
-///         bitangents stay in native state. Triangles: see <see cref="NifStripTriangulator" />. Texture coordinates
+///         attributes), neutral portable colors and a diagnostic. Tangents (<see cref="TangentMappingRule" />): glTF
+///         defines TANGENT.xyz as the direction of increasing U and cross(N, TANGENT.xyz) * w as the bitangent, which
+///         with glTF's top-left UV origin must run up the image (along -dP/dv). The stored array that runs along +dP/du
+///         is the one nif.xml calls "Bitangents"; its "Tangents" runs along +dP/dv (measured 2026-09-28,
+///         <see cref="TangentMappingEvidence" />). So <see cref="SceneTangents" /> xyz is the stored "Bitangents", raw,
+///         and w = sign(dot(cross(N, Bitangents), -Tangents)) per vertex, +1 where that is zero or not finite (counted,
+///         Assumed); both stored arrays stay in native state under their nif.xml names. Triangles: see
+///         <see cref="NifStripTriangulator" />. Texture coordinates
 ///         holding NaN or infinity (measured 2026-09-24: 5 blocks in 4 FNV and 7 blocks in 5 FO3 retail files, e.g.
 ///         nv_hooverdam_aagun.nif with 152 of 208 components, nv_thetops_pool.nif with 2 of 766) keep the set's exact
 ///         bits in a <see cref="RawTexCoordAttribute" /> UInt32 x2 attribute and a diagnostic; only the non-finite
@@ -36,8 +41,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         stores no inline streams; <see cref="NifPackedGeometryReader" /> decodes the packed block and builds this
 ///         type through <see cref="FromPacked" />, with the vertices in the packed order (the identity for static
 ///         layouts, the concatenated NiSkinPartition vertex maps for skinned ones, stated by <see cref="PointIndices" />),
-///         the same color, texture-coordinate and tangent rules applied to the decoded channels, and <see cref="Packed" />
-///         carrying the decoded channels for the skin reader. <see cref="Read" /> never decodes a packed block itself.
+///         the same color, texture-coordinate and tangent rules applied to the decoded channels (the packed Bitangent
+///         channel, the lower-offset frame stream, is the one that runs along +dP/du and fills the xyz, exactly as the PC
+///         "Bitangents" array it reproduces), and <see cref="Packed" /> carrying the decoded channels for the skin reader.
+///         <see cref="Read" /> never decodes a packed block itself.
 ///     </para>
 ///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" /> naming the block, field, element and offset: a
@@ -79,12 +86,33 @@ internal sealed class NifModelGeometryData
     /// <summary>Diagnostic code for a tangent array holding a non-finite value.</summary>
     public const string NonFiniteTangentDiagnostic = "bmt.nif.non-finite-tangents";
 
+    /// <summary>The mapping of the stored tangent frame onto <see cref="SceneTangents" />, recorded in native state.</summary>
+    public const string TangentMappingRule =
+        "SceneTangents xyz = the stored Bitangents (inline) or the packed Bitangent channel, raw: the array that runs " +
+        "along +dP/du, which glTF TANGENT requires; the stored Tangents (or the packed Tangent channel) runs along " +
+        "+dP/dv and enters only the handedness; glTF's bitangent cross(N, xyz) * w runs along -dP/dv (up the image: " +
+        "glTF and NIF UVs are both top-left origin and are passed through unflipped)";
+
     /// <summary>The handedness rule recorded in native state.</summary>
-    public const string HandednessRule = "w = sign(dot(cross(N, T), B)) from the stored Normals, Tangents and " +
-                                         "Bitangents; +1 where the product is zero or not finite";
+    public const string HandednessRule = "w = sign(dot(cross(N, Bitangents), -Tangents)) per vertex from the stored " +
+                                         "Normals, Bitangents and Tangents (the packed Bitangent and Tangent " +
+                                         "channels); +1 where the product is zero or not finite";
+
+    /// <summary>The measurement the mapping rests on, recorded in native state.</summary>
+    public const string TangentMappingEvidence =
+        "measured 2026-09-28 against the UV derivatives of UV set 0 (TestOutput/nif-tangent-frame-20260928/MEASURE.md): " +
+        "the stored Bitangents run along +dP/du on 99.91% of scored PC cover vertices, the packed Bitangent channel on " +
+        "99.94% of console ones; the stored Tangents along +dP/du on 0.12% and 0.09%";
+
+    /// <summary>The known class whose stored frame carries no mirroring, recorded in native state.</summary>
+    public const string TangentHandednessException =
+        "owner ruling pending: terrain LOD shapes (shader flags 2 bit 2) and seven FO3 SCOL files store Tangents = " +
+        "cross(N, Bitangents), so w is -1 on every vertex there although the UVs mirror (the stored frame is " +
+        "reproduced; the direction still runs along +dP/du)";
 
     private readonly NifDecodedBlock _block;
-    private readonly NifFloatArrayValue? _bitangents;
+    private readonly NifFloatArrayValue? _storedTangents;
+    private readonly NifFloatArrayValue? _storedBitangents;
     private readonly int _colorNonFinite;
     private readonly int _texCoordNonFinite;
     private readonly int _colorOutOfUnitRange;
@@ -108,7 +136,8 @@ internal sealed class NifModelGeometryData
 
     private NifModelGeometryData(NifDecodedBlock block, int vertexCount, NifFloatArrayValue positions,
         IReadOnlyList<SceneVertex> vertices, NifTriangulation triangulation, bool normalsAuthored,
-        SceneTangents? tangents, NifFloatArrayValue? bitangents, (int Positive, int Negative, int Undetermined) handedness,
+        SceneTangents? tangents, NifFloatArrayValue? storedTangents, NifFloatArrayValue? storedBitangents,
+        (int Positive, int Negative, int Undetermined) handedness,
         IReadOnlyList<SceneTextureCoordinates> additional, int uvSetCount, IReadOnlyList<SceneAttributeStream> attributes,
         int? primaryColor, int colorNonFinite, int colorOutOfUnitRange, bool hasTangentArrays, int texCoordNonFinite)
     {
@@ -123,7 +152,8 @@ internal sealed class NifModelGeometryData
             ? SceneNormalProvenanceKind.Authored
             : SceneNormalProvenanceKind.Flat);
         Tangents = tangents;
-        _bitangents = bitangents;
+        _storedTangents = storedTangents;
+        _storedBitangents = storedBitangents;
         (_handednessPositive, _handednessNegative, _handednessUndetermined) = handedness;
         AdditionalTextureCoordinates = additional;
         UvSetCount = uvSetCount;
@@ -206,7 +236,10 @@ internal sealed class NifModelGeometryData
     /// <summary>Authored or Flat, agreeing with <see cref="NormalMode" />.</summary>
     public SceneNormalProvenance NormalProvenance { get; }
 
-    /// <summary>The typed tangent basis, or null when none is stored (or a stored tangent is not finite).</summary>
+    /// <summary>
+    ///     The typed tangent basis as glTF defines it (<see cref="TangentMappingRule" />), or null when none is stored (or
+    ///     a stored tangent-frame value is not finite).
+    /// </summary>
     public SceneTangents? Tangents { get; }
 
     /// <summary>True when the block stores Tangents and Bitangents arrays (or the packed layout carries them).</summary>
@@ -341,24 +374,33 @@ internal sealed class NifModelGeometryData
             }
         }
 
-        var tangentValues = OptionalFloats(block, "Tangents", 3, vertexCount);
-        var bitangents = OptionalFloats(block, "Bitangents", 3, vertexCount);
+        // nif.xml stores the two arrays under one condition (Has Normals and BS Data Flags bit 12), Tangents first. The
+        // one that runs along +dP/du, and so becomes the glTF TANGENT, is "Bitangents" (TangentMappingRule).
+        var storedTangents = OptionalFloats(block, "Tangents", 3, vertexCount);
+        var storedBitangents = OptionalFloats(block, "Bitangents", 3, vertexCount);
         SceneTangents? tangents = null;
         (int Positive, int Negative, int Undetermined) handedness = (0, 0, 0);
-        if (tangentValues is not null && normals is not null)
+        if (storedTangents is not null && storedBitangents is not null && normals is not null)
         {
-            var firstNonFinite = FirstNonFinite(tangentValues);
+            var nonFiniteArray = "Bitangents";
+            var firstNonFinite = FirstNonFinite(storedBitangents);
             if (firstNonFinite < 0)
             {
-                (tangents, handedness) = BuildTangents(normals.ToSingleArray(), tangentValues.ToSingleArray(),
-                    bitangents?.ToSingleArray(), vertexCount);
+                nonFiniteArray = "Tangents";
+                firstNonFinite = FirstNonFinite(storedTangents);
+            }
+
+            if (firstNonFinite < 0)
+            {
+                (tangents, handedness) = BuildTangents(normals.ToSingleArray(), storedBitangents.ToSingleArray(),
+                    storedTangents.ToSingleArray(), vertexCount);
             }
             else
             {
                 diagnostics.Add(NonFiniteTangentDiagnostic, string.Create(CultureInfo.InvariantCulture,
-                    $"Block {block.Index} ({block.Type}): a stored tangent is NaN or infinite (element " +
-                    $"{firstNonFinite / 3}, offset 0x{ElementOffset(block, "Tangents", firstNonFinite, 4):X}); " +
-                    $"the primitive carries no typed tangents and the stored arrays stay in native state."));
+                    $"Block {block.Index} ({block.Type}): a stored {nonFiniteArray} value is NaN or infinite (element " +
+                    $"{firstNonFinite / 3}, offset 0x{ElementOffset(block, nonFiniteArray, firstNonFinite, 4):X}); the " +
+                    $"primitive carries no typed tangents and the stored arrays stay in native state."));
             }
         }
 
@@ -391,8 +433,9 @@ internal sealed class NifModelGeometryData
         }
 
         return new NifModelGeometryData(block, vertexCount, positions, vertices, triangulation, normals is not null,
-            tangents, bitangents, handedness, additional.AsReadOnly(), uvSets.Count, attributes.AsReadOnly(),
-            primaryColor, colorNonFinite, colorOutOfRange, tangentValues is not null, texCoordNonFinite);
+            tangents, storedTangents, storedBitangents, handedness, additional.AsReadOnly(), uvSets.Count,
+            attributes.AsReadOnly(), primaryColor, colorNonFinite, colorOutOfRange,
+            storedTangents is not null || storedBitangents is not null, texCoordNonFinite);
     }
 
     /// <summary>A block that yields no primitive, with its NativeOnly reason and a short explanation.</summary>
@@ -498,7 +541,8 @@ internal sealed class NifModelGeometryData
         (int Positive, int Negative, int Undetermined) handedness = (0, 0, 0);
         if (packed.TangentFrameNonFinite == 0)
         {
-            (tangents, handedness) = BuildTangents(normals, tangentValues, bitangentValues, count);
+            // The packed Bitangent channel (the lower-offset frame stream, the PC Bitangents array) runs along +dP/du.
+            (tangents, handedness) = BuildTangents(normals, bitangentValues, tangentValues, count);
         }
 
         return new NifModelGeometryData(block, vertexCount, packed, new NifFloatArrayValue("Vector3", 3, positionBits),
@@ -557,8 +601,14 @@ internal sealed class NifModelGeometryData
 
         if (HasTangentArrays)
         {
-            facts["tangents"] = TangentFacts("the stored Tangents array, raw");
-            facts["bitangents"] = _bitangents is null ? null : NifModelNativeValues.ToJson(_bitangents);
+            facts["tangents"] = TangentFacts("the stored Bitangents array, raw", "Bitangents", "Tangents");
+            facts["storedTangentFrame"] = new JsonObject
+            {
+                ["order"] = "nif.xml names in stored order: Tangents (runs along +dP/dv), then Bitangents (runs " +
+                            "along +dP/du, the typed xyz)",
+                ["Tangents"] = _storedTangents is null ? null : NifModelNativeValues.ToJson(_storedTangents),
+                ["Bitangents"] = _storedBitangents is null ? null : NifModelNativeValues.ToJson(_storedBitangents)
+            };
         }
 
         if (!IsDrawable)
@@ -623,27 +673,43 @@ internal sealed class NifModelGeometryData
                 ["rule"] = "packed vertex i is shape vertex i (the console index buffers equal the PC ones)"
             };
         facts["triangles"] = _packedTriangleFacts?.DeepClone() ?? TriangleFacts(_block.Root);
-        facts["tangents"] = TangentFacts("the packed Tangents channel, exactly widened");
-        facts["bitangents"] = "the packed Bitangents channel (in the packed block's row)";
+        facts["tangents"] = TangentFacts("the packed Bitangent channel, exactly widened", "Bitangent channel",
+            "Tangent channel");
+        facts["storedTangentFrame"] = new JsonObject
+        {
+            ["order"] = "the Bitangent channel (the lower offset; runs along +dP/du, the typed xyz), then the " +
+                        "Tangent channel (runs along +dP/dv); both keep their exact bytes in the packed block's row",
+            ["bitangentOffset"] = packed.Layout.Stream(NifPackedStreamKind.Bitangent)?.Offset,
+            ["tangentOffset"] = packed.Layout.Stream(NifPackedStreamKind.Tangent)?.Offset
+        };
         if (!IsDrawable)
         {
             facts["untyped"] = UntypedDetail;
         }
     }
 
-    private JsonObject TangentFacts(string source)
+    /// <summary>
+    ///     The tangent facts of a primitive row: whether the basis is typed, which stored array fills its xyz and which
+    ///     enters only its handedness, the handedness counts, the rules and the evidence.
+    /// </summary>
+    private JsonObject TangentFacts(string source, string xyzArray, string handednessArray)
     {
         return new JsonObject
         {
             ["typed"] = Tangents is not null,
             ["source"] = source,
+            ["xyz"] = xyzArray,
+            ["handednessFrom"] = handednessArray,
             ["handedness"] = new JsonObject
             {
                 ["positive"] = _handednessPositive,
                 ["negative"] = _handednessNegative,
                 ["undeterminedAsPositive"] = _handednessUndetermined
             },
+            ["mapping"] = TangentMappingRule,
             ["rule"] = HandednessRule,
+            ["evidence"] = TangentMappingEvidence,
+            ["exception"] = TangentHandednessException,
             ["provenance"] = nameof(SceneValueProvenance.Assumed)
         };
     }
@@ -715,47 +781,52 @@ internal sealed class NifModelGeometryData
     }
 
     /// <summary>
-    ///     The tangent basis: the tangents' xyz raw, w = sign(dot(cross(N, T), B)) and +1 where undetermined (no
-    ///     bitangents, or a zero or non-finite product), with the handedness counts.
+    ///     The tangent basis as glTF defines it (<see cref="TangentMappingRule" />): xyz is the stored array that runs
+    ///     along +dP/du, raw (never normalized: the GLB writer declares that conversion), and
+    ///     w = sign(dot(cross(N, U), -V)), so that glTF's bitangent cross(N, xyz) * w points against the stored +dP/dv
+    ///     array, which is up the image for glTF's top-left UV origin; +1 where the product is zero or not finite
+    ///     (undetermined), with the handedness counts. The product is evaluated in double from the stored singles.
     /// </summary>
     /// <param name="normals">Three components per vertex.</param>
-    /// <param name="tangents">Three components per vertex.</param>
-    /// <param name="bitangents">Three components per vertex, or null.</param>
+    /// <param name="uDirection">
+    ///     The stored array that runs along +dP/du, three components per vertex: the inline "Bitangents" or the packed
+    ///     Bitangent channel.
+    /// </param>
+    /// <param name="vDirection">
+    ///     The stored array that runs along +dP/dv, three components per vertex: the inline "Tangents" or the packed
+    ///     Tangent channel.
+    /// </param>
     /// <param name="vertexCount">The vertex count.</param>
     internal static (SceneTangents Tangents, (int, int, int) Handedness) BuildTangents(float[] normals,
-        float[] tangents, float[]? bitangents, int vertexCount)
+        float[] uDirection, float[] vDirection, int vertexCount)
     {
+        ArgumentNullException.ThrowIfNull(normals);
+        ArgumentNullException.ThrowIfNull(uDirection);
+        ArgumentNullException.ThrowIfNull(vDirection);
         var values = new Vector4[vertexCount];
         int positive = 0, negative = 0, undetermined = 0;
         for (var i = 0; i < vertexCount; i++)
         {
-            float tx = tangents[i * 3], ty = tangents[i * 3 + 1], tz = tangents[i * 3 + 2];
+            float ux = uDirection[i * 3], uy = uDirection[i * 3 + 1], uz = uDirection[i * 3 + 2];
+            double nx = normals[i * 3], ny = normals[i * 3 + 1], nz = normals[i * 3 + 2];
+            double cx = ny * uz - nz * uy, cy = nz * ux - nx * uz, cz = nx * uy - ny * ux;
+            var dot = -(cx * vDirection[i * 3] + cy * vDirection[i * 3 + 1] + cz * vDirection[i * 3 + 2]);
             var w = 1f;
-            if (bitangents is null)
+            if (dot > 0)
             {
-                undetermined++;
+                positive++;
+            }
+            else if (dot < 0)
+            {
+                w = -1f;
+                negative++;
             }
             else
             {
-                double nx = normals[i * 3], ny = normals[i * 3 + 1], nz = normals[i * 3 + 2];
-                double cx = ny * tz - nz * ty, cy = nz * tx - nx * tz, cz = nx * ty - ny * tx;
-                var dot = cx * bitangents[i * 3] + cy * bitangents[i * 3 + 1] + cz * bitangents[i * 3 + 2];
-                if (dot > 0)
-                {
-                    positive++;
-                }
-                else if (dot < 0)
-                {
-                    w = -1f;
-                    negative++;
-                }
-                else
-                {
-                    undetermined++;
-                }
+                undetermined++;
             }
 
-            values[i] = new Vector4(tx, ty, tz, w);
+            values[i] = new Vector4(ux, uy, uz, w);
         }
 
         return (new SceneTangents(values), (positive, negative, undetermined));

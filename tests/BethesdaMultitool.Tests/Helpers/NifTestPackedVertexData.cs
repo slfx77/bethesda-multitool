@@ -17,10 +17,16 @@ internal sealed class NifTestPackedVertexData
     /// <summary>UV set 0, two per vertex.</summary>
     public required float[] Uvs { get; init; }
 
-    /// <summary>Bitangents (the PC Bitangents array), three per vertex.</summary>
+    /// <summary>
+    ///     Bitangents (the PC Bitangents array), three per vertex, written to the lower-offset frame stream; in retail
+    ///     files the one that runs along +dP/du, which the reader types as the glTF tangent.
+    /// </summary>
     public required float[] Bitangents { get; init; }
 
-    /// <summary>Tangents (the PC Tangents array), three per vertex.</summary>
+    /// <summary>
+    ///     Tangents (the PC Tangents array), three per vertex, written to the higher-offset frame stream; in retail files
+    ///     the one that runs along +dP/dv.
+    /// </summary>
     public required float[] Tangents { get; init; }
 
     /// <summary>Vertex colors as R, G, B, A bytes, four per vertex; required by the color layouts (L1, L4, L6).</summary>
