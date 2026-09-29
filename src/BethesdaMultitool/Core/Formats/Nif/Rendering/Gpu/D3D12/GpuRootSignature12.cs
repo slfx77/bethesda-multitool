@@ -101,6 +101,13 @@ internal sealed class GpuRootSignature12 : IDisposable
         return family;
     }
 
+    /// <summary>Creates an empty keyed cache whose future entries independently retain this world root.</summary>
+    /// <typeparam name="TKey">Application-owned shader permutation identity.</typeparam>
+    /// <returns>A caller-owned cache with no native allocations until the first miss.</returns>
+    /// <remarks>The caller retains the cache before creation and retires all GPU users before clearing or disposal.</remarks>
+    internal ShaderPipelineCache<TKey> CreatePipelineCache<TKey>() where TKey : notnull =>
+        new(_device, _resources);
+
     /// <summary>
     ///     Binds all three bindless alias tables (space1 Texture2D, space2 TextureCube, space3
     ///     Texture2DMS scene depth) to <paramref name="heapStart" /> on the GRAPHICS root. The

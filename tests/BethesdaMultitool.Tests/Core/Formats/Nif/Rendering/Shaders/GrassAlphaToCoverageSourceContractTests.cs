@@ -20,7 +20,10 @@ public sealed class GrassAlphaToCoverageSourceContractTests
 
         // The blend state and the coverage-writing PS must never desynchronize: both come from the
         // same PSO, gated on one availability flag.
-        Assert.Contains("AlphaToCoverageEnable = alphaToCoverage", factory, StringComparison.Ordinal);
+        var recipe = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
+            "ReferencePipelineRecipe12.cs");
+        Assert.Contains("AlphaToCoverageEnable = state.AlphaToCoverage", recipe, StringComparison.Ordinal);
         Assert.Contains(
             "new ShaderMacro(\"ALPHA_TO_COVERAGE\", \"1\")", factory, StringComparison.Ordinal);
         Assert.Contains(

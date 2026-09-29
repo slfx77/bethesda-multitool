@@ -70,6 +70,7 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
         Assert.Equal(10, ShaderPermutations.All.Count(IsModernStandard));
     }
 
+    /// <summary>Pins atomic specialization publication, classifier routing and membership in retained fixed-pipeline retirement.</summary>
     [Fact]
     public void PipelineFactoryPublishesAllThreePsosAtomicallyAndRoutesEveryClassifierVariant()
     {
@@ -86,10 +87,10 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             source,
             "public bool TryGetModernStandardOpaquePso(",
             "/// <summary>Depth-only shadow-pass PSO");
-        var dispose = SourceContract.Extract(
+        var retirement = SourceContract.Extract(
             source,
-            "public void Dispose()",
-            "private readonly record struct BlendPipelineKey(");
+            "private RetiredResourceDisposal PrepareRetiredResources()",
+            "private void VerifyAccess()");
 
         Assert.Contains(
             "EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader)",
@@ -197,14 +198,14 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             route,
             StringComparison.Ordinal);
 
-        Assert.Contains("_modernStandardDoubleCutoutPso?.Dispose();", dispose, StringComparison.Ordinal);
-        Assert.Contains("_modernStandardBackCutoutPso?.Dispose();", dispose, StringComparison.Ordinal);
-        Assert.Contains("_modernStandardBackPso?.Dispose();", dispose, StringComparison.Ordinal);
-        Assert.Contains("_directModernStandardDoubleCutoutPso?.Dispose();", dispose,
+        Assert.Contains("_modernStandardDoubleCutoutPso,", retirement, StringComparison.Ordinal);
+        Assert.Contains("_modernStandardBackCutoutPso,", retirement, StringComparison.Ordinal);
+        Assert.Contains("_modernStandardBackPso,", retirement, StringComparison.Ordinal);
+        Assert.Contains("_directModernStandardDoubleCutoutPso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_directModernStandardBackCutoutPso?.Dispose();", dispose,
+        Assert.Contains("_directModernStandardBackCutoutPso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_directModernStandardBackPso?.Dispose();", dispose,
+        Assert.Contains("_directModernStandardBackPso,", retirement,
             StringComparison.Ordinal);
 
         // Specialized main-pass shaders intentionally omit the neutral clip instruction. Every

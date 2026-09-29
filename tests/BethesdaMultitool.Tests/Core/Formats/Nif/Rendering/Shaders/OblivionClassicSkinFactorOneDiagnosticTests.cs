@@ -120,6 +120,7 @@ public sealed class OblivionClassicSkinFactorOneDiagnosticTests
         Assert.Contains("bool classicSkinFactorOneRequested = false", renderer, StringComparison.Ordinal);
     }
 
+    /// <summary>Preserves diagnostic admission, atomic pair creation and one retained release per culling variant.</summary>
     [Fact]
     public void SeparateDiagnosticPairReusesTheOrdinaryVertexAndFailsClosed()
     {
@@ -153,8 +154,15 @@ public sealed class OblivionClassicSkinFactorOneDiagnosticTests
             "finally",
             "DisposeAbandonedConstructionPipeline(ref doubleSided);",
             "DisposeAbandonedConstructionPipeline(ref back);");
-        Assert.Equal(1, SourceContract.CountOccurrences(factory, "_directClassicSkinFactorOneDoublePso?.Dispose();"));
-        Assert.Equal(1, SourceContract.CountOccurrences(factory, "_directClassicSkinFactorOneBackPso?.Dispose();"));
+        var retirement = SourceContract.Extract(factory,
+            "private RetiredResourceDisposal PrepareRetiredResources()", "private void VerifyAccess()");
+        Assert.Equal(1, SourceContract.CountOccurrences(retirement, "_directClassicSkinFactorOneDoublePso,"));
+        Assert.Equal(1, SourceContract.CountOccurrences(retirement, "_directClassicSkinFactorOneBackPso,"));
+        SourceContract.AssertOrder(retirement,
+            "foreach (var pipeline in fixedPipelines)", "unique.Add(pipeline);",
+            "foreach (var pipeline in unique)", "retired.Add(pipeline,");
+        Assert.DoesNotContain("_directClassicSkinFactorOneDoublePso?.Dispose();", factory, StringComparison.Ordinal);
+        Assert.DoesNotContain("_directClassicSkinFactorOneBackPso?.Dispose();", factory, StringComparison.Ordinal);
     }
 
     [Fact]

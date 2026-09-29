@@ -11,6 +11,7 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             ["src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", .. path]);
     }
 
+    /// <summary>Retains dynamic owners before creation and retries a unique retired graph through renderer teardown.</summary>
     [Fact]
     public void PipelineFactoryOwnsConstructionFailuresAndDisposesUniqueMirrorTwins()
     {
@@ -20,25 +21,60 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             "public ReferencePipelineFactory12(",
             "// Original opaque PSO -> winding-flipped twin");
         var dispose = SourceContract.Extract(
-            source,
-            "public void Dispose()",
-            "private sealed class PipelineConstructionTransaction");
+            source, "public void Dispose()", "private RetiredResourceDisposal PrepareRetiredResources()");
+        var retirement = SourceContract.Extract(
+            source, "private RetiredResourceDisposal PrepareRetiredResources()", "private void VerifyAccess()");
+        var transaction = D3D12Source("D3D12", "ReferencePipelineConstructionTransaction12.cs");
 
         Assert.Contains("TrackConstructionPipeline(_gpu.Device.CreateGraphicsPipelineState", source,
             StringComparison.Ordinal);
-        SourceContract.AssertOrder(
-            constructor,
-            "try",
-            "_constructionTransaction!.Commit();",
-            "catch",
-            "_constructionTransaction?.Dispose();");
+        SourceContract.AssertOrder(constructor,
+            "_grassRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));",
+            "_instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));",
+            "_sharedRoute = TrackConstructionResource(",
+            "new ReferenceShaderRoute12(rootSignature, blendedVsBytecode, psBytecode)",
+            "DirectOpaqueBackPso = CreatePipelineState(");
+        SourceContract.AssertOrder(constructor,
+            "try", "_constructionTransaction!.Commit();", "catch", "_constructionTransaction?.Dispose();");
+        Assert.Contains("List<IDisposable> _creationOrder", transaction, StringComparison.Ordinal);
+        Assert.Contains("HashSet<IDisposable> _owned", transaction, StringComparison.Ordinal);
+        SourceContract.AssertOrder(transaction,
+            "for (var index = _creationOrder.Count - 1; index >= 0; index--)",
+            "var resource = _creationOrder[index];", "resource.Dispose();");
         Assert.Contains("_ownedMirrorPsos.Add(mirrorBack);", constructor, StringComparison.Ordinal);
         Assert.Contains("_ownedMirrorPsos.Add(mirrorA2C);", constructor, StringComparison.Ordinal);
-        SourceContract.AssertOrder(
-            dispose,
-            "foreach (var mirror in _ownedMirrorPsos)",
-            "mirror.Dispose();",
-            "OpaqueDoublePso.Dispose();");
+
+        SourceContract.AssertOrder(dispose,
+            "VerifyAccess();", "_retiredResources = PrepareRetiredResources();", "_disposed = true;",
+            "_retiredResources!.Dispose();", "_ownedMirrorPsos.Clear();");
+        Assert.DoesNotContain("if (_disposed) return;", dispose, StringComparison.Ordinal);
+        Assert.Contains("retired.Add(_sharedRoute,", retirement, StringComparison.Ordinal);
+        Assert.Contains("retired.Add(_grassRoute,", retirement, StringComparison.Ordinal);
+        Assert.Contains("retired.Add(_instancedGrassBlendRoute,", retirement, StringComparison.Ordinal);
+        Assert.Contains("new HashSet<ID3D12PipelineState>(ReferenceEqualityComparer.Instance)", retirement,
+            StringComparison.Ordinal);
+        Assert.Contains("OpaqueDoublePso,", retirement, StringComparison.Ordinal);
+        Assert.Contains("OpaqueDoubleA2CPso,", retirement, StringComparison.Ordinal);
+        SourceContract.AssertOrder(retirement,
+            "foreach (var pipeline in fixedPipelines)", "unique.Add(pipeline);",
+            "unique.UnionWith(_ownedMirrorPsos);", "unique.UnionWith(_independentSkinPipelines.Values);",
+            "foreach (var pipeline in unique)", "retired.Add(pipeline,");
+        Assert.DoesNotContain("pipeline.Dispose();", retirement, StringComparison.Ordinal);
+
+        var renderer = D3D12Source("D3D12", "ReferenceRenderer12.cs");
+        var rendererDispose = SourceContract.Extract(
+            renderer, "public void Dispose()", "private void VerifyDisposalAccess()");
+        SourceContract.AssertOrder(rendererDispose,
+            "VerifyDisposalAccess();", "retired.Add(RetireOpaqueSubmissionPacket,",
+            "retired.Add(_opaqueIndirectSignature,", "retired.Add(_pipelines,",
+            "_retiredResources = retired;", "_disposed = true;", "_retiredResources!.Dispose();");
+        Assert.Equal(2, SourceContract.CountOccurrences(rendererDispose, "stage: 1"));
+        Assert.DoesNotContain("if (_disposed) return;", rendererDispose, StringComparison.Ordinal);
+        var packetTransfer = SourceContract.Extract(
+            renderer, "private void RetireOpaqueSubmissionPacket()", "private void DrawOpaqueBatches(");
+        SourceContract.AssertOrder(packetTransfer,
+            "if (_opaqueSubmissionPacket is { } packet)", "_deletionQueue.EnqueueDispose(packet);",
+            "_opaqueSubmissionPacket = null;", "_opaquePacketCandidateKey = null;");
     }
 
     [Fact]

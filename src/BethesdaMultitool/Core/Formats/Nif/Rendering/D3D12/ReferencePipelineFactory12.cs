@@ -1,5 +1,7 @@
 #if WINDOWS_GUI
 using System.Diagnostics;
+using Slfx77.Multitool.Core.Lifetime;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Abstractions;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
@@ -30,8 +32,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     // identical between routes, only the shaders differ, so one shared cache would hand back another
     // route's pipeline after the first draw. Adding per-game pair #2 = one more route field + one
     // more Set method.
-    private readonly ShaderRoutePsos _sharedRoute;
-    private readonly ShaderRoutePsos _grassRoute = new();
+    private readonly ReferenceShaderRoute12 _sharedRoute;
+    private readonly ReferenceShaderRoute12 _grassRoute;
 
     // The INSTANCED + BLENDED grass route. Its shaders are the same per-game grass pair as
     // _grassRoute, compiled with GRASS_INSTANCED so the VS takes its world matrix from the t8
@@ -41,7 +43,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     // 256-byte ring allocation and three full list re-scans per blade. Nothing about the PSO itself
     // is new: blend and instancing are argument values on the same CreatePipelineState, over the same
     // root signature and the same input layout.
-    private readonly ShaderRoutePsos _instancedGrassBlendRoute = new();
+    private readonly ReferenceShaderRoute12 _instancedGrassBlendRoute;
 
     // The INSTANCED grass route. Separate from _grassRoute because the ABIs differ: _grassRoute
     // serves blended per-draw PSOs (world matrix from the per-draw CB) while these shaders take
@@ -85,7 +87,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     // factory instance, so its ordinary Dispose path cannot run. Every PSO created while this bag is
     // active is transaction-owned; a successful constructor commits the bag to the fields below,
     // while a failure releases the partial graph in reverse creation order.
-    private readonly PipelineConstructionTransaction? _constructionTransaction = new();
+    private readonly ReferencePipelineConstructionTransaction12? _constructionTransaction = new();
     private readonly HashSet<ID3D12PipelineState> _ownedMirrorPsos =
         new(ReferenceEqualityComparer.Instance);
 
@@ -98,8 +100,16 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private double _psoCreationMilliseconds;
     private double _maxPsoCreationMilliseconds;
 
+    private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+    private RetiredResourceDisposal? _retiredResources;
     private bool _disposed;
 
+    /// <summary>Creates fixed reference pipelines and retains empty Shared blend caches before native setup.</summary>
+    /// <param name="gpu">Borrowed device and scene sampling configuration.</param>
+    /// <param name="rootSignature">World root whose dynamic cache entries retain dependent ownership.</param>
+    /// <param name="game">Game selecting the existing optional shader specializations.</param>
+    /// <remarks>Construction rolls back unpublished resources; a rollback failure cannot publish a retry owner.
+    /// Runtime disposal retains failed child releases for retry on the creating thread.</remarks>
     public ReferencePipelineFactory12(
         GpuDevice12 gpu,
         GpuRootSignature12 rootSignature,
@@ -111,6 +121,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _rootSignature = rootSignature;
         try
         {
+        _grassRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
+        _instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
         var shaderOverride =
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
         var shaderActivation = ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride);
@@ -123,7 +135,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         var blendedVsBytecode = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
         var instancedVsBytecode = CompileEmbeddedShader("reference_instanced.vert.hlsl", "main", "vs_5_1");
         var psBytecode = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1");
-        _sharedRoute = new ShaderRoutePsos(blendedVsBytecode, psBytecode);
+        _sharedRoute = TrackConstructionResource(
+            new ReferenceShaderRoute12(rootSignature, blendedVsBytecode, psBytecode));
         var basePsoGroup = BeginPsoGroup("base-opaque", game);
         // Standalone Bethesda scenes carry one authored world transform per mesh part rather than
         // thousands of repeated placements. Reuse the established per-draw vertex ABI for their
@@ -778,37 +791,43 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _grassOpaqueDoublePso = null;
     }
 
+    /// <summary>Returns the route-local authored blend pipeline with depth writes disabled.</summary>
+    /// <param name="srcBlendMode">Unmodified source blend factor byte.</param>
+    /// <param name="dstBlendMode">Unmodified destination blend factor byte.</param>
+    /// <param name="doubleSided">Disables back-face culling.</param>
+    /// <param name="decal">Applies the established coplanar depth bias.</param>
+    /// <param name="grassRoute">Requests the active game-specific grass route.</param>
+    /// <param name="depthTestOff">Disables hardware depth testing.</param>
+    /// <param name="instancedGrass">Requests the instanced grass ABI when available.</param>
+    /// <returns>A borrowed cached pipeline, creating a Shared-owned family only on a miss.</returns>
     public ID3D12PipelineState GetBlendPipeline(
         byte srcBlendMode, byte dstBlendMode, bool doubleSided, bool decal = false, bool grassRoute = false,
         bool depthTestOff = false, bool instancedGrass = false)
     {
         var route = SelectBlendRoute(grassRoute, instancedGrass);
-        return route.GetOrCreate(
-            new BlendPipelineKey(srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff),
-            depthWrite: false,
-            (self: this, srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff),
-            static (s, vs, ps) => s.self.CreateBlendPipelineState(
-                vs, ps, s.srcBlendMode, s.dstBlendMode, s.doubleSided, s.decal, depthWriteEnabled: false,
-                depthTestEnabled: !s.depthTestOff));
+        var key = new ReferenceBlendPipelineKey(srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff);
+        return route.GetOrCreate(key, depthWrite: false, (self: this, key),
+            static (state, vs, ps, family) => state.self.CreateBlendPipelineState(
+                family, vs, ps, state.key, depthWriteEnabled: false));
     }
 
-    /// <summary>
-    ///     Depth-WRITING variant of <see cref="GetBlendPipeline" />: the same alpha blend, but it also
-    ///     writes depth. Used for effects-folder foliage the engine marks ZBuffer_Write (e.g. NVSeaPlant02).
-    ///     The renderer draws these inline BEFORE the water pass so the water surface occludes them from
-    ///     above — which a no-depth blend (drawn after water) can't do.
-    /// </summary>
+    /// <summary>Returns the route-local authored blend pipeline that also writes depth before water is drawn.</summary>
+    /// <param name="srcBlendMode">Unmodified source blend factor byte.</param>
+    /// <param name="dstBlendMode">Unmodified destination blend factor byte.</param>
+    /// <param name="doubleSided">Disables back-face culling.</param>
+    /// <param name="decal">Applies the established coplanar depth bias.</param>
+    /// <param name="grassRoute">Requests the active game-specific grass route.</param>
+    /// <param name="depthTestOff">Disables hardware depth testing.</param>
+    /// <param name="instancedGrass">Requests the instanced grass ABI when available.</param>
+    /// <returns>A borrowed cached pipeline distinct from its non-depth-writing counterpart.</returns>
     public ID3D12PipelineState GetBlendDepthWritePipeline(byte srcBlendMode, byte dstBlendMode, bool doubleSided,
         bool decal = false, bool grassRoute = false, bool depthTestOff = false, bool instancedGrass = false)
     {
         var route = SelectBlendRoute(grassRoute, instancedGrass);
-        return route.GetOrCreate(
-            new BlendPipelineKey(srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff),
-            depthWrite: true,
-            (self: this, srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff),
-            static (s, vs, ps) => s.self.CreateBlendPipelineState(
-                vs, ps, s.srcBlendMode, s.dstBlendMode, s.doubleSided, s.decal, depthWriteEnabled: true,
-                depthTestEnabled: !s.depthTestOff));
+        var key = new ReferenceBlendPipelineKey(srcBlendMode, dstBlendMode, doubleSided, decal, depthTestOff);
+        return route.GetOrCreate(key, depthWrite: true, (self: this, key),
+            static (state, vs, ps, family) => state.self.CreateBlendPipelineState(
+                family, vs, ps, state.key, depthWriteEnabled: true));
     }
 
     /// <summary>
@@ -818,41 +837,49 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     ///     matrix out of AlphaState. Both fall back to the shared route when unavailable, so the
     ///     fallback stays structural and no call site branches.
     /// </summary>
-    private ShaderRoutePsos SelectBlendRoute(bool grassRoute, bool instancedGrass)
+    private ReferenceShaderRoute12 SelectBlendRoute(bool grassRoute, bool instancedGrass)
     {
         if (!grassRoute) return _sharedRoute;
         if (instancedGrass) return InstancedBlendGrassShaderAvailable ? _instancedGrassBlendRoute : _sharedRoute;
         return GrassShaderAvailable ? _grassRoute : _sharedRoute;
     }
 
-    /// <summary>
-    ///     The alpha-blend PSO recipe shared by both blend getters and every shader route: the
-    ///     authored src/dst colour blend, One/Max alpha accumulation, and the standard depth/decal
-    ///     handling from <see cref="CreatePipelineState" />.
-    /// </summary>
+    /// <summary>Creates one dynamic blend permutation in its already-retained slot-zero family.</summary>
+    /// <param name="pipelineResources">Shared cache entry owning the native allocation and root dependency.</param>
+    /// <param name="vsBytecode">Borrowed route vertex shader.</param>
+    /// <param name="psBytecode">Borrowed route pixel shader.</param>
+    /// <param name="key">Exact authored blend and draw-state identity.</param>
+    /// <param name="depthWriteEnabled">Whether this permutation writes scene depth.</param>
+    /// <returns>A borrowed native pipeline owned exclusively by the Shared cache entry.</returns>
     private ID3D12PipelineState CreateBlendPipelineState(
-        ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte> psBytecode, byte srcBlendMode, byte dstBlendMode, bool doubleSided,
-        bool decal, bool depthWriteEnabled, bool depthTestEnabled = true)
+        ShaderPipelineResources pipelineResources,
+        ReadOnlyMemory<byte> vsBytecode,
+        ReadOnlyMemory<byte> psBytecode,
+        ReferenceBlendPipelineKey key,
+        bool depthWriteEnabled)
     {
-        var rtBlend = new D12.RenderTargetBlendDescription
-        {
-            BlendEnable = true,
-            SourceBlend = NifD3D12BlendMapper.ResolveBlendFactor(srcBlendMode),
-            DestinationBlend = NifD3D12BlendMapper.ResolveBlendFactor(dstBlendMode),
-            BlendOperation = D12.BlendOperation.Add,
-            SourceBlendAlpha = D12.Blend.One,
-            DestinationBlendAlpha = D12.Blend.One,
-            BlendOperationAlpha = D12.BlendOperation.Max,
-            RenderTargetWriteMask = D12.ColorWriteEnable.All
-        };
-
-        return CreatePipelineState(
-            vsBytecode, psBytecode, doubleSided, rtBlend, depthWriteEnabled, decal,
-            depthTestEnabled: depthTestEnabled);
+        var state = new ReferencePipelineRenderState12(
+            key.DoubleSided,
+            ReferencePipelineRecipe12.CreateBlendAttachment(key.SrcBlendMode, key.DstBlendMode),
+            depthWriteEnabled,
+            Decal: key.Decal,
+            DepthTestEnabled: !key.DepthTestOff);
+        var description = ReferencePipelineRecipe12.CreateGraphicsDescription(
+            pipelineResources.RootSignature, _gpu.SceneSampleCount, vsBytecode, psBytecode, state);
+        return CreateNativePipeline(description, pipelineResources);
     }
 
-    /// <summary>Creates a reference-material pipeline using borrowed read-only shaders and explicit render state.</summary>
-    /// <returns>An owned native pipeline; shader memory is borrowed only during creation.</returns>
+    /// <summary>Creates a fixed-family pipeline using the same production recipe as dynamic reference blending.</summary>
+    /// <param name="vsBytecode">Borrowed direct or instanced vertex shader.</param>
+    /// <param name="psBytecode">Borrowed game/material pixel shader.</param>
+    /// <param name="doubleSided">Disables back-face culling.</param>
+    /// <param name="blendAttachment">Authored blend attachment, or null for opaque output.</param>
+    /// <param name="depthWriteEnabled">Enables reversed-Z depth writes.</param>
+    /// <param name="decal">Applies the established coplanar depth bias.</param>
+    /// <param name="alphaToCoverage">Enables multisample alpha coverage.</param>
+    /// <param name="depthTestEnabled">Enables the hardware depth comparison.</param>
+    /// <param name="mirrorWinding">Flips front faces for the reflected-view replay.</param>
+    /// <returns>An application-owned fixed-family native pipeline.</returns>
     private ID3D12PipelineState CreatePipelineState(
         ReadOnlyMemory<byte> vsBytecode,
         ReadOnlyMemory<byte> psBytecode,
@@ -864,77 +891,27 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         bool depthTestEnabled = true,
         bool mirrorWinding = false)
     {
-        var rasterizer = new D12.RasterizerDescription
-        {
-            FillMode = D12.FillMode.Solid,
-            CullMode = doubleSided ? D12.CullMode.None : D12.CullMode.Back,
-            // A mirrored (negative-determinant) viewProj flips triangle orientation in screen
-            // space; the water-reflection replay uses winding-flipped twins of the back-culled
-            // opaque PSOs so single-sided geometry keeps its front faces in the mirror.
-            FrontCounterClockwise = !mirrorWinding,
-            DepthClipEnable = true,
-            // Antialias triangle edges on the multisampled scene RT (no-op when scene isn't MSAA).
-            MultisampleEnable = _gpu.SceneSampleCount > 1,
-        };
+        var state = new ReferencePipelineRenderState12(
+            doubleSided, blendAttachment, depthWriteEnabled, decal, alphaToCoverage, depthTestEnabled, mirrorWinding);
+        var description = ReferencePipelineRecipe12.CreateGraphicsDescription(
+            _rootSignature.RootSignature, _gpu.SceneSampleCount, vsBytecode, psBytecode, state);
+        return CreateNativePipeline(description);
+    }
 
-        if (decal)
-        {
-            // Decal overlays are authored coplanar with their backing surface; bias them TOWARD the
-            // camera so they win the depth tie. Reversed-Z (GreaterEqual, near→1) means "closer" is a
-            // LARGER depth value, so the bias is positive. Small relative to the navmesh overlay's
-            // 2000/2.0 — a decal must only clear its own backing wall, not float over nearby props.
-            rasterizer.DepthBias = 64;
-            rasterizer.DepthBiasClamp = 0f;
-            rasterizer.SlopeScaledDepthBias = 1f;
-        }
-
-        var depth = new D12.DepthStencilDescription
-        {
-            // NoLighting "zbuffer test" Shader Flags bit 31 CLEAR ⇒ test OFF (engine-honored for
-            // the NoLighting family only; every other route passes the default true).
-            DepthEnable = depthTestEnabled,
-            DepthWriteMask = depthWriteEnabled ? D12.DepthWriteMask.All : D12.DepthWriteMask.Zero,
-            DepthFunc = ComparisonFunction.GreaterEqual, // reversed-Z (near→1, far→0); depth clear = 0
-            StencilEnable = false,
-        };
-
-        var blend = new D12.BlendDescription
-        {
-            AlphaToCoverageEnable = alphaToCoverage,
-            IndependentBlendEnable = false,
-        };
-        blend.RenderTarget[0] = blendAttachment ?? new D12.RenderTargetBlendDescription
-        {
-            BlendEnable = false,
-            SourceBlend = D12.Blend.One,
-            DestinationBlend = D12.Blend.Zero,
-            BlendOperation = D12.BlendOperation.Add,
-            SourceBlendAlpha = D12.Blend.One,
-            DestinationBlendAlpha = D12.Blend.Zero,
-            BlendOperationAlpha = D12.BlendOperation.Add,
-            RenderTargetWriteMask = D12.ColorWriteEnable.All,
-        };
-
-        var psoDesc = new GraphicsPipelineStateDescription
-        {
-            RootSignature = _rootSignature.RootSignature,
-            VertexShader = vsBytecode,
-            PixelShader = psBytecode,
-            BlendState = blend,
-            RasterizerState = rasterizer,
-            DepthStencilState = depth,
-            InputLayout = new InputLayoutDescription(GpuMeshBufferFactory12.InputElements),
-            PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
-            RenderTargetFormats = new[] { Gpu.D3D12.GpuSceneFormats.SceneColor },
-            DepthStencilFormat = Format.D32_Float,
-            SampleDescription = new SampleDescription((uint)_gpu.SceneSampleCount, 0),
-            SampleMask = uint.MaxValue,
-        };
+    /// <summary>Measures one native graphics creation while retaining its designated fixed or Shared ownership.</summary>
+    /// <param name="description">Complete production graphics description.</param>
+    /// <param name="pipelineResources">Shared slot-zero owner, or null for the existing fixed-family transaction.</param>
+    /// <returns>The created handle, borrowed when a Shared owner was supplied.</returns>
+    private ID3D12PipelineState CreateNativePipeline(
+        GraphicsPipelineStateDescription description, ShaderPipelineResources? pipelineResources = null)
+    {
         var psoStarted = Stopwatch.GetTimestamp();
         var succeeded = false;
         try
         {
-            var pipeline = TrackConstructionPipeline(_gpu.Device.CreateGraphicsPipelineState(psoDesc));
+            var pipeline = pipelineResources is null
+                ? TrackConstructionPipeline(_gpu.Device.CreateGraphicsPipelineState(description))
+                : pipelineResources.CreateGraphics(0, description);
             succeeded = true;
             return pipeline;
         }
@@ -1396,6 +1373,18 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         });
     }
 
+    /// <summary>Retains a partially initialized route owner before any native pipeline can be created.</summary>
+    /// <param name="resource">Managed route whose future cache entries own their native allocations.</param>
+    /// <returns>The same resource for assignment to the factory field.</returns>
+    private T TrackConstructionResource<T>(T resource) where T : IDisposable
+    {
+        _constructionTransaction?.Track(resource);
+        return resource;
+    }
+
+    /// <summary>Retains a fixed-family allocation in the unpublished construction transaction.</summary>
+    /// <param name="pipeline">Native pipeline still owned directly by this application factory.</param>
+    /// <returns>The same native handle for its fixed-family field.</returns>
     private ID3D12PipelineState TrackConstructionPipeline(ID3D12PipelineState pipeline)
     {
         _constructionTransaction?.Track(pipeline);
@@ -1424,217 +1413,106 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         string name, string entryPoint, string profile, params ShaderMacro[] macros) =>
         GpuShaderCompiler12.Compile(name, entryPoint, profile, macros);
 
+    /// <summary>Releases caller-retired fixed pipelines and Shared route caches, retaining failed actions for retry.</summary>
+    /// <remarks>Alias handles are registered once. This method does not establish GPU retirement.</remarks>
+    /// <exception cref="InvalidOperationException">Called from another managed thread.</exception>
+    /// <exception cref="AggregateException">One or more releases remain pending.</exception>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        _sharedRoute.DisposeAll();
-        _grassRoute.DisposeAll();
-        _instancedGrassBlendRoute.DisposeAll();
-        DisposeInstancedGrassPipelines();
-        foreach (var mirror in _ownedMirrorPsos)
+        VerifyAccess();
+        if (!_disposed)
         {
-            mirror.Dispose();
+            _retiredResources = PrepareRetiredResources();
+            _disposed = true;
         }
+        _retiredResources!.Dispose();
         _ownedMirrorPsos.Clear();
-        _directClassicSkinFactorOneDoublePso?.Dispose();
-        foreach (var pipeline in _independentSkinPipelines.Values) pipeline.Dispose();
         _independentSkinPipelines.Clear();
-        _oblivionEyePso?.Dispose();
-        _oblivionEyePso = null;
-        _directClassicSkinFactorOneBackPso?.Dispose();
         _directClassicSkinVertexShader = null;
-        _directClassicSkinDoublePso?.Dispose();
-        _directClassicSkinBackPso?.Dispose();
-        _directStarfieldDiffuseLitDoubleCutoutPso?.Dispose();
-        _directStarfieldDiffuseLitBackCutoutPso?.Dispose();
-        _directStarfieldDiffuseLitDoublePso?.Dispose();
-        _directStarfieldDiffuseLitBackPso?.Dispose();
-        _directModernStandardDoubleCutoutPso?.Dispose();
-        _directModernStandardBackCutoutPso?.Dispose();
-        _directModernStandardBackPso?.Dispose();
-        _starfieldDiffuseLitDoubleCutoutPso?.Dispose();
-        _starfieldDiffuseLitBackCutoutPso?.Dispose();
-        _starfieldDiffuseLitDoublePso?.Dispose();
-        _starfieldDiffuseLitBackPso?.Dispose();
-        _modernStandardDoubleCutoutPso?.Dispose();
-        _modernStandardBackCutoutPso?.Dispose();
-        _modernStandardBackPso?.Dispose();
-        ShadowAlphaTestPso.Dispose();
-        ShadowOpaquePso.Dispose();
-        if (AlphaToCoverageAvailable)
-        {
-            // Distinct variants only — when MSAA is off these alias the plain opaque PSOs below.
-            OpaqueDoubleA2CPso.Dispose();
-            OpaqueBackA2CPso.Dispose();
-            DirectOpaqueDoubleA2CPso.Dispose();
-            DirectOpaqueBackA2CPso.Dispose();
-            DirectOpaqueDoubleDecalA2CPso.Dispose();
-            DirectOpaqueBackDecalA2CPso.Dispose();
-            DirectOpaqueDoubleNoDepthA2CPso.Dispose();
-            DirectOpaqueBackNoDepthA2CPso.Dispose();
-            DirectOpaqueDoubleDecalNoDepthA2CPso.Dispose();
-            DirectOpaqueBackDecalNoDepthA2CPso.Dispose();
-        }
-        OpaqueDoubleDecalPso.Dispose();
-        OpaqueBackDecalPso.Dispose();
-        OpaqueDoublePso.Dispose();
-        OpaqueBackPso.Dispose();
-        DirectOpaqueDoubleDecalPso.Dispose();
-        DirectOpaqueBackDecalPso.Dispose();
-        DirectOpaqueDoublePso.Dispose();
-        DirectOpaqueBackPso.Dispose();
-        DirectOpaqueDoubleDecalNoDepthPso.Dispose();
-        DirectOpaqueBackDecalNoDepthPso.Dispose();
-        DirectOpaqueDoubleNoDepthPso.Dispose();
-        DirectOpaqueBackNoDepthPso.Dispose();
+        _oblivionEyePso = null;
     }
 
-    private sealed class PipelineConstructionTransaction : IDisposable
+    /// <summary>Registers route owners and each unique application-owned fixed handle exactly once.</summary>
+    /// <returns>A retained collection that can retry failed siblings independently.</returns>
+    private RetiredResourceDisposal PrepareRetiredResources()
     {
-        private readonly List<ID3D12PipelineState> _creationOrder = new(48);
-        private readonly HashSet<ID3D12PipelineState> _owned =
-            new(48, ReferenceEqualityComparer.Instance);
-
-        internal void Track(ID3D12PipelineState pipeline)
+        var retired = new RetiredResourceDisposal();
+        retired.Add(_sharedRoute, "shared reference blend route");
+        retired.Add(_grassRoute, "direct grass blend route");
+        retired.Add(_instancedGrassBlendRoute, "instanced grass blend route");
+        var unique = new HashSet<ID3D12PipelineState>(ReferenceEqualityComparer.Instance);
+        ID3D12PipelineState?[] fixedPipelines =
+        [
+            _directClassicSkinFactorOneDoublePso,
+            _oblivionEyePso,
+            _directClassicSkinFactorOneBackPso,
+            _directClassicSkinDoublePso,
+            _directClassicSkinBackPso,
+            _directStarfieldDiffuseLitDoubleCutoutPso,
+            _directStarfieldDiffuseLitBackCutoutPso,
+            _directStarfieldDiffuseLitDoublePso,
+            _directStarfieldDiffuseLitBackPso,
+            _directModernStandardDoubleCutoutPso,
+            _directModernStandardBackCutoutPso,
+            _directModernStandardBackPso,
+            _starfieldDiffuseLitDoubleCutoutPso,
+            _starfieldDiffuseLitBackCutoutPso,
+            _starfieldDiffuseLitDoublePso,
+            _starfieldDiffuseLitBackPso,
+            _modernStandardDoubleCutoutPso,
+            _modernStandardBackCutoutPso,
+            _modernStandardBackPso,
+            ShadowAlphaTestPso,
+            ShadowOpaquePso,
+            OpaqueDoubleDecalPso,
+            OpaqueBackDecalPso,
+            OpaqueDoublePso,
+            OpaqueBackPso,
+            DirectOpaqueDoubleDecalPso,
+            DirectOpaqueBackDecalPso,
+            DirectOpaqueDoublePso,
+            DirectOpaqueBackPso,
+            DirectOpaqueDoubleDecalNoDepthPso,
+            DirectOpaqueBackDecalNoDepthPso,
+            DirectOpaqueDoubleNoDepthPso,
+            DirectOpaqueBackNoDepthPso,
+            OpaqueDoubleA2CPso,
+            OpaqueBackA2CPso,
+            DirectOpaqueDoubleA2CPso,
+            DirectOpaqueBackA2CPso,
+            DirectOpaqueDoubleDecalA2CPso,
+            DirectOpaqueBackDecalA2CPso,
+            DirectOpaqueDoubleNoDepthA2CPso,
+            DirectOpaqueBackNoDepthA2CPso,
+            DirectOpaqueDoubleDecalNoDepthA2CPso,
+            DirectOpaqueBackDecalNoDepthA2CPso,
+            _grassOpaqueBackPso,
+            _grassOpaqueDoublePso,
+            _grassOpaqueBackA2CPso,
+            _grassOpaqueDoubleA2CPso,
+        ];
+        foreach (var pipeline in fixedPipelines)
         {
-            if (_owned.Add(pipeline))
-            {
-                _creationOrder.Add(pipeline);
-            }
+            if (pipeline is not null) { unique.Add(pipeline); }
         }
-
-        internal void Forget(ID3D12PipelineState pipeline)
+        unique.UnionWith(_ownedMirrorPsos);
+        unique.UnionWith(_independentSkinPipelines.Values);
+        foreach (var pipeline in unique)
         {
-            _owned.Remove(pipeline);
+            retired.Add(pipeline, "fixed reference pipeline");
         }
-
-        internal void Commit()
-        {
-            _owned.Clear();
-            _creationOrder.Clear();
-        }
-
-        public void Dispose()
-        {
-            for (var index = _creationOrder.Count - 1; index >= 0; index--)
-            {
-                var pipeline = _creationOrder[index];
-                if (_owned.Remove(pipeline))
-                {
-                    pipeline.Dispose();
-                }
-            }
-
-            _creationOrder.Clear();
-        }
+        return retired;
     }
 
-    private readonly record struct BlendPipelineKey(
-        byte SrcBlendMode, byte DstBlendMode, bool DoubleSided, bool Decal, bool DepthTestOff = false);
-
-    /// <summary>
-    ///     One blend shader route: a vertex+pixel bytecode pair plus its OWN blend and
-    ///     depth-writing-blend PSO caches. The shared reference pair is the always-active route; a
-    ///     per-game <see cref="GameShaderPair" /> (grass is pair #1) becomes a route that is active
-    ///     only while its shaders compiled. Routes never share a cache: the
-    ///     <see cref="BlendPipelineKey" />s are identical between routes — only the shaders differ —
-    ///     so one cache would hand back another route's pipeline after the first draw.
-    /// </summary>
-    private sealed class ShaderRoutePsos
+    /// <summary>Rejects cross-thread lifetime changes before native ownership or stopped state can mutate.</summary>
+    /// <exception cref="InvalidOperationException">Called from a thread other than the creating thread.</exception>
+    private void VerifyAccess()
     {
-        private readonly Dictionary<BlendPipelineKey, ID3D12PipelineState> _blendPsos = new();
-        private readonly Dictionary<BlendPipelineKey, ID3D12PipelineState> _blendDepthWritePsos = new();
-        private GameShaderPair _profile;
-        private ReadOnlyMemory<byte>? _vsBytecode;
-        private ReadOnlyMemory<byte>? _psBytecode;
-
-        /// <summary>A per-game route: inactive (= shared path) until <see cref="Set" /> compiles a pair.</summary>
-        public ShaderRoutePsos()
+        if (Environment.CurrentManagedThreadId != _ownerThreadId)
         {
-        }
-
-        /// <summary>The always-active route over the pre-compiled shared shaders.</summary>
-        public ShaderRoutePsos(ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte> psBytecode)
-        {
-            _vsBytecode = vsBytecode;
-            _psBytecode = psBytecode;
-        }
-
-        /// <summary>True when this route's shaders are available to draw with.</summary>
-        public bool Active => _vsBytecode is not null && _psBytecode is not null;
-
-        /// <summary>
-        ///     Selects this route's shader pair, compiling it on first use. A no-op when the profile
-        ///     is unchanged; a change drops the bytecode and every cached PSO. FAIL-SOFT on a compile
-        ///     failure (<see cref="GameShaderPair.TryCompile(string)" /> logs and returns null): the route
-        ///     goes inactive so callers keep the shared shaders, and the stored profile resets so a
-        ///     later Set of the same pair retries the compile instead of no-oping on the equality
-        ///     check.
-        /// </summary>
-        /// <param name="vsMacros">
-        ///     Preprocessor defines for the VERTEX stage only — how one shader text serves two ABIs
-        ///     (see GRASS_INSTANCED in reference_grass_oblivion.vert.hlsl). The pixel stage is shared
-        ///     between the variants, so it deliberately takes none.
-        /// </param>
-        public void Set(GameShaderPair profile, string consumerName, ShaderMacro[]? vsMacros = null)
-        {
-            if (profile.Equals(_profile)) return;
-
-            _profile = profile;
-            _vsBytecode = null;
-            _psBytecode = null;
-            DisposeAll();
-
-            if (!profile.Enabled) return;
-
-            var compiled = vsMacros is { Length: > 0 }
-                ? profile.TryCompile(consumerName, vsMacros, [])
-                : profile.TryCompile(consumerName);
-            if (compiled is null)
-            {
-                _profile = default;
-                return;
-            }
-
-            (_vsBytecode, _psBytecode) = compiled.Value;
-        }
-
-        /// <summary>
-        ///     Route-local PSO lookup; builds via <paramref name="create" /> (handed this route's
-        ///     bytecode) on first miss. <paramref name="state" /> keeps call sites closure-free —
-        ///     this runs per blended draw, so a capturing lambda would allocate every frame.
-        /// </summary>
-        public ID3D12PipelineState GetOrCreate<TState>(
-            BlendPipelineKey key,
-            bool depthWrite,
-            TState state,
-            Func<TState, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>, ID3D12PipelineState> create)
-        {
-            var cache = depthWrite ? _blendDepthWritePsos : _blendPsos;
-            if (cache.TryGetValue(key, out var existing))
-            {
-                return existing;
-            }
-
-            var pso = create(state, _vsBytecode!.Value, _psBytecode!.Value);
-            cache[key] = pso;
-            return pso;
-        }
-
-        public void DisposeAll()
-        {
-            foreach (var pso in _blendPsos.Values)
-            {
-                pso.Dispose();
-            }
-            _blendPsos.Clear();
-            foreach (var pso in _blendDepthWritePsos.Values)
-            {
-                pso.Dispose();
-            }
-            _blendDepthWritePsos.Clear();
+            throw new InvalidOperationException("Reference pipelines must be disposed on their creating thread.");
         }
     }
+
 }
 #endif

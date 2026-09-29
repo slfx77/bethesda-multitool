@@ -183,6 +183,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         Assert.DoesNotContain("uInstanceWorlds", shader, StringComparison.Ordinal);
     }
 
+    /// <summary>Pins all Starfield specialization variants and their retained retirement without changing shader admission.</summary>
     [Fact]
     public void PipelineFactoryPublishesFourPsosAtomicallyAndExposesEveryVariant()
     {
@@ -199,10 +200,10 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             source,
             "public bool StarfieldDiffuseLitOpaqueAvailable",
             "/// <summary>Depth-only shadow-pass PSO");
-        var dispose = SourceContract.Extract(
+        var retirement = SourceContract.Extract(
             source,
-            "public void Dispose()",
-            "private readonly record struct BlendPipelineKey(");
+            "private RetiredResourceDisposal PrepareRetiredResources()",
+            "private void VerifyAccess()");
 
         SourceContract.AssertOrder(
             source,
@@ -316,21 +317,21 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             StringComparison.Ordinal);
         Assert.Contains("_mirrorPsoMap[_starfieldDiffuseLitDoubleCutoutPso] = OpaqueDoublePso;", source,
             StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitDoubleCutoutPso?.Dispose();", dispose,
+        Assert.Contains("_starfieldDiffuseLitDoubleCutoutPso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitBackCutoutPso?.Dispose();", dispose,
+        Assert.Contains("_starfieldDiffuseLitBackCutoutPso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitDoublePso?.Dispose();", dispose,
+        Assert.Contains("_starfieldDiffuseLitDoublePso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitBackPso?.Dispose();", dispose,
+        Assert.Contains("_starfieldDiffuseLitBackPso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitDoubleCutoutPso?.Dispose();", dispose,
+        Assert.Contains("_directStarfieldDiffuseLitDoubleCutoutPso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitBackCutoutPso?.Dispose();", dispose,
+        Assert.Contains("_directStarfieldDiffuseLitBackCutoutPso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitDoublePso?.Dispose();", dispose,
+        Assert.Contains("_directStarfieldDiffuseLitDoublePso,", retirement,
             StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitBackPso?.Dispose();", dispose,
+        Assert.Contains("_directStarfieldDiffuseLitBackPso,", retirement,
             StringComparison.Ordinal);
     }
 

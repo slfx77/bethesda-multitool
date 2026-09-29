@@ -340,7 +340,10 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         Assert.Contains("alphaState.X = submesh.AlphaTestThreshold;", renderer,
             StringComparison.Ordinal);
         Assert.Contains("_alphaToCoverageFallbackCount", renderer, StringComparison.Ordinal);
-        Assert.Contains("AlphaToCoverageEnable = alphaToCoverage", pipelines, StringComparison.Ordinal);
+        var recipe = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
+            "ReferencePipelineRecipe12.cs");
+        Assert.Contains("AlphaToCoverageEnable = state.AlphaToCoverage", recipe, StringComparison.Ordinal);
         Assert.Contains("AlphaToCoverageAvailable = _gpu.SceneSampleCount > 1", pipelines,
             StringComparison.Ordinal);
         Assert.Contains("(true, true, true) => DirectOpaqueDoubleDecalNoDepthA2CPso", pipelines,

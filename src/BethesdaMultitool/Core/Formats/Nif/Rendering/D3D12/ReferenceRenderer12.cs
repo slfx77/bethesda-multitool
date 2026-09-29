@@ -1,5 +1,6 @@
 #if WINDOWS_GUI
 using System.Buffers;
+using Slfx77.Multitool.Core.Lifetime;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
@@ -946,6 +947,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private Dictionary<(int gx, int gy), CellRecord>? _cells;
     private global::BethesdaMultitool.Core.WorldData.WorldSpatialIndex? _spatialIndex;
     private global::BethesdaMultitool.Core.WorldData.WorldRenderCache? _renderCache;
+    private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
+    private RetiredResourceDisposal? _retiredResources;
     private bool _disposed;
 
     // 3D-8: when Render(deferBlended: true) is used, the blended (transparent) reference submeshes are
@@ -4531,13 +4534,34 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         return true;
     }
 
+    /// <summary>Retires submission state and releases caller-retired pipeline ownership, retaining failures for retry.</summary>
+    /// <remarks>The caller establishes GPU retirement. Packet transfer must succeed before command-signature
+    /// and pipeline releases begin; subsequent calls retry only failed or blocked actions.</remarks>
+    /// <exception cref="InvalidOperationException">Called from another managed thread.</exception>
+    /// <exception cref="AggregateException">One or more releases remain pending.</exception>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        RetireOpaqueSubmissionPacket();
-        _opaqueIndirectSignature?.Dispose();
-        _pipelines.Dispose();
+        VerifyDisposalAccess();
+        if (!_disposed)
+        {
+            var retired = new RetiredResourceDisposal();
+            retired.Add(RetireOpaqueSubmissionPacket, "reference opaque submission packet");
+            retired.Add(_opaqueIndirectSignature, "reference indirect command signature", stage: 1);
+            retired.Add(_pipelines, "reference pipelines", stage: 1);
+            _retiredResources = retired;
+            _disposed = true;
+        }
+        _retiredResources!.Dispose();
+    }
+
+    /// <summary>Rejects cross-thread disposal before stopped state or GPU ownership can change.</summary>
+    /// <exception cref="InvalidOperationException">Called from a thread other than the creating thread.</exception>
+    private void VerifyDisposalAccess()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThreadId)
+        {
+            throw new InvalidOperationException("Reference renderers must be disposed on their creating thread.");
+        }
     }
 
     /// <summary>
@@ -5047,12 +5071,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         return true;
     }
 
+    /// <summary>Transfers the retained submission packet for deferred release and resets its replacement candidate.</summary>
+    /// <remarks>A failed queue transfer leaves the packet reachable for the next retirement attempt.</remarks>
     private void RetireOpaqueSubmissionPacket()
     {
         if (_opaqueSubmissionPacket is { } packet)
         {
-            _opaqueSubmissionPacket = null;
             _deletionQueue.EnqueueDispose(packet);
+            _opaqueSubmissionPacket = null;
         }
         _opaquePacketCandidateKey = null;
         _opaquePacketCandidateFrames = 0;
