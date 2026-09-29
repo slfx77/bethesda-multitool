@@ -78,7 +78,9 @@ internal sealed class ReferencePipelineConstructionTransaction12 : IDisposable
         finally { _releasing = false; }
         if (failures is not null)
         {
+#pragma warning disable S3877 // Failed rollback must report retained owners rather than claim successful cleanup.
             throw new AggregateException("Unpublished reference pipeline releases remain pending.", failures);
+#pragma warning restore S3877
         }
     }
 

@@ -52,8 +52,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private bool _instancedGrassCompileAttempted;
     private bool _instancedGrassProfileChangePending;
     private ShaderPipelineResources? _instancedGrassPipelineResources;
-    private ID3D12PipelineState? _grassOpaqueBackPso;
-    private ID3D12PipelineState? _grassOpaqueDoublePso;
     private ID3D12PipelineState? _grassOpaqueBackA2CPso;
     private ID3D12PipelineState? _grassOpaqueDoubleA2CPso;
 
@@ -86,7 +84,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
 
     // Borrowed PSO fields may alias; only the retained Shared families own native handles.
     private readonly List<ShaderPipelineResources> _pipelineFamilies = new(12);
-    private readonly ShaderPipelineResources _fixedPipelineResources;
     private ShaderPipelineResources? _pendingPipelineRelease;
 
     // Construction retains owners before compiling or allocating pipelines. Runtime retirement can
@@ -127,7 +124,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
         _independentSkinPipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(bool DoubleSided, bool FactorOne)>());
-        _fixedPipelineResources = RetainPipelineFamily(26);
+        var fixedPipelineResources = RetainPipelineFamily(26);
         var shaderOverride =
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
         var shaderActivation = ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride);
@@ -146,40 +143,40 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         // Standalone Bethesda scenes carry one authored world transform per mesh part rather than
         // thousands of repeated placements. Reuse the established per-draw vertex ABI for their
         // opaque path instead of manufacturing one-element instance buffers in the viewer.
-        DirectOpaqueBackPso = CreatePipelineState(_fixedPipelineResources, 0,
+        DirectOpaqueBackPso = CreatePipelineState(fixedPipelineResources, 0,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
-        DirectOpaqueDoublePso = CreatePipelineState(_fixedPipelineResources, 1,
+        DirectOpaqueDoublePso = CreatePipelineState(fixedPipelineResources, 1,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
-        DirectOpaqueBackDecalPso = CreatePipelineState(_fixedPipelineResources, 2,
+        DirectOpaqueBackDecalPso = CreatePipelineState(fixedPipelineResources, 2,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
-        DirectOpaqueDoubleDecalPso = CreatePipelineState(_fixedPipelineResources, 3,
+        DirectOpaqueDoubleDecalPso = CreatePipelineState(fixedPipelineResources, 3,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
-        DirectOpaqueBackNoDepthPso = CreatePipelineState(_fixedPipelineResources, 4,
+        DirectOpaqueBackNoDepthPso = CreatePipelineState(fixedPipelineResources, 4,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: false, DepthTestEnabled: false));
-        DirectOpaqueDoubleNoDepthPso = CreatePipelineState(_fixedPipelineResources, 5,
+        DirectOpaqueDoubleNoDepthPso = CreatePipelineState(fixedPipelineResources, 5,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: false, DepthTestEnabled: false));
-        DirectOpaqueBackDecalNoDepthPso = CreatePipelineState(_fixedPipelineResources, 6,
+        DirectOpaqueBackDecalNoDepthPso = CreatePipelineState(fixedPipelineResources, 6,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: false, Decal: true, DepthTestEnabled: false));
-        DirectOpaqueDoubleDecalNoDepthPso = CreatePipelineState(_fixedPipelineResources, 7,
+        DirectOpaqueDoubleDecalNoDepthPso = CreatePipelineState(fixedPipelineResources, 7,
                 blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: false, Decal: true, DepthTestEnabled: false));
-        OpaqueBackPso = CreatePipelineState(_fixedPipelineResources, 8,
+        OpaqueBackPso = CreatePipelineState(fixedPipelineResources, 8,
                 instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
-        OpaqueDoublePso = CreatePipelineState(_fixedPipelineResources, 9,
+        OpaqueDoublePso = CreatePipelineState(fixedPipelineResources, 9,
                 instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
-        OpaqueBackDecalPso = CreatePipelineState(_fixedPipelineResources, 10,
+        OpaqueBackDecalPso = CreatePipelineState(fixedPipelineResources, 10,
                 instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
-        OpaqueDoubleDecalPso = CreatePipelineState(_fixedPipelineResources, 11,
+        OpaqueDoubleDecalPso = CreatePipelineState(fixedPipelineResources, 11,
                 instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
         CompletePsoGroup("base-opaque", game, basePsoGroup);
@@ -233,34 +230,34 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             var a2cPsBytecode = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
                 new ShaderMacro("ALPHA_TO_COVERAGE", "1"));
             var alphaToCoveragePsoGroup = BeginPsoGroup("alpha-to-coverage", game);
-            DirectOpaqueBackA2CPso = CreatePipelineState(_fixedPipelineResources, 12,
+            DirectOpaqueBackA2CPso = CreatePipelineState(fixedPipelineResources, 12,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
-            DirectOpaqueDoubleA2CPso = CreatePipelineState(_fixedPipelineResources, 13,
+            DirectOpaqueDoubleA2CPso = CreatePipelineState(fixedPipelineResources, 13,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
-            DirectOpaqueBackDecalA2CPso = CreatePipelineState(_fixedPipelineResources, 14,
+            DirectOpaqueBackDecalA2CPso = CreatePipelineState(fixedPipelineResources, 14,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true));
-            DirectOpaqueDoubleDecalA2CPso = CreatePipelineState(_fixedPipelineResources, 15,
+            DirectOpaqueDoubleDecalA2CPso = CreatePipelineState(fixedPipelineResources, 15,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true));
-            DirectOpaqueBackNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 16,
+            DirectOpaqueBackNoDepthA2CPso = CreatePipelineState(fixedPipelineResources, 16,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true, DepthTestEnabled: false));
-            DirectOpaqueDoubleNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 17,
+            DirectOpaqueDoubleNoDepthA2CPso = CreatePipelineState(fixedPipelineResources, 17,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true, DepthTestEnabled: false));
-            DirectOpaqueBackDecalNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 18,
+            DirectOpaqueBackDecalNoDepthA2CPso = CreatePipelineState(fixedPipelineResources, 18,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true, DepthTestEnabled: false));
-            DirectOpaqueDoubleDecalNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 19,
+            DirectOpaqueDoubleDecalNoDepthA2CPso = CreatePipelineState(fixedPipelineResources, 19,
                 blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true, DepthTestEnabled: false));
-            OpaqueBackA2CPso = CreatePipelineState(_fixedPipelineResources, 20,
+            OpaqueBackA2CPso = CreatePipelineState(fixedPipelineResources, 20,
                 instancedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
-            OpaqueDoubleA2CPso = CreatePipelineState(_fixedPipelineResources, 21,
+            OpaqueDoubleA2CPso = CreatePipelineState(fixedPipelineResources, 21,
                 instancedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
             CompletePsoGroup("alpha-to-coverage", game, alphaToCoveragePsoGroup);
@@ -288,15 +285,15 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             new ShaderMacro("SHADOW_CARD_LIGHT_FACING", "1"));
         var shadowPsBytecode = CompileEmbeddedShader("shadow.frag.hlsl", "main", "ps_5_1");
         var shadowPsoGroup = BeginPsoGroup("shadow", game);
-        ShadowOpaquePso = CreateShadowPipelineState(_fixedPipelineResources, 22, shadowVsBytecode, psBytecode: null);
-        ShadowAlphaTestPso = CreateShadowPipelineState(_fixedPipelineResources, 23, shadowVsBytecode, shadowPsBytecode);
+        ShadowOpaquePso = CreateShadowPipelineState(fixedPipelineResources, 22, shadowVsBytecode, psBytecode: null);
+        ShadowAlphaTestPso = CreateShadowPipelineState(fixedPipelineResources, 23, shadowVsBytecode, shadowPsBytecode);
         CompletePsoGroup("shadow", game, shadowPsoGroup);
 
         // Mirror-winding twins for the water-reflection color replay: only the BACK-CULLED opaque
         // PSOs need one (a mirrored viewProj flips screen-space winding); CullMode.None PSOs are
         // winding-agnostic and map to themselves. Decals are excluded from the replay entirely.
         var mirrorPsoGroup = BeginPsoGroup("mirror", game);
-        var mirrorBack = CreatePipelineState(_fixedPipelineResources, 24,
+        var mirrorBack = CreatePipelineState(fixedPipelineResources, 24,
                 instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, MirrorWinding: true));
         _mirrorPsoMap = new Dictionary<ID3D12PipelineState, ID3D12PipelineState>
@@ -337,7 +334,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         {
             var a2cPsBytecodeMirror = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
                 new ShaderMacro("ALPHA_TO_COVERAGE", "1"));
-            var mirrorA2C = CreatePipelineState(_fixedPipelineResources, 25,
+            var mirrorA2C = CreatePipelineState(fixedPipelineResources, 25,
                 instancedVsBytecode, a2cPsBytecodeMirror, new ReferencePipelineRenderState12(
                     DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true, MirrorWinding: true));
             _mirrorPsoMap[OpaqueBackA2CPso] = mirrorA2C;
@@ -808,8 +805,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             }
 
             // Single-sample coverage handles alias the plain pair; the Shared owner still owns only two PSOs.
-            _grassOpaqueBackPso = back;
-            _grassOpaqueDoublePso = doubleSided;
             _grassOpaqueBackA2CPso = backA2C;
             _grassOpaqueDoubleA2CPso = doubleA2C;
             published = true;
@@ -831,8 +826,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     {
         _grassOpaqueBackA2CPso = null;
         _grassOpaqueDoubleA2CPso = null;
-        _grassOpaqueBackPso = null;
-        _grassOpaqueDoublePso = null;
         if (_instancedGrassPipelineResources is not null)
         {
             ReleasePipelineFamily(_instancedGrassPipelineResources);

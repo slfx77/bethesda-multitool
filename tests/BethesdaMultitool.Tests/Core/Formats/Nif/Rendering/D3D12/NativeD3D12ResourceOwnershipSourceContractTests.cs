@@ -31,10 +31,10 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
         SourceContract.AssertOrder(constructor,
             "_grassRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));",
             "_instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));",
-            "_fixedPipelineResources = RetainPipelineFamily(26);",
+            "var fixedPipelineResources = RetainPipelineFamily(26);",
             "_sharedRoute = TrackConstructionResource(",
             "new ReferenceShaderRoute12(rootSignature, blendedVsBytecode, psBytecode)",
-            "DirectOpaqueBackPso = CreatePipelineState(_fixedPipelineResources, 0,");
+            "DirectOpaqueBackPso = CreatePipelineState(fixedPipelineResources, 0,");
         SourceContract.AssertOrder(constructor,
             "try", "_constructionTransaction!.Commit();", "catch (Exception creationError)",
             "_constructionTransaction?.Dispose();", "catch (Exception cleanupError)",

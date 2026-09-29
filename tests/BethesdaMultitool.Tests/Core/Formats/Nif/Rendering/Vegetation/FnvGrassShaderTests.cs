@@ -276,7 +276,6 @@ public sealed class FnvGrassShaderTests
             "private bool EnsureInstancedGrassPipelines()", "private void DisposeInstancedGrassPipelines()");
         SourceContract.AssertOrder(create,
             "var backA2C = back;", "var doubleA2C = doubleSided;", "if (AlphaToCoverageAvailable)",
-            "_grassOpaqueBackPso = back;", "_grassOpaqueDoublePso = doubleSided;",
             "_grassOpaqueBackA2CPso = backA2C;", "_grassOpaqueDoubleA2CPso = doubleA2C;", "published = true;");
         // Fail-soft: a compile failure keeps the shared pipelines rather than throwing.
         Assert.Contains("return doubleSided ? OpaqueDoubleA2CPso : OpaqueBackA2CPso;", factory,
