@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Diagnostics;
 using Vortice.Direct3D12;
+using Slfx77.Multitool.Core.Lifetime;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 
@@ -9,7 +10,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///     vertex-buffer views on slots 0 and 1.
 /// </summary>
 internal readonly record struct TerrainAllocation12(
-    ArenaAllocation Allocation,
+    ByteArenaAllocation Allocation,
     ulong VertexGpuAddress,
     ulong BlendGpuAddress,
     uint VertexBytes,
@@ -70,7 +71,7 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
     /// </summary>
     private const int RegionAlignment = GpuResourceFootprint.ArenaRegionAlignment;
 
-    private readonly GeometryArenaAllocator _allocator;
+    private readonly ByteArenaAllocator _allocator;
     private readonly List<ID3D12Resource> _blockResources = new();
     private readonly GpuDevice12 _gpu;
     private long _committedBytes;
@@ -80,7 +81,7 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
     public GpuTerrainArena12(GpuDevice12 gpu, long blockSize = DefaultBlockSize)
     {
         _gpu = gpu;
-        _allocator = new GeometryArenaAllocator(blockSize)
+        _allocator = new ByteArenaAllocator(blockSize)
         {
             StrictValidation = GeometryArenaDiagnostics.Enabled
         };
@@ -311,10 +312,15 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         return (value + alignment - 1) & ~((long)alignment - 1);
     }
 
+    /// <summary>Returns one retired terrain range once, retaining failed release attempts for retry.</summary>
+    /// <param name="arena">The exact owner of the range.</param>
+    /// <param name="allocation">The range whose GPU users have retired before disposal.</param>
     private sealed class FreeHandle(GpuTerrainArena12 arena, TerrainAllocation12 allocation) : IDisposable
     {
+        /// <summary>Becomes true only after the arena accepts the range return.</summary>
         private bool _freed;
 
+        /// <summary>Returns the range or retries a prior failed return without losing its ownership.</summary>
         public void Dispose()
         {
             if (_freed)
@@ -322,8 +328,8 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
                 return;
             }
 
-            _freed = true;
             arena.Free(allocation);
+            _freed = true;
         }
     }
 }

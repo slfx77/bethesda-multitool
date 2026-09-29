@@ -43,7 +43,7 @@ public sealed class GpuGeometryArenaReclamationSourceContractTests
         Assert.Equal(1, CountOccurrences(source, "FreeAllocation(allocation.Allocation);"));
         SourceContract.AssertOrder(
             source,
-            "private void FreeAllocation(in ArenaAllocation allocation)",
+            "private void FreeAllocation(in ByteArenaAllocation allocation)",
             "_allocator.Free(allocation);",
             "AdvanceReclamationGeneration();");
     }
@@ -53,7 +53,7 @@ public sealed class GpuGeometryArenaReclamationSourceContractTests
     {
         var source = ArenaSource();
 
-        // GeometryArenaAllocator strict validation throws from _allocator.Free. Because generation
+        // ByteArenaAllocator exact ownership validation throws from _allocator.Free. Because generation
         // follows that call, a rejected double/stale free never reaches the advance.
         SourceContract.AssertOrder(
             source,
@@ -63,7 +63,7 @@ public sealed class GpuGeometryArenaReclamationSourceContractTests
             "FreeAllocation(allocation.Allocation);");
         SourceContract.AssertOrder(
             source,
-            "private void FreeAllocation(in ArenaAllocation allocation)",
+            "private void FreeAllocation(in ByteArenaAllocation allocation)",
             "_allocator.Free(allocation);",
             "AdvanceReclamationGeneration();");
     }

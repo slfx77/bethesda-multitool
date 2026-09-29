@@ -8,9 +8,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 internal sealed class GpuGeometryUploadRetirement12 : IDisposable
 {
     private readonly RetiredResourceDisposal _cleanup = new();
-    private readonly Action<ArenaAllocation> _freeRange;
+    private readonly Action<ByteArenaAllocation> _freeRange;
     private readonly Action<int> _completeCopy;
-    private ArenaAllocation _allocation;
+    private ByteArenaAllocation _allocation;
     private IDisposable? _staging;
     private bool _ownsAllocation;
     private bool _copyPending;
@@ -19,7 +19,7 @@ internal sealed class GpuGeometryUploadRetirement12 : IDisposable
     /// <summary>Registers every possible cleanup action before any acquisition.</summary>
     /// <param name="freeRange">Returns a failed unpublished range, with retry support.</param>
     /// <param name="completeCopy">Returns the destination block's copy hold after retirement.</param>
-    internal GpuGeometryUploadRetirement12(Action<ArenaAllocation> freeRange, Action<int> completeCopy)
+    internal GpuGeometryUploadRetirement12(Action<ByteArenaAllocation> freeRange, Action<int> completeCopy)
     {
         _freeRange = freeRange;
         _completeCopy = completeCopy;
@@ -30,7 +30,7 @@ internal sealed class GpuGeometryUploadRetirement12 : IDisposable
 
     /// <summary>Captures an allocated range without further allocation or callbacks.</summary>
     /// <param name="allocation">Exact newly allocated range.</param>
-    internal void OwnAllocation(ArenaAllocation allocation)
+    internal void OwnAllocation(ByteArenaAllocation allocation)
     {
         _allocation = allocation;
         _ownsAllocation = true;

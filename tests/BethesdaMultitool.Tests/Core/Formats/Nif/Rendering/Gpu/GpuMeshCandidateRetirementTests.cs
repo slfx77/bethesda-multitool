@@ -167,7 +167,7 @@ public sealed class GpuMeshCandidateRetirementTests
         var geometry = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
         var texture = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
         var identity = TextureIdentity();
-        var expectedRange = new GeometryAllocation12(new ArenaAllocation(0, 32, 70, 80, 3), 1_024, 1_088, 64, 6);
+        var expectedRange = new GeometryAllocation12(new ByteArenaAllocator(256).Allocate(70), 1_024, 1_088, 64, 6);
         var entry = cache.Reserve("mesh", 80);
         var resources = GpuMeshResources12.CreateForResidency(range =>
         {

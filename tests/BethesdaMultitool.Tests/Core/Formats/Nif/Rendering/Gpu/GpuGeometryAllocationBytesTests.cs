@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -31,7 +32,7 @@ public sealed class GpuGeometryAllocationBytesTests
         var charge = GpuGeometryArena12.CalculateAllocationBytes(vertexBytes, indexBytes);
         Assert.Equal(expected, charge);
         Assert.Equal(0L, charge % 16);
-        var allocator = new GeometryArenaAllocator(4096) { StrictValidation = true };
+        var allocator = new ByteArenaAllocator(4096) { StrictValidation = true };
         var paddedVertexBytes = checked(vertexBytes + 15) & ~15L;
         var allocation = allocator.Allocate(checked(paddedVertexBytes + indexBytes));
         Assert.Equal(expected, allocation.AlignedSize);

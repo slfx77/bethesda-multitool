@@ -24,6 +24,12 @@ internal unsafe struct TerrainTextureIndices
 
 internal sealed class CachedCellMesh12 : IDisposable
 {
+    /// <summary>Retains one exact range-release handle until the deletion queue accepts ownership.</summary>
+    private IDisposable? _deferredFree;
+
+    /// <summary>Records successful ownership transfer so repeated disposal cannot return the same range twice.</summary>
+    private bool _releaseTransferred;
+
     /// <summary>
     ///     This cell's range inside <see cref="GpuTerrainArena12" />: both stream GPU addresses and
     ///     their sizes. The cell no longer owns <c>ID3D12Resource</c>s — it owns a sub-allocation of
@@ -102,13 +108,17 @@ internal sealed class CachedCellMesh12 : IDisposable
         StrideInBytes = TerrainVertexLayout.BlendWeightStrideFor(BlendQuadCount)
     };
 
-    // Route the arena range through the deletion queue so LRU eviction can't recycle bytes the GPU
-    // is still consuming from the previous frame's command list — a range reused too early would be
-    // overwritten by the next cell mid-read. Textures are owned by TerrainTextureResolver12 and
-    // referenced through stable bindless indices.
+    /// <summary>Transfers this cell's exact range once for release after its GPU users retire.</summary>
+    /// <remarks>Failed queue admission or synchronous release retains the same handle for retry.
+    /// Textures remain owned by the terrain texture resolver through stable bindless indices.</remarks>
+    /// <exception cref="InvalidOperationException">Queue access or synchronous range release uses another thread.</exception>
     public void Dispose()
     {
-        DeletionQueue.EnqueueDispose(Arena.DeferredFreeHandle(Geometry));
+        if (_releaseTransferred) return;
+        _deferredFree ??= Arena.DeferredFreeHandle(Geometry);
+        DeletionQueue.EnqueueDispose(_deferredFree);
+        _releaseTransferred = true;
+        _deferredFree = null;
     }
 }
 #endif

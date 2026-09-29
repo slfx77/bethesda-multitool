@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using Vortice.Direct3D12;
 using Xunit;
@@ -12,7 +13,7 @@ public sealed class GpuMeshResourcesTests
     public void FailedProducerAfterRangeTransferKeepsTheExactAllocationUntilRetirement()
     {
         using var queue = new GpuDeletionQueue12(2);
-        var expected = new GeometryAllocation12(new ArenaAllocation(0, 32, 70, 80, 3), 0, 0, 64, 6);
+        var expected = new GeometryAllocation12(new ByteArenaAllocator(256).Allocate(70), 0, 0, 64, 6);
         var releases = 0;
         var resources = GpuMeshResources12.Begin(queue, range =>
         {

@@ -29,10 +29,10 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
 
     private const int RegionAlignment = 16;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
-    private readonly GeometryArenaAllocator _allocator;
+    private readonly ByteArenaAllocator _allocator;
 
     // Nullable and never compacted: a slot is null while its memory is released (see
-    // ReleaseEmptyBlocks) and is re-backed in place on demand. ArenaAllocation.BlockIndex indexes
+    // ReleaseEmptyBlocks) and is re-backed in place on demand. ByteArenaAllocation.BlockIndex indexes
     // this list, so removing an entry would invalidate every live allocation after it.
     private readonly List<ResourceResidencyEntry<int, GpuGeometryBlock12>?> _blockEntries = new();
     private readonly ResourceResidencyCache<int, GpuGeometryBlock12> _backing;
@@ -71,10 +71,9 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         _stagingRing = backingMode == GpuGeometryArenaBackingMode.DefaultHeap
             ? new GpuGeometryStagingRing12(gpu)
             : null;
-        _allocator = new GeometryArenaAllocator(blockSize)
+        _allocator = new ByteArenaAllocator(blockSize)
         {
-            // FALLOUT_VIEWER_GEOMETRY_VALIDATE: double-free / overlap throws at the offending
-            // call site and QueryLiveness can distinguish freed from recycled ranges.
+            // Exact ownership is always checked; the diagnostic option adds overlap scanning.
             StrictValidation = GeometryArenaDiagnostics.Enabled
         };
     }
@@ -157,7 +156,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///     </para>
     ///     <para>
     ///         <see cref="BackingBytes" /> is the live committed backing, including free-list holes
-    ///         inside non-empty blocks. <c>GeometryArenaAllocator.AllocatedBytes</c> is the tighter live
+    ///         inside non-empty blocks. <c>ByteArenaAllocator.AllocatedBytes</c> is the tighter live
     ///         sub-allocation figure.
     ///     </para>
     /// </summary>
@@ -373,7 +372,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     /// <param name="indexBytes">Raw index stream size.</param>
     /// <param name="debugTag">Source identity for later release diagnostics.</param>
     private static void RetainAllocation(Action<GeometryAllocation12>? retain, GpuGeometryUploadRetirement12 rollback,
-        ArenaAllocation allocation, int vertexBytes, int indexBytes, string? debugTag)
+        ByteArenaAllocation allocation, int vertexBytes, int indexBytes, string? debugTag)
     {
         if (retain is null) return;
         retain(new GeometryAllocation12(allocation, 0, 0, (uint)vertexBytes, (uint)indexBytes, debugTag));
@@ -460,12 +459,12 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     }
 
     /// <summary>
-    ///     Liveness of <paramref name="allocation" />'s range under strict tracking
-    ///     (<see cref="ArenaLiveness.Untracked" /> when FALLOUT_VIEWER_GEOMETRY_VALIDATE is off).
+    ///     Reports exact shared range ownership regardless of optional overlap diagnostics.
+    ///     A disposed arena or default range reports <see cref="ByteArenaLiveness.Untracked" />.
     /// </summary>
-    public ArenaLiveness QueryLiveness(in GeometryAllocation12 allocation)
+    public ByteArenaLiveness QueryLiveness(in GeometryAllocation12 allocation)
     {
-        return _disposed ? ArenaLiveness.Untracked : _allocator.QueryLiveness(allocation.Allocation);
+        return _disposed ? ByteArenaLiveness.Untracked : _allocator.QueryLiveness(allocation.Allocation);
     }
 
     /// <summary>
@@ -505,7 +504,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         return true;
     }
 
-    private static void EmitAudit(string op, in ArenaAllocation allocation, string? tag)
+    private static void EmitAudit(string op, in ByteArenaAllocation allocation, string? tag)
     {
         if (!GeometryArenaDiagnostics.AuditEnabled || !RendererProfilerTrace.IsEnabled)
         {
@@ -637,7 +636,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     /// <param name="allocation">New allocator range, still covered by the upload's rollback.</param>
     /// <param name="expectedBytes">Pure calculation used for pre-allocation admission.</param>
     /// <exception cref="InvalidOperationException">The allocator's actual aligned range differs from the admission charge.</exception>
-    private static void VerifyAllocationCharge(in ArenaAllocation allocation, long expectedBytes)
+    private static void VerifyAllocationCharge(in ByteArenaAllocation allocation, long expectedBytes)
     {
         if (allocation.AlignedSize != expectedBytes)
             throw new InvalidOperationException("Geometry allocator charge differs from the admitted aligned byte count.");
@@ -688,7 +687,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///     The sole allocator-free path. Generation advances after, never before, the allocator
     ///     accepts the free; strict-validation rejection therefore cannot signal phantom work.
     /// </summary>
-    private void FreeAllocation(in ArenaAllocation allocation)
+    private void FreeAllocation(in ByteArenaAllocation allocation)
     {
         _allocator.Free(allocation);
         AdvanceReclamationGeneration();
@@ -741,7 +740,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
 internal readonly struct GeometryAllocation12
 {
     internal GeometryAllocation12(
-        ArenaAllocation allocation,
+        ByteArenaAllocation allocation,
         ulong vertexBufferLocation,
         ulong indexBufferLocation,
         uint vertexBytes,
@@ -756,7 +755,7 @@ internal readonly struct GeometryAllocation12
         DebugTag = debugTag;
     }
 
-    internal ArenaAllocation Allocation { get; }
+    internal ByteArenaAllocation Allocation { get; }
 
     public ulong VertexBufferLocation { get; }
 

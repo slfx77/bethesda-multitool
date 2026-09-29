@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using Xunit;
 
@@ -11,7 +12,10 @@ public sealed class GpuGeometryUploadRetirementTests
     public void PartialUploadRetainsAllChildrenAndRejectsPrematureRetirement()
     {
         using var queue = new GpuDeletionQueue12(1);
-        var range = new ArenaAllocation(3, 16, 35, 48, 7);
+        var allocator = new ByteArenaAllocator(64);
+        for (var block = 0; block < 3; block++) allocator.Allocate(64);
+        allocator.Allocate(16);
+        var range = allocator.Allocate(35);
         var rangeRelease = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
         var staging = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
         var copyReleases = 0;
@@ -54,7 +58,7 @@ public sealed class GpuGeometryUploadRetirementTests
         var copyReleases = 0;
         var ticket = new GpuGeometryUploadRetirement12(_ => rangeRelease.Dispose(), _ => copyReleases++);
         queue.EnqueueDispose(ticket);
-        ticket.OwnAllocation(new ArenaAllocation(0, 0, 35, 48));
+        ticket.OwnAllocation(new ByteArenaAllocator(256).Allocate(35));
         ticket.TransferAllocation(); // A caller capture stays responsible even if recording then fails.
         ticket.OwnStaging(staging);
         ticket.OwnCopyHold();
@@ -79,7 +83,7 @@ public sealed class GpuGeometryUploadRetirementTests
         var copies = 0;
         var ticket = new GpuGeometryUploadRetirement12(_ => rangeRelease.Dispose(), _ => copies++);
         queue.EnqueueDispose(ticket);
-        ticket.OwnAllocation(new ArenaAllocation(0, 0, 35, 48));
+        ticket.OwnAllocation(new ByteArenaAllocator(256).Allocate(35));
         ticket.EndUpload();
         queue.Tick();
         Assert.Equal(1, rangeRelease.ReleaseAttempts);
