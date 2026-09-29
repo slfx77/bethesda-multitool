@@ -27,7 +27,7 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
     private readonly ID3D12Resource _constants = null!;
     private readonly ID3D12Resource _secondConstants = null!;
     private readonly ID3D12Resource _atmosphere = null!;
-    private readonly ID3D12DescriptorHeap _views = null!;
+    private readonly GpuDescriptorHeapAllocator12 _descriptors = null!;
     private readonly ID3D12DescriptorHeap _depthViews = null!;
     private readonly ID3D12Resource _computeOutput = null!;
     private readonly ID3D12Resource _computeReadback = null!;
@@ -60,9 +60,15 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
             atmosphere[1] = new Vector4(0, 0, 0, 1); // Enabled, zero sun/ambient: no unbounded lighting oracle.
             _atmosphere = Upload<Vector4>(atmosphere);
             var instances = Upload<Vector4>(CreateInstances());
-            _views = Own(_gpu.Device.CreateDescriptorHeap<ID3D12DescriptorHeap>(new DescriptorHeapDescription(
-                DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 16,
-                DescriptorHeapFlags.ShaderVisible)));
+            _descriptors = Own(new GpuDescriptorHeapAllocator12(_gpu,
+                DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView,
+                20, GpuCommandRecorder12.FramesInFlight, 16));
+            for (var slot = 0; slot < 16; slot++)
+            {
+                var allocation = _descriptors.AllocatePersistent();
+                if (allocation.BindlessIndex != (uint)slot)
+                    throw new InvalidOperationException("The production persistent prefix changed its shader indices.");
+            }
             _descriptorIncrement = _gpu.Device.GetDescriptorHandleIncrementSize(
                 DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
             for (var slot = 0; slot < 16; slot++)
@@ -107,11 +113,6 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
             _computeOutput = Own(_gpu.Device.CreateCommittedResource<ID3D12Resource>(HeapProperties.DefaultHeapProperties,
                 HeapFlags.None, ResourceDescription.Texture2D(Format.R32G32B32A32_Float, ComputeSize, ComputeSize,
                     1, 1, 1, 0, ResourceFlags.AllowUnorderedAccess), ResourceStates.UnorderedAccess));
-            _gpu.Device.CreateUnorderedAccessView(_computeOutput, null, new UnorderedAccessViewDescription
-            {
-                Format = Format.R32G32B32A32_Float,
-                ViewDimension = UnorderedAccessViewDimension.Texture2D
-            }, Cpu(9));
             var outputFootprints = new PlacedSubresourceFootPrint[1];
             _gpu.Device.GetCopyableFootprints(_computeOutput.Description, 0, 1, 0, outputFootprints,
                 new uint[1], new ulong[1], out var outputBytes);
@@ -230,11 +231,19 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
         }
         finally { _constants.Unmap(0); }
         _recorder.BeginFrame();
+        // The recorder proves slot retirement before the production allocator resets that frame's partition.
+        _descriptors.BeginFrame(_recorder.FrameIndex);
+        var outputView = _descriptors.Allocate(1);
+        _gpu.Device.CreateUnorderedAccessView(_computeOutput, null, new UnorderedAccessViewDescription
+        {
+            Format = Format.R32G32B32A32_Float,
+            ViewDimension = UnorderedAccessViewDimension.Texture2D
+        }, outputView.Cpu);
         var commands = _recorder.CommandList;
         commands.SetComputeRootSignature(_root.RootSignature);
-        commands.SetDescriptorHeaps(1, new[] { _views });
+        commands.SetDescriptorHeaps(1, new[] { _descriptors.Heap });
         commands.SetComputeRootDescriptorTable(GpuRootSignature12.Slots.BindlessSrvTable, Gpu(8));
-        commands.SetComputeRootDescriptorTable(GpuRootSignature12.Slots.WaterNoiseUavTable, Gpu(9));
+        commands.SetComputeRootDescriptorTable(GpuRootSignature12.Slots.WaterNoiseUavTable, outputView.Gpu);
         commands.SetComputeRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, _constants.GPUVirtualAddress);
         commands.SetPipelineState(modern ? Modern.ComputePipelines[0] : Base.NoiseNormal);
         commands.Dispatch(1, 1, 1);
@@ -274,11 +283,12 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
     private void BeginRaster(float depth)
     {
         _recorder.BeginFrame();
+        _descriptors.BeginFrame(_recorder.FrameIndex);
         var commands = _recorder.CommandList;
         _target.Bind(commands, new Color4(0.125f, 0.25f, 0.5f, 0.25f));
         commands.ClearDepthStencilView(_depthViews.GetCPUDescriptorHandleForHeapStart(), ClearFlags.Depth, depth, 0);
         commands.SetGraphicsRootSignature(_root.RootSignature);
-        commands.SetDescriptorHeaps(1, new[] { _views });
+        commands.SetDescriptorHeaps(1, new[] { _descriptors.Heap });
         commands.SetGraphicsRootDescriptorTable(GpuRootSignature12.Slots.SrvTable, Gpu(0));
         GpuRootSignature12.SetGraphicsBindlessTables(commands, Gpu(8));
         commands.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.AtmosphereCbv, _atmosphere.GPUVirtualAddress);
@@ -350,15 +360,15 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
         return result;
     }
 
-    /// <summary>Gets the checked-in fixture's CPU descriptor address without transferring heap ownership.</summary>
-    /// <param name="slot">Descriptor offset within the sixteen-slot retained heap.</param>
+    /// <summary>Gets the checked-in fixture's persistent CPU descriptor address without transferring heap ownership.</summary>
+    /// <param name="slot">Descriptor offset within the sixteen-slot persistent prefix.</param>
     /// <returns>The borrowed CPU descriptor handle.</returns>
-    private CpuDescriptorHandle Cpu(int slot) => new(_views.GetCPUDescriptorHandleForHeapStart(), slot, _descriptorIncrement);
+    private CpuDescriptorHandle Cpu(int slot) => new(_descriptors.Heap.GetCPUDescriptorHandleForHeapStart(), slot, _descriptorIncrement);
 
     /// <summary>Gets a retained shader-visible descriptor address for the current recording.</summary>
     /// <param name="slot">Descriptor offset within the fixture heap.</param>
     /// <returns>The borrowed GPU descriptor handle.</returns>
-    private GpuDescriptorHandle Gpu(int slot) => new(_views.GetGPUDescriptorHandleForHeapStart(), slot, _descriptorIncrement);
+    private GpuDescriptorHandle Gpu(int slot) => new(_descriptors.BindlessHeapStartGpu, slot, _descriptorIncrement);
 
     /// <summary>Owns an upload allocation before mapping or populating its exact payload.</summary>
     /// <typeparam name="T">Blittable payload element.</typeparam>

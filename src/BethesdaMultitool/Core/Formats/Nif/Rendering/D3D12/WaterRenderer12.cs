@@ -87,7 +87,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private readonly GpuCommandRecorder12 _recorder;
     private readonly GpuRingBuffer12 _ringBuffer;
     private readonly GpuDescriptorHeapAllocator12 _cbvSrvUavHeap;
-    private readonly GpuPersistentDescriptorAllocator12 _persistentSrvs;
     private readonly GpuDeletionQueue12 _deletionQueue;
     private readonly ID3D12RootSignature _sharedRootSignature;
     private readonly GpuRootSignature12 _rootSignature;
@@ -315,11 +314,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         try
         {
             _pipelineResources = TrackConstructionResource(rootSignature.CreatePipelineResources(18));
-            _persistentSrvs = TrackConstructionResource(new GpuPersistentDescriptorAllocator12(
-                gpu,
-                DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView,
-                capacity: 1));
-
             var pipelines = WaterPipelineFactory12.CreateBasePipelines(gpu, _pipelineResources);
             _fnvNoiseScrollBlendPso = pipelines.NoiseScrollBlend;
             _fnvNoiseNormalPso = pipelines.NoiseNormal;
@@ -3126,7 +3120,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         retired.Add(_noiseFootprint, "water noise footprint");
         retired.Add(_instanceFootprint, "water instance footprint");
         retired.Add(RetireInstanceBuffer, "water instance buffer");
-        retired.Add(_persistentSrvs, "water instance descriptors");
         foreach (var tiles in _fnvNoiseTiles)
         {
             retired.Add(() => _deletionQueue.EnqueueDispose(tiles.BlendTexture), "water blend texture");
