@@ -147,18 +147,22 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
             return false;
         }
 
+        // Allocate the release owner before taking a FIFO range: failure to allocate this small
+        // wrapper must not strand a ring reservation that the caller never receives.
+        var release = new ReleaseHandle(this);
         if (!EnsureCreated(bytes) || !_allocator!.TryAllocate(bytes, out var offset, out _, out var sequence))
         {
             OverflowCount++;
             return false;
         }
 
+        release.Sequence = sequence;
         ServedCount++;
         region = new StagedRegion(
             _buffer!,
             (ulong)offset,
             (IntPtr)(_cpu + offset),
-            new ReleaseHandle(this, sequence));
+            release);
         return true;
     }
 
@@ -223,10 +227,14 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
         IntPtr CpuPtr,
         IDisposable Release);
 
-    private sealed class ReleaseHandle(GpuGeometryStagingRing12 ring, ulong sequence) : IDisposable
+    private sealed class ReleaseHandle(GpuGeometryStagingRing12 ring) : IDisposable
     {
         private bool _released;
 
+        /// <summary>Gets or sets the exact reservation immediately after allocation, before exposing this handle.</summary>
+        internal ulong Sequence { get; set; }
+
+        /// <summary>Returns the captured FIFO reservation once; failure remains retryable.</summary>
         public void Dispose()
         {
             if (_released)
@@ -234,7 +242,7 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
                 return;
             }
 
-            ring.Release(sequence);
+            ring.Release(Sequence);
             _released = true;
         }
     }

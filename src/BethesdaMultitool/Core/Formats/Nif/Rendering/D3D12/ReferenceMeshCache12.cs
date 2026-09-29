@@ -30,7 +30,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 ///     D3D12 placed-reference mesh cache. CPU decode is requested asynchronously; all D3D12
 ///     resource creation stays on the render thread while the command list is open.
 /// </summary>
-internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionParticipant12
+internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 {
     private static readonly Logger Log = Logger.Instance;
 
@@ -78,18 +78,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
     private readonly GpuDeletionQueue12 _deletionQueue;
     private readonly GpuCommandRecorder12 _recorder;
     private readonly GpuGeometryArena12 _geometryArena;
-    // DEFAULT-heap meshes are usable by the command list that records their copy, but cannot become
-    // durable cache state until that list is submitted. One enlistment covers every upload in the
-    // open frame; commit/rollback is delivered synchronously by GpuCommandRecorder12.
-    private readonly List<PendingMeshPublication> _pendingMeshPublications = new();
-    // Retains mesh-to-deletion-queue transfers that failed after their LRU/pending owner retired.
+    // Shared owns every admitted range, including candidates, pinned and retiring entries.
+    // This is attributed geometry, not the separately owned physical arena/block budget.
+    private readonly ResourceResidencyCache<string, GpuMeshResources12> _residency;
+    private readonly List<(Node Node, ResourceResidencyEntry<string, GpuMeshResources12> Entry)> _recordingCandidates = [];
     private readonly RetiredResourceDisposal _retiredMeshes = new();
     private RetiredResourceDisposal? _shutdownResources;
-    // Resident-mesh LRU. Render-thread only — LruCache's lock-free single-threaded contract.
-    // Eviction runs the GPU residency cascade via onEvicted → CachedNifMesh12.Dispose (deferred
-    // arena free + per-submesh texture refcount release). Node values are mutated IN PLACE after
-    // insertion (decode completes → node.Mesh assigned); they are never re-Set, which would fire
-    // onEvicted on the live node.
+    // The LRU retains demand/recency and decode metadata only. Exact Shared entries own native lifetime.
     private readonly LruCache<string, Node> _meshLru;
     // Nearest-first decode queue: priority = squared distance from the view point at request time
     // (smaller = nearer = dequeued first). The queue persists across frames, so when a dense area
@@ -164,11 +159,15 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         ReferenceDecodedMeshDiskCache12? persistentDecodedCache = null,
         bool autoSizeMeshCapacity = true,
         IReadOnlyDictionary<string, string>? speedTreeLeafTextures = null,
-        IReadOnlyDictionary<string, SpeedTreeDimming>? speedTreeDimming = null)
+        IReadOnlyDictionary<string, SpeedTreeDimming>? speedTreeDimming = null,
+        long geometryResidencyByteBudget = 4L * 1024 * 1024 * 1024,
+        int geometryResidencyEntryBudget = 2 * ReferenceMeshCapacityPlanner.CeilingCapacity + 4096)
     {
         if (capacity <= 0)
             throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be > 0.");
 
+        _residency = new ResourceResidencyCache<string, GpuMeshResources12>(
+            geometryResidencyByteBudget, geometryResidencyEntryBudget, StringComparer.OrdinalIgnoreCase);
         _meshArchives = meshArchives;
         _starfieldMaterialDatabaseCacheIdentity = textureResolver.StarfieldMaterialDatabaseCacheIdentity;
         // speedTreeHeights: null — the engine renders .spt geometry at its natural world scale; the old
@@ -260,21 +259,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
     private void OnMeshNodeEvicted(string cacheKey, Node node)
     {
         var mesh = node.Mesh;
-        if (mesh is not null)
-        {
-            SafeDisposePendingMesh(mesh, cacheKey, "resident-eviction");
-            node.Mesh = null;
-        }
+        RetireNode(node, queueRetirement: true);
         _collisionRecovery.RemoveOwner(node.DecodePath, cacheKey);
         ClearMaterializationRetry(node);
-        if (node.PendingPublication is { } pending)
-        {
-            // The open command list may already contain draws through this pending mesh. Keep it
-            // alive until that list reaches its submit/abort boundary; the participant then disposes
-            // it instead of committing it into the node that has left the LRU.
-            pending.Evicted = true;
-            node.PendingPublication = null;
-        }
         // Any eviction invalidates frozen (reused) reference batches: their instance lists key on
         // CachedSubmesh12 objects whose GPU buffers just entered the deletion queue. The renderer
         // compares this against its build snapshot.
@@ -721,7 +708,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             // DecodedCacheAvailable is only a hint and remains true until a failed LRU probe clears
             // it. Probe the bounded cache directly; when it has evicted this small wrapper, rebuild
             // it around the placement-owned vertex/index arrays without copying those arrays.
-            if (existing.Mesh is null && existing.PendingPublication is null &&
+            if (existing.Mesh is null && existing.Residency is null &&
                 !TryGetDecodedCache(cacheKey, out _))
             {
                 StoreDecodedCache(cacheKey, WrapGeneratedSpline(generated));
@@ -878,7 +865,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
             shutdown.Add(_collisionLru, "collision mesh LRU", 1);
             shutdown.Add(_retiredMeshes, "mesh retirement transfers", 2);
-            shutdown.Add(_geometryArena, "mesh geometry arena", 3);
+            shutdown.Add(_residency, "retired mesh residency", 3);
+            shutdown.Add(_geometryArena, "mesh geometry arena", 4);
             _shutdownResources = shutdown;
         }
         _disposed = true;
@@ -888,9 +876,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
     /// <summary>Resolves pending publications and drains decode/persistence producers without pumping the UI thread.</summary>
     private void StopDecodeWorkForDispose()
     {
-        // Ordinarily EndFrame/AbortFrame has already resolved this list. Keep teardown robust when
-        // a host disposes after abandoning its render loop without delivering that boundary.
-        RollbackPendingPublicationsNoThrow(invalidateBatches: false, preserveRetries: false);
+        // An active list can still contain uploads. The host must resolve it and prove idle before
+        // shutting down; inventing abandonment here could release work that actually executed.
+        if (_recordingCandidates.Count != 0 || _recorder.IsRecording)
+            throw new InvalidOperationException("Resolve the recording and retire GPU work before mesh-cache shutdown.");
 
         DrainDecodeTasksForDispose();
 
@@ -963,14 +952,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         {
             ClearMaterializationRetry(node);
             return node.Mesh;
-        }
-        if (node.PendingPublication is { } pending)
-        {
-            // Same-frame repeated placements must share the materialized mesh whose copy is already
-            // recorded. It is safe for this open list, but remains absent from durable node.Mesh until
-            // the recorder reports successful submission.
-            ClearMaterializationRetry(node);
-            return pending.Mesh;
         }
         if (node.ResolvedNull)
         {
@@ -1158,279 +1139,189 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         // the standalone native viewer. Keep the collision side effect here so the shared helper
         // remains archive/node agnostic.
         StoreCollisionMesh(modelPath, node, decoded.Mesh);
-        var materialization = UploadDecodedMesh(
-            commandList,
-            node.DecodePath,
-            decoded.Mesh,
-            _geometryArena,
-            _deletionQueue,
-            _textureCache);
-        var uploadMs = Stopwatch.GetElapsedTime(uploadStarted).TotalMilliseconds;
-        _frameUploadMsConsumed += uploadMs;
-        RecordUploadThroughput(decoded.ByteSize, uploadMs);
-        if (materialization.Status == MeshMaterializationStatus.RetryableFailure)
+        var geometryBytes = CalculateDecodedGeometryBytes(decoded.Mesh);
+        if (geometryBytes == 0)
+        {
+            node.ResolvedNull = true;
+            ClearMaterializationRetry(node);
+            return true;
+        }
+        if (!TryAdmitMesh(modelPath, node, geometryBytes, out var entry))
         {
             MarkMaterializationRetry(node);
             return true;
         }
 
-        ClearMaterializationRetry(node);
-        if (materialization.Status == MeshMaterializationStatus.RenderEmpty)
+        try
         {
-            // Collision was installed before shared GPU materialization reported an authored
-            // render-empty payload. Keep that positive decoded payload in the CPU/disk caches;
-            // replacing it with a total
-            // negative would discard the provenance after collision-LRU eviction or next launch.
-            node.ResolvedNull = true;
-            return true;
-        }
-
-        mesh = materialization.Mesh
-               ?? throw new InvalidOperationException("Successful mesh materialization returned no mesh.");
-        if (_geometryArena.BackingMode == GpuGeometryArenaBackingMode.DefaultHeap)
-        {
-            if (!TryStagePendingPublication(modelPath, node, mesh))
+            // This holder is registered before any native copy or texture acquisition. It receives
+            // real completion/abandonment proof from the recorder, including uncertain submissions.
+            _recorder.EnqueueDisposeAfterCurrentFrame(new GpuMeshCandidateRetirement12(entry));
+            var resources = GpuMeshResources12.CreateForResidency(_geometryArena.Free, _textureCache.Release);
+            entry.Attach(resources);
+            var materialization = UploadDecodedMesh(commandList, node.DecodePath, decoded.Mesh,
+                _geometryArena, _deletionQueue, _textureCache, resources);
+            var uploadMs = Stopwatch.GetElapsedTime(uploadStarted).TotalMilliseconds;
+            _frameUploadMsConsumed += uploadMs;
+            RecordUploadThroughput(decoded.ByteSize, uploadMs);
+            if (materialization.Status != MeshMaterializationStatus.Success)
             {
-                mesh = null;
-                MarkMaterializationRetry(node);
+                RetireNode(node, queueRetirement: false);
+                if (materialization.Status == MeshMaterializationStatus.RenderEmpty)
+                {
+                    node.ResolvedNull = true;
+                    ClearMaterializationRetry(node);
+                }
+                else MarkMaterializationRetry(node);
                 return true;
             }
 
-            // The copy and every draw through this return value belong to the same open list. The
-            // node remains transactionally pending until EndFrame submits that list.
+            mesh = materialization.Mesh
+                ?? throw new InvalidOperationException("Successful mesh materialization returned no mesh.");
+            if (mesh.Geometry.Allocation.AlignedSize != entry.AllocationBytes)
+                throw new InvalidOperationException("Mesh geometry differs from its admitted byte charge.");
+            entry.MarkPrepared();
+            var pin = entry.AcquirePreparedPin();
+            try { mesh.AdoptResidencyPin(pin); }
+            catch { pin.Dispose(); throw; }
+            node.Mesh = mesh;
+            if (_geometryArena.BackingMode == GpuGeometryArenaBackingMode.UploadHeap)
+                entry.PublishPrepared();
+            // DEFAULT remains Prepared and is visible only through this exact node for same-list use.
+            // Shared's actual submission outcome decides publication; uncertainty never becomes resident.
+            _meshLru.UpdateSize(modelPath, entry.AllocationBytes);
+            ClearMaterializationRetry(node);
             return true;
         }
+        catch (Exception ex)
+        {
+            mesh = null;
+            // Covers rejection before the recorder accepted the holder as well as later failures.
+            RetireNode(node, queueRetirement: true);
+            MarkMaterializationRetry(node);
+            Log.Warn("ReferenceMeshCache12: residency materialization failed for '{0}': {1}", modelPath, ex.Message);
+            return true;
+        }
+    }
 
-        node.Mesh = mesh;
-        // Publish the node's real arena footprint now that it has one. The LRU sized this node at 0
-        // when Set inserted it (nodes are populated in place after an async decode, so sizeOf could
-        // only ever observe an empty node), and UpdateSize is deliberately non-evicting — it must
-        // not run the dispose cascade on the mesh being published right here.
-        // NOTE: `modelPath` is this method's parameter name, but every caller passes the LRU cache
-        // key (path + optional "#variant"), which is what UpdateSize needs.
-        _meshLru.UpdateSize(modelPath, mesh.Geometry.Allocation.AlignedSize);
+    /// <summary>Admits exact attributed range bytes before allocation, keeping retired charges until actual release.</summary>
+    /// <param name="key">Complete source-local mesh and material-variant identity.</param>
+    /// <param name="node">Demand node protected from this admission's pressure trim.</param>
+    /// <param name="bytes">Checked aligned geometry charge, excluding textures and physical block overhead.</param>
+    /// <param name="entry">Exact reservation on success; no native allocation occurs on rejection.</param>
+    /// <returns>Whether this recording has a bounded reservation and its required publication participation.</returns>
+    private bool TryAdmitMesh(string key, Node node, long bytes,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ResourceResidencyEntry<string, GpuMeshResources12>? entry)
+    {
+        entry = null;
+        if (!_recorder.IsRecording)
+            throw new InvalidOperationException("World mesh materialization requires an active command recording.");
+        if (bytes > _residency.MaximumBytes)
+            return false;
+        if (_residency.EntryCount >= _residency.MaximumEntries)
+        {
+            // Every admitted mesh has positive geometry bytes. Removing one least-recent resident
+            // requests a slot; an already-retiring entry means that request is still in progress.
+            if (_residency.RetiringBytes == 0)
+                _meshLru.TrimToBytes(Math.Max(0, _meshLru.EstimatedBytes - 1),
+                    (_, candidate) => ReferenceEquals(candidate, node) ||
+                        candidate.Residency?.State != ResourceResidencyState.Resident);
+            return false;
+        }
+        if (bytes > _residency.MaximumBytes - _residency.TotalBytes)
+        {
+            // Request eviction through existing recency policy, then wait for actual retirement.
+            // Never treat removal from the LRU as immediately available native memory.
+            _meshLru.TrimToBytes(_residency.MaximumBytes - bytes,
+                (_, candidate) => ReferenceEquals(candidate, node) ||
+                    candidate.Residency?.State != ResourceResidencyState.Resident);
+            return false;
+        }
+        var needsSubmission = _geometryArena.BackingMode == GpuGeometryArenaBackingMode.DefaultHeap;
+        if (needsSubmission)
+        {
+            _recordingCandidates.EnsureCapacity(checked(_recordingCandidates.Count + 1));
+            _recorder.EnlistCurrentFrame(this);
+        }
+        entry = _residency.Reserve(key, bytes);
+        node.Residency = entry;
+        if (needsSubmission) _recordingCandidates.Add((node, entry));
         return true;
     }
 
-    private bool TryStagePendingPublication(string cacheKey, Node node, CachedNifMesh12 mesh)
+    /// <summary>Applies the recorder's exact outcome to Shared entries, then updates application retry and draw invalidation.</summary>
+    /// <param name="outcome">Actual submission acceptance, definite abandonment or uncertainty.</param>
+    void ISubmissionParticipant.OnSubmissionOutcome(SubmissionOutcome outcome)
     {
-        if (node.PendingPublication is not null)
+        var invalidate = false;
+        foreach (var (node, entry) in _recordingCandidates)
         {
-            Log.Warn(
-                "ReferenceMeshCache12: duplicate pending DEFAULT publication for '{0}'; retrying next frame.",
-                cacheKey);
-            SafeDisposePendingMesh(mesh, cacheKey, "duplicate-pending");
-            return false;
-        }
-
-        var pending = new PendingMeshPublication(cacheKey, node, mesh);
-        node.PendingPublication = pending;
-        _pendingMeshPublications.Add(pending);
-        try
-        {
-            _recorder.EnlistCurrentFrame(this);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            pending.Completed = true;
-            node.PendingPublication = null;
-            _pendingMeshPublications.Remove(pending);
-            SafeDisposePendingMesh(mesh, cacheKey, "enlist-failed");
-            Log.Warn(
-                "ReferenceMeshCache12: DEFAULT publication enlistment failed for '{0}': {1}",
-                cacheKey, ex.Message);
-            return false;
-        }
-    }
-
-    void IGpuCommandSubmissionParticipant12.OnCommandListSubmitted() =>
-        CommitPendingPublicationsNoThrow();
-
-    void IGpuCommandSubmissionParticipant12.OnCommandListAborted() =>
-        RollbackPendingPublicationsNoThrow(invalidateBatches: true, preserveRetries: true);
-
-    /// <summary>
-    ///     Commits DEFAULT-heap cache state only after Execute+Signal succeeded. Stale entries whose
-    ///     LRU node was evicted during the open frame are disposed instead; they may still have been
-    ///     used by that submitted list, so CachedNifMesh12 routes the geometry free through the same
-    ///     frames-in-flight deletion queue.
-    /// </summary>
-    private void CommitPendingPublicationsNoThrow()
-    {
-        var invalidateBatches = false;
-        try
-        {
-            foreach (var pending in _pendingMeshPublications)
+            try
             {
-                if (pending.Completed)
+                entry.OnSubmissionOutcome(outcome);
+                if (entry.State == ResourceResidencyState.Resident) continue;
+                if (ReferenceEquals(node.Residency, entry))
                 {
-                    continue;
+                    node.Mesh?.Dispose();
+                    node.Mesh = null;
+                    node.Residency = null;
+                    _meshLru.UpdateSize(entry.Key, 0);
+                    if (!_disposed) MarkMaterializationRetry(node, countFrameFailure: false);
                 }
-
-                pending.Completed = true;
-                try
-                {
-                    var nodeOwnsPending = ReferenceEquals(pending.Node.PendingPublication, pending);
-                    if (nodeOwnsPending)
-                    {
-                        pending.Node.PendingPublication = null;
-                    }
-
-                    if (!_disposed && !pending.Evicted && nodeOwnsPending &&
-                        _meshLru.TryPeek(pending.CacheKey, out var current) &&
-                        ReferenceEquals(current, pending.Node))
-                    {
-                        pending.Node.Mesh = pending.Mesh;
-                        _meshLru.UpdateSize(
-                            pending.CacheKey, pending.Mesh.Geometry.Allocation.AlignedSize);
-                        continue;
-                    }
-
-                    SafeDisposePendingMesh(pending.Mesh, pending.CacheKey, "stale-on-submit");
-                }
-                catch (Exception ex)
-                {
-                    // Publication bookkeeping must never escape into EndFrame. Re-arm a resident
-                    // decoded node so the next batch build retries rather than retaining a half-
-                    // published mesh whose LRU size was not established.
-                    if (ReferenceEquals(pending.Node.PendingPublication, pending))
-                    {
-                        pending.Node.PendingPublication = null;
-                    }
-
-                    if (ReferenceEquals(pending.Node.Mesh, pending.Mesh))
-                    {
-                        pending.Node.Mesh = null;
-                    }
-
-                    try
-                    {
-                        if (!_disposed && _meshLru.TryPeek(pending.CacheKey, out var current) &&
-                            ReferenceEquals(current, pending.Node))
-                        {
-                            MarkMaterializationRetry(pending.Node, countFrameFailure: false);
-                        }
-                    }
-                    catch (Exception retryEx)
-                    {
-                        Log.Warn(
-                            "ReferenceMeshCache12: failed to re-arm DEFAULT publication retry for '{0}': {1}",
-                            pending.CacheKey, retryEx.Message);
-                    }
-
-                    invalidateBatches = true;
-                    SafeDisposePendingMesh(pending.Mesh, pending.CacheKey, "commit-failed");
-                    Log.Warn(
-                        "ReferenceMeshCache12: DEFAULT publication commit failed for '{0}': {1}",
-                        pending.CacheKey, ex.Message);
-                }
+                invalidate = true;
+                // The pre-registered holder retains failed candidates; no new recorder ownership
+                // or resource disposal is introduced inside an outcome callback.
+            }
+            catch (Exception ex)
+            {
+                invalidate = true;
+                Log.Warn("ReferenceMeshCache12: mesh outcome bookkeeping failed for '{0}': {1}", entry.Key, ex.Message);
             }
         }
-        catch (Exception ex)
-        {
-            invalidateBatches = true;
-            Log.Warn("ReferenceMeshCache12: DEFAULT publication commit sweep failed: {0}", ex.Message);
-        }
-        finally
-        {
-            _pendingMeshPublications.Clear();
-            if (invalidateBatches)
-            {
-                EvictionGeneration++;
-            }
-        }
+        _recordingCandidates.Clear();
+        if (invalidate) EvictionGeneration++;
     }
 
-    private void RollbackPendingPublicationsNoThrow(bool invalidateBatches, bool preserveRetries)
+    /// <summary>Invalidates one exact owner and retains optional queue transfer before clearing its demand node.</summary>
+    /// <param name="node">Node whose mesh and initial pin stop accepting draws immediately.</param>
+    /// <param name="queueRetirement">True for eviction or failures not guaranteed to have a registered candidate holder.</param>
+    private void RetireNode(Node node, bool queueRetirement)
     {
-        var rolledBack = false;
-        try
-        {
-            foreach (var pending in _pendingMeshPublications)
-            {
-                if (pending.Completed)
-                {
-                    continue;
-                }
-
-                pending.Completed = true;
-                rolledBack = true;
-                try
-                {
-                    var nodeOwnsPending = ReferenceEquals(pending.Node.PendingPublication, pending);
-                    if (nodeOwnsPending)
-                    {
-                        pending.Node.PendingPublication = null;
-                    }
-
-                    if (preserveRetries && !_disposed && !pending.Evicted && nodeOwnsPending &&
-                        _meshLru.TryPeek(pending.CacheKey, out var current) &&
-                        ReferenceEquals(current, pending.Node))
-                    {
-                        MarkMaterializationRetry(pending.Node, countFrameFailure: false);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    if (ReferenceEquals(pending.Node.PendingPublication, pending))
-                    {
-                        pending.Node.PendingPublication = null;
-                    }
-
-                    Log.Warn(
-                        "ReferenceMeshCache12: DEFAULT publication rollback failed for '{0}': {1}",
-                        pending.CacheKey, ex.Message);
-                }
-                finally
-                {
-                    // Every uncommitted mesh is disposed independently. A bookkeeping failure for
-                    // one LRU node must not leak this mesh or prevent later pending entries from
-                    // reaching their own rollback.
-                    SafeDisposePendingMesh(pending.Mesh, pending.CacheKey, "command-list-aborted");
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            rolledBack = true;
-            Log.Warn("ReferenceMeshCache12: DEFAULT publication rollback sweep failed: {0}", ex.Message);
-        }
-        finally
-        {
-            _pendingMeshPublications.Clear();
-            if (invalidateBatches && rolledBack)
-            {
-                // A staged batch can already contain the pending mesh. Make every renderer snapshot
-                // observe the rollback on its next frame instead of drawing the freed allocation.
-                EvictionGeneration++;
-            }
-        }
+        if (node.Residency is not { } entry) return;
+        if (queueRetirement)
+            _retiredMeshes.Add(() => _deletionQueue.EnqueueDispose(entry), "mesh residency retirement transfer");
+        _residency.Remove(entry.Key);
+        node.Mesh?.Dispose();
+        node.Mesh = null;
+        node.Residency = null;
+        _meshLru.UpdateSize(entry.Key, 0);
+        if (queueRetirement) RetryRetiredMeshDisposals();
     }
 
-    /// <summary>Retains a mesh's retryable disposal before its previous owner drops the reference.</summary>
-    /// <param name="mesh">Inactive mesh whose resource transfer still needs to succeed.</param>
-    /// <param name="cacheKey">Exact cache identity used to diagnose a rejected transfer.</param>
-    /// <param name="reason">Eviction or submission-outcome route requesting retirement.</param>
-    private void SafeDisposePendingMesh(
-        CachedNifMesh12 mesh, string cacheKey, string reason)
-    {
-        _retiredMeshes.Add(mesh, $"mesh '{cacheKey}' ({reason})");
-        RetryRetiredMeshDisposals();
-    }
-
-    /// <summary>Retries admitted mesh transfers during frame maintenance without escaping submission callbacks.</summary>
+    /// <summary>Retries admitted retirement transfers without dropping failed entry ownership.</summary>
     private void RetryRetiredMeshDisposals()
     {
-        try
-        {
-            _retiredMeshes.Dispose();
-        }
+        try { _retiredMeshes.Dispose(); }
         catch (Exception ex)
         {
-            Log.Warn(
-                "ReferenceMeshCache12: mesh retirement transfers remain pending: {0}", ex.Message);
+            Log.Warn("ReferenceMeshCache12: mesh retirement transfers remain pending: {0}", ex.Message);
         }
+    }
+
+    /// <summary>Calculates the same checked attributed charge used by the arena before acquiring native resources.</summary>
+    /// <param name="decoded">Decoded submeshes whose original packed streams are retained unchanged.</param>
+    /// <returns>Aligned range bytes, or zero when either required stream is empty.</returns>
+    private static long CalculateDecodedGeometryBytes(DecodedNifMesh12 decoded)
+    {
+        long vertices = 0, indices = 0;
+        foreach (var submesh in decoded.Submeshes)
+        {
+            vertices = checked(vertices + submesh.Vertices.Length);
+            indices = checked(indices + submesh.Indices.Length);
+        }
+        return vertices == 0 || indices == 0 ? 0 : GpuGeometryArena12.CalculateAllocationBytes(
+            checked(vertices * System.Runtime.CompilerServices.Unsafe.SizeOf<GpuMeshUploader.GpuVertex>()),
+            checked(indices * sizeof(ushort)));
     }
 
     /// <summary>
@@ -1755,7 +1646,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         DecodedNifMesh12 decoded,
         GpuGeometryArena12 geometryArena,
         GpuDeletionQueue12 deletionQueue,
-        GpuTextureCache12 textureCache)
+        GpuTextureCache12 textureCache,
+        GpuMeshResources12? residencyResources = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         ArgumentNullException.ThrowIfNull(decoded);
@@ -1797,27 +1689,28 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             indexCursor += sub.Indices.Length;
         }
 
-        var resources = GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);
+        var resources = residencyResources ?? GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);
         GeometryAllocation12 geometry;
         try
         {
             // Pack both streams into one shared arena range. UPLOAD backing memcpy's directly;
             // DEFAULT backing stages and records its copy/barrier on this frame's active command
             // list. Either mode publishes identical VBV/IBV addresses into the cached submeshes.
-            geometry = resources.AcquireGeometry(() =>
+            geometry = resources.AcquireGeometry(retainAllocation =>
             {
                 var vertexBytes =
                     System.Runtime.InteropServices.MemoryMarshal.AsBytes<GpuMeshUploader.GpuVertex>(vertices);
                 var indexBytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes<ushort>(indices);
                 return geometryArena.BackingMode == GpuGeometryArenaBackingMode.UploadHeap
-                    ? geometryArena.Upload(vertexBytes, indexBytes, debugTag: modelPath)
+                    ? geometryArena.Upload(vertexBytes, indexBytes, debugTag: modelPath, retainAllocation: retainAllocation)
                     : geometryArena.Upload(
                         commandList ?? throw new InvalidOperationException(
                             "DEFAULT-heap decoded mesh materialization requires an open command list."),
                         deletionQueue,
                         vertexBytes,
                         indexBytes,
-                        debugTag: modelPath);
+                        debugTag: modelPath,
+                        retainAllocation: retainAllocation);
             });
         }
         catch (Exception ex)
@@ -2482,15 +2375,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             new(MeshMaterializationStatus.RetryableFailure, null);
     }
 
-    private sealed class PendingMeshPublication(string cacheKey, Node node, CachedNifMesh12 mesh)
-    {
-        public string CacheKey { get; } = cacheKey;
-        public Node Node { get; } = node;
-        public CachedNifMesh12 Mesh { get; } = mesh;
-        public bool Evicted { get; set; }
-        public bool Completed { get; set; }
-    }
-
     private sealed class Node(
         CachedNifMesh12? Mesh,
         Task<DecodedNifMesh12?>? DecodeTask,
@@ -2508,7 +2392,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         public bool DecodedCacheAvailable { get; set; }
         public bool DecodedCacheMissRecorded { get; set; }
         public ulong MaterializationRetryDemandGeneration { get; set; }
-        public PendingMeshPublication? PendingPublication { get; set; }
+        public ResourceResidencyEntry<string, GpuMeshResources12>? Residency { get; set; }
 
         /// <summary>Plain normalized archive path (no '#variant' suffix), used for archive decode and
         /// on-disk metadata. Collision also keys on this today, but visual-fallback material admission

@@ -81,6 +81,12 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     /// </summary>
     public int FrameIndex { get; private set; }
 
+    /// <summary>Gets whether the current list can accept commands and retirement ownership.</summary>
+    internal bool IsRecording { get { VerifyAccess(); return _frameOpen && !_disposed; } }
+
+    /// <summary>Gets the non-repeating identity of the most recently opened recording, independent of frame slots.</summary>
+    internal ulong RecordingGeneration { get; private set; }
+
     /// <summary>
     ///     True when the most recent <see cref="BeginFrame" /> blocked on the GPU fence
     ///     because the CPU was ahead of the GPU. This exposes pressure on the configured
@@ -177,7 +183,7 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     /// </summary>
     /// <param name="participant">Borrowed identity notified once for this recording; no resource ownership transfers.</param>
     /// <exception cref="InvalidOperationException">No recording is active, access is invalid, or the participant budget is exhausted.</exception>
-    public void EnlistCurrentFrame(IGpuCommandSubmissionParticipant12 participant)
+    public void EnlistCurrentFrame(ISubmissionParticipant participant)
     {
         VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -215,12 +221,15 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     {
         ThrowIfSubmissionPoisoned();
         if (_frameOpen) { throw new InvalidOperationException("BeginFrame called twice without EndFrame."); }
+        if (RecordingGeneration == ulong.MaxValue)
+            throw new InvalidOperationException("Command recording identities are exhausted.");
 
         WaitForFrameSlotFence();
         RetireCompletedFenceResources();
         _allocators[FrameIndex].Reset();
         CommandList.Reset(_allocators[FrameIndex], null);
         _submissionResources.BeginRecording();
+        RecordingGeneration++;
         _frameOpen = true;
     }
 

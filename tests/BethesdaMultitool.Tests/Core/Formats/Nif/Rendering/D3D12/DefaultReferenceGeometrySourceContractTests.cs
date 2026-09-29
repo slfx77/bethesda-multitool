@@ -87,10 +87,11 @@ public sealed class DefaultReferenceGeometrySourceContractTests
 
         SourceContract.AssertOrder(
             source,
-            "if (materialization.Status == MeshMaterializationStatus.RetryableFailure)",
-            "MarkMaterializationRetry(node);",
+            "if (materialization.Status != MeshMaterializationStatus.Success)",
+            "RetireNode(node, queueRetirement: false);",
             "if (materialization.Status == MeshMaterializationStatus.RenderEmpty)",
-            "node.ResolvedNull = true;");
+            "node.ResolvedNull = true;",
+            "else MarkMaterializationRetry(node);");
         Assert.Contains("return MeshMaterializationResult.RetryableFailure;", source,
             StringComparison.Ordinal);
         Assert.Contains("return MeshMaterializationResult.RenderEmpty;", source,
@@ -145,21 +146,25 @@ public sealed class DefaultReferenceGeometrySourceContractTests
     }
 
     [Fact]
-    public void Default_publication_commits_on_submit_and_rolls_back_on_abort()
+    public void Default_publication_uses_exact_shared_outcomes_and_retained_initialization()
     {
         var cache = CacheSource();
         var recorder = RecorderSource();
 
-        Assert.Contains("IGpuCommandSubmissionParticipant12", cache, StringComparison.Ordinal);
+        Assert.Contains("IDisposable, ISubmissionParticipant", cache, StringComparison.Ordinal);
+        Assert.DoesNotContain("IGpuCommandSubmissionParticipant12", cache, StringComparison.Ordinal);
         Assert.Contains("_recorder.EnlistCurrentFrame(this);", cache, StringComparison.Ordinal);
-        Assert.Contains("CommitPendingPublicationsNoThrow", cache, StringComparison.Ordinal);
-        Assert.Contains("RollbackPendingPublicationsNoThrow(invalidateBatches: true", cache,
-            StringComparison.Ordinal);
+        Assert.Contains("entry.OnSubmissionOutcome(outcome);", cache, StringComparison.Ordinal);
+        Assert.Contains("entry.PublishPrepared();", cache, StringComparison.Ordinal);
+        Assert.DoesNotContain("PendingMeshPublication", cache, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             cache,
-            "if (node.Mesh is not null)",
-            "if (node.PendingPublication is { } pending)",
-            "return pending.Mesh;");
+            "_recorder.EnqueueDisposeAfterCurrentFrame(new GpuMeshCandidateRetirement12(entry));",
+            "entry.Attach(resources);",
+            "var materialization = UploadDecodedMesh(",
+            "entry.MarkPrepared();",
+            "var pin = entry.AcquirePreparedPin();",
+            "mesh.AdoptResidencyPin(pin);");
 
         Assert.Contains("_submissionResources.Enlist(participant);", recorder, StringComparison.Ordinal);
         Assert.Contains("ReportOutcomeNoThrow(SubmissionOutcome.DefinitelyAbandoned);", recorder,

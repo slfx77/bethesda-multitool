@@ -7,6 +7,36 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 /// <summary>Checks the production materialization ledger without depending on a native device.</summary>
 public sealed class GpuMeshResourcesTests
 {
+    /// <summary>An upload failure after range transfer retains cleanup, and its callback cannot acquire again later.</summary>
+    [Fact]
+    public void FailedProducerAfterRangeTransferKeepsTheExactAllocationUntilRetirement()
+    {
+        using var queue = new GpuDeletionQueue12(2);
+        var expected = new GeometryAllocation12(new ArenaAllocation(0, 32, 70, 80, 3), 0, 0, 64, 6);
+        var releases = 0;
+        var resources = GpuMeshResources12.Begin(queue, range =>
+        {
+            Assert.Equal(expected.Allocation, range.Allocation);
+            releases++;
+        }, _ => { });
+        Action<GeometryAllocation12>? escaped = null;
+        Assert.Throws<IOException>(() => resources.AcquireGeometry(retain =>
+        {
+            escaped = retain;
+            retain(expected);
+            throw new IOException("Producer failed after recording a copy.");
+        }));
+        Assert.Equal(0, releases);
+        Assert.Throws<InvalidOperationException>(() => escaped!(expected));
+        queue.Tick();
+        Assert.Equal(0, releases);
+        queue.Tick();
+        Assert.Equal(1, releases);
+        Assert.True(resources.IsReleased);
+        resources.Dispose();
+        Assert.Equal(1, releases);
+    }
+
     /// <summary>Failed construction retains geometry and each aliased acquisition until retirement, then retries only failures.</summary>
     [Fact]
     public void FailedMaterializationRetainsAliasedReferencesAndIndependentReleaseProgress()

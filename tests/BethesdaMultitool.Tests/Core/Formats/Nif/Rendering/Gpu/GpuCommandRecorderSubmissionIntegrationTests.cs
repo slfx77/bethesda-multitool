@@ -19,11 +19,18 @@ public sealed class GpuCommandRecorderSubmissionIntegrationTests
         using var recorder = new GpuCommandRecorder12(gpu);
         var resource = new GpuSubmissionProbe12();
         var participant = new GpuSubmissionProbe12 { ReadFence = () => recorder.LastSubmittedFenceValue };
+        Assert.False(recorder.IsRecording);
+        Assert.Equal(0ul, recorder.RecordingGeneration);
         recorder.BeginFrame();
+        Assert.True(recorder.IsRecording);
+        Assert.Equal(1ul, recorder.RecordingGeneration);
+        Assert.Throws<InvalidOperationException>(recorder.BeginFrame);
+        Assert.Equal(1ul, recorder.RecordingGeneration);
         recorder.EnqueueDisposeAfterCurrentFrame(resource);
         recorder.EnlistCurrentFrame(participant);
         recorder.EnlistCurrentFrame(participant);
         recorder.EndFrame();
+        Assert.False(recorder.IsRecording);
         Assert.Equal(1, participant.SubmittedCount);
         Assert.Equal(0, participant.AbortedCount);
         Assert.Equal(recorder.LastSubmittedFenceValue, participant.ObservedFence);
@@ -32,6 +39,7 @@ public sealed class GpuCommandRecorderSubmissionIntegrationTests
         recorder.WaitForGpuIdle();
         Assert.Equal(1, resource.ReleaseAttempts);
         recorder.BeginFrame();
+        Assert.Equal(2ul, recorder.RecordingGeneration);
         recorder.EndFrame();
         recorder.WaitForGpuIdle();
         Assert.Equal(1, resource.ReleaseAttempts);

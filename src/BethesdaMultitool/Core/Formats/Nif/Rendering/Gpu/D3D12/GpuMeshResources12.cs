@@ -31,6 +31,18 @@ internal sealed class GpuMeshResources12 : IDisposable
     /// <summary>Gets whether actual retired cleanup has completed, rather than merely being queued.</summary>
     internal bool IsReleased => _retiring && !_cleanup.HasPending;
 
+    /// <summary>Creates an empty resource ledger for attachment to a residency entry before acquisition.</summary>
+    /// <param name="freeGeometry">Returns the exact range only after all uses have retired.</param>
+    /// <param name="releaseTexture">Returns one independently acquired texture reference.</param>
+    /// <returns>An empty owner; the caller must attach it and register rollback before acquiring anything.</returns>
+    internal static GpuMeshResources12 CreateForResidency(
+        Action<GeometryAllocation12> freeGeometry, Action<GpuTextureCache12.Entry?> releaseTexture)
+    {
+        ArgumentNullException.ThrowIfNull(freeGeometry);
+        ArgumentNullException.ThrowIfNull(releaseTexture);
+        return new GpuMeshResources12(freeGeometry, releaseTexture);
+    }
+
     /// <summary>Retains rollback in the established frame-retirement owner before allocating geometry or textures.</summary>
     /// <param name="queue">Queue whose ticks are synchronized with the application's GPU fences.</param>
     /// <param name="freeGeometry">Returns an arena range after retirement; must support retry on failure.</param>
@@ -52,17 +64,43 @@ internal sealed class GpuMeshResources12 : IDisposable
     /// <param name="acquire">Uploads and returns the range, retaining responsibility for failures inside the upload itself.</param>
     internal GeometryAllocation12 AcquireGeometry(Func<GeometryAllocation12> acquire)
     {
+        ArgumentNullException.ThrowIfNull(acquire);
+        return AcquireGeometry(retain =>
+        {
+            var geometry = acquire();
+            retain(geometry);
+            return geometry;
+        });
+    }
+
+    /// <summary>Captures the allocated range before fallible backing and copy work, then records its completed views.</summary>
+    /// <param name="acquire">Receives a callback accepting ownership of the range before native use. After callback
+    /// success, this ledger owns the range even if acquisition later throws; the producer must not free it.</param>
+    /// <returns>The completed geometry views; failed acquisition remains retained for actual retirement.</returns>
+    internal GeometryAllocation12 AcquireGeometry(Func<Action<GeometryAllocation12>, GeometryAllocation12> acquire)
+    {
         VerifyAcquisition();
         ArgumentNullException.ThrowIfNull(acquire);
         if (_hasGeometry) throw new InvalidOperationException("Mesh geometry was already acquired.");
+        var acceptingAllocation = true;
         _busy = true;
         try
         {
-            _geometry = acquire();
-            _hasGeometry = true;
+            var completed = acquire(geometry =>
+            {
+                if (!acceptingAllocation || _retiring || _committed || Environment.CurrentManagedThreadId != _threadId)
+                    throw new InvalidOperationException("Geometry ownership must transfer during its creating-thread acquisition.");
+                if (_hasGeometry) throw new InvalidOperationException("Mesh geometry was already retained.");
+                _geometry = geometry;
+                _hasGeometry = true;
+            });
+            if (!_hasGeometry) throw new InvalidOperationException("Geometry acquisition did not transfer its allocation.");
+            if (completed.Allocation != _geometry.Allocation)
+                throw new InvalidOperationException("Completed geometry differs from the retained allocation.");
+            _geometry = completed;
             return _geometry;
         }
-        finally { _busy = false; }
+        finally { acceptingAllocation = false; _busy = false; }
     }
 
     /// <summary>Registers an independent cleanup action before acquiring a texture reference.</summary>

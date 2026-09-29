@@ -3,6 +3,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
+using Slfx77.Multitool.Core.Lifetime;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
@@ -12,6 +13,8 @@ internal sealed class CachedNifMesh12 : IDisposable
     private readonly GeometryAllocation12 _geometry;
     private readonly GpuDeletionQueue12 _deletionQueue;
     private readonly GpuMeshResources12 _resources;
+    private ResourceResidencyPin<GpuMeshResources12>? _residencyPin;
+    private bool _residencyOwned;
     private bool _retirementQueued;
     private bool _texturesReady;
     private bool _disposed;
@@ -116,12 +119,18 @@ internal sealed class CachedNifMesh12 : IDisposable
         }
     }
 
-    /// <summary>Stops drawing immediately and transfers actual resource cleanup to the fence-synchronized queue.</summary>
-    /// <remarks>Failed transfer remains retryable. Completion of this method means queued retirement,
-    /// not physical release; residency accounting must use ReleaseAfterRetirement instead.</remarks>
+    /// <summary>Stops drawing and returns the cache pin, or queues standalone resources for retired release.</summary>
+    /// <remarks>Shared residency entries remain the sole native owner for world meshes. Standalone
+    /// transfer failures remain retryable. This method never establishes physical release.</remarks>
     public void Dispose()
     {
         _disposed = true;
+        if (_residencyOwned)
+        {
+            _residencyPin?.Dispose();
+            _residencyPin = null;
+            return;
+        }
         if (_retirementQueued) return;
         _deletionQueue.EnqueueDispose(_resources);
         _retirementQueued = true;
@@ -131,6 +140,8 @@ internal sealed class CachedNifMesh12 : IDisposable
     /// <remarks>Failed releases remain owned for retry. Do not mix this path with queued disposal.</remarks>
     internal void ReleaseAfterRetirement()
     {
+        if (_residencyOwned)
+            throw new InvalidOperationException("The residency entry owns physical mesh release.");
         if (_retirementQueued)
             throw new InvalidOperationException("Queued mesh retirement already owns these resources.");
         _disposed = true;
@@ -139,5 +150,24 @@ internal sealed class CachedNifMesh12 : IDisposable
 
     /// <summary>Gets whether the range was returned and every acquired texture reference was released.</summary>
     internal bool ResourcesReleased => _resources.IsReleased;
+
+    /// <summary>Transfers the cache's initial prepared pin to this presentation without changing native ownership.</summary>
+    /// <param name="pin">Exact resource pin owned by the caller until this method succeeds.</param>
+    internal void AdoptResidencyPin(ResourceResidencyPin<GpuMeshResources12> pin)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        if (_disposed || _residencyOwned || _retirementQueued || !ReferenceEquals(pin.Resource, _resources))
+            throw new InvalidOperationException("The mesh cannot adopt this residency pin.");
+        _residencyPin = pin;
+        _residencyOwned = true;
+    }
+
+    /// <summary>Retains the exact mesh for a batch or skinner; standalone previews have no residency entry.</summary>
+    /// <returns>An independent pin, or null for a standalone materialization.</returns>
+    internal ResourceResidencyPin<GpuMeshResources12>? AcquireResidencyPin()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _residencyPin?.Retain();
+    }
 }
 #endif

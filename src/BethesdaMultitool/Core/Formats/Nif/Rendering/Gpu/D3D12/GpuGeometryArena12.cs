@@ -38,6 +38,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     private readonly List<ID3D12Resource?> _blockResources = new();
     private readonly GpuDevice12 _gpu;
     private readonly List<int> _pendingBlockCopies = new();
+    private readonly HashSet<GpuGeometryUploadRetirement12> _failedMappedUploads = new();
     private readonly GpuGeometryStagingRing12? _stagingRing;
     private long _committedBytes;
     private bool _disposed;
@@ -106,21 +107,27 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     {
         if (_retiredResources is null)
         {
-            _disposed = true;
-            _retiredResources = new RetiredResourceDisposal();
-            _retiredResources.Add(_registration, "resource registration");
-            _registration = null;
-            _retiredResources.Add(_stagingRing, "staging ring");
+            var retired = new RetiredResourceDisposal();
+            foreach (var upload in _failedMappedUploads)
+                retired.Add(upload, "failed mapped upload");
+            retired.Add(_registration, "resource registration");
+            retired.Add(_stagingRing, "staging ring");
             for (var i = 0; i < _blockResources.Count; i++)
             {
                 if (_blockResources[i] is not { } resource) { continue; }
                 var mapped = BackingMode == GpuGeometryArenaBackingMode.UploadHeap;
-                _retiredResources.Add(() =>
+                retired.Add(() =>
                 {
                     if (mapped) { resource.Unmap(0); mapped = false; }
                     resource.Dispose();
-                }, "geometry block");
+                }, "geometry block", 1);
             }
+            // Publish the complete release owner before dropping aliases. If registration above
+            // fails, every failed upload and native child remains in the original collections.
+            _retiredResources = retired;
+            _disposed = true;
+            _registration = null;
+            _failedMappedUploads.Clear();
             _blockResources.Clear();
             _blockPointers.Clear();
             _pendingBlockCopies.Clear();
@@ -176,9 +183,12 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///     Packs <paramref name="vertexBytes" /> then (alignment-padded) <paramref name="indexBytes" />
     ///     into one sub-allocation and copies both into the mapped block. The returned GPU virtual
     ///     addresses are bound directly as vertex / index buffer views.
+    ///     <paramref name="retainAllocation" /> may capture the provisional range before backing or
+    ///     copying; after it returns successfully, that caller owns release even when upload fails.
     /// </summary>
     public GeometryAllocation12 Upload(
-        ReadOnlySpan<byte> vertexBytes, ReadOnlySpan<byte> indexBytes, string? debugTag = null)
+        ReadOnlySpan<byte> vertexBytes, ReadOnlySpan<byte> indexBytes, string? debugTag = null,
+        Action<GeometryAllocation12>? retainAllocation = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (BackingMode != GpuGeometryArenaBackingMode.UploadHeap)
@@ -190,52 +200,55 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         if (vertexBytes.Length == 0)
             throw new ArgumentException("Refusing to upload zero vertices.", nameof(vertexBytes));
 
-        var alignedVertexBytes = (int)AlignUp(vertexBytes.Length, RegionAlignment);
-        var totalBytes = alignedVertexBytes + indexBytes.Length;
+        var allocationBytes = CalculateAllocationBytes(vertexBytes.Length, indexBytes.Length);
+        var alignedVertexBytes = AlignUp(vertexBytes.Length, RegionAlignment);
+        var totalBytes = checked(alignedVertexBytes + indexBytes.Length);
 
-        var allocation = _allocator.Allocate(totalBytes);
+        var rollback = new GpuGeometryUploadRetirement12(allocation => FreeAllocation(allocation), CompleteCopy);
+        _failedMappedUploads.Add(rollback);
         try
         {
+            var allocation = _allocator.Allocate(totalBytes);
+            rollback.OwnAllocation(allocation);
+            RetainAllocation(retainAllocation, rollback, allocation, vertexBytes.Length, indexBytes.Length, debugTag);
+            VerifyAllocationCharge(allocation, allocationBytes);
             EnsureBlocksThrough(allocation.BlockIndex);
+
+            var cpuBase = (byte*)_blockPointers[allocation.BlockIndex] + allocation.Offset;
+            vertexBytes.CopyTo(new Span<byte>(cpuBase, vertexBytes.Length));
+            if (indexBytes.Length > 0)
+                indexBytes.CopyTo(new Span<byte>(cpuBase + alignedVertexBytes, indexBytes.Length));
+            EmitAudit("alloc", allocation, debugTag);
+            var block = _blockResources[allocation.BlockIndex]
+                        ?? throw new InvalidOperationException(
+                            $"Arena block {allocation.BlockIndex} is unbacked after EnsureBlocksThrough.");
+            var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
+            var result = new GeometryAllocation12(allocation, gpuBase, gpuBase + (ulong)alignedVertexBytes,
+                (uint)vertexBytes.Length, (uint)indexBytes.Length, debugTag);
+            rollback.TransferAllocation();
+            _failedMappedUploads.Remove(rollback);
+            return result;
         }
-        catch
+        catch (Exception failure)
         {
-            // CreateCommittedResource can fail under memory pressure (E_OUTOFMEMORY seen 2026-08-12).
-            // The allocator already reserved the range, so return it — otherwise the span leaks as
-            // allocated and _allocatedBytes drifts. The allocator keeps the unbacked block; a later
-            // upload retries the commit once pressure eases.
-            FreeAllocation(allocation);
+            rollback.EndUpload();
+            try
+            {
+                rollback.Dispose();
+                _failedMappedUploads.Remove(rollback);
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Mapped geometry upload and retained rollback failed.", failure, cleanupFailure);
+            }
             throw;
         }
-
-        var cpuBase = (byte*)_blockPointers[allocation.BlockIndex] + allocation.Offset;
-        vertexBytes.CopyTo(new Span<byte>(cpuBase, vertexBytes.Length));
-        if (indexBytes.Length > 0)
-        {
-            indexBytes.CopyTo(new Span<byte>(cpuBase + alignedVertexBytes, indexBytes.Length));
-        }
-
-        EmitAudit("alloc", allocation, debugTag);
-
-        // EnsureBlocksThrough above guarantees this slot is backed; assert it rather than suppress,
-        // because a null here would mean a released block handed out a live range — the one way this
-        // scheme could corrupt geometry, and it should fail loudly rather than produce a bad address.
-        var block = _blockResources[allocation.BlockIndex]
-                    ?? throw new InvalidOperationException(
-                        $"Arena block {allocation.BlockIndex} is unbacked after EnsureBlocksThrough.");
-        var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
-        return new GeometryAllocation12(
-            allocation,
-            gpuBase,
-            gpuBase + (ulong)alignedVertexBytes,
-            (uint)vertexBytes.Length,
-            (uint)indexBytes.Length,
-            debugTag);
+        finally { rollback.EndUpload(); }
     }
 
     /// <summary>
     ///     Unified render-frame upload entry point. In <see cref="GpuGeometryArenaBackingMode.UploadHeap" />
-    ///     this delegates to the established mapped <see cref="Upload(ReadOnlySpan{byte}, ReadOnlySpan{byte}, string?)" />
+    ///     this delegates to the established mapped upload
     ///     path without recording a command. In <see cref="GpuGeometryArenaBackingMode.DefaultHeap" /> it
     ///     stages both streams, records their copy, and returns the block to COMMON for subsequent draws.
     ///     <para>
@@ -246,25 +259,28 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///         explicit read→COPY_DEST transition that this stateless arena deliberately does not track.
     ///     </para>
     ///     <para>
-    ///         The staging release and a destination-block lifetime hold are enqueued after the copy
-    ///         and barrier are recorded. The block hold matters when later mesh construction rejects
+    ///         Retirement ownership is queued before allocation and the copy hold is captured before
+    ///         either native command. The block hold matters when later mesh construction rejects
     ///         every submesh and frees the range immediately: an allocator-empty block still cannot
     ///         be released until the recorded copy itself drains.
     ///         <paramref name="deletionQueue" /> must be the render submission's FIFO queue and tick
     ///         only after the recorder's frame-slot fence wait; recycling a ring region earlier would
     ///         let the CPU overwrite bytes the GPU copy still reads.
     ///     </para>
+    ///     <paramref name="retainAllocation" /> may capture the provisional range before backing or
+    ///     recording; after it returns successfully, that caller owns release even when upload fails.
     /// </summary>
     public GeometryAllocation12 Upload(
         ID3D12GraphicsCommandList cmd,
         GpuDeletionQueue12 deletionQueue,
         ReadOnlySpan<byte> vertexBytes,
         ReadOnlySpan<byte> indexBytes,
-        string? debugTag = null)
+        string? debugTag = null,
+        Action<GeometryAllocation12>? retainAllocation = null)
     {
         if (BackingMode == GpuGeometryArenaBackingMode.UploadHeap)
         {
-            return Upload(vertexBytes, indexBytes, debugTag);
+            return Upload(vertexBytes, indexBytes, debugTag, retainAllocation);
         }
 
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -275,35 +291,39 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             throw new ArgumentException("Refusing to upload zero vertices.", nameof(vertexBytes));
         }
 
-        var alignedVertexBytes = (int)AlignUp(vertexBytes.Length, RegionAlignment);
-        var totalBytes = alignedVertexBytes + indexBytes.Length;
-        var allocation = _allocator.Allocate(totalBytes);
-
-        ID3D12Resource stagingResource = null!;
-        ulong stagingOffset = 0;
-        IDisposable? stagingRelease = null;
-        ID3D12Resource? transientStaging = null;
-        var stagingFromRing = false;
+        var allocationBytes = CalculateAllocationBytes(vertexBytes.Length, indexBytes.Length);
+        var alignedVertexBytes = AlignUp(vertexBytes.Length, RegionAlignment);
+        var totalBytes = checked(alignedVertexBytes + indexBytes.Length);
+        var rollback = new GpuGeometryUploadRetirement12(allocation => FreeAllocation(allocation), CompleteCopy);
+        // Admission precedes native allocation and command recording. A stopped queue rejects the
+        // active ticket synchronously, so no unowned range or staging can be created afterward.
+        deletionQueue.EnqueueDispose(rollback);
         try
         {
+            var allocation = _allocator.Allocate(totalBytes);
+            rollback.OwnAllocation(allocation);
+            RetainAllocation(retainAllocation, rollback, allocation, vertexBytes.Length, indexBytes.Length, debugTag);
+            VerifyAllocationCharge(allocation, allocationBytes);
             EnsureBlocksThrough(allocation.BlockIndex);
+            ID3D12Resource stagingResource;
+            ulong stagingOffset = 0;
             if (_stagingRing!.TryReserve(totalBytes, out var region))
             {
                 stagingResource = region.Resource;
                 stagingOffset = region.Offset;
-                stagingRelease = region.Release;
-                stagingFromRing = true;
+                rollback.OwnStaging(region.Release);
                 WriteStreams((byte*)region.CpuPtr, vertexBytes, alignedVertexBytes, indexBytes);
             }
             else
             {
                 // Preserve progress when the bounded ring is full or a single mesh exceeds its cap.
                 // This one-shot resource is retired by the same queue after its recorded copy drains.
-                transientStaging = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
+                var transientStaging = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
                     HeapProperties.UploadHeapProperties,
                     HeapFlags.None,
                     ResourceDescription.Buffer((ulong)totalBytes),
                     ResourceStates.GenericRead);
+                rollback.OwnStaging(transientStaging);
 
                 void* cpuPtr = null;
                 transientStaging.Map(0, &cpuPtr).CheckError();
@@ -317,52 +337,39 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
                 }
 
                 stagingResource = transientStaging;
-                stagingRelease = transientStaging;
             }
-        }
-        catch
-        {
-            // If a FIFO ring region was reserved, delay even an unsubmitted region behind older
-            // submissions rather than releasing it out of order. Transient staging has no such
-            // dependency and can be returned immediately before any copy command was recorded.
-            if (stagingFromRing && stagingRelease is not null)
-            {
-                deletionQueue.EnqueueDispose(stagingRelease);
-            }
-            else
-            {
-                stagingRelease?.Dispose();
-                if (stagingRelease is null)
-                {
-                    transientStaging?.Dispose();
-                }
-            }
-
-            FreeAllocation(allocation);
-            throw;
-        }
-
-        var block = _blockResources[allocation.BlockIndex]
+            var block = _blockResources[allocation.BlockIndex]
                     ?? throw new InvalidOperationException(
                         $"Arena block {allocation.BlockIndex} is unbacked after EnsureBlocksThrough.");
+            // The pre-registered ticket already owns staging and the destination hold before either
+            // native command can throw or make the upload potentially executable.
+            MarkCopyPending(allocation.BlockIndex);
+            rollback.OwnCopyHold();
+            cmd.CopyBufferRegion(block, (ulong)allocation.Offset, stagingResource, stagingOffset, (ulong)totalBytes);
+            cmd.ResourceBarrierTransition(block, ResourceStates.CopyDest, ResourceStates.Common);
+            EmitAudit("alloc", allocation, debugTag);
+            var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
+            var result = new GeometryAllocation12(allocation, gpuBase, gpuBase + (ulong)alignedVertexBytes,
+                (uint)vertexBytes.Length, (uint)indexBytes.Length, debugTag);
+            rollback.TransferAllocation();
+            return result;
+        }
+        finally { rollback.EndUpload(); }
+    }
 
-        // Blocks are created/rest in COMMON. Copy promotes to COPY_DEST; returning to COMMON both
-        // makes the write visible and permits the later vertex/index read promotion without tracking
-        // a mutable per-block state across the many meshes packed into it.
-        cmd.CopyBufferRegion(block, (ulong)allocation.Offset, stagingResource, stagingOffset, (ulong)totalBytes);
-        cmd.ResourceBarrierTransition(block, ResourceStates.CopyDest, ResourceStates.Common);
-        MarkCopyPending(allocation.BlockIndex);
-        deletionQueue.EnqueueDispose(new CopyRetirement(this, allocation.BlockIndex, stagingRelease));
-
-        EmitAudit("alloc", allocation, debugTag);
-        var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
-        return new GeometryAllocation12(
-            allocation,
-            gpuBase,
-            gpuBase + (ulong)alignedVertexBytes,
-            (uint)vertexBytes.Length,
-            (uint)indexBytes.Length,
-            debugTag);
+    /// <summary>Transfers the range before fallible backing or recording, so failed uploads keep their caller's residency charge.</summary>
+    /// <param name="retain">Optional nonthrowing ownership capture; a thrown callback leaves ownership with rollback.</param>
+    /// <param name="rollback">Already-retained upload owner.</param>
+    /// <param name="allocation">Exact range with GPU views not yet available.</param>
+    /// <param name="vertexBytes">Raw vertex stream size.</param>
+    /// <param name="indexBytes">Raw index stream size.</param>
+    /// <param name="debugTag">Source identity for later release diagnostics.</param>
+    private static void RetainAllocation(Action<GeometryAllocation12>? retain, GpuGeometryUploadRetirement12 rollback,
+        ArenaAllocation allocation, int vertexBytes, int indexBytes, string? debugTag)
+    {
+        if (retain is null) return;
+        retain(new GeometryAllocation12(allocation, 0, 0, (uint)vertexBytes, (uint)indexBytes, debugTag));
+        rollback.TransferAllocation();
     }
 
     /// <summary>Returns an allocation's range to the free-list. No-op after <see cref="Dispose" />.</summary>
@@ -572,7 +579,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     private static void WriteStreams(
         byte* destination,
         ReadOnlySpan<byte> vertexBytes,
-        int alignedVertexBytes,
+        long alignedVertexBytes,
         ReadOnlySpan<byte> indexBytes)
     {
         vertexBytes.CopyTo(new Span<byte>(destination, vertexBytes.Length));
@@ -582,15 +589,46 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         }
     }
 
+    /// <summary>Calculates the exact attributed arena range before either native allocation or residency admission.</summary>
+    /// <param name="vertexBytes">Positive vertex stream length before 16-byte index-offset padding.</param>
+    /// <param name="indexBytes">Nonnegative index stream length before final range padding.</param>
+    /// <returns>The final 16-byte-aligned allocation charge, excluding separately owned block and staging overhead.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The vertex length is not positive or the index length is negative.</exception>
+    /// <exception cref="OverflowException">Either alignment or the combined streams exceed a signed 64-bit byte count.</exception>
+    internal static long CalculateAllocationBytes(long vertexBytes, long indexBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(vertexBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(indexBytes);
+        var alignedVertexBytes = AlignUp(vertexBytes, RegionAlignment);
+        return AlignUp(checked(alignedVertexBytes + indexBytes), RegionAlignment);
+    }
+
+    /// <summary>Rejects allocator-policy drift before backing or copying a range with an incorrectly admitted charge.</summary>
+    /// <param name="allocation">New allocator range, still covered by the upload's rollback.</param>
+    /// <param name="expectedBytes">Pure calculation used for pre-allocation admission.</param>
+    /// <exception cref="InvalidOperationException">The allocator's actual aligned range differs from the admission charge.</exception>
+    private static void VerifyAllocationCharge(in ArenaAllocation allocation, long expectedBytes)
+    {
+        if (allocation.AlignedSize != expectedBytes)
+            throw new InvalidOperationException("Geometry allocator charge differs from the admitted aligned byte count.");
+    }
+
+    /// <summary>Rounds a nonnegative byte count to a power-of-two boundary without allowing arithmetic wrap.</summary>
+    /// <param name="value">Byte count validated by the caller.</param>
+    /// <param name="alignment">Positive power-of-two alignment.</param>
+    /// <returns>The aligned count.</returns>
+    /// <exception cref="OverflowException">The alignment addition exceeds a signed 64-bit byte count.</exception>
     private static long AlignUp(long value, int alignment)
     {
-        return (value + alignment - 1) & ~((long)alignment - 1);
+        return checked(value + (alignment - 1)) & ~((long)alignment - 1);
     }
 
     private void MarkCopyPending(int blockIndex)
     {
-        _pendingBlockCopies[blockIndex]++;
-        PendingCopyCount++;
+        var blockPending = checked(_pendingBlockCopies[blockIndex] + 1);
+        var totalPending = checked(PendingCopyCount + 1);
+        _pendingBlockCopies[blockIndex] = blockPending;
+        PendingCopyCount = totalPending;
     }
 
     private void CompleteCopy(int blockIndex)
@@ -653,28 +691,6 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         }
     }
 
-    /// <summary>
-    ///     One deletion-queue entry owns both sides of a DEFAULT upload's lifetime: staging remains
-    ///     readable until the copy drains, and the destination block remains committed even if its
-    ///     sub-allocation was rejected and freed before submission.
-    /// </summary>
-    private sealed class CopyRetirement : IDisposable
-    {
-        private readonly RetiredResourceDisposal _retirement = new();
-
-        /// <summary>Owns independent staging release and exactly-once copy bookkeeping after the copy fence.</summary>
-        /// <param name="arena">Arena whose block remains pinned until this completed copy is recorded.</param>
-        /// <param name="blockIndex">Exact copied block.</param>
-        /// <param name="stagingRelease">Owned staging release, retained when its first disposal fails.</param>
-        internal CopyRetirement(GpuGeometryArena12 arena, int blockIndex, IDisposable stagingRelease)
-        {
-            _retirement.Add(stagingRelease, "geometry copy staging");
-            _retirement.Add(() => arena.CompleteCopy(blockIndex), "geometry copy completion");
-        }
-
-        /// <summary>Attempts both completed-copy releases; retries only the actions that failed.</summary>
-        public void Dispose() => _retirement.Dispose();
-    }
 }
 
 /// <summary>
