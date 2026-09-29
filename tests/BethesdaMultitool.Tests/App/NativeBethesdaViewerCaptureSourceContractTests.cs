@@ -151,24 +151,35 @@ public sealed class NativeBethesdaViewerCaptureSourceContractTests
             "public void WaitForGpuIdle()");
         SourceContract.AssertOrder(
             endFrame,
-            "conditionalLifetime = new GpuConditionalSubmissionLifetime12(retainIfUnfenced);",
-            "_submissionResources.Retain(conditionalLifetime,",
-            "_submissionResources.MarkSubmissionPossible();",
-            "_gpu.DirectQueue.ExecuteCommandList(CommandList);",
-            "_gpu.DirectQueue.Signal(_gpu.FrameFence, signalValue).CheckError();",
-            "FinalizeFailedSubmission(error, true, conditionalLifetime)");
+            "_native.EndFrame(retainIfUnfenced);",
+            "result.Succeeded, result.CommandListMayHaveReachedQueue, result.FenceValue, result.SubmissionFailure");
+        var nativeRecorder = SourceContract.ReadSource(
+            "shared", "Multitool.Shared", "src", "Slfx77.Multitool.WinUI.Direct3D12.Shaders",
+            "NativeFrameRecorder.cs");
+        var nativeEndFrame = SourceContract.Extract(
+            nativeRecorder,
+            "public NativeFrameSubmissionResult EndFrame(",
+            "public NativeFrameAbortResult AbortFrame()");
+        SourceContract.AssertOrder(
+            nativeEndFrame,
+            "conditional = new NativeFrameConditionalLifetime(retainIfUnfenced);",
+            "_submissions.Retain(conditional,",
+            "_submissions.MarkSubmissionPossible();",
+            "_queue.ExecuteCommandList(_commands!);",
+            "_queue.Signal(_fence, signal).CheckError();",
+            "FinishFailedSubmission(failure, true, conditional)");
         var finalizeFailure = SourceContract.Extract(
-            recorder,
-            "private GpuCommandSubmissionOutcome12 FinalizeFailedSubmission(",
-            "private void ThrowIfSubmissionPoisoned()");
+            nativeRecorder,
+            "private NativeFrameSubmissionResult FinishFailedSubmission(",
+            "private Exception? NotifyOutcome(");
         SourceContract.AssertOrder(
             finalizeFailure,
-            "if (commandListMayHaveReachedQueue)",
-            "conditionalLifetime?.TakeOwnership();",
-            "ReportOutcomeNoThrow(SubmissionOutcome.SubmissionUncertain);",
+            "possible ? SubmissionOutcome.SubmissionUncertain : SubmissionOutcome.DefinitelyAbandoned",
+            "if (possible) conditional?.TakeOwnership();",
+            "NotifyOutcome(outcome);",
             "_submissionPoisoned = true;",
             "AdvanceFrame();");
-        Assert.Contains("ThrowIfSubmissionPoisoned();", recorder, StringComparison.Ordinal);
+        Assert.Contains("VerifyRecordingAdmission();", nativeRecorder, StringComparison.Ordinal);
         Assert.Contains("_gpu.TryForceDeviceRemoval(\"command-recorder-teardown\")", recorder,
             StringComparison.Ordinal);
 

@@ -1,4 +1,5 @@
 using Slfx77.Multitool.Core.Lifetime;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using System.Globalization;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Resources;
@@ -12,13 +13,11 @@ using Vortice.DXGI;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 
 /// <summary>
-///     v3 Pass 4 — D3D12 device + direct (graphics) command queue. The D3D12 analog of
-///     the old <c>GpuDevice</c>, but with no immediate context (D3D12 records into command
-///     lists that are submitted to a queue).
+///     Owns the D3D12 device, direct queue, shared frame fence, and device diagnostics.
 ///     <para>
-///         Per-frame state (command allocator, fence values, ring buffer offsets) lives in
-///         <c>GpuCommandRecorder12</c> — created elsewhere and bound to this device. This
-///         class owns only the long-lived objects: device, queue, fence, adapter description.
+///         Initialized native frame recorders transfer to <see cref="GpuCommandRecorder12" />.
+///         An incomplete recorder remains retained here until device teardown releases it;
+///         successful recorders are owned by their caller and must retire before this device.
 ///     </para>
 /// </summary>
 internal sealed class GpuDevice12 : IDisposable
@@ -33,6 +32,8 @@ internal sealed class GpuDevice12 : IDisposable
     private static readonly Logger Log = Logger.Instance;
 
     private readonly ID3D12InfoQueue? _infoQueue;
+    private readonly object _recorderInitializationGate = new();
+    private NativeFrameRecorder? _initializingRecorder;
     private bool _disposed;
     private bool _removalProven;
     private RetiredResourceDisposal? _retiredResources;
@@ -125,25 +126,57 @@ internal sealed class GpuDevice12 : IDisposable
     /// </summary>
     public GpuVideoMemoryMonitor12 VideoMemory => _videoMemory ??= new GpuVideoMemoryMonitor12(this);
 
+    /// <summary>Creates a Shared recorder while retaining any incomplete initialization for device teardown.</summary>
+    /// <returns>The initialized owner, transferred exclusively to its enclosing recorder adapter.</returns>
+    /// <exception cref="InvalidOperationException">An earlier failed initialization remains owned by this device.</exception>
+    /// <exception cref="ObjectDisposedException">Device teardown has begun.</exception>
+    internal NativeFrameRecorder CreateFrameRecorder()
+    {
+        lock (_recorderInitializationGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_initializingRecorder is not null)
+                throw new InvalidOperationException("An incomplete frame recorder must be released during device teardown.");
+
+            _initializingRecorder = new NativeFrameRecorder(Device, DirectQueue, FrameFence);
+            _initializingRecorder.Initialize();
+            var initialized = _initializingRecorder;
+            _initializingRecorder = null;
+            return initialized;
+        }
+    }
+
+    /// <summary>Retries failed recorder initialization cleanup before borrowed native dependencies are released.</summary>
+    private void ReleaseIncompleteFrameRecorder()
+    {
+        // This owner has never been returned to a caller and cannot have submitted GPU work.
+        _initializingRecorder?.DisposeAfterRetirement();
+        _initializingRecorder = null;
+    }
+
     /// <summary>Releases device wrappers only after caller-proven retirement, retaining failed child releases.</summary>
     public void Dispose()
     {
-        if (_retiredResources is null)
+        lock (_recorderInitializationGate)
         {
-            _disposed = true;
-            _retiredResources = new RetiredResourceDisposal(
-                (name, exception) => Log.Warn("GpuDevice12: {0} teardown failed: {1}", name, exception.Message));
-            // The monitor unregisters through its adapter, which must remain alive on retry.
-            _retiredResources.Add(_videoMemory, "video-memory monitor");
-            _videoMemory = null;
-            _retiredResources.Add(_videoMemoryAdapter, "video-memory adapter", 1);
-            _videoMemoryAdapter = null;
-            _retiredResources.Add(_infoQueue, "D3D12 info queue", 1);
-            _retiredResources.Add(FrameFence, "frame fence", 1);
-            _retiredResources.Add(DirectQueue, "direct queue", 1);
-            _retiredResources.Add(Device, "D3D12 device", 2);
+            if (_retiredResources is null)
+            {
+                _disposed = true;
+                _retiredResources = new RetiredResourceDisposal(
+                    (name, exception) => Log.Warn("GpuDevice12: {0} teardown failed: {1}", name, exception.Message));
+                _retiredResources.Add(ReleaseIncompleteFrameRecorder, "incomplete frame recorder");
+                // The monitor unregisters through its adapter, which must remain alive on retry.
+                _retiredResources.Add(_videoMemory, "video-memory monitor");
+                _videoMemory = null;
+                _retiredResources.Add(_videoMemoryAdapter, "video-memory adapter", 1);
+                _videoMemoryAdapter = null;
+                _retiredResources.Add(_infoQueue, "D3D12 info queue", 1);
+                _retiredResources.Add(FrameFence, "frame fence", 1);
+                _retiredResources.Add(DirectQueue, "direct queue", 1);
+                _retiredResources.Add(Device, "D3D12 device", 2);
+            }
+            _retiredResources.Dispose();
         }
-        _retiredResources.Dispose();
     }
 
     /// <summary>

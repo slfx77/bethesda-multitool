@@ -362,20 +362,29 @@ public sealed class WaterOpaqueSceneSnapshotSourceTests
         var abort = Extract(recorder, "public bool AbortFrame()", "public void EndFrame()");
         SourceContract.AssertOrder(
             abort,
-            "if (!_frameOpen)",
-            "CommandList.Close();",
-            "ReportOutcomeNoThrow(SubmissionOutcome.DefinitelyAbandoned);",
-            "ReleaseAbandonedResourcesNoThrow();",
-            "AdvanceFrame();",
-            "return true;");
+            "_native.AbortFrame();",
+            "result.NotificationFailure",
+            "result.CleanupFailure",
+            "return result.Aborted;");
         Assert.DoesNotContain("ExecuteCommandList", abort, StringComparison.Ordinal);
-        var advance = Extract(recorder, "private void AdvanceFrame()", "private void VerifyAccess()");
+        var nativeRecorder = SourceContract.ReadSource(
+            "shared", "Multitool.Shared", "src", "Slfx77.Multitool.WinUI.Direct3D12.Shaders",
+            "NativeFrameRecorder.cs");
+        var nativeAbort = Extract(nativeRecorder, "public NativeFrameAbortResult AbortFrame()", "public void WaitForFence(");
+        SourceContract.AssertOrder(nativeAbort,
+            "if (!_frameOpen) return default;",
+            "_commands!.Close();",
+            "NotifyOutcome(SubmissionOutcome.DefinitelyAbandoned);",
+            "ReleaseCompletedCore(0);",
+            "AdvanceFrame();",
+            "return new NativeFrameAbortResult(true,");
+        Assert.DoesNotContain("ExecuteCommandList", nativeAbort, StringComparison.Ordinal);
+        var advance = Extract(nativeRecorder, "private void AdvanceFrame()", "private void ReleaseCommandList()");
         SourceContract.AssertOrder(
             advance,
             "FrameIndex = (FrameIndex + 1) % FramesInFlight;",
             "_frameOpen = false;");
-        Assert.Contains("_submissionResources.AbandonRecording();", recorder, StringComparison.Ordinal);
-        Assert.Contains("ReleaseCompletedResources(0);", recorder, StringComparison.Ordinal);
+        Assert.Contains("_submissions.AbandonRecording();", nativeRecorder, StringComparison.Ordinal);
     }
 
     [Fact]

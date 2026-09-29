@@ -231,4 +231,79 @@ public sealed class GpuCommandRecorderSubmissionIntegrationTests
         Assert.Equal(0, callerResource.ReleaseAttempts);
         callerResource.Dispose();
     }
+
+    /// <summary>Synchronous no-frame cleanup rejects nested recording or ownership transfer, including after shutdown.</summary>
+    /// <param name="stopRecorder">Whether the recorder has already completed its terminal cleanup.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoFrameReleaseRejectsReentryWithoutTakingNestedResource(bool stopRecorder)
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(gpu);
+        using var recorder = new GpuCommandRecorder12(gpu);
+        if (stopRecorder) { recorder.Dispose(); }
+        var nestedResource = new GpuSubmissionProbe12();
+        var releasedResource = new GpuSubmissionProbe12
+        {
+            OnRelease = () =>
+            {
+                Assert.Throws<InvalidOperationException>(() => recorder.EnqueueDisposeAfterCurrentFrame(nestedResource));
+                Assert.Throws<InvalidOperationException>(recorder.BeginFrame);
+                Assert.Throws<InvalidOperationException>(() => _ = recorder.CommandList);
+            }
+        };
+
+        recorder.EnqueueDisposeAfterCurrentFrame(releasedResource);
+
+        Assert.Equal(1, releasedResource.ReleaseAttempts);
+        Assert.Equal(0, nestedResource.ReleaseAttempts);
+        Assert.False(recorder.IsRecording);
+        Assert.Equal(0, recorder.FrameIndex);
+        nestedResource.Dispose();
+    }
+
+    /// <summary>Child release failure leaves a successful idle proof usable and remains owned until disposal retries it.</summary>
+    [Fact]
+    public void ProvenIdleCleanupFailureIsRetainedWithoutBecomingFenceFailure()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(gpu);
+        using var recorder = new GpuCommandRecorder12(gpu);
+        var resource = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
+        recorder.BeginFrame();
+        recorder.EnqueueDisposeAfterCurrentFrame(resource);
+        recorder.EndFrame();
+        var submittedFence = recorder.LastSubmittedFenceValue;
+
+        recorder.WaitForGpuIdle();
+        Assert.Equal(1, resource.ReleaseAttempts);
+        Assert.Equal(submittedFence, recorder.LastSubmittedFenceValue);
+        recorder.Dispose();
+        Assert.Equal(2, resource.ReleaseAttempts);
+        recorder.Dispose();
+        Assert.Equal(2, resource.ReleaseAttempts);
+    }
+
+    /// <summary>Initialization admission failure remains device-owned, blocks another attempt, and permits safe device cleanup.</summary>
+    [Fact]
+    public void FailedInitializationAdmissionRemainsOwnedUntilDeviceCleanup()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(gpu);
+        // No commands have been submitted. Exhaust ordinary signals without removing or corrupting
+        // the device; initialization must reject admission before creating native recorder objects.
+        gpu.FrameFence.Signal(ulong.MaxValue - 1).CheckError();
+        var admissionFailure = Assert.Throws<InvalidOperationException>(() => new GpuCommandRecorder12(gpu));
+        Assert.Contains("exhausted ordinary signal values", admissionFailure.Message, StringComparison.Ordinal);
+        var retainedFailure = Assert.Throws<InvalidOperationException>(() => new GpuCommandRecorder12(gpu));
+        Assert.Contains("incomplete frame recorder", retainedFailure.Message, StringComparison.Ordinal);
+
+        gpu.Dispose();
+        gpu.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => new GpuCommandRecorder12(gpu));
+    }
 }

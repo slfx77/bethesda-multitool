@@ -166,15 +166,18 @@ public sealed class DefaultReferenceGeometrySourceContractTests
             "var pin = entry.AcquirePreparedPin();",
             "mesh.AdoptResidencyPin(pin);");
 
-        Assert.Contains("_submissionResources.Enlist(participant);", recorder, StringComparison.Ordinal);
-        Assert.Contains("ReportOutcomeNoThrow(SubmissionOutcome.DefinitelyAbandoned);", recorder,
-            StringComparison.Ordinal);
+        Assert.Contains("_native.EnlistCurrentFrame(participant);", recorder, StringComparison.Ordinal);
+        Assert.Contains("_native.AbortFrame();", recorder, StringComparison.Ordinal);
+        Assert.Contains("_native.EndFrame(retainIfUnfenced);", recorder, StringComparison.Ordinal);
+        var nativeRecorder = SourceContract.ReadSource(
+            "shared", "Multitool.Shared", "src", "Slfx77.Multitool.WinUI.Direct3D12.Shaders",
+            "NativeFrameRecorder.cs");
         SourceContract.AssertOrder(
-            recorder,
-            "_gpu.DirectQueue.Signal(_gpu.FrameFence, signalValue).CheckError();",
-            "LastSubmittedFenceValue = signalValue;",
-            "ReportOutcomeNoThrow(SubmissionOutcome.Submitted);",
-            "_submissionResources.AssociateUnfenced(signalValue);");
+            nativeRecorder,
+            "_queue.Signal(_fence, signal).CheckError();",
+            "LastSubmittedFenceValue = signal;",
+            "NotifyOutcome(SubmissionOutcome.Submitted);",
+            "_submissions.AssociateUnfenced(signal);");
         var participant = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12",
             "IGpuCommandSubmissionParticipant12.cs");
