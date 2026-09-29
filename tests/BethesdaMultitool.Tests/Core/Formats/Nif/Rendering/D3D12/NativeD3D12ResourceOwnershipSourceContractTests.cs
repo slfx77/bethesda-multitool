@@ -219,6 +219,7 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
         }
     }
 
+    /// <summary>Requires the retained Shared family to cover every sky allocation until the renderer can be published.</summary>
     [Fact]
     public void SkyGeometryConstructorRollsBackItsPartialPsoFamilyBeforePublication()
     {
@@ -230,10 +231,8 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
 
         SourceContract.AssertOrder(
             constructor,
-            "ID3D12PipelineState? gradient = null;",
-            "gradient = CreatePso(gpu, rootSignature, vs, ps, SkyBlend.Opaque);",
-            "stars = CreatePso(gpu, rootSignature, vs, ps, SkyBlend.Additive);",
-            "clouds = CreatePso(gpu, rootSignature, vs, ps, SkyBlend.Alpha);",
+            "_pipelineResources = rootSignature.CreatePipelineResources(3);",
+            "SkyPipelineFactory12.CreateGeometryPipelines(gpu, _pipelineResources)",
             "var fallback = GenerateGradientDome();",
             "_psoGradient = gradient;",
             "_psoStars = stars;",
@@ -241,9 +240,11 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
         SourceContract.AssertOrder(
             constructor,
             "catch",
-            "clouds?.Dispose();",
-            "stars?.Dispose();",
-            "gradient?.Dispose();",
+            "_pipelineResources.Dispose();",
             "throw;");
+        Assert.DoesNotContain("CreateGraphicsPipelineState", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("_psoGradient.Dispose()", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("_psoStars.Dispose()", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("_psoClouds.Dispose()", source, StringComparison.Ordinal);
     }
 }

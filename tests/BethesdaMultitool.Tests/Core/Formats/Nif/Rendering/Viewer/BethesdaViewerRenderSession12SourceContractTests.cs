@@ -87,6 +87,7 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             "_retiredResources.Add(RootSignature, \"root signature\", 2)");
     }
 
+    /// <summary>Preserves dedicated raw-sky routing, texture readiness, retirement order and constructor-owned pipelines.</summary>
     [Fact]
     public void RawNifSkyUsesDedicatedRendererBeforeGeometryWithoutPlaceholderTextures()
     {
@@ -158,18 +159,15 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             "catch (Exception exception)",
             "var skyGeometry = _skyGeometry;");
 
-        // Constructor-local ownership closes the first/second-PSO failure hole before a session can
-        // receive the renderer; BuildGpuScene can therefore publish Faulted without leaking it.
+        // The shared family is retained before any pipeline allocation. Ordinary constructor failure
+        // releases that family before BuildGpuScene can publish Faulted; borrowed handles are not released twice.
         SourceContract.AssertOrder(
             skyRenderer,
-            "gradient = CreatePso(",
-            "stars = CreatePso(",
-            "clouds = CreatePso(",
+            "_pipelineResources = rootSignature.CreatePipelineResources(3);",
+            "SkyPipelineFactory12.CreateGeometryPipelines(gpu, _pipelineResources)",
             "_psoGradient = gradient;",
             "catch",
-            "clouds?.Dispose();",
-            "stars?.Dispose();",
-            "gradient?.Dispose();");
+            "_pipelineResources.Dispose();");
     }
 
     [Fact]
