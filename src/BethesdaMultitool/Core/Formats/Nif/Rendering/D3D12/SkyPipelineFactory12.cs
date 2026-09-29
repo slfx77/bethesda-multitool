@@ -104,8 +104,9 @@ internal static class SkyPipelineFactory12
         };
 
         var blend = new D12.BlendDescription { AlphaToCoverageEnable = false, IndependentBlendEnable = false };
-        blend.RenderTarget[0] = blendEnabled
-            ? new D12.RenderTargetBlendDescription
+        if (blendEnabled)
+        {
+            blend.RenderTarget[0] = new D12.RenderTargetBlendDescription
             {
                 BlendEnable = true,
                 SourceBlend = D12.Blend.SourceAlpha,
@@ -115,12 +116,16 @@ internal static class SkyPipelineFactory12
                 DestinationBlendAlpha = additive ? D12.Blend.One : D12.Blend.InverseSourceAlpha,
                 BlendOperationAlpha = D12.BlendOperation.Add,
                 RenderTargetWriteMask = D12.ColorWriteEnable.All,
-            }
-            : new D12.RenderTargetBlendDescription
+            };
+        }
+        else
+        {
+            blend.RenderTarget[0] = new D12.RenderTargetBlendDescription
             {
                 BlendEnable = false, // opaque background fill
                 RenderTargetWriteMask = D12.ColorWriteEnable.All,
             };
+        }
 
         var psoDesc = new GraphicsPipelineStateDescription
         {
