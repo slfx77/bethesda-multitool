@@ -142,25 +142,22 @@ public sealed class OblivionClassicSkinFactorOneDiagnosticTests
         SourceContract.AssertOrder(creation,
             "\"reference_classic_skin_factor_one.frag.hlsl\", \"mainFactorOne\", \"ps_5_1\"",
             "back = CreatePipelineState(",
-            "vertexShader, pixelShader, doubleSided: false, blendAttachment: null,",
-            "depthWriteEnabled: true);",
+            "vertexShader, pixelShader, new ReferencePipelineRenderState12(",
+            "DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));",
             "doubleSided = CreatePipelineState(",
-            "vertexShader, pixelShader, doubleSided: true, blendAttachment: null,",
-            "depthWriteEnabled: true);",
+            "vertexShader, pixelShader, new ReferencePipelineRenderState12(",
+            "DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));",
             "_directClassicSkinFactorOneBackPso = back;",
             "_directClassicSkinFactorOneDoublePso = doubleSided;",
-            "back = null;",
-            "doubleSided = null;",
+            "published = true;",
             "finally",
-            "DisposeAbandonedConstructionPipeline(ref doubleSided);",
-            "DisposeAbandonedConstructionPipeline(ref back);");
+            "if (!published && pipelineResources is not null)",
+            "ReleaseUnpublishedPipelineFamily(pipelineResources);");
         var retirement = SourceContract.Extract(factory,
             "private RetiredResourceDisposal PrepareRetiredResources()", "private void VerifyAccess()");
-        Assert.Equal(1, SourceContract.CountOccurrences(retirement, "_directClassicSkinFactorOneDoublePso,"));
-        Assert.Equal(1, SourceContract.CountOccurrences(retirement, "_directClassicSkinFactorOneBackPso,"));
-        SourceContract.AssertOrder(retirement,
-            "foreach (var pipeline in fixedPipelines)", "unique.Add(pipeline);",
-            "foreach (var pipeline in unique)", "retired.Add(pipeline,");
+        SourceContract.AssertOrder(creation,
+            "pipelineResources = RetainPipelineFamily(2);", "CompileEmbeddedShader(");
+        Assert.Contains("retired.Add(_pipelineFamilies[index],", retirement, StringComparison.Ordinal);
         Assert.DoesNotContain("_directClassicSkinFactorOneDoublePso?.Dispose();", factory, StringComparison.Ordinal);
         Assert.DoesNotContain("_directClassicSkinFactorOneBackPso?.Dispose();", factory, StringComparison.Ordinal);
     }

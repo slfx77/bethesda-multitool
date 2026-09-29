@@ -1,4 +1,3 @@
-#if WINDOWS_GUI
 using System.Diagnostics;
 using Slfx77.Multitool.Core.Lifetime;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
@@ -15,12 +14,12 @@ using D12 = Vortice.Direct3D12;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
-///     Owns the GPU pipeline-state objects (PSOs) used by <see cref="ReferenceRenderer12" />:
-///     compiles the reference shaders once, builds the two opaque (back-face / double-sided)
-///     instanced PSOs up front, and lazily creates + caches blended PSOs keyed by blend mode.
-///     This is a pure GPU-resource factory — it records no command-list work, so the renderer's
-///     draw ordering is unaffected by the extraction.
+///     Creates the fixed and lazy reference pipelines used by <c>ReferenceRenderer12</c> and native
+///     Bethesda scene viewers. Shared families own every native pipeline; callers borrow the
+///     established opaque, cutout, mirror, shadow and game-specialization handles.
 /// </summary>
+/// <remarks>This factory records no commands. Callers retain the device and root and establish GPU
+/// retirement before replacing a profile or disposing the factory on its creating thread.</remarks>
 internal sealed class ReferencePipelineFactory12 : IDisposable
 {
     private readonly GpuDevice12 _gpu;
@@ -51,6 +50,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     // game loads, which is after this constructor runs.
     private GameShaderPair _instancedGrassProfile;
     private bool _instancedGrassCompileAttempted;
+    private bool _instancedGrassProfileChangePending;
+    private ShaderPipelineResources? _instancedGrassPipelineResources;
     private ID3D12PipelineState? _grassOpaqueBackPso;
     private ID3D12PipelineState? _grassOpaqueDoublePso;
     private ID3D12PipelineState? _grassOpaqueBackA2CPso;
@@ -80,16 +81,17 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private ReadOnlyMemory<byte>? _directClassicSkinVertexShader;
     private ID3D12PipelineState? _directClassicSkinFactorOneBackPso;
     private ID3D12PipelineState? _directClassicSkinFactorOneDoublePso;
-    private readonly Dictionary<(bool DoubleSided, bool FactorOne), ID3D12PipelineState> _independentSkinPipelines = [];
+    private readonly ShaderPipelineCache<(bool DoubleSided, bool FactorOne)> _independentSkinPipelines;
     private ID3D12PipelineState? _oblivionEyePso;
 
-    // A throwing COM/shader call in this constructor prevents the session from ever receiving the
-    // factory instance, so its ordinary Dispose path cannot run. Every PSO created while this bag is
-    // active is transaction-owned; a successful constructor commits the bag to the fields below,
-    // while a failure releases the partial graph in reverse creation order.
+    // Borrowed PSO fields may alias; only the retained Shared families own native handles.
+    private readonly List<ShaderPipelineResources> _pipelineFamilies = new(12);
+    private readonly ShaderPipelineResources _fixedPipelineResources;
+    private ShaderPipelineResources? _pendingPipelineRelease;
+
+    // Construction retains owners before compiling or allocating pipelines. Runtime retirement can
+    // retry failed child releases, but a throwing constructor cannot publish its owner for a retry.
     private readonly ReferencePipelineConstructionTransaction12? _constructionTransaction = new();
-    private readonly HashSet<ID3D12PipelineState> _ownedMirrorPsos =
-        new(ReferenceEqualityComparer.Instance);
 
     // DXBC precompilation removes FXC from startup, but CreateGraphicsPipelineState can still ask
     // the display driver to compile/link a hardware pipeline. Keep that cost separate from shader
@@ -106,7 +108,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
 
     /// <summary>Creates fixed reference pipelines and retains empty Shared blend caches before native setup.</summary>
     /// <param name="gpu">Borrowed device and scene sampling configuration.</param>
-    /// <param name="rootSignature">World root whose dynamic cache entries retain dependent ownership.</param>
+    /// <param name="rootSignature">World root retained by every fixed family and dynamic cache entry.</param>
     /// <param name="game">Game selecting the existing optional shader specializations.</param>
     /// <remarks>Construction rolls back unpublished resources; a rollback failure cannot publish a retry owner.
     /// Runtime disposal retains failed child releases for retry on the creating thread.</remarks>
@@ -123,6 +125,9 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         {
         _grassRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
         _instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
+        _independentSkinPipelines = TrackConstructionResource(
+            rootSignature.CreatePipelineCache<(bool DoubleSided, bool FactorOne)>());
+        _fixedPipelineResources = RetainPipelineFamily(26);
         var shaderOverride =
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
         var shaderActivation = ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride);
@@ -141,38 +146,42 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         // Standalone Bethesda scenes carry one authored world transform per mesh part rather than
         // thousands of repeated placements. Reuse the established per-draw vertex ABI for their
         // opaque path instead of manufacturing one-element instance buffers in the viewer.
-        DirectOpaqueBackPso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: false, blendAttachment: null,
-            depthWriteEnabled: true);
-        DirectOpaqueDoublePso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: true, blendAttachment: null,
-            depthWriteEnabled: true);
-        DirectOpaqueBackDecalPso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: false, blendAttachment: null,
-            depthWriteEnabled: true, decal: true);
-        DirectOpaqueDoubleDecalPso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: true, blendAttachment: null,
-            depthWriteEnabled: true, decal: true);
-        DirectOpaqueBackNoDepthPso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: false, blendAttachment: null,
-            depthWriteEnabled: false, depthTestEnabled: false);
-        DirectOpaqueDoubleNoDepthPso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: true, blendAttachment: null,
-            depthWriteEnabled: false, depthTestEnabled: false);
-        DirectOpaqueBackDecalNoDepthPso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: false, blendAttachment: null,
-            depthWriteEnabled: false, decal: true, depthTestEnabled: false);
-        DirectOpaqueDoubleDecalNoDepthPso = CreatePipelineState(
-            blendedVsBytecode, psBytecode, doubleSided: true, blendAttachment: null,
-            depthWriteEnabled: false, decal: true, depthTestEnabled: false);
-        OpaqueBackPso = CreatePipelineState(instancedVsBytecode, psBytecode, doubleSided: false, blendAttachment: null,
-            depthWriteEnabled: true);
-        OpaqueDoublePso = CreatePipelineState(instancedVsBytecode, psBytecode, doubleSided: true, blendAttachment: null,
-            depthWriteEnabled: true);
-        OpaqueBackDecalPso = CreatePipelineState(instancedVsBytecode, psBytecode, doubleSided: false,
-            blendAttachment: null, depthWriteEnabled: true, decal: true);
-        OpaqueDoubleDecalPso = CreatePipelineState(instancedVsBytecode, psBytecode, doubleSided: true,
-            blendAttachment: null, depthWriteEnabled: true, decal: true);
+        DirectOpaqueBackPso = CreatePipelineState(_fixedPipelineResources, 0,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+        DirectOpaqueDoublePso = CreatePipelineState(_fixedPipelineResources, 1,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
+        DirectOpaqueBackDecalPso = CreatePipelineState(_fixedPipelineResources, 2,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
+        DirectOpaqueDoubleDecalPso = CreatePipelineState(_fixedPipelineResources, 3,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
+        DirectOpaqueBackNoDepthPso = CreatePipelineState(_fixedPipelineResources, 4,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: false, DepthTestEnabled: false));
+        DirectOpaqueDoubleNoDepthPso = CreatePipelineState(_fixedPipelineResources, 5,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: false, DepthTestEnabled: false));
+        DirectOpaqueBackDecalNoDepthPso = CreatePipelineState(_fixedPipelineResources, 6,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: false, Decal: true, DepthTestEnabled: false));
+        DirectOpaqueDoubleDecalNoDepthPso = CreatePipelineState(_fixedPipelineResources, 7,
+                blendedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: false, Decal: true, DepthTestEnabled: false));
+        OpaqueBackPso = CreatePipelineState(_fixedPipelineResources, 8,
+                instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+        OpaqueDoublePso = CreatePipelineState(_fixedPipelineResources, 9,
+                instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
+        OpaqueBackDecalPso = CreatePipelineState(_fixedPipelineResources, 10,
+                instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
+        OpaqueDoubleDecalPso = CreatePipelineState(_fixedPipelineResources, 11,
+                instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
         CompletePsoGroup("base-opaque", game, basePsoGroup);
 
         if (FalloutModernStandardRequested)
@@ -224,38 +233,36 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             var a2cPsBytecode = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
                 new ShaderMacro("ALPHA_TO_COVERAGE", "1"));
             var alphaToCoveragePsoGroup = BeginPsoGroup("alpha-to-coverage", game);
-            DirectOpaqueBackA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: false,
-                blendAttachment: null, depthWriteEnabled: true, alphaToCoverage: true);
-            DirectOpaqueDoubleA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: true,
-                blendAttachment: null, depthWriteEnabled: true, alphaToCoverage: true);
-            DirectOpaqueBackDecalA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: false,
-                blendAttachment: null, depthWriteEnabled: true, decal: true, alphaToCoverage: true);
-            DirectOpaqueDoubleDecalA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: true,
-                blendAttachment: null, depthWriteEnabled: true, decal: true, alphaToCoverage: true);
-            DirectOpaqueBackNoDepthA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: false,
-                blendAttachment: null, depthWriteEnabled: true, alphaToCoverage: true,
-                depthTestEnabled: false);
-            DirectOpaqueDoubleNoDepthA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: true,
-                blendAttachment: null, depthWriteEnabled: true, alphaToCoverage: true,
-                depthTestEnabled: false);
-            DirectOpaqueBackDecalNoDepthA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: false,
-                blendAttachment: null, depthWriteEnabled: true, decal: true, alphaToCoverage: true,
-                depthTestEnabled: false);
-            DirectOpaqueDoubleDecalNoDepthA2CPso = CreatePipelineState(
-                blendedVsBytecode, a2cPsBytecode, doubleSided: true,
-                blendAttachment: null, depthWriteEnabled: true, decal: true, alphaToCoverage: true,
-                depthTestEnabled: false);
-            OpaqueBackA2CPso = CreatePipelineState(instancedVsBytecode, a2cPsBytecode, doubleSided: false,
-                blendAttachment: null, depthWriteEnabled: true, alphaToCoverage: true);
-            OpaqueDoubleA2CPso = CreatePipelineState(instancedVsBytecode, a2cPsBytecode, doubleSided: true,
-                blendAttachment: null, depthWriteEnabled: true, alphaToCoverage: true);
+            DirectOpaqueBackA2CPso = CreatePipelineState(_fixedPipelineResources, 12,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
+            DirectOpaqueDoubleA2CPso = CreatePipelineState(_fixedPipelineResources, 13,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
+            DirectOpaqueBackDecalA2CPso = CreatePipelineState(_fixedPipelineResources, 14,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true));
+            DirectOpaqueDoubleDecalA2CPso = CreatePipelineState(_fixedPipelineResources, 15,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true));
+            DirectOpaqueBackNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 16,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true, DepthTestEnabled: false));
+            DirectOpaqueDoubleNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 17,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true, DepthTestEnabled: false));
+            DirectOpaqueBackDecalNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 18,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true, DepthTestEnabled: false));
+            DirectOpaqueDoubleDecalNoDepthA2CPso = CreatePipelineState(_fixedPipelineResources, 19,
+                blendedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true, AlphaToCoverage: true, DepthTestEnabled: false));
+            OpaqueBackA2CPso = CreatePipelineState(_fixedPipelineResources, 20,
+                instancedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
+            OpaqueDoubleA2CPso = CreatePipelineState(_fixedPipelineResources, 21,
+                instancedVsBytecode, a2cPsBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true));
             CompletePsoGroup("alpha-to-coverage", game, alphaToCoveragePsoGroup);
         }
         else
@@ -281,17 +288,17 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             new ShaderMacro("SHADOW_CARD_LIGHT_FACING", "1"));
         var shadowPsBytecode = CompileEmbeddedShader("shadow.frag.hlsl", "main", "ps_5_1");
         var shadowPsoGroup = BeginPsoGroup("shadow", game);
-        ShadowOpaquePso = CreateShadowPipelineState(shadowVsBytecode, psBytecode: null);
-        ShadowAlphaTestPso = CreateShadowPipelineState(shadowVsBytecode, shadowPsBytecode);
+        ShadowOpaquePso = CreateShadowPipelineState(_fixedPipelineResources, 22, shadowVsBytecode, psBytecode: null);
+        ShadowAlphaTestPso = CreateShadowPipelineState(_fixedPipelineResources, 23, shadowVsBytecode, shadowPsBytecode);
         CompletePsoGroup("shadow", game, shadowPsoGroup);
 
         // Mirror-winding twins for the water-reflection color replay: only the BACK-CULLED opaque
         // PSOs need one (a mirrored viewProj flips screen-space winding); CullMode.None PSOs are
         // winding-agnostic and map to themselves. Decals are excluded from the replay entirely.
         var mirrorPsoGroup = BeginPsoGroup("mirror", game);
-        var mirrorBack = CreatePipelineState(instancedVsBytecode, psBytecode, doubleSided: false,
-            blendAttachment: null, depthWriteEnabled: true, mirrorWinding: true);
-        _ownedMirrorPsos.Add(mirrorBack);
+        var mirrorBack = CreatePipelineState(_fixedPipelineResources, 24,
+                instancedVsBytecode, psBytecode, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, MirrorWinding: true));
         _mirrorPsoMap = new Dictionary<ID3D12PipelineState, ID3D12PipelineState>
         {
             [OpaqueBackPso] = mirrorBack,
@@ -330,10 +337,9 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         {
             var a2cPsBytecodeMirror = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
                 new ShaderMacro("ALPHA_TO_COVERAGE", "1"));
-            var mirrorA2C = CreatePipelineState(instancedVsBytecode,
-                a2cPsBytecodeMirror, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true, alphaToCoverage: true, mirrorWinding: true);
-            _ownedMirrorPsos.Add(mirrorA2C);
+            var mirrorA2C = CreatePipelineState(_fixedPipelineResources, 25,
+                instancedVsBytecode, a2cPsBytecodeMirror, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true, AlphaToCoverage: true, MirrorWinding: true));
             _mirrorPsoMap[OpaqueBackA2CPso] = mirrorA2C;
         }
         CompletePsoGroup("mirror", game, mirrorPsoGroup);
@@ -342,9 +348,18 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _constructionTransaction = null;
         constructionSucceeded = true;
         }
-        catch
+        catch (Exception creationError)
         {
-            _constructionTransaction?.Dispose();
+            try
+            {
+                _constructionTransaction?.Dispose();
+            }
+            catch (Exception cleanupError)
+            {
+                throw new AggregateException(
+                    "Reference pipeline construction and rollback failed; unpublished owners cannot be retried by the caller.",
+                    creationError, cleanupError);
+            }
             _constructionTransaction = null;
             throw;
         }
@@ -603,6 +618,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     /// </summary>
     public ID3D12PipelineState GetDirectClassicSkinFactorOnePso(bool doubleSided)
     {
+        VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!DirectClassicSkinRequested || !DirectClassicSkinAvailable ||
             _directClassicSkinVertexShader is null)
@@ -620,45 +636,63 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             ?? throw new InvalidOperationException("The skin factor-one diagnostic pipeline is unavailable.");
     }
 
-    /// <summary>Exact ordinary skin vertex/PSO state with the requested independent-albedo pixel entry.</summary>
+    /// <summary>Returns the retained ordinary-skin state with the requested independent-albedo pixel entry.</summary>
+    /// <param name="doubleSided">Disables culling for the requested skin pipeline.</param>
+    /// <param name="factorOne">Uses the independent-albedo factor-one diagnostic pixel entry.</param>
+    /// <returns>A borrowed Shared-cached handle, with no compilation or native creation on a cache hit.</returns>
     internal ID3D12PipelineState GetDirectClassicSkinIndependentPso(bool doubleSided, bool factorOne)
     {
+        VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!DirectClassicSkinRequested || !DirectClassicSkinAvailable || _directClassicSkinVertexShader is null)
+        {
             throw new InvalidOperationException("Independent skin sampling requires the complete Oblivion skin pipeline.");
-        var key = (doubleSided, factorOne);
-        if (_independentSkinPipelines.TryGetValue(key, out var existing)) return existing;
-        var pixelShader = CompileEmbeddedShader(
-            factorOne ? "reference_classic_skin_independent_factor_one.frag.hlsl" : "reference_classic_skin_independent.frag.hlsl",
-            factorOne ? "mainIndependentFactorOne" : "mainIndependent", "ps_5_1");
-        var pipeline = CreatePipelineState(_directClassicSkinVertexShader.Value, pixelShader, doubleSided,
-            blendAttachment: null, depthWriteEnabled: true);
-        try { _independentSkinPipelines.Add(key, pipeline); }
-        catch { pipeline.Dispose(); throw; }
-        return pipeline;
+        }
+        var key = (DoubleSided: doubleSided, FactorOne: factorOne);
+        return _independentSkinPipelines.GetOrCreate(key, (self: this, key), static (state, family) =>
+        {
+            var pixelShader = CompileEmbeddedShader(
+                state.key.FactorOne ? "reference_classic_skin_independent_factor_one.frag.hlsl" : "reference_classic_skin_independent.frag.hlsl",
+                state.key.FactorOne ? "mainIndependentFactorOne" : "mainIndependent", "ps_5_1");
+            return state.self.CreatePipelineState(family, 0,
+                state.self._directClassicSkinVertexShader!.Value, pixelShader,
+                new ReferencePipelineRenderState12(state.key.DoubleSided, null, DepthWriteEnabled: true));
+        });
     }
 
-    /// <summary>Ordinary TES4 eye overlay: ONE/ONE, depth test on, no depth write or stencil.</summary>
+    /// <summary>Returns the ordinary TES4 eye overlay: ONE/ONE blending, depth testing and no depth write or stencil.</summary>
+    /// <returns>A borrowed handle retained by its own Shared family.</returns>
     internal ID3D12PipelineState GetOblivionEyePso()
     {
+        VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_oblivionEyePso is not null) return _oblivionEyePso;
-        var vertexShader = CompileEmbeddedShader("reference_oblivion_eye.vert.hlsl", "main", "vs_5_1");
-        var pixelShader = CompileEmbeddedShader("reference_oblivion_eye.frag.hlsl", "main", "ps_5_1");
-        var blend = new D12.RenderTargetBlendDescription
+        if (_oblivionEyePso is not null) { return _oblivionEyePso; }
+        var pipelineResources = RetainPipelineFamily(1);
+        var published = false;
+        try
         {
-            BlendEnable = true,
-            SourceBlend = D12.Blend.One,
-            DestinationBlend = D12.Blend.One,
-            BlendOperation = D12.BlendOperation.Add,
-            SourceBlendAlpha = D12.Blend.One,
-            DestinationBlendAlpha = D12.Blend.One,
-            BlendOperationAlpha = D12.BlendOperation.Add,
-            RenderTargetWriteMask = D12.ColorWriteEnable.All
-        };
-        _oblivionEyePso = CreatePipelineState(vertexShader, pixelShader, doubleSided: false,
-            blendAttachment: blend, depthWriteEnabled: false);
-        return _oblivionEyePso;
+            var vertexShader = CompileEmbeddedShader("reference_oblivion_eye.vert.hlsl", "main", "vs_5_1");
+            var pixelShader = CompileEmbeddedShader("reference_oblivion_eye.frag.hlsl", "main", "ps_5_1");
+            var blend = new D12.RenderTargetBlendDescription
+            {
+                BlendEnable = true,
+                SourceBlend = D12.Blend.One,
+                DestinationBlend = D12.Blend.One,
+                BlendOperation = D12.BlendOperation.Add,
+                SourceBlendAlpha = D12.Blend.One,
+                DestinationBlendAlpha = D12.Blend.One,
+                BlendOperationAlpha = D12.BlendOperation.Add,
+                RenderTargetWriteMask = D12.ColorWriteEnable.All
+            };
+            _oblivionEyePso = CreatePipelineState(pipelineResources, 0, vertexShader, pixelShader,
+                new ReferencePipelineRenderState12(DoubleSided: false, BlendAttachment: blend, DepthWriteEnabled: false));
+            published = true;
+            return _oblivionEyePso;
+        }
+        finally
+        {
+            if (!published) { ReleaseUnpublishedPipelineFamily(pipelineResources); }
+        }
     }
 
     /// <summary>Depth-only shadow-pass PSO for opaque batches (instanced VS, no pixel shader).</summary>
@@ -699,96 +733,112 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
 
     /// <summary>
     ///     Selects the per-game INSTANCED grass pair (the opaque cutout route FO3/FNV grass draws
-    ///     through). Call once per ESM load, before any draw. Compilation is deferred to the first
-    ///     grass draw and is FAIL-SOFT: on failure the shared instanced PSOs are used instead.
+    ///     through). Compilation is deferred to the first grass draw; shader compilation failure
+    ///     retains the shared instanced fallback. A failed previous cleanup is retried even when
+    ///     the requested profile matches the old profile.
     /// </summary>
+    /// <param name="profile">Shader pair selected by the game adapter.</param>
+    /// <remarks>Retire GPU users of the previous profile before calling this method on the creating thread.</remarks>
     public void SetInstancedGrassShaderProfile(GameShaderPair profile)
     {
-        if (profile.Equals(_instancedGrassProfile)) return;
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_instancedGrassProfileChangePending && profile.Equals(_instancedGrassProfile)) { return; }
 
+        _instancedGrassProfileChangePending = true;
         DisposeInstancedGrassPipelines();
         _instancedGrassProfile = profile;
         _instancedGrassCompileAttempted = false;
+        _instancedGrassProfileChangePending = false;
     }
 
-    /// <summary>True when the per-game instanced grass pair compiled and its PSOs are live.</summary>
+    /// <summary>True when the per-game instanced grass pair compiled and its complete family is live.</summary>
     public bool InstancedGrassShaderAvailable => EnsureInstancedGrassPipelines();
 
-    /// <summary>
-    ///     The PSO for an alpha-tested grass cutout submesh: the per-game instanced grass pair when
-    ///     one is available, else the shared A2C pipelines this route has always used. Both grass
-    ///     draw sites call this so the batch key (which includes the PSO) stays coherent.
-    /// </summary>
+    /// <summary>Returns the complete per-game grass cutout family, or the established shared A2C fallback.</summary>
+    /// <param name="doubleSided">Selects the culling-disabled member of the available family.</param>
+    /// <returns>A borrowed handle whose lifetime is enclosed by this factory and its current grass profile.</returns>
     public ID3D12PipelineState GetGrassCutoutPso(bool doubleSided)
     {
         if (EnsureInstancedGrassPipelines())
         {
             return doubleSided ? _grassOpaqueDoubleA2CPso! : _grassOpaqueBackA2CPso!;
         }
-
         return doubleSided ? OpaqueDoubleA2CPso : OpaqueBackA2CPso;
     }
 
+    /// <summary>Builds one retained instanced grass family and publishes borrowed fields only after every variant exists.</summary>
+    /// <returns>False for disabled or uncompiled profiles, retaining the ordinary instanced fallback.</returns>
     private bool EnsureInstancedGrassPipelines()
     {
-        if (_grassOpaqueBackA2CPso is not null) return true;
-        if (_instancedGrassCompileAttempted || !_instancedGrassProfile.Enabled) return false;
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_instancedGrassProfileChangePending) { return false; }
+        if (_grassOpaqueBackA2CPso is not null) { return true; }
+        if (_instancedGrassCompileAttempted || !_instancedGrassProfile.Enabled) { return false; }
 
+        var pipelineResources = RetainPipelineFamily(4);
         _instancedGrassCompileAttempted = true;
-        var plain = _instancedGrassProfile.TryCompile(
-            nameof(ReferencePipelineFactory12) + " instanced grass route", [], []);
-        if (plain is not ({ } vs, { } ps)) return false;
-
-        _grassOpaqueBackPso = CreatePipelineState(vs, ps, doubleSided: false, blendAttachment: null,
-            depthWriteEnabled: true);
-        _grassOpaqueDoublePso = CreatePipelineState(vs, ps, doubleSided: true, blendAttachment: null,
-            depthWriteEnabled: true);
-
-        if (!AlphaToCoverageAvailable)
+        _instancedGrassPipelineResources = pipelineResources;
+        var published = false;
+        try
         {
-            // Single-sampled scene: A2C aliases the plain variants exactly as the shared PSOs do,
-            // so grass keeps its per-game shader when MSAA is off instead of silently reverting.
-            _grassOpaqueBackA2CPso = _grassOpaqueBackPso;
-            _grassOpaqueDoubleA2CPso = _grassOpaqueDoublePso;
+            var plain = _instancedGrassProfile.TryCompile(
+                nameof(ReferencePipelineFactory12) + " instanced grass route", [], []);
+            if (plain is not ({ } vs, { } ps)) { return false; }
+
+            var back = CreatePipelineState(pipelineResources, 0, vs, ps,
+                new ReferencePipelineRenderState12(DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleSided = CreatePipelineState(pipelineResources, 1, vs, ps,
+                new ReferencePipelineRenderState12(DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
+            var backA2C = back;
+            var doubleA2C = doubleSided;
+            if (AlphaToCoverageAvailable)
+            {
+                var a2c = _instancedGrassProfile.TryCompile(
+                    nameof(ReferencePipelineFactory12) + " instanced grass A2C route",
+                    [], [new ShaderMacro("ALPHA_TO_COVERAGE", "1")]);
+                if (a2c is not (_, { } a2cPs)) { return false; }
+                backA2C = CreatePipelineState(pipelineResources, 2, vs, a2cPs,
+                    new ReferencePipelineRenderState12(DoubleSided: false, BlendAttachment: null,
+                        DepthWriteEnabled: true, AlphaToCoverage: true));
+                doubleA2C = CreatePipelineState(pipelineResources, 3, vs, a2cPs,
+                    new ReferencePipelineRenderState12(DoubleSided: true, BlendAttachment: null,
+                        DepthWriteEnabled: true, AlphaToCoverage: true));
+            }
+
+            // Single-sample coverage handles alias the plain pair; the Shared owner still owns only two PSOs.
+            _grassOpaqueBackPso = back;
+            _grassOpaqueDoublePso = doubleSided;
+            _grassOpaqueBackA2CPso = backA2C;
+            _grassOpaqueDoubleA2CPso = doubleA2C;
+            published = true;
             return true;
         }
-
-        var a2c = _instancedGrassProfile.TryCompile(
-            nameof(ReferencePipelineFactory12) + " instanced grass A2C route",
-            [],
-            [new ShaderMacro("ALPHA_TO_COVERAGE", "1")]);
-        if (a2c is not (_, { } a2cPs))
+        finally
         {
-            DisposeInstancedGrassPipelines();
-            return false;
+            if (!published)
+            {
+                ReleaseUnpublishedPipelineFamily(pipelineResources);
+                _instancedGrassPipelineResources = null;
+            }
         }
-
-        _grassOpaqueBackA2CPso = CreatePipelineState(vs, a2cPs, doubleSided: false, blendAttachment: null,
-            depthWriteEnabled: true, alphaToCoverage: true);
-        _grassOpaqueDoubleA2CPso = CreatePipelineState(vs, a2cPs, doubleSided: true, blendAttachment: null,
-            depthWriteEnabled: true, alphaToCoverage: true);
-        return true;
     }
 
+    /// <summary>Unpublishes the caller-retired grass family before releasing it; a failed owner remains reachable for retry.</summary>
+    /// <remarks>The caller must retire GPU work before replacing the profile. No fence is waited here.</remarks>
     private void DisposeInstancedGrassPipelines()
     {
-        // A2C aliases the plain PSOs when the scene is single-sampled — dispose each object once.
-        if (!ReferenceEquals(_grassOpaqueBackA2CPso, _grassOpaqueBackPso))
-        {
-            _grassOpaqueBackA2CPso?.Dispose();
-        }
-
-        if (!ReferenceEquals(_grassOpaqueDoubleA2CPso, _grassOpaqueDoublePso))
-        {
-            _grassOpaqueDoubleA2CPso?.Dispose();
-        }
-
-        _grassOpaqueBackPso?.Dispose();
-        _grassOpaqueDoublePso?.Dispose();
         _grassOpaqueBackA2CPso = null;
         _grassOpaqueDoubleA2CPso = null;
         _grassOpaqueBackPso = null;
         _grassOpaqueDoublePso = null;
+        if (_instancedGrassPipelineResources is not null)
+        {
+            ReleasePipelineFamily(_instancedGrassPipelineResources);
+            _instancedGrassPipelineResources = null;
+        }
+        RetryPendingPipelineRelease();
     }
 
     /// <summary>Returns the route-local authored blend pipeline with depth writes disabled.</summary>
@@ -869,49 +919,38 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         return CreateNativePipeline(description, pipelineResources);
     }
 
-    /// <summary>Creates a fixed-family pipeline using the same production recipe as dynamic reference blending.</summary>
-    /// <param name="vsBytecode">Borrowed direct or instanced vertex shader.</param>
-    /// <param name="psBytecode">Borrowed game/material pixel shader.</param>
-    /// <param name="doubleSided">Disables back-face culling.</param>
-    /// <param name="blendAttachment">Authored blend attachment, or null for opaque output.</param>
-    /// <param name="depthWriteEnabled">Enables reversed-Z depth writes.</param>
-    /// <param name="decal">Applies the established coplanar depth bias.</param>
-    /// <param name="alphaToCoverage">Enables multisample alpha coverage.</param>
-    /// <param name="depthTestEnabled">Enables the hardware depth comparison.</param>
-    /// <param name="mirrorWinding">Flips front faces for the reflected-view replay.</param>
-    /// <returns>An application-owned fixed-family native pipeline.</returns>
+    /// <summary>Creates one borrowed fixed-family pipeline with the production reference recipe.</summary>
+    /// <param name="pipelineResources">Retained Shared owner for this complete shader family.</param>
+    /// <param name="slot">Unique slot within that family.</param>
+    /// <param name="vsBytecode">Borrowed direct or instanced vertex bytecode.</param>
+    /// <param name="psBytecode">Borrowed game or material pixel bytecode.</param>
+    /// <param name="state">Exact culling, blending, depth, decal, coverage and winding configuration.</param>
+    /// <returns>A borrowed native handle that must not be released independently.</returns>
     private ID3D12PipelineState CreatePipelineState(
+        ShaderPipelineResources pipelineResources,
+        int slot,
         ReadOnlyMemory<byte> vsBytecode,
         ReadOnlyMemory<byte> psBytecode,
-        bool doubleSided,
-        D12.RenderTargetBlendDescription? blendAttachment,
-        bool depthWriteEnabled,
-        bool decal = false,
-        bool alphaToCoverage = false,
-        bool depthTestEnabled = true,
-        bool mirrorWinding = false)
+        ReferencePipelineRenderState12 state)
     {
-        var state = new ReferencePipelineRenderState12(
-            doubleSided, blendAttachment, depthWriteEnabled, decal, alphaToCoverage, depthTestEnabled, mirrorWinding);
         var description = ReferencePipelineRecipe12.CreateGraphicsDescription(
-            _rootSignature.RootSignature, _gpu.SceneSampleCount, vsBytecode, psBytecode, state);
-        return CreateNativePipeline(description);
+            pipelineResources.RootSignature, _gpu.SceneSampleCount, vsBytecode, psBytecode, state);
+        return CreateNativePipeline(description, pipelineResources, slot);
     }
 
-    /// <summary>Measures one native graphics creation while retaining its designated fixed or Shared ownership.</summary>
+    /// <summary>Measures one native graphics creation inside a retained Shared family.</summary>
     /// <param name="description">Complete production graphics description.</param>
-    /// <param name="pipelineResources">Shared slot-zero owner, or null for the existing fixed-family transaction.</param>
-    /// <returns>The created handle, borrowed when a Shared owner was supplied.</returns>
+    /// <param name="pipelineResources">Shared owner retained before this call.</param>
+    /// <param name="slot">Unoccupied family slot, or zero for a dynamic cache entry.</param>
+    /// <returns>The created borrowed handle.</returns>
     private ID3D12PipelineState CreateNativePipeline(
-        GraphicsPipelineStateDescription description, ShaderPipelineResources? pipelineResources = null)
+        GraphicsPipelineStateDescription description, ShaderPipelineResources pipelineResources, int slot = 0)
     {
         var psoStarted = Stopwatch.GetTimestamp();
         var succeeded = false;
         try
         {
-            var pipeline = pipelineResources is null
-                ? TrackConstructionPipeline(_gpu.Device.CreateGraphicsPipelineState(description))
-                : pipelineResources.CreateGraphics(0, description);
+            var pipeline = pipelineResources.CreateGraphics(slot, description);
             succeeded = true;
             return pipeline;
         }
@@ -921,12 +960,14 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
     }
 
+    /// <summary>Publishes the complete optional Oblivion direct-skin pair or retains the ordinary fallback.</summary>
     private void TryCreateDirectClassicSkinPipelines()
     {
-        ID3D12PipelineState? back = null;
-        ID3D12PipelineState? doubleSided = null;
+        ShaderPipelineResources? pipelineResources = null;
+        var published = false;
         try
         {
+            pipelineResources = RetainPipelineFamily(2);
             // Only the TES4 FaceGen direct PSO receives the recovered centroid light/eye varyings.
             // The generic, FNV, modern and instanced vertex permutations retain their existing ABI.
             var vertexShader = CompileEmbeddedShader(
@@ -935,18 +976,17 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             var pixelShader = CompileEmbeddedShader(
                 "reference_classic_skin.frag.hlsl", "main", "ps_5_1");
 
-            back = CreatePipelineState(
-                vertexShader, pixelShader, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleSided = CreatePipelineState(
-                vertexShader, pixelShader, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
+            var back = CreatePipelineState(pipelineResources, 0,
+                vertexShader, pixelShader, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleSided = CreatePipelineState(pipelineResources, 1,
+                vertexShader, pixelShader, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
 
             _directClassicSkinBackPso = back;
             _directClassicSkinDoublePso = doubleSided;
             _directClassicSkinVertexShader = vertexShader;
-            back = null;
-            doubleSided = null;
+            published = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -956,8 +996,10 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
         finally
         {
-            DisposeAbandonedConstructionPipeline(ref doubleSided);
-            DisposeAbandonedConstructionPipeline(ref back);
+            if (!published && pipelineResources is not null)
+            {
+                ReleaseUnpublishedPipelineFamily(pipelineResources);
+            }
         }
     }
 
@@ -965,39 +1007,42 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     /// <param name="vertexShader">Read-only vertex bytecode borrowed during native pipeline creation.</param>
     private void CreateDirectClassicSkinFactorOnePipelines(ReadOnlyMemory<byte> vertexShader)
     {
-        ID3D12PipelineState? back = null;
-        ID3D12PipelineState? doubleSided = null;
+        ShaderPipelineResources? pipelineResources = null;
+        var published = false;
         try
         {
+            pipelineResources = RetainPipelineFamily(2);
             // Reuse the exact ordinary SKIN vertex bytecode and all ordinary PSO state. Only the
             // separately inventoried pixel entry replaces the final RGB lighting factor with one.
             var pixelShader = CompileEmbeddedShader(
                 "reference_classic_skin_factor_one.frag.hlsl", "mainFactorOne", "ps_5_1");
-            back = CreatePipelineState(
-                vertexShader, pixelShader, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleSided = CreatePipelineState(
-                vertexShader, pixelShader, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
+            var back = CreatePipelineState(pipelineResources, 0,
+                vertexShader, pixelShader, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleSided = CreatePipelineState(pipelineResources, 1,
+                vertexShader, pixelShader, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
             _directClassicSkinFactorOneBackPso = back;
             _directClassicSkinFactorOneDoublePso = doubleSided;
-            back = null;
-            doubleSided = null;
+            published = true;
         }
         finally
         {
-            DisposeAbandonedConstructionPipeline(ref doubleSided);
-            DisposeAbandonedConstructionPipeline(ref back);
+            if (!published && pipelineResources is not null)
+            {
+                ReleaseUnpublishedPipelineFamily(pipelineResources);
+            }
         }
     }
 
+    /// <summary>Publishes the complete optional instanced Fallout family or retains the ordinary fallback.</summary>
     private void TryCreateModernStandardOpaquePipelines()
     {
-        ID3D12PipelineState? back = null;
-        ID3D12PipelineState? backCutout = null;
-        ID3D12PipelineState? doubleCutout = null;
+        ShaderPipelineResources? pipelineResources = null;
+        var published = false;
         try
         {
+            pipelineResources = RetainPipelineFamily(3);
             // FXC assigns physical stage-link registers densely. Compile the instanced VS with
             // the same family/alpha axes as its PS so their sparse TEXCOORD semantics land on
             // identical hardware registers; a generic VS cannot link to these compact PS inputs.
@@ -1021,22 +1066,20 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                 new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"),
                 new ShaderMacro("REFERENCE_MODERN_STANDARD_DOUBLE_SIDED", "1"));
 
-            back = CreatePipelineState(
-                backVs, backPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            backCutout = CreatePipelineState(
-                cutoutVs, backCutoutPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleCutout = CreatePipelineState(
-                cutoutVs, doubleCutoutPs, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
+            var back = CreatePipelineState(pipelineResources, 0,
+                backVs, backPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var backCutout = CreatePipelineState(pipelineResources, 1,
+                cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleCutout = CreatePipelineState(pipelineResources, 2,
+                cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
 
             _modernStandardBackPso = back;
             _modernStandardBackCutoutPso = backCutout;
             _modernStandardDoubleCutoutPso = doubleCutout;
-            back = null;
-            backCutout = null;
-            doubleCutout = null;
+            published = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1046,20 +1089,21 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
         finally
         {
-            DisposeAbandonedConstructionPipeline(ref doubleCutout);
-            DisposeAbandonedConstructionPipeline(ref backCutout);
-            DisposeAbandonedConstructionPipeline(ref back);
+            if (!published && pipelineResources is not null)
+            {
+                ReleaseUnpublishedPipelineFamily(pipelineResources);
+            }
         }
     }
 
+    /// <summary>Publishes the complete optional instanced Starfield family or retains the ordinary fallback.</summary>
     private void TryCreateStarfieldDiffuseLitPipelines()
     {
-        ID3D12PipelineState? back = null;
-        ID3D12PipelineState? doubleSided = null;
-        ID3D12PipelineState? backCutout = null;
-        ID3D12PipelineState? doubleCutout = null;
+        ShaderPipelineResources? pipelineResources = null;
+        var published = false;
         try
         {
+            pipelineResources = RetainPipelineFamily(4);
             var backVs = CompileEmbeddedShader(
                 "reference_instanced.vert.hlsl", "main", "vs_5_1",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"));
@@ -1084,27 +1128,24 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1"));
 
-            back = CreatePipelineState(
-                backVs, backPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleSided = CreatePipelineState(
-                backVs, doublePs, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
-            backCutout = CreatePipelineState(
-                cutoutVs, backCutoutPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleCutout = CreatePipelineState(
-                cutoutVs, doubleCutoutPs, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
+            var back = CreatePipelineState(pipelineResources, 0,
+                backVs, backPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleSided = CreatePipelineState(pipelineResources, 1,
+                backVs, doublePs, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
+            var backCutout = CreatePipelineState(pipelineResources, 2,
+                cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleCutout = CreatePipelineState(pipelineResources, 3,
+                cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
 
             _starfieldDiffuseLitBackPso = back;
             _starfieldDiffuseLitDoublePso = doubleSided;
             _starfieldDiffuseLitBackCutoutPso = backCutout;
             _starfieldDiffuseLitDoubleCutoutPso = doubleCutout;
-            back = null;
-            doubleSided = null;
-            backCutout = null;
-            doubleCutout = null;
+            published = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1114,20 +1155,21 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
         finally
         {
-            DisposeAbandonedConstructionPipeline(ref doubleCutout);
-            DisposeAbandonedConstructionPipeline(ref backCutout);
-            DisposeAbandonedConstructionPipeline(ref doubleSided);
-            DisposeAbandonedConstructionPipeline(ref back);
+            if (!published && pipelineResources is not null)
+            {
+                ReleaseUnpublishedPipelineFamily(pipelineResources);
+            }
         }
     }
 
+    /// <summary>Publishes the complete optional direct Fallout family without crossing the instanced shader ABI.</summary>
     private void TryCreateDirectModernStandardOpaquePipelines()
     {
-        ID3D12PipelineState? back = null;
-        ID3D12PipelineState? backCutout = null;
-        ID3D12PipelineState? doubleCutout = null;
+        ShaderPipelineResources? pipelineResources = null;
+        var published = false;
         try
         {
+            pipelineResources = RetainPipelineFamily(3);
             // Compile the per-draw VS with the same family/alpha macros as the compact PS. This is
             // deliberately reference.vert.hlsl, never an alias of the t8/SV_InstanceID ABI.
             var backVs = CompileEmbeddedShader(
@@ -1150,24 +1192,22 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                 new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"),
                 new ShaderMacro("REFERENCE_MODERN_STANDARD_DOUBLE_SIDED", "1"));
 
-            back = CreatePipelineState(
-                backVs, backPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            backCutout = CreatePipelineState(
-                cutoutVs, backCutoutPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleCutout = CreatePipelineState(
-                cutoutVs, doubleCutoutPs, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
+            var back = CreatePipelineState(pipelineResources, 0,
+                backVs, backPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var backCutout = CreatePipelineState(pipelineResources, 1,
+                cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleCutout = CreatePipelineState(pipelineResources, 2,
+                cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
 
             // Publish only after the complete direct family exists. A partially-created family is
-            // never observable, and its tracked PSOs are synchronously abandoned in finally.
+            // never observable; finally releases its retained owner or preserves pending cleanup.
             _directModernStandardBackPso = back;
             _directModernStandardBackCutoutPso = backCutout;
             _directModernStandardDoubleCutoutPso = doubleCutout;
-            back = null;
-            backCutout = null;
-            doubleCutout = null;
+            published = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1177,20 +1217,21 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
         finally
         {
-            DisposeAbandonedConstructionPipeline(ref doubleCutout);
-            DisposeAbandonedConstructionPipeline(ref backCutout);
-            DisposeAbandonedConstructionPipeline(ref back);
+            if (!published && pipelineResources is not null)
+            {
+                ReleaseUnpublishedPipelineFamily(pipelineResources);
+            }
         }
     }
 
+    /// <summary>Publishes the complete optional direct Starfield family without crossing the instanced shader ABI.</summary>
     private void TryCreateDirectStarfieldDiffuseLitPipelines()
     {
-        ID3D12PipelineState? back = null;
-        ID3D12PipelineState? doubleSided = null;
-        ID3D12PipelineState? backCutout = null;
-        ID3D12PipelineState? doubleCutout = null;
+        ShaderPipelineResources? pipelineResources = null;
+        var published = false;
         try
         {
+            pipelineResources = RetainPipelineFamily(4);
             var backVs = CompileEmbeddedShader(
                 "reference.vert.hlsl", "main", "vs_5_1",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"));
@@ -1215,27 +1256,24 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1"));
 
-            back = CreatePipelineState(
-                backVs, backPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleSided = CreatePipelineState(
-                backVs, doublePs, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
-            backCutout = CreatePipelineState(
-                cutoutVs, backCutoutPs, doubleSided: false, blendAttachment: null,
-                depthWriteEnabled: true);
-            doubleCutout = CreatePipelineState(
-                cutoutVs, doubleCutoutPs, doubleSided: true, blendAttachment: null,
-                depthWriteEnabled: true);
+            var back = CreatePipelineState(pipelineResources, 0,
+                backVs, backPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleSided = CreatePipelineState(pipelineResources, 1,
+                backVs, doublePs, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
+            var backCutout = CreatePipelineState(pipelineResources, 2,
+                cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
+            var doubleCutout = CreatePipelineState(pipelineResources, 3,
+                cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(
+                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
 
             _directStarfieldDiffuseLitBackPso = back;
             _directStarfieldDiffuseLitDoublePso = doubleSided;
             _directStarfieldDiffuseLitBackCutoutPso = backCutout;
             _directStarfieldDiffuseLitDoubleCutoutPso = doubleCutout;
-            back = null;
-            doubleSided = null;
-            backCutout = null;
-            doubleCutout = null;
+            published = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1245,10 +1283,10 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
         finally
         {
-            DisposeAbandonedConstructionPipeline(ref doubleCutout);
-            DisposeAbandonedConstructionPipeline(ref backCutout);
-            DisposeAbandonedConstructionPipeline(ref doubleSided);
-            DisposeAbandonedConstructionPipeline(ref back);
+            if (!published && pipelineResources is not null)
+            {
+                ReleaseUnpublishedPipelineFamily(pipelineResources);
+            }
         }
     }
 
@@ -1259,7 +1297,14 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     ///     rasterizer depth bias — reversed-Z stores larger values nearer the light, so pushing
     ///     the stored depth away from the light (the acne fix) means biasing it SMALLER.
     /// </summary>
-    private ID3D12PipelineState CreateShadowPipelineState(ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte>? psBytecode)
+    /// <param name="pipelineResources">Retained mandatory family that owns both shadow variants.</param>
+    /// <param name="slot">Distinct mandatory-family slot for this shadow pipeline.</param>
+    /// <param name="vsBytecode">Instanced shadow-card vertex bytecode.</param>
+    /// <param name="psBytecode">Alpha-test pixel bytecode, or null for opaque depth-only output.</param>
+    /// <returns>A borrowed single-sampled depth pipeline with the established reversed-Z bias.</returns>
+    private ID3D12PipelineState CreateShadowPipelineState(
+        ShaderPipelineResources pipelineResources, int slot,
+        ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte>? psBytecode)
     {
         var rasterizer = new D12.RasterizerDescription
         {
@@ -1282,7 +1327,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
 
         var psoDesc = new GraphicsPipelineStateDescription
         {
-            RootSignature = _rootSignature.RootSignature,
+            RootSignature = pipelineResources.RootSignature,
             VertexShader = vsBytecode,
             PixelShader = psBytecode ?? ReadOnlyMemory<byte>.Empty,
             BlendState = D12.BlendDescription.Opaque,
@@ -1299,7 +1344,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         var succeeded = false;
         try
         {
-            var pipeline = TrackConstructionPipeline(_gpu.Device.CreateGraphicsPipelineState(psoDesc));
+            var pipeline = pipelineResources.CreateGraphics(slot, psoDesc);
             succeeded = true;
             return pipeline;
         }
@@ -1382,25 +1427,53 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         return resource;
     }
 
-    /// <summary>Retains a fixed-family allocation in the unpublished construction transaction.</summary>
-    /// <param name="pipeline">Native pipeline still owned directly by this application factory.</param>
-    /// <returns>The same native handle for its fixed-family field.</returns>
-    private ID3D12PipelineState TrackConstructionPipeline(ID3D12PipelineState pipeline)
+    /// <summary>Retains an independent Shared family before shader compilation or native pipeline creation.</summary>
+    /// <param name="capacity">Maximum number of native pipelines in this complete family.</param>
+    /// <returns>A retained owner initialized against the existing world root.</returns>
+    /// <remarks>Pending unpublished cleanup must succeed before another family can be allocated.</remarks>
+    private ShaderPipelineResources RetainPipelineFamily(int capacity)
     {
-        _constructionTransaction?.Track(pipeline);
-        return pipeline;
+        RetryPendingPipelineRelease();
+        _pipelineFamilies.EnsureCapacity(_pipelineFamilies.Count + 1);
+        _constructionTransaction?.Reserve();
+        var pipelineResources = _rootSignature.CreatePipelineResources(capacity);
+        _pipelineFamilies.Add(pipelineResources);
+        _constructionTransaction?.Track(pipelineResources);
+        return pipelineResources;
     }
 
-    private void DisposeAbandonedConstructionPipeline(ref ID3D12PipelineState? pipeline)
+    /// <summary>Releases a retired or unpublished family, removing ownership only after successful cleanup.</summary>
+    /// <param name="pipelineResources">Retained owner whose native users have already retired.</param>
+    private void ReleasePipelineFamily(ShaderPipelineResources pipelineResources)
     {
-        if (pipeline is null)
-        {
-            return;
-        }
+        pipelineResources.Dispose();
+        _constructionTransaction?.Forget(pipelineResources);
+        _pipelineFamilies.Remove(pipelineResources);
+    }
 
-        _constructionTransaction?.Forget(pipeline);
-        pipeline.Dispose();
-        pipeline = null;
+    /// <summary>Attempts unpublished cleanup without hiding the original creation failure or losing its owner.</summary>
+    /// <param name="pipelineResources">Incomplete family that has never been used by a command list.</param>
+    /// <remarks>A failed release is retried before new family creation and by final disposal.</remarks>
+    private void ReleaseUnpublishedPipelineFamily(ShaderPipelineResources pipelineResources)
+    {
+        _pendingPipelineRelease = pipelineResources;
+        try
+        {
+            RetryPendingPipelineRelease();
+        }
+        catch (Exception cleanupError) when (cleanupError is not OutOfMemoryException)
+        {
+            BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn(
+                "ReferencePipelineFactory12: unpublished pipeline cleanup remains pending: {0}", cleanupError.Message);
+        }
+    }
+
+    /// <summary>Retries the retained unpublished family before permitting another native family allocation.</summary>
+    private void RetryPendingPipelineRelease()
+    {
+        if (_pendingPipelineRelease is null) { return; }
+        ReleasePipelineFamily(_pendingPipelineRelease);
+        _pendingPipelineRelease = null;
     }
 
     /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
@@ -1414,7 +1487,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         GpuShaderCompiler12.Compile(name, entryPoint, profile, macros);
 
     /// <summary>Releases caller-retired fixed pipelines and Shared route caches, retaining failed actions for retry.</summary>
-    /// <remarks>Alias handles are registered once. This method does not establish GPU retirement.</remarks>
+    /// <remarks>Only family owners are released; borrowed aliases are never disposed. This method does not establish GPU retirement.</remarks>
     /// <exception cref="InvalidOperationException">Called from another managed thread.</exception>
     /// <exception cref="AggregateException">One or more releases remain pending.</exception>
     public void Dispose()
@@ -1426,80 +1499,25 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             _disposed = true;
         }
         _retiredResources!.Dispose();
-        _ownedMirrorPsos.Clear();
-        _independentSkinPipelines.Clear();
+        _pipelineFamilies.Clear();
+        _pendingPipelineRelease = null;
+        _instancedGrassPipelineResources = null;
         _directClassicSkinVertexShader = null;
         _oblivionEyePso = null;
     }
 
-    /// <summary>Registers route owners and each unique application-owned fixed handle exactly once.</summary>
-    /// <returns>A retained collection that can retry failed siblings independently.</returns>
+    /// <summary>Registers route caches and retained Shared families, including incomplete families with pending cleanup.</summary>
+    /// <returns>A retained collection that independently retries failed child releases.</returns>
     private RetiredResourceDisposal PrepareRetiredResources()
     {
         var retired = new RetiredResourceDisposal();
         retired.Add(_sharedRoute, "shared reference blend route");
         retired.Add(_grassRoute, "direct grass blend route");
         retired.Add(_instancedGrassBlendRoute, "instanced grass blend route");
-        var unique = new HashSet<ID3D12PipelineState>(ReferenceEqualityComparer.Instance);
-        ID3D12PipelineState?[] fixedPipelines =
-        [
-            _directClassicSkinFactorOneDoublePso,
-            _oblivionEyePso,
-            _directClassicSkinFactorOneBackPso,
-            _directClassicSkinDoublePso,
-            _directClassicSkinBackPso,
-            _directStarfieldDiffuseLitDoubleCutoutPso,
-            _directStarfieldDiffuseLitBackCutoutPso,
-            _directStarfieldDiffuseLitDoublePso,
-            _directStarfieldDiffuseLitBackPso,
-            _directModernStandardDoubleCutoutPso,
-            _directModernStandardBackCutoutPso,
-            _directModernStandardBackPso,
-            _starfieldDiffuseLitDoubleCutoutPso,
-            _starfieldDiffuseLitBackCutoutPso,
-            _starfieldDiffuseLitDoublePso,
-            _starfieldDiffuseLitBackPso,
-            _modernStandardDoubleCutoutPso,
-            _modernStandardBackCutoutPso,
-            _modernStandardBackPso,
-            ShadowAlphaTestPso,
-            ShadowOpaquePso,
-            OpaqueDoubleDecalPso,
-            OpaqueBackDecalPso,
-            OpaqueDoublePso,
-            OpaqueBackPso,
-            DirectOpaqueDoubleDecalPso,
-            DirectOpaqueBackDecalPso,
-            DirectOpaqueDoublePso,
-            DirectOpaqueBackPso,
-            DirectOpaqueDoubleDecalNoDepthPso,
-            DirectOpaqueBackDecalNoDepthPso,
-            DirectOpaqueDoubleNoDepthPso,
-            DirectOpaqueBackNoDepthPso,
-            OpaqueDoubleA2CPso,
-            OpaqueBackA2CPso,
-            DirectOpaqueDoubleA2CPso,
-            DirectOpaqueBackA2CPso,
-            DirectOpaqueDoubleDecalA2CPso,
-            DirectOpaqueBackDecalA2CPso,
-            DirectOpaqueDoubleNoDepthA2CPso,
-            DirectOpaqueBackNoDepthA2CPso,
-            DirectOpaqueDoubleDecalNoDepthA2CPso,
-            DirectOpaqueBackDecalNoDepthA2CPso,
-            _grassOpaqueBackPso,
-            _grassOpaqueDoublePso,
-            _grassOpaqueBackA2CPso,
-            _grassOpaqueDoubleA2CPso,
-        ];
-        foreach (var pipeline in fixedPipelines)
+        retired.Add(_independentSkinPipelines, "independent classic-skin pipelines");
+        for (var index = _pipelineFamilies.Count - 1; index >= 0; index--)
         {
-            if (pipeline is not null) { unique.Add(pipeline); }
-        }
-        unique.UnionWith(_ownedMirrorPsos);
-        unique.UnionWith(_independentSkinPipelines.Values);
-        foreach (var pipeline in unique)
-        {
-            retired.Add(pipeline, "fixed reference pipeline");
+            retired.Add(_pipelineFamilies[index], "reference pipeline family");
         }
         return retired;
     }
@@ -1510,9 +1528,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     {
         if (Environment.CurrentManagedThreadId != _ownerThreadId)
         {
-            throw new InvalidOperationException("Reference pipelines must be disposed on their creating thread.");
+            throw new InvalidOperationException("Reference pipelines must be accessed on their creating thread.");
         }
     }
 
 }
-#endif

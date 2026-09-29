@@ -254,6 +254,7 @@ public sealed class FnvGrassShaderTests
         Assert.Equal(1, SourceContract.CountOccurrences(perDraw, "worldPos.w = 1.0;"));
     }
 
+    /// <summary>Preserves both grass draw routes and publishes single-sample coverage aliases as a complete family.</summary>
     [Fact]
     public void RendererRoutesBothGrassDrawSitesThroughTheSameSeam()
     {
@@ -271,8 +272,12 @@ public sealed class FnvGrassShaderTests
 
         // Single-sampled scenes alias A2C onto the plain grass PSOs, so the per-game shader is not
         // silently dropped when MSAA is off.
-        Assert.Contains("_grassOpaqueBackA2CPso = _grassOpaqueBackPso;", factory, StringComparison.Ordinal);
-        Assert.Contains("_grassOpaqueDoubleA2CPso = _grassOpaqueDoublePso;", factory, StringComparison.Ordinal);
+        var create = SourceContract.Extract(factory,
+            "private bool EnsureInstancedGrassPipelines()", "private void DisposeInstancedGrassPipelines()");
+        SourceContract.AssertOrder(create,
+            "var backA2C = back;", "var doubleA2C = doubleSided;", "if (AlphaToCoverageAvailable)",
+            "_grassOpaqueBackPso = back;", "_grassOpaqueDoublePso = doubleSided;",
+            "_grassOpaqueBackA2CPso = backA2C;", "_grassOpaqueDoubleA2CPso = doubleA2C;", "published = true;");
         // Fail-soft: a compile failure keeps the shared pipelines rather than throwing.
         Assert.Contains("return doubleSided ? OpaqueDoubleA2CPso : OpaqueBackA2CPso;", factory,
             StringComparison.Ordinal);

@@ -113,10 +113,10 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             create, $"new ShaderMacro(\"{DoubleSidedMacro}\", \"1\")"));
         Assert.Equal(2, SourceContract.CountOccurrences(
             create, "\"reference_instanced.vert.hlsl\", \"main\", \"vs_5_1\""));
-        Assert.Contains("backVs, backPs, doubleSided: false", create, StringComparison.Ordinal);
-        Assert.Contains("cutoutVs, backCutoutPs, doubleSided: false", create,
+        Assert.Contains("backVs, backPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create, StringComparison.Ordinal);
+        Assert.Contains("cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create,
             StringComparison.Ordinal);
-        Assert.Contains("cutoutVs, doubleCutoutPs, doubleSided: true", create,
+        Assert.Contains("cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(\n                    DoubleSided: true", create,
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             create,
@@ -126,10 +126,10 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             "_modernStandardBackPso = back;",
             "_modernStandardBackCutoutPso = backCutout;",
             "_modernStandardDoubleCutoutPso = doubleCutout;",
+            "published = true;",
             "finally",
-            "DisposeAbandonedConstructionPipeline(ref doubleCutout);",
-            "DisposeAbandonedConstructionPipeline(ref backCutout);",
-            "DisposeAbandonedConstructionPipeline(ref back);");
+            "if (!published && pipelineResources is not null)",
+            "ReleaseUnpublishedPipelineFamily(pipelineResources);");
         Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException)", create,
             StringComparison.Ordinal);
 
@@ -165,10 +165,10 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
         Assert.Equal(2, SourceContract.CountOccurrences(
             directCreate, "\"reference.vert.hlsl\", \"main\", \"vs_5_1\""));
         Assert.DoesNotContain("reference_instanced.vert.hlsl", directCreate, StringComparison.Ordinal);
-        Assert.Equal(3, SourceContract.CountOccurrences(directCreate, "blendAttachment: null"));
-        Assert.Equal(3, SourceContract.CountOccurrences(directCreate, "depthWriteEnabled: true"));
-        Assert.DoesNotContain("alphaToCoverage:", directCreate, StringComparison.Ordinal);
-        Assert.DoesNotContain("decal:", directCreate, StringComparison.Ordinal);
+        Assert.Equal(3, SourceContract.CountOccurrences(directCreate, "BlendAttachment: null"));
+        Assert.Equal(3, SourceContract.CountOccurrences(directCreate, "DepthWriteEnabled: true"));
+        Assert.DoesNotContain("AlphaToCoverage:", directCreate, StringComparison.Ordinal);
+        Assert.DoesNotContain("Decal:", directCreate, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             directCreate,
             "back = CreatePipelineState(",
@@ -177,10 +177,10 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             "_directModernStandardBackPso = back;",
             "_directModernStandardBackCutoutPso = backCutout;",
             "_directModernStandardDoubleCutoutPso = doubleCutout;",
+            "published = true;",
             "finally",
-            "DisposeAbandonedConstructionPipeline(ref doubleCutout);",
-            "DisposeAbandonedConstructionPipeline(ref backCutout);",
-            "DisposeAbandonedConstructionPipeline(ref back);");
+            "if (!published && pipelineResources is not null)",
+            "ReleaseUnpublishedPipelineFamily(pipelineResources);");
         Assert.Contains("public bool DirectModernStandardOpaqueAvailable =>", route,
             StringComparison.Ordinal);
         Assert.Contains("public bool TryGetDirectModernStandardOpaquePso(", route,
@@ -198,15 +198,10 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             route,
             StringComparison.Ordinal);
 
-        Assert.Contains("_modernStandardDoubleCutoutPso,", retirement, StringComparison.Ordinal);
-        Assert.Contains("_modernStandardBackCutoutPso,", retirement, StringComparison.Ordinal);
-        Assert.Contains("_modernStandardBackPso,", retirement, StringComparison.Ordinal);
-        Assert.Contains("_directModernStandardDoubleCutoutPso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_directModernStandardBackCutoutPso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_directModernStandardBackPso,", retirement,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(create, "pipelineResources = RetainPipelineFamily(3);", "CompileEmbeddedShader(");
+        SourceContract.AssertOrder(directCreate, "pipelineResources = RetainPipelineFamily(3);", "CompileEmbeddedShader(");
+        Assert.Contains("retired.Add(_pipelineFamilies[index],", retirement, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Dispose();", retirement, StringComparison.Ordinal);
 
         // Specialized main-pass shaders intentionally omit the neutral clip instruction. Every
         // possible mirror replay route must therefore map back to an uber PSO that consumes b3.

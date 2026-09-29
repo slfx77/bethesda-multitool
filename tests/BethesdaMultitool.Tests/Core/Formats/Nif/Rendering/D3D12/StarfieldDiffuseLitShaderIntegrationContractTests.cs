@@ -225,11 +225,11 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             create, $"new ShaderMacro(\"{DoubleSidedMacro}\", \"1\")"));
         Assert.Equal(2, SourceContract.CountOccurrences(
             create, "\"reference_instanced.vert.hlsl\", \"main\", \"vs_5_1\""));
-        Assert.Contains("backVs, backPs, doubleSided: false", create, StringComparison.Ordinal);
-        Assert.Contains("backVs, doublePs, doubleSided: true", create, StringComparison.Ordinal);
-        Assert.Contains("cutoutVs, backCutoutPs, doubleSided: false", create,
+        Assert.Contains("backVs, backPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create, StringComparison.Ordinal);
+        Assert.Contains("backVs, doublePs, new ReferencePipelineRenderState12(\n                    DoubleSided: true", create, StringComparison.Ordinal);
+        Assert.Contains("cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create,
             StringComparison.Ordinal);
-        Assert.Contains("cutoutVs, doubleCutoutPs, doubleSided: true", create,
+        Assert.Contains("cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(\n                    DoubleSided: true", create,
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             create,
@@ -241,11 +241,10 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "_starfieldDiffuseLitDoublePso = doubleSided;",
             "_starfieldDiffuseLitBackCutoutPso = backCutout;",
             "_starfieldDiffuseLitDoubleCutoutPso = doubleCutout;",
+            "published = true;",
             "finally",
-            "DisposeAbandonedConstructionPipeline(ref doubleCutout);",
-            "DisposeAbandonedConstructionPipeline(ref backCutout);",
-            "DisposeAbandonedConstructionPipeline(ref doubleSided);",
-            "DisposeAbandonedConstructionPipeline(ref back);");
+            "if (!published && pipelineResources is not null)",
+            "ReleaseUnpublishedPipelineFamily(pipelineResources);");
         Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException)", create,
             StringComparison.Ordinal);
 
@@ -277,10 +276,10 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         Assert.Equal(2, SourceContract.CountOccurrences(
             directCreate, "\"reference.vert.hlsl\", \"main\", \"vs_5_1\""));
         Assert.DoesNotContain("reference_instanced.vert.hlsl", directCreate, StringComparison.Ordinal);
-        Assert.Equal(4, SourceContract.CountOccurrences(directCreate, "blendAttachment: null"));
-        Assert.Equal(4, SourceContract.CountOccurrences(directCreate, "depthWriteEnabled: true"));
-        Assert.DoesNotContain("alphaToCoverage:", directCreate, StringComparison.Ordinal);
-        Assert.DoesNotContain("decal:", directCreate, StringComparison.Ordinal);
+        Assert.Equal(4, SourceContract.CountOccurrences(directCreate, "BlendAttachment: null"));
+        Assert.Equal(4, SourceContract.CountOccurrences(directCreate, "DepthWriteEnabled: true"));
+        Assert.DoesNotContain("AlphaToCoverage:", directCreate, StringComparison.Ordinal);
+        Assert.DoesNotContain("Decal:", directCreate, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             directCreate,
             "back = CreatePipelineState(",
@@ -291,11 +290,10 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "_directStarfieldDiffuseLitDoublePso = doubleSided;",
             "_directStarfieldDiffuseLitBackCutoutPso = backCutout;",
             "_directStarfieldDiffuseLitDoubleCutoutPso = doubleCutout;",
+            "published = true;",
             "finally",
-            "DisposeAbandonedConstructionPipeline(ref doubleCutout);",
-            "DisposeAbandonedConstructionPipeline(ref backCutout);",
-            "DisposeAbandonedConstructionPipeline(ref doubleSided);",
-            "DisposeAbandonedConstructionPipeline(ref back);");
+            "if (!published && pipelineResources is not null)",
+            "ReleaseUnpublishedPipelineFamily(pipelineResources);");
         Assert.Contains("public bool DirectStarfieldDiffuseLitOpaqueAvailable =>", route,
             StringComparison.Ordinal);
         Assert.Contains("public bool TryGetDirectStarfieldDiffuseLitPso(", route,
@@ -316,23 +314,12 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         Assert.Contains("_mirrorPsoMap[_starfieldDiffuseLitBackCutoutPso] = mirrorBack;", source,
             StringComparison.Ordinal);
         Assert.Contains("_mirrorPsoMap[_starfieldDiffuseLitDoubleCutoutPso] = OpaqueDoublePso;", source,
-            StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitDoubleCutoutPso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitBackCutoutPso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitDoublePso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_starfieldDiffuseLitBackPso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitDoubleCutoutPso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitBackCutoutPso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitDoublePso,", retirement,
-            StringComparison.Ordinal);
-        Assert.Contains("_directStarfieldDiffuseLitBackPso,", retirement,
-            StringComparison.Ordinal);
+            StringComparison.Ordinal);        SourceContract.AssertOrder(create, "pipelineResources = RetainPipelineFamily(4);", "CompileEmbeddedShader(");
+        SourceContract.AssertOrder(directCreate, "pipelineResources = RetainPipelineFamily(4);", "CompileEmbeddedShader(");
+        Assert.Contains("retired.Add(_pipelineFamilies[index],", retirement, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Dispose();", retirement, StringComparison.Ordinal);
+
+
     }
 
     [Fact]

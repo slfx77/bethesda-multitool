@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Abstractions;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Games;
 using Slfx77.Multitool.Core.Lifetime;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
@@ -47,12 +49,13 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     private readonly ReadOnlyMemory<byte> _pixelShader;
     private bool _retired;
 
-    /// <summary>Creates the real world root, separate route caches and one four-sample scene target.</summary>
-    internal ReferencePipelineGpuFixture()
+    /// <summary>Creates the real world root, separate route caches and one explicitly sampled scene target.</summary>
+    /// <param name="sampleCount">One or four scene samples; ordinary dynamic-recipe tests retain four.</param>
+    internal ReferencePipelineGpuFixture(int sampleCount = 4)
     {
         try
         {
-            _gpu = Own(CreateFourSampleDevice(), 5);
+            _gpu = Own(CreateSampledDevice(sampleCount), 5);
             _recorder = Own(new GpuCommandRecorder12(_gpu), 0);
             _root = Own(GpuRootSignature12.Create(_gpu), 4);
             _vertexShader = GpuShaderCompiler12.CompileSource(
@@ -75,7 +78,9 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
             _gpu.Device.CreateDepthStencilView(_target.DepthResource, new DepthStencilViewDescription
             {
                 Format = Format.D32_Float,
-                ViewDimension = DepthStencilViewDimension.Texture2DMultisampled
+                ViewDimension = _target.SampleCount > 1
+                    ? DepthStencilViewDimension.Texture2DMultisampled
+                    : DepthStencilViewDimension.Texture2D
             }, _depthViews.GetCPUDescriptorHandleForHeapStart());
             VerifyDevice("reference fixture initialization");
         }
@@ -103,6 +108,108 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
 
     /// <summary>Gets callback executions so cache hits can be distinguished from native re-creation.</summary>
     internal int PipelineCreations { get; private set; }
+
+    /// <summary>Retains an actual full reference factory under a bounded, restored game-specialization override.</summary>
+    /// <param name="game">Game whose ordinary optional families are requested.</param>
+    /// <param name="shaderOverride">Exact modern-specialization override, or null for the normal game default.</param>
+    /// <returns>The fixture-retained factory over the same live world root.</returns>
+    internal ReferencePipelineFactory12 CreateFactory(BethesdaGame game, string? shaderOverride = null)
+    {
+        var previous = Environment.GetEnvironmentVariable(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
+        try
+        {
+            Environment.SetEnvironmentVariable(EnvironmentVariables.Viewer.ReferenceModernStandardShader, shaderOverride);
+            return Own(new ReferencePipelineFactory12(_gpu, _root, game), 3);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(EnvironmentVariables.Viewer.ReferenceModernStandardShader, previous);
+        }
+    }
+
+    /// <summary>Establishes an ordinary fence before a caller changes a factory profile or releases its pipelines.</summary>
+    internal void RetireGpu() => _recorder.WaitForGpuIdle();
+
+    /// <summary>Fences and releases one retained factory while leaving sibling routes and the world root usable.</summary>
+    /// <param name="factory">Fixture-retained factory whose submitted uses are complete.</param>
+    internal void DisposeFactory(ReferencePipelineFactory12 factory)
+    {
+        RetireGpu();
+        factory.Dispose();
+    }
+
+    /// <summary>Runs the actual instanced shadow vertex shader into a single-sample depth-only target.</summary>
+    /// <param name="factory">The full production factory supplying its opaque shadow pipeline.</param>
+    /// <param name="reversedWinding">Reverses the mesh winding to verify the shadow pass remains double-sided.</param>
+    /// <param name="clearDepth">Existing reversed-Z occluder depth.</param>
+    /// <returns>The actual D32 depth values after copy and fence completion.</returns>
+    internal float[] CaptureOpaqueShadow(ReferencePipelineFactory12 factory, bool reversedWinding = false,
+        float clearDepth = 0)
+    {
+        var depth = Own(_gpu.Device.CreateCommittedResource<ID3D12Resource>(HeapProperties.DefaultHeapProperties,
+            HeapFlags.None, ResourceDescription.Texture2D(Format.R32_Typeless, Size, Size, 1, 1, 1, 0,
+                ResourceFlags.AllowDepthStencil), ResourceStates.DepthWrite,
+            new ClearValue(Format.D32_Float, 0, 0)));
+        var views = Own(_gpu.Device.CreateDescriptorHeap<ID3D12DescriptorHeap>(
+            new DescriptorHeapDescription(DescriptorHeapType.DepthStencilView, 1)));
+        var dsv = views.GetCPUDescriptorHandleForHeapStart();
+        _gpu.Device.CreateDepthStencilView(depth, new DepthStencilViewDescription
+        {
+            Format = Format.D32_Float, ViewDimension = DepthStencilViewDimension.Texture2D
+        }, dsv);
+        var footprints = new PlacedSubresourceFootPrint[1];
+        _gpu.Device.GetCopyableFootprints(depth.Description, 0, 1, 0, footprints, new uint[1], new ulong[1], out var byteCount);
+        var readback = Own(_gpu.Device.CreateCommittedResource<ID3D12Resource>(HeapProperties.ReadbackHeapProperties,
+            HeapFlags.None, ResourceDescription.Buffer(byteCount), ResourceStates.CopyDest));
+        // The shadow b0 layout is 352 bytes: view-projection at 0, wind matrices at 64,
+        // and the unused card basis at 320. Padding is zeroed; b1 leaves WindMatrixValid
+        // and the leaf/material flags clear, so those optional deformation inputs stay inert.
+        var frame = Upload<Matrix4x4>([Matrix4x4.Identity], 512);
+        // t8 contains one 64-byte world matrix. The zeroed b1 tail keeps InstanceBase at 0;
+        // its first float4 is AlphaState, and the complete InstanceDraw layout fits 256 bytes.
+        var instance = Upload<Matrix4x4>([Matrix4x4.Identity]);
+        var draw = Upload<Vector4>([new Vector4(0, -1, 1, 0)], 512);
+        var atmosphere = Upload<byte>(new byte[1024]);
+
+        _recorder.BeginFrame();
+        var commands = _recorder.CommandList;
+        commands.OMSetRenderTargets(Array.Empty<CpuDescriptorHandle>(), dsv);
+        commands.ClearDepthStencilView(dsv, ClearFlags.Depth, clearDepth, 0);
+        commands.RSSetViewport(new Viewport(0, 0, Size, Size, 0, 1));
+        commands.RSSetScissorRect(Size, Size);
+        commands.SetGraphicsRootSignature(_root.RootSignature);
+        commands.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, frame.GPUVirtualAddress);
+        commands.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, draw.GPUVirtualAddress);
+        commands.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.AtmosphereCbv, atmosphere.GPUVirtualAddress);
+        commands.SetGraphicsRootShaderResourceView(GpuRootSignature12.Slots.ReferenceInstanceSrv, instance.GPUVirtualAddress);
+        commands.SetPipelineState(factory.ShadowOpaquePso);
+        commands.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        commands.IASetVertexBuffers(0, GpuMeshBufferFactory12.VertexBufferViewOf(
+            _vertices, checked((uint)GpuMeshUploader.GpuVertexSize)));
+        commands.DrawInstanced(6, 1, reversedWinding ? 6u : 0u, 0);
+        commands.ResourceBarrierTransition(depth, ResourceStates.DepthWrite, ResourceStates.CopySource);
+        commands.CopyTextureRegion(new TextureCopyLocation(readback, footprints[0]), 0, 0, 0,
+            new TextureCopyLocation(depth));
+        commands.ResourceBarrierTransition(depth, ResourceStates.CopySource, ResourceStates.DepthWrite);
+        _recorder.EndFrame();
+        RetireGpu();
+        VerifyDevice("completed reference shadow frame");
+        var result = new float[Size * Size];
+        var mapped = readback.Map<byte>(0, checked((int)byteCount));
+        try
+        {
+            for (var y = 0; y < Size; y++)
+            {
+                for (var x = 0; x < Size; x++)
+                {
+                    var offset = checked((int)footprints[0].Offset + y * (int)footprints[0].Footprint.RowPitch + x * sizeof(float));
+                    result[y * Size + x] = MemoryMarshal.Read<float>(mapped[offset..]);
+                }
+            }
+        }
+        finally { readback.Unmap(0, new Vortice.Direct3D12.Range(0, 0)); }
+        return result;
+    }
 
     /// <summary>Creates or retrieves an authored blend key through the production route and recipe.</summary>
     /// <param name="route">Independent shader route whose cache owns the result.</param>
@@ -170,14 +277,19 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
             : default, "ReferencePipelineGpuFixture");
     }
 
-    /// <summary>Requests four-sample WARP independently of the caller's interactive viewport override.</summary>
+    /// <summary>Requests the specified WARP sample count independently of the caller's interactive viewport override.</summary>
+    /// <param name="sampleCount">One or four supported scene samples.</param>
     /// <returns>The retained software device, or throws if native creation fails.</returns>
-    private static GpuDevice12 CreateFourSampleDevice()
+    private static GpuDevice12 CreateSampledDevice(int sampleCount)
     {
+        if (sampleCount is not (1 or 4))
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleCount));
+        }
         var previous = Environment.GetEnvironmentVariable(GpuDevice12.SceneSampleCountEnvironmentVariable);
         try
         {
-            Environment.SetEnvironmentVariable(GpuDevice12.SceneSampleCountEnvironmentVariable, "4");
+            Environment.SetEnvironmentVariable(GpuDevice12.SceneSampleCountEnvironmentVariable, sampleCount == 1 ? "1" : "4");
             return GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly)
                 ?? throw new InvalidOperationException("WARP did not create the reference pipeline test device.");
         }
