@@ -21,6 +21,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Procedural;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.Resources;
+using Slfx77.Multitool.Core.Lifetime;
 using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
@@ -81,6 +82,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
     // durable cache state until that list is submitted. One enlistment covers every upload in the
     // open frame; commit/rollback is delivered synchronously by GpuCommandRecorder12.
     private readonly List<PendingMeshPublication> _pendingMeshPublications = new();
+    // Retains mesh-to-deletion-queue transfers that failed after their LRU/pending owner retired.
+    private readonly RetiredResourceDisposal _retiredMeshes = new();
+    private RetiredResourceDisposal? _shutdownResources;
     // Resident-mesh LRU. Render-thread only — LruCache's lock-free single-threaded contract.
     // Eviction runs the GPU residency cascade via onEvicted → CachedNifMesh12.Dispose (deferred
     // arena free + per-submesh texture refcount release). Node values are mutated IN PLACE after
@@ -250,8 +254,17 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             .RegisterWith(ResourceRegistry.Instance, "reference-collision");
     }
 
+    /// <summary>Retains an evicted mesh before clearing its node and invalidates every cached draw snapshot.</summary>
+    /// <param name="cacheKey">Exact retired LRU key, including its material variant.</param>
+    /// <param name="node">Removed node whose pending or resident ownership must survive failed cleanup.</param>
     private void OnMeshNodeEvicted(string cacheKey, Node node)
     {
+        var mesh = node.Mesh;
+        if (mesh is not null)
+        {
+            SafeDisposePendingMesh(mesh, cacheKey, "resident-eviction");
+            node.Mesh = null;
+        }
         _collisionRecovery.RemoveOwner(node.DecodePath, cacheKey);
         ClearMaterializationRetry(node);
         if (node.PendingPublication is { } pending)
@@ -262,12 +275,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             pending.Evicted = true;
             node.PendingPublication = null;
         }
-        node.Mesh?.Dispose();
         // Any eviction invalidates frozen (reused) reference batches: their instance lists key on
         // CachedSubmesh12 objects whose GPU buffers just entered the deletion queue. The renderer
         // compares this against its build snapshot.
         EvictionGeneration++;
-        if (GeometryArenaDiagnostics.AuditEnabled && node.Mesh is not null)
+        if (GeometryArenaDiagnostics.AuditEnabled && mesh is not null)
         {
             RendererProfilerTrace.Event("geometry-arena", new Dictionary<string, object?>
             {
@@ -610,6 +622,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         _frameUploadMsConsumed = 0;
         _textureCache.ResetFrameStats(FrameBudgetScale);
         PruneCompletedDecodeTasks();
+        RetryRetiredMeshDisposals();
         ReleaseDrainedArenaBlocks();
     }
 
@@ -848,11 +861,33 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         return null;
     }
 
+    /// <summary>Stops producers and retries staged cache cleanup before releasing the geometry arena.</summary>
+    /// <remarks>The caller must first retire native GPU users. Failed mesh transfers remain owned and
+    /// block arena release; another owner-thread disposal call retries only unfinished stages.</remarks>
+    /// <exception cref="AggregateException">A release failed and remains retained for retry.</exception>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_shutdownResources is null)
+        {
+            // Build the complete release graph before publication so admission failure leaves every
+            // original field available. Equal-stage caches are independent after producer shutdown.
+            var shutdown = new RetiredResourceDisposal();
+            shutdown.Add(StopDecodeWorkForDispose, "mesh decode and persistence workers");
+            shutdown.Add(_meshLru, "resident mesh LRU", 1);
+            shutdown.Add(_decodeQueue.Clear, "queued mesh decodes", 1);
+            shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
+            shutdown.Add(_collisionLru, "collision mesh LRU", 1);
+            shutdown.Add(_retiredMeshes, "mesh retirement transfers", 2);
+            shutdown.Add(_geometryArena, "mesh geometry arena", 3);
+            _shutdownResources = shutdown;
+        }
         _disposed = true;
+        _shutdownResources.Dispose();
+    }
 
+    /// <summary>Resolves pending publications and drains decode/persistence producers without pumping the UI thread.</summary>
+    private void StopDecodeWorkForDispose()
+    {
         // Ordinarily EndFrame/AbortFrame has already resolved this list. Keep teardown robust when
         // a host disposes after abandoning its render loop without delivering that boundary.
         RollbackPendingPublicationsNoThrow(invalidateBatches: false, preserveRetries: false);
@@ -890,26 +925,15 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         }
 
         _persistentDecodedCache?.LogStatistics();
+    }
 
-        // Unregisters, then evicts every node LRU-tail-first through onEvicted (Mesh?.Dispose()).
-        // Cross-mesh disposal order carries no correctness weight: texture refcount releases are
-        // commutative and the deletion queue is order-insensitive; the host has already called
-        // WaitForGpuIdle.
-        _meshLru.Dispose();
-        _decodeQueue.Clear();
+    /// <summary>Releases decoded entries under their existing lock after decode and persistence workers stop.</summary>
+    private void DisposeDecodedLru()
+    {
         lock (_decodedCacheLock)
         {
-            // Unregisters from the resource registry, then drops every entry (no onEvicted).
             _decodedLru.Dispose();
         }
-
-        // Render-thread cache (no onEvicted); the host has already idled the GPU + stopped the loop.
-        _collisionLru.Dispose();
-
-        // Frees the arena's UPLOAD blocks. The host calls WaitForGpuIdle before disposing this cache,
-        // so no draw still references them; any arena frees the meshes above enqueued on the deletion
-        // queue become no-ops (GpuGeometryArena12.Free is disposed-guarded).
-        _geometryArena.Dispose();
     }
 
     private void DrainDecodeTasksForDispose()
@@ -1384,18 +1408,28 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         }
     }
 
-    private static void SafeDisposePendingMesh(
+    /// <summary>Retains a mesh's retryable disposal before its previous owner drops the reference.</summary>
+    /// <param name="mesh">Inactive mesh whose resource transfer still needs to succeed.</param>
+    /// <param name="cacheKey">Exact cache identity used to diagnose a rejected transfer.</param>
+    /// <param name="reason">Eviction or submission-outcome route requesting retirement.</param>
+    private void SafeDisposePendingMesh(
         CachedNifMesh12 mesh, string cacheKey, string reason)
+    {
+        _retiredMeshes.Add(mesh, $"mesh '{cacheKey}' ({reason})");
+        RetryRetiredMeshDisposals();
+    }
+
+    /// <summary>Retries admitted mesh transfers during frame maintenance without escaping submission callbacks.</summary>
+    private void RetryRetiredMeshDisposals()
     {
         try
         {
-            mesh.Dispose();
+            _retiredMeshes.Dispose();
         }
         catch (Exception ex)
         {
             Log.Warn(
-                "ReferenceMeshCache12: pending mesh disposal failed for '{0}' ({1}): {2}",
-                cacheKey, reason, ex.Message);
+                "ReferenceMeshCache12: mesh retirement transfers remain pending: {0}", ex.Message);
         }
     }
 
@@ -1763,24 +1797,28 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             indexCursor += sub.Indices.Length;
         }
 
+        var resources = GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);
         GeometryAllocation12 geometry;
         try
         {
             // Pack both streams into one shared arena range. UPLOAD backing memcpy's directly;
             // DEFAULT backing stages and records its copy/barrier on this frame's active command
             // list. Either mode publishes identical VBV/IBV addresses into the cached submeshes.
-            var vertexBytes =
-                System.Runtime.InteropServices.MemoryMarshal.AsBytes<GpuMeshUploader.GpuVertex>(vertices);
-            var indexBytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes<ushort>(indices);
-            geometry = geometryArena.BackingMode == GpuGeometryArenaBackingMode.UploadHeap
-                ? geometryArena.Upload(vertexBytes, indexBytes, debugTag: modelPath)
-                : geometryArena.Upload(
-                    commandList ?? throw new InvalidOperationException(
-                        "DEFAULT-heap decoded mesh materialization requires an open command list."),
-                    deletionQueue,
-                    vertexBytes,
-                    indexBytes,
-                    debugTag: modelPath);
+            geometry = resources.AcquireGeometry(() =>
+            {
+                var vertexBytes =
+                    System.Runtime.InteropServices.MemoryMarshal.AsBytes<GpuMeshUploader.GpuVertex>(vertices);
+                var indexBytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes<ushort>(indices);
+                return geometryArena.BackingMode == GpuGeometryArenaBackingMode.UploadHeap
+                    ? geometryArena.Upload(vertexBytes, indexBytes, debugTag: modelPath)
+                    : geometryArena.Upload(
+                        commandList ?? throw new InvalidOperationException(
+                            "DEFAULT-heap decoded mesh materialization requires an open command list."),
+                        deletionQueue,
+                        vertexBytes,
+                        indexBytes,
+                        debugTag: modelPath);
+            });
         }
         catch (Exception ex)
         {
@@ -1878,16 +1916,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         {
             var sub = decoded.Submeshes[i];
             var submeshCountBefore = submeshes.Count;
-            List<GpuTextureCache12.Entry>? acquiredTextures = null;
-
-            GpuTextureCache12.Entry Acquire(GpuTextureCache12.Entry entry)
-            {
-                // Pinned fallbacks/synthetics are harmless to pass to Release (it ignores a null
-                // CacheKey), which keeps rollback uniform across every texture route.
-                (acquiredTextures ??= new List<GpuTextureCache12.Entry>(8)).Add(entry);
-                return entry;
-            }
-
             // Placed water geometry is NOT drawn as a reference slab. Divert it: retain the authored
             // triangles for WaterRenderer12 and skip the drawable submesh, preventing a double draw.
             // For the TES3 legacy signature this deliberately substitutes the shared Morrowind water
@@ -1959,7 +1987,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
                     {
                         var baseColor =
                             NifMaterialDiffusePolicy.ResolveUntexturedBaseColor(materialDiffuse);
-                        diffuse = Acquire(textureCache.GetOrCreateSynthetic(
+                        diffuse = resources.AcquireTexture(() => textureCache.GetOrCreateSynthetic(
                             NifMaterialDiffusePolicy.SyntheticTextureKey(baseColor), 1, 1,
                             NifMaterialDiffusePolicy.ToRgbaPixel(baseColor)));
                     }
@@ -1982,7 +2010,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
                     var diffusePath = sub.IsLeafBillboard && sub.AlphaTest
                         ? sub.DiffuseTexturePath + NifGpuTextureResolver.LeafAtlasMipsSuffix
                         : sub.DiffuseTexturePath!;
-                    diffuse = Acquire(textureCache.GetOrUpload(diffusePath));
+                    diffuse = resources.AcquireTexture(() => textureCache.GetOrUpload(diffusePath));
                 }
                 // Starfield stores both albedo and normal behind one .mat name; decoded meshes carry
                 // that name only in the diffuse lane. Derive the role-qualified normal request here
@@ -2000,17 +2028,17 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
                     sub.HasBump,
                     sub.Vertices);
                 var normal = !string.IsNullOrEmpty(normalBinding.TexturePath)
-                    ? Acquire(textureCache.GetOrUpload(normalBinding.TexturePath!, isNormalMap: true))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(normalBinding.TexturePath!, isNormalMap: true))
                     : textureCache.FlatNormal;
                 var starfieldOpacity =
                     starfieldMaterialPath is not null &&
                     sub.StarfieldMaterialAlpha.IsLayer0OpacityCutout
-                        ? Acquire(textureCache.GetOrUpload(
+                        ? resources.AcquireTexture(() => textureCache.GetOrUpload(
                             MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(
                                 starfieldMaterialPath)))
                         : null;
                 var specularMap = !string.IsNullOrEmpty(sub.SpecularMapTexturePath)
-                    ? Acquire(textureCache.GetOrUpload(sub.SpecularMapTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.SpecularMapTexturePath!))
                     : null;
                 // This named union arm never sets the specular-map flag. Keep incompatible
                 // decoded payloads on their existing material path even in release builds.
@@ -2023,44 +2051,44 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
                     "Oblivion hair layer and other TexIndices.z material lanes cannot coexist.");
                 var oblivionHairLayer = hairLayerCompatible &&
                                         !string.IsNullOrEmpty(sub.OblivionHairLayerTexturePath)
-                    ? Acquire(textureCache.GetOrUpload(sub.OblivionHairLayerTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.OblivionHairLayerTexturePath!))
                     : null;
                 var gradientMap = !string.IsNullOrEmpty(sub.GradientMapTexturePath)
-                    ? Acquire(textureCache.GetOrUpload(sub.GradientMapTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.GradientMapTexturePath!))
                     : null;
                 System.Diagnostics.Debug.Assert(
                     gradientMap is null || string.IsNullOrEmpty(sub.Lighting30GlowMapTexturePath),
                     "FO4 gradient and classic Lighting30 glow maps cannot share TexIndices.w.");
                 var lighting30GlowMap = sub.IsLighting30 && gradientMap is null &&
                                         !string.IsNullOrEmpty(sub.Lighting30GlowMapTexturePath)
-                    ? Acquire(textureCache.GetOrUpload(sub.Lighting30GlowMapTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.Lighting30GlowMapTexturePath!))
                     : null;
                 var hasBgsmEmission = sub.BgsmEmissionColor.X > 0f ||
                                       sub.BgsmEmissionColor.Y > 0f ||
                                       sub.BgsmEmissionColor.Z > 0f;
                 var bgsmGlowMap = hasBgsmEmission &&
                                   !string.IsNullOrEmpty(sub.BgsmGlowMapTexturePath)
-                    ? Acquire(textureCache.GetOrUpload(sub.BgsmGlowMapTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.BgsmGlowMapTexturePath!))
                     : null;
                 // FO4 environment cubemap (nearly always the shared mipblur_defaultoutside1.dds —
                 // one texture serving thousands of materials). The env shader term stays off until
                 // the entry promotes to a real TextureCube (see CachedSubmesh12.EnvMapState).
                 var envMap = !string.IsNullOrEmpty(sub.EnvironmentMapTexturePath) && sub.EnvironmentMapScale > 0f
-                    ? Acquire(textureCache.GetOrUpload(sub.EnvironmentMapTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.EnvironmentMapTexturePath!))
                     : null;
                 // FO3/FNV classic PP-lighting environment pass. Slot 5 is its own red-channel mask,
                 // not FO4's _s texture; keep both cache entries and packed-state routes separate.
                 var classicEnvMap = !string.IsNullOrEmpty(sub.ClassicEnvironmentMapTexturePath) &&
                                     sub.ClassicEnvironmentMapScale > 0f
-                    ? Acquire(textureCache.GetOrUpload(sub.ClassicEnvironmentMapTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.ClassicEnvironmentMapTexturePath!))
                     : null;
                 var classicEnvMask = classicEnvMap is not null &&
                                      !string.IsNullOrEmpty(sub.ClassicEnvironmentMaskTexturePath)
-                    ? Acquire(textureCache.GetOrUpload(sub.ClassicEnvironmentMaskTexturePath!))
+                    ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.ClassicEnvironmentMaskTexturePath!))
                     : null;
                 var classicParallaxHeightMap =
                     !string.IsNullOrEmpty(sub.ClassicParallaxHeightMapTexturePath)
-                        ? Acquire(textureCache.GetOrUpload(sub.ClassicParallaxHeightMapTexturePath!))
+                        ? resources.AcquireTexture(() => textureCache.GetOrUpload(sub.ClassicParallaxHeightMapTexturePath!))
                         : null;
                 System.Diagnostics.Debug.Assert(
                     envMap is null || classicEnvMap is null,
@@ -2227,29 +2255,18 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
                     submeshes.RemoveRange(submeshCountBefore, submeshes.Count - submeshCountBefore);
                 }
 
-                if (acquiredTextures is not null)
-                {
-                    foreach (var acquired in acquiredTextures)
-                    {
-                        textureCache.Release(acquired);
-                    }
-                }
-
                 Log.Warn("ReferenceMeshCache12: submesh upload failed for '{0}': {1}", modelPath, ex.Message);
             }
         }
 
         if (materializationFailed)
         {
-            ReleaseSubmeshTextures(submeshes, textureCache);
-            geometryArena.Free(geometry);
             return MeshMaterializationResult.RetryableFailure;
         }
 
         if (submeshes.Count == 0 && (waterPlanesLocal is null || waterPlanesLocal.Count == 0))
         {
-            // No drawable submeshes and no water geometry — nothing references the arena range, so reclaim it.
-            geometryArena.Free(geometry);
+            // The pre-registered rollback retains any recorded copies until safe retirement.
             return MeshMaterializationResult.RenderEmpty;
         }
 
@@ -2257,7 +2274,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
         var cached = new CachedNifMesh12(
             // Materialized once at upload; the render thread then walks it allocation-free every frame.
             submeshes.ToArray(),
-            geometry, geometryArena, deletionQueue, textureCache, MathF.Sqrt(meshLocalRadiusSq),
+            resources, deletionQueue, MathF.Sqrt(meshLocalRadiusSq),
             aabbMin, aabbMax,
             (IReadOnlyList<NifWaterGeometry>?)waterPlanesLocal ?? Array.Empty<NifWaterGeometry>())
         {
@@ -2286,33 +2303,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, IGpuCommandSubmissionP
             });
         }
 
-        return MeshMaterializationResult.Success(cached);
-    }
-
-    /// <summary>
-    ///     Rolls back texture acquisitions made by submeshes from a materialization attempt that
-    ///     cannot be published as a complete mesh. Pinned fallback/synthetic entries are accepted;
-    ///     <see cref="GpuTextureCache12.Release" /> deliberately ignores them.
-    /// </summary>
-    private static void ReleaseSubmeshTextures(
-        IEnumerable<CachedSubmesh12> submeshes,
-        GpuTextureCache12 textureCache)
-    {
-        foreach (var submesh in submeshes)
-        {
-            textureCache.Release(submesh.Diffuse);
-            textureCache.Release(submesh.Normal);
-            textureCache.Release(submesh.SpecularMap);
-            textureCache.Release(submesh.OblivionHairLayer);
-            textureCache.Release(submesh.GradientMap);
-            textureCache.Release(submesh.Lighting30GlowMap);
-            textureCache.Release(submesh.BgsmGlowMap);
-            textureCache.Release(submesh.EnvMap);
-            textureCache.Release(submesh.ClassicEnvMap);
-            textureCache.Release(submesh.ClassicEnvMask);
-            textureCache.Release(submesh.ClassicParallaxHeightMap);
-            textureCache.Release(submesh.StarfieldOpacity);
-        }
+        var result = MeshMaterializationResult.Success(cached);
+        resources.Commit();
+        return result;
     }
 
     private static Vector3[]? ExtractParticleCenters(DecodedSubmesh12 sub)

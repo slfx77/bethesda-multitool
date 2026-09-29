@@ -87,6 +87,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     // Resolution runs on background threads, so both of these are touched off the render thread.
     private readonly List<string> _namedResolveFailures = new(MaxNamedResolveFailures);
     private readonly List<ID3D12Resource> _ownedTextures = new();
+    private readonly HashSet<GpuTextureRetirement12> _pendingEntryRetirements = new();
     private readonly Queue<TextureUploadNode> _pendingDispatch = new();
     private readonly List<CompletedUpload> _pendingPromote = new();
     private readonly GpuCommandRecorder12 _recorder;
@@ -305,6 +306,10 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 if (texture is ID3D12Resource native) { DisposeResource(native); }
                 else { texture.Dispose(); }
             }, "retired texture", 0);
+        }
+        foreach (var retirement in _pendingEntryRetirements)
+        {
+            resources.Add(() => TransferRetiredEntry(retirement), "evicted texture ownership transfer", 0);
         }
         foreach (var slot in slots)
         {
@@ -544,22 +549,43 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             return; // null entry or pinned fallback.
         }
 
+        if (entry.Retirement is { } pending)
+        {
+            TransferRetiredEntry(pending);
+            return; // This acquisition reached zero already; retry only its retained transfer.
+        }
+
         if (entry.RefCount <= 0)
         {
             return; // already released (defensive against double-release).
         }
 
-        if (--entry.RefCount > 0)
+        if (entry.RefCount > 1)
         {
+            entry.RefCount--;
             return; // still referenced by another resident mesh.
         }
 
         // Last reference dropped → evict.
         if (!_cache.TryGetValue(key, out var node) || !ReferenceEquals(node.Entry, entry))
         {
+            entry.RefCount = 0;
             return; // node already gone or replaced; nothing to reclaim.
         }
 
+        // Construct and retain the complete bundle before detaching the entry. A failed queue
+        // admission or synchronous release can then retry this exact entry even after a new entry
+        // with the same key is acquired. A placeholder borrows its pinned fallback's texture.
+        var ownsTexture = entry.IsResident && _ownedTextures.Contains(entry.Texture);
+        var slot = entry.BindlessIndex;
+        var retirement = new GpuTextureRetirement12(
+            ownsTexture ? entry.Texture : null,
+            () => _heap.FreePersistent(slot),
+            _deletionQueue,
+            ownsTexture ? entry.ByteSize : 0);
+        _pendingEntryRetirements.Add(retirement);
+        entry.Retirement = retirement;
+        entry.RefCount = 0;
         _cache.Remove(key);
 
         // If a resolve/upload is still in flight for this node, the downstream paths already cope with
@@ -573,17 +599,27 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
         // Dispose this entry's OWN uploaded texture. Non-resident placeholders (and failed nodes)
         // still point at the shared fallback singleton, which must never be freed.
-        if (entry.IsResident && _ownedTextures.Remove(entry.Texture))
+        if (ownsTexture)
         {
-            _residentBytes -= entry.ByteSize;
-            DisposeResource(entry.Texture);
+            _ownedTextures.Remove(entry.Texture);
         }
 
         _evictions++;
 
-        // Return the bindless slot — deferred by frames-in-flight so a reused slot can't alias a
-        // texture the GPU is still sampling via an in-flight frame's draw records.
-        RetirePersistentSlot(entry.BindlessIndex);
+        // One queue admission transfers both children. Shared retains independent release
+        // progress, and does not return the slot if releasing its texture fails.
+        TransferRetiredEntry(retirement);
+    }
+
+    /// <summary>Removes a cache charge only after the complete retired entry leaves cache ownership.</summary>
+    /// <param name="retirement">Exact evicted entry token; retries cannot affect a replacement entry.</param>
+    private void TransferRetiredEntry(GpuTextureRetirement12 retirement)
+    {
+        retirement.Transfer();
+        if (_pendingEntryRetirements.Remove(retirement))
+        {
+            _residentBytes -= retirement.ResidentBytes;
+        }
     }
 
     /// <summary>
@@ -723,7 +759,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     private void PromoteCompletedUploads()
     {
         // Move newly-finished uploads off the cross-thread queue; settle failures immediately.
-        while (_completedUploads.TryDequeue(out var completed))
+        while (_completedUploads.TryPeek(out var completed))
         {
             if (completed.Texture is null)
             {
@@ -737,10 +773,14 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                     PendingUploadCount--;
                 }
 
+                _completedUploads.TryDequeue(out _);
                 continue;
             }
 
+            // Growing the render-thread list can fail. Keep the cross-thread owner until the
+            // next owner has accepted the same resource; this is the queue's only consumer.
             _pendingPromote.Add(completed);
+            _completedUploads.TryDequeue(out _);
         }
 
         if (_pendingPromote.Count == 0)
@@ -751,60 +791,65 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         var completedFence = _copyUploadQueue.LastCompletedValue;
         var cmd = _recorder.CommandList;
         var keep = 0;
-        for (var i = 0; i < _pendingPromote.Count; i++)
+        var read = 0;
+        try
         {
-            var c = _pendingPromote[i];
-            if (c.CopyFenceValue > completedFence)
+            for (; read < _pendingPromote.Count; read++)
             {
-                _pendingPromote[keep++] = c; // copy not finished yet — re-check next frame.
-                continue;
-            }
+                var c = _pendingPromote[read];
+                if (c.CopyFenceValue > completedFence)
+                {
+                    _pendingPromote[keep++] = c; // copy not finished yet — re-check next frame.
+                    continue;
+                }
 
-            if (!_cache.TryGetValue(c.CacheKey, out var node) || node.Entry.IsResident || node.Failed)
-            {
-                // Node evicted/cleared or already satisfied → the uploaded texture is orphaned.
-                DisposeResource(c.Texture!);
-                continue;
-            }
+                if (!_cache.TryGetValue(c.CacheKey, out var node) || node.Entry.IsResident || node.Failed)
+                {
+                    // Node evicted/cleared or already satisfied → the uploaded texture is orphaned.
+                    DisposeResource(c.Texture!);
+                    continue;
+                }
 
-            // Bindless material textures are normally sampled by pixel shaders, but the recovered
-            // FO3/FNV water-noise construction also consumes its NNAM source in a compute shader.
-            // Keep resident texture resources legal for both shader classes; descriptors and all
-            // existing pixel-only consumers are unchanged.
-            cmd.ResourceBarrierTransition(
-                c.Texture!,
-                ResourceStates.Common,
-                ResourceStates.PixelShaderResource | ResourceStates.NonPixelShaderResource);
-            _gpu.Device.CreateShaderResourceView(c.Texture, c.SrvDesc, node.Entry.PersistentSrv);
-            // The entry carries the ALLOCATION footprint, so the symmetric release at Release()
-            // (_residentBytes -= entry.ByteSize) automatically balances what is added here.
-            // FrameUploadBytes below deliberately stays on the payload byte count — it feeds the
-            // per-frame streaming pacer, and inflating it by the footprint padding would silently
-            // throttle streaming in every game.
-            node.Entry.ReplaceTexture(c.Texture!, c.SrvDesc, c.Format, c.NormalDecodeMode, c.AllocationBytes);
-            _residentBytes += c.AllocationBytes;
-            node.Dispatched = false;
-            // Drop the decoded payload's mip bytes now that the texture is resident on the GPU.
-            // The node is the second strong ref (alongside the resolver cache, released on the
-            // uploader thread); clearing it here is what actually frees the bytes — otherwise every
-            // resident texture's CPU bytes are retained for the session (multi-GB heap / GC stalls).
-            node.Payload = null;
-            _ownedTextures.Add(c.Texture!);
-            PendingUploadCount--;
+                // Admission must precede publication: a growing ownership list cannot orphan a
+                // texture whose entry has already become resident.
+                _ownedTextures.EnsureCapacity(checked(_ownedTextures.Count + 1));
+                // Water-noise compute and ordinary pixel sampling share these resident resources.
+                cmd.ResourceBarrierTransition(
+                    c.Texture!,
+                    ResourceStates.Common,
+                    ResourceStates.PixelShaderResource | ResourceStates.NonPixelShaderResource);
+                _gpu.Device.CreateShaderResourceView(c.Texture, c.SrvDesc, node.Entry.PersistentSrv);
+                // Cache charges use allocation footprint; frame pacing uses compressed payload size.
+                node.Entry.ReplaceTexture(c.Texture!, c.SrvDesc, c.Format, c.NormalDecodeMode, c.AllocationBytes);
+                _residentBytes += c.AllocationBytes;
+                node.Dispatched = false;
+                // The resolver relinquished its payload after upload; remove the last node reference.
+                node.Payload = null;
+                _ownedTextures.Add(c.Texture!);
+                PendingUploadCount--;
 
-            if (c.IsCompressed)
-            {
-                FrameCompressedUploads++;
-            }
-            else
-            {
-                FrameRgbaFallbackUploads++;
-            }
+                if (c.IsCompressed)
+                {
+                    FrameCompressedUploads++;
+                }
+                else
+                {
+                    FrameRgbaFallbackUploads++;
+                }
 
-            FrameUploadBytes += c.ByteSize;
+                FrameUploadBytes += c.ByteSize;
+            }
         }
-
-        _pendingPromote.RemoveRange(keep, _pendingPromote.Count - keep);
+        finally
+        {
+            // Remove successful transfers even if a later item fails. Preserve that item and the
+            // unvisited tail; retry must never release an earlier orphan for a second time.
+            for (; read < _pendingPromote.Count; read++)
+            {
+                _pendingPromote[keep++] = _pendingPromote[read];
+            }
+            _pendingPromote.RemoveRange(keep, _pendingPromote.Count - keep);
+        }
     }
 
     /// <summary>
@@ -1346,6 +1391,9 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         ///     ignore this.
         /// </summary>
         internal int RefCount;
+
+        /// <summary>Retains the last-reference transfer so a failed release retries without consuming another acquisition.</summary>
+        internal GpuTextureRetirement12? Retirement { get; set; }
 
         internal Entry(
             ID3D12Resource texture,

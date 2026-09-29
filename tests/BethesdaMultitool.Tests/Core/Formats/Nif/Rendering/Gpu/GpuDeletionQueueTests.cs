@@ -1,4 +1,5 @@
 using System.Reflection;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using Xunit;
 
@@ -79,6 +80,31 @@ public sealed class GpuDeletionQueueTests
         var late = new GpuSubmissionProbe12();
         queue.EnqueueDispose(late);
         Assert.Equal(1, late.ReleaseAttempts);
+    }
+
+    /// <summary>A failed shutdown remains registered until the successful retry records zero pending resources.</summary>
+    [Fact]
+    public void ShutdownUnregistersOnlyAfterEveryOwnedReleaseSucceeds()
+    {
+        var registry = new ResourceRegistry();
+        using var queue = new GpuDeletionQueue12(2).RegisterWith(registry, "retirement-test");
+        var failing = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
+        var sibling = new GpuSubmissionProbe12();
+        queue.EnqueueDispose(failing);
+        queue.EnqueueDispose(sibling);
+        Assert.Throws<AggregateException>(queue.Dispose);
+        Assert.Equal(1, Assert.Single(registry.GetSnapshot()).Stats.QueueDepth);
+        Assert.Empty(registry.GetRetiredSnapshot());
+
+        queue.Dispose();
+        Assert.Empty(registry.GetSnapshot());
+        var retired = Assert.Single(registry.GetRetiredSnapshot());
+        Assert.Equal("GpuDeletionQueue12[retirement-test]", retired.DisplayName);
+        Assert.Equal(0, retired.Stats.QueueDepth);
+        Assert.Equal(2, failing.ReleaseAttempts);
+        Assert.Equal(1, sibling.ReleaseAttempts);
+        queue.Dispose();
+        Assert.Single(registry.GetRetiredSnapshot());
     }
 
     /// <summary>Mutation on a foreign thread cannot transfer ownership, advance retirement or stop the real owner.</summary>

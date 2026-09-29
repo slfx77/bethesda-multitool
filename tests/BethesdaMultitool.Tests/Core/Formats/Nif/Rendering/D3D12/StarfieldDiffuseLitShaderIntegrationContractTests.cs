@@ -415,26 +415,43 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             StringComparison.Ordinal);
     }
 
+    /// <summary>Pins opacity acquisitions to pre-registered rollback and the same owner retained by a published mesh.</summary>
     [Fact]
     public void OpacityTextureReferencesAreReleasedOnRollbackAndResidentMeshEviction()
     {
         var cache = D3D12Source("ReferenceMeshCache12.cs");
-        var rollback = SourceContract.Extract(
-            cache,
-            "private static void ReleaseSubmeshTextures(",
-            "private static Vector3[]? ExtractParticleCenters(");
+        var resources = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12", "GpuMeshResources12.cs");
+        var rollback = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12", "GpuMeshMaterializationRollback12.cs");
         var residentMesh = D3D12Source("CachedNifMesh12.cs");
         var dispose = SourceContract.Extract(
             residentMesh,
             "public void Dispose()",
-            "}\n#endif");
+            "internal void ReleaseAfterRetirement()");
 
-        Assert.Contains("textureCache.Release(submesh.StarfieldOpacity);", rollback,
+        SourceContract.AssertOrder(cache,
+            "var resources = GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);",
+            "var starfieldOpacity =",
+            "resources.AcquireTexture(() => textureCache.GetOrUpload(",
+            "MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(",
+            "StarfieldOpacity = starfieldOpacity",
+            "var cached = new CachedNifMesh12(",
+            "resources, deletionQueue,",
+            "resources.Commit();");
+        Assert.Contains("queue.EnqueueDispose(new GpuMeshMaterializationRollback12(resources));", resources,
             StringComparison.Ordinal);
+        var acquire = SourceContract.Extract(resources,
+            "internal GpuTextureCache12.Entry AcquireTexture(", "internal void Commit()");
+        SourceContract.AssertOrder(acquire, "_cleanup.Add(", "_releaseTexture(entry);", "return entry = acquire();");
+        Assert.Contains("public void Dispose() => resources.RollbackAfterRetirement();", rollback, StringComparison.Ordinal);
+        Assert.Contains("if (!_committed) Dispose();", resources, StringComparison.Ordinal);
+        Assert.Contains("_resources = resources;", residentMesh, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             dispose,
-            "if (submesh.StarfieldOpacity is { } starfieldOpacity)",
-            "_textureCache.Release(starfieldOpacity);");
+            "if (_retirementQueued) return;",
+            "_deletionQueue.EnqueueDispose(_resources);",
+            "_retirementQueued = true;");
     }
 
     private static bool IsStarfieldDiffuseLit(ShaderPermutation permutation)

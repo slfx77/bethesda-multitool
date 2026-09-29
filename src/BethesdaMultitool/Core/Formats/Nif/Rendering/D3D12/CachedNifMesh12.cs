@@ -10,28 +10,26 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 internal sealed class CachedNifMesh12 : IDisposable
 {
     private readonly GeometryAllocation12 _geometry;
-    private readonly GpuGeometryArena12 _arena;
     private readonly GpuDeletionQueue12 _deletionQueue;
-    private readonly GpuTextureCache12 _textureCache;
+    private readonly GpuMeshResources12 _resources;
+    private bool _retirementQueued;
     private bool _texturesReady;
     private bool _disposed;
 
+    /// <summary>Builds CPU presentation around an acquisition owner; the caller commits that owner after construction succeeds.</summary>
     public CachedNifMesh12(
         CachedSubmesh12[] submeshes,
-        GeometryAllocation12 geometry,
-        GpuGeometryArena12 arena,
+        GpuMeshResources12 resources,
         GpuDeletionQueue12 deletionQueue,
-        GpuTextureCache12 textureCache,
         float localBoundsRadius,
         Vector3 localBoundsMin,
         Vector3 localBoundsMax,
         IReadOnlyList<NifWaterGeometry> waterPlanesLocal)
     {
         Submeshes = submeshes;
-        _geometry = geometry;
-        _arena = arena;
+        _geometry = resources.Geometry;
+        _resources = resources;
         _deletionQueue = deletionQueue;
-        _textureCache = textureCache;
         LocalBoundsRadius = localBoundsRadius;
         LocalBoundsMin = localBoundsMin;
         LocalBoundsMax = localBoundsMax;
@@ -118,75 +116,28 @@ internal sealed class CachedNifMesh12 : IDisposable
         }
     }
 
+    /// <summary>Stops drawing immediately and transfers actual resource cleanup to the fence-synchronized queue.</summary>
+    /// <remarks>Failed transfer remains retryable. Completion of this method means queued retirement,
+    /// not physical release; residency accounting must use ReleaseAfterRetirement instead.</remarks>
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
         _disposed = true;
-
-        // Defer the arena free by FramesInFlight frames so in-flight draws referencing this mesh's
-        // sub-range drain before the range is handed back out — the same GPU-safety guarantee the
-        // deletion queue gave the per-mesh committed buffers this replaced.
-        _deletionQueue.EnqueueDispose(_arena.DeferredFreeHandle(_geometry));
-
-        // Release this mesh's references on its submesh textures so the texture cache can evict and
-        // reclaim their bindless slots once no resident mesh needs them. Without this the texture
-        // cache grows unbounded and the persistent descriptor heap exhausts during sustained
-        // streaming (the ~5-minute walk-mode crash). Each GetOrUpload at build time is balanced by
-        // one Release here; shared textures stay alive until their last owning mesh is evicted.
-        foreach (var submesh in Submeshes)
-        {
-            _textureCache.Release(submesh.Diffuse);
-            _textureCache.Release(submesh.Normal);
-            // The optional material maps hold GetOrUpload references too — skipping them leaked
-            // their entries (and bindless slots) on every mesh eviction since the v21/v22 fields.
-            if (submesh.SpecularMap is { } specularMap)
-            {
-                _textureCache.Release(specularMap);
-            }
-
-            if (submesh.GradientMap is { } gradientMap)
-            {
-                _textureCache.Release(gradientMap);
-            }
-
-            if (submesh.Lighting30GlowMap is { } lighting30GlowMap)
-            {
-                _textureCache.Release(lighting30GlowMap);
-            }
-
-            if (submesh.BgsmGlowMap is { } bgsmGlowMap)
-            {
-                _textureCache.Release(bgsmGlowMap);
-            }
-
-            if (submesh.EnvMap is { } envMap)
-            {
-                _textureCache.Release(envMap);
-            }
-
-            if (submesh.ClassicEnvMap is { } classicEnvMap)
-            {
-                _textureCache.Release(classicEnvMap);
-            }
-
-            if (submesh.ClassicEnvMask is { } classicEnvMask)
-            {
-                _textureCache.Release(classicEnvMask);
-            }
-
-            if (submesh.ClassicParallaxHeightMap is { } classicParallaxHeightMap)
-            {
-                _textureCache.Release(classicParallaxHeightMap);
-            }
-
-            if (submesh.StarfieldOpacity is { } starfieldOpacity)
-            {
-                _textureCache.Release(starfieldOpacity);
-            }
-        }
+        if (_retirementQueued) return;
+        _deletionQueue.EnqueueDispose(_resources);
+        _retirementQueued = true;
     }
+
+    /// <summary>Releases the actual range and texture references after the caller proves all GPU users retired.</summary>
+    /// <remarks>Failed releases remain owned for retry. Do not mix this path with queued disposal.</remarks>
+    internal void ReleaseAfterRetirement()
+    {
+        if (_retirementQueued)
+            throw new InvalidOperationException("Queued mesh retirement already owns these resources.");
+        _disposed = true;
+        _resources.Dispose();
+    }
+
+    /// <summary>Gets whether the range was returned and every acquired texture reference was released.</summary>
+    internal bool ResourcesReleased => _resources.IsReleased;
 }
 #endif

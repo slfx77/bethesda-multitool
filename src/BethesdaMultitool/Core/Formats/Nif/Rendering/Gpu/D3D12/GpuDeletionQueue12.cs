@@ -48,8 +48,6 @@ internal sealed class GpuDeletionQueue12 : ITrackableResource, IDisposable
         VerifyMutation();
         if (!_disposed)
         {
-            _retiredResources.Add(_registration, "resource registration");
-            _registration = null;
             _disposed = true;
         }
         while (_pending.TryPeek(out var pending))
@@ -57,6 +55,10 @@ internal sealed class GpuDeletionQueue12 : ITrackableResource, IDisposable
             TransferToRetired(pending);
         }
         ReleaseReadyResources();
+        // Retain the live diagnostic registration until every owned release succeeds. Its final
+        // snapshot must describe an empty queue, not resources still waiting for a disposal retry.
+        _registration?.Dispose();
+        _registration = null;
     }
 
     public string ResourceName => nameof(GpuDeletionQueue12);
