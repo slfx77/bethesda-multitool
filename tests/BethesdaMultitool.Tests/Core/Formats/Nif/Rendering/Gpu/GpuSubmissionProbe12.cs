@@ -26,6 +26,9 @@ internal sealed class GpuSubmissionProbe12 : IDisposable, IGpuCommandSubmissionP
     /// <summary>Gets an optional fence observer invoked synchronously during submitted notification.</summary>
     internal Func<ulong>? ReadFence { get; init; }
 
+    /// <summary>Gets an optional synchronous release callback for observing nested ownership behavior.</summary>
+    internal Action? OnRelease { get; init; }
+
     /// <summary>Records publication before optionally failing so duplicate or skipped callbacks are observable.</summary>
     public void OnCommandListSubmitted()
     {
@@ -51,6 +54,7 @@ internal sealed class GpuSubmissionProbe12 : IDisposable, IGpuCommandSubmissionP
     public void Dispose()
     {
         ReleaseAttempts++;
+        OnRelease?.Invoke();
         if (RemainingReleaseFailures <= 0)
         {
             return;
