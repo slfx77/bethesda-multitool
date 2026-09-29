@@ -83,6 +83,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private readonly ResourceResidencyCache<string, GpuMeshResources12> _residency;
     private readonly List<(Node Node, ResourceResidencyEntry<string, GpuMeshResources12> Entry)> _recordingCandidates = [];
     private readonly RetiredResourceDisposal _retiredMeshes = new();
+    // GPU retirement transfers here without waiting for CPU preview/batch borrows. A frame must
+    // continue so those borrowers can observe eviction and return their exact-entry pins.
+    private readonly RetiredResourceDisposal _retiredMeshResources = new();
     private RetiredResourceDisposal? _shutdownResources;
     // The LRU retains demand/recency and decode metadata only. Exact Shared entries own native lifetime.
     private readonly LruCache<string, Node> _meshLru;
@@ -865,8 +868,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
             shutdown.Add(_collisionLru, "collision mesh LRU", 1);
             shutdown.Add(_retiredMeshes, "mesh retirement transfers", 2);
-            shutdown.Add(_residency, "retired mesh residency", 3);
-            shutdown.Add(_geometryArena, "mesh geometry arena", 4);
+            shutdown.Add(_retiredMeshResources, "retired mesh releases", 3);
+            shutdown.Add(_residency, "retired mesh residency", 4);
+            shutdown.Add(_geometryArena, "mesh geometry arena", 5);
             _shutdownResources = shutdown;
         }
         _disposed = true;
@@ -1156,7 +1160,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         {
             // This holder is registered before any native copy or texture acquisition. It receives
             // real completion/abandonment proof from the recorder, including uncertain submissions.
-            _recorder.EnqueueDisposeAfterCurrentFrame(new GpuMeshCandidateRetirement12(entry));
+            _recorder.EnqueueDisposeAfterCurrentFrame(new GpuMeshCandidateRetirement12(entry, _retiredMeshResources));
             var resources = GpuMeshResources12.CreateForResidency(_geometryArena.Free, _textureCache.Release);
             entry.Attach(resources);
             var materialization = UploadDecodedMesh(commandList, node.DecodePath, decoded.Mesh,
@@ -1289,7 +1293,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     {
         if (node.Residency is not { } entry) return;
         if (queueRetirement)
-            _retiredMeshes.Add(() => _deletionQueue.EnqueueDispose(entry), "mesh residency retirement transfer");
+        {
+            var retirement = new GpuMeshCandidateRetirement12(entry, _retiredMeshResources);
+            _retiredMeshes.Add(() => _deletionQueue.EnqueueDispose(retirement), "mesh residency retirement transfer");
+        }
         _residency.Remove(entry.Key);
         node.Mesh?.Dispose();
         node.Mesh = null;
@@ -1298,13 +1305,18 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         if (queueRetirement) RetryRetiredMeshDisposals();
     }
 
-    /// <summary>Retries admitted retirement transfers without dropping failed entry ownership.</summary>
+    /// <summary>Retries GPU-retired releases without blocking frames that must return outstanding CPU pins.</summary>
     private void RetryRetiredMeshDisposals()
     {
         try { _retiredMeshes.Dispose(); }
         catch (Exception ex)
         {
             Log.Warn("ReferenceMeshCache12: mesh retirement transfers remain pending: {0}", ex.Message);
+        }
+        try { _retiredMeshResources.Dispose(); }
+        catch (Exception ex)
+        {
+            Log.Warn("ReferenceMeshCache12: retired mesh resources remain pending: {0}", ex.Message);
         }
     }
 

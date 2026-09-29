@@ -16,6 +16,7 @@ public sealed class GpuMeshCandidateRetirementTests
     public void ExactOutcomeAndAllPinsControlCandidateRelease(SubmissionOutcome outcome)
     {
         using var cache = new ResourceResidencyCache<string, GpuMeshResources12>(160, 2);
+        var deferred = new RetiredResourceDisposal();
         var retirement = new SubmissionResourceRetirement(4);
         retirement.BeginRecording();
         var geometry = new GpuSubmissionProbe12();
@@ -29,7 +30,7 @@ public sealed class GpuMeshCandidateRetirementTests
         });
         entry.Attach(resources);
         retirement.Enlist(entry);
-        retirement.Retain(new GpuMeshCandidateRetirement12(entry), "candidate", stage: 1);
+        retirement.Retain(new GpuMeshCandidateRetirement12(entry, deferred), "candidate", stage: 1);
         resources.AcquireGeometry(() =>
         {
             Assert.Equal(1, retirement.PendingResourceCount);
@@ -63,26 +64,27 @@ public sealed class GpuMeshCandidateRetirementTests
         Assert.Equal(80, cache.TotalBytes);
         Assert.Equal(80, cache.PinnedBytes);
         var completion = outcome == SubmissionOutcome.DefinitelyAbandoned ? 0UL : 10UL;
+        retirement.ReleaseCompleted(completion);
+        Assert.False(retirement.HasPending);
         if (submitted)
         {
-            retirement.ReleaseCompleted(completion);
-            Assert.False(retirement.HasPending);
+            Assert.False(deferred.HasPending);
             Assert.False(resources.IsReleased);
             Assert.True(cache.Remove("mesh"));
-            Assert.Throws<InvalidOperationException>(entry.ReleaseAfterRetirement);
+            new GpuMeshCandidateRetirement12(entry, deferred).Dispose();
         }
         else
         {
-            Assert.Throws<AggregateException>(() => retirement.ReleaseCompleted(completion));
-            Assert.True(retirement.HasPending);
             Assert.False(cache.TryAcquire("mesh", out _));
             Assert.Equal(80, cache.RetiringBytes);
         }
+        Assert.True(deferred.HasPending);
+        Assert.Throws<AggregateException>(deferred.Dispose);
         Assert.Same(resources, batchPin.Resource);
         Assert.Equal(0, geometry.ReleaseAttempts);
         batchPin.Dispose();
-        if (submitted) entry.ReleaseAfterRetirement();
-        else retirement.ReleaseCompleted(completion);
+        deferred.Dispose();
+        Assert.False(deferred.HasPending);
         Assert.False(retirement.HasPending);
         Assert.True(resources.IsReleased);
         Assert.Equal(1, geometry.ReleaseAttempts);
@@ -97,6 +99,7 @@ public sealed class GpuMeshCandidateRetirementTests
     public void ReplacementCannotSubstituteTheRetainedOldMeshForALaterRecording()
     {
         using var cache = new ResourceResidencyCache<string, GpuMeshResources12>(240, 3);
+        var deferred = new RetiredResourceDisposal();
         var retirement = new SubmissionResourceRetirement(4);
         var oldRelease = new GpuSubmissionProbe12();
         var old = cache.Reserve("mesh", 80);
@@ -104,7 +107,7 @@ public sealed class GpuMeshCandidateRetirementTests
         old.Attach(oldResources);
         retirement.BeginRecording();
         retirement.Enlist(old);
-        retirement.Retain(new GpuMeshCandidateRetirement12(old), "old candidate");
+        retirement.Retain(new GpuMeshCandidateRetirement12(old, deferred), "old candidate");
         oldResources.AcquireGeometry(() => default);
         oldResources.Commit();
         old.MarkPrepared();
@@ -112,6 +115,7 @@ public sealed class GpuMeshCandidateRetirementTests
         Submit(retirement, 10);
         retirement.ReleaseCompleted(10);
         Assert.False(retirement.HasPending);
+        Assert.False(deferred.HasPending);
         Assert.Equal(0, oldRelease.ReleaseAttempts);
 
         var newRelease = new GpuSubmissionProbe12();
@@ -129,7 +133,7 @@ public sealed class GpuMeshCandidateRetirementTests
         var recordingPin = batchPin.Retain();
         Assert.Same(oldResources, recordingPin.Resource);
         retirement.Retain(recordingPin, "old recording pin", stage: 0);
-        retirement.Retain(new GpuMeshCandidateRetirement12(old), "old retired mesh", stage: 1);
+        retirement.Retain(new GpuMeshCandidateRetirement12(old, deferred), "old retired mesh", stage: 1);
         Assert.True(cache.TryAcquire("mesh", out var currentPin));
         Assert.Same(newResources, currentPin!.Resource);
         currentPin.Dispose();
@@ -141,6 +145,10 @@ public sealed class GpuMeshCandidateRetirementTests
         Assert.Throws<InvalidOperationException>(old.ReleaseAfterRetirement);
         retirement.ReleaseCompleted(20);
         Assert.False(retirement.HasPending);
+        Assert.Equal(0, oldRelease.ReleaseAttempts);
+        Assert.Equal(176, cache.TotalBytes);
+        Assert.True(deferred.HasPending);
+        deferred.Dispose();
         Assert.Equal(1, oldRelease.ReleaseAttempts);
         Assert.Equal(0, newRelease.ReleaseAttempts);
         Assert.Equal(ResourceResidencyState.Released, old.State);
@@ -154,6 +162,7 @@ public sealed class GpuMeshCandidateRetirementTests
     public void FailedRetirementRetainsAccountingAndRetriesOnlyFailedAcquisitions()
     {
         using var cache = new ResourceResidencyCache<string, GpuMeshResources12>(80, 1);
+        var deferred = new RetiredResourceDisposal();
         var retirement = new SubmissionResourceRetirement(2);
         var geometry = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
         var texture = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
@@ -172,30 +181,34 @@ public sealed class GpuMeshCandidateRetirementTests
         entry.Attach(resources);
         retirement.BeginRecording();
         retirement.Enlist(entry);
-        retirement.Retain(new GpuMeshCandidateRetirement12(entry), "failed materialization");
+        retirement.Retain(new GpuMeshCandidateRetirement12(entry, deferred), "failed materialization");
         resources.AcquireGeometry(() => expectedRange);
         resources.AcquireTexture(() => identity);
         resources.AcquireTexture(() => identity);
         Assert.Throws<InvalidOperationException>(() => resources.AcquireTexture(
             () => throw new InvalidOperationException("Later material preparation failed.")));
         retirement.AbandonRecording();
-        Assert.Throws<AggregateException>(() => retirement.ReleaseCompleted(0));
+        retirement.ReleaseCompleted(0);
+        Assert.False(retirement.HasPending);
+        Assert.Equal(0, geometry.ReleaseAttempts);
+        Assert.Throws<AggregateException>(deferred.Dispose);
         Assert.Equal(1, geometry.ReleaseAttempts);
         Assert.Equal(2, texture.ReleaseAttempts);
         Assert.False(resources.IsReleased);
-        Assert.True(retirement.HasPending);
+        Assert.True(deferred.HasPending);
         Assert.Equal(80, cache.TotalBytes);
         Assert.Equal(80, cache.RetiringBytes);
         Assert.Throws<InvalidOperationException>(() => cache.Reserve("replacement", 1));
 
-        retirement.ReleaseCompleted(0);
+        deferred.Dispose();
         Assert.Equal(2, geometry.ReleaseAttempts);
         Assert.Equal(3, texture.ReleaseAttempts);
         Assert.True(resources.IsReleased);
         Assert.False(retirement.HasPending);
+        Assert.False(deferred.HasPending);
         Assert.Equal(0, cache.TotalBytes);
         Assert.Equal(0, cache.EntryCount);
-        retirement.ReleaseCompleted(0);
+        deferred.Dispose();
         Assert.Equal(2, geometry.ReleaseAttempts);
         Assert.Equal(3, texture.ReleaseAttempts);
     }
@@ -206,28 +219,132 @@ public sealed class GpuMeshCandidateRetirementTests
     {
         using var cache = new ResourceResidencyCache<string, GpuMeshResources12>(80, 1);
         var geometry = new GpuSubmissionProbe12();
+        var deferred = new RetiredResourceDisposal();
         var entry = cache.Reserve("mesh", 80);
         var resources = GpuMeshResources12.CreateForResidency(_ => geometry.Dispose(), _ => { });
         entry.Attach(resources);
-        var holder = new GpuMeshCandidateRetirement12(entry);
+        var holder = new GpuMeshCandidateRetirement12(entry, deferred);
         holder.Dispose();
         Assert.Equal(ResourceResidencyState.Reserved, entry.State);
+        Assert.False(deferred.HasPending);
         resources.AcquireGeometry(() => default);
         resources.Commit();
         entry.MarkPrepared();
         holder.Dispose();
         Assert.Equal(ResourceResidencyState.Prepared, entry.State);
+        Assert.False(deferred.HasPending);
         entry.PublishPrepared();
         holder.Dispose();
         Assert.Equal(ResourceResidencyState.Resident, entry.State);
+        Assert.False(deferred.HasPending);
         Assert.Equal(0, geometry.ReleaseAttempts);
         Assert.Equal(80, cache.TotalBytes);
         Assert.True(cache.Remove("mesh"));
-        holder.Dispose();
-        holder.Dispose();
+        var eviction = new GpuMeshCandidateRetirement12(entry, deferred);
+        eviction.Dispose();
+        eviction.Dispose();
+        Assert.True(deferred.HasPending);
+        Assert.Equal(0, geometry.ReleaseAttempts);
+        deferred.Dispose();
         Assert.Equal(ResourceResidencyState.Released, entry.State);
         Assert.Equal(1, geometry.ReleaseAttempts);
         Assert.Equal(0, cache.TotalBytes);
+        eviction.Dispose();
+        new GpuMeshCandidateRetirement12(entry, deferred).Dispose();
+        Assert.False(deferred.HasPending);
+    }
+
+    /// <summary>Frame advancement hands off pinned eviction without failing; cleanup retains bytes through later native failure.</summary>
+    [Fact]
+    public void DeletionQueueTickTransfersPinnedEntryWithoutAttemptingNativeCleanup()
+    {
+        using var cache = new ResourceResidencyCache<string, GpuMeshResources12>(80, 1);
+        using var queue = new GpuDeletionQueue12(2);
+        var deferred = new RetiredResourceDisposal();
+        var geometry = new GpuSubmissionProbe12 { RemainingReleaseFailures = 1 };
+        var entry = cache.Reserve("mesh", 80);
+        var resources = GpuMeshResources12.CreateForResidency(_ => geometry.Dispose(), _ => { });
+        entry.Attach(resources);
+        resources.AcquireGeometry(() => default);
+        resources.Commit();
+        entry.MarkPrepared();
+        var batchPin = entry.AcquirePreparedPin();
+        entry.PublishPrepared();
+        Assert.True(cache.Remove("mesh"));
+        var holder = new GpuMeshCandidateRetirement12(entry, deferred);
+        queue.EnqueueDispose(holder);
+        queue.Tick();
+        Assert.False(deferred.HasPending);
+        Assert.Null(Record.Exception(queue.Tick));
+        Assert.Equal(0, queue.GetStats().QueueDepth);
+        Assert.True(deferred.HasPending);
+        Assert.Equal(80, cache.RetiringBytes);
+        Assert.Equal(80, cache.PinnedBytes);
+        Assert.Throws<AggregateException>(deferred.Dispose);
+        Assert.Equal(0, geometry.ReleaseAttempts);
+        Assert.Equal(80, cache.TotalBytes);
+        batchPin.Dispose();
+        holder.Dispose(); // A duplicate transfer would incorrectly retry the failure in the same drain.
+        Assert.Throws<AggregateException>(deferred.Dispose);
+        Assert.Equal(1, geometry.ReleaseAttempts);
+        Assert.Equal(80, cache.TotalBytes);
+        Assert.True(deferred.HasPending);
+        deferred.Dispose();
+        Assert.Equal(2, geometry.ReleaseAttempts);
+        Assert.Equal(0, cache.TotalBytes);
+        holder.Dispose();
+        new GpuMeshCandidateRetirement12(entry, deferred).Dispose();
+        Assert.False(deferred.HasPending);
+    }
+
+    /// <summary>A rejected transfer remains retryable instead of marking the entry as already handed off.</summary>
+    [Fact]
+    public void DeferredOwnerAdmissionFailureDoesNotConsumeTransfer()
+    {
+        using var cache = new ResourceResidencyCache<string, GpuMeshResources12>(80, 1);
+        var deferred = new RetiredResourceDisposal();
+        var geometry = new GpuSubmissionProbe12();
+        var entry = cache.Reserve("mesh", 80);
+        var resources = GpuMeshResources12.CreateForResidency(_ => geometry.Dispose(), _ => { });
+        entry.Attach(resources);
+        resources.AcquireGeometry(() => default);
+        Assert.True(cache.Remove("mesh"));
+        var holder = new GpuMeshCandidateRetirement12(entry, deferred);
+        deferred.Add(holder, "late prerequisite", stage: 1);
+        // During stage one, Shared rejects adding the holder's stage-zero entry. No native release occurs.
+        Assert.Throws<AggregateException>(deferred.Dispose);
+        Assert.Equal(0, geometry.ReleaseAttempts);
+        Assert.Equal(80, cache.TotalBytes);
+        holder.Dispose(); // Retry outside the active stage can now transfer the exact entry.
+        deferred.Dispose();
+        Assert.False(deferred.HasPending);
+        Assert.Equal(1, geometry.ReleaseAttempts);
+        Assert.Equal(0, cache.TotalBytes);
+    }
+
+    /// <summary>A queued holder that first runs after cache shutdown cannot repopulate cleanup with an already released entry.</summary>
+    [Fact]
+    public void FirstQueueCallbackAfterCacheShutdownDoesNotRepopulateDeferredOwner()
+    {
+        using var cache = new ResourceResidencyCache<string, GpuMeshResources12>(80, 1);
+        using var queue = new GpuDeletionQueue12(1);
+        var deferred = new RetiredResourceDisposal();
+        var geometry = new GpuSubmissionProbe12();
+        var entry = cache.Reserve("mesh", 80);
+        var resources = GpuMeshResources12.CreateForResidency(_ => geometry.Dispose(), _ => { });
+        entry.Attach(resources);
+        resources.AcquireGeometry(() => default);
+        entry.MarkPrepared();
+        entry.PublishPrepared();
+        queue.EnqueueDispose(new GpuMeshCandidateRetirement12(entry, deferred));
+        cache.Dispose(); // The caller has retired all users; this case never acquired a pin.
+        Assert.Equal(ResourceResidencyState.Released, entry.State);
+        Assert.Equal(1, geometry.ReleaseAttempts);
+        Assert.False(deferred.HasPending);
+        Assert.Null(Record.Exception(queue.Tick));
+        Assert.Equal(0, queue.GetStats().QueueDepth);
+        Assert.False(deferred.HasPending);
+        Assert.Equal(1, geometry.ReleaseAttempts);
     }
 
     /// <summary>Supplies accepted submission followed by a real caller-provided signal, without claiming it completed.</summary>

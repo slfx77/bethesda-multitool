@@ -90,7 +90,7 @@ public sealed class OblivionHairLayerShaderTests
         Assert.Contains("submesh.ResolveAuxiliaryTextureIndex(_neutralTextureIndex)", viewer, StringComparison.Ordinal);
         var owner = ReadRenderingSource("D3D12/ReferenceMeshCache12.cs");
         SourceContract.AssertOrder(owner,
-            "var resources = GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);",
+            "var resources = residencyResources ?? GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);",
             "resources.AcquireTexture(() => textureCache.GetOrUpload(sub.OblivionHairLayerTexturePath!))",
             "OblivionHairLayer = oblivionHairLayer",
             "var cached = new CachedNifMesh12(",

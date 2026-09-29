@@ -28,7 +28,7 @@ public sealed class BgsmEmissionRenderPathSourceContractTests
 
         SourceContract.AssertOrder(
             cache,
-            "var resources = GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);",
+            "var resources = residencyResources ?? GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);",
             "var bgsmGlowMap = hasBgsmEmission",
             "resources.AcquireTexture(() => textureCache.GetOrUpload(sub.BgsmGlowMapTexturePath!))",
             "BgsmGlowMap = bgsmGlowMap",

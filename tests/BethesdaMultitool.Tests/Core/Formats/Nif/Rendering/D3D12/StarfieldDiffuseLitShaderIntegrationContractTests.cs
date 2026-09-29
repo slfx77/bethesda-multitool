@@ -431,7 +431,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "internal void ReleaseAfterRetirement()");
 
         SourceContract.AssertOrder(cache,
-            "var resources = GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);",
+            "var resources = residencyResources ?? GpuMeshResources12.Begin(deletionQueue, geometryArena.Free, textureCache.Release);",
             "var starfieldOpacity =",
             "resources.AcquireTexture(() => textureCache.GetOrUpload(",
             "MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(",

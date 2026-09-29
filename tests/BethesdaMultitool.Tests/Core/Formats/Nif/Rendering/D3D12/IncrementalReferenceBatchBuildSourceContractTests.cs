@@ -224,7 +224,9 @@ public sealed class IncrementalReferenceBatchBuildSourceContractTests
     {
         var source = RendererSource();
 
-        Assert.Contains("Vector4 ReferenceBounds", source, StringComparison.Ordinal);
+        Assert.Contains("Vector4 ReferenceBounds", SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
+            "BlendedReferenceDraw.cs"), StringComparison.Ordinal);
         Assert.Contains("PassesExactCull(draw.ReferenceBounds)", source, StringComparison.Ordinal);
     }
 }
