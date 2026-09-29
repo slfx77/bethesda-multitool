@@ -9,11 +9,15 @@ with six repeated checks. Both execute the same committed source. Tests01's
 water failures required the existing replay identity and packed shaders; no
 source or assertions changed. Existing fixtures are hard-linked, not copied.
 
-Windows Release remains **pending**: BmtWorldSubmissionGui01 timed out before
-compilation at the unchanged four GiB memory admission threshold. Portable and
-native test results do not establish Windows GUI acceptance. The 12 source/test
-paths are synchronized to canonical BMT with its index unchanged. Receipts are
-under `Multitool.Shared/TestOutput/archive-waveform-20260914/BmtWorldSubmission*`.
+Combined acceptance now passes at `aefaade4`, unchanged Shared pin `d455164`:
+locked portable/Windows Release (697/88 existing warnings, no changed-file
+diagnostics) and **130 affected cases**, with no skips. The combined run includes
+the subsequent descriptor/deletion changes and repeats the submission paths.
+Receipts `BmtWorldOwnershipPortable02`, `Tests01` and `Gui01` identify the same
+committed source; Gui01 includes portable/Windows payload hashes and versions.
+Earlier Windows/admission failures remain recorded. Canonical source and staging
+preservation are recorded in the component sync receipts. This is build and
+focused native evidence, not a new GUI/retail-world interaction claim.
 
 ## Implementation
 
