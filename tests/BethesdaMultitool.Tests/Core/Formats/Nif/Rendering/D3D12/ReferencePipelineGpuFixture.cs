@@ -36,12 +36,12 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
 
     private static readonly ConcurrentBag<ReferencePipelineGpuFixture> Unretired = new();
     private readonly RetiredResourceDisposal _resources = new();
-    private readonly GpuDevice12 _gpu = null!;
-    private readonly GpuCommandRecorder12 _recorder = null!;
-    private readonly GpuRootSignature12 _root = null!;
-    private readonly GpuOffscreenSceneTarget12 _target = null!;
-    private readonly ID3D12DescriptorHeap _depthViews = null!;
-    private readonly ID3D12Resource _vertices = null!;
+    private readonly GpuDevice12 _gpu;
+    private readonly GpuCommandRecorder12 _recorder;
+    private readonly GpuRootSignature12 _root;
+    private readonly GpuOffscreenSceneTarget12 _target;
+    private readonly ID3D12DescriptorHeap _depthViews;
+    private readonly ID3D12Resource _vertices;
     private readonly ID3D12Resource[] _colors = new ID3D12Resource[3];
     private readonly ReadOnlyMemory<byte> _vertexShader;
     private readonly ReadOnlyMemory<byte> _pixelShader;
@@ -87,13 +87,13 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     }
 
     /// <summary>Gets the replaceable synthetic route with ordinary color output.</summary>
-    internal ReferenceShaderRoute12 Primary { get; private set; } = null!;
+    internal ReferenceShaderRoute12 Primary { get; private set; }
 
     /// <summary>Gets the independent synthetic route whose pixel shader swaps red and blue.</summary>
-    internal ReferenceShaderRoute12 Alternate { get; } = null!;
+    internal ReferenceShaderRoute12 Alternate { get; }
 
     /// <summary>Gets a profile-controlled route for the actual embedded reference shader pair.</summary>
-    internal ReferenceShaderRoute12 Production { get; } = null!;
+    internal ReferenceShaderRoute12 Production { get; }
 
     /// <summary>Gets the shared world signature borrowed by every independently owned route.</summary>
     internal ID3D12RootSignature Root => _root.RootSignature;
