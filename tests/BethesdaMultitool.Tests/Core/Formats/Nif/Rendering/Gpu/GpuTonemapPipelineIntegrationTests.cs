@@ -62,7 +62,7 @@ public sealed class GpuTonemapPipelineIntegrationTests(ITestOutputHelper output)
                     Assert.Equal(control.TonemapHistoryReset, subject.TonemapHistoryReset);
                     Assert.Equal(control.TonemapHistoryResetReason, subject.TonemapHistoryResetReason);
                     Assert.Equal(width * height * 4, actual.Length);
-                    Assert.True(actual.Any(value => value != 0));
+                    Assert.Contains(actual, value => value != 0);
                     if (settings.Mode == GpuTonemapMode.LegacyClamp)
                     {
                         AssertClamp(actual, color);
