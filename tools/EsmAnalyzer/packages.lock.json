@@ -92,6 +92,7 @@
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media.Blender": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI.Direct3D12.Shaders": "[0.1.0-preview.20260910.1, )",
           "Spectre.Console": "[0.55.2, )",
           "System.CommandLine": "[2.0.8, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
@@ -137,6 +138,15 @@
         "type": "Project",
         "dependencies": {
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )"
+        }
+      },
+      "slfx77.multitool.winui.direct3d12.shaders": {
+        "type": "Project",
+        "dependencies": {
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Vortice.D3DCompiler": "[3.8.3, )",
+          "Vortice.DXGI": "[3.8.3, )",
+          "Vortice.Direct3D12": "[3.8.2, )"
         }
       },
       "BCnEncoder.Net": {
