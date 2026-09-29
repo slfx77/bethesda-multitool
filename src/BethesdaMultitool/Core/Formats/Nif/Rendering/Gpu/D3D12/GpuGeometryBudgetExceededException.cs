@@ -1,6 +1,7 @@
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 
 /// <summary>Reports physical block admission pressure separately from malformed geometry or a native failure.</summary>
+#pragma warning disable RCS1194 // Internal admission failures require byte counts; general exception constructors would lose recovery data.
 internal sealed class GpuGeometryBudgetExceededException : InvalidOperationException
 {
     /// <summary>Records the measured block charge and the arena's fixed physical ceiling.</summary>
@@ -19,3 +20,4 @@ internal sealed class GpuGeometryBudgetExceededException : InvalidOperationExcep
     /// <summary>Gets the arena's complete physical ceiling.</summary>
     internal long MaximumBytes { get; }
 }
+#pragma warning restore RCS1194
