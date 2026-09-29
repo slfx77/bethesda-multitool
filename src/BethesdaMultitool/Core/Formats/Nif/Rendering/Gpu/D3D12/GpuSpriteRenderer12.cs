@@ -116,7 +116,9 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
                     D3D12FenceWaiter.WaitForFence(_renderFence, drain, _fenceEvent);
                     if (_renderFence.CompletedValue == ulong.MaxValue &&
                         !_gpu.TryForceDeviceRemoval("sprite-renderer-teardown"))
+#pragma warning disable S3877 // Dispose must retain resources when neither completion nor terminal device retirement is proven.
                         throw new InvalidOperationException("Sprite completion requires a fence or terminal device proof.");
+#pragma warning restore S3877
                 }
             }
             catch

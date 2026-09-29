@@ -156,10 +156,9 @@ internal static class RenderNifProcessor
         var stats = new ProcessingStats();
         var taskLabel = s.Camera.IsMultiView ? "Rendering sprites (4 views)" : "Rendering sprites";
 
-        /// <summary>Renders loaded bytes and records the unchanged per-item output statistics.</summary>
-        /// <param name="item">Input whose identity determines output names and reference lookup.</param>
-        /// <param name="data">Input payload retained through this synchronous rendering call.</param>
-        /// <param name="renderer">Current-thread GPU owner, or null for CPU rendering.</param>
+        // Renders loaded bytes and records per-item output statistics. The item supplies
+        // output identity and reference lookup; data stays live through rendering.
+        // A non-null renderer must belong to the calling thread; null selects the CPU.
         void RenderLoadedItem(T item, byte[] data, GpuSpriteRenderer12? renderer)
         {
             var (path, baseName) = describe(item);
@@ -175,9 +174,8 @@ internal static class RenderNifProcessor
             Interlocked.Add(ref stats.PngCount, results.Count);
         }
 
-        /// <summary>Reports one input failure without discarding completed outputs.</summary>
-        /// <param name="item">Input whose path is included in the established CLI message.</param>
-        /// <param name="exception">Failure from reading, decoding, rendering or writing this input.</param>
+        // Reports the item's path and its read/decode/render/write failure while
+        // retaining successful outputs and the established CLI message format.
         void ReportFailure(T item, Exception exception)
         {
             Interlocked.Increment(ref stats.Failed);
