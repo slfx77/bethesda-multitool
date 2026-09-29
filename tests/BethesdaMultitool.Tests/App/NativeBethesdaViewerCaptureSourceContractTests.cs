@@ -165,7 +165,7 @@ public sealed class NativeBethesdaViewerCaptureSourceContractTests
             "conditional = new NativeFrameConditionalLifetime(retainIfUnfenced);",
             "_submissions.Retain(conditional,",
             "_submissions.MarkSubmissionPossible();",
-            "_queue.ExecuteCommandList(_commands!);",
+            "_queue.ExecuteCommandList(_commands);",
             "_queue.Signal(_fence, signal).CheckError();",
             "FinishFailedSubmission(failure, true, conditional)");
         var finalizeFailure = SourceContract.Extract(

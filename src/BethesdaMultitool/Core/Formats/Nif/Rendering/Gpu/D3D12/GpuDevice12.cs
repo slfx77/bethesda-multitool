@@ -138,7 +138,9 @@ internal sealed class GpuDevice12 : IDisposable
             if (_initializingRecorder is not null)
                 throw new InvalidOperationException("An incomplete frame recorder must be released during device teardown.");
 
-            _initializingRecorder = new NativeFrameRecorder(Device, DirectQueue, FrameFence);
+            // Preserve Bethesda's existing unlimited, non-pumping native fence wait policy.
+            _initializingRecorder = new NativeFrameRecorder(Device, DirectQueue, FrameFence,
+                waitTimeoutMilliseconds: uint.MaxValue);
             _initializingRecorder.Initialize();
             var initialized = _initializingRecorder;
             _initializingRecorder = null;

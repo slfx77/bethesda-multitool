@@ -296,7 +296,7 @@ public sealed class GpuCommandRecorderSubmissionIntegrationTests
         Assert.NotNull(gpu);
         // No commands have been submitted. Exhaust ordinary signals without removing or corrupting
         // the device; initialization must reject admission before creating native recorder objects.
-        gpu.FrameFence.Signal(ulong.MaxValue - 1).CheckError();
+        gpu.FrameFence.Signal(ulong.MaxValue - 1);
         var admissionFailure = Assert.Throws<InvalidOperationException>(() => new GpuCommandRecorder12(gpu));
         Assert.Contains("exhausted ordinary signal values", admissionFailure.Message, StringComparison.Ordinal);
         var retainedFailure = Assert.Throws<InvalidOperationException>(() => new GpuCommandRecorder12(gpu));
