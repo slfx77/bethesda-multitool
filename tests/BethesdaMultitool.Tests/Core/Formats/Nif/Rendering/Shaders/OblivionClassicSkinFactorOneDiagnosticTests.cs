@@ -131,7 +131,7 @@ public sealed class OblivionClassicSkinFactorOneDiagnosticTests
             "ObjectDisposedException.ThrowIf(_disposed, this);",
             "!DirectClassicSkinRequested || !DirectClassicSkinAvailable",
             "throw new InvalidOperationException(",
-            "CreateDirectClassicSkinFactorOnePipelines(_directClassicSkinVertexShader);");
+            "CreateDirectClassicSkinFactorOnePipelines(_directClassicSkinVertexShader.Value);");
         var creation = SourceContract.Extract(factory,
             "private void CreateDirectClassicSkinFactorOnePipelines(",
             "private void TryCreateModernStandardOpaquePipelines()");
