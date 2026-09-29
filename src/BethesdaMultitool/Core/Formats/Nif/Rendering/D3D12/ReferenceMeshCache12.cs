@@ -81,6 +81,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // Shared owns every admitted range, including candidates, pinned and retiring entries.
     // This is attributed geometry, not the separately owned physical arena/block budget.
     private readonly ResourceResidencyCache<string, GpuMeshResources12> _residency;
+    private readonly ReferenceGeometryPressurePolicy12 _geometryBackingPressure = new();
     private readonly List<(Node Node, ResourceResidencyEntry<string, GpuMeshResources12> Entry)> _recordingCandidates = [];
     private readonly RetiredResourceDisposal _retiredMeshes = new();
     // GPU retirement transfers here without waiting for CPU preview/batch borrows. A frame must
@@ -150,6 +151,22 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private int _pendingMaterializationRetries;
     private bool _disposed;
 
+    /// <summary>Creates a render-thread mesh cache with independent attributed-range and physical-block limits.</summary>
+    /// <param name="gpu">Native device retained by the rendering owner.</param>
+    /// <param name="meshArchives">Sources used by background mesh decoding.</param>
+    /// <param name="textureResolver">Source-specific material and companion resolution.</param>
+    /// <param name="textureCache">Shared texture lifetime owner for acquired material references.</param>
+    /// <param name="deletionQueue">Existing frame-retirement queue synchronized with GPU completion.</param>
+    /// <param name="recorder">Command owner supplying publication and retirement outcomes.</param>
+    /// <param name="capacity">Initial positive LRU entry ceiling.</param>
+    /// <param name="decodedCacheByteBudget">Maximum retained decoded CPU geometry bytes.</param>
+    /// <param name="persistentDecodedCache">Optional persistent decoded cache; null uses environment configuration.</param>
+    /// <param name="autoSizeMeshCapacity">Whether world loading may resize the LRU entry ceiling.</param>
+    /// <param name="speedTreeLeafTextures">Optional source-specific tree leaf texture bindings.</param>
+    /// <param name="speedTreeDimming">Optional source-specific tree dimming values.</param>
+    /// <param name="geometryResidencyByteBudget">Maximum attributed geometry bytes, including pending and retiring ranges.</param>
+    /// <param name="geometryResidencyEntryBudget">Maximum exact range entries, including entries awaiting release.</param>
+    /// <param name="geometryBackingByteBudget">Optional physical arena-block ceiling; null uses the attributed byte budget.</param>
     public ReferenceMeshCache12(
         GpuDevice12 gpu,
         MeshArchiveSet meshArchives,
@@ -164,7 +181,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         IReadOnlyDictionary<string, string>? speedTreeLeafTextures = null,
         IReadOnlyDictionary<string, SpeedTreeDimming>? speedTreeDimming = null,
         long geometryResidencyByteBudget = 4L * 1024 * 1024 * 1024,
-        int geometryResidencyEntryBudget = 2 * ReferenceMeshCapacityPlanner.CeilingCapacity + 4096)
+        int geometryResidencyEntryBudget = 2 * ReferenceMeshCapacityPlanner.CeilingCapacity + 4096,
+        long? geometryBackingByteBudget = null)
     {
         if (capacity <= 0)
             throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be > 0.");
@@ -203,7 +221,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             ["fallback"] = geometryBackingFallback,
             ["geometryValidationLevel"] = GeometryArenaDiagnostics.ValidateLevel
         });
-        _geometryArena = new GpuGeometryArena12(gpu, backingMode: geometryBackingMode)
+        _geometryArena = new GpuGeometryArena12(gpu, backingMode: geometryBackingMode,
+                maximumBackingBytes: geometryBackingByteBudget ?? geometryResidencyByteBudget)
             .RegisterWith(Core.Diagnostics.ResourceRegistry.Instance, "reference");
         _persistentDecodedCache = persistentDecodedCache ?? ReferenceDecodedMeshDiskCache12.CreateFromEnvironment();
         if (_persistentDecodedCache is not null)
@@ -636,8 +655,19 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             return;
         }
 
-        _lastArenaSweepReclamationGeneration = reclamationGeneration;
-        var released = _geometryArena.ReleaseEmptyBlocks();
+        long released;
+        try
+        {
+            released = _geometryArena.ReleaseEmptyBlocks();
+            _lastArenaSweepReclamationGeneration = reclamationGeneration;
+        }
+        catch (Exception ex)
+        {
+            // The arena retains failed block owners and their full charge. Keep this generation
+            // pending so a later frame retries cleanup without interrupting rendering.
+            Log.Warn("ReferenceMeshCache12: arena block releases remain pending: {0}", ex.Message);
+            return;
+        }
         if (released > 0 && GeometryArenaDiagnostics.AuditEnabled)
         {
             RendererProfilerTrace.Event("geometry-arena", new Dictionary<string, object?>
@@ -1177,6 +1207,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     ClearMaterializationRetry(node);
                 }
                 else MarkMaterializationRetry(node);
+                if (materialization.Status == MeshMaterializationStatus.PhysicalBudgetDeferred)
+                    _geometryBackingPressure.TryRequestEviction(materialization.RequestedBackingBytes,
+                        _geometryArena.MaximumBackingBytes, _meshLru, node,
+                        static candidate => candidate.Residency);
                 return true;
             }
 
@@ -1724,6 +1758,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                         debugTag: modelPath,
                         retainAllocation: retainAllocation);
             });
+        }
+        catch (GpuGeometryBudgetExceededException ex)
+        {
+            return MeshMaterializationResult.PhysicalBudgetDeferred(ex.RequestedBytes);
         }
         catch (Exception ex)
         {
@@ -2364,27 +2402,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         {
             (geometries ??= new List<NifWaterGeometry>(1)).Add(geometry);
         }
-    }
-
-    internal enum MeshMaterializationStatus
-    {
-        Success,
-        RenderEmpty,
-        RetryableFailure
-    }
-
-    internal readonly record struct MeshMaterializationResult(
-        MeshMaterializationStatus Status,
-        CachedNifMesh12? Mesh)
-    {
-        public static MeshMaterializationResult Success(CachedNifMesh12 mesh) =>
-            new(MeshMaterializationStatus.Success, mesh);
-
-        public static MeshMaterializationResult RenderEmpty { get; } =
-            new(MeshMaterializationStatus.RenderEmpty, null);
-
-        public static MeshMaterializationResult RetryableFailure { get; } =
-            new(MeshMaterializationStatus.RetryableFailure, null);
     }
 
     private sealed class Node(

@@ -538,7 +538,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 graphics.DeletionQueue,
                 _textureCache);
             meshUploadMilliseconds = Stopwatch.GetElapsedTime(meshUploadStarted).TotalMilliseconds;
-            if (materialization.Status == ReferenceMeshCache12.MeshMaterializationStatus.RetryableFailure)
+            if (materialization.Status is MeshMaterializationStatus.RetryableFailure or
+                MeshMaterializationStatus.PhysicalBudgetDeferred)
             {
                 throw new InvalidOperationException("GPU mesh materialization failed.");
             }

@@ -28,27 +28,34 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     public const long DefaultBlockSize = 16L * 1024L * 1024L;
 
     private const int RegionAlignment = 16;
+    private readonly int _threadId = Environment.CurrentManagedThreadId;
     private readonly GeometryArenaAllocator _allocator;
-
-    private readonly List<IntPtr> _blockPointers = new();
 
     // Nullable and never compacted: a slot is null while its memory is released (see
     // ReleaseEmptyBlocks) and is re-backed in place on demand. ArenaAllocation.BlockIndex indexes
     // this list, so removing an entry would invalidate every live allocation after it.
-    private readonly List<ID3D12Resource?> _blockResources = new();
+    private readonly List<ResourceResidencyEntry<int, GpuGeometryBlock12>?> _blockEntries = new();
+    private readonly ResourceResidencyCache<int, GpuGeometryBlock12> _backing;
     private readonly GpuDevice12 _gpu;
     private readonly List<int> _pendingBlockCopies = new();
     private readonly HashSet<GpuGeometryUploadRetirement12> _failedMappedUploads = new();
     private readonly GpuGeometryStagingRing12? _stagingRing;
-    private long _committedBytes;
+    private long _reportedBackingBytes;
+    private int _reportedBackingEntries;
     private bool _disposed;
     private RetiredResourceDisposal? _retiredResources;
     private ResourceRegistration? _registration;
 
+    /// <summary>Creates a render-thread arena with independently bounded physical block ownership.</summary>
+    /// <param name="gpu">Native device retained by the caller.</param>
+    /// <param name="blockSize">Usable standard block size; larger ranges use dedicated blocks.</param>
+    /// <param name="backingMode">Native heap and upload policy.</param>
+    /// <param name="maximumBackingBytes">Positive physical ceiling, including alignment and blocks awaiting release.</param>
     public GpuGeometryArena12(
         GpuDevice12 gpu,
         long blockSize = DefaultBlockSize,
-        GpuGeometryArenaBackingMode backingMode = GpuGeometryArenaBackingMode.UploadHeap)
+        GpuGeometryArenaBackingMode backingMode = GpuGeometryArenaBackingMode.UploadHeap,
+        long maximumBackingBytes = 4L * 1024 * 1024 * 1024)
     {
         if (backingMode is not GpuGeometryArenaBackingMode.UploadHeap and
             not GpuGeometryArenaBackingMode.DefaultHeap)
@@ -57,6 +64,8 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
                 "Unknown geometry arena backing mode.");
         }
 
+        ArgumentNullException.ThrowIfNull(gpu);
+        _backing = new ResourceResidencyCache<int, GpuGeometryBlock12>(maximumBackingBytes, int.MaxValue);
         _gpu = gpu;
         BackingMode = backingMode;
         _stagingRing = backingMode == GpuGeometryArenaBackingMode.DefaultHeap
@@ -70,8 +79,14 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         };
     }
 
-    /// <summary>Arena blocks currently committed.</summary>
-    public int BlockCount => _blockResources.Count;
+    /// <summary>Arena block slots, including empty slots that can be backed again without changing range identities.</summary>
+    public int BlockCount => _blockEntries.Count;
+
+    /// <summary>Gets all reserved, resident and retiring physical block bytes, including device alignment.</summary>
+    public long BackingBytes => Volatile.Read(ref _reportedBackingBytes);
+
+    /// <summary>Gets the fixed physical block budget; staging has separate ownership and accounting.</summary>
+    public long MaximumBackingBytes => _backing.MaximumBytes;
 
     /// <summary>The heap class selected at construction; it never changes while allocations live.</summary>
     public GpuGeometryArenaBackingMode BackingMode { get; }
@@ -101,35 +116,26 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///     Releases arena and staging resources. This method does not submit or wait on a fence; the
     ///     owner must idle the GPU first, as the reference-cache teardown already does. Pending copy
     ///     retirement handles become harmless no-ops after disposal.
+    ///     Failed native releases and their full charges remain owned for retry.
     /// </summary>
-    /// <summary>Retires owned children after caller-proven GPU completion and retains partial releases for retry.</summary>
     public void Dispose()
     {
+        VerifyAccess();
         if (_retiredResources is null)
         {
             var retired = new RetiredResourceDisposal();
             foreach (var upload in _failedMappedUploads)
                 retired.Add(upload, "failed mapped upload");
-            retired.Add(_registration, "resource registration");
+            retired.Add(_registration, "resource registration", 2);
             retired.Add(_stagingRing, "staging ring");
-            for (var i = 0; i < _blockResources.Count; i++)
-            {
-                if (_blockResources[i] is not { } resource) { continue; }
-                var mapped = BackingMode == GpuGeometryArenaBackingMode.UploadHeap;
-                retired.Add(() =>
-                {
-                    if (mapped) { resource.Unmap(0); mapped = false; }
-                    resource.Dispose();
-                }, "geometry block", 1);
-            }
+            retired.Add(ReleaseBacking, "physical geometry backing", 1);
             // Publish the complete release owner before dropping aliases. If registration above
             // fails, every failed upload and native child remains in the original collections.
             _retiredResources = retired;
             _disposed = true;
             _registration = null;
             _failedMappedUploads.Clear();
-            _blockResources.Clear();
-            _blockPointers.Clear();
+            _blockEntries.Clear();
             _pendingBlockCopies.Clear();
             PendingCopyCount = 0;
         }
@@ -141,7 +147,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     public ResourceCategory Category => ResourceCategory.GpuResident;
 
     /// <summary>
-    ///     Tracking-only conformance: bytes = committed arena blocks; entries = block slots.
+    ///     Tracking-only conformance: bytes = admitted physical blocks; entries = their live owners.
     ///     Empty-block release decrements the committed total; allocator ranges remain owned by live
     ///     meshes and are reclaimed through the mesh LRU's eviction cascade.
     ///     <para>
@@ -150,7 +156,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     ///         staging ring is accounted separately as NonLocal.
     ///     </para>
     ///     <para>
-    ///         <see cref="_committedBytes" /> is the live committed backing, including free-list holes
+    ///         <see cref="BackingBytes" /> is the live committed backing, including free-list holes
     ///         inside non-empty blocks. <c>GeometryArenaAllocator.AllocatedBytes</c> is the tighter live
     ///         sub-allocation figure.
     ///     </para>
@@ -159,8 +165,8 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     {
         return new ResourceStats
         {
-            EstimatedBytes = _committedBytes,
-            EntryCount = _blockResources.Count,
+            EstimatedBytes = BackingBytes,
+            EntryCount = Volatile.Read(ref _reportedBackingEntries),
             Segment = BackingMode == GpuGeometryArenaBackingMode.DefaultHeap
                 ? GpuMemorySegment.Local
                 : GpuMemorySegment.NonLocal
@@ -190,6 +196,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         ReadOnlySpan<byte> vertexBytes, ReadOnlySpan<byte> indexBytes, string? debugTag = null,
         Action<GeometryAllocation12>? retainAllocation = null)
     {
+        VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (BackingMode != GpuGeometryArenaBackingMode.UploadHeap)
         {
@@ -214,12 +221,12 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             VerifyAllocationCharge(allocation, allocationBytes);
             EnsureBlocksThrough(allocation.BlockIndex);
 
-            var cpuBase = (byte*)_blockPointers[allocation.BlockIndex] + allocation.Offset;
+            var cpuBase = (byte*)_blockEntries[allocation.BlockIndex]!.Resource.MappedPointer + allocation.Offset;
             vertexBytes.CopyTo(new Span<byte>(cpuBase, vertexBytes.Length));
             if (indexBytes.Length > 0)
                 indexBytes.CopyTo(new Span<byte>(cpuBase + alignedVertexBytes, indexBytes.Length));
             EmitAudit("alloc", allocation, debugTag);
-            var block = _blockResources[allocation.BlockIndex]
+            var block = _blockEntries[allocation.BlockIndex]?.Resource.Resource
                         ?? throw new InvalidOperationException(
                             $"Arena block {allocation.BlockIndex} is unbacked after EnsureBlocksThrough.");
             var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
@@ -278,6 +285,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         string? debugTag = null,
         Action<GeometryAllocation12>? retainAllocation = null)
     {
+        VerifyAccess();
         if (BackingMode == GpuGeometryArenaBackingMode.UploadHeap)
         {
             return Upload(vertexBytes, indexBytes, debugTag, retainAllocation);
@@ -338,7 +346,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
 
                 stagingResource = transientStaging;
             }
-            var block = _blockResources[allocation.BlockIndex]
+            var block = _blockEntries[allocation.BlockIndex]?.Resource.Resource
                     ?? throw new InvalidOperationException(
                         $"Arena block {allocation.BlockIndex} is unbacked after EnsureBlocksThrough.");
             // The pre-registered ticket already owns staging and the destination hold before either
@@ -375,6 +383,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     /// <summary>Returns an allocation's range to the free-list. No-op after <see cref="Dispose" />.</summary>
     public void Free(GeometryAllocation12 allocation)
     {
+        VerifyAccess();
         if (_disposed)
         {
             return;
@@ -404,34 +413,36 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     /// </summary>
     public long ReleaseEmptyBlocks()
     {
+        VerifyAccess();
         if (_disposed)
         {
             return 0;
         }
 
         long released = 0;
-        for (var i = 0; i < _blockResources.Count; i++)
+        List<Exception>? failures = null;
+        for (var i = 0; i < _blockEntries.Count; i++)
         {
-            if (_blockResources[i] is not { } resource || !_allocator.IsBlockEmpty(i) ||
+            if (_blockEntries[i] is not { } entry || !_allocator.IsBlockEmpty(i) ||
                 _pendingBlockCopies[i] != 0)
             {
                 continue;
             }
 
-            if (BackingMode == GpuGeometryArenaBackingMode.UploadHeap)
+            // Shared retains this exact physical charge if unmapping or release fails. The slot
+            // stays occupied until cleanup succeeds; no later allocation can overwrite that owner.
+            try
             {
-                resource.Unmap(0);
+                entry.ReleaseAfterRetirement();
+                _blockEntries[i] = null;
+                released += entry.AllocationBytes;
             }
-
-            resource.Dispose();
-            _blockResources[i] = null;
-            _blockPointers[i] = IntPtr.Zero;
-
-            var blockBytes = _allocator.BlockSizeOf(i);
-            _committedBytes -= blockBytes;
-            released += blockBytes;
+            catch (Exception failure) { (failures ??= []).Add(failure); }
+            finally { UpdateBackingStats(); }
         }
 
+        if (failures is not null)
+            throw new AggregateException("Empty geometry blocks retain failed native releases for retry.", failures);
         return released;
     }
 
@@ -469,18 +480,19 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         fnv1a64 = 0;
         var blockIndex = allocation.Allocation.BlockIndex;
         if (_disposed || BackingMode != GpuGeometryArenaBackingMode.UploadHeap ||
-            (uint)blockIndex >= (uint)_blockResources.Count)
+            (uint)blockIndex >= (uint)_blockEntries.Count)
         {
             return false;
         }
 
         // A released block has no bytes to hash — the same "range left the arena" answer this method
         // already gives for a stale view.
-        if (_blockResources[blockIndex] is not { } block)
+        if (_blockEntries[blockIndex] is not { State: ResourceResidencyState.Resident } entry)
         {
             return false;
         }
 
+        var block = entry.Resource.Resource;
         var blockBase = block.GPUVirtualAddress;
         var blockSize = (ulong)_allocator.BlockSizeOf(blockIndex);
         if (gpuAddress < blockBase || gpuAddress - blockBase + sizeInBytes > blockSize)
@@ -488,7 +500,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             return false;
         }
 
-        var cpu = (byte*)_blockPointers[blockIndex] + (long)(gpuAddress - blockBase);
+        var cpu = (byte*)entry.Resource.MappedPointer + (long)(gpuAddress - blockBase);
         fnv1a64 = GeometryArenaDiagnostics.Fnv1a64(new ReadOnlySpan<byte>(cpu, (int)sizeInBytes));
         return true;
     }
@@ -512,67 +524,85 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     }
 
     /// <summary>
-    ///     Commits backing resources in block order up to and including
-    ///     <paramref name="requiredBlockIndex" />. Deliberately NOT "through the allocator's full
-    ///     block count": if a tail block's commit failed under memory pressure, an upload landing in
-    ///     an already-backed earlier block must not be held hostage by the unbacked tail.
+    ///     Extends metadata through <paramref name="requiredBlockIndex" /> and backs only that slot.
+    ///     An upload in an already-backed block remains usable when another block cannot be admitted.
     /// </summary>
     private void EnsureBlocksThrough(int requiredBlockIndex)
     {
-        while (_blockResources.Count <= requiredBlockIndex)
+        // Grow all metadata before taking a reservation or allocating a native child.
+        var count = checked(requiredBlockIndex + 1);
+        _blockEntries.EnsureCapacity(count);
+        _pendingBlockCopies.EnsureCapacity(count);
+        while (_blockEntries.Count < count)
         {
-            _blockResources.Add(null);
-            _blockPointers.Add(IntPtr.Zero);
+            _blockEntries.Add(null);
             _pendingBlockCopies.Add(0);
         }
 
-        // A slot can be null either because it was just appended, or because ReleaseEmptyBlocks gave
-        // its memory back. Both are re-backed the same way — the slot itself never moves, because
-        // ArenaAllocation.BlockIndex indexes this list and shifting it would invalidate every live
-        // allocation in the arena.
-        if (_blockResources[requiredBlockIndex] is not null)
+        if (_blockEntries[requiredBlockIndex] is { } previous)
         {
-            return;
+            if (previous.State == ResourceResidencyState.Resident) return;
+            // A failed initialization or an empty-block release may retain native ownership.
+            // No command or live old range can use that retiring block. Finish it before reuse.
+            try { previous.ReleaseAfterRetirement(); }
+            finally { UpdateBackingStats(); }
+            _blockEntries[requiredBlockIndex] = null;
         }
 
-        // Per-block size: standard blocks share _blockSize; an oversized mesh's dedicated
-        // block is exactly as large as the allocation that forced it.
-        var blockBytes = _allocator.BlockSizeOf(requiredBlockIndex);
-        ID3D12Resource resource;
-        if (BackingMode == GpuGeometryArenaBackingMode.DefaultHeap)
+        var description = ResourceDescription.Buffer((ulong)_allocator.BlockSizeOf(requiredBlockIndex));
+        var allocationBytes = checked((long)_gpu.Device.GetResourceAllocationInfo(0, description).SizeInBytes);
+        if (allocationBytes <= 0)
+            throw new InvalidOperationException("The device did not report a valid geometry block allocation size.");
+        if (allocationBytes > _backing.MaximumBytes - _backing.TotalBytes)
         {
-            // Buffers created on DEFAULT heap must begin in COMMON. Each upload promotes to
-            // COPY_DEST and explicitly transitions back; the resource is never CPU-mapped.
-            resource = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
-                HeapProperties.DefaultHeapProperties,
-                HeapFlags.None,
-                ResourceDescription.Buffer((ulong)blockBytes),
-                ResourceStates.Common);
+            // Collect only already-drained blocks, never pending draw or copy ownership.
+            ReleaseEmptyBlocks();
+            if (allocationBytes > _backing.MaximumBytes - _backing.TotalBytes)
+                throw new GpuGeometryBudgetExceededException(allocationBytes, _backing.MaximumBytes);
         }
-        else
-        {
-            resource = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
-                HeapProperties.UploadHeapProperties,
-                HeapFlags.None,
-                ResourceDescription.Buffer((ulong)blockBytes),
-                ResourceStates.GenericRead);
 
-            void* mapped = null;
+        var entry = _backing.Reserve(requiredBlockIndex, allocationBytes);
+        _blockEntries[requiredBlockIndex] = entry;
+        UpdateBackingStats();
+        try
+        {
+            var block = new GpuGeometryBlock12();
+            entry.Attach(block); // Empty ownership transfers before either native creation or Map.
+            block.Initialize(_gpu.Device, description, BackingMode);
+            entry.MarkPrepared();
+            // This publishes block availability, not readiness of any later DEFAULT upload.
+            // The existing per-range recorder/copy holds still govern content and retirement.
+            entry.PublishPrepared();
+        }
+        catch (Exception failure)
+        {
             try
             {
-                resource.Map(0, &mapped).CheckError();
+                entry.ReleaseAfterRetirement();
+                _blockEntries[requiredBlockIndex] = null;
             }
-            catch
+            catch (Exception cleanupFailure)
             {
-                resource.Dispose();
-                throw;
+                throw new AggregateException("Geometry backing initialization and retained cleanup failed.",
+                    failure, cleanupFailure);
             }
-
-            _blockPointers[requiredBlockIndex] = (IntPtr)mapped;
+            throw;
         }
+        finally { UpdateBackingStats(); }
+    }
 
-        _blockResources[requiredBlockIndex] = resource;
-        _committedBytes += blockBytes;
+    /// <summary>Closes the physical ledger after GPU retirement and reports charges still held by failed releases.</summary>
+    private void ReleaseBacking()
+    {
+        try { _backing.Dispose(); }
+        finally { UpdateBackingStats(); }
+    }
+
+    /// <summary>Publishes diagnostic counters without exposing the render-thread ledger to registry readers.</summary>
+    private void UpdateBackingStats()
+    {
+        Volatile.Write(ref _reportedBackingBytes, _backing.TotalBytes);
+        Volatile.Write(ref _reportedBackingEntries, _backing.EntryCount);
     }
 
     /// <summary>Writes the two packed streams into either mapped ring or transient staging memory.</summary>
@@ -671,6 +701,14 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         {
             ReclamationGeneration++;
         }
+    }
+
+    /// <summary>Rejects cross-thread mutations before either allocator or Shared backing ownership can change.</summary>
+    /// <exception cref="InvalidOperationException">The caller is not the creating render thread.</exception>
+    private void VerifyAccess()
+    {
+        if (Environment.CurrentManagedThreadId != _threadId)
+            throw new InvalidOperationException("Geometry arena lifetime belongs to its creating render thread.");
     }
 
     private sealed class FreeHandle(GpuGeometryArena12 arena, GeometryAllocation12 allocation) : IDisposable
