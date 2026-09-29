@@ -201,7 +201,7 @@ public sealed class GpuTerrainCellCacheTests
         queue.Tick();
         Assert.Empty(releasedTags);
         queue.Tick();
-        Assert.Equal(new string?[] { "old world cell" }, releasedTags);
+        Assert.Equal("old world cell", Assert.Single(releasedTags));
         Assert.Equal(ResourceResidencyState.Released, old.State);
         Assert.Equal(ResourceResidencyState.Resident, replacement.State);
         Assert.Equal(ResourceResidencyState.Resident, otherWorld.State);
@@ -293,7 +293,7 @@ public sealed class GpuTerrainCellCacheTests
         Assert.Throws<ObjectDisposedException>(() => cache.TryReserve((2, 0), 80, out _));
         var cleanupFailure = Assert.Throws<AggregateException>(cache.ReleaseAfterRetirement);
         Assert.Contains(failure, cleanupFailure.Flatten().InnerExceptions);
-        Assert.Equal(new string?[] { "sibling" }, releasedTags);
+        Assert.Equal("sibling", Assert.Single(releasedTags));
         Assert.Equal(80L, cache.EstimatedBytes);
         Assert.Equal(80L, arena.AllocatedBytes);
         Assert.Equal(1, cache.GetStats().EntryCount);
