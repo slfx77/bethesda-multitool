@@ -328,10 +328,27 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Contains("  units: " + fnv.ToString("R", CultureInfo.InvariantCulture) + " meters per source unit",
             output, StringComparison.Ordinal);
         Assert.Contains("  unitProvenance: Assumed", output, StringComparison.Ordinal);
+        Assert.Contains("reader: bmt.starfield.mesh", output, StringComparison.Ordinal);
+        Assert.Contains("  variant: Starfield .mesh v2 with meshlet tail", output, StringComparison.Ordinal);
+        Assert.Contains("  variant: Starfield .mesh v2 without meshlet tail", output, StringComparison.Ordinal);
+        Assert.Contains("  units: 1 meters per source unit", output, StringComparison.Ordinal);
 
         using var document = JsonDocument.Parse(json.ToArray());
-        var reader = Assert.Single(document.RootElement.GetProperty("readers").EnumerateArray());
+        var readers = document.RootElement.GetProperty("readers").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh" },
+            readers.Select(r => r.GetProperty("formatId").GetString()).ToArray());
+        var reader = readers[0];
         Assert.Equal("bmt.nif", reader.GetProperty("formatId").GetString());
+        var starfield = readers[1];
+        Assert.True(starfield.GetProperty("metadataAvailable").GetBoolean());
+        Assert.Equal(
+            new[]
+            {
+                "Starfield .mesh v2 with meshlet tail", "Starfield .mesh v2 without meshlet tail",
+                "Starfield .mesh v1 (no retail sample)", "Starfield .mesh v0, no LOD section (no retail sample)"
+            },
+            starfield.GetProperty("metadata").GetProperty("supportedVariants").EnumerateArray()
+                .Select(variant => variant.GetString()).ToArray());
         Assert.True(reader.GetProperty("metadataAvailable").GetBoolean());
         Assert.Contains("NIF 20.2.0.7, user 11, BS 14, little-endian",
             reader.GetProperty("metadata").GetProperty("supportedVariants").EnumerateArray()

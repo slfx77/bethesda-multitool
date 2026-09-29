@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.Starfield;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling;
@@ -62,7 +63,7 @@ public static class BethesdaModelRegistration
     /// <summary>Creates the registry of BMT model readers: the NIF reader.</summary>
     public static ModelSourceRegistry CreateReaders()
     {
-        return new ModelSourceRegistry([new NifModelReader()]);
+        return new ModelSourceRegistry([new NifModelReader(), new StarfieldMeshModelReader()]);
     }
 
     /// <summary>Creates a fresh per-item cache scope for <see cref="NifModelReader" />.</summary>

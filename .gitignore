@@ -144,6 +144,10 @@ tools/scripts/*
 # Redguard format receipts: independent byte-layout readers over a retail install that the Redguard
 # reader docs and the Bucket-B pins cite (placeholder census, segment headers, the catacomb control,
 # the RG.EXE placement-matrix port and the pitch-and-roll control).
+!tools/scripts/gate2/
+tools/scripts/gate2/*
+!tools/scripts/gate2/starfield_mesh_probe.py
+!tools/scripts/gate2/starfield_mesh_cover.py
 !tools/scripts/redguard/
 tools/scripts/redguard/*
 !tools/scripts/redguard/rob_placeholder_census.py

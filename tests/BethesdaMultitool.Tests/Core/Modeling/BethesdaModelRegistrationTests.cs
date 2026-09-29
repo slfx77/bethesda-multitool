@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.Starfield;
 using BethesdaMultitool.Tests.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Assets;
@@ -30,18 +31,21 @@ public class BethesdaModelRegistrationTests
     }
 
     [Fact]
-    public void CreateReaders_RegistersTheNifReader_AndSelectsItForNifContent()
+    public void CreateReaders_RegistersTheNifAndStarfieldMeshReaders_AndSelectsTheNifReaderForNifContent()
     {
         var registry = BethesdaModelRegistration.CreateReaders();
 
-        var registration = Assert.Single(registry.Registrations);
-        Assert.Equal("bmt.nif", registration.FormatId);
+        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh" },
+            registry.Registrations.Select(r => r.FormatId).ToArray());
+        Assert.IsType<StarfieldMeshModelReader>(registry.GetReader("bmt.starfield.mesh"));
         var reader = Assert.IsType<NifModelReader>(registry.GetReader("bmt.nif"));
         Assert.True(reader.SupportsInspectionWithoutPixelDecoding);
 
         var selection = registry.Probe(Candidate(TwoNodes()));
         Assert.Equal(ModelSourceSelectionKind.Supported, selection.Kind);
         Assert.Same(reader, selection.Reader);
+        // A NIF's first dword ("Game") is far above the Starfield probe's legal 0..2, so only the NIF reader matches.
+        Assert.Single(selection.Matches);
         Assert.Equal("NIF 20.2.0.7, user 11, BS 34, little-endian", selection.Matches[0].Result.Evidence!.Description);
 
         // Control: non-NIF content selects nothing.
