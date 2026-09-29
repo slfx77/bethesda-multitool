@@ -48,6 +48,20 @@
           "SixLabors.ImageSharp": "3.1.7"
         }
       },
+      "CommunityToolkit.Common": {
+        "type": "Transitive",
+        "resolved": "8.2.1",
+        "contentHash": "LWuhy8cQKJ/MYcy3XafJ916U3gPH/YDvYoNGWyQWN11aiEKCZszzPOTJAOvBjP9yG8vHmIcCyPUt4L82OK47Iw=="
+      },
+      "CommunityToolkit.WinUI.Extensions": {
+        "type": "Transitive",
+        "resolved": "8.2.251219",
+        "contentHash": "7ydxHF7jRl889qymGihhng4Yy5hFCxTxw+iKFM4XBo27bBAJxzr45Iu7GIZrydY5lhEgsG+xE4ZCA6HccNFxNA==",
+        "dependencies": {
+          "CommunityToolkit.Common": "8.2.1",
+          "Microsoft.WindowsAppSDK": "1.6.250108002"
+        }
+      },
       "Magick.NET.Core": {
         "type": "Transitive",
         "resolved": "14.14.0",
@@ -206,17 +220,27 @@
         "type": "Project",
         "dependencies": {
           "BCnEncoder.Net": "[2.2.0, )",
+          "CommunityToolkit.WinUI.Controls.Primitives": "[8.2.251219, )",
+          "CommunityToolkit.WinUI.Controls.Sizers": "[8.2.251219, )",
           "DDXConv": "[1.0.0, )",
           "Magick.NET-Q16-AnyCPU": "[14.14.0, )",
+          "Microsoft.Graphics.Win2D": "[1.4.0, )",
+          "Microsoft.Web.WebView2": "[1.0.3967.48, )",
+          "Microsoft.Windows.SDK.BuildTools": "[10.0.26100.4654, )",
+          "Microsoft.WindowsAppSDK": "[2.4.0, )",
           "SharpGLTF.Toolkit": "[1.0.6, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media.Blender": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI.Direct3D12": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI.Direct3D12.Shaders": "[0.1.0-preview.20260910.1, )",
           "Spectre.Console": "[0.55.2, )",
           "System.CommandLine": "[2.0.8, )",
           "Vortice.D3DCompiler": "[3.8.3, )",
           "Vortice.DXGI": "[3.8.3, )",
-          "Vortice.Direct3D12": "[3.8.2, )"
+          "Vortice.Direct3D12": "[3.8.2, )",
+          "Vortice.WinUI": "[3.8.3, )"
         }
       },
       "ddxconv": {
@@ -256,6 +280,38 @@
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )"
         }
       },
+      "slfx77.multitool.winui": {
+        "type": "Project",
+        "dependencies": {
+          "CommunityToolkit.WinUI.Controls.Sizers": "[8.2.251219, )",
+          "Microsoft.Graphics.Win2D": "[1.4.0, )",
+          "Microsoft.WindowsAppSDK": "[2.4.0, )",
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )"
+        }
+      },
+      "slfx77.multitool.winui.direct3d12": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.WindowsAppSDK": "[2.4.0, )",
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI": "[0.1.0-preview.20260910.1, )",
+          "Slfx77.Multitool.WinUI.Direct3D12.Shaders": "[0.1.0-preview.20260910.1, )",
+          "Vortice.D3DCompiler": "[3.8.3, )",
+          "Vortice.DXGI": "[3.8.3, )",
+          "Vortice.Direct3D12": "[3.8.2, )",
+          "Vortice.WinUI": "[3.8.3, )"
+        }
+      },
+      "slfx77.multitool.winui.direct3d12.shaders": {
+        "type": "Project",
+        "dependencies": {
+          "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
+          "Vortice.D3DCompiler": "[3.8.3, )",
+          "Vortice.DXGI": "[3.8.3, )",
+          "Vortice.Direct3D12": "[3.8.2, )"
+        }
+      },
       "BCnEncoder.Net": {
         "type": "CentralTransitive",
         "requested": "[2.2.0, )",
@@ -271,6 +327,26 @@
         "resolved": "8.4.0",
         "contentHash": "flxspiBs0G/0GMp7IK2J2ijV9bTG6hEwFc/z6ekHqB6nwRJ4Ry2yLdx+TkbCUYFCl4XhABkAwomeKbT6zM2Zlg=="
       },
+      "CommunityToolkit.WinUI.Controls.Primitives": {
+        "type": "CentralTransitive",
+        "requested": "[8.2.251219, )",
+        "resolved": "8.2.251219",
+        "contentHash": "80ebdM1RvzrgZW24wFi5P+in5uaLouuXVdo0+X9uBCsoohijC9JD5gX/XCx9CP6dfP0DK+n0tA39RTOEZWLZjw==",
+        "dependencies": {
+          "CommunityToolkit.WinUI.Extensions": "8.2.251219",
+          "Microsoft.WindowsAppSDK": "1.6.250108002"
+        }
+      },
+      "CommunityToolkit.WinUI.Controls.Sizers": {
+        "type": "CentralTransitive",
+        "requested": "[8.2.251219, )",
+        "resolved": "8.2.251219",
+        "contentHash": "UUCK1yAQQt/TxGBTSxm9OolTwqokMZ2f6AUTOGsnIV0WbjnGDi2ODmp1RV68p76dGtx5zcX5qHo3BZL5LBNL/g==",
+        "dependencies": {
+          "CommunityToolkit.WinUI.Extensions": "8.2.251219",
+          "Microsoft.WindowsAppSDK": "1.6.250108002"
+        }
+      },
       "Magick.NET-Q16-AnyCPU": {
         "type": "CentralTransitive",
         "requested": "[14.14.0, )",
@@ -278,6 +354,15 @@
         "contentHash": "fj6KqdjMRp58cw0oWtRS5eu+sKqn6ztpLt3UXcioL4AF0r4T9VPBTh9b24EUbhlp5pgETbagLh7/bsDbWjFnwA==",
         "dependencies": {
           "Magick.NET.Core": "14.14.0"
+        }
+      },
+      "Microsoft.Graphics.Win2D": {
+        "type": "CentralTransitive",
+        "requested": "[1.4.0, )",
+        "resolved": "1.4.0",
+        "contentHash": "/04yyf3xEOxeBK+SXxGB6OYLjXBVuujcLQF04mREcRcBT59IMI+oDbXOZZG2c/mJL8kKFC8r3wqz6MyA6IP3oA==",
+        "dependencies": {
+          "Microsoft.WindowsAppSDK.WinUI": "1.8.260204000"
         }
       },
       "SharpGLTF.Toolkit": {
@@ -339,6 +424,16 @@
           "SharpGen.Runtime": "2.4.2-beta",
           "Vortice.DirectX": "3.8.3"
         }
+      },
+      "Vortice.WinUI": {
+        "type": "CentralTransitive",
+        "requested": "[3.8.3, )",
+        "resolved": "3.8.3",
+        "contentHash": "qnLAW0PnEEhJEyI6xf+YDITZAGEbDwKqCVVwa8YcNHJGOXz2r4mTTeUp2qyvP2xc91C8uGUEy6jCC5Bncivt/g==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DXGI": "3.8.3"
+        }
       }
     },
     "net10.0-windows10.0.19041/win-x64": {
@@ -372,6 +467,15 @@
         "contentHash": "fj6KqdjMRp58cw0oWtRS5eu+sKqn6ztpLt3UXcioL4AF0r4T9VPBTh9b24EUbhlp5pgETbagLh7/bsDbWjFnwA==",
         "dependencies": {
           "Magick.NET.Core": "14.14.0"
+        }
+      },
+      "Microsoft.Graphics.Win2D": {
+        "type": "CentralTransitive",
+        "requested": "[1.4.0, )",
+        "resolved": "1.4.0",
+        "contentHash": "/04yyf3xEOxeBK+SXxGB6OYLjXBVuujcLQF04mREcRcBT59IMI+oDbXOZZG2c/mJL8kKFC8r3wqz6MyA6IP3oA==",
+        "dependencies": {
+          "Microsoft.WindowsAppSDK.WinUI": "1.8.260204000"
         }
       }
     }
