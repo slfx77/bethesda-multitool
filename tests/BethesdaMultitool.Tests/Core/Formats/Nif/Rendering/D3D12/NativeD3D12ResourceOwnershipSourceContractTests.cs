@@ -141,6 +141,7 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
         Assert.Contains("native.SetSwapChain(null).CheckError();", source, StringComparison.Ordinal);
     }
 
+    /// <summary>Requires constructor rollback to own Shared before native allocation and retain the remaining HDR resources.</summary>
     [Fact]
     public void TonemapAndSurfaceInternalConstructionAreTransactional()
     {
@@ -155,10 +156,16 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             "private GpuSwapChainSurface12(",
             "/// <summary>\n    ///     Re-derives the fixed-footprint");
 
-        Assert.Contains("TrackConstructionResource(device.CreateRootSignature", tonemapConstructor,
-            StringComparison.Ordinal);
-        Assert.Contains("TrackConstructionResource(device.CreateGraphicsPipelineState", tonemapConstructor,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(
+            tonemapConstructor,
+            "_pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 10));",
+            "_pipelineResources.Initialize(new VersionedRootSignatureDescription(desc));",
+            "_rootSignature = _pipelineResources.RootSignature;",
+            "_pso = _pipelineResources.CreateGraphics(0, psoDesc);",
+            "_tes4BlurPso = _pipelineResources.CreateGraphics(9, tes4BlurPsoDesc);");
+        Assert.Equal(10, SourceContract.CountOccurrences(tonemapConstructor, "_pipelineResources.CreateGraphics("));
+        Assert.DoesNotContain("device.CreateRootSignature", tonemapConstructor, StringComparison.Ordinal);
+        Assert.DoesNotContain("device.CreateGraphicsPipelineState", tonemapConstructor, StringComparison.Ordinal);
         Assert.Contains("device.CreateDescriptorHeap<ID3D12DescriptorHeap>", tonemapConstructor,
             StringComparison.Ordinal);
         Assert.Contains("TrackConstructionResource(device.CreateCommittedResource", tonemapConstructor,
@@ -174,6 +181,42 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             "RefreshFootprint();",
             "catch",
             "tonemap?.Dispose();");
+    }
+
+    /// <summary>Requires retryable HDR cleanup and one shared owner for the borrowed root and all pipeline handles.</summary>
+    [Fact]
+    public void TonemapRetainsFailedCleanupWithoutReleasingBorrowedPipelinesTwice()
+    {
+        var tonemap = D3D12Source("Gpu", "D3D12", "GpuTonemapPass12.cs");
+        var dispose = SourceContract.Extract(
+            tonemap,
+            "public void Dispose()",
+            "void IGpuCommandSubmissionParticipant12.OnCommandListSubmitted()");
+
+        Assert.DoesNotContain("if (_disposed) return;", dispose, StringComparison.Ordinal);
+        SourceContract.AssertOrder(
+            dispose,
+            "if (_retiredResources is null)",
+            "_disposed = true;",
+            "var retired = new RetiredResourceDisposal();",
+            "retired.Add(_srvHeap,",
+            "retired.Add(_avgTextures[0],",
+            "foreach (var texture in _reductionTextures)",
+            "retired.Add(_bloomTexture,",
+            "foreach (var texture in _alternateReductionTextures)",
+            "retired.Add(_alternateBloomTexture,",
+            "retired.Add(_pipelineResources, \"tonemap pipeline family\", 1);",
+            "_retiredResources = retired;",
+            "}\n        _retiredResources.Dispose();");
+        foreach (var borrowed in new[]
+                 {
+                     "_rootSignature", "_pso", "_avgPso", "_adaptPso", "_downsamplePso",
+                     "_skyrimLuminancePso", "_skyrimDownsamplePso", "_bloomPso", "_blurPso",
+                     "_tes4BrightPassPso", "_tes4BlurPso"
+                 })
+        {
+            Assert.DoesNotContain($"{borrowed}.Dispose()", tonemap, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
