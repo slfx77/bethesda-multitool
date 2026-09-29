@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Modeling.Redguard;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 using BethesdaMultitool.Core.Modeling.Starfield;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Core.Modeling.Nif;
@@ -42,8 +43,15 @@ public class BethesdaModelRegistrationTests
     {
         var registry = BethesdaModelRegistration.CreateReaders();
 
-        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc" },
+        Assert.Equal(
+            new[]
+            {
+                "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc", "bmt.shadowkey.mesh",
+                "bmt.shadowkey.zone"
+            },
             registry.Registrations.Select(r => r.FormatId).ToArray());
+        Assert.IsType<ShadowkeyMeshModelReader>(registry.GetReader("bmt.shadowkey.mesh"));
+        Assert.IsType<ShadowkeyZoneModelReader>(registry.GetReader("bmt.shadowkey.zone"));
         Assert.IsType<StarfieldMeshModelReader>(registry.GetReader("bmt.starfield.mesh"));
         Assert.IsType<XnGineModelReader>(registry.GetReader("bmt.xngine.3d"));
         Assert.IsType<Redguard3DcModelReader>(registry.GetReader("bmt.redguard.3dc"));

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
@@ -339,11 +340,26 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Contains("  variant: XnGine v2.7 mesh, 10-byte plane headers", output, StringComparison.Ordinal);
         Assert.Contains("reader: bmt.redguard.3dc", output, StringComparison.Ordinal);
         Assert.Contains("  variant: Redguard .3DC v2.6 frame stack, 3-dword frame records", output, StringComparison.Ordinal);
+        Assert.Contains("reader: bmt.shadowkey.mesh", output, StringComparison.Ordinal);
+        Assert.Contains("  variant: " + ShadowkeyModelFormatMetadata.MultiSkinVariant, output, StringComparison.Ordinal);
+        Assert.Contains("reader: bmt.shadowkey.zone", output, StringComparison.Ordinal);
+        Assert.Contains("  variant: " + ShadowkeyModelFormatMetadata.UncountedSkyVariant, output, StringComparison.Ordinal);
 
         using var document = JsonDocument.Parse(json.ToArray());
         var readers = document.RootElement.GetProperty("readers").EnumerateArray().ToArray();
-        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc" },
+        Assert.Equal(
+            new[]
+            {
+                "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc", "bmt.shadowkey.mesh",
+                "bmt.shadowkey.zone"
+            },
             readers.Select(r => r.GetProperty("formatId").GetString()).ToArray());
+        Assert.Equal(ShadowkeyModelFormatMetadata.MeshVariants,
+            readers[4].GetProperty("metadata").GetProperty("supportedVariants").EnumerateArray()
+                .Select(variant => variant.GetString()!).ToArray());
+        Assert.Equal(ShadowkeyModelFormatMetadata.ZoneVariants,
+            readers[5].GetProperty("metadata").GetProperty("supportedVariants").EnumerateArray()
+                .Select(variant => variant.GetString()!).ToArray());
         var reader = readers[0];
         Assert.Equal("bmt.nif", reader.GetProperty("formatId").GetString());
         var starfield = readers[1];

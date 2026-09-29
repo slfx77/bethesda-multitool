@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Modeling.Redguard;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 using BethesdaMultitool.Core.Modeling.Starfield;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -66,14 +67,17 @@ public static class BethesdaModelRegistration
     ///     Creates the registry of BMT model readers: the NIF reader, the Starfield <c>.mesh</c> reader
     ///     (<see cref="StarfieldMeshModelReader" />, cut 2), since cut-1c slice 5 the XnGine <c>.3D</c> reader
     ///     (<see cref="XnGineModelReader" />) and since slice 6 the Redguard <c>.3DC</c> reader
-    ///     (<see cref="Redguard3DcModelReader" />). The two XnGine probes recognize disjoint content (a v2.5 to v2.7 tag
+    ///     (<see cref="Redguard3DcModelReader" />), and since cut 2 the Shadowkey mesh-record and zone readers
+    ///     (<see cref="ShadowkeyMeshModelReader" />, <see cref="ShadowkeyZoneModelReader" />: a record opens with the u16
+    ///     tag 7 and a <c>.zmp</c> with its zlib envelope, so neither is any other reader's content). The two XnGine probes recognize disjoint content (a v2.5 to v2.7 tag
     ///     with a plane walk that fails the <c>.3DC</c> shape test, or a 3dfx tag; a mesh tag that satisfies it), and an
     ///     XnGine tag is neither a NIF header line nor a Starfield leading dword, so no file is recognized twice.
     /// </summary>
     public static ModelSourceRegistry CreateReaders()
     {
         return new ModelSourceRegistry([
-            new NifModelReader(), new StarfieldMeshModelReader(), new XnGineModelReader(), new Redguard3DcModelReader()
+            new NifModelReader(), new StarfieldMeshModelReader(), new XnGineModelReader(), new Redguard3DcModelReader(),
+            new ShadowkeyMeshModelReader(), new ShadowkeyZoneModelReader()
         ]);
     }
 
