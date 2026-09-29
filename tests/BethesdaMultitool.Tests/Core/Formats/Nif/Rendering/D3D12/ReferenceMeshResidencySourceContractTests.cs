@@ -6,6 +6,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 /// <summary>Protects device-only wiring around the production residency collection exercised by portable tests.</summary>
 public sealed class ReferenceMeshResidencySourceContractTests
 {
+    private static readonly string[] SourceRoot = ["src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12"];
+
     /// <summary>Actual command-recording retirement is registered before mesh updates and all main draw paths.</summary>
     [Fact]
     public void MainRecordingRetainsBeforeUpdatesAndRejectsCrossRecordingReplay()
@@ -44,5 +46,5 @@ public sealed class ReferenceMeshResidencySourceContractTests
 
     /// <summary>Reads only maintained renderer sources under the source-contract test root.</summary>
     private static string Read(params string[] parts) => SourceContract.ReadSource(
-        new[] { "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12" }.Concat(parts).ToArray());
+        SourceRoot.Concat(parts).ToArray());
 }
