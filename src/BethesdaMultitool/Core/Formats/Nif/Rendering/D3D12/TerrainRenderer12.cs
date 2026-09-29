@@ -17,6 +17,8 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.Resources;
+using Slfx77.Multitool.Core.Lifetime;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
@@ -118,7 +120,9 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     private readonly GpuDescriptorHeapAllocator12 _cbvSrvUavHeap;
     private readonly GpuDeletionQueue12 _deletionQueue;
     private readonly TerrainTextureResolver12 _textureResolver;
-    private readonly GpuRootSignature12 _rootSignature;
+    private readonly ShaderPipelineResources _pipelineResources;
+    private RetiredResourceDisposal? _retiredResources;
+    private readonly int _threadId = Environment.CurrentManagedThreadId;
     // Colour PSOs indexed by the cell's blend-quad count (1..MaxBlendQuads; slot 0 stays null). A
     // cell uploads only the layer-weight quads its slot count reaches, and the vertex shader has to
     // declare exactly that many inputs, so the permutation is a property of the CELL rather than of
@@ -215,6 +219,15 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     private bool _showVertexColors = true;
     private bool _disposed;
 
+    /// <summary>Creates the terrain pipeline family and cache on the world rendering thread.</summary>
+    /// <param name="gpu">Borrowed device retained until terrain disposal succeeds.</param>
+    /// <param name="recorder">Borrowed recorder whose submissions the caller retires before disposal.</param>
+    /// <param name="ringBuffer">Borrowed per-frame constant buffer allocator.</param>
+    /// <param name="rootSignature">World root shared with other renderers and retained by this pipeline family.</param>
+    /// <param name="cbvSrvUavHeap">Borrowed world descriptor allocator.</param>
+    /// <param name="deletionQueue">Borrowed deferred geometry-release queue.</param>
+    /// <param name="textureResolver">Borrowed terrain texture resolver retained throughout rendering.</param>
+    /// <remarks>Creation, native pipeline access and disposal use the same managed thread.</remarks>
     public TerrainRenderer12(
         GpuDevice12 gpu,
         GpuCommandRecorder12 recorder,
@@ -230,51 +243,84 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         _cbvSrvUavHeap = cbvSrvUavHeap;
         _deletionQueue = deletionQueue;
         _textureResolver = textureResolver;
-        _rootSignature = rootSignature;
+        try
+        {
+            // Retain the family before compilation or native allocation can fail. Its root is
+            // shared with the world, while every terrain PSO has exactly one owner here.
+            _pipelineResources = rootSignature.CreatePipelineResources(2 + 2 * TerrainVertexLayout.MaxBlendQuads);
 
-        // The two depth passes are the only PSOs built eagerly: they are quad-count 0, so one vertex
-        // shader covers every cell no matter how many layers it paints, and both are wanted before
-        // the first cell exists. The colour and mirror PSOs arrive with their first cell.
-        var depthVsBytecode = TerrainPipelineFactory12.CompileVertexShader(0);
-        var depthElements = TerrainVertexLayout.ElementsFor(0);
-        _depthOnlyPso = TerrainPipelineFactory12.BuildDepthOnlyPipelineState(
-            gpu, rootSignature, depthVsBytecode, depthElements);
-        _shadowDepthPso = TerrainPipelineFactory12.BuildShadowPipelineState(
-            gpu, rootSignature, depthVsBytecode, depthElements);
+            // The two depth passes are the only PSOs built eagerly: they are quad-count 0, so one vertex
+            // shader covers every cell no matter how many layers it paints, and both are wanted before
+            // the first cell exists. The color and mirror PSOs arrive with their first cell.
+            var depthVsBytecode = TerrainPipelineFactory12.CompileVertexShader(0);
+            var depthElements = TerrainVertexLayout.ElementsFor(0);
+            _depthOnlyPso = TerrainPipelineFactory12.BuildDepthOnlyPipelineState(
+                gpu, _pipelineResources, depthVsBytecode, depthElements);
+            _shadowDepthPso = TerrainPipelineFactory12.BuildShadowPipelineState(
+                _pipelineResources, depthVsBytecode, depthElements);
 
-        _sharedIndexData = TerrainMeshBuilder.BuildSharedIndexBufferData();
-        _terrainArena = new GpuTerrainArena12(gpu)
-            .RegisterWith(ResourceRegistry.Instance, "terrain-geometry");
-        _meshCache = CreateMeshCache(MinCacheCapacity, byteBudget: 0); // re-created with a plan at LoadData
+            _sharedIndexData = TerrainMeshBuilder.BuildSharedIndexBufferData();
+            _terrainArena = new GpuTerrainArena12(gpu);
+            _terrainArena.RegisterWith(ResourceRegistry.Instance, "terrain-geometry");
+            _meshCache = CreateMeshCache(MinCacheCapacity, byteBudget: 0); // re-created with a plan at LoadData
+        }
+        catch
+        {
+            // No command recording occurs during construction. Roll back unpublished resources
+            // in dependency order without separately releasing the borrowed pipeline handles.
+            var rollback = new RetiredResourceDisposal();
+            rollback.Add(_meshCache, "terrain construction cache");
+            rollback.Add(_terrainArena, "terrain construction arena", 1);
+            rollback.Add(_pipelineResources, "terrain construction pipeline family", 2);
+            rollback.Dispose();
+            throw;
+        }
     }
 
+    /// <summary>Drains CPU builds and releases caller-retired terrain resources before their pipeline family.</summary>
+    /// <remarks>The caller must prove GPU completion or device removal before calling on the creating thread.</remarks>
+    /// <exception cref="InvalidOperationException">Called outside the creating thread, before any resource is retired.</exception>
+    /// <exception cref="AggregateException">A release failed; retain this renderer and retry disposal.</exception>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        VerifyAccess();
+        if (!_disposed)
+        {
+            var retired = new RetiredResourceDisposal();
+            retired.Add(DrainBuildTasksForDispose, "terrain background builds");
+            retired.Add(_meshCache, "terrain cell cache", 1);
+            retired.Add(RetireSharedIndexBuffer, "terrain shared index buffer", 1);
+            retired.Add(_sharedIndexFootprint, "terrain shared index footprint", 1);
+            // Cache eviction enqueues each cell's deferred arena free, so the arena must outlive
+            // that cascade. Its blocks are released only after the caller has retired GPU use.
+            retired.Add(_terrainArena, "terrain geometry arena", 2);
+            retired.Add(_pipelineResources, "terrain pipeline family", 3);
+            _retiredResources = retired;
+            _disposed = true;
+        }
 
-        // Drain any in-flight background builds before tearing down GPU/cache state they could
-        // still be feeding. Their results land in _buildResults (gen-checked) and are harmless.
-        DrainBuildTasksForDispose();
+        // The stopped marker prevents rebuilding the release list, but never suppresses a retry.
+        _retiredResources!.Dispose();
+        _sharedIndexFootprint = null;
+        Array.Clear(_colorPsoByQuads);
+        Array.Clear(_mirrorPsoByQuads);
+    }
 
-        _meshCache.Dispose();
+    /// <summary>Rejects foreign-thread disposal before stopping workers or releasing native resources.</summary>
+    private void VerifyAccess()
+    {
+        if (Environment.CurrentManagedThreadId != _threadId)
+            throw new InvalidOperationException("Terrain resources belong to their creating thread.");
+    }
+
+    /// <summary>Transfers the shared index buffer once to the existing deferred-release queue.</summary>
+    /// <remarks>The field remains owned here if transfer fails, allowing the disposal stage to retry.</remarks>
+    private void RetireSharedIndexBuffer()
+    {
         if (_sharedIndexBuffer is not null)
         {
             _deletionQueue.EnqueueDispose(_sharedIndexBuffer);
-        }
-        _sharedIndexFootprint?.Dispose();
-        _sharedIndexFootprint = null;
-        // After _meshCache.Dispose() above: eviction enqueues each cell's deferred arena free, so
-        // the arena must outlive that cascade. Its blocks are released here regardless.
-        _terrainArena.Dispose();
-        _shadowDepthPso.Dispose();
-        _depthOnlyPso.Dispose();
-        for (var quads = 0; quads < _colorPsoByQuads.Length; quads++)
-        {
-            _colorPsoByQuads[quads]?.Dispose();
-            _mirrorPsoByQuads[quads]?.Dispose();
-            _colorPsoByQuads[quads] = null;
-            _mirrorPsoByQuads[quads] = null;
+            _sharedIndexBuffer = null;
         }
     }
 
@@ -289,6 +335,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     ///         <c>CreateGraphicsPipelineState</c> here.
     ///     </para>
     /// </summary>
+    /// <param name="blendQuadCount">Requested layer-weight width, clamped to the supported terrain range.</param>
+    /// <returns>A borrowed color handle whose matching mirror handle is also ready.</returns>
     private ID3D12PipelineState EnsureBlendPipelines(int blendQuadCount)
     {
         var quads = Math.Clamp(blendQuadCount, 1, TerrainVertexLayout.MaxBlendQuads);
@@ -300,7 +348,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         var elements = TerrainVertexLayout.ElementsFor(quads);
         var (pso, mirrorPso) = TerrainPipelineFactory12.BuildColorPipelineStates(
             _gpu,
-            _rootSignature,
+            _pipelineResources,
+            quads,
             TerrainPipelineFactory12.CompileVertexShader(quads),
             TerrainPipelineFactory12.CompilePixelShader(quads),
             elements);
@@ -311,6 +360,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         return pso;
     }
 
+    /// <summary>Observes all outstanding CPU terrain builds without pumping the UI message loop.</summary>
     private void DrainBuildTasksForDispose()
     {
         var pending = _buildTasks.PendingCount;
