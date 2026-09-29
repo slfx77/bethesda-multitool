@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Starfield;
+using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Assets;
@@ -30,14 +32,21 @@ public class BethesdaModelRegistrationTests
             bytes, true);
     }
 
+    /// <summary>
+    ///     The registry holds the NIF reader, the Starfield .mesh reader (cut 2), since cut-1c slice 5 the XnGine .3D
+    ///     reader and since slice 6 the Redguard .3DC reader, in that order; NIF content selects the NIF reader alone (the
+    ///     Starfield and both XnGine probes answer NotAModel for it).
+    /// </summary>
     [Fact]
-    public void CreateReaders_RegistersTheNifAndStarfieldMeshReaders_AndSelectsTheNifReaderForNifContent()
+    public void CreateReaders_RegistersTheNifStarfieldAndXnGineReaders_AndSelectsTheNifReaderForNifContent()
     {
         var registry = BethesdaModelRegistration.CreateReaders();
 
-        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh" },
+        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc" },
             registry.Registrations.Select(r => r.FormatId).ToArray());
         Assert.IsType<StarfieldMeshModelReader>(registry.GetReader("bmt.starfield.mesh"));
+        Assert.IsType<XnGineModelReader>(registry.GetReader("bmt.xngine.3d"));
+        Assert.IsType<Redguard3DcModelReader>(registry.GetReader("bmt.redguard.3dc"));
         var reader = Assert.IsType<NifModelReader>(registry.GetReader("bmt.nif"));
         Assert.True(reader.SupportsInspectionWithoutPixelDecoding);
 

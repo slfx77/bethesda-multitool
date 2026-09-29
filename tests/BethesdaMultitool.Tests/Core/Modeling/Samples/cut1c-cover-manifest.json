@@ -6,7 +6,7 @@
   "payloads": true
  },
  "plan": "docs/design/cut1c-xngine-reader-plan-20260925.md section 9 (Cover)",
- "generatedUtc": "2026-09-28T14:18:47Z",
+ "generatedUtc": "2026-09-28T22:03:49Z",
  "files": [
   {
    "role": "design",
@@ -68,7 +68,7 @@
     }
    ],
    "controls": [],
-   "note": "v2.6, takes the packed-UV unfold (id < 905) and exceeds the 64 KiB probe prefix (Tentative)."
+   "note": "v2.6, id < 905 so the packed-UV unfold applies, but it changes no stored value here (no fold-range value in corners 0 to 2; ARCH3D 409 is the row where it changes 44); exceeds the 64 KiB probe prefix (Tentative)."
   },
   {
    "role": "design",
@@ -992,6 +992,141 @@
     }
    ],
    "note": "Same entry name as the 3D.BS6 cover file, different bytes (payload and stored): naming this copy for the cover row's digest must fail (plan slice-1 control)."
+  },
+  {
+   "role": "edge-control",
+   "name": "ARCH3D 409 (unfold changes values)",
+   "game": "Daggerfall",
+   "population": "daggerfall_arch3d",
+   "container": "arch3d-bsa",
+   "source": "Sample/Builds/The Elder Scrolls II - Daggerfall (2026-8-31, Steam - Final)/DF/DAGGER/ARENA2/ARCH3D.BSA",
+   "entry": "409",
+   "index": 4762,
+   "tag": "v2.7",
+   "size": 57176,
+   "sha256": "fdf7351c94e95d801aafe9863eca352297f6a2dafbd08699418a04b572f7649f",
+   "alsoIn": [
+    {
+     "source": "Sample/Builds/The Elder Scrolls II - Daggerfall (1997-6-26, PC - Final)/DAGGER/ARENA2/ARCH3D.BSA",
+     "entry": "409",
+     "index": 4762,
+     "container": "arch3d-bsa"
+    },
+    {
+     "source": "<SteamLibrary>/The Elder Scrolls Daggerfall/DF/DAGGER/ARENA2/ARCH3D.BSA",
+     "entry": "409",
+     "index": 4762,
+     "container": "arch3d-bsa"
+    }
+   ],
+   "controls": [
+    {
+     "name": "arch3d-unfold-changes-values"
+    }
+   ],
+   "note": "The ARCH3D record below id 905 on which the packed-UV unfold (D2) changes the most stored values: 44 in corners 0 to 2 (110 of the 520 records below 905 change any, 539 values in all; slice-5 review receipt measure_review_fixes.json). Its id is unique, so path lookup reaches it; hop A3x compares its unfolded UVs with the legacy route's."
+  },
+  {
+   "role": "edge-control",
+   "name": "3D.BSA PUZSPRT1.3D (repeated point)",
+   "game": "Battlespire",
+   "population": "battlespire_3d_bsa",
+   "container": "xngine-bsa",
+   "source": "Sample/Builds/An Elder Scrolls Legend - Battlespire (2026-8-31, Steam - Final)/GAMEDATA/3D.BSA",
+   "entry": "PUZSPRT1.3D",
+   "index": 98,
+   "tag": "v2.7",
+   "size": 15650,
+   "sha256": "6376861f503a3bfb9e28ceeaeee33349f21015d881514d9b4861839f50e25e60",
+   "storedSize": 5274,
+   "storedSha256": "48d72227b36a99c6dd77590b7fba6f4a7f9e89087f31057102c35b37b4a160c5",
+   "alsoIn": [
+    {
+     "source": "Sample/Builds/An Elder Scrolls Legend - Battlespire (1997-11-13, PC - Final)/batspire/GameData/3D.BSA",
+     "entry": "PUZSPRT1.3D",
+     "index": 98,
+     "container": "xngine-bsa",
+     "storedSize": 5274,
+     "storedSha256": "48d72227b36a99c6dd77590b7fba6f4a7f9e89087f31057102c35b37b4a160c5"
+    },
+    {
+     "source": "<SteamLibrary>/An Elder Scrolls Legend Battlespire/GAMEDATA/3D.BSA",
+     "entry": "PUZSPRT1.3D",
+     "index": 98,
+     "container": "xngine-bsa",
+     "storedSize": 5274,
+     "storedSha256": "48d72227b36a99c6dd77590b7fba6f4a7f9e89087f31057102c35b37b4a160c5"
+    },
+    {
+     "source": "Sample/Builds/An Elder Scrolls Legend - Battlespire (2026-8-31, Steam - Final)/GAMEDATA/3D.BS6",
+     "entry": "PUZSPRT1.3D",
+     "index": 467,
+     "container": "xngine-bsa",
+     "storedSize": 5274,
+     "storedSha256": "48d72227b36a99c6dd77590b7fba6f4a7f9e89087f31057102c35b37b4a160c5"
+    },
+    {
+     "source": "Sample/Builds/An Elder Scrolls Legend - Battlespire (1997-11-13, PC - Final)/batspire/GameData/3D.BS6",
+     "entry": "PUZSPRT1.3D",
+     "index": 467,
+     "container": "xngine-bsa",
+     "storedSize": 5274,
+     "storedSha256": "48d72227b36a99c6dd77590b7fba6f4a7f9e89087f31057102c35b37b4a160c5"
+    },
+    {
+     "source": "<SteamLibrary>/An Elder Scrolls Legend Battlespire/GAMEDATA/3D.BS6",
+     "entry": "PUZSPRT1.3D",
+     "index": 467,
+     "container": "xngine-bsa",
+     "storedSize": 5274,
+     "storedSha256": "48d72227b36a99c6dd77590b7fba6f4a7f9e89087f31057102c35b37b4a160c5"
+    }
+   ],
+   "controls": [
+    {
+     "name": "bsa-repeated-point-plane"
+    }
+   ],
+   "note": "Plane 72 names point 77 at corners 3 and 5 (points 76, 37, 34, 77, 75, 77) and keeps a triangle that covers area: its face repeats a source point, which Blender cannot store (Shared's admission reports it Dropped). Byte-identical in 3D.BS6 #467, LZSS at the same stored bytes."
+  },
+  {
+   "role": "edge-control",
+   "name": "NECRISLE.ROB NCGATE01",
+   "game": "Redguard",
+   "population": "redguard_rob_3dart",
+   "container": "rob",
+   "source": "Sample/Builds/The Elder Scrolls Adventures - Redguard (2026-8-31, Steam - Final)/Redguard/3dart/NECRISLE.ROB",
+   "entry": "NCGATE01",
+   "index": 108,
+   "tag": "v2.7",
+   "size": 7506,
+   "sha256": "bd2b88602418b2ec6a0cb551f42ff4e2001005b4b06de771c4e998173847a14a",
+   "segmentType": 0,
+   "alsoIn": [
+    {
+     "source": "Sample/Builds/The Elder Scrolls Adventures - Redguard (1998-7-24, PC - Final)/Disc 1 (Install)/extracted/3dart/NECRISLE.ROB",
+     "entry": "NCGATE01",
+     "index": 108,
+     "container": "rob",
+     "segmentType": 0
+    },
+    {
+     "source": "<SteamLibrary>/The Elder Scrolls Adventures Redguard/Redguard/3dart/NECRISLE.ROB",
+     "entry": "NCGATE01",
+     "index": 108,
+     "container": "rob",
+     "segmentType": 0
+    }
+   ],
+   "controls": [
+    {
+     "name": "rob-repeated-point-planes"
+    },
+    {
+     "name": "rob-legacy-unfold-accident"
+    }
+   ],
+   "note": "Two drawn planes repeat a source point (30: 66, 65, 6, 66, 60; 49: 22, 21, 53, 12, 13, 12), both with area; and planes 9, 26 and 61 store fold-range values in corners 0 to 2, which the legacy route unfolds through the segment index 108 while the reader, Redguard by its container, does not (the A3x UV exclusions)."
   }
  ]
 }

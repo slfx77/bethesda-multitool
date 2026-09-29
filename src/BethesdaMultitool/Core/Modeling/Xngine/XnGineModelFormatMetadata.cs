@@ -15,11 +15,11 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Slice 3 stages this description ahead of the reader (plan section 8): the recognition and read rules describe
-///         the reader the plan specifies, and slice 5's probe and reader must keep them true, in particular the variant
-///         strings, which are the probe evidence without its counts (<see cref="Describe" /> builds the full evidence,
-///         <see cref="DescribeVariant" /> the variant). The description reaches <c>mesh formats</c> only once the reader
-///         is registered (slice 8), so nothing here is shown for a reader that does not exist.
+///         Slice 3 staged this description ahead of the reader (plan section 8); slice 5's probe and reader
+///         (<see cref="XnGineModelProbe" />, <see cref="XnGineModelReader" />) keep its rules true, in particular the
+///         variant strings, which are the probe evidence without its counts (<see cref="Describe" /> builds the full
+///         evidence, <see cref="DescribeVariant" /> the variant). Slice 5 registers the reader, so <c>mesh formats</c>
+///         lists this description beside the NIF reader's.
 ///     </para>
 ///     <para>
 ///         Every field stays inside <see cref="ModelStaticAdmissionRule.MaximumTextLength" /> and at most
@@ -38,7 +38,11 @@ internal static class XnGineModelFormatMetadata
         "XnGine .3D mesh (v2.5, v2.6, v2.7: Daggerfall ARCH3D records, Battlespire 3D.BSA and 3D.BS6 entries and " +
         "loose files, Redguard 3dart loose files and ROB segments)";
 
-    /// <summary>The largest record the reader loads (plan section 2; the largest measured entry is 81,394 bytes, assumed bound).</summary>
+    /// <summary>
+    ///     The largest record the reader loads (plan section 2), an assumed bound: the largest measured static record is
+    ///     3D.BSA NONAME01.3D at 226,824 decoded bytes, the largest ROB segment MKTEST.ROB ORARY at 169,062 (slice-5
+    ///     review receipt <c>measure_review_fixes.json</c>).
+    /// </summary>
     public const int MaximumSourceBytes = 16 * 1024 * 1024;
 
     /// <summary>The probe's decline reason for a Redguard 3dfx mesh (plan section 6.1, D8).</summary>
@@ -128,8 +132,8 @@ internal static class XnGineModelFormatMetadata
             new ModelStaticAdmissionRule("supported-key",
                 string.Create(culture, $"Tag {tags}, lists that fit, and a plane walk under 8- or 10-byte headers"),
                 "Supported. The probe is Confirmed when the record is complete inside the 64 KiB probe prefix and " +
-                "Tentative otherwise (4 ARCH3D records and 1 3D.BSA entry exceed the prefix); the read then walks the " +
-                "whole record."),
+                "Tentative otherwise (40 retail static meshes exceed the prefix: 4 ARCH3D records, 10 3D.BSA and 4 " +
+                "3D.BS6 entries by their decoded size, and 22 ROB segments); the read then walks the whole record."),
             new ModelStaticAdmissionRule("3dc-shape",
                 "A record satisfying the Redguard .3DC shape test: header +16 > 0, the +20 frame block inside the " +
                 "prefix, a frame table at or before the plane list dividing into 3- or 4-dword records per frame",
@@ -170,9 +174,9 @@ internal static class XnGineModelFormatMetadata
                     $"section 4.1 evidence (RE-2, RE-3, RE-4 pending); Unknown when the game is not established.")),
             new ModelStaticAdmissionRule("budgets",
                 string.Create(culture, $"More than {MaximumSourceBytes} source bytes"),
-                "Not supported: refused before the allocation it would need (the largest measured record is 81,394 " +
-                "bytes; an LZSS entry's decoded length is unknown until extraction, so its declared length is null and " +
-                "the read applies the bound to the decoded bytes)."),
+                "Not supported: refused before the allocation it would need (the largest measured record is 3D.BSA " +
+                "NONAME01.3D at 226,824 decoded bytes; an LZSS entry's decoded length is unknown until extraction, so " +
+                "its declared length is null and the read applies the bound to the decoded bytes)."),
             new ModelStaticAdmissionRule("corrupt-input",
                 "A header, list or plane walk inconsistent with the record",
                 "The read fails as invalid data; nothing is fabricated.")

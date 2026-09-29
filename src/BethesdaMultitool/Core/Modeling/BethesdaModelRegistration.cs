@@ -1,5 +1,7 @@
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Starfield;
+using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling;
@@ -60,13 +62,26 @@ public static class BethesdaModelRegistration
     /// </summary>
     public const string ClassicGameEvidenceOption = "bmt.classic-game-evidence";
 
-    /// <summary>Creates the registry of BMT model readers: the NIF reader.</summary>
+    /// <summary>
+    ///     Creates the registry of BMT model readers: the NIF reader, the Starfield <c>.mesh</c> reader
+    ///     (<see cref="StarfieldMeshModelReader" />, cut 2), since cut-1c slice 5 the XnGine <c>.3D</c> reader
+    ///     (<see cref="XnGineModelReader" />) and since slice 6 the Redguard <c>.3DC</c> reader
+    ///     (<see cref="Redguard3DcModelReader" />). The two XnGine probes recognize disjoint content (a v2.5 to v2.7 tag
+    ///     with a plane walk that fails the <c>.3DC</c> shape test, or a 3dfx tag; a mesh tag that satisfies it), and an
+    ///     XnGine tag is neither a NIF header line nor a Starfield leading dword, so no file is recognized twice.
+    /// </summary>
     public static ModelSourceRegistry CreateReaders()
     {
-        return new ModelSourceRegistry([new NifModelReader(), new StarfieldMeshModelReader()]);
+        return new ModelSourceRegistry([
+            new NifModelReader(), new StarfieldMeshModelReader(), new XnGineModelReader(), new Redguard3DcModelReader()
+        ]);
     }
 
-    /// <summary>Creates a fresh per-item cache scope for <see cref="NifModelReader" />.</summary>
+    /// <summary>
+    ///     Creates a fresh per-item cache scope for <see cref="NifModelReader" />. The XnGine <c>.3D</c> and Redguard
+    ///     <c>.3DC</c> readers resolve no companion yet and accept any scope; slice 8 of the cut-1c plan replaces this with
+    ///     the composite cache the readers share.
+    /// </summary>
     public static IModelReadCacheScope CreateCache()
     {
         return new NifModelReadCache();

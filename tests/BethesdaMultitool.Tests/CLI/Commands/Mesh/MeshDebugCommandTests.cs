@@ -305,7 +305,9 @@ public sealed class MeshDebugCommandTests : IDisposable
     }
 
     /// <summary>
-    ///     <c>mesh formats</c> lists bmt.nif with its variants and default units, and its JSON carries the same format id.
+    ///     <c>mesh formats</c> lists bmt.nif with its variants and default units, and its JSON carries the same format id;
+    ///     since cut 2 it lists bmt.starfield.mesh second, since cut-1c slice 5 bmt.xngine.3d after it, with its Unknown
+    ///     default units (the guard row), and since slice 6 bmt.redguard.3dc last, with the Redguard actor row.
     ///     Control: a reader without format metadata prints "metadata: unavailable" and none of these lines.
     /// </summary>
     [Fact]
@@ -333,9 +335,14 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.Contains("  variant: Starfield .mesh v2 without meshlet tail", output, StringComparison.Ordinal);
         Assert.Contains("  units: 1 meters per source unit", output, StringComparison.Ordinal);
 
+        Assert.Contains("reader: bmt.xngine.3d", output, StringComparison.Ordinal);
+        Assert.Contains("  variant: XnGine v2.7 mesh, 10-byte plane headers", output, StringComparison.Ordinal);
+        Assert.Contains("reader: bmt.redguard.3dc", output, StringComparison.Ordinal);
+        Assert.Contains("  variant: Redguard .3DC v2.6 frame stack, 3-dword frame records", output, StringComparison.Ordinal);
+
         using var document = JsonDocument.Parse(json.ToArray());
         var readers = document.RootElement.GetProperty("readers").EnumerateArray().ToArray();
-        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh" },
+        Assert.Equal(new[] { "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc" },
             readers.Select(r => r.GetProperty("formatId").GetString()).ToArray());
         var reader = readers[0];
         Assert.Equal("bmt.nif", reader.GetProperty("formatId").GetString());

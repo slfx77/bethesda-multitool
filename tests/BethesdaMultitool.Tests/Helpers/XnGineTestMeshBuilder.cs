@@ -11,9 +11,13 @@ namespace BethesdaMultitool.Tests.Helpers;
 ///     plan's layout tables, not from <c>XnGineMesh</c>, so a reader is never compared with its own writer.
 /// </summary>
 /// <remarks>
-///     Slice 3 needs only what the content facts read: the tag, the counts, the three header words and a plane walk.
-///     Later slices extend it (v2.5 tripled offsets are already honored; plane data, object data, UV encodings and the
-///     <c>.3DC</c> frame stacks come with slices 5 and 6). Layout: header, points, normals, planes, trailing bytes.
+///     Slice 3 needed only what the content facts read: the tag, the counts, the three header words and a plane walk.
+///     Slice 5 adds what the <c>.3D</c> reader reads besides: the undecoded header words +36, +40 and +56, a plane's
+///     unknown byte and header tail, the 24-byte plane-data area and the object-data area (v2.5 tripled offsets were
+///     already honored; since slice 6 the <c>.3DC</c> frame stacks have their own writer,
+///     <see cref="Redguard3DcTestStackBuilder" />). Layout: header, points, normals, planes, plane
+///     data, object data, trailing bytes; every added area is absent (its header fields 0) unless a test sets it, so
+///     the records the slice-3 tests build are unchanged byte for byte.
 /// </remarks>
 internal sealed class XnGineTestMeshBuilder
 {
@@ -26,6 +30,7 @@ internal sealed class XnGineTestMeshBuilder
     private readonly List<(int X, int Y, int Z)> _points = [];
     private readonly List<byte[]> _planes = [];
     private readonly List<(int X, int Y, int Z)> _normals = [];
+    private readonly List<byte[]> _planeData = [];
     private readonly string _tag;
     private readonly int _planeHeaderLength;
 
@@ -61,7 +66,28 @@ internal sealed class XnGineTestMeshBuilder
     /// <summary>Header +44: non-zero only on <c>.3DC</c> files.</summary>
     public int HeaderPlus44 { get; set; }
 
-    /// <summary>Bytes appended after the plane list (a test control for walks that run past the list).</summary>
+    /// <summary>Header +36, an undecoded dword the reader keeps in native state.</summary>
+    public uint HeaderPlus36 { get; set; }
+
+    /// <summary>Header +40, an undecoded dword the reader keeps in native state.</summary>
+    public uint HeaderPlus40 { get; set; }
+
+    /// <summary>Header +56, an undecoded dword the reader keeps in native state.</summary>
+    public uint HeaderPlus56 { get; set; }
+
+    /// <summary>
+    ///     When true the record carries the 24-byte-per-plane plane-data area after the plane list (+24 points at it);
+    ///     each plane's 24 bytes are the ones <see cref="AddPlane" /> was given, zeros by default.
+    /// </summary>
+    public bool WritePlaneData { get; set; }
+
+    /// <summary>Header +32, the object-data count; with a positive count <see cref="ObjectData" /> follows the plane data (+28 points at it).</summary>
+    public int ObjectDataCount { get; set; }
+
+    /// <summary>The object-data bytes (written only when <see cref="ObjectDataCount" /> is positive).</summary>
+    public byte[] ObjectData { get; set; } = [];
+
+    /// <summary>Bytes appended after every area (a test control for walks that run past the list).</summary>
     public byte[] TrailingBytes { get; set; } = [];
 
     /// <summary>The number of points added so far.</summary>
@@ -82,14 +108,32 @@ internal sealed class XnGineTestMeshBuilder
     ///     (point index, stored u, stored v), and its authored normal (default +Y at unit length 256). The corner's
     ///     point index is written as the point's BYTE offset, divided by three on a <c>v2.5</c> record.
     /// </summary>
+    /// <param name="textureKey">The key: u16 under 8-byte headers, u32 under 10-byte headers.</param>
+    /// <param name="corners">The corners as (point index, stored u, stored v).</param>
+    /// <param name="normal">The authored plane normal; default (0, 256, 0).</param>
+    /// <param name="unknown1">The byte after the corner count.</param>
+    /// <param name="headerTail">The four bytes after the key (the last four header bytes in both layouts); zeros by default.</param>
+    /// <param name="planeData">The plane's 24 plane-data bytes, written when <see cref="WritePlaneData" /> is set; zeros by default.</param>
     /// <exception cref="ArgumentOutOfRangeException">A corner names a point that was not added.</exception>
+    /// <exception cref="ArgumentException">The header tail or plane data has the wrong length.</exception>
     public XnGineTestMeshBuilder AddPlane(uint textureKey, IReadOnlyList<(int Point, short U, short V)> corners,
-        (int X, int Y, int Z)? normal = null)
+        (int X, int Y, int Z)? normal = null, byte unknown1 = 0, byte[]? headerTail = null, byte[]? planeData = null)
     {
         ArgumentNullException.ThrowIfNull(corners);
+        if (headerTail is not null && headerTail.Length != 4)
+        {
+            throw new ArgumentException("The header tail after the key is four bytes.", nameof(headerTail));
+        }
+
+        if (planeData is not null && planeData.Length != 24)
+        {
+            throw new ArgumentException("A plane-data record is 24 bytes.", nameof(planeData));
+        }
+
         var bytes = new byte[_planeHeaderLength + corners.Count * 8];
         bytes[0] = checked((byte)corners.Count);
-        bytes[1] = 0;
+        bytes[1] = unknown1;
+        headerTail?.CopyTo(bytes.AsSpan(_planeHeaderLength - 4));
         if (_planeHeaderLength == 10)
         {
             BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(2), textureKey);
@@ -117,6 +161,7 @@ internal sealed class XnGineTestMeshBuilder
 
         _planes.Add(bytes);
         _normals.Add(normal ?? (0, 256, 0));
+        _planeData.Add(planeData ?? new byte[24]);
         return this;
     }
 
@@ -143,7 +188,11 @@ internal sealed class XnGineTestMeshBuilder
         var normalListOffset = pointListOffset + _points.Count * PointLength;
         var planeListOffset = normalListOffset + _normals.Count * PointLength;
         var planeBytes = _planes.Sum(p => p.Length);
-        var record = new byte[planeListOffset + planeBytes + TrailingBytes.Length];
+        var planeDataOffset = WritePlaneData ? planeListOffset + planeBytes : 0;
+        var planeDataBytes = WritePlaneData ? _planeData.Count * 24 : 0;
+        var objectDataOffset = ObjectDataCount > 0 ? planeListOffset + planeBytes + planeDataBytes : 0;
+        var objectDataBytes = ObjectDataCount > 0 ? ObjectData.Length : 0;
+        var record = new byte[planeListOffset + planeBytes + planeDataBytes + objectDataBytes + TrailingBytes.Length];
         var span = record.AsSpan();
 
         Encoding.ASCII.GetBytes(_tag, span[..4]);
@@ -152,15 +201,15 @@ internal sealed class XnGineTestMeshBuilder
         BinaryPrimitives.WriteUInt32LittleEndian(span[12..], Radius);
         BinaryPrimitives.WriteInt32LittleEndian(span[16..], HeaderPlus16);
         BinaryPrimitives.WriteInt32LittleEndian(span[20..], HeaderPlus20);
-        BinaryPrimitives.WriteInt32LittleEndian(span[24..], 0);
-        BinaryPrimitives.WriteInt32LittleEndian(span[28..], 0);
-        BinaryPrimitives.WriteInt32LittleEndian(span[32..], 0);
-        BinaryPrimitives.WriteInt32LittleEndian(span[36..], 0);
-        BinaryPrimitives.WriteInt32LittleEndian(span[40..], 0);
+        BinaryPrimitives.WriteInt32LittleEndian(span[24..], planeDataOffset);
+        BinaryPrimitives.WriteInt32LittleEndian(span[28..], objectDataOffset);
+        BinaryPrimitives.WriteInt32LittleEndian(span[32..], ObjectDataCount);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[36..], HeaderPlus36);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[40..], HeaderPlus40);
         BinaryPrimitives.WriteInt32LittleEndian(span[44..], HeaderPlus44);
         BinaryPrimitives.WriteInt32LittleEndian(span[48..], pointListOffset);
         BinaryPrimitives.WriteInt32LittleEndian(span[52..], normalListOffset);
-        BinaryPrimitives.WriteInt32LittleEndian(span[56..], 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[56..], HeaderPlus56);
         BinaryPrimitives.WriteInt32LittleEndian(span[60..], planeListOffset);
 
         var position = pointListOffset;
@@ -184,6 +233,21 @@ internal sealed class XnGineTestMeshBuilder
         {
             plane.CopyTo(span[position..]);
             position += plane.Length;
+        }
+
+        if (WritePlaneData)
+        {
+            foreach (var data in _planeData)
+            {
+                data.CopyTo(span[position..]);
+                position += data.Length;
+            }
+        }
+
+        if (ObjectDataCount > 0)
+        {
+            ObjectData.CopyTo(span[position..]);
+            position += ObjectData.Length;
         }
 
         TrailingBytes.CopyTo(span[position..]);
