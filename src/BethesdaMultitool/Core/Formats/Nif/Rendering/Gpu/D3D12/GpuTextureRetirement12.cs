@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 /// <remarks>The cache retains this token until transfer succeeds. Shared owns child release progress,
 /// including synchronous partial failure after the deletion queue has shut down. The texture must
 /// release before its descriptor can be reused; this type establishes no GPU completion proof.</remarks>
-internal sealed class GpuTextureRetirement12
+internal sealed class GpuTextureRetirement12 : IDisposable
 {
     private readonly RetiredResourceDisposal _resources = new();
     private readonly GpuDeletionQueue12? _queue;
@@ -32,6 +32,10 @@ internal sealed class GpuTextureRetirement12
 
     /// <summary>Gets whether the queue accepted the bundle or immediate cleanup completed.</summary>
     internal bool IsTransferred { get; private set; }
+
+    /// <summary>Disposes this ownership token by transferring its retained children to the established retirement queue.</summary>
+    /// <remarks>Failed transfer remains caller-owned and retryable, as with <see cref="Transfer"/>.</remarks>
+    public void Dispose() => Transfer();
 
     /// <summary>Transfers once; a rejected transfer or failed synchronous release remains safe to retry.</summary>
     /// <exception cref="InvalidOperationException">A release callback recursively tries to transfer this bundle.</exception>

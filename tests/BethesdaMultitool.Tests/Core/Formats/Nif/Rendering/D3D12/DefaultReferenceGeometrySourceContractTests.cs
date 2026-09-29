@@ -59,9 +59,9 @@ public sealed class DefaultReferenceGeometrySourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("public CachedNifMesh12? GetOrUpload(\n        ID3D12GraphicsCommandList commandList,",
             cache, StringComparison.Ordinal);
-        Assert.Contains(
-            "geometryArena.Upload(\n                    commandList ?? throw new InvalidOperationException(",
-            cache, StringComparison.Ordinal);
+        Assert.Matches(
+            @"geometryArena\.Upload\(\s+commandList \?\? throw new InvalidOperationException\(",
+            cache);
     }
 
     [Fact]
