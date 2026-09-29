@@ -108,8 +108,10 @@ internal sealed class StagingRingAllocator
             return false;
         }
 
-        LiveBytes += required;
+        // Queue growth is the last fallible admission step. A failed allocation leaves counters
+        // and cursor unchanged, allowing the caller to retry without an unowned reservation.
         _outstanding.Enqueue(required);
+        LiveBytes += required;
         _head = start + bytes == Capacity ? 0 : start + bytes;
         offset = start;
         charge = required;

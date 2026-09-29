@@ -174,7 +174,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     private bool _budgetUnreachableWarned;
     private IndexBufferView _sharedIbv;
 
-    private LruCache<(int gx, int gy), CachedCellMesh12> _meshCache;
+    private GpuTerrainCellCache12<CachedCellMesh12> _meshCache;
     private readonly HashSet<(int gx, int gy)> _knownUnusableCells = new();
 
     // Transient build/upload failures get retried before a cell is permanently blacklisted for
@@ -288,7 +288,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         {
             var retired = new RetiredResourceDisposal();
             retired.Add(DrainBuildTasksForDispose, "terrain background builds");
-            retired.Add(_meshCache, "terrain cell cache", 1);
+            retired.Add(_meshCache.ReleaseAfterRetirement, "terrain cell cache", 1);
             retired.Add(RetireSharedIndexBuffer, "terrain shared index buffer", 1);
             retired.Add(_sharedIndexFootprint, "terrain shared index footprint", 1);
             // Cache eviction enqueues each cell's deferred arena free, so the arena must outlive
@@ -417,33 +417,17 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     }
 
     /// <summary>
-    ///     Render-thread-only LRU of per-cell terrain meshes (replaces the bespoke
-    ///     CellMeshLruCache): evicted/replaced entries are disposed, and the cache reports its
-    ///     entry counts to the resource registry under the "terrain-cells" tag.
+    ///     Preserves terrain LRU/distance policy while Shared owns each candidate and retiring range.
+    ///     The backstop includes unreleased charges; it does not infer GPU completion from eviction.
     /// </summary>
-    private LruCache<(int gx, int gy), CachedCellMesh12> CreateMeshCache(int capacity, long byteBudget) =>
-        new LruCache<(int gx, int gy), CachedCellMesh12>(
-                "CellMeshLru",
-                ResourceCategory.GpuResident,
-                maxEntries: capacity,
-                // The LRU's own byte cap is a BACKSTOP at 1.25× the plan, not the enforcer. The
-                // per-frame distance sweep (EnforceCellByteBudget) is the enforcer: it knows camera
-                // distance and pins the retain + shadow-caster rings, whereas this cascade is blind
-                // LRU order — and shadow draws deliberately TryPeek (no recency bump), so an active
-                // up-sun caster can sit at the LRU tail. With the headroom, the cascade fires only
-                // if the sweep somehow failed to keep us under plan.
-                maxBytes: byteBudget > 0
-                    ? (long)(byteBudget * TerrainCellResidencyPolicy.BackstopHeadroom)
-                    : null,
-                // Real bytes, not the 1-byte-per-entry default. This cache owns its two committed
-                // DEFAULT-heap buffers outright — nothing else accounts for them — so the size is
-                // reported rather than attributed, and it is what the byte budget is enforced
-                // against. Known at Set time (unlike the reference-mesh cache, whose nodes are
-                // populated after an async decode), so no UpdateSize is needed here.
-                sizeOf: static (_, mesh) => mesh.ByteSize,
-                onEvicted: (_, mesh) =>
+    private GpuTerrainCellCache12<CachedCellMesh12> CreateMeshCache(int capacity, long byteBudget) =>
+        new GpuTerrainCellCache12<CachedCellMesh12>(capacity,
+                byteBudget > 0 ? checked((long)(byteBudget * TerrainCellResidencyPolicy.BackstopHeadroom)) : 0,
+                _terrainArena.Free,
+                new GpuTerrainCellCacheLifetime12(_recorder.EnqueueDisposeAfterCurrentFrame,
+                    _recorder.EnlistCurrentFrame, _deletionQueue.EnqueueDispose),
+                () =>
                 {
-                    mesh.Dispose();
                     // A cell leaving residency changes what the shadow pass can draw: bump the
                     // content version so the throttled shadow re-render heals the vanished
                     // caster instead of the published cascades keeping its stale depth. The
@@ -454,8 +438,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                         unchecked { ContentVersion++; }
                     }
                 })
-            .WithSegment(Core.Diagnostics.GpuMemorySegment.Local)
-            .RegisterWith(ResourceRegistry.Instance, "terrain-cells");
+            .RegisterWith(ResourceRegistry.Instance);
 
     public void LoadData(Dictionary<(int gx, int gy), CellRecord> cells)
         => LoadData(cells, spatialIndex: null, renderCache: null);
@@ -1227,14 +1210,12 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             }
             if (uploadBudget <= 0) return null; // keep the result; upload on a later frame
 
+            var entry = UploadBuiltCell(key, cpu);
+            // Pending GPU retirement is backpressure, not a corrupt cell. Retain the completed
+            // CPU build and its queue identity until a later frame can admit the upload.
+            if (entry is null) return null;
             RemoveBuildResult(key);
             _queuedOrBuilding.Remove(key);
-            var entry = UploadBuiltCell(key, cpu);
-            if (entry is null)
-            {
-                MarkCellBuildFailure(key);
-                return null;
-            }
             uploadBudget--;
             LastStats.NewUploads++;
             unchecked { ContentVersion++; } // new resident cell → sun shadow map re-renders
@@ -1313,7 +1294,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// </summary>
     private void EnforceCellByteBudget()
     {
-        if (_cellByteBudget <= 0 || _meshCache.EstimatedBytes <= _cellByteBudget)
+        if (_cellByteBudget <= 0 || _meshCache.ResidentBytes <= _cellByteBudget)
         {
             return;
         }
@@ -1342,7 +1323,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         {
             foreach (var (key, _) in _evictScratch)
             {
-                if (_meshCache.EstimatedBytes <= _cellByteBudget)
+                if (_meshCache.ResidentBytes <= _cellByteBudget)
                 {
                     break;
                 }
@@ -1364,7 +1345,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             LastStats.CellsEvictedForBudget += evicted;
         }
 
-        if (_meshCache.EstimatedBytes > _cellByteBudget)
+        if (_meshCache.ResidentBytes > _cellByteBudget)
         {
             WarnBudgetUnreachable();
         }
@@ -1382,7 +1363,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             "TerrainRenderer12: visible terrain ({0:N0} MB resident) exceeds the {1:N0} MB budget — " +
             "every remaining cell is inside the retain or shadow-caster ring. Running over budget " +
             "rather than evicting visible terrain.",
-            _meshCache.EstimatedBytes / (1024 * 1024), _cellByteBudget / (1024 * 1024));
+            _meshCache.ResidentBytes / (1024 * 1024), _cellByteBudget / (1024 * 1024));
     }
 
     private void StartQueuedBuilds()
@@ -1520,25 +1501,32 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     }
 
     /// <summary>
-    ///     Render-thread upload of an already-built cell: creates the two GPU buffers from the
-    ///     per-task CPU arrays, resolves the 4 diffuse SRVs (NOT thread-safe — render thread only),
-    ///     and inserts into the LRU cache. The analog of <c>ReferenceMeshCache12.UploadDecodedMesh</c>.
+    ///     Uploads a completed CPU cell into one retained arena range and resolves texture descriptors
+    ///     on the rendering thread. Actual command submission publishes the prepared cache entry.
     /// </summary>
+    /// <param name="key">Cell identity in the current world.</param>
+    /// <param name="cpu">Completed vertices, weights and texture interpretation.</param>
+    /// <returns>Prepared draw metadata, or null while pending releases prevent admission.</returns>
     private CachedCellMesh12? UploadBuiltCell((int gx, int gy) key, BuiltCellCpuData cpu)
     {
         var started = StartTiming();
         var success = false;
+        ResourceResidencyEntry<(int gx, int gy), GpuTerrainCellResources12>? candidate = null;
         try
         {
             // Before the arena range exists, so a PSO failure cannot strand an allocation — and
             // because a cell must never enter the cache without the pipeline its width needs.
             EnsureBlendPipelines(cpu.BlendQuadCount);
-            var geometry = _terrainArena.Upload(
+            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(
+                checked(cpu.Vertices!.Length * TerrainVertex.SizeInBytes),
+                checked(cpu.BlendWeights!.Length * sizeof(ushort)));
+            if (!_meshCache.TryReserve(key, bytes, out candidate)) return null;
+            var geometry = candidate.Resource.AcquireGeometry(retain => _terrainArena.Upload(
                 _recorder.CommandList,
                 _deletionQueue,
                 MemoryMarshal.AsBytes<TerrainVertex>(cpu.Vertices!),
                 MemoryMarshal.AsBytes<ushort>(cpu.BlendWeights!),
-                debugTag: null);
+                debugTag: null, retainAllocation: retain));
 
             var textureIndices = ResolveSlotTextureIndices(cpu.TextureSet, out var normalTextureEntries);
 
@@ -1548,14 +1536,17 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 Grid = cpu.Grid,
                 HeightBounds = cpu.HeightBounds,
                 BlendQuadCount = cpu.BlendQuadCount,
-                Arena = _terrainArena,
                 TextureIndices = textureIndices,
                 NormalTextureEntries = normalTextureEntries,
-                DeletionQueue = _deletionQueue,
             };
-            _meshCache.Set(key, entry);
+            _meshCache.Complete(candidate, entry);
             success = true;
             return entry;
+        }
+        catch
+        {
+            if (candidate is not null) _meshCache.Abort(candidate);
+            throw;
         }
         finally
         {
@@ -1585,6 +1576,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     {
         var started = StartTiming();
         var success = false;
+        ResourceResidencyEntry<(int gx, int gy), GpuTerrainCellResources12>? candidate = null;
         try
         {
             if (!TerrainMeshBuilder.TryBuildVertices(cell, _vertexScratch, _renderCache, out var grid))
@@ -1604,12 +1596,15 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             EnsureBlendPipelines(blendQuadCount);
             // One arena range for both streams — so the blend weights must be populated BEFORE the
             // upload (the old code created the vertex buffer first, then built the weights).
-            var geometry = _terrainArena.Upload(
+            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(
+                checked(_vertexScratch.Length * TerrainVertex.SizeInBytes), checked(blendUshorts * sizeof(ushort)));
+            if (!_meshCache.TryReserve(key, bytes, out candidate)) return null;
+            var geometry = candidate.Resource.AcquireGeometry(retain => _terrainArena.Upload(
                 _recorder.CommandList,
                 _deletionQueue,
                 MemoryMarshal.AsBytes<TerrainVertex>(_vertexScratch),
                 MemoryMarshal.AsBytes<ushort>(_blendWeightScratch.AsSpan(0, blendUshorts)),
-                debugTag: null);
+                debugTag: null, retainAllocation: retain));
 
             var textureIndices = ResolveSlotTextureIndices(textureSet, out var normalTextureEntries);
             var heightBounds = TerrainCellHeightBounds.FromVertices(_vertexScratch);
@@ -1620,14 +1615,17 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 Grid = grid,
                 HeightBounds = heightBounds,
                 BlendQuadCount = blendQuadCount,
-                Arena = _terrainArena,
                 TextureIndices = textureIndices,
                 NormalTextureEntries = normalTextureEntries,
-                DeletionQueue = _deletionQueue,
             };
-            _meshCache.Set(key, entry);
+            _meshCache.Complete(candidate, entry);
             success = true;
             return entry;
+        }
+        catch
+        {
+            if (candidate is not null) _meshCache.Abort(candidate);
+            throw;
         }
         finally
         {

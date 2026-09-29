@@ -22,14 +22,9 @@ internal unsafe struct TerrainTextureIndices
     public fixed uint NormalDecodeMetadata[4];
 }
 
-internal sealed class CachedCellMesh12 : IDisposable
+/// <summary>Borrowed terrain draw metadata; the cell residency cache owns its range and retirement.</summary>
+internal sealed class CachedCellMesh12
 {
-    /// <summary>Retains one exact range-release handle until the deletion queue accepts ownership.</summary>
-    private IDisposable? _deferredFree;
-
-    /// <summary>Records successful ownership transfer so repeated disposal cannot return the same range twice.</summary>
-    private bool _releaseTransferred;
-
     /// <summary>
     ///     This cell's range inside <see cref="GpuTerrainArena12" />: both stream GPU addresses and
     ///     their sizes. The cell no longer owns <c>ID3D12Resource</c>s — it owns a sub-allocation of
@@ -72,11 +67,6 @@ internal sealed class CachedCellMesh12 : IDisposable
     /// </summary>
     public required GpuTextureCache12.Entry?[]? NormalTextureEntries { get; init; }
 
-    public required GpuDeletionQueue12 DeletionQueue { get; init; }
-
-    /// <summary>The arena that owns <see cref="Geometry" />, for the deferred free on eviction.</summary>
-    public required GpuTerrainArena12 Arena { get; init; }
-
     /// <summary>
     ///     GPU bytes this cell costs the arena: its aligned sub-allocation. Feeds the cell LRU's byte
     ///     budget. Note this is now the SUB-ALLOCATION size, not two 64 KiB-rounded committed
@@ -108,17 +98,5 @@ internal sealed class CachedCellMesh12 : IDisposable
         StrideInBytes = TerrainVertexLayout.BlendWeightStrideFor(BlendQuadCount)
     };
 
-    /// <summary>Transfers this cell's exact range once for release after its GPU users retire.</summary>
-    /// <remarks>Failed queue admission or synchronous release retains the same handle for retry.
-    /// Textures remain owned by the terrain texture resolver through stable bindless indices.</remarks>
-    /// <exception cref="InvalidOperationException">Queue access or synchronous range release uses another thread.</exception>
-    public void Dispose()
-    {
-        if (_releaseTransferred) return;
-        _deferredFree ??= Arena.DeferredFreeHandle(Geometry);
-        DeletionQueue.EnqueueDispose(_deferredFree);
-        _releaseTransferred = true;
-        _deferredFree = null;
-    }
 }
 #endif
