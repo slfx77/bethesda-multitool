@@ -77,6 +77,7 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             "_heap.FreePersistent(alloc.BindlessIndex);");
     }
 
+    /// <summary>Owns the shared pipeline family before allocation while retaining texture, footprint and slot rollback.</summary>
     [Fact]
     public void WaterConstructorTracksPsosTexturesFootprintAndSharedSlotsUntilCommit()
     {
@@ -88,8 +89,12 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
 
         Assert.Contains("TrackConstructionResource(new GpuPersistentDescriptorAllocator12", constructor,
             StringComparison.Ordinal);
-        Assert.Contains("TrackConstructionResource(gpu.Device.CreateComputePipelineState", constructor,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(constructor,
+            "_pipelineResources = TrackConstructionResource(rootSignature.CreatePipelineResources(18));",
+            "WaterPipelineFactory12.CreateBasePipelines(gpu, _pipelineResources)",
+            "_fnvNoiseScrollBlendPso = pipelines.NoiseScrollBlend;",
+            "_psoStarfieldDepthSample = pipelines.StarfieldDepthSample;");
+        Assert.DoesNotContain("gpu.Device.CreateComputePipelineState", constructor, StringComparison.Ordinal);
         Assert.Contains("TrackConstructionResource(gpu.Device.CreateCommittedResource<ID3D12Resource>",
             constructor, StringComparison.Ordinal);
         Assert.Contains("TrackConstructionPersistentSlot(blendSrv.BindlessIndex);", constructor,
@@ -100,13 +105,33 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("TrackConstructionResource(Gpu.D3D12.GpuFixedFootprintTracker12", constructor,
             StringComparison.Ordinal);
-        Assert.Contains("TrackConstructionResource(gpu.Device.CreateGraphicsPipelineState", constructor,
-            StringComparison.Ordinal);
+        Assert.DoesNotContain("gpu.Device.CreateGraphicsPipelineState", constructor, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             constructor,
             "_constructionTransaction!.Commit();",
             "catch",
             "_constructionTransaction?.Dispose();");
+    }
+
+    /// <summary>Keeps optional initialization failures and staged runtime release reachable for an owner-thread retry.</summary>
+    [Fact]
+    public void WaterRetainsOptionalFamilyAndRuntimeCleanupBeforeStopping()
+    {
+        var source = D3D12Source("D3D12", "WaterRenderer12.cs");
+        var initialize = SourceContract.Extract(source,
+            "private bool TryEnsureModernWater(", "private unsafe bool RecordModernWaterPrepasses(");
+        SourceContract.AssertOrder(initialize,
+            "_pendingModernWater = new ModernWaterResources12(",
+            "_pendingModernWater.Initialize(",
+            "resources = _pendingModernWater;",
+            "_modernWater = resources;");
+        SourceContract.AssertOrder(initialize, "_pendingModernWater?.Dispose();", "_pendingModernWater = null;");
+        var dispose = SourceContract.Extract(source, "public void Dispose()", "private RetiredResourceDisposal PrepareRetiredResources()");
+        SourceContract.AssertOrder(dispose, "VerifyAccess();", "PrepareRetiredResources();", "_disposed = true;", "_retiredResources!.Dispose();");
+        var releases = SourceContract.Extract(source,
+            "private RetiredResourceDisposal PrepareRetiredResources()", "private void RetireInstanceBuffer()");
+        SourceContract.AssertOrder(releases, "retired.Add(_modernWater,", "retired.Add(_pendingModernWater,", "retired.Add(_pipelineResources,");
+        Assert.Contains("stage: 1", releases, StringComparison.Ordinal);
     }
 
     [Fact]
