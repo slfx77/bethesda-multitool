@@ -28,7 +28,7 @@ internal static class GpuShaderCompiler12
         LoadShippedBytecodePack,
         LazyThreadSafetyMode.ExecutionAndPublication);
 
-    private static readonly ConcurrentDictionary<string, byte[]> BytecodeCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, ReadOnlyMemory<byte>> BytecodeCache = new(StringComparer.Ordinal);
 
     private static readonly ConcurrentDictionary<string, byte> MissingShippedKeys = new(StringComparer.Ordinal);
 
@@ -65,10 +65,10 @@ internal static class GpuShaderCompiler12
     /// <param name="entryPoint">HLSL entry point for the requested permutation.</param>
     /// <param name="profile">Native compiler target profile.</param>
     /// <param name="macros">Permutation definitions, extended by the active shadow-comparison policy.</param>
-    /// <returns>The cached DXBC array; callers must treat its contents as immutable.</returns>
+    /// <returns>Read-only DXBC retaining the same backing storage for every cached permutation.</returns>
     /// <exception cref="FileNotFoundException">The embedded shader cannot be resolved.</exception>
     /// <exception cref="InvalidOperationException">Source compilation fails after pack fallback.</exception>
-    internal static byte[] Compile(
+    internal static ReadOnlyMemory<byte> Compile(
         string fileName, string entryPoint, string profile, params ShaderMacro[] macros)
     {
         var effectiveMacros = ShadowComparisonPcf12.ApplyRuntimeOptIn(fileName, profile, macros);
@@ -77,15 +77,15 @@ internal static class GpuShaderCompiler12
         {
             Interlocked.Increment(ref _cacheHitCount);
             ShadowComparisonPcf12.TraceSuccessfulShader(
-                fileName, entryPoint, profile, effectiveMacros, key, cached, true);
+                fileName, entryPoint, profile, effectiveMacros, key, cached.Span, true);
             return cached;
         }
 
         var shippedPack = ShippedBytecodePack.Value;
         if (shippedPack is not null && shippedPack.TryGetBytecode(key, out var precompiled))
         {
-            // TryAdd makes the race accounting unambiguous. Entries are immutable process-lifetime
-            // arrays, and this dictionary never removes a key.
+            // TryAdd makes the race accounting unambiguous. Read-only views retain the pack-owned
+            // backing storage without cloning it, and this dictionary never removes a key.
             var added = BytecodeCache.TryAdd(key, precompiled);
             var selectedPrecompiled = added ? precompiled : BytecodeCache[key];
             if (added)
@@ -103,7 +103,7 @@ internal static class GpuShaderCompiler12
             }
 
             ShadowComparisonPcf12.TraceSuccessfulShader(
-                fileName, entryPoint, profile, effectiveMacros, key, selectedPrecompiled,
+                fileName, entryPoint, profile, effectiveMacros, key, selectedPrecompiled.Span,
                 !added);
             return selectedPrecompiled;
         }
@@ -118,14 +118,14 @@ internal static class GpuShaderCompiler12
                 key);
         }
 
-        var bytecode = CompileSource(
+        ReadOnlyMemory<byte> bytecode = CompileSource(
             ReadSource(fileName), fileName, entryPoint, profile, effectiveMacros);
         // GetOrAdd rather than indexer assignment: a concurrent duplicate compile is wasteful but
-        // harmless, and callers must all observe the same array instance.
+        // harmless, and callers must all observe the same backing memory.
         var selectedBytecode = BytecodeCache.GetOrAdd(key, bytecode);
         ShadowComparisonPcf12.TraceSuccessfulShader(
-            fileName, entryPoint, profile, effectiveMacros, key, selectedBytecode,
-            !ReferenceEquals(selectedBytecode, bytecode));
+            fileName, entryPoint, profile, effectiveMacros, key, selectedBytecode.Span,
+            !selectedBytecode.Equals(bytecode));
         return selectedBytecode;
     }
 

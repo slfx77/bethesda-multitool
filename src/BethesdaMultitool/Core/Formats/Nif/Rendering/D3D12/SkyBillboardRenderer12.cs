@@ -111,8 +111,17 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
         _psoAlpha = CreatePso(gpu, rootSignature, vs, ps, depth, rasterizer, additive: false);
     }
 
+    /// <summary>Creates an additive or alpha-blended sky billboard pipeline from cached read-only shaders.</summary>
+    /// <param name="gpu">Device and scene sample configuration.</param>
+    /// <param name="rootSignature">Borrowed root signature matching the shader bindings.</param>
+    /// <param name="vs">Read-only vertex bytecode borrowed during creation.</param>
+    /// <param name="ps">Read-only pixel bytecode borrowed during creation.</param>
+    /// <param name="depth">Depth and stencil policy.</param>
+    /// <param name="rasterizer">Billboard rasterization policy.</param>
+    /// <param name="additive">Whether to add the shaded color instead of alpha-compositing it.</param>
+    /// <returns>An owned native billboard pipeline.</returns>
     private static ID3D12PipelineState CreatePso(
-        GpuDevice12 gpu, GpuRootSignature12 rootSignature, byte[] vs, byte[] ps,
+        GpuDevice12 gpu, GpuRootSignature12 rootSignature, ReadOnlyMemory<byte> vs, ReadOnlyMemory<byte> ps,
         D12.DepthStencilDescription depth, D12.RasterizerDescription rasterizer, bool additive)
     {
         var blend = new D12.BlendDescription { AlphaToCoverageEnable = false, IndependentBlendEnable = false };
@@ -279,12 +288,12 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
         public const uint ByteSize = 64 + (6 * 16); // 160
     }
 
-    /// <summary>
-    ///     Forwards to the one shared compiler — see <see cref="GpuShaderCompiler12" />.
-    ///     This was one of a dozen copy-pasted private compilers that had drifted apart on
-    ///     shader flags and manifest lookup; the flag decision is now made once, unconditionally.
-    /// </summary>
-    private static byte[] CompileEmbeddedShader(string name, string entryPoint, string profile) =>
+    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
+    /// <param name="name">Embedded shader file name.</param>
+    /// <param name="entryPoint">HLSL entry point.</param>
+    /// <param name="profile">Native compiler target profile.</param>
+    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
+    private static ReadOnlyMemory<byte> CompileEmbeddedShader(string name, string entryPoint, string profile) =>
         GpuShaderCompiler12.Compile(name, entryPoint, profile);
 }
 #endif

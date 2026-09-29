@@ -293,10 +293,10 @@ public sealed class ShadowComparisonPcfTests
         SourceContract.AssertOrder(compiler,
             "if (BytecodeCache.TryGetValue(key, out var cached))",
             "ShadowComparisonPcf12.TraceSuccessfulShader(",
-            "key, cached, true);",
+            "key, cached.Span, true);",
             "shippedPack.TryGetBytecode(key, out var precompiled)",
             "!added);",
-            "var bytecode = CompileSource(",
+            "ReadOnlyMemory<byte> bytecode = CompileSource(",
             "var selectedBytecode = BytecodeCache.GetOrAdd(key, bytecode);",
             "ShadowComparisonPcf12.TraceSuccessfulShader(",
             "return selectedBytecode;");

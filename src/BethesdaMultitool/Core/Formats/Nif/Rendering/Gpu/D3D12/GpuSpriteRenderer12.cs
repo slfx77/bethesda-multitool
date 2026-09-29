@@ -33,19 +33,19 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
     private const uint SamplerTableSize = 3; // skin.frag.hlsl binds one sampler per texture
     private const uint SamplerModeCount = 4; // wrap/wrap, clampU, clampV, clampUV
     private const uint SamplerHeapSize = SamplerTableSize * SamplerModeCount;
-    private readonly byte[] _classicSkinPsBytecode;
+    private readonly ReadOnlyMemory<byte> _classicSkinPsBytecode;
     private readonly AutoResetEvent _fenceEvent = new(false);
     private readonly ShaderResourceViewDescription _flatNormalSrvDesc;
     private readonly ID3D12Resource _flatNormalTexture;
 
     private readonly GpuDevice12 _gpu;
     private readonly InputElementDescription[] _inputElements;
-    private readonly byte[] _psBytecode;
+    private readonly ReadOnlyMemory<byte> _psBytecode;
     private readonly Dictionary<PsoKey, ID3D12PipelineState> _psoCache = new();
     private readonly ID3D12Fence _renderFence;
     private readonly ID3D12RootSignature _rootSignature;
     private readonly ID3D12DescriptorHeap _samplerHeap;
-    private readonly byte[] _vsBytecode;
+    private readonly ReadOnlyMemory<byte> _vsBytecode;
     private readonly ShaderResourceViewDescription _whitePixelSrvDesc;
 
     // Built-in fallback textures (1×1 RGBA), uploaded once at construction. White is the
@@ -944,12 +944,13 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
         return sum / count;
     }
 
-    /// <summary>
-    ///     Forwards to the one shared compiler — see <see cref="GpuShaderCompiler12" />.
-    ///     This was one of a dozen copy-pasted private compilers that had drifted apart on
-    ///     shader flags and manifest lookup; the flag decision is now made once, unconditionally.
-    /// </summary>
-    private static byte[] CompileEmbeddedShader(
+    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
+    /// <param name="name">Embedded shader file name.</param>
+    /// <param name="entryPoint">HLSL entry point.</param>
+    /// <param name="profile">Native compiler target profile.</param>
+    /// <param name="macros">Definitions selecting the shader permutation.</param>
+    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
+    private static ReadOnlyMemory<byte> CompileEmbeddedShader(
         string name,
         string entryPoint,
         string profile,

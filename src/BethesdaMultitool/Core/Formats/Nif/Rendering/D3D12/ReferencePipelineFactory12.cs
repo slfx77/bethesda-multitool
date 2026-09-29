@@ -75,7 +75,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private ID3D12PipelineState? _directStarfieldDiffuseLitDoubleCutoutPso;
     private ID3D12PipelineState? _directClassicSkinBackPso;
     private ID3D12PipelineState? _directClassicSkinDoublePso;
-    private byte[]? _directClassicSkinVertexShader;
+    private ReadOnlyMemory<byte>? _directClassicSkinVertexShader;
     private ID3D12PipelineState? _directClassicSkinFactorOneBackPso;
     private ID3D12PipelineState? _directClassicSkinFactorOneDoublePso;
     private readonly Dictionary<(bool DoubleSided, bool FactorOne), ID3D12PipelineState> _independentSkinPipelines = [];
@@ -600,7 +600,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
 
         if (_directClassicSkinFactorOneBackPso is null || _directClassicSkinFactorOneDoublePso is null)
         {
-            CreateDirectClassicSkinFactorOnePipelines(_directClassicSkinVertexShader);
+            CreateDirectClassicSkinFactorOnePipelines(_directClassicSkinVertexShader.Value);
         }
 
         return (doubleSided ? _directClassicSkinFactorOneDoublePso : _directClassicSkinFactorOneBackPso)
@@ -618,7 +618,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         var pixelShader = CompileEmbeddedShader(
             factorOne ? "reference_classic_skin_independent_factor_one.frag.hlsl" : "reference_classic_skin_independent.frag.hlsl",
             factorOne ? "mainIndependentFactorOne" : "mainIndependent", "ps_5_1");
-        var pipeline = CreatePipelineState(_directClassicSkinVertexShader, pixelShader, doubleSided,
+        var pipeline = CreatePipelineState(_directClassicSkinVertexShader.Value, pixelShader, doubleSided,
             blendAttachment: null, depthWriteEnabled: true);
         try { _independentSkinPipelines.Add(key, pipeline); }
         catch { pipeline.Dispose(); throw; }
@@ -831,7 +831,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     ///     handling from <see cref="CreatePipelineState" />.
     /// </summary>
     private ID3D12PipelineState CreateBlendPipelineState(
-        byte[] vsBytecode, byte[] psBytecode, byte srcBlendMode, byte dstBlendMode, bool doubleSided,
+        ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte> psBytecode, byte srcBlendMode, byte dstBlendMode, bool doubleSided,
         bool decal, bool depthWriteEnabled, bool depthTestEnabled = true)
     {
         var rtBlend = new D12.RenderTargetBlendDescription
@@ -851,9 +851,11 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             depthTestEnabled: depthTestEnabled);
     }
 
+    /// <summary>Creates a reference-material pipeline using borrowed read-only shaders and explicit render state.</summary>
+    /// <returns>An owned native pipeline; shader memory is borrowed only during creation.</returns>
     private ID3D12PipelineState CreatePipelineState(
-        byte[] vsBytecode,
-        byte[] psBytecode,
+        ReadOnlyMemory<byte> vsBytecode,
+        ReadOnlyMemory<byte> psBytecode,
         bool doubleSided,
         D12.RenderTargetBlendDescription? blendAttachment,
         bool depthWriteEnabled,
@@ -982,7 +984,9 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
     }
 
-    private void CreateDirectClassicSkinFactorOnePipelines(byte[] vertexShader)
+    /// <summary>Creates both culling variants of the classic-skin factor-one diagnostic from cached vertex bytecode.</summary>
+    /// <param name="vertexShader">Read-only vertex bytecode borrowed during native pipeline creation.</param>
+    private void CreateDirectClassicSkinFactorOnePipelines(ReadOnlyMemory<byte> vertexShader)
     {
         ID3D12PipelineState? back = null;
         ID3D12PipelineState? doubleSided = null;
@@ -1278,7 +1282,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     ///     rasterizer depth bias — reversed-Z stores larger values nearer the light, so pushing
     ///     the stored depth away from the light (the acne fix) means biasing it SMALLER.
     /// </summary>
-    private ID3D12PipelineState CreateShadowPipelineState(byte[] vsBytecode, byte[]? psBytecode)
+    private ID3D12PipelineState CreateShadowPipelineState(ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte>? psBytecode)
     {
         var rasterizer = new D12.RasterizerDescription
         {
@@ -1303,7 +1307,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         {
             RootSignature = _rootSignature.RootSignature,
             VertexShader = vsBytecode,
-            PixelShader = psBytecode,
+            PixelShader = psBytecode ?? ReadOnlyMemory<byte>.Empty,
             BlendState = D12.BlendDescription.Opaque,
             RasterizerState = rasterizer,
             DepthStencilState = depth,
@@ -1410,11 +1414,13 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         pipeline = null;
     }
 
-    /// <summary>
-    ///     Forwards to the one shared compiler. This used to be a private copy — one of a dozen that
-    ///     had drifted apart on flags and resource lookup; see <see cref="GpuShaderCompiler12" />.
-    /// </summary>
-    private static byte[] CompileEmbeddedShader(
+    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
+    /// <param name="name">Embedded shader file name.</param>
+    /// <param name="entryPoint">HLSL entry point.</param>
+    /// <param name="profile">Native compiler target profile.</param>
+    /// <param name="macros">Definitions selecting the shader permutation.</param>
+    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
+    private static ReadOnlyMemory<byte> CompileEmbeddedShader(
         string name, string entryPoint, string profile, params ShaderMacro[] macros) =>
         GpuShaderCompiler12.Compile(name, entryPoint, profile, macros);
 
@@ -1540,8 +1546,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         private readonly Dictionary<BlendPipelineKey, ID3D12PipelineState> _blendPsos = new();
         private readonly Dictionary<BlendPipelineKey, ID3D12PipelineState> _blendDepthWritePsos = new();
         private GameShaderPair _profile;
-        private byte[]? _vsBytecode;
-        private byte[]? _psBytecode;
+        private ReadOnlyMemory<byte>? _vsBytecode;
+        private ReadOnlyMemory<byte>? _psBytecode;
 
         /// <summary>A per-game route: inactive (= shared path) until <see cref="Set" /> compiles a pair.</summary>
         public ShaderRoutePsos()
@@ -1549,7 +1555,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
 
         /// <summary>The always-active route over the pre-compiled shared shaders.</summary>
-        public ShaderRoutePsos(byte[] vsBytecode, byte[] psBytecode)
+        public ShaderRoutePsos(ReadOnlyMemory<byte> vsBytecode, ReadOnlyMemory<byte> psBytecode)
         {
             _vsBytecode = vsBytecode;
             _psBytecode = psBytecode;
@@ -1603,7 +1609,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             BlendPipelineKey key,
             bool depthWrite,
             TState state,
-            Func<TState, byte[], byte[], ID3D12PipelineState> create)
+            Func<TState, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>, ID3D12PipelineState> create)
         {
             var cache = depthWrite ? _blendDepthWritePsos : _blendPsos;
             if (cache.TryGetValue(key, out var existing))
@@ -1611,7 +1617,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                 return existing;
             }
 
-            var pso = create(state, _vsBytecode!, _psBytecode!);
+            var pso = create(state, _vsBytecode!.Value, _psBytecode!.Value);
             cache[key] = pso;
             return pso;
         }

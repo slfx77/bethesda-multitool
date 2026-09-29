@@ -3732,14 +3732,13 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
 
     // D3DCOMPILE_ENABLE_UNBOUNDED_DESCRIPTOR_TABLES — required by fxc/D3DCompile for any shader
     // that declares an unbounded resource array (e.g. `Texture2D gWaterTextures[] : register(t0, space1)`).
-    /// <summary>
-    ///     Forwards to the one shared compiler. The private copy this replaces detected the
-    ///     unbounded-descriptor need by scanning for <c>"[] : register"</c> — a DIFFERENT rule from
-    ///     the sibling renderers' <c>"textures[]"</c>, because water's array is
-    ///     <c>gWaterTextures[]</c>. That divergence is exactly why the flag is now unconditional in
-    ///     <see cref="GpuShaderCompiler12" /> instead of inferred from source text.
-    /// </summary>
-    private static byte[] CompileEmbeddedShader(
+    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
+    /// <param name="name">Embedded shader file name.</param>
+    /// <param name="entryPoint">HLSL entry point.</param>
+    /// <param name="profile">Native compiler target profile.</param>
+    /// <param name="defines">Definitions selecting the water shader permutation.</param>
+    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
+    private static ReadOnlyMemory<byte> CompileEmbeddedShader(
         string name, string entryPoint, string profile, params ShaderMacro[] defines) =>
         GpuShaderCompiler12.Compile(name, entryPoint, profile, defines);
 

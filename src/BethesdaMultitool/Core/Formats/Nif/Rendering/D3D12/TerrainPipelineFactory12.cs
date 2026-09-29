@@ -31,20 +31,22 @@ internal static class TerrainPipelineFactory12
     /// <summary>The macro both terrain shaders switch their layer-weight count on.</summary>
     public const string BlendQuadMacro = "TERRAIN_BLEND_QUADS";
 
-    /// <summary>
-    ///     Forwards to the one shared compiler — see <see cref="GpuShaderCompiler12" />. This was one
-    ///     of a dozen copy-pasted private compilers that had drifted apart on shader flags and
-    ///     manifest lookup; the flag decision is now made once, unconditionally.
-    /// </summary>
-    public static byte[] CompileEmbeddedShader(string name, string entryPoint, string profile) =>
+    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
+    /// <param name="name">Embedded shader file name.</param>
+    /// <param name="entryPoint">HLSL entry point.</param>
+    /// <param name="profile">Native compiler target profile.</param>
+    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
+    public static ReadOnlyMemory<byte> CompileEmbeddedShader(string name, string entryPoint, string profile) =>
         GpuShaderCompiler12.Compile(name, entryPoint, profile);
 
     /// <summary>Terrain vertex shader reading <paramref name="blendQuadCount" /> layer-weight quads.</summary>
-    public static byte[] CompileVertexShader(int blendQuadCount) =>
+    /// <returns>Read-only cached vertex bytecode for the requested layer-weight layout.</returns>
+    public static ReadOnlyMemory<byte> CompileVertexShader(int blendQuadCount) =>
         GpuShaderCompiler12.Compile(VertexShaderFile, "main", "vs_5_1", BlendQuadMacros(blendQuadCount));
 
     /// <summary>Terrain pixel shader for the same count. Never compiled at 0 — see the class remarks.</summary>
-    public static byte[] CompilePixelShader(int blendQuadCount) =>
+    /// <returns>Read-only cached pixel bytecode for the requested layer-weight layout.</returns>
+    public static ReadOnlyMemory<byte> CompilePixelShader(int blendQuadCount) =>
         GpuShaderCompiler12.Compile(PixelShaderFile, "main", "ps_5_1", BlendQuadMacros(blendQuadCount));
 
     /// <summary>
@@ -77,8 +79,8 @@ internal static class TerrainPipelineFactory12
         BuildColorPipelineStates(
         GpuDevice12 gpu,
         GpuRootSignature12 rootSignature,
-        byte[] vsBytecode,
-        byte[] psBytecode,
+        ReadOnlyMemory<byte> vsBytecode,
+        ReadOnlyMemory<byte> psBytecode,
         InputElementDescription[] inputElements)
     {
         var rasterizer = new D12.RasterizerDescription
@@ -149,7 +151,7 @@ internal static class TerrainPipelineFactory12
     public static ID3D12PipelineState BuildDepthOnlyPipelineState(
         GpuDevice12 gpu,
         GpuRootSignature12 rootSignature,
-        byte[] vsBytecode,
+        ReadOnlyMemory<byte> vsBytecode,
         InputElementDescription[] inputElements)
     {
         var psoDesc = new GraphicsPipelineStateDescription
@@ -192,7 +194,7 @@ internal static class TerrainPipelineFactory12
     public static ID3D12PipelineState BuildShadowPipelineState(
         GpuDevice12 gpu,
         GpuRootSignature12 rootSignature,
-        byte[] vsBytecode,
+        ReadOnlyMemory<byte> vsBytecode,
         InputElementDescription[] inputElements)
     {
         var rasterizer = new D12.RasterizerDescription

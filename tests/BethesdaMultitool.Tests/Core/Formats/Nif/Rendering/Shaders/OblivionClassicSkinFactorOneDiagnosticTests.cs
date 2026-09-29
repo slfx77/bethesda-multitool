@@ -176,9 +176,9 @@ public sealed class OblivionClassicSkinFactorOneDiagnosticTests
     {
         ShaderCompileTestGuard.SkipUnlessEnabled();
         using var vertex = Compiler.Reflect<ID3D12ShaderReflection>(GpuShaderCompiler12.Compile(
-            "reference.vert.hlsl", "main", "vs_5_1", new ShaderMacro("REFERENCE_OBLIVION_CLASSIC_SKIN", "1")));
+            "reference.vert.hlsl", "main", "vs_5_1", new ShaderMacro("REFERENCE_OBLIVION_CLASSIC_SKIN", "1")).Span);
         using var pixel = Compiler.Reflect<ID3D12ShaderReflection>(GpuShaderCompiler12.Compile(
-            DiagnosticFile, DiagnosticEntry, "ps_5_1"));
+            DiagnosticFile, DiagnosticEntry, "ps_5_1").Span);
         var outputs = new List<ShaderParameterDescription>();
         for (var index = 0u; index < vertex.Description.OutputParameters; index++)
         {
