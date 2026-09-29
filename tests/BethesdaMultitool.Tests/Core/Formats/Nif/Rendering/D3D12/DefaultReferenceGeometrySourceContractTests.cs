@@ -159,7 +159,7 @@ public sealed class DefaultReferenceGeometrySourceContractTests
         Assert.DoesNotContain("PendingMeshPublication", cache, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             cache,
-            "_recorder.EnqueueDisposeAfterCurrentFrame(new GpuMeshCandidateRetirement12(entry));",
+            "_recorder.EnqueueDisposeAfterCurrentFrame(new GpuMeshCandidateRetirement12(entry, _retiredMeshResources));",
             "entry.Attach(resources);",
             "var materialization = UploadDecodedMesh(",
             "entry.MarkPrepared();",
