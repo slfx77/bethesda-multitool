@@ -23,7 +23,24 @@ Shared metadata now always tracks exact live allocation identities. This increas
 managed bookkeeping over the donor's default diagnostics-off path; no performance
 improvement is claimed. Logical emptiness alone never authorizes native release.
 
-Validation is pending. Focused checks retain the existing BMT allocator, mesh and
-upload-retirement workloads and add an actual WARP terrain release/retry case.
-Terrain cache failure retention, partial native upload ownership, native-release
-failure injection and actual world/GUI fidelity remain separate integration gaps.
+Runtime `a4fd3803` pins Shared `7cea6714`. Locked portable and Windows Release
+builds pass with 723 and 114 emitted warnings respectively, no changed-file
+diagnostics and no analyzer exceptions. Serial isolated compilation used an explicit
+eight GiB allowance and retained the four GiB admission default. This closes the
+earlier portable ILLink memory gap for this source; the historical failures remain
+recorded with their original versions and settings.
+
+All 102 focused cases pass without skips, retaining BMT allocator, mesh and upload
+retirement workloads and adding an actual WARP terrain release/retry case. Shared's
+23 allocator cases also pass. Receipts `BmtByteArenaPortable01`, `Tests01`, `Gui01`
+and `ByteArenaCoreTests02` under canonical Shared `TestOutput/archive-waveform-20260914`
+retain source, pin and payload evidence.
+
+The component and exact Shared pin are mirrored into canonical BMT with its index,
+staging and pre-existing submodule changes preserved. The entire dirty canonical
+checkout is not the tested payload. Shared's later owner-authorized ReSharper and
+analyzer checkpoints are not adopted by this application pin.
+
+No GUI was launched for this increment. Terrain cache failure retention, partial
+native upload ownership, native-release failure injection, actual world/GUI fidelity
+and complete platform/publish acceptance remain separate integration gaps.
