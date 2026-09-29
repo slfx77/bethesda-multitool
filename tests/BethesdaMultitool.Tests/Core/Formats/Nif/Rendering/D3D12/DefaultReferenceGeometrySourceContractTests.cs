@@ -161,14 +161,26 @@ public sealed class DefaultReferenceGeometrySourceContractTests
             "if (node.PendingPublication is { } pending)",
             "return pending.Mesh;");
 
-        Assert.Contains("NotifyCurrentFrameParticipants(false);", recorder,
+        Assert.Contains("_submissionResources.Enlist(participant);", recorder, StringComparison.Ordinal);
+        Assert.Contains("ReportOutcomeNoThrow(SubmissionOutcome.DefinitelyAbandoned);", recorder,
             StringComparison.Ordinal);
-        Assert.Contains("NotifyCurrentFrameParticipants(true);", recorder,
+        SourceContract.AssertOrder(
+            recorder,
+            "_gpu.DirectQueue.Signal(_gpu.FrameFence, signalValue).CheckError();",
+            "LastSubmittedFenceValue = signalValue;",
+            "ReportOutcomeNoThrow(SubmissionOutcome.Submitted);",
+            "_submissionResources.AssociateUnfenced(signalValue);");
+        var participant = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12",
+            "IGpuCommandSubmissionParticipant12.cs");
+        Assert.Contains("IGpuCommandSubmissionParticipant12 : ISubmissionParticipant", participant,
             StringComparison.Ordinal);
-        Assert.Contains("participant.OnCommandListSubmitted();", recorder,
-            StringComparison.Ordinal);
-        Assert.Contains("participant.OnCommandListAborted();", recorder,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(
+            participant,
+            "outcome == SubmissionOutcome.DefinitelyAbandoned",
+            "OnCommandListAborted();",
+            "else",
+            "OnCommandListSubmitted();");
     }
 
     [Fact]

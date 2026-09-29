@@ -151,11 +151,23 @@ public sealed class NativeBethesdaViewerCaptureSourceContractTests
             "public void WaitForGpuIdle()");
         SourceContract.AssertOrder(
             endFrame,
+            "conditionalLifetime = new GpuConditionalSubmissionLifetime12(retainIfUnfenced);",
+            "_submissionResources.Retain(conditionalLifetime,",
+            "_submissionResources.MarkSubmissionPossible();",
             "_gpu.DirectQueue.ExecuteCommandList(CommandList);",
             "_gpu.DirectQueue.Signal(_gpu.FrameFence, signalValue).CheckError();",
-            "FinalizeFailedSubmission(ex, true, retainIfUnfenced)");
-        Assert.Contains("_unfencedSubmissionRetirements.Add(retainIfUnfenced);", recorder,
-            StringComparison.Ordinal);
+            "FinalizeFailedSubmission(error, true, conditionalLifetime)");
+        var finalizeFailure = SourceContract.Extract(
+            recorder,
+            "private GpuCommandSubmissionOutcome12 FinalizeFailedSubmission(",
+            "private void ThrowIfSubmissionPoisoned()");
+        SourceContract.AssertOrder(
+            finalizeFailure,
+            "if (commandListMayHaveReachedQueue)",
+            "conditionalLifetime?.TakeOwnership();",
+            "ReportOutcomeNoThrow(SubmissionOutcome.SubmissionUncertain);",
+            "_submissionPoisoned = true;",
+            "AdvanceFrame();");
         Assert.Contains("ThrowIfSubmissionPoisoned();", recorder, StringComparison.Ordinal);
         Assert.Contains("_gpu.TryForceDeviceRemoval(\"command-recorder-teardown\")", recorder,
             StringComparison.Ordinal);

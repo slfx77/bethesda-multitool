@@ -1,6 +1,5 @@
 using Slfx77.Multitool.Core.Lifetime;
 using System.Diagnostics;
-using System.Runtime.ExceptionServices;
 using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -28,23 +27,21 @@ internal sealed class GpuCommandRecorder12 : IDisposable
 {
     /// <summary>
     ///     Two frames in flight matches the swap-chain back-buffer count. Three would allow
-    ///     more CPU/GPU overlap but doubles upload-heap memory; revisit if Step 1c shows the
-    ///     CPU regularly waiting on fences.
+    ///     more CPU/GPU overlap at the cost of additional per-slot upload and descriptor storage.
     /// </summary>
     public const int FramesInFlight = 2;
 
     private readonly ID3D12CommandAllocator[] _allocators = new ID3D12CommandAllocator[FramesInFlight];
-    private readonly List<IGpuCommandSubmissionParticipant12> _currentFrameParticipants = new();
-    private readonly List<IDisposable> _currentFrameRetirements = new();
+    // Registration counts, not byte budgets; one disposable upload bundle consumes one slot.
+    // Rejected transfers stay caller-owned, so bounded bookkeeping cannot orphan a GPU resource.
+    private readonly SubmissionResourceRetirement _submissionResources = new(65_536);
+    private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
     private readonly AutoResetEvent _fenceEvent = new(false);
-    private readonly Queue<FenceRetirement> _fenceRetirements = new();
     private readonly ulong[] _frameFenceValues = new ulong[FramesInFlight];
 
     private readonly GpuDevice12 _gpu;
-    private readonly List<IDisposable> _unfencedSubmissionRetirements = new();
     private bool _disposed;
     private RetiredResourceDisposal? _retiredResources;
-    private readonly RetiredResourceDisposal _retiredFenceResources = new();
 
     // True once this frame slot's wait counters have been reset, so a wait split across
     // WaitForFrameSlot + BeginFrame reports one total rather than only the second half.
@@ -52,7 +49,10 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     private bool _frameOpen;
     private ulong _nextFenceValue = 1;
     private bool _submissionPoisoned;
+    private bool _lifetimeCallbackActive;
 
+    /// <summary>Creates native frame allocators and Shared retirement ownership on the current thread.</summary>
+    /// <param name="gpu">Borrowed device and direct queue retained by the enclosing graphics context.</param>
     public GpuCommandRecorder12(GpuDevice12 gpu)
     {
         _gpu = gpu;
@@ -83,8 +83,8 @@ internal sealed class GpuCommandRecorder12 : IDisposable
 
     /// <summary>
     ///     True when the most recent <see cref="BeginFrame" /> blocked on the GPU fence
-    ///     (CPU was ahead of the GPU). A4 — gate for raising <see cref="FramesInFlight" /> 2→3: if
-    ///     this is regularly true, the CPU is fence-bound and a deeper pipeline would help.
+    ///     because the CPU was ahead of the GPU. This exposes pressure on the configured
+    ///     <see cref="FramesInFlight" /> allocation slots.
     /// </summary>
     public bool LastFrameWaitedOnFence { get; private set; }
 
@@ -97,15 +97,17 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     /// <summary>Fence value signaled by the most recent <see cref="EndFrame" /> submission.</summary>
     public ulong LastSubmittedFenceValue { get; private set; }
 
+    /// <summary>Proves GPU retirement, then releases retained children before native recording resources.</summary>
+    /// <exception cref="AggregateException">One or more releases remain owned for an explicit retry.</exception>
     public void Dispose()
     {
         DisposeCore(true);
     }
 
     /// <summary>
-    ///     Releases recorder-owned objects after the owner has already made its one best-effort idle
-    ///     wait. This keeps shared-context teardown from issuing a second queue signal after device
-    ///     removal while preserving <see cref="Dispose()" /> as the safe standalone API.
+    ///     Releases recorder-owned objects after the enclosing owner proved queue retirement or
+    ///     actual device removal. This avoids a second queue signal during terminal-device teardown
+    ///     while preserving <see cref="Dispose()" /> as the standalone retirement API.
     /// </summary>
     internal void DisposeAfterGpuIdleAttempt()
     {
@@ -116,7 +118,7 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     /// <param name="waitForGpuIdle">False only when the enclosing graphics owner already proved retirement.</param>
     private void DisposeCore(bool waitForGpuIdle)
     {
-        _disposed = true;
+        VerifyAccess();
         if (_retiredResources is null)
         {
             if (waitForGpuIdle)
@@ -127,14 +129,16 @@ internal sealed class GpuCommandRecorder12 : IDisposable
                     if (!_gpu.TryForceDeviceRemoval("command-recorder-teardown")) { throw; }
                 }
             }
-            _retiredResources = new RetiredResourceDisposal();
-            _retiredResources.Add(() => { if (_frameOpen) { AbortFrame(); } }, "abandoned frame");
+            var retired = new RetiredResourceDisposal();
+            retired.Add(() => { if (_frameOpen) { AbortFrame(); } }, "abandoned frame");
             // RetireAllFenceResources retains failed resources and is safe after the proof above.
-            _retiredResources.Add(() => RetireAllFenceResources(), "fence-owned resources");
-            _retiredResources.Add(CommandList, "command list", 1);
-            foreach (var allocator in _allocators) { _retiredResources.Add(allocator, "command allocator", 1); }
-            _retiredResources.Add(_fenceEvent, "fence event", 1);
+            retired.Add(() => RetireAllFenceResources(), "fence-owned resources");
+            retired.Add(CommandList, "command list", 1);
+            foreach (var allocator in _allocators) { retired.Add(allocator, "command allocator", 1); }
+            retired.Add(_fenceEvent, "fence event", 1);
+            _retiredResources = retired;
         }
+        _disposed = true;
         _retiredResources.Dispose();
     }
 
@@ -144,8 +148,12 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     ///     resources should use this instead of a frame-count hold so they are released as
     ///     soon as the GPU is actually done with the copy.
     /// </summary>
+    /// <param name="resource">Owned input whose transfer occurs only after registration succeeds.</param>
+    /// <exception cref="InvalidOperationException">The caller thread, callback phase or bounded capacity rejects registration.</exception>
     public void EnqueueDisposeAfterCurrentFrame(IDisposable resource)
     {
+        VerifyAccess();
+        ArgumentNullException.ThrowIfNull(resource);
         if (_disposed)
         {
             resource.Dispose();
@@ -158,33 +166,22 @@ internal sealed class GpuCommandRecorder12 : IDisposable
             return;
         }
 
-        _currentFrameRetirements.Add(resource);
+        _submissionResources.Retain(resource, "current-frame GPU resource");
     }
 
     /// <summary>
     ///     Enlists a transaction participant in the currently open command list. A participant is
-    ///     notified exactly once when that list is either successfully submitted or abandoned, and
+    ///     notified exactly once when that list is submitted, possibly submitted, or abandoned, and
     ///     duplicate enlistment of the same instance in one frame is ignored. This is the commit
     ///     boundary for CPU cache state whose backing data exists only as commands in the open list.
     /// </summary>
+    /// <param name="participant">Borrowed identity notified once for this recording; no resource ownership transfers.</param>
+    /// <exception cref="InvalidOperationException">No recording is active, access is invalid, or the participant budget is exhausted.</exception>
     public void EnlistCurrentFrame(IGpuCommandSubmissionParticipant12 participant)
     {
-        ArgumentNullException.ThrowIfNull(participant);
-        if (!_frameOpen)
-        {
-            throw new InvalidOperationException(
-                "A command-submission participant can only enlist while a frame is open.");
-        }
-
-        foreach (var enlisted in _currentFrameParticipants)
-        {
-            if (ReferenceEquals(enlisted, participant))
-            {
-                return;
-            }
-        }
-
-        _currentFrameParticipants.Add(participant);
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _submissionResources.Enlist(participant);
     }
 
     /// <summary>
@@ -217,12 +214,13 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     public void BeginFrame()
     {
         ThrowIfSubmissionPoisoned();
-        if (_frameOpen) throw new InvalidOperationException("BeginFrame called twice without EndFrame.");
+        if (_frameOpen) { throw new InvalidOperationException("BeginFrame called twice without EndFrame."); }
 
         WaitForFrameSlotFence();
         RetireCompletedFenceResources();
         _allocators[FrameIndex].Reset();
         CommandList.Reset(_allocators[FrameIndex], null);
+        _submissionResources.BeginRecording();
         _frameOpen = true;
     }
 
@@ -266,8 +264,8 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     /// <returns>True when an open frame was abandoned; false when no frame was open.</returns>
     public bool AbortFrame()
     {
-        if (!_frameOpen) return false;
-
+        VerifyAccess();
+        if (!_frameOpen) { return false; }
         try
         {
             CommandList.Close();
@@ -276,21 +274,11 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         {
             try
             {
-                foreach (var resource in _currentFrameRetirements)
-                {
-                    DisposeNoThrow(resource, "aborted-frame retirement");
-                }
+                ReportOutcomeNoThrow(SubmissionOutcome.DefinitelyAbandoned);
+                ReleaseAbandonedResourcesNoThrow();
             }
-            finally
-            {
-                _currentFrameRetirements.Clear();
-                NotifyCurrentFrameParticipants(false);
-                FrameIndex = (FrameIndex + 1) % FramesInFlight;
-                _frameOpen = false;
-                _fenceWaitAccumulating = false;
-            }
+            finally { AdvanceFrame(); }
         }
-
         return true;
     }
 
@@ -309,56 +297,63 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     ///     queue signal fails. The optional lifetime is transferred to the recorder only in that
     ///     unfenced case; on success or a pre-execute failure it remains caller-owned.
     /// </summary>
+    /// <param name="retainIfUnfenced">Optional capture or staging owner borrowed until uncertain execution requires retention.</param>
+    /// <returns>Actual native outcome, retaining the original submission error for the caller.</returns>
     internal GpuCommandSubmissionOutcome12 EndFrameWithOutcome(IDisposable? retainIfUnfenced = null)
     {
-        if (!_frameOpen) throw new InvalidOperationException("EndFrame called without BeginFrame.");
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_frameOpen) { throw new InvalidOperationException("EndFrame called without BeginFrame."); }
 
+        GpuConditionalSubmissionLifetime12? conditionalLifetime = null;
+        ulong signalValue;
         try
         {
+            signalValue = ReserveSignalValue();
             CommandList.Close();
+            if (retainIfUnfenced is not null)
+            {
+                // Admit bookkeeping before Execute. The caller still owns this borrowed lifetime
+                // unless a later native call leaves execution uncertain.
+                conditionalLifetime = new GpuConditionalSubmissionLifetime12(retainIfUnfenced);
+                _submissionResources.Retain(conditionalLifetime, "conditional unfenced lifetime");
+            }
+            _submissionResources.MarkSubmissionPossible();
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            return FinalizeFailedSubmission(ex, false, retainIfUnfenced);
+            return FinalizeFailedSubmission(error, false, conditionalLifetime);
         }
 
         try
         {
             _gpu.DirectQueue.ExecuteCommandList(CommandList);
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            // ExecuteCommandLists has no HRESULT return. If its managed projection throws while
-            // crossing the native boundary, conservatively retain every referenced lifetime.
-            return FinalizeFailedSubmission(ex, true, retainIfUnfenced);
+            // Execute has no HRESULT. A projection failure cannot prove that the queue saw nothing.
+            return FinalizeFailedSubmission(error, true, conditionalLifetime);
         }
 
-        var signalValue = _nextFenceValue++;
         try
         {
             _gpu.DirectQueue.Signal(_gpu.FrameFence, signalValue).CheckError();
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            // Execute succeeded, so releasing staging/readback resources here can race the GPU even
-            // though no usable completion fence was published. Poison future recording and retain
-            // those objects until the owner performs its final idle/device teardown.
-            return FinalizeFailedSubmission(ex, true, retainIfUnfenced);
+            return FinalizeFailedSubmission(error, true, conditionalLifetime);
         }
 
+        conditionalLifetime?.KeepCallerOwnership();
         _frameFenceValues[FrameIndex] = signalValue;
         LastSubmittedFenceValue = signalValue;
-        for (var i = 0; i < _currentFrameRetirements.Count; i++)
+        try
         {
-            _fenceRetirements.Enqueue(new FenceRetirement(_currentFrameRetirements[i], signalValue));
+            // Water participants read LastSubmittedFenceValue, so publication remains after Signal.
+            ReportOutcomeNoThrow(SubmissionOutcome.Submitted);
+            _submissionResources.AssociateUnfenced(signalValue);
         }
-
-        _currentFrameRetirements.Clear();
-        NotifyCurrentFrameParticipants(true);
-
-        FrameIndex = (FrameIndex + 1) % FramesInFlight;
-        _frameOpen = false;
-        _fenceWaitAccumulating = false;
+        finally { AdvanceFrame(); }
         return GpuCommandSubmissionOutcome12.Success(signalValue);
     }
 
@@ -368,7 +363,9 @@ internal sealed class GpuCommandRecorder12 : IDisposable
     /// </summary>
     public void WaitForGpuIdle()
     {
-        var signalValue = _nextFenceValue++;
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var signalValue = ReserveSignalValue();
         _gpu.DirectQueue.Signal(_gpu.FrameFence, signalValue).CheckError();
         D3D12FenceWaiter.WaitForFence(_gpu.FrameFence, signalValue, _fenceEvent);
         var completed = _gpu.FrameFence.CompletedValue;
@@ -377,14 +374,17 @@ internal sealed class GpuCommandRecorder12 : IDisposable
             throw new InvalidOperationException("The direct queue did not establish ordinary completion for the requested fence.");
         }
         Array.Clear(_frameFenceValues);
-        RetireResourcesAfterProvenIdle();
+        _submissionResources.AssociateUnfenced(signalValue);
+        RetireResourcesAfterProvenIdle(completed);
     }
 
     /// <summary>Contains child cleanup errors after proven idle so callers do not mistake them for fence failure.</summary>
+    /// <param name="completed">Actual fence value observed after the successful idle signal.</param>
     /// <remarks>Every failed action remains owned; actual recorder disposal reports any unfinished release.</remarks>
-    private void RetireResourcesAfterProvenIdle()
+    private void RetireResourcesAfterProvenIdle(ulong completed)
     {
-        try { RetireAllFenceResources(); }
+        // A not-yet-submitted open list remains active until its explicit submit or abort.
+        try { ReleaseCompletedResources(completed); }
         catch (Exception exception)
         {
             try { Debug.WriteLine($"GpuCommandRecorder12: proven-idle retirement remains pending: {exception}"); }
@@ -394,72 +394,62 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         }
     }
 
-    private void RetireCompletedFenceResources()
+    /// <summary>Releases only abandoned resources and submissions covered by the observed native fence.</summary>
+    private void RetireCompletedFenceResources() => ReleaseCompletedResources(_gpu.FrameFence.CompletedValue);
+
+    /// <summary>Runs release callbacks without allowing them to reenter native recorder operations.</summary>
+    /// <param name="completed">Observed queue completion value, or zero for definitely abandoned resources.</param>
+    private void ReleaseCompletedResources(ulong completed)
     {
-        var completed = _gpu.FrameFence.CompletedValue;
-        while (_fenceRetirements.TryPeek(out var head) && head.FenceValue <= completed)
-        {
-            _fenceRetirements.Dequeue();
-            _retiredFenceResources.Add(head.Resource, "completed fence resource");
-        }
-        _retiredFenceResources.Dispose();
+        _lifetimeCallbackActive = true;
+        try { _submissionResources.ReleaseCompleted(completed); }
+        finally { _lifetimeCallbackActive = false; }
     }
 
-    /// <summary>Drains all resource references after queue retirement, preserving individual failures for retry.</summary>
+    /// <summary>Releases retained resources after the caller has proved queue idle or terminal device retirement.</summary>
     private void RetireAllFenceResources()
     {
-        while (_fenceRetirements.TryDequeue(out var pending))
-        {
-            _retiredFenceResources.Add(pending.Resource, "fence retirement");
-        }
-        foreach (var resource in _currentFrameRetirements)
-        {
-            _retiredFenceResources.Add(resource, "current-frame retirement");
-        }
-        _currentFrameRetirements.Clear();
-        foreach (var resource in _unfencedSubmissionRetirements)
-        {
-            _retiredFenceResources.Add(resource, "unfenced-submission retirement");
-        }
-        _unfencedSubmissionRetirements.Clear();
-        _retiredFenceResources.Dispose();
+        _lifetimeCallbackActive = true;
+        try { _submissionResources.ReleaseAllAfterRetirement(); }
+        finally { _lifetimeCallbackActive = false; }
     }
 
+    /// <summary>Preserves uncertain ownership and poisoning while closing the failed frame exactly once.</summary>
+    /// <param name="error">Original native or pre-submission admission failure.</param>
+    /// <param name="commandListMayHaveReachedQueue">True only after the possible-execution boundary.</param>
+    /// <param name="conditionalLifetime">Already registered holder that takes ownership only for uncertainty.</param>
+    /// <returns>The existing caller-visible submission outcome.</returns>
     private GpuCommandSubmissionOutcome12 FinalizeFailedSubmission(
-        Exception error,
-        bool commandListMayHaveReachedQueue,
-        IDisposable? retainIfUnfenced)
+        Exception error, bool commandListMayHaveReachedQueue,
+        GpuConditionalSubmissionLifetime12? conditionalLifetime)
     {
-        if (commandListMayHaveReachedQueue)
+        try
         {
-            _unfencedSubmissionRetirements.AddRange(_currentFrameRetirements);
-            if (retainIfUnfenced is not null)
+            if (commandListMayHaveReachedQueue)
             {
-                _unfencedSubmissionRetirements.Add(retainIfUnfenced);
+                conditionalLifetime?.TakeOwnership();
+                ReportOutcomeNoThrow(SubmissionOutcome.SubmissionUncertain);
             }
-
-            NotifyCurrentFrameParticipants(true);
+            else
+            {
+                conditionalLifetime?.KeepCallerOwnership();
+                ReportOutcomeNoThrow(SubmissionOutcome.DefinitelyAbandoned);
+                ReleaseAbandonedResourcesNoThrow();
+            }
         }
-        else
+        finally
         {
-            foreach (var resource in _currentFrameRetirements)
-            {
-                DisposeNoThrow(resource, "abandoned submission retirement");
-            }
-
-            NotifyCurrentFrameParticipants(false);
+            _submissionPoisoned = true;
+            AdvanceFrame();
         }
-
-        _currentFrameRetirements.Clear();
-        _submissionPoisoned = true;
-        FrameIndex = (FrameIndex + 1) % FramesInFlight;
-        _frameOpen = false;
-        _fenceWaitAccumulating = false;
         return GpuCommandSubmissionOutcome12.Failure(commandListMayHaveReachedQueue, error);
     }
 
+    /// <summary>Rejects stopped, foreign-thread and failed-submission recording before native reset.</summary>
     private void ThrowIfSubmissionPoisoned()
     {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_submissionPoisoned)
         {
             throw new InvalidOperationException(
@@ -467,95 +457,71 @@ internal sealed class GpuCommandRecorder12 : IDisposable
         }
     }
 
-    /// <summary>Contains frame-abandonment release errors while retaining the exact resource for proven teardown.</summary>
-    /// <param name="resource">Resource from a command list that never reached the GPU.</param>
-    /// <param name="resourceKind">Diagnostic label.</param>
-    private void DisposeNoThrow(IDisposable resource, string resourceKind)
+    /// <summary>Reports one Shared outcome while retaining the legacy no-throw participant boundary.</summary>
+    /// <param name="outcome">Submission classification established by the native recorder.</param>
+    private void ReportOutcomeNoThrow(SubmissionOutcome outcome)
     {
+        _lifetimeCallbackActive = true;
         try
         {
-            resource.Dispose();
+            if (outcome == SubmissionOutcome.DefinitelyAbandoned) { _submissionResources.AbandonRecording(); }
+            else { _submissionResources.ReportSubmission(outcome); }
         }
-        catch (Exception ex)
+        catch (AggregateException error)
         {
-            _retiredFenceResources.Add(resource, resourceKind);
-            Debug.WriteLine($"GpuCommandRecorder12: disposing {resourceKind} failed: {ex}");
+            WriteLifetimeDiagnostic("submission participant notification", error);
         }
+        finally { _lifetimeCallbackActive = false; }
     }
 
-    /// <summary>
-    ///     Submission notification is deliberately exception-isolated. Recorder state must always
-    ///     advance after Execute/Signal (or after Abort closes the list), even if a cache participant
-    ///     has a bookkeeping bug. Participants are expected to be no-throw; the catch is the final
-    ///     containment boundary that keeps one cache from wedging every future BeginFrame.
-    /// </summary>
-    private void NotifyCurrentFrameParticipants(bool submitted)
+    /// <summary>Attempts abandoned releases immediately and retains failures for the next safe release pass.</summary>
+    private void ReleaseAbandonedResourcesNoThrow()
     {
-        foreach (var participant in _currentFrameParticipants)
+        try { ReleaseCompletedResources(0); }
+        catch (AggregateException error) { WriteLifetimeDiagnostic("abandoned recording retirement", error); }
+    }
+
+    /// <summary>Contains diagnostic sink failures so proven submission and retirement state cannot be reversed.</summary>
+    /// <param name="operation">Ownership operation whose remaining error is diagnostic.</param>
+    /// <param name="error">Failure retained or independently reported by the Shared owner.</param>
+    private static void WriteLifetimeDiagnostic(string operation, Exception error)
+    {
+        try { Debug.WriteLine($"GpuCommandRecorder12: {operation}: {error}"); }
+#pragma warning disable RCS1075 // Diagnostic sinks cannot change established submission or retirement state.
+        catch (Exception) { /* Preserve the already-established native outcome. */ }
+#pragma warning restore RCS1075
+    }
+
+    /// <summary>Reserves an ordinary monotonic fence value before any possible queue execution.</summary>
+    /// <returns>A nonzero value distinct from the device-removal sentinel.</returns>
+    /// <exception cref="InvalidOperationException">The recorder has exhausted ordinary fence values.</exception>
+    private ulong ReserveSignalValue()
+    {
+        if (_nextFenceValue == ulong.MaxValue)
         {
-            try
-            {
-                if (submitted)
-                {
-                    participant.OnCommandListSubmitted();
-                }
-                else
-                {
-                    participant.OnCommandListAborted();
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"GpuCommandRecorder12: submission participant {participant.GetType().Name} " +
-                    $"threw during {(submitted ? "commit" : "rollback")}: {ex}");
-            }
+            throw new InvalidOperationException("The D3D12 recorder has exhausted ordinary fence values.");
         }
-
-        _currentFrameParticipants.Clear();
+        return _nextFenceValue++;
     }
 
-    private readonly record struct FenceRetirement(IDisposable Resource, ulong FenceValue);
-}
-
-/// <summary>
-///     Exact CPU-side outcome of ending one command list. A failed outcome can still require GPU
-///     lifetime retention when ExecuteCommandLists was reached before the failure.
-/// </summary>
-internal readonly record struct GpuCommandSubmissionOutcome12(
-    bool Succeeded,
-    bool CommandListMayHaveReachedQueue,
-    ulong FenceValue,
-    Exception? Error)
-{
-    internal static GpuCommandSubmissionOutcome12 Success(ulong fenceValue)
+    /// <summary>Closes the current frame and rotates its fence-protected allocation slot.</summary>
+    private void AdvanceFrame()
     {
-        return new GpuCommandSubmissionOutcome12(true, true, fenceValue, null);
+        FrameIndex = (FrameIndex + 1) % FramesInFlight;
+        _frameOpen = false;
+        _fenceWaitAccumulating = false;
     }
 
-    internal static GpuCommandSubmissionOutcome12 Failure(
-        bool commandListMayHaveReachedQueue,
-        Exception error)
+    /// <summary>Rejects foreign-thread access and reentrant native operations from lifetime callbacks.</summary>
+    private void VerifyAccess()
     {
-        return new GpuCommandSubmissionOutcome12(false, commandListMayHaveReachedQueue, 0, error);
-    }
-
-    internal void ThrowIfFailed()
-    {
-        if (Error is not null)
+        if (Environment.CurrentManagedThreadId != _ownerThreadId)
         {
-            ExceptionDispatchInfo.Capture(Error).Throw();
+            throw new InvalidOperationException("D3D12 command recording belongs to its creating thread.");
+        }
+        if (_lifetimeCallbackActive)
+        {
+            throw new InvalidOperationException("D3D12 lifetime callbacks cannot reenter the native recorder.");
         }
     }
-}
-
-/// <summary>
-///     A no-throw participant in one open command list's CPU-side transaction. Use this when cache
-///     publication is valid only if the commands that initialize its GPU backing are submitted.
-/// </summary>
-internal interface IGpuCommandSubmissionParticipant12
-{
-    void OnCommandListSubmitted();
-
-    void OnCommandListAborted();
 }

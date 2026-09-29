@@ -4817,6 +4817,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         return lighting30Emission;
     }
 
+    /// <summary>Reuses an exact packet or retires its predecessor before recording a replacement upload.</summary>
+    /// <param name="cmd">Current open command list receiving the replacement copy.</param>
+    /// <param name="activeBatches">Ordered batches admitted to the current opaque submission.</param>
+    /// <param name="useCascadePrefixes">Whether the captured shadow tails use per-cascade prefixes.</param>
+    /// <param name="fallbackReason">Why the existing transient draw route must be used, or None for a complete packet.</param>
+    /// <param name="buildMilliseconds">Elapsed time spent preparing a replacement, excluding cached hits.</param>
+    /// <returns>The borrowed complete packet, or null when no exact packet can be built for this frame.</returns>
     private OpaqueSubmissionPacket12? ResolveOpaqueSubmissionPacket(
         ID3D12GraphicsCommandList cmd,
         IReadOnlyList<OpaqueBatchState> activeBatches,
@@ -4978,6 +4985,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             return null;
         }
 
+        // Transfer the predecessor before creating a replacement that records GPU copy commands.
+        // A rejected transfer leaves the old owner reachable; a failed build keeps the transient fallback.
+        if (_opaqueSubmissionPacket is { } prior)
+        {
+            _deletionQueue.EnqueueDispose(prior);
+            _opaqueSubmissionPacket = null;
+        }
+
         if (!OpaqueSubmissionPacket12.TryCreate(
                 _gpu, cmd, _deletionQueue, in frameKey, inputs, out var replacement))
         {
@@ -4988,12 +5003,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             return null;
         }
 
-        var prior = _opaqueSubmissionPacket;
         _opaqueSubmissionPacket = replacement;
-        if (prior is not null)
-        {
-            _deletionQueue.EnqueueDispose(prior);
-        }
         _opaquePacketCandidateKey = null;
         _opaquePacketCandidateFrames = 0;
         buildMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;

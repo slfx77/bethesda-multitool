@@ -362,14 +362,20 @@ public sealed class WaterOpaqueSceneSnapshotSourceTests
         var abort = Extract(recorder, "public bool AbortFrame()", "public void EndFrame()");
         SourceContract.AssertOrder(
             abort,
-            "if (!_frameOpen) return false;",
+            "if (!_frameOpen)",
             "CommandList.Close();",
-            "DisposeNoThrow(resource, \"aborted-frame retirement\");",
-            "_currentFrameRetirements.Clear();",
-            "FrameIndex = (FrameIndex + 1) % FramesInFlight;",
-            "_frameOpen = false;",
+            "ReportOutcomeNoThrow(SubmissionOutcome.DefinitelyAbandoned);",
+            "ReleaseAbandonedResourcesNoThrow();",
+            "AdvanceFrame();",
             "return true;");
         Assert.DoesNotContain("ExecuteCommandList", abort, StringComparison.Ordinal);
+        var advance = Extract(recorder, "private void AdvanceFrame()", "private void VerifyAccess()");
+        SourceContract.AssertOrder(
+            advance,
+            "FrameIndex = (FrameIndex + 1) % FramesInFlight;",
+            "_frameOpen = false;");
+        Assert.Contains("_submissionResources.AbandonRecording();", recorder, StringComparison.Ordinal);
+        Assert.Contains("ReleaseCompletedResources(0);", recorder, StringComparison.Ordinal);
     }
 
     [Fact]
