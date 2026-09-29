@@ -13,7 +13,20 @@ public sealed class TerrainPipelineFamilyGpuTests
     public void ProductionFamilyPreservesColorWindingDepthAndShadowBehavior()
     {
         GpuTestGuard.SkipUnlessEnabled();
-        using var fixture = new TerrainPipelineGpuFixture();
+        var fixture = new TerrainPipelineGpuFixture();
+        try { VerifyProductionFamily(fixture); }
+        catch (Exception failure)
+        {
+            fixture.DisposeAfterFailure(failure);
+            throw;
+        }
+        fixture.Dispose();
+    }
+
+    /// <summary>Exercises the production family while keeping test and disposal failures independently reportable.</summary>
+    /// <param name="fixture">The test-owned device and retained terrain resource graph.</param>
+    private static void VerifyProductionFamily(TerrainPipelineGpuFixture fixture)
+    {
         byte[]? baseline = null;
         for (var width = 1; width <= 4; width++)
         {

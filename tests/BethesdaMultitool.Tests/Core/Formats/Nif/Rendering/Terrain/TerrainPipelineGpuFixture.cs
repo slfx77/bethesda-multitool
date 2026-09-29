@@ -21,24 +21,24 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
     internal const int Size = 32;
     private static readonly ConcurrentBag<TerrainPipelineGpuFixture> Unretired = new();
     private readonly RetiredResourceDisposal _resources = new();
-    private GpuDevice12 _gpu = null!;
-    private GpuCommandRecorder12 _recorder = null!;
-    private GpuRootSignature12 _root = null!;
-    private GpuOffscreenSceneTarget12 _target = null!;
-    private ID3D12Resource _frame = null!;
-    private ID3D12Resource _cell = null!;
-    private ID3D12Resource _mode = null!;
-    private ID3D12Resource _atmosphere = null!;
-    private ID3D12Resource _geometry = null!;
-    private ID3D12Resource _nearGeometry = null!;
-    private ID3D12Resource _indices = null!;
-    private ID3D12Resource _reversedIndices = null!;
-    private ID3D12Resource _weights = null!;
-    private ID3D12DescriptorHeap _nullTextures = null!;
-    private ID3D12DescriptorHeap _depthViews = null!;
-    private ID3D12Resource _shadow = null!;
-    private CpuDescriptorHandle _sceneDsv;
-    private CpuDescriptorHandle _shadowDsv;
+    private readonly GpuDevice12 _gpu = null!;
+    private readonly GpuCommandRecorder12 _recorder = null!;
+    private readonly GpuRootSignature12 _root = null!;
+    private readonly GpuOffscreenSceneTarget12 _target = null!;
+    private readonly ID3D12Resource _frame = null!;
+    private readonly ID3D12Resource _cell = null!;
+    private readonly ID3D12Resource _mode = null!;
+    private readonly ID3D12Resource _atmosphere = null!;
+    private readonly ID3D12Resource _geometry = null!;
+    private readonly ID3D12Resource _nearGeometry = null!;
+    private readonly ID3D12Resource _indices = null!;
+    private readonly ID3D12Resource _reversedIndices = null!;
+    private readonly ID3D12Resource _weights = null!;
+    private readonly ID3D12DescriptorHeap _nullTextures = null!;
+    private readonly ID3D12DescriptorHeap _depthViews = null!;
+    private readonly ID3D12Resource _shadow = null!;
+    private readonly CpuDescriptorHandle _sceneDsv;
+    private readonly CpuDescriptorHandle _shadowDsv;
     private bool _retired;
 
     /// <summary>Creates the established world root, existing recorder/target, and bounded synthetic streams on WARP.</summary>
@@ -80,6 +80,7 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
                     Texture2D = new Texture2DShaderResourceView { MipLevels = 1 }
                 }, new CpuDescriptorHandle(_nullTextures.GetCPUDescriptorHandleForHeapStart(), index, increment));
             }
+            VerifyDevice("null texture descriptors");
             _shadow = Own(_gpu.Device.CreateCommittedResource<ID3D12Resource>(HeapProperties.DefaultHeapProperties,
                 HeapFlags.None, ResourceDescription.Texture2D(Format.D32_Float, Size, Size, 1, 1, 1, 0,
                     ResourceFlags.AllowDepthStencil), ResourceStates.DepthWrite,
@@ -89,12 +90,19 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
             _sceneDsv = _depthViews.GetCPUDescriptorHandleForHeapStart();
             _shadowDsv = new CpuDescriptorHandle(_sceneDsv, 1,
                 _gpu.Device.GetDescriptorHandleIncrementSize(DescriptorHeapType.DepthStencilView));
-            _gpu.Device.CreateDepthStencilView(_target.DepthResource, null, _sceneDsv);
+            _gpu.Device.CreateDepthStencilView(_target.DepthResource, new DepthStencilViewDescription
+            {
+                Format = Format.D32_Float,
+                ViewDimension = _target.SampleCount > 1
+                    ? DepthStencilViewDimension.Texture2DMultisampled
+                    : DepthStencilViewDimension.Texture2D
+            }, _sceneDsv);
             _gpu.Device.CreateDepthStencilView(_shadow, null, _shadowDsv);
+            VerifyDevice("typed depth descriptors");
         }
-        catch
+        catch (Exception constructionFailure)
         {
-            Dispose();
+            DisposeAfterFailure(constructionFailure);
             throw;
         }
     }
@@ -244,7 +252,29 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
     {
         _recorder.EndFrame();
         _recorder.WaitForGpuIdle();
-        _gpu.Device.DeviceRemovedReason.CheckError();
+        VerifyDevice("completed terrain draw");
+    }
+
+    /// <summary>Attributes a device removal to the last descriptor or draw operation instead of a later allocation.</summary>
+    /// <param name="operation">The bounded fixture operation that has just completed.</param>
+    private void VerifyDevice(string operation)
+    {
+        var reason = _gpu.Device.DeviceRemovedReason;
+        if (reason.Success) return;
+        _gpu.PumpDebugMessages();
+        _gpu.LogDeviceRemovedDiagnostics(operation);
+        throw new InvalidOperationException($"Terrain fixture device removed after {operation}: {reason}.");
+    }
+
+    /// <summary>Preserves the original construction or assertion failure if proven-retirement cleanup also fails.</summary>
+    /// <param name="failure">The failure already being propagated by the caller.</param>
+    internal void DisposeAfterFailure(Exception failure)
+    {
+        try { Dispose(); }
+        catch (Exception cleanupFailure)
+        {
+            throw new AggregateException("Terrain fixture failed and cleanup could not complete.", failure, cleanupFailure);
+        }
     }
 
     /// <summary>Allocates and retains an upload resource before mapping and populating its bounded payload.</summary>
