@@ -1,63 +1,61 @@
-# Shared shader compiler adoption
+# Shared shader compiler and pack adoption
 
-BMT runtime `f38eb5cd`, with dependency locks at `f4ce8fac`, pins Shared
-`9a32aa76370c6544be275b0df57c872674be564a`. Its existing production shader entry
-point delegates native compilation and compiler identity to Shared. Reference,
-terrain, water, sky, sprite, tonemap and debug callers retain their existing API.
+BMT runtime `a02bde1f`, with test assertion correction `ed27673b`, consumes Shared
+`9a32aa76370c6544be275b0df57c872674be564a`. Native compilation, include lifetimes,
+pack fingerprinting, binary validation and serialization use Shared implementations.
+The 147-line `GpuShaderBytecodePack12` adapter retains the application's filename,
+embedded source/permutation inventory and same-directory atomic publication.
 
-`EmbeddedShaderSourceProvider` preserves the flat, case-insensitive manifest
-lookup and basename-only include policy. Shared owns each compilation's native
-include callback, streams and blobs. The former `EmbeddedShaderInclude` COM
-implementation is removed. BMT retains game macros, source variants, cache keys,
-stable cached byte arrays, PCF trace evidence, counters, timing and contextual
-diagnostics. No game shader or rendering algorithm changed.
+`GpuShaderCompiler12.Compile` and renderer helpers retain `ReadOnlyMemory<byte>`
+through cache entries, game-stage pairs and native pipeline descriptions. Repeated
+lookups retain one backing buffer; hashing/reflection borrow spans. Pack admission
+does not allocate a second bytecode payload. Game macros, shaders, counters, PCF
+trace fields, fallback behavior, render states and frame/world policies remain.
 
-The unconditional net10.0 Shaders project reference supports both the portable
-test graph and Windows application. The solution includes that project, and
-regenerated application/tool locks record its dependencies. Common package
-versions are unchanged.
+The flat embedded-source provider preserves case-insensitive basename lookup.
+`CompileSource` still returns independently owned arrays. The CLI pack generator
+deliberately calls that uncached path so an old sidecar cannot seed a new pack.
+Shared's existing array writer is sufficient; no new writer API, dependency,
+submodule pin or lock update was needed for pack adoption.
 
 ## Evidence
 
-Canonical Shared retains receipts under its ignored
-`TestOutput/archive-waveform-20260914`, prefixed `BmtSharedCompiler`:
+Canonical Shared receipts are under `TestOutput/archive-waveform-20260914`:
 
 | Receipt | Result |
 | --- | --- |
-| `RestorePortable01`, `RestoreSolution01` | Restored both graphs; generated locks committed before builds. |
-| `BuildPortable01` | Locked Release succeeds with 729 warnings and zero errors. Three analyzers run out of memory; analysis is incomplete. No changed-file diagnostics. |
-| `Tests01` | 65 cases pass, zero failures or skips, with `RUN_SHADER_COMPILE_TESTS=1`: real permutation compilation, inventory, bytecode pack, PCF and eight new adapter cases. |
-| `GuiBuild01` | Locked Windows Release succeeds with 114 warnings, zero errors, no analyzer crashes or changed-file diagnostics. |
+| `BmtSharedPackBuildPortable01` | Locked Release at `a02bde1f`: 701 warnings, zero errors, no changed-file findings. ILLink's analyzer runs out of memory; portable analysis remains incomplete. |
+| `BmtSharedPackTests01` | 183/184 pass; one source-order assertion still expected the previous nullable-buffer spelling. |
+| `BmtSharedPackBuildTestsOnly01` | Test-only rebuild at `ed27673b`: 611 warnings, zero errors; reuses the unchanged application built at `a02bde1f`. |
+| `BmtSharedPackTests02` | All 184 pass, zero failures/skips, with actual native shader compilation enabled. |
+| `BmtSharedPackGuiBuild01` | Locked Windows Release at `ed27673b`: 88 warnings, zero errors, no analyzer crashes or changed-file findings. |
+| `BmtSharedPackRegeneration01` | Windows payload freshly compiles all 124 permutations. The 1,512,361-byte pack is byte-identical to the previous compiler-adoption output. |
+| `BmtSharedPackCanonicalSync01` | Checked component patch synchronizes 24 source/test files while preserving canonical staging; the test assertion correction is also synchronized. |
 
-Both builds and the tests execute committed source `f4ce8fac`. Windows compilation
-uses an explicit 8 GiB compiler heap cap; the maintained coordinator's defaults,
-isolated compiler and 4 GiB admission rule are unchanged. The portable attempt
-uses the normal adaptive heap policy. Its failed analyzers are
-`UseExpressionBodyDiagnosticAnalyzer`, Sonar `DeadStores`, and ILLink
-`DynamicallyAccessedMembersAnalyzer`; a successful Windows analysis does not close
-that portable analysis gap.
+Pack SHA-256: `AE727C4DC7C76BDB1801A4DDBB8B94C55F3DD35F8CC2151DE390F84F56359812`.
+The regeneration receipt identifies both actual application and Shared shader
+assembly hashes. Tests cover malformed/truncated/corrupt packs, exact inventory,
+atomic publication, source fallback, PCF, reflection and stable owned memory after
+the input stream is overwritten and closed. A redundant full portable rebuild
+(`BuildPortable02`) was stopped when Git version metadata recompiled the unchanged
+application after the test-only correction; its receipt is retained.
 
-The Windows build rejects the stale ANSI-contract pack and generates all **124
-permutations**, producing a 1,512,361-byte sidecar through the Shared UTF-8 compiler.
-Its `payload.json` records seven actual output hashes and four shader notices
-that match the pinned sources. The patched SharpGLTF project resolves from Release.
-No GUI launch, rendered-world parity, publish or platform acceptance is claimed.
+Compilation uses an explicit 8 GiB compiler heap cap, isolated compilation and the
+unchanged 4 GiB admission rule. Only the one test assertion changed after the full
+portable build. No renderer source changed between that build and Windows checks.
+GUI/world-rendering parity, publish and other-platform acceptance remain open.
 
-## Canonical checkout and remaining work
+## Checkouts and remaining integration
 
-The committed implementation lives in the existing
-`C:\dev\Multitool-worktrees\bmt-material-preparation-20260912` checkout. The compiler,
-provider, tests and reference changes were also applied as checked patch hunks to
-`C:\dev\Multitool\BethesdaMultitool`, preserving its unrelated staged and unstaged
-work. Its nested Shared checkout uses the same pin. Two redundant common version
-declarations were removed there; its locked application restore passes without
-those warnings (`CanonicalRestore01/locked-after-common-versions.json`). This is
-a scoped synchronization, not a claim that canonical BMT's older `main` ref or
-all its pre-existing modifications match the verified implementation checkout.
+The implementation is committed in the existing
+`C:/dev/Multitool-worktrees/bmt-material-preparation-20260912` checkout. The same
+component source is visible in `C:/dev/Multitool/BethesdaMultitool`; unrelated
+staged/unstaged work is preserved. This does not equate its older `main` ref and
+all prior changes with the verified implementation checkout. Both consume the
+same unchanged Shared pin. Earlier compiler/reference adoption is recorded at
+`f38eb5cd` / `f4ce8fac` and receipts `BmtSharedCompiler*`.
 
-The pack's binary codec and byte-array ownership still belong to BMT. Adopting
-Shared's read-only bytecode API must preserve cache identity without retaining a
-second complete pack. Pipeline, descriptor, submission and world-cache adoption
-remain separate production work; game policy, HDR and frame slots remain BMT
-responsibilities. Current writer-feature adoption, broader regression/corpus
-checks, portable analysis, publishes and the six-milestone program remain open.
+Pipeline, descriptor, submission and world-cache adoption remain separate
+production work. Keep game policy, HDR, frame slots and resource-use proofs in
+the adapters. AWE remains the active GUI migration; this component completes a
+BMT rendering prerequisite, not the six-milestone program or release gates.
