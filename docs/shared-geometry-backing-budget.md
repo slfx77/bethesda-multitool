@@ -26,8 +26,22 @@ This avoids treating either logical holes or freshly rejected candidates as free
 physical memory. A block larger than the complete ceiling does not evict unrelated
 meshes. Existing source retry debt and standalone preview failure handling remain.
 
-Validation is pending on the committed implementation. Focused checks cover actual
-native allocation alignment, packed ranges, fragmentation, rejected provisional
-ownership, copied-block retirement, thread access and the pressure policy. Retail
-world performance/fidelity, injected native release failure and full program
-acceptance remain separate work.
+Runtime `47501b68` and the structured-exception documentation correction `2eda7959`
+retain Shared pin `a8617ef`. All 87 focused cases pass without skips, including
+actual WARP allocation alignment, packed ranges, fragmentation, rejected provisional
+ownership, copied-block retirement, thread access and the pressure policy.
+
+Locked Windows Release passes with 88 existing warnings, no changed-file diagnostics
+and no analyzer exceptions. It used isolated compilation, serial compiler execution
+and an explicit eight GiB compiler allowance; the four GiB build admission default
+is unchanged. Portable Release compilation also passes, but ILLink analyzer
+out-of-memory warnings remain an explicit quality gap after six/eight GiB attempts.
+The RCS1194 exception is narrowly documented: generic exception constructors cannot
+carry the required physical-admission byte counts used by recovery.
+
+Receipts `BmtPhysicalBackingPortable01/02`, `Tests01/02` and `Gui01` under canonical
+Shared `TestOutput/archive-waveform-20260914` retain source, pin and payload evidence.
+Component files are mirrored to canonical BMT with its index and unrelated cleanup
+preserved; the entire dirty canonical checkout is not the tested payload. No GUI
+was launched for this increment. Retail-world performance/fidelity, source replacement,
+injected native release failure and full program acceptance remain separate work.
