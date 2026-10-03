@@ -15,7 +15,11 @@
            mesh fidelity <input> --format glb --json  (stdout -> <out>/fidelity.json) [--entry] [--game] [--platform]
        --game is fnv or fo3 from the manifest's game; --platform is x360 or ps3 for a big-endian key, read off the
        primary source as Cut1aCoverFile.ConsolePlatform does. Nothing overrides the exe's own memory gate: no
-       memory or gate option is ever passed, and a gate refusal is recorded as that command's exit code.
+       memory or gate option is ever passed, and a gate refusal is recorded as that command's exit code. Before
+       each command the script WAITS (up to MemoryWaitSeconds) for MinFreeGB of free physical memory, so a
+       production beside a memory-hungry neighbor stalls instead of launching into a refusal; a refusal that
+       happens anyway ("Memory admission timed out", "Memory policy stopped") is recorded under memoryRefused
+       and is NEVER a partial reason: the sample stays incomplete and run_gate1a.py fails the gate on it.
     3. Every exit code, log and produced path is written to <OutRoot>/artifacts.json (schema gate1a-artifacts/1),
        the manifest run_gate1a.py consumes. A failed command leaves that artifact null; the run continues.
 
@@ -36,6 +40,11 @@
     Only files whose entry or key contains this substring (case-insensitive).
 .PARAMETER TimeoutSeconds
     Per-command timeout; a timed-out process is killed and recorded as exit code -1 with "timeout".
+.PARAMETER MinFreeGB
+    Free physical memory each command waits for before it is launched (default 5). The exe's own 4 GiB admission
+    gate stays the authority and is never bypassed; this only avoids launching into a refusal.
+.PARAMETER MemoryWaitSeconds
+    Longest wait for MinFreeGB before a command is launched anyway and left to the exe's gate (default 1800).
 .PARAMETER RunOracles
     After production, run run_gate1a.py over artifacts.json into <OutRoot>/receipt.
 .PARAMETER Python
@@ -54,12 +63,33 @@ param(
     [int]$Limit = 0,
     [string]$Filter,
     [int]$TimeoutSeconds = 1800,
+    [double]$MinFreeGB = 5,
+    [int]$MemoryWaitSeconds = 1800,
     [switch]$RunOracles,
     [string]$Python = 'python'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+function Get-FreeGB { (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB }
+
+function Wait-ForMemory {
+    <# Waits until at least $MinFreeGB of physical memory is free, polling every 15 s for at most $MemoryWaitSeconds,
+       and returns the seconds waited. The exe's own admission gate is untouched: this only avoids launching a
+       command into the refusal that gate would record (exit 1 after its 60 s admission timeout). #>
+    param([string]$Label)
+    $waited = 0
+    $free = Get-FreeGB
+    while ($free -lt $MinFreeGB -and $waited -lt $MemoryWaitSeconds) {
+        if ($waited -eq 0) { Write-Host ("    {0}: waiting for memory ({1:N2} GB free, want {2} GB)" -f $Label, $free, $MinFreeGB) }
+        Start-Sleep -Seconds 15
+        $waited += 15
+        $free = Get-FreeGB
+    }
+    if ($waited -gt 0) { Write-Host ("    {0}: waited {1} s, {2:N2} GB free" -f $Label, $waited, $free) }
+    return $waited
+}
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $scriptDir '..\..\..')).Path
@@ -177,6 +207,7 @@ foreach ($sample in $resolved.samples) {
         $stderr = Join-Path $dir ($command.name + '.err')
         $record.logs[$command.name] = @{ stdout = $stdout; stderr = $stderr; arguments = $command.args }
         $timing = @{}
+        $timing.memoryWaitSeconds = Wait-ForMemory -Label $command.name
         try {
             $exit = Invoke-Logged -FilePath $Exe -Arguments $command.args -StdOut $stdout -StdErr $stderr -Timeout $TimeoutSeconds -Timing $timing
         } catch {
@@ -199,17 +230,28 @@ foreach ($sample in $resolved.samples) {
     # A producing command that exits nonzero because the writer refused the item (Unsupported:), skipped it
     # (Skipped:, exit 0 with no file: no drawable geometry) or the reader declined the input is a decision, not a
     # failure: the sample is declared partial so run_gate1a.py reports its missing hop as not applicable. Any other
-    # missing artifact stays a producing failure.
+    # missing artifact stays a producing failure. A refusal by the exe's MEMORY gate is a producing failure too, never
+    # a partial reason (its "reason:" line would otherwise match below): it is recorded under memoryRefused and the
+    # sample stays incomplete, so a starved production cannot pass as a smaller gate.
     $reasons = @()
+    $memoryRefused = @()
     foreach ($command in $commands) {
         if ($record.exitCodes[$command.name] -eq 0 -and $null -ne $record[$command.artifact]) { continue }
         $text = if (Test-Path -LiteralPath $record.logs[$command.name].stdout) { Get-Content -LiteralPath $record.logs[$command.name].stdout -Raw } else { '' }
         $text += if (Test-Path -LiteralPath $record.logs[$command.name].stderr) { Get-Content -LiteralPath $record.logs[$command.name].stderr -Raw } else { '' }
+        if ($text -match '(?i)memory admission timed out|memory policy stopped|memory stopped: true') {
+            $memoryRefused += $command.name
+            continue
+        }
         $line = [regex]::Match($text, '(?m)^(Unsupported|Skipped|Declined|Not converted|reason|status):.*$|"failure":\s*"[^"]+"')
         if ($line.Success) { $reasons += ($command.name + ': ' + $line.Value.Trim()) }
         elseif ($text -match '(?i)declin|later-cut') { $reasons += ($command.name + ': declined') }
     }
     if ($reasons.Count -gt 0) { $record.partial = $true; $record.partialReasons = $reasons }
+    if ($memoryRefused.Count -gt 0) {
+        $record.memoryRefused = $memoryRefused
+        Write-Host ("    memory refused: {0} (incomplete, not partial)" -f ($memoryRefused -join ', '))
+    }
     $samples.Add($record)
 }
 
@@ -225,7 +267,8 @@ $manifestDocument = @{
 $artifactsPath = Join-Path $OutRoot 'artifacts.json'
 $manifestDocument | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $artifactsPath -Encoding utf8NoBOM
 $complete = @($samples | Where-Object { $_.glb -and $_.package -and $_.dump -and $_.fidelity }).Count
-Write-Host ("artifacts manifest: {0} ({1} of {2} samples complete)" -f $artifactsPath, $complete, $samples.Count)
+$memoryRefusedSamples = @($samples | Where-Object { $_.ContainsKey('memoryRefused') }).Count
+Write-Host ("artifacts manifest: {0} ({1} of {2} samples complete; {3} with a memory-refused command)" -f $artifactsPath, $complete, $samples.Count, $memoryRefusedSamples)
 
 if ($RunOracles) {
     $receiptDir = Join-Path $OutRoot 'receipt'
