@@ -107,9 +107,13 @@ public sealed class ShadowkeyZoneMapRetailTests
             .OrderBy(stem => stem, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+        // The N-Gage volume is a case-insensitive FAT file system and a staged build's casing follows whatever extracted
+        // it: the CorpusTool build (generated 2026-09-25, dated 2004-10-27) names every zone in lower case, the earlier
+        // undated extraction mixed Crypt3 and crypt1. The identity is the stem, case aside.
         Assert.Equal(
             Census.Select(row => row.Zone).OrderBy(zone => zone, StringComparer.OrdinalIgnoreCase).ToArray(),
-            stems);
+            stems,
+            StringComparer.OrdinalIgnoreCase);
     }
 
     [Theory]

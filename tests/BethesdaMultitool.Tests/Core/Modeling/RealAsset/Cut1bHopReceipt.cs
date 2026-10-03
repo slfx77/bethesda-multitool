@@ -190,7 +190,22 @@ internal static class Cut1bHopReceipt
         System.IO.Directory.CreateDirectory(directory);
         var temporary = path + ".tmp";
         File.WriteAllText(temporary, node.ToJsonString(Indented), new UTF8Encoding(false));
-        File.Move(temporary, path, true);
+
+        // The move publishes the receipt atomically. A scanner (Defender, a file watcher) can hold the fresh temporary
+        // file for a moment and the move then fails with UnauthorizedAccessException or IOException; seen once on
+        // 2026-10-02 on the A8 hop. Retry briefly rather than fail the oracle on an unrelated process.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temporary, path, true);
+                return;
+            }
+            catch (Exception exception) when (attempt < 6 && exception is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100 * attempt);
+            }
+        }
     }
 
     private static string Version(Assembly assembly)
