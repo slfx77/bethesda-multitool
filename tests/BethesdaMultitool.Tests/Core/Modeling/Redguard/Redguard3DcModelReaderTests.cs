@@ -713,16 +713,19 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
 
     /// <summary>
     ///     Plan row 6's package-version control (slice-6 review finding 7), headless: Shared's Blender writer plans and
-    ///     writes the package zip without locating or running Blender, and its manifest declares version 4 for a
-    ///     <c>.3DC</c> document that carries the pose clip. Controls: the slice-5 static <c>.3D</c> fixture and a
-    ///     single-frame stack (no clip) both write version 2, so a <c>.3DC</c> package written at the static version, or
-    ///     one that lost its clip, fails the pin.
+    ///     writes the package zip without locating or running Blender, and its manifest declares the animation revision
+    ///     for a <c>.3DC</c> document that carries the pose clip. At Shared 78c4ef42 the manifest builder's precedence
+    ///     chain (<c>BlenderPackageManifestBuilder</c>) assigns <c>AnimationSourceMetadataPackageVersion</c> = 12 to any
+    ///     document with original clip metadata (it was 4, <c>AnimationPackageVersion</c>, before 2026-09-29).
+    ///     Controls: the slice-5 static <c>.3D</c> fixture and a single-frame stack (no clip) both write version 2
+    ///     (<c>CurrentPackageVersion</c>), so a <c>.3DC</c> package written at the static version, or one that lost its
+    ///     clip, fails the pin.
     /// </summary>
     [Fact]
-    public async Task BlenderPackage_IsVersion4WithTheClip_And2WithoutOne()
+    public async Task BlenderPackage_IsTheAnimationRevisionWithTheClip_And2WithoutOne()
     {
         var stack = Redguard3DcModelTestSupport.Read(Stack().Build()).Document;
-        Assert.Equal(4, await Redguard3DcModelTestSupport.PackageVersionAsync(stack, _directory, "stack"));
+        Assert.Equal(12, await Redguard3DcModelTestSupport.PackageVersionAsync(stack, _directory, "stack"));
 
         var staticMesh = XnGineModelTestSupport.Read(XnGineTestMeshBuilder.EightByteRecord(headerPlus20: 1714)).Document;
         Assert.Equal(2, await Redguard3DcModelTestSupport.PackageVersionAsync(staticMesh, _directory, "static"));
