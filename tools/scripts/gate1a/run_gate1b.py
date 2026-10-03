@@ -114,7 +114,9 @@ def run_sample(sample, work):
     applicable with the manifest's ``partialReasons`` (the writer's refusal); on any other sample it is an error."""
     sample_id = sample['id']
     hops = {}
-    partial = bool(sample.get('partial'))
+    # A command the exe's memory gate refused (``memoryRefused``, produce_gate1a.ps1) makes the sample incomplete, never
+    # partial: its missing artifacts are errors and the gate fails through samplesIncomplete.
+    partial = bool(sample.get('partial')) and not sample.get('memoryRefused')
     reasons = '; '.join(str(r) for r in (sample.get('partialReasons') or []))[:600]
     if sample.get('glb'):
         hops['B-anim'] = run_gate1a.run_hop('B-anim', sample_id, lambda: hop_b_anim.run(sample, os.path.join(work, 'hop-b-anim')))
@@ -313,7 +315,8 @@ def main(argv=None):
         missing = [k for k, v in inputs.items() if v.get('missing')]
         entry = {'sample': {k: sample.get(k) for k in ('id', 'key', 'role', 'source', 'entry', 'sha256', 'platform', 'game', 'partialReasons')},
                  'inputs': inputs, 'hops': hops, 'coverage': cover, 'missingArtifacts': missing,
-                 'partial': bool(sample.get('partial')), 'complete': not missing or bool(sample.get('partial'))}
+                 'partial': bool(sample.get('partial')), 'memoryRefused': list(sample.get('memoryRefused') or []),
+                 'complete': not missing or (bool(sample.get('partial')) and not sample.get('memoryRefused'))}
         receipts.append(entry)
         try:
             os.makedirs(work, exist_ok=True)

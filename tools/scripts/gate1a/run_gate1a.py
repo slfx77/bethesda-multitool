@@ -273,11 +273,12 @@ def main(argv=None):
         hops = {}
         if sample.get('glb'):
             hops['B'] = run_hop('B', sample_id, lambda: hop_b.run(sample, validator, os.path.join(work, 'hop-b')))
-        elif sample.get('partial'):
+        elif sample.get('partial') and not sample.get('memoryRefused'):
             # The manifest declares this sample partial (a GLB-writer refusal or a declined input): hop B has no
             # artifact to judge and reads not applicable, as hops C and E do for a missing package or dump. A missing
             # GLB on a sample NOT declared partial is a producing-command failure and stays an error (and fails the
-            # gate through samplesIncomplete).
+            # gate through samplesIncomplete). A sample with a command the exe's MEMORY gate refused
+            # (``memoryRefused``, produce_gate1a.ps1) is never read as partial: the gate must not pass smaller.
             hops['B'] = hop_not_applicable_entry('B', sample_id, 'GLB versus dump', 'no GLB artifact (sample declared partial by the manifest)')
             if sample.get('dump'):
                 record_refusal_evidence(hops['B'], sample['dump'], sample.get('partialReasons'))
@@ -296,7 +297,8 @@ def main(argv=None):
         entry = {'sample': {k: sample.get(k) for k in ('id', 'key', 'role', 'source', 'entry', 'sha256', 'platform', 'game', 'exitCodes')},
                  'inputs': inputs, 'hops': hops, 'missingArtifacts': missing,
                  'partial': bool(sample.get('partial')),
-                 'complete': not missing or bool(sample.get('partial'))}
+                 'memoryRefused': list(sample.get('memoryRefused') or []),
+                 'complete': not missing or (bool(sample.get('partial')) and not sample.get('memoryRefused'))}
         receipts.append(entry)
         try:
             os.makedirs(work, exist_ok=True)
@@ -305,7 +307,9 @@ def main(argv=None):
         except OSError as failure:
             print('    (result.json not written: %s)' % failure, flush=True)
         if missing:
-            print('    missing artifacts: %s%s' % (', '.join(missing), ' (sample marked partial)' if sample.get('partial') else ' (INCOMPLETE: the producing command failed)'), flush=True)
+            print('    missing artifacts: %s%s' % (', '.join(missing),
+                  " (INCOMPLETE: the memory gate of the exe refused %s)" % ', '.join(sample['memoryRefused']) if sample.get('memoryRefused')
+                  else ' (sample marked partial)' if sample.get('partial') else ' (INCOMPLETE: the producing command failed)'), flush=True)
     synthetic_root = os.path.join(args.out, 'synthetic')
     summary = summarize(receipts, lambda hop, name: default_synthetic_exercise(hop, name, synthetic_root))
     for key, counts in summary['controls'].items():
