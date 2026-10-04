@@ -21,13 +21,17 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// </summary>
 /// <remarks>
 ///     A6 compares, per row: the payload digest; every header field; every plane's count, unknown byte, key and header
-///     tail; per drawn plane every corner's position (Y negated), normal (/256, Y negated), source point index and stored
-///     u and v in the reader's reversed face order, and the triangle stream (the probe's reference triangles, reversed);
-///     the omitted planes and emptied keys and the primitive order; the plane-data digest; the drawn planes whose corners
-///     repeat a source point (slice-5 review finding 1: the <c>bmt.xngine.uv-rule</c> count and ordinals against the
-///     probe's corners); the whole stored-UV stream (drawn and omitted planes) by the probe's own digest; and the points no
-///     drawn plane names against <c>bmt.xngine.unreferenced-points</c> (slice-6 review finding 2: their indices and
-///     stored coordinates; 3D.BS6 ESPEAR.3D has 9). A2 compares the coverage census and its NativeOnly set with the
+///     tail; per drawn plane every corner's position (Y negated), normal (/256, Y negated) and source point index in the
+///     reader's reversed face order, its faces (one face of every corner, or, for a plane whose corners repeat a source
+///     point, the probe's kept triangles that name three distinct points, each listed (A, C, B); slice 7), the stored u
+///     and v of every face corner, and the triangle stream (the probe's reference triangles, reversed); the omitted
+///     planes and emptied keys and the primitive order; the plane-data digest; the drawn planes whose corners repeat a
+///     source point (slice-5 review finding 1: the <c>bmt.xngine.uv-rule</c> count, ordinals and, since slice 7, every
+///     such plane's stored corners, faces and left-out triangles against the probe's corners and triangles); the whole
+///     stored-UV stream (drawn and omitted planes, a repeated-point plane's corners from its uv-rule entry) by the probe's
+///     own digest; and the points no drawn plane names against <c>bmt.xngine.unreferenced-points</c> (slice-6 review
+///     finding 2: their indices and stored coordinates; 3D.BS6 ESPEAR.3D has 9). A2 compares the coverage census and its
+///     NativeOnly set with the
 ///     element list the probe's header counts and M-T tiling predict, and the point list's reason with the probe's
 ///     unreferenced points. A row whose container is not on this machine
 ///     skips; a machine without Python and numpy skips with that reason.
@@ -260,7 +264,8 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
         var probePlanes = probe["planes"]!.AsArray();
         var points = probe["points"]!.AsArray();
         var normals = probe["normals"]!.AsArray();
-        var drawn = DrawnPlanes(document);
+        var drawn = XnGineLegacyComparison.ReaderPlanes(document);
+        var storedCorners = XnGineModelTestSupport.StoredCorners(document);
         var omittedRow = XnGineModelTestSupport.Rows(document, XnGineModelNativeState.OmittedPlanesKind)
             .Select(row => JsonNode.Parse(row.PayloadJson)!.AsObject()).SingleOrDefault();
         var omittedByPlane = omittedRow?["planes"]!.AsArray()
@@ -288,22 +293,38 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
             var stored = new (int Point, int U, int V)[count];
             if (drawn.TryGetValue(k, out var plane))
             {
+                Check(plane.Vertices.Count == count, $"plane {k} vertex count differs");
                 var normal = normals[k]!.AsArray();
                 var expectedNormal = new Vector3(normal[0]!.GetValue<int>() / 256f, -(float)normal[1]!.GetValue<int>() / 256f,
                     normal[2]!.GetValue<int>() / 256f);
-                for (var j = 0; j < count; j++)
+                for (var j = 0; j < Math.Min(count, plane.Vertices.Count); j++)
                 {
-                    var q = j == 0 ? 0 : count - j;
+                    var q = Corner(count, j);
                     var corner = corners[q]!.AsArray();
                     var point = points[corner[0]!.GetValue<int>()]!.AsArray();
                     var expected = new Vector3(point[0]!.GetValue<int>(), -(float)point[1]!.GetValue<int>(),
                         point[2]!.GetValue<int>());
                     Check(plane.Vertices[j].Position == expected, $"plane {k} corner {q} position differs");
                     Check(plane.Vertices[j].Normal == expectedNormal, $"plane {k} corner {q} normal differs");
-                    Check(plane.Points[j] == corner[0]!.GetValue<int>(), $"plane {k} corner {q} point index differs");
-                    Check(plane.Uv[j] == (corner[1]!.GetValue<int>(), corner[2]!.GetValue<int>()),
+                    Check(plane.Points![j] == corner[0]!.GetValue<int>(), $"plane {k} corner {q} point index differs");
+                    stored[q] = storedCorners.GetValueOrDefault((k, q), (-1, 0, 0));
+                }
+
+                // Faces: one face of every corner, or the kept triangles naming three points, each listed (A, C, B).
+                var expectedFaces = RepeatsPoint(corners)
+                    ? ProbeTriangles(theirs).Where(t => DistinctPoints(corners, t))
+                        .Select(t => new[] { Corner(count, t.A), Corner(count, t.C), Corner(count, t.B) }).ToList()
+                    : new List<int[]> { Enumerable.Range(0, count).ToArray() };
+                Check(expectedFaces.Count == plane.Faces!.Count &&
+                      expectedFaces.Zip(plane.Faces).All(pair => pair.First.SequenceEqual(pair.Second)),
+                    $"plane {k} faces differ");
+                var faceCorner = 0;
+                foreach (var vertex in plane.Faces.SelectMany(static face => face))
+                {
+                    var q = Corner(count, vertex);
+                    var corner = corners[q]!.AsArray();
+                    Check(plane.FaceUv![faceCorner++] == (corner[1]!.GetValue<int>(), corner[2]!.GetValue<int>()),
                         $"plane {k} corner {q} uv16 differs");
-                    stored[q] = (plane.Points[j], plane.Uv[j].U, plane.Uv[j].V);
                 }
 
                 var expectedTriangles = theirs["triangles"]!.AsArray()
@@ -348,16 +369,39 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
             .Where(k => !emptied.Contains(k)).Select(k => MaterialName(k, planeHeaderLength)).ToArray();
         Check(order.SequenceEqual(document.Materials.Select(m => m.Name)), "primitive order differs");
 
-        // The drawn planes whose corners repeat a source point (slice-5 review finding 1), from the probe's corners.
+        // The drawn planes whose corners repeat a source point (slice-5 review finding 1), from the probe's corners, and
+        // (slice 7) each one's stored corners, faces and left-out triangles in the uv-rule row, from the probe's corners
+        // and triangles.
         var probeRepeated = probePlanes.Select(p => p!.AsObject())
             .Where(p => !p["no_triangle"]!.GetValue<bool>() && RepeatsPoint(p["corners"]!.AsArray()))
-            .Select(p => p["index"]!.GetValue<int>()).ToArray();
+            .ToArray();
         var rule = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.UvRuleKind);
         var readerRepeated = rule["repeatedPointPlaneOrdinals"] is JsonArray ordinals
             ? ordinals.Select(o => o!.GetValue<int>()).ToArray()
             : null;
-        Check(readerRepeated is not null && probeRepeated.SequenceEqual(readerRepeated) &&
+        Check(readerRepeated is not null &&
+              probeRepeated.Select(p => p["index"]!.GetValue<int>()).SequenceEqual(readerRepeated) &&
               rule["repeatedPointPlanes"]!.GetValue<int>() == probeRepeated.Length, "repeated-point planes differ");
+        var cornerLists = rule["repeatedPointPlaneCorners"] as JsonArray;
+        Check(cornerLists is not null && cornerLists.Count == probeRepeated.Length, "repeated-point corner lists differ");
+        for (var i = 0; i < Math.Min(cornerLists?.Count ?? 0, probeRepeated.Length); i++)
+        {
+            var mine = cornerLists![i]!.AsObject();
+            var theirs = probeRepeated[i];
+            var k = theirs["index"]!.GetValue<int>();
+            var corners = theirs["corners"]!.AsArray();
+            var triangles = ProbeTriangles(theirs);
+            Check(mine["ordinal"]!.GetValue<int>() == k &&
+                  Ints(mine["points"]).SequenceEqual(corners.Select(c => c![0]!.GetValue<int>())) &&
+                  Ints(mine["u"]).SequenceEqual(corners.Select(c => c![1]!.GetValue<int>())) &&
+                  Ints(mine["v"]).SequenceEqual(corners.Select(c => c![2]!.GetValue<int>())),
+                $"plane {k} repeated-point corner list differs");
+            var faces = triangles.Where(t => DistinctPoints(corners, t)).Select(t => new[] { t.A, t.C, t.B });
+            var leftOut = triangles.Where(t => !DistinctPoints(corners, t)).Select(t => new[] { t.A, t.B, t.C });
+            Check(Triples(mine["faces"]).SequenceEqual(faces, IntArrayComparer.Instance) &&
+                  Triples(mine["leftOut"]).SequenceEqual(leftOut, IntArrayComparer.Instance),
+                $"plane {k} repeated-point faces differ");
+        }
 
         // The points no drawn plane names (slice-6 review finding 2) against the unreferenced-points row.
         var unreferenced = UnreferencedPoints(probe);
@@ -397,6 +441,50 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
         return differences;
     }
 
+    /// <summary>A probe plane's kept triangles (<c>triangles</c>, source corners in the reference orientation).</summary>
+    private static List<(int A, int B, int C)> ProbeTriangles(JsonObject plane)
+    {
+        return plane["triangles"]!.AsArray()
+            .Select(t => (t![0]!.GetValue<int>(), t[1]!.GetValue<int>(), t[2]!.GetValue<int>())).ToList();
+    }
+
+    /// <summary>True when a probe triangle's three source corners name three distinct source points.</summary>
+    private static bool DistinctPoints(JsonArray corners, (int A, int B, int C) triangle)
+    {
+        var a = corners[triangle.A]![0]!.GetValue<int>();
+        var b = corners[triangle.B]![0]!.GetValue<int>();
+        var c = corners[triangle.C]![0]!.GetValue<int>();
+        return a != b && b != c && a != c;
+    }
+
+    /// <summary>A JSON array of integers.</summary>
+    private static int[] Ints(JsonNode? array)
+    {
+        return array!.AsArray().Select(static value => value!.GetValue<int>()).ToArray();
+    }
+
+    /// <summary>A JSON array of integer arrays.</summary>
+    private static int[][] Triples(JsonNode? array)
+    {
+        return array!.AsArray().Select(static triple => Ints(triple)).ToArray();
+    }
+
+    /// <summary>Compares integer arrays by content.</summary>
+    private sealed class IntArrayComparer : IEqualityComparer<int[]>
+    {
+        public static readonly IntArrayComparer Instance = new();
+
+        public bool Equals(int[]? x, int[]? y)
+        {
+            return x is not null && y is not null && x.SequenceEqual(y);
+        }
+
+        public int GetHashCode(int[] obj)
+        {
+            return obj.Length;
+        }
+    }
+
     /// <summary>True when two of a probe plane's corners (<c>[point, u, v]</c>) name the same source point.</summary>
     private static bool RepeatsPoint(JsonArray corners)
     {
@@ -415,38 +503,5 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
     {
         var (archive, record) = planeHeaderLength == 10 ? (key >> 16, key & 0xFFFF) : (key >> 7, key & 0x7F);
         return string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{archive:D3}#{record}");
-    }
-
-    /// <summary>One drawn plane: its face's vertices, source points and stored UVs in face order, and its triangles.</summary>
-    private sealed record DrawnPlane(
-        IReadOnlyList<SceneVertex> Vertices,
-        IReadOnlyList<int> Points,
-        IReadOnlyList<(int U, int V)> Uv,
-        IReadOnlyList<(int A, int B, int C)> Triangles);
-
-    /// <summary>The document's drawn planes by source plane ordinal.</summary>
-    private static Dictionary<int, DrawnPlane> DrawnPlanes(ModelDocument document)
-    {
-        var result = new Dictionary<int, DrawnPlane>();
-        var geometry = XnGineLegacyComparison.ReaderPlanes(document);
-        foreach (var primitive in document.Meshes.SelectMany(m => m.Primitives))
-        {
-            var ordinals = XnGineModelTestSupport.PlaneOrdinals(primitive);
-            var uv = XnGineModelTestSupport.StoredUv(primitive);
-            var faces = primitive.Faces!;
-            var cursor = 0;
-            for (var f = 0; f < faces.FaceCount; f++)
-            {
-                var size = faces.FaceSizes[f];
-                var corners = Enumerable.Range(cursor, size).Select(c => faces.CornerIndices[c]).ToArray();
-                result[ordinals[f]] = new DrawnPlane(geometry[ordinals[f]].Vertices,
-                    corners.Select(c => primitive.PointIndices!.Values[c]).ToArray(),
-                    Enumerable.Range(cursor, size).Select(c => ((int)uv[c].U, (int)uv[c].V)).ToArray(),
-                    geometry[ordinals[f]].Triangles);
-                cursor += size;
-            }
-        }
-
-        return result;
     }
 }

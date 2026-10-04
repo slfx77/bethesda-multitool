@@ -9,7 +9,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 /// <param name="Roots">The scene roots: every node (each skin is its own root).</param>
 /// <param name="LayerSets">The exclusive skin group, or empty for one skin.</param>
 /// <param name="ClipNodes">
-///     The nodes the clips drive: only the default-on skin's node (see <see cref="ShadowkeyMeshModelLayers" /> remarks).
+///     The nodes the clips drive: every skin node (cut-2 review finding 1, option (c), adopted with Shared SA-K3; see
+///     <see cref="ShadowkeyMeshModelLayers" /> remarks).
 /// </param>
 internal sealed record ShadowkeyMeshModelLayerResult(
     IReadOnlyList<SceneNode> Nodes,
@@ -29,23 +30,24 @@ internal sealed record ShadowkeyMeshModelLayerResult(
 /// </summary>
 /// <remarks>
 ///     <para>
-///         GLB writes the default-on member and reports the others (Shared <c>ModelGltfLayers</c>,
+///         GLB writes the selected member and reports the others (Shared <c>ModelGltfLayers</c>,
 ///         <c>ModelGltfDrawSelection</c>); Blender makes one collection per skin. A mesh's primitives are drawn together,
 ///         so skins inside one mesh would draw every skin at once; layer sets are the contract's alternative-selection
 ///         vocabulary (as the Starfield reader's LODs).
 ///     </para>
 ///     <para>
-///         ⚠ Clips drive only <see cref="DefaultSkin" />'s node (<see cref="ShadowkeyMeshModelLayerResult.ClipNodes" />;
-///         cut-2 review finding 1, option (a), pending the owner's ruling on D4). At Shared 2e7af70 the GLB draw selection
-///         refuses any morph track whose node the layer selection leaves undrawn (<c>ModelGltfDrawSelection.Plan</c>,
-///         <c>draw.morph-target-suppressed</c>, and the writer then throws), so a track on every skin node made every
-///         multi-skin record (all 19 are animated) unwritable to GLB in Default mode, and a shared Transform root made
-///         All mode unwritable too (<c>layers.shared-hierarchy-unsupported</c>). With the tracks on skin 0 and every skin
-///         a scene root, Default and All write; an Explicit selection of another skin is still refused, and the
-///         alternatives carry the shared frame targets but no clip drives them, so they hold frame 0 in both writers
-///         (diagnostic <see cref="ShadowkeyModelDiagnostics.SkinSelection" />). The alternatives are option (b), skin 0
-///         as the only mesh with the other skins as images, unreferenced materials and native state, and option (c), a
-///         Shared change letting draw selection drop the tracks of unselected exclusive-group members with a row.
+///         Clips drive EVERY skin node (<see cref="ShadowkeyMeshModelLayerResult.ClipNodes" />; cut-2 review finding 1,
+///         option (c), adopted with Shared 77e1f8a, SA-K3): the skins share the frame targets, so each clip carries the
+///         same key and weight arrays once per skin node. Shared's GLB draw selection omits a morph track whose node is
+///         an UNSELECTED member of an exclusive layer group with a Dropped row, reason
+///         <c>draw.exclusive-layer-morph-omitted</c> (feature <c>draw/morph-targets/{track}</c>, the clip ordinal as its
+///         target, the layer id and node in the description), keeps the selected skin's track, and still refuses every
+///         other suppression (<c>draw.morph-target-suppressed</c>) and the All-mode shared-hierarchy case; so Default
+///         writes skin 0 animated, an Explicit selection writes that skin animated, and All writes every skin animated.
+///         Blender keeps every skin as a collection and animates all of them. Until SA-K3 the reader carried option (a),
+///         clips on skin 0 only, with skins 1..N holding frame 0 in both writers; that layout is now the tests' control
+///         (<c>ShadowkeyModelTestSupport.WithTracksOnTheDefaultSkinOnly</c>). The diagnostic
+///         <see cref="ShadowkeyModelDiagnostics.SkinSelection" /> states the selection.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyMeshModelLayers
@@ -56,7 +58,7 @@ internal static class ShadowkeyMeshModelLayers
     /// <summary>The exclusive group every skin layer set belongs to.</summary>
     public const string ExclusiveGroup = "shadowkey.skin";
 
-    /// <summary>The skin shown by default and the only one the clips drive.</summary>
+    /// <summary>The skin shown by default (GLB's Default selection draws it and keeps its tracks).</summary>
     public const int DefaultSkin = 0;
 
     /// <summary>The identity transform every node carries.</summary>
@@ -75,7 +77,10 @@ internal static class ShadowkeyMeshModelLayers
         return string.Create(CultureInfo.InvariantCulture, $"{name}.{SkinId(skin)}");
     }
 
-    /// <summary>Builds the nodes, roots and layer sets for <paramref name="skins" /> meshes (see the type summary).</summary>
+    /// <summary>
+    ///     Builds the nodes, roots, layer sets and clip nodes (every node) for <paramref name="skins" /> meshes (see the
+    ///     type summary).
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="skins" /> is not positive (the builder refuses such a record first).</exception>
     public static ShadowkeyMeshModelLayerResult Build(string name, int skins, CancellationToken cancellationToken)
     {
@@ -84,12 +89,12 @@ internal static class ShadowkeyMeshModelLayers
         if (skins == 1)
         {
             return new ShadowkeyMeshModelLayerResult(
-                [new SceneNode(name, Identity, meshIndex: 0) { Role = SceneNodeRole.Transform }], [0], [],
-                [DefaultSkin]);
+                [new SceneNode(name, Identity, meshIndex: 0) { Role = SceneNodeRole.Transform }], [0], [], [0]);
         }
 
         var nodes = new List<SceneNode>(skins);
         var layerSets = new List<SceneLayerSet>(skins);
+        var everyNode = Enumerable.Range(0, skins).ToArray();
         for (var skin = 0; skin < skins; skin++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -98,6 +103,6 @@ internal static class ShadowkeyMeshModelLayers
             nodes.Add(new SceneNode(SkinName(name, skin), Identity, meshIndex: skin) { Role = SceneNodeRole.Transform });
         }
 
-        return new ShadowkeyMeshModelLayerResult(nodes, Enumerable.Range(0, skins).ToArray(), layerSets, [DefaultSkin]);
+        return new ShadowkeyMeshModelLayerResult(nodes, everyNode, layerSets, everyNode);
     }
 }

@@ -102,9 +102,10 @@ def dump_document(prims=None, materials=None):
 CTYPE = {np.float32: 5126, np.uint16: 5123}
 
 
-def build_glb(tangent_values, normal_values, rows, prims=None, materials=None):
+def build_glb(tangent_values, normal_values, rows, prims=None, materials=None, carrier=None):
     """A GLB with the two primitives (``prims``, default ``PRIMS``) and the materials (default ``GLB_MATERIALS``);
-    ``tangent_values`` and ``normal_values`` are per-primitive lists; ``rows`` fill the ``multitoolFidelity`` carrier."""
+    ``tangent_values`` and ``normal_values`` are per-primitive lists; ``rows`` fill the schema-1 ``multitoolFidelity``
+    carrier unless ``carrier`` (a whole carrier object, e.g. ``summarize_carrier``'s schema-2 form) replaces it."""
     accessors, views = [], []
     bin_chunk = b''
 
@@ -137,7 +138,8 @@ def build_glb(tangent_values, normal_values, rows, prims=None, materials=None):
     doc = {'asset': {'version': '2.0'}, 'buffers': [{'byteLength': len(bin_chunk) + (4 - len(bin_chunk) % 4) % 4}],
            'bufferViews': views, 'accessors': accessors, 'meshes': [{'name': 'mesh', 'primitives': primitives}],
            'materials': GLB_MATERIALS if materials is None else materials,
-           'nodes': [], 'scenes': [{'nodes': []}], 'scene': 0, 'extras': {'multitoolFidelity': {'rows': rows}}}
+           'nodes': [], 'scenes': [{'nodes': []}], 'scene': 0,
+           'extras': {'multitoolFidelity': {'rows': rows} if carrier is None else carrier}}
     return rebuild_glb(doc, bin_chunk)
 
 
@@ -253,3 +255,105 @@ def write_pristine_set(work_dir):
         'tangentDegrees': tangent_degrees, 'writtenNormals': written_normals, 'rows': rows,
         'sha256': {'glb': sha256_bytes(glb_bytes), 'dump': sha256_file(dump_path), 'fidelity': sha256_file(fidelity_path)},
     }
+
+
+# ----------------------------------------------------------------------------------------------- summarized carrier
+# The per-target morph rows a writer emits for absolute targets (ModelGltfGeometry.LowerMorphs at Shared 303ce00:
+# geometry/morph-positions geometry.absolute-morph-relative and geometry/morph-rounding geometry.absolute-morph-rounding),
+# written out for prim's three targets with hand-picked observations: the positions rows form one group over the
+# contiguous range [0, 2] whose maximum (0.5) sits on the middle target; the rounding rows form one SPARSE group over
+# targets 0 and 2 ([0, 0], [2, 2]) because target 1's description differs, so that row stays single. The set is far below
+# the four MiB reservation, so the pinned writer would never summarize it; the carrier shape is the one Shared embeds past
+# that reservation (docs/glb-fidelity-summary.md), applied here so the reader of that shape is exercised without a
+# 2,600-row corpus file.
+MORPH_RELATIVE_TEXT = 'Absolute target positions are stored as deltas from the base positions.'
+MORPH_ROUNDING_TEXT = 'Float32 subtraction of absolute target positions rounds the stored delta.'
+MORPH_ROUNDING_ODD_TEXT = 'Float32 subtraction of absolute target positions rounds the stored delta; the base is exact.'
+
+
+def morph_rows():
+    """The six per-target morph rows of prim (three targets, two features), in the report's shape."""
+    rows = []
+    for target, observed in ((0, 0.25), (1, 0.5), (2, 0.125)):
+        rows.append(row('MorphTarget', 0, 0, target, 'geometry/morph-positions', 'Converted', 'geometry.absolute-morph-relative',
+                        MORPH_RELATIVE_TEXT,
+                        {'domain': 'position', 'unit': 'meters', 'maximumError': 1.0, 'observedError': observed, 'isWithinLimit': True}))
+    for target, text in ((0, MORPH_ROUNDING_TEXT), (1, MORPH_ROUNDING_ODD_TEXT), (2, MORPH_ROUNDING_TEXT)):
+        rows.append(row('MorphTarget', 0, 0, target, 'geometry/morph-rounding', 'Approximated', 'geometry.absolute-morph-rounding', text,
+                        {'domain': 'position', 'unit': 'meters', 'maximumError': 1e-6, 'observedError': 2e-7 if target == 2 else 1e-7,
+                         'isWithinLimit': True}))
+    return rows
+
+
+def summarize_carrier(rows):
+    """The schema-2 carrier Shared 303ce00 embeds for ``rows`` (an independent restatement of
+    ModelGltfFidelitySummary.Create and ModelGltfCarriers.Fidelity from docs/glb-fidelity-summary.md): MorphTarget rows
+    sharing mesh, primitive, featureId, outcome, reasonCode, description, bound presence, domain, unit, accepted maximum
+    and known/unknown observation combine, at two or more, into one group (in order of first appearance) whose targets
+    are the contiguous inclusive runs of their ascending ordinals and whose observedError is the maximum over the members
+    (null when unknown); every other row stays in ``rows`` in its original order. Rows and groups carry the writer's keys
+    (no isPending, no isWithinLimit)."""
+
+    def serialized(r):
+        bounds = r.get('bounds')
+        return {'target': dict(r['target']), 'featureId': r['featureId'], 'outcome': r['outcome'], 'reasonCode': r['reasonCode'],
+                'description': r['description'],
+                'bounds': None if bounds is None else {k: bounds.get(k) for k in ('domain', 'unit', 'maximumError', 'observedError')}}
+
+    def key(r):
+        t = r['target']
+        b = r.get('bounds')
+        return (t['index'], t['primitiveIndex'], r['featureId'], r['outcome'], r['reasonCode'], r['description'], b is not None,
+                None if b is None else b.get('domain'), None if b is None else b.get('unit'), None if b is None else b.get('maximumError'),
+                b is not None and b.get('observedError') is not None)
+
+    buckets, order = {}, []
+    for r in rows:
+        if (r.get('target') or {}).get('kind') != 'MorphTarget':
+            continue
+        k = key(r)
+        if k not in buckets:
+            buckets[k] = []
+            order.append(k)
+        buckets[k].append(r)
+    singles = [serialized(r) for r in rows
+               if (r.get('target') or {}).get('kind') != 'MorphTarget' or len(buckets[key(r)]) < 2]
+    groups = []
+    for k in order:
+        members = buckets[k]
+        if len(members) < 2:
+            continue
+        ranges = []
+        for ordinal in sorted(m['target']['morphTargetIndex'] for m in members):
+            if ranges and ranges[-1][1] == ordinal - 1:
+                ranges[-1][1] = ordinal
+            else:
+                ranges.append([ordinal, ordinal])
+        first = serialized(members[0])
+        bounds = first['bounds']
+        if bounds is not None and bounds['observedError'] is not None:
+            bounds['observedError'] = max(m['bounds']['observedError'] for m in members)
+        groups.append({'featureId': first['featureId'], 'outcome': first['outcome'], 'reasonCode': first['reasonCode'],
+                       'description': first['description'], 'bounds': bounds,
+                       'targets': {'kind': 'MorphTarget', 'index': k[0], 'primitiveIndex': k[1], 'count': len(members),
+                                   'morphTargetRanges': ranges}})
+    return {'sourceProvenance': 'Unknown', 'rows': singles, 'schemaVersion': 2, 'mode': 'Summarized', 'sourceRowCount': len(rows),
+            'groups': groups}
+
+
+def write_summarized_set(work_dir):
+    """``write_pristine_set`` plus ``morph_rows``: the fidelity report carries every row (16), the GLB carrier is
+    ``summarize_carrier`` of them (schema 2: 9 stored rows and three groups representing 7 targets, since the pristine
+    set's two identical morph-tangent rows group as well). The returned dict gains ``carrier``; ``rows``, ``glbBytes``
+    and ``sha256`` describe the summarized set."""
+    artifacts = write_pristine_set(work_dir)
+    rows = artifacts['rows'] + morph_rows()
+    carrier = summarize_carrier(rows)
+    glb_bytes = build_glb(artifacts['expectedTangents'], artifacts['writtenNormals'], rows, carrier=carrier)
+    with open(artifacts['glb'], 'wb') as f:
+        f.write(glb_bytes)
+    write_json(artifacts['fidelity'], fidelity_report(rows))
+    artifacts.update({'glbBytes': glb_bytes, 'rows': rows, 'carrier': carrier,
+                      'sha256': {'glb': sha256_bytes(glb_bytes), 'dump': artifacts['sha256']['dump'],
+                                 'fidelity': sha256_file(artifacts['fidelity'])}})
+    return artifacts

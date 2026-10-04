@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Units;
@@ -287,45 +288,129 @@ public sealed class XnGineModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     Slice-5 review finding 1: a drawn pentagon whose corners 2 and 4 name the same point (corners p0, p1, p2, p3,
-    ///     p2 with p3 = (128, 16, 384) a spike) keeps corners c1, c2, c4, c0 and draws the triangles (1, 2, 4), of zero
-    ///     area, and (1, 4, 0), which covers area. It is still one face, whose point indices in face order (c0, c4, c3,
-    ///     c2, c1) are 0, 2, 3, 2, 1: <c>bmt.xngine.uv-rule</c> counts it (with area), the
-    ///     <c>bmt.xngine.repeated-point-faces</c> diagnostic names plane 0, and Shared's Blender admission reports the
-    ///     face Dropped (<c>faces-repeat-vertex</c>), the known loss. Control: corner 4 on a distinct point p4 at p2's
-    ///     position is no repeat, because identity is the point, not the position: count 0, no diagnostic, no Dropped row.
+    ///     Slice-5 review finding 1, option (b) (slice 7): a drawn pentagon whose corners 2 and 4 name the same point
+    ///     (corners p0, p1, p2, p3, p2 with p3 = (128, 16, 384) a spike) keeps corners c1, c2, c4, c0 and draws the
+    ///     triangles (1, 2, 4), of zero area because c2 and c4 are one point, and (1, 4, 0), which covers area. It reaches
+    ///     Faces as its kept triangles that name three points: one 3-corner face listing (c1, c0, c4) as the triangle
+    ///     indices do, the vertices (4, 0, 1) of the plane's five (vertex j carries corner 0 or n - j), with xngine.uv16
+    ///     (3, 4), (1, 2), (9, 10) (the stored u and v of c1, c0 and c4) and one xngine.plane value; the triangle indices
+    ///     keep both reference triangles. <c>bmt.xngine.uv-rule</c> keeps the stored corners, the face and the left-out
+    ///     triangle, the diagnostic names the rule, no face repeats a point, and Shared's Blender admission (planned
+    ///     in-process, without Blender) reports no Dropped <c>faces-repeat-vertex</c> row. Control 1: the same document
+    ///     written the slice-5 way (one face of all five corners) still repeats p2 and gets that Dropped row through the
+    ///     same planning. Control 2: corner 4 on a distinct point p4 at p2's position repeats nothing, because identity
+    ///     is the point, not the position: one five-corner face, no corner list, no diagnostic, no Dropped row.
     /// </summary>
     [Fact]
-    public void RepeatedSourcePoint_IsCounted_AndBlenderReportsItsFaceDropped()
+    public void RepeatedSourcePoint_ReachesFacesAsItsTriangles_AndBlenderDropsNoFace()
     {
         var repeated = XnGineModelTestSupport.Read(SpikeRecord(lastCornerPoint: 2)).Document;
         var distinct = XnGineModelTestSupport.Read(SpikeRecord(lastCornerPoint: 4)).Document;
 
         var primitive = Assert.Single(repeated.Meshes[0].Primitives);
-        Assert.Equal(new[] { 5 }, primitive.Faces!.FaceSizes);
+        Assert.Equal(new[] { 3 }, primitive.Faces!.FaceSizes);
+        Assert.Equal(new[] { 4, 0, 1 }, primitive.Faces.CornerIndices);
         Assert.Equal(new[] { 0, 2, 3, 2, 1 }, primitive.PointIndices!.Values);
-        Assert.Equal(6, primitive.Indices.Count);
+        Assert.Equal(new[] { 4, 1, 3, 4, 0, 1 }, primitive.Indices);
+        Assert.Equal(new (short, short)[] { (3, 4), (1, 2), (9, 10) }, XnGineModelTestSupport.StoredUv(primitive));
+        Assert.Equal(new[] { 0 }, XnGineModelTestSupport.PlaneOrdinals(primitive));
+        Assert.Empty(XnGineModelTestSupport.RepeatedPointFaces(repeated));
+
         var rule = XnGineModelTestSupport.Payload(repeated, XnGineModelNativeState.UvRuleKind);
         Assert.Equal(1, rule["repeatedPointPlanes"]!.GetValue<int>());
         Assert.Equal(1, rule["repeatedPointPlanesWithArea"]!.GetValue<int>());
         Assert.Equal(new[] { 0 }, rule["repeatedPointPlaneOrdinals"]!.AsArray().Select(o => o!.GetValue<int>()).ToArray());
-        Assert.Contains(repeated.Diagnostics, d => d.Code == XnGineModelDiagnostics.RepeatedPointFaces);
-        Assert.Equal(new[] { 0 }, Assert.Single(XnGineModelTestSupport.RepeatedPointFaces(repeated)).Value);
-        var dropped = Assert.Single(XnGineModelTestSupport.BlenderRows(repeated),
+        Assert.Equal(XnGineModelGeometry.RepeatedPointFaceRuleId, rule["repeatedPointFaceRule"]!.GetValue<string>());
+        Assert.Equal(1, rule["repeatedPointFaces"]!.GetValue<int>());
+        Assert.Equal(1, rule["repeatedPointTrianglesLeftOut"]!.GetValue<int>());
+        Assert.Equal(0, rule["repeatedPointPlanesWithoutFace"]!.GetValue<int>());
+        var entry = Assert.Single(rule["repeatedPointPlaneCorners"]!.AsArray())!;
+        Assert.Equal("{\"ordinal\":0,\"primitive\":0,\"firstVertex\":0,\"points\":[0,1,2,3,2],\"u\":[1,3,5,7,9]," +
+                     "\"v\":[2,4,6,8,10],\"faces\":[[1,0,4]],\"leftOut\":[[1,2,4]]}", entry.ToJsonString());
+        Assert.Single(repeated.Diagnostics, d => d.Code == XnGineModelDiagnostics.RepeatedPointFaces);
+        Assert.DoesNotContain(XnGineModelTestSupport.BlenderRows(repeated),
+            row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex);
+
+        // Control 1: the slice-5 form, one face of all five corners, through the same in-process planning.
+        var oneFace = XnGineModelTestSupport.WithOneFacePerPlane(repeated);
+        var oldPrimitive = Assert.Single(oneFace.Meshes[0].Primitives);
+        Assert.Equal(new[] { 5 }, oldPrimitive.Faces!.FaceSizes);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, oldPrimitive.Faces.CornerIndices);
+        Assert.Equal(new (short, short)[] { (1, 2), (9, 10), (7, 8), (5, 6), (3, 4) },
+            XnGineModelTestSupport.StoredUv(oldPrimitive));
+        Assert.Equal(new[] { 0 }, Assert.Single(XnGineModelTestSupport.RepeatedPointFaces(oneFace)).Value);
+        var dropped = Assert.Single(XnGineModelTestSupport.BlenderRows(oneFace),
             row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex);
         Assert.Equal(ModelFidelityOutcome.Dropped, dropped.Outcome);
         Assert.Equal(new SceneElementRef(SceneElementKind.Primitive, 0, 0), dropped.Target);
 
-        // Control: the same shape on a distinct fifth point.
+        // Control 2: the same shape on a distinct fifth point.
         var control = Assert.Single(distinct.Meshes[0].Primitives);
+        Assert.Equal(new[] { 5 }, control.Faces!.FaceSizes);
         Assert.Equal(new[] { 0, 4, 3, 2, 1 }, control.PointIndices!.Values);
         Assert.Equal(primitive.Vertices.Select(v => v.Position), control.Vertices.Select(v => v.Position));
         var controlRule = XnGineModelTestSupport.Payload(distinct, XnGineModelNativeState.UvRuleKind);
         Assert.Equal(0, controlRule["repeatedPointPlanes"]!.GetValue<int>());
+        Assert.Empty(controlRule["repeatedPointPlaneCorners"]!.AsArray());
         Assert.DoesNotContain(distinct.Diagnostics, d => d.Code == XnGineModelDiagnostics.RepeatedPointFaces);
         Assert.Empty(XnGineModelTestSupport.RepeatedPointFaces(distinct));
         Assert.DoesNotContain(XnGineModelTestSupport.BlenderRows(distinct),
             row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex);
+    }
+
+    /// <summary>
+    ///     The corner lists of the repeated-point planes stay inline at any detail while the UV-rule row fits its payload
+    ///     budget, and past it are summarized with the canonical bytes as the row's raw content, so no stored corner is
+    ///     lost either way. The canonical bytes are pinned by hand for the spike pentagon (int32 ordinal 0, u8 count 5,
+    ///     then per corner int32 point and int16 u and v): points 0, 1, 2, 3, 2 with u, v (1, 2) to (9, 10), and the
+    ///     reader's encoding reproduces them. Control: under the row's budget the list is inline and the canonical bytes
+    ///     are never built; under a budget shorter than the payload the list becomes the summary and those bytes the raw
+    ///     content.
+    /// </summary>
+    [Fact]
+    public void RepeatedPointCorners_AreInlineWithinTheBudget_AndRawContentBeyondIt()
+    {
+        var bytes = SpikeRecord(lastCornerPoint: 2);
+        var document = XnGineModelTestSupport.Read(bytes).Document;
+        var entries = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.UvRuleKind)
+            ["repeatedPointPlaneCorners"]!.AsArray();
+        var expected = new byte[5 + 5 * 8];
+        (int Point, short U, short V)[] corners = [(0, 1, 2), (1, 3, 4), (2, 5, 6), (3, 7, 8), (2, 9, 10)];
+        expected[4] = 5;
+        for (var q = 0; q < corners.Length; q++)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(expected.AsSpan(5 + 8 * q), corners[q].Point);
+            BinaryPrimitives.WriteInt16LittleEndian(expected.AsSpan(9 + 8 * q), corners[q].U);
+            BinaryPrimitives.WriteInt16LittleEndian(expected.AsSpan(11 + 8 * q), corners[q].V);
+        }
+
+        var mesh = XnGineMesh.Parse(bytes, 0, XnGineMeshLayout.Daggerfall, uvHandling: XnGineUvHandling.Stored);
+        Assert.Equal(expected, XnGineModelNativeState.RepeatedPointCornersCanonical(mesh,
+            [new XnGineRepeatedPointPlane(0, 0, 0, [], [])]));
+
+        var built = 0;
+        byte[] Canonical()
+        {
+            built++;
+            return expected;
+        }
+
+        var inline = new JsonObject { ["uvRule"] = "inline" };
+        Assert.Null(XnGineModelNativeState.PlaceRepeatedPointCorners(inline, (JsonArray)entries.DeepClone(), Canonical,
+            SceneNativeState.MaximumPayloadCharacters));
+        Assert.Equal(entries.ToJsonString(), inline["repeatedPointPlaneCorners"]!.ToJsonString());
+        Assert.Equal(0, built);
+
+        var summarized = new JsonObject { ["uvRule"] = "summarized" };
+        var raw = XnGineModelNativeState.PlaceRepeatedPointCorners(summarized, (JsonArray)entries.DeepClone(), Canonical,
+            entries.ToJsonString().Length);
+        Assert.Equal(1, built);
+        Assert.NotNull(raw);
+        Assert.Equal(expected, raw.Value.ToArray());
+        var summary = summarized["repeatedPointPlaneCorners"]!.AsObject();
+        Assert.Equal(1, summary["count"]!.GetValue<int>());
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(expected)), summary["sha256"]!.GetValue<string>());
+        Assert.Equal(XnGineModelNativeState.RepeatedPointCornersCanonicalEncoding, summary["hashOf"]!.GetValue<string>());
     }
 
     // ---- Stored UVs against the unfold.
@@ -725,9 +810,10 @@ public sealed class XnGineModelReaderTests : IDisposable
 
     /// <summary>A 3-corner record whose corner 0 stores the fold-range value 16000 (8-byte headers, header +20 = 0).</summary>
     /// <summary>
-    ///     The spike pentagon of <see cref="RepeatedSourcePoint_IsCounted_AndBlenderReportsItsFaceDropped" />: points p0
-    ///     (0,16,0), p1 (256,16,0), p2 (256,16,256), p3 (128,16,384) and p4 (256,16,256), one plane keyed 0x0182 over p0,
-    ///     p1, p2, p3 and the point <paramref name="lastCornerPoint" /> (2 repeats p2; 4 is p2's twin position).
+    ///     The spike pentagon of <see cref="RepeatedSourcePoint_ReachesFacesAsItsTriangles_AndBlenderDropsNoFace" />: points
+    ///     p0 (0,16,0), p1 (256,16,0), p2 (256,16,256), p3 (128,16,384) and p4 (256,16,256), one plane keyed 0x0182 over
+    ///     p0, p1, p2, p3 and the point <paramref name="lastCornerPoint" /> (2 repeats p2; 4 is p2's twin position), whose
+    ///     corners c0 to c4 store the distinct u and v (1, 2), (3, 4), (5, 6), (7, 8) and (9, 10).
     /// </summary>
     private static byte[] SpikeRecord(int lastCornerPoint)
     {
@@ -737,7 +823,7 @@ public sealed class XnGineModelReaderTests : IDisposable
         builder.AddPoint(256, 16, 256);
         builder.AddPoint(128, 16, 384);
         builder.AddPoint(256, 16, 256);
-        builder.AddPlane(0x0182, [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0), (lastCornerPoint, 0, 0)], (0, -256, 0));
+        builder.AddPlane(0x0182, [(0, 1, 2), (1, 3, 4), (2, 5, 6), (3, 7, 8), (lastCornerPoint, 9, 10)], (0, -256, 0));
         return builder.Build();
     }
 

@@ -50,7 +50,7 @@ import anim_glb
 from dump_reader import Dump
 from gate1a_common import HopResult, Mismatch, OracleError, sha256_bytes
 from glb_reader import COMPONENT_DTYPES, TYPE_COMPONENTS, Glb
-from hop_b import GlbDumpPairing, load_fidelity_rows, rebuild_glb
+from hop_b import GlbDumpPairing, carrier_fidelity_rows, load_fidelity_rows, rebuild_glb
 
 F32 = np.float32
 
@@ -76,7 +76,9 @@ def glb_rows(sample, glb):
     if sample.get('fidelity'):
         rows, _, _ = load_fidelity_rows(sample['fidelity'])
         return rows, 'fidelity.json'
-    rows = ((glb.json.get('extras') or {}).get('multitoolFidelity') or {}).get('rows') or []
+    rows, _, mismatch = carrier_fidelity_rows(glb)  # a schema-2 carrier expanded from its groups (hop B checks its shape)
+    if mismatch is not None:
+        raise OracleError('the GLB multitoolFidelity carrier cannot be read: %s' % (mismatch,))
     return rows, 'GLB multitoolFidelity carrier'
 
 

@@ -27,9 +27,22 @@ from BMT's C# readers:
   same split (archive * 128 + record into 3dart TEXTURE.nnn); Battlespire u32, a base-40 encoding
   of the BSI stem (alphabet ``0123456789abcdefghijklmnopqrstuvwxyz~_#%``, first place 40^5, digit
   39 terminates), with keys at or above 0xFFF00000 solid-colour planes, not names.
+
+The A4x rows (cut-1c slice 7) restate, independently of the C# readers, what the XnGine model
+readers declare per texture key: the companion a key names and where it is looked for, the
+exact Original byte range of a TEXTURE record (the 28-byte descriptor to the end its headers
+imply: a single-frame record spans its 256-byte-stride rows, any other record ends at
+descriptor + declared size), the decoded frame-0 indices, the palette rule (Daggerfall
+ART_PAL.COL; a Redguard ROB's WORLD.INI world palette, then <stem>.COL, then art_pal.col; a
+Battlespire image's own CMAP) and the palette expansion (a 776-byte .COL copied as 8-bit RGB; a
+CMAP widened by bit replication (v << 2) | (v >> 4)), plus the solid colours (sets 000/001 as
+palette index r or 128 + r; Battlespire keys at or above 0xFFF00000 as x555). An 8-bit indexed
+PNG is decoded here with zlib alone, so the reader's payload is judged without its encoder.
 """
 
+import os
 import struct
+import zlib
 
 from xngine_probe import ProbeError, lzss_expand, parse_xngine_bsa, sha256_hex
 
@@ -120,10 +133,12 @@ def df_texture_parse(b, name, decode_pixels=True, refuse_malformed=True):
             raise ProbeError(f"{name} record {r} points outside the file")
         offset_x, offset_y, width, height = struct.unpack_from("<hhhh", b, position)
         compression = struct.unpack_from("<H", b, position + 8)[0]
+        declared_size = struct.unpack_from("<I", b, position + 10)[0]
         data_offset = struct.unpack_from("<I", b, position + 14)[0]
         frame_count = struct.unpack_from("<H", b, position + 20)[0]
         record = {"record": r, "position": position, "offset_x": offset_x, "offset_y": offset_y,
                   "width": width, "height": height, "compression": compression,
+                  "declared_size": declared_size,
                   "data_offset": data_offset, "frame_count": frame_count, "frames": None,
                   "consumed": None, "solid_index": None}
         if solid_base >= 0:
@@ -389,3 +404,457 @@ def record_slice_sha(record_bytes_range, source_bytes):
     """SHA-256 of a consumed source range, the A4x Original comparison hook."""
     low, high = record_bytes_range
     return sha256_hex(source_bytes[low:high])
+
+
+# --------------------------------------------------------------------------- A4x rows (slice 7)
+
+DF_SOLID_SETS = (0, 1)
+COL_LENGTH = 776
+COL_MAGIC = 0xB123
+RG_DEFAULT_PALETTE = "art_pal.col"
+RG_WORLD_INI = "WORLD.INI"
+DF_PALETTE = "ART_PAL.COL"
+BSI_ARCHIVE = "BSI.BSA"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def expand_vga6(rgb768):
+    """Widens 6-bit VGA components by bit replication, (v << 2) | (v >> 4): 0 -> 0, 63 -> 255 (RE-10,
+    Assumed). A plain << 2 would stop at 252, which is what the control in the C# tests swaps in."""
+    return bytes(((v << 2) | (v >> 4)) & 0xFF for v in rgb768)
+
+
+def expand_x555(color15):
+    """A 15-bit colour read x555 (red in bits 10-14), each 5-bit channel widened by bit replication."""
+    def widen(v):
+        return ((v << 3) | (v >> 2)) & 0xFF
+    return widen((color15 >> 10) & 0x1F), widen((color15 >> 5) & 0x1F), widen(color15 & 0x1F)
+
+
+def battlespire_solid_rgb(key):
+    """The low word of a solid key is a 15-bit colour shifted left one bit."""
+    return expand_x555((key & 0xFFFF) >> 1)
+
+
+def col_parse(b, name):
+    """A 776-byte .COL: u32 776, u16 0xB123, u16 version, then 768 full-range 8-bit RGB bytes kept as they
+    are (every retail .COL of both games reaches a component above 63, so they are not VGA values)."""
+    if len(b) != COL_LENGTH or struct.unpack_from("<I", b, 0)[0] != COL_LENGTH \
+            or struct.unpack_from("<H", b, 4)[0] != COL_MAGIC:
+        raise ProbeError(f"{name} is not a 776-byte COL palette")
+    rgb = bytes(b[8:8 + 768])
+    return {"name": name, "version": struct.unpack_from("<H", b, 6)[0], "rgb": rgb, "sha256": sha256_hex(b),
+            "plte_sha256": sha256_hex(rgb), "encoding": "rgb8"}
+
+
+def df_record_form(record, solid):
+    """The storage form the record's headers declare, in the order the reference branches on them."""
+    if solid:
+        return "solid"
+    if record["frame_count"] <= 0:
+        return "empty"
+    if record["compression"] in (DF_COMPRESSION_RECORD_RLE, DF_COMPRESSION_IMAGE_RLE):
+        return "rle"
+    return "single" if record["frame_count"] == 1 else "multi"
+
+
+def df_record_range(record, solid):
+    """The Original byte range [descriptor, end) of a TEXTURE record as the headers alone imply it: a
+    single-frame record spans its 256-byte-stride rows (data start + (height - 1) x 256 + width), every
+    other stored record ends at descriptor + declared size (measured equal to the decode-consumed end on
+    6,454 of 6,454 decodable Daggerfall records, slice 4). None for a generated swatch."""
+    form = df_record_form(record, solid)
+    if form == "solid":
+        return None
+    start = record["position"]
+    if form == "single":
+        end = start + record["data_offset"] + (record["height"] - 1) * DF_UNCOMPRESSED_ROW_STRIDE + record["width"]
+    else:
+        end = start + record["declared_size"]
+    return start, end
+
+
+def find_file(directory, name):
+    """A file by name in one directory, matched without regard to case (retail Redguard mixes TEXTURE.302
+    and texture.005); None when the directory or the file is absent."""
+    if not directory or not os.path.isdir(directory):
+        return None
+    direct = os.path.join(directory, name)
+    if os.path.isfile(direct):
+        return direct
+    lower = name.lower()
+    for entry in os.listdir(directory):
+        if entry.lower() == lower and os.path.isfile(os.path.join(directory, entry)):
+            return os.path.join(directory, entry)
+    return None
+
+
+def find_child(directory, name):
+    """A child directory by name without regard to case, or None."""
+    if not directory or not os.path.isdir(directory):
+        return None
+    direct = os.path.join(directory, name)
+    if os.path.isdir(direct):
+        return direct
+    lower = name.lower()
+    for entry in os.listdir(directory):
+        if entry.lower() == lower and os.path.isdir(os.path.join(directory, entry)):
+            return os.path.join(directory, entry)
+    return None
+
+
+def companion_locations(root, name):
+    """Where the readers' companion source looks for a name under one data root, in order: TEXTURE.nnn
+    and *.COL in the root, then ARENA2, then 3dart; WORLD.INI in the root, then the parent of a 3dart
+    root; TEXBSI.nnn in fxart, the parent's fxart, then the root; anything else in the root."""
+    upper = name.upper()
+    is_art = os.path.basename(os.path.normpath(root)).lower() == "3dart"
+    parent = os.path.dirname(os.path.normpath(root))
+    if (upper.startswith("TEXTURE.") and len(upper) == 11 and upper[8:].isdigit()) or upper.endswith(".COL"):
+        return [root, find_child(root, "ARENA2"), find_child(root, "3dart")]
+    if upper == RG_WORLD_INI:
+        return [root, parent if is_art else None]
+    if upper.startswith("TEXBSI.") and len(upper) == 10 and upper[7:].isdigit():
+        return [find_child(root, "fxart"), find_child(parent, "fxart") if is_art else None, root]
+    return [root]
+
+
+def resolve_companion(roots, name):
+    """The first data root, and inside it the first location, holding a file of that name; None if none."""
+    for root in roots:
+        for location in companion_locations(root, name):
+            found = find_file(location, name)
+            if found is not None:
+                return found
+    return None
+
+
+def bsi_archive_paths(roots):
+    """Every BSI.BSA the companion source would open, in order: <root>/BSI.BSA then <root>/GAMEDATA/BSI.BSA."""
+    paths = []
+    for root in roots:
+        for directory in (root, find_child(root, "GAMEDATA")):
+            found = find_file(directory, BSI_ARCHIVE)
+            if found is not None and found not in paths:
+                paths.append(found)
+    return paths
+
+
+def parse_world_ini(text):
+    """The indexed key[n]=value pairs of WORLD.INI as {index: {key: value}}; comments and blanks skipped,
+    the first writer of a key winning, as the engine reads a registry top-down."""
+    worlds = {}
+    for raw in text.splitlines():
+        line = raw.split(";", 1)[0].strip()
+        if not line or line.startswith("["):
+            continue
+        key, separator, value = line.partition("=")
+        if not separator or "[" not in key or not key.rstrip().endswith("]"):
+            continue
+        base, _, index_text = key.partition("[")
+        index_text = index_text.rstrip()[:-1].strip()
+        if not index_text.lstrip("-").isdigit():
+            continue
+        slot = worlds.setdefault(int(index_text), {})
+        slot.setdefault(base.strip().lower(), value.strip())
+    return worlds
+
+
+def redguard_palette_file(roots, stem):
+    """The Redguard palette rule of BMT's level loader, restated: for a ROB stem, the world_palette of
+    the first WORLD.INI world whose world_map leaf has that stem, then <stem>.COL, then art_pal.col; a
+    loose mesh (stem None) takes art_pal.col (Assumed). Returns (rule, file name, path or None)."""
+    if stem is None:
+        path = resolve_companion(roots, RG_DEFAULT_PALETTE)
+        return "Redguard default palette", RG_DEFAULT_PALETTE, path
+    ini = resolve_companion(roots, RG_WORLD_INI)
+    if ini is not None:
+        with open(ini, "rb") as handle:
+            worlds = parse_world_ini(handle.read().decode("latin-1"))
+        for index in sorted(worlds):
+            world = worlds[index]
+            leaf = world.get("world_map", "").replace("\\", "/").split("/")[-1]
+            if os.path.splitext(leaf)[0].lower() == stem.lower() and world.get("world_palette"):
+                palette = world["world_palette"].replace("\\", "/").split("/")[-1]
+                path = resolve_companion(roots, palette)
+                if path is not None:
+                    return f"Redguard world palette (WORLD.INI world {index})", palette, path
+                break
+    path = resolve_companion(roots, stem + ".COL")
+    if path is not None:
+        return "Redguard map palette (<stem>.COL)", stem + ".COL", path
+    return "Redguard default palette", RG_DEFAULT_PALETTE, resolve_companion(roots, RG_DEFAULT_PALETTE)
+
+
+def png_indexed_decode(png):
+    """Decodes an 8-bit colour-type-3 PNG with zlib alone (no image library): the IHDR fields, the PLTE
+    bytes, whether a tRNS chunk exists, and the row-major indices after dropping each row's filter byte
+    (filter 0 only; another filter is a probe error). Chunk CRCs are checked."""
+    if png[:8] != PNG_SIGNATURE:
+        raise ProbeError("not a PNG")
+    position = 8
+    chunks = []
+    while position + 8 <= len(png):
+        length = struct.unpack_from(">I", png, position)[0]
+        tag = png[position + 4:position + 8]
+        data = png[position + 8:position + 8 + length]
+        if position + 12 + length > len(png):
+            raise ProbeError("PNG chunk is truncated")
+        crc = struct.unpack_from(">I", png, position + 8 + length)[0]
+        if zlib.crc32(tag + data) & 0xFFFFFFFF != crc:
+            raise ProbeError(f"PNG chunk {tag!r} fails its CRC")
+        chunks.append((tag, data))
+        position += 12 + length
+        if tag == b"IEND":
+            break
+    if position != len(png):
+        raise ProbeError("PNG has bytes after IEND or a truncated chunk")
+    if not chunks or chunks[0][0] != b"IHDR" or len(chunks[0][1]) != 13:
+        raise ProbeError("PNG does not open with IHDR")
+    ihdr = chunks[0][1]
+    width, height = struct.unpack_from(">II", ihdr, 0)
+    depth, colour_type, compression, filter_method, interlace = ihdr[8], ihdr[9], ihdr[10], ihdr[11], ihdr[12]
+    if depth != 8 or colour_type != 3 or compression != 0 or filter_method != 0 or interlace != 0:
+        raise ProbeError(f"PNG is not 8-bit colour type 3 ({depth}, {colour_type}, {interlace})")
+    plte = b"".join(data for tag, data in chunks if tag == b"PLTE")
+    trns = [data for tag, data in chunks if tag == b"tRNS"]
+    idat = b"".join(data for tag, data in chunks if tag == b"IDAT")
+    rows = zlib.decompress(idat)
+    if len(rows) != (width + 1) * height:
+        raise ProbeError(f"PNG inflates to {len(rows)} bytes, not {(width + 1) * height}")
+    indices = bytearray(width * height)
+    for y in range(height):
+        if rows[y * (width + 1)] != 0:
+            raise ProbeError(f"PNG row {y} uses filter {rows[y * (width + 1)]}, not 0")
+        indices[y * width:(y + 1) * width] = rows[y * (width + 1) + 1:(y + 1) * (width + 1)]
+    if plte and max(indices, default=0) >= len(plte) // 3:
+        raise ProbeError("a PNG index names no PLTE entry")
+    return {"width": width, "height": height, "plte": plte, "plte_sha256": sha256_hex(plte), "trns": bool(trns),
+            "indices": bytes(indices), "indices_sha256": sha256_hex(bytes(indices))}
+
+
+def bsi_palette_chunks(entry_bytes):
+    """The payload bytes of the first image's CMAP (768 bytes, else None), HICL (256 bytes, else None) and
+    HTBL chunks in a BSI entry, as the chunk walk meets them before the first DATA."""
+    chunks = {"CMAP": None, "HICL": None, "HTBL": None}
+    position = 0
+    while position + 8 <= len(entry_bytes):
+        tag = entry_bytes[position:position + 4]
+        length = struct.unpack_from(">I", entry_bytes, position + 4)[0]
+        if tag == b"BSIF":
+            position += 8
+            continue
+        if tag == b"END " or tag == b"DATA":
+            break
+        payload = entry_bytes[position + 8:position + 8 + length]
+        position += 8 + length
+        if tag == b"CMAP":
+            chunks["CMAP"] = bytes(payload) if len(payload) == 768 else None
+        elif tag == b"HICL":
+            chunks["HICL"] = bytes(payload) if len(payload) == 256 else None
+        elif tag == b"HTBL":
+            chunks["HTBL"] = bytes(payload)
+    return chunks
+
+
+def a4x_rows(payload, plane_header, game, roots, rob_stem=None):
+    """The A4x extraction for one mesh: per primitive key (first use over the planes, keys with no drawn
+    plane omitted, as the reader's primitives are), how the key resolves against the data roots: a solid
+    colour (its palette index or x555 colour), an image (the companion, the record or image, the Original
+    range and its SHA-256, the frame-0 indices' SHA-256, the frame and image counts) or nothing, with the
+    palette each binds; plus the distinct images and palettes in first-use order."""
+    from xngine_probe import probe_mesh
+    probe = probe_mesh(payload, plane_header)
+    kept = probe["per_key_kept"]
+    keys = [k for k in probe["texture_keys_first_use"] if kept.get(k, 0) > 0]
+    resolutions = []
+    images = []
+    palettes = []
+    image_ids = {}
+    palette_ids = {}
+    texture_cache = {}
+    palette_cache = {}
+    state = {"game_palette": None}
+
+    def add_palette(identity, entry):
+        if identity not in palette_ids:
+            palette_ids[identity] = len(palettes)
+            palettes.append(entry)
+        return palette_ids[identity]
+
+    def add_image(identity, entry):
+        if identity not in image_ids:
+            image_ids[identity] = len(images)
+            images.append(entry)
+        return image_ids[identity]
+
+    def col_palette(rule, file_name, path):
+        if path is None:
+            return None, f"the palette {file_name} is unavailable"
+        if path not in palette_cache:
+            with open(path, "rb") as handle:
+                data = handle.read()
+            try:
+                parsed = col_parse(data, os.path.basename(path))
+            except ProbeError as error:
+                palette_cache[path] = (None, str(error))
+            else:
+                palette_cache[path] = (add_palette("COL:" + parsed["sha256"], {
+                    "container": "COL", "file": os.path.basename(path), "path": path, "rule": rule,
+                    "sha256": parsed["sha256"], "plte_sha256": parsed["plte_sha256"], "plte": parsed["rgb"],
+                    "encoding": "rgb8", "entries": 256, "tables": []}), None)
+        return palette_cache[path]
+
+    def archive_palette():
+        if state["game_palette"] is None:
+            if game == "daggerfall":
+                state["game_palette"] = col_palette("Daggerfall texture palette", DF_PALETTE,
+                                                    resolve_companion(roots, DF_PALETTE))
+            else:
+                rule, file_name, path = redguard_palette_file(roots, rob_stem)
+                state["game_palette"] = col_palette(rule, file_name, path)
+        return state["game_palette"]
+
+    def missing(row, reason):
+        row.update({"kind": "missing", "reason": reason})
+        resolutions.append(row)
+
+    for key in keys:
+        row = {"key": key}
+        if game in ("daggerfall", "redguard"):
+            archive, record = daggerfall_key_parts(key)
+            row.update({"archive": archive, "record": record, "material": f"TEXTURE.{archive:03d}#{record}"})
+            if archive in DF_SOLID_SETS:
+                palette, reason = archive_palette()
+                if palette is None:
+                    missing(row, reason)
+                    continue
+                index = record if archive == 0 else 128 + record
+                plte = palettes[palette]["plte"]
+                row.update({"kind": "solid", "palette": palette, "paletteIndex": index,
+                            "rgb8": list(plte[index * 3:index * 3 + 3])})
+                resolutions.append(row)
+                continue
+            name = f"TEXTURE.{archive:03d}"
+            if game == "daggerfall" and name in DF_UNSUPPORTED:
+                missing(row, f"{name} refused by name (Daggerfall)")
+                continue
+            if name not in texture_cache:
+                path = resolve_companion(roots, name)
+                if path is None:
+                    texture_cache[name] = (None, None, f"{name} was not found")
+                else:
+                    with open(path, "rb") as handle:
+                        data = handle.read()
+                    try:
+                        parsed = df_texture_parse(data, os.path.basename(path), decode_pixels=False,
+                                                  refuse_malformed=False)
+                    except ProbeError as error:
+                        texture_cache[name] = (None, None, f"{name} does not read: {error}")
+                    else:
+                        texture_cache[name] = (path, (data, parsed), None)
+            path, loaded, reason = texture_cache[name]
+            if loaded is None:
+                missing(row, reason)
+                continue
+            data, parsed = loaded
+            if record >= parsed["record_count"]:
+                missing(row, f"{name} holds {parsed['record_count']} records")
+                continue
+            header = parsed["records"][record]
+            form = df_record_form(header, parsed["solid"])
+            byte_range = df_record_range(header, parsed["solid"])
+            if form in ("solid", "empty") or byte_range is None or byte_range[1] > len(data) \
+                    or header["width"] <= 0 or header["height"] <= 0:
+                missing(row, f"{name} record {record} holds no drawable image ({form})")
+                continue
+            palette, reason = archive_palette()
+            if palette is None:
+                missing(row, reason)
+                continue
+            try:
+                decoded = df_texture_parse(data, os.path.basename(path), decode_pixels=True, refuse_malformed=False)
+            except ProbeError as error:
+                missing(row, f"{name} record {record} does not decode: {error}")
+                continue
+            frames = decoded["records"][record]["frames"]
+            image = add_image(f"{path}#record:{record}", {
+                "container": "TEXTURE.nnn", "companion": os.path.basename(path), "path": path, "record": record,
+                "form": form, "width": header["width"], "height": header["height"], "frames": header["frame_count"],
+                "images": 1, "original": {"offset": byte_range[0], "length": byte_range[1] - byte_range[0],
+                                          "sha256": sha256_hex(data[byte_range[0]:byte_range[1]])},
+                "frame0_sha256": sha256_hex(frames[0]), "frame0_derivation": header["frame_count"] > 1,
+                "palette": palette, "material": row["material"]})
+            row.update({"kind": "image", "image": image, "palette": palette, "width": header["width"],
+                        "height": header["height"]})
+            resolutions.append(row)
+            continue
+        # Battlespire
+        row["material"] = f"TEXTURE.{key >> 16:03d}#{key & 0xFFFF}"
+        if battlespire_is_solid(key):
+            r, g, b = battlespire_solid_rgb(key)
+            row.update({"kind": "solid", "color15": (key & 0xFFFF) >> 1, "rgb8": [r, g, b],
+                        "material": f"color_{(key & 0xFFFF) >> 1:04x}"})
+            resolutions.append(row)
+            continue
+        stem = battlespire_stem(key)
+        if stem is None:
+            missing(row, "the key decodes to no BSI name")
+            continue
+        row["stem"] = stem
+        entry_name = stem.upper() + ".BSI"
+        if entry_name not in texture_cache:
+            texture_cache[entry_name] = (None, None, f"{entry_name} was not found")
+            for archive_path in bsi_archive_paths(roots):
+                with open(archive_path, "rb") as handle:
+                    archive_bytes = handle.read()
+                try:
+                    _, by_stem = bsi_archive_entries(archive_bytes)
+                except ProbeError:
+                    continue
+                if stem.upper() in by_stem:
+                    entry_bytes = bsi_entry_bytes(archive_bytes, by_stem[stem.upper()])
+                    try:
+                        parsed = bsi_parse(entry_bytes, entry_name, decode_pixels=True)
+                    except ProbeError as error:
+                        texture_cache[entry_name] = (None, None, f"{entry_name} does not read: {error}")
+                    else:
+                        texture_cache[entry_name] = (archive_path, (entry_bytes, parsed), None)
+                    break
+        archive_path, loaded, reason = texture_cache[entry_name]
+        if loaded is None:
+            missing(row, reason)
+            continue
+        entry_bytes, parsed = loaded
+        if not parsed["images"]:
+            missing(row, f"{entry_name} holds no image")
+            continue
+        image0 = parsed["images"][0]
+        chunks = bsi_palette_chunks(entry_bytes)
+        if chunks["CMAP"] is None:
+            missing(row, f"{entry_name} image 0 carries no 768-byte CMAP")
+            continue
+        cmap = chunks["CMAP"]
+        identity = "BSI:" + sha256_hex(cmap)
+        tables = []
+        for tag in ("HICL", "HTBL"):
+            if chunks[tag] is not None:
+                identity += f":{tag}=" + sha256_hex(chunks[tag])
+                tables.append({"name": tag, "sha256": sha256_hex(chunks[tag]), "length": len(chunks[tag])})
+        expanded = expand_vga6(cmap)
+        palette = add_palette(identity, {
+            "container": "BSI", "file": entry_name, "path": archive_path, "rule": "the image's own CMAP",
+            "sha256": sha256_hex(cmap), "plte_sha256": sha256_hex(expanded), "plte": expanded, "encoding": "vga6",
+            "entries": 256, "tables": tables})
+        image = add_image(f"{archive_path}|{entry_name}#image:0", {
+            "container": "BSI", "companion": entry_name, "path": archive_path, "image_index": 0,
+            "form": "raw" if image0["compression"] == 0 else "line-table", "width": image0["width"],
+            "height": image0["height"], "frames": image0["frame_count"], "images": len(parsed["images"]),
+            "original": {"offset": 0, "length": len(entry_bytes), "sha256": sha256_hex(entry_bytes)},
+            "frame0_sha256": sha256_hex(image0["frames"][0]),
+            "frame0_derivation": len(parsed["images"]) > 1 or image0["frame_count"] > 1,
+            "palette": palette, "material": stem})
+        row.update({"kind": "image", "image": image, "palette": palette, "material": stem,
+                    "width": image0["width"], "height": image0["height"]})
+        resolutions.append(row)
+    return {"keys": keys, "resolutions": resolutions, "images": images, "palettes": palettes}

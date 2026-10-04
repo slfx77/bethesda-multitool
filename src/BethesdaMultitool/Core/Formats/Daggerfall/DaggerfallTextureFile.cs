@@ -6,6 +6,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Xngine;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 
 namespace BethesdaMultitool.Core.Formats.Daggerfall;
@@ -27,10 +28,11 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         the reference.
 ///     </para>
 ///     <para>
-///         Two ways in. <see cref="Parse" /> decodes every record and frame, as the legacy sprite and
-///         texture paths need. <see cref="ReadHeaders" /> reads the file header, the record headers and
-///         the record descriptors and nothing else, the cut-1c inspection path (plan D9), which must
-///         not decode a pixel, and derives each record's byte range from those headers alone.
+///         Three ways in. <see cref="Parse" /> decodes every record and frame, as the legacy sprite and
+///         texture paths need. <see cref="DecodeRecord" /> decodes one record, the cut-1c conversion path,
+///         with the by-name refusal scoped to Daggerfall. <see cref="ReadHeaders" /> reads the file header,
+///         the record headers and the record descriptors and nothing else, the cut-1c inspection path (plan
+///         D9), which must not decode a pixel, and derives each record's byte range from those headers alone.
 ///     </para>
 /// </summary>
 internal sealed class DaggerfallTextureFile
@@ -120,62 +122,124 @@ internal sealed class DaggerfallTextureFile
         var records = new List<DaggerfallTextureRecord>(recordCount);
         for (var r = 0; r < recordCount; r++)
         {
-            var header = ReadRecordHeader(bytes, name, r, solidBase);
-            var recordPosition = header.DescriptorOffset;
-            var offsetX = header.OffsetX;
-            var offsetY = header.OffsetY;
-            var width = header.Width;
-            var height = header.Height;
-            var compression = header.Compression;
-            var dataOffset = header.DataOffset;
-            var frameCount = header.FrameCount;
-
-            List<IndexedBitmap> frames;
-            ByteArea? consumed = null;
-            if (solidBase >= 0)
-            {
-                var pixels = new byte[SolidSize * SolidSize];
-                Array.Fill(pixels, (byte)(solidBase + r));
-                frames = [new IndexedBitmap(SolidSize, SolidSize, pixels, offsetX, offsetY)];
-            }
-            else if (frameCount <= 0)
-            {
-                // A handful of retail records are authored empty (e.g. TEXTURE.081 record 4 is
-                // 6x0 with no frames) — placeholders, not corruption. They keep their slot with
-                // zero frames so record indices stay aligned with the file.
-                frames = [];
-            }
-            else
-            {
-                if (width <= 0 || height <= 0)
-                {
-                    throw new InvalidDataException(
-                        $"'{name}' record {r} declares {frameCount} frame(s) with empty geometry ({width}x{height}).");
-                }
-
-                var dataStart = recordPosition + dataOffset;
-                if (dataStart >= bytes.Length)
-                {
-                    throw new InvalidDataException($"'{name}' record {r}'s data offset is outside the file.");
-                }
-
-                int consumedEnd;
-                frames = compression is CompressionRecordRle or CompressionImageRle
-                    ? DecodeRleRecord(bytes, name, r, recordPosition, (int)dataStart, width, height, frameCount,
-                        offsetX, offsetY, out consumedEnd)
-                    : DecodeUncompressedRecord(bytes, name, r, (int)dataStart, width, height, frameCount, offsetX,
-                        offsetY, out consumedEnd);
-                consumed = new ByteArea($"record:{r}", (int)dataStart, consumedEnd);
-            }
-
-            records.Add(new DaggerfallTextureRecord(r, offsetX, offsetY, compression, frames)
-            {
-                Header = header,
-                ConsumedRange = consumed
-            });
+            records.Add(DecodeOne(bytes, name, r, solidBase));
         }
 
         return new DaggerfallTextureFile(name, setName, records);
+    }
+
+    /// <summary>
+    ///     Decodes ONE record, the way <see cref="Parse" /> decodes each (the same header checks and the same three storage
+    ///     forms), without decoding any other record: the cut-1c XnGine readers' conversion path, which needs one record
+    ///     per texture key.
+    ///     <para>
+    ///         The by-name refusal of TEXTURE.215, .217 and .436 applies only when <paramref name="game" /> is Daggerfall,
+    ///         whose copies of those files are malformed. Redguard's 3dart sets reuse the numbering with real textures (215
+    ///         "hideout 1", 217 "whitewash wood", 436 "coyle", referenced by 1,059 planes; slice-2 measurement M-F), so a
+    ///         Redguard caller decodes them; Daggerfall's 215 and 217 stubs would fail the structural checks here anyway (their
+    ///         only record points past the end of the file). <see cref="Parse" /> keeps its unconditional refusal, so every
+    ///         legacy caller behaves as before.
+    ///     </para>
+    /// </summary>
+    /// <param name="bytes">The whole TEXTURE file.</param>
+    /// <param name="name">The file name (TEXTURE.000 and .001 are the generated swatch tables by name).</param>
+    /// <param name="record">The record index.</param>
+    /// <param name="game">The game the file belongs to; only Daggerfall refuses the three malformed names.</param>
+    /// <returns>The record with its frames, header view and consumed range, exactly as <see cref="Parse" /> returns it.</returns>
+    /// <exception cref="NotSupportedException">A Daggerfall file refused by name.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The record index is outside the file's record count.</exception>
+    /// <exception cref="InvalidDataException">The header, the record's headers or its data are malformed.</exception>
+    public static DaggerfallTextureRecord DecodeRecord(ReadOnlySpan<byte> bytes, string name, int record,
+        BethesdaGame game)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var upperName = name.ToUpperInvariant();
+        if (game == BethesdaGame.Daggerfall && IsUnsupported(upperName))
+        {
+            throw new NotSupportedException(
+                $"'{name}' is one of the three Daggerfall TEXTURE archives with malformed data " +
+                "(215/217/436); the reference refuses them and so does this decoder.");
+        }
+
+        if (bytes.Length < HeaderLength)
+        {
+            throw new InvalidDataException($"'{name}' is too small for a TEXTURE header ({bytes.Length} bytes).");
+        }
+
+        int recordCount = BinaryPrimitives.ReadInt16LittleEndian(bytes);
+        if (recordCount <= 0)
+        {
+            throw new InvalidDataException($"'{name}' declares {recordCount} records.");
+        }
+
+        if (record < 0 || record >= recordCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(record), record,
+                $"'{name}' holds {recordCount} records.");
+        }
+
+        return DecodeOne(bytes, name, record, SolidBaseOf(upperName));
+    }
+
+    /// <summary>
+    ///     Reads record <paramref name="r" />'s headers and decodes its frames: a generated swatch for TEXTURE.000/.001, no
+    ///     frame for an authored-empty record, else the uncompressed or RLE form its compression word names.
+    /// </summary>
+    private static DaggerfallTextureRecord DecodeOne(ReadOnlySpan<byte> bytes, string name, int r, int solidBase)
+    {
+        var header = ReadRecordHeader(bytes, name, r, solidBase);
+        var recordPosition = header.DescriptorOffset;
+        var offsetX = header.OffsetX;
+        var offsetY = header.OffsetY;
+        var width = header.Width;
+        var height = header.Height;
+        var compression = header.Compression;
+        var dataOffset = header.DataOffset;
+        var frameCount = header.FrameCount;
+
+        List<IndexedBitmap> frames;
+        ByteArea? consumed = null;
+        if (solidBase >= 0)
+        {
+            var pixels = new byte[SolidSize * SolidSize];
+            Array.Fill(pixels, (byte)(solidBase + r));
+            frames = [new IndexedBitmap(SolidSize, SolidSize, pixels, offsetX, offsetY)];
+        }
+        else if (frameCount <= 0)
+        {
+            // A handful of retail records are authored empty (e.g. TEXTURE.081 record 4 is
+            // 6x0 with no frames): placeholders, not corruption. They keep their slot with
+            // zero frames so record indices stay aligned with the file.
+            frames = [];
+        }
+        else
+        {
+            if (width <= 0 || height <= 0)
+            {
+                throw new InvalidDataException(
+                    $"'{name}' record {r} declares {frameCount} frame(s) with empty geometry ({width}x{height}).");
+            }
+
+            var dataStart = recordPosition + dataOffset;
+            if (dataStart >= bytes.Length)
+            {
+                throw new InvalidDataException($"'{name}' record {r}'s data offset is outside the file.");
+            }
+
+            int consumedEnd;
+            frames = compression is CompressionRecordRle or CompressionImageRle
+                ? DecodeRleRecord(bytes, name, r, recordPosition, (int)dataStart, width, height, frameCount,
+                    offsetX, offsetY, out consumedEnd)
+                : DecodeUncompressedRecord(bytes, name, r, (int)dataStart, width, height, frameCount, offsetX,
+                    offsetY, out consumedEnd);
+            consumed = new ByteArea($"record:{r}", (int)dataStart, consumedEnd);
+        }
+
+        return new DaggerfallTextureRecord(r, offsetX, offsetY, compression, frames)
+        {
+            Header = header,
+            ConsumedRange = consumed
+        };
     }
 
     /// <summary>

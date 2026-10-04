@@ -316,13 +316,15 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     // ---- The clip.
 
     /// <summary>
-    ///     One clip 'poses', one Step track on node 0 over the 2 targets: keys at 0, 1/15, 2/15 and the derived final key
-    ///     3/15 s, weights none, pose 1, pose 2, pose 2 again; no authored duration; 15 frames per second Assumed. At every
-    ///     mid-frame time frame i shows exactly (one-hot) and the clip ends at N/15. Controls: the same keys with Linear
-    ///     blend two poses at mid-frame; without the derived key the clip ends at (N-1)/15, failing the end pin.
+    ///     One clip 'poses' with one Step curve per pose target on node 0 (slice 7): target 0 (pose 1) keys 0, 1 and 0 at 0,
+    ///     1/15 and 2/15 s; target 1 (pose 2) keys 0, 1 and 1 at 0, 2/15 and 3/15 s, the last key being the derived final
+    ///     key; no whole-vector track, no authored duration, 15 frames per second Assumed. At every mid-frame time frame i
+    ///     shows exactly (one-hot), the clip ends at N/15, and at every key time and mid-frame time the curves give exactly
+    ///     the weights of the slice-6 one-hot track. Controls: the same curves with Linear blend two poses at mid-frame;
+    ///     without the derived key the clip ends at (N-1)/15, failing the end pin.
     /// </summary>
     [Fact]
-    public void Clip_IsStepOneHotAt15FramesPerSecond_WithTheDerivedFinalKey()
+    public void Clip_IsOneStepCurvePerTarget_OneHotAt15FramesPerSecond_WithTheDerivedFinalKey()
     {
         const int frames = 3;
         var document = Redguard3DcModelTestSupport.Read(Stack().Build()).Document;
@@ -332,46 +334,76 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         Assert.Null(clip.DurationSeconds);
         Assert.Equal(15.0, clip.Timing!.FramesPerSecond);
         Assert.Equal(SceneValueProvenance.Assumed, clip.Timing.Provenance);
-        var track = Assert.Single(clip.MorphTracks);
-        Assert.Equal(0, track.NodeIndex);
-        Assert.Equal(frames - 1, track.TargetCount);
-        Assert.Equal(SceneInterpolation.Step, track.Interpolation);
-        Assert.Equal(new[] { 0f, 1 / 15f, 2 / 15f, 3 / 15f }, track.Times.ToArray());
-        Assert.Equal(new[] { 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f }, track.Weights.ToArray());
+        Assert.Empty(clip.MorphTracks);
+        Assert.Equal(frames - 1, clip.MorphTargetTracks.Count);
+        float[][] times = [[0f, 1 / 15f, 2 / 15f], [0f, 2 / 15f, 3 / 15f]];
+        float[][] values = [[0f, 1f, 0f], [0f, 1f, 1f]];
+        for (var t = 0; t < frames - 1; t++)
+        {
+            var track = clip.MorphTargetTracks[t];
+            Assert.Equal(0, track.NodeIndex);
+            Assert.Equal(t, track.TargetIndex);
+            Assert.Null(track.Clock);
+            Assert.Equal(SceneInterpolation.Step, track.Weight.Interpolation);
+            Assert.Equal(SceneAnimationChannelState.Keyed, track.Weight.State);
+            Assert.Equal(times[t], track.Weight.Times.ToArray());
+            Assert.Equal(values[t], track.Weight.Values.ToArray());
+        }
 
         for (var frame = 0; frame < frames; frame++)
         {
             Assert.Equal(Redguard3DcModelTestSupport.OneHot(frames - 1, frame),
-                Redguard3DcModelTestSupport.Sample(track, (frame + 0.5f) / 15f));
+                Redguard3DcModelTestSupport.Sample(clip, frames - 1, (frame + 0.5f) / 15f));
         }
 
-        Assert.Equal(frames / 15f, track.Times[^1]);
+        Assert.Equal(frames / 15f, Redguard3DcModelTestSupport.ClipEnd(clip));
 
-        var linear = new SceneMorphTrack(track.NodeIndex, track.TargetCount, track.Times, track.Weights,
-            SceneInterpolation.Linear);
-        Assert.NotEqual(Redguard3DcModelTestSupport.OneHot(frames - 1, 1), Redguard3DcModelTestSupport.Sample(linear, 1.5f / 15f));
-        Assert.NotEqual(frames / 15f, track.Times.Take(frames).Last());
+        // The slice-6 one-hot track gives the same weights at every key and mid-frame time.
+        var oneHot = Assert.Single(Redguard3DcModelTestSupport.OneHotClip(frames, clip.Timing).MorphTracks);
+        for (var step = 0; step <= 2 * frames; step++)
+        {
+            var time = step / 30f;
+            Assert.Equal(Redguard3DcModelTestSupport.Sample(oneHot, time),
+                Redguard3DcModelTestSupport.Sample(clip, frames - 1, time));
+        }
+
+        var linear = new SceneAnimation("poses", [], morphTargetTracks: clip.MorphTargetTracks.Select(track =>
+            new SceneMorphTargetTrack(track.NodeIndex, track.TargetIndex,
+                new SceneCurve(1, track.Weight.Times, track.Weight.Values, SceneInterpolation.Linear))));
+        Assert.NotEqual(Redguard3DcModelTestSupport.OneHot(frames - 1, 1),
+            Redguard3DcModelTestSupport.Sample(linear, frames - 1, 1.5f / 15f));
+        var withoutDerivedKey = new SceneAnimation("poses", [], morphTargetTracks:
+        [
+            clip.MorphTargetTracks[0],
+            new SceneMorphTargetTrack(0, 1, new SceneCurve(1, [0f, 2 / 15f], [0f, 1f], SceneInterpolation.Step))
+        ]);
+        Assert.NotEqual(frames / 15f, Redguard3DcModelTestSupport.ClipEnd(withoutDerivedKey));
 
         var row = XnGineModelTestSupport.Payload(document, Redguard3DcModelNativeState.ClipKind);
         Assert.Equal(frames, row["derivedFinalKey"]!["key"]!.GetValue<int>());
         Assert.Equal(frames - 1, row["derivedFinalKey"]!["repeatsFrame"]!.GetValue<int>());
+        Assert.Equal(3, row["keysPerTarget"]!.GetValue<int>());
+        Assert.Equal(6, row["keys"]!.GetValue<long>());
+        Assert.Equal(8, row["packedWeights"]!.GetValue<long>());
         Assert.Equal(new SceneElementRef(SceneElementKind.Animation, 0),
             Assert.Single(XnGineModelTestSupport.Rows(document, Redguard3DcModelNativeState.ClipKind)).Target);
     }
 
     /// <summary>
-    ///     The 2-frame stack (the BLOBA001 shape): one target, keys 0, 1/15 and 2/15, weights 0, 1, 1. A single-frame stack
-    ///     has no target and no clip, and says so.
+    ///     The 2-frame stack (the BLOBA001 shape): one target, one curve keyed 0, 1 and 1 at 0, 1/15 and 2/15 s. A
+    ///     single-frame stack has no target and no clip, and says so.
     /// </summary>
     [Fact]
     public void TwoFrameStack_HasOneTarget_AndASingleFrameStackHasNoClip()
     {
         var two = Redguard3DcModelTestSupport.Read(Stack(frames: 2).Build()).Document;
 
-        var track = Assert.Single(Assert.Single(two.Animations).MorphTracks);
-        Assert.Equal(1, track.TargetCount);
-        Assert.Equal(new[] { 0f, 1 / 15f, 2 / 15f }, track.Times.ToArray());
-        Assert.Equal(new[] { 0f, 1f, 1f }, track.Weights.ToArray());
+        var clip = Assert.Single(two.Animations);
+        var track = Assert.Single(clip.MorphTargetTracks);
+        Assert.Empty(clip.MorphTracks);
+        Assert.Equal(0, track.TargetIndex);
+        Assert.Equal(new[] { 0f, 1 / 15f, 2 / 15f }, track.Weight.Times.ToArray());
+        Assert.Equal(new[] { 0f, 1f, 1f }, track.Weight.Values.ToArray());
         Assert.All(two.Meshes[0].Primitives, p => Assert.Equal("pose 001", Assert.Single(p.MorphTargets).Name));
 
         var one = Redguard3DcModelTestSupport.Read(Stack(frames: 1).Build()).Document;
@@ -383,33 +415,52 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     The GLB writer converts both widths (the wide absolute poses lowered to relative targets). Control: the draft's
-    ///     clip (no derived key, an authored duration of N/15 against a last key at (N-1)/15) is refused as NotSupported
-    ///     with the <c>animation.duration-unsupported</c> row.
+    ///     The GLB writer converts both widths (the wide absolute poses lowered to relative targets) and packs the
+    ///     per-target curves into one Step weights sampler for the node, Converted with no packing error: its keys are 0,
+    ///     1/15, 2/15 and 3/15 s and its weights exactly the one-hot vectors, the sampler the slice-6 one-hot track writes.
+    ///     The clip's channel row is Converted (<c>animation.channels-lowered</c>), where the one-hot track's was Exact.
+    ///     Control: the draft's clip (no derived key, an authored duration of N/15 against a last key at (N-1)/15) is
+    ///     refused as NotSupported with the <c>animation.duration-unsupported</c> row.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Glb_ConvertsTheClip_AndAnAuthoredDurationDifferingFromTheLastKeyIsRefused(bool wide)
+    public async Task Glb_PacksTheCurvesIntoTheOneHotSampler_AndAnAuthoredDurationDifferingFromTheLastKeyIsRefused(
+        bool wide)
     {
         const int frames = 3;
         var document = Redguard3DcModelTestSupport.Read(Stack(wide).Build()).Document;
 
-        var (rows, written, refusal) = await Redguard3DcModelTestSupport.WriteGlbAsync(document, _directory,
-            wide ? "wide" : "narrow");
+        var name = wide ? "wide" : "narrow";
+        var (rows, written, refusal) = await Redguard3DcModelTestSupport.WriteGlbAsync(document, _directory, name);
         Assert.Null(refusal);
         Assert.Equal(ModelItemOutcome.Converted, written!.Outcome);
         Assert.DoesNotContain(rows, r => r.ReasonCode == "animation.duration-unsupported");
+        var packing = Assert.Single(rows, r => r.ReasonCode == "animation.morph-targets-packed");
+        Assert.Equal(ModelFidelityOutcome.Converted, packing.Outcome);
+        Assert.Equal(0d, packing.Bounds!.ObservedError!.Value);
+        var channels = Assert.Single(rows, r => r.FeatureId == "animation/channels");
+        Assert.Equal(ModelFidelityOutcome.Converted, channels.Outcome);
+        Assert.Equal("animation.channels-lowered", channels.ReasonCode);
         if (wide)
         {
             Assert.Contains(rows, r => r.ReasonCode == "geometry.absolute-morph-relative");
         }
 
-        var track = document.Animations[0].MorphTracks[0];
-        var draft = new SceneAnimation("poses",
-            [new SceneMorphTrack(0, frames - 1, track.Times.Take(frames), track.Weights.Take(frames * (frames - 1)),
-                SceneInterpolation.Step)],
-            durationSeconds: frames / 15f, timing: document.Animations[0].Timing);
+        var sampler = Redguard3DcModelTestSupport.GlbWeightsSampler(
+            await File.ReadAllBytesAsync(Path.Combine(_directory, name + ".glb"), TestContext.Current.CancellationToken));
+        Assert.Equal("STEP", sampler.Interpolation);
+        Assert.Equal(new[] { 0f, 1 / 15f, 2 / 15f, 3 / 15f }, sampler.Times);
+        var oneHot = Assert.Single(Redguard3DcModelTestSupport.OneHotClip(frames, document.Animations[0].Timing).MorphTracks);
+        Assert.Equal(oneHot.Weights.ToArray(), sampler.Weights);
+
+        var tracks = document.Animations[0].MorphTargetTracks;
+        var draft = new SceneAnimation("poses", [], durationSeconds: frames / 15f, timing: document.Animations[0].Timing,
+            morphTargetTracks:
+            [
+                tracks[0],
+                new SceneMorphTargetTrack(0, 1, new SceneCurve(1, [0f, 2 / 15f], [0f, 1f], SceneInterpolation.Step))
+            ]);
         var (draftRows, draftWritten, draftRefusal) = await Redguard3DcModelTestSupport.WriteGlbAsync(
             Redguard3DcModelTestSupport.WithAnimations(document, [draft]), _directory, wide ? "wide-draft" : "narrow-draft");
         Assert.Null(draftWritten);
@@ -439,6 +490,51 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
             r => r.Target.Kind == SceneElementKind.Animation && r.FeatureId == "clip");
         Assert.Equal("later-cut(1b)", refusedRow.ReasonCode);
         Assert.Equal(ModelFidelityOutcome.Dropped, refusedRow.Outcome);
+    }
+
+    /// <summary>
+    ///     Slice 7: Blender's native-animation budget (Shared <c>BlendAnimationAdmission.Validate</c>, restated in
+    ///     <see cref="Redguard3DcModelTestSupport.BlenderAnimationBytes" />) on a synthetic 200-frame stack of 52
+    ///     primitives, the shape of the three retail files the slice-6 clip lost (CYRSA001: 181 frames, 52 primitives).
+    ///     The per-target curves cost 199 x (3 x 2 x 4 + 3 x 52 x 80) + 199 x 52 x 80 = 3,316,136 bytes and Blender plans
+    ///     the clip natively. Control: the slice-6 one-hot track on the same document costs 201 x 200 x 4 + 201 x 199 x 52
+    ///     x 80 + 199 x 52 x 80 = 167,384,480 bytes, past the 134,217,728-byte budget, and Shared refuses the whole Blender
+    ///     plan for it through the same planning.
+    /// </summary>
+    [Fact]
+    public void BlenderBudget_TheOneHotClipExceedsIt_AndThePerTargetCurvesDoNot()
+    {
+        const int frames = 200;
+        const int primitives = 52;
+        var builder = new Redguard3DcTestStackBuilder();
+        builder.AddPoint(0, 0, 0);
+        builder.AddPoint(256, 0, 0);
+        builder.AddPoint(0, 0, 256);
+        for (var key = 0; key < primitives; key++)
+        {
+            builder.AddPlane((ushort)(0x0180 + key), [(0, 0, 0), (1, 64, 0), (2, 0, 64)]);
+        }
+
+        for (var frame = 1; frame < frames; frame++)
+        {
+            builder.AddFrame([(0, 0, 0), (0, 0, 0), (0, 0, 0)]);
+        }
+
+        var document = Redguard3DcModelTestSupport.Read(builder.Build()).Document;
+        Assert.Equal(primitives, document.Meshes[0].Primitives.Count);
+        Assert.Equal(frames - 1, Assert.Single(document.Animations).MorphTargetTracks.Count);
+
+        Assert.Equal(3_316_136, Redguard3DcModelTestSupport.BlenderAnimationBytes(document));
+        var clip = Assert.Single(XnGineModelTestSupport.BlenderRows(document),
+            r => r.Target.Kind == SceneElementKind.Animation && r.FeatureId == "clip");
+        Assert.Equal("animation-native-curves", clip.ReasonCode);
+
+        var oneHot = Redguard3DcModelTestSupport.WithAnimations(document,
+            [Redguard3DcModelTestSupport.OneHotClip(frames, document.Animations[0].Timing)]);
+        Assert.Equal(167_384_480, Redguard3DcModelTestSupport.BlenderAnimationBytes(oneHot));
+        Assert.True(Redguard3DcModelTestSupport.BlenderAnimationBytes(oneHot) > Redguard3DcModelTestSupport.BlenderAnimationBudget);
+        var refused = Assert.Throws<NotSupportedException>(() => XnGineModelTestSupport.BlenderRows(oneHot));
+        Assert.Contains("bounded key or byte budget", refused.Message, StringComparison.Ordinal);
     }
 
     // ---- Coverage and native state.
@@ -671,11 +767,12 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     Slice-6 review finding 5: the one-hot clip holds (N + 1) x (N - 1) weights, so the reader refuses, from the
-    ///     header and before the parse, a stack past 1,024 frames (1,025 frames: 1,050,624 weights over the 1,048,576
-    ///     budget) although its census, 1 plane + 3,075 frame blocks + 5 elements, is far inside the element budget.
-    ///     Control: a 228-frame stack, the longest retail length, reads with its 229 x 227 = 51,983 weights; the bound
-    ///     sits exactly between 1,024 frames (1,048,575 weights) and 1,025.
+    ///     Slice-6 review finding 5: the clip packs to (N + 1) x (N - 1) weights in one weights sampler (the GLB writer
+    ///     packs its per-target curves so), so the reader refuses, from the header and before the parse, a stack past
+    ///     1,024 frames (1,025 frames: 1,050,624 packed weights over the 1,048,576 budget) although its census, 1 plane +
+    ///     3,075 frame blocks + 5 elements, is far inside the element budget. Control: a 228-frame stack, the longest
+    ///     retail length, reads with 227 curves of 3 keys (681), which pack to 229 x 227 = 51,983 weights; the bound sits
+    ///     exactly between 1,024 frames (1,048,575 weights) and 1,025.
     /// </summary>
     [Fact]
     public void ClipBudget_RefusesMoreThan1024Frames_AndA228FrameStackReads()
@@ -684,7 +781,9 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         Assert.Contains("1050624 weights", refused.Message, StringComparison.Ordinal);
 
         var clip = Assert.Single(Redguard3DcModelTestSupport.Read(LongStack(228)).Document.Animations);
-        Assert.Equal(229 * 227, Assert.Single(clip.MorphTracks).Weights.Count);
+        Assert.Equal(227, clip.MorphTargetTracks.Count);
+        Assert.Equal(681, clip.MorphTargetTracks.Sum(static track => track.Weight.Times.Count));
+        Assert.Equal(229 * 227, Redguard3DcModelAnimation.WeightCount(228));
 
         Redguard3DcModelReader.CheckElementBudget(1, 1024);
         Assert.Throws<NotSupportedException>(() => Redguard3DcModelReader.CheckElementBudget(1, 1025));

@@ -15,7 +15,11 @@ Four checks (design section 7.2, row B):
      within 1/255 per channel, with the maximum difference recorded.
   4. Every fidelity row of ``mesh fidelity --format glb --json`` is present in the GLB's multitoolFidelity
      carrier as often as in the report (both are compared as multisets and every row is judged, so a duplicated row
-     cannot hide behind an agreeing copy), and the values rows declare are present in the file: the normalized-normal
+     cannot hide behind an agreeing copy; a schema-2 carrier, Shared 303ce00 SA-K4, is first expanded from its groups
+     to one row per target by ``carrier_fidelity_rows``, its sourceRowCount and group counts checked, and a grouped
+     target's bounds judged by the maximum rule: the group keeps every member's accepted maximum and known/unknown
+     state, no member observation exceeds the group's, and the largest member reaches it), and the values rows
+     declare are present in the file: the normalized-normal
      and normalized-tangent direction errors re-measured with the writer's atan2 formula and their outcome checked
      against the 0.1 degree
      threshold, the geometry/normals row of every evaluated primitive being the one the zero-lane and normalization
@@ -26,16 +30,19 @@ Four checks (design section 7.2, row B):
      counts ("Filled {N}", "Exactly {N}") parsed from the row text and compared with the oracle's count of unreferenced
      zero-direction lanes, and the morph-tangent row present exactly when the base tangents changed (normalized or
      filled) and the target carries tangent deltas.
-Seven controls, each on a mutated copy: swapped BC1 endpoints re-encoded into a copy of the GLB's base-color
+Eight controls, each on a mutated copy: swapped BC1 endpoints re-encoded into a copy of the GLB's base-color
 PNG; the MASK cutoff rewritten as T/255 in a copy of the GLB; a one-texel UV shift in a copy of the GLB; the
 base-color payload made undecodable (FourCC rewritten) in a copy of the dump, so an unavailable expectation
 must read as a failed check; the handedness sign of one TANGENT lane flipped in a copy of the GLB (the first lane
 that is not a tangent placeholder); one unreferenced zero-normal placeholder lane rewritten as (1, 0, 0) in a copy
 of the GLB (unit length, so only the exact placeholder comparison can see it); one unreferenced zero-tangent
 placeholder lane rewritten as (0, 1, 0, w) in a copy of the GLB (unit length with its handedness kept, so only the
-exact (1, 0, 0, w) comparison can see it). The three accessor controls are table-driven (``GEOMETRY_CONTROLS``,
-``run_geometry_control``) and ``synthetic_control_exercise`` runs one of them, or the MASK control
-(``run_mask_control``), on the hand-built artifact set of ``gate1a_synthetic`` through the same mutation, pristine
+exact (1, 0, 0, w) comparison can see it); the first range of the first fidelity group shifted by one target in a
+copy of the GLB (a schema-2 carrier only: the carrier stays self-consistent, so only the comparison with the report
+can see it). The three accessor controls are table-driven (``GEOMETRY_CONTROLS``,
+``run_geometry_control``) and ``synthetic_control_exercise`` runs one of them, the MASK control
+(``run_mask_control``) or the group control (``run_group_control``, on the summarized set of ``gate1a_synthetic``),
+on the hand-built artifact set of ``gate1a_synthetic`` through the same mutation, pristine
 checks and verdict, which the driver calls for a control no corpus sample reaches.
 """
 
@@ -149,8 +156,9 @@ class GlbDumpPairing:
 
 def layer_selection_mode(glb):
     """The layer selection mode the GLB's own fidelity carrier declares (``layers.static-selection``: "Mode X: ..."),
-    or None when the carrier has no such row."""
-    rows = ((glb.json.get('extras') or {}).get('multitoolFidelity') or {}).get('rows') or []
+    or None when the carrier has no such row (a document row is never grouped, so a summarized carrier's stored rows
+    suffice; a malformed summary is ``check_fidelity``'s to report)."""
+    rows, _, _ = carrier_fidelity_rows(glb)
     for row in rows:
         if row.get('reasonCode') == 'layers.static-selection':
             match = re.match(r'Mode (\w+):', row.get('description') or '')
@@ -833,6 +841,88 @@ def row_key(row):
             row.get('featureId'), row.get('outcome'), row.get('reasonCode'))
 
 
+# The embedded carrier of Shared 303ce00 (SA-K4, docs/glb-fidelity-summary.md): a small carrier keeps the schema-1 shape
+# ({sourceProvenance, rows}); when the conservative four MiB reservation is exceeded the writer embeds schemaVersion 2,
+# mode "Summarized", sourceRowCount (every original row), rows (the uncombined ones, each with its single target) and
+# groups (repeated MorphTarget declarations: featureId, outcome, reasonCode, description and bounds, with a ``targets``
+# object {kind "MorphTarget", index, primitiveIndex, count, morphTargetRanges [[first, last], ...]} of inclusive,
+# ordered, disjoint ranges naming only original targets; gaps imply no target). Only rows of one mesh and primitive
+# combine, and only when feature, outcome, reason, exact description, bound presence, domain, unit, accepted maximum
+# and known/unknown observation all agree; a group's observedError is the MAXIMUM over its members, never an average,
+# and null for an all-unknown group. ``rows.Count + sum(targets.count)`` equals ``sourceRowCount``.
+CARRIER_SCHEMA_VERSIONS = (None, 1, 2)
+
+
+def carrier_fidelity_rows(glb):
+    """The GLB carrier's rows as the writer's complete row list: ``(rows, summary, mismatch)``.
+
+    ``rows`` is the schema-1 list as stored or, for a schema-2 carrier, the stored uncombined rows followed by one row
+    per target of every group (the group's declaration and bounds, the target expanded from its inclusive ranges, and
+    ``group`` = the group ordinal, so ``check_fidelity`` can apply the maximum rule to its bounds). ``summary`` is None
+    for schema 1, else a dict (schemaVersion, mode, sourceRowCount, groups, expanded). ``mismatch`` is a Mismatch when
+    the carrier is absent or its summary shape violates the contract above (``rows`` then holds what could be read),
+    else None."""
+    carrier = ((glb.json.get('extras') or {}).get('multitoolFidelity') or {})
+    stored = carrier.get('rows')
+    if stored is None:
+        return [], None, Mismatch('extras/multitoolFidelity', 'presence', 'absent from the GLB')
+    rows = list(stored)
+    version = carrier.get('schemaVersion')
+    groups = carrier.get('groups')
+    if version not in CARRIER_SCHEMA_VERSIONS:
+        return rows, None, Mismatch('extras/multitoolFidelity', 'schema', 'schemaVersion %r is neither 1 nor 2' % (version,))
+    if version != 2:
+        if groups is not None or carrier.get('sourceRowCount') is not None or carrier.get('mode') is not None:
+            return rows, None, Mismatch('extras/multitoolFidelity', 'schema',
+                                        'a schema-%r carrier carries summary fields (groups, sourceRowCount or mode)' % (version,))
+        return rows, None, None
+    summary = {'schemaVersion': 2, 'mode': carrier.get('mode'), 'sourceRowCount': carrier.get('sourceRowCount'),
+               'groups': len(groups) if isinstance(groups, list) else None, 'expanded': 0}
+    if carrier.get('mode') != 'Summarized' or not isinstance(groups, list) or not groups:
+        return rows, summary, Mismatch('extras/multitoolFidelity', 'schema',
+                                       'schemaVersion 2 requires mode "Summarized" and a non-empty groups list (mode %r, groups %r)'
+                                       % (carrier.get('mode'), None if not isinstance(groups, list) else len(groups)))
+
+    def whole(value):
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    expanded = 0
+    for ordinal, group in enumerate(groups):
+        where = 'extras/multitoolFidelity/groups/%d' % ordinal
+        targets = group.get('targets') or {}
+        ranges = targets.get('morphTargetRanges')
+        if (targets.get('kind') != 'MorphTarget' or not whole(targets.get('index')) or not whole(targets.get('primitiveIndex'))
+                or not whole(targets.get('count')) or not isinstance(ranges, list) or not ranges or 'target' in group):
+            return rows, summary, Mismatch(where, 'shape', 'a group needs targets {kind MorphTarget, index, primitiveIndex, count, '
+                                                          'morphTargetRanges} and no single target: %r' % (targets,))
+        previous = None
+        count = 0
+        for pair in ranges:
+            if not (isinstance(pair, list) and len(pair) == 2 and all(whole(v) for v in pair)) or pair[0] > pair[1] or pair[0] < 0:
+                return rows, summary, Mismatch(where, 'shape', 'morphTargetRanges must be inclusive [first, last] integer pairs with '
+                                                              '0 <= first <= last: %r' % (pair,))
+            if previous is not None and pair[0] <= previous:
+                return rows, summary, Mismatch(where, 'shape', 'morphTargetRanges must be ordered and disjoint: %r after a range ending at %d'
+                                               % (pair, previous))
+            previous = pair[1]
+            count += pair[1] - pair[0] + 1
+        if count != targets['count']:
+            return rows, summary, Mismatch(where, 'count', 'targets.count %d but the ranges name %d targets' % (targets['count'], count))
+        for pair in ranges:
+            for target in range(pair[0], pair[1] + 1):
+                rows.append({'target': {'kind': 'MorphTarget', 'index': targets['index'], 'primitiveIndex': targets['primitiveIndex'],
+                                        'morphTargetIndex': target},
+                             'featureId': group.get('featureId'), 'outcome': group.get('outcome'), 'reasonCode': group.get('reasonCode'),
+                             'description': group.get('description'), 'bounds': group.get('bounds'), 'group': ordinal})
+        expanded += count
+    summary['expanded'] = expanded
+    represented = len(stored) + expanded
+    if carrier.get('sourceRowCount') != represented:
+        return rows, summary, Mismatch('extras/multitoolFidelity', 'count', 'sourceRowCount %r but %d stored rows plus %d grouped targets represent %d rows'
+                                       % (carrier.get('sourceRowCount'), len(stored), expanded, represented))
+    return rows, summary, None
+
+
 def expected_normals_row(prim):
     """The geometry/normals row ModelGltfGeometry.NormalizeNormals emits for one dump primitive (lines 167-241 at pinned
     Shared 591d083) and the zero-lane counts it declares. Flat mode skips the vertex scan (line 180):
@@ -869,9 +959,12 @@ PLACEHOLDER_TANGENTS_TEXT = re.compile(r'Exactly (\d+) zero-tangent vertex slot\
 def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
     check = result.check('fidelity rows: report versus GLB carrier and declared values')
     rows, fidelity, document = load_fidelity_rows(fidelity_path)
-    carrier = ((glb.json.get('extras') or {}).get('multitoolFidelity') or {}).get('rows')
-    if carrier is None:
-        check.fail(Mismatch('extras/multitoolFidelity', 'presence', 'absent from the GLB'))
+    # Schema 1 as stored; schema 2 (Shared 303ce00, SA-K4) expanded from its groups to one row per target, its
+    # sourceRowCount and per-group counts and ranges checked first (carrier_fidelity_rows).
+    carrier, carrier_summary, carrier_mismatch = carrier_fidelity_rows(glb)
+    check.data['carrier'] = carrier_summary or {'schemaVersion': 1}
+    if carrier_mismatch is not None:
+        check.fail(carrier_mismatch)
         return
     # Rows are kept as a LIST of keys, never a dict keyed by row_key: a dict collapses a duplicated row to its last copy,
     # so a report carrying a row twice (or a wrong-count filled row ahead of the right one) would read as one agreeing
@@ -903,12 +996,37 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
     for row in carrier:
         carrier_rows[row_key(row)].append(row)
     paired = collections.Counter()
+    group_declared = {row['group']: (row.get('bounds') or {}).get('observedError') for row in carrier if row.get('group') is not None}
+    group_largest = {}
     for key, row in zip(report_list, rows):
         rb = row.get('bounds') or {}
-        cb = carrier_rows[key][paired[key]].get('bounds') or {}  # the n-th report copy against the n-th carrier copy
+        carrier_row = carrier_rows[key][paired[key]]  # the n-th report copy against the n-th carrier copy
+        cb = carrier_row.get('bounds') or {}
         paired[key] += 1
-        if (rb.get('observedError'), rb.get('maximumError')) != (cb.get('observedError'), cb.get('maximumError')):
-            check.fail(Mismatch('fidelity/%s' % key[4], 'bounds', 'report %r, GLB %r' % (rb, cb)))
+        group = carrier_row.get('group')
+        if group is None:
+            if (rb.get('observedError'), rb.get('maximumError')) != (cb.get('observedError'), cb.get('maximumError')):
+                check.fail(Mismatch('fidelity/%s' % key[4], 'bounds', 'report %r, GLB %r' % (rb, cb)))
+                return
+            continue
+        # A grouped target (schema 2): the group keeps every member's accepted maximum and known/unknown state, and
+        # its observedError is the maximum over the members, never an average, so a member's own observation is at
+        # most the group's and the largest member reaches it (checked after the loop).
+        if rb.get('maximumError') != cb.get('maximumError') or (rb.get('observedError') is None) != (cb.get('observedError') is None):
+            check.fail(Mismatch('fidelity/%s' % key[4], 'bounds', 'report %r, GLB group %d %r (a group keeps the accepted maximum and '
+                                'the known/unknown state of every member)' % (rb, group, cb)))
+            return
+        if rb.get('observedError') is not None:
+            if rb['observedError'] > cb['observedError']:
+                check.fail(Mismatch('fidelity/%s' % key[4], 'bounds', 'report observedError %r exceeds GLB group %d observedError %r, '
+                                    'which must be the maximum over the group' % (rb['observedError'], group, cb['observedError'])))
+                return
+            group_largest[group] = max(group_largest.get(group, rb['observedError']), rb['observedError'])
+    for group, largest in sorted(group_largest.items()):
+        if largest != group_declared[group]:
+            check.fail(Mismatch('fidelity/groups/%d' % group, 'bounds', 'GLB group %d declares observedError %r but the largest member '
+                                'observation in the report is %r (the summary declares the maximum, never an average)'
+                                % (group, group_declared[group], largest)))
             return
     values = []
     check.data['declaredValues'] = values  # live: a failure keeps the rows judged so far, including its diagnostics
@@ -1193,6 +1311,7 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
             return
     check.data['declaredValues'] = values
     check.data['rowCount'] = len(rows)
+    check.data['carrierRowCount'] = len(carrier)
     check.data['summary'] = {k: fidelity.get(k) for k in ('exact', 'converted', 'approximated', 'degraded', 'metadata', 'dropped', 'pending')}
     check.ok('%d rows agree with the GLB carrier; %d declared values checked' % (len(rows), len(values)))
 
@@ -1491,21 +1610,81 @@ def run_mask_control(sample_id, glb_bytes, glb, dump, pairing, work_dir):
     return control
 
 
-# The controls ``synthetic_control_exercise`` can run on the gate1a_synthetic set: the three accessor controls and the
-# MASK control. The two image controls and the UV shift are reached by every textured corpus sample.
-SYNTHETIC_CONTROLS = GEOMETRY_CONTROL_ORDER + (CONTROL_MASK,)
+CONTROL_GROUP = 'one fidelity group range shifted by one target in a copy of the GLB'
+
+
+def mutate_fidelity_group(glb_bytes):
+    """A copy of the GLB whose first schema-2 fidelity group has its first inclusive range shifted up by one target
+    ([first, last] -> [first + 1, last + 1]): the carrier stays self-consistent (count and sourceRowCount unchanged),
+    so only the comparison with the report can see it (target ``first`` is no longer represented, ``last + 1`` is).
+    Returns (bytes, description), or (None, reason) when the carrier is not summarized."""
+    glb = Glb(glb_bytes)
+    document = json.loads(glb.json_bytes.decode('utf-8'))
+    carrier = ((document.get('extras') or {}).get('multitoolFidelity') or {})
+    groups = carrier.get('groups') or []
+    if carrier.get('schemaVersion') != 2 or not groups:
+        return None, 'not applicable: the GLB carrier is not summarized (schemaVersion %r, %d groups)' % (carrier.get('schemaVersion'), len(groups))
+    targets = groups[0]['targets']
+    first, last = targets['morphTargetRanges'][0]
+    targets['morphTargetRanges'][0] = [first + 1, last + 1]
+    description = 'group 0 (%s %s on mesh %s primitive %s) range [%d, %d] shifted to [%d, %d]' % (
+        groups[0].get('featureId'), groups[0].get('reasonCode'), targets.get('index'), targets.get('primitiveIndex'), first, last, first + 1, last + 1)
+    return rebuild_glb(document, glb.bin), description
+
+
+def run_group_control(sample_id, glb_bytes, fidelity_path, dump, pairing, pristine, work_dir):
+    """The group control: the first range of the first fidelity group is shifted by one target in a copy of the GLB
+    (``control-fidelity-group.glb`` under ``work_dir``) and ``check_fidelity`` runs on it against the untouched report;
+    detected only when the failure is the row-set comparison (``fidelity/rows``) and the pristine fidelity check
+    (``pristine``, the sample's own) passed, so a pristine failure cannot pass as a detection. Not applicable without a
+    fidelity report or on a schema-1 carrier. The same function serves the corpus run and the synthetic exercise."""
+    control = {'name': CONTROL_GROUP, 'detected': None, 'detail': None, 'expectedMismatchWhere': 'fidelity/rows'}
+    if not fidelity_path:
+        control['detail'] = 'not applicable: no fidelity JSON supplied'
+        return control
+    mutated, description = mutate_fidelity_group(glb_bytes)
+    if mutated is None:
+        control['detail'] = description
+        return control
+    if pristine is None or pristine.passed is not True:
+        control['detail'] = 'not applicable: the pristine fidelity check %s, so a failure on the mutated copy would be masking, not detection' % (
+            'did not run' if pristine is None else 'already fails at %s' % (pristine.mismatches[0] if pristine.mismatches else pristine.detail))
+        return control
+    probe = HopResult('B-control', sample_id)
+    check_fidelity(probe, Glb(mutated), fidelity_path, dump, pairing)
+    check = probe.checks[-1]
+    failed = check.passed is False
+    where = check.mismatches[0].where if check.mismatches else None
+    control['detected'] = failed and where == 'fidelity/rows'
+    control['detail'] = '%s: %s' % (description, 'mismatch reported at fidelity/rows' if control['detected'] else (
+        'mismatch reported at %s, not at the row set: NOT detected' % where if failed else 'NOT detected'))
+    control['firstMismatch'] = check.mismatches[0].to_dict() if check.mismatches else None
+    os.makedirs(work_dir, exist_ok=True)
+    path = os.path.join(work_dir, 'control-fidelity-group.glb')
+    with open(path, 'wb') as f:
+        f.write(mutated)
+    control['files'] = {'glb': path, 'glbSha256': sha256_bytes(mutated)}
+    return control
+
+
+# The controls ``synthetic_control_exercise`` can run on the gate1a_synthetic set: the three accessor controls, the
+# MASK control and the group control (on the summarized variant of the set, ``gate1a_synthetic.write_summarized_set``,
+# since the pristine set's carrier is schema 1). The two image controls and the UV shift are reached by every textured
+# corpus sample.
+SYNTHETIC_CONTROLS = GEOMETRY_CONTROL_ORDER + (CONTROL_MASK, CONTROL_GROUP)
 
 
 def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
-    """Exercise one accessor control, or the MASK control, on the hand-built artifact set of ``gate1a_synthetic``, for a
-    control no corpus sample reaches.
+    """Exercise one accessor control, the MASK control or the group control on the hand-built artifact set of
+    ``gate1a_synthetic``, for a control no corpus sample reaches.
 
     Writes the synthetic dump, GLB and fidelity report into ``work_dir`` (a fresh temporary directory when None), runs
     the SAME pristine checks (``check_geometry`` on the accessors, ``check_fidelity`` on the rows, ``check_materials``
-    on the materials), the SAME mutation (``GEOMETRY_CONTROLS[name]['mutate']``, or the cutoff rewrite of
-    ``run_mask_control``) and the SAME verdict (``geometry_control_verdict`` through ``run_geometry_control``, or
-    ``run_mask_control``'s) the corpus run uses; nothing is reimplemented. ``pristine_set`` is the set builder,
-    ``gate1a_synthetic.write_pristine_set`` unless a self-check passes a drifted one.
+    on the materials), the SAME mutation (``GEOMETRY_CONTROLS[name]['mutate']``, the cutoff rewrite of
+    ``run_mask_control`` or the range shift of ``run_group_control``) and the SAME verdict (``geometry_control_verdict``
+    through ``run_geometry_control``, ``run_mask_control``'s or ``run_group_control``'s) the corpus run uses; nothing
+    is reimplemented. ``pristine_set`` is the set builder, ``gate1a_synthetic.write_pristine_set`` (for the group
+    control ``write_summarized_set``, whose carrier is schema 2) unless a self-check passes a drifted one.
 
     Returns None for a control that has no synthetic exercise. Otherwise a dict: ``detected`` (True only when the
     verdict is a detection AND both pristine checks on the untouched set pass; a masked or failed verdict reads False,
@@ -1518,7 +1697,8 @@ def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
     if control_name not in SYNTHETIC_CONTROLS:
         return None
     import gate1a_synthetic  # imported here: gate1a_synthetic takes rebuild_glb from this module
-    build_set = pristine_set or gate1a_synthetic.write_pristine_set
+    build_set = pristine_set or (gate1a_synthetic.write_summarized_set if control_name == CONTROL_GROUP
+                                 else gate1a_synthetic.write_pristine_set)
     work_dir = work_dir or tempfile.mkdtemp(prefix='gate1a-synthetic-')
     artifacts = build_set(work_dir)
     glb_bytes = artifacts['glbBytes']
@@ -1532,6 +1712,9 @@ def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
     check_materials(baseline, glb, dump, pairing)
     if control_name in GEOMETRY_CONTROLS:
         control = run_geometry_control(control_name, 'synthetic', glb_bytes, dump, pairing, pristine, work_dir)
+    elif control_name == CONTROL_GROUP:
+        fidelity_check = next(c for c in baseline.checks if c.name.startswith('fidelity rows:'))
+        control = run_group_control('synthetic', glb_bytes, artifacts['fidelity'], dump, pairing, fidelity_check, work_dir)
     else:
         os.makedirs(work_dir, exist_ok=True)
         control = run_mask_control('synthetic', glb_bytes, glb, dump, pairing, work_dir)
@@ -1604,7 +1787,7 @@ def run(sample, validator, work_dir):
         else:
             result.check('fidelity rows').skip('no fidelity JSON supplied')
         if dump is not None:
-            run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir)
+            run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir, sample.get('fidelity'))
     except OracleError as failure:
         result.error = str(failure)
     except Exception as failure:  # noqa: BLE001 - an oracle defect must reach the receipt, not abort the run
@@ -1707,7 +1890,7 @@ def base_color_target(glb, dump, pairing, compressions):
     return None
 
 
-def run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir):
+def run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir, fidelity_path=None):
     os.makedirs(work_dir, exist_ok=True)
     # Control 1: swapped BC1 endpoints, re-encoded into a copy of the GLB's base-color PNG; the pristine expectation
     # (built from the untouched dump) is compared against the mutated artifact. The mutated DDS is kept as provenance.
@@ -1813,3 +1996,7 @@ def run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir):
     # never reaches is judged by exactly this mutation, check and verdict.
     for name in GEOMETRY_CONTROL_ORDER:
         result.controls.append(run_geometry_control(name, result.sample_id, glb_bytes, dump, pairing, pristine, work_dir))
+    # Control 8: the first range of the first fidelity group shifted by one target in a copy of the GLB (a schema-2
+    # carrier only; the sample's own fidelity check must have passed). The same helper serves the synthetic exercise.
+    fidelity_check = next((c for c in result.checks if c.name.startswith('fidelity rows:')), None)
+    result.controls.append(run_group_control(result.sample_id, glb_bytes, fidelity_path, dump, pairing, fidelity_check, work_dir))

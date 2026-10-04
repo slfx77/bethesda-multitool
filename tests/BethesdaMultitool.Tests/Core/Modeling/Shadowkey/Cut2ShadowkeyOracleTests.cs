@@ -17,8 +17,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 ///     decoder (<see cref="Cut2ShadowkeyExpectations" />): both probes on every row and control, hop A1 (header fields,
 ///     the section walk, the document shape, the diagnostics), hop A2 (the coverage census) and hop A3 (every typed array
 ///     by its digest; per placement the matrix; the blocked-vertex count through the document's own matrices), each with
-///     the control that must fail; and hop B's shape on every multi-skin row (the GLB writer converts the record, and
-///     unselected exclusive morph tracks are reported without changing selected playback).
+///     the control that must fail; and both writers' shape on every multi-skin row with a track on every skin node (the
+///     GLB writer converts the record, animates the selected skin and reports every unselected skin's track as omitted;
+///     the Blender package animates every skin node), with the option-(a) layout as the control.
 /// </summary>
 /// <remarks>
 ///     Rows skip only when the application directory is absent (<see cref="Root" />);
@@ -220,34 +221,54 @@ public sealed class Cut2ShadowkeyOracleTests
     }
 
     /// <summary>
-    ///     Hop B's shape on every multi-skin cover row (cut-2 review finding 1; rows 20, 22, 56, 59, 63, 69 and 230): the
-    ///     Shared GLB writer converts the record with its default layers. With a track on every skin, it reports only
-    ///     the unselected exclusive tracks as omitted while saved GLB keys, weights and clip durations remain intact.
+    ///     Both writers on every multi-skin cover row (cut-2 review finding 1, option (c), Shared SA-K3; rows 20, 22, 56,
+    ///     59, 63, 69 and 230), whose clips carry a track on every skin node: the Shared GLB writer converts the record
+    ///     with its default layers, reports exactly the unselected skins' tracks as Dropped
+    ///     <c>draw.exclusive-layer-morph-omitted</c> (plan and write result) and keeps skin 0's saved keys, weights and
+    ///     clip durations intact; the Blender writer carries every clip natively and its package animates every skin
+    ///     node. Control: the option-(a) layout (tracks on skin 0 only) gives the GLB nothing to omit and Blender one
+    ///     animated node.
     /// </summary>
     [Theory]
     [MemberData(nameof(MultiSkinSlotRows))]
-    public async Task MultiSkinSlot_WritesAGlb_AndPreservesPlaybackWhenExclusiveTracksAreOmitted(string name, string sha256)
+    public async Task MultiSkinSlot_AnimatesEverySkinNode_AndTheGlbReportsTheUnselectedTracks(string name, string sha256)
     {
         var root = Root();
         var row = Cut2ShadowkeyCoverManifest.RequireSlot(name);
         Assert.Equal(sha256, row.Sha256);
         var document = ReadMesh(Cut2ShadowkeyFixtureResolver.Require(root, row), path: row.Entry).Document;
         Assert.True(document.LayerSets.Count > 1, $"{name} has {document.LayerSets.Count} skin layer sets.");
+        var everyNode = Enumerable.Range(0, document.Nodes.Count).ToArray();
+        Assert.All(document.Animations, a => Assert.Equal(everyNode, a.MorphTracks.Select(static t => t.NodeIndex)));
         var directory = Directory.CreateTempSubdirectory("bmt-cut2-shadowkey-hop-b-").FullName;
         try
         {
             var (rows, written, refusal) = await WriteGlbAsync(document, directory, "default");
             Assert.True(refusal is null, $"{name}: {refusal}");
             Assert.Equal(ModelItemOutcome.Converted, written!.Outcome);
-            Assert.DoesNotContain(rows, static r => r.ReasonCode == "draw.morph-target-suppressed");
+            var unselected = Enumerable.Range(1, document.Nodes.Count - 1).ToArray();
+            AssertExclusiveMorphOmissions(document, rows, unselected);
+            AssertExclusiveMorphOmissions(document, written.Fidelity.Rows, unselected);
             AssertGlbMorphPlayback(document, Path.Combine(directory, "default.glb"), 0);
 
-            var everyDocument = WithTracksOnEverySkin(document);
-            var (everyRows, everyWritten, everyRefusal) = await WriteGlbAsync(everyDocument, directory, "every-skin");
-            Assert.Null(everyRefusal);
-            Assert.Equal(ModelItemOutcome.Converted, everyWritten!.Outcome);
-            AssertExclusiveMorphOmissions(everyDocument, everyRows, Enumerable.Range(1, document.Nodes.Count - 1).ToArray());
-            AssertGlbMorphPlayback(everyDocument, Path.Combine(directory, "every-skin.glb"), 0);
+            var clips = BlenderRows(document)
+                .Where(static r => r.Target.Kind == SceneElementKind.Animation && r.FeatureId == "clip").ToList();
+            Assert.Equal(document.Animations.Count, clips.Count);
+            Assert.All(clips, static r => Assert.Equal("animation-native-curves", r.ReasonCode));
+            var channels = await PackageMorphChannelsAsync(document, directory, "package");
+            Assert.Equal(document.Animations.Count, channels.Count);
+            Assert.All(channels, nodes => Assert.Equal(everyNode, nodes));
+
+            // Control: option (a), the track on skin 0 alone.
+            var defaultOnly = WithTracksOnTheDefaultSkinOnly(document);
+            var (onlyRows, onlyWritten, onlyRefusal) = await WriteGlbAsync(defaultOnly, directory, "default-skin-only");
+            Assert.Null(onlyRefusal);
+            Assert.Equal(ModelItemOutcome.Converted, onlyWritten!.Outcome);
+            Assert.DoesNotContain(onlyRows, static r => r.ReasonCode == "draw.exclusive-layer-morph-omitted");
+            AssertGlbMorphPlayback(defaultOnly, Path.Combine(directory, "default-skin-only.glb"), 0);
+            var onlyChannels = await PackageMorphChannelsAsync(defaultOnly, directory, "package-default-skin-only");
+            Assert.Equal(defaultOnly.Animations.Count, onlyChannels.Count);
+            Assert.All(onlyChannels, static nodes => Assert.Equal(new[] { 0 }, nodes));
         }
         finally
         {

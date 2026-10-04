@@ -179,6 +179,118 @@ internal static class XnGineModelTestSupport
     }
 
     /// <summary>
+    ///     Every stored corner of every drawn plane, by (plane, source corner): its source point and stored u and v. A
+    ///     corner of a plane written as one face comes from that face (<c>PointIndices</c> and <c>xngine.uv16</c>); a
+    ///     corner of a plane whose corners repeat a source point comes from the <c>bmt.xngine.uv-rule</c> row, the only
+    ///     carrier of a corner no face reaches.
+    /// </summary>
+    public static SortedDictionary<(int Plane, int Corner), (int Point, int U, int V)> StoredCorners(ModelDocument document)
+    {
+        var result = new SortedDictionary<(int Plane, int Corner), (int Point, int U, int V)>();
+        var layout = XnGineLegacyComparison.RepeatedPointLayout(document);
+        foreach (var (ordinal, plane) in XnGineLegacyComparison.ReaderPlanes(document))
+        {
+            var n = plane.Vertices.Count;
+            if (layout.TryGetValue(ordinal, out var repeated))
+            {
+                var points = Ints(repeated.Entry["points"]);
+                var us = Ints(repeated.Entry["u"]);
+                var vs = Ints(repeated.Entry["v"]);
+                for (var q = 0; q < n; q++)
+                {
+                    result.Add((ordinal, q), (points[q], us[q], vs[q]));
+                }
+
+                continue;
+            }
+
+            var face = Assert.Single(plane.Faces!);
+            for (var i = 0; i < face.Length; i++)
+            {
+                result.Add((ordinal, XnGineModelGeometry.CornerOfVertex(n, face[i])),
+                    (plane.Points![face[i]], plane.FaceUv![i].U, plane.FaceUv[i].V));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     The document written the slice-5 way, for a control: every drawn plane is one face of all its corners (the
+    ///     vertices in face order), even when its corners repeat a source point, with <c>xngine.uv16</c> and
+    ///     <c>xngine.plane</c> rebuilt for those faces from <see cref="StoredCorners" />; vertices, points, triangles and
+    ///     every other field are the document's own. Planned for Blender, a plane whose corners repeat a point then
+    ///     reports the Dropped <c>faces-repeat-vertex</c> row the triangle faces avoid.
+    /// </summary>
+    public static ModelDocument WithOneFacePerPlane(ModelDocument document)
+    {
+        var planes = XnGineLegacyComparison.ReaderPlanes(document);
+        var stored = StoredCorners(document);
+        var mesh = Assert.Single(document.Meshes);
+        var primitives = new List<ScenePrimitive>();
+        for (var p = 0; p < mesh.Primitives.Count; p++)
+        {
+            var primitive = mesh.Primitives[p];
+            var sizes = new List<int>();
+            var corners = new List<int>();
+            var uv = new List<byte>();
+            var ordinals = new List<byte>();
+            var tuple = new byte[4];
+            foreach (var ordinal in planes.Values.Where(plane => plane.Primitive == p).OrderBy(static plane => plane.FirstVertex)
+                         .Select(static plane => plane.Plane))
+            {
+                var n = planes[ordinal].Vertices.Count;
+                sizes.Add(n);
+                for (var j = 0; j < n; j++)
+                {
+                    corners.Add(planes[ordinal].FirstVertex + j);
+                    var corner = stored[(ordinal, XnGineModelGeometry.CornerOfVertex(n, j))];
+                    BinaryPrimitives.WriteInt16LittleEndian(tuple, (short)corner.U);
+                    BinaryPrimitives.WriteInt16LittleEndian(tuple.AsSpan(2), (short)corner.V);
+                    uv.AddRange(tuple);
+                }
+
+                BinaryPrimitives.WriteInt32LittleEndian(tuple, ordinal);
+                ordinals.AddRange(tuple);
+            }
+
+            var faces = new SceneFaceList(sizes, corners);
+            primitives.Add(new ScenePrimitive(primitive.Name, primitive.Vertices, primitive.Indices,
+                primitive.MaterialIndex, primitive.ColorEncoding, primitive.MorphTargets, primitive.ExtrasJson,
+                normalMode: primitive.NormalMode)
+            {
+                Faces = faces,
+                PointIndices = primitive.PointIndices,
+                Attributes =
+                [
+                    new SceneAttributeStream(XnGineModelGeometry.UvAttributeName, XnGineModelGeometry.UvAttributeSemantic,
+                        SceneAttributeDomain.FaceCorner, SceneAttributeComponentType.Int16, 2, faces.CornerCount,
+                        uv.ToArray()),
+                    new SceneAttributeStream(XnGineModelGeometry.PlaneAttributeName,
+                        XnGineModelGeometry.PlaneAttributeSemantic, SceneAttributeDomain.Face,
+                        SceneAttributeComponentType.Int32, 1, faces.FaceCount, ordinals.ToArray())
+                ],
+                NormalProvenance = primitive.NormalProvenance
+            });
+        }
+
+        return new ModelDocument(document.SourceFormat, document.Name, document.Scenes, document.Nodes,
+            [new SceneMesh(mesh.Name, primitives, mesh.ExtrasJson, mesh.MorphWeights)], document.Materials,
+            document.Images, document.Samplers, document.Animations, document.DefaultSceneIndex, document.SourceIdentity,
+            document.ExtrasJson, document.Skins, document.Diagnostics, document.Units, document.SourceBasis,
+            document.NativeStates, document.LayerSets, document.Palettes)
+        {
+            SourceProvenance = document.SourceProvenance
+        };
+    }
+
+    /// <summary>A JSON array of integers as an array.</summary>
+    private static int[] Ints(JsonNode? array)
+    {
+        return array!.AsArray().Select(static value => value!.GetValue<int>()).ToArray();
+    }
+
+    /// <summary>
     ///     A record that walks as a static mesh AND satisfies the <c>.3DC</c> shape test: header +16 = 1 frame, the +20
     ///     frame block placed in the trailing bytes, whose first dword puts the frame table 12 bytes (one 3-dword record)
     ///     before the plane list. With <paramref name="frames" /> = 0 the same bytes fail the test (the control).

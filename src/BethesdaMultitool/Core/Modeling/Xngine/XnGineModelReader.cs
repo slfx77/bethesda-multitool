@@ -33,17 +33,21 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     </para>
 ///     <para>
 ///         The document: one scene, one Transform node at the identity holding mesh 0, one primitive per surviving
-///         texture key (<see cref="XnGineModelGeometry" />) with a placeholder material each
-///         (<see cref="XnGineModelMaterials" />; textures and palettes are slice 7's), units from the game's row with the
-///         identity evidence in front, the Y-up basis the reader normalized to (<see cref="XnGineModelBasis" />), the
-///         source provenance (the entry path and the parsed payload's SHA-256), the native rows
-///         (<see cref="XnGineModelNativeState" />) and the coverage (<see cref="XnGineModelCoverage" />).
+///         texture key (<see cref="XnGineModelGeometry" />) with one material each (<see cref="XnGineModelMaterials" />),
+///         the images, palettes and sampler the keys resolve to (<see cref="XnGineModelTextures" />, slice 7: TEXTURE.nnn
+///         records through ART_PAL.COL or the Redguard world palette, BSI images through their own CMAP, solid colors as
+///         base color factors; the portable UVs divide by each primitive's resolved texel size), units from the game's row
+///         with the identity evidence in front, the Y-up basis the reader normalized to (<see cref="XnGineModelBasis" />),
+///         the source provenance (the entry path and the parsed payload's SHA-256), the native rows
+///         (<see cref="XnGineModelNativeState" /> and the texture rows) and the coverage (<see cref="XnGineModelCoverage" />).
 ///     </para>
 ///     <para>
-///         The per-item cache scope is not used: slice 5 resolves no companion, so any scope the registration hands over
-///         is accepted and left untouched (slice 8 brings the composite cache). Inspection reads exactly what conversion
-///         reads and no stage decodes a pixel, so <see cref="SupportsInspectionWithoutPixelDecoding" /> holds; slice 7
-///         must keep it true when it adds images (plan decision D9).
+///         Companions (TEXTURE.nnn, the palettes, WORLD.INI, the BSI entries) come through the read context's resolver, once
+///         each, within the <see cref="ClassicModelCompanions.CompanionAllowanceBytes" /> allowance; BMT's shell serves them
+///         from <see cref="ClassicModelCompanions" />. The per-item cache scope is not used: the companion store lives for
+///         the read (slice 8 brings the composite cache). An inspection read decodes no pixel (plan decision D9): its images
+///         are built from record headers alone, and every pixel operation goes through the <see cref="IXnGineTextureCodec" />,
+///         which only a conversion read calls, so <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
 ///     </para>
 /// </remarks>
 public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
@@ -51,11 +55,31 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
     /// <summary>The largest record the reader loads (<see cref="XnGineModelFormatMetadata.MaximumSourceBytes" />).</summary>
     public const int MaximumSourceBytes = XnGineModelFormatMetadata.MaximumSourceBytes;
 
+    private readonly IXnGineTextureCodec _codec;
+    private readonly long _companionAllowanceBytes;
+
+    /// <summary>Creates the reader with the production codec and the 64 MiB companion allowance.</summary>
+    public XnGineModelReader()
+        : this(XnGineTextureCodec.Instance, ClassicModelCompanions.CompanionAllowanceBytes)
+    {
+    }
+
+    /// <summary>Creates the reader with a given codec (a spy in tests) and companion allowance.</summary>
+    /// <param name="codec">Every pixel operation the reader performs.</param>
+    /// <param name="companionAllowanceBytes">The most companion bytes one read loads.</param>
+    internal XnGineModelReader(IXnGineTextureCodec codec, long companionAllowanceBytes)
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(companionAllowanceBytes);
+        _codec = codec;
+        _companionAllowanceBytes = companionAllowanceBytes;
+    }
+
     /// <inheritdoc />
     public string FormatId => XnGineModelFormatMetadata.FormatId;
 
     /// <inheritdoc />
-    /// <remarks>No stage of this reader decodes an image; slice 5 carries no image at all.</remarks>
+    /// <remarks>An inspection read builds its images from record headers alone and never calls the codec (plan decision D9).</remarks>
     public bool SupportsInspectionWithoutPixelDecoding => true;
 
     /// <inheritdoc />
@@ -117,25 +141,28 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
 
         var pointDomain = XnGineModelGeometry.PointDomainId(item.Reference.SourceId, item.Reference.Path, container,
             mesh.PointListOffset);
-        var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain,
-            static _ => (XnGineModelGeometry.FallbackTextureSize, XnGineModelGeometry.FallbackTextureSize),
-            cancellationToken);
+        var (keys, _) = XnGineModelGeometry.PrimitiveKeys(mesh, planes);
+        var textures = XnGineModelTextures.Resolve(new XnGineTextureRequest(item, context, identity.Game, container, keys,
+            XnGineTextureMode.BindImages, _codec, _companionAllowanceBytes), cancellationToken);
+        diagnostics.AddRange(textures.Diagnostics);
+        var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain, textures.SizeOf, cancellationToken);
         var tiling = mesh.Tiling();
         AddDiagnostics(diagnostics, content, identity, mesh, planes, rules, geometry, tiling, unfold);
         var unreferenced = geometry.UnreferencedPoints(mesh.Points.Count);
 
         var nativeStates = XnGineModelNativeState.Build(new XnGineModelNativeState.Inputs(item, bytes, sha256, mesh,
-            identity, container, planes, rules, geometry, unreferenced, tiling, unfold, context.NativeDetail),
-            cancellationToken);
+            identity, container, planes, rules, geometry, unreferenced, tiling, unfold, context.NativeDetail,
+            textures.Resolutions), cancellationToken).Concat(textures.NativeStates).ToList();
         var name = identity.ObjectId?.ToString(CultureInfo.InvariantCulture) ??
                    Path.GetFileNameWithoutExtension(item.Reference.Path);
         var node = new SceneNode(name, Matrix4x4.Identity, meshIndex: 0) { Role = SceneNodeRole.Transform };
         var units = ClassicModelUnits.For(identity.Game);
         var document = new ModelDocument(FormatId, name, [new SceneDefinition(name, [0])], [node],
-            [new SceneMesh(name, geometry.Primitives)], XnGineModelMaterials.Placeholders(geometry.Keys),
-            sourceIdentity: item.Reference.ToString(), diagnostics: diagnostics,
+            [new SceneMesh(name, geometry.Primitives)], XnGineModelMaterials.Build(textures.Resolutions),
+            images: textures.Images, samplers: textures.Samplers, sourceIdentity: item.Reference.ToString(),
+            diagnostics: diagnostics,
             units: new SceneUnits(units.MetersPerUnit, units.Provenance, identity.Evidence + ": " + units.Evidence),
-            sourceBasis: XnGineModelBasis.Basis, nativeStates: nativeStates)
+            sourceBasis: XnGineModelBasis.Basis, nativeStates: nativeStates, palettes: textures.Palettes)
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256)
         };

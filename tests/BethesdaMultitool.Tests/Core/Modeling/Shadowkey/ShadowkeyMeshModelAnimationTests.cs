@@ -13,7 +13,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 /// <summary>
 ///     The skin alternatives and the animation of the mesh document (cut-2 plan sections 3.4 and 3.5, decisions D4 and
 ///     D5; slices 5 and 6) on the golden animated record, against the Python oracle's digests of the same bytes, each
-///     with its control; and the GLB writer's admission of a multi-skin animated record (cut-2 review finding 1).
+///     with its control; and both writers on a multi-skin animated record with a track on every skin node (cut-2 review
+///     finding 1, option (c), Shared SA-K3).
 /// </summary>
 public class ShadowkeyMeshModelAnimationTests : IDisposable
 {
@@ -105,18 +106,27 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
         Assert.Equal(new[] { "seq00", "seq01" }, document.Animations.Select(static a => a.Name));
         var seq00 = document.Animations[0];
         var seq01 = document.Animations[1];
-        // One track per clip, on the default skin's node (review finding 1, option (a)); skin01 holds frame 0.
+        // One track per skin node per clip (review finding 1, option (c), Shared SA-K3): nodes 0 and 1 carry the same
+        // key and weight arrays, so the alternative skin animates wherever it is drawn.
         Assert.All(document.Animations,
-            static a => Assert.Equal(new[] { 0 }, a.MorphTracks.Select(static t => t.NodeIndex)));
+            static a => Assert.Equal(new[] { 0, 1 }, a.MorphTracks.Select(static t => t.NodeIndex)));
         Assert.All(document.Animations.SelectMany(static a => a.MorphTracks), static t =>
         {
             Assert.Equal(SceneInterpolation.Step, t.Interpolation);
             Assert.Equal(1, t.TargetCount);
         });
+        Assert.All(document.Animations, static a =>
+        {
+            Assert.Equal(a.MorphTracks[0].Times, a.MorphTracks[1].Times);
+            Assert.Equal(a.MorphTracks[0].Weights, a.MorphTracks[1].Weights);
+        });
         Assert.Equal(Seq00Times, Float32Digest(seq00.MorphTracks[0].Times));
         Assert.Equal(Seq00Weights, Float32Digest(seq00.MorphTracks[0].Weights));
         Assert.Equal(Seq01Times, Float32Digest(seq01.MorphTracks[0].Times));
         Assert.Equal(Seq01Weights, Float32Digest(seq01.MorphTracks[0].Weights));
+        // Control: the option-(a) layout drives node 0 alone.
+        Assert.All(WithTracksOnTheDefaultSkinOnly(document).Animations,
+            static a => Assert.Equal(new[] { 0 }, a.MorphTracks.Select(static t => t.NodeIndex)));
         // (1, 2, 3): frame 1 at 0 s and, the derived final key, at 1/3 s; no authored duration.
         Assert.Equal(new[] { 0f, 1f / 3f }, seq01.MorphTracks[0].Times);
         Assert.Equal(new[] { 1f, 1f }, seq01.MorphTracks[0].Weights);
@@ -192,49 +202,40 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
     }
 
     /// <summary>
-    ///     Hop B's shape on the golden multi-skin animated record (cut-2 review finding 1): the GLB writer converts it with
-    ///     the default layers and with every alternative, and Blender carries both clips natively. Shared now permits
-    ///     reported omissions of unselected exclusive morph tracks. Saved GLB channels retain the selected source keys
-    ///     and original durations; a selection with no surviving tracks retains original clip metadata only.
+    ///     Hop B's shape on the golden multi-skin animated record with a track on every skin node (cut-2 review finding
+    ///     1, option (c), Shared SA-K3). GLB: the Default selection converts, animates skin 0 and reports skin 1's track per
+    ///     clip as Dropped <c>draw.exclusive-layer-morph-omitted</c> (in the plan, the write result and the GLB's own
+    ///     carrier) with no <c>draw.morph-target-suppressed</c> row; All animates both skins and omits nothing; an
+    ///     Explicit <c>skin01</c> animates skin 1 alone, omits skin 0's track and keeps every clip's output index.
+    ///     Blender: both clips are carried natively and the package animates both skin nodes. Controls: the option-(a)
+    ///     layout (<see cref="WithTracksOnTheDefaultSkinOnly" />) gives the GLB nothing to omit, holds skin 1 at frame 0
+    ///     under an Explicit <c>skin01</c> selection (every clip fully omitted, <c>outputAnimation</c> null) and animates
+    ///     skin 0 alone in Blender; and without an exclusive group the hidden skin's track is still unsupported.
     /// </summary>
     [Fact]
-    public async Task AMultiSkinAnimatedRecord_PreservesSelectedPlayback_AndReportsExclusiveTrackOmissions()
+    public async Task AMultiSkinAnimatedRecord_AnimatesEverySkinNode_AndTheGlbReportsTheUnselectedTracks()
     {
         var document = Golden();
+        Assert.All(document.Animations, static a => Assert.Equal(2, a.MorphTracks.Count));
 
         var (rows, written, refusal) = await WriteGlbAsync(document, _directory, "default");
         Assert.Null(refusal);
         Assert.Equal(ModelItemOutcome.Converted, written!.Outcome);
-        Assert.DoesNotContain(rows, static r => r.ReasonCode == "draw.morph-target-suppressed");
-        AssertGlbMorphPlayback(document, Path.Combine(_directory, "default.glb"), 0);
+        AssertExclusiveMorphOmissions(document, rows, 1);
+        AssertExclusiveMorphOmissions(document, written.Fidelity.Rows, 1);
+        var graph = AssertGlbMorphPlayback(document, Path.Combine(_directory, "default.glb"), 0);
+        Assert.Null(graph.LogicalNodes[1].Mesh);
+        var carried = graph.Extras!["multitoolFidelity"]!["rows"]!.AsArray()
+            .Where(static row => row!["reasonCode"]!.GetValue<string>() == "draw.exclusive-layer-morph-omitted").ToList();
+        Assert.Equal(document.Animations.Count, carried.Count);
+        Assert.All(carried, static row => Assert.Equal("Dropped", row!["outcome"]!.GetValue<string>()));
 
-        var (_, allWritten, allRefusal) = await WriteGlbAsync(document, _directory, "all",
+        var (allRows, allWritten, allRefusal) = await WriteGlbAsync(document, _directory, "all",
             new ModelLayerSelection(ModelLayerSelectionMode.All));
         Assert.Null(allRefusal);
         Assert.Equal(ModelItemOutcome.Converted, allWritten!.Outcome);
+        AssertExclusiveMorphOmissions(document, allRows);
         AssertGlbMorphPlayback(document, Path.Combine(_directory, "all.glb"), 0, 1);
-
-        var clips = BlenderRows(document)
-            .Where(static r => r.Target.Kind == SceneElementKind.Animation && r.FeatureId == "clip").ToList();
-        Assert.Equal(2, clips.Count);
-        Assert.All(clips, static r => Assert.Equal(ModelFidelityOutcome.Converted, r.Outcome));
-
-        var everyDocument = WithTracksOnEverySkin(document);
-        var (everyRows, everyWritten, everyRefusal) = await WriteGlbAsync(everyDocument, _directory,
-            "every-skin");
-        Assert.Null(everyRefusal);
-        Assert.Equal(ModelItemOutcome.Converted, everyWritten!.Outcome);
-        AssertExclusiveMorphOmissions(everyDocument, everyRows, 1);
-        AssertExclusiveMorphOmissions(everyDocument, everyWritten.Fidelity.Rows, 1);
-        var everyGraph = AssertGlbMorphPlayback(everyDocument, Path.Combine(_directory, "every-skin.glb"), 0);
-        Assert.Null(everyGraph.LogicalNodes[1].Mesh);
-
-        var (everyAllRows, everyAllWritten, everyAllRefusal) = await WriteGlbAsync(everyDocument, _directory,
-            "every-skin-all", new ModelLayerSelection(ModelLayerSelectionMode.All));
-        Assert.Null(everyAllRefusal);
-        Assert.Equal(ModelItemOutcome.Converted, everyAllWritten!.Outcome);
-        AssertExclusiveMorphOmissions(everyDocument, everyAllRows);
-        AssertGlbMorphPlayback(everyDocument, Path.Combine(_directory, "every-skin-all.glb"), 0, 1);
 
         var (explicitRows, explicitWritten, explicitRefusal) = await WriteGlbAsync(document, _directory, "explicit",
             new ModelLayerSelection(ModelLayerSelectionMode.Explicit, ["skin01"]));
@@ -248,18 +249,48 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
         Assert.Equal(document.Animations.Count, metadata.Count);
         for (var index = 0; index < document.Animations.Count; index++)
         {
-            var source = document.Animations[index];
             Assert.Equal(index, metadata[index]!["sourceAnimation"]!.GetValue<int>());
-            Assert.Null(metadata[index]!["outputAnimation"]);
-            Assert.Equal(source.Name, metadata[index]!["name"]!.GetValue<string>());
-            Assert.Equal(source.Timing!.RawRate, metadata[index]!["timing"]!["rawRate"]!.GetValue<double>());
+            Assert.Equal(index, metadata[index]!["outputAnimation"]!.GetValue<int>());
+            Assert.Equal(document.Animations[index].Name, metadata[index]!["name"]!.GetValue<string>());
         }
 
-        // Without an exclusive group, dropping the hidden skin's track is still unsupported.
-        var nonexclusive = new ModelDocument(everyDocument.SourceFormat, everyDocument.Name, everyDocument.Scenes,
-            everyDocument.Nodes, everyDocument.Meshes, everyDocument.Materials, everyDocument.Images,
-            everyDocument.Samplers, everyDocument.Animations, units: everyDocument.Units,
-            sourceBasis: everyDocument.SourceBasis, layerSets: everyDocument.LayerSets.Select(layer =>
+        var clips = BlenderRows(document)
+            .Where(static r => r.Target.Kind == SceneElementKind.Animation && r.FeatureId == "clip").ToList();
+        Assert.Equal(2, clips.Count);
+        Assert.All(clips, static r => Assert.Equal(ModelFidelityOutcome.Converted, r.Outcome));
+        Assert.All(clips, static r => Assert.Equal("animation-native-curves", r.ReasonCode));
+        var channels = await PackageMorphChannelsAsync(document, _directory, "package");
+        Assert.Equal(2, channels.Count);
+        Assert.All(channels, static nodes => Assert.Equal(new[] { 0, 1 }, nodes));
+
+        // Control 1: option (a), the track on skin 0 alone. The GLB has nothing to omit, an Explicit skin01 selection
+        // leaves every clip fully omitted (skin 1 holds frame 0), and Blender animates node 0 alone.
+        var defaultOnly = WithTracksOnTheDefaultSkinOnly(document);
+        Assert.All(defaultOnly.Animations, static a => Assert.Equal(0, Assert.Single(a.MorphTracks).NodeIndex));
+        var (onlyRows, onlyWritten, onlyRefusal) = await WriteGlbAsync(defaultOnly, _directory, "default-skin-only");
+        Assert.Null(onlyRefusal);
+        Assert.Equal(ModelItemOutcome.Converted, onlyWritten!.Outcome);
+        Assert.DoesNotContain(onlyRows, static r => r.ReasonCode == "draw.exclusive-layer-morph-omitted");
+        AssertGlbMorphPlayback(defaultOnly, Path.Combine(_directory, "default-skin-only.glb"), 0);
+        var (onlyExplicitRows, onlyExplicitWritten, onlyExplicitRefusal) = await WriteGlbAsync(defaultOnly, _directory,
+            "default-skin-only-explicit", new ModelLayerSelection(ModelLayerSelectionMode.Explicit, ["skin01"]));
+        Assert.Null(onlyExplicitRefusal);
+        Assert.Equal(ModelItemOutcome.Converted, onlyExplicitWritten!.Outcome);
+        AssertExclusiveMorphOmissions(defaultOnly, onlyExplicitRows, 0);
+        var onlyExplicitGraph = AssertGlbMorphPlayback(defaultOnly,
+            Path.Combine(_directory, "default-skin-only-explicit.glb"), 1);
+        Assert.Empty(onlyExplicitGraph.LogicalAnimations);
+        var onlyMetadata = onlyExplicitGraph.Extras!["multitoolAnimationMetadata"]!["clips"]!.AsArray();
+        Assert.Equal(defaultOnly.Animations.Count, onlyMetadata.Count);
+        Assert.All(onlyMetadata, static clip => Assert.Null(clip!["outputAnimation"]));
+        var onlyChannels = await PackageMorphChannelsAsync(defaultOnly, _directory, "package-default-skin-only");
+        Assert.Equal(2, onlyChannels.Count);
+        Assert.All(onlyChannels, static nodes => Assert.Equal(new[] { 0 }, nodes));
+
+        // Control 2: without an exclusive group, dropping the hidden skin's track is still unsupported.
+        var nonexclusive = new ModelDocument(document.SourceFormat, document.Name, document.Scenes, document.Nodes,
+            document.Meshes, document.Materials, document.Images, document.Samplers, document.Animations,
+            units: document.Units, sourceBasis: document.SourceBasis, layerSets: document.LayerSets.Select(layer =>
                 new SceneLayerSet(layer.Id, layer.Label, layer.Members, layer.DefaultOn, layer.SourceKind)));
         var (rejectedRows, rejectedWritten, rejectedRefusal) = await WriteGlbAsync(nonexclusive, _directory, "nonexclusive");
         Assert.Null(rejectedWritten);
