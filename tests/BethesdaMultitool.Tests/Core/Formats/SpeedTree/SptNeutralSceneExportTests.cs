@@ -131,8 +131,12 @@ public sealed class SptNeutralSceneExportTests
         Assert.SkipWhen(trees is null, "Extracted SpeedTree fixtures not present; set BETHESDA_TEST_DATA_ROOT " +
             "to a repository containing TestOutput/fnv_spt/trees or to that directory.");
 
-        var textures = RealAssetPaths.SampleDirectory("Unpacked_Builds/PC_Final_Unpacked/Data");
-        Assert.SkipWhen(textures is null, RealAssetPaths.SkipMessage("FNV extracted texture data"));
+        // The unpacked PC Final Data when it still holds textures, then the Steam Final texture archives; the
+        // emptied tree's directory alone never satisfies this, so an absent texture set skips instead of failing
+        // the complete-texture fixtures below.
+        var textures = UnpackedBuildFixtures.TextureSources(UnpackedBuildFixtures.PcFinal, out var textureSources);
+        Assert.SkipWhen(textures.Length == 0, textureSources);
+        TestContext.Current.TestOutputHelper?.WriteLine($"textures: {textureSources}");
         var files = RetailTreeNames.Select(name => Path.Combine(trees, name + ".spt")).ToArray();
 
         using var resolver = new NifTextureResolver(textures);

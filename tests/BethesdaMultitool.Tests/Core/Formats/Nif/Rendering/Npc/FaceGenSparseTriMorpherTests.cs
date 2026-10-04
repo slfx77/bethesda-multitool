@@ -11,16 +11,17 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class FaceGenSparseTriMorpherTests
 {
+    /// <summary>The PC mouth morph target: the legacy extract, else the unpacked tree, else the Steam Final archives.</summary>
+    private const string MouthHumanTri = @"Sample\Meshes\meshes_pc\meshes\characters\head\mouthhuman.tri";
+
     [Fact]
     public void Parse_MouthHumanSample_CanDecodeNamedDifferentialRecord()
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var triPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\mouthhuman.tri");
-        Assert.SkipWhen(triPath == null, "Sample mouthhuman.tri not available.");
+        var fixture = UnpackedBuildFixtures.Read(MouthHumanTri);
 
-        var tri = Assert.IsType<TriParser>(TriParser.Parse(File.ReadAllBytes(triPath)));
+        var tri = Assert.IsType<TriParser>(TriParser.Parse(fixture.Data));
         Assert.True(tri.TryGetDifferentialRecord("Aah", out var record));
 
         var deltas = tri.ReadDifferentialRecordDeltas(record);
@@ -33,11 +34,9 @@ public sealed class FaceGenSparseTriMorpherTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var triPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\mouthhuman.tri");
-        Assert.SkipWhen(triPath == null, "Sample mouthhuman.tri not available.");
+        var fixture = UnpackedBuildFixtures.Read(MouthHumanTri);
 
-        var tri = Assert.IsType<TriParser>(TriParser.Parse(File.ReadAllBytes(triPath)));
+        var tri = Assert.IsType<TriParser>(TriParser.Parse(fixture.Data));
         var record = (tri.DifferentialRegionCandidate?.Records.Where(candidate =>
         {
             if (MathF.Abs(candidate.Scale) < 1e-7f)

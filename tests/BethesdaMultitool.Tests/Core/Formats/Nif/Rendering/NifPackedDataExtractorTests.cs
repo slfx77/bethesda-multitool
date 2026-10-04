@@ -6,6 +6,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifPackedDataExtractorTests
 {
     [Fact]
@@ -49,10 +50,7 @@ public sealed class NifPackedDataExtractorTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var nifPath = SampleFileFixture.FindSamplePath(relativePath);
-        Assert.SkipWhen(nifPath is null, $"Sample NIF not available: {relativePath}");
-
-        var data = File.ReadAllBytes(nifPath);
+        var data = UnpackedBuildFixtures.Read(relativePath).Data;
         var info = Assert.IsType<NifInfo>(NifParser.Parse(data));
         Assert.True(info.IsBigEndian);
 

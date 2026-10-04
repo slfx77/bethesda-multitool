@@ -8,6 +8,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifBillboardFacingTests
 {
     private const string FxFireMeshSmall =
@@ -167,10 +168,7 @@ public sealed class NifBillboardFacingTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var path = SampleFileFixture.FindSamplePath(FxFireMeshSmall);
-        Assert.SkipWhen(path is null, "FNV PC FXFireMeshSmall NIF not available");
-
-        var data = File.ReadAllBytes(path);
+        var data = UnpackedBuildFixtures.Read(FxFireMeshSmall).Data;
         var nif = NifParser.Parse(data);
         Assert.NotNull(nif);
         Assert.False(nif.IsBigEndian);

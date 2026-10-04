@@ -563,11 +563,18 @@ public sealed class NifTextureResolverTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var nifPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Unpacked_Builds\360_July_Unpacked\FalloutNV\Data\meshes\architecture\barracks\barracks01.nif");
-        Assert.SkipWhen(nifPath is null, "Unpacked July NIF sample not available");
+        // The subject is loose data-root detection from a loose NIF beside its loose textures, so only the unpacked
+        // July tree can serve it: the July 2010 archive ships barracks01.ddx, and the loose barracks01.dds this test
+        // decodes is a DDX to DDS conversion that no archive carries. An archive stand-in would test something else.
+        const string julyNif =
+            @"Sample\Unpacked_Builds\360_July_Unpacked\FalloutNV\Data\meshes\architecture\barracks\barracks01.nif";
+        var nifPath = UnpackedBuildFixtures.LooseFile(julyNif);
+        Assert.SkipWhen(nifPath is null,
+            "Loose July NIF required: this test detects the data root from a loose file beside its converted " +
+            "textures, which the July 2010 archive (barracks01.ddx only) cannot stand in for. " +
+            UnpackedBuildFixtures.LooseSkipMessage(julyNif));
 
-        Assert.True(NifExportPathResolver.TryDetectDataRoot(nifPath, out var dataRoot));
+        Assert.True(NifExportPathResolver.TryDetectDataRoot(nifPath!, out var dataRoot));
 
         using var resolver = new NifTextureResolver(dataRoot);
         var texture = resolver.GetTexture(@"textures\architecture\barracks\barracks01.dds");

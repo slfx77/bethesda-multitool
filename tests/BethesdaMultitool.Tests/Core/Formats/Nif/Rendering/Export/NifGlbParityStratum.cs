@@ -17,11 +17,21 @@ internal sealed record NifGlbParityStratum(
     string RootDescription,
     Func<string?> ResolveRoot)
 {
-    /// <summary>Resolves a supporting root (the texture data for SpeedTree), or null when the route needs none.</summary>
-    internal Func<string?>? ResolveSupportRoot { get; init; }
+    /// <summary>
+    ///     Resolves the supporting texture sources (the SpeedTree route's: a loose Data directory or texture
+    ///     archives, each accepted by <c>NifTextureResolver</c>), or null when the route needs none.
+    /// </summary>
+    internal Func<string[]?>? ResolveSupportSources { get; init; }
 
-    /// <summary>How the supporting root is resolved.</summary>
+    /// <summary>How the supporting sources are resolved.</summary>
     internal string? SupportDescription { get; init; }
+
+    /// <summary>
+    ///     The unpacked tree an FNV stratum reads. Its loose root serves when it still holds the files; otherwise
+    ///     <see cref="ResolveRoot" /> yields the tree's staged build <c>Data</c> folder and the corpus serves the
+    ///     same paths from its archives (see <c>NifGlbParityCorpus</c>). Null for the strata that read an install.
+    /// </summary>
+    internal UnpackedBuildTree? Tree { get; init; }
 
     /// <summary>Whether at least one inspected file must have been converted from big-endian.</summary>
     internal bool RequiresBigEndianConversion { get; init; }

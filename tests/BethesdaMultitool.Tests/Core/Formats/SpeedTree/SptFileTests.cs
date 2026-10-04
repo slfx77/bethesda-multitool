@@ -7,6 +7,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.SpeedTree;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public class SptFileTests
 {
     private static readonly string?[] ShrubCandidates =
@@ -70,10 +71,7 @@ public class SptFileTests
     public void Parse_WastelandShrub01_HasBranchesLeavesAndBarkTexture()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var path = ResolveShrub();
-        Assert.SkipWhen(path is null, "Missing sample: wastelandshrub01.spt");
-
-        var model = SptFile.Parse(File.ReadAllBytes(path));
+        var model = SptFile.Parse(ResolveShrub());
 
         // Bark texture (a dev-machine absolute .tga path in shipped files).
         Assert.NotNull(model.General.BarkTexturePath);
@@ -119,10 +117,7 @@ public class SptFileTests
         float firstLeafCorner1X)
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var path = SampleFileFixture.FindSamplePath(relativePath);
-        Assert.SkipWhen(path is null, "Missing sample: " + relativePath);
-
-        var model = SptFile.Parse(File.ReadAllBytes(path));
+        var model = SptFile.Parse(UnpackedBuildFixtures.Read(relativePath).Data);
 
         Assert.Equal(branchCount, model.Branches.Count);
         Assert.Equal(leafCount, model.Leaves.Count);
@@ -277,18 +272,25 @@ public class SptFileTests
         Assert.Null(model.Frond); // CFrondEngine ctor default: disabled
     }
 
-    private static string? ResolveShrub()
+    /// <summary>
+    ///     The shrub from the first candidate that resolves (the Xbox 360 Final extract or archive, else the July 2010
+    ///     prototype's), or a skip that carries every candidate's own report.
+    /// </summary>
+    private static byte[] ResolveShrub()
     {
+        var reports = new List<string>(ShrubCandidates.Length);
         foreach (var rel in ShrubCandidates)
         {
-            var p = SampleFileFixture.FindSamplePath(rel!);
-            if (p is not null)
+            if (UnpackedBuildFixtures.TryRead(rel!, out var report) is { } fixture)
             {
-                return p;
+                return fixture.Data;
             }
+
+            reports.Add(report);
         }
 
-        return null;
+        Assert.SkipWhen(true, "Missing sample: wastelandshrub01.spt. " + string.Join(" ", reports));
+        return [];
     }
 
     private static byte[] BuildLeafTableOnlySpt(params (uint Token, object Value)[] entries)

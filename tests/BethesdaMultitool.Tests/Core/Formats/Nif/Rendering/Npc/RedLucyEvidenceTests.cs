@@ -68,16 +68,13 @@ public sealed class RedLucyEvidenceTests(SampleFileFixture samples)
     public void LucassimmsOutfitStaticMetadata_MatchesAcrossPcAndXboxSamples()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var pcNifPath = SampleFileFixture.FindSamplePath(
+        var pcNif = UnpackedBuildFixtures.Read(
             @"Sample\Meshes\meshes_pc\meshes\armor\lucassimms\f\outfitf.nif");
-        var xboxNifPath = SampleFileFixture.FindSamplePath(
+        var xboxNif = UnpackedBuildFixtures.Read(
             @"Sample\Meshes\meshes_360_final\meshes\armor\lucassimms\f\outfitf.nif");
 
-        Assert.SkipWhen(pcNifPath is null, "PC lucassimms OutfitF NIF not available");
-        Assert.SkipWhen(xboxNifPath is null, "Xbox lucassimms OutfitF NIF not available");
-
-        var pcEvidence = LoadOutfitEvidence(pcNifPath);
-        var xboxEvidence = LoadOutfitEvidence(xboxNifPath);
+        var pcEvidence = LoadOutfitEvidence(pcNif.Data);
+        var xboxEvidence = LoadOutfitEvidence(xboxNif.Data);
 
         Assert.NotEmpty(pcEvidence);
         Assert.NotEmpty(xboxEvidence);
@@ -90,17 +87,16 @@ public sealed class RedLucyEvidenceTests(SampleFileFixture samples)
     public void Xbox360LucassimmsSpecularTexture_RemainsUnboundInStaticShaderSlots()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var xboxSpecularPath = SampleFileFixture.FindSamplePath(
+        // The specular companion must exist for the "remains unbound" claim to mean anything; the old gate only
+        // checked the loose file's presence, so reading it (from the loose extract or the X360 textures archive)
+        // and requiring bytes is a strictly stronger check.
+        var xboxSpecular = UnpackedBuildFixtures.Read(
             @"Sample\Textures\textures_360_final\textures\armor\lucassimms\outfitf_s.ddx");
-        var xboxNifPath = SampleFileFixture.FindSamplePath(
+        var xboxNif = UnpackedBuildFixtures.Read(
             @"Sample\Meshes\meshes_360_final\meshes\armor\lucassimms\f\outfitf.nif");
+        Assert.NotEmpty(xboxSpecular.Data);
 
-        Assert.SkipWhen(
-            xboxSpecularPath is null,
-            "Xbox lucassimms specular texture not available");
-        Assert.SkipWhen(xboxNifPath is null, "Xbox lucassimms OutfitF NIF not available");
-
-        var evidence = LoadOutfitEvidence(xboxNifPath);
+        var evidence = LoadOutfitEvidence(xboxNif.Data);
 
         Assert.NotEmpty(evidence);
         Assert.All(
@@ -149,9 +145,9 @@ public sealed class RedLucyEvidenceTests(SampleFileFixture samples)
                 @"textures\armor\lucassimms\outfitm"));
     }
 
-    private static List<OutfitShaderEvidence> LoadOutfitEvidence(string nifPath)
+    private static List<OutfitShaderEvidence> LoadOutfitEvidence(byte[] nifBytes)
     {
-        var workingData = File.ReadAllBytes(nifPath);
+        var workingData = nifBytes;
         var workingInfo = Assert.IsType<NifInfo>(NifParser.Parse(workingData));
 
         using var textureResolver = new NifTextureResolver();

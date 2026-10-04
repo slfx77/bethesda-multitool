@@ -7,6 +7,7 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.SpeedTree;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public class SptGeometryBuilderTests
 {
     // ---- Texture path remapping ----
@@ -155,11 +156,16 @@ public class SptGeometryBuilderTests
     public void Build_RealShrub_ProducesTexturedTree()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var path = SampleFileFixture.FindSamplePath(@"Sample\Meshes\meshes_360_final\trees\wastelandshrub01.spt")
-                   ?? SampleFileFixture.FindSamplePath(@"Sample\Meshes\meshes_360_proto\trees\wastelandshrub01.spt");
-        Assert.SkipWhen(path is null, "Missing sample: wastelandshrub01.spt");
+        // The Xbox 360 Final extract or archive, else the July 2010 prototype's; each candidate reports its own
+        // loose and archive probes when both are absent.
+        var shrub = UnpackedBuildFixtures.TryRead(@"Sample\Meshes\meshes_360_final\trees\wastelandshrub01.spt",
+            out var finalReport);
+        var protoReport = string.Empty;
+        shrub ??= UnpackedBuildFixtures.TryRead(@"Sample\Meshes\meshes_360_proto\trees\wastelandshrub01.spt",
+            out protoReport);
+        Assert.SkipWhen(shrub is null, "Missing sample: wastelandshrub01.spt. " + finalReport + " " + protoReport);
 
-        var model = SptFile.Parse(File.ReadAllBytes(path));
+        var model = SptFile.Parse(shrub!.Data);
         var result = SptGeometryBuilder.Build(model, 0x1234);
 
         Assert.True(result.HasGeometry);

@@ -21,6 +21,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 ///         runs the unconditional and stratum-specific rules. <c>BMT_NIF_PARITY_FULL=1</c> inspects every candidate;
 ///         <c>BMT_REQUIRE_GLTF_VALIDATOR=1</c> makes a missing Khronos validator fail the run.
 ///     </para>
+///     <para>
+///         The FNV strata (S1, S2, S3, S9) read their unpacked tree when it still holds the files and otherwise the
+///         staged build's archives, which carry the same paths (see <see cref="UnpackedBuildFixtures" />); a tree
+///         whose directory exists but holds no candidate no longer passes the root gate, so the stratum skips or
+///         runs from the archives instead of failing on an empty folder.
+///     </para>
 /// </remarks>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -56,31 +62,32 @@ public sealed class NifGlbProductionParityCorpusTests
         var stratum = NifGlbParityCorpus.Stratum(stratumId);
         var root = stratum.ResolveRoot();
         Assert.SkipWhen(root is null, stratum.MissingRootMessage);
-        string? supportRoot = null;
-        if (stratum.ResolveSupportRoot is { } resolveSupport)
+        string[]? supportSources = null;
+        if (stratum.ResolveSupportSources is { } resolveSupport)
         {
-            supportRoot = resolveSupport();
-            Assert.SkipWhen(supportRoot is null,
-                $"{stratum.Description} supporting root not found ({stratum.SupportDescription}). " +
-                RealAssetPaths.SkipMessage("FNV extracted texture data"));
+            supportSources = resolveSupport();
+            Assert.SkipWhen(supportSources is null || supportSources.Length == 0,
+                $"{stratum.Description} supporting texture sources not found ({stratum.SupportDescription}). " +
+                RealAssetPaths.SkipMessage("FNV texture data"));
         }
 
         var validator = NifGlbKhronosValidator.FindExecutable();
         Assert.False(NifGlbKhronosValidator.IsRequired && validator is null,
             $"{NifGlbKhronosValidator.RequireVariable}=1 but no Khronos glTF validator was found.");
 
-        var receipt = NifGlbParityCorpus.Run(stratum, root, supportRoot, validator, NifGlbParityCorpus.FullStratum,
+        var receipt = NifGlbParityCorpus.Run(stratum, root, supportSources, validator, NifGlbParityCorpus.FullStratum,
             TestContext.Current.CancellationToken);
         var violations = NifGlbParityCorpus.Violations(stratum, receipt,
             NifGlbParityRatchet.Load().For(stratum.Id));
         var receiptPath = NifGlbParityCorpus.WriteReceipt(receipt);
         var output = TestContext.Current.TestOutputHelper;
         output?.WriteLine(
-            $"{stratum.Id} {stratum.Description}: candidates {receipt.Candidates}, inspected {receipt.Inspected}, " +
-            $"compared {receipt.Compared}, passed {receipt.Passed}, declined {receipt.Declines.Values.Sum()}, " +
-            $"parse errors {receipt.ParseErrors.Count}, no scene {receipt.NoScene.Count}, " +
-            $"shared validation {receipt.SharedValidation}, failures {receipt.ComparisonFailures}; " +
-            $"validator {receipt.Validator}; ratchet {receipt.Ratchet}; receipt {receiptPath}");
+            $"{stratum.Id} {stratum.Description}: root {receipt.Root}; candidates {receipt.Candidates}, " +
+            $"inspected {receipt.Inspected}, compared {receipt.Compared}, passed {receipt.Passed}, " +
+            $"declined {receipt.Declines.Values.Sum()}, parse errors {receipt.ParseErrors.Count}, " +
+            $"no scene {receipt.NoScene.Count}, shared validation {receipt.SharedValidation}, " +
+            $"failures {receipt.ComparisonFailures}; validator {receipt.Validator}; ratchet {receipt.Ratchet}; " +
+            $"receipt {receiptPath}");
         foreach (var (key, count) in receipt.NativeColorAccessors)
         {
             output?.WriteLine($"  native COLOR_0 {key}: {count}");

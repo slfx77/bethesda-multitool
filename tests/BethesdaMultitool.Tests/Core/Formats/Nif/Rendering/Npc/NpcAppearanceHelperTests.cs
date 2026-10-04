@@ -16,10 +16,21 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
+/// <summary>
+///     Appearance, attachment and animation helpers. The retail cases load their NIFs and KFs through
+///     <see cref="NifSampleLoader" /> (the unpacked PC Final tree, else the Steam Final archives, else skip) and the
+///     Xbox 360 meshes archive through <see cref="RealAssetPaths" />, so <c>BETHESDA_TEST_DATA_ROOT</c> applies to both.
+/// </summary>
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NpcAppearanceHelperTests
 {
-    private static readonly string MaleSampleCharacterRoot = FindMaleSampleCharacterRoot();
+    /// <summary>The Xbox 360 retail meshes archive, relative to <c>Sample/</c>.</summary>
+    private const string XboxFinalMeshesBsa =
+        "Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa";
+
+    /// <summary>The PC Final weapon meshes, relative to <c>Sample/</c>.</summary>
+    private const string PcWeapons = "Unpacked_Builds/PC_Final_Unpacked/Data/meshes/Weapons";
 
     [Fact]
     public void Build_UsesRaceDefaults_MergesGeometryAndTextureCoefficients()
@@ -1158,8 +1169,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var meshesBsa = FindXboxFinalMeshesBsa();
-        Assert.NotNull(meshesBsa);
+        var meshesBsa = ResolveXboxFinalMeshesBsa();
 
         using var meshArchives = MeshArchiveSet.Open(meshesBsa, null);
 
@@ -1190,8 +1200,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var meshesBsa = FindXboxFinalMeshesBsa();
-        Assert.NotNull(meshesBsa);
+        var meshesBsa = ResolveXboxFinalMeshesBsa();
 
         using var meshArchives = MeshArchiveSet.Open(meshesBsa, null);
 
@@ -1222,8 +1231,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var meshesBsa = FindXboxFinalMeshesBsa();
-        Assert.NotNull(meshesBsa);
+        var meshesBsa = ResolveXboxFinalMeshesBsa();
 
         using var meshArchives = MeshArchiveSet.Open(meshesBsa, null);
 
@@ -1254,7 +1262,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var idleKf = LoadNif(Path.Combine(MaleSampleCharacterRoot, "h2hidle.kf"));
+        var idleKf = LoadMaleNif("h2hidle.kf");
         Assert.NotNull(idleKf);
 
         var parentOverride = NpcSkeletonLoader.TryParseSequenceParentBoneName(idleKf.Value.Info);
@@ -1267,7 +1275,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var equipKf = LoadNif(Path.Combine(MaleSampleCharacterRoot, "h2hequip.kf"));
+        var equipKf = LoadMaleNif("h2hequip.kf");
         Assert.NotNull(equipKf);
 
         var parentOverride = NpcSkeletonLoader.TryParseSequenceParentBoneName(equipKf.Value.Info);
@@ -1280,8 +1288,8 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var equipKf = LoadNif(Path.Combine(MaleSampleCharacterRoot, "h2hequip.kf"));
-        var idleKf = LoadNif(Path.Combine(MaleSampleCharacterRoot, "h2hidle.kf"));
+        var equipKf = LoadMaleNif("h2hequip.kf");
+        var idleKf = LoadMaleNif("h2hidle.kf");
         Assert.NotNull(equipKf);
         Assert.NotNull(idleKf);
 
@@ -1330,8 +1338,8 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var skeleton = LoadNif(Path.Combine(MaleSampleCharacterRoot, "skeleton.nif"));
-        var equipKf = LoadNif(Path.Combine(MaleSampleCharacterRoot, "h2hequip.kf"));
+        var skeleton = LoadMaleNif("skeleton.nif");
+        var equipKf = LoadMaleNif("h2hequip.kf");
         Assert.NotNull(skeleton);
         Assert.NotNull(equipKf);
 
@@ -1368,8 +1376,8 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var skeleton = LoadNif(Path.Combine(MaleSampleCharacterRoot, "skeleton.nif"));
-        var equipKf = LoadNif(Path.Combine(MaleSampleCharacterRoot, "h2hequip.kf"));
+        var skeleton = LoadMaleNif("skeleton.nif");
+        var equipKf = LoadMaleNif("h2hequip.kf");
         Assert.NotNull(skeleton);
         Assert.NotNull(equipKf);
 
@@ -1406,7 +1414,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var holsterKf = LoadNif(Path.Combine(MaleSampleCharacterRoot, "2hmHolster.kf"));
+        var holsterKf = LoadMaleNif("2hmHolster.kf");
         Assert.NotNull(holsterKf);
 
         var holsterOverrides = NifAnimationParser.ParseIdlePoseOverrides(
@@ -1430,7 +1438,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var rigid = LoadNif(FindPowerFistRigidPath());
+        var rigid = LoadSampleNif(PcWeapons + "/Hand2Hand/PowerFistRigid.NIF");
         Assert.NotNull(rigid);
 
         var namedTransforms = NifGeometryExtractor.ExtractNamedBoneTransforms(
@@ -1452,7 +1460,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var bat = LoadNif(FindBaseballBatPath());
+        var bat = LoadSampleNif(PcWeapons + "/2HandMelee/BaseballBat.NIF");
         Assert.NotNull(bat);
 
         var result = NpcSkinningResolver.TryResolveModelAttachmentCompensation(
@@ -1492,7 +1500,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var rigid = LoadNif(FindPowerFistRigidPath());
+        var rigid = LoadSampleNif(PcWeapons + "/Hand2Hand/PowerFistRigid.NIF");
         Assert.NotNull(rigid);
 
         var namedTransforms = NifGeometryExtractor.ExtractNamedBoneTransforms(
@@ -1514,7 +1522,7 @@ public sealed class NpcAppearanceHelperTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var weapon = LoadNif(FindTwoHandHandleWeaponPath(fileName));
+        var weapon = LoadSampleNif(PcWeapons + "/2HandHandle/" + fileName);
         Assert.NotNull(weapon);
 
         var analysis = NifSceneGraphWalker.AnalyzeVisControllers(weapon.Value.Data, weapon.Value.Info);
@@ -1584,179 +1592,31 @@ public sealed class NpcAppearanceHelperTests
         };
     }
 
-    private static (byte[] Data, NifInfo Info)? LoadNif(string path)
+    /// <summary>
+    ///     Loads a NIF or KF below the PC Final male character directory through <see cref="NifSampleLoader" />:
+    ///     the unpacked tree, else the Steam Final archives, else the calling test skips. Nullable only so the
+    ///     callers' existing guards keep their shape; a present file that fails to parse fails inside the loader.
+    /// </summary>
+    private static (byte[] Data, NifInfo Info)? LoadMaleNif(string fileName)
     {
-        var fullPath = Path.GetFullPath(path);
-        if (!File.Exists(fullPath))
-        {
-            return null;
-        }
-
-        var data = File.ReadAllBytes(fullPath);
-        var nif = NifParser.Parse(data);
-        return nif != null ? (data, nif) : null;
+        return NifSampleLoader.LoadCharacterNif("_male/" + fileName);
     }
 
-    private static string FindMaleSampleCharacterRoot()
+    /// <summary>Loads any <c>Sample/</c>-relative NIF through <see cref="NifSampleLoader" /> (same contract as <see cref="LoadMaleNif" />).</summary>
+    private static (byte[] Data, NifInfo Info)? LoadSampleNif(string sampleRelativePath)
     {
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 10; i++)
-        {
-            var candidate = Path.Combine(
-                dir,
-                "Sample",
-                "Unpacked_Builds",
-                "PC_Final_Unpacked",
-                "Data",
-                "meshes",
-                "characters",
-                "_male");
-            if (Directory.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = Path.GetDirectoryName(dir)!;
-        }
-
-        return Path.Combine(
-            "Sample",
-            "Unpacked_Builds",
-            "PC_Final_Unpacked",
-            "Data",
-            "meshes",
-            "characters",
-            "_male");
+        return NifSampleLoader.LoadNif(sampleRelativePath);
     }
 
-    private static string? FindXboxFinalMeshesBsa()
+    /// <summary>
+    ///     The Xbox 360 retail meshes archive, or a skip that names it. Resolved through
+    ///     <see cref="RealAssetPaths.SampleFile" /> so the <c>BETHESDA_TEST_DATA_ROOT</c> override applies; the
+    ///     walk-up from the test binary this replaces ignored the override and failed outside the primary checkout.
+    /// </summary>
+    private static string ResolveXboxFinalMeshesBsa()
     {
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 10; i++)
-        {
-            var candidate = Path.Combine(
-                dir,
-                "Sample",
-                "Builds",
-                "Fallout - New Vegas (2010-8-22, X360 - Final)",
-                "Data",
-                "Fallout - Meshes.bsa");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = Path.GetDirectoryName(dir)!;
-        }
-
-        var fallback = Path.Combine(
-            "Sample",
-            "Builds",
-            "Fallout - New Vegas (2010-8-22, X360 - Final)",
-            "Data",
-            "Fallout - Meshes.bsa");
-        return File.Exists(fallback) ? Path.GetFullPath(fallback) : null;
-    }
-
-    private static string FindPowerFistRigidPath()
-    {
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 10; i++)
-        {
-            var candidate = Path.Combine(
-                dir,
-                "Sample",
-                "Unpacked_Builds",
-                "PC_Final_Unpacked",
-                "Data",
-                "meshes",
-                "Weapons",
-                "Hand2Hand",
-                "PowerFistRigid.NIF");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = Path.GetDirectoryName(dir)!;
-        }
-
-        return Path.Combine(
-            "Sample",
-            "Unpacked_Builds",
-            "PC_Final_Unpacked",
-            "Data",
-            "meshes",
-            "Weapons",
-            "Hand2Hand",
-            "PowerFistRigid.NIF");
-    }
-
-    private static string FindBaseballBatPath()
-    {
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 10; i++)
-        {
-            var candidate = Path.Combine(
-                dir,
-                "Sample",
-                "Unpacked_Builds",
-                "PC_Final_Unpacked",
-                "Data",
-                "meshes",
-                "Weapons",
-                "2HandMelee",
-                "BaseballBat.NIF");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = Path.GetDirectoryName(dir)!;
-        }
-
-        return Path.Combine(
-            "Sample",
-            "Unpacked_Builds",
-            "PC_Final_Unpacked",
-            "Data",
-            "meshes",
-            "Weapons",
-            "2HandMelee",
-            "BaseballBat.NIF");
-    }
-
-    private static string FindTwoHandHandleWeaponPath(string fileName)
-    {
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 10; i++)
-        {
-            var candidate = Path.Combine(
-                dir,
-                "Sample",
-                "Unpacked_Builds",
-                "PC_Final_Unpacked",
-                "Data",
-                "meshes",
-                "Weapons",
-                "2HandHandle",
-                fileName);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = Path.GetDirectoryName(dir)!;
-        }
-
-        return Path.Combine(
-            "Sample",
-            "Unpacked_Builds",
-            "PC_Final_Unpacked",
-            "Data",
-            "meshes",
-            "Weapons",
-            "2HandHandle",
-            fileName);
+        var path = RealAssetPaths.SampleFile(XboxFinalMeshesBsa);
+        Assert.SkipWhen(path is null, RealAssetPaths.SkipMessage(XboxFinalMeshesBsa));
+        return path!;
     }
 }
