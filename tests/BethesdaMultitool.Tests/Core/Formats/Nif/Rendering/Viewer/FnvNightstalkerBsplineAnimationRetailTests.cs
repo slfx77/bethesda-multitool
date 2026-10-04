@@ -50,7 +50,11 @@ public sealed class FnvNightstalkerBsplineAnimationRetailTests(ITestOutputHelper
 
         var catalog = Assert.IsType<NifModelFamilyAnimationCatalog>(scene.ModelFamilyAnimations);
         Assert.Equal(NifModelFamilyAnimationResolutionStatus.Resolved, catalog.Status);
-        Assert.Equal(14, catalog.Animations.Count);
+        // The model family spans the sibling mesh archives as the game does: 14 animations in Fallout - Meshes.bsa plus
+        // idleanims\specialidlehitreact.kf, which only Update.bsa carries.
+        Assert.Equal(15, catalog.Animations.Count);
+        Assert.Single(catalog.Animations, static asset => string.Equals(
+            asset.VirtualPath, @"meshes\creatures\nightstalker\idleanims\specialidlehitreact.kf", StringComparison.OrdinalIgnoreCase));
         var attack = Assert.Single(catalog.Animations, static asset =>
             string.Equals(asset.VirtualPath, AnimationPath, StringComparison.OrdinalIgnoreCase));
         var animationData = service.ReadModelFamilyAnimationData(
