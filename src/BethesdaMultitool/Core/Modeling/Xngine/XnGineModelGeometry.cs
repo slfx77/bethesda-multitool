@@ -22,18 +22,27 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         Vertex, provenance Authored.
 ///     </para>
 ///     <para>
-///         Faces: one per plane that reaches the geometry, its size the plane's corner count and its corners sequential
-///         vertex ordinals, in the order <c>(c0, c(n-1), ..., c1)</c>, which reverses the stored orientation to compensate
+///         Faces: one per plane that reaches the geometry (but see the next paragraph for a plane whose corners repeat a
+///         source point), its size the plane's corner count and its corners sequential vertex ordinals, in the order
+///         <c>(c0, c(n-1), ..., c1)</c>, which reverses the stored orientation to compensate
 ///         for the Y negation (<see cref="XnGineModelBasis.WindingRuleId" />). Vertex <c>j</c> of a plane is source corner
 ///         <see cref="CornerOfVertex" />. Triangles: each reference triangle <c>(A, B, C)</c> is written <c>(A, C, B)</c>.
 ///         Collinear corners the corner test dropped stay in the face; their vertices are not referenced by a triangle.
-///         A plane whose corners name one source point twice (147 drawn retail planes in 60 meshes, 135 of them with a
-///         triangle that covers area; slice-5 review receipt <c>measure_review_fixes.json</c>) is written the same way,
-///         as one face whose point indices repeat that point. A Blender mesh cannot hold such a face, so Shared's Blender
-///         admission omits it (a Dropped <c>faces-repeat-vertex</c> row) and its triangles are lost there, while the GLB
-///         draws them. <see cref="XnGineModelGeometryResult.RepeatedPointPlanes" /> lists these planes for the
-///         <c>bmt.xngine.uv-rule</c> row and the <c>bmt.xngine.repeated-point-faces</c> diagnostic; how they should
-///         reach <c>Faces</c> is an open owner question.
+///     </para>
+///     <para>
+///         A plane whose corners name one source point twice (<see cref="RepeatsSourcePoint" />; 147 drawn retail planes
+///         in 60 meshes, 135 of them with a triangle that covers area) cannot be one face: a Blender mesh cannot hold a
+///         face that repeats a point, so Shared's Blender admission would omit it with its triangles (a Dropped
+///         <c>faces-repeat-vertex</c> row). Such a plane reaches <c>Faces</c> under <see cref="RepeatedPointFaceRuleId" />
+///         instead (owner rule "as visually lossless as possible", slice-5 finding 1 option (b)): its vertices are laid
+///         out exactly as a one-face plane's, and it contributes one 3-corner face per kept reference triangle that names
+///         three distinct points, listing the triangle's corners <c>(A, C, B)</c> as the triangle indices do, with one
+///         <c>xngine.plane</c> value per face and one <c>xngine.uv16</c> tuple per face corner. A kept triangle that names a
+///         point twice covers no area; it is left out of <c>Faces</c> and stays in the triangle indices, which remain the
+///         reference triangulation. Retail (slice-7 receipt <c>measure_slice7.json</c>): 585 kept triangles, 493 faces
+///         written, 92 left out (every one of zero area), and 12 planes keep no face (every kept triangle names a point
+///         twice). The plane's stored corner list, the faces and the rule are kept in the <c>bmt.xngine.uv-rule</c> row
+///         (<see cref="XnGineModelGeometryResult.RepeatedPointPlanes" />), so a corner no face reaches loses nothing.
 ///     </para>
 ///     <para>
 ///         Point indices: every primitive of the mesh declares the header's point count and the source point index of
@@ -76,6 +85,17 @@ internal static class XnGineModelGeometry
     ///     <c>DefaultTextureSize</c>, Assumed. Slice 5 resolves no texture, so every primitive uses it.
     /// </summary>
     public const int FallbackTextureSize = 64;
+
+    /// <summary>The rule a drawn plane whose corners name one source point twice reaches <c>Faces</c> by (see the type remarks).</summary>
+    public const string RepeatedPointFaceRuleId = "bmt.xngine.repeated-point-faces-as-triangles/1";
+
+    /// <summary>The rule <see cref="RepeatedPointFaceRuleId" /> names, as the <c>bmt.xngine.uv-rule</c> row states it.</summary>
+    public const string RepeatedPointFaceRule =
+        "a drawn plane whose corners name one source point twice reaches Faces as its kept reference triangles that name " +
+        "three distinct points, one 3-corner face each listing (A, C, B) like the triangle indices, with one xngine.plane " +
+        "value per face and one xngine.uv16 tuple per face corner; a kept triangle that names a point twice covers no area " +
+        "and is left out of Faces (the triangle indices keep it); the plane's vertices, one per stored corner, are laid " +
+        "out as a one-face plane's; every other drawn plane is one face of all its corners";
 
     /// <summary>The largest coordinate magnitude a float32 holds exactly.</summary>
     private const int ExactFloatLimit = 1 << 24;
@@ -146,26 +166,16 @@ internal static class XnGineModelGeometry
             Math.Abs((long)point.X) >= ExactFloatLimit || Math.Abs((long)point.Y) >= ExactFloatLimit ||
             Math.Abs((long)point.Z) >= ExactFloatLimit);
         var primitives = new ScenePrimitive[keys.Count];
+        var repeated = new List<XnGineRepeatedPointPlane>();
         for (var index = 0; index < keys.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             primitives[index] = BuildPrimitive(mesh, planes, rules, keys[index], index, pointDomainId,
-                textureSize(keys[index]), poses, cancellationToken);
+                textureSize(keys[index]), poses, repeated, cancellationToken);
         }
 
-        var repeated = new List<int>();
-        var repeatedWithArea = 0;
-        for (var k = 0; k < mesh.Planes.Count; k++)
-        {
-            if (planes[k].IsOmitted || !RepeatsSourcePoint(mesh.Planes[k]))
-            {
-                continue;
-            }
-
-            repeated.Add(k);
-            repeatedWithArea += CoversArea(mesh, mesh.Planes[k], planes[k]) ? 1 : 0;
-        }
-
+        repeated.Sort(static (a, b) => a.Plane.CompareTo(b.Plane));
+        var repeatedWithArea = repeated.Count(plane => CoversArea(mesh, mesh.Planes[plane.Plane], planes[plane.Plane]));
         return new XnGineModelGeometryResult(primitives, keys, emptied, rounded, repeated, repeatedWithArea);
     }
 
@@ -218,6 +228,29 @@ internal static class XnGineModelGeometry
         return false;
     }
 
+    /// <summary>
+    ///     Splits a drawn plane's kept triangles (<see cref="XnGineRepeatedPointPlane" />): the ones that name three distinct
+    ///     source points, which become its faces, and the ones that name a point twice, which are left out of
+    ///     <c>Faces</c> (they cover no area). Both keep fan order and the reference orientation.
+    /// </summary>
+    public static (IReadOnlyList<XnGineCornerTriangle> Faces, IReadOnlyList<XnGineCornerTriangle> LeftOut)
+        SplitRepeatedPointTriangles(XnGinePlane plane, XnGineTriangulatedPlane triangulated)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        ArgumentNullException.ThrowIfNull(triangulated);
+        var faces = new List<XnGineCornerTriangle>();
+        var leftOut = new List<XnGineCornerTriangle>();
+        foreach (var triangle in triangulated.Triangles)
+        {
+            var a = plane.Points[triangle.A].PointIndex;
+            var b = plane.Points[triangle.B].PointIndex;
+            var c = plane.Points[triangle.C].PointIndex;
+            (a != b && b != c && a != c ? faces : leftOut).Add(triangle);
+        }
+
+        return (faces, leftOut);
+    }
+
     /// <summary>True when one of the plane's kept triangles covers area (its exact integer cross product is not zero).</summary>
     private static bool CoversArea(XnGineMesh mesh, XnGinePlane plane, XnGineTriangulatedPlane triangulated)
     {
@@ -236,11 +269,13 @@ internal static class XnGineModelGeometry
 
     /// <summary>
     ///     One primitive: every plane of <paramref name="key" /> that reaches the geometry, in plane order; with
-    ///     <paramref name="poses" />, Flat and carrying the later poses as morph targets.
+    ///     <paramref name="poses" />, Flat and carrying the later poses as morph targets. A plane whose corners name a
+    ///     point twice is written under <see cref="RepeatedPointFaceRuleId" /> and appended to <paramref name="repeated" />.
     /// </summary>
     private static ScenePrimitive BuildPrimitive(XnGineMesh mesh, IReadOnlyList<XnGineTriangulatedPlane> planes,
         IReadOnlyList<XnGineUvRuleResult> rules, XnGineTextureKey key, int materialIndex, string pointDomainId,
-        (int Width, int Height) size, IXnGinePoseStack? poses, CancellationToken cancellationToken)
+        (int Width, int Height) size, IXnGinePoseStack? poses, List<XnGineRepeatedPointPlane> repeated,
+        CancellationToken cancellationToken)
     {
         var scaleU = 1f / size.Width;
         var scaleV = 1f / size.Height;
@@ -279,13 +314,33 @@ internal static class XnGineModelGeometry
                 vertices.Add(new SceneVertex(new Vector3(point.X, -(float)point.Y, point.Z), normal, Vector4.One,
                     new Vector2(uv.U / XnGineMesh.TextureDivisor * scaleU, uv.V / XnGineMesh.TextureDivisor * scaleV)));
                 points.Add(corner.PointIndex);
-                faceCorners.Add(first + j);
-                storedUv.Add(checked((short)corner.U));
-                storedUv.Add(checked((short)corner.V));
             }
 
-            faceSizes.Add(count);
-            planeOrdinals.Add(k);
+            if (RepeatsSourcePoint(plane))
+            {
+                var (written, leftOut) = SplitRepeatedPointTriangles(plane, planes[k]);
+                foreach (var triangle in written)
+                {
+                    AddFaceCorner(plane, count, first, triangle.A, faceCorners, storedUv);
+                    AddFaceCorner(plane, count, first, triangle.C, faceCorners, storedUv);
+                    AddFaceCorner(plane, count, first, triangle.B, faceCorners, storedUv);
+                    faceSizes.Add(3);
+                    planeOrdinals.Add(k);
+                }
+
+                repeated.Add(new XnGineRepeatedPointPlane(k, materialIndex, first, written, leftOut));
+            }
+            else
+            {
+                for (var j = 0; j < count; j++)
+                {
+                    AddFaceCorner(plane, count, first, CornerOfVertex(count, j), faceCorners, storedUv);
+                }
+
+                faceSizes.Add(count);
+                planeOrdinals.Add(k);
+            }
+
             foreach (var triangle in planes[k].Triangles)
             {
                 indices.Add(first + CornerOfVertex(count, triangle.A));
@@ -312,6 +367,19 @@ internal static class XnGineModelGeometry
                 ? SceneNormalProvenanceKind.Authored
                 : SceneNormalProvenanceKind.Flat)
         };
+    }
+
+    /// <summary>
+    ///     Appends one face corner: the vertex of source corner <paramref name="corner" /> of a plane of
+    ///     <paramref name="count" /> corners whose first vertex is <paramref name="first" />, and the corner's stored u and
+    ///     v to the <c>xngine.uv16</c> stream.
+    /// </summary>
+    private static void AddFaceCorner(XnGinePlane plane, int count, int first, int corner, List<int> faceCorners,
+        List<short> storedUv)
+    {
+        faceCorners.Add(first + CornerOfVertex(count, corner));
+        storedUv.Add(checked((short)plane.Points[corner].U));
+        storedUv.Add(checked((short)plane.Points[corner].V));
     }
 
     /// <summary>Little-endian int16 bytes, the storage <see cref="SceneAttributeStream" /> requires.</summary>

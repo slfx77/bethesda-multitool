@@ -304,7 +304,7 @@ def mesh_expectation(record, shape="standalone"):
         for index, sequence in enumerate(record["sequences"]):
             times, weights = clip_arrays(record, sequence)
             digests["clips"].append({
-                "name": f"seq{index:02d}", "keys": len(times), "rate": sequence[2], "tracks": 1,
+                "name": f"seq{index:02d}", "keys": len(times), "rate": sequence[2], "tracks": skins,
                 "times": sha(times.astype("<f4").tobytes()), "weights": sha(weights.astype("<f4").tobytes()),
             })
     for block in record["skin_blocks"][:skins]:
@@ -904,7 +904,8 @@ def selfcheck(out):
           [c["keys"] for c in expectation["digests"]["clips"]] == [2, 2])
     check("animated golden: two skins in an exclusive group, each its own node",
           expectation["document"]["layerSets"] == 2 and expectation["document"]["nodes"] == 2)
-    check("animated golden: one track per clip", [c["tracks"] for c in expectation["digests"]["clips"]] == [1, 1])
+    check("animated golden: one track per skin node per clip (SA-K3)",
+          [c["tracks"] for c in expectation["digests"]["clips"]] == [2, 2])
     check("animated golden diagnostics", expectation["diagnostics"] == [
         "bmt.shadowkey.mesh.magenta-opaque", "bmt.shadowkey.mesh.skin-selection",
         "bmt.shadowkey.mesh.step-interpolation"])

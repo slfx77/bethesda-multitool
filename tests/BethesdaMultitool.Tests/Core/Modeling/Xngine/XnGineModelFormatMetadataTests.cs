@@ -76,9 +76,20 @@ public class XnGineModelFormatMetadataTests
         Assert.Equal(new[]
             {
                 "recognition", "supported-key", "3dc-shape", "fxart-tags", "not-a-model", "game-identification",
-                "game-unknown", "units", "budgets", "corrupt-input"
+                "game-unknown", "units", "textures", "palettes", "budgets", "corrupt-input"
             },
             rules.Select(r => r.Id).ToArray());
+
+        // Slice 7: the texture and palette rules name the recipes, rule ids and diagnostics the reader uses.
+        var textures = Assert.Single(rules, r => r.Id == "textures");
+        Assert.Contains(XnGineModelTextures.Frame0Recipe, textures.Handling, StringComparison.Ordinal);
+        Assert.Contains("indices unchanged; palette expanded by", textures.Handling, StringComparison.Ordinal);
+        Assert.Contains(XnGineModelDiagnostics.TextureMissing, textures.Handling, StringComparison.Ordinal);
+        var palettes = Assert.Single(rules, r => r.Id == "palettes");
+        Assert.Contains(XnGineModelPalettes.ColRuleId, palettes.Handling, StringComparison.Ordinal);
+        Assert.Contains(XnGineModelPalettes.Vga6RuleId, palettes.Handling, StringComparison.Ordinal);
+        Assert.Contains(XnGineModelPalettes.OpaqueRuleId, palettes.Handling, StringComparison.Ordinal);
+        Assert.Contains("source.palette-provenance-omitted", palettes.Handling, StringComparison.Ordinal);
 
         var fxart = Assert.Single(rules, r => r.Id == "fxart-tags");
         Assert.Contains(XnGineModelFormatMetadata.FxartUnsupportedReason, fxart.Handling, StringComparison.Ordinal);

@@ -19,8 +19,20 @@ internal static class XnGineModelDiagnostics
     /// <summary>A Daggerfall record whose object id no container supplied, so the unfold cannot be decided and is not applied.</summary>
     public const string UnfoldUndetermined = "bmt.xngine.uv-unfold-undetermined";
 
-    /// <summary>Texture sizes are not resolved; portable UVs divide by the legacy 64-texel fallback (Assumed).</summary>
+    /// <summary>
+    ///     Some primitives have no resolved texture size (no texture resolved, or a <c>.3DC</c> whose UVs are undecoded), so
+    ///     their portable UVs divide by the legacy 64-texel fallback (Assumed); raised by <see cref="XnGineModelTextures" />.
+    /// </summary>
     public const string TextureSizeAssumed = "bmt.xngine.texture-size-assumed";
+
+    /// <summary>Texture keys that resolve to no image or color and keep a placeholder material, each with its reason.</summary>
+    public const string TextureMissing = "bmt.xngine.texture-missing";
+
+    /// <summary>Images that hold more than frame 0: the carried PNG is a frame-0 derivation, which both writers report Degraded.</summary>
+    public const string TextureFrame0 = "bmt.xngine.texture-frame0";
+
+    /// <summary>The palette of a Redguard mesh is chosen by an assumed rule (a loose mesh, or a ROB whose WORLD.INI palette is unavailable).</summary>
+    public const string PaletteAssumed = "bmt.xngine.palette-assumed";
 
     /// <summary>Planes yield no triangle and are carried only in <c>bmt.xngine.omitted-planes</c> (plan D5).</summary>
     public const string OmittedPlanes = "bmt.xngine.omitted-planes";
@@ -29,9 +41,10 @@ internal static class XnGineModelDiagnostics
     public const string OmittedTriangles = "bmt.xngine.omitted-triangles";
 
     /// <summary>
-    ///     Drawn planes whose corners name one source point twice: each face repeats a point, which a Blender mesh cannot
-    ///     hold, so Shared's Blender admission omits it (Dropped <c>faces-repeat-vertex</c>) while the GLB keeps its
-    ///     triangles (147 retail planes in 60 meshes, 135 with area; how they should reach Faces is an open owner question).
+    ///     Drawn planes whose corners name one source point twice: one face of all their corners would repeat a point,
+    ///     which a Blender mesh cannot hold, so each reaches Faces as its kept triangles that name three distinct points
+    ///     (<see cref="XnGineModelGeometry.RepeatedPointFaceRuleId" />; 147 retail planes in 60 meshes, 135 with area, 493
+    ///     faces, 92 zero-area triangles left out of Faces).
     /// </summary>
     public const string RepeatedPointFaces = "bmt.xngine.repeated-point-faces";
 
@@ -51,10 +64,11 @@ internal static class XnGineModelDiagnostics
     }
 
     /// <summary>
-    ///     Appends the geometry diagnostics both XnGine readers raise, in this order: the texture-size fallback (always),
-    ///     then, when they occur, the omitted planes, the omitted zero-area triangles, the faces that repeat a source point,
-    ///     the folded fan triangles and a position rounded to float32. The <c>.3D</c> reader raises them between its
-    ///     header and tiling diagnostics; the <c>.3DC</c> reader beside its own.
+    ///     Appends the geometry diagnostics both XnGine readers raise, in this order, when they occur: the omitted planes,
+    ///     the omitted zero-area triangles, the faces that repeat a source point, the folded fan triangles and a position
+    ///     rounded to float32. The <c>.3D</c> reader raises them between its header and tiling diagnostics; the <c>.3DC</c>
+    ///     reader beside its own. (The texture-size fallback, raised here through slice 6, is the texture resolution's since
+    ///     slice 7, which knows which primitives resolved a size.)
     /// </summary>
     public static void AddGeometry(List<SceneDiagnostic> diagnostics, IReadOnlyList<XnGineTriangulatedPlane> planes,
         XnGineModelGeometryResult geometry)
@@ -62,11 +76,6 @@ internal static class XnGineModelDiagnostics
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(planes);
         ArgumentNullException.ThrowIfNull(geometry);
-        diagnostics.Add(Create(TextureSizeAssumed, string.Create(CultureInfo.InvariantCulture,
-            $"textures are not resolved by this reader yet; portable UVs divide the reference texel coordinates by the " +
-            $"legacy {XnGineModelGeometry.FallbackTextureSize}-texel fallback (Assumed) and every primitive carries a " +
-            $"placeholder material named TEXTURE.aaa#r")));
-
         var omitted = planes.Where(static plane => plane.IsOmitted).ToList();
         if (omitted.Count > 0)
         {
@@ -93,10 +102,14 @@ internal static class XnGineModelDiagnostics
         {
             diagnostics.Add(Create(RepeatedPointFaces, string.Create(CultureInfo.InvariantCulture,
                 $"{geometry.RepeatedPointPlanes.Count} drawn plane(s) name one source point at two corners (planes " +
-                $"{DescribeOrdinals(geometry.RepeatedPointPlanes)}; {geometry.RepeatedPointPlanesWithArea} with a " +
-                $"triangle that covers area); each is written as one face whose point indices repeat that point, which " +
-                $"a Blender mesh cannot hold, so the Blender package omits the face and its triangles while the GLB " +
-                $"draws them (counted in bmt.xngine.uv-rule; how such planes should reach Faces is an open question)")));
+                $"{DescribeOrdinals(geometry.RepeatedPointPlaneOrdinals)}; {geometry.RepeatedPointPlanesWithArea} with a " +
+                $"triangle that covers area); one face of all its corners would repeat a point, which a Blender mesh " +
+                $"cannot hold, so each reaches Faces as its kept triangles that name three distinct points " +
+                $"({geometry.RepeatedPointFaces} 3-corner faces), leaving {geometry.RepeatedPointTrianglesLeftOut} kept " +
+                $"triangle(s) that name a point twice, which cover no area, out of Faces " +
+                $"({geometry.RepeatedPointPlanesWithoutFace} plane(s) keep no face); the triangle indices are unchanged " +
+                $"and bmt.xngine.uv-rule keeps every such plane's stored corners and faces " +
+                $"({XnGineModelGeometry.RepeatedPointFaceRuleId})")));
         }
 
         var folded = planes.Sum(static plane => plane.FoldedTriangles);

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Xngine;
@@ -125,6 +126,164 @@ internal static class Redguard3DcModelTestSupport
             SceneInterpolation.Step => Key(k),
             SceneInterpolation.Linear => Key(k).Zip(Key(k + 1), (a, b) =>
                 a + (b - a) * ((time - times[k]) / (times[k + 1] - times[k]))).ToArray(),
+            _ => throw new NotSupportedException("Only Step and Linear are sampled here.")
+        };
+    }
+
+    /// <summary>
+    ///     Samples a clip's per-target curves at <paramref name="time" /> seconds into a weight vector of
+    ///     <paramref name="targets" /> (0 for a target no curve drives), independently of Shared's evaluator: before a
+    ///     curve's first key its value, at or after its last key its value, else Step holds the key at or before the time
+    ///     and Linear interpolates between the two keys around it.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A curve is neither Step nor Linear, or not keyed.</exception>
+    public static float[] Sample(SceneAnimation clip, int targets, float time)
+    {
+        var weights = new float[targets];
+        foreach (var track in clip.MorphTargetTracks)
+        {
+            var curve = track.Weight;
+            if (curve.State != SceneAnimationChannelState.Keyed || curve.ComponentCount != 1)
+            {
+                throw new NotSupportedException("Only keyed scalar curves are sampled here.");
+            }
+
+            weights[track.TargetIndex] = SampleScalar(curve.Times, curve.Values, curve.Interpolation, time);
+        }
+
+        return weights;
+    }
+
+    /// <summary>The time a clip's last key sits at, over its whole-vector and per-target morph tracks.</summary>
+    public static float ClipEnd(SceneAnimation clip)
+    {
+        return clip.MorphTracks.Select(static track => track.Times[^1])
+            .Concat(clip.MorphTargetTracks.Select(static track => track.Weight.Times[^1]))
+            .DefaultIfEmpty(0f).Max();
+    }
+
+    /// <summary>
+    ///     The slice-6 form of the pose clip, for controls: one whole-vector Step track on node 0 over the N - 1 targets,
+    ///     keys at <c>i / 15</c> s for i = 0 .. N (the last the derived final key repeating frame N - 1), one-hot weights,
+    ///     the same timing declaration as the reader's clip.
+    /// </summary>
+    public static SceneAnimation OneHotClip(int frameCount, SceneAnimationTiming? timing)
+    {
+        var targets = frameCount - 1;
+        var times = new float[frameCount + 1];
+        var weights = new float[(frameCount + 1) * targets];
+        for (var key = 0; key <= frameCount; key++)
+        {
+            times[key] = key / 15f;
+            var frame = Math.Min(key, frameCount - 1);
+            if (frame > 0)
+            {
+                weights[key * targets + frame - 1] = 1f;
+            }
+        }
+
+        return new SceneAnimation("poses", [new SceneMorphTrack(0, targets, times, weights, SceneInterpolation.Step)],
+            timing: timing);
+    }
+
+    /// <summary>
+    ///     Shared's Blender native-animation byte charge for a document whose clips are Step or Linear morph clips without
+    ///     clocks, restated from <c>BlendAnimationAdmission.Validate</c> (Shared <c>78c4ef42</c>, the same at <c>63433c06</c>,
+    ///     <c>src/Slfx77.Multitool.Media.Blender/BlendAnimationAdmission.cs</c>) and the importer's matching 128 MiB check
+    ///     (<c>_animation_owner_reserve</c> and <c>_animation_prepare</c> in <c>Python/import_model.py</c>): every channel
+    ///     costs keys x (1 + width) x 4 numeric bytes plus keys x width x fanout x 80 native bytes, fanout being the node
+    ///     mesh's primitive count; a whole-vector track is one channel of width N - 1 and a per-target curve one channel of
+    ///     width 1; and each clip pays the morph owner's rest reset, targets x fanout x 80, once per animated node.
+    /// </summary>
+    public static long BlenderAnimationBytes(ModelDocument document)
+    {
+        long bytes = 0;
+        foreach (var clip in document.Animations)
+        {
+            var owners = new HashSet<int>();
+            foreach (var (node, keys, width) in clip.MorphTracks.Select(static t => (t.NodeIndex, t.Times.Count, t.TargetCount))
+                         .Concat(clip.MorphTargetTracks.Select(static t => (t.NodeIndex, t.Weight.Times.Count, 1))))
+            {
+                var mesh = document.Meshes[document.Nodes[node].MeshIndex!.Value];
+                var fanout = mesh.Primitives.Count;
+                bytes += (long)keys * (1 + width) * 4 + (long)keys * width * fanout * 80;
+                if (owners.Add(node))
+                {
+                    bytes += (long)mesh.Primitives[0].MorphTargets.Count * fanout * 80;
+                }
+            }
+        }
+
+        return bytes;
+    }
+
+    /// <summary>Shared's Blender native-animation budget, 128 MiB (<c>BlendAnimationAdmission.MaximumBytes</c>).</summary>
+    public const long BlenderAnimationBudget = 128L * 1024 * 1024;
+
+    /// <summary>
+    ///     The weights sampler of a GLB's one animation channel, read from its JSON and BIN chunks with no glTF library:
+    ///     the key times, the flattened weights (keys x targets) and the interpolation.
+    /// </summary>
+    public static (float[] Times, float[] Weights, string Interpolation) GlbWeightsSampler(byte[] glb)
+    {
+        Assert.Equal("glTF"u8.ToArray(), glb[..4]);
+        var jsonLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(glb.AsSpan(12));
+        Assert.Equal(0x4E4F534Au, BinaryPrimitives.ReadUInt32LittleEndian(glb.AsSpan(16)));
+        var root = JsonNode.Parse(Encoding.UTF8.GetString(glb, 20, jsonLength))!;
+        var binStart = 20 + jsonLength;
+        var binLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(glb.AsSpan(binStart));
+        Assert.Equal(0x004E4942u, BinaryPrimitives.ReadUInt32LittleEndian(glb.AsSpan(binStart + 4)));
+        var bin = glb.AsSpan(binStart + 8, binLength).ToArray();
+        var animation = Assert.Single(root["animations"]!.AsArray())!;
+        var channel = Assert.Single(animation["channels"]!.AsArray())!;
+        Assert.Equal("weights", channel["target"]!["path"]!.GetValue<string>());
+        var sampler = animation["samplers"]![channel["sampler"]!.GetValue<int>()]!;
+        return (Floats(root, bin, sampler["input"]!.GetValue<int>()), Floats(root, bin, sampler["output"]!.GetValue<int>()),
+            sampler["interpolation"]?.GetValue<string>() ?? "LINEAR");
+    }
+
+    /// <summary>A float32 SCALAR accessor's values.</summary>
+    private static float[] Floats(JsonNode root, byte[] bin, int accessorIndex)
+    {
+        var accessor = root["accessors"]![accessorIndex]!;
+        Assert.Equal(5126, accessor["componentType"]!.GetValue<int>());
+        Assert.Equal("SCALAR", accessor["type"]!.GetValue<string>());
+        var view = root["bufferViews"]![accessor["bufferView"]!.GetValue<int>()]!;
+        Assert.Null(view["byteStride"]);
+        var offset = (view["byteOffset"]?.GetValue<int>() ?? 0) + (accessor["byteOffset"]?.GetValue<int>() ?? 0);
+        var values = new float[accessor["count"]!.GetValue<int>()];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = BinaryPrimitives.ReadSingleLittleEndian(bin.AsSpan(offset + 4 * i));
+        }
+
+        return values;
+    }
+
+    /// <summary>One scalar curve sampled as <see cref="Sample(SceneAnimation, int, float)" /> describes.</summary>
+    private static float SampleScalar(IReadOnlyList<float> times, IReadOnlyList<float> values,
+        SceneInterpolation interpolation, float time)
+    {
+        if (time <= times[0])
+        {
+            return values[0];
+        }
+
+        if (time >= times[^1])
+        {
+            return values[^1];
+        }
+
+        var k = 0;
+        while (times[k + 1] <= time)
+        {
+            k++;
+        }
+
+        return interpolation switch
+        {
+            SceneInterpolation.Step => values[k],
+            SceneInterpolation.Linear => values[k] + (values[k + 1] - values[k]) * ((time - times[k]) / (times[k + 1] - times[k])),
             _ => throw new NotSupportedException("Only Step and Linear are sampled here.")
         };
     }

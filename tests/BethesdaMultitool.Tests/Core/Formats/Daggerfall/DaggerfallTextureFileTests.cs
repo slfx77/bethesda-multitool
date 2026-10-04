@@ -1,5 +1,6 @@
 using System.Text;
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
@@ -274,5 +275,46 @@ public class DaggerfallTextureFileTests
         var file = BuildSingleRecord(4, 1, compression, 1, [.. rowHeaders, .. row]);
 
         Assert.Throws<InvalidDataException>(() => DaggerfallTextureFile.Parse(file, "TEXTURE.010"));
+    }
+
+    // ---- Slice 7 (cut 1c): one record at a time, with the by-name refusal scoped to Daggerfall.
+
+    [Fact]
+    public void DecodeRecord_DecodesOneRecordExactlyAsParseDoes()
+    {
+        var file = BuildSingleRecord(2, 2, 0, 1, BuildStridedRows(2, [[1, 2], [3, 4]]));
+
+        var parsed = DaggerfallTextureFile.Parse(file, "TEXTURE.010").Records[0];
+        var decoded = DaggerfallTextureFile.DecodeRecord(file, "TEXTURE.010", 0, BethesdaGame.Daggerfall);
+
+        Assert.Equal(parsed.Frames[0].Indices, decoded.Frames[0].Indices);
+        Assert.Equal((parsed.Index, parsed.OffsetX, parsed.OffsetY, parsed.Compression),
+            (decoded.Index, decoded.OffsetX, decoded.OffsetY, decoded.Compression));
+        Assert.Equal(parsed.Header, decoded.Header);
+        Assert.Equal(parsed.ConsumedRange, decoded.ConsumedRange);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, decoded.Frames[0].Indices);
+
+        // Control: an index outside the record count is refused, not read past the table.
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DaggerfallTextureFile.DecodeRecord(file, "TEXTURE.010", 1, BethesdaGame.Daggerfall));
+    }
+
+    [Theory]
+    [InlineData("TEXTURE.215")]
+    [InlineData("TEXTURE.217")]
+    [InlineData("TEXTURE.436")]
+    public void DecodeRecord_RefusesTheMalformedNamesForDaggerfallAlone_AndRedguardDecodesThem(string name)
+    {
+        var file = BuildSingleRecord(2, 1, 0, 1, BuildStridedRows(2, [[9, 8]]));
+
+        // Daggerfall: the reference's by-name refusal, as Parse applies it unconditionally.
+        Assert.Throws<NotSupportedException>(() =>
+            DaggerfallTextureFile.DecodeRecord(file, name, 0, BethesdaGame.Daggerfall));
+        Assert.Throws<NotSupportedException>(() => DaggerfallTextureFile.Parse(file, name));
+
+        // Redguard reuses the numbering with real textures (sets 215, 217 and 436 are referenced by 1,059 planes,
+        // slice-2 measurement M-F), so the same bytes decode under its name.
+        var decoded = DaggerfallTextureFile.DecodeRecord(file, name, 0, BethesdaGame.Redguard);
+        Assert.Equal(new byte[] { 9, 8 }, decoded.Frames[0].Indices);
     }
 }

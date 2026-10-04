@@ -6,12 +6,29 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 
 /// <summary>
 ///     The pose clip of a Redguard <c>.3DC</c> document (cut-1c plan section 4, "Clip"): one <see cref="SceneAnimation" />
-///     named <see cref="ClipName" /> holding one <see cref="SceneMorphTrack" /> on node 0 over the N-1 pose targets, with
-///     key times <c>i / 15</c> s for frames <c>i = 0 .. N-1</c>, one-hot weights (all zero at frame 0, which is the
-///     keyframe itself), Step interpolation, and ONE DERIVED FINAL KEY at <c>N / 15</c> s repeating frame N-1's weights,
-///     so the clip spans N frame periods and the last pose is held for one period.
+///     named <see cref="ClipName" /> holding one <see cref="SceneMorphTargetTrack" /> per pose target on node 0. Frame i
+///     (i = 0 .. N-1) is shown from <c>i / 15</c> s, frame 0 being the keyframe itself (every weight zero); target t (pose
+///     t, frame t, t = 1 .. N-1) is a Step curve of <see cref="KeysPerTarget" /> keys, 0 at 0 s, 1 at <c>t / 15</c> s and 0
+///     again at <c>(t + 1) / 15</c> s, except that the last target holds 1 to <c>N / 15</c> s: ONE DERIVED FINAL KEY
+///     repeating frame N-1, so the clip spans N frame periods and the last pose is held for one period.
 /// </summary>
 /// <remarks>
+///     <para>
+///         Sampled at any time, the targets give exactly the one-hot weights of the plan's single morph-weight track (keys
+///         at <c>i / 15</c> s for i = 0 .. N with the derived final key), and every key time is the same correctly rounded
+///         float32 division <see cref="KeyTime" />, so the curves share their knots. The per-target form is the only one
+///         whose Blender payload is linear in N (slice-7 follow-up, owner rule "close each Blender clip gap"): Shared's
+///         native-animation budget (<c>BlendAnimationAdmission.Validate</c> and the importer's matching 128 MiB check in
+///         <c>import_model._animation_prepare</c>) charges each channel keys x (1 + width) x 4 bytes plus keys x width x
+///         primitives x 80, plus the owner's rest reset (N - 1) x primitives x 80 once per clip. One (N - 1)-wide track
+///         of N + 1 keys therefore costs about 80 x N^2 x primitives and was refused on CYRSA001, CYRSA013 and THUGA005
+///         (137,162,168, 143,274,920 and 141,389,344 bytes against 134,217,728), while N - 1 scalar curves of 3 keys cost
+///         (N - 1) x (24 + 320 x primitives), at most 3,066,176 bytes on retail (CYRSA013). Blender
+///         carries the curves natively (Shared SA5, <c>animation-native-curves</c>). The GLB writer packs them into one
+///         Step weights sampler per node over their union knots, the same (N + 1) keys and one-hot values
+///         (<c>animation.morph-targets-packed</c>, Converted with zero packing error), and records each curve's declaration
+///         in its animation metadata.
+///     </para>
 ///     <para>
 ///         <see cref="SceneAnimation.DurationSeconds" /> stays null on purpose: the GLB writer refuses a keyed clip whose
 ///         authored duration differs from its last key (Shared <c>ModelGltfAdmission</c>, "An authored clip duration
@@ -19,15 +36,14 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 ///         the last key at (N-1)/15 would have made every <c>.3DC</c> unwritable; the derived key carries the N/15 end
 ///         instead. The rate and the interpolation are Assumed (design section 4.2; RE-3), declared through
 ///         <see cref="SceneAnimationTiming" />, and the derived key is recorded in the <c>bmt.redguard.3dc.clip</c> native
-///         row (<see cref="NativePayload" />).
+///         row (<see cref="NativePayload" />). On Blender's 32 frames per second timeline a key lands at
+///         <c>32 * key / 15</c>, a fractional native frame; hop D confirms the readback at those times.
 ///     </para>
 ///     <para>
-///         Key times are <c>key / 15f</c>, one correctly rounded float32 division each. Blender writes the Step
-///         morph-weight clip natively (Shared SA5: <c>animation-native-curves</c>) on its 32 frames per second timeline,
-///         where a key lands at <c>32 * key / 15</c>, a fractional native frame; hop D confirms the readback at those
-///         times. The one-hot vectors make the clip's weight payload (N + 1) x (N - 1) values (<see cref="WeightCount" />):
-///         229 x 227 = 51,983 on the longest retail stack (TIRBA001, 228 frames). The reader refuses a stack past
-///         <see cref="MaximumWeights" /> before it parses (slice-6 review finding 5).
+///         The clip itself holds <see cref="KeysPerTarget" /> x (N - 1) keys, but a writer that packs it into one weights
+///         sampler (the GLB writer does) holds (N + 1) x (N - 1) weights (<see cref="WeightCount" />): 229 x 227 = 51,983 on
+///         the longest retail stack (TIRBA001, 228 frames). The reader refuses a stack past <see cref="MaximumWeights" />
+///         packed weights before it parses (slice-6 review finding 5).
 ///     </para>
 /// </remarks>
 internal static class Redguard3DcModelAnimation
@@ -38,8 +54,11 @@ internal static class Redguard3DcModelAnimation
     /// <summary>The assumed playback rate, frames per second.</summary>
     public const int FramesPerSecond = 15;
 
+    /// <summary>The Step keys of every pose target's curve: off, on at its frame, off (or held) one period later.</summary>
+    public const int KeysPerTarget = 3;
+
     /// <summary>
-    ///     The most one-hot weights a clip may hold, 2^20 (4 MiB of float32 per copy): (N + 1) x (N - 1) = N^2 - 1 stays
+    ///     The most packed weights a clip may reach, 2^20 (4 MiB of float32 per copy): (N + 1) x (N - 1) = N^2 - 1 stays
     ///     within it up to <see cref="MaximumFrames" /> frames, about 20 times the longest retail clip's 51,983.
     /// </summary>
     public const long MaximumWeights = 1L << 20;
@@ -48,8 +67,8 @@ internal static class Redguard3DcModelAnimation
     public const int MaximumFrames = 1024;
 
     /// <summary>
-    ///     The one-hot weights the clip of an <paramref name="frameCount" />-frame stack holds: (N + 1) x (N - 1), and 0
-    ///     for a single frame, which has no clip.
+    ///     The weights the clip of an <paramref name="frameCount" />-frame stack packs to when a writer lowers its curves
+    ///     into one weights sampler: (N + 1) keys x (N - 1) targets, and 0 for a single frame, which has no clip.
     /// </summary>
     public static long WeightCount(int frameCount)
     {
@@ -81,28 +100,26 @@ internal static class Redguard3DcModelAnimation
             return null;
         }
 
-        var targets = frameCount - 1;
-        var times = new float[frameCount + 1];
-        var weights = new float[(frameCount + 1) * targets];
-        for (var key = 0; key <= frameCount; key++)
+        var tracks = new SceneMorphTargetTrack[frameCount - 1];
+        for (var frame = 1; frame < frameCount; frame++)
         {
-            times[key] = KeyTime(key);
-
-            // Key N, the derived final key, repeats frame N-1.
-            var frame = Math.Min(key, frameCount - 1);
-            if (frame > 0)
-            {
-                weights[key * targets + frame - 1] = 1f;
-            }
+            // The last target's third key is the derived final key: it repeats frame N-1 until N/15 s.
+            var last = frame == frameCount - 1;
+            var weight = new SceneCurve(1, [0f, KeyTime(frame), KeyTime(frame + 1)], [0f, 1f, last ? 1f : 0f],
+                SceneInterpolation.Step);
+            tracks[frame - 1] = new SceneMorphTargetTrack(nodeIndex, frame - 1, weight);
         }
 
-        var track = new SceneMorphTrack(nodeIndex, targets, times, weights, SceneInterpolation.Step);
-        return new SceneAnimation(ClipName, [track], durationSeconds: null,
+        return new SceneAnimation(ClipName, [], durationSeconds: null,
             timing: new SceneAnimationTiming(FramesPerSecond, provenance: SceneValueProvenance.Assumed,
-                evidence: RateEvidence));
+                evidence: RateEvidence),
+            morphTargetTracks: tracks);
     }
 
-    /// <summary>The <c>bmt.redguard.3dc.clip</c> payload: the rate, the interpolation and the derived final key.</summary>
+    /// <summary>
+    ///     The <c>bmt.redguard.3dc.clip</c> payload: the rate, the interpolation, the per-target curves and the derived
+    ///     final key.
+    /// </summary>
     public static JsonObject NativePayload(int frameCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameCount);
@@ -121,13 +138,20 @@ internal static class Redguard3DcModelAnimation
             ["frames"] = frameCount,
             ["clip"] = ClipName,
             ["targets"] = frameCount - 1,
+            ["form"] = "one Step curve per pose target (SceneMorphTargetTrack), sharing its key times with every other",
             ["framesPerSecond"] = FramesPerSecond,
             ["rateProvenance"] = SceneValueProvenance.Assumed.ToString(),
             ["interpolation"] = SceneInterpolation.Step.ToString(),
             ["interpolationProvenance"] = SceneValueProvenance.Assumed.ToString(),
-            ["keys"] = frameCount + 1,
-            ["keyTimes"] = "key / 15 seconds for key = 0 .. N, one float32 division each",
-            ["weights"] = "one-hot: key i selects target i-1 for i = 1 .. N-1, key 0 selects none, key N repeats key N-1",
+            ["keysPerTarget"] = KeysPerTarget,
+            ["keys"] = (long)KeysPerTarget * (frameCount - 1),
+            ["keyTimes"] = "key / 15 seconds, one float32 division each",
+            ["weights"] = "target t (pose t, t = 1 .. N-1): 0 at 0 s, 1 at t/15 s, 0 at (t+1)/15 s; the last target " +
+                          "keeps 1 at N/15 s (the derived final key), so at any time the weights are one-hot on the " +
+                          "frame shown, all zero for frame 0 (the keyframe)",
+            ["packedWeights"] = WeightCount(frameCount),
+            ["packedWeightsNote"] = "(N + 1) keys x (N - 1) targets when a writer packs the curves into one weights " +
+                                    "sampler over their shared key times",
             ["derivedFinalKey"] = new JsonObject
             {
                 ["key"] = frameCount,

@@ -1,0 +1,33 @@
+using System.Numerics;
+using Slfx77.Multitool.Core.Models;
+
+namespace BethesdaMultitool.Core.Modeling.Xngine;
+
+/// <summary>
+///     What one primitive's texture key resolved to (cut-1c plan section 5), in primitive order: the material name, the
+///     base color factor, the image and palette it binds, the texel size its portable UVs divide by, and why when nothing
+///     resolved.
+/// </summary>
+/// <param name="Key">The primitive's texture key.</param>
+/// <param name="Kind">How the key resolved.</param>
+/// <param name="MaterialName">The material's name: <c>TEXTURE.aaa#r</c>, or for Battlespire the BSI stem or <c>color_xxxx</c>.</param>
+/// <param name="BaseColor">The linear base color factor (white unless <see cref="XnGineTextureResolutionKind.Solid" />).</param>
+/// <param name="ImageIndex">The document image the material binds, or null.</param>
+/// <param name="PaletteIndex">The document palette the image or solid color came from, or null.</param>
+/// <param name="Width">The texel width the portable UVs divide by.</param>
+/// <param name="Height">The texel height the portable UVs divide by.</param>
+/// <param name="SizeProvenance">Authored for a resolved image's own size, Assumed for a swatch or the fallback.</param>
+/// <param name="SizeSource">Where the size came from: <c>image</c>, <c>solid-swatch</c> or <c>fallback</c>.</param>
+/// <param name="Reason">Why nothing was bound (Missing or Untextured), or null.</param>
+internal sealed record XnGineTextureResolution(
+    XnGineTextureKey Key,
+    XnGineTextureResolutionKind Kind,
+    string MaterialName,
+    Vector4 BaseColor,
+    int? ImageIndex,
+    int? PaletteIndex,
+    int Width,
+    int Height,
+    SceneValueProvenance SizeProvenance,
+    string SizeSource,
+    string? Reason);

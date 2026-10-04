@@ -12,7 +12,10 @@ internal static class ShadowkeyModelDiagnostics
     /// <summary>A skin holds 0x0F0F texels, drawn opaque (plan section 3.3; the fog table does not pin the key).</summary>
     public const string MagentaOpaque = "bmt.shadowkey.mesh.magenta-opaque";
 
-    /// <summary>A record carries several skins; the entity table or a script picks one, skin 0 is shown (D4).</summary>
+    /// <summary>
+    ///     A record carries several skins; the entity table or a script picks one, skin 0 is shown by default and every
+    ///     skin node carries the clips (D4, Shared SA-K3).
+    /// </summary>
     public const string SkinSelection = "bmt.shadowkey.mesh.skin-selection";
 
     /// <summary>An animated record's clips are Step, Assumed (gap G2).</summary>

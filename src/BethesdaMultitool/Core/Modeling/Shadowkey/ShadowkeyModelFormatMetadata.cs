@@ -110,14 +110,14 @@ internal static class ShadowkeyModelFormatMetadata
                 "A record with several skins",
                 $"One node and mesh per skin, each a scene root, in the exclusive layer group " +
                 $"{ShadowkeyMeshModelLayers.ExclusiveGroup}, skin00 on by default; the per-skin meshes share the morph " +
-                $"target objects, and the clips drive skin00 only, so the other skins hold frame 0 (decision D4, the " +
-                $"owner's ruling pending). GLB draws the default or, with every alternative, each skin as a scene; an " +
-                $"explicit selection of another skin is refused, because its layer selection would leave the animated " +
-                $"skin00 undrawn."),
+                $"target objects and every skin node carries the clips (decision D4, option (c) of cut-2 review finding " +
+                $"1, Shared SA-K3). GLB draws the default skin, an explicitly selected skin, or with every alternative " +
+                $"each skin as a scene, animates the selected skin and reports each unselected skin's track as Dropped " +
+                $"(draw.exclusive-layer-morph-omitted); Blender animates every skin."),
             new ModelStaticAdmissionRule("animation",
                 "A record with 2 or more frames",
                 "Frames 1 to N-1 are absolute morph targets over the vertex domain (exact integers). One clip per " +
-                "sequence (seqNN), driving the default skin: keys at fl32(i) / fl32(rate), one-hot Step weights, a " +
+                "sequence (seqNN), driving every skin node: keys at fl32(i) / fl32(rate), one-hot Step weights, a " +
                 "derived final key at " +
                 "length / rate holding the last pose, no authored duration; the rate read as frames per second, Assumed " +
                 "(RE-6), with the raw rate and unit recorded (decision D5). A one-frame record's sequence is native state."),

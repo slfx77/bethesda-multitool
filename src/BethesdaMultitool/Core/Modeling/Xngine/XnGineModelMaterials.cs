@@ -1,30 +1,38 @@
-using System.Numerics;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Xngine;
 
 /// <summary>
-///     The materials of an XnGine <c>.3D</c> document. Slice 5 of the cut-1c plan reads geometry only: every primitive
-///     gets a PLACEHOLDER material named as the legacy export names an unresolved texture (<c>TEXTURE.aaa#r</c>,
-///     <see cref="XnGineTextureKey.MaterialName" />), white, opaque, double-sided and lit with the metallic-roughness
-///     model at metallic 0 and roughness 1, exactly the material the legacy export writes, so both writers accept the
-///     document. Texture and palette resolution (images, the solid-color swatches, the Battlespire BSI stems as names)
-///     belongs to slice 7, which replaces these.
+///     The materials of an XnGine document (cut-1c plan section 5, slice 7): one per primitive, in primitive order
+///     (material i serves primitive i), from the primitive key's texture resolution (<see cref="XnGineModelTextures" />).
 /// </summary>
 /// <remarks>
-///     Cull mode and the lighting row for XnGine materials are open questions (plan section 11); the placeholder copies
-///     the legacy output's choices (double-sided, metallic 0, roughness 1) rather than deciding them.
+///     <para>
+///         Every material is opaque, double-sided and lit with the metallic-roughness model at metallic 0 and roughness 1,
+///         exactly the material the legacy export writes (cull mode and the lighting row remain open questions, plan section
+///         11). What differs is the surface: a resolved image binds its document image through the one sampler with a white
+///         base color factor; a solid color (Daggerfall and Redguard sets 000 and 001, Battlespire solid keys) is the base
+///         color factor itself, with no image; a key that resolves to nothing, or a <c>.3DC</c> key left untextured (plan
+///         decision D3), keeps the white placeholder slice 5 wrote.
+///     </para>
+///     <para>
+///         Names follow the legacy export: <c>TEXTURE.aaa#r</c> for Daggerfall and Redguard, and for Battlespire the BSI
+///         stem of a resolved image or <c>color_xxxx</c> (the 15-bit color) of a solid key, else <c>TEXTURE.aaa#r</c>. The
+///         primitive keeps its <c>TEXTURE.aaa#r</c> name either way.
+///     </para>
 /// </remarks>
 internal static class XnGineModelMaterials
 {
-    /// <summary>One placeholder material per primitive key, in primitive order (material i serves primitive i).</summary>
-    public static IReadOnlyList<SceneMaterial> Placeholders(IReadOnlyList<XnGineTextureKey> keys)
+    /// <summary>The materials, one per resolution, in primitive order (see the type remarks).</summary>
+    public static IReadOnlyList<SceneMaterial> Build(IReadOnlyList<XnGineTextureResolution> resolutions)
     {
-        ArgumentNullException.ThrowIfNull(keys);
-        var materials = new SceneMaterial[keys.Count];
+        ArgumentNullException.ThrowIfNull(resolutions);
+        var materials = new SceneMaterial[resolutions.Count];
         for (var i = 0; i < materials.Length; i++)
         {
-            materials[i] = new SceneMaterial(keys[i].MaterialName, Vector4.One, texture: null,
+            var resolution = resolutions[i];
+            var texture = resolution.ImageIndex is { } image ? new SceneTextureBinding(image, 0) : (SceneTextureBinding?)null;
+            materials[i] = new SceneMaterial(resolution.MaterialName, resolution.BaseColor, texture,
                 alphaMode: SceneAlphaMode.Opaque, alphaCutoff: 0.5f, doubleSided: true, unlit: false)
             {
                 LightingModel = SceneLightingModel.MetallicRoughness,

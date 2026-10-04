@@ -70,7 +70,11 @@ internal static class Cut1cXnGineCover
     /// </summary>
     /// <param name="UnfoldedValues">The stored corner 0-2 values the reader's packed-UV unfold changes (<c>bmt.xngine.uv-rule</c> <c>unfoldedValues</c>).</param>
     /// <param name="LegacyOnlyUnfoldedPlanes">The drawn planes whose UVs only the legacy route unfolds (the hop A3x UV exclusions), in plane order.</param>
-    /// <param name="RepeatedPointPlanes">The drawn planes whose corners repeat a source point (the faces Blender omits), in plane order.</param>
+    /// <param name="RepeatedPointPlanes">
+    ///     The drawn planes whose corners repeat a source point, in plane order: slice 7 writes each as its kept triangles
+    ///     that name three distinct points (<c>bmt.xngine.repeated-point-faces-as-triangles/1</c>), because one face of all
+    ///     its corners is a face Blender omits.
+    /// </param>
     internal sealed record CoverPins(int UnfoldedValues, int[] LegacyOnlyUnfoldedPlanes, int[] RepeatedPointPlanes);
 
     /// <summary>The pins of every static <c>.3D</c> row, by manifest row name (see <see cref="CoverPins" />).</summary>
@@ -113,21 +117,34 @@ internal static class Cut1cXnGineCover
     }
 
     /// <summary>
+    ///     The on-disk location of a row's primary source under the Sample tree, or null when the source is not a Sample
+    ///     path or the Sample tree is not on this machine.
+    /// </summary>
+    public static string? Location(Cut1cCoverFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return file.Source.StartsWith(SamplePrefix, StringComparison.Ordinal)
+            ? RealAssetPaths.SampleFile(file.Source[SamplePrefix.Length..])
+            : null;
+    }
+
+    /// <summary>
     ///     Reads one row (see the type summary). The calling test runs its own Bucket-B guard first (so the file that
     ///     calls the guard is the one that carries the Bucket-B trait). Skips when the primary container is not on this
     ///     machine; fails when it is present but does not reproduce the pins. Every source opened is added to
-    ///     <paramref name="owned" />.
+    ///     <paramref name="owned" />. With <paramref name="companions" /> (slice 7) the read context resolves texture
+    ///     and palette companions through that source, the way the shell will serve them; without it the context keeps
+    ///     Shared's default sibling resolution, which finds a companion only beside a loose file.
     /// </summary>
     public static async Task<Read> ReadAsync(Cut1cCoverFile file, ModelNativeDetail detail,
-        List<IAsyncDisposable> owned)
+        List<IAsyncDisposable> owned, ClassicModelCompanions? companions = null,
+        ModelReadPurpose purpose = ModelReadPurpose.Conversion)
     {
         var fixture = Cut1cFixtureResolver.TryResolveContainer(file, out var reason);
         Assert.SkipWhen(fixture is null && reason.StartsWith(Cut1cFixtureResolver.AbsentPrefix, StringComparison.Ordinal),
             $"{file}: {reason}. " + RealAssetPaths.SkipMessage("the cut-1c cover corpus"));
         Assert.True(fixture is not null, $"{file}: {reason}");
-        var location = file.Source.StartsWith(SamplePrefix, StringComparison.Ordinal)
-            ? RealAssetPaths.SampleFile(file.Source[SamplePrefix.Length..])
-            : null;
+        var location = Location(file);
         Assert.True(location is not null, $"{file}: the source {file.Source} resolved bytes but no path.");
 
         IAssetSource source;
@@ -170,7 +187,8 @@ internal static class Cut1cXnGineCover
         ModelReadResult result;
         await using (var input = await item.OpenReadAsync(TestContext.Current.CancellationToken))
         {
-            var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), detail, options);
+            var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), detail, options,
+                companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync), purpose);
             result = new XnGineModelReader().Read(item, context, TestContext.Current.CancellationToken);
         }
 

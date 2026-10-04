@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Modeling;
@@ -8,6 +9,7 @@ using BethesdaMultitool.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Core.Modeling.Redguard;
 using BethesdaMultitool.Tests.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Helpers;
+using SharpGLTF.Schema2;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -48,11 +50,12 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
 
     /// <summary>
     ///     The six <c>.3DC</c> cover rows: name, frames, wide, whether the tiling leaves an unaccounted region, and whether
-    ///     Shared's GLB writer refuses the document for its four MiB fidelity-carrier budget. Only BMANA001 is refused:
-    ///     measured 2026-09-28, 2,622 of its 2,819 GLB fidelity rows are the absolute-to-relative and rounding rows the
-    ///     writer emits per morph target per primitive (69 targets x 19 primitives), and the writer reserves at least 1 KiB
-    ///     per row. Shared has no summarized carrier yet ("explicit summarized fidelity is required"); the ask is SA-K4 in
-    ///     the mailbox. When it ships, this row must convert, and the pin below fails until the flag is cleared.
+    ///     the GLB's embedded fidelity carrier is the schema-2 summary of Shared 303ce00 (SA-K4). Only BMANA001 is
+    ///     summarized: measured 2026-09-28, 2,622 of its GLB fidelity rows are the absolute-to-relative and rounding rows
+    ///     the writer emits per morph target per primitive (69 targets x 19 primitives), the writer reserves at least 1 KiB
+    ///     per row, and past four MiB it now groups repeated declarations instead of refusing (until 303ce00 this row was
+    ///     the pinned refusal "explicit summarized fidelity is required"). The other five rows stay far below the
+    ///     reservation and keep the schema-1 carrier.
     /// </summary>
     public static TheoryData<string, int, bool, bool, bool> CoverRows()
     {
@@ -169,15 +172,18 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
 
     /// <summary>
     ///     The six cover rows: the payload SHA-256 pinned by the manifest, the frame count and width, the unaccounted
-    ///     element exactly where the tiling leaves a region (BEAMA001 has none), a GLB that converts (BMANA001: the pinned
-    ///     Shared carrier-budget refusal instead), Blender carrying the
-    ///     clip natively, the clip ending at N/15 s, and the <c>.3D</c> reader refusing the same bytes (the trap control
-    ///     <c>3dc-offered-to-3d-reader</c>: a <c>.3DC</c> walked as a static mesh would read frame 1's points or none).
+    ///     element exactly where the tiling leaves a region (BEAMA001 has none), a GLB that converts on every row, whose
+    ///     embedded fidelity carrier represents the write result's complete rows (<see cref="CarrierMismatches" />: schema 1
+    ///     on five rows; on BMANA001 the schema-2 summary, with groups, whose expansion is the complete row multiset and
+    ///     whose 2,622 morph rows are all represented; controls: a group's first range shifted by one target and a
+    ///     decremented <c>sourceRowCount</c> each fail the comparison), Blender carrying the clip natively, the clip ending
+    ///     at N/15 s, and the <c>.3D</c> reader refusing the same bytes (the trap control <c>3dc-offered-to-3d-reader</c>:
+    ///     a <c>.3DC</c> walked as a static mesh would read frame 1's points or none).
     /// </summary>
     [Theory]
     [MemberData(nameof(CoverRows))]
     public async Task CoverRows_ReadConvertAndCarryTheClip(string name, int frames, bool wide, bool unaccounted,
-        bool glbCarrierBudgetRefused)
+        bool glbCarrierSummarized)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var file = Cut1cCoverManifest.Require(name);
@@ -193,27 +199,61 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
         Assert.Equal(unaccounted, result.Coverage.Elements.Any(e => e.Identity == Redguard3DcModelCoverage.UnaccountedElement));
         Assert.All(document.Meshes[0].Primitives, p => Assert.Equal(frames - 1, p.MorphTargets.Count));
 
-        var track = Assert.Single(Assert.Single(document.Animations).MorphTracks);
-        Assert.Equal(SceneInterpolation.Step, track.Interpolation);
-        Assert.Equal(frames / 15f, track.Times[^1]);
+        var clip = Assert.Single(document.Animations);
+        Assert.Empty(clip.MorphTracks);
+        Assert.Equal(frames - 1, clip.MorphTargetTracks.Count);
+        Assert.All(clip.MorphTargetTracks, track => Assert.Equal(SceneInterpolation.Step, track.Weight.Interpolation));
+        Assert.Equal(frames / 15f, Redguard3DcModelTestSupport.ClipEnd(clip));
 
-        var (_, written, refusal) = await Redguard3DcModelTestSupport.WriteGlbAsync(document, _directory,
-            Path.GetFileNameWithoutExtension(name));
-        if (glbCarrierBudgetRefused)
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var (_, written, refusal) = await Redguard3DcModelTestSupport.WriteGlbAsync(document, _directory, stem);
+        Assert.Null(refusal);
+        Assert.Equal(ModelItemOutcome.Converted, written!.Outcome);
+        var carrier = ModelRoot.Load(Path.Combine(_directory, stem + ".glb")).Extras!["multitoolFidelity"]!.AsObject();
+        var reportRows = written.Fidelity.Rows;
+        Assert.Empty(CarrierMismatches(carrier, reportRows));
+        if (glbCarrierSummarized)
         {
-            // A Shared writer limit, not a reader loss: the Blender package below still carries the clip.
-            Assert.NotNull(refusal);
-            Assert.Contains("four MiB carrier budget", refusal, StringComparison.Ordinal);
+            Assert.Equal(2, carrier["schemaVersion"]!.GetValue<int>());
+            Assert.Equal("Summarized", carrier["mode"]!.GetValue<string>());
+            Assert.Equal(reportRows.Count, carrier["sourceRowCount"]!.GetValue<int>());
+            var groups = carrier["groups"]!.AsArray();
+            Assert.NotEmpty(groups);
+            Assert.All(groups, static group =>
+            {
+                Assert.Equal("MorphTarget", group!["targets"]!["kind"]!.GetValue<string>());
+                Assert.Equal(0, group["targets"]!["index"]!.GetValue<int>());
+                Assert.InRange(group["targets"]!["primitiveIndex"]!.GetValue<int>(), 0, 18);
+            });
+            // 69 targets x 19 primitives x 2 per-target rows (measured 2026-09-28; the mailbox ask SA-K4), all
+            // represented by the carrier: the multiset equality above covers every one of them.
+            Assert.Equal(69 * 19 * 2, reportRows.Count(static r => r.Target.Kind == SceneElementKind.MorphTarget));
+
+            // Control 1: the first range of the first group shifted by one target (count and sourceRowCount kept
+            // consistent) is seen only by the comparison with the report.
+            var shifted = (JsonObject)carrier.DeepClone();
+            var range = shifted["groups"]![0]!["targets"]!["morphTargetRanges"]![0]!.AsArray();
+            var first = range[0]!.GetValue<int>();
+            var last = range[1]!.GetValue<int>();
+            range[0] = first + 1;
+            range[1] = last + 1;
+            Assert.NotEmpty(CarrierMismatches(shifted, reportRows));
+            // Control 2: a decremented sourceRowCount fails the represented-row count.
+            var miscounted = (JsonObject)carrier.DeepClone();
+            miscounted["sourceRowCount"] = reportRows.Count - 1;
+            Assert.Contains(CarrierMismatches(miscounted, reportRows),
+                static m => m.StartsWith("sourceRowCount", StringComparison.Ordinal));
         }
         else
         {
-            Assert.Null(refusal);
-            Assert.Equal(ModelItemOutcome.Converted, written!.Outcome);
+            Assert.Null(carrier["schemaVersion"]);
+            Assert.Null(carrier["groups"]);
+            Assert.Equal(reportRows.Count, carrier["rows"]!.AsArray().Count);
         }
 
-        var clip = Assert.Single(XnGineModelTestSupport.BlenderRows(document),
+        var carried = Assert.Single(XnGineModelTestSupport.BlenderRows(document),
             r => r.Target.Kind == SceneElementKind.Animation && r.FeatureId == "clip");
-        Assert.Equal("animation-native-curves", clip.ReasonCode);
+        Assert.Equal("animation-native-curves", carried.ReasonCode);
 
         Assert.Throws<NotSupportedException>(() => XnGineModelTestSupport.Read(bytes));
     }
@@ -285,6 +325,198 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
     }
 
     // ---- Helpers.
+
+    /// <summary>
+    ///     The embedded <c>multitoolFidelity</c> carrier against the write result's complete rows (Shared 303ce00, SA-K4,
+    ///     <c>docs/glb-fidelity-summary.md</c>): a schema-1 carrier lists every row with its single target; a schema-2
+    ///     carrier (<c>schemaVersion</c> 2, <c>mode</c> Summarized, <c>sourceRowCount</c>) lists the uncombined rows and
+    ///     <c>groups</c> of repeated MorphTarget declarations, each expanded here to one row per target of its inclusive,
+    ///     ordered, disjoint <c>morphTargetRanges</c> (whose count must equal <c>targets.count</c>, and whose total with the
+    ///     stored rows must equal <c>sourceRowCount</c>). Both forms are judged as a multiset of (target, feature, outcome,
+    ///     reason, description) against the report, every copy counted, plus the bounds rule: a single row's bounds equal
+    ///     the report's; a group keeps every member's accepted maximum and known/unknown state, no member observation
+    ///     exceeds the group's, and the group's observedError is the MAXIMUM over its members (never an average), reached by
+    ///     the largest member. Every disagreement is returned, so a control is told from a pass by the list, not by a throw.
+    /// </summary>
+    internal static List<string> CarrierMismatches(JsonObject carrier, IReadOnlyList<ModelFidelityRow> rows)
+    {
+        var mismatches = new List<string>();
+        var stored = carrier["rows"]!.AsArray();
+        var expanded = new List<(string Key, bool Bounded, double? Maximum, double? Observed, int? Group)>();
+        foreach (var row in stored)
+        {
+            expanded.Add((CarrierKey(row!, row!["target"]!), row["bounds"] is not null, Number(row["bounds"], "maximumError"),
+                Number(row["bounds"], "observedError"), null));
+        }
+
+        var version = carrier["schemaVersion"]?.GetValue<int>();
+        var groups = carrier["groups"]?.AsArray();
+        if (version == 2)
+        {
+            if (carrier["mode"]?.GetValue<string>() != "Summarized" || groups is null || groups.Count == 0)
+            {
+                mismatches.Add("schemaVersion 2 without mode Summarized and a non-empty groups list");
+            }
+
+            var represented = stored.Count;
+            for (var ordinal = 0; ordinal < (groups?.Count ?? 0); ordinal++)
+            {
+                var group = groups![ordinal]!;
+                var targets = group["targets"]!;
+                if (targets["kind"]!.GetValue<string>() != "MorphTarget" || group["target"] is not null)
+                {
+                    mismatches.Add($"group {ordinal}: targets.kind {targets["kind"]} (MorphTarget expected) or a single target present");
+                }
+
+                var count = 0;
+                var previous = -1;
+                foreach (var range in targets["morphTargetRanges"]!.AsArray())
+                {
+                    var first = range![0]!.GetValue<int>();
+                    var last = range[1]!.GetValue<int>();
+                    if (first < 0 || first > last || first <= previous)
+                    {
+                        mismatches.Add($"group {ordinal}: range [{first}, {last}] is not inclusive, ordered and disjoint");
+                    }
+
+                    previous = last;
+                    for (var target = first; target <= last; target++)
+                    {
+                        count++;
+                        var identity = new JsonObject
+                        {
+                            ["kind"] = "MorphTarget", ["index"] = targets["index"]?.GetValue<int>(),
+                            ["primitiveIndex"] = targets["primitiveIndex"]?.GetValue<int>(), ["morphTargetIndex"] = target
+                        };
+                        expanded.Add((CarrierKey(group, identity), group["bounds"] is not null, Number(group["bounds"], "maximumError"),
+                            Number(group["bounds"], "observedError"), ordinal));
+                    }
+                }
+
+                if (count != targets["count"]!.GetValue<int>())
+                {
+                    mismatches.Add($"group {ordinal}: targets.count {targets["count"]} but the ranges name {count} targets");
+                }
+
+                represented += count;
+            }
+
+            if (represented != carrier["sourceRowCount"]?.GetValue<int>())
+            {
+                mismatches.Add($"sourceRowCount {carrier["sourceRowCount"]} but {represented} rows are represented");
+            }
+        }
+        else if (version is not null || groups is not null || carrier["sourceRowCount"] is not null)
+        {
+            mismatches.Add($"schemaVersion {version?.ToString(CultureInfo.InvariantCulture) ?? "absent"} with summary fields present");
+        }
+
+        var reportCounts = rows.Select(ReportKey).GroupBy(static key => key, StringComparer.Ordinal)
+            .ToDictionary(static g => g.Key, static g => g.Count(), StringComparer.Ordinal);
+        var carrierCounts = expanded.Select(static e => e.Key).GroupBy(static key => key, StringComparer.Ordinal)
+            .ToDictionary(static g => g.Key, static g => g.Count(), StringComparer.Ordinal);
+        foreach (var (key, count) in reportCounts)
+        {
+            if (!carrierCounts.TryGetValue(key, out var copies) || copies != count)
+            {
+                mismatches.Add($"report row x{count}, carrier x{copies}: {key}");
+            }
+        }
+
+        foreach (var (key, count) in carrierCounts)
+        {
+            if (!reportCounts.ContainsKey(key))
+            {
+                mismatches.Add($"carrier row x{count} absent from the report: {key}");
+            }
+        }
+
+        var copiesByKey = expanded.GroupBy(static e => e.Key, StringComparer.Ordinal)
+            .ToDictionary(static g => g.Key, static g => g.ToList(), StringComparer.Ordinal);
+        var paired = new Dictionary<string, int>(StringComparer.Ordinal);
+        var largest = new Dictionary<int, double>();
+        foreach (var row in rows)
+        {
+            var key = ReportKey(row);
+            if (!copiesByKey.TryGetValue(key, out var copies))
+            {
+                continue;
+            }
+
+            var n = paired.GetValueOrDefault(key);
+            if (n >= copies.Count)
+            {
+                continue;
+            }
+
+            paired[key] = n + 1;
+            var entry = copies[n];
+            var bounded = row.Bounds is not null;
+            var maximum = row.Bounds?.MaximumError;
+            var observed = row.Bounds?.ObservedError;
+            if (entry.Group is not { } group)
+            {
+                if (bounded != entry.Bounded || maximum != entry.Maximum || observed != entry.Observed)
+                {
+                    mismatches.Add($"bounds differ (report {maximum}/{observed}, carrier {entry.Maximum}/{entry.Observed}): {key}");
+                }
+
+                continue;
+            }
+
+            if (bounded != entry.Bounded || maximum != entry.Maximum || observed.HasValue != entry.Observed.HasValue)
+            {
+                mismatches.Add($"group {group} does not keep the accepted maximum or the known/unknown state: {key}");
+            }
+            else if (observed is { } value)
+            {
+                if (value > entry.Observed!.Value)
+                {
+                    mismatches.Add($"group {group} declares observedError {entry.Observed} below its member's {value}: {key}");
+                }
+
+                largest[group] = Math.Max(largest.GetValueOrDefault(group, double.NegativeInfinity), value);
+            }
+        }
+
+        foreach (var (group, value) in largest)
+        {
+            var declared = Number(groups![group]!["bounds"], "observedError");
+            if (declared != value)
+            {
+                mismatches.Add($"group {group} declares observedError {declared} but the largest member observation is {value}");
+            }
+        }
+
+        return mismatches;
+    }
+
+    /// <summary>The multiset key of a report row: target, feature, outcome, reason and description.</summary>
+    private static string ReportKey(ModelFidelityRow row)
+    {
+        return Key(row.Target.Kind.ToString(), row.Target.Index, row.Target.PrimitiveIndex, row.Target.MorphTargetIndex,
+            row.FeatureId, row.Outcome?.ToString() ?? "Pending", row.ReasonCode, row.Description);
+    }
+
+    /// <summary>The multiset key of a carrier row or group, with its single or expanded target identity.</summary>
+    private static string CarrierKey(JsonNode row, JsonNode target)
+    {
+        return Key(target["kind"]!.GetValue<string>(), target["index"]?.GetValue<int>(), target["primitiveIndex"]?.GetValue<int>(),
+            target["morphTargetIndex"]?.GetValue<int>(), row["featureId"]!.GetValue<string>(), row["outcome"]!.GetValue<string>(),
+            row["reasonCode"]!.GetValue<string>(), row["description"]!.GetValue<string>());
+    }
+
+    private static string Key(string kind, int? index, int? primitive, int? morph, string feature, string outcome, string reason,
+        string description)
+    {
+        return string.Join("\u001f", kind, index?.ToString(CultureInfo.InvariantCulture), primitive?.ToString(CultureInfo.InvariantCulture),
+            morph?.ToString(CultureInfo.InvariantCulture), feature, outcome, reason, description);
+    }
+
+    private static double? Number(JsonNode? bounds, string name)
+    {
+        return bounds?[name]?.GetValue<double>();
+    }
 
     private static string RequireRedguard3dart()
     {
@@ -415,10 +647,12 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
         Check(mismatches, coverage.Classifications.Where(c => c.ElementIdentity.StartsWith("plane:", StringComparison.Ordinal))
             .All(c => c.Kind == ModelSourceCoverageKind.Typed), name, "every plane typed");
 
-        var track = document.Animations.SingleOrDefault()?.MorphTracks.SingleOrDefault();
-        Check(mismatches, frameCount < 2 ? track is null : track is { Interpolation: SceneInterpolation.Step } &&
-                                                          track.Times[^1] == frameCount / 15f &&
-                                                          track.TargetCount == frameCount - 1, name, "clip");
+        var clip = document.Animations.SingleOrDefault();
+        Check(mismatches, frameCount < 2
+            ? clip is null
+            : clip is not null && clip.MorphTracks.Count == 0 && clip.MorphTargetTracks.Count == frameCount - 1 &&
+              clip.MorphTargetTracks.All(static track => track.Weight.Interpolation == SceneInterpolation.Step) &&
+              Redguard3DcModelTestSupport.ClipEnd(clip) == frameCount / 15f, name, "clip");
     }
 
     /// <summary>
@@ -559,45 +793,26 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
 
     /// <summary>
     ///     The stored-UV stream rebuilt from the document in the oracle's order and encoding (<c>uv_field_stream</c>): per
-    ///     (plane, source corner) ascending, int32 plane, corner and point, then int16 u and v, little-endian.
+    ///     (plane, source corner) ascending, int32 plane, corner and point, then int16 u and v, little-endian. The corners
+    ///     come from <see cref="XnGineModelTestSupport.StoredCorners" />: a one-face plane's from its face, a plane whose
+    ///     corners repeat a source point from its <c>bmt.xngine.uv-rule</c> entry (none on retail <c>.3DC</c> files).
     /// </summary>
     private static (int Rows, string Sha256) UvStream(ModelDocument document)
     {
-        var rows = new List<(int Plane, int Corner, int Point, short U, short V)>();
-        foreach (var primitive in document.Meshes[0].Primitives)
-        {
-            var faces = primitive.Faces!;
-            var points = primitive.PointIndices!.Values;
-            var uv = XnGineModelTestSupport.StoredUv(primitive);
-            var ordinals = XnGineModelTestSupport.PlaneOrdinals(primitive);
-            var cursor = 0;
-            for (var f = 0; f < faces.FaceCount; f++)
-            {
-                var n = faces.FaceSizes[f];
-                for (var j = 0; j < n; j++)
-                {
-                    var vertex = faces.CornerIndices[cursor + j];
-                    rows.Add((ordinals[f], XnGineModelGeometry.CornerOfVertex(n, j), points[vertex], uv[cursor + j].U,
-                        uv[cursor + j].V));
-                }
-
-                cursor += n;
-            }
-        }
-
+        var corners = XnGineModelTestSupport.StoredCorners(document);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var bytes = new byte[16];
-        foreach (var row in rows.OrderBy(r => r.Plane).ThenBy(r => r.Corner))
+        foreach (var ((plane, corner), (point, u, v)) in corners)
         {
-            BinaryPrimitives.WriteInt32LittleEndian(bytes, row.Plane);
-            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), row.Corner);
-            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), row.Point);
-            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(12), row.U);
-            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(14), row.V);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes, plane);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), corner);
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), point);
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(12), (short)u);
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(14), (short)v);
             hash.AppendData(bytes);
         }
 
-        return (rows.Count, Convert.ToHexStringLower(hash.GetHashAndReset()));
+        return (corners.Count, Convert.ToHexStringLower(hash.GetHashAndReset()));
     }
 
     /// <summary>The keyframe's extent per axis over the referenced points, in native units.</summary>

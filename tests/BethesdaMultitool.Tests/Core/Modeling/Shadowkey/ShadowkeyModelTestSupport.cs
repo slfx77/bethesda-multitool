@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Shadowkey;
 using BethesdaMultitool.Tests.Helpers;
@@ -11,6 +12,7 @@ using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Settings;
 using Slfx77.Multitool.Media.Blender;
+using Slfx77.Multitool.Media.Blender.Package;
 using Slfx77.Multitool.Media.Models;
 using Xunit;
 
@@ -87,19 +89,58 @@ internal static class ShadowkeyModelTestSupport
     }
 
     /// <summary>
-    ///     The document with each clip's first track copied onto every node (a multi-skin record's layout before cut-2
-    ///     review finding 1, when every skin node carried a track). Exclusive selection must now report the omitted tracks.
+    ///     The document with each clip reduced to its track on the default skin's node: option (a) of cut-2 review
+    ///     finding 1, the layout the reader carried until Shared SA-K3, under which the other skins share the frame
+    ///     targets but no track drives them, so they hold frame 0 in both writers. The control for the every-skin layout
+    ///     (<see cref="ShadowkeyMeshModelLayerResult.ClipNodes" />): the GLB has nothing to omit and Blender animates
+    ///     skin 0 alone.
     /// </summary>
-    public static ModelDocument WithTracksOnEverySkin(ModelDocument document)
+    public static ModelDocument WithTracksOnTheDefaultSkinOnly(ModelDocument document)
     {
         var animations = document.Animations.Select(clip => new SceneAnimation(clip.Name,
-            Enumerable.Range(0, document.Nodes.Count).Select(node => new SceneMorphTrack(node,
-                clip.MorphTracks[0].TargetCount, clip.MorphTracks[0].Times, clip.MorphTracks[0].Weights,
-                clip.MorphTracks[0].Interpolation)).ToList(),
+            clip.MorphTracks.Where(static track => track.NodeIndex == ShadowkeyMeshModelLayers.DefaultSkin).ToList(),
             clip.ExtrasJson, durationSeconds: null, timing: clip.Timing)).ToList();
         return new ModelDocument(document.SourceFormat, document.Name, document.Scenes, document.Nodes, document.Meshes,
             document.Materials, document.Images, document.Samplers, animations, units: document.Units,
             sourceBasis: document.SourceBasis, layerSets: document.LayerSets);
+    }
+
+    /// <summary>
+    ///     The nodes each clip animates in Shared's Blender package: the package is planned and written through the
+    ///     package-only preflight (no Blender is located or run) into <paramref name="directory" />, and its
+    ///     <c>manifest.json</c> is read back; per animation, in source order, the ascending node indices of its
+    ///     <c>MorphWeights</c> channels (one channel per morph track; the importer builds one shape-key action per
+    ///     channel node, so a skin node absent here is a skin Blender does not animate).
+    /// </summary>
+    public static async Task<IReadOnlyList<int[]>> PackageMorphChannelsAsync(ModelDocument document, string directory,
+        string name)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var settings = new ExternalToolSettings(Path.Combine(directory, "blender-settings-unused.json"));
+        var writer = new ModelBlendWriter(settings);
+        var environment = ModelBlendWriter.PreflightPackage(new Dictionary<string, string>(StringComparer.Ordinal),
+            cancellationToken);
+        var plan = writer.Plan(document, environment, new ModelConvertOptions(writer.Format), cancellationToken);
+        var path = Path.Combine(directory, name + ".zip");
+        await ModelBlendWriter.WritePackageAsync(plan, path, cancellationToken);
+        using var archive = ZipFile.OpenRead(path);
+        await using var manifest = archive.GetEntry(BlenderPackageWriter.ManifestEntryName)!.Open();
+        using var json = await JsonDocument.ParseAsync(manifest, cancellationToken: cancellationToken);
+        var channels = new List<int[]>();
+        if (!json.RootElement.TryGetProperty("animations", out var animations) ||
+            animations.ValueKind != JsonValueKind.Array)
+        {
+            return channels;
+        }
+
+        foreach (var animation in animations.EnumerateArray())
+        {
+            channels.Add(animation.GetProperty("channels").EnumerateArray()
+                .Where(static channel => channel.GetProperty("property").GetString() == "MorphWeights")
+                .Select(static channel => channel.GetProperty("node").GetInt32()).Order().ToArray());
+        }
+
+        return channels;
     }
 
     /// <summary>Reads the saved GLB and checks selected STEP channels, exact source keys/weights and original clip duration.</summary>

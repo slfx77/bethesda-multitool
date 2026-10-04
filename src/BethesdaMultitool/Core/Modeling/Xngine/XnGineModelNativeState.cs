@@ -24,6 +24,11 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     entries, unless the read asked for <see cref="ModelNativeDetail.Full" />; raw bytes (plane data, unclaimed ranges)
 ///     are retained only with Full. The omitted planes are always listed in full (at most 66 per retail mesh). A row
 ///     whose payload would exceed <see cref="SceneNativeState.MaximumPayloadCharacters" /> falls back to the summary.
+///     The UV-rule row lists the corners and faces of every drawn plane whose corners repeat a source point
+///     (<see cref="XnGineModelGeometry.RepeatedPointFaceRuleId" />) at every detail level; only when that would exceed
+///     the payload budget does it summarize them, and the row then holds them as raw content
+///     (<see cref="RepeatedPointCornersCanonicalEncoding" />), because no other carrier keeps a corner no face reaches
+///     (retail: at most 9 such planes and 1,842 characters per mesh, slice-7 receipt <c>measure_slice7.json</c>).
 /// </remarks>
 internal static class XnGineModelNativeState
 {
@@ -69,6 +74,13 @@ internal static class XnGineModelNativeState
     /// <summary>The container row kind.</summary>
     public const string ContainerKind = "bmt.xngine.container";
 
+    /// <summary>
+    ///     The encoding of the repeated-point planes' raw content and digest (<see cref="RepeatedPointCornersCanonical" />):
+    ///     per plane in plane order, the int32 ordinal and the u8 corner count, then per stored corner the int32 point
+    ///     index and the int16 u and v, all little-endian.
+    /// </summary>
+    public const string RepeatedPointCornersCanonicalEncoding = "bmt.xngine.repeated-point-corners-canonical/1";
+
     /// <summary>The payload schema version of every kind.</summary>
     public const int PayloadVersion = 1;
 
@@ -95,6 +107,7 @@ internal static class XnGineModelNativeState
     /// <param name="Tiling">The byte-area tiling.</param>
     /// <param name="Unfold">Whether the packed-UV unfold was applied.</param>
     /// <param name="Detail">The requested native detail.</param>
+    /// <param name="Textures">Each primitive key's texture resolution, in primitive order (its texel size).</param>
     public sealed record Inputs(
         ModelSourceItem Item,
         byte[] Bytes,
@@ -108,7 +121,8 @@ internal static class XnGineModelNativeState
         IReadOnlyList<int> UnreferencedPoints,
         ByteAreaTiling Tiling,
         bool Unfold,
-        ModelNativeDetail Detail);
+        ModelNativeDetail Detail,
+        IReadOnlyList<XnGineTextureResolution> Textures);
 
     /// <summary>Builds every row (see the type summary).</summary>
     /// <exception cref="NotSupportedException">The omitted-planes list alone exceeds the payload budget.</exception>
@@ -181,8 +195,8 @@ internal static class XnGineModelNativeState
             rows.Add(Range(inputs, document, UnclaimedKind, gap, full, new JsonObject()));
         }
 
-        rows.Add(new SceneNativeState(document, UvRuleKind, PayloadVersion, UvRulePayload(inputs.Planes, inputs.Rules,
-            inputs.Geometry, inputs.Unfold, inputs.Detail, XnGineTriangulation.RuleId).ToJsonString()));
+        rows.Add(UvRuleRow(UvRulePayload(inputs.Planes, inputs.Rules, inputs.Geometry, inputs.Unfold, inputs.Detail,
+            XnGineTriangulation.RuleId, inputs.Textures), inputs.Mesh, inputs.Geometry));
         if (inputs.Container is { } container)
         {
             rows.Add(new SceneNativeState(document, ContainerKind, PayloadVersion,
@@ -453,16 +467,35 @@ internal static class XnGineModelNativeState
     ///     The UV and triangulation rule row's payload (<see cref="UvRuleKind" />): the rule ids (the triangulation rule is
     ///     <paramref name="triangulationRule" />, <see cref="XnGineTriangulation.RuleId" /> for a static mesh and
     ///     <see cref="XnGineTriangulation.PoseUnionRuleId" /> for a <c>.3DC</c> stack), whether and how the unfold
-    ///     applied, the counts, and the drawn planes whose corners repeat a source point (the faces Blender omits).
+    ///     applied, the texel size each primitive's portable UVs divide by (<paramref name="textures" />, slice 7: a resolved
+    ///     image's own size, a solid color's legacy swatch, or the 64-texel fallback), the counts, and the drawn planes whose
+    ///     corners repeat a source point with the rule their faces follow
+    ///     (<see cref="XnGineModelGeometry.RepeatedPointFaceRuleId" />). Their corner lists are added by
+    ///     <see cref="UvRuleRow" />, after a reader has added its own fields, so the budget applies to the whole payload.
     /// </summary>
     internal static JsonObject UvRulePayload(IReadOnlyList<XnGineTriangulatedPlane> planes,
         IReadOnlyList<XnGineUvRuleResult> rules, XnGineModelGeometryResult geometry, bool unfold, ModelNativeDetail detail,
-        string triangulationRule)
+        string triangulationRule, IReadOnlyList<XnGineTextureResolution> textures)
     {
         ArgumentNullException.ThrowIfNull(planes);
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentException.ThrowIfNullOrWhiteSpace(triangulationRule);
+        ArgumentNullException.ThrowIfNull(textures);
+        var sizes = new JsonArray();
+        for (var i = 0; i < textures.Count; i++)
+        {
+            sizes.Add(new JsonObject
+            {
+                ["primitive"] = i,
+                ["textureKey"] = textures[i].Key.Key,
+                ["width"] = textures[i].Width,
+                ["height"] = textures[i].Height,
+                ["provenance"] = textures[i].SizeProvenance.ToString(),
+                ["source"] = textures[i].SizeSource
+            });
+        }
+
         return new JsonObject
         {
             ["uvRule"] = XnGineUvRule.RuleId,
@@ -470,13 +503,11 @@ internal static class XnGineModelNativeState
             ["unfoldApplied"] = unfold,
             ["unfoldedValues"] = rules.Sum(static rule => rule.UnfoldedValues),
             ["degenerateFits"] = rules.Count(static rule => rule.DegenerateFit),
-            ["textureSize"] = new JsonObject
-            {
-                ["width"] = XnGineModelGeometry.FallbackTextureSize,
-                ["height"] = XnGineModelGeometry.FallbackTextureSize,
-                ["provenance"] = SceneValueProvenance.Assumed.ToString(),
-                ["reason"] = "textures are not resolved by this reader yet; the legacy export's 64-texel fallback"
-            },
+            ["textureSizes"] = sizes,
+            ["textureSizeRule"] =
+                "a resolved image divides by its own width and height; a solid color by the legacy swatch (32, or 4 for " +
+                "Battlespire); an unresolved key, and every key of a .3DC (plan decision D3), by the legacy " +
+                "64-texel fallback (Assumed)",
             ["triangulationRule"] = triangulationRule,
             ["windingRule"] = XnGineModelBasis.WindingRuleId,
             ["collinearCornersDropped"] = planes.Where(static plane => !plane.IsOmitted)
@@ -490,8 +521,138 @@ internal static class XnGineModelNativeState
             ["omittedTextureKeys"] = geometry.EmptiedKeys.Count,
             ["repeatedPointPlanes"] = geometry.RepeatedPointPlanes.Count,
             ["repeatedPointPlanesWithArea"] = geometry.RepeatedPointPlanesWithArea,
-            ["repeatedPointPlaneOrdinals"] = RepeatedPointOrdinals(geometry, detail)
+            ["repeatedPointPlaneOrdinals"] = RepeatedPointOrdinals(geometry, detail),
+            ["repeatedPointFaceRule"] = XnGineModelGeometry.RepeatedPointFaceRuleId,
+            ["repeatedPointFaceRuleText"] = XnGineModelGeometry.RepeatedPointFaceRule,
+            ["repeatedPointFaces"] = geometry.RepeatedPointFaces,
+            ["repeatedPointTrianglesLeftOut"] = geometry.RepeatedPointTrianglesLeftOut,
+            ["repeatedPointPlanesWithoutFace"] = geometry.RepeatedPointPlanesWithoutFace
         };
+    }
+
+    /// <summary>
+    ///     The UV-rule row (<see cref="UvRuleKind" />, document) from a finished <paramref name="payload" />: adds the
+    ///     repeated-point planes' corner lists and faces (<see cref="RepeatedPointCorners" />) inline when the whole
+    ///     payload fits one row, else their summary with the canonical bytes as the row's raw content
+    ///     (<see cref="PlaceRepeatedPointCorners" />).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The corner lists exceed even one row's raw-content budget.</exception>
+    internal static SceneNativeState UvRuleRow(JsonObject payload, XnGineMesh mesh, XnGineModelGeometryResult geometry)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(geometry);
+        var raw = PlaceRepeatedPointCorners(payload, RepeatedPointCorners(mesh, geometry),
+            () => RepeatedPointCornersCanonical(mesh, geometry.RepeatedPointPlanes), SceneNativeState.MaximumPayloadCharacters);
+        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), UvRuleKind, PayloadVersion,
+            payload.ToJsonString(), rawBytes: raw);
+    }
+
+    /// <summary>
+    ///     The repeated-point planes as JSON, in plane order: per plane its ordinal, primitive and first vertex (the
+    ///     layout <see cref="XnGineRepeatedPointPlane" /> describes), its stored corners (point indices, u and v, in stored
+    ///     order), the faces it was written as (source corners in the order each face lists them, <c>(A, C, B)</c>) and the
+    ///     kept triangles left out of <c>Faces</c> (source corners in the reference orientation).
+    /// </summary>
+    internal static JsonArray RepeatedPointCorners(XnGineMesh mesh, XnGineModelGeometryResult geometry)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(geometry);
+        var planes = new JsonArray();
+        foreach (var repeated in geometry.RepeatedPointPlanes)
+        {
+            var plane = mesh.Planes[repeated.Plane];
+            var faces = new JsonArray();
+            foreach (var face in repeated.Faces)
+            {
+                faces.Add(Integers([face.A, face.C, face.B]));
+            }
+
+            var leftOut = new JsonArray();
+            foreach (var triangle in repeated.LeftOut)
+            {
+                leftOut.Add(Integers([triangle.A, triangle.B, triangle.C]));
+            }
+
+            planes.Add(new JsonObject
+            {
+                ["ordinal"] = repeated.Plane,
+                ["primitive"] = repeated.Primitive,
+                ["firstVertex"] = repeated.FirstVertex,
+                ["points"] = Integers(plane.Points.Select(static corner => corner.PointIndex).ToList()),
+                ["u"] = Integers(plane.Points.Select(static corner => corner.U).ToList()),
+                ["v"] = Integers(plane.Points.Select(static corner => corner.V).ToList()),
+                ["faces"] = faces,
+                ["leftOut"] = leftOut
+            });
+        }
+
+        return planes;
+    }
+
+    /// <summary>
+    ///     Puts <paramref name="planes" /> on <paramref name="payload" /> as <c>repeatedPointPlaneCorners</c> when the whole
+    ///     payload then fits <paramref name="maximumCharacters" />; otherwise puts their count, the SHA-256 of
+    ///     <paramref name="canonical" /> (<see cref="RepeatedPointCornersCanonicalEncoding" />) and a note there instead,
+    ///     and returns those bytes as the row's raw content (null when the list is inline).
+    /// </summary>
+    /// <exception cref="NotSupportedException">The canonical bytes exceed one row's raw-content budget.</exception>
+    internal static ReadOnlyMemory<byte>? PlaceRepeatedPointCorners(JsonObject payload, JsonArray planes,
+        Func<byte[]> canonical, int maximumCharacters)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(planes);
+        ArgumentNullException.ThrowIfNull(canonical);
+        var count = planes.Count;
+        payload["repeatedPointPlaneCorners"] = planes;
+        if (payload.ToJsonString().Length <= maximumCharacters)
+        {
+            return null;
+        }
+
+        var bytes = canonical();
+        if (bytes.Length > SceneNativeState.MaximumRawBytes)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The mesh's {count} repeated-point planes need {bytes.Length} bytes of corner lists, more than the " +
+                $"{SceneNativeState.MaximumRawBytes} one native-state row allows."));
+        }
+
+        payload["repeatedPointPlaneCorners"] = new JsonObject
+        {
+            ["count"] = count,
+            ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(bytes)),
+            ["hashOf"] = RepeatedPointCornersCanonicalEncoding,
+            ["note"] = "summarized: the corner lists exceed one row's payload budget; the row's raw content holds them"
+        };
+        ReadOnlyMemory<byte> raw = bytes;
+        return raw;
+    }
+
+    /// <summary>The canonical bytes (<see cref="RepeatedPointCornersCanonicalEncoding" />) of the repeated-point planes.</summary>
+    internal static byte[] RepeatedPointCornersCanonical(XnGineMesh mesh, IReadOnlyList<XnGineRepeatedPointPlane> planes)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(planes);
+        using var output = new MemoryStream();
+        Span<byte> head = stackalloc byte[5];
+        Span<byte> corner = stackalloc byte[8];
+        foreach (var repeated in planes)
+        {
+            var plane = mesh.Planes[repeated.Plane];
+            BinaryPrimitives.WriteInt32LittleEndian(head, repeated.Plane);
+            head[4] = checked((byte)plane.Points.Count);
+            output.Write(head);
+            foreach (var point in plane.Points)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(corner, point.PointIndex);
+                BinaryPrimitives.WriteInt16LittleEndian(corner[4..], checked((short)point.U));
+                BinaryPrimitives.WriteInt16LittleEndian(corner[6..], checked((short)point.V));
+                output.Write(corner);
+            }
+        }
+
+        return output.ToArray();
     }
 
     /// <summary>
@@ -500,7 +661,7 @@ internal static class XnGineModelNativeState
     /// </summary>
     private static JsonNode RepeatedPointOrdinals(XnGineModelGeometryResult geometry, ModelNativeDetail detail)
     {
-        var ordinals = geometry.RepeatedPointPlanes;
+        var ordinals = geometry.RepeatedPointPlaneOrdinals;
         return detail == ModelNativeDetail.Full || ordinals.Count <= MaximumInlineElements
             ? Integers(ordinals)
             : new JsonObject

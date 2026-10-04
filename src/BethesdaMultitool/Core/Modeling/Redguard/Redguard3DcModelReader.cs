@@ -39,9 +39,12 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 ///         (<see cref="XnGineTriangulation.TriangulatePoses" />: a corner is kept when any pose keeps it), every primitive
 ///         Flat (plan decision D4) and carrying the later frames as morph targets (<see cref="Redguard3DcModelPoses" />:
 ///         narrow int16 deltas exactly as position deltas, wide int32 poses exactly as absolute positions), the pose clip
-///         (<see cref="Redguard3DcModelAnimation" />, with no authored duration and a derived final key), placeholder
-///         materials named <c>TEXTURE.aaa#r</c> as the legacy export names them (<see cref="XnGineModelMaterials" />;
-///         textures are slice 7's), the Redguard actor unit row with its diagnostic, the <c>.3D</c> reader's Y-up basis,
+///         (<see cref="Redguard3DcModelAnimation" />, with no authored duration and a derived final key), materials named
+///         <c>TEXTURE.aaa#r</c> as the legacy export names them (<see cref="XnGineModelMaterials" />, slice 7: a solid key of
+///         sets 000 and 001 takes its palette color as the base color factor, which needs no UV, while a textured key stays
+///         an untextured placeholder because the .3DC UV encoding is undecoded, plan decision D3; the palette is the loose
+///         mesh's assumed art_pal.col, or a ROB's map palette), the Redguard actor unit row with its diagnostic, the
+///         <c>.3D</c> reader's Y-up basis,
 ///         the source provenance, the native rows (<see cref="Redguard3DcModelNativeState" />) and the coverage
 ///         (<see cref="Redguard3DcModelCoverage" />). Every primitive shares one point domain whose identity is the
 ///         keyframe point block's (the container or source, the record and frame 0's point offset), never derived from
@@ -53,7 +56,7 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 ///         actors). The <c>bmt.game</c> option may name <c>redguard</c> or <c>auto</c>; another value throws, because the
 ///         user asserted a game the file cannot belong to. A container or install that names another game is recorded
 ///         with <see cref="XnGineGameIdentity.StepRefutedDiagnostic" /> and skipped. The per-item cache scope is not used,
-///         and no stage decodes a pixel, so <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
+///         and no stage decodes a pixel (no image is bound), so <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
 ///     </para>
 /// </remarks>
 public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
@@ -66,11 +69,31 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         "Redguard per format: a .3DC frame stack (the shape test and exact tiling; 147 of 147 retail .3DC files are " +
         "Redguard 3dart actors)";
 
+    private readonly IXnGineTextureCodec _codec;
+    private readonly long _companionAllowanceBytes;
+
+    /// <summary>Creates the reader with the production codec and the 64 MiB companion allowance.</summary>
+    public Redguard3DcModelReader()
+        : this(XnGineTextureCodec.Instance, ClassicModelCompanions.CompanionAllowanceBytes)
+    {
+    }
+
+    /// <summary>Creates the reader with a given codec (a spy in tests) and companion allowance.</summary>
+    /// <param name="codec">Every pixel operation the texture resolution may perform (none under decision D3).</param>
+    /// <param name="companionAllowanceBytes">The most companion bytes one read loads.</param>
+    internal Redguard3DcModelReader(IXnGineTextureCodec codec, long companionAllowanceBytes)
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(companionAllowanceBytes);
+        _codec = codec;
+        _companionAllowanceBytes = companionAllowanceBytes;
+    }
+
     /// <inheritdoc />
     public string FormatId => Redguard3DcModelFormatMetadata.FormatId;
 
     /// <inheritdoc />
-    /// <remarks>No stage of this reader decodes an image; slice 6 carries no image at all.</remarks>
+    /// <remarks>No stage of this reader decodes an image: its textured keys stay untextured (plan decision D3).</remarks>
     public bool SupportsInspectionWithoutPixelDecoding => true;
 
     /// <inheritdoc />
@@ -144,9 +167,12 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         var pointDomain = XnGineModelGeometry.PointDomainId(item.Reference.SourceId, item.Reference.Path, container,
             file.FrameTable[0].PointOffset);
         var stack = new Redguard3DcModelPoses(file);
-        var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain,
-            static _ => (XnGineModelGeometry.FallbackTextureSize, XnGineModelGeometry.FallbackTextureSize),
-            cancellationToken, stack);
+        var (keys, _) = XnGineModelGeometry.PrimitiveKeys(mesh, planes);
+        var textures = XnGineModelTextures.Resolve(new XnGineTextureRequest(item, context, BethesdaGame.Redguard, container,
+            keys, XnGineTextureMode.UndecodedUvs, _codec, _companionAllowanceBytes), cancellationToken);
+        diagnostics.AddRange(textures.Diagnostics);
+        var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain, textures.SizeOf, cancellationToken,
+            stack);
         var clip = Redguard3DcModelAnimation.Create(file.FrameCount);
         AddDiagnostics(diagnostics, file, planes, geometry, stack, poseDependent);
         var unreferenced = geometry.UnreferencedPoints(file.PointCount);
@@ -154,16 +180,17 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         var tiling = file.Tiling();
         var nativeStates = Redguard3DcModelNativeState.Build(new Redguard3DcModelNativeState.Inputs(item, bytes, sha256,
             file, mesh, evidence, container, planes, rules, geometry, poseDependent, unreferenced, tiling,
-            context.NativeDetail), cancellationToken);
+            context.NativeDetail, textures.Resolutions), cancellationToken).Concat(textures.NativeStates).ToList();
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
         var node = new SceneNode(name, Matrix4x4.Identity, meshIndex: 0) { Role = SceneNodeRole.Transform };
         var units = ClassicModelUnits.ForRedguardActor();
         var animations = clip is null ? Array.Empty<SceneAnimation>() : new[] { clip };
         var document = new ModelDocument(FormatId, name, [new SceneDefinition(name, [0])], [node],
-            [new SceneMesh(name, geometry.Primitives)], XnGineModelMaterials.Placeholders(geometry.Keys),
-            animations: animations, sourceIdentity: item.Reference.ToString(), diagnostics: diagnostics,
+            [new SceneMesh(name, geometry.Primitives)], XnGineModelMaterials.Build(textures.Resolutions),
+            images: textures.Images, samplers: textures.Samplers, animations: animations,
+            sourceIdentity: item.Reference.ToString(), diagnostics: diagnostics,
             units: new SceneUnits(units.MetersPerUnit, units.Provenance, evidence + ": " + units.Evidence),
-            sourceBasis: XnGineModelBasis.Basis, nativeStates: nativeStates)
+            sourceBasis: XnGineModelBasis.Basis, nativeStates: nativeStates, palettes: textures.Palettes)
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256)
         };
@@ -294,9 +321,10 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
 
     /// <summary>
     ///     Refuses, from the header's counts and before the parse, a file whose census would exceed the coverage element
-    ///     budget, or whose one-hot pose clip would exceed <see cref="Redguard3DcModelAnimation.MaximumWeights" /> (slice-6
-    ///     review finding 5: the clip holds (N + 1) x (N - 1) weights, quadratic in the frame count, so the census bound
-    ///     alone admitted 21,843 frames and a 1.78 GiB weight array).
+    ///     budget, or whose pose clip would pack to more than <see cref="Redguard3DcModelAnimation.MaximumWeights" />
+    ///     weights (slice-6 review finding 5: the clip's per-target curves hold 3 x (N - 1) keys, but a writer that packs
+    ///     them into one weights sampler, as the GLB writer does, holds (N + 1) x (N - 1) weights, quadratic in the frame
+    ///     count, so the census bound alone admitted 21,843 frames and a 1.78 GiB weight array).
     /// </summary>
     /// <param name="planeCount">Header +8.</param>
     /// <param name="frameCount">Header +16, positive once the shape test held.</param>
@@ -317,8 +345,9 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         if (weights > Redguard3DcModelAnimation.MaximumWeights)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"The file declares {frameCount} frames, whose one-hot pose clip needs {weights} weights " +
-                $"((N + 1) x (N - 1)), more than the reader's {Redguard3DcModelAnimation.MaximumWeights} (at most " +
+                $"The file declares {frameCount} frames, whose pose clip packs to {weights} weights " +
+                $"((N + 1) x (N - 1) in one weights sampler), more than the reader's " +
+                $"{Redguard3DcModelAnimation.MaximumWeights} (at most " +
                 $"{Redguard3DcModelAnimation.MaximumFrames} frames; the longest retail stack has 228 frames, a " +
                 $"51,983-weight clip)."));
         }
@@ -401,14 +430,15 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         diagnostics.Add(XnGineModelDiagnostics.Create(Redguard3DcModelDiagnostics.UvUndecoded,
             "the .3DC UV encoding is not decoded (0 of 3,810 non-zero later corners fit any of 16 readings, and " +
             "34.8% of keyframe UV values lie in the packed-UV fold range): xngine.uv16 keeps the stored values, the " +
-            "portable UVs apply the .3D reference rule to the keyframe without the unfold, and the materials are " +
-            "placeholders"));
+            "portable UVs apply the .3D reference rule to the keyframe without the unfold over the 64-texel fallback, and " +
+            "no texture is bound (plan decision D3): a textured key keeps a placeholder material, while a solid key of " +
+            "sets 000 and 001 takes its palette color, which needs no UV"));
         diagnostics.Add(file.FrameCount >= 2
             ? XnGineModelDiagnostics.Create(Redguard3DcModelDiagnostics.PoseRateAssumed, string.Create(culture,
                 $"the {file.FrameCount - 1} later frames play at an Assumed {Redguard3DcModelAnimation.FramesPerSecond} " +
-                $"frames per second with Step interpolation (RE-3); the clip ends at {file.FrameCount}/" +
-                $"{Redguard3DcModelAnimation.FramesPerSecond} s through a derived final key that holds the last pose one " +
-                $"frame period"))
+                $"frames per second with Step interpolation (RE-3), one Step curve per pose target; the clip ends at " +
+                $"{file.FrameCount}/{Redguard3DcModelAnimation.FramesPerSecond} s through a derived final key that holds " +
+                $"the last pose one frame period"))
             : XnGineModelDiagnostics.Create(Redguard3DcModelDiagnostics.SingleFrame,
                 "the stack holds only its keyframe, so it has no morph target and no clip"));
         if (poseDependent.Count > 0)

@@ -153,17 +153,23 @@ internal static class Redguard3DcModelFormatMetadata
             new ModelStaticAdmissionRule("clip",
                 "A stack of two or more frames",
                 string.Create(culture,
-                    $"One clip '{Redguard3DcModelAnimation.ClipName}' with one morph-weight track: Step, one-hot weights at " +
-                    $"i/{Redguard3DcModelAnimation.FramesPerSecond} s for frame i (all zero at frame 0), plus a derived " +
-                    $"final key at N/{Redguard3DcModelAnimation.FramesPerSecond} s repeating frame N-1 so the clip spans N " +
-                    $"frame periods; no authored duration (the GLB writer refuses one that differs from the last key); " +
+                    $"One clip '{Redguard3DcModelAnimation.ClipName}' with one Step weight curve per pose target: target " +
+                    $"t is 1 from t/{Redguard3DcModelAnimation.FramesPerSecond} s to (t+1)/" +
+                    $"{Redguard3DcModelAnimation.FramesPerSecond} s and 0 otherwise, so frame i shows one-hot from " +
+                    $"i/{Redguard3DcModelAnimation.FramesPerSecond} s (all zero at frame 0), and the last target holds to " +
+                    $"a derived final key at N/{Redguard3DcModelAnimation.FramesPerSecond} s so the clip spans N frame " +
+                    $"periods (3 keys per target, linear in N); no authored duration (the GLB writer refuses one that " +
+                    $"differs from the last key); " +
                     $"{Redguard3DcModelAnimation.FramesPerSecond} frames per second and Step Assumed (RE-3). A single-frame " +
                     $"stack has no clip.")),
             new ModelStaticAdmissionRule("uvs",
                 "Every read",
                 "The .3DC UV encoding is not decoded (plan decision D3): xngine.uv16 keeps the stored values, the portable " +
-                "UVs apply the .3D reference rule without the packed-UV unfold over a 64-texel fallback, and every " +
-                "primitive carries a placeholder material named TEXTURE.aaa#r, stated by a diagnostic."),
+                "UVs apply the .3D reference rule without the packed-UV unfold over a 64-texel fallback, and no texture " +
+                "is bound: a textured key's material is a placeholder named TEXTURE.aaa#r, stated by a diagnostic. A " +
+                "solid key of sets 000 and 001 takes palette index r or 128 + r as its base color factor (which needs no " +
+                "UV), from the typed palette of the .3D reader's Redguard rule: a ROB's map palette, else art_pal.col " +
+                "(Assumed for a loose file)."),
             new ModelStaticAdmissionRule("units",
                 "Every read",
                 string.Create(culture,
@@ -171,8 +177,8 @@ internal static class Redguard3DcModelFormatMetadata
                     $"actors only, with the {ClassicModelUnits.ActorScaleDiagnostic} diagnostic.")),
             new ModelStaticAdmissionRule("budgets",
                 string.Create(culture,
-                    $"More than {MaximumSourceBytes} source bytes, a census over 65,536 elements, a pose clip over " +
-                    $"{Redguard3DcModelAnimation.MaximumWeights} one-hot weights ((N + 1) x (N - 1), so more than " +
+                    $"More than {MaximumSourceBytes} source bytes, a census over 65,536 elements, a pose clip packing to " +
+                    $"over {Redguard3DcModelAnimation.MaximumWeights} weights ((N + 1) x (N - 1), so more than " +
                     $"{Redguard3DcModelAnimation.MaximumFrames} frames), or morph targets over " +
                     $"{Redguard3DcModelPoses.MaximumPositions} positions ((N - 1) x the plane corners)"),
                 "Not supported: refused before the work it would need, the census and the clip from the header's counts " +

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Modeling;
@@ -23,7 +24,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     the plan's exclusions counted and asserted (the zero-normal three-corner planes the legacy keeps and the reader
 ///     omits; the Redguard UVs the legacy unfolds by accident, pinned per row) and its two controls (one moved vertex; the
 ///     fan apex moved to c0); the nine meshes whose texture keys empty under D5 read and convert to GLB without an empty
-///     primitive; and the known Blender loss of faces that repeat a source point (slice-5 review finding 1).
+///     primitive; and the planes whose corners repeat a source point, which reach Faces as their kept triangles so that
+///     Blender drops no face (slice-5 review finding 1, option (b), slice 7).
 /// </summary>
 /// <remarks>
 ///     The D2 unfold gate is discriminated on retail data by two cover rows the slice-5 review added (finding 2):
@@ -106,7 +108,23 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
             .GetValue<bool>();
         var planes = XnGineLegacyComparison.ReaderPlanes(document);
 
-        var result = XnGineLegacyComparison.Compare(planes, legacy, stored, unfolded);
+        // Slice 7: the portable UVs divide by each primitive's resolved texel size, so the legacy texel UVs are divided
+        // by the same size (64 where nothing resolved). A loose Redguard row finds its TEXTURE files beside it through
+        // Shared's default sibling resolver (CRAK0001.3D binds two 256 x 256 images); a primitive that binds an image must
+        // declare exactly that image's size.
+        var sizes = XnGineLegacyComparison.TextureSizes(document);
+        var mesh = Assert.Single(document.Meshes);
+        Assert.Equal(mesh.Primitives.Count, sizes.Count);
+        for (var i = 0; i < mesh.Primitives.Count; i++)
+        {
+            if (mesh.Primitives[i].MaterialIndex is { } material && document.Materials[material].Texture is { } binding)
+            {
+                var descriptor = document.Images[binding.ImageIndex].Source!.Descriptor;
+                Assert.Equal((descriptor.Width, descriptor.Height), ((int?)sizes[i].Width, (int?)sizes[i].Height));
+            }
+        }
+
+        var result = XnGineLegacyComparison.Compare(planes, legacy, stored, unfolded, sizes);
 
         Assert.Equal(read.LegacyLayout, layout);
         Assert.True(result.Mismatches.Count == 0,
@@ -142,7 +160,7 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
         var touched = moved[first].Triangles[0].A;
         vertices[touched] = vertices[touched] with { Position = vertices[touched].Position + new Vector3(1, 0, 0) };
         moved[first] = moved[first] with { Vertices = vertices };
-        Assert.NotEmpty(XnGineLegacyComparison.Compare(moved, legacy, stored, unfolded).Mismatches);
+        Assert.NotEmpty(XnGineLegacyComparison.Compare(moved, legacy, stored, unfolded, sizes).Mismatches);
 
         // Control 2: the fan apex moved to c0 disagrees wherever an n-gon keeps c0. Three cover rows have no n-gon at
         // all (CRAK0001, MENUA001, ESPEAR: measure_slice5 cover check), where the moved apex changes nothing and the
@@ -153,7 +171,7 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
                                                            p.Normal)
                                                        .KeptCorners.Contains(0));
         var c0Fan = XnGineLegacyComparison.Compare(XnGineLegacyComparison.FanFromCornerZero(planes), legacy, stored,
-            unfolded);
+            unfolded, sizes);
         if (ngonKeepingC0)
         {
             Assert.NotEmpty(c0Fan.Mismatches);
@@ -226,19 +244,20 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Slice-5 review finding 1, the known Blender loss, on every static row: the drawn planes whose corners repeat a
+    ///     Slice-5 review finding 1, option (b) (slice 7), on every static row: the drawn planes whose corners repeat a
     ///     source point are exactly the pinned ones (3D.BSA PUZSPRT1.3D plane 72, NECRISLE.ROB NCGATE01 planes 30 and 49,
-    ///     none elsewhere; ISLAND.ROB HBBLD01's plane 73 repeats one too but is omitted), <c>bmt.xngine.uv-rule</c> counts
-    ///     them, the <c>bmt.xngine.repeated-point-faces</c> diagnostic appears exactly when there are any, and Shared's
-    ///     Blender admission, planned without Blender, reports a Dropped <c>faces-repeat-vertex</c> row on exactly the
-    ///     primitives whose faces repeat a point, counted here from <c>Faces</c> and <c>PointIndices</c> independently of
-    ///     the reader. The rows with no such plane are the control: a count by position, or none at all, fails either
-    ///     there or on the three pinned planes. How such planes should reach <c>Faces</c> is an open owner question; this
-    ///     test pins today's loss and changes with the answer.
+    ///     none elsewhere; ISLAND.ROB HBBLD01's plane 73 repeats one too but is omitted); <c>bmt.xngine.uv-rule</c> counts
+    ///     them and keeps each one's stored corners, faces and left-out triangles exactly as the independent probe gives
+    ///     them (its corners, and its kept triangles split by whether they name three distinct points); the
+    ///     <c>bmt.xngine.repeated-point-faces</c> diagnostic appears exactly when there are any; no face of the document
+    ///     repeats a point (counted from <c>Faces</c> and <c>PointIndices</c> independently of the reader); and Shared's
+    ///     Blender admission, planned without Blender, reports no Dropped <c>faces-repeat-vertex</c> row. Control: the same
+    ///     document written the slice-5 way (one face of all a plane's corners) gets that Dropped row on exactly the
+    ///     primitives holding a pinned plane, and on no other row, through the same planning.
     /// </summary>
     [Theory]
     [MemberData(nameof(StaticRows))]
-    public async Task RepeatedPointPlanes_AreCounted_AndBlenderReportsTheirFacesDropped(string name, string sha256)
+    public async Task RepeatedPointPlanes_ReachFacesAsTheirTriangles_AndBlenderDropsNoFace(string name, string sha256)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var file = Cut1cCoverManifest.Require(name);
@@ -254,17 +273,63 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
         Assert.Equal(pins.RepeatedPointPlanes.Length > 0,
             document.Diagnostics.Any(d => d.Code == XnGineModelDiagnostics.RepeatedPointFaces));
 
-        var faces = XnGineModelTestSupport.RepeatedPointFaces(document);
-        Assert.Equal(pins.RepeatedPointPlanes, faces.Values.SelectMany(planes => planes).Order().ToArray());
+        // The corner lists and faces: listed for exactly the pinned planes and counted here; compared with the
+        // independent probe at the end, which needs Python, so a machine without it still checks every row's pins, faces
+        // and Blender rows, and a row with no such plane starts no oracle at all.
+        var layout = XnGineLegacyComparison.RepeatedPointLayout(document);
+        Assert.Equal(pins.RepeatedPointPlanes, layout.Keys.Order().ToArray());
+        Assert.Equal(layout.Values.Sum(static entry => entry.Entry["faces"]!.AsArray().Count),
+            rule["repeatedPointFaces"]!.GetValue<int>());
+        Assert.Empty(XnGineModelTestSupport.RepeatedPointFaces(document));
+        Assert.DoesNotContain(XnGineModelTestSupport.BlenderRows(document),
+            row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex);
 
-        var dropped = XnGineModelTestSupport.BlenderRows(document)
+        // Control: the slice-5 form, one face of all a plane's corners, through the same planning.
+        var oneFace = XnGineModelTestSupport.WithOneFacePerPlane(document);
+        var repeating = XnGineModelTestSupport.RepeatedPointFaces(oneFace);
+        Assert.Equal(pins.RepeatedPointPlanes, repeating.Values.SelectMany(planes => planes).Order().ToArray());
+        var dropped = XnGineModelTestSupport.BlenderRows(oneFace)
             .Where(row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex).ToList();
         Assert.All(dropped, row =>
         {
             Assert.Equal(ModelFidelityOutcome.Dropped, row.Outcome);
             Assert.Equal(SceneElementKind.Primitive, row.Target.Kind);
         });
-        Assert.Equal(faces.Keys.Order().ToArray(), dropped.Select(row => row.Target.PrimitiveIndex!.Value).Order().ToArray());
+        Assert.Equal(repeating.Keys.Order().ToArray(), dropped.Select(row => row.Target.PrimitiveIndex!.Value).Order().ToArray());
+
+        // The corner lists and faces against the probe: its corners, and its kept triangles split by whether they name
+        // three distinct points.
+        if (layout.Count > 0)
+        {
+            var probePlanes = Cut1cXnGineCover.Probe(read.Bytes, read.PlaneHeaderLength, file.ToString())["planes"]!
+                .AsArray();
+            foreach (var (ordinal, entry) in layout)
+            {
+                var corners = probePlanes[ordinal]!["corners"]!.AsArray()
+                    .Select(c => c!.AsArray().Select(v => v!.GetValue<int>()).ToArray()).ToArray();
+                Assert.Equal(corners.Select(c => c[0]), Ints(entry.Entry["points"]));
+                Assert.Equal(corners.Select(c => c[1]), Ints(entry.Entry["u"]));
+                Assert.Equal(corners.Select(c => c[2]), Ints(entry.Entry["v"]));
+                var kept = probePlanes[ordinal]!["triangles"]!.AsArray()
+                    .Select(t => t!.AsArray().Select(v => v!.GetValue<int>()).ToArray()).ToArray();
+                bool NamesThreePoints(int[] t) =>
+                    new[] { corners[t[0]][0], corners[t[1]][0], corners[t[2]][0] }.Distinct().Count() == 3;
+                var expectedFaces = kept.Where(NamesThreePoints).Select(t => new[] { t[0], t[2], t[1] }).ToArray();
+                var expectedLeftOut = kept.Where(t => !NamesThreePoints(t)).ToArray();
+                var actualFaces = entry.Entry["faces"]!.AsArray().Select(Ints).ToArray();
+                var actualLeftOut = entry.Entry["leftOut"]!.AsArray().Select(Ints).ToArray();
+                Assert.Equal(expectedFaces.Length, actualFaces.Length);
+                Assert.All(expectedFaces.Zip(actualFaces), pair => Assert.Equal(pair.First, pair.Second));
+                Assert.Equal(expectedLeftOut.Length, actualLeftOut.Length);
+                Assert.All(expectedLeftOut.Zip(actualLeftOut), pair => Assert.Equal(pair.First, pair.Second));
+            }
+        }
+    }
+
+    /// <summary>A JSON array of integers.</summary>
+    private static int[] Ints(JsonNode? array)
+    {
+        return array!.AsArray().Select(static value => value!.GetValue<int>()).ToArray();
     }
 
     /// <summary>

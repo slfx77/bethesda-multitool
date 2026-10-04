@@ -8,8 +8,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 /// <summary>
 ///     The clips of an animated Shadowkey mesh document (cut-2 plan section 3.5, decision D5): one
 ///     <see cref="SceneAnimation" /> per sequence, named <c>seqNN</c>, holding one <see cref="SceneMorphTrack" /> over the
-///     N-1 frame targets on each clip node: the default skin's node only
-///     (<see cref="ShadowkeyMeshModelLayerResult.ClipNodes" />, cut-2 review finding 1, pending the owner's D4 ruling).
+///     N-1 frame targets on each clip node: every skin node (<see cref="ShadowkeyMeshModelLayerResult.ClipNodes" />;
+///     cut-2 review finding 1, option (c), adopted with Shared SA-K3), the same key and weight arrays on each.
 /// </summary>
 /// <remarks>
 ///     <para>

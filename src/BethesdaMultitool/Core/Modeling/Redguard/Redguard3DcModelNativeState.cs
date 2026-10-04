@@ -101,6 +101,7 @@ internal static class Redguard3DcModelNativeState
     /// <param name="UnreferencedPoints">The points no primitive vertex names, ascending.</param>
     /// <param name="Tiling">The byte-area tiling.</param>
     /// <param name="Detail">The requested native detail.</param>
+    /// <param name="Textures">Each primitive key's texture resolution, in primitive order (its texel size).</param>
     public sealed record Inputs(
         ModelSourceItem Item,
         byte[] Bytes,
@@ -115,7 +116,8 @@ internal static class Redguard3DcModelNativeState
         IReadOnlyList<int> PoseDependentNgons,
         IReadOnlyList<int> UnreferencedPoints,
         ByteAreaTiling Tiling,
-        ModelNativeDetail Detail);
+        ModelNativeDetail Detail,
+        IReadOnlyList<XnGineTextureResolution> Textures);
 
     /// <summary>Builds every row (see the type summary).</summary>
     /// <exception cref="NotSupportedException">The omitted-planes list alone exceeds the payload budget.</exception>
@@ -187,8 +189,8 @@ internal static class Redguard3DcModelNativeState
         rows.Add(new SceneNativeState(clipTarget, ClipKind, PayloadVersion,
             Redguard3DcModelAnimation.NativePayload(file.FrameCount).ToJsonString()));
 
-        var rule = XnGineModelNativeState.UvRulePayload(inputs.Planes, inputs.Rules, inputs.Geometry, unfold: false,
-            inputs.Detail, XnGineTriangulation.PoseUnionRuleId);
+        var rule = XnGineModelNativeState.UvRulePayload(inputs.Planes, inputs.Rules, inputs.Geometry, false,
+            inputs.Detail, XnGineTriangulation.PoseUnionRuleId, inputs.Textures);
         rule["keptCornerRule"] = "an n-gon corner is kept when the reference corner test keeps it in at least one pose";
         rule["poseDependentNgons"] = inputs.PoseDependentNgons.Count;
         rule["poseDependentNgonOrdinals"] = full || inputs.PoseDependentNgons.Count <= XnGineModelNativeState.MaximumInlineElements
@@ -202,8 +204,7 @@ internal static class Redguard3DcModelNativeState
         rule["uvDecoded"] = false;
         rule["uvNote"] = "the .3DC UV encoding is not decoded (plan decision D3): the portable UVs apply the .3D " +
                          "reference rule to the keyframe without the packed-UV unfold";
-        rows.Add(new SceneNativeState(document, XnGineModelNativeState.UvRuleKind, XnGineModelNativeState.PayloadVersion,
-            rule.ToJsonString()));
+        rows.Add(XnGineModelNativeState.UvRuleRow(rule, inputs.Mesh, inputs.Geometry));
 
         if (inputs.Container is { } container)
         {

@@ -172,6 +172,37 @@ internal static class XnGineModelFormatMetadata
                     $"{ClassicModelUnits.RedguardMetersPerUnit:R} and Battlespire " +
                     $"{ClassicModelUnits.BattlespireMetersPerUnit:R} m per native unit, all Assumed with the design's " +
                     $"section 4.1 evidence (RE-2, RE-3, RE-4 pending); Unknown when the game is not established.")),
+            new ModelStaticAdmissionRule("textures",
+                "Every recognized record whose game is established",
+                string.Create(culture,
+                    $"Each primitive's texture key resolves through the read's companion resolver (BMT's " +
+                    $"ClassicModelCompanions: the --data-root list, else the detected install and the input's folder), " +
+                    $"within a {ClassicModelCompanions.CompanionAllowanceBytes}-byte allowance per read. Daggerfall and " +
+                    $"Redguard: archive = key >> 7 names TEXTURE.aaa and record = key & 0x7F its record; Battlespire: the " +
+                    $"key is a base-40 BSI stem, image 0 of STEM.BSI inside BSI.BSA. Each distinct record or image is one " +
+                    $"image whose Original is the record's exact byte range (or the whole BSI entry) and, on a conversion " +
+                    $"read, whose standard payload is an indexed PNG (color type 3, 8-bit, PLTE from the typed palette, " +
+                    $"no tRNS) noted \"indices unchanged; palette expanded by <rule>\"; a record with several frames or an " +
+                    $"entry with several images is carried as a {XnGineModelTextures.Frame0Recipe} derivation instead, " +
+                    $"which both writers report Degraded. An inspection read builds images from headers alone (plan " +
+                    $"decision D9). Sets 000 and 001 (Daggerfall and Redguard) and Battlespire keys at or above 0xFFF00000 " +
+                    $"are solid colors, carried as the base color factor (palette index r or 128 + r; Battlespire x555, " +
+                    $"Assumed), converted from sRGB to linear. The portable UVs divide by the resolved image's size, a " +
+                    $"solid key's legacy swatch (32, or 4 for Battlespire) or the 64-texel fallback. A key that resolves " +
+                    $"to nothing keeps a placeholder material and the {XnGineModelDiagnostics.TextureMissing} diagnostic.")),
+            new ModelStaticAdmissionRule("palettes",
+                "Every document with a resolved image or solid color",
+                string.Create(culture,
+                    $"One typed palette per distinct palette (deduplicated by the SHA-256 of its original bytes and " +
+                    $"tables within a container kind), each image bound by its ordinal. Daggerfall: ART_PAL.COL. Redguard: " +
+                    $"a ROB segment takes the world palette WORLD.INI names for the ROB's map, then <stem>.COL, then " +
+                    $"art_pal.col; a loose mesh art_pal.col (Assumed, {XnGineModelDiagnostics.PaletteAssumed}). A .COL " +
+                    $"is Rgb8, the whole 776-byte file kept as the original ({XnGineModelPalettes.ColRuleId}). Battlespire: " +
+                    $"the image's own CMAP, Vga6, expanded by bit replication ({XnGineModelPalettes.Vga6RuleId}, Assumed " +
+                    $"per RE-10), with HICL and HTBL kept as auxiliary tables. No index is transparent " +
+                    $"({XnGineModelPalettes.OpaqueRuleId}, Assumed). No native row targets a palette, so the Blender " +
+                    $"package revision does not move; both writers report the typed palette Dropped " +
+                    $"(source.palette-provenance-omitted).")),
             new ModelStaticAdmissionRule("budgets",
                 string.Create(culture, $"More than {MaximumSourceBytes} source bytes"),
                 "Not supported: refused before the allocation it would need (the largest measured record is 3D.BSA " +

@@ -18,7 +18,7 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         <see cref="ShadowkeyMeshModelGeometry" />; one image, one material and one mesh per skin
 ///         (<see cref="ShadowkeyModelImages" />, <see cref="ShadowkeyMeshModelLayers" />); one repeating sampler (UVs reach
 ///         7.875 x the texture); in the Standalone shape the frame targets and one clip per sequence
-///         (<see cref="ShadowkeyMeshModelAnimation" />), driving the default skin's node; the units and basis of
+///         (<see cref="ShadowkeyMeshModelAnimation" />), driving every skin's node; the units and basis of
 ///         <see cref="ShadowkeyModelUnits" />; the native rows (<see cref="ShadowkeyModelNativeState" />) and the
 ///         diagnostics.
 ///     </para>
@@ -189,9 +189,9 @@ internal static class ShadowkeyMeshDocumentBuilder
                 string.Create(CultureInfo.InvariantCulture,
                     $"{mesh.Textures.Skins.Count} whole-mesh skins, each a scene root in the exclusive layer group " +
                     $"{ShadowkeyMeshModelLayers.ExclusiveGroup}; the entity table or a script picks one, and skin 0 is " +
-                    $"shown by default. The clips drive skin 0 only: the other skins share its frame targets but no " +
-                    $"track drives them, so they hold frame 0 (a GLB layer selection refuses a morph track on a node " +
-                    $"it leaves undrawn; the choice awaits the owner's ruling on D4)")));
+                    $"shown by default. Every skin's node carries the clips: GLB animates the selected skin and reports " +
+                    $"each unselected skin's track as Dropped (draw.exclusive-layer-morph-omitted); Blender animates " +
+                    $"every skin (decision D4, option (c) of cut-2 review finding 1, Shared SA-K3)")));
         }
 
         if (mesh.FrameCount > 1)
