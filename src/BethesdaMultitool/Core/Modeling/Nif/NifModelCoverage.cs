@@ -19,7 +19,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     its data and its morph data; the material reader every property and texture set a drawable placement inherits;
 ///     the texture source every NiSourceTexture it resolved; the skin reader every skin instance, skin data and skin
 ///     partition of placed geometry; the layer reader every LOD data block of a placed LOD node; the palette names every
-///     NiDefaultAVObjectPalette that supplied a display name). Otherwise a block that produced no node and is not
+///     NiDefaultAVObjectPalette that supplied a display name; since cut 2 the camera reader every placed NiCamera,
+///     <see cref="NifModelCameraReader" />). Otherwise a block that produced no node and is not
 ///     reachable from the footer roots through block references (<c>Ref</c> links; back pointers are not followed) is
 ///     NativeOnly <see cref="UnreachableReason" />; an NiAVObject that is referenced but not placed through Children is
 ///     NativeOnly <see cref="OutsideHierarchyReason" />; the node types of the plan's node table (including
@@ -28,8 +29,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     a typed kind that reaches this table fed nothing typed, so its reason says so. Since cut-1b slice 10 the animation
 ///     stage (<see cref="NifModelAnimationReader" />) is one of those sub-readers: its per-block decisions join the
 ///     others (Typed wins), and an animation block it made no decision about takes its plan 2.1 table row
-///     (<see cref="NifModelAnimationCoverage.TableRow" />, particle reach included) instead of the retired
-///     'later-cut(1b): animation' reason.
+///     (<see cref="NifModelAnimationCoverage.TableRow" />, particle and camera field-of-view reach included) instead
+///     of the retired 'later-cut(1b): animation' reason.
 /// </remarks>
 internal static class NifModelCoverage
 {
@@ -154,8 +155,46 @@ internal static class NifModelCoverage
     /// <summary>Reason for Havok blocks.</summary>
     public const string HavokReason = "Havok (later-cut 2)";
 
-    /// <summary>Reason for cameras and lights.</summary>
+    /// <summary>
+    ///     Reason for lights and their controllers, and for an NiCamera block no sub-reader decided (every placed
+    ///     NiCamera is decided by <see cref="NifModelCameraReader" /> since cut 2; an unplaced one is
+    ///     <see cref="UnreachableReason" /> or <see cref="OutsideHierarchyReason" /> first).
+    /// </summary>
     public const string CameraLightReason = "later-cut(2): cameras and lights";
+
+    /// <summary>
+    ///     Reason for a placed NiCamera with a non-zero screen-polygon or screen-texture count: NiCamera::LoadBinary (FNV PC
+    ///     0xA71450) reads that many link IDs after each count, a layout nif.xml does not model (no retail camera has one).
+    /// </summary>
+    public const string CameraScreenLinksReason =
+        "NiCamera screen polygon or texture links (a non-zero count): the engine reads that many link IDs after the " +
+        "count, which nif.xml does not model";
+
+    /// <summary>Reason for a placed NiCamera whose camera fields did not decode exactly.</summary>
+    public const string CameraDecodeReason = "NiCamera fields did not decode exactly";
+
+    /// <summary>Reason for a placed NiCamera whose frustum has no Shared or glTF lens (<see cref="NifModelCameraLens" />).</summary>
+    public const string CameraLensReason =
+        "NiCamera frustum outside the Shared and glTF lens domain (a non-finite value, a zero or mirrored perspective " +
+        "extent, or near and far planes out of order)";
+
+    /// <summary>
+    ///     Reason for a placed NiCamera whose node rotation a clip drives: the basis change (<see cref="NifModelCameraBasis" />)
+    ///     would have to be composed into every rotation key.
+    /// </summary>
+    public const string CameraAnimatedFrameReason =
+        "camera node rotation driven by a clip: the NiCamera-to-glTF basis change is not composed into rotation keys";
+
+    /// <summary>Reason for a placed NiCamera that a typed skin binds as a joint.</summary>
+    public const string CameraJointReason =
+        "camera node is a skin joint: the NiCamera-to-glTF basis change would move skinned vertices";
+
+    /// <summary>
+    ///     Reason for a BSFrustumFOVController and for the interpolators and key data reached only from one: the animated
+    ///     field of view has no Shared vocabulary (no camera member in ScenePropertyKind at Shared 78c4ef42).
+    /// </summary>
+    public const string CameraFovReason =
+        "camera field-of-view animation (BSFrustumFOVController): Shared has no camera lens property track";
 
     /// <summary>Reason for multibound culling blocks.</summary>
     public const string MultiBoundReason = "multibound culling data";
@@ -290,8 +329,13 @@ internal static class NifModelCoverage
     ///     For an undecided animation interpolator or key-data block: true when only particle controllers reach it
     ///     (<see cref="NifModelAnimationCoverage.ParticleReach" />), which gives it the particle row.
     /// </param>
+    /// <param name="reachedOnlyFromCameraFov">
+    ///     For an undecided animation interpolator or key-data block: true when only BSFrustumFOVControllers reach it
+    ///     (<see cref="NifModelAnimationCoverage.CameraFovReach" />), which gives it the camera field-of-view row.
+    /// </param>
     public static ModelSourceClassification Classify(NifSchema schema, int blockIndex, string type, bool producedNode,
-        bool referenceReachable, NifModelBlockDisposition? disposition = null, bool reachedOnlyFromParticles = false)
+        bool referenceReachable, NifModelBlockDisposition? disposition = null, bool reachedOnlyFromParticles = false,
+        bool reachedOnlyFromCameraFov = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         var identity = Identity(blockIndex);
@@ -314,10 +358,11 @@ internal static class NifModelCoverage
             }
         }
 
-        if (reachedOnlyFromParticles &&
-            NifModelAnimationCoverage.TableRow(schema, type, true) is { } particleRow)
+        if ((reachedOnlyFromParticles || reachedOnlyFromCameraFov) &&
+            NifModelAnimationCoverage.TableRow(schema, type, reachedOnlyFromParticles, reachedOnlyFromCameraFov) is
+                { } reachRow)
         {
-            return new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, particleRow.Reason);
+            return new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, reachRow.Reason);
         }
 
         var reason = CategoryReason(schema, type);

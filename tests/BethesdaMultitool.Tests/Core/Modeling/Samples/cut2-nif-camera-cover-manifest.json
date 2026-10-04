@@ -1,0 +1,698 @@
+{
+  "tool": "make_camera_manifest.py (TestOutput/cut2-nif-cameras-20261002/scratch), from camera_tabulate.py",
+  "manifestSchema": 2,
+  "purpose": "cut-2 NiCamera cover: one file per class tuple (version key, orthographic flag, aspect class, placement class), 26 distinct tuples over the 340 census candidates, proved optimal (TestOutput/cut2-nif-cameras-20261002/MEASURE.md section 8)",
+  "totals": {
+    "files": 26,
+    "keys": 3,
+    "bytes": 2233695
+  },
+  "keys": [
+    {
+      "key": "20.2.0.7/uv11/bs21/LE",
+      "files": [
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/vatscameras/stationary.nif",
+          "sha256": "42d18b56db312fed6ba111fc8abd293a093c384de45d09203da8cb1b206504e1",
+          "identity": "sha256",
+          "size": 404,
+          "classTuple": [
+            "20.2.0.7/uv11/bs21/LE",
+            0,
+            "1.3333",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=True"
+          ],
+          "edgeItems": [
+            "edge:footer-root"
+          ],
+          "cameraPath": "meshes/vatscameras/stationary.nif",
+          "chain": "NiNode(Stationary)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/stationary.nif"
+            },
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+              "entry": "meshes/vatscameras/stationary.nif"
+            },
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/stationary.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/stationary.nif"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "20.2.0.7/uv11/bs34/BE",
+      "files": [
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/armor/headgear/gambler/gambler_pillbox_03_go.nif",
+          "sha256": "735aa19326bc8ca9f1d071b4539ca74e9bd497befb5db78ec3202f1dc091e2f7",
+          "identity": "sha256",
+          "size": 43999,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.3333",
+            "depth 1 under BSFadeNode root=BSFadeNode; rot=baked +Y forward, +Z up; t=nonzero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:camera-extra-data"
+          ],
+          "cameraPath": "meshes/armor/headgear/gambler/gambler_pillbox_03_go.nif",
+          "chain": "BSFadeNode",
+          "alsoIn": []
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/characters/weaponwobbles/scopewobble.nif",
+          "sha256": "f9465cde9146638ae9ff1557a0b09516fef46e92f278e1cb82f124c8351cd19d",
+          "identity": "sha256",
+          "size": 1066,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.7778",
+            "depth 1 under BSFadeNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/characters/weaponwobbles/scopewobble.nif",
+          "chain": "BSFadeNode(Camera1st)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/characters/weaponwobbles/scopewobble.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/terminals/nv_blackjack/nv_blackjack-table.nif",
+          "sha256": "2b68ed12dbf55c5fdd70db14df18ada91d5dc031a592f0ccfd8f9c70ab132df6",
+          "identity": "sha256",
+          "size": 148344,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.7778",
+            "depth 3 under NiNode root=BSFadeNode; rot=general; t=nonzero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/terminals/nv_blackjack/nv_blackjack-table.nif",
+          "chain": "NiNode <- NiNode <- BSFadeNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+              "entry": "meshes/terminals/nv_blackjack/nv_blackjack-tablet.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/terminals/nv_caravan/nv_caravan-table.nif",
+          "sha256": "2896331ae6ee4491ed413265b7189242c11a66c5a31a0d9b6fafa303055c3fd6",
+          "identity": "sha256",
+          "size": 124363,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.7778",
+            "depth 5 under NiNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/terminals/nv_caravan/nv_caravan-table.nif",
+          "chain": "NiNode <- NiNode <- NiNode <- NiNode <- BSFadeNode",
+          "alsoIn": []
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/terminals/nv_roulette/nv_roulette-table.nif",
+          "sha256": "041119f4ba2fbfd45cf64b6539ff836ae3cd14a526120b11cf92ef38f25135c5",
+          "identity": "sha256",
+          "size": 241761,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.3333",
+            "depth 3 under NiNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [],
+          "cameraPath": "meshes/terminals/nv_roulette/nv_roulette-table.nif",
+          "chain": "NiNode <- NiNode <- BSFadeNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+              "entry": "meshes/terminals/nv_roulette/nv_roulette-tablet.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/vatscameras/hittargetovershoulderleft.nif",
+          "sha256": "093ad5e85ee13b969fbfff79f9b34594d977cac08334ce94b950cdd18c9ac9ad",
+          "identity": "sha256",
+          "size": 1930,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.3333",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=BSFrustumFOVController; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:fov-controller",
+            "edge:fov-controller-under-animated-parent",
+            "edge:nifxml-default-top"
+          ],
+          "cameraPath": "meshes/vatscameras/hittargetovershoulderleft.nif",
+          "chain": "NiNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/hittargetovershoulderleft.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/vatscameras/l_trightfrontmove.nif",
+          "sha256": "f15cc03a0e7d4b92439efda2eaf20ecb3d2c35581fecf5b265eae241c242a804",
+          "identity": "sha256",
+          "size": 32468,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.3333",
+            "depth 3 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=nonzero; parentCtl=NiTransformController; camCtl=BSFrustumFOVController; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:fov-controller",
+            "edge:fov-controller-under-animated-parent"
+          ],
+          "cameraPath": "meshes/vatscameras/l_trightfrontmove.nif",
+          "chain": "NiNode <- NiNode <- NiNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/l_trightfrontmove.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/vatscameras/ninjacamplayer02.nif",
+          "sha256": "f469b862b83fd6f0aeb968dfc58a220ffdc5628a791cfc72046d8ecba7882f71",
+          "identity": "sha256",
+          "size": 870,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.3333",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:narrowest-fov"
+          ],
+          "cameraPath": "meshes/vatscameras/ninjacamplayer02.nif",
+          "chain": "NiNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/ninjacamplayer02.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/vatscameras/rotate.nif",
+          "sha256": "10891af511d0643c055d2c68e210f1c5842a30a525de6180ef75ab1f65d7a557",
+          "identity": "sha256",
+          "size": 752,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.7778",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/vatscameras/rotate.nif",
+          "chain": "NiNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/rotate.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/vatscameras/target-10_200_50.nif",
+          "sha256": "30a23e1327c243169304ff0f58ad94b8d3b26aa03cbad0dfc12317c375ae05e2",
+          "identity": "sha256",
+          "size": 367,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.3333",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [],
+          "cameraPath": "meshes/vatscameras/target-10_200_50.nif",
+          "chain": "NiNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/target-10_200_50.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/vatscameras/target-10_75_-10.nif",
+          "sha256": "96579a326bdd6fbb6240b5689f084483e9da4e7a6c2a6c55a2e599d0c3324e16",
+          "identity": "sha256",
+          "size": 367,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.7778",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/vatscameras/target-10_75_-10.nif",
+          "chain": "NiNode",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/target-10_75_-10.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+          "entry": "meshes/weapons/hand2hand/boxingtape_go.nif",
+          "sha256": "1c5be13b53d245649c3425ec93e9f26846c9d6ee6f6a6a7cbe836b3e50714b7c",
+          "identity": "sha256",
+          "size": 306726,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/BE",
+            0,
+            "1.3333",
+            "depth 2 under NiNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=nonzero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:camera-extra-data",
+            "edge:under-bip01",
+            "edge:widest-fov"
+          ],
+          "cameraPath": "meshes/weapons/hand2hand/boxingtape_go.nif",
+          "chain": "NiNode(Bip01) <- BSFadeNode",
+          "alsoIn": []
+        }
+      ]
+    },
+    {
+      "key": "20.2.0.7/uv11/bs34/LE",
+      "files": [
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/armor/headgear/gambler/gambler_pillbox_03_go.nif",
+          "sha256": "0c85454d18b6fcfc4351ae772a84798036326003c51bd2cb346a1a881161478b",
+          "identity": "sha256",
+          "size": 50402,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.3333",
+            "depth 3 under NiNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [],
+          "cameraPath": "meshes/armor/headgear/gambler/gambler_pillbox_03_go.nif",
+          "chain": "NiNode <- NiNode(Camera3rd) <- BSFadeNode(Scene Root)",
+          "alsoIn": [
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/armor/headgear/gambler/gambler_pillbox_03_go.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/characters/weaponwobbles/scopewobble.nif",
+          "sha256": "8d0d281a3f10c6bf7766b08914f320e7d39c32d55223cb92858fb71eeea6009b",
+          "identity": "sha256",
+          "size": 1066,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.7778",
+            "depth 1 under BSFadeNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/characters/weaponwobbles/scopewobble.nif",
+          "chain": "BSFadeNode(Camera1st)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/characters/weaponwobbles/scopewobble.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/characters/weaponwobbles/scopewobble.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/cutscenecameras/introscene07bear.nif",
+          "sha256": "e57dff9ce11897ac554f4743296d3a22b36495f711562b0d5ecc22a4db32245b",
+          "identity": "sha256",
+          "size": 4944,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.6667",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.6667"
+          ],
+          "cameraPath": "meshes/cutscenecameras/introscene07bear.nif",
+          "chain": "NiNode(IntroScene07Bear)",
+          "alsoIn": []
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/DeadMoney - Main.bsa",
+          "entry": "meshes/nvdlc01/terminals/nvdlc01_blackjack/nvdlc01_blackjack-table.nif",
+          "sha256": "49ff4c438ecdf8691e17787db131dd2fd8ce2ae82e73de83d0daae622e80e615",
+          "identity": "sha256",
+          "size": 243250,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.7778",
+            "depth 4 under NiNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778",
+            "edge:dlc-only",
+            "edge:palette-named"
+          ],
+          "cameraPath": "meshes/nvdlc01/terminals/nvdlc01_blackjack/nvdlc01_blackjack-table.nif",
+          "chain": "NiNode(object0) <- NiNode(NVDLC01_Black-Jack-Table) <- NiNode(NVDLC01_Blackjack-Table NonAccum) <- BSFadeNode(NVDLC01_Blackjack-Table)",
+          "alsoIn": [
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/DeadMoney - Main.bsa",
+              "entry": "meshes/nvdlc01/terminals/nvdlc01_blackjack/nvdlc01_blackjack-table.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/OldWorldBlues - Main.bsa",
+          "entry": "meshes/nvdlc03/armor/nvdlc03ghosthoodless/nvdlc03hazmatsuitstatic.nif",
+          "sha256": "09fa0fb89f1b427e88be2d9f3fba872f2f75f3262d31cf93176fcf77ab75bc7a",
+          "identity": "sha256",
+          "size": 482320,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.3333",
+            "depth 1 under BSFadeNode root=BSFadeNode; rot=baked +Y forward, +Z up; t=nonzero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:camera-extra-data",
+            "edge:dlc-only"
+          ],
+          "cameraPath": "meshes/nvdlc03/armor/nvdlc03ghosthoodless/nvdlc03hazmatsuitstatic.nif",
+          "chain": "BSFadeNode(Scene Root)",
+          "alsoIn": [
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/OldWorldBlues - Main.bsa",
+              "entry": "meshes/nvdlc03/armor/nvdlc03ghosthoodless/nvdlc03hazmatsuitstatic.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/terminals/nv_caravan/nv_caravan-table.nif",
+          "sha256": "bb4fe62f4c141903fa654f66ec61ca5e9dc404909037fbf21c82b4a3a34f37fb",
+          "identity": "sha256",
+          "size": 197887,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.7778",
+            "depth 5 under NiNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778",
+            "edge:palette-named"
+          ],
+          "cameraPath": "meshes/terminals/nv_caravan/nv_caravan-table.nif",
+          "chain": "NiNode(Box14) <- NiNode(Camera01) <- NiNode(Dummy05) <- NiNode(NV_Caravan-Table NonAccum) <- BSFadeNode(NV_Caravan-Table)",
+          "alsoIn": [
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/terminals/nv_caravan/nv_caravan-table.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/vatscameras/l_trightfrontmove.nif",
+          "sha256": "2fd51af1cf7644c41273b7855a615f60f2c8f0d220f30288eb9d641d806544bb",
+          "identity": "sha256",
+          "size": 32632,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.3333",
+            "depth 3 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=nonzero; parentCtl=NiTransformController; camCtl=BSFrustumFOVController; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:fov-controller",
+            "edge:fov-controller-under-animated-parent"
+          ],
+          "cameraPath": "meshes/vatscameras/l_trightfrontmove.nif",
+          "chain": "NiNode(mRoll_TargetRightFrontMove) <- NiNode(mPan_TargetRightFrontMove) <- NiNode(L_TRightFrontMove)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/l_trightfrontmove.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/l_trightfrontmove.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/vatscameras/megatonnukedeathcam.nif",
+          "sha256": "b3b64b154834694ff2694bf8ebdcaf900663dbe4426db9223cd0448682023180",
+          "identity": "sha256",
+          "size": 649,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.3333",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [],
+          "cameraPath": "meshes/vatscameras/megatonnukedeathcam.nif",
+          "chain": "NiNode(MegatonNukeDeathCam)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/megatonnukedeathcam.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/megatonnukedeathcam.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/vatscameras/rotate.nif",
+          "sha256": "1dd89de80d036f904da37a02a39424c97dbd188a5fcf95dd8d3a059040299730",
+          "identity": "sha256",
+          "size": 762,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.7778",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/vatscameras/rotate.nif",
+          "chain": "NiNode(Rotate)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/rotate.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/rotate.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/vatscameras/snipercamshoot02.nif",
+          "sha256": "99f7ed35b64f52689ae37463a6183a49802aa712e4d233f1ea1d843529e700fe",
+          "identity": "sha256",
+          "size": 1774,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.3333",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=NiTransformController; camCtl=BSFrustumFOVController; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:fov-controller",
+            "edge:fov-controller-under-animated-parent"
+          ],
+          "cameraPath": "meshes/vatscameras/snipercamshoot02.nif",
+          "chain": "NiNode(SniperCamShoot02)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/snipercamshoot02.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/snipercamshoot02.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/vatscameras/target-10_75_-10.nif",
+          "sha256": "82f6f79bdeaf0d670fe7e3ad2e5b990f13186a48b2aac169ce853a92d2ad885a",
+          "identity": "sha256",
+          "size": 387,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.7778",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:aspect-1.7778"
+          ],
+          "cameraPath": "meshes/vatscameras/target-10_75_-10.nif",
+          "chain": "NiNode(Target-10_75_-10)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/target-10_75_-10.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/target-10_75_-10.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/vatscameras/target-5_36_12.nif",
+          "sha256": "4391cda525d2ada7e197d68957455218b9bb786d9f05ca72b2e970b92866662d",
+          "identity": "sha256",
+          "size": 385,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.3333",
+            "depth 1 under NiNode root=NiNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [],
+          "cameraPath": "meshes/vatscameras/target-5_36_12.nif",
+          "chain": "NiNode(Target-5_36_12)",
+          "alsoIn": [
+            {
+              "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/target-5_36_12.nif"
+            },
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/vatscameras/target-5_36_12.nif"
+            }
+          ]
+        },
+        {
+          "role": "cover",
+          "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+          "entry": "meshes/weapons/hand2hand/boxingtape_go.nif",
+          "sha256": "cb7de3e94a3e001ac199b847bb24a801e29c3b5d78b318ebb6c4eca29b677b4a",
+          "identity": "sha256",
+          "size": 313820,
+          "classTuple": [
+            "20.2.0.7/uv11/bs34/LE",
+            0,
+            "1.3333",
+            "depth 4 under NiNode root=BSFadeNode; rot=basis (Max camera -Z to Gamebryo +X); t=zero; parentCtl=none; camCtl=none; footerRoot=False"
+          ],
+          "edgeItems": [
+            "edge:widest-fov"
+          ],
+          "cameraPath": "meshes/weapons/hand2hand/boxingtape_go.nif",
+          "chain": "NiNode <- NiNode(Camera1st) <- NiNode(Bip01) <- BSFadeNode(Scene Root)",
+          "alsoIn": [
+            {
+              "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+              "entry": "meshes/weapons/hand2hand/boxingtape_go.nif"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

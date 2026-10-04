@@ -18,6 +18,18 @@ PURPOSE
       A4  every texture string the file authors, resolved through the build's Data folder the way the reader
           resolves it (loose first, then archives in case-insensitive file-name order, .dds -> .ddx fallback,
           the Xbox *_s companion of a *_n.ddx) and the SHA-256 of the bytes an independent BSA reader yields.
+      A1  (cut 2, 2026-10-03) `cameras`, ONLY on a file holding a parsed NiCamera, so every other record is
+          byte-identical to the one written before: per NiCamera block its stored fields (camera flags, the
+          six frustum floats, the orthographic byte, the viewport, LOD adjust, the scene link, both screen
+          counts), its own transform and the probe's basis class, every occurrence (each path of Children
+          links from a footer root to the camera, in the reader's pre-order) with the world frame composed the
+          engine's way (NiTransform: R = Rp Rl, s = sp sl, t = tp + sp Rp tl; the nine stored floats are the
+          rows m[i][j], NiMatrix3::LoadBinary FNV PC 0xA59A30) and the camera's world view direction, up and
+          right vectors as columns 0, 1 and 2 of that rotation (NiCamera::GetWorldDirection / GetWorldUpVector /
+          GetWorldRightVector, FNV PC 0x45BBA0 / 0x4E9C10 / 0x4E9C50, NiMatrix3::GetCol 0x439F50:
+          TestOutput/cut2-nif-cameras-20261002/re/read-a.md and read-b.md), and every BSFrustumFOVController that
+          targets it with its clock, interpolator and key-data facts. Every float is the exact double of the
+          stored float32, as everywhere in the record.
 
 RESOLUTION ORDER (identical to the C# resolver; every candidate must reproduce the pinned SHA-256)
     1. the manifest's `source` (+ `entry`),
@@ -68,6 +80,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import string
 import struct
@@ -452,6 +465,114 @@ def animation_facts(p, blocks, scope):
     return facts
 
 
+CAMERA_OCCURRENCE_LIMIT = 64  # occurrences listed per camera; the census never exceeds 2
+
+
+def footer_roots(header, data):
+    """The footer root block indices, read after the last block (num roots + refs; -1 for a null root), or [] when
+    the footer does not end exactly at EOF (the walk reports that as an error)."""
+    pos = header['dataStart'] + sum(header['sizes'])
+    end = '>' if header['bigEndian'] else '<'
+    if pos + 4 > len(data):
+        return []
+    count = struct.unpack_from(end + 'I', data, pos)[0]
+    if pos + 4 + 4 * count != len(data):
+        return []
+    return [-1 if r == 0xFFFFFFFF else r for r in struct.unpack_from(end + 'I' * count, data, pos + 4)]
+
+
+def camera_occurrences(blocks, roots, cameras):
+    """{camera block: [path, ...]}: every path of Children links from a footer root to a camera block, in the
+    reader's pre-order (roots in footer order, children in stored order, null children skipped, a child already on
+    the path never entered)."""
+    found = {c: [] for c in cameras}
+    for root in roots:
+        if root < 0 or root >= len(blocks):
+            continue
+        stack = [(root, [root])]
+        while stack:
+            block, path = stack.pop()
+            if block in found and len(found[block]) < CAMERA_OCCURRENCE_LIMIT:
+                found[block].append(path)
+            b = blocks[block]
+            children = b.get('children', []) if b.get('parsed') else []
+            for child in reversed(children):
+                if 0 <= child < len(blocks) and child not in path:
+                    stack.append((child, path + [child]))
+    return found
+
+
+def world_frame(blocks, path):
+    """The engine's world transform at the end of a path, composed in double from the stored NiAVObject fields."""
+    rotation = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    translation = [0.0, 0.0, 0.0]
+    scale = 1.0
+    for block in path:
+        b = blocks[block]
+        r = b['rotation']
+        local = [[r[0], r[1], r[2]], [r[3], r[4], r[5]], [r[6], r[7], r[8]]]
+        t = b['translation']
+        moved = [sum(rotation[i][k] * t[k] for k in range(3)) for i in range(3)]
+        translation = [translation[i] + scale * moved[i] for i in range(3)]
+        rotation = [[sum(rotation[i][k] * local[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+        scale *= b['scale']
+    return rotation, translation, scale
+
+
+def unit_column(rotation, column):
+    v = [rotation[0][column], rotation[1][column], rotation[2][column]]
+    length = math.sqrt(sum(x * x for x in v))
+    return [x / length for x in v] if length > 0.0 else v
+
+
+def fov_controller_facts(blocks, controller):
+    """A BSFrustumFOVController's clock, its interpolator and its key data, as the probe parsed them."""
+    facts = {'block': controller['i'], 'flags': controller['flags'], 'cycle': controller['cycleType'],
+             'active': controller['active'], 'frequency': controller['frequency'], 'phase': controller['phase'],
+             'start': controller['startTime'], 'stop': controller['stopTime'],
+             'interpolator': controller['interpolator']}
+    i = controller['interpolator']
+    ib = blocks[i] if 0 <= i < len(blocks) else None
+    if ib is not None:
+        facts['interpolatorType'] = ib['type']
+        if ib.get('parsed') and ib['type'] == 'NiFloatInterpolator':
+            facts['value'] = ib['value']
+            facts['data'] = ib['data']
+            db = blocks[ib['data']] if 0 <= ib['data'] < len(blocks) else None
+            if db is not None:
+                facts['dataType'] = db['type']
+                if db.get('parsed') and db['type'] == 'NiFloatData':
+                    facts['numKeys'], facts['keyType'] = db['keys']
+    return facts
+
+
+def camera_facts(p, blocks, header, data):
+    """{camera block: facts} for every parsed NiCamera (see PURPOSE, the cameras family); {} when there is none."""
+    cameras = [b for b in blocks if b.get('parsed') and b['type'] == 'NiCamera']
+    if not cameras:
+        return {}
+    occurrences = camera_occurrences(blocks, footer_roots(header, data), {b['i'] for b in cameras})
+    out = {}
+    for b in cameras:
+        facts = {'name': b.get('name'), 'cameraFlags': b['cameraFlags'], 'frustum': list(b['frustum']),
+                 'orthographic': b['orthographic'], 'viewport': list(b['viewport']), 'lodAdjust': b['lodAdjust'],
+                 'scene': b['scene'], 'numScreenPolygons': b['numScreenPolygons'],
+                 'numScreenTextures': b['numScreenTextures'], 'flags': b['flags'],
+                 'translation': list(b['translation']), 'rotation': list(b['rotation']), 'scale': b['scale'],
+                 'basis': p.camera_basis(b['rotation']), 'occurrences': [], 'fovControllers': []}
+        for path in occurrences[b['i']]:
+            rotation, translation, scale = world_frame(blocks, path)
+            facts['occurrences'].append({
+                'chain': path, 'worldRotation': [x for row in rotation for x in row], 'worldTranslation': translation,
+                'worldScale': scale, 'direction': unit_column(rotation, 0), 'up': unit_column(rotation, 1),
+                'right': unit_column(rotation, 2)})
+        for c in blocks:
+            if c.get('parsed') and c['type'] == 'BSFrustumFOVController' and c['target'] == b['i']:
+                facts['fovControllers'].append(fov_controller_facts(blocks, c))
+        out[str(b['i'])] = facts
+    return out
+
+
 def build_record(p, rec, data, label, step, scope='cut1a', payloads=False):
     probe = p.probe_bytes(data, want_details=True, platform='auto', source=rec['source'], payloads=payloads,
                           scope=scope)
@@ -560,6 +681,9 @@ def build_record(p, rec, data, label, step, scope='cut1a', payloads=False):
     out.update(avObjects=av, alpha=alpha, materials=materials, stencil=stencil, zbuffer=zbuffer, vertexColor=vcolor,
                shaders=shaders, textureSets=sets, texturing=texturing, sourceTextures=sources, geometryData=geometry,
                skins=skins, morphData=morphs, morphers=morphers, packed=packed)
+    cameras = camera_facts(p, blocks, header, data)
+    if cameras:
+        out['cameras'] = cameras
     if payloads:
         out['animation'] = animation_facts(p, blocks, scope)
         out['payloads'] = [{'i': b['i'], 'type': b['type'], 'payload': b['payload']} for b in blocks if 'payload' in b]

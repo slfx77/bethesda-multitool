@@ -22,8 +22,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     placements, Helper for particles, cameras, lights and any other NiAVObject. After the sub-readers have run,
 ///     <see cref="WithPlacements" /> gives occurrences their mesh and skin indices, the Joint role for skin bones and
 ///     their billboards; switch, LOD and hidden layer sets are document-level (<see cref="NifModelLayerReader" />), and
-///     the hidden flag also stays in native state. Only the hierarchy reachable from the footer roots is walked, so a
-///     cycle among unreachable blocks is not reported (those blocks feed nothing and are NativeOnly).
+///     the hidden flag also stays in native state. Since cut 2, after the animation stage, <see cref="WithCameras" />
+///     gives every occurrence of a typed NiCamera its camera index and the camera frame
+///     (<see cref="NifModelCameraBasis" />, declared by its rest-pose provenance). Only the hierarchy reachable from the
+///     footer roots is walked, so a cycle among unreachable blocks is not reported (those blocks feed nothing and are
+///     NativeOnly).
 /// </remarks>
 internal static class NifModelNodeReader
 {
@@ -150,20 +153,61 @@ internal static class NifModelNodeReader
             graph.Diagnostics);
     }
 
+    /// <summary>
+    ///     Applies the typed cameras (cut 2; <see cref="NifModelCameraReader" />): every occurrence of a typed NiCamera
+    ///     block is rebuilt by the same <see cref="CreateNode" /> with the block's camera index, its camera-frame
+    ///     transform (the stored rotation post-multiplied by P, <see cref="NifModelCameraBasis" />) and the rest-pose
+    ///     provenance that declares it, keeping its name, children, mesh, skin, role and billboard. Node indices,
+    ///     occurrences and facts are unchanged, so the block rows keep the authored transform analysis.
+    /// </summary>
+    /// <param name="graph">The placed graph (after <see cref="WithPlacements" />).</param>
+    /// <param name="cameraByBlock">The placement of every typed NiCamera block.</param>
+    /// <returns>The graph with the cameras applied, or <paramref name="graph" /> itself when there are none.</returns>
+    public static NifModelNodeGraph WithCameras(NifModelNodeGraph graph,
+        IReadOnlyDictionary<int, NifModelCameraPlacement> cameraByBlock)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(cameraByBlock);
+        if (cameraByBlock.Count == 0)
+        {
+            return graph;
+        }
+
+        var nodes = graph.Nodes.ToArray();
+        foreach (var (block, camera) in cameraByBlock)
+        {
+            var facts = graph.FactsByBlock[block];
+            foreach (var nodeIndex in graph.OccurrencesByBlock[block])
+            {
+                var placed = nodes[nodeIndex];
+                nodes[nodeIndex] = CreateNode(facts, placed.Children, placed.MeshIndex, placed.SkinIndex, placed.Role,
+                    placed.Billboard, camera);
+            }
+        }
+
+        return new NifModelNodeGraph(nodes, graph.RootNodeIndices, graph.OccurrencesByBlock, graph.FactsByBlock,
+            graph.Diagnostics);
+    }
+
     private static SceneNode CreateNode(NifModelNodeFacts facts, IEnumerable<int> children, int? meshIndex = null,
-        int? skinIndex = null, SceneNodeRole? role = null, SceneBillboard? billboard = null)
+        int? skinIndex = null, SceneNodeRole? role = null, SceneBillboard? billboard = null,
+        NifModelCameraPlacement? camera = null)
     {
         var nodeRole = role ?? facts.Role;
-        return facts.Transform.Trs is { } trs
-            ? new SceneNode(facts.Name, trs, children, meshIndex, skinIndex: skinIndex)
+        var transform = camera?.Transform ?? facts.Transform;
+        return transform.Trs is { } trs
+            ? new SceneNode(facts.Name, trs, children, meshIndex, skinIndex: skinIndex, cameraIndex: camera?.CameraIndex)
             {
                 Role = nodeRole,
-                Billboard = billboard
+                Billboard = billboard,
+                RestPoseProvenance = camera?.RestPose
             }
-            : new SceneNode(facts.Name, facts.Transform.Matrix, children, meshIndex, skinIndex: skinIndex)
+            : new SceneNode(facts.Name, transform.Matrix, children, meshIndex, skinIndex: skinIndex,
+                cameraIndex: camera?.CameraIndex)
             {
                 Role = nodeRole,
-                Billboard = billboard
+                Billboard = billboard,
+                RestPoseProvenance = camera?.RestPose
             };
     }
 

@@ -21,7 +21,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <list type="number">
 ///         <item>Havok (<c>bhk*</c>): <see cref="NifModelCoverage.HavokReason" />.</item>
 ///         <item>Particle controllers and NiPSysEmitterCtlrData: <see cref="NifModelCoverage.ParticleReason" />; also interpolators and key data reached only from particle controllers.</item>
-///         <item>BSFrustumFOVController and the light controllers: <see cref="NifModelCoverage.CameraLightReason" />.</item>
+///         <item>
+///             BSFrustumFOVController, and since cut 2 the interpolators and key data reached only from one
+///             (<see cref="CameraFovReach" />): <see cref="NifModelCoverage.CameraFovReason" />. The camera itself is
+///             typed (<see cref="NifModelCameraReader" />); its animated field of view has no Shared vocabulary.
+///         </item>
+///         <item>The light controllers: <see cref="NifModelCoverage.CameraLightReason" />.</item>
 ///         <item>The two refraction controllers: <see cref="RefractionReason" />.</item>
 ///         <item>NiExtraDataController and subclasses: <see cref="ExtraDataControllerReason" />.</item>
 ///         <item>NiBoneLODController and subclasses: <see cref="BoneLodReason" />.</item>
@@ -64,8 +69,14 @@ internal static class NifModelAnimationCoverage
     /// <summary>The code of <see cref="RefractionReason" />.</summary>
     public const string RefractionCode = "refraction";
 
-    /// <summary>The code of <see cref="NifModelCoverage.CameraLightReason" /> on a camera or light controller.</summary>
+    /// <summary>The code of <see cref="NifModelCoverage.CameraLightReason" /> on a light controller.</summary>
     public const string CameraLightCode = "cameraLight";
+
+    /// <summary>
+    ///     The code of <see cref="NifModelCoverage.CameraFovReason" /> on a BSFrustumFOVController and on the interpolators
+    ///     and key data reached only from one (cut 2).
+    /// </summary>
+    public const string CameraFovCode = "cameraFov";
 
     /// <summary>The code of <see cref="NifModelCoverage.HavokReason" />.</summary>
     public const string HavokCode = "havok";
@@ -174,9 +185,15 @@ internal static class NifModelAnimationCoverage
         "NiPSysEmitterCtlrData"
     };
 
-    private static readonly HashSet<string> CameraLightControllers = new(StringComparer.Ordinal)
+    /// <summary>The camera field-of-view controllers (cut 2: the camera is typed, its animated field of view is not).</summary>
+    private static readonly HashSet<string> CameraFovControllers = new(StringComparer.Ordinal)
     {
-        "BSFrustumFOVController", "NiLightColorController", "NiLightDimmerController", "NiLightIntensityController"
+        "BSFrustumFOVController"
+    };
+
+    private static readonly HashSet<string> LightControllers = new(StringComparer.Ordinal)
+    {
+        "NiLightColorController", "NiLightDimmerController", "NiLightIntensityController"
     };
 
     private static readonly HashSet<string> RefractionControllers = new(StringComparer.Ordinal)
@@ -228,9 +245,12 @@ internal static class NifModelAnimationCoverage
     /// <param name="schema">The nif.xml definitions.</param>
     /// <param name="type">The block type name.</param>
     /// <param name="reachedOnlyFromParticles">True when only particle controllers reach the block (interpolators and key data).</param>
+    /// <param name="reachedOnlyFromCameraFov">
+    ///     True when only BSFrustumFOVControllers reach the block (interpolators and key data; <see cref="CameraFovReach" />).
+    /// </param>
     /// <returns>The row, or null.</returns>
     public static (string Reason, string Code)? TableRow(NifSchema schema, string type,
-        bool reachedOnlyFromParticles = false)
+        bool reachedOnlyFromParticles = false, bool reachedOnlyFromCameraFov = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(type);
@@ -252,7 +272,13 @@ internal static class NifModelAnimationCoverage
             return (NifModelCoverage.ParticleReason, ParticlesCode);
         }
 
-        if (CameraLightControllers.Contains(type))
+        if (CameraFovControllers.Contains(type) ||
+            (reachedOnlyFromCameraFov && (isInterpolator || (!isController && AnimationDataTypes.Contains(type)))))
+        {
+            return (NifModelCoverage.CameraFovReason, CameraFovCode);
+        }
+
+        if (LightControllers.Contains(type))
         {
             return (NifModelCoverage.CameraLightReason, CameraLightCode);
         }
@@ -374,9 +400,11 @@ internal static class NifModelAnimationCoverage
     /// <param name="type">Its type name.</param>
     /// <param name="decisions">Every reader decision about the block, in the order the reader made them.</param>
     /// <param name="reachedOnlyFromParticles">True when only particle controllers reach the block.</param>
+    /// <param name="reachedOnlyFromCameraFov">True when only BSFrustumFOVControllers reach the block.</param>
     /// <returns>The classification, or null.</returns>
     public static NifModelAnimationClassification? Classify(NifSchema schema, int block, string type,
-        IReadOnlyList<NifModelAnimationDisposition> decisions, bool reachedOnlyFromParticles = false)
+        IReadOnlyList<NifModelAnimationDisposition> decisions, bool reachedOnlyFromParticles = false,
+        bool reachedOnlyFromCameraFov = false)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(decisions);
@@ -410,7 +438,7 @@ internal static class NifModelAnimationCoverage
                 first.Code);
         }
 
-        var (reason, code) = TableRow(schema, type, reachedOnlyFromParticles)!.Value;
+        var (reason, code) = TableRow(schema, type, reachedOnlyFromParticles, reachedOnlyFromCameraFov)!.Value;
         return new NifModelAnimationClassification(block, ModelSourceCoverageKind.NativeOnly, reason, code);
     }
 
@@ -437,6 +465,7 @@ internal static class NifModelAnimationCoverage
         }
 
         var particleOnly = ParticleReach(state, cancellationToken);
+        var cameraFovOnly = CameraFovReach(state, cancellationToken);
         var classifications = new List<NifModelAnimationClassification>();
         for (var block = 0; block < state.Blocks.Count; block++)
         {
@@ -444,8 +473,8 @@ internal static class NifModelAnimationCoverage
             var decisions = byBlock.TryGetValue(block, out var list)
                 ? list
                 : new List<NifModelAnimationDisposition>();
-            if (Classify(state.Schema, block, state.Blocks[block].Type, decisions, particleOnly.Contains(block))
-                is { } classification)
+            if (Classify(state.Schema, block, state.Blocks[block].Type, decisions, particleOnly.Contains(block),
+                    cameraFovOnly.Contains(block)) is { } classification)
             {
                 classifications.Add(classification);
             }
@@ -465,7 +494,33 @@ internal static class NifModelAnimationCoverage
     public static HashSet<int> ParticleReach(NifModelReadState state, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var particles = new HashSet<int>();
+        return ControllerReach(state, IsParticleController, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Cut 2: the interpolator and key-data blocks reached only from BSFrustumFOVControllers (their Interpolator links
+    ///     and those interpolators' Data, Spline Data and Basis Data links), minus every block any other controller (the
+    ///     particle controllers included) or any sequence controlled block reaches the same way. They take the camera
+    ///     field-of-view row (<see cref="NifModelCoverage.CameraFovReason" />), as the controller does.
+    /// </summary>
+    /// <param name="state">The read state (decoded blocks).</param>
+    /// <param name="cancellationToken">Observed per block.</param>
+    /// <returns>The block indices.</returns>
+    public static HashSet<int> CameraFovReach(NifModelReadState state, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return ControllerReach(state, static (_, type) => CameraFovControllers.Contains(type), cancellationToken);
+    }
+
+    /// <summary>
+    ///     The interpolator and key-data blocks reached only from the controllers <paramref name="isCategory" /> selects,
+    ///     minus every block any other controller or any sequence controlled block reaches (the rule of
+    ///     <see cref="ParticleReach" /> and <see cref="CameraFovReach" />).
+    /// </summary>
+    private static HashSet<int> ControllerReach(NifModelReadState state, Func<NifSchema, string, bool> isCategory,
+        CancellationToken cancellationToken)
+    {
+        var category = new HashSet<int>();
         var others = new HashSet<int>();
         for (var block = 0; block < state.Blocks.Count; block++)
         {
@@ -473,7 +528,7 @@ internal static class NifModelAnimationCoverage
             var type = state.Blocks[block].Type;
             if (state.Schema.Inherits(type, TimeControllerType))
             {
-                var reached = IsParticleController(state.Schema, type) ? particles : others;
+                var reached = isCategory(state.Schema, type) ? category : others;
                 foreach (var field in new[] { "Interpolator", "Visibility Interpolator" })
                 {
                     if (Link(state, block, field) is { } interpolator)
@@ -497,8 +552,8 @@ internal static class NifModelAnimationCoverage
             }
         }
 
-        particles.ExceptWith(others);
-        return particles;
+        category.ExceptWith(others);
+        return category;
     }
 
     /// <summary>True for the particle controller families (NiPSys*, BSPSys*, NiParticleSystemController and subclasses).</summary>
