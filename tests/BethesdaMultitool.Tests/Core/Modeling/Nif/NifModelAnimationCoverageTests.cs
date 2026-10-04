@@ -56,9 +56,11 @@ public sealed class NifModelAnimationCoverageTests
     ///     reader (which decides the transform controller, since slice 14 the property and visibility controllers, the
     ///     manager, the multi-target controller and the blend interpolators; an unreferenced controller with no
     ///     interpolator or data gets 'no interpolator') and the classifier (every other row, including the property and
-    ///     visibility interpolators and data no clip reaches). The camera, light, Havok and particle controllers get
-    ///     their own rows although they are NiFloatInterpController, NiPoint3InterpController and NiTimeController
-    ///     subclasses (the category-order fix). Control: BSTreeNode is not an animation block and gets no row.
+    ///     visibility interpolators and data no clip reaches). The camera field-of-view, light, Havok and particle
+    ///     controllers get their own rows although they are NiFloatInterpController, NiPoint3InterpController and
+    ///     NiTimeController subclasses (the category-order fix; since cut 2 BSFrustumFOVController has the camera
+    ///     field-of-view row, the light controllers keep the cameras-and-lights row). Control: BSTreeNode is not an
+    ///     animation block and gets no row.
     /// </summary>
     [Theory]
     [InlineData("NiAlphaController", NifModelAnimationReasons.NoInterpolatorCode)]
@@ -79,7 +81,7 @@ public sealed class NifModelAnimationCoverageTests
     [InlineData("NiBoolTimelineInterpolator", NifModelAnimationCoverage.VisibilityUnreachedCode)]
     [InlineData("NiBoolData", NifModelAnimationCoverage.VisibilityUnreachedCode)]
     [InlineData("NiVisData", NifModelAnimationCoverage.VisibilityUnreachedCode)]
-    [InlineData("BSFrustumFOVController", NifModelAnimationCoverage.CameraLightCode)]
+    [InlineData("BSFrustumFOVController", NifModelAnimationCoverage.CameraFovCode)]
     [InlineData("NiLightColorController", NifModelAnimationCoverage.CameraLightCode)]
     [InlineData("NiLightDimmerController", NifModelAnimationCoverage.CameraLightCode)]
     [InlineData("BSRefractionStrengthController", NifModelAnimationCoverage.RefractionCode)]

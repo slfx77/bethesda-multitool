@@ -21,9 +21,13 @@ tools/scripts/nif_cover.README.md. Memory: the input is streamed twice and never
 per-key state is one bitmask per distinct item set, so a 300 MB census stays well under 1 GB.
 
 SCOPES (2026-09-25, the cut-1b sample; docs/design/cut1b-nif-animation-reader-plan-20260925.md, slice 0):
-  --scope cut1a (the default) is the tool exactly as before: every tag is an item and the manifest is byte for byte
-  what it was (the checked-in cut1a-cover-manifest.json and report regenerate identically with --path-alias). A
-  record carrying a cut-1b animation tag (anim:*) is refused, so a cut-1a cover is never built from that vocabulary.
+  --scope cut1a (the default) is the tool exactly as before: every cut-1a tag is an item and the manifest is byte
+  for byte what it was (the checked-in cut1a-cover-manifest.json and report regenerate identically with
+  --path-alias). A record carrying a cut-1b animation tag (anim:*) is refused, so a cut-1a cover is never built
+  from that vocabulary. The cut-2 camera tags (camera=* and camera:*, which nif_feature_probe.py writes on a file
+  holding an NiCamera since 2026-10-03) are dropped from every record, so a census written by that probe yields the
+  same items, and so the same manifest, as one written before; the camera cover is its own manifest
+  (tests/BethesdaMultitool.Tests/Core/Modeling/Samples/cut2-nif-camera-cover-manifest.json).
   --scope cut1b --payloads (the pair is required: the vocabulary is payload-derived and the probe emits it only for a
   census run with --scope cut1b --payloads) covers the animation vocabulary instead:
     * candidates are the records carrying the probe's anim:animated marker, plus declined .kf records (the decline
@@ -63,7 +67,8 @@ Usage:
   nif_cover.py keys <probe.jsonl...>          # list the version keys and record counts only
   nif_cover.py selftest                       # synthetic regression fixtures (probe shape, declined,
                                               # census error record, BOM, MILP vs greedy, determinism,
-                                              # and the scope-cut1b rules B1-B15)
+                                              # the scope-cut1b rules B1-B15 and the
+                                              # cut-1a camera-tag drop C1)
 """
 from __future__ import annotations
 
@@ -95,6 +100,8 @@ DEFAULT_SCOPE = 'cut1a'
 ANIM_TAG_PREFIX = 'anim:'  # nif_feature_probe.py ANIMATION_TAG_PREFIX: emitted only at --scope cut1b --payloads
 ANIM_MARKER_ITEM = TAG_PREFIX + ANIM_TAG_PREFIX + 'animated'  # ANIMATION_MARKER_TAG as a cover item
 ANIM_ITEM_PREFIX = TAG_PREFIX + ANIM_TAG_PREFIX
+# nif_feature_probe.py CAMERA TAGS (cut 2, 2026-10-03): dropped at scope cut1a, never cover items there.
+CAMERA_ITEM_PREFIXES = (TAG_PREFIX + 'camera=', TAG_PREFIX + 'camera:')
 KF_KIND = '.kf'
 SKELETON_NAME = 'skeleton.nif'
 SKELETON_RULE_WALK_UP = 'walk-up'  # the nearest ancestor skeleton.nif in the .kf's own (game, platform) namespace
@@ -486,8 +493,10 @@ def check_scope_args(scope: str, payloads: bool) -> None:
 def apply_scope(rec: Rec, scope: str) -> bool:
     """Scope the record in place and say whether it is a candidate record of the scope.
 
-    cut1a (the default): the record is left exactly as it was read; a record carrying a cut-1b animation tag is
-    refused, since a cut-1a cover must never be built from the cut-1b vocabulary by accident.
+    cut1a (the default): the record is left as it was read except that the cut-2 camera tags (camera=* and
+    camera:*) are dropped, so a census written by the camera-aware probe covers exactly what one written before
+    did; a record carrying a cut-1b animation tag is refused, since a cut-1a cover must never be built from the
+    cut-1b vocabulary by accident.
     cut1b: the key gains the file kind (the entry's extension) as a sixth element, the items keep the block types
     and the anim:* tags only (every cut-1a tag is dropped), and the record is in scope when it is animated (the
     probe's anim:animated marker) or, declined by the probe, a .kf (the decline controls of the cut-1b reader).
@@ -496,6 +505,7 @@ def apply_scope(rec: Rec, scope: str) -> bool:
         if any(it.startswith(ANIM_ITEM_PREFIX) for it in rec.items):
             raise SystemExit('%s :: %s carries cut-1b animation tags (anim:*); cover it with --scope cut1b --payloads'
                              % (rec.source, rec.entry))
+        rec.items = [it for it in rec.items if not it.startswith(CAMERA_ITEM_PREFIXES)]
         return True
     kind = file_kind(rec.entry)
     rec.key = tuple(rec.key[:5]) + (kind,)
@@ -1594,6 +1604,7 @@ def cmd_selftest(_args) -> int:
     write_report(man, os.path.join(tmp, 't5_report.txt'))
     check(os.path.getsize(os.path.join(tmp, 't5_report.txt')) > 0, 'report written')
     selftest_cut1b(tmp, check, sha)
+    selftest_camera_tags(tmp, check, sha)
     print('selftest: %d failures (fixtures under %s)' % (len(fails), tmp))
     return 1 if fails else 0
 
@@ -1605,6 +1616,34 @@ def _raises(fn, needle: str) -> bool:
     except SystemExit as e:
         return needle in str(e)
     return False
+
+
+def selftest_camera_tags(tmp: str, check, sha) -> None:
+    """Scope cut1a drops the cut-2 camera tags: two camera files that differ only in camera tags need one cover
+    file and no manifest file lists a camera tag. Control: the same records with the tags renamed out of the camera
+    vocabulary (cam=, cam:) need both files."""
+    src = 'C:/corpus/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa'
+    types = {'NiNode': 1, 'NiCamera': 1}
+    tags = [['camera=perspective', 'camera:aspect=1.3333', 'camera:basis=exporter', 'normals=1'],
+            ['camera=orthographic', 'camera:aspect=1.7778', 'camera:basis=general', 'camera:fovctrl=1',
+             'normals=1']]
+
+    def cover(tag_lists, name):
+        path = os.path.join(tmp, name)
+        with open(path, 'w', encoding='utf-8') as f:
+            for i, t in enumerate(tag_lists):
+                f.write(json.dumps(_probe_rec('meshes/vatscameras/c%d.nif' % i, src, sha('cam%d' % i),
+                                              900 + i, types, t)) + '\n')
+        return run_cover(_Args(inputs=[path]))['keys'][0]
+
+    key = cover(tags, 'camera.jsonl')
+    listed = [t for f in key['files'] for t in f.get('tags', [])]
+    check(key['cover']['count'] == 1 and not any(t.startswith(('camera=', 'camera:')) for t in listed),
+          'C1 scope cut1a drops the camera tags (cover %d, tags %s)' % (key['cover']['count'], listed))
+    renamed = [[t.replace('camera=', 'cam=').replace('camera:', 'cam:') for t in ts] for ts in tags]
+    control = cover(renamed, 'camera_control.jsonl')
+    check(control['cover']['count'] == 2, 'C1 control: the same tags outside the camera vocabulary need both '
+          'files (cover %d)' % control['cover']['count'])
 
 
 def selftest_cut1b(tmp: str, check, sha) -> None:

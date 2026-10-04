@@ -315,20 +315,22 @@ internal static class NifModelAnimationStreamReader
 
     /// <summary>
     ///     The <c>.kf</c>'s coverage: the animation stage's decision for a decided block (Typed wins), else the reachability
-    ///     rules, else the plan 2.1 table row (particle reach included).
+    ///     rules, else the plan 2.1 table row (particle and camera field-of-view reach included, as
+    ///     <see cref="NifModelAnimationCoverage.ClassifyFile" /> computes them).
     /// </summary>
     private static ModelSourceClassification[] Classify(NifModelReadState state, NifModelAnimationResult result,
         CancellationToken cancellationToken)
     {
         var reachable = NifModelCoverage.ReferenceReachability(state.Blocks, state.Footer.Roots, cancellationToken);
         var particleOnly = NifModelAnimationCoverage.ParticleReach(state, cancellationToken);
+        var cameraFovOnly = NifModelAnimationCoverage.CameraFovReach(state, cancellationToken);
         var classifications = new ModelSourceClassification[state.Blocks.Count];
         for (var block = 0; block < classifications.Length; block++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             classifications[block] = NifModelCoverage.Classify(state.Schema, block, state.Blocks[block].Type, false,
                 reachable[block], result.Dispositions.TryGetValue(block, out var disposition) ? disposition : null,
-                particleOnly.Contains(block));
+                particleOnly.Contains(block), cameraFovOnly.Contains(block));
         }
 
         return classifications;

@@ -202,7 +202,7 @@ internal static class NifModelFormatMetadata
                 string.Create(culture,
                     $"More than {NifModelReader.MaximumSourceBytes} source bytes, more than " +
                     $"{NifModelReader.MaximumBlocks} blocks, or more native-state rows (header, blocks, primitives, " +
-                    $"materials, images, skins, one per clip and a .kf's skeleton row) than the " +
+                    $"materials, images, skins, one per clip, a .kf's skeleton row and one per camera) than the " +
                     $"{ModelDocument.MaximumNativeStates} a document allows"),
                 "Not supported: refused before the allocation it would need, or as soon as the row count is known."),
             new ModelStaticAdmissionRule("corrupt-input",
@@ -304,8 +304,35 @@ internal static class NifModelFormatMetadata
                     $"\"{NifModelAnimationReasons.BlendState}\"), and a {NifModelAnimationDiagnostics.NativeBlocksDiagnostic} " +
                     $"diagnostic summarizes them. An object palette that names an otherwise unnamed node, or binds a " +
                     $"target, is Typed.")),
-            new ModelStaticAdmissionRule("particles-cameras-lights",
-                "Particle systems and their modifiers, cameras and lights",
+            new ModelStaticAdmissionRule("cameras",
+                "NiCamera blocks placed in the hierarchy, and BSFrustumFOVController",
+                string.Create(culture,
+                    $"Typed (cut 2): one Shared camera per placed NiCamera in block order, placed by every occurrence of " +
+                    $"its own node. ReverseEngineered from the FNV PC 1.4.0.525 runtime image (two independent reads that " +
+                    $"agree; X360 MemDebug PDB names agree): Frustum Left, Right, Top and Bottom are signed extents at " +
+                    $"unit distance along the view direction and Near and Far distances (NiDX9Renderer::Do_SetCameraData " +
+                    $"0xE6C780, NiCamera::WorldToCameraMatrix 0xA70BA0), so a perspective camera has yfov = " +
+                    $"2 atan((T - B) / 2), aspectRatio = (R - L) / (T - B), znear = N, zfar = F, and an orthographic one " +
+                    $"(Use Orthographic Projection not zero) xmag = (R - L) / 2, ymag = (T - B) / 2; an NiCamera looks " +
+                    $"along local +X with +Y up and +Z right (NiCamera::GetViewerStrings 0xA71920, NiMatrix3::GetCol " +
+                    $"0x439F50), so the camera node's rotation R becomes R P, P = R_y(-90 deg), declared by the node's " +
+                    $"rest-pose provenance. Every stored camera field stays in a {NifModelCameraReader.Kind} row. An " +
+                    $"off-center frustum keeps its extents and drops the lens shift, reported " +
+                    $"({NifModelCameraReader.LensShiftDiagnostic}, Degraded with the exact offset); a viewport that is " +
+                    $"not the full window, a LOD Adjust that is not 1 or a Scene link is reported " +
+                    $"({NifModelCameraReader.NativeFieldsDiagnostic}, Metadata). Native only, with the reason and a " +
+                    $"{NifModelCameraReader.RefusedDiagnostic} diagnostic: a non-zero screen-polygon or screen-texture " +
+                    $"count (\"{NifModelCoverage.CameraScreenLinksReason}\"), a camera block that did not decode " +
+                    $"exactly (\"{NifModelCoverage.CameraDecodeReason}\"), a frustum outside the lens domain " +
+                    $"(\"{NifModelCoverage.CameraLensReason}\"), a node whose rotation a clip drives " +
+                    $"(\"{NifModelCoverage.CameraAnimatedFrameReason}\") and a skin joint " +
+                    $"(\"{NifModelCoverage.CameraJointReason}\"). A BSFrustumFOVController and the interpolators and " +
+                    $"key data only it reaches are native only (\"{NifModelCoverage.CameraFovReason}\"), with a " +
+                    $"{NifModelCameraReader.FieldOfViewDiagnostic} diagnostic naming the dropped animation; the engine " +
+                    $"sets Left = -v, Right = v, Top = 0.75 v, Bottom = -0.75 v from its value v " +
+                    $"(BSFrustumFOVController::Update 0xA42DC0).")),
+            new ModelStaticAdmissionRule("particles-lights",
+                "Particle systems and their modifiers, and lights",
                 string.Create(culture,
                     $"Native only (\"{NifModelCoverage.ParticleNodeReason}\", \"{NifModelCoverage.ParticleReason}\", " +
                     $"\"{NifModelCoverage.CameraLightReason}\").")),

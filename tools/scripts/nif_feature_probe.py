@@ -56,6 +56,15 @@ SCOPE
     No environment variable selects the scope. Pass the SAME scope to parse_header and walk
     (probe_bytes does). CLI: --scope on every subcommand.
 
+    Camera facts (cut 2, 2026-10-03), at BOTH scopes: a file holding an NiCamera block gains the camera:* tags
+    of CAMERA TAGS below and a details.cameras list. Nothing else changes, so the record of every file without
+    an NiCamera is byte-identical to the one the probe wrote before (the regenerated expectations prove it:
+    TestOutput/cut2-nif-cameras-20261002/IMPLEMENTATION.md). The NiCamera parser also reads each of the two
+    deprecated screen counts as NiCamera::LoadBinary does (FNV PC 0xA71450: a u32 COUNT through 0xA64670
+    followed by that many link IDs; TestOutput/cut2-nif-cameras-20261002/MEASURE.md section 1), where nif.xml
+    models a bare uint; every retail camera stores 0 for both, so the parse is unchanged on every shipped file
+    and a non-zero count is walked exactly instead of failing the block-size check.
+
     Every parsed block must end exactly on its header-declared size, every reference must stay
     inside the block table, never point at the block itself and, where the field's type is
     known, point at a block of that kind (a child at an NiAVObject, an interpolator ref at an
@@ -219,6 +228,22 @@ TAGS (sorted, unique, "name=value")
     uvctrl=OP matcolor=NAME flip=N morph=N   controller specifics
     furniture=N              BSFurnitureMarker positions
     texeffect=clamp:MODE/type:N  NiTextureEffect
+
+CAMERA TAGS (cut 2, 2026-10-03; both scopes; only on files holding an NiCamera)
+    camera=perspective|orthographic   every NiCamera: Use Orthographic Projection, read as the engine's
+                             m_bOrtho = (byte != 0) (NiCamera::LoadBinary, FNV PC 0xA71450)
+    camera:aspect=X          (Right - Left) / (Top - Bottom) to four decimals (1.3333 is 4:3, 1.7778 16:9,
+                             1.6667 5:3); omitted when the extents are not finite or the height is zero
+    camera:asymmetric=1      the frustum is off-center: Left != -Right or Bottom != -Top (bit-exact compare)
+    camera:basis=exporter|yforward|general   the camera's own stored rotation, rounded to four decimals:
+                             exporter = rows (0,0,1),(0,1,0),(-1,0,0), the exporter's camera basis (602 of
+                             627 census cameras); yforward = rows (0,0,1),(1,0,0),(0,1,0), the engine
+                             SceneGraph camera frame (+Y forward, +Z up); anything else general
+    camera:fovctrl=1         a BSFrustumFOVController targets the camera
+    camera:viewport=partial  the viewport is not the full window (0, 1, 1, 0)
+    camera:lodadjust!=1      LOD Adjust is not 1
+    camera:scene=1           the Scene link is not null
+    camera:screen=1          a screen-polygon or screen-texture count is not zero (no retail camera has one)
 
 ANIMATION TAGS (scope 'cut1b' with payloads ONLY; 2026-09-25, the cut-1b cover vocabulary)
     probe_bytes(..., scope='cut1b', payloads=True) (CLI: --scope cut1b --payloads) adds the tags of
@@ -1878,8 +1903,14 @@ def p_camera(c, o):
     o['viewport'] = [c.f32() for _ in range(4)]
     o['lodAdjust'] = c.f32()
     o['scene'] = c.ref('av')
-    o['numScreenPolygons'] = c.u32()
-    o['numScreenTextures'] = c.u32()
+    # NiCamera::LoadBinary (FNV PC 0xA71450) reads each deprecated screen count through 0xA64670: a u32 COUNT,
+    # then that many link IDs (nif.xml lists a bare uint). Both are 0 on every retail camera (MEASURE.md).
+    n = c.u32()
+    o['numScreenPolygons'] = n
+    o['screenPolygons'] = c.refs(n)
+    n = c.u32()
+    o['numScreenTextures'] = n
+    o['screenTextures'] = c.refs(n)
 
 
 @parser('NiTextureEffect')
@@ -2568,6 +2599,48 @@ def platform_of(choice, source, big_endian):
     return 'unknown' if big_endian else 'pc'
 
 
+CAMERA_EXPORTER_BASIS = (0.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0)  # rows, file order (CAMERA TAGS)
+CAMERA_YFORWARD_BASIS = (0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0)  # the engine SceneGraph camera frame
+CAMERA_FULL_VIEWPORT = (0.0, 1.0, 1.0, 0.0)
+
+
+def camera_basis(rotation):
+    """The CAMERA TAGS basis class of a camera's stored rotation (nine floats in file order, rounded to four
+    decimals; the + 0.0 folds -0.0 into 0.0)."""
+    r = tuple(round(x, 4) + 0.0 for x in rotation)
+    if r == CAMERA_EXPORTER_BASIS:
+        return 'exporter'
+    if r == CAMERA_YFORWARD_BASIS:
+        return 'yforward'
+    return 'general'
+
+
+def camera_tags(f, index, add):
+    """Adds the CAMERA TAGS of one parsed NiCamera (a BSFrustumFOVController is tagged with the controllers) and
+    returns its details entry."""
+    left, right, top, bottom = f['frustum'][:4]
+    add('camera=' + ('orthographic' if f['orthographic'] else 'perspective'))
+    width, height = right - left, top - bottom
+    if math.isfinite(width) and math.isfinite(height) and height != 0.0:
+        add('camera:aspect=%.4f' % (width / height))
+    if not (left == -right and bottom == -top):
+        add('camera:asymmetric=1')
+    basis = camera_basis(f['rotation'])
+    add('camera:basis=' + basis)
+    if tuple(f['viewport']) != CAMERA_FULL_VIEWPORT:
+        add('camera:viewport=partial')
+    if f['lodAdjust'] != 1.0:
+        add('camera:lodadjust!=1')
+    if f['scene'] >= 0:
+        add('camera:scene=1')
+    if f['numScreenPolygons'] or f['numScreenTextures']:
+        add('camera:screen=1')
+    return {'i': index, 'name': f.get('name'), 'frustum': list(f['frustum']), 'orthographic': f['orthographic'],
+            'viewport': list(f['viewport']), 'lodAdjust': f['lodAdjust'], 'scene': f['scene'],
+            'numScreenPolygons': f['numScreenPolygons'], 'numScreenTextures': f['numScreenTextures'],
+            'basis': basis}
+
+
 def extract_tags(blocks, h, platform='unknown'):
     tags = set()
     det = {'nodes': [], 'alpha': [], 'shaders': [], 'materials': [], 'controllers': [], 'sequences': [],
@@ -2718,6 +2791,8 @@ def extract_tags(blocks, h, platform='unknown'):
             det['texturing'].append(tx)
         elif t == 'NiTextureEffect':
             add('texeffect=clamp:%s/type:%d' % (name_of(CLAMP_MODE, f['textureClamping']), f['textureType']))
+        elif t == 'NiCamera':
+            det.setdefault('cameras', []).append(camera_tags(f, b['i'], add))
         # ---- geometry data: stream tags only where the streams exist (NiTri*Data). Particle data
         # keeps Has bytes with no arrays behind them, so its bytes are details, not features.
         elif 'hasVertexColors' in f:
@@ -2763,6 +2838,8 @@ def extract_tags(blocks, h, platform='unknown'):
         if 'startTime' in f and 'target' in f and 'frequency' in f:
             tt = type_of(blocks, f['target'])
             add('ctrl=%s->%s' % (t, tt))
+            if t == 'BSFrustumFOVController' and tt == 'NiCamera':
+                add('camera:fovctrl=1')
             add('ctrlcycle=' + f['cycleType'])
             if not f['active']:
                 add('ctrlinactive=1')

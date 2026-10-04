@@ -62,6 +62,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         before any block is decoded.
 ///     </para>
 ///     <para>
+///         Cut 2, cameras: after the animation stage, <see cref="NifModelCameraReader" /> types every placed NiCamera as a
+///         Shared <see cref="SceneCamera" /> (the document's camera table, in block order) on its own node occurrences,
+///         whose local rotation takes the NiCamera-to-glTF basis change (<see cref="NifModelCameraBasis" />, applied by
+///         <see cref="NifModelNodeReader.WithCameras" />), with one <see cref="NifModelCameraReader.Kind" /> native row
+///         per camera; a camera it refuses keeps its node and stays native with the reason. The BSFrustumFOVController
+///         and the interpolators and key data only it reaches keep <see cref="NifModelCoverage.CameraFovReason" />
+///         (<see cref="NifModelAnimationCoverage.CameraFovReach" />), and the row budget counts one row per camera.
+///     </para>
+///     <para>
 ///         Reading: the bytes are read once under <see cref="MaximumSourceBytes" /> and hashed, parsed by NifParser,
 ///         checked against the reader's keys, decoded once per block by <see cref="NifBlockDecoder" /> (strict for NiNode
 ///         subclasses and the geometry, geometry-data and morph-data types; tolerant for the rest, with any failure
@@ -229,29 +238,37 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         // Cut-1b slice 10: the animation stage runs on the placed graph with the cut-1a targets, unconditionally.
         var targets = NifModelPropertyTargets.FromResults(materialResult, geometry);
         var animation = NifModelAnimationReader.ReadNif(state, graph, targets, platform, cancellationToken);
+
+        // Cut 2: the cameras, after the animation stage, whose clips decide whether a camera node's rotation is driven.
+        var cameras = NifModelCameraReader.Read(state, graph, animation.Clips, cancellationToken);
         CheckRowBudget(blocks.Length, geometry.PrimitiveRows.Count, materialResult.NativeRows.Count,
-            textureResult.NativeRows.Count, skinResult.NativeRows.Count, animation.Clips.Count, 0);
+            textureResult.NativeRows.Count, skinResult.NativeRows.Count, animation.Clips.Count, 0,
+            cameras.NativeRows.Count);
         state.Diagnostics.AddRange(NifModelAnimationDiagnostics.ForClassifications(animation.Clips.Count,
             NifModelAnimationCoverage.ClassifyFile(state, animation, cancellationToken)));
         state.Diagnostics.AddRange(
             NifModelBillboardScaleSign.Report(graph, layers, animation.Clips, cancellationToken));
+        state.Diagnostics.AddRange(cameras.Diagnostics);
+        graph = NifModelNodeReader.WithCameras(graph, cameras.PlacementByBlock);
 
         var dispositions = MergeDispositions(geometry.Dispositions, materialResult.Dispositions,
             textureResult.Dispositions, skinResult.Dispositions, layers.Dispositions, paletteDispositions,
-            animation.Dispositions);
+            animation.Dispositions, cameras.Dispositions);
         var particleOnly = NifModelAnimationCoverage.ParticleReach(state, cancellationToken);
+        var cameraFovOnly = NifModelAnimationCoverage.CameraFovReach(state, cancellationToken);
         var classifications = new ModelSourceClassification[blocks.Length];
         for (var i = 0; i < classifications.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             classifications[i] = NifModelCoverage.Classify(schema, i, blocks[i].Type,
                 graph.OccurrencesByBlock[i].Count > 0, reachable[i],
-                dispositions.TryGetValue(i, out var disposition) ? disposition : null, particleOnly.Contains(i));
+                dispositions.TryGetValue(i, out var disposition) ? disposition : null, particleOnly.Contains(i),
+                cameraFovOnly.Contains(i));
         }
 
         var clipRows = NifModelAnimationNativeState.Build(state, animation, 0, cancellationToken);
         var prebuiltRows = materialResult.NativeRows.Concat(textureResult.NativeRows).Concat(skinResult.NativeRows)
-            .Concat(clipRows).ToArray();
+            .Concat(clipRows).Concat(cameras.NativeRows).ToArray();
         var nativeStates = NifModelNativeState.Build(state, graph, geometry, prebuiltRows,
             FedTargets(materialResult, textureResult, skinResult, layers), layers.NodeFactsByBlock, cancellationToken);
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
@@ -259,7 +276,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
             graph.Nodes, geometry.Meshes, materialResult.Materials, textureResult.Images, materialResult.Samplers,
             animation.Clips, sourceIdentity: item.Reference.ToString(), skins: skinResult.Skins,
             diagnostics: state.Diagnostics, units: units, sourceBasis: NifModelUnits.Basis, nativeStates: nativeStates,
-            layerSets: layers.LayerSets)
+            layerSets: layers.LayerSets, cameras: cameras.Cameras)
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256),
             ReflectedFaces = billboardSource.ReflectedFaces
@@ -299,10 +316,10 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     }
 
     /// <summary>
-    ///     The native-state row budget (plan section 2.3; cut-1b slice 10): one header row, one row per block, per
-    ///     emitted primitive, material, image and skin, one <c>bmt.nif.animation.clip</c> row per clip and, for a
-    ///     <c>.kf</c>, the <c>bmt.nif.animation.skeleton</c> row must together fit
-    ///     <see cref="ModelDocument.MaximumNativeStates" />.
+    ///     The native-state row budget (plan section 2.3; cut-1b slice 10; cut 2): one header row, one row per block, per
+    ///     emitted primitive, material, image and skin, one <c>bmt.nif.animation.clip</c> row per clip, for a <c>.kf</c>
+    ///     the <c>bmt.nif.animation.skeleton</c> row, and one <see cref="NifModelCameraReader.Kind" /> row per camera must
+    ///     together fit <see cref="ModelDocument.MaximumNativeStates" />.
     /// </summary>
     /// <param name="blocks">The file's blocks.</param>
     /// <param name="primitives">The primitive rows.</param>
@@ -311,17 +328,18 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     /// <param name="skins">The skin rows.</param>
     /// <param name="clips">The clips (one row each).</param>
     /// <param name="skeletonRows">1 for a <c>.kf</c> (its skeleton provenance row), 0 for a scene graph.</param>
+    /// <param name="cameras">The typed cameras (one row each; 0 for a <c>.kf</c>).</param>
     /// <exception cref="NotSupportedException">The rows exceed the budget.</exception>
     internal static void CheckRowBudget(int blocks, int primitives, int materials, int images, int skins, int clips,
-        int skeletonRows)
+        int skeletonRows, int cameras = 0)
     {
-        var rowCount = 1L + blocks + primitives + materials + images + skins + clips + skeletonRows;
+        var rowCount = 1L + blocks + primitives + materials + images + skins + clips + skeletonRows + cameras;
         if (rowCount > ModelDocument.MaximumNativeStates)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
                 $"The NIF's {blocks} blocks, {primitives} primitives, {materials} materials, {images} images, " +
-                $"{skins} skins, {clips} clips and {skeletonRows} skeleton row(s) need more native-state rows than " +
-                $"the {ModelDocument.MaximumNativeStates} a document allows."));
+                $"{skins} skins, {clips} clips, {skeletonRows} skeleton row(s) and {cameras} camera(s) need more " +
+                $"native-state rows than the {ModelDocument.MaximumNativeStates} a document allows."));
         }
     }
 
@@ -439,8 +457,9 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
 
     /// <summary>
     ///     Merges the sub-readers' coverage decisions. They decide disjoint block kinds (geometry, properties and texture
-    ///     sets, source textures, skins, LOD data, object palettes, and since cut-1b slice 10 the animation blocks); should
-    ///     two ever decide the same block, Typed wins, and between two NativeOnly decisions the earlier argument's.
+    ///     sets, source textures, skins, LOD data, object palettes, since cut-1b slice 10 the animation blocks, and since
+    ///     cut 2 the placed NiCamera blocks); should two ever decide the same block, Typed wins, and between two
+    ///     NativeOnly decisions the earlier argument's.
     /// </summary>
     private static Dictionary<int, NifModelBlockDisposition> MergeDispositions(
         params IReadOnlyDictionary<int, NifModelBlockDisposition>[] decisions)

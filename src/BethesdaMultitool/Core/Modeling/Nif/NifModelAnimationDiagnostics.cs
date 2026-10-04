@@ -10,8 +10,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     bounded rows of raw text: one row summarizing the animation blocks kept as native state, grouped by reason, and,
 ///     for a <c>.kf</c>, one row naming the target names its resolved skeleton does not bind. Nothing is emitted when
 ///     nothing was kept native, so a file without animation or with fully typed animation carries no new row. Blocks the
-///     plan 2.1 table gives to another later cut (Havok, particles, cameras and lights) are not animation-stage losses and
-///     are left to the coverage rows.
+///     plan 2.1 table gives to another later cut (Havok, particles, lights) are not animation-stage losses and are left
+///     to the coverage rows, and since cut 2 the camera field-of-view blocks are reported by the camera reader's
+///     <see cref="NifModelCameraReader.FieldOfViewDiagnostic" />.
 /// </summary>
 internal static class NifModelAnimationDiagnostics
 {
@@ -30,11 +31,14 @@ internal static class NifModelAnimationDiagnostics
     /// <summary>The most unbound names the skeleton row names; the rest are counted.</summary>
     public const int MaximumListedNames = 8;
 
-    /// <summary>The table-row codes of other later cuts, which the summary leaves to the coverage rows.</summary>
+    /// <summary>
+    ///     The table-row codes of other later cuts, which the summary leaves to the coverage rows, and the camera
+    ///     field-of-view code, which the camera reader reports.
+    /// </summary>
     private static readonly HashSet<string> OtherCategoryCodes = new(StringComparer.Ordinal)
     {
         NifModelAnimationCoverage.HavokCode, NifModelAnimationCoverage.ParticlesCode,
-        NifModelAnimationCoverage.CameraLightCode
+        NifModelAnimationCoverage.CameraLightCode, NifModelAnimationCoverage.CameraFovCode
     };
 
     /// <summary>

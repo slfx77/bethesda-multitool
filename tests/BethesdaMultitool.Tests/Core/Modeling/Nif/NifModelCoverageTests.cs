@@ -171,7 +171,7 @@ public class NifModelCoverageTests
     [InlineData("NiVisController", NifModelAnimationCoverage.VisibilityUnreachedReason)]
     [InlineData("NiMultiTargetTransformController", NifModelAnimationReasons.MultiTargetBinding)]
     [InlineData("NiBlendTransformInterpolator", NifModelAnimationReasons.BlendState)]
-    [InlineData("BSFrustumFOVController", NifModelCoverage.CameraLightReason)]
+    [InlineData("BSFrustumFOVController", NifModelCoverage.CameraFovReason)]
     [InlineData("BSFurnitureMarker", NifModelCoverage.MarkerReason)]
     [InlineData("BSXFlags", NifModelCoverage.ExtraDataReason)]
     [InlineData("NiStringExtraData", NifModelCoverage.ExtraDataReason)]
