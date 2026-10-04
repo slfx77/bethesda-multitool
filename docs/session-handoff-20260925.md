@@ -514,17 +514,56 @@ route-dependent) and implemented by the foundation.
 - **In flight at the time of writing:** workflow `cut1c-slices56` (the `.3D` reader, then the `.3DC` reader, staged under
   `TestOutput/cut1c-20260928/slice56/`) and the SourceScale adoption agent (`TestOutput/billboards-sourcescale-20260928/`).
 
+## 3k. 2026-10-02 to 2026-10-03: back on main, the landing, cut-2 slices in flight
+
+- **Location.** The owner had the long-running worktree squash-merged into BMT main on 2026-10-02. Work happens on MAIN
+  of the primary checkout `C:/dev/Multitool/BethesdaMultitool`; the old worktree is preservation only.
+- **Landed (local commits, no push):** `98704ca6` pin canonical Shared main `78c4ef42` (three test pins fixed);
+  `0ff74836` gate harness: a memory-refused producing command is incomplete, never partial, and production waits for
+  memory first; `4531105e` NIF light and marker census plus the proposed `SceneLight`/`SceneMarker` contracts;
+  `77493760` cut-1c SA-K3/SA-K4 adoption, slices 5-6 follow-ups and slice 7 (textures, typed palettes); `9fca26a7`
+  the lossless 3XDR mip-chain decode (DDXConv `ef1ca64` on its local branch `bmt/3xdr-chain-20261003`); `a88e3ce8`
+  fixtures resolve through the retail archives; `ed9a20c0` NiCamera to `SceneCamera`; `8a5496bb` `mesh census`;
+  `5749272f` cut-1c slice 8; `caf1abb5` a Shadowkey zone keeps Shared's sibling companion lookup; `f731fda3` gate
+  harness reads package manifest versions 2 to 17; `a74fcc31` the nightstalker family spans Update.bsa (15 clips);
+  `f66c43d0` gate-2 drivers for Shadowkey and Starfield `.mesh`; `6e97cafe` the gate-1c harness (slices 9 and 11).
+  Verified on the landing: build green, Modeling 7,969 with Bucket B, the gate-2 corpus gate 1a PASS (B, C, E 222/222)
+  and gate 1b PASS (C-anim 95/95).
+- **Pre-existing failures, not from the landing:** `OblivionHavokCollisionIntegrationTests.RingWall` (a 2,134-unit
+  drift) and `ModernNifBrowserIntegrationTests.StarfieldExternalBsGeometry` (expected external geometry missing).
+- **Round 4, applied to the working tree and under verification (chain 12, `TestOutput/landing-20261003/`):** cut-2
+  K1 (20.0.0.4 scene graphs bounded to the 69 measured Oblivion skeleton types, plus its follow-up), T1 (truthful
+  SNORM, float and BC6H descriptors; BA2 DX10 header coverage), A4 (`mesh convert --blender`, `--blender-memory`,
+  `--blender-timeout`), B1 (the dormant 512-wide Shadowkey sky decode retired: one decode path) and the gate-1c C#
+  scope test. Chain 12 also produces gates 1a/1b (`gate-4`), 1c and both gate-2 runs at the new exe, with a 4.25 GiB
+  harness threshold just above the exe's own 4 GiB floor. Chain 11's gate-3 rerun of the committed landing was stopped
+  at 16/222: it waited for 5 GiB before every command, which this machine rarely has.
+- **Shared GLB lowering bundle (ask 1, claimed in the mailbox):** worktree
+  `C:/dev/Multitool-worktrees/shared-glb-lowering-20261003`, branch `bethesda/glb-lowering-bundle-v1` from `e9360352`.
+  Builds; Media 3,778 with one failure (`ModelGlbRigidSkinTests`, rawJoint and animated) and Core 4,771 with one
+  failure (`SceneMatrixWindowConversionTests`, Granny 2, pre-existing). Chain 12 runs the rigid-skin class at the base
+  `e9360352` to tell whether the bundle caused it.
+- **Round 5, staging agents (no builds):** K2 (the eight measured 20.0.0.4 `.kf` block types), S0/S1 (the `scene`
+  shell and the Battlespire BS6 scene reader), the Phase F speech core (P60, P61, P62, P72) and R0 (the renderer
+  admission inventory and proposal for the foundation). Rules: `TestOutput/staging-common-20261003/RULES.md`.
+- **Foundation state (mailbox, 2026-10-03 afternoon):** canonical main `27e22b04` (Blender inverse qualification);
+  open Bethesda asks unanswered: the GLB lowering bundle (ask 1), SA-L1/SA-L2 lights and markers (ask 4). The next pin
+  bump takes the canonical main tip at bump time.
+
 ## 4. Next steps, in order
 
-1. Land slices 5-6 (build, the Modeling/XnGine/Redguard suites with Bucket-B on, the A6/A7 oracle rows, commit), then
-   the SourceScale adoption (build, billboard tests, gates 1a/1b), then slice 7 (typed palettes on SA1), 8 (workflow
-   plumbing and archive naming), 9 (gate-1c harness), 11 (the enumerated gate allowance), 13 (gate 1c).
-2. Cut 2 remainder: Starfield `.mesh`, Shadowkey, `mesh census`, the 3XDR mip-chain decode, WinUI ExternalToolsSettings,
-   D3D12 renderer admission, 20.0.0.4 scene graphs, cameras/lights/markers.
-3. Phase F items 3-7 (shell/context/status, TB1-TB6, rendering/capture, records/dialogue, quality: the four remaining
-   layering crossings as design decisions; the Redguard placement pins above).
-4. Foundation-owned, tracked in its mailbox section: the picker route (owner instruction), the GLB DrawnWinding
-   lowering, the lit single-sided normals row, the billboard evidence-text cost.
+1. Land round 4 (K1, T1, A4, B1, the gate-1c C# test) once chain 12's build and suites pass, one commit per staging;
+   then read the gate receipts (`gate-4`, `gate1b-4`, `gate1c-1`, `gate2-shadowkey-1`, `gate2-mesh-1`) and run the
+   Blender hops B', D and F for gates 1c and 2 when 6 GiB is free (main session only, one Blender at a time).
+2. Land round 5 (K2, S0/S1, the speech core) in one build round and publish R0's renderer proposal; then K3 (Oblivion
+   20.0.0.4/20.0.0.5 scene graphs), S2 to S6, R3 (P43), and the Phase F wave-1 packages that stage without a build:
+   P50 to P52 (shell), P73/P74 (layering), P76 (trimming), P44 (classic maps), P56 (thumbnail producers), P58 (classic
+   video).
+3. Shared: finish ask 1 (the GLB lowering bundle) and pin it; T2/T3 (SNORM and BC6H for GLB) and A1
+   (ExternalToolsSettings) as asks or claimed drafts; SA-L1/SA-L2 when the foundation answers; every pin bump takes
+   the canonical main tip at bump time.
+4. Owner questions to batch: Starfield NIF in cut 2 (K10); a GLB for a skeleton-plus-clip document (N1); the Oblivion
+   `_n.dds` convention; LOD files in `mesh convert`; the key order after K3; who owns the `scene` operations (S0 Q1).
 
 ## 5. Standing rules that bit today
 
