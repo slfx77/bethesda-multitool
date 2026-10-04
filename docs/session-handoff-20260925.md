@@ -550,11 +550,80 @@ route-dependent) and implemented by the foundation.
   open Bethesda asks unanswered: the GLB lowering bundle (ask 1), SA-L1/SA-L2 lights and markers (ask 4). The next pin
   bump takes the canonical main tip at bump time.
 
+## 3l. 2026-10-04: Codex continuation of BMT Shared Foundation Implementation
+
+The complete cut-1c, cut-2 and Phase F program remains active. Work stays on `main` in the primary checkout;
+the old worktree remains preservation only. Claude session `0260887b-8cfa-44d9-9419-927f83483067` and the current
+checkout were reconciled before editing. The overnight chain-12 and chain-13 processes had finished; neither
+chain's final `done` marker meant that all gates passed.
+
+- **Recovered managed validation:** chain 12's completed retry passed 6,956 Modeling cases (1,196 skips), 1,126
+  Formats cases (one skip) and 516 NIF-export cases. Chain 13 at canonical Shared `27e22b04` passed the same
+  Modeling set and 571 Mesh CLI/export cases. Its restored-pin Windows Fast build passed with zero warnings/errors.
+  These are preserved results, not fresh builds or acceptance of later source changes.
+- **Gate-1c parser fixed, local commit `aa54a264`:** the image expectation adapter read JSON with the ordinary
+  integer parser, erasing the sign of `-0` before rewriting the dump. It now uses the existing exact gate-1a JSON
+  reader. Two discriminating JSON cases, 70 existing gate-1c expectations and the complete 32-sample gate-1c replay
+  passed. The 22 previous position/normal failures disappeared without changing exports or relaxing bit equality.
+- **Gate-1a oracle repairs, local commit `9f2f48b7`:** a camera-only GLB has no `meshes` collection, so its UV mutation control must report
+  not applicable. An empty `KHR_materials_unlit` object still declares unlit output; verify its presence against
+  the source before omitting lit-only factor comparisons. Base color and sidedness remain checked, and an injected
+  extension cannot bypass the blend route's factor checks. Fifteen new controls, 122 existing hop-B expectations
+  and 58 runner-control expectations passed. The canonical-pin gate-1a replay now reports PASS across all 222
+  manifest rows (including declared refusals and not-applicable comparisons, not 222 produced GLBs). Shadowkey's
+  A/B/C/E now pass all 31 samples with all 306 image bindings compared; its 16 existing S failures remain unchanged,
+  so the complete Shadowkey gate correctly still exits 1. Replays use the original saved exports, not regenerated
+  outputs. The final classic gate-1c replay also passed all 32 samples with these shared oracle changes. Evidence:
+  `TestOutput/resume-20261004/gate1a-pin/`, `gate2-shadowkey/` and `gate1c-final/`.
+- **Shared analyzer report corrected:** the standalone analyzer log files captured only coordinator messages.
+  The combined chain-13 log records 711 bundle warnings against 697 base warnings, zero errors in each: **14 added,
+  zero removed** after matching relative file, code and message, including mixed-case xUnit codes. The old zero-warning
+  `analyzer-diff.md` is not valid evidence. Create-only extraction, exact diagnostic sites and source hashes are in
+  `TestOutput/resume-20261004/analyzer-audit/`. The measured bundle produced **29** additional GLBs, not the simulated 32.
+  A seven-file cleanup candidate in `TestOutput/resume-20261004/shared-analyzer-staging/` passed base-hash and patch
+  applicability checks, then was applied only to `C:/dev/Multitool-worktrees/shared-glb-lowering-20261003`, still at
+  `8ca8c5e2`. It preserves exact numeric comparisons. Its Full isolated build succeeded: 455 warnings, zero errors.
+  Comparing the actually compiled projects gives Media 201 and Media.Tests 254 in both baseline and candidate;
+  all 14 introduced warnings are removed, with zero new warnings. Incrementally reused dependencies were not
+  requalified. No AD0001/AD0002/MSB3026 occurred, and test/runtime producer-consumer DLL hashes match.
+  **The 55 focused managed tests did not run:** the following 180-second admission attempt timed out below the
+  unchanged 4 GiB threshold. The seven-file cleanup remains **uncommitted on the owned Shared branch**. Evidence:
+  `TestOutput/resume-20261004/shared-analyzer-validation/` (build result, comparison, cleanup verification, payload
+  correspondence and `test-attempt.json`). Its `retry-tests.ps1` verifies source and built-payload hashes, uses the
+  maintained coordinator with a fresh result directory, and requires all 55 cases without skips. The retry script
+  was syntax-checked, not executed. The canonical Shared checkout and BMT's `27e22b04` pin are untouched.
+- **Gate-2 failures remain real:** Starfield's source/geometry/package comparisons A/B/C/E passed 67/67, but its
+  strict scope S failed 26 samples: GLB default-layer compaction omits alternate geometry, and four packages also
+  declare repeated-vertex faces that Blender would omit. Shadowkey has 16 strict-scope failures for alternate skins
+  and unused source surface materials/images. No scope allowlist was expanded. The lossless intermediate package
+  does not establish retention in the final GLB or Blender file. See the source/artifact diagnosis in
+  `TestOutput/resume-20261004/gate2-staging/REPORT.md`.
+- **Interrupted K2 staging audited:** its six modified bases still match the live source, but it lacks the final
+  manifest/diff/report and retail integration. Three old negative cases conflict with the widened block bound;
+  31 new source-declared synthetic cases are uncompiled. The measurements distinguish 643 expressible documents
+  from 43 unsupported-skeleton cases among 686 newly typed files; 8,812 value violations across 587 files also need
+  classification before claiming every value pin holds. Complete that evidence and the controls before applying
+  the patch. Detailed findings: `TestOutput/resume-20261004/k2-audit/REPORT.md`.
+- **Other round-5 candidates audited:** the speech patch's 19-file list/diff match, its one modified base matches
+  live source, and `git apply --check` passes. It still needs the missing report, line-ending corrections, resolver
+  contract decisions and compilation. Scene S0/S1 has three matching saved bases but lacks the landing manifests
+  and all runnable S1 tests; its Python census is evidence to compare with C#, not a C# result. Exact findings and
+  test filters: `TestOutput/resume-20261004/round5-audit/REPORT.md`. Neither candidate was applied.
+
+Current continuation evidence is under `TestOutput/resume-20261004/`. The original receipts, interrupted candidates,
+round-4 source changes and intentional deletions are preserved. No push or release was performed.
+
 ## 4. Next steps, in order
 
-1. Land round 4 (K1, T1, A4, B1, the gate-1c C# test) once chain 12's build and suites pass, one commit per staging;
-   then read the gate receipts (`gate-4`, `gate1b-4`, `gate1c-1`, `gate2-shadowkey-1`, `gate2-mesh-1`) and run the
-   Blender hops B', D and F for gates 1c and 2 when 6 GiB is free (main session only, one Blender at a time).
+First finish the admitted-test checkpoint without recompiling unchanged sources:
+`pwsh -NoProfile -File TestOutput/resume-20261004/shared-analyzer-validation/retry-tests.ps1`.
+If the pinned source or payload has changed, the script refuses; rebuild the correct Full profile before retrying.
+After all 55 cases pass, locally checkpoint the seven owned Shared cleanup files and continue the original queue.
+
+1. Finish the round-4 acceptance review (K1, T1, A4, B1, the gate-1c C# test), then land one local commit per staging.
+   Chain 12's build/suites completed, but the original gate receipts failed; use section 3l and the continuation
+   receipts to distinguish repaired oracle defects from real retention gaps. Keep strict scope failures open.
+   Run Blender hops B', D and F for gates 1c and 2 when 6 GiB is free (main session only, one Blender at a time).
 2. Land round 5 (K2, S0/S1, the speech core) in one build round and publish R0's renderer proposal; then K3 (Oblivion
    20.0.0.4/20.0.0.5 scene graphs), S2 to S6, R3 (P43), and the Phase F wave-1 packages that stage without a build:
    P50 to P52 (shell), P73/P74 (layering), P76 (trimming), P44 (classic maps), P56 (thumbnail producers), P58 (classic
