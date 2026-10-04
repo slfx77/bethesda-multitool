@@ -68,6 +68,10 @@ constraint (``import_rules.extended_declaration``). Package version 7 (reflected
 modifier (its determinant driver is a construction driver), 'notDrawn' objects are hidden in render and viewport, and a
 lone never-drawn primitive is no longer its node's mesh object.
 
+Package versions 8 to 17 are refused (``import_rules.package_for_hop_d``: the sample reads 'package unreadable'), as
+they were before the package reader admitted them for hops C and C-anim: the version-gated rules above end at version
+7 and the readback model covers none of the records versions 8 to 17 add (``import_rules.HOP_D_LAST_VERSION``).
+
 NOT compared, stated rather than implied: node ROTATION (readback.py dumps neither ``rotation_quaternion`` nor
 ``matrix_basis``, and the importer sets location, rotation and scale without updating the view layer before it saves,
 so the saved ``matrix_world`` / ``matrix_local`` are not guaranteed to reflect them; rotation is covered only through
@@ -98,7 +102,6 @@ sys.path.insert(0, os.path.dirname(HERE))
 from dump_reader import Dump  # noqa: E402
 from gate1a_common import HopResult, Mismatch, OracleError, first_bit_mismatch, first_int_mismatch, json_loads  # noqa: E402
 from hop_c import expected_color_stream  # noqa: E402
-from package_reader import Package  # noqa: E402
 import import_rules as rules  # noqa: E402
 import compare_d_anim  # noqa: E402
 
@@ -1647,7 +1650,7 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
             rec.fail(role, 'launch', '%s (exit %s): %s' % (run.get('outcome'), run.get('exitCode'), (receipt.get('stderrTail') or '')[-600:]))
     rec.finish()
     try:
-        package = Package(package_path)
+        package = rules.package_for_hop_d(package_path)
     except (OracleError, OSError, ValueError) as failure:
         result.error = 'package unreadable: %s' % failure
         return result.to_dict()

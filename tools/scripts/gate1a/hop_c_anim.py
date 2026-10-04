@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: 0BSD
-"""Hop C-anim: document (exact JSON dump) -> Blender package v4 animation (gate 1b; design section 7.2 row C over the
-animation).
+"""Hop C-anim: document (exact JSON dump) -> Blender package animation, versions 4 to 17 (gate 1b; design section 7.2 row
+C over the animation).
 
 Every packaged clip is paired with its source clip by ``sourceIndex``, every channel with its source track by
 ``sourceDomain``/``sourceTrack`` (the package keeps both), read by ``anim_package`` and played the way the importer
@@ -25,6 +25,13 @@ Controls (each on a mutated copy of the package, judged at the mutated channel's
 policy flipped to LINEAR on one span (``segmentInterpolations``); a quaternion sign flip on one interior key of a
 rotation channel (a long-way turn under the component-linear or component-cubic evaluation); one visibility value
 inverted. ``synthetic_control_exercise`` runs them on ``gate1b_synthetic``'s package when no corpus sample reaches them.
+
+Package versions 8 to 17 (``package_records.check_animation_records``, run ahead of the checks above on every such
+package, with or without clips): the rest visibility nodes are written with (version 9) against the dump's, and the
+animation sources (version 12: one record per dump clip, its name, extras, output correspondence and every metadata
+member derivable from the dump clip) against the dump. Two more controls, appended on version-8-to-17 samples and
+exercised on ``gate1b_synthetic.write_version12_set`` when no sample reaches them: one source metadata channel moved to
+another node (its executable twin kept equal), and one visible node written hidden. Versions 4 to 7 are judged as before.
 """
 
 import json
@@ -37,6 +44,8 @@ import numpy as np
 import anim_compare as ac
 import anim_dump
 import anim_package
+import package_records
+import package_versions
 from dump_reader import Dump
 from gate1a_common import HopResult, Mismatch, OracleError, json_loads, sha256_file
 from package_reader import Package, mutate_package
@@ -465,7 +474,9 @@ CONTROLS = {
     CONTROL_VISIBILITY: {'mutate': mutate_visibility, 'file': 'control-visibility.zip',
                          'notApplicable': 'not applicable: no compared NodeVisibility channel'},
 }
-CONTROL_ORDER = (CONTROL_SEGMENT_FLIP, CONTROL_SIGN_FLIP, CONTROL_VISIBILITY)
+# The version-8-to-17 record controls (package_records), judged by package_records.record_verdict on the records check.
+RECORD_CONTROLS = package_records.ANIMATION_CONTROL_ORDER
+CONTROL_ORDER = (CONTROL_SEGMENT_FLIP, CONTROL_SIGN_FLIP, CONTROL_VISIBILITY) + RECORD_CONTROLS
 
 
 def control_verdict(probe, pristine, where, kind):
@@ -513,10 +524,15 @@ def run(sample, work_dir):
             return result
         package = Package(sample['package'])
         dump = Dump(sample['dump'])
+        records = package.version >= package_versions.FIRST_RECORD_VERSION
+        if records:
+            package_records.check_animation_records(result, package, dump)
         if package.version < 4 or not package.manifest.get('animations'):
             if not dump.animations:
                 result.check('package animation versus dump').skip('neither the package (version %d) nor the dump carries animation' % package.version)
                 package.close()
+                if records:
+                    run_record_controls(result, sample, dump, work_dir)
                 return result
             # The dump has clips the package does not carry: each must be declared by a 'clip' row.
             check = result.check(CHECK_CLIPS)
@@ -535,13 +551,20 @@ def run(sample, work_dir):
                     package.version, len(dump.animations),
                     '; '.join('%s: %s' % (s['name'], s['writerStatement'] or 'no driven track') for s in statements)[:900]))
             package.close()
+            if records:
+                run_record_controls(result, sample, dump, work_dir)
             return result
         context = {'dontSample': ac.load_dont_sample(), 'sample': sample['id']}
-        animations, records, pairs = check_package(result, package, dump, sample['id'], context)
+        animations, channel_records, pairs = check_package(result, package, dump, sample['id'], context)
         package.close()
         for name in CONTROL_ORDER:
-            result.controls.append(run_control(name, sample['id'], sample['package'], dump, result, animations, records, pairs,
-                                               context, work_dir))
+            if name in RECORD_CONTROLS:
+                if records:
+                    result.controls.append(package_records.run_animation_control(name, sample['id'], sample['package'], dump,
+                                                                                 result, work_dir))
+                continue
+            result.controls.append(run_control(name, sample['id'], sample['package'], dump, result, animations, channel_records,
+                                               pairs, context, work_dir))
     except OracleError as failure:
         result.error = str(failure)
     except Exception as failure:  # noqa: BLE001 - an oracle defect must reach the receipt, not abort the run
@@ -550,7 +573,37 @@ def run(sample, work_dir):
     return result
 
 
+def run_record_controls(result, sample, dump, work_dir):
+    """The version-8-to-17 record controls on a sample whose package carries no executable clip."""
+    for name in RECORD_CONTROLS:
+        result.controls.append(package_records.run_animation_control(name, sample['id'], sample['package'], dump, result, work_dir))
+
+
+def synthetic_record_exercise(control_name, work_dir=None, builder=None):
+    """One record control on ``gate1b_synthetic.write_version12_set`` (a version-12 package with an executable and a
+    source-only clip): the SAME pristine checks a version-12 sample gets (the records check, then ``check_package``), the
+    SAME mutation and verdict (``package_records.run_animation_control``). ``detected`` holds only when every pristine
+    check passed."""
+    import gate1b_synthetic
+    work_dir = work_dir or tempfile.mkdtemp(prefix='gate1b-synthetic-records-')
+    artifacts = (builder or gate1b_synthetic.write_version12_set)(work_dir)
+    dump = Dump(artifacts['dump'])
+    pristine = HopResult('C-anim-synthetic', 'synthetic')
+    package = Package(artifacts['package'])
+    try:
+        package_records.check_animation_records(pristine, package, dump)
+        check_package(pristine, package, dump, 'synthetic', {'dontSample': [], 'sample': 'synthetic'})
+    finally:
+        package.close()
+    control = package_records.run_animation_control(control_name, 'synthetic', artifacts['package'], dump, pristine, work_dir)
+    exercise = package_records.exercise_result(control, control_name, artifacts, pristine)
+    exercise['workDir'] = work_dir
+    return exercise
+
+
 def synthetic_control_exercise(control_name, work_dir=None, builder=None):
+    if control_name in RECORD_CONTROLS:
+        return synthetic_record_exercise(control_name, work_dir, builder)
     if control_name not in CONTROLS:
         return None
     import gate1b_synthetic

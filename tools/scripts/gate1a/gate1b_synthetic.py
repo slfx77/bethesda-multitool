@@ -18,6 +18,11 @@ The certificates stated in the rows are MEASURED by this module on a 4,001-point
 samplers and rounded up (a writer states what it measured; a set whose rows understate it fails its own pristine
 checks, which is what keeps a drifted set from standing in for a detection).
 
+**The version-12 set** (``write_version12_set``): the pristine set's dump plus a second, source-only clip, and its
+package at version 12 (``animationSources`` with one record per clip, the executable clip's metadata shared with
+``animations[0]``, a Dropped 'clip' row for the second), written out by hand; hop C-anim's two version-8-to-17 record
+controls are exercised on it when no corpus sample reaches them.
+
 **The 170-degree control** (``run_170_degree_control``), reusing slice 9's synthetic pair
 (``tests/.../NifAnimationRotationPathOracleTests.OneHundredSeventyDegreePair_Synthetic``: first = identity, second =
 (axis sin 85 deg, cos 85 deg) with axis = Vector3.Normalize(1, 2, 3) in Float32, keys at 0 s and 1 s, interpolation
@@ -564,3 +569,99 @@ def run_170_degree_control(work_dir, pair=None):
                                               slerp_vs_nlerp, DETECTS_NLERP_DEGREES, SLICE9_SLERP_VERSUS_NLERP)),
     })
     return outcome
+
+
+# --------------------------------------------------------------------------------------------- the version-12 set
+# The pristine set's clip packaged at version 12 beside a second, source-only clip, the records written out by hand from
+# the record description (package_records, SHARED-MANIFEST.md section 4.5), never by the oracle's own derivation: one
+# animationSources record per dump clip, the executable one sharing its metadata with animations[0], the source-only one
+# (outputAnimationIndex null) carrying an authored duration, a Loop clock, timing, a weighted source policy with an
+# accumulation root, two events, extras and one Constant rotation track whose static value keeps a negative zero; the
+# writer's Dropped 'clip' row declares the second clip. Hop C-anim's synthetic exercise of the two record controls runs on
+# it, and selfcheck_package_versions.py pins the source-record comparison with it.
+SYNTH_CLIP_METADATA = {
+    'sourceName': 'SynthClip', 'nativeFramesPerSecond': 32, 'events': [],
+    'channels': [
+        {'sourceDomain': 'transform-tracks', 'sourceTrack': 0, 'node': 1, 'property': 'Translation', 'componentOffset': 0, 'width': 3,
+         'state': 'Keyed', 'interpolation': 'Hermite'},
+        {'sourceDomain': 'transform-tracks', 'sourceTrack': 1, 'node': 1, 'property': 'Rotation', 'componentOffset': 0, 'width': 4,
+         'state': 'Keyed', 'interpolation': 'Linear'},
+        {'sourceDomain': 'transform-tracks', 'sourceTrack': 2, 'node': 1, 'property': 'Scale', 'componentOffset': 0, 'width': 3,
+         'state': 'NotDriven', 'interpolation': 'Linear'},
+        {'sourceDomain': 'morph-target-tracks', 'sourceTrack': 0, 'node': 2, 'property': 'MorphWeights', 'componentOffset': 0, 'width': 1,
+         'state': 'Keyed', 'interpolation': 'Linear'},
+        {'sourceDomain': 'morph-target-tracks', 'sourceTrack': 1, 'node': 2, 'property': 'MorphWeights', 'componentOffset': 1, 'width': 1,
+         'state': 'Keyed', 'interpolation': 'Linear'},
+        {'sourceDomain': 'property-tracks', 'sourceTrack': 0, 'node': 3, 'property': 'NodeVisibility',
+         'target': {'kind': 'NodeVisibility', 'index': 3, 'layerIndex': -1}, 'componentOffset': 0, 'width': 1, 'state': 'Keyed',
+         'interpolation': 'Step'},
+        {'sourceDomain': 'property-tracks', 'sourceTrack': 1, 'node': -1, 'property': 'MaterialAlpha',
+         'target': {'kind': 'MaterialAlpha', 'index': 0, 'layerIndex': -1}, 'componentOffset': 0, 'width': 1, 'state': 'Keyed',
+         'interpolation': 'Linear'},
+        {'sourceDomain': 'property-tracks', 'sourceTrack': 2, 'node': -1, 'property': 'LayerOffsetU',
+         'target': {'kind': 'LayerOffsetU', 'index': 0, 'layerIndex': 0}, 'componentOffset': 0, 'width': 1, 'state': 'Keyed',
+         'interpolation': 'Linear'},
+    ]}
+IDLE_CLIP = {
+    'name': 'SynthIdle', 'durationSeconds': 2.0,
+    'clock': {'frequency': 1.0, 'phaseSeconds': 0.0, 'startSeconds': 0.0, 'stopSeconds': 2.0, 'cycle': 'Loop'},
+    'timing': {'framesPerSecond': 30.0, 'rawRate': None, 'rawRateUnit': None, 'provenance': 'Authored', 'evidence': 'synthetic timing'},
+    'events': [{'timeSeconds': 0.0, 'text': 'start'}, {'timeSeconds': 2.0, 'text': 'end'}],
+    'sourcePolicy': {'weight': 0.5, 'accumulationRoot': {'nodeIndex': 0, 'sourceName': 'SynthRoot', 'provenance': 'Authored',
+                                                         'evidence': 'synthetic root'},
+                     'provenance': 'Authored', 'evidence': 'synthetic weight'},
+    'extrasJson': '{"synthetic":{"clip":1}}',
+    'transformTracks': [{'nodeIndex': 1, 'property': 'Rotation', 'times': [], 'values': [], 'interpolation': 'Linear', 'clock': None,
+                         'state': 'Constant', 'staticValue': [-0.0, 0.0, 0.0, 1.0], 'spline': None, 'tbcParameters': None,
+                         'tbcEndpoints': None, 'sourcePolicy': {'priority': 5, 'provenance': 'Authored', 'evidence': 'synthetic priority'},
+                         'gamebryoSquadPolicy': None, 'grannyCurve': None}],
+    'eulerRotationTracks': [], 'matrixTracks': [], 'transformBases': [], 'morphTracks': [], 'morphTargetTracks': [], 'propertyTracks': []}
+# 2.0f is 0x40000000, 1.0f 0x3f800000, 0.5f 0x3f000000 (signed int32 patterns, as SingleToInt32Bits gives them).
+IDLE_METADATA = {
+    'sourceName': 'SynthIdle', 'nativeFramesPerSecond': 32, 'authoredDurationSeconds': 2.0, 'authoredDurationBits': 1073741824,
+    'clock': {'frequency': 1.0, 'frequencyBits': 1065353216, 'phaseSeconds': 0.0, 'phaseSecondsBits': 0, 'startSeconds': 0.0,
+              'startSecondsBits': 0, 'stopSeconds': 2.0, 'stopSecondsBits': 1073741824, 'cycle': 'Loop'},
+    'timing': {'framesPerSecond': 30.0, 'provenance': 'Authored', 'evidence': 'synthetic timing'},
+    'sourcePolicy': {'weight': 0.5, 'weightBits': 1056964608, 'provenance': 'Authored', 'evidence': 'synthetic weight',
+                     'accumulationRoot': {'nodeIndex': 0, 'sourceName': 'SynthRoot', 'provenance': 'Authored', 'evidence': 'synthetic root'}},
+    'events': [{'timeSeconds': 0.0, 'timeBits': 0, 'text': 'start'}, {'timeSeconds': 2.0, 'timeBits': 1073741824, 'text': 'end'}],
+    'channels': [{'sourceDomain': 'transform-tracks', 'sourceTrack': 0, 'node': 1, 'property': 'Rotation', 'componentOffset': 0,
+                  'width': 4, 'state': 'Constant', 'interpolation': 'Linear', 'staticValue': [-0.0, 0.0, 0.0, 1.0],
+                  'sourcePolicy': {'priority': 5, 'provenance': 'Authored', 'evidence': 'synthetic priority'}}]}
+
+
+def write_version12_set(work_dir):
+    """``dump-v12.json`` (the pristine document plus IDLE_CLIP) and ``package-v12.zip`` (the pristine package, measured
+    certificates included, packaged at version 12) under ``work_dir``; returns their paths and SHA-256s."""
+    import copy
+    from package_reader import mutate_package
+    artifacts = write_pristine_set(work_dir)
+    with open(artifacts['dump'], encoding='utf-8') as f:
+        envelope = json.load(f)
+    envelope['document']['animations'].append(copy.deepcopy(IDLE_CLIP))
+    dump_path = os.path.join(work_dir, 'dump-v12.json')
+    with open(dump_path, 'w', encoding='utf-8') as f:
+        json.dump(envelope, f)
+    package_path = os.path.join(work_dir, 'package-v12.zip')
+
+    def upgrade(name, data):
+        if name != 'manifest.json':
+            return data
+        manifest = json.loads(data.decode('utf-8'))
+        manifest['packageVersion'] = 12
+        manifest['evaluationVersion'] = 4
+        manifest['animationCount'] = 2
+        clip = manifest['animations'][0]
+        clip.pop('extras', None)  # the dump clip has no extras, so the writer writes none
+        clip['metadata'] = copy.deepcopy(SYNTH_CLIP_METADATA)
+        manifest['animationSources'] = [
+            {'sourceIndex': 0, 'name': 'SynthClip', 'outputAnimationIndex': 0, 'metadata': copy.deepcopy(SYNTH_CLIP_METADATA)},
+            {'sourceIndex': 1, 'name': 'SynthIdle', 'outputAnimationIndex': None, 'metadata': copy.deepcopy(IDLE_METADATA),
+             'extras': {'synthetic': {'clip': 1}}}]
+        manifest['fidelity'].append({'target': {'kind': 'Animation', 'index': 1}, 'featureId': 'clip', 'pending': False,
+                                     'outcome': 'Dropped', 'reasonCode': 'later-cut(1b)',
+                                     'description': "Clip 'SynthIdle' is not written: The clip has no implemented driven numeric channels."})
+        return json.dumps(manifest).encode('utf-8')
+    mutate_package(artifacts['package'], package_path, upgrade)
+    files = {'dump': dump_path, 'package': package_path}
+    return {'dump': dump_path, 'package': package_path, 'files': files, 'sha256': {key: sha256_file(value) for key, value in files.items()}}

@@ -32,6 +32,30 @@ SOURCE_NORMAL_ATTRIBUTE = 'mt_source_normal'  # line 166
 SOURCE_TANGENT_ATTRIBUTE = 'mt_source_tangent'  # line 167
 BLEND_SIGNS = {'Add': (1.0, 1.0), 'Subtract': (1.0, -1.0), 'ReverseSubtract': (-1.0, 1.0)}  # line 1526
 COLOR_ENCODINGS = ('UnsignedByteNormalized', 'UnsignedShortNormalized', 'FloatingPoint')  # line 1525
+# The newest Blender package version hop D restates. The package reader admits versions 2 to 17 (hops C and C-anim
+# compare their records with the dump), but the version-gated rules below end at 7 (typed facing in 6 and 7, reflected
+# faces in 7) while the importer at canonical Shared 78c4ef42 applies typed facing and reflected faces through 17
+# (import_model.py lines 4899 and 1866-1876, the never-drawn object type at 4343) and builds what versions 8 to 17 add
+# (palette native states, hidden rest visibility, cameras, source transmission, animation source metadata, the explicit
+# native layout, static armature bounds, normal transport, the measured root, rest channels), which hop D's readback
+# model does not cover. Hop D therefore refuses a later package (``package_for_hop_d``) at the places that refused it
+# before the reader admitted it, rather than compare it with version-7 rules.
+HOP_D_LAST_VERSION = 7
+
+
+def package_for_hop_d(package_path):
+    """``package_reader.Package`` for hop D and its controls, or OracleError (the sample reads 'package unreadable')
+    for a package above ``HOP_D_LAST_VERSION``."""
+    from gate1a_common import OracleError
+    from package_reader import Package
+    package = Package(package_path)
+    if package.version > HOP_D_LAST_VERSION:
+        version = package.version
+        package.close()
+        raise OracleError('package version %d; hop D restates the importer through package version %d (its typed-facing, '
+                          'reflected-face and never-drawn rules and its readback model end there), so it refuses the '
+                          'package rather than compare it with those rules' % (version, HOP_D_LAST_VERSION))
+    return package
 
 
 def enum(value, allowed, default=None):
