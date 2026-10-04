@@ -708,6 +708,14 @@ public static class BethesdaModelWorkflow
             return ClassicModelCompanions.OpenDataRoots(ChooseClassicDataRoots(full, dataRoots, install));
         }
 
+        if (IsSiblingCompanionInput(full))
+        {
+            // A Shadowkey zone's companions are always its siblings, which Shared's default within-source resolver
+            // finds. A Bethesda texture source would answer for them instead and find nothing: the Data-root inference
+            // walks up to the first ancestor holding a textures folder (Sample/ itself, for every staged build).
+            return null;
+        }
+
         if (dataRoots is { Count: > 0 })
         {
             return BethesdaTextureCompanions.OpenDataRoots(dataRoots);
@@ -723,6 +731,20 @@ public static class BethesdaModelWorkflow
         return BethesdaTextureCompanions.TryInferDataRoot(full, out var root)
             ? BethesdaTextureCompanions.OpenDataRoots([root])
             : null;
+    }
+
+    /// <summary>
+    ///     Whether an input's companions are always the files beside it in its own source, so no texture companion
+    ///     source may stand in for Shared's default within-source resolver: a Shadowkey zone (<c>.zmp</c>), whose
+    ///     <c>.zcp .zsk .ztx .zlu .zfg .ent .sur .zon .pth .stn .pal</c> (and <c>.sta</c>) siblings are its companions.
+    ///     The extension is the rule because the zone reader itself names its companions by the zone's stem.
+    /// </summary>
+    /// <param name="fullPath">The input's full path.</param>
+    /// <returns>True for an input whose companions are its siblings.</returns>
+    internal static bool IsSiblingCompanionInput(string fullPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        return string.Equals(Path.GetExtension(fullPath), ".zmp", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

@@ -298,6 +298,31 @@ public sealed class BethesdaModelWorkflowClassicTests : IDisposable
     }
 
     /// <summary>
+    ///     A Shadowkey zone takes no companion source, even below an ancestor that holds a <c>textures</c> folder (as
+    ///     <c>Sample/</c> does for every staged build) and even with explicit data roots, so Shared's default resolver
+    ///     finds its <c>.zcp</c> and other siblings. Control: a NIF in the same folder infers that ancestor as its Data
+    ///     root, which is exactly the source that would have answered, and failed, for the zone.
+    /// </summary>
+    [Fact]
+    public void Companions_AShadowkeyZoneKeepsItsSiblings_WhereANifInfersAnAncestorDataRoot()
+    {
+        var sample = Directory.CreateDirectory(Path.Combine(_directory, "sample")).FullName;
+        Directory.CreateDirectory(Path.Combine(sample, "textures"));
+        var apps = Path.Combine(sample, "Builds", "shadowkey", "system", "apps", "6r51");
+        var zone = Write(Path.Combine(apps, "azra.zmp"), [0x5A, 0x4D, 0x50, 0x00]);
+        Write(Path.Combine(apps, "azra.zcp"), [0x00]);
+        var explicitRoot = Directory.CreateDirectory(Path.Combine(_directory, "explicit-zone")).FullName;
+
+        Assert.True(BethesdaModelWorkflow.IsSiblingCompanionInput(zone));
+        Assert.Null(Open(zone, null));
+        Assert.Null(Open(zone, [explicitRoot]));
+
+        var nif = Write(Path.Combine(apps, "a.nif"), TwoNodes());
+        Assert.False(BethesdaModelWorkflow.IsSiblingCompanionInput(nif));
+        Assert.Equal([sample], Assert.IsType<BethesdaTextureCompanions>(Open(nif, null)).DataRoots);
+    }
+
+    /// <summary>
     ///     The memory estimate is per format and names its allowance: a classic item (a <c>.3D</c> or <c>.3DC</c> name or a
     ///     numbered record, with or without its D6 suffix) declares 16 MiB when its length is unknown and the 64 MiB
     ///     classic companion allowance; a known length is kept. Controls: a NIF declares the 256 MiB bound and allowance,
