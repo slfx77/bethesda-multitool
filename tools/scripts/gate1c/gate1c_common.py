@@ -27,7 +27,7 @@ for path in (HERE, GATE1A):
         sys.path.insert(0, path)
 
 from dump_reader import Dump  # noqa: E402
-from gate1a_common import OracleError, f32  # noqa: E402
+from gate1a_common import OracleError, f32, load_json  # noqa: E402
 
 XNGINE_FORMAT = 'bmt.xngine.3d'
 STACK_FORMAT = 'bmt.redguard.3dc'
@@ -85,11 +85,6 @@ def unpack_uv(value):
     previous = next_multiple - 8192
     multiple = previous if value - previous < next_multiple - value else next_multiple
     return value - multiple
-
-
-def load_json(path):
-    with open(path, 'rb') as handle:
-        return json.loads(handle.read().decode('utf-8'))
 
 
 # --------------------------------------------------------------------------- the dump, XnGine view
