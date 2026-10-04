@@ -642,8 +642,22 @@ def check_materials(result, glb, dump, pairing):
             check.data.setdefault('maskCutoff', {})[label] = {'raw': raw, 'cutoff': expected}
         source = dmat.get('source') or {}
         pbr = gmat.get('pbrMetallicRoughness') or {}
+        # SceneMaterialSummary derives Unlit from the source, and SceneGltfBuilder.InitializeUnlit writes the
+        # extension as an empty object. Its presence, never that object's truthiness, identifies an unlit output.
+        # Check the source independently so removing the extension cannot turn off these lighting checks. Blend
+        # lowering can replace an unlit source with PBR transmission; this separate route is not re-derived here.
+        unlit = 'KHR_materials_unlit' in (gmat.get('extensions') or {})
+        blend_route = rules.blend_plan_applies(dmat)
+        expected_unlit = bool(source.get('unlit') if dmat.get('source') is not None else dmat.get('unlit'))
+        if not blend_route and unlit != expected_unlit:
+            check.fail(Mismatch(label + '/KHR_materials_unlit', 'presence',
+                                'extension present %r, expected %r from the source material' % (unlit, expected_unlit)))
+            return
+        if blend_route:
+            check.data.setdefault('unlitNotCompared', []).append(gi)
+        omit_lighting_factors = not blend_route and expected_unlit
         gloss = source.get('glossiness')
-        if gloss is not None and gloss >= 0 and not gmat.get('extensions', {}).get('KHR_materials_unlit'):
+        if gloss is not None and gloss >= 0 and not omit_lighting_factors:
             expected = rules.roughness_from_glossiness(gloss)
             actual = f32(pbr.get('roughnessFactor', 1.0))
             if actual != expected:
@@ -656,10 +670,11 @@ def check_materials(result, glb, dump, pairing):
         if not bits_equal(base, [f32(v) for v in dmat.get('baseColor', [1, 1, 1, 1])]):
             check.fail(Mismatch(label + '/baseColorFactor', 'value', 'got %r, expected %r' % (base, dmat.get('baseColor'))))
             return
-        metallic = f32(pbr.get('metallicFactor', 1.0))
-        if metallic != f32(dmat.get('metallicFactor', 1.0) if dmat.get('metallicFactor') is not None else 1.0):
-            check.fail(Mismatch(label + '/metallicFactor', 'value', 'got %r, expected %r' % (metallic, dmat.get('metallicFactor'))))
-            return
+        if not omit_lighting_factors:
+            metallic = f32(pbr.get('metallicFactor', 1.0))
+            if metallic != f32(dmat.get('metallicFactor', 1.0) if dmat.get('metallicFactor') is not None else 1.0):
+                check.fail(Mismatch(label + '/metallicFactor', 'value', 'got %r, expected %r' % (metallic, dmat.get('metallicFactor'))))
+                return
     check.ok('%d materials' % len(glb.json.get('materials', [])))
 
 
@@ -1340,7 +1355,7 @@ def mutate_uv_shift(glb_bytes, texel):
     glb = Glb(glb_bytes)
     bin_chunk = bytearray(glb.bin)
     touched = 0
-    for mesh in glb.json['meshes']:
+    for mesh in glb.json.get('meshes', []):
         for primitive in mesh['primitives']:
             index = primitive['attributes'].get('TEXCOORD_0')
             if index is None:
