@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: 0BSD
-"""The Blender package (versions 2 to 7) reader: manifest.json, packed streams and image entries.
+"""The Blender package (versions 2 to 17) reader: manifest.json, packed streams and image entries.
 
 Layout from Media.Blender's writer documentation (BlenderPackageWriter.cs remarks, BlenderPackageStreams.cs
 remarks, BlenderPackageGeometryMapper.cs remarks, BlenderPackageImageMapper.cs) and the manifest
 vocabulary the Blender importer and ``tools/blender/readback.py`` use: ``manifest.json`` first, then
 ``streams/mesh_NNNN_prim_NNNN.<name>.bin`` (tightly packed little-endian float32 or int32 tuples), then
 ``images/<sha256>.<ext>`` stored uncompressed. This module only parses bytes; it never calls the writer.
+
+The reader refuses (OracleError, the hop cannot run) a version outside 2 to 17 and a top-level member it does not know
+(``package_versions.admit``). Versions 2 to 7 keep their admission exactly; from version 8 on, a missing or wrong
+``evaluationVersion`` or ``reflectedFaces`` is the artifact's problem, which hop C reports as a FAIL
+(``package_versions.version_problems``), never a reason the streams cannot be read.
 """
 
 import base64
@@ -14,6 +19,7 @@ import zipfile
 
 import numpy as np
 
+import package_versions
 from gate1a_common import OracleError, json_loads, sha256_bytes
 
 COMPONENT_DTYPES = {
@@ -32,32 +38,40 @@ class Package:
             raise OracleError('the first package entry is %r, not manifest.json' % (names[0] if names else None))
         self.entry_names = names
         self.manifest = json_loads(self.zip.read('manifest.json').decode('utf-8'))
-        version = self.manifest.get('packageVersion')
-        # Version 4 (animation) keeps the static layout of 2 and 3 and adds `animations`; the static hops read the static
-        # part and report the clips they do not compare (gate 1b's hops compare animation). Versions 5 (retained extended
-        # facing), 6 (typed facing) and 7 (reflected faces) name their layout separately in `evaluationVersion` (2, 3 or
-        # 4) and add only declarations the streams do not depend on (Shared 0152179, BlenderPackageManifest and
-        # import_model._evaluation_version / _check_manifest / _reflection_rule, restated here, never imported).
-        if isinstance(version, bool) or version not in (2, 3, 4, 5, 6, 7):
-            raise OracleError('package version %r; the reader knows 2 to 7' % (version,))
+        # A version outside 2 to 17, or a top-level member this reader does not know, is refused here: a later revision
+        # must fail loudly rather than pass with a member ignored (package_versions.admit).
+        version = package_versions.admit(self.manifest)
         evaluation = self.manifest.get('evaluationVersion')
-        if version in (5, 6, 7):
-            if isinstance(evaluation, bool) or not isinstance(evaluation, int) or evaluation not in (2, 3, 4):
-                raise OracleError('package version %d requires evaluationVersion 2, 3 or 4, not %r' % (version, evaluation))
-        elif evaluation is not None:
-            raise OracleError('evaluationVersion %r requires package version 5, 6 or 7 (the package is %d)'
-                              % (evaluation, version))
-        else:
-            evaluation = version
         reflected = self.manifest.get('reflectedFaces')
-        if reflected is not None and version not in (5, 6, 7):
-            raise OracleError('reflectedFaces requires package version 5, 6 or 7 (the package is %d)' % version)
-        if version == 7 and (not isinstance(reflected, dict) or
-                             reflected.get('rule') not in ('AuthoredFront', 'DrawnWinding')):
-            raise OracleError('package version 7 requires a reflectedFaces declaration with rule AuthoredFront or '
-                              'DrawnWinding, not %r' % (reflected,))
+        if version < package_versions.FIRST_RECORD_VERSION:
+            # Version 4 (animation) keeps the static layout of 2 and 3 and adds `animations`; the static hops read the
+            # static part and report the clips they do not compare (gate 1b's hops compare animation). Versions 5
+            # (retained extended facing), 6 (typed facing) and 7 (reflected faces) name their layout separately in
+            # `evaluationVersion` (2, 3 or 4) and add only declarations the streams do not depend on (Shared 0152179,
+            # BlenderPackageManifest and import_model._evaluation_version / _check_manifest / _reflection_rule, restated
+            # here, never imported). These rules are unchanged since that pin.
+            if version in (5, 6, 7):
+                if isinstance(evaluation, bool) or not isinstance(evaluation, int) or evaluation not in (2, 3, 4):
+                    raise OracleError('package version %d requires evaluationVersion 2, 3 or 4, not %r' % (version, evaluation))
+            elif evaluation is not None:
+                raise OracleError('evaluationVersion %r requires package version 5 or later (the package is %d)'
+                                  % (evaluation, version))
+            else:
+                evaluation = version
+            if reflected is not None and version not in (5, 6, 7):
+                raise OracleError('reflectedFaces requires package version 5 or later (the package is %d)' % version)
+            if version == 7 and (not isinstance(reflected, dict) or
+                                 reflected.get('rule') not in ('AuthoredFront', 'DrawnWinding')):
+                raise OracleError('package version 7 requires a reflectedFaces declaration with rule AuthoredFront or '
+                                  'DrawnWinding, not %r' % (reflected,))
+        elif not package_versions.is_int(evaluation) or evaluation not in (2, 3, 4):
+            # Versions 8 to 17 also name their layout in evaluationVersion (2, 3 or 4; 13 to 17 require 4). A missing or
+            # wrong one is the artifact's problem: hop C's 'package version' check fails the sample on it
+            # (package_versions.evaluation_problems), and the layout reads None here.
+            evaluation = None
         self.version = version
-        # The static (2), projected-bind (3) or numeric-animation (4) layout the streams follow.
+        # The static (2), projected-bind (3) or numeric-animation (4) layout the streams follow (None for a version-8-to-17
+        # package that does not name one, which hop C fails).
         self.evaluation_version = evaluation
         # The document's reflected-face declaration ({rule, provenance, evidence}), or None; a declaration, never a
         # stream the static hops compare.

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: 0BSD
-"""Gate 1b: an independent reader of the Blender package v4 ``animations`` and an evaluator that plays them the way
-the importer builds and Blender evaluates F-curves.
+"""Gate 1b: an independent reader of the Blender package ``animations`` (version 4 and later: the channel record is the
+same through version 17; the ``animationSources`` that versions 12 to 17 add beside it are compared by
+``package_records``) and an evaluator that plays them the way the importer builds and Blender evaluates F-curves.
 
 The channel contract is read from the header comment of Shared ``Slfx77.Multitool.Media.Blender/Python/import_model.py``
 ("Version 4 requires animations[]{sourceIndex,name,durationSeconds,channels,extras,metadata}. Each channel retains

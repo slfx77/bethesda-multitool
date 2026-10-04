@@ -22,7 +22,9 @@
   ``swap_transmission_terms`` exchanges the route's E and T (base-color and emissive textures and factors).
 * hop B': the custom-attribute GLB is built from scratch (``probe_builders.build_custom_attribute_glb``).
 
-Every function returns a dict describing the change, which the receipt records beside the mutated file's SHA-256.
+Every function returns a dict describing the change, which the receipt records beside the mutated file's SHA-256. The
+hop D builders open a package through ``import_rules.package_for_hop_d``, which refuses package versions 8 to 17 as hop D
+does.
 """
 
 import hashlib
@@ -67,7 +69,7 @@ def _rewrite_package(source_path, target_path, manifest_edit=None, entry_edit=No
 
 def first_morph_primitive(package_path):
     """(mesh index, primitive index, primitive manifest) of the first primitive with a morph target, or None."""
-    package = Package(package_path)
+    package = rules.package_for_hop_d(package_path)
     try:
         for mesh_index, primitive_index, _mesh, primitive in package.primitives():
             if primitive.get('morphs'):
@@ -91,7 +93,7 @@ def move_shape_key_vertex(source_path, target_path, offset=1.0):
     if found is None:
         return None
     mesh_index, primitive_index, primitive = found
-    package = Package(source_path)
+    package = rules.package_for_hop_d(source_path)
     try:
         plan = rules.PrimitivePlan(rules.PackagePrimitiveSource(package, primitive), False, 'control')
     finally:
@@ -117,7 +119,7 @@ def move_shape_key_vertex(source_path, target_path, offset=1.0):
 def repack_target_image(package_path):
     """The index of the first packed DDS image that decodes as a single 2D surface (the DDS-repack control target)."""
     from dds_decode import DdsHeader, decode
-    package = Package(package_path)
+    package = rules.package_for_hop_d(package_path)
     try:
         for index, image in enumerate(package.manifest.get('images') or []):
             if not image.get('path') or str(image.get('container') or '').lower() != 'dds':
@@ -311,7 +313,7 @@ ANIMATION_CONTROL_PROPERTIES = ('Translation', 'Scale', 'EulerRotation', 'MorphW
 
 def package_has_animations(package_path):
     """Whether the package declares at least one animation channel."""
-    package = Package(package_path)
+    package = rules.package_for_hop_d(package_path)
     try:
         return any(clip.get('channels') for clip in package.manifest.get('animations') or [])
     finally:
@@ -324,7 +326,7 @@ def first_animation_key(package_path):
     visibility (binary) and material properties (matched by content, so a moved key would read as a missing curve, not
     as a value the evaluation check reports) are never mutated."""
     import anim_package
-    package = Package(package_path)
+    package = rules.package_for_hop_d(package_path)
     try:
         animations = anim_package.PackageAnimations(package)
         for clip in animations.clips:

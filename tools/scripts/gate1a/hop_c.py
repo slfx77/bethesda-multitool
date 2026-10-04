@@ -8,14 +8,25 @@ of the primary color attribute the primitive names (BlenderPackageGeometryMapper
 through the same integer normalization the GLB writer declares (writer_rules.read_component).
 Control: one face index flipped (the second and third corner of the first triangle exchanged) in a copy
 of the package.
+
+Package versions 8 to 17 (``package_versions``, ``package_records``): the 'package version' check also fails a missing
+required record, a record above the version, the evaluation layout and the spellings the writer never produces; a
+fifth check compares the version-8-to-17 records with the dump (palette native states, cameras, source transmission,
+the native layout, skin bounds, normal influences) and shape-checks the measured root and rest channels, recording what
+it compared and what it did not. Each of those comparisons has its own control (``package_records.STATIC_CONTROLS``,
+appended on every version-8-to-17 sample); ``synthetic_control_exercise`` runs one on ``gate1a_synthetic``'s versioned
+set when no corpus sample reaches it. Versions 2 to 7 keep their four checks and their one control unchanged.
 """
 
 import skin_lanes
 import os
+import tempfile
 import traceback
 
 import numpy as np
 
+import package_records
+import package_versions
 import writer_rules as rules
 from dump_reader import Dump
 from gate1a_common import HopResult, Mismatch, OracleError, first_bit_mismatch, first_int_mismatch, sha256_bytes
@@ -301,6 +312,18 @@ def flip_first_face(source_path, target_path):
     return path
 
 
+def check_package(result, package, dump):
+    """Every hop C check over one package: the version (package_records.check_package_version, whose versions 2 to 7
+    detail is the one this hop always wrote), the manifest declarations, the streams, the images and, from version 8 on,
+    the version-8-to-17 records against the dump."""
+    package_records.check_package_version(result, package)
+    compare_declarations(result, package, dump)
+    compare_streams(result, package, dump)
+    compare_images(result, package, dump)
+    if package.version >= package_versions.FIRST_RECORD_VERSION:
+        package_records.check_static_records(result, package, dump)
+
+
 def run(sample, work_dir):
     result = HopResult('C', sample['id'])
     try:
@@ -309,13 +332,8 @@ def run(sample, work_dir):
             return result
         package = Package(sample['package'])
         dump = Dump(sample['dump'])
-        result.check('package version').ok('packageVersion %d, %d entries, all stored%s' % (
-            package.version, len(package.entry_names),
-            '; %d animation clips not compared by the static hops (gate 1b)' % package.animation_count
-            if package.animation_count else ''))
-        compare_declarations(result, package, dump)
-        compare_streams(result, package, dump)
-        compare_images(result, package, dump)
+        check_package(result, package, dump)
+        records = package.version >= package_versions.FIRST_RECORD_VERSION
         package.close()
         os.makedirs(work_dir, exist_ok=True)
         mutated_path = os.path.join(work_dir, 'control-face-flipped.zip')
@@ -333,9 +351,40 @@ def run(sample, work_dir):
             control['detail'] = 'corners 2 and 3 of triangle 0 exchanged in %s: %s' % (path, 'mismatch reported' if failed else 'NOT detected')
             control['firstMismatch'] = probe.checks[-1].mismatches[0].to_dict() if probe.checks[-1].mismatches else None
         result.controls.append(control)
+        if records:
+            # The version-8-to-17 record controls, appended on every such sample (not applicable where the package carries
+            # no record of that kind), each judged at its own mutation's place against this sample's pristine check.
+            for name in package_records.STATIC_CONTROL_ORDER:
+                result.controls.append(package_records.run_static_control(name, sample['id'], sample['package'], dump, result, work_dir))
     except OracleError as failure:
         result.error = str(failure)
     except Exception as failure:  # noqa: BLE001 - an oracle defect must reach the receipt, not abort the run
         result.error = 'oracle exception %s: %s' % (type(failure).__name__, failure)
         result.traceback = traceback.format_exc()
     return result
+
+
+def synthetic_control_exercise(control_name, work_dir=None, builder=None):
+    """Exercise one version-8-to-17 record control on ``gate1a_synthetic``'s versioned set (``write_version_set``) when no
+    corpus sample reaches it: the SAME pristine checks (``check_package``), the SAME mutation and verdict
+    (``package_records.run_static_control``) the corpus run uses. ``builder(work_dir, version)`` replaces the set builder
+    (a self-check passes a drifted one). Returns None for a control without a synthetic exercise (the face flip, which
+    every corpus package with a triangle reaches). ``detected`` holds only when the verdict is a detection AND every
+    pristine check on the untouched set passed."""
+    spec = package_records.STATIC_CONTROLS.get(control_name)
+    if spec is None:
+        return None
+    import gate1a_synthetic
+    work_dir = work_dir or tempfile.mkdtemp(prefix='gate1a-synthetic-c-')
+    artifacts = (builder or gate1a_synthetic.write_version_set)(work_dir, spec['synthetic'])
+    dump = Dump(artifacts['dump'])
+    pristine = HopResult('C-synthetic', 'synthetic')
+    package = Package(artifacts['package'])
+    try:
+        check_package(pristine, package, dump)
+    finally:
+        package.close()
+    control = package_records.run_static_control(control_name, 'synthetic', artifacts['package'], dump, pristine, work_dir)
+    exercise = package_records.exercise_result(control, control_name, artifacts, pristine)
+    exercise['workDir'] = work_dir
+    return exercise
