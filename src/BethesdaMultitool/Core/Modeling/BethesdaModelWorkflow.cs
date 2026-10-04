@@ -1,5 +1,9 @@
+using System.Globalization;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Formats.Xngine.Bsa;
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
@@ -12,6 +16,7 @@ using Slfx77.Multitool.Media.Blender;
 using Slfx77.Multitool.Media.Blender.Operations;
 using Slfx77.Multitool.Media.Models;
 using Slfx77.Multitool.Media.Processing.Models;
+using XnGineBsaBackend = BethesdaMultitool.Core.Formats.Archives.XnGineBsaBackend;
 
 namespace BethesdaMultitool.Core.Modeling;
 
@@ -23,15 +28,28 @@ namespace BethesdaMultitool.Core.Modeling;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Inputs: a loose model file (its folder is the source), a directory of loose files (conversion only), or a
-///         Bethesda archive (<c>.bsa</c>/<c>.ba2</c>) with an entry path; an archive without an entry converts every
-///         model entry the readers recognize.
+///         Inputs: a loose model file (its folder is the source), a directory of loose files (conversion only), or an
+///         archive with an entry path; an archive without an entry converts every model entry the readers recognize.
+///         An archive is a Bethesda <c>.bsa</c> or <c>.ba2</c> by extension (opened by content), and since cut-1c slice 8
+///         an XnGine BSA named <c>.bs6</c> (Battlespire's 3D.BS6) or a Redguard <c>.rob</c>, each recognized by its
+///         content probe, so a <c>.bs6</c> level file (DMKA.BS6) falls back to the single-file path
+///         (<see cref="IsArchive" />).
 ///     </para>
 ///     <para>
-///         Texture companions (plan section 4, "Resolution"): the given data roots, else a Data root inferred by walking
-///         up from the input to a folder holding <c>textures</c> (an archive input uses the archive's own folder), are
-///         mounted as <see cref="BethesdaTextureCompanions" /> (loose files over archives) and handed to the operation as
-///         its companion resolver. Without a data root the Shared default resolver applies (basenames within the input's
+///         Classic installs (cut-1c plan section 7, slice 8): the install an input sits in is detected once per input
+///         (<see cref="ClassicModelInstall.Detect" />). Unless <c>--game</c> was given it becomes the
+///         <see cref="BethesdaModelRegistration.ClassicGameOption" /> app option with its evidence, which the XnGine game
+///         identity reads and no NIF read ever sees, and the same detection supplies the classic companions' data root.
+///     </para>
+///     <para>
+///         Texture companions (plan section 4, "Resolution"; cut-1c plan section 7, "Companions"): an input the classic
+///         XnGine readers take (inside a Daggerfall, Battlespire or Redguard install, an XnGine BSA or ROB by content,
+///         or a loose <c>.3D</c>, <c>.3DC</c> or numbered ARCH3D record) gets <see cref="ClassicModelCompanions" /> over
+///         the given data roots, else the detected install root and the input's own folder. Every other input keeps the
+///         Bethesda rule: the given data roots, else a Data root inferred by walking up from the input to a folder
+///         holding <c>textures</c> (an archive input uses the archive's own folder), are mounted as
+///         <see cref="BethesdaTextureCompanions" /> (loose files over archives) and handed to the operation as its
+///         companion resolver; without a data root the Shared default resolver applies (basenames within the input's
 ///         own source). The workflow owns that source and disposes it after the operation and every returned handle.
 ///     </para>
 ///     <para>
@@ -53,14 +71,48 @@ namespace BethesdaMultitool.Core.Modeling;
 /// </remarks>
 public static class BethesdaModelWorkflow
 {
-    /// <summary>The companion allowance per item: encoded textures and DDX relayout buffers (slice 6).</summary>
+    /// <summary>The companion allowance per NIF (or other non-classic) item: encoded textures and DDX relayout buffers (slice 6).</summary>
     public const long CompanionAllowanceBytes = 256L * 1024 * 1024;
+
+    /// <summary>
+    ///     The companion allowance per classic XnGine item (cut-1c plan section 7): the 64 MiB the <c>.3D</c> and
+    ///     <c>.3DC</c> readers load at most (<see cref="ClassicModelCompanions.CompanionAllowanceBytes" />; the most one
+    ///     retail mesh loads is 2,502,121 bytes).
+    /// </summary>
+    public const long ClassicCompanionAllowanceBytes = ClassicModelCompanions.CompanionAllowanceBytes;
+
+    /// <summary>
+    ///     The source bound of a classic XnGine item whose length is unknown (cut-1c plan section 7): the 16 MiB both classic
+    ///     readers load at most (<c>XnGineModelFormatMetadata.MaximumSourceBytes</c>, equal to the <c>.3DC</c> reader's).
+    ///     Every Battlespire LZSS entry declares no length, because the archive stores only its compressed size.
+    /// </summary>
+    public const long ClassicUnknownSourceBytes = XnGineModelFormatMetadata.MaximumSourceBytes;
 
     /// <summary>The writer and preparation workspace reserved per item on top of the source and companions.</summary>
     public const long WriterWorkspaceBytes = 512L * 1024 * 1024;
 
+    /// <summary>The archive kinds the workflow opens, for messages and help text.</summary>
+    public const string ArchiveKinds = ".bsa, .ba2, an XnGine .bs6 or a Redguard .rob";
+
     /// <summary>The registered Blender writer format.</summary>
     private const string BlendFormat = "blend";
+
+    /// <summary>The refusal of <c>--entry</c> on an input that is not an archive.</summary>
+    private const string EntryNeedsArchive =
+        "--entry applies to archive inputs only (" + ArchiveKinds + "; a .bs6 or .rob is recognized by its content).";
+
+    /// <summary>The evidence of a NIF (or other non-classic) item's memory estimate.</summary>
+    private const string NifEstimateEvidence =
+        "Source length (256 MiB NIF bound when unknown), 256 MiB for encoded texture companions and DDX relayout, " +
+        "and 512 MiB of writer and image preparation workspace.";
+
+    /// <summary>The evidence of a classic XnGine item's memory estimate (cut-1c plan section 7).</summary>
+    private static readonly string ClassicEstimateEvidence = string.Create(CultureInfo.InvariantCulture,
+        $"Classic XnGine source (a .3D or .3DC file or entry, or a numbered ARCH3D record): source length " +
+        $"({ClassicUnknownSourceBytes / (1024 * 1024)} MiB XnGine bound when unknown, as for every Battlespire LZSS " +
+        $"entry), the {ClassicCompanionAllowanceBytes / (1024 * 1024)} MiB classic companion allowance (TEXTURE.nnn, " +
+        $"palettes, WORLD.INI, BSI entries), and {WriterWorkspaceBytes / (1024 * 1024)} MiB of writer and image " +
+        $"preparation workspace.");
 
     /// <summary>Creates the registry of BMT model readers.</summary>
     public static ModelSourceRegistry CreateReaders()
@@ -88,20 +140,36 @@ public static class BethesdaModelWorkflow
         return ModelFormatCatalog.Capture(CreateReaders(), CreateWriters(), cancellationToken);
     }
 
-    /// <summary>Estimates one item's memory: its source length, the companion allowance and writer workspace.</summary>
+    /// <summary>
+    ///     Estimates one item's memory per format (cut-1c plan section 7). The estimate runs before the full read and
+    ///     sees only the item, so the format is told by the names the classic readers' inputs carry
+    ///     (<see cref="IsClassicModelName" />): a classic XnGine item declares its source length (16 MiB when unknown,
+    ///     which is every Battlespire LZSS entry), the 64 MiB classic companion allowance and the writer workspace; every
+    ///     other item its source length (the 256 MiB NIF bound when unknown), the 256 MiB NIF companion allowance and the
+    ///     writer workspace.
+    /// </summary>
     /// <param name="item">The planned input.</param>
     /// <returns>The estimate the Shared memory gate admits against.</returns>
     public static ModelMemoryEstimate EstimateMemory(ModelInputItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (IsClassicModelName(item.Source.Reference.Path))
+        {
+            return new ModelMemoryEstimate(item.Source.Entry.Length ?? ClassicUnknownSourceBytes,
+                ClassicCompanionAllowanceBytes + WriterWorkspaceBytes, ClassicEstimateEvidence);
+        }
+
         return new ModelMemoryEstimate(item.Source.Entry.Length ?? NifModelReader.MaximumSourceBytes,
-            CompanionAllowanceBytes + WriterWorkspaceBytes,
-            "Source length (256 MiB NIF bound when unknown), 256 MiB for encoded texture companions and DDX relayout, " +
-            "and 512 MiB of writer and image preparation workspace.");
+            CompanionAllowanceBytes + WriterWorkspaceBytes, NifEstimateEvidence);
     }
 
     /// <summary>Builds the app options the BMT readers interpret.</summary>
-    /// <param name="game">A game name (<c>fnv</c>, <c>fo3</c>, ...), <c>auto</c>, or null.</param>
+    /// <param name="game">
+    ///     The <c>--game</c> value: <c>fnv</c>, <c>fo3</c> or a Gamebryo game name for NIF files; since cut-1c slice 8
+    ///     <c>daggerfall</c>, <c>battlespire</c> or <c>redguard</c> for the classic XnGine readers (a NIF read under one
+    ///     of those throws, as an XnGine read under a NIF-era name does, because the user asserted a game the file cannot
+    ///     belong to); <c>auto</c> or null when not established.
+    /// </param>
     /// <param name="gameEvidence">How the game was established, quoted in the unit evidence.</param>
     /// <param name="platform">
     ///     The console a big-endian NIF was shipped for (<c>x360</c> or <c>ps3</c>), or null when not established (the
@@ -111,15 +179,26 @@ public static class BethesdaModelWorkflow
     ///     The skeleton path a <c>.kf</c> binds to (<see cref="BethesdaModelRegistration.SkeletonOption" />), exactly as
     ///     the companion resolver knows it, or null to walk up from the <c>.kf</c>.
     /// </param>
+    /// <param name="classicInstall">
+    ///     The classic install the input sits in (<see cref="ClassicModelInstall.Detect" />), or null. When no game is
+    ///     established it sets <see cref="BethesdaModelRegistration.ClassicGameOption" /> (the game's name) and
+    ///     <see cref="BethesdaModelRegistration.ClassicGameEvidenceOption" /> (the root and markers); an established game
+    ///     wins and the install is not recorded, because the user's assertion is the identity's first step.
+    /// </param>
     /// <returns>The immutable option bag.</returns>
     public static IReadOnlyDictionary<string, string> CreateAppOptions(string? game, string? gameEvidence = null,
-        string? platform = null, string? skeleton = null)
+        string? platform = null, string? skeleton = null, ClassicModelInstall? classicInstall = null)
     {
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!string.IsNullOrWhiteSpace(game) && !string.Equals(game, "auto", StringComparison.OrdinalIgnoreCase))
         {
             options[BethesdaModelRegistration.GameOption] = game;
             options[BethesdaModelRegistration.GameEvidenceOption] = gameEvidence ?? "--game " + game;
+        }
+        else if (classicInstall is not null)
+        {
+            options[BethesdaModelRegistration.ClassicGameOption] = classicInstall.Game.ToString();
+            options[BethesdaModelRegistration.ClassicGameEvidenceOption] = classicInstall.Evidence;
         }
 
         if (!string.IsNullOrWhiteSpace(platform))
@@ -141,13 +220,16 @@ public static class BethesdaModelWorkflow
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
+    /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
     /// <returns>A pixel-free inspection request.</returns>
     public static ModelInfoRequest CreateInspectionRequest(ModelInputItem item, string? game,
-        ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
+        ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null,
+        ClassicModelInstall? classicInstall = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton), companionResolver: resolver);
+            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
+            companionResolver: resolver);
     }
 
     /// <summary>
@@ -159,18 +241,21 @@ public static class BethesdaModelWorkflow
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
+    /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
     /// <returns>An inspection request with an empty writer list.</returns>
     /// <remarks>
     ///     Success validates the normalized document's structure, not that every source byte is supported (coverage says
     ///     that), that encoded pixels decode, or that a writer can preserve the model.
     /// </remarks>
     public static ModelInfoRequest CreateValidationRequest(ModelInputItem item, string? game,
-        ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
+        ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null,
+        ClassicModelInstall? classicInstall = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
             writers: Array.Empty<ModelConvertOptions>(),
-            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton), companionResolver: resolver);
+            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
+            companionResolver: resolver);
     }
 
     /// <summary>
@@ -183,14 +268,17 @@ public static class BethesdaModelWorkflow
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
+    /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
     /// <returns>A fidelity-resolving inspection request.</returns>
     public static ModelInfoRequest CreateFidelityRequest(ModelInputItem item, ModelConvertOptions options,
-        string? game, ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
+        string? game, ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null,
+        ClassicModelInstall? classicInstall = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(options);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            writers: [options], appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton),
+            writers: [options],
+            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
             companionResolver: resolver, resolveFidelity: true);
     }
 
@@ -209,15 +297,18 @@ public static class BethesdaModelWorkflow
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
+    /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
     /// <returns>A pixel-free dump request.</returns>
     /// <exception cref="ArgumentException">The destination is not writable.</exception>
     public static ModelDumpRequest CreateDumpRequest(ModelInputItem item, Stream output, bool includeNative,
-        string? game, ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null)
+        string? game, ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null,
+        ClassicModelInstall? classicInstall = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(output);
         return new ModelDumpRequest(item, output, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            includeNative, CreateAppOptions(game, platform: platform, skeleton: skeleton), resolver);
+            includeNative,
+            CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall), resolver);
     }
 
     /// <summary>
@@ -232,23 +323,25 @@ public static class BethesdaModelWorkflow
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
+    /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
     /// <returns>The Shared package request.</returns>
     /// <exception cref="ArgumentException">
     ///     The destination is not a <c>.zip</c>, aliases the physical input, or the options select another writer.
     /// </exception>
     public static ModelPackageRequest CreatePackageRequest(ModelInputItem item, string output,
         ModelConvertOptions options, string? game, ModelCompanionResolver? resolver = null, string? platform = null,
-        string? skeleton = null)
+        string? skeleton = null, ClassicModelInstall? classicInstall = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(output);
         return new ModelPackageRequest(item, Path.GetFullPath(output), _ => BethesdaModelRegistration.CreateCache(),
-            EstimateMemory, options, appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton),
+            EstimateMemory, options,
+            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
             companionResolver: resolver);
     }
 
-    /// <summary>Inspects one model: a loose file, or one entry of a Bethesda archive.</summary>
+    /// <summary>Inspects one model: a loose file, or one entry of an archive.</summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
     /// <param name="game">The game whose units apply, or null.</param>
@@ -264,8 +357,8 @@ public static class BethesdaModelWorkflow
         CancellationToken cancellationToken = default, string? skeleton = null)
     {
         return InspectAsync(input, entry, dataRoots, memory, skeleton,
-            (item, resolver, skeletonPath) => CreateInspectionRequest(item, game, resolver, platform, skeletonPath),
-            cancellationToken);
+            (item, resolver, skeletonPath, install) =>
+                CreateInspectionRequest(item, game, resolver, platform, skeletonPath, install), cancellationToken);
     }
 
     /// <summary>Validates one model's normalized structure without planning any writer (<c>mesh validate</c>).</summary>
@@ -284,8 +377,8 @@ public static class BethesdaModelWorkflow
         CancellationToken cancellationToken = default, string? skeleton = null)
     {
         return InspectAsync(input, entry, dataRoots, memory, skeleton,
-            (item, resolver, skeletonPath) => CreateValidationRequest(item, game, resolver, platform, skeletonPath),
-            cancellationToken);
+            (item, resolver, skeletonPath, install) =>
+                CreateValidationRequest(item, game, resolver, platform, skeletonPath, install), cancellationToken);
     }
 
     /// <summary>Resolves one writer's complete fidelity without writing a model (<c>mesh fidelity</c>).</summary>
@@ -307,8 +400,9 @@ public static class BethesdaModelWorkflow
     {
         var options = new ModelConvertOptions(format, scale);
         return InspectAsync(input, entry, dataRoots, memory, skeleton,
-            (item, resolver, skeletonPath) =>
-                CreateFidelityRequest(item, options, game, resolver, platform, skeletonPath), cancellationToken);
+            (item, resolver, skeletonPath, install) =>
+                CreateFidelityRequest(item, options, game, resolver, platform, skeletonPath, install),
+            cancellationToken);
     }
 
     /// <summary>
@@ -340,10 +434,11 @@ public static class BethesdaModelWorkflow
         ArgumentNullException.ThrowIfNull(output);
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
-        await using var companions = OpenTextureCompanions(input, dataRoots);
+        var install = ClassicModelInstall.Detect(input);
+        await using var companions = OpenTextureCompanions(input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
         var request = CreateDumpRequest(opened.Item, output, includeNative, game, resolver, platform,
-            skeletonCompanion?.Path);
+            skeletonCompanion?.Path, install);
         var result = await new ModelDumpOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
@@ -447,10 +542,11 @@ public static class BethesdaModelWorkflow
     {
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
-        await using var companions = OpenTextureCompanions(input, dataRoots);
+        var install = ClassicModelInstall.Detect(input);
+        await using var companions = OpenTextureCompanions(input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
         var request = CreatePackageRequest(opened.Item, output, new ModelConvertOptions(BlendFormat, scale, overwrite),
-            game, resolver, platform, skeletonCompanion?.Path);
+            game, resolver, platform, skeletonCompanion?.Path, install);
         var result = await new ModelPackageOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
@@ -458,7 +554,7 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>Converts a model file, a directory of models, or archive entries through the Shared operation.</summary>
-    /// <param name="input">A model file, a directory, or a Bethesda archive.</param>
+    /// <param name="input">A model file, a directory, or an archive (<see cref="IsArchive" />).</param>
     /// <param name="entry">For an archive, one entry path; null converts every recognized entry.</param>
     /// <param name="output">A destination directory, or an exact file name for a single input.</param>
     /// <param name="options">The Shared writer, scale and overwrite options.</param>
@@ -487,7 +583,7 @@ public static class BethesdaModelWorkflow
         {
             if (entry is not null)
             {
-                throw new ArgumentException("--entry applies to archive inputs only.", nameof(entry));
+                throw new ArgumentException(EntryNeedsArchive, nameof(entry));
             }
 
             source = new FolderAssetSource(full);
@@ -510,13 +606,15 @@ public static class BethesdaModelWorkflow
 
         await using (source.ConfigureAwait(false))
         {
-            await using var companions = OpenTextureCompanions(full, dataRoots);
+            var install = ClassicModelInstall.Detect(full);
+            await using var companions = OpenTextureCompanions(full, dataRoots, install);
             var resolver = ComposeResolver(companions, skeletonCompanion);
             var request = new ModelConvertRequest(
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false),
                 _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-                appOptions: CreateAppOptions(game, platform: platform, skeleton: skeletonCompanion?.Path),
+                appOptions: CreateAppOptions(game, platform: platform, skeleton: skeletonCompanion?.Path,
+                    classicInstall: install),
                 companionResolver: resolver);
             var writers = CreateWriters();
             var result = await new ModelConvertOperation(new ModelOutputPlanner(CreateReaders(), writers), writers,
@@ -571,22 +669,50 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>
-    ///     Opens the texture companion source for an input: the explicit data roots, else the inferred one (an archive's own
-    ///     folder, or the nearest ancestor of a loose input holding a <c>textures</c> folder), else none.
+    ///     Opens the companion source for an input (see the type remarks): the classic source for an input the classic
+    ///     XnGine readers take, else the Bethesda texture source over the explicit data roots or the inferred one (an
+    ///     archive's own folder, or the nearest ancestor of a loose input holding a <c>textures</c> folder), else none.
+    ///     The classic install is detected here (<see cref="ClassicModelInstall.Detect" />).
     /// </summary>
     /// <param name="input">The model file, directory or archive.</param>
     /// <param name="dataRoots">Explicit data roots, or null or empty to infer.</param>
     /// <returns>The companion source the caller owns and disposes, or null when no data root applies.</returns>
     /// <exception cref="DirectoryNotFoundException">An explicit data root does not exist.</exception>
-    public static BethesdaTextureCompanions? OpenTextureCompanions(string input, IReadOnlyList<string>? dataRoots)
+    public static IModelCompanionSource? OpenTextureCompanions(string input, IReadOnlyList<string>? dataRoots)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
+        return OpenTextureCompanions(input, dataRoots, ClassicModelInstall.Detect(input));
+    }
+
+    /// <summary>
+    ///     Opens the companion source for an input with the install the caller already detected for it, so the app
+    ///     options and the companion data root come from one detection (cut-1c plan section 7).
+    /// </summary>
+    /// <param name="input">The model file, directory or archive.</param>
+    /// <param name="dataRoots">Explicit data roots, or null or empty to infer.</param>
+    /// <param name="install">The classic install the input sits in, or null.</param>
+    /// <returns>
+    ///     <see cref="ClassicModelCompanions" /> for a classic input (<see cref="IsClassicInput" />) over the explicit data
+    ///     roots, else the install root followed by the input's own folder (a directory input is its own folder); for
+    ///     any other input <see cref="BethesdaTextureCompanions" /> over the explicit or inferred Data root, or null
+    ///     when none applies (Shared's default resolver).
+    /// </returns>
+    /// <exception cref="DirectoryNotFoundException">An explicit data root does not exist.</exception>
+    internal static IModelCompanionSource? OpenTextureCompanions(string input, IReadOnlyList<string>? dataRoots,
+        ClassicModelInstall? install)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(input);
+        var full = Path.GetFullPath(input);
+        if (IsClassicInput(full, install))
+        {
+            return ClassicModelCompanions.OpenDataRoots(ChooseClassicDataRoots(full, dataRoots, install));
+        }
+
         if (dataRoots is { Count: > 0 })
         {
             return BethesdaTextureCompanions.OpenDataRoots(dataRoots);
         }
 
-        var full = Path.GetFullPath(input);
         if (IsArchive(full) && File.Exists(full))
         {
             return Path.GetDirectoryName(full) is { Length: > 0 } folder
@@ -599,30 +725,105 @@ public static class BethesdaModelWorkflow
             : null;
     }
 
-    /// <summary>Whether a path names a Bethesda archive by extension (the archive itself is opened by content).</summary>
-    /// <param name="path">A file path.</param>
-    /// <returns>True for <c>.bsa</c> and <c>.ba2</c>.</returns>
-    public static bool IsArchive(string path)
+    /// <summary>
+    ///     Whether the classic XnGine readers take an input, so its companions are the classic ones (cut-1c plan section
+    ///     7): it sits in a Daggerfall, Battlespire or Redguard install, it is an XnGine BSA or a Redguard ROB by content
+    ///     (<see cref="IsXnGineArchive" />), or it is a loose file whose name is a classic model name
+    ///     (<see cref="IsClassicModelName" />). A NIF (or any other) input outside such an install keeps the Bethesda
+    ///     companions, so its texture lookups and Shared's basename fallback are unchanged.
+    /// </summary>
+    /// <param name="fullPath">The input's full path.</param>
+    /// <param name="install">The classic install the input sits in, or null.</param>
+    /// <returns>True for a classic input.</returns>
+    internal static bool IsClassicInput(string fullPath, ClassicModelInstall? install)
     {
-        var extension = Path.GetExtension(path);
-        return string.Equals(extension, ".bsa", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(extension, ".ba2", StringComparison.OrdinalIgnoreCase);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        if (install is { IsXnGineGame: true })
+        {
+            return true;
+        }
+
+        if (!File.Exists(fullPath))
+        {
+            return false;
+        }
+
+        return IsXnGineArchive(fullPath) || (!IsArchive(fullPath) && IsClassicModelName(Path.GetFileName(fullPath)));
     }
 
     /// <summary>
-    ///     Runs one Shared inspection of a single explicitly named model: opens it and its companion source, builds the
-    ///     request, executes it and retires the returned handles before the sources close.
+    ///     Whether a path names an archive the workflow opens (the archive itself is opened by content): a Bethesda
+    ///     <c>.bsa</c> or <c>.ba2</c> by extension, or (cut-1c slice 8) a <c>.bs6</c> that is an XnGine BSA
+    ///     (<see cref="XnGineBsaParser.TryProbe" />, Battlespire's 3D.BS6) or a <c>.rob</c> that is a Redguard ROB
+    ///     (<see cref="RedguardRobParser.TryProbe" />). A <c>.bs6</c> or <c>.rob</c> that fails its probe (a Battlespire
+    ///     level such as DMKA.BS6, whose header word is <c>GNRL</c>) or does not exist is not an archive, so it takes the
+    ///     single-file path.
+    /// </summary>
+    /// <param name="path">A file path.</param>
+    /// <returns>True for an archive input.</returns>
+    public static bool IsArchive(string path)
+    {
+        var extension = Path.GetExtension(path);
+        if (string.Equals(extension, ".bsa", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(extension, ".ba2", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.Equals(extension, ".bs6", StringComparison.OrdinalIgnoreCase))
+        {
+            return File.Exists(path) && XnGineBsaParser.TryProbe(path);
+        }
+
+        return string.Equals(extension, ".rob", StringComparison.OrdinalIgnoreCase) && File.Exists(path) &&
+               RedguardRobParser.TryProbe(path);
+    }
+
+    /// <summary>
+    ///     Whether a file is a classic XnGine container by content, whatever its extension: an XnGine BSA, numbered or
+    ///     named (ARCH3D.BSA, 3D.BSA, 3D.BS6), or a Redguard ROB, the probes the archive layer opens them with.
+    /// </summary>
+    /// <param name="path">A file path.</param>
+    /// <returns>True when either probe accepts the file.</returns>
+    internal static bool IsXnGineArchive(string path)
+    {
+        return File.Exists(path) && (XnGineBsaParser.TryProbe(path) || RedguardRobParser.TryProbe(path));
+    }
+
+    /// <summary>
+    ///     Whether a path's last segment is a name the classic XnGine readers' inputs carry: a <c>.3D</c> or <c>.3DC</c>
+    ///     file or entry (Redguard and Battlespire loose meshes, Battlespire archive entries, and the <c>NAME.3D</c> a ROB
+    ///     segment is listed as), or a numbered XnGine record (a canonical decimal id with the <c>~k</c> suffix of a later
+    ///     duplicate, <see cref="XnGineBsaBackend.TryParseNumberedName" />: ARCH3D's entries, and its records extracted
+    ///     loose). No Gamebryo NIF, Starfield or Shadowkey input carries such a name.
+    /// </summary>
+    /// <param name="path">A file path or an entry's virtual path.</param>
+    /// <returns>True for a classic model name.</returns>
+    internal static bool IsClassicModelName(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var name = path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+        var extension = Path.GetExtension(name);
+        return string.Equals(extension, ".3d", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(extension, ".3dc", StringComparison.OrdinalIgnoreCase) ||
+               XnGineBsaBackend.TryParseNumberedName(name, out _, out _);
+    }
+
+    /// <summary>
+    ///     Runs one Shared inspection of a single explicitly named model: opens it, detects its classic install and opens
+    ///     its companion source, builds the request, executes it and retires the returned handles before the sources close.
     /// </summary>
     private static async Task<ModelInfoResult> InspectAsync(string input, string? entry,
         IReadOnlyList<string>? dataRoots, ModelMemoryGate? memory, string? skeleton,
-        Func<ModelInputItem, ModelCompanionResolver?, string?, ModelInfoRequest> createRequest,
+        Func<ModelInputItem, ModelCompanionResolver?, string?, ClassicModelInstall?, ModelInfoRequest> createRequest,
         CancellationToken cancellationToken)
     {
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
-        await using var companions = OpenTextureCompanions(input, dataRoots);
+        var install = ClassicModelInstall.Detect(input);
+        await using var companions = OpenTextureCompanions(input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
-        var request = createRequest(opened.Item, resolver, skeletonCompanion?.Path);
+        var request = createRequest(opened.Item, resolver, skeletonCompanion?.Path, install);
         var result = await new ModelInfoOperation(CreateReaders(), CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
@@ -630,10 +831,10 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>
-    ///     The companion resolver a request carries: the texture companions' (or none, for Shared's default), with the
+    ///     The companion resolver a request carries: the companion source's (or none, for Shared's default), with the
     ///     <c>--skeleton</c> companion composed over it when one was given.
     /// </summary>
-    private static ModelCompanionResolver? ComposeResolver(BethesdaTextureCompanions? companions,
+    private static ModelCompanionResolver? ComposeResolver(IModelCompanionSource? companions,
         BethesdaSkeletonCompanion? skeleton)
     {
         var inner = companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync);
@@ -641,7 +842,14 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>Opens one explicitly named model: a loose file in its folder, or one archive entry.</summary>
-    private static async Task<OpenedModel> OpenSingleAsync(string input, string? entry, CancellationToken cancellationToken)
+    /// <param name="input">The model file or archive.</param>
+    /// <param name="entry">The archive entry path; required for archives, rejected for loose files.</param>
+    /// <param name="cancellationToken">Cancels the archive enumeration.</param>
+    /// <returns>The opened source and its one item; disposing it releases the source.</returns>
+    /// <exception cref="FileNotFoundException">The input does not exist, or the archive has no such entry.</exception>
+    /// <exception cref="ArgumentException">An entry was given for a loose file, or none for an archive.</exception>
+    internal static async Task<OpenedModel> OpenSingleAsync(string input, string? entry,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         var full = Path.GetFullPath(input);
@@ -654,14 +862,11 @@ public static class BethesdaModelWorkflow
         {
             if (entry is not null)
             {
-                throw new ArgumentException("--entry applies to archive inputs only.", nameof(entry));
+                throw new ArgumentException(EntryNeedsArchive, nameof(entry));
             }
 
-            var folder = new FolderAssetSource(Path.GetDirectoryName(full)!);
-            var reference = new AssetReference(folder.Id, Path.GetFileName(full));
-            var item = ModelInputItem.File(new ModelSourceItem(folder,
-                new AssetEntry(reference, new FileInfo(full).Length, Provenance: full)), full);
-            return new OpenedModel(folder, item);
+            var folder = OpenLooseFolder(full);
+            return new OpenedModel(folder, LooseFileItem(folder, full));
         }
 
         if (string.IsNullOrWhiteSpace(entry))
@@ -694,10 +899,66 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>Opens an archive as a leased asset source, preferring the game-aware archive session.</summary>
-    private static BethesdaBrowseSource OpenArchive(string archivePath)
+    /// <param name="archivePath">The archive's full path.</param>
+    /// <returns>The source the caller owns and disposes.</returns>
+    internal static BethesdaBrowseSource OpenArchive(string archivePath)
     {
         var session = AssetBrowseSession.TryOpenGameArchive(archivePath) ?? AssetBrowseSession.OpenArchive(archivePath);
         return new BethesdaBrowseSource(session);
+    }
+
+    /// <summary>Opens the folder of a loose model file as its source.</summary>
+    /// <param name="fullPath">The loose file's full path.</param>
+    /// <returns>The folder source the caller owns and disposes.</returns>
+    /// <exception cref="FileNotFoundException">The path has no folder.</exception>
+    internal static FolderAssetSource OpenLooseFolder(string fullPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        return new FolderAssetSource(Path.GetDirectoryName(fullPath) ??
+                                     throw new FileNotFoundException("The model input has no folder.", fullPath));
+    }
+
+    /// <summary>The explicitly named item of a loose model file inside its folder source (<see cref="OpenLooseFolder" />).</summary>
+    /// <param name="folder">The file's folder source.</param>
+    /// <param name="fullPath">The loose file's full path.</param>
+    /// <returns>The planned item; the source stays owned by the caller.</returns>
+    internal static ModelInputItem LooseFileItem(IAssetSource folder, string fullPath)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        var reference = new AssetReference(folder.Id, Path.GetFileName(fullPath));
+        return ModelInputItem.File(new ModelSourceItem(folder,
+            new AssetEntry(reference, new FileInfo(fullPath).Length, Provenance: fullPath)), fullPath);
+    }
+
+    /// <summary>
+    ///     The classic companions' data roots (cut-1c plan sections 5 and 7): the explicit list when one is given, else
+    ///     the detected install root followed by the input's own folder (a directory input is its own folder), both through
+    ///     <see cref="ClassicModelCompanions.ChooseDataRoots" />. For a file this is exactly the list
+    ///     <see cref="ClassicModelCompanions.ChooseDataRoots" /> infers on its own, from the same detection; the explicit
+    ///     form also covers a directory that is itself the install root, which the walk-up from a path's parent misses.
+    /// </summary>
+    private static IReadOnlyList<string> ChooseClassicDataRoots(string fullPath, IReadOnlyList<string>? dataRoots,
+        ClassicModelInstall? install)
+    {
+        if (dataRoots is { Count: > 0 })
+        {
+            return ClassicModelCompanions.ChooseDataRoots(fullPath, dataRoots);
+        }
+
+        var inferred = new List<string>(2);
+        if (install is not null)
+        {
+            inferred.Add(install.Root);
+        }
+
+        var own = Directory.Exists(fullPath) ? fullPath : Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(own))
+        {
+            inferred.Add(own);
+        }
+
+        return ClassicModelCompanions.ChooseDataRoots(fullPath, inferred);
     }
 
     /// <summary>Yields one already planned item.</summary>
@@ -727,7 +988,9 @@ public static class BethesdaModelWorkflow
     }
 
     /// <summary>An opened source and the one item planned from it; disposing it releases the source.</summary>
-    private sealed record OpenedModel(IAssetSource Source, ModelInputItem Item) : IAsyncDisposable
+    /// <param name="Source">The opened source the item borrows.</param>
+    /// <param name="Item">The one planned item.</param>
+    internal sealed record OpenedModel(IAssetSource Source, ModelInputItem Item) : IAsyncDisposable
     {
         /// <summary>Releases the source.</summary>
         public ValueTask DisposeAsync()

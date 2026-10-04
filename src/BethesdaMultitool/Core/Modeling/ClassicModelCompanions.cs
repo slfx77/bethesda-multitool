@@ -54,10 +54,12 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     </para>
 ///     <para>
 ///         Ownership: the caller owns this source and keeps it alive until the operation and every returned handle are
-///         finished (<see cref="ModelCompanionResolver" />'s contract).
+///         finished (<see cref="ModelCompanionResolver" />'s contract). Since cut-1c slice 8 the model shell opens it
+///         through <see cref="BethesdaModelWorkflow.OpenTextureCompanions(string, IReadOnlyList{string})" /> for every input
+///         the classic XnGine readers take, as an <see cref="IModelCompanionSource" />.
 ///     </para>
 /// </remarks>
-public sealed class ClassicModelCompanions : IAssetSource
+public sealed class ClassicModelCompanions : IModelCompanionSource
 {
     /// <summary>The companion allowance of one model read: the largest companion this source reads by default.</summary>
     public const long CompanionAllowanceBytes = 64L * 1024 * 1024;

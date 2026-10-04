@@ -35,7 +35,7 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         finished (<see cref="ModelCompanionResolver" />'s contract).
 ///     </para>
 /// </remarks>
-public sealed class BethesdaTextureCompanions : IAssetSource
+public sealed class BethesdaTextureCompanions : IModelCompanionSource
 {
     /// <summary>The default largest texture the resolver reads.</summary>
     public const long DefaultMaximumTextureBytes = 256L * 1024 * 1024;

@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     the container kind and file, the entry's name, DIRECTORY INDEX and (numbered archives) id, its stored size and
 ///     LZSS flag, the archive-level LZSS census, a stored-bytes read for the stored SHA-256, and for a ROB segment its
 ///     type word and 80-byte header. The XnGine game identity's container step (plan section 6.2, step 2) reads the
-///     kind and census; the readers hash the stored bytes; slice 8's duplicate naming (D6) reads the index.
+///     kind and census; the readers hash the stored bytes; the index says which record a listed name addresses.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,9 +21,11 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         implemented by <c>BethesdaBrowseSource</c>) and located through BMT's own virtual file system: the layer that
 ///         wins the path is asked for its <see cref="ArchiveReader" />, and the reader's format record (an
 ///         <see cref="XnGineBsaEntry" /> or a <see cref="RedguardRobEntry" />) supplies the fields. A loose file that
-///         shadows an archive copy has no facts, exactly as it has no container. Path lookup is last-wins
-///         (<c>ArchiveReader.FindEntry</c>), so on a numbered archive with repeated ids (ARCH3D's 10 ids over 24
-///         records) the facts describe the last record of that id, and its index says which one that was.
+///         shadows an archive copy has no facts, exactly as it has no container. Since cut-1c slice 8 a numbered archive
+///         lists the k-th later record of a repeated id as <c>&lt;id&gt;~&lt;k&gt;</c> (<c>XnGineBsaBackend</c>, plan
+///         decision D6), so every record of ARCH3D's 10 repeated ids (24 records) has its own path: the bare id
+///         describes the first record, <c>5090~1</c> the second, and so on. <see cref="EntryName" /> stays the directory's
+///         own name (the bare id) and <see cref="EntryIndex" /> says which record the path named.
 ///     </para>
 ///     <para>
 ///         The stored bytes are read from the container file at the record's offset, never through the backend's
@@ -68,8 +70,9 @@ internal sealed class ClassicContainerFacts
     public string ContainerName => Path.GetFileName(ContainerPath);
 
     /// <summary>
-    ///     The entry's name in the container's own directory: a numbered archive's id rendered as text, a named archive's
-    ///     name, or a ROB segment's bare 8-character name (without the <c>.3D</c> the archive view appends).
+    ///     The entry's name in the container's own directory: a numbered archive's id rendered as text (without the
+    ///     <c>~k</c> suffix the archive view gives a later record of a repeated id), a named archive's name, or a ROB
+    ///     segment's bare 8-character name (without the <c>.3D</c> the archive view appends).
     /// </summary>
     public string EntryName { get; }
 

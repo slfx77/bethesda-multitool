@@ -29,7 +29,7 @@ internal static class MeshDebugCommands
     /// <summary>Creates <c>mesh validate</c>.</summary>
     public static Command CreateValidate()
     {
-        var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
+        var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
@@ -54,7 +54,7 @@ internal static class MeshDebugCommands
     /// <summary>Creates <c>mesh fidelity</c>.</summary>
     public static Command CreateFidelity()
     {
-        var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
+        var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
         var format = new Option<string>("--format")
         {
             Description = "The writer whose every fidelity row is resolved, without writing a model",
@@ -102,7 +102,7 @@ internal static class MeshDebugCommands
     /// <summary>Creates <c>mesh dump</c> (AWE's <c>--native</c> spelling; <c>--output</c> publishes a staged file).</summary>
     public static Command CreateDump()
     {
-        var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
+        var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
@@ -138,7 +138,7 @@ internal static class MeshDebugCommands
     /// <summary>Creates <c>mesh package</c>.</summary>
     public static Command CreatePackage()
     {
-        var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
+        var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
         var output = new Argument<string>("output_zip") { Description = "The exact .zip filename of the Blender import package" };
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();

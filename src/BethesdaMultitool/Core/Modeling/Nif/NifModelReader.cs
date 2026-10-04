@@ -85,6 +85,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         reader decodes a pixel. Image work is header inspection, the BC1 selector scan and the DDX block relayout, all
 ///         through <see cref="INifTextureCodec" />.
 ///     </para>
+///     <para>
+///         Cache: the read binds the per-item <see cref="NifModelReadCache" /> to its occurrence and accounts its texture
+///         companions against it. Since cut-1c slice 8 that scope arrives as the NIF part of BMT's composite
+///         <see cref="BethesdaModelReadCache" /> (what <see cref="BethesdaModelRegistration.CreateCache" /> creates), or
+///         directly; any other scope is refused, and so is one that already served another occurrence.
+///     </para>
 /// </remarks>
 public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
@@ -150,10 +156,13 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
                 nameof(item));
         }
 
-        if (context.CacheScope is not NifModelReadCache cache)
+        var cache = context.CacheScope switch
         {
-            throw new ArgumentException("NIF reading requires a fresh NifModelReadCache.", nameof(context));
-        }
+            NifModelReadCache nif => nif,
+            BethesdaModelReadCache composite => composite.Nif,
+            _ => throw new ArgumentException(
+                "NIF reading requires a fresh BethesdaModelReadCache (or its NifModelReadCache part).", nameof(context))
+        };
 
         cache.Bind(item.Reference);
         cancellationToken.ThrowIfCancellationRequested();

@@ -70,6 +70,10 @@ public class BethesdaModelRegistrationTests
         Assert.Equal(ModelSourceSelectionKind.NotAModel, png.Kind);
     }
 
+    /// <summary>
+    ///     The registration's cache is the composite every reader accepts (cut-1c slice 8); the NIF reader binds its NIF
+    ///     part to the occurrence it read.
+    /// </summary>
     [Fact]
     public void RegisteredReader_WithTheRegistrationsCache_ProducesAStructurallyValidDocument()
     {
@@ -83,7 +87,8 @@ public class BethesdaModelRegistrationTests
         var result = reader.Read(item, new ModelReadContext(item, input, cache, purpose: ModelReadPurpose.Inspection),
             CancellationToken.None);
 
-        Assert.IsType<NifModelReadCache>(cache);
+        var composite = Assert.IsType<BethesdaModelReadCache>(cache);
+        Assert.Equal(item.Reference, composite.Nif.Owner);
         Assert.Equal(item.Reference, result.Coverage.Source);
         Assert.Equal(2, result.Coverage.TotalCount);
         SceneValidation.ValidateStructure(result.Document);
@@ -96,6 +101,8 @@ public class BethesdaModelRegistrationTests
         Assert.Equal("bmt.game-evidence", BethesdaModelRegistration.GameEvidenceOption);
         Assert.Equal("bmt.platform", BethesdaModelRegistration.PlatformOption);
         Assert.Equal("bmt.skeleton", BethesdaModelRegistration.SkeletonOption);
+        Assert.Equal("bmt.classic-game", BethesdaModelRegistration.ClassicGameOption);
+        Assert.Equal("bmt.classic-game-evidence", BethesdaModelRegistration.ClassicGameEvidenceOption);
     }
 
     /// <summary>
