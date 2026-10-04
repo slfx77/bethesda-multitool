@@ -57,6 +57,7 @@ internal static class MeshCommand
         command.Subcommands.Add(MeshDebugCommands.CreateFormats());
         command.Subcommands.Add(MeshDebugCommands.CreateDump());
         command.Subcommands.Add(MeshDebugCommands.CreatePackage());
+        command.Subcommands.Add(MeshCensusCommand.Create());
         return command;
     }
 
