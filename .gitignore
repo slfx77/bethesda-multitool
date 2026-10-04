@@ -234,6 +234,29 @@ tools/scripts/gate2/*
 !tools/scripts/gate2/starfield_mesh_cover.py
 !tools/scripts/gate2/shadowkey_probe.py
 !tools/scripts/gate2/shadowkey_cover.py
+# Gate-2 harnesses (cut 2, design section 7.2): the Shadowkey and Starfield .mesh production drivers, hop A
+# (each reader's independent oracle over the cover tools above), hop S (the gate scope) and their self-checks;
+# hops B, C and E are gate 1a's, imported unchanged.
+!tools/scripts/gate2/gate2_common.py
+!tools/scripts/gate2/gate2_hop_b_images.py
+!tools/scripts/gate2/gate2_hop_ce_synthetic.py
+!tools/scripts/gate2/gate2_paths.py
+!tools/scripts/gate2/gate2_produce_common.ps1
+!tools/scripts/gate2/produce_gate2_mesh.ps1
+!tools/scripts/gate2/run_gate2_mesh.py
+!tools/scripts/gate2/selfcheck_fake_bmt.py
+!tools/scripts/gate2/selfcheck_gate2_runner.py
+!tools/scripts/gate2/selfcheck_produce_gate2.ps1
+!tools/scripts/gate2/selfcheck_shadowkey_gate2.py
+!tools/scripts/gate2/selfcheck_starfield_gate2.py
+!tools/scripts/gate2/shadowkey_gate2.py
+!tools/scripts/gate2/shadowkey_gate2_resolve.py
+!tools/scripts/gate2/shadowkey_gate2_synthetic.py
+!tools/scripts/gate2/shadowkey_hop_a.py
+!tools/scripts/gate2/shadowkey_produce_gate2.ps1
+!tools/scripts/gate2/starfield_gate2_resolve.py
+!tools/scripts/gate2/starfield_gate2_synthetic.py
+!tools/scripts/gate2/starfield_hop_a.py
 !tools/scripts/redguard/
 tools/scripts/redguard/*
 !tools/scripts/redguard/rob_placeholder_census.py
