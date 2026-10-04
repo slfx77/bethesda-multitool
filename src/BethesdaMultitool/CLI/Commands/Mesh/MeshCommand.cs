@@ -20,6 +20,10 @@ internal static class MeshCommand
     /// <summary>The exit code for a usage error on a <c>mesh</c> command, the shared model shells' convention.</summary>
     public const int UsageExitCode = 2;
 
+    /// <summary>The input description of the commands that read one model: a loose file, or one archive entry.</summary>
+    internal const string SingleInputDescription =
+        "A model file, or an archive (" + BethesdaModelWorkflow.ArchiveKinds + ") with --entry";
+
     /// <summary>
     ///     Maps a parse error on a <c>mesh</c> command to <see cref="UsageExitCode" />, as AWE's model shell does;
     ///     System.CommandLine returns 1 for every parse error, and other commands keep that.
@@ -64,7 +68,7 @@ internal static class MeshCommand
     /// <summary>Creates <c>mesh info</c>.</summary>
     private static Command CreateInfo()
     {
-        var input = new Argument<string>("input") { Description = "A model file, or a .bsa/.ba2 archive with --entry" };
+        var input = new Argument<string>("input") { Description = SingleInputDescription };
         var entry = CreateEntryOption("The model's path inside an archive input");
         var game = CreateGameOption();
         var platform = CreatePlatformOption();
@@ -91,7 +95,10 @@ internal static class MeshCommand
     /// <summary>Creates <c>mesh convert</c>.</summary>
     private static Command CreateConvert()
     {
-        var input = new Argument<string>("input") { Description = "A model file, a directory of models, or a .bsa/.ba2 archive" };
+        var input = new Argument<string>("input")
+        {
+            Description = "A model file, a directory of models, or an archive (" + BethesdaModelWorkflow.ArchiveKinds + ")"
+        };
         var output = new Argument<string>("output_path") { Description = "An output directory, or an exact file name for one input" };
         var entry = CreateEntryOption("For an archive input, one entry to convert; omit to convert every model in it");
         var game = CreateGameOption();
@@ -126,12 +133,20 @@ internal static class MeshCommand
         return new Option<string?>("--entry", "-e") { Description = description };
     }
 
-    /// <summary>The game option: which game's world units apply (default: not established, FNV's value assumed).</summary>
+    /// <summary>
+    ///     The game option: which game's world units apply. NIF files take <c>fnv</c>, <c>fo3</c> or a Gamebryo game name
+    ///     (default: not established, FNV's value assumed); since cut-1c slice 8 the classic XnGine <c>.3D</c> and
+    ///     <c>.3DC</c> files take <c>daggerfall</c>, <c>battlespire</c> or <c>redguard</c>. Omitted (or <c>auto</c>), a
+    ///     classic install the input sits in is detected instead and recorded under its own option key, which no NIF read
+    ///     consults. A value that names a game the file cannot belong to fails the read.
+    /// </summary>
     internal static Option<string?> CreateGameOption()
     {
         return new Option<string?>("--game")
         {
-            Description = "The game whose world units apply (fnv, fo3, or auto); omitted means not established"
+            Description = "The game whose world units apply: fnv, fo3 or a Gamebryo game name for NIF files; daggerfall, " +
+                          "battlespire or redguard for XnGine .3D/.3DC files; auto or omitted means not established " +
+                          "(a classic install the input sits in is then detected)"
         };
     }
 
@@ -168,15 +183,17 @@ internal static class MeshCommand
     }
 
     /// <summary>
-    ///     The data-root option: Bethesda Data folders textures resolve from, earlier first (repeatable). Omitted, the
-    ///     nearest ancestor of the input holding a <c>textures</c> folder is used (an archive input's own folder).
+    ///     The data-root option: data folders textures resolve from, earlier first (repeatable). Omitted, the nearest
+    ///     ancestor of the input holding a <c>textures</c> folder is used (an archive input's own folder); for an input
+    ///     the classic XnGine readers take, the classic install it sits in and its own folder (cut-1c slice 8).
     /// </summary>
     internal static Option<string[]?> CreateDataRootOption()
     {
         return new Option<string[]?>("--data-root")
         {
-            Description = "A Data folder to resolve textures from (loose files over archives); repeat for more. " +
-                          "Omitted: the nearest ancestor of the input holding a textures folder",
+            Description = "A data folder to resolve textures from (loose files over archives); repeat for more. " +
+                          "Omitted: the nearest ancestor of the input holding a textures folder, or for an XnGine " +
+                          ".3D/.3DC input the classic install it sits in and its own folder",
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = false
         };

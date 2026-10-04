@@ -8,9 +8,9 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling;
 
 /// <summary>
-///     BMT's model composition root (design section 2.3; plan section 2): the explicit reader registrations and the app
-///     option keys BMT's readers interpret. Writers, cache and memory estimates, and the workflow arrive with the CLI
-///     slice (plan section 6, slice 4).
+///     BMT's model composition root (design section 2.3; plan section 2): the explicit reader registrations, the per-item
+///     cache scope every reader accepts (<see cref="CreateCache" />, cut-1c slice 8) and the app option keys BMT's readers
+///     interpret. Writers, memory estimates and the workflow live in <see cref="BethesdaModelWorkflow" />.
 /// </summary>
 public static class BethesdaModelRegistration
 {
@@ -82,12 +82,13 @@ public static class BethesdaModelRegistration
     }
 
     /// <summary>
-    ///     Creates a fresh per-item cache scope for <see cref="NifModelReader" />. The XnGine <c>.3D</c> and Redguard
-    ///     <c>.3DC</c> readers resolve no companion yet and accept any scope; slice 8 of the cut-1c plan replaces this with
-    ///     the composite cache the readers share.
+    ///     Creates a fresh per-item cache scope for every registered reader (cut-1c plan section 7, slice 8): the composite
+    ///     <see cref="BethesdaModelReadCache" />, whose NIF part <see cref="NifModelReader" /> binds to its occurrence and
+    ///     accounts its texture companions against, and which the XnGine <c>.3D</c>, Redguard <c>.3DC</c>, Starfield and
+    ///     Shadowkey readers accept without taking state from it (the classic readers keep their companion files per read).
     /// </summary>
     public static IModelReadCacheScope CreateCache()
     {
-        return new NifModelReadCache();
+        return new BethesdaModelReadCache();
     }
 }

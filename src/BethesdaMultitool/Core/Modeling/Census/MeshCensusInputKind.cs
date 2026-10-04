@@ -9,6 +9,10 @@ internal enum MeshCensusInputKind
     /// <summary>A directory, every file beneath it a candidate regardless of its extension.</summary>
     Directory,
 
-    /// <summary>A <c>.bsa</c> or <c>.ba2</c> archive, opened by content, its entries named by <c>--entry</c> or <c>--all</c>.</summary>
+    /// <summary>
+    ///     An archive by the workflow's rule (<c>BethesdaModelWorkflow.IsArchive</c>: a <c>.bsa</c> or <c>.ba2</c>, and an
+    ///     XnGine <c>.bs6</c> or a Redguard <c>.rob</c> recognized by content), opened by content, its entries named by
+    ///     <c>--entry</c> or <c>--all</c>.
+    /// </summary>
     Archive
 }

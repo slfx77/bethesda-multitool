@@ -54,18 +54,31 @@ public sealed class ClassicContainerFactsTests : IDisposable
         Assert.Equal(PayloadA.Length, entry.Length);
     }
 
-    /// <summary>Path lookup is last-wins, and the index says which copy that was (ARCH3D's repeated ids).</summary>
+    /// <summary>
+    ///     A repeated id (ARCH3D's 10 ids over 24 records) is addressed per record since cut-1c slice 8 (plan D6): the bare
+    ///     id names the FIRST record and <c>5090~1</c> the second, each with its own index and stored bytes, while both
+    ///     report the directory's own name and id. Before the duplicate names, last-wins path lookup answered the bare id
+    ///     with the LAST record (index 2) and nothing answered <c>5090~1</c>, so both halves fail on that behavior.
+    /// </summary>
     [Fact]
-    public void NumberedBsa_RepeatedId_DescribesTheLastRecord_WithItsIndex()
+    public void NumberedBsa_RepeatedId_TheBareIdNamesTheFirstRecord_AndTheSuffixTheLater()
     {
         var source = _fixture.OpenArchive(_fixture.WriteNumberedBsa((5090u, PayloadA), (1u, PayloadB), (5090u, PayloadB)));
 
-        var facts = ClassicContainerFacts.TryQuery(source, new AssetReference(source.Id, "5090"));
+        var first = ClassicContainerFacts.TryQuery(source, new AssetReference(source.Id, "5090"));
+        var later = ClassicContainerFacts.TryQuery(source, new AssetReference(source.Id, "5090~1"));
 
-        Assert.NotNull(facts);
-        Assert.Equal(2, facts.EntryIndex);
-        Assert.Equal(PayloadB, facts.ReadStoredBytes());
-        Assert.NotEqual(PayloadA, facts.ReadStoredBytes());
+        Assert.NotNull(first);
+        Assert.Equal(0, first.EntryIndex);
+        Assert.Equal(PayloadA, first.ReadStoredBytes());
+        Assert.NotNull(later);
+        Assert.Equal(2, later.EntryIndex);
+        Assert.Equal(PayloadB, later.ReadStoredBytes());
+        Assert.Equal("5090", first.EntryName);
+        Assert.Equal("5090", later.EntryName);
+        Assert.Equal(5090u, first.EntryId);
+        Assert.Equal(5090u, later.EntryId);
+        Assert.Equal(3, later.EntryCount);
     }
 
     [Fact]

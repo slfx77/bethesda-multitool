@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using BethesdaMultitool.Core.AssetBrowse;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -16,14 +15,17 @@ namespace BethesdaMultitool.Core.Modeling.Census;
 ///     <para>
 ///         Inputs, in command-line order: a directory (every file below it, recursively, through
 ///         <see cref="ModelInputExpansion.DirectoryAsync" /> over a <see cref="FolderAssetSource" />); an archive by the
-///         workflow's own rule (<see cref="BethesdaModelWorkflow.IsArchive" />, opened by content through the
-///         game-aware archive session and enumerated with <see cref="ModelInputExpansion.ContainerAsync" />), which takes
-///         <c>--all</c> or, when it is the only archive, <c>--entry</c>; or a loose file in its folder. The two opening
-///         rules are re-stated from the workflow's private helpers (plan Q1 asks to make them internal).
+///         workflow's own rule (<see cref="BethesdaModelWorkflow.IsArchive" />: <c>.bsa</c>, <c>.ba2</c>, and since
+///         cut-1c slice 8 an XnGine <c>.bs6</c> or a Redguard <c>.rob</c> recognized by content), opened through the
+///         workflow's own opener (<see cref="BethesdaModelWorkflow.OpenArchive" />, the game-aware archive session) and
+///         enumerated with <see cref="ModelInputExpansion.ContainerAsync" />, which takes <c>--all</c> or, when it is the
+///         only archive, <c>--entry</c>; or a loose file in its folder (<see cref="BethesdaModelWorkflow.OpenLooseFolder" />
+///         and <see cref="BethesdaModelWorkflow.LooseFileItem" />). Cut-1c slice 8 made those openers internal (plan
+///         Q1, follow-up F1), so the census no longer re-states them.
 ///     </para>
 ///     <para>
 ///         Read context, per input: the <c>--skeleton</c> companion composed over the input's texture companions
-///         (<see cref="BethesdaModelWorkflow.OpenTextureCompanions" />), and the app options of
+///         (<see cref="BethesdaModelWorkflow.OpenTextureCompanions(string, IReadOnlyList{string})" />), and the app options of
 ///         <see cref="BethesdaModelWorkflow.CreateAppOptions" />, exactly as the sibling commands compose them.
 ///     </para>
 ///     <para>
@@ -71,9 +73,10 @@ internal static class MeshCensusWorkflow
     }
 
     /// <summary>
-    ///     Classifies every input (a directory, else an archive by extension, else a file), applies the usage rules, then
-    ///     requires every input to exist; usage is checked first, so a missing archive without a selection is a usage
-    ///     error.
+    ///     Classifies every input (a directory, else an archive by the workflow's rule, else a file), applies the usage
+    ///     rules, then requires every input to exist; usage is checked first, so a missing <c>.bsa</c> or <c>.ba2</c>
+    ///     without a selection is a usage error (a missing <c>.bs6</c> or <c>.rob</c> has no content to recognize, so it is
+    ///     classified as a file and reported missing).
     /// </summary>
     /// <param name="inputs">The command-line inputs.</param>
     /// <param name="options">The archive selection.</param>
@@ -114,7 +117,8 @@ internal static class MeshCensusWorkflow
         if (options.Entries.Count > 0 && archives != 1)
         {
             throw new MeshCensusUsageException(
-                "--entry needs exactly one .bsa/.ba2 archive input; several archives take --all.");
+                "--entry needs exactly one archive input (" + BethesdaModelWorkflow.ArchiveKinds +
+                "); several archives take --all.");
         }
 
         if (archives > 0 && options.Entries.Count == 0 && !options.All)
@@ -187,10 +191,7 @@ internal static class MeshCensusWorkflow
                             cancellationToken: cancellationToken);
                         break;
                     default:
-                        var reference = new AssetReference(source.Id, Path.GetFileName(path));
-                        items = Single(ModelInputItem.File(new ModelSourceItem(source,
-                            new AssetEntry(reference, new FileInfo(path).Length, Provenance: path)), path),
-                            cancellationToken);
+                        items = Single(BethesdaModelWorkflow.LooseFileItem(source, path), cancellationToken);
                         break;
                 }
 
@@ -221,18 +222,16 @@ internal static class MeshCensusWorkflow
         }
 
         /// <summary>
-        ///     Opens an input's source: the directory itself, the archive through the game-aware session (re-stated from
-        ///     the workflow's private <c>OpenArchive</c>), or a loose file's folder.
+        ///     Opens an input's source: the directory itself, the archive through the workflow's opener (the game-aware
+        ///     session), or a loose file's folder through the workflow's loose-file opener.
         /// </summary>
         private static IAssetSource Open(string path, MeshCensusInputKind kind)
         {
             return kind switch
             {
                 MeshCensusInputKind.Directory => new FolderAssetSource(path),
-                MeshCensusInputKind.Archive => new BethesdaBrowseSource(
-                    AssetBrowseSession.TryOpenGameArchive(path) ?? AssetBrowseSession.OpenArchive(path)),
-                _ => new FolderAssetSource(Path.GetDirectoryName(path) ??
-                                           throw new FileNotFoundException("The census input has no folder.", path))
+                MeshCensusInputKind.Archive => BethesdaModelWorkflow.OpenArchive(path),
+                _ => BethesdaModelWorkflow.OpenLooseFolder(path)
             };
         }
     }

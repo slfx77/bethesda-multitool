@@ -1,4 +1,5 @@
 using System.CommandLine;
+using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Census;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Operations;
@@ -12,9 +13,10 @@ namespace BethesdaMultitool.CLI.Commands.Mesh;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Inputs: loose files, directories (every file below them) and <c>.bsa</c>/<c>.ba2</c> archives, which take
-///         <c>--all</c> or, as the only archive input, <c>--entry</c> (repeatable). The read context options are the
-///         sibling commands' (<c>--game</c>, <c>--platform</c>, <c>--skeleton</c>, <c>--data-root</c>).
+///         Inputs: loose files, directories (every file below them) and archives (the workflow's rule: <c>.bsa</c>,
+///         <c>.ba2</c>, and since cut-1c slice 8 an XnGine <c>.bs6</c> or a Redguard <c>.rob</c> recognized by content),
+///         which take <c>--all</c> or, as the only archive input, <c>--entry</c> (repeatable). The read context options
+///         are the sibling commands' (<c>--game</c>, <c>--platform</c>, <c>--skeleton</c>, <c>--data-root</c>).
 ///     </para>
 ///     <para>
 ///         Output: the bounded text summary on standard output, or with <c>--json</c> the
@@ -36,7 +38,8 @@ internal static class MeshCensusCommand
     {
         var input = new Argument<string[]>("input")
         {
-            Description = "Model files, directories of models, or .bsa/.ba2 archives (with --all or --entry)",
+            Description = "Model files, directories of models, or archives (" + BethesdaModelWorkflow.ArchiveKinds +
+                          ") with --all or --entry",
             Arity = ArgumentArity.OneOrMore
         };
         var entry = new Option<string[]?>("--entry", "-e")
