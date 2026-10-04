@@ -7,12 +7,18 @@ namespace BethesdaMultitool.Tests.Helpers;
 ///     0x00-0x43, one XMemCompress stream of uncompressed-block LZX chunks, the intel-E8 bit in the first chunk only, the
 ///     last chunk 0xFF-framed), so DDXConv behaviors its own tests pin hold here too. Two additions the NIF reader needs
 ///     and DDXConv's builder leaves zero: the fetch constant's mip-max field (d4 bits 6-9, big-endian dword at 0x34), and
-///     the choice of magic and version.
+///     the choice of magic and version. The version is written where the engine reads it (big-endian at 0x06);
+///     DDXConv's little-endian read at 0x07 sees the same value below 256. The header leaves the fetch constant's tiled
+///     bit and the sizes at 0x3C and 0x40 zero, so DDXConv's engine chain rebuild refuses these files and keeps its
+///     mip-0-only route; <see cref="SyntheticXdrChain" /> builds the files that take the chain route.
 /// </summary>
 internal static class SyntheticDdxFiles
 {
     /// <summary>DXT1.</summary>
     public const byte Dxt1 = 0x52;
+
+    /// <summary>DXT3.</summary>
+    public const byte Dxt3 = 0x53;
 
     /// <summary>DXT5.</summary>
     public const byte Dxt5 = 0x54;
@@ -43,8 +49,8 @@ internal static class SyntheticDdxFiles
         header[1] = (byte)magic[1];
         header[2] = (byte)magic[2];
         header[3] = (byte)magic[3];
+        header[0x06] = (byte)(version >> 8);
         header[0x07] = (byte)version;
-        header[0x08] = (byte)(version >> 8);
         header[0x24] = format;
         header[0x2B] = format;
         var size = (uint)((width - 1) & 0x1FFF) | ((uint)((height - 1) & 0x1FFF) << 13);
@@ -74,7 +80,8 @@ internal static class SyntheticDdxFiles
         return data;
     }
 
-    private static void WriteStream(Stream stream, ReadOnlySpan<byte> payload)
+    /// <summary>One XMemCompress stream of uncompressed-block LZX chunks, as DDXConv's builder frames it.</summary>
+    internal static void WriteStream(Stream stream, ReadOnlySpan<byte> payload)
     {
         var offset = 0;
         var first = true;

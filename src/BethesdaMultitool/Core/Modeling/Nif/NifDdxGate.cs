@@ -19,7 +19,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         <item>the output's width and height equal the header's;</item>
 ///         <item>
 ///             the output's mip count, after trimming fabricated all-zero levels beyond the declared count, equals the
-///             declared count (so a 3XDR declaring a chain fails: its dropped levels are stored data).
+///             declared count. A 3XDR declaring a chain passes only when DDXConv's engine chain rebuild ran (every
+///             engine guard held and every declared level was untiled: <c>DdxXdrChainRebuilder.cs</c>, recorded as
+///             the <c>EngineChain</c> route in the counters); when it did not run, the dropped levels are stored data,
+///             so this check fails along with the dropped-block check above.
 ///         </item>
 ///     </list>
 ///     The counters bound destination coverage, not decode correctness (design section 5.1); the gate claims no more.
