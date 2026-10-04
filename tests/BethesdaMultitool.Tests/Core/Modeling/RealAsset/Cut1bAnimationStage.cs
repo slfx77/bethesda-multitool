@@ -47,7 +47,7 @@ internal static class Cut1bAnimationStage
     ///     (0x7FC00000) in NiNode 109's Translation.x, and the node reader refuses non-finite transforms (measured
     ///     2026-09-26; whether such a file is admitted is an owner question recorded in the slice 9 landing notes).
     /// </summary>
-    private static readonly Dictionary<string, string> KnownRefusals = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, string> KnownRefusals = new(StringComparer.Ordinal)
     {
         ["1a3622e0194abb50c45ee77c99f135c39fe513b963870223fbf8f3d133e8a513"] =
             "NIF block 109 (NiNode), field 'Translation.x' at offset 0x5DCF: the transform value NaN (0x7FC00000) is not finite."
