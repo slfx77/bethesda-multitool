@@ -1,0 +1,70 @@
+{
+ "schema": "gate1c-g2-scope/1",
+ "plan": "docs/design/cut1c-xngine-reader-plan-20260925.md section 8, row 11 (the G2 gate scope, the SA3 ruling)",
+ "note": "The Dropped rows gate 1c accepts, and nothing else: each reason is allowed only on the rows an XnGine item produces (source format, target kind, feature id and scope rule below) and only on a sample whose named reader-evidence hops passed with valid oracles. Every other Dropped row fails the gate, and so does an allowed reason on an item of any other source format. run_gate1c.py (hop G2) and Cut1cGateScopeOracleTests.cs read this file; neither hard-codes the table.",
+ "sourceFormats": [
+  "bmt.xngine.3d",
+  "bmt.redguard.3dc"
+ ],
+ "allowed": [
+  {
+   "reasonCode": "geometry.source-polygon-topology-omitted",
+   "featureId": "geometry/source-faces",
+   "targetKind": "Primitive",
+   "scope": "primitive-has-faces",
+   "evidence": {
+    "bmt.xngine.3d": ["A6", "A3x"],
+    "bmt.redguard.3dc": ["A7", "A3x"]
+   },
+   "carriedBy": "the reader's Faces (one per plane, or the kept triangles of a plane whose corners repeat a source point) and its reference triangles: A6/A7 pin the plane walk, the faces and the triangle stream against the independent probe, A3x pins the triangles against the legacy extractor"
+  },
+  {
+   "reasonCode": "geometry.source-point-domain-omitted",
+   "featureId": "geometry/source-points",
+   "targetKind": "Primitive",
+   "scope": "primitive-has-point-indices",
+   "evidence": {
+    "bmt.xngine.3d": ["A6"],
+    "bmt.redguard.3dc": ["A7"]
+   },
+   "carriedBy": "the reader's PointIndices (the header point domain and the source point of every vertex): A6 pins every vertex's point index against the probe's plane walk, A7 rebuilds every pose through them"
+  },
+  {
+   "reasonCode": "geometry.source-attribute-storage-omitted",
+   "featureIdPrefix": "geometry/source-attributes/",
+   "targetKind": "Primitive",
+   "scope": "primitive-attribute-named",
+   "attributeNames": [
+    "xngine.uv16",
+    "xngine.plane"
+   ],
+   "evidence": {
+    "bmt.xngine.3d": ["A6"],
+    "bmt.redguard.3dc": ["A7"]
+   },
+   "carriedBy": "the stored-UV stream (xngine.uv16) and the plane-ordinal stream (xngine.plane): A6/A7 pin every stored u and v and the plane of every face against the probe"
+  },
+  {
+   "reasonCode": "source.opaque-payloads-omitted",
+   "featureId": "source/opaque-metadata",
+   "targetKind": "Document",
+   "scope": "document-has-native-states",
+   "evidence": {
+    "bmt.xngine.3d": ["A6", "A2"],
+    "bmt.redguard.3dc": ["A7", "A2"]
+   },
+   "carriedBy": "the reader's native rows (header, planes, omitted planes, uv-rule, plane data, frames): A6/A7 pin them against the probe and A2 pins the coverage census they back"
+  },
+  {
+   "reasonCode": "source.palette-provenance-omitted",
+   "featureId": "source/palette",
+   "targetKind": "Palette",
+   "scope": "palette-index-in-range",
+   "evidence": {
+    "bmt.xngine.3d": ["A4x"],
+    "bmt.redguard.3dc": ["A4x"]
+   },
+   "carriedBy": "the typed ScenePalette (original bytes, expanded entries, tables) and every image's PLTE: A4x pins them against a Python expansion of the original palette bytes and the indices against a Python decode of the record"
+  }
+ ]
+}
