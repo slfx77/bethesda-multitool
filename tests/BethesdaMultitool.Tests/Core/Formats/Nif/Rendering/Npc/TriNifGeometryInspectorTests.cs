@@ -16,15 +16,14 @@ public sealed class TriNifGeometryInspectorTests
     [Fact]
     public void Inspect_HeadHumanSiblingNif_HasExactGeometryMatch()
     {
-        var triPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.tri");
-        var nifPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.nif");
-        Assert.SkipWhen(triPath == null || nifPath == null, "Sample headhuman TRI/NIF not available.");
+        var triBytes = UnpackedBuildFixtures.Read(
+            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.tri").Data;
+        var nifBytes = UnpackedBuildFixtures.Read(
+            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.nif").Data;
 
-        var tri = Assert.IsType<TriParser>(TriParser.Parse(File.ReadAllBytes(triPath)));
+        var tri = Assert.IsType<TriParser>(TriParser.Parse(triBytes));
         var inspection = Assert.IsType<TriNifGeometryInspection>(
-            TriNifGeometryInspector.Inspect(File.ReadAllBytes(nifPath), tri));
+            TriNifGeometryInspector.Inspect(nifBytes, tri));
 
         Assert.True(inspection.HasExactGeometryMatch);
         Assert.True(inspection.HasDeclaredTriangleCountMatch);
@@ -41,15 +40,14 @@ public sealed class TriNifGeometryInspectorTests
     [Fact]
     public void Inspect_EyeLeftHumanSiblingNif_HasVertexCountMatchButNotExactTriangleMatch()
     {
-        var triPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.tri");
-        var nifPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.nif");
-        Assert.SkipWhen(triPath == null || nifPath == null, "Sample eyelefthuman TRI/NIF not available.");
+        var triBytes = UnpackedBuildFixtures.Read(
+            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.tri").Data;
+        var nifBytes = UnpackedBuildFixtures.Read(
+            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.nif").Data;
 
-        var tri = Assert.IsType<TriParser>(TriParser.Parse(File.ReadAllBytes(triPath)));
+        var tri = Assert.IsType<TriParser>(TriParser.Parse(triBytes));
         var inspection = Assert.IsType<TriNifGeometryInspection>(
-            TriNifGeometryInspector.Inspect(File.ReadAllBytes(nifPath), tri));
+            TriNifGeometryInspector.Inspect(nifBytes, tri));
 
         Assert.False(inspection.HasExactGeometryMatch);
         Assert.True(inspection.HasDeclaredTriangleCountMatch);

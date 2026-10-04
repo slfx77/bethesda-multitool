@@ -6,16 +6,20 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
+/// <summary>
+///     The human eye meshes carry a rotated root that must be compensated before a boneless head attachment places
+///     them. Fixtures load through <see cref="NifSampleLoader" />: the unpacked PC Final tree when it holds the file,
+///     else the Steam Final archives, else the test skips.
+/// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifEyeTransformTests
 {
     private const float PositionEpsilon = 0.01f;
 
-    private static readonly string SampleRoot = NifSampleLoader.FindCharactersSampleRoot();
-    private static readonly string EyeLeftPath = Path.Combine(SampleRoot, "head", "eyelefthuman.nif");
-    private static readonly string EyeRightPath = Path.Combine(SampleRoot, "head", "eyerighthuman.nif");
-    private static readonly string HeadHumanPath = Path.Combine(SampleRoot, "head", "headhuman.nif");
+    private const string EyeLeftPath = @"head\eyelefthuman.nif";
+    private const string EyeRightPath = @"head\eyerighthuman.nif";
+    private const string HeadHumanPath = @"head\headhuman.nif";
 
     public NifEyeTransformTests()
     {
@@ -23,16 +27,14 @@ public sealed class NifEyeTransformTests
     }
 
     [Theory]
-    [InlineData(@"head\eyelefthuman.nif")]
-    [InlineData(@"head\eyerighthuman.nif")]
+    [InlineData(EyeLeftPath)]
+    [InlineData(EyeRightPath)]
     public void HumanEye_RootCompensation_RestoresBindPoseGeometry(string relativeEyePath)
     {
-        var eyePath = Path.Combine(SampleRoot, relativeEyePath);
-        var eyeNif = NifSampleLoader.LoadNif(eyePath);
-        Assert.NotNull(eyeNif);
+        var eyeNif = NifSampleLoader.LoadCharacterNif(relativeEyePath);
 
-        var extracted = NifGeometryExtractor.Extract(eyeNif.Value.Data, eyeNif.Value.Info);
-        var bindPose = NifGeometryExtractor.Extract(eyeNif.Value.Data, eyeNif.Value.Info, bindPoseOnly: true);
+        var extracted = NifGeometryExtractor.Extract(eyeNif.Data, eyeNif.Info);
+        var bindPose = NifGeometryExtractor.Extract(eyeNif.Data, eyeNif.Info, bindPoseOnly: true);
 
         Assert.NotNull(extracted);
         Assert.NotNull(bindPose);
@@ -44,10 +46,10 @@ public sealed class NifEyeTransformTests
 
         Assert.True(
             NpcRenderHelpers.TryGetRootRotationCompensation(
-                eyeNif.Value.Data,
-                eyeNif.Value.Info,
+                eyeNif.Data,
+                eyeNif.Info,
                 out var compensation),
-            $"Expected non-identity root compensation for '{Path.GetFileName(eyePath)}'");
+            $"Expected non-identity root compensation for '{Path.GetFileName(relativeEyePath)}'");
 
         Assert.False(MatrixAssert.NearlyEqual(compensation, Matrix4x4.Identity, 0.001f));
         Assert.True(MathF.Abs(before.CenterX - bindPoseBounds.CenterX) > 1f ||
@@ -118,15 +120,14 @@ public sealed class NifEyeTransformTests
 
     private static HeadReference LoadHeadReference()
     {
-        var headNif = NifSampleLoader.LoadNif(HeadHumanPath);
-        Assert.NotNull(headNif);
+        var headNif = NifSampleLoader.LoadCharacterNif(HeadHumanPath);
 
-        var bones = NifGeometryExtractor.ExtractNamedBoneTransforms(headNif.Value.Data, headNif.Value.Info);
+        var bones = NifGeometryExtractor.ExtractNamedBoneTransforms(headNif.Data, headNif.Info);
         Assert.True(bones.TryGetValue("Bip01 Head", out var headBone));
 
         var headModel = NifGeometryExtractor.Extract(
-            headNif.Value.Data,
-            headNif.Value.Info,
+            headNif.Data,
+            headNif.Info,
             externalBoneTransforms: bones,
             useDualQuaternionSkinning: true);
         Assert.NotNull(headModel);
@@ -144,10 +145,9 @@ public sealed class NifEyeTransformTests
         Matrix4x4 eyeAttachmentTransform,
         bool applyRootCompensation)
     {
-        var eyeNif = NifSampleLoader.LoadNif(eyePath);
-        Assert.NotNull(eyeNif);
+        var eyeNif = NifSampleLoader.LoadCharacterNif(eyePath);
 
-        var eyeModel = NifGeometryExtractor.Extract(eyeNif.Value.Data, eyeNif.Value.Info);
+        var eyeModel = NifGeometryExtractor.Extract(eyeNif.Data, eyeNif.Info);
         Assert.NotNull(eyeModel);
         Assert.True(eyeModel.HasGeometry);
 
@@ -155,8 +155,8 @@ public sealed class NifEyeTransformTests
         {
             Assert.True(
                 NpcRenderHelpers.TryGetRootRotationCompensation(
-                    eyeNif.Value.Data,
-                    eyeNif.Value.Info,
+                    eyeNif.Data,
+                    eyeNif.Info,
                     out var compensation));
             NpcRenderHelpers.TransformModel(eyeModel, compensation);
         }

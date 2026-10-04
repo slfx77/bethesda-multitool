@@ -6,12 +6,15 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
+/// <summary>
+///     The human mouth, teeth and tongue meshes carry a rotated root that a head attachment must compensate.
+///     Fixtures load through <see cref="NifSampleLoader" />: the unpacked PC Final tree when it holds the file, else
+///     the Steam Final archives, else the test skips.
+/// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifFacePartTransformTests
 {
-    private static readonly string SampleRoot = NifSampleLoader.FindCharactersSampleRoot();
-
     public NifFacePartTransformTests()
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -24,18 +27,17 @@ public sealed class NifFacePartTransformTests
     [InlineData(@"head\tonguehuman.nif")]
     public void HumanFacePart_RotatedRoot_RequiresCompensatedHeadAttachment(string relativePath)
     {
-        var nif = NifSampleLoader.LoadNif(Path.Combine(SampleRoot, relativePath));
-        Assert.NotNull(nif);
+        var nif = NifSampleLoader.LoadCharacterNif(relativePath);
 
         Assert.True(
             NpcRenderHelpers.TryGetRootRotationCompensation(
-                nif.Value.Data,
-                nif.Value.Info,
+                nif.Data,
+                nif.Info,
                 out var rootCompensation),
             $"Expected rotated root for '{relativePath}'");
         Assert.False(MatrixAssert.NearlyEqual(rootCompensation, Matrix4x4.Identity, 0.001f));
 
-        var nifBones = NifGeometryExtractor.ExtractNamedBoneTransforms(nif.Value.Data, nif.Value.Info);
+        var nifBones = NifGeometryExtractor.ExtractNamedBoneTransforms(nif.Data, nif.Info);
         Assert.True(nifBones.ContainsKey(NifGeometryExtractor.RootTransformKey));
         Assert.Contains(
             nifBones.Keys,

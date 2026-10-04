@@ -24,12 +24,8 @@ public sealed class NifRefractionSkipTests
     [Fact]
     public void TrapGasFire01_FnvRefractionDome_SkippedButGasBillboardKept()
     {
-        var nifPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Unpacked_Builds\PC_Final_Unpacked\Data\meshes\traps\trapgasfire01.nif");
-
-        Assert.SkipWhen(nifPath is null, "FNV TrapGasFire01 NIF not available");
-
-        var data = File.ReadAllBytes(nifPath);
+        var data = UnpackedBuildFixtures.Read(
+            @"Sample\Unpacked_Builds\PC_Final_Unpacked\Data\meshes\traps\trapgasfire01.nif").Data;
         var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
 
         using var textureResolver = new NifTextureResolver();
@@ -47,12 +43,8 @@ public sealed class NifRefractionSkipTests
         // BSShaderFlags bit 29 (External_Emittance): the engine sources emittance from the REFR's
         // XEMI link and ignores the material's Emissive Color × Mult — this NIF authors (1,1,1)×21
         // under the flag, which blew the Strip glow ×21 into HDR when read as a glow tint.
-        var nifPath = SampleFileFixture.FindSamplePath(
-            @"Sample\Unpacked_Builds\PC_Final_Unpacked\Data\meshes\architecture\strip\nvstriplightpollution.nif");
-
-        Assert.SkipWhen(nifPath is null, "FNV NVStripLightPollution NIF not available");
-
-        var data = File.ReadAllBytes(nifPath);
+        var data = UnpackedBuildFixtures.Read(
+            @"Sample\Unpacked_Builds\PC_Final_Unpacked\Data\meshes\architecture\strip\nvstriplightpollution.nif").Data;
         var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
 
         using var textureResolver = new NifTextureResolver();

@@ -1,64 +1,47 @@
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using Xunit;
 
 namespace BethesdaMultitool.Tests.Helpers;
 
 /// <summary>
-///     Shared helpers for tests that load NIFs from the unpacked PC Final sample tree
-///     (Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes/characters).
+///     Shared loader for tests that read NIFs and KFs from the PC Final character meshes
+///     (<c>Sample/Unpacked_Builds/PC_Final_Unpacked/Data/meshes/characters</c>).
+///     <para>
+///         Every load goes through <see cref="UnpackedBuildFixtures" />: the unpacked file when it exists, else the
+///         same entry in the Steam Final build's archives, else the calling test is skipped with a message naming
+///         the path and every archive tried. A file that is present but does not parse is a failure, not a skip.
+///         (Until 2026-10-02 this walked up from the test binary for the unpacked directory and returned null for a
+///         missing file, which every caller then asserted non-null: the emptied tree failed 19 tests instead of
+///         skipping them.)
+///     </para>
 /// </summary>
 internal static class NifSampleLoader
 {
+    /// <summary>The characters directory of the PC Final tree, relative to <c>Sample/</c>.</summary>
+    public const string CharactersDirectory = "Unpacked_Builds/PC_Final_Unpacked/Data/meshes/characters";
+
     /// <summary>
-    ///     Walks up from <see cref="AppContext.BaseDirectory" /> looking for the sample
-    ///     characters mesh directory. Returns the relative fallback path if no candidate
-    ///     is found within 10 parent levels — callers can then treat missing NIFs as
-    ///     "test data absent" rather than failing setup.
+    ///     Loads a NIF or KF below <see cref="CharactersDirectory" /> (for example <c>head\eyelefthuman.nif</c> or
+    ///     <c>_male\skeleton.nif</c>), skipping the calling test when neither the unpacked tree nor the archives have it.
     /// </summary>
-    public static string FindCharactersSampleRoot()
+    /// <param name="relativePath">The path below the characters directory, either separator.</param>
+    /// <returns>The raw bytes and the parsed header.</returns>
+    public static (byte[] Data, NifInfo Info) LoadCharacterNif(string relativePath)
     {
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 10; i++)
-        {
-            var candidate = Path.Combine(
-                dir,
-                "Sample",
-                "Unpacked_Builds",
-                "PC_Final_Unpacked",
-                "Data",
-                "meshes",
-                "characters");
-            if (Directory.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = Path.GetDirectoryName(dir)!;
-        }
-
-        return Path.Combine(
-            "Sample",
-            "Unpacked_Builds",
-            "PC_Final_Unpacked",
-            "Data",
-            "meshes",
-            "characters");
+        return LoadNif(CharactersDirectory + "/" + relativePath.Replace('\\', '/').TrimStart('/'));
     }
 
     /// <summary>
-    ///     Loads a NIF from disk and returns the raw bytes plus parsed <see cref="NifInfo" />.
-    ///     Returns null if the file is missing or unparseable — callers typically skip the
-    ///     assertion in that case so the test passes when sample data isn't available.
+    ///     Loads any <c>Sample/</c>-relative NIF or KF through <see cref="UnpackedBuildFixtures" />, skipping the
+    ///     calling test when it is absent everywhere and failing when its bytes do not parse.
     /// </summary>
-    public static (byte[] Data, NifInfo Info)? LoadNif(string path)
+    /// <param name="sampleRelativePath">A <c>Sample/</c>-relative path below one of the unpacked trees.</param>
+    /// <returns>The raw bytes and the parsed header.</returns>
+    public static (byte[] Data, NifInfo Info) LoadNif(string sampleRelativePath)
     {
-        var fullPath = Path.GetFullPath(path);
-        if (!File.Exists(fullPath))
-        {
-            return null;
-        }
-
-        var data = File.ReadAllBytes(fullPath);
-        var nif = NifParser.Parse(data);
-        return nif != null ? (data, nif) : null;
+        var fixture = UnpackedBuildFixtures.Read(sampleRelativePath);
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(fixture.Data));
+        TestContext.Current.TestOutputHelper?.WriteLine($"{sampleRelativePath}: {fixture.Provenance}");
+        return (fixture.Data, info);
     }
 }

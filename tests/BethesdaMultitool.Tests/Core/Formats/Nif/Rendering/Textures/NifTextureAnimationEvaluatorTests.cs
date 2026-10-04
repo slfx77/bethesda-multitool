@@ -11,6 +11,7 @@ using Xunit.Sdk;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Textures;
 
 [Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class NifTextureAnimationEvaluatorTests
 {
     [Theory]
@@ -163,11 +164,15 @@ public sealed class NifTextureAnimationEvaluatorTests
         throw new XunitException("No animated base-texture shape with UVs was found in powerfistrigid.nif.");
     }
 
+    /// <summary>
+    ///     Loads a sample through <see cref="UnpackedBuildFixtures" /> (the legacy loose extract, else the unpacked
+    ///     tree, else the build's archives, else the calling test skips) and converts a big-endian source to PC.
+    /// </summary>
+    /// <param name="relativePath">The <c>Sample/</c>-relative path of the NIF.</param>
+    /// <returns>The little-endian bytes and their parsed header.</returns>
     private static (byte[] Data, NifInfo Info) LoadNif(string relativePath)
     {
-        var fullPath = TryResolveSamplePath(relativePath);
-        Assert.SkipWhen(fullPath is null, $"Sample asset not available: {relativePath}");
-        var sourceData = File.ReadAllBytes(fullPath!);
+        var sourceData = UnpackedBuildFixtures.Read(relativePath).Data;
         var sourceNif = NifParser.Parse(sourceData);
         Assert.NotNull(sourceNif);
 
@@ -183,34 +188,6 @@ public sealed class NifTextureAnimationEvaluatorTests
         }
 
         return (sourceData, sourceNif);
-    }
-
-    /// <summary>Locates a repo-relative sample, or null when it is not present on this machine.</summary>
-    /// <param name="relativePath">Sample path beneath the repository root.</param>
-    /// <returns>The resolved full path, or null.</returns>
-    /// <remarks>Absence is not a failure. These samples are dev-machine extracts that are not committed,
-    /// so a machine without them must skip with a reason rather than report a defect, matching how the
-    /// retail-install suites treat a missing game.</remarks>
-    private static string? TryResolveSamplePath(string relativePath)
-    {
-        if (File.Exists(relativePath))
-        {
-            return Path.GetFullPath(relativePath);
-        }
-
-        var dir = AppContext.BaseDirectory;
-        for (var i = 0; i < 10; i++)
-        {
-            var candidate = Path.Combine(dir, relativePath);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            dir = Path.GetDirectoryName(dir)!;
-        }
-
-        return null;
     }
 
     private static bool IsSprayMesh(RenderableSubmesh submesh)

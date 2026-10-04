@@ -14,11 +14,8 @@ public sealed class TriParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var path = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.tri");
-        Assert.SkipWhen(path == null, "Sample headhuman.tri not available.");
-
-        var data = File.ReadAllBytes(path);
+        var data = UnpackedBuildFixtures.Read(
+            @"Sample\Meshes\meshes_pc\meshes\characters\head\headhuman.tri").Data;
         var tri = Assert.IsType<TriParser>(TriParser.Parse(data));
 
         Assert.Equal("FRTRI003", tri.Magic);
@@ -193,11 +190,8 @@ public sealed class TriParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var path = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.tri");
-        Assert.SkipWhen(path == null, "Sample eyelefthuman.tri not available.");
-
-        var data = File.ReadAllBytes(path);
+        var data = UnpackedBuildFixtures.Read(
+            @"Sample\Meshes\meshes_pc\meshes\characters\head\eyelefthuman.tri").Data;
         var tri = Assert.IsType<TriParser>(TriParser.Parse(data));
 
         Assert.Equal("FRTRI003", tri.Magic);
@@ -303,11 +297,8 @@ public sealed class TriParserTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var path = SampleFileFixture.FindSamplePath(
-            @"Sample\Meshes\meshes_pc\meshes\characters\head\teethlowerhuman.tri");
-        Assert.SkipWhen(path == null, "Sample teethlowerhuman.tri not available.");
-
-        var data = File.ReadAllBytes(path);
+        var data = UnpackedBuildFixtures.Read(
+            @"Sample\Meshes\meshes_pc\meshes\characters\head\teethlowerhuman.tri").Data;
         var tri = Assert.IsType<TriParser>(TriParser.Parse(data));
 
         Assert.Equal("FRTRI003", tri.Magic);

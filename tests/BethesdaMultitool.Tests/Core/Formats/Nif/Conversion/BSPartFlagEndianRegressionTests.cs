@@ -96,14 +96,13 @@ public sealed class BSPartFlagEndianRegressionTests
     }
 
     /// <summary>
-    ///     Loads the prototype sample, or skips the calling test when it is absent. Never returns
-    ///     null — <see cref="Assert.SkipWhen" /> throws — so callers need no null check.
+    ///     Loads the prototype sample through <see cref="UnpackedBuildFixtures" /> (the legacy loose extract, else
+    ///     the July 2010 prototype's <c>Fallout - Meshes.bsa</c>, the only archive that ships Ulysses), or skips the
+    ///     calling test with a message naming the path and every archive tried. Never returns null.
     /// </summary>
     private static byte[] LoadSamplePrototypeNif()
     {
-        var path = SampleFileFixture.FindSamplePath(UlyssesProtoNifPath);
-        Assert.SkipWhen(path is null, $"Sample NIF not available: {UlyssesProtoNifPath}");
-        return File.ReadAllBytes(path);
+        return UnpackedBuildFixtures.Read(UlyssesProtoNifPath).Data;
     }
 
     private static (NifInfo Info, byte[] Bytes) ConvertAndReparseAsPc(byte[] xboxBytes)

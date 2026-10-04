@@ -31,13 +31,9 @@ public sealed class NiAgdDataBlockSwapRegressionTests
     public void Convert_StripLodNif_ProducesByteIdenticalPcOutput()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var xboxPath = SampleFileFixture.FindSamplePath(XboxStripLod);
-        var pcPath = SampleFileFixture.FindSamplePath(PcStripLod);
-        Assert.SkipWhen(xboxPath is null || pcPath is null,
-            "Sample LOD NIF pair not available — needs Sample/Meshes/{meshes_360_final,meshes_pc}");
-
-        var xboxBytes = File.ReadAllBytes(xboxPath);
-        var pcBytes = File.ReadAllBytes(pcPath);
+        // Each side resolves on its own: the legacy loose extract, else the build's Fallout - Meshes.bsa, else skip.
+        var xboxBytes = UnpackedBuildFixtures.Read(XboxStripLod).Data;
+        var pcBytes = UnpackedBuildFixtures.Read(PcStripLod).Data;
 
         var result = NifConverter.Convert(xboxBytes);
         Assert.True(result.Success, $"NifConverter failed: {result.ErrorMessage}");
@@ -60,10 +56,7 @@ public sealed class NiAgdDataBlockSwapRegressionTests
         // for the NiAdditionalGeometryData block would be byte-identical to the Xbox
         // source. They must NOT be — the whole point is the buffer gets swapped.
         BucketBTestGuard.SkipUnlessEnabled();
-        var xboxPath = SampleFileFixture.FindSamplePath(XboxStripLod);
-        Assert.SkipWhen(xboxPath is null, "Sample LOD NIF not available");
-
-        var xboxBytes = File.ReadAllBytes(xboxPath);
+        var xboxBytes = UnpackedBuildFixtures.Read(XboxStripLod).Data;
         var result = NifConverter.Convert(xboxBytes);
         Assert.True(result.Success);
 

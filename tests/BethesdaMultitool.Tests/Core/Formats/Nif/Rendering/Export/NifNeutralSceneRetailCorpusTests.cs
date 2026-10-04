@@ -49,14 +49,14 @@ public sealed class NifNeutralSceneRetailCorpusTests
         string relativePath, string expectedHash, bool requiresSkin, bool requiresEmission)
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var dataDirectory = RealAssetPaths.SampleDirectory(DataDirectory);
-        Assert.SkipWhen(dataDirectory is null, RealAssetPaths.SkipMessage(DataDirectory));
-        var path = Path.Combine(dataDirectory, relativePath.ToLowerInvariant());
-        Assert.True(File.Exists(path), $"The named retail fixture is missing: {path}");
-        Assert.InRange(new FileInfo(path).Length, 1, 4 * 1024 * 1024);
+        // The unpacked file when it exists, else the same entry in the Steam Final archives; the pinned SHA-256
+        // below proves both are the same bytes. A machine with neither skips with every archive named; a present
+        // build that lacks the named entry fails, as the File.Exists check this replaced did.
+        var fixture = ReadPinned(relativePath.ToLowerInvariant());
+        Assert.InRange(fixture.Data.Length, 1, 4 * 1024 * 1024);
         var token = TestContext.Current.CancellationToken;
         token.ThrowIfCancellationRequested();
-        var data = File.ReadAllBytes(path);
+        var data = fixture.Data;
         Assert.Equal(expectedHash, Convert.ToHexString(SHA256.HashData(data)));
         var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
         var source = Assert.IsType<GlbScene>(NifExportSceneBuilder.Build(data, nif, relativePath));
@@ -68,8 +68,13 @@ public sealed class NifNeutralSceneRetailCorpusTests
         Assert.InRange(maximumInfluences, requiresSkin ? 1 : 0, requiresSkin ? 4 : 0);
         // The legacy writer truncates above four influences. These named parity fixtures must not
         // acquire that limitation silently; complete source-to-neutral influence checks remain separate.
-        using var resolver = new NifTextureResolver(dataDirectory);
-        var textureSnapshots = requiresEmission ? SnapshotNeonTextures(source, dataDirectory, resolver) : null;
+        var textureSources =
+            UnpackedBuildFixtures.TextureSources(UnpackedBuildFixtures.PcFinal, out var textureDescription);
+        Assert.SkipWhen(textureSources.Length == 0, textureDescription);
+        TestContext.Current.TestOutputHelper?.WriteLine(
+            $"{relativePath}: {fixture.Provenance}; textures: {textureDescription}");
+        using var resolver = new NifTextureResolver(textureSources);
+        var textureSnapshots = requiresEmission ? SnapshotNeonTextures(source, resolver) : null;
         Assert.True(NifNeutralSceneAdapter.TryAdapt(source, resolver, relativePath, out var neutral,
             out var reason, token), $"{relativePath}: {reason}");
         original.AssertUnchanged(source);
@@ -111,13 +116,33 @@ public sealed class NifNeutralSceneRetailCorpusTests
         File.WriteAllBytes(Path.Combine(output, stem + ".shared.glb"), sharedBytes);
     }
 
+    /// <summary>
+    ///     Reads a pinned fixture by its <c>Data</c>-relative path: the loose unpacked file, else the same entry in the
+    ///     Steam Final archives. When neither the loose tree nor the staged build is present the test skips with every
+    ///     archive named; when the staged build is present, a named entry missing from it is a FAILURE naming the
+    ///     entry, so a renamed or removed retail fixture cannot pass as absent data.
+    /// </summary>
+    /// <param name="dataRelativePath">The path below the unpacked <c>Data</c> directory.</param>
+    /// <returns>The bytes and their provenance.</returns>
+    private static UnpackedBuildFixture ReadPinned(string dataRelativePath)
+    {
+        var path = DataDirectory + "/" + dataRelativePath;
+        if (UnpackedBuildFixtures.ArchiveDataDirectory(UnpackedBuildFixtures.PcFinal) is null)
+        {
+            return UnpackedBuildFixtures.Read(path);
+        }
+
+        var fixture = UnpackedBuildFixtures.TryRead(path, out var report);
+        Assert.True(fixture is not null, "The named retail fixture is missing from the present build. " + report);
+        return fixture;
+    }
+
     /// <summary>Pins every authored texture file and snapshots its cached base-level object, buffer and pixel content.</summary>
     /// <param name="source">The complete authored model whose texture references must match the pinned set.</param>
-    /// <param name="dataDirectory">The external retail data directory.</param>
     /// <param name="resolver">The same resolver supplied to both export paths.</param>
     /// <returns>Every resolved source image, original base-level buffer and pixel hash before export.</returns>
     private static Dictionary<string, (DecodedTexture Texture, byte[] Buffer, string Hash)> SnapshotNeonTextures(
-        GlbScene source, string dataDirectory, NifTextureResolver resolver)
+        GlbScene source, NifTextureResolver resolver)
     {
         var paths = source.MeshParts.SelectMany(static part => new[]
             { part.Submesh.DiffuseTexturePath, part.Submesh.NormalMapTexturePath, part.Submesh.ShaderMetadata?.GlowMapPath })
@@ -127,11 +152,11 @@ public sealed class NifNeutralSceneRetailCorpusTests
         var snapshots = new Dictionary<string, (DecodedTexture Texture, byte[] Buffer, string Hash)>(StringComparer.Ordinal);
         foreach (var (path, hash) in NeonTextures)
         {
-            var physicalPath = NifTexturePathUtility.Normalize(path).Replace('\\', Path.DirectorySeparatorChar);
-            var file = Path.Combine(dataDirectory, physicalPath);
-            Assert.True(File.Exists(file), $"The named retail texture is missing: {file}");
-            Assert.InRange(new FileInfo(file).Length, 1, 4 * 1024 * 1024);
-            Assert.Equal(hash, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))));
+            // The authored file is pinned from wherever it resolves (loose or Fallout - Textures.bsa) before the
+            // resolver decodes it through the same sources, so a stand-in texture cannot pass as the retail one.
+            var authored = ReadPinned(NifTexturePathUtility.Normalize(path));
+            Assert.InRange(authored.Data.Length, 1, 4 * 1024 * 1024);
+            Assert.Equal(hash, Convert.ToHexString(SHA256.HashData(authored.Data)));
             var texture = resolver.GetTexture(path);
             Assert.NotNull(texture);
             snapshots.Add(path, (texture, texture.Pixels, Convert.ToHexString(SHA256.HashData(texture.Pixels))));
