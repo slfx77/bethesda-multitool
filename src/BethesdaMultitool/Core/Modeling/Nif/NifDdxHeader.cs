@@ -10,10 +10,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     internal (<c>DdxHeaderWriter.cs:14</c>) and changing DDXConv is out of this slice's scope, so the fields the gate and
 ///     the descriptor need are read here, independently. Field positions follow DDXConv's reader
 ///     (<c>DdxParser.cs:66-80</c>, <c>DdxHeaderWriter.cs:14-96</c>) and the 2026-09-23 lossless measurement's independent
-///     header parser (<c>parse_ddx_header</c>), which agree:
+///     header parser (<c>parse_ddx_header</c>), which agree, except that the version is read where the engine reads it:
 /// </summary>
 /// <remarks>
-///     Magic <c>3XDO</c> or <c>3XDR</c> at 0x00; version, little-endian u16 at 0x07; the Xenos fetch constant as six
+///     Magic <c>3XDO</c> or <c>3XDR</c> at 0x00; version, big-endian u16 at 0x06, as the engine reads it
+///     (<c>NiXenonSourceTextureData::CreateFromDDXFile</c> reads every header field with a component size of 1 on its
+///     big-endian CPU; DDXConv's little-endian read at 0x07 agrees while bytes 6 and 8 are zero, which the 2026-09-29
+///     header census found on 5,092 of 5,092 retail files); the Xenos fetch constant as six
 ///     big-endian dwords d0..d5 from 0x24. The format byte is the byte at 0x2B (DDXConv's ActualFormat) unless it is zero,
 ///     then the byte at 0x24 (its DataFormat). Width and height are d2 bits 0-12 and 13-25, plus one. The declared mip
 ///     count is d4's mip-max field (bits 6-9) plus one, as the measurement's oracle counts it; mip-min (bits 2-5), the
@@ -31,10 +34,15 @@ internal sealed class NifDdxHeader
     /// <summary>The magic, <c>3XDO</c> or <c>3XDR</c>.</summary>
     public string Magic { get; private init; } = "";
 
-    /// <summary>True for a 3XDR (engine-tiled, mip 0 only in DDXConv) file.</summary>
+    /// <summary>
+    ///     True for a 3XDR (engine-tiled) file: DDXConv rebuilds its declared chain when the engine's guards hold, else
+    ///     mip 0 only.
+    /// </summary>
     public bool IsThreeXdr => Magic == "3XDR";
 
-    /// <summary>The stored version (DDXConv requires at least 3).</summary>
+    /// <summary>
+    ///     The stored version, big-endian at 0x06 (DDXConv requires at least 3; its engine chain rebuild at least 4).
+    /// </summary>
     public ushort Version { get; private init; }
 
     /// <summary>The byte at 0x24 (DDXConv's DataFormat).</summary>
@@ -104,7 +112,7 @@ internal sealed class NifDdxHeader
         header = new NifDdxHeader
         {
             Magic = name,
-            Version = BinaryPrimitives.ReadUInt16LittleEndian(content[0x07..]),
+            Version = BinaryPrimitives.ReadUInt16BigEndian(content[0x06..]),
             DataFormatByte = content[0x24],
             ActualFormatByte = content[0x2B],
             Width = (int)(d2 & 0x1FFF) + 1,
@@ -135,7 +143,8 @@ internal sealed class NifDdxHeader
             ["declaredMips"] = DeclaredMipCount,
             ["dimension"] = Dimension,
             ["packedMips"] = PackedMips,
-            ["reader"] = "BMT NifDdxHeader (DDXConv's header parser is internal)"
+            ["reader"] = "BMT NifDdxHeader (DDXConv's header parser is internal; version big-endian at 0x06, as the " +
+                         "engine reads it)"
         };
     }
 

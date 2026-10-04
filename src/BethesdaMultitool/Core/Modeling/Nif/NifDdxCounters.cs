@@ -21,6 +21,10 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <param name="DroppedTrailingDataBlocks">Non-zero blocks among the dropped trailing bytes.</param>
 /// <param name="FullAtlasFallbacks">Mip atlases emitted whole at the atlas's own dimensions.</param>
 /// <param name="FilledMipTailBlocks">Blocks inferred into a short mip tail.</param>
+/// <param name="ThreeXdrRoute">
+///     The route a 3XDR conversion took (<c>DdxXdrRoute</c>: None, EngineChain, MipZeroOnly or Diagnostic).
+/// </param>
+/// <param name="ThreeXdrRefusal">The engine guard the 3XDR chain rebuild failed, or null.</param>
 internal sealed record NifDdxCounters(
     bool IsLossless,
     int SkippedBlockCopies,
@@ -33,7 +37,9 @@ internal sealed record NifDdxCounters(
     long DroppedTrailingBytes,
     int DroppedTrailingDataBlocks,
     int FullAtlasFallbacks,
-    int FilledMipTailBlocks)
+    int FilledMipTailBlocks,
+    string ThreeXdrRoute = "None",
+    string? ThreeXdrRefusal = null)
 {
     /// <summary>All counters zero: what a clean relayout reports.</summary>
     public static NifDdxCounters Clean { get; } = new(true, 0, 0, 0, 0, 0, 0, [], 0, 0, 0, 0);
@@ -46,7 +52,8 @@ internal sealed record NifDdxCounters(
             diagnostics.UnwrittenDestinationBlocks, diagnostics.DuplicateDestinationWrites,
             diagnostics.SurfaceBlockTotal, diagnostics.PaddedBytes, diagnostics.TruncatedReads,
             diagnostics.TruncationReasons.ToArray(), diagnostics.DroppedTrailingBytes,
-            diagnostics.DroppedTrailingDataBlocks, diagnostics.FullAtlasFallbacks, diagnostics.FilledMipTailBlocks);
+            diagnostics.DroppedTrailingDataBlocks, diagnostics.FullAtlasFallbacks, diagnostics.FilledMipTailBlocks,
+            diagnostics.ThreeXdrRoute.ToString(), diagnostics.ThreeXdrRefusal);
     }
 
     /// <summary>The counters as an object of numeric and Boolean leaves (plus the truncation reasons).</summary>
@@ -65,18 +72,21 @@ internal sealed record NifDdxCounters(
             ["droppedTrailingBytes"] = DroppedTrailingBytes,
             ["droppedTrailingDataBlocks"] = DroppedTrailingDataBlocks,
             ["fullAtlasFallbacks"] = FullAtlasFallbacks,
-            ["filledMipTailBlocks"] = FilledMipTailBlocks
+            ["filledMipTailBlocks"] = FilledMipTailBlocks,
+            ["threeXdrRoute"] = ThreeXdrRoute,
+            ["threeXdrRefusal"] = ThreeXdrRefusal
         };
     }
 
     /// <summary>A compact one-line form for evidence text.</summary>
     public string ToEvidence()
     {
+        var refusal = ThreeXdrRefusal is null ? "" : " (" + ThreeXdrRefusal + ")";
         return string.Create(CultureInfo.InvariantCulture,
             $"lossless={IsLossless}, skipped={SkippedBlockCopies}, unwritten={UnwrittenDestinationBlocks}, " +
             $"duplicate={DuplicateDestinationWrites}, blocks={SurfaceBlockTotal}, padded={PaddedBytes}, " +
             $"truncated={TruncatedReads}, droppedTrailingBytes={DroppedTrailingBytes}, " +
             $"droppedTrailingDataBlocks={DroppedTrailingDataBlocks}, fullAtlasFallbacks={FullAtlasFallbacks}, " +
-            $"filledMipTailBlocks={FilledMipTailBlocks}");
+            $"filledMipTailBlocks={FilledMipTailBlocks}, threeXdrRoute={ThreeXdrRoute}{refusal}");
     }
 }

@@ -13,7 +13,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     The DDX gate (design section 5.1; plan section 4): the pure predicate check by check, BMT's own DDX header reader,
 ///     the fabricated-level trim, and the outcomes through the real reader and the real DDXConv on synthetic DDX files
 ///     (<see cref="SyntheticDdxFiles" />, byte-identical to DDXConv's own test builder): a pass is a standard payload, a
-///     failure a <c>bmt.ddx-recovery</c> derivation, a relayout that throws leaves the original alone.
+///     failure a <c>bmt.ddx-recovery</c> derivation, a relayout that throws leaves the original alone. A 3XDR built
+///     the engine's way from known mips (<see cref="SyntheticXdrChain" />) takes DDXConv's chain route and passes with
+///     every level; its controls fail on the padding counter or the mip count.
 /// </summary>
 public class NifDdxGateTests
 {
@@ -233,9 +235,10 @@ public class NifDdxGateTests
     }
 
     /// <summary>
-    ///     Gate failures become a recovery derivation (original kept, no standard payload): a 3XDR declaring a mip chain,
-    ///     one whose dropped tail holds data, a format DDXConv does not map exactly (0x43), and a truncated 3XDO. Control:
-    ///     <see cref="PassingDdx_BecomesAStandardPayload" />, identical but for the one broken property.
+    ///     Gate failures become a recovery derivation (original kept, no standard payload): a 3XDR declaring a mip chain
+    ///     that DDXConv's chain rebuild refuses (the builder's header is not what the engine loads: no tiled bit, no
+    ///     sizes), one whose dropped tail holds data, a format DDXConv does not map exactly (0x43), and a truncated
+    ///     3XDO. Control: <see cref="PassingDdx_BecomesAStandardPayload" />, identical but for the one broken property.
     /// </summary>
     [Theory]
     [InlineData("declaredMips", "declares 7")]
@@ -291,6 +294,86 @@ public class NifDdxGateTests
         Assert.Null(source.StandardPayload);
         Assert.Null(source.Derivation);
         Assert.Contains(document.Diagnostics, d => d.Code == NifModelTextureSource.DdxRelayoutDiagnostic);
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     The version is the big-endian u16 at 0x06, as the engine reads it. Control: bytes 6..8 = 01 04 00 read 260
+    ///     here and 4 under the little-endian-at-0x07 reading this replaced; retail files carry 00 04 00 and read 4
+    ///     either way.
+    /// </summary>
+    [Fact]
+    public void Header_ReadsTheVersionBigEndianAtSix()
+    {
+        var bytes = SyntheticDdxFiles.Build("3XDR", Size, Size, SyntheticDdxFiles.Dxt1, [], 0, 4);
+        Assert.Equal(((byte)0, (byte)4, (byte)0), (bytes[0x06], bytes[0x07], bytes[0x08]));
+        Assert.True(NifDdxHeader.TryRead(bytes, out var retail, out _));
+        Assert.Equal(4, retail.Version);
+
+        bytes[0x06] = 0x01;
+        Assert.True(NifDdxHeader.TryRead(bytes, out var header, out _));
+        Assert.Equal(260, header.Version);
+        Assert.Equal(4, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(0x07)));
+    }
+
+    /// <summary>
+    ///     A 3XDR whose header and stream are what the engine loads (every guard holds) comes back as a standard
+    ///     payload carrying every declared level: DDXConv rebuilds the GPU footprint through the engine's rectangle
+    ///     table and untiles the chain, the gate finds clean counters and the declared mip count, and the payload's
+    ///     levels are the known mips the file was built from (tiled and gathered by the test's own XG transcription
+    ///     and table copy, not by DDXConv). The descriptor marks every level Authored and the evidence names the route.
+    /// </summary>
+    [Theory]
+    [InlineData(SyntheticDdxFiles.Dxt1, 64, 7)]
+    [InlineData(SyntheticDdxFiles.Ati2, 32, 6)]
+    [InlineData(SyntheticDdxFiles.Dxt5, 64, 7)]
+    public void GuardedThreeXdrChain_BecomesAStandardPayloadWithEveryLevel(byte format, int size, int levels)
+    {
+        var ddx = SyntheticXdrChain.Build(format, size, levels, out var mips);
+        var document = ReadTextures(PerPixel(0, @"textures\t\a.dds"), (@"textures\t\a.ddx", ddx)).Document;
+        var source = Assert.Single(document.Images).Source!;
+
+        Assert.Equal(ddx, source.Original!.CopyContent());
+        Assert.Null(source.Derivation);
+        var standard = Assert.IsType<SceneStandardImagePayload>(source.StandardPayload);
+        var dds = standard.Payload.CopyContent();
+        Assert.Equal(levels, BinaryPrimitives.ReadInt32LittleEndian(dds.AsSpan(28)));
+        Assert.Equal(size, BinaryPrimitives.ReadInt32LittleEndian(dds.AsSpan(16)));
+        Assert.Equal(mips.SelectMany(mip => mip).ToArray(), dds[128..]);
+        Assert.Equal(levels, source.Descriptor.MipLevels.Count);
+        Assert.All(source.Descriptor.MipLevels, mip => Assert.Equal(SceneTextureMipPresence.Authored, mip.Presence));
+        Assert.Contains($"{levels} mip level(s) equal the declared {levels}", standard.Evidence,
+            StringComparison.Ordinal);
+        Assert.Contains("threeXdrRoute=EngineChain", standard.Evidence, StringComparison.Ordinal);
+        SceneValidation.ValidateStructure(document);
+    }
+
+    /// <summary>
+    ///     Controls on the guarded chain: data in the tail's padding blocks (a reversed tail order) fails the gate on
+    ///     the dropped-block counter after the chain route ran; a header the engine would not load whole (the size at
+    ///     0x3C zeroed) keeps DDXConv on its mip-0-only route (refusal G8), so the declared chain is missing and the
+    ///     gate fails on the mip count. Both keep the original and get no standard payload.
+    /// </summary>
+    [Theory]
+    [InlineData("paddingData", "9 non-zero block(s) dropped after mip 0", "EngineChain")]
+    [InlineData("sizeField", "the header declares 7", "MipZeroOnly")]
+    public void ThreeXdrChain_Controls_BecomeRecoveryDerivations(string broken, string reason, string route)
+    {
+        var ddx = SyntheticXdrChain.Build(SyntheticDdxFiles.Dxt1, 64, 7, out _, broken == "paddingData",
+            broken == "sizeField" ? header => header.AsSpan(0x3C, 4).Clear() : null);
+        var document = ReadTextures(PerPixel(0, @"textures\t\a.dds"), (@"textures\t\a.ddx", ddx)).Document;
+        var source = Assert.Single(document.Images).Source!;
+
+        Assert.Null(source.StandardPayload);
+        var derivation = Assert.IsType<SceneImageDerivation>(source.Derivation);
+        Assert.Contains(reason, derivation.Reason, StringComparison.Ordinal);
+        var counters = JsonNode.Parse(derivation.DetailsJson!)!["counters"]!;
+        Assert.Equal(route, (string)counters["threeXdrRoute"]!);
+        if (broken == "sizeField")
+        {
+            Assert.StartsWith("G8:", (string)counters["threeXdrRefusal"]!, StringComparison.Ordinal);
+        }
+
         SceneValidation.ValidateStructure(document);
     }
 

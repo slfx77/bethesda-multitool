@@ -86,6 +86,8 @@ public sealed class DdxDmpMipRegressionTests
             1,
             ComparisonMode.CountAndAlignedDimensions,
             0),
+        // A 64x64 DXT5 3XDR declaring 7 levels whose carve carries 41 bytes after its stream (0x40 says 1130, the
+        // carved payload is 1171), so DDXConv's engine chain rebuild refuses it (G9) and the mip-0-only route stays.
         new CarvedRegressionCase(
             "debug_med_history_ok_btn_on_3xdr",
             @"Sample\MemoryDumps\Fallout_Debug.xex.dmp",
@@ -146,13 +148,15 @@ public sealed class DdxDmpMipRegressionTests
             2,
             ComparisonMode.CountAndAlignedDimensions,
             0),
+        // A 32x32 DXT1 3XDR declaring 6 levels whose carve is exact (0x40 = 90 = the payload, one stream of 768
+        // bytes), so DDXConv's engine chain rebuild decodes all 6; the PC reference has 6 too.
         new CarvedRegressionCase(
             "release2_handfemale_sk_3xdr",
             @"Sample\MemoryDumps\Fallout_Release_Beta.xex2.dmp",
             "handfemale_sk.ddx",
             @"textures\characters\female\handfemale_sk.ddx",
             DdxKind.Xdr,
-            1,
+            6,
             0,
             ComparisonMode.CountAndAlignedDimensions,
             0)
@@ -507,4 +511,4 @@ public sealed class DdxDmpMipRegressionTests
         int CompareStartActualMip,
         IReadOnlyList<double> ComparedMipMeanAbsoluteRgbError,
         IReadOnlyList<string> ComparedMipDimensions);
-}
+}
