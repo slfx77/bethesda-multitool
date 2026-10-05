@@ -63,6 +63,7 @@ internal static class MeshDebugCommands
         };
         format.AcceptOnlyFromAmong("glb", "blend");
         var scale = MeshCommand.CreateScaleOption();
+        var layers = MeshLayerOptions.Create();
         var entry = MeshCommand.CreateEntryOption("The model's path inside an archive input");
         var game = MeshCommand.CreateGameOption();
         var platform = MeshCommand.CreatePlatformOption();
@@ -74,6 +75,7 @@ internal static class MeshDebugCommands
         command.Arguments.Add(input);
         command.Options.Add(format);
         command.Options.Add(scale);
+        command.Options.Add(layers);
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
@@ -83,7 +85,7 @@ internal static class MeshDebugCommands
         command.SetAction((parse, token) => ExecuteFidelityAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale), parse.GetValue(json), Console.Out,
             Console.OpenStandardOutput(), Console.Error, token, dataRoots: parse.GetValue(dataRoot),
-            platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton)));
+            platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton), layers: parse.GetValue(layers)));
         return command;
     }
 
@@ -181,17 +183,17 @@ internal static class MeshDebugCommands
         }, error, cancellationToken);
     }
 
-    /// <summary>Runs <c>mesh fidelity</c> and writes the verbose Shared text or JSON result.</summary>
+    /// <summary>Runs <c>mesh fidelity</c> with the requested layers and writes the verbose Shared text or JSON result.</summary>
     /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
     internal static Task<int> ExecuteFidelityAsync(string input, string? entry, string? game, string format,
         double scale, bool json, TextWriter textOutput, Stream jsonOutput, TextWriter error,
         CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
-        string? platform = null, string? skeleton = null)
+        string? platform = null, string? skeleton = null, ModelLayerSelection? layers = null)
     {
         return GuardAsync(async () =>
         {
             var result = await BethesdaModelWorkflow.FidelityAsync(input, entry, format, scale, game, platform,
-                dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false);
+                dataRoots, memory, cancellationToken, skeleton, layers).ConfigureAwait(false);
             await WriteInfoAsync(result, json, true, textOutput, jsonOutput, cancellationToken).ConfigureAwait(false);
             return result.ExitCode;
         }, error, cancellationToken);

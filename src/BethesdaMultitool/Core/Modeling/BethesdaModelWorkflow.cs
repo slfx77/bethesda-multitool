@@ -531,13 +531,14 @@ public static class BethesdaModelWorkflow
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading, preparation and resolution.</param>
     /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
+    /// <param name="layers">The requested layer selection, or null for source defaults.</param>
     /// <returns>The Shared inspection result carrying the one writer's resolved report.</returns>
     /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     public static Task<ModelInfoResult> FidelityAsync(string input, string? entry, string format, double scale,
         string? game, string? platform, IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
-        CancellationToken cancellationToken = default, string? skeleton = null)
+        CancellationToken cancellationToken = default, string? skeleton = null, ModelLayerSelection? layers = null)
     {
-        var options = new ModelConvertOptions(format, scale);
+        var options = new ModelConvertOptions(format, scale, layers: layers);
         return InspectAsync(input, entry, dataRoots, memory, skeleton,
             (item, resolver, skeletonPath, install) =>
                 CreateFidelityRequest(item, options, game, resolver, platform, skeletonPath, install),

@@ -120,6 +120,7 @@ internal static class MeshCommand
         var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
         format.AcceptOnlyFromAmong(ConvertFormats);
         var scale = CreateScaleOption();
+        var layers = MeshLayerOptions.Create();
         var overwrite = new Option<bool>("--overwrite") { Description = "Replace existing model outputs; reports are never overwritten" };
         var blender = CreateBlenderOption();
         var blenderMemory = CreateBlenderMemoryOption();
@@ -134,6 +135,7 @@ internal static class MeshCommand
         command.Options.Add(dataRoot);
         command.Options.Add(format);
         command.Options.Add(scale);
+        command.Options.Add(layers);
         command.Options.Add(overwrite);
         command.Options.Add(blender);
         command.Options.Add(blenderMemory);
@@ -144,7 +146,8 @@ internal static class MeshCommand
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale),
             parse.GetValue(overwrite), Console.Out, Console.Error, token, dataRoots: parse.GetValue(dataRoot),
             platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton), blender: parse.GetValue(blender),
-            blenderMemory: parse.GetValue(blenderMemory), blenderTimeout: parse.GetValue(blenderTimeout)));
+            blenderMemory: parse.GetValue(blenderMemory), blenderTimeout: parse.GetValue(blenderTimeout),
+            layers: parse.GetValue(layers)));
         return command;
     }
 
@@ -271,15 +274,15 @@ internal static class MeshCommand
     }
 
     /// <summary>
-    ///     The conversion options <c>mesh convert</c> builds: the writer, scale and overwrite policy, and the Blender
+    ///     The conversion options <c>mesh convert</c> builds: the writer, scale, layer and overwrite policy, and the Blender
     ///     writer's option bag from the three Blender options
     ///     (<see cref="BethesdaModelWorkflow.CreateBlenderWriterOptions" />; empty when none is given, as the GLB writer
     ///     requires).
     /// </summary>
     internal static ModelConvertOptions CreateConvertOptions(string format, double scale, bool overwrite,
-        string? blender, string? blenderMemory, string? blenderTimeout)
+        string? blender, string? blenderMemory, string? blenderTimeout, ModelLayerSelection? layers = null)
     {
-        return new ModelConvertOptions(format, scale, overwrite,
+        return new ModelConvertOptions(format, scale, overwrite, layers: layers,
             writerOptions: BethesdaModelWorkflow.CreateBlenderWriterOptions(blender, blenderMemory, blenderTimeout));
     }
 
@@ -440,6 +443,7 @@ internal static class MeshCommand
     /// <param name="blenderMemory">The <c>--blender-memory</c> text, or null for Shared's default.</param>
     /// <param name="blenderTimeout">The <c>--blender-timeout</c> text, or null for Shared's default.</param>
     /// <param name="toolSettings">The shared external-tool settings, or null for the default per-user store.</param>
+    /// <param name="layers">The requested layer selection, or null for source defaults.</param>
     /// <returns>
     ///     The Shared exit code, <see cref="UsageExitCode" /> for a preflight refusal, 1 for a failure outside a result,
     ///     or 130 on cancellation.
@@ -448,11 +452,11 @@ internal static class MeshCommand
         string format, double scale, bool overwrite, TextWriter standardOutput, TextWriter error,
         CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
         string? platform = null, string? skeleton = null, string? blender = null, string? blenderMemory = null,
-        string? blenderTimeout = null, ExternalToolSettings? toolSettings = null)
+        string? blenderTimeout = null, ExternalToolSettings? toolSettings = null, ModelLayerSelection? layers = null)
     {
         try
         {
-            var options = CreateConvertOptions(format, scale, overwrite, blender, blenderMemory, blenderTimeout);
+            var options = CreateConvertOptions(format, scale, overwrite, blender, blenderMemory, blenderTimeout, layers);
             if (await BethesdaModelWorkflow.PreflightWriterAsync(options, toolSettings, cancellationToken)
                     .ConfigureAwait(false) is { } refusal)
             {
