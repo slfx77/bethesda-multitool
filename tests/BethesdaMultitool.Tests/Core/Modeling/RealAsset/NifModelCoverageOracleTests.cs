@@ -14,9 +14,13 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     files included: the reader's <see cref="ModelSourceCoverage" /> census equals the header block table the
 ///     independent Python probe recorded (count and the type name of every block index), every census element is
 ///     classified Typed or NativeOnly with a reason and nothing is Dropped; a file the probe declines is declined by the
-///     reader's probe in the same category (<c>later-cut(2)</c> for a 20.0.0.4 scene graph, <c>other version</c> for the
-///     NetImmerse 3.x/4.x markers) and refused by its read. Since cut 2 the little-endian 20.0.0.4 <c>.kf</c> at user
-///     10 or 11, BS 11 is admitted like every other stream (<see cref="LegacyKf_IsAdmitted_AndItsSceneGraphTwinStaysDeclined" />). Since cut-1b slice 10 the reader admits every <c>.kf</c> animation stream
+///     reader's probe in the same category (<c>other version</c> for the NetImmerse 3.x/4.x markers) and refused by its
+///     read. Since cut 2 the little-endian 20.0.0.4 <c>.kf</c> at user 10 or 11, BS 11 is admitted like every other
+///     stream, and since cut-2 slice K1 the manifest's 20.0.0.4 scene graph (collisionboxstatic.nif, which the cut-1a
+///     probe scope still declines, its record unchanged) is read for its nodes, its census matching the probe's block
+///     table like any supported file's (<see cref="LegacyKf_IsAdmitted_AndItsSceneGraphTwinIsReadForItsNodes" />; its
+///     fields are compared at the probe's scope <c>cut2</c> by <see cref="Cut2NifK1CoverOracleTests" />). Since cut-1b
+///     slice 10 the reader admits every <c>.kf</c> animation stream
 ///     at 20.2.0.7, user 11 (the BS 24-33 streams the cut-1a probe declines by BS version included): its probe is
 ///     Supported with the <c>.kf</c> evidence, its read here (an in-memory source holding the file alone, so no
 ///     skeleton) refuses it with owner ruling D4's reason, and its header block table still matches. On a
@@ -91,6 +95,12 @@ public sealed class NifModelCoverageOracleTests
         {
             AssertAnimationStreamNeedsASkeleton(file, bytes, expectation);
         }
+        else if (declined is not null && IsReadLegacySceneGraph(bytes))
+        {
+            // Cut-2 slice K1: the cut-1a probe scope still declines the 20.0.0.4 scene graph (its record is unchanged),
+            // and the reader reads it for its nodes, so its coverage is checked like any supported file's.
+            AssertCoverage(file, bytes, expectation);
+        }
         else if (declined is not null)
         {
             AssertDeclined(file, bytes, expectation, declined);
@@ -103,13 +113,15 @@ public sealed class NifModelCoverageOracleTests
 
     /// <summary>
     ///     Cut 2: the manifest's 20.0.0.4 <c>.kf</c> rows (talk_handsatside_still2.kf and the uv11 key's cover, eatidle.kf)
-    ///     are walked by the probe and admitted by the reader's probe with the .kf evidence, and the manifest's 20.0.0.4
-    ///     scene graph (collisionboxstatic.nif, the same identity's decline control) is declined by both in the
-    ///     later-cut(2) category and refused by the read with that reason. Each is the other's control: the version key is
-    ///     the same, only the roots differ.
+    ///     are walked by the probe and admitted by the reader's probe with the .kf evidence. The manifest's 20.0.0.4 scene
+    ///     graph (collisionboxstatic.nif, the same identity's decline control until cut-2 slice K1) is still declined by
+    ///     the cut-1a probe scope in the later-cut(2) category (its record is unchanged; the probe walks it at scope
+    ///     <c>cut2</c>), and since K1 the reader's probe admits it with the scene-graph evidence and the read types its
+    ///     nodes. Each is the other's control: the version key is the same, only the roots differ, so the two evidence
+    ///     descriptions must differ.
     /// </summary>
     [Fact]
-    public void LegacyKf_IsAdmitted_AndItsSceneGraphTwinStaysDeclined()
+    public void LegacyKf_IsAdmitted_AndItsSceneGraphTwinIsReadForItsNodes()
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var legacy = Cut1aCoverManifest.Files.Where(f => f.Key.StartsWith("20.0.0.4/", StringComparison.Ordinal))
@@ -142,11 +154,26 @@ public sealed class NifModelCoverageOracleTests
         Assert.Equal(LaterCutTwo, DeclineCategory(twinDeclined));
         var twinBytes = Cut1aFixtureResolver.Require(twin);
         var twinProbe = NifModelTestSupport.Probe(twinBytes);
-        Assert.Equal(ModelProbeKind.Unsupported, twinProbe.Kind);
-        Assert.StartsWith(LaterCutTwo, twinProbe.Reason, StringComparison.Ordinal);
-        Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian", twinProbe.Evidence!.Description);
-        var twinFailure = Assert.Throws<NotSupportedException>(() => Read(twinBytes, twin));
-        Assert.StartsWith(LaterCutTwo, twinFailure.Message, StringComparison.Ordinal);
+        Assert.Equal(ModelProbeKind.Supported, twinProbe.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, twinProbe.Confidence);
+        Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian" + NifModelProbe.LegacySceneGraphSuffix,
+            twinProbe.Evidence!.Description);
+        Assert.DoesNotContain(NifModelProbe.AnimationStreamSuffix, twinProbe.Evidence.Description, StringComparison.Ordinal);
+        var twinRead = Read(twinBytes, twin);
+        Assert.Equal(4, twinRead.Document.Nodes.Count);
+        Assert.Single(twinRead.Document.Diagnostics,
+            static d => d.Code == NifModelLegacySceneGraphReader.NodesOnlyDiagnostic);
+    }
+
+    /// <summary>
+    ///     True when the reader's probe admits the file as a 20.0.0.4 scene graph read for its nodes (cut-2 slice K1), the
+    ///     one kind of file the cut-1a probe scope declines that the reader now reads.
+    /// </summary>
+    private static bool IsReadLegacySceneGraph(byte[] bytes)
+    {
+        var probe = NifModelTestSupport.Probe(bytes);
+        return probe.Kind == ModelProbeKind.Supported &&
+               probe.Evidence!.Description.EndsWith(NifModelProbe.LegacySceneGraphSuffix, StringComparison.Ordinal);
     }
 
     /// <summary>The probe declines the file: the reader's probe declines it in the same category and its read refuses it.</summary>

@@ -211,9 +211,10 @@ internal static class NifModelNativeState
             ["offset"] = block.Offset,
             ["size"] = block.Size
         };
-        if (block.Root.TryGet("Name", out var name) && name is NifStringValue text)
+        if (block.Root.TryGet("Name", out var name) && name is NifStringValue or NifSizedStringValue)
         {
-            payload["name"] = NifModelNativeValues.ToJson(text);
+            // A string-table reference ({index, text}) or, before 20.1.0.1 (the 20.0.0.4 key), the inline string ({text}).
+            payload["name"] = NifModelNativeValues.ToJson(name);
         }
 
         payload["decode"] = DecodePayload(block);
@@ -282,12 +283,21 @@ internal static class NifModelNativeState
         {
             ["occurrences"] = NifModelNativeValues.Integers(occurrences),
             ["role"] = (nodes[occurrences[0]].Role ?? facts.Role).ToString(),
-            ["nameSource"] = facts.NameSource,
-            ["nameIndex"] = facts.NameValue.Index
+            ["nameSource"] = facts.NameSource
         };
-        if (facts.NameValue.HasNonAsciiBytes)
+        if (facts.NameIndex is { } nameIndex)
         {
-            var raw = facts.NameValue.RawBytes.Span;
+            node["nameIndex"] = nameIndex;
+        }
+        else
+        {
+            // Cut-2 slice K1: a 20.0.0.4 name is stored inline in the block; it has no string-table index.
+            node["nameStorage"] = NifModelNodeFacts.InlineNameSource;
+        }
+
+        if (facts.NameHasNonAsciiBytes)
+        {
+            var raw = facts.NameBytes.Span;
             if (raw.Length <= NifModelNativeValues.MaximumInlineTextBytes)
             {
                 node["nameRawHex"] = Convert.ToHexStringLower(raw);

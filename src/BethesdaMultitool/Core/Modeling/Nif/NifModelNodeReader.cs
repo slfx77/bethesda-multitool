@@ -14,8 +14,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     A child that is already an ancestor on the current path is a cycle and throws.
 /// </summary>
 /// <remarks>
-///     Names are the Latin-1 text of the header string-table entry (NifParser's ASCII decoding is lossy); the raw bytes
-///     stay available through <see cref="NifModelNodeFacts.NameValue" /> for native state. When a node's own name is
+///     Names are the Latin-1 text of the header string-table entry (NifParser's ASCII decoding is lossy), or, at the
+///     20.0.0.4 key (cut-2 slice K1, <see cref="NifModelLegacySceneGraphReader" />), of the inline string the block stores
+///     (nif.xml <c>string</c> is an inline SizedString until 20.0.0.5, nif.xml:5613-5623; no string-table index exists, so
+///     none is fabricated); the raw bytes stay available through <see cref="NifModelNodeFacts.NameValue" /> for native
+///     state and target matching. When a node's own name is
 ///     null, unresolved or empty and an NiDefaultAVObjectPalette names the block (<see cref="NifModelPaletteNames" />),
 ///     that name is the display name and the name source says so; otherwise the node's own name stays authoritative.
 ///     Transforms follow <see cref="NifModelTransform" />. Roles: Transform for NiNode subclasses and geometry
@@ -259,7 +262,7 @@ internal static class NifModelNodeReader
                 $"NIF block {blockIndex} ({type}) did not decode through its NiAVObject transform{detail}");
         }
 
-        if (nameValue is not NifStringValue name || flagsValue is not NifIntegerValue flags ||
+        if (nameValue is not (NifStringValue or NifSizedStringValue) || flagsValue is not NifIntegerValue flags ||
             translationValue is not NifStructValue translationStruct ||
             rotationValue is not NifStructValue rotationStruct || scaleValue is not NifFloatValue scaleFloat)
         {
@@ -292,20 +295,13 @@ internal static class NifModelNodeReader
         }
 
         var (childBlocks, nullOrdinals, slots) = ReadChildren(state, block);
-        string text;
-        string source;
-        if (name.IsNone)
+        var (text, source) = nameValue switch
         {
-            (text, source) = ("", "none");
-        }
-        else if (name.Text is { } resolved)
-        {
-            (text, source) = (resolved, "stringTable");
-        }
-        else
-        {
-            (text, source) = ("", "unresolved");
-        }
+            NifSizedStringValue inline => (inline.Text, NifModelNodeFacts.InlineNameSource),
+            NifStringValue { IsNone: true } => ("", "none"),
+            NifStringValue { Text: { } resolved } => (resolved, "stringTable"),
+            _ => ("", "unresolved")
+        };
 
         NifModelPaletteEntry? paletteEntry = null;
         if (palette.TryGet(blockIndex, out var entry))
@@ -317,7 +313,7 @@ internal static class NifModelNodeReader
             }
         }
 
-        return new NifModelNodeFacts(blockIndex, type, RoleFor(state, type), name, text, source, flags, translation,
+        return new NifModelNodeFacts(blockIndex, type, RoleFor(state, type), nameValue, text, source, flags, translation,
             rotation, scale, transform, childBlocks, nullOrdinals, slots, paletteEntry);
     }
 

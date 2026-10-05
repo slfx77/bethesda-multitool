@@ -46,15 +46,30 @@ SCOPE
     Every other key (3.3.0.13, 4.x, 10.x, 20.0.0.5, bs 83+, ...) is DECLINED with
     a reason; its block-type table is still listed when the header carries one.
 
-    Scope parameter (2026-09-25). parse_header, walk and probe_bytes take scope='cut1a' (the DEFAULT)
-    or 'cut1b'. 'cut1a' reproduces the cut-1a probe (sha256 b959692b...) exactly, so every existing
+    Scope parameter (2026-09-25). parse_header, walk and probe_bytes take scope='cut1a' (the DEFAULT),
+    'cut1b' or (cut 2, K1, 2026-10-03) 'cut2'. 'cut1a' reproduces the cut-1a probe (sha256 b959692b...) exactly, so every existing
     caller and the checked-in cut1a-probe-expectations.jsonl are unchanged: BS 24, 25, 27, 28, 30, 31
     and 33 are declined with the cut-1a message, BSAnimNotes, BSAnimNote, BSRotAccumTransfInterpolator
     and BSTreadTransfInterpolator are skipped by size (unparsed), BSAnimNotes and BSAnimNote are of kind
     'unknown', and NiControllerSequence's anim-note refs take the cut-1a kinds. 'cut1b' is the widened
     walk described above (TestOutput/probe-widen-20260925/REPORT.md) and must be asked for explicitly.
     No environment variable selects the scope. Pass the SAME scope to parse_header and walk
-    (probe_bytes does). CLI: --scope on every subcommand.
+    (probe_bytes does). CLI: --scope on every subcommand. 'cut2' is 'cut1a' exactly (CUT1A_SCOPES: the same
+    walk, kinds, tags and decline texts for every file) plus the 20.0.0.4 scene-graph walk of LEGACY SCENE
+    GRAPHS below, so a 'cut2' record differs from the 'cut1a' one only on a 20.0.0.4 scene graph that walk admits.
+
+    LEGACY SCENE GRAPHS (cut 2, K1, 2026-10-03; scope 'cut2' ONLY). At 'cut2' a little-endian 20.0.0.4 file at user
+    10 or 11, BS 11 whose block 0 is not an NiControllerSequence (a scene graph) is walked when every block's type
+    is one of LEGACY_SCENE_GRAPH_TYPES: the 69 types the 34 Oblivion 20.0.0.4 skeleton.nif / skeletonbeast.nif of
+    Oblivion - Meshes.bsa use (measured 2026-10-03, TestOutput/cut2-remaining-plans-20261003/receipts/
+    obl_skeleton_types.txt), which include all nine of FNV/FO3 triggers/collisionboxstatic.nif. Each type is
+    walked with its 20.0.0.4 / BS 11 layout from LEGACY_GRAPH_P (an existing parser where nif.xml gives the same
+    shape, an lg_* parser transcribed from nif.xml where it does not, each citing its nif.xml lines), measure
+    mode (no Block Size array) with inline strings; P is untouched. A scene graph with any other type is declined
+    naming the first such type in sorted order, as the C# reader's NifModelProbe.LegacySceneGraphBlockTypeRejection
+    does. At 'cut1a' and 'cut1b' every 20.0.0.4 scene graph stays declined exactly as before. The walk was checked
+    by exact tiling on all 35 files (the 34 skeletons and collisionboxstatic.nif) and every block's size against
+    an nif.xml-driven walk (TestOutput/cut2-nif-k1-20261003/IMPLEMENTATION.md).
 
     Camera facts (cut 2, 2026-10-03), at BOTH scopes: a file holding an NiCamera block gains the camera:* tags
     of CAMERA TAGS below and a details.cameras list. Nothing else changes, so the record of every file without
@@ -413,9 +428,30 @@ LEGACY_OFFSET_FIELDS = ('nodeName', 'propertyType', 'controllerType', 'controlle
 # Both empty StringOffset sentinels the runtime resolver honors (the five retail files store only 0xFFFFFFFF).
 LEGACY_EMPTY_OFFSETS = (0xFFFFFFFF, 0x0000FFFF)
 LEGACY_PALETTE_ENTRY_MAX = 512  # the runtime resolver's MaxInlineStringBytes
+# Cut 2, K1 (2026-10-03; scope 'cut2' only, see LEGACY SCENE GRAPHS): the 69 block types of the 34 Oblivion 20.0.0.4
+# skeletons, the bound a 20.0.0.4 scene graph is walked within. The C# reader's NifModelProbe.LegacySceneGraphBlockTypes
+# is the same set.
+LEGACY_SCENE_GRAPH_TYPES = frozenset((
+    'BSBound', 'BSParentVelocityModifier', 'BSXFlags', 'NiAlphaController', 'NiAlphaProperty', 'NiBSBoneLODController',
+    'NiBoolData', 'NiBoolInterpolator', 'NiBoolTimelineInterpolator', 'NiColorData', 'NiFlipController', 'NiFloatData',
+    'NiFloatInterpolator', 'NiGeomMorpherController', 'NiMaterialColorController', 'NiMaterialProperty', 'NiMorphData',
+    'NiNode', 'NiPSysAgeDeathModifier', 'NiPSysBoundUpdateModifier', 'NiPSysBoxEmitter', 'NiPSysColorModifier',
+    'NiPSysCylinderEmitter', 'NiPSysData', 'NiPSysEmitterCtlr', 'NiPSysEmitterDeclinationCtlr',
+    'NiPSysEmitterInitialRadiusCtlr', 'NiPSysEmitterLifeSpanCtlr', 'NiPSysEmitterSpeedCtlr', 'NiPSysGravityModifier',
+    'NiPSysGrowFadeModifier', 'NiPSysMeshEmitter', 'NiPSysModifierActiveCtlr', 'NiPSysPositionModifier',
+    'NiPSysRotationModifier', 'NiPSysSpawnModifier', 'NiPSysSphereEmitter', 'NiPSysUpdateCtlr', 'NiParticleSystem',
+    'NiPoint3Interpolator', 'NiPosData', 'NiSourceTexture', 'NiStencilProperty', 'NiStringExtraData',
+    'NiTextKeyExtraData', 'NiTexturingProperty', 'NiTransformController', 'NiTransformData', 'NiTransformInterpolator',
+    'NiTriShape', 'NiTriShapeData', 'NiTriStrips', 'NiTriStripsData', 'NiVertexColorProperty', 'NiVisController',
+    'NiZBufferProperty', 'bhkBlendCollisionObject', 'bhkBlendController', 'bhkBoxShape', 'bhkCapsuleShape',
+    'bhkCollisionObject', 'bhkConvexVerticesShape', 'bhkLimitedHingeConstraint', 'bhkMalleableConstraint',
+    'bhkRagdollConstraint', 'bhkRigidBody', 'bhkRigidBodyT', 'bhkSphereShape', 'bhkStiffSpringConstraint'))
+assert len(LEGACY_SCENE_GRAPH_TYPES) == 69
 # Scope (see SCOPE): 'cut1a' (the default) reproduces the cut-1a probe exactly; 'cut1b' is the widened walk.
-SCOPES = ('cut1a', 'cut1b')
+SCOPES = ('cut1a', 'cut1b', 'cut2')
 DEFAULT_SCOPE = 'cut1a'
+# The scopes whose walk is cut 1a's for every file ('cut2' adds only the LEGACY SCENE GRAPHS walk; see SCOPE).
+CUT1A_SCOPES = ('cut1a', 'cut2')
 CUT1B_PARSED_TYPES = frozenset(('BSAnimNotes', 'BSAnimNote', 'BSRotAccumTransfInterpolator',
                                 'BSTreadTransfInterpolator'))  # no parser at scope 'cut1a'
 CUT1B_KIND_TYPES = frozenset(('BSAnimNotes', 'BSAnimNote'))  # kind 'unknown' at scope 'cut1a'
@@ -636,6 +672,7 @@ class Ctx:
         self.payloads = False  # walk(..., payloads=True): the parsers add a 'payload' key (see PAYLOADS)
         self.scope = DEFAULT_SCOPE  # walk(..., scope=...): see SCOPE
         self.inline_strings = False  # walk(): the file predates the header string table (20.1.0.1)
+        self.legacy_graph = False  # walk(): a 20.0.0.4 scene graph walked with LEGACY_GRAPH_P (scope 'cut2')
         self.S_u16 = struct.Struct(e + 'H')
         self.S_i16 = struct.Struct(e + 'h')
         self.S_u32 = struct.Struct(e + 'I')
@@ -728,7 +765,7 @@ def parse_header(data, scope=None):
     # Scope gate: 20.2.0.7 / uv 11 / bs 14,21,26,32,34 is walked, and since cut 2 the little-endian 20.0.0.4 .kf
     # animation stream at user 10 or 11, BS 11 (LEGACY_KF_*), at both scopes.
     if ver == LEGACY_KF_VERSION:
-        reason = legacy_kf_decline(uv, bs, be, names, idx)
+        reason = legacy_kf_decline(uv, bs, be, names, idx, scope)
         if reason:
             raise Decline(reason)
     elif ver != SUPPORTED_VERSION:
@@ -762,20 +799,23 @@ def parse_header(data, scope=None):
             raise Decline('BS version %d: walked only for animation files; %s is not an animation block checked '
                           'against nif.xml at this stream' % (bs, other[0]))
     elif bs not in SUPPORTED_BS:
-        if scope == 'cut1a':
+        if scope in CUT1A_SCOPES:
             raise Decline('BS version %d: outside cut 1a (only 14, 21, 26, 32, 34 are walked)' % bs)
         raise Decline('BS version %d: outside cuts 1a and 1b (14, 21, 26, 32, 34 are walked, and 24, 25, 27, 28, '
                       '30, 31, 33 for animation files)' % bs)
     return h
 
 
-def legacy_kf_decline(uv, bs, be, names, idx):
+def legacy_kf_decline(uv, bs, be, names, idx, scope=None):
     """The reason a 20.0.0.4 file is outside the walk (None when it is the LEGACY_KF_* .kf key: the identity, every
     block's type in LEGACY_KF_TYPES, and block 0 an NiControllerSequence, the three rules NifModelProbe applies):
     every reason names the version, which is how the C# hop A2 maps it to the reader's later-cut(2) category, and
     never the phrase 'BS version', which that hop reserves for the 20.2.0.7 animation-only BS keys. The type rule is
     checked before the root rule so that a scene graph's reason names its first foreign type, as it did before the
-    root rule existed (the checked-in collisionboxstatic.nif row)."""
+    root rule existed (the checked-in collisionboxstatic.nif row). At scope 'cut2' (LEGACY SCENE GRAPHS) a file of the
+    identity whose block 0 is not an NiControllerSequence is a scene graph: None when every block's type is in
+    LEGACY_SCENE_GRAPH_TYPES, else the reason naming the first type outside them in sorted order; a .kf keeps the rules
+    above. Every other scope is exactly the rules above."""
     if be:
         what = 'big-endian'
     elif uv not in LEGACY_KF_USER_VERSIONS:
@@ -783,6 +823,13 @@ def legacy_kf_decline(uv, bs, be, names, idx):
     elif bs != LEGACY_KF_BS:
         what = 'BS %d' % bs
     else:
+        if scope == 'cut2' and idx and names[idx[0]] != 'NiControllerSequence':
+            foreign = sorted({names[i] for i in idx} - LEGACY_SCENE_GRAPH_TYPES)
+            if not foreign:
+                return None
+            return ('version 20.0.0.4: walked as a .kf animation stream over the eight measured types or as a scene '
+                    'graph over the 69 types of the Oblivion 20.0.0.4 skeletons (cut 2, K1); %s is not a scene-graph '
+                    'block checked against nif.xml at this version' % foreign[0])
         other = sorted({names[i] for i in idx} - LEGACY_KF_TYPES)
         if other:
             return ('version 20.0.0.4: walked only as a .kf animation stream (cut 2); %s is not an animation block '
@@ -820,7 +867,7 @@ KIND_TYPES = {'BSShaderTextureSet': 'textureset', 'NiSourceTexture': 'texture', 
 
 def kind_of(t, scope=DEFAULT_SCOPE):
     k = KIND_TYPES.get(t)
-    if k and not (scope == 'cut1a' and t in CUT1B_KIND_TYPES):
+    if k and not (scope in CUT1A_SCOPES and t in CUT1B_KIND_TYPES):
         return k
     if t in AV_TYPES:
         return 'av'
@@ -2058,7 +2105,7 @@ def p_sequence(c, o):
     o['manager'] = c.ref('controller')
     o['accumRootName'] = c.string()
     bs = c.ctx.bs
-    cut1a = c.ctx.scope == 'cut1a'  # the cut-1a probe's ref kinds (see SCOPE)
+    cut1a = c.ctx.scope in CUT1A_SCOPES  # the cut-1a probe's ref kinds (see SCOPE)
     if 24 <= bs <= 28:
         o['animNotes'] = c.ref(None if cut1a else 'animnotes')
     elif bs > 28:
@@ -2423,6 +2470,715 @@ def p_seqstreamhelper(c, o):
 
 
 # =====================================================================================================
+# Cut 2, K1 (2026-10-03): the 20.0.0.4 scene-graph walk, scope 'cut2' only (see SCOPE and LEGACY SCENE GRAPHS)
+# =====================================================================================================
+#
+# LEGACY_GRAPH_P maps each of the LEGACY_SCENE_GRAPH_TYPES to its layout at NIF 20.0.0.4, user 10 or 11, BS 11, read
+# only by walk() on a 20.0.0.4 scene graph at scope 'cut2'. Every entry is either an existing parser whose fields nif.xml
+# gives the same shape at 20.0.0.4 / BS 11 as at 20.2.0.7 / BS 14-34 (cited per entry below), or an lg_* parser
+# transcribed by hand from nif.xml (src/BethesdaMultitool/Core/Formats/Nif/nif.xml) at 20.0.0.4 / BS 11. P itself is
+# untouched, so the walk of every other key is exactly the one before. Strings are inline SizedStrings (nif.xml
+# `string` and `FilePath`, 5613-5623 and 5733-5743: a SizedString until 20.0.0.5) through Cur.string() with
+# ctx.inline_strings, and the header has no Block Size array, so each block's size is what its parser consumed.
+
+def lg_material_data(c, o):
+    """MaterialData at 20.0.0.4 (nif.xml 9852-9884): Has Shader (bool, 10.0.1.0 to 20.1.0.3, 9853), then Shader Name
+    (string, 9854) and Shader Extra Data (int, 9858) when Has Shader; Num Materials, Material Name, Material Extra
+    Data and Active Material are since 20.2.0.5, Material Needs Update since 20.2.0.7, the Cyanide and WorldShift fields
+    another version's: none is present."""
+    o['hasShader'] = c.u8()
+    if o['hasShader']:
+        o['shaderName'] = c.string()
+        o['shaderExtraData'] = c.i32()
+
+
+def lg_geometry(c, o):
+    """NiGeometry at 20.0.0.4 / BS 11 (nif.xml 9886-9927): NiAVObject (avobject: the same fields as at 20.2.0.7 below
+    BS 27, 9178-9283), then Data (Ref, #NI_BS_LT_SSE#, 9902), Skin Instance (Ref, since 3.3.0.13, #NI_BS_LT_SSE#, 9911),
+    Material Data (since 10.0.1.0, #NI_BS_LT_SSE#, 9916; lg_material_data). The 20.2.0.7-only fields (Bounding Sphere,
+    Bounding Box, Skin, the BS_GTE_SSE Data and Skin Instance, Shader Property, Alpha Property) are absent."""
+    avobject(c, o)
+    o['data'] = c.ref('data')
+    o['skinInstance'] = c.ref('skininst')
+    lg_material_data(c, o)
+
+
+def lg_geometry_data(c, o, particles):
+    """NiGeometryData at 20.0.0.4 / BS 11 (nif.xml 9933-10042; #BS202# is false, so every array is stored): Group ID
+    (int, since 10.1.0.114, 9939); Num Vertices (ushort, 9943, or for NiPSysData the #NI_BS_LT_FO3# one, 9947); Keep
+    Flags and Compress Flags (byte, since 10.1.0.0, 9956-9961); Has Vertices (bool, 9962) and Vertices (Vector3 x Num
+    Vertices, 9966); Data Flags (NiGeometryDataFlags, ushort, since 10.0.1.0, !#BS202#, 9970; BS Data Flags is #BS202#
+    only, 9972); Has Normals (bool, 9976) and Normals (9981); Tangents and Bitangents (Vector3 x Num Vertices each, since
+    10.1.0.0, when Has Normals and Data Flags bit 12 is set, 9985-9995); Bounding Sphere (NiBound, 10002); Has Vertex
+    Colors (bool, 10003) and Vertex Colors (Color4, 10013); UV Sets (TexCoord, (Data Flags & 63) sets of Num Vertices,
+    10028: the PLAIN reading, the BS reading Data Flags & 1 being #BS202#); Consistency Flags (ushort, since 10.0.1.0,
+    10035); Additional Data (Ref, since 20.0.0.4, 10040). The keys are geometry_data's, so the tag and record code reads
+    either shape; uvSets is the plain reading. particles=True (NiPSysData): the arrays are walked for their size only,
+    streams is False (no mesh stream tag, the particle-data family as at 20.2.0.7) and arraysWalked records that the
+    per-vertex arrays were consumed."""
+    o['streams'] = not particles
+    if particles:
+        o['arraysWalked'] = True
+    o['groupId'] = c.i32()
+    nv = c.u16()
+    o['numVertices'] = nv
+    o['keepFlags'] = c.u8()
+    o['compressFlags'] = c.u8()
+    o['hasVertices'] = c.u8()
+    if o['hasVertices']:
+        c.skip(c.count(nv, 12) * 12)
+    flags = c.u16()
+    o['dataFlags'] = flags
+    uvsets = flags & 63
+    o['uvSetsPlainReading'] = uvsets
+    o['hasTangents'] = bool(flags & 4096)
+    o['hasNormals'] = c.u8()
+    if o['hasNormals']:
+        npos = c.p
+        c.skip(c.count(nv, 12) * 12)
+        if not particles:
+            bad = check_normals(c, npos, nv)
+            if bad:
+                o['nonUnitNormalsSampled'] = bad
+        if o['hasTangents']:
+            c.skip(c.count(nv, 24) * 24)
+    o['bound'] = bound(c)
+    o['hasVertexColors'] = c.u8()
+    o['vertexColorsUniform'] = None
+    if o['hasVertexColors']:
+        cpos = c.p
+        c.skip(c.count(nv, 16) * 16)
+        if not particles:
+            first = c.d[cpos:cpos + 16]
+            o['vertexColorsUniform'] = c.d[cpos:cpos + 16 * nv] == first * nv
+            o['firstVertexColor'] = c.S_v4.unpack_from(c.d, cpos) if nv else None
+    o['uvSets'] = uvsets
+    c.skip(c.count(nv * uvsets, 8) * 8)
+    o['consistencyFlags'] = c.u16()
+    o['additionalData'] = c.ref('data')
+
+
+def lg_trishapedata(c, o):
+    """NiTriShapeData at 20.0.0.4 (nif.xml 12564-12592): NiGeometryData (lg_geometry_data), Num Triangles (ushort,
+    NiTriBasedGeomData 10049), Num Triangle Points (uint, 12567), Has Triangles (bool, since 10.1.0.0, 12571), Triangles
+    (Triangle x Num Triangles, since 10.0.1.3, when Has Triangles, 12579), Num Match Groups (ushort, since 3.1, 12584),
+    Match Groups (MatchGroup: Num Vertices ushort + that many ushort, 5770-5776). After the geometry data it is
+    p_trishapedata's body."""
+    lg_geometry_data(c, o, False)
+    o['numTriangles'] = c.u16()
+    o['numTrianglePoints'] = c.u32()
+    o['hasTriangles'] = c.u8()
+    if o['hasTriangles']:
+        c.skip(c.count(o['numTriangles'], 6) * 6)
+    n = c.u16()
+    o['numMatchGroups'] = n
+    for _ in range(n):
+        m = c.u16()
+        c.skip(c.count(m, 2) * 2)
+
+
+def lg_tristripsdata(c, o):
+    """NiTriStripsData at 20.0.0.4 (nif.xml 12598-12619): NiGeometryData (lg_geometry_data), Num Triangles (ushort,
+    10049), Num Strips (ushort, 12600), Strip Lengths (ushort x Num Strips, 12601), Has Points (bool, since 10.0.1.3,
+    12606), Points (ushort rows of Strip Lengths, since 10.0.1.3, when Has Points, 12615). After the geometry data it is
+    p_tristripsdata's body."""
+    lg_geometry_data(c, o, False)
+    o['numTriangles'] = c.u16()
+    ns = c.u16()
+    o['numStrips'] = ns
+    c.need(2 * ns)
+    lengths = [c.u16() for _ in range(ns)]
+    o['hasPoints'] = c.u8()
+    if o['hasPoints']:
+        c.skip(c.count(sum(lengths), 2) * 2)
+    o['stripPoints'] = sum(lengths)
+
+
+def lg_psys(c, o):
+    """NiParticleSystem at 20.0.0.4 / BS 11 (nif.xml 11142-11172): NiGeometry (lg_geometry; NiParticles adds nothing,
+    11123), then World Space (bool, since 10.1.0.0, 11159), Num Modifiers (uint, since 10.1.0.0, 11164), Modifiers (Ref x
+    Num Modifiers, 11168). Vertex Desc, Far/Near Begin/End and the BS_GTE_SSE Data are Skyrim-and-later only."""
+    lg_geometry(c, o)
+    o['worldSpace'] = c.u8()
+    n = c.u32()
+    o['modifiers'] = c.refs(c.count(n, 4), 'psysmod')
+
+
+def lg_psysdata(c, o):
+    """NiPSysData at 20.0.0.4 / BS 11 (nif.xml 10266-10287 over NiParticlesData 10152-10245 over NiGeometryData; #BS202#
+    is false, so every per-particle array is stored): NiGeometryData (lg_geometry_data, particles), Has Radii (bool,
+    since 10.1.0.0, 10164) and Radii (float x Num Vertices, 10168), Num Active (ushort, 10173), Has Sizes (bool, 10178)
+    and Sizes (float, 10182), Has Rotations (bool, since 10.0.1.0, 10186) and Rotations (Quaternion, 10190), Has
+    Rotation Angles (bool, since 20.0.0.4, 10195) and Rotation Angles (float, 10199), Has Rotation Axes (bool, since
+    20.0.0.4, 10204) and Rotation Axes (Vector3, 10208); Has Texture Indices and the Subtexture Offsets are #BS202# and
+    the aspect fields 20.2.0.7 only. Then NiPSysData's own: Particle Info (NiParticleInfo x Num Vertices, !#BS202#,
+    10268: Velocity Vector3, Age, Life Span, Last Update floats, Spawn Generation and Code ushorts, 28 bytes at this
+    version because Rotation Axis is until 10.4.0.1, 6963-6984), Has Rotation Speeds (bool, since 20.0.0.2, 10274) and
+    Rotation Speeds (float, 10276), Num Added Particles and Added Particles Base (ushort, !#BS202#, 10279-10281). The
+    F76 Unknown Vector and the QQSpeed bytes are other versions'. Every array is walked for its size."""
+    lg_geometry_data(c, o, True)
+    nv = o['numVertices']
+    o['hasRadii'] = c.u8()
+    if o['hasRadii']:
+        c.skip(c.count(nv, 4) * 4)
+    o['numActive'] = c.u16()
+    o['hasSizes'] = c.u8()
+    if o['hasSizes']:
+        c.skip(c.count(nv, 4) * 4)
+    o['hasRotations'] = c.u8()
+    if o['hasRotations']:
+        c.skip(c.count(nv, 16) * 16)
+    o['hasRotationAngles'] = c.u8()
+    if o['hasRotationAngles']:
+        c.skip(c.count(nv, 4) * 4)
+    o['hasRotationAxes'] = c.u8()
+    if o['hasRotationAxes']:
+        c.skip(c.count(nv, 12) * 12)
+    c.skip(c.count(nv, 28) * 28)
+    o['hasRotationSpeeds'] = c.u8()
+    if o['hasRotationSpeeds']:
+        c.skip(c.count(nv, 4) * 4)
+    o['numAddedParticles'] = c.u16()
+    o['addedParticlesBase'] = c.u16()
+
+
+def lg_stencil(c, o):
+    """NiStencilProperty at 20.0.0.4 (nif.xml 12291-12324): NiObjectNET (objnet), then the unpacked fields until 20.0.0.5:
+    Stencil Enabled (byte, 12294), Stencil Function (StencilTestFunc, uint, 12298), Stencil Ref (uint, 12303), Stencil
+    Mask (uint, 12304), Fail Action, Z Fail Action, Pass Action (StencilAction, uint, 12309-12312), Draw Mode
+    (StencilDrawMode, uint, 12314). The packed Flags is until 10.0.1.2 (12293) or since 20.1.0.3 (12319), so flags is
+    None here; the names are the same enums the packed form uses (4247, 4274, 4300)."""
+    objnet(c, o)
+    o['flags'] = None
+    enabled = c.u8()
+    o['stencilEnabled'] = enabled
+    o['enable'] = bool(enabled)
+    func = c.u32()
+    o['stencilFunction'] = func
+    o['testFunc'] = name_of(STENCIL_TEST, func)
+    o['stencilRef'] = c.u32()
+    o['stencilMask'] = c.u32()
+    o['failAction'] = name_of(STENCIL_ACTION, c.u32())
+    o['zFailAction'] = name_of(STENCIL_ACTION, c.u32())
+    o['passAction'] = name_of(STENCIL_ACTION, c.u32())
+    o['drawMode'] = name_of(STENCIL_DRAW, c.u32())
+
+
+def lg_zbuffer(c, o):
+    """NiZBufferProperty at 20.0.0.4 (nif.xml 12786-12792): NiObjectNET, Flags (ZBufferFlags, ushort, 12789: bit 0 test,
+    bit 1 write, 5529-5535), Function (TestFunction, uint, since 4.1.0.12 until 20.0.0.5, 12790). testFunc is the
+    Function field; the flags' own test-function bits are kept in flags."""
+    objnet(c, o)
+    f = c.u16()
+    o['flags'] = f
+    o['zTest'] = bool(f & 1)
+    o['zWrite'] = bool(f & 2)
+    func = c.u32()
+    o['function'] = func
+    o['testFunc'] = name_of(TEST_FUNCTION, func)
+
+
+def lg_vertexcolor(c, o):
+    """NiVertexColorProperty at 20.0.0.4 (nif.xml 12743-12756): NiObjectNET, Flags (VertexColorFlags, ushort, 12747),
+    Vertex Mode (SourceVertexMode, uint, until 20.0.0.5, 12748), Lighting Mode (LightingMode, uint, until 20.0.0.5,
+    12752). sourceVertexMode and lightingMode are named from those two fields (4142, 4161), not from the flags bits."""
+    objnet(c, o)
+    f = c.u16()
+    o['flags'] = f
+    o['colorMode'] = f & 7
+    vertex = c.u32()
+    o['vertexMode'] = vertex
+    o['sourceVertexMode'] = name_of(SOURCE_VERTEX_MODE, vertex)
+    lighting = c.u32()
+    o['lightingModeValue'] = lighting
+    o['lightingMode'] = name_of(LIGHTING_MODE, lighting)
+
+
+def lg_tex_desc(c):
+    """TexDesc at 20.0.0.4 (nif.xml 6498-6569): Source (Ref, since 3.3.0.13, 6504), Clamp Mode (TexClampMode, uint,
+    until 20.0.0.5, 6509), Filter Mode (TexFilterMode, uint, until 20.0.0.5, 6513), UV Set (uint, until 20.0.0.5, 6524),
+    Has Texture Transform (bool, since 10.1.0.0, 6542) and, when set, Translation, Scale (TexCoord), Rotation (float),
+    Transform Method (uint), Center (TexCoord) (6547-6565). Flags is since 20.1.0.3, Max Anisotropy since 20.5.0.4, PS2 L
+    and K until 10.4.0.1, Unknown Short 1 until 4.1.0.12: none is present. The keys are tex_desc's (flags None,
+    textureIndex the UV Set)."""
+    t = {'source': c.ref('texture'), 'flags': None}
+    clamp = c.u32()
+    t['clampModeValue'] = clamp
+    t['clampMode'] = name_of(CLAMP_MODE, clamp)
+    filt = c.u32()
+    t['filterModeValue'] = filt
+    t['filterMode'] = name_of(FILTER_MODE, filt)
+    t['textureIndex'] = c.u32()
+    t['hasTransform'] = c.u8()
+    if t['hasTransform']:
+        t['translation'] = c.v2()
+        t['scale'] = c.v2()
+        t['rotation'] = c.f32()
+        t['transformMethod'] = c.u32()
+        t['center'] = c.v2()
+    return t
+
+
+def lg_texturing(c, o):
+    """NiTexturingProperty at 20.0.0.4 (nif.xml 12466-12553): NiObjectNET, Apply Mode (ApplyMode, uint, since 3.3.0.13
+    until 20.1.0.1, 12477; the Flags field is until 10.0.1.2 or since 20.1.0.2), Texture Count (uint, 12482), Has + Base,
+    Dark, Detail, Gloss and Glow Texture (bool + TexDesc, 12486-12501), Has Bump Map Texture when Texture Count > 5 with
+    the TexDesc, Luma Scale, Luma Offset and Matrix22 (since 3.3.0.13, 12503-12511); Normal and Parallax are since
+    20.2.0.5; the decals are the until-20.2.0.4 forms, Decal k when Texture Count > 6 + k (12523, 12529, 12535, 12541,
+    with their TexDesc 12527-12545); Num Shader Textures (uint, since 10.0.1.0, 12548) and ShaderTexDesc (Has Map,
+    Map, Map ID, 6571-6575). The keys are p_texturing's (flags None, the apply mode named from the field)."""
+    objnet(c, o)
+    o['flags'] = None
+    apply = c.u32()
+    o['applyModeValue'] = apply
+    o['applyMode'] = name_of(APPLY_MODE, apply)
+    tc = c.u32()
+    o['textureCount'] = tc
+    maps = {}
+    for slot in ('base', 'dark', 'detail', 'gloss', 'glow'):
+        if c.u8():
+            maps[slot] = lg_tex_desc(c)
+    if tc > 5 and c.u8():
+        maps['bump'] = lg_tex_desc(c)
+        maps['bump']['lumaScale'] = c.f32()
+        maps['bump']['lumaOffset'] = c.f32()
+        maps['bump']['matrix'] = c.v4()
+    for k, slot in enumerate(('decal0', 'decal1', 'decal2', 'decal3')):
+        if tc > 6 + k and c.u8():
+            maps[slot] = lg_tex_desc(c)
+    n = c.u32()
+    c.count(n, 1)
+    shader_maps = []
+    for _ in range(n):
+        if c.u8():
+            t = lg_tex_desc(c)
+            t['mapId'] = c.u32()
+            shader_maps.append(t)
+        else:
+            shader_maps.append(None)
+    o['maps'] = maps
+    o['shaderMaps'] = shader_maps
+
+
+def lg_sourcetexture(c, o):
+    """NiSourceTexture at 20.0.0.4 (nif.xml 12218-12264): NiObjectNET (NiTexture adds nothing, 12196), Use External
+    (byte, 12220), File Name (FilePath, an inline SizedString at this version, 12223 when Use External is 1 and 12227,
+    since 10.1.0.0, when it is 0: present either way), Pixel Data (Ref, 12232 since 10.1.0.0 when external, 12240 since
+    10.0.1.4 when internal: present either way), Format Prefs (Pixel Layout, Use Mipmaps, Alpha Format: three uints,
+    12200-12212), Is Static (byte, 12249), Direct Render (bool, since 10.1.0.103, 12254). Use Internal is until 10.0.1.3
+    and Persist Render Data since 20.2.0.4: absent, which is the one difference from p_sourcetexture."""
+    objnet(c, o)
+    o['useExternal'] = c.u8()
+    o['fileName'] = c.string()
+    o['pixelData'] = c.ref('data')
+    o['pixelLayout'] = c.u32()
+    o['useMipmaps'] = c.u32()
+    o['alphaFormat'] = c.u32()
+    o['isStatic'] = c.u8()
+    o['directRender'] = c.u8()
+
+
+def lg_morpher(c, o):
+    """NiGeomMorpherController at 20.0.0.4 / BS 11 (nif.xml 9550-9572): NiTimeController (time_controller), Morpher Flags
+    (ushort, since 10.0.1.2, 9552), Data (Ref, 9554), Always Update (byte, since 4.0.0.2, 9558), Num Interpolators (uint,
+    since 10.1.0.106, 9560), Interpolators (Ref x Num Interpolators, since 10.1.0.106 until 20.0.0.5, 9561; the
+    MorphWeight form is since 20.1.0.3), Num Unknown Ints and Unknown Ints (uint, since 10.2.0.0 until 20.0.0.5, BS > 9,
+    9567-9569). interpolators keeps p_morpher's shape ({interpolator} per entry; no weight is stored at this version)."""
+    time_controller(c, o)
+    o['morpherFlags'] = c.u16()
+    o['data'] = c.ref('data')
+    o['alwaysUpdate'] = c.u8()
+    n = c.u32()
+    o['interpolators'] = [{'interpolator': r} for r in c.refs(c.count(n, 4), 'interpolator')]
+    m = c.u32()
+    o['numUnknownInts'] = m
+    c.skip(c.count(m, 4) * 4)
+
+
+def lg_psys_modifier(c, o):
+    """NiPSysModifier (nif.xml 9367-9433): Name (string, 9370), Order (NiPSysModifierOrder, uint, 9374), Target (Ptr to
+    NiParticleSystem, 9425), Active (bool, 9429). No field is version-gated."""
+    o['name'] = c.string()
+    o['order'] = c.u32()
+    o['target'] = c.ref('av')
+    o['active'] = c.u8()
+
+
+def lg_age_death(c, o):
+    """NiPSysAgeDeathModifier (nif.xml 11490-11501): Spawn on Death (bool), Spawn Modifier (Ref)."""
+    lg_psys_modifier(c, o)
+    o['spawnOnDeath'] = c.u8()
+    o['spawnModifier'] = c.ref('psysmod')
+
+
+def lg_bound_update(c, o):
+    """NiPSysBoundUpdateModifier (nif.xml 11527-11534): Update Skip (ushort)."""
+    lg_psys_modifier(c, o)
+    o['updateSkip'] = c.u16()
+
+
+def lg_color_modifier(c, o):
+    """NiPSysColorModifier (nif.xml 11552-11557): Data (Ref to NiColorData)."""
+    lg_psys_modifier(c, o)
+    o['data'] = c.ref('data')
+
+
+def lg_grow_fade(c, o):
+    """NiPSysGrowFadeModifier (nif.xml 11636-11662): Grow Time (float), Grow Generation (ushort), Fade Time (float), Fade
+    Generation (ushort); Base Scale is 20.2.0.7 only (11658)."""
+    lg_psys_modifier(c, o)
+    o['growTime'] = c.f32()
+    o['growGeneration'] = c.u16()
+    o['fadeTime'] = c.f32()
+    o['fadeGeneration'] = c.u16()
+
+
+def lg_position_modifier(c, o):
+    """NiPSysPositionModifier (nif.xml 11762-11764): NiPSysModifier alone."""
+    lg_psys_modifier(c, o)
+
+
+def lg_spawn(c, o):
+    """NiPSysSpawnModifier (nif.xml 11808-11847): Num Spawn Generations (ushort), Percentage Spawned (float), Min and Max
+    Num to Spawn (ushort), Spawn Speed Variation, Spawn Dir Variation, Life Span, Life Span Variation (float); the
+    WorldShift float is 10.2.0.1 to 10.4.0.1 only (11846)."""
+    lg_psys_modifier(c, o)
+    o['numSpawnGenerations'] = c.u16()
+    o['percentageSpawned'] = c.f32()
+    o['minNumToSpawn'] = c.u16()
+    o['maxNumToSpawn'] = c.u16()
+    o['spawnSpeedVariation'] = c.f32()
+    o['spawnDirVariation'] = c.f32()
+    o['lifeSpan'] = c.f32()
+    o['lifeSpanVariation'] = c.f32()
+
+
+def lg_rotation_modifier(c, o):
+    """NiPSysRotationModifier at 20.0.0.4 (nif.xml 11770-11806): Rotation Speed (float), Rotation Speed Variation (float,
+    since 20.0.0.2), Rotation Angle and Rotation Angle Variation (float, since 20.0.0.2), Random Rot Speed Sign (bool,
+    since 20.0.0.2), Random Axis (bool), Axis (Vector3); the Unknown Vector and Unknown Byte are #BS_GTE_F76#."""
+    lg_psys_modifier(c, o)
+    o['rotationSpeed'] = c.f32()
+    o['rotationSpeedVariation'] = c.f32()
+    o['rotationAngle'] = c.f32()
+    o['rotationAngleVariation'] = c.f32()
+    o['randomRotSpeedSign'] = c.u8()
+    o['randomAxis'] = c.u8()
+    o['axis'] = c.v3()
+
+
+def lg_gravity(c, o):
+    """NiPSysGravityModifier at BS 11 (nif.xml 11603-11634): Gravity Object (Ptr to NiAVObject), Gravity Axis (Vector3),
+    Decay, Strength (float), Force Type (ForceType, uint, 4521), Turbulence, Turbulence Scale (float); World Aligned is
+    !#NI_BS_LTE_16# (11633), absent at BS 11."""
+    lg_psys_modifier(c, o)
+    o['gravityObject'] = c.ref('av')
+    o['gravityAxis'] = c.v3()
+    o['decay'] = c.f32()
+    o['strength'] = c.f32()
+    o['forceType'] = c.u32()
+    o['turbulence'] = c.f32()
+    o['turbulenceScale'] = c.f32()
+
+
+def lg_parent_velocity(c, o):
+    """BSParentVelocityModifier (nif.xml 10082-10090): Damping (float)."""
+    lg_psys_modifier(c, o)
+    o['damping'] = c.f32()
+
+
+def lg_emitter(c, o):
+    """NiPSysEmitter at 20.0.0.4 (nif.xml 9435-9483): Speed, Speed Variation, Declination, Declination Variation, Planar
+    Angle, Planar Angle Variation (float), Initial Color (Color4), Initial Radius (float), Radius Variation (float, since
+    10.4.0.1), Life Span, Life Span Variation (float); the QQSpeed floats are 20.2.4.7 only."""
+    lg_psys_modifier(c, o)
+    o['speed'] = c.f32()
+    o['speedVariation'] = c.f32()
+    o['declination'] = c.f32()
+    o['declinationVariation'] = c.f32()
+    o['planarAngle'] = c.f32()
+    o['planarAngleVariation'] = c.f32()
+    o['initialColor'] = c.v4()
+    o['initialRadius'] = c.f32()
+    o['radiusVariation'] = c.f32()
+    o['lifeSpan'] = c.f32()
+    o['lifeSpanVariation'] = c.f32()
+
+
+def lg_volume_emitter(c, o):
+    """NiPSysVolumeEmitter (nif.xml 9485-9492): Emitter Object (Ptr to NiNode, since 10.1.0.0)."""
+    lg_emitter(c, o)
+    o['emitterObject'] = c.ref('av')
+
+
+def lg_box_emitter(c, o):
+    """NiPSysBoxEmitter (nif.xml 11536-11543): Width, Height, Depth (float)."""
+    lg_volume_emitter(c, o)
+    o['width'] = c.f32()
+    o['height'] = c.f32()
+    o['depth'] = c.f32()
+
+
+def lg_cylinder_emitter(c, o):
+    """NiPSysCylinderEmitter (nif.xml 11559-11565): Radius, Height (float)."""
+    lg_volume_emitter(c, o)
+    o['radius'] = c.f32()
+    o['height'] = c.f32()
+
+
+def lg_sphere_emitter(c, o):
+    """NiPSysSphereEmitter (nif.xml 11863-11866): Radius (float)."""
+    lg_volume_emitter(c, o)
+    o['radius'] = c.f32()
+
+
+def lg_mesh_emitter(c, o):
+    """NiPSysMeshEmitter (nif.xml 11664-11685): Num Emitter Meshes (uint), Emitter Meshes (Ptr x Num, NiAVObject),
+    Initial Velocity Type (VelocityType, uint, 4586), Emission Type (EmitFrom, uint, 4604), Emission Axis (Vector3)."""
+    lg_emitter(c, o)
+    n = c.u32()
+    o['emitterMeshes'] = c.refs(c.count(n, 4), 'av')
+    o['initialVelocityType'] = c.u32()
+    o['emissionType'] = c.u32()
+    o['emissionAxis'] = c.v3()
+
+
+def lg_world_obj_property(c):
+    """bhkWorldObjCInfoProperty (nif.xml 7992-7996): Data, Size, Capacity and Flags (uint each)."""
+    return {'data': c.u32(), 'size': c.u32(), 'capacityAndFlags': c.u32()}
+
+
+def lg_havok_filter(c):
+    """HavokFilter at 20.0.0.4 / BS 11 (nif.xml 7011-7042, size 4): Layer (OblivionLayer, byte, until 20.0.0.5, BS < 16,
+    7015; the other games' layers are 20.2.0.7 only), Flags (CollisionFilterFlags, byte, 7039), Group (ushort, 7041)."""
+    return {'layer': c.u8(), 'flags': c.u8(), 'group': c.u16()}
+
+
+def lg_havok_material(c):
+    """HavokMaterial at 20.0.0.4 / BS 11 (nif.xml 7044-7078): Material (OblivionHavokMaterial, uint, until 20.0.0.5,
+    BS < 16, 7055); Unknown Int is until 4.2.2.0 and the other games' materials are 20.2.0.7 only."""
+    return c.u32()
+
+
+def lg_rigid_body(c, o):
+    """bhkRigidBody and bhkRigidBodyT at 20.0.0.4 / BS 11 (nif.xml 8311-8340 over bhkEntity 8070 and bhkWorldObject
+    8007): Shape (Ref, 8011); Havok Filter (lg_havok_filter, 8021; Unknown Int is until 4.2.2.0); World Object Info
+    (bhkWorldObjectCInfo, 8000-8004: 4 unused bytes, Broad Phase Type byte, 3 unused bytes, a bhkWorldObjCInfoProperty);
+    Entity Info (bhkEntityCInfo, 8057-8063: Collision Response byte, an unused byte, Process Contact Callback Delay
+    ushort); Rigid Body Info, the 550_660 form (#NI_BS_LTE_FO3#, 8317; bhkRigidBodyCInfo550_660, 8076-8152: 4 unused
+    bytes, Havok Filter, 4 unused bytes, Collision Response byte, an unused byte, Process Contact Callback Delay ushort,
+    4 unused bytes, Translation Vector4, Rotation hkQuaternion x y z w, Linear and Angular Velocity Vector4, Inertia
+    Tensor hkMatrix3 (12 floats, 6066), Center Vector4, Mass, Linear Damping, Angular Damping, Friction, Restitution, Max
+    Linear Velocity, Max Angular Velocity, Penetration Depth floats, Motion System, Deactivator Type, Solver
+    Deactivation, Quality Type bytes, 12 unused bytes: 196 bytes); Num Constraints (uint, 8323), Constraints (Ref x Num,
+    8325), Body Flags (uint, BS < 76, since 10.1.0.0, 8330). The rigid-body info is nested so that no key reads as an
+    NiAVObject transform."""
+    o['shape'] = c.ref('havok')
+    o['havokFilter'] = lg_havok_filter(c)
+    c.skip(4)
+    o['broadPhaseType'] = c.u8()
+    c.skip(3)
+    o['worldObjectProperty'] = lg_world_obj_property(c)
+    o['entityCollisionResponse'] = c.u8()
+    c.skip(1)
+    o['entityContactCallbackDelay'] = c.u16()
+    info = {}
+    c.skip(4)
+    info['havokFilter'] = lg_havok_filter(c)
+    c.skip(4)
+    info['collisionResponse'] = c.u8()
+    c.skip(1)
+    info['processContactCallbackDelay'] = c.u16()
+    c.skip(4)
+    info['translation'] = c.v4()
+    info['rotation'] = c.v4()
+    info['linearVelocity'] = c.v4()
+    info['angularVelocity'] = c.v4()
+    info['inertiaTensor'] = [c.f32() for _ in range(12)]
+    info['center'] = c.v4()
+    info['mass'] = c.f32()
+    info['linearDamping'] = c.f32()
+    info['angularDamping'] = c.f32()
+    info['friction'] = c.f32()
+    info['restitution'] = c.f32()
+    info['maxLinearVelocity'] = c.f32()
+    info['maxAngularVelocity'] = c.f32()
+    info['penetrationDepth'] = c.f32()
+    info['motionSystem'] = c.u8()
+    info['deactivatorType'] = c.u8()
+    info['solverDeactivation'] = c.u8()
+    info['qualityType'] = c.u8()
+    c.skip(12)
+    o['rigidBodyInfo'] = info
+    n = c.u32()
+    o['constraints'] = c.refs(c.count(n, 4), 'havok')
+    o['bodyFlags'] = c.u32()
+
+
+def lg_sphere_shape(c, o):
+    """bhkSphereShape at BS 11 (nif.xml 8542 over bhkConvexShape 8507 and bhkSphereRepShape 8501): Material
+    (lg_havok_material, 8504), Radius (float, 8511)."""
+    o['material'] = lg_havok_material(c)
+    o['radius'] = c.f32()
+
+
+def lg_capsule_shape(c, o):
+    """bhkCapsuleShape at BS 11 (nif.xml 8557-8575): Material, Radius, 8 unused bytes, First Point (Vector3), Radius 1,
+    Second Point (Vector3), Radius 2."""
+    lg_sphere_shape(c, o)
+    c.skip(8)
+    o['firstPoint'] = c.v3()
+    o['radius1'] = c.f32()
+    o['secondPoint'] = c.v3()
+    o['radius2'] = c.f32()
+
+
+def lg_box_shape(c, o):
+    """bhkBoxShape at BS 11 (nif.xml 8577-8589): Material, Radius, 8 unused bytes, Dimensions (Vector3), Unused Float."""
+    lg_sphere_shape(c, o)
+    c.skip(8)
+    o['dimensions'] = c.v3()
+    o['unusedFloat'] = c.f32()
+
+
+def lg_convex_vertices(c, o):
+    """bhkConvexVerticesShape at BS 11 (nif.xml 8591-8614): Material, Radius, Vertices Property and Normals Property
+    (bhkWorldObjCInfoProperty), Num Vertices (uint) and Vertices (Vector4 x Num), Num Normals (uint) and Normals
+    (Vector4 x Num)."""
+    lg_sphere_shape(c, o)
+    o['verticesProperty'] = lg_world_obj_property(c)
+    o['normalsProperty'] = lg_world_obj_property(c)
+    n = c.u32()
+    o['numVertices'] = n
+    c.skip(c.count(n, 16) * 16)
+    n = c.u32()
+    o['numNormals'] = n
+    c.skip(c.count(n, 16) * 16)
+
+
+def lg_constraint_info(c):
+    """bhkConstraintCInfo (nif.xml 7120-7139, size 16): Num Entities (uint), Entity A and Entity B (Ptr to bhkEntity),
+    Priority (ConstraintPriority, uint)."""
+    return {'numEntities': c.u32(), 'entityA': c.ref('havok'), 'entityB': c.ref('havok'), 'priority': c.u32()}
+
+
+def lg_ragdoll_cinfo(c):
+    """bhkRagdollConstraintCInfo at BS 11 (nif.xml 7246-7356; the #NI_BS_LTE_16# order): Pivot A, Plane A, Twist A, Pivot
+    B, Plane B, Twist B (Vector4), Cone Max Angle, Plane Min Angle, Plane Max Angle, Twist Min Angle, Twist Max Angle,
+    Max Friction (float); Motor is since 20.2.0.7: 120 bytes."""
+    vectors = [c.v4() for _ in range(6)]
+    return {'vectors': vectors, 'angles': [c.f32() for _ in range(5)], 'maxFriction': c.f32()}
+
+
+def lg_limited_hinge_cinfo(c):
+    """bhkLimitedHingeConstraintCInfo at BS 11 (nif.xml 7358-7445; the #NI_BS_LTE_16# order): Pivot A, Axis A, Perp Axis
+    In A1, Perp Axis In A2, Pivot B, Axis B, Perp Axis In B2 (Vector4), Min Angle, Max Angle, Max Friction (float); Motor
+    is since 20.2.0.7: 124 bytes."""
+    vectors = [c.v4() for _ in range(7)]
+    return {'vectors': vectors, 'minAngle': c.f32(), 'maxAngle': c.f32(), 'maxFriction': c.f32()}
+
+
+def lg_stiff_spring_cinfo(c):
+    """bhkStiffSpringConstraintCInfo (nif.xml 7612-7617, size 36): Pivot A, Pivot B (Vector4), Length (float)."""
+    return {'pivotA': c.v4(), 'pivotB': c.v4(), 'length': c.f32()}
+
+
+def lg_ragdoll(c, o):
+    """bhkRagdollConstraint (nif.xml 8400-8406 over bhkConstraint 8369-8372): Constraint Info, Constraint."""
+    o['constraintInfo'] = lg_constraint_info(c)
+    o['constraint'] = lg_ragdoll_cinfo(c)
+
+
+def lg_limited_hinge(c, o):
+    """bhkLimitedHingeConstraint (nif.xml 8376-8380): Constraint Info, Constraint."""
+    o['constraintInfo'] = lg_constraint_info(c)
+    o['constraint'] = lg_limited_hinge_cinfo(c)
+
+
+def lg_stiff_spring(c, o):
+    """bhkStiffSpringConstraint (nif.xml 8392-8396): Constraint Info, Constraint."""
+    o['constraintInfo'] = lg_constraint_info(c)
+    o['constraint'] = lg_stiff_spring_cinfo(c)
+
+
+# The bhkMalleableConstraintCInfo sub-constraint types whose 20.0.0.4 / BS 11 layout the 34 Oblivion skeletons exercise
+# (hkConstraintType, nif.xml 5357: 2 limited hinge, 7 ragdoll) plus the stiff spring (8), whose fixed 36-byte struct is
+# the one the bhkStiffSpringConstraint block walks. Ball and socket (0), hinge (1) and prismatic (6) are nif.xml layouts
+# no shipped skeleton exercises: the walk stops on them with an error instead of trusting an unmeasured shape.
+LEGACY_MALLEABLE_SUBTYPES = {2: ('limitedHinge', lg_limited_hinge_cinfo), 7: ('ragdoll', lg_ragdoll_cinfo),
+                             8: ('stiffSpring', lg_stiff_spring_cinfo)}
+
+
+def lg_malleable(c, o):
+    """bhkMalleableConstraint at 20.0.0.4 (nif.xml 8384-8388): Constraint Info (bhkConstraint's), then Constraint
+    (bhkMalleableConstraintCInfo, 7817-7838): Type (hkConstraintType, uint), Constraint Info, the sub-constraint the Type
+    names (7822-7832), Tau and Damping (float, until 20.0.0.5); Strength is since 20.2.0.7."""
+    o['constraintInfo'] = lg_constraint_info(c)
+    t = c.u32()
+    o['type'] = t
+    o['innerConstraintInfo'] = lg_constraint_info(c)
+    sub = LEGACY_MALLEABLE_SUBTYPES.get(t)
+    if sub is None:
+        raise ProbeError('bhkMalleableConstraint type %d: its 20.0.0.4 layout is not measured (types %s are)' % (
+            t, ', '.join(str(k) for k in sorted(LEGACY_MALLEABLE_SUBTYPES))))
+    o[sub[0]] = sub[1](c)
+    o['tau'] = c.f32()
+    o['damping'] = c.f32()
+
+
+LEGACY_GRAPH_P = {
+    # NiObjectNET + NiAVObject + NiNode: identical at 20.0.0.4 / BS 11 (9049-9081, 9178-9283, 10927-10946).
+    'NiNode': p_node,
+    # Extra data: NiExtraData Name since 10.0.1.0 (8819), then the subclass fields (10066-10070, 10763, 12332, 12357-12364).
+    'BSBound': p_bsbound, 'BSXFlags': p_intextra, 'NiStringExtraData': p_stringextra,
+    'NiTextKeyExtraData': p_textkeys,
+    # Controllers: NiTimeController (9494-9527) with the 20.0.0.4 interpolator links (Interpolator since 10.1.0.104,
+    # 9587); the Data refs are until 10.1.0.103 (9593, 9700, 9739, 9758, 9628, 9635), Manager Controlled 10.1.0.104 to
+    # 10.1.0.108 (9533), the flip timing fields until 10.1.0.103 (9680-9682): the 20.2.0.7 parsers' shapes exactly.
+    'NiTransformController': p_singleinterp, 'NiAlphaController': p_singleinterp, 'NiVisController': p_singleinterp,
+    'NiMaterialColorController': p_matcolor, 'NiFlipController': p_flip, 'NiPSysEmitterCtlr': p_emitterctl,
+    'NiPSysModifierActiveCtlr': p_psysmodctl, 'NiPSysEmitterDeclinationCtlr': p_psysmodctl,
+    'NiPSysEmitterInitialRadiusCtlr': p_psysmodctl, 'NiPSysEmitterLifeSpanCtlr': p_psysmodctl,
+    'NiPSysEmitterSpeedCtlr': p_psysmodctl, 'NiPSysUpdateCtlr': p_timectl, 'bhkBlendController': p_blendctl,
+    # NiBoneLODController (9813-9846): the shape groups are #NISTREAM# only, so BS 11 is p_bonelodctl's shape.
+    'NiBSBoneLODController': p_bonelodctl,
+    'NiGeomMorpherController': lg_morpher,
+    # Interpolators and key data: NiQuatTransform without TRS Valid (until 10.1.0.109, 6838), bool one byte since
+    # 4.1.0.1, Order until 10.1.0.0 (10825), QuatKey Time since 10.1.0.106 (6444): the parsers the 20.0.0.4 .kf walk
+    # already uses.
+    'NiTransformInterpolator': p_transforminterp, 'NiFloatInterpolator': p_floatinterp,
+    'NiBoolInterpolator': p_boolinterp, 'NiBoolTimelineInterpolator': p_boolinterp,
+    'NiPoint3Interpolator': p_point3interp, 'NiTransformData': p_transformdata, 'NiFloatData': p_floatdata,
+    'NiBoolData': p_booldata, 'NiColorData': p_colordata, 'NiPosData': p_posdata,
+    # NiMorphData (10908-10922): Morph's Legacy Weight is BS < 10 (6957), so BS 11 is p_morphdata's shape.
+    'NiMorphData': p_morphdata,
+    # Properties: NiAlphaProperty (10129-10141) and NiMaterialProperty at BS 11 (10873-10906: Ambient and Diffuse below
+    # BS 26, no Emissive Mult at or below BS 21) are the 20.2.0.7 parsers'; the rest have 20.0.0.4 forms.
+    'NiAlphaProperty': p_alpha, 'NiMaterialProperty': p_material, 'NiStencilProperty': lg_stencil,
+    'NiZBufferProperty': lg_zbuffer, 'NiVertexColorProperty': lg_vertexcolor, 'NiTexturingProperty': lg_texturing,
+    'NiSourceTexture': lg_sourcetexture,
+    # Geometry.
+    'NiTriShape': lg_geometry, 'NiTriStrips': lg_geometry, 'NiTriShapeData': lg_trishapedata,
+    'NiTriStripsData': lg_tristripsdata,
+    # Particles.
+    'NiParticleSystem': lg_psys, 'NiPSysData': lg_psysdata, 'NiPSysAgeDeathModifier': lg_age_death,
+    'NiPSysBoundUpdateModifier': lg_bound_update, 'NiPSysColorModifier': lg_color_modifier,
+    'NiPSysGrowFadeModifier': lg_grow_fade, 'NiPSysPositionModifier': lg_position_modifier,
+    'NiPSysSpawnModifier': lg_spawn, 'NiPSysRotationModifier': lg_rotation_modifier,
+    'NiPSysGravityModifier': lg_gravity, 'BSParentVelocityModifier': lg_parent_velocity,
+    'NiPSysBoxEmitter': lg_box_emitter, 'NiPSysCylinderEmitter': lg_cylinder_emitter,
+    'NiPSysSphereEmitter': lg_sphere_emitter, 'NiPSysMeshEmitter': lg_mesh_emitter,
+    # Havok: the collision objects are p_collisionobject's shape (9083-9168; bhkBlendCollisionObject's two unknown
+    # floats are BS < 9); bodies, shapes and constraints have no 20.2.0.7 parser (skipped by size there).
+    'bhkCollisionObject': p_collisionobject, 'bhkBlendCollisionObject': p_blendcollisionobject,
+    'bhkRigidBody': lg_rigid_body, 'bhkRigidBodyT': lg_rigid_body, 'bhkSphereShape': lg_sphere_shape,
+    'bhkCapsuleShape': lg_capsule_shape, 'bhkBoxShape': lg_box_shape, 'bhkConvexVerticesShape': lg_convex_vertices,
+    'bhkRagdollConstraint': lg_ragdoll, 'bhkLimitedHingeConstraint': lg_limited_hinge,
+    'bhkMalleableConstraint': lg_malleable, 'bhkStiffSpringConstraint': lg_stiff_spring,
+}
+assert set(LEGACY_GRAPH_P) == LEGACY_SCENE_GRAPH_TYPES, sorted(set(LEGACY_GRAPH_P) ^ LEGACY_SCENE_GRAPH_TYPES)
+
+# =====================================================================================================
 # Walk
 # =====================================================================================================
 
@@ -2437,6 +3193,10 @@ def walk(data, h, payloads=False, scope=None):
     ctx.payloads = bool(payloads)
     ctx.scope = resolve_scope(scope)
     ctx.inline_strings = h['version'] < 0x14010001
+    # Cut 2, K1: a 20.0.0.4 scene graph parse_header admitted at scope 'cut2' (LEGACY SCENE GRAPHS) is walked with
+    # LEGACY_GRAPH_P alone; every other file with P, exactly as before.
+    ctx.legacy_graph = (h['version'] == LEGACY_KF_VERSION and ctx.scope == 'cut2' and bool(h['typeIndex']) and
+                        names[h['typeIndex'][0]] != 'NiControllerSequence')
     # Measure mode (cut 2): a header before 20.2.0.5 carries no Block Size array, so each block's size is what its
     # parser consumed, the next block starts there, and a block that does not parse (or has no parser) leaves no
     # trustworthy boundary: the walk aborts and every later block is reported unsized.
@@ -2457,7 +3217,10 @@ def walk(data, h, payloads=False, scope=None):
             blocks.extend({'i': j, 'type': names[h['typeIndex'][j]], 'offset': None, 'size': h['sizes'][j],
                            'truncated': True} for j in range(i + 1, nb))
             return blocks, errors
-        fn = None if ctx.scope == 'cut1a' and tn in CUT1B_PARSED_TYPES else P.get(tn)
+        if ctx.legacy_graph:
+            fn = LEGACY_GRAPH_P.get(tn)
+        else:
+            fn = None if ctx.scope in CUT1A_SCOPES and tn in CUT1B_PARSED_TYPES else P.get(tn)
         if fn is None and measure:
             errors.append('walk aborted: block %d (%s) has no parser and the header has no Block Size array' % (i, tn))
             blk['parsed'] = None

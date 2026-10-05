@@ -25,7 +25,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     renderer's clip reader accepts but the decoder deliberately does not until a shipped file exists); a corrupted
 ///     sequence body and a truncated file must abort the measure walk and refuse the whole block list
 ///     (<see cref="InvalidDataException" />), never emit wrong offsets; and the model probe admits the identity as a
-///     <c>.kf</c> stream (cut 2) while a 20.0.0.4 scene graph of the same identity stays <c>later-cut(2)</c>.
+///     <c>.kf</c> stream (cut 2) while a 20.0.0.4 scene graph of the same identity with a block type outside the
+///     cut-2 K1 bound stays <c>later-cut(2)</c>. Since K1 the in-bound scene graph
+///     (<see cref="NifKf2004Fixtures.BuildSkeleton" />) decodes strictly block by block.
 /// </remarks>
 public sealed class NifKf2004LegacyDecodeTests
 {
@@ -180,8 +182,8 @@ public sealed class NifKf2004LegacyDecodeTests
     ///     Cut 2: the model probe admits the identity as a <c>.kf</c> animation stream (Supported, Confirmed, the .kf
     ///     evidence suffix), together with the gate-1a and gate-1b rows for the five files
     ///     (TestOutput/cut2-prep-20260928/kf2004-carry/IMPLEMENTATION.md). Control: the scene-graph fixture of the
-    ///     same identity stays later-cut(2), and the header layout still reads it (the decline is the roots', not the
-    ///     header's).
+    ///     same identity whose NiSpecularProperty is outside the cut-2 K1 bound stays later-cut(2), and the header layout
+    ///     and the block layout still read it (the decline is the bound's, not the header's or the layout's).
     /// </summary>
     [Fact]
     public void Probe_AdmitsTheLegacyKfIdentity_AndDeclinesItsSceneGraph()
@@ -197,8 +199,46 @@ public sealed class NifKf2004LegacyDecodeTests
         var control = NifModelTestSupport.Probe(sceneGraph);
         Assert.Equal(ModelProbeKind.Unsupported, control.Kind);
         Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, control.Reason, StringComparison.Ordinal);
+        Assert.Contains($"; {NifKf2004Fixtures.OutOfBoundType} is not among them", control.Reason, StringComparison.Ordinal);
         var decoder = NifDecodingTestSupport.Open(sceneGraph);
-        Assert.Equal(new[] { "NiNode" }, decoder.Header.BlockTypeNames);
+        Assert.Equal(new[] { "NiNode", NifKf2004Fixtures.OutOfBoundType }, decoder.Header.BlockTypeNames);
         Assert.Equal(new[] { 0 }, decoder.ValidateLayout().Roots.ToArray());
+        Assert.True(decoder.Decode(1, NifDecodeMode.Strict).IsComplete);
+    }
+
+    /// <summary>
+    ///     Cut-2 slice K1: the in-bound 20.0.0.4 scene graph's header reads through the legacy branch, every one of its
+    ///     eight blocks decodes strictly against the measure walk's size (an NiTriStripsData and an NiMaterialProperty at
+    ///     their 20.0.0.4, BS 11 layouts included), the layout tiles to its one root, and the node name is the inline
+    ///     string. Control: read at the 20.2.0.7 layout, the same four bytes the inline name starts with are a string-table
+    ///     index outside the legacy header's empty table (the decoder keeps no string table at this version), so a
+    ///     20.2.0.7 reading could not name the node.
+    /// </summary>
+    [Fact]
+    public void LegacySkeleton_DecodesEveryBlockStrictly()
+    {
+        var bytes = NifKf2004Fixtures.BuildSkeleton();
+        var decoder = NifDecodingTestSupport.Open(bytes);
+        Assert.Equal(NifKf2004Fixtures.SkeletonBlockTypes,
+            decoder.Header.BlockTypeIndices.Select(i => decoder.Header.BlockTypeNames[i]).ToArray());
+        Assert.Equal(new[] { 0 }, decoder.ValidateLayout().Roots.ToArray());
+        for (var i = 0; i < decoder.BlockCount; i++)
+        {
+            var block = decoder.Decode(i, NifDecodeMode.Strict);
+            Assert.True(block.IsComplete, $"block {i} ({block.Type}) did not decode completely.");
+        }
+
+        var root = decoder.Decode(0, NifDecodeMode.Strict).Root;
+        Assert.Equal(NifKf2004Fixtures.SceneGraphNodeName, root.Get<NifSizedStringValue>("Name").Text);
+        var data = decoder.Decode(5, NifDecodeMode.Strict).Root;
+        Assert.Equal(4, data.Get<NifIntegerValue>("Num Vertices").Value);
+        Assert.Equal(1, data.Get<NifIntegerValue>("Num Strips").Value);
+
+        var nameSpan = decoder.Decode(0, NifDecodeMode.Strict).Spans.Single(static span => span.Path == "Name");
+        var asIndex = BitConverter.ToInt32(bytes, nameSpan.Offset);
+        Assert.Equal(NifKf2004Fixtures.SceneGraphNodeName.Length, asIndex);
+        Assert.Equal(0, decoder.Header.Strings.Count);
+        Assert.True(asIndex >= decoder.Header.Strings.Count,
+            $"read as a 20.2.0.7 string index, {asIndex} would resolve in a {decoder.Header.Strings.Count}-entry table");
     }
 }

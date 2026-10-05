@@ -13,11 +13,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     The NIF model reader (design section 2.3, plan sections 2 and 3; cut-1b plan section 4, slice 10; cut 2): 20.2.0.7,
 ///     user 11, a scene graph at BS 14, 21, 26, 32 and 34 or a <c>.kf</c> animation stream at those and BS 24, 25, 27, 28,
-///     30, 31 and 33, in either byte order, and since cut 2 a <c>.kf</c> animation stream at the one pre-20.2.0.5 key,
-///     little-endian 20.0.0.4 at user 10 or 11, BS 11 (<see cref="NifModelProbe.IsLegacyKfKey" />: the Oblivion-era
-///     <c>.kf</c> identity, of which FNV ships five files, bounded to the eight block types measured on them,
-///     <see cref="NifModelProbe.LegacyKfBlockTypes" />), read straight into Shared's <see cref="ModelDocument" /> with an
-///     independent census of every header block.
+///     30, 31 and 33, in either byte order, and since cut 2 the one pre-20.2.0.5 key, little-endian 20.0.0.4 at user 10 or
+///     11, BS 11 (<see cref="NifModelProbe.IsLegacyKfKey" />: the Oblivion-era identity), as a <c>.kf</c> animation stream
+///     bounded to the eight block types measured on the five FNV-shipped files
+///     (<see cref="NifModelProbe.LegacyKfBlockTypes" />) and, since cut-2 slice K1, as a scene graph bounded to the 69 block
+///     types of the 34 Oblivion 20.0.0.4 skeletons (<see cref="NifModelProbe.LegacySceneGraphBlockTypes" />), read for its
+///     nodes (<see cref="NifModelLegacySceneGraphReader" />); read straight into Shared's <see cref="ModelDocument" /> with
+///     an independent census of every header block.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -60,6 +62,17 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         and so is a stream whose blocks use a type outside the eight measured ones
 ///         (<see cref="NifModelProbe.LegacyKfBlockTypeRejection" />, the rule the probe and the Python gate probe apply),
 ///         before any block is decoded.
+///     </para>
+///     <para>
+///         Cut-2 slice K1: a 20.0.0.4 file whose roots are NiAVObjects is a scene graph, read when every block's type is
+///         one of <see cref="NifModelProbe.LegacySceneGraphBlockTypes" /> (else refused with the <c>later-cut(2)</c> reason
+///         naming the first other type, <see cref="NifModelProbe.GraphScopeRejection" />). Both 20.0.0.4 bounds are first
+///         applied to the header's block table before the decoder relies on the legacy measure walk
+///         (<see cref="NifModelProbe.LegacyBlockTableRejection" />), so a type outside them is declined precisely even when
+///         its layout cannot be walked. Every block of such a scene graph decodes strictly (its size comes from the
+///         measure walk alone), and <see cref="NifModelLegacySceneGraphReader" /> types its nodes and keeps every other
+///         block as native state; the same scene graph read as the skeleton of a 20.0.0.4 <c>.kf</c>
+///         (<see cref="NifModelAnimationStreamReader" />) lets that stream bind.
 ///     </para>
 ///     <para>
 ///         Cut 2, cameras: after the animation stage, <see cref="NifModelCameraReader" /> types every placed NiCamera as a
@@ -190,14 +203,19 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
                 $"The NIF declares {info.BlockCount} blocks, more than the {MaximumBlocks} the model budgets allow.");
         }
 
+        if (NifModelProbe.LegacyBlockTableRejection(bytes, info) is { } legacyRejection)
+        {
+            throw new NotSupportedException(legacyRejection);
+        }
+
         var schema = NifSchema.LoadEmbedded();
         var decoder = new NifBlockDecoder(schema, info, bytes);
         var footer = decoder.ValidateLayout();
         var census = NifModelCoverage.Census(decoder.Header);
         var isAnimationStream = IsAnimationStream(schema, info, footer);
         if (!isAnimationStream &&
-            NifModelProbe.GraphScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian)
-                is { } graphRejection)
+            NifModelProbe.GraphScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian,
+                info.Blocks.Select(static block => block.TypeName)) is { } graphRejection)
         {
             throw new NotSupportedException(graphRejection);
         }
@@ -209,12 +227,21 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
             throw new NotSupportedException(typeRejection);
         }
 
-        var blocks = DecodeBlocks(decoder, schema, info, cancellationToken);
+        var legacySceneGraph = !isAnimationStream &&
+                               NifModelProbe.IsLegacyKfKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
+                                   info.IsBigEndian);
+        var blocks = DecodeBlocks(decoder, schema, info, legacySceneGraph, cancellationToken);
         var state = new NifModelReadState(item, context.NativeDetail, bytes, sha256, info, schema, decoder, footer,
             blocks);
         if (isAnimationStream)
         {
             return NifModelAnimationStreamReader.Read(FormatId, state, context, cache, census, units, platform,
+                cancellationToken);
+        }
+
+        if (legacySceneGraph)
+        {
+            return NifModelLegacySceneGraphReader.Read(FormatId, state, context, census, units, platform,
                 cancellationToken);
         }
 
@@ -410,18 +437,27 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
 
     /// <summary>
     ///     Decodes every block once: NiNode subclasses and the geometry types strictly, every other block tolerantly (a
-    ///     strict failure is corrupt input).
+    ///     strict failure is corrupt input); every block of a 20.0.0.4 scene graph strictly (cut-2 slice K1).
     /// </summary>
+    /// <param name="decoder">The block decoder.</param>
+    /// <param name="schema">The nif.xml definitions.</param>
+    /// <param name="info">NifParser's header and block table.</param>
+    /// <param name="everyBlockStrict">
+    ///     True for a 20.0.0.4 scene graph: its header stores no block sizes, so each block's size is the legacy measure
+    ///     walk's alone and every block, whatever its type, must decode exactly against it; a block that does not would
+    ///     misplace every later block.
+    /// </param>
+    /// <param name="cancellationToken">Observed per block.</param>
     /// <exception cref="InvalidDataException">A strictly decoded block does not decode exactly.</exception>
     internal static NifDecodedBlock[] DecodeBlocks(NifBlockDecoder decoder, NifSchema schema, NifInfo info,
-        CancellationToken cancellationToken)
+        bool everyBlockStrict, CancellationToken cancellationToken)
     {
         var blocks = new NifDecodedBlock[info.Blocks.Count];
         for (var i = 0; i < blocks.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var type = info.Blocks[i].TypeName;
-            var mode = schema.Inherits(type, "NiNode") || NifModelGeometryReader.IsStrictType(type)
+            var mode = everyBlockStrict || schema.Inherits(type, "NiNode") || NifModelGeometryReader.IsStrictType(type)
                 ? NifDecodeMode.Strict
                 : NifDecodeMode.Tolerant;
             try

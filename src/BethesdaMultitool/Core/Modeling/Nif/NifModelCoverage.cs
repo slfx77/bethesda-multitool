@@ -30,7 +30,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     stage (<see cref="NifModelAnimationReader" />) is one of those sub-readers: its per-block decisions join the
 ///     others (Typed wins), and an animation block it made no decision about takes its plan 2.1 table row
 ///     (<see cref="NifModelAnimationCoverage.TableRow" />, particle and camera field-of-view reach included) instead
-///     of the retired 'later-cut(1b): animation' reason.
+///     of the retired 'later-cut(1b): animation' reason. Since cut-2 slice K1 a 20.0.0.4 scene graph is classified by
+///     <see cref="ClassifyLegacySceneGraph" />: only its placed nodes are Typed.
 /// </remarks>
 internal static class NifModelCoverage
 {
@@ -220,6 +221,17 @@ internal static class NifModelCoverage
     /// <summary>Reason for any block type the cut-1a tables do not name.</summary>
     public const string FallbackReason = "not typed in cut 1a";
 
+    /// <summary>
+    ///     Reason for a block of a 20.0.0.4 scene graph (cut-2 slice K1) that the read keeps native although the same type
+    ///     is typed or decided at 20.2.0.7: placed geometry and its data, properties, textures, controllers,
+    ///     interpolators and key data. Only the node hierarchy is typed at this version; the block's 20.0.0.4 layout was
+    ///     walked exactly (every block of such a file decodes strictly) and its decoded fields are native state. Havok,
+    ///     particle and extra-data blocks keep their own category reasons.
+    /// </summary>
+    public const string LegacyNodesOnlyReason =
+        "later-cut(2): a 20.0.0.4 scene graph is read for its nodes only (K1); this block's 20.0.0.4 layout is walked " +
+        "exactly and kept as native state";
+
     private const string AvObjectType = "NiAVObject";
 
     /// <summary>The plan's node table: NiNode subclasses whose semantics are the typed node alone.</summary>
@@ -369,6 +381,73 @@ internal static class NifModelCoverage
         return reason is null
             ? new ModelSourceClassification(identity, ModelSourceCoverageKind.Typed)
             : new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, reason);
+    }
+
+    /// <summary>
+    ///     Classifies one block of a 20.0.0.4 scene graph (cut-2 slice K1,
+    ///     <see cref="NifModelLegacySceneGraphReader" />): a sub-reader's decision first (the layer and palette readers,
+    ///     the only ones that run), then the reachability rules of <see cref="Classify" />, then the plan's node table
+    ///     Typed (a placed NiNode); a Havok, particle, extra-data, other-node, camera, light, multibound or marker block
+    ///     keeps its category reason (<see cref="CategoryReason" />), and every other block, the placed geometry types
+    ///     included (their node is placed, their geometry is not read at this version), is NativeOnly
+    ///     <see cref="LegacyNodesOnlyReason" />.
+    /// </summary>
+    /// <param name="schema">The nif.xml definitions.</param>
+    /// <param name="blockIndex">The block.</param>
+    /// <param name="type">Its type name.</param>
+    /// <param name="producedNode">Whether the block was placed as at least one node.</param>
+    /// <param name="referenceReachable">Whether the block is reachable from the footer roots through Ref links.</param>
+    /// <param name="disposition">A sub-reader's decision for the block, which takes precedence when present.</param>
+    public static ModelSourceClassification ClassifyLegacySceneGraph(NifSchema schema, int blockIndex, string type,
+        bool producedNode, bool referenceReachable, NifModelBlockDisposition? disposition = null)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentNullException.ThrowIfNull(type);
+        var identity = Identity(blockIndex);
+        if (disposition is { } decided)
+        {
+            return new ModelSourceClassification(identity, decided.Kind, decided.Reason);
+        }
+
+        if (!producedNode)
+        {
+            if (!referenceReachable)
+            {
+                return new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, UnreachableReason);
+            }
+
+            if (schema.Inherits(type, AvObjectType))
+            {
+                return new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly,
+                    OutsideHierarchyReason);
+            }
+        }
+
+        var reason = LegacyCategoryReason(schema, type);
+        return reason is null
+            ? new ModelSourceClassification(identity, ModelSourceCoverageKind.Typed)
+            : new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, reason);
+    }
+
+    /// <summary>
+    ///     The NativeOnly reason of a 20.0.0.4 scene-graph block type (<see cref="ClassifyLegacySceneGraph" />), or null
+    ///     for the plan's typed node types.
+    /// </summary>
+    private static string? LegacyCategoryReason(NifSchema schema, string type)
+    {
+        if (NifModelGeometryReader.IsGeometryType(type) || schema.Inherits(type, "NiTriBasedGeom"))
+        {
+            return LegacyNodesOnlyReason;
+        }
+
+        var reason = CategoryReason(schema, type);
+        return reason switch
+        {
+            null => null,
+            HavokReason or ParticleNodeReason or ParticleReason or ExtraDataReason or OtherNodeReason or
+                CameraLightReason or MultiBoundReason or MarkerReason => reason,
+            _ => LegacyNodesOnlyReason
+        };
     }
 
     /// <summary>

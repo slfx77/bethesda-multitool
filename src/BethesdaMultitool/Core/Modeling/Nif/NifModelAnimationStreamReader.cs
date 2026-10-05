@@ -35,7 +35,12 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///             The skeleton is read through the cache's companion budget into its own read state, parsed, checked against
 ///             the scene-graph key, decoded as the reader decodes a <c>.nif</c> and walked by the cut-1a node reader; its
 ///             geometry, collision, materials and skins are not read (D12). Its node and palette diagnostics describe the
-///             document's nodes and join the document.
+///             document's nodes and join the document. Since cut-2 slice K1 a 20.0.0.4 skeleton is read the same way
+///             when every block's type is one of <see cref="NifModelProbe.LegacySceneGraphBlockTypes" /> (the 69 types of
+///             the 34 Oblivion 20.0.0.4 skeletons; its node names are inline strings, compared by the same exact bytes),
+///             every one of its blocks decoded strictly as <see cref="NifModelLegacySceneGraphReader" /> decodes them, so
+///             a 20.0.0.4 <c>.kf</c> binds to its 20.0.0.4 skeleton; a skeleton with any other type is refused with the
+///             <c>later-cut(2)</c> reason naming it.
 ///         </item>
 ///         <item>
 ///             The clips: <see cref="NifModelAnimationReader.ReadKf(NifModelReadState, NifModelNodeGraph, NifPackedPlatformSelection, CancellationToken)" />
@@ -236,8 +241,10 @@ internal static class NifModelAnimationStreamReader
     }
 
     /// <summary>
-    ///     Reads the resolved skeleton's node graph: parsed, checked against the scene-graph key, every block decoded as
-    ///     the reader decodes a <c>.nif</c>, walked by the cut-1a node reader (reachability, palette names, nodes).
+    ///     Reads the resolved skeleton's node graph: parsed, checked against the scene-graph key (since cut-2 slice K1 the
+    ///     20.0.0.4 key over its 69 measured block types too: the header's block table before any block is decoded, then
+    ///     NifParser's), every block decoded as the reader decodes a <c>.nif</c> (every block strictly at 20.0.0.4), walked
+    ///     by the cut-1a node reader (reachability, palette names, nodes).
     /// </summary>
     private static NifModelNodeGraph ReadSkeleton(string path, ModelSourceItem item, byte[] bytes, string sha256,
         List<SceneDiagnostic> diagnostics, CancellationToken cancellationToken)
@@ -247,7 +254,9 @@ internal static class NifModelAnimationStreamReader
                        $"The skeleton '{path}' header could not be parsed (truncated or malformed).");
         var rejection =
             NifModelProbe.ScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian) ??
-            NifModelProbe.GraphScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian);
+            NifModelProbe.LegacyBlockTableRejection(bytes, info) ??
+            NifModelProbe.GraphScopeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian,
+                info.Blocks.Select(static block => block.TypeName));
         if (rejection is not null)
         {
             throw new NotSupportedException($"The skeleton '{path}' is not a scene graph the reader reads: {rejection}");
@@ -270,7 +279,9 @@ internal static class NifModelAnimationStreamReader
                 throw new NotSupportedException($"The skeleton '{path}' is a .kf animation stream, not a scene graph.");
             }
 
-            var blocks = NifModelReader.DecodeBlocks(decoder, schema, info, cancellationToken);
+            var legacy = NifModelProbe.IsLegacyKfKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
+                info.IsBigEndian);
+            var blocks = NifModelReader.DecodeBlocks(decoder, schema, info, legacy, cancellationToken);
             var skeletonState = new NifModelReadState(item, ModelNativeDetail.Metadata, bytes, sha256, info, schema,
                 decoder, footer, blocks);
             var reachable = NifModelCoverage.ReferenceReachability(blocks, footer.Roots, cancellationToken);
