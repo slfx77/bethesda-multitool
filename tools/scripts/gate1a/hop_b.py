@@ -125,19 +125,26 @@ def selected_skin_indices(nodes, skins, draws_mesh):
     return [index for index in range(len(skins)) if index in used]
 
 
+def source_layer_plan(dump, render, selection_mode):
+    """Apply source-only layer policy after complete declaration validation, retaining original morph identities."""
+    default_scene = getattr(dump, 'default_scene_index', dump.document.get('defaultSceneIndex', 0))
+    if type(default_scene) is not int or not 0 <= default_scene < len(dump.scenes):
+        raise ValueError('default scene index %r is outside the source domain' % default_scene)
+    animations = getattr(dump, 'animations', dump.document.get('animations') or [])
+    morph_nodes = [track.get('nodeIndex') for animation in animations
+                   for key in ('morphTracks', 'morphTargetTracks') for track in animation.get(key) or []]
+    return rules.layer_plan(dump.nodes, dump.scenes, dump.skins, dump.document.get('layerSets') or [],
+                            [bool(primitives) for primitives in render], mode=selection_mode, morph_nodes=morph_nodes)
+
+
 def selected_draw_membership(dump, selection_mode='Default'):
     """Exact source-ordered drawable identities, derived before looking at GLB names or fidelity."""
     def require_index(value, domain, label):
         if type(value) is not int or not 0 <= value < len(domain):
             raise ValueError('%s index %r is outside the source domain' % (label, value))
 
-    for node in dump.nodes:
-        if node.get('meshIndex') is not None:
-            require_index(node['meshIndex'], dump.meshes, 'node mesh')
-    render = [[i for i, primitive in enumerate(mesh['primitives']) if primitive.purpose in (None, 'Render')]
-              for mesh in dump.meshes]
-    plan = rules.layer_plan(dump.nodes, dump.scenes, dump.skins, dump.document.get('layerSets') or [],
-                            [bool(primitives) for primitives in render], mode=selection_mode)
+    render = rules.source_render_primitives(dump.nodes, dump.meshes, dump.materials)
+    plan = source_layer_plan(dump, render, selection_mode)
     selected = {node['meshIndex'] for i, node in enumerate(dump.nodes) if plan['drawsMesh'][i]}
     mesh_indices = [i for i in range(len(dump.meshes)) if i in selected]
     used_materials = set()
@@ -328,9 +335,8 @@ def check_nodes(result, glb, dump, pairing=None, selection_mode='Default'):
                             (mode, selection_mode)))
         return
     try:
-        plan = rules.layer_plan(dump.nodes, dump.scenes, dump.skins, dump.document.get('layerSets') or [],
-                                [any(p.purpose in (None, 'Render') for p in m['primitives']) for m in dump.meshes],
-                                mode=selection_mode)
+        render = rules.source_render_primitives(dump.nodes, dump.meshes, dump.materials)
+        plan = source_layer_plan(dump, render, selection_mode)
         skin_output = {source: output for output, source in enumerate(
             selected_skin_indices(dump.nodes, dump.skins, plan['drawsMesh']))}
     except ValueError as failure:
