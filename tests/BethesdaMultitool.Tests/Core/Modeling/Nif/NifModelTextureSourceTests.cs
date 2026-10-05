@@ -158,12 +158,13 @@ public class NifModelTextureSourceTests
     /// <summary>
     ///     A DX10 format Shared's inspection refuses (BC6H_UF16, DXGI 95, and half-float RGBA, DXGI 10) keeps its
     ///     original bytes with BMT's header-only descriptor (mips Unknown, the format named) and the dds-header
-    ///     diagnostic, so the row stays honest without a pixel path. Control: typed BC7 (98), the same shape through
-    ///     the same reader, takes the inspected path with no diagnostic and an Authored level zero.
+    ///     diagnostic, so the row stays honest without a pixel path; since cut-2 TEXTURES-BC T1 the uncompressed
+    ///     half-float format names its compression as none rather than leaving it unknown. Control: typed BC7 (98), the
+    ///     same shape through the same reader, takes the inspected path with no diagnostic and an Authored level zero.
     /// </summary>
     [Theory]
     [InlineData(95u, 16, "BC6H", true)]
-    [InlineData(10u, 128, null, true)]
+    [InlineData(10u, 128, "none", true)]
     [InlineData(98u, 16, "BC7", false)]
     public void SharedRefusedFormats_UseTheHeaderPathWithADiagnostic(uint dxgiFormat, int dataBytes,
         string? compression, bool refused)
@@ -186,8 +187,8 @@ public class NifModelTextureSourceTests
     /// <summary>
     ///     A legacy numeric-FourCC float DDS (D3DFMT 113, the header BMT's own BA2 extraction writes for
     ///     R16G16B16A16_FLOAT) keeps its original bytes, names the code in hex under the FourCC namespace and carries
-    ///     the dds-header diagnostic. Control in the same run: a DXT1 of the same extent takes the inspected path with
-    ///     no diagnostic.
+    ///     the dds-header diagnostic; since cut-2 TEXTURES-BC T1 its compression is none (uncompressed half floats), not
+    ///     unknown. Control in the same run: a DXT1 of the same extent takes the inspected path with no diagnostic.
     /// </summary>
     [Fact]
     public void LegacyFloatFourCc_UsesTheHeaderPathWithADiagnostic()
@@ -202,7 +203,7 @@ public class NifModelTextureSourceTests
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(half)), floatSource.Original!.Sha256);
         Assert.Equal("FourCC", floatSource.Descriptor.PixelFormatNamespace);
         Assert.Equal("0x00000071", floatSource.Descriptor.PixelFormatCode);
-        Assert.Null(floatSource.Descriptor.Compression);
+        Assert.Equal("none", floatSource.Descriptor.Compression);
         Assert.Single(document.Diagnostics, d => d.Code == NifModelTextureSource.DdsHeaderDiagnostic);
         Assert.Equal("DXT1", controlSource.Descriptor.PixelFormatCode);
         Assert.Equal(SceneTextureMipPresence.Authored, controlSource.Descriptor.MipLevels[0].Presence);
