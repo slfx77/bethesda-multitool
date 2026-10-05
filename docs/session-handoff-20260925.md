@@ -684,22 +684,38 @@ failure is retained. The fixture-only repair passes a fresh Full rebuild (314
 unchanged test-project warnings) and all 34 focused plus 60 neighboring cases,
 with zero failures/skips and unchanged production assemblies. Source-v3 binds
 2,336 files; payload-v2 binds 105 runtime files. Evidence lives in
-`TestOutput/bs6-composition-metadata-validation-20261005/`. Canonical integration,
-deliberate BMT adoption and the original 45-level/L8 retail checks remain open.
+`TestOutput/bs6-composition-metadata-validation-20261005/`. Foundation integrated
+the exact three paths at canonical `1531b5d3` after verifying the existing evidence;
+no duplicate Foundation execution occurred. Deliberate BMT adoption and the original
+45-level/L8 retail checks remain open.
 The inherited malformed-UTF-16 replacement behavior is not newly qualified.
 
 BMT `1dfbb0dd` checkpoints the classic Blender manifest bridge after 13 Python
 controls pass. Its first log-recorder failure is preserved and adjudicated.
 Only the manifest-selection prerequisite is closed; newer Hop D rules,
-source-bound carriers and actual Blender gates remain open. The Shared four-path
-Conversion dump grant and three-path BMT CLI candidate are staged, unexecuted.
-A separate five-path pre-Plan source-snapshot grant is recorded in the live
-mailbox (`package-source-snapshot-claim-20261005/`, manifest `c4707674...`).
-Classic companion GUIDs change on each open, so two independent reads cannot
-establish exact original-carrier byte equality. Preserve IDs and capture the
-admitted source document before writer work; its source candidate is in preparation.
-The grant preserves cooperative cancellation and ordinary input retirement on
-alias refusal; BMT must guard output collisions before opening destructive streams.
+source-bound carriers and actual Blender gates remain open.
+
+Owned Shared `39cbf5c2` checkpoints the four-path explicit Conversion dump component.
+The Full build has 757 inherited warnings, zero errors and no new diagnostic identities;
+all five compiler groups are fresh. Source/PDB/payload checks bind 2,337 source files
+and 105 runtime files. Actual focused31 and neighbors59 pass with zero failures/skips.
+Two previous attempts stopped before test launch when memory fell below the unchanged
+6 GiB minimum; retain those zero-test refusals. Evidence: `conversion-dump-validation-20261005/`,
+source `e75265f7...`, payload `eb488231...`. Canonical integration and BMT adoption remain pending.
+
+The separate five-path pre-Plan source snapshot is frozen in
+`package-source-snapshot-candidate-20261005/` (manifest `f583fa73...`); its 46 focused
+plus 33 neighboring cases are unexecuted. Integrate only after the dump checkpoint
+and peer payload review, then run its prepared Full validation. Classic companion GUIDs
+change on each open: preserve IDs and capture the admitted document before writer work.
+The candidate preserves cooperative cancellation and ordinary input retirement on
+alias refusal. The BMT --purpose/sidecar/producer composition remains staged and unexecuted;
+it must guard known collisions before output opens and qualify both publications.
+
+`hop-d-version-feature-plan-20261005/MAP.md` maps versions 8-17 to native fields and
+missing independent controls. Hop D still stops at version 7. Palette rows, authored
+rest visibility and cameras are first; later native pose/normal/root/rest-channel checks
+and the orthogonal exact-source carrier hook remain open. Raising a ceiling alone is not acceptance.
 
 The 114-path K3/HALF/morph composition and additive three-path K4 prerequisite
 remain staged, uncompiled and unexecuted. The source7 preparation is a design,
