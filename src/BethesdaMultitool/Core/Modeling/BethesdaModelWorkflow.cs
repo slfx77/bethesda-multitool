@@ -95,7 +95,25 @@ public static class BethesdaModelWorkflow
     public const string ArchiveKinds = ".bsa, .ba2, an XnGine .bs6 or a Redguard .rob";
 
     /// <summary>The registered Blender writer format.</summary>
-    private const string BlendFormat = "blend";
+    public const string BlendFormat = "blend";
+
+    /// <summary>
+    ///     The Blender writer's option key naming its executable or installation folder for one run (<c>--blender</c>,
+    ///     design section 3.3); Shared's writer reads the same key (<c>BlendWriterOptions.BlenderKey</c>).
+    /// </summary>
+    public const string BlenderOptionKey = "blender";
+
+    /// <summary>
+    ///     The Blender writer's option key of the job memory ceiling in GiB (<c>--blender-memory</c>); Shared's
+    ///     <c>BlendWriterOptions.MemoryKey</c>.
+    /// </summary>
+    public const string BlenderMemoryOptionKey = "blender-memory";
+
+    /// <summary>
+    ///     The Blender writer's option key of the whole-run deadline in minutes (<c>--blender-timeout</c>); Shared's
+    ///     <c>BlendWriterOptions.TimeoutKey</c>.
+    /// </summary>
+    public const string BlenderTimeoutOptionKey = "blender-timeout";
 
     /// <summary>The refusal of <c>--entry</c> on an input that is not an archive.</summary>
     private const string EntryNeedsArchive =
@@ -126,6 +144,127 @@ public static class BethesdaModelWorkflow
     public static ModelWriterRegistry CreateWriters(ExternalToolSettings? settings = null)
     {
         return new ModelWriterRegistry([new ModelGlbWriter(), new ModelBlendWriter(settings)]);
+    }
+
+    /// <summary>
+    ///     The Blender writer's option bag for one run (design section 3.3: <c>--blender</c>, <c>--blender-memory</c> and
+    ///     <c>--blender-timeout</c>): each given value under the Shared writer's key, exactly as typed, and no key for an
+    ///     omitted one, so Shared's defaults (<see cref="BlenderWriterDefaults" />) and its discovery apply. Nothing is
+    ///     interpreted here; <see cref="ValidateBlenderWriterOptions" /> and the writer's preflight validate the values.
+    /// </summary>
+    /// <param name="blender">The Blender executable or installation folder, or null for the saved setting and discovery.</param>
+    /// <param name="memory">The job memory ceiling in GiB as typed, or null for Shared's default.</param>
+    /// <param name="timeout">The whole-run deadline in minutes as typed, or null for Shared's default.</param>
+    /// <returns>The bag, empty when no Blender option was given.</returns>
+    public static IReadOnlyDictionary<string, string> CreateBlenderWriterOptions(string? blender, string? memory,
+        string? timeout)
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (blender is not null)
+        {
+            options[BlenderOptionKey] = blender;
+        }
+
+        if (memory is not null)
+        {
+            options[BlenderMemoryOptionKey] = memory;
+        }
+
+        if (timeout is not null)
+        {
+            options[BlenderTimeoutOptionKey] = timeout;
+        }
+
+        return options;
+    }
+
+    /// <summary>
+    ///     Checks a Blender writer option bag by Shared's own rules (a fully qualified <c>blender</c> path; positive decimal
+    ///     <c>blender-memory</c> and <c>blender-timeout</c> within Shared's bounds) through the package-only preflight
+    ///     (<see cref="ModelBlendWriter.PreflightPackage" />), which reads no file, locates no Blender and starts nothing.
+    ///     A selection that is well formed but stale is found only by the full preflight (<see cref="PreflightWriterAsync" />).
+    /// </summary>
+    /// <param name="options">The option bag.</param>
+    /// <returns>The writer's refusal (<see cref="RefusalText" />), or null when the bag is valid.</returns>
+    public static string? ValidateBlenderWriterOptions(IReadOnlyDictionary<string, string> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        try
+        {
+            _ = ModelBlendWriter.PreflightPackage(options);
+            return null;
+        }
+        catch (ArgumentException failure)
+        {
+            return RefusalText(failure);
+        }
+    }
+
+    /// <summary>
+    ///     A writer's refusal as the user reads it: the exception's message without the parameter-name suffix the runtime
+    ///     appends to an <see cref="ArgumentException" /> message (such as " (Parameter 'value')"), which names a Shared
+    ///     method parameter rather than anything on the command line.
+    /// </summary>
+    /// <param name="failure">The writer's exception.</param>
+    /// <returns>The message, without that suffix when it ends with it.</returns>
+    public static string RefusalText(Exception failure)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        if (failure is ArgumentException { ParamName: { Length: > 0 } name })
+        {
+            var suffix = " (Parameter '" + name + "')";
+            if (failure.Message.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return failure.Message[..^suffix.Length];
+            }
+        }
+
+        return failure.Message;
+    }
+
+    /// <summary>
+    ///     The Blender writer's defaults for the options a run leaves out, as Shared's validated option bag states them
+    ///     (<c>blender-memory</c> in GiB and <c>blender-timeout</c> in minutes; the design's 4 and 10), read through the
+    ///     package-only preflight, which locates nothing.
+    /// </summary>
+    /// <returns>The validated defaults, keyed as <see cref="CreateBlenderWriterOptions" /> keys them.</returns>
+    public static IReadOnlyDictionary<string, string> BlenderWriterDefaults()
+    {
+        return ModelBlendWriter.PreflightPackage(new Dictionary<string, string>(StringComparer.Ordinal)).Options;
+    }
+
+    /// <summary>
+    ///     Runs the selected writer's preflight once before a conversion is planned (design section 3.4: "call the
+    ///     writer's Preflight (with --format blend, a missing or too-old Blender is a plan error)"), and returns the
+    ///     writer's refusal instead of throwing it: an explicit (<c>--blender</c>) or saved Blender selection that is
+    ///     missing, unreadable, not executable, of unknown version or older than the minimum (no fall-through on a bad
+    ///     override, design section 3.9), an unreadable settings store, or an option value the writer rejects. Preflight
+    ///     reads files and version metadata only and never starts Blender. A Blender that discovery does not find is not
+    ///     a refusal here: the Shared planner reports it as the <c>writer-executable-missing</c> plan error.
+    /// </summary>
+    /// <param name="options">The conversion options, with the writer's option bag.</param>
+    /// <param name="toolSettings">The shared external-tool settings, or null for the default per-user store.</param>
+    /// <param name="cancellationToken">Cancels the preflight.</param>
+    /// <returns>The refusal text (<see cref="RefusalText" />), or null when the writer accepted the run.</returns>
+    /// <remarks>
+    ///     The Shared planner records a preflight <see cref="ArgumentException" /> as a <c>writer-preflight</c> plan error
+    ///     (exit 2), but the Blender writer reports a stale selection as <see cref="InvalidDataException" />, which the
+    ///     planner does not catch (Shared <c>ModelOutputPlanner.IsPlanningFailure</c> at 78c4ef42), so without this check
+    ///     the run would end in that exception (exit 1) rather than the design's plan error (exit 2, section 3.6).
+    /// </remarks>
+    public static async Task<string?> PreflightWriterAsync(ModelConvertOptions options,
+        ExternalToolSettings? toolSettings = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        try
+        {
+            await CreateWriters(toolSettings).PreflightAsync(options, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception failure) when (failure is InvalidDataException or ArgumentException)
+        {
+            return RefusalText(failure);
+        }
     }
 
     /// <summary>
@@ -567,11 +706,16 @@ public static class BethesdaModelWorkflow
     ///     The skeleton file every <c>.kf</c> input binds to (<c>--skeleton</c>), or null for each to walk up to its own
     ///     nearest ancestor <c>skeleton.nif</c>.
     /// </param>
+    /// <param name="toolSettings">
+    ///     The shared external-tool settings the Blender writer locates Blender through (after an explicit
+    ///     <c>blender</c> option in <paramref name="options" />), or null for the default per-user store.
+    /// </param>
     /// <returns>The Shared per-item results; returned handles are retired before the sources close.</returns>
     /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     public static async Task<ModelConvertResult> ConvertAsync(string input, string? entry, string output,
         ModelConvertOptions options, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null,
+        ExternalToolSettings? toolSettings = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentNullException.ThrowIfNull(options);
@@ -616,7 +760,7 @@ public static class BethesdaModelWorkflow
                 appOptions: CreateAppOptions(game, platform: platform, skeleton: skeletonCompanion?.Path,
                     classicInstall: install),
                 companionResolver: resolver);
-            var writers = CreateWriters();
+            var writers = CreateWriters(toolSettings);
             var result = await new ModelConvertOperation(new ModelOutputPlanner(CreateReaders(), writers), writers,
                 memory ?? ModelProcessMemoryObserver.CreateGate()).ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
             await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
