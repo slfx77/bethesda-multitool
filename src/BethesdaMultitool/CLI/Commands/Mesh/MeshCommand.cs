@@ -6,6 +6,8 @@ using System.Text.Json;
 using BethesdaMultitool.Core.Modeling;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection;
+using Slfx77.Multitool.Core.Settings;
+using Slfx77.Multitool.Media.Blender;
 
 namespace BethesdaMultitool.CLI.Commands.Mesh;
 
@@ -23,6 +25,16 @@ internal static class MeshCommand
     /// <summary>The input description of the commands that read one model: a loose file, or one archive entry.</summary>
     internal const string SingleInputDescription =
         "A model file, or an archive (" + BethesdaModelWorkflow.ArchiveKinds + ") with --entry";
+
+    /// <summary>The usage error of a Blender option given with another writer (the GLB writer takes no options).</summary>
+    internal const string BlenderOptionsNeedBlend =
+        "--blender, --blender-memory and --blender-timeout apply to --format blend only.";
+
+    /// <summary>The plan-error label of a writer preflight refusal, as the Shared convert formatter prints one.</summary>
+    internal const string PreflightRefusalPrefix = "plan error [writer-preflight]: ";
+
+    /// <summary>The writers <c>mesh convert --format</c> accepts.</summary>
+    private static readonly string[] ConvertFormats = ["glb", BethesdaModelWorkflow.BlendFormat];
 
     /// <summary>
     ///     Maps a parse error on a <c>mesh</c> command to <see cref="UsageExitCode" />, as AWE's model shell does;
@@ -106,9 +118,12 @@ internal static class MeshCommand
         var skeleton = CreateSkeletonOption();
         var dataRoot = CreateDataRootOption();
         var format = new Option<string>("--format") { Description = "Output writer", DefaultValueFactory = _ => "glb" };
-        format.AcceptOnlyFromAmong("glb", "blend");
+        format.AcceptOnlyFromAmong(ConvertFormats);
         var scale = CreateScaleOption();
         var overwrite = new Option<bool>("--overwrite") { Description = "Replace existing model outputs; reports are never overwritten" };
+        var blender = CreateBlenderOption();
+        var blenderMemory = CreateBlenderMemoryOption();
+        var blenderTimeout = CreateBlenderTimeoutOption();
         var command = new Command("convert", "Convert models through the shared GLB or Blender writer");
         command.Arguments.Add(input);
         command.Arguments.Add(output);
@@ -120,11 +135,152 @@ internal static class MeshCommand
         command.Options.Add(format);
         command.Options.Add(scale);
         command.Options.Add(overwrite);
+        command.Options.Add(blender);
+        command.Options.Add(blenderMemory);
+        command.Options.Add(blenderTimeout);
+        command.Validators.Add(result =>
+            ValidateBlenderOptions(result, format, blender, blenderMemory, blenderTimeout));
         command.SetAction((parse, token) => ExecuteConvertAsync(parse.GetValue(input)!, parse.GetValue(output)!,
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(format)!, parse.GetValue(scale),
             parse.GetValue(overwrite), Console.Out, Console.Error, token, dataRoots: parse.GetValue(dataRoot),
-            platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton)));
+            platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton), blender: parse.GetValue(blender),
+            blenderMemory: parse.GetValue(blenderMemory), blenderTimeout: parse.GetValue(blenderTimeout)));
         return command;
+    }
+
+    /// <summary>
+    ///     The <c>--blender</c> option (design section 3.3): the Blender executable or its installation folder for this
+    ///     run, a fully qualified path. It overrides the saved shared setting and discovery, and a selection that is
+    ///     missing, unreadable or too old is an error, never a fall-through (design section 3.9).
+    /// </summary>
+    internal static Option<string?> CreateBlenderOption()
+    {
+        return new Option<string?>("--blender")
+        {
+            Description = string.Create(CultureInfo.InvariantCulture,
+                $"The Blender executable or its installation folder for this run, as a fully qualified path; it " +
+                $"overrides the saved shared setting and discovery, and a path that does not hold Blender " +
+                $"{BlenderToolDescriptor.MinimumVersion.ToString(2)} or later is an error (--format blend only)"),
+            HelpName = "path",
+            Arity = ArgumentArity.ExactlyOne
+        };
+    }
+
+    /// <summary>
+    ///     The <c>--blender-memory</c> option (design section 3.3): the Blender job's memory ceiling in GiB, passed to the
+    ///     Shared writer exactly as typed; omitted, Shared's default applies
+    ///     (<see cref="BethesdaModelWorkflow.BlenderWriterDefaults" />).
+    /// </summary>
+    internal static Option<string?> CreateBlenderMemoryOption()
+    {
+        var defaults = BethesdaModelWorkflow.BlenderWriterDefaults();
+        return new Option<string?>("--blender-memory")
+        {
+            Description = "The Blender job's memory ceiling in GiB, a decimal number greater than zero (default " +
+                          defaults[BethesdaModelWorkflow.BlenderMemoryOptionKey] + "; --format blend only)",
+            HelpName = "GiB",
+            Arity = ArgumentArity.ExactlyOne
+        };
+    }
+
+    /// <summary>
+    ///     The <c>--blender-timeout</c> option (design section 3.3): the Blender run's deadline in minutes, passed to the
+    ///     Shared writer exactly as typed; omitted, Shared's default applies
+    ///     (<see cref="BethesdaModelWorkflow.BlenderWriterDefaults" />).
+    /// </summary>
+    internal static Option<string?> CreateBlenderTimeoutOption()
+    {
+        var defaults = BethesdaModelWorkflow.BlenderWriterDefaults();
+        return new Option<string?>("--blender-timeout")
+        {
+            Description = "The Blender run's deadline in minutes, a decimal number greater than zero (default " +
+                          defaults[BethesdaModelWorkflow.BlenderTimeoutOptionKey] + "; --format blend only)",
+            HelpName = "minutes",
+            Arity = ArgumentArity.ExactlyOne
+        };
+    }
+
+    /// <summary>
+    ///     The parse-time check of the Blender options (a usage error, exit <see cref="UsageExitCode" />): they need
+    ///     <c>--format blend</c>, and their values must pass the Shared writer's own option rules
+    ///     (<see cref="BethesdaModelWorkflow.ValidateBlenderWriterOptions" />, which locates nothing). A well-formed but
+    ///     stale <c>--blender</c> path is refused by the writer's preflight when the command runs.
+    /// </summary>
+    /// <remarks>
+    ///     System.CommandLine runs a command's validators before its options' own arity and allowed-value checks, and
+    ///     <c>GetValue</c> throws (an unhandled exception, not a usage error) on a value those checks would refuse, as
+    ///     AWE's model shell records. So this reads the options' tokens without converting them: an option given without
+    ///     exactly one token, or a <c>--format</c> outside the accepted writers, is left to that option's own usage error.
+    /// </remarks>
+    internal static void ValidateBlenderOptions(CommandResult result, Option<string> format, Option<string?> blender,
+        Option<string?> memory, Option<string?> timeout)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(format);
+        if (!TryGetToken(result, blender, out var blenderText) || !TryGetToken(result, memory, out var memoryText) ||
+            !TryGetToken(result, timeout, out var timeoutText) || !TryGetToken(result, format, out var formatText))
+        {
+            return;
+        }
+
+        var options = BethesdaModelWorkflow.CreateBlenderWriterOptions(blenderText, memoryText, timeoutText);
+        if (options.Count == 0)
+        {
+            return;
+        }
+
+        // An omitted --format is the option's default; a value outside the accepted writers is its own error.
+        var writer = formatText ?? format.GetDefaultValue() as string;
+        if (writer is null || Array.IndexOf(ConvertFormats, writer) < 0)
+        {
+            return;
+        }
+
+        if (!string.Equals(writer, BethesdaModelWorkflow.BlendFormat, StringComparison.Ordinal))
+        {
+            result.AddError(BlenderOptionsNeedBlend);
+            return;
+        }
+
+        if (BethesdaModelWorkflow.ValidateBlenderWriterOptions(options) is { } refusal)
+        {
+            result.AddError(refusal);
+        }
+    }
+
+    /// <summary>
+    ///     The text of an option as the command line gave it, read without converting it: true with null when the option
+    ///     was not given, true with the token's text when it has exactly one token, and false when it has another count,
+    ///     which the option's own arity check reports.
+    /// </summary>
+    private static bool TryGetToken(CommandResult result, Option option, out string? text)
+    {
+        text = null;
+        if (result.GetResult(option) is not { Implicit: false } given)
+        {
+            return true;
+        }
+
+        if (given.Tokens.Count != 1)
+        {
+            return false;
+        }
+
+        text = given.Tokens[0].Value;
+        return true;
+    }
+
+    /// <summary>
+    ///     The conversion options <c>mesh convert</c> builds: the writer, scale and overwrite policy, and the Blender
+    ///     writer's option bag from the three Blender options
+    ///     (<see cref="BethesdaModelWorkflow.CreateBlenderWriterOptions" />; empty when none is given, as the GLB writer
+    ///     requires).
+    /// </summary>
+    internal static ModelConvertOptions CreateConvertOptions(string format, double scale, bool overwrite,
+        string? blender, string? blenderMemory, string? blenderTimeout)
+    {
+        return new ModelConvertOptions(format, scale, overwrite,
+            writerOptions: BethesdaModelWorkflow.CreateBlenderWriterOptions(blender, blenderMemory, blenderTimeout));
     }
 
     /// <summary>The archive entry option shared by the subcommands.</summary>
@@ -261,18 +417,51 @@ internal static class MeshCommand
         }
     }
 
-    /// <summary>Runs <c>mesh convert</c> and writes the Shared per-item accounting.</summary>
-    /// <returns>The Shared exit code, 1 for a failure outside a result, or 130 on cancellation.</returns>
+    /// <summary>
+    ///     Runs <c>mesh convert</c> and writes the Shared per-item accounting. The selected writer's preflight runs first
+    ///     (<see cref="BethesdaModelWorkflow.PreflightWriterAsync" />): its refusal, such as a stale <c>--blender</c> path,
+    ///     is a plan error printed with the writer's reason, and nothing is read or converted.
+    /// </summary>
+    /// <param name="input">A model file, a directory of models, or an archive.</param>
+    /// <param name="output">An output directory, or an exact file name for one input.</param>
+    /// <param name="entry">For an archive input, one entry to convert.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="format">The writer: <c>glb</c> or <c>blend</c>.</param>
+    /// <param name="scale">The finite positive multiplier applied after conversion to meters.</param>
+    /// <param name="overwrite">Whether existing model outputs may be replaced.</param>
+    /// <param name="standardOutput">Receives the Shared per-item accounting.</param>
+    /// <param name="error">Receives a refusal or a failure outside a result.</param>
+    /// <param name="cancellationToken">Cancels preflight, planning, reading, writing and external execution.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="dataRoots">Data folders to resolve textures from, earlier first; null or empty infers one.</param>
+    /// <param name="platform">The console platform of a big-endian input, or null.</param>
+    /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to, or null.</param>
+    /// <param name="blender">The <c>--blender</c> path, or null for the saved setting and discovery.</param>
+    /// <param name="blenderMemory">The <c>--blender-memory</c> text, or null for Shared's default.</param>
+    /// <param name="blenderTimeout">The <c>--blender-timeout</c> text, or null for Shared's default.</param>
+    /// <param name="toolSettings">The shared external-tool settings, or null for the default per-user store.</param>
+    /// <returns>
+    ///     The Shared exit code, <see cref="UsageExitCode" /> for a preflight refusal, 1 for a failure outside a result,
+    ///     or 130 on cancellation.
+    /// </returns>
     internal static async Task<int> ExecuteConvertAsync(string input, string output, string? entry, string? game,
         string format, double scale, bool overwrite, TextWriter standardOutput, TextWriter error,
         CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
-        string? platform = null, string? skeleton = null)
+        string? platform = null, string? skeleton = null, string? blender = null, string? blenderMemory = null,
+        string? blenderTimeout = null, ExternalToolSettings? toolSettings = null)
     {
         try
         {
-            var result = await BethesdaModelWorkflow.ConvertAsync(input, entry, output,
-                new ModelConvertOptions(format, scale, overwrite), game, platform, dataRoots, memory,
-                cancellationToken, skeleton).ConfigureAwait(false);
+            var options = CreateConvertOptions(format, scale, overwrite, blender, blenderMemory, blenderTimeout);
+            if (await BethesdaModelWorkflow.PreflightWriterAsync(options, toolSettings, cancellationToken)
+                    .ConfigureAwait(false) is { } refusal)
+            {
+                await error.WriteLineAsync(PreflightRefusalPrefix + refusal).ConfigureAwait(false);
+                return UsageExitCode;
+            }
+
+            var result = await BethesdaModelWorkflow.ConvertAsync(input, entry, output, options, game, platform,
+                dataRoots, memory, cancellationToken, skeleton, toolSettings).ConfigureAwait(false);
             ModelConvertTextFormatter.Write(standardOutput, result,
                 result.ExitCode == 130 ? CancellationToken.None : cancellationToken);
             return result.ExitCode;
