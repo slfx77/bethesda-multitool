@@ -20,24 +20,26 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         NiControllerSequence) at 20.2.0.7, user 11 and any of the BS versions <see cref="AnimationStreamBsVersions" />
 ///         lists, the scene-graph ones plus BS 24, 25, 27, 28, 30, 31 and 33, which only animation streams use; and since
 ///         cut 2 the one pre-20.2.0.5 key the reader reads, little-endian 20.0.0.4 at user 10 or 11, BS 11
-///         (<see cref="IsLegacyKfKey" />), as a <c>.kf</c> animation stream whose blocks all use one of the eight types
-///         measured on the five FNV-shipped files (<see cref="LegacyKfBlockTypes" />, exact tiling in
-///         <c>TestOutput/cut2-prep-20260928/kf2004</c>) and, since cut-2 slice K1, as a scene graph whose blocks all use
+///         (<see cref="IsLegacyKfKey" />), as a <c>.kf</c> animation stream whose blocks all use one of the 16 types
+///         measured at this version (<see cref="LegacyKfBlockTypes" />: the eight of the five FNV-shipped files, exact
+///         tiling in <c>TestOutput/cut2-prep-20260928/kf2004</c>, and since cut-2 slice K2 the eight more the Oblivion
+///         <c>.kf</c> use, exact tiling of all 2,448 Oblivion 20.0.0.4 <c>.kf</c> in
+///         <c>TestOutput/cut2-nif-k2-20261003</c>) and, since cut-2 slice K1, as a scene graph whose blocks all use
 ///         one of the 69 types the 34 Oblivion 20.0.0.4 skeletons use (<see cref="LegacySceneGraphBlockTypes" />,
 ///         measured 2026-10-03, <c>TestOutput/cut2-remaining-plans-20261003/receipts/obl_skeleton_types.txt</c>; exact
 ///         tiling of all 34 and of <c>triggers/collisionboxstatic.nif</c> in
 ///         <c>TestOutput/cut2-nif-k1-20261003</c>), read for its nodes (<see cref="NifModelLegacySceneGraphReader" />).
-///         That identity is the Oblivion-era identity, not the FNV files' alone: 598 of the first 600 <c>.kf</c> of
-///         Oblivion's Meshes BSA carry it (550 at user 11, 48 at user 10; measured 2026-09-28 with the Python probe,
-///         <c>kf2004-carry/controls/oblivion_kf_sample.py</c>), 581 of them over the eight types and 17 with an
-///         NiFloatData, NiBoolData or NiBSplineCompFloatInterpolator (and the NiFloatInterpolator or NiBoolInterpolator
-///         driving them), which stay <c>later-cut(2)</c> until those layouts are measured
-///         (<see cref="LegacyKfBlockTypeRejection" />); a scene graph with a type outside the 69 stays
-///         <c>later-cut(2)</c> the same way (<see cref="LegacySceneGraphBlockTypeRejection" />). Both are the rules the
-///         Python probe's <c>legacy_kf_decline</c> applies (the scene-graph one at its scope <c>cut2</c>), so the gate
-///         instruments decline the same files. Unsupported with a stated reason: any other 20.0.0.4 file
-///         (<c>later-cut(2)</c>: a block type outside the bound of its kind, and a 20.0.0.4 file at another user or BS
-///         version or in big-endian order), a 20.2.0.7 scene graph at an animation-only BS version
+///         That identity is the Oblivion-era identity, not the FNV files' alone: 2,448 <c>.kf</c> of Oblivion's mesh
+///         archives carry it (2,008 at user 11, 440 at user 10; 1,834 in <c>Oblivion - Meshes.bsa</c>, 614 in
+///         <c>DLCShiveringIsles - Meshes.bsa</c>; measured 2026-10-04 with the Python probe,
+///         <c>TestOutput/cut2-nif-k2-20261003/receipts/k2_measure.json</c>), 1,762 of them over the first eight types and
+///         686 also over the eight K2 added, so every one of them is within the bound since K2; a stream with any other
+///         type stays <c>later-cut(2)</c> until that layout is measured (<see cref="LegacyKfBlockTypeRejection" />), and a
+///         scene graph with a type outside the 69 the same way (<see cref="LegacySceneGraphBlockTypeRejection" />). Both
+///         are the rules the Python probe's <c>legacy_kf_decline</c> applies (the scene-graph one at its scope
+///         <c>cut2</c>), so the gate instruments decline the same files. Unsupported with a stated reason: any other
+///         20.0.0.4 file (<c>later-cut(2)</c>: a block type outside the bound of its kind, and a 20.0.0.4 file at another
+///         user or BS version or in big-endian order), a 20.2.0.7 scene graph at an animation-only BS version
 ///         (<c>animation-stream key</c>) and every other version (<c>other version</c>).
 ///     </para>
 ///     <para>
@@ -121,20 +123,31 @@ internal static class NifModelProbe
 
     /// <summary>
     ///     The user versions of the 20.0.0.4 key (of the five FNV-shipped <c>.kf</c> three store 10 and two 11; of the
-    ///     598 sampled Oblivion <c>.kf</c> 48 and 550; the 34 Oblivion 20.0.0.4 skeletons all store 11).
+    ///     2,448 Oblivion 20.0.0.4 <c>.kf</c> 440 and 2,008; the 34 Oblivion 20.0.0.4 skeletons all store 11).
     /// </summary>
     public static IReadOnlyList<uint> LegacyKfUserVersions { get; } = [10, 11];
 
     /// <summary>
-    ///     The eight block types the 20.0.0.4 <c>.kf</c> read is bounded to: the types the five FNV-shipped files use,
-    ///     whose 20.0.0.4 layouts were checked against nif.xml by exact tiling (<c>TestOutput/cut2-prep-20260928/kf2004</c>),
-    ///     spelled as the Python probe's <c>LEGACY_KF_TYPES</c>. A stream of the key identity whose blocks use any other
-    ///     type is declined by <see cref="LegacyKfBlockTypeRejection" /> until that layout is measured.
+    ///     The 16 block types the 20.0.0.4 <c>.kf</c> read is bounded to, spelled as the Python probe's
+    ///     <c>LEGACY_KF_TYPES</c>: first the eight the five FNV-shipped files use, whose 20.0.0.4 layouts were checked against
+    ///     nif.xml by exact tiling (<c>TestOutput/cut2-prep-20260928/kf2004</c>); then (cut-2 slice K2) the eight the 686
+    ///     Oblivion 20.0.0.4 <c>.kf</c> outside those use, in the order of the files using them (NiFloatInterpolator 682,
+    ///     NiFloatData 527, NiBSplineCompFloatInterpolator 207, NiBoolInterpolator 89, NiBoolData 17, NiPoint3Interpolator
+    ///     3, NiPosData 3, NiBSplineTransformInterpolator 1). nif.xml gives each of those, and every struct it reaches, the
+    ///     same shape at 20.0.0.4 as at 20.2.0.7 (NiQuatTransform's TRS Valid flags end at 10.1.0.109, a bool is one byte
+    ///     since 4.1.0.1), and all 2,448 Oblivion 20.0.0.4 <c>.kf</c> tile exactly under it by the independent Python walk
+    ///     and an nif.xml-driven walk, block for block. Independent cover values are retained, while 8,811 assumed
+    ///     rotation-control norm checks and one source NaN are documented rather than normalized
+    ///     (<c>TestOutput/cut2-nif-k2-20261005/REPORT.md</c>). Their keys use the same views as at 20.2.0.7
+    ///     (<see cref="NifModelAnimationSource" />). A stream of the key identity whose blocks use any other type is
+    ///     declined by <see cref="LegacyKfBlockTypeRejection" /> until that layout is measured.
     /// </summary>
     public static IReadOnlyList<string> LegacyKfBlockTypes { get; } =
     [
         "NiControllerSequence", "NiTextKeyExtraData", "NiStringPalette", "NiTransformInterpolator", "NiTransformData",
-        "NiBSplineCompTransformInterpolator", "NiBSplineData", "NiBSplineBasisData"
+        "NiBSplineCompTransformInterpolator", "NiBSplineData", "NiBSplineBasisData", "NiFloatInterpolator",
+        "NiFloatData", "NiBSplineCompFloatInterpolator", "NiBoolInterpolator", "NiBoolData", "NiPoint3Interpolator",
+        "NiPosData", "NiBSplineTransformInterpolator"
     ];
 
     /// <summary>
@@ -209,8 +222,8 @@ internal static class NifModelProbe
             if (LegacyKfBlockTypeRejection(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian,
                     BlockTypes(header)) is { } typeRejection)
             {
-                // The key identity over a block type outside the eight measured ones (an Oblivion .kf driving a float
-                // or a bool): later-cut(2), as the Python probe declines it; the evidence is the plain identity.
+                // The key identity over a block type outside the measured ones: later-cut(2), as the Python probe
+                // declines it; the evidence is the plain identity.
                 return new ModelProbeResult(ModelProbeKind.Unsupported, confidence,
                     new ModelProbeEvidence(0, length, description), typeRejection);
             }
@@ -270,8 +283,9 @@ internal static class NifModelProbe
     ///     The reason a <c>.kf</c> of the 20.0.0.4 key uses a block type outside <see cref="LegacyKfBlockTypes" />: the
     ///     <c>later-cut(2)</c> decline naming the first such type in ordinal order, as the Python probe's
     ///     <c>legacy_kf_decline</c> names it. Null when the identity is not the key, or every block's type is one of
-    ///     the eight. The probe applies it to the types its header walk read, the read to the whole block table, so
-    ///     the two gate instruments and the read decline the same files (the Oblivion sample: 17 of 598).
+    ///     the 16. The probe applies it to the types its header walk read, the read to the whole block table, so
+    ///     the two gate instruments and the read decline the same files (since cut-2 slice K2 no shipped Oblivion
+    ///     <c>.kf</c> of the key: all 2,448 are within the bound).
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -291,8 +305,9 @@ internal static class NifModelProbe
 
         return string.Create(CultureInfo.InvariantCulture,
             $"{LaterCutTwoCategory}: NIF 20.0.0.4 (user {userVersion}, BS {bsVersion}) is read as a .kf animation " +
-            $"stream only over the eight block types measured at this version ({string.Join(", ", LegacyKfBlockTypes)}); " +
-            $"{other} is not among them, and the other Oblivion-era layouts are read from cut 2 as they are measured.");
+            $"stream only over the {LegacyKfBlockTypes.Count} block types measured at this version " +
+            $"({string.Join(", ", LegacyKfBlockTypes)}); {other} is not among them, and the other Oblivion-era layouts " +
+            $"are read from cut 2 as they are measured.");
     }
 
     /// <summary>
@@ -396,9 +411,10 @@ internal static class NifModelProbe
             return string.Create(CultureInfo.InvariantCulture,
                 $"{LaterCutTwoCategory}: NIF 20.0.0.4 (user {userVersion}, BS {bsVersion}, " +
                 $"{(bigEndian ? "big-endian" : "little-endian")}) is outside the one 20.0.0.4 key read, little-endian at " +
-                $"user 10 or 11, BS 11 (the Oblivion-era identity: a .kf animation stream over the eight block types " +
-                $"measured on the five FNV-shipped files, or a scene graph over the {LegacySceneGraphBlockTypes.Count} " +
-                $"block types of the 34 Oblivion skeletons); the other Oblivion-era identities are read from cut 2.");
+                $"user 10 or 11, BS 11 (the Oblivion-era identity: a .kf animation stream over the " +
+                $"{LegacyKfBlockTypes.Count} block types measured at this version, or a scene graph over the " +
+                $"{LegacySceneGraphBlockTypes.Count} block types of the 34 Oblivion skeletons); the other Oblivion-era " +
+                $"identities are read from cut 2.");
         }
 
         return string.Create(CultureInfo.InvariantCulture,

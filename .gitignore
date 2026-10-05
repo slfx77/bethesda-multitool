@@ -222,6 +222,8 @@ tools/scripts/*
 !tools/scripts/nif_cover.README.md
 !tools/scripts/nif_cover_expectations.py
 !tools/scripts/nif_cover_k1.py
+!tools/scripts/nif_cover_k2.py
+!tools/scripts/selfcheck_nif_k2.py
 !tools/scripts/gate1a/
 !tools/scripts/gate1c/
 !tools/scripts/gate1a/**

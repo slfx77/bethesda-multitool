@@ -15,8 +15,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     user 11, a scene graph at BS 14, 21, 26, 32 and 34 or a <c>.kf</c> animation stream at those and BS 24, 25, 27, 28,
 ///     30, 31 and 33, in either byte order, and since cut 2 the one pre-20.2.0.5 key, little-endian 20.0.0.4 at user 10 or
 ///     11, BS 11 (<see cref="NifModelProbe.IsLegacyKfKey" />: the Oblivion-era identity), as a <c>.kf</c> animation stream
-///     bounded to the eight block types measured on the five FNV-shipped files
-///     (<see cref="NifModelProbe.LegacyKfBlockTypes" />) and, since cut-2 slice K1, as a scene graph bounded to the 69 block
+///     bounded to the 16 block types measured at this version (<see cref="NifModelProbe.LegacyKfBlockTypes" />: those of
+///     the five FNV-shipped files and, since cut-2 slice K2, of every Oblivion 20.0.0.4 <c>.kf</c>) and, since cut-2 slice
+///     K1, as a scene graph bounded to the 69 block
 ///     types of the 34 Oblivion 20.0.0.4 skeletons (<see cref="NifModelProbe.LegacySceneGraphBlockTypes" />), read for its
 ///     nodes (<see cref="NifModelLegacySceneGraphReader" />); read straight into Shared's <see cref="ModelDocument" /> with
 ///     an independent census of every header block.
@@ -59,7 +60,7 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         (<see cref="NifHeaderLayout" />) and its sequences read through the Oblivion view
 ///         (<see cref="NifModelAnimationSource" />: the inline names and the String Palette entries become the file's
 ///         string table); a 20.0.0.4 file whose roots are not all sequences is refused with the <c>later-cut(2)</c> reason,
-///         and so is a stream whose blocks use a type outside the eight measured ones
+///         and so is a stream whose blocks use a type outside the measured ones
 ///         (<see cref="NifModelProbe.LegacyKfBlockTypeRejection" />, the rule the probe and the Python gate probe apply),
 ///         before any block is decoded.
 ///     </para>

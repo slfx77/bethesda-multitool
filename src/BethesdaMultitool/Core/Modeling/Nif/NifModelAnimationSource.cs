@@ -21,8 +21,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     table and its sequences are the Oblivion layout, so <see cref="Strings" /> is the table
 ///     <see cref="NifModelLegacyKfStrings" /> synthesizes from the inline names and the String Palette entries, and
 ///     <see cref="TryReadSequence" /> returns the Oblivion view mapped into the 20.2.0.7 shape with synthesized indices;
-///     every other method is unchanged, the track data being layout-identical. <see cref="TryReadLegacySequence" /> keeps
-///     the Oblivion view reachable for the extras and the palette decisions. For any other file nothing here changes.
+///     every other method is unchanged, the track data being layout-identical. That holds for every key type the key
+///     admits (<see cref="NifModelProbe.LegacyKfBlockTypes" />): since cut-2 slice K2 also the float, bool and Point3
+///     interpolators, NiFloatData, NiBoolData, NiPosData and the float and uncompressed transform B-splines, whose
+///     nif.xml layouts are the 20.2.0.7 ones at 20.0.0.4 (NiQuatTransform carries its TRS Valid flags only until
+///     10.1.0.109, and a bool is one byte since 4.1.0.1), so their keys decode through these views, the one decode path
+///     (owner ruling D5), with no second decoder. <see cref="TryReadLegacySequence" /> keeps the Oblivion view reachable for
+///     the extras and the palette decisions. For any other file nothing here changes.
 /// </remarks>
 internal sealed class NifModelAnimationSource
 {

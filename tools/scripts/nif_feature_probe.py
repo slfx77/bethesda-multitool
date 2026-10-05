@@ -37,12 +37,14 @@ SCOPE
     with Emissive Mult "#BSVER# #GT# 21"), and the corpus holds no .nif at any of the seven.
     Since cut 2 (2026-09-28) BOTH scopes also walk the little-endian 20.0.0.4 .kf animation stream at
     user 10 or 11, BS 11 (LEGACY_KF_*: the Oblivion-era .kf identity, of which FNV ships five files; the
-    reader's one pre-20.2.0.5 key), when every block type is one of the eight measured on those five and
-    block 0 is the NiControllerSequence root (the C# probe's root rule); a 20.0.0.4 file of any other
-    shape (big-endian, another user or BS version, a block type outside the eight, so every 20.0.0.4
-    scene graph and the Oblivion .kf driving floats or bools, or another block 0) is declined with a
-    reason naming the version. The C# gate applies the same rules (NifModelProbe.IsLegacyKfKey,
-    LegacyKfBlockTypes, LegacyKfBlockTypeRejection), so the two instruments decline the same files.
+    reader's one pre-20.2.0.5 key), when every block type is one of LEGACY_KF_TYPES (the eight measured on
+    those five and, since cut-2 slice K2, the eight more the 686 Oblivion .kf outside them use, each walked
+    with its 20.2.0.7 parser because nif.xml gives it the same shape at 20.0.0.4) and block 0 is the
+    NiControllerSequence root (the C# probe's root rule); a 20.0.0.4 file of any other shape (big-endian,
+    another user or BS version, a block type outside the sixteen, so every 20.0.0.4 scene graph outside the
+    LEGACY SCENE GRAPHS walk, or another block 0) is declined with a reason naming the version. The C# gate
+    applies the same rules (NifModelProbe.IsLegacyKfKey, LegacyKfBlockTypes, LegacyKfBlockTypeRejection), so the
+    two instruments decline the same files.
     Every other key (3.3.0.13, 4.x, 10.x, 20.0.0.5, bs 83+, ...) is DECLINED with
     a reason; its block-type table is still listed when the header carries one.
 
@@ -408,20 +410,30 @@ ANIM_NOTE_TYPE = ['ANT_INVALID', 'ANT_GRABIK', 'ANT_LOOKIK']
 # PC/PS3/X360 and FO3 PC): measured 2026-09-28 on the first 600 .kf of Oblivion's Meshes BSA, 598 carry it (550 at
 # user 11, 48 at user 10; the other 2 are 10.2.0.0). The header has no Block Size array (since 20.2.0.5) and no
 # string table (since 20.1.0.1), so walk() measures each block by what its parser consumes and every `string` is an
-# inline SizedString. Only the eight block types the five files use were checked against nif.xml at this version
-# (TestOutput/cut2-prep-20260928/kf2004: exact tiling on all five, with counter-shape controls that desync); a
-# 20.0.0.4 file with any other block type is declined, naming the first in sorted order (17 of the 598: NiFloatData
-# 15, NiBoolData 1, NiBSplineCompFloatInterpolator 1; the unmeasured types across them are NiFloatInterpolator,
-# NiFloatData, NiBoolInterpolator, NiBoolData and NiBSplineCompFloatInterpolator), and so is a file whose block 0
-# is not an NiControllerSequence (the C# probe reads the root from block 0, the footer being out of its reach). The
-# C# reader applies the same rules (NifModelProbe.LegacyKfBlockTypes, LegacyKfBlockTypeRejection), so the gate's
-# expectation rows and the reader's probe agree on every file of the identity.
+# inline SizedString. The eight block types the five files use were checked against nif.xml at this version first
+# (TestOutput/cut2-prep-20260928/kf2004: exact tiling on all five, with counter-shape controls that desync). Cut-2
+# slice K2 (2026-10-04) adds the eight types the 686 Oblivion 20.0.0.4 .kf outside those eight use (NiFloatInterpolator
+# 682 files, NiFloatData 527, NiBSplineCompFloatInterpolator 207, NiBoolInterpolator 89, NiBoolData 17,
+# NiPoint3Interpolator 3, NiPosData 3, NiBSplineTransformInterpolator 1): nif.xml gives each, and every struct it
+# reaches (KeyGroup, Key, TBC, NiQuatTransform without its TRS Valid flags, which end at 10.1.0.109), the same shape at
+# 20.0.0.4 as at 20.2.0.7, so P's 20.2.0.7 parsers walk them; all 2,448 Oblivion 20.0.0.4 .kf then tile exactly, an
+# nif.xml-driven walk sizes every block alike. Cover field values are independently retained; assumed
+# rotation-control unit norms and one unused static NaN are documented without normalizing source values
+# (TestOutput/cut2-nif-k2-20261005/REPORT.md). A 20.0.0.4 file with any other block type is declined, naming the first
+# in sorted order, and so is a file whose block 0 is not an NiControllerSequence (the C# probe reads the root from
+# block 0, the footer being out of its reach). The C# reader applies the same rules (NifModelProbe.LegacyKfBlockTypes,
+# LegacyKfBlockTypeRejection), so the gate's expectation rows and the reader's probe agree on every file of the
+# identity.
 LEGACY_KF_VERSION = 0x14000004
 LEGACY_KF_USER_VERSIONS = (10, 11)
 LEGACY_KF_BS = 11
 LEGACY_KF_TYPES = frozenset((
     'NiControllerSequence', 'NiTextKeyExtraData', 'NiStringPalette', 'NiTransformInterpolator', 'NiTransformData',
-    'NiBSplineCompTransformInterpolator', 'NiBSplineData', 'NiBSplineBasisData'))
+    'NiBSplineCompTransformInterpolator', 'NiBSplineData', 'NiBSplineBasisData',
+    # cut-2 slice K2: the eight types of the 686 Oblivion .kf outside the eight above.
+    'NiFloatInterpolator', 'NiFloatData', 'NiBSplineCompFloatInterpolator', 'NiBoolInterpolator', 'NiBoolData',
+    'NiPoint3Interpolator', 'NiPosData', 'NiBSplineTransformInterpolator'))
+assert len(LEGACY_KF_TYPES) == 16
 # The five ControlledBlock strings a 20.0.0.4 sequence names through its String Palette (nif.xml ControlledBlock at
 # 10.2.0.0 to 20.1.0.0), in file order; each is stored as <name>Offset and resolved into <name> after the walk.
 LEGACY_OFFSET_FIELDS = ('nodeName', 'propertyType', 'controllerType', 'controllerId', 'interpolatorId')
@@ -827,9 +839,9 @@ def legacy_kf_decline(uv, bs, be, names, idx, scope=None):
             foreign = sorted({names[i] for i in idx} - LEGACY_SCENE_GRAPH_TYPES)
             if not foreign:
                 return None
-            return ('version 20.0.0.4: walked as a .kf animation stream over the eight measured types or as a scene '
+            return ('version 20.0.0.4: walked as a .kf animation stream over the %d measured types or as a scene '
                     'graph over the 69 types of the Oblivion 20.0.0.4 skeletons (cut 2, K1); %s is not a scene-graph '
-                    'block checked against nif.xml at this version' % foreign[0])
+                    'block checked against nif.xml at this version' % (len(LEGACY_KF_TYPES), foreign[0]))
         other = sorted({names[i] for i in idx} - LEGACY_KF_TYPES)
         if other:
             return ('version 20.0.0.4: walked only as a .kf animation stream (cut 2); %s is not an animation block '
@@ -3115,7 +3127,8 @@ def lg_malleable(c, o):
     names (7822-7832), Tau and Damping (float, until 20.0.0.5); Strength is since 20.2.0.7."""
     o['constraintInfo'] = lg_constraint_info(c)
     t = c.u32()
-    o['type'] = t
+    # Not o['type']: the block dict's 'type' is the block type name every consumer reads (cut-2 slice K2).
+    o['constraintType'] = t
     o['innerConstraintInfo'] = lg_constraint_info(c)
     sub = LEGACY_MALLEABLE_SUBTYPES.get(t)
     if sub is None:

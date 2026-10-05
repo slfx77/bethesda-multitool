@@ -76,6 +76,12 @@ SCOPE CUT2 (cut 2, K1, 2026-10-03)
                      accumulation root and each controlled block's target, controller type, interpolator and priority
                      (palette-resolved at 20.0.0.4), with the text keys of its NiTextKeyExtraData.
     The checked-in cut2-nif-k1-expectations.jsonl is this scope over cut2-nif-k1-cover-manifest.json, with --no-fallback.
+    With --payloads at this scope (cut-2 slice K2) a record of a file whose header stores no Block Size array (the
+    20.0.0.4 key) also carries
+      A2  blockLayout  [offset, size] of every block as the probe's measure walk found it, so the reader's own measure
+                       walk (NifParser) can be compared block by block, not only by the type table.
+    Records without --payloads are unchanged. The checked-in cut2-nif-k2-expectations.jsonl is this scope with
+    --payloads over cut2-nif-k2-cover-manifest.json, with --no-fallback.
 
 VERIFY-ONLY
     --no-fallback limits the chain to the manifest's own candidates (source, then alsoIn), in both modes.
@@ -759,6 +765,8 @@ def build_record(p, rec, data, label, step, scope='cut1a', payloads=False):
         sequences = sequence_facts(blocks)
         if sequences:
             out['sequences'] = sequences
+        if payloads and header['version'] < 0x14020005:
+            out['blockLayout'] = [[b.get('offset'), b.get('size')] for b in blocks]
     if payloads:
         out['animation'] = animation_facts(p, blocks, scope)
         out['payloads'] = [{'i': b['i'], 'type': b['type'], 'payload': b['payload']} for b in blocks if 'payload' in b]

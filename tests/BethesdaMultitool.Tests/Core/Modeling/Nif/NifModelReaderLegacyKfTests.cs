@@ -23,7 +23,7 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     Every test carries a control that fails: the default fixture (no Controller Type in the palette) is admitted by the
 ///     probe but yields no expressible clip; a skeleton without the target keeps the track native and the read refuses it
 ///     the same way; a 20.0.0.4 scene graph of the same identity with a block type outside the cut-2 K1 bound is refused
-///     with later-cut(2) at the read, as is a stream of that identity with a block type outside the eight the reader
+///     with later-cut(2) at the read, as is a stream of that identity with a block type outside the sixteen the reader
 ///     measured; and a 20.2.0.7 <c>.kf</c> read through the same path carries no palette member in its extras, so the
 ///     legacy record is the legacy stream's alone. Since cut-2 slice K1 the stream binds to a 20.0.0.4 skeleton
 ///     (<see cref="NifKf2004Fixtures.BuildSkeleton" />), and the out-of-bound scene graph as the skeleton is refused.
@@ -216,8 +216,8 @@ public sealed class NifModelReaderLegacyKfTests
     }
 
     /// <summary>
-    ///     Cut 2, the review fix: a <c>.kf</c> of the key identity whose blocks use a type outside the eight the reader
-    ///     measured (here an NiFloatData nothing references, the shape of the Oblivion <c>.kf</c> the review measured)
+    ///     Cut 2, the review fix: a <c>.kf</c> of the key identity whose blocks use a type outside the sixteen the reader
+    ///     measured (here an unreferenced NiColorData with an empty key group)
     ///     is refused at the read with the later-cut(2) reason naming that type, after the roots said "stream" and
     ///     before any block is bound, where the probe declines it too. Control: the same file without that block reads
     ///     its one clip with the same skeleton.
@@ -228,12 +228,12 @@ public sealed class NifModelReaderLegacyKfTests
         var options = SkeletonOptions(ExplicitSkeleton);
         var resolver = OneFile(ExplicitSkeleton, Skeleton(false));
         var kf = NifKf2004Fixtures.Build(controllerType: NifKf2004Fixtures.TransformControllerType,
-            extraBlockType: "NiFloatData");
+            extraBlockType: "NiColorData");
 
         var refusal = Assert.Throws<NotSupportedException>(() => ReadWith(kf, resolver, path: KfPath, options: options));
 
         Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("; NiFloatData is not among them", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("; NiColorData is not among them", refusal.Message, StringComparison.Ordinal);
         Assert.Equal(ModelProbeKind.Unsupported, Probe(kf).Kind);
         Assert.Single(ReadWith(NifKf2004Fixtures.Build(controllerType: NifKf2004Fixtures.TransformControllerType),
             resolver, path: KfPath, options: options).Document.Animations);
