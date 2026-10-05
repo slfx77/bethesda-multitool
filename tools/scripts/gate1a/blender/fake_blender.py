@@ -50,6 +50,10 @@ Scenario (JSON file named by the environment variable FAKE_BLENDER_SCENARIO), al
   spawnChild path                      start a child Python that sleeps 120 s and write its pid to ``path``
   version "4.2.0"                      the version --version prints (default 5.1.0)
   recordEnvironment path               write the sorted environment variable names this process received
+  corruptSourceCarrierBytes            change one saved source Text byte without changing its count/index digest
+  dropSourceCarrierText                delete one saved original-source chunk before saving
+  swapSourceBindingImages              swap two different native image pointers without changing binding claims
+  dropSourceMaterialTree               remove one required source-binding material tree before saving
 """
 
 import json
@@ -140,6 +144,7 @@ def fake_import(script_path, script_args, config):
     try:
         manifest = package.read_manifest()
         module._check_manifest(manifest)
+        module._check_source_carrier_budget(package)
         import tempfile
         with tempfile.TemporaryDirectory(prefix='fake-import-') as directory:
             ctx = module._BuildContext(manifest, package, directory)
@@ -160,6 +165,10 @@ def fake_import(script_path, script_args, config):
             module._apply_billboards(ctx)
             module._attach_native_states(ctx)
             module._apply_document_metadata(ctx)
+            # Actual importer carrier encoding and actual readback decoding execute on persistent fake Texts.
+            # No successful expectation flags are synthesized by this fake process.
+            module._retain_source_carrier(ctx)
+            _mutate_source_observations(bpy, config)
             bpy.data.fake_package = os.path.abspath(package_path)
             module._save(output_path)
         summary = module._summary(ctx, output_path)
@@ -202,6 +211,8 @@ def _fake_materials(bpy, module, ctx):
                 raise module.PackageError('Material %d: %s' % (index, limitation))
             name = str(entry.get('name') or ('material_%04d' % index))
             material = bpy.data.materials.new(name)
+            material.use_fake_user = True
+            material.use_nodes = True
             emission, _transmission, record = module._material_blend(entry)
             if record.get('display') is not None:  # _display_blend_closure records the route its graph takes
                 record['route'] = module._display_blend_route(not bool(entry.get('unlit', False)), record['display'])
@@ -227,7 +238,55 @@ def _fake_materials(bpy, module, ctx):
             if missing:
                 module._set_prop(material, 'mt_missing_images', missing)
             module._set_prop(material, 'mt_extras', entry.get('extras'))
+            # Resource-occurrence observations only. These nodes do not simulate shader sockets or rendering;
+            # the pre-existing fake_render/native comparisons remain their separate, explicit approximations.
+            material.node_tree = _Tree(name + ' source bindings')
+            source = entry.get('source')
+            bindings = ([layer['binding'] for layer in source.get('layers') or [] if layer.get('binding') is not None]
+                        if source is not None else [entry[slot] for slot in (
+                            'texture', 'normalTexture', 'metallicRoughnessTexture', 'specularTexture',
+                            'specularColorTexture', 'occlusionTexture', 'emissiveTexture', 'transmissionTexture')
+                            if entry.get(slot) is not None])
+            for binding_index, binding in enumerate(bindings):
+                image_index = binding.get('image')
+                if type(image_index) is not int or not 0 <= image_index < len(ctx.images):
+                    raise module.PackageError('Fake source binding image is outside its declared domain.')
+                if ctx.images[image_index] is None:
+                    continue
+                node = _Node('Source binding %d' % binding_index, 'ShaderNodeTexImage')
+                node.image = ctx.images[image_index]
+                node['mt_source_binding'] = json.dumps(binding, separators=(',', ':'))
+                material.node_tree.nodes.append(node)
             ctx.materials[(index, key)] = material
+
+
+def _mutate_source_observations(bpy, config):
+    """Mutate actual persisted observations, never the readback verdict or its expected external source."""
+    import base64
+    if config.get('corruptSourceCarrierBytes') or config.get('dropSourceCarrierText'):
+        index = json.loads(bpy.data.texts.get(bpy.context.scene['mt_source_carrier']).as_string())
+        original = next((row for row in index['entries'] if row['path'] == 'source/model-document.json'), None)
+        if original is not None:
+            text = bpy.data.texts.get(original['chunks'][0])
+            if config.get('dropSourceCarrierText'):
+                bpy.data.texts.remove(text)
+            else:
+                raw = bytearray(base64.b64decode(text.as_string()))
+                raw[-1] ^= 1
+                text.clear()
+                text.write(base64.b64encode(raw).decode('ascii'))
+    pointers = [node for material in bpy.data.materials if material.node_tree is not None
+                for node in material.node_tree.nodes if node.bl_idname == 'ShaderNodeTexImage' and node.image is not None]
+    if config.get('swapSourceBindingImages') and pointers:
+        different = next((node for node in pointers[1:] if node.image is not pointers[0].image), None)
+        if different is None:
+            raise RuntimeError('source binding swap control has no distinct second image')
+        pointers[0].image, different.image = different.image, pointers[0].image
+    if config.get('dropSourceMaterialTree'):
+        material = next((item for item in bpy.data.materials if item.node_tree is not None and item.node_tree.nodes), None)
+        if material is None:
+            raise RuntimeError('source tree deletion control has no required image binding')
+        material.node_tree = None
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -268,6 +327,7 @@ class _Socket:
 
 class _Node:
     def __init__(self, name, bl_idname, inputs=(), outputs=()):
+        self._props = {}
         self.name = name
         self.label = ''
         self.bl_idname = bl_idname
@@ -278,6 +338,12 @@ class _Node:
         self.interpolation = 'Linear'
         self.extension = 'REPEAT'
         self.projection = 'FLAT'
+
+    def __setitem__(self, key, value):
+        self._props[key] = value
+
+    def get(self, key, default=None):
+        return self._props.get(key, default)
 
     def input(self, name):
         return next(s for s in self.inputs if s.name == name)

@@ -32,15 +32,12 @@ SOURCE_NORMAL_ATTRIBUTE = 'mt_source_normal'  # line 166
 SOURCE_TANGENT_ATTRIBUTE = 'mt_source_tangent'  # line 167
 BLEND_SIGNS = {'Add': (1.0, 1.0), 'Subtract': (1.0, -1.0), 'ReverseSubtract': (-1.0, 1.0)}  # line 1526
 COLOR_ENCODINGS = ('UnsignedByteNormalized', 'UnsignedShortNormalized', 'FloatingPoint')  # line 1525
-# The newest Blender package version hop D restates. The package reader admits versions 2 to 17 (hops C and C-anim
-# compare their records with the dump), but the version-gated rules below end at 7 (typed facing in 6 and 7, reflected
-# faces in 7) while the importer at canonical Shared 78c4ef42 applies typed facing and reflected faces through 17
-# (import_model.py lines 4899 and 1866-1876, the never-drawn object type at 4343) and builds what versions 8 to 17 add
-# (palette native states, hidden rest visibility, cameras, source transmission, animation source metadata, the explicit
-# native layout, static armature bounds, normal transport, the measured root, rest channels), which hop D's readback
-# model does not cover. Hop D therefore refuses a later package (``package_for_hop_d``) at the places that refused it
-# before the reader admitted it, rather than compare it with version-7 rules.
-HOP_D_LAST_VERSION = 7
+# The newest Blender package version hop D restates. Version 8 adds only scene-owned Palette native rows; this
+# metadata comparison cannot qualify original palette values/raw bytes. Those require the external same-read source
+# carrier. Typed facing extends through 8 and reflected-face/never-drawn construction through 8. Versions 9 to 17
+# stay refused: authored rest visibility, cameras, source transmission, original clip metadata, native layouts and
+# static skin/normal/root/rest observations need independent native controls before their ceiling can advance.
+HOP_D_LAST_VERSION = 8
 
 
 def package_for_hop_d(package_path):
@@ -53,7 +50,7 @@ def package_for_hop_d(package_path):
         version = package.version
         package.close()
         raise OracleError('package version %d; hop D restates the importer through package version %d (its typed-facing, '
-                          'reflected-face and never-drawn rules and its readback model end there), so it refuses the '
+                          'reflected-face, never-drawn and Palette native-row rules end there), so it refuses the '
                           'package rather than compare it with those rules' % (version, HOP_D_LAST_VERSION))
     return package
 
@@ -386,10 +383,10 @@ def typed_facing_kind(billboard):
 
 def typed_facing(manifest, node):
     """The typed construction import_model._typed_billboard_constraints builds for a node (lines 4648-4651): the kind of
-    its typed billboard in a version-6 or version-7 package, or None (no typed billboard, an earlier package, or kind
+    its typed billboard in a version-6, version-7 or version-8 package, or None (no typed billboard, an earlier package, or kind
     'None', which falls back to the phase-1 rules)."""
     billboard = node.get('billboard')
-    if billboard is None or manifest is None or manifest.get('packageVersion') not in (6, 7):
+    if billboard is None or manifest is None or manifest.get('packageVersion') not in (6, 7, 8):
         return None
     kind = typed_facing_kind(billboard)
     return None if kind == 'None' else kind
@@ -547,9 +544,9 @@ def typed_facing_reflection_scale(billboard):
 
 
 def reflection_rule(manifest):
-    """import_model._reflection_rule (lines 1774-1781): the declared face rule, only at package version 7 (the package
-    reader refuses a version-7 package without one); None otherwise."""
-    if manifest.get('packageVersion') != 7:
+    """The declared face rule at package versions 7 and 8; None without a declaration. Version 7 requires the rule,
+    but version 8 may have Palette rows without any reflected-face declaration."""
+    if manifest.get('packageVersion') not in (7, 8):
         return None
     declaration = manifest.get('reflectedFaces')
     if isinstance(declaration, dict) and declaration.get('rule') in REFLECTED_FACE_RULES:
@@ -890,6 +887,10 @@ def attribute_layout(component_type, components, normalized):
         return 'BYTE_COLOR', 'color_srgb'
     if component_type in ('UInt8', 'Int16', 'UInt16') and components == 1:
         return 'INT', 'value'
+    if component_type in ('Int16', 'UInt16') and components == 2:
+        # SA4 (Shared 585dd1f, docs/xngine-shared-contracts.md "Integer attribute pairs"): Int16 x2 and UInt16 x2 map to
+        # INT32_2D, widened without changing either component; signedness and normalization stay in package metadata.
+        return 'INT32_2D', 'value'
     return None
 
 

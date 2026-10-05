@@ -168,13 +168,20 @@ cannot shrink the gate silently.
   drawn-winding primitives, never-drawn objects hidden, and no lone never-drawn primitive as its node's mesh object.
   The restatements were compared with the 0152179 importer's own functions, executed against recording stand-ins for
   bpy (TestOutput/billboards-reader-20260928, review fixes);
-- package versions 8 to 17: refused, not compared (`import_rules.package_for_hop_d`; the sample reads `package
+- package version 8: Palette native-state rows are compared exactly in source order on the scene; Document rows
+  remain on the root. Original nonnegative integer target indices and absence of primitive/morph sub-indices are
+  checked. `paletteNativeRowsMetadataOnly` counts these metadata rows. This **does not qualify palette values or raw
+  bytes**, which are absent from those rows and require the external same-read source-carrier check. Typed-facing,
+  reflected-face and never-drawn rules are inherited from versions 6/7, including a version-8 package without a
+  reflected-face declaration. Source-authored controls cover wrong owner/index/order/payload/provenance/retained-length
+  metadata and inherited construction; actual pristine save/fresh-reopen and mutation validation remains required;
+- package versions 9 to 17: refused, not compared (`import_rules.package_for_hop_d`; the sample reads `package
   unreadable`, and the hop D control builders refuse them too), as before the package reader admitted them for hops C
-  and C-anim. The version-gated rules above end at version 7, while the importer at canonical Shared 78c4ef42 applies
+  and C-anim. The version-gated rules above end at version 8, while the importer at canonical Shared 78c4ef42 applies
   typed facing and reflected faces through version 17 and builds the records versions 8 to 17 add (palette native
-  states, hidden rest visibility, cameras, source transmission, animation source metadata, the explicit native layout,
+  states (metadata rows only compared for version 8), hidden rest visibility, cameras, source transmission, animation source metadata, the explicit native layout,
   static armature bounds, normal transport, the measured root, rest channels), none of which the readback model
-  covers yet (`import_rules.HOP_D_LAST_VERSION`);
+  qualifies for version 9 or later (`import_rules.HOP_D_LAST_VERSION`);
 - every `mt_*` property the importer copies from the package, on nodes, primitive children, materials, images, meshes,
   shape keys, the scene and the root (the stored value, or the JSON text `_set_prop` writes), with the lighting model,
   the blend record's E and T terms and the surface render method they imply, and `mt_attributes` naming attributes
