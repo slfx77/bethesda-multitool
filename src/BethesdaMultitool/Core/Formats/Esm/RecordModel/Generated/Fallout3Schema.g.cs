@@ -9,6 +9,98 @@ public static class Fallout3Schema
 {
     public static IReadOnlyList<RecordDef> Records { get; } =
     [
+        SchemaRecord0000(),
+        SchemaRecord0001(),
+        SchemaRecord0002(),
+        SchemaRecord0003(),
+        SchemaRecord0004(),
+        SchemaRecord0005(),
+        SchemaRecord0006(),
+        SchemaRecord0007(),
+        SchemaRecord0008(),
+        SchemaRecord0009(),
+        SchemaRecord0010(),
+        SchemaRecord0011(),
+        SchemaRecord0012(),
+        SchemaRecord0013(),
+        SchemaRecord0014(),
+        SchemaRecord0015(),
+        SchemaRecord0016(),
+        SchemaRecord0017(),
+        SchemaRecord0018(),
+        SchemaRecord0019(),
+        SchemaRecord0020(),
+        SchemaRecord0021(),
+        SchemaRecord0022(),
+        SchemaRecord0023(),
+        SchemaRecord0024(),
+        SchemaRecord0025(),
+        SchemaRecord0026(),
+        SchemaRecord0027(),
+        SchemaRecord0028(),
+        SchemaRecord0029(),
+        SchemaRecord0030(),
+        SchemaRecord0031(),
+        SchemaRecord0032(),
+        SchemaRecord0033(),
+        SchemaRecord0034(),
+        SchemaRecord0035(),
+        SchemaRecord0036(),
+        SchemaRecord0037(),
+        SchemaRecord0038(),
+        SchemaRecord0039(),
+        SchemaRecord0040(),
+        SchemaRecord0041(),
+        SchemaRecord0042(),
+        SchemaRecord0043(),
+        SchemaRecord0044(),
+        SchemaRecord0045(),
+        SchemaRecord0046(),
+        SchemaRecord0047(),
+        SchemaRecord0048(),
+        SchemaRecord0049(),
+        SchemaRecord0050(),
+        SchemaRecord0051(),
+        SchemaRecord0052(),
+        SchemaRecord0053(),
+        SchemaRecord0054(),
+        SchemaRecord0055(),
+        SchemaRecord0056(),
+        SchemaRecord0057(),
+        SchemaRecord0058(),
+        SchemaRecord0059(),
+        SchemaRecord0060(),
+        SchemaRecord0061(),
+        SchemaRecord0062(),
+        SchemaRecord0063(),
+        SchemaRecord0064(),
+        SchemaRecord0065(),
+        SchemaRecord0066(),
+        SchemaRecord0067(),
+        SchemaRecord0068(),
+        SchemaRecord0069(),
+        SchemaRecord0070(),
+        SchemaRecord0071(),
+        SchemaRecord0072(),
+        SchemaRecord0073(),
+        SchemaRecord0074(),
+        SchemaRecord0075(),
+        SchemaRecord0076(),
+        SchemaRecord0077(),
+        SchemaRecord0078(),
+        SchemaRecord0079(),
+        SchemaRecord0080(),
+        SchemaRecord0081(),
+        SchemaRecord0082(),
+        SchemaRecord0083(),
+        SchemaRecord0084(),
+        SchemaRecord0085(),
+        SchemaRecord0086(),
+        SchemaRecord0087(),
+        SchemaRecord0088(),
+    ];
+
+    private static RecordDef SchemaRecord0000() =>
         new RecordDef("ACTI",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -75,7 +167,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "RNAM", Name = "Radio Station", Targets = ["TACT"] },
                 new FormIdDef { Signature = "WNAM", Name = "Water Type", Targets = ["WATR"] }
             ]
-        ) { Name = "Activator" },
+        ) { Name = "Activator" };
+
+    private static RecordDef SchemaRecord0001() =>
         new RecordDef("ALCH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -203,7 +297,9 @@ public static class Fallout3Schema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Required = true, Count = 0 }
             ]
-        ) { Name = "Ingestible" },
+        ) { Name = "Ingestible" };
+
+    private static RecordDef SchemaRecord0002() =>
         new RecordDef("AMMO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -283,7 +379,9 @@ public static class Fallout3Schema
                 ) { Signature = "DATA", Name = "Data", Required = true },
                 new FieldDef(PrimType.StringKC) { Signature = "ONAM", Name = "Short Name", FixedSize = 0 }
             ]
-        ) { Name = "Ammunition" },
+        ) { Name = "Ammunition" };
+
+    private static RecordDef SchemaRecord0003() =>
         new RecordDef("ANIO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -298,7 +396,9 @@ public static class Fallout3Schema
                 ) { Name = "Model" },
                 new FormIdDef { Signature = "DATA", Name = "Animation", Required = true, Targets = ["IDLE"] }
             ]
-        ) { Name = "Animated Object" },
+        ) { Name = "Animated Object" };
+
+    private static RecordDef SchemaRecord0004() =>
         new RecordDef("ARMO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -455,7 +555,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DNAM", Name = "", Required = true }
             ]
-        ) { Name = "Armor" },
+        ) { Name = "Armor" };
+
+    private static RecordDef SchemaRecord0005() =>
         new RecordDef("ARMA",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -568,7 +670,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DNAM", Name = "", Required = true }
             ]
-        ) { Name = "Armor Addon" },
+        ) { Name = "Armor Addon" };
+
+    private static RecordDef SchemaRecord0006() =>
         new RecordDef("BOOK",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -648,7 +752,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Book" },
+        ) { Name = "Book" };
+
+    private static RecordDef SchemaRecord0007() =>
         new RecordDef("CELL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
@@ -721,7 +827,9 @@ public static class Fallout3Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "XCMT", Name = "Unused", FixedSize = 1 },
                 new FormIdDef { Signature = "XCMO", Name = "Music Type", Targets = ["MUSC"] }
             ]
-        ) { Name = "Cell" },
+        ) { Name = "Cell" };
+
+    private static RecordDef SchemaRecord0008() =>
         new RecordDef("CLAS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -749,7 +857,9 @@ public static class Fallout3Schema
                     new FieldDef(PrimType.U8) { Name = "Attribute" }
                 ) { Signature = "ATTR", Name = "Attributes", Required = true, Count = -1 }
             ]
-        ) { Name = "Class" },
+        ) { Name = "Class" };
+
+    private static RecordDef SchemaRecord0009() =>
         new RecordDef("CLMT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -775,7 +885,9 @@ public static class Fallout3Schema
                 ) { Name = "Model" },
                 new RawMemberDef("wbClimateTiming")
             ]
-        ) { Name = "Climate" },
+        ) { Name = "Climate" };
+
+    private static RecordDef SchemaRecord0010() =>
         new RecordDef("CONT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -854,7 +966,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "SNAM", Name = "Sound - Open", Targets = ["SOUN"] },
                 new FormIdDef { Signature = "QNAM", Name = "Sound - Close", Targets = ["SOUN"] }
             ]
-        ) { Name = "Container" },
+        ) { Name = "Container" };
+
+    private static RecordDef SchemaRecord0011() =>
         new RecordDef("CREA",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1027,7 +1141,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "CNAM", Name = "Impact Dataset", Targets = ["IPDS"] },
                 new FormIdDef { Signature = "LNAM", Name = "Melee Weapon List", Targets = ["FLST"] }
             ]
-        ) { Name = "Creature" },
+        ) { Name = "Creature" };
+
+    private static RecordDef SchemaRecord0012() =>
         new RecordDef("CSTY",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1116,7 +1232,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "CSSD", Name = "Simple", Required = true }
             ]
-        ) { Name = "Combat Style" },
+        ) { Name = "Combat Style" };
+
+    private static RecordDef SchemaRecord0013() =>
         new RecordDef("DIAL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1141,7 +1259,9 @@ public static class Fallout3Schema
                     new FormIdDef { Name = "INFO", Targets = ["INFO"] }
                 ) { Signature = "INOA", Name = "INFO Order (All previous modules)", Count = -1 }
             ]
-        ) { Name = "Dialog Topic" },
+        ) { Name = "Dialog Topic" };
+
+    private static RecordDef SchemaRecord0014() =>
         new RecordDef("DOOR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1208,7 +1328,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "BNAM", Name = "Sound - Looping", Targets = ["SOUN"] },
                 new FieldDef(PrimType.U8) { Signature = "FNAM", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(1, "Automatic Door"), new FlagMember(2, "Hidden"), new FlagMember(3, "Minimal Use"), new FlagMember(4, "Sliding Door")]) }
             ]
-        ) { Name = "Door" },
+        ) { Name = "Door" };
+
+    private static RecordDef SchemaRecord0015() =>
         new RecordDef("EFSH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
@@ -1340,7 +1462,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "" }
             ]
-        ) { Name = "Effect Shader" },
+        ) { Name = "Effect Shader" };
+
+    private static RecordDef SchemaRecord0016() =>
         new RecordDef("ENCH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1400,7 +1524,9 @@ public static class Fallout3Schema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Required = true, Count = 0 }
             ]
-        ) { Name = "Object Effect" },
+        ) { Name = "Object Effect" };
+
+    private static RecordDef SchemaRecord0017() =>
         new RecordDef("EYES",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1408,7 +1534,9 @@ public static class Fallout3Schema
                 new FieldDef(PrimType.ZString) { Signature = "ICON", Name = "Texture" },
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(0, "Playable"), new FlagMember(1, "Not Male"), new FlagMember(2, "Not Female")]) }
             ]
-        ) { Name = "Eyes" },
+        ) { Name = "Eyes" };
+
+    private static RecordDef SchemaRecord0018() =>
         new RecordDef("FACT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1441,7 +1569,9 @@ public static class Fallout3Schema
                     ) { Name = "Rank" }
                 ) { Name = "Ranks", Count = 0 }
             ]
-        ) { Name = "Faction" },
+        ) { Name = "Faction" };
+
+    private static RecordDef SchemaRecord0019() =>
         new RecordDef("FURN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1505,14 +1635,18 @@ public static class Fallout3Schema
                 ) { Name = "Destructible" },
                 new FieldDef(PrimType.ByteArray) { Signature = "MNAM", Name = "Marker Flags", Required = true }
             ]
-        ) { Name = "Furniture" },
+        ) { Name = "Furniture" };
+
+    private static RecordDef SchemaRecord0020() =>
         new RecordDef("GLOB",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
                 new FieldDef(PrimType.U8) { Signature = "FNAM", Name = "Type", Required = true, InlineEnum = new EnumDef(null, []) },
                 new FieldDef(PrimType.Float) { Signature = "FLTV", Name = "Value", Required = true }
             ]
-        ) { Name = "Global" },
+        ) { Name = "Global" };
+
+    private static RecordDef SchemaRecord0021() =>
         new RecordDef("GMST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -1524,7 +1658,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "Value", Required = true }
             ]
-        ) { Name = "Game Setting" },
+        ) { Name = "Game Setting" };
+
+    private static RecordDef SchemaRecord0022() =>
         new RecordDef("TXST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1576,7 +1712,9 @@ public static class Fallout3Schema
                 ) { Signature = "DODT", Name = "Decal Data" },
                 new FieldDef(PrimType.U16) { Signature = "DNAM", Name = "No Specular", Required = true, EnumRefName = "wbBoolEnum" }
             ]
-        ) { Name = "Texture Set" },
+        ) { Name = "Texture Set" };
+
+    private static RecordDef SchemaRecord0023() =>
         new RecordDef("MICN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1587,7 +1725,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "Icon", Required = true }
             ]
-        ) { Name = "Menu Icon" },
+        ) { Name = "Menu Icon" };
+
+    private static RecordDef SchemaRecord0024() =>
         new RecordDef("HDPT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1606,7 +1746,9 @@ public static class Fallout3Schema
                     new FormIdDef { Signature = "HNAM", Name = "Part", Targets = ["HDPT"] }
                 ) { Name = "Extra Parts", Count = 0 }
             ]
-        ) { Name = "Head Part" },
+        ) { Name = "Head Part" };
+
+    private static RecordDef SchemaRecord0025() =>
         new RecordDef("ASPC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1624,7 +1766,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "RDAT", Name = "Use Sound from Region (Interiors Only)", Targets = ["REGN"] },
                 new FieldDef(PrimType.U32) { Signature = "ANAM", Name = "Environment Type", Required = true, InlineEnum = new EnumDef(null, [new EnumMember(0, "None"), new EnumMember(1, "Default"), new EnumMember(2, "Generic"), new EnumMember(3, "Padded Cell"), new EnumMember(4, "Room"), new EnumMember(5, "Bathroom"), new EnumMember(6, "Livingroom"), new EnumMember(7, "Stone Room"), new EnumMember(8, "Auditorium"), new EnumMember(9, "Concerthall"), new EnumMember(10, "Cave"), new EnumMember(11, "Arena"), new EnumMember(12, "Hangar"), new EnumMember(13, "Carpeted Hallway"), new EnumMember(14, "Hallway"), new EnumMember(15, "Stone Corridor"), new EnumMember(16, "Alley"), new EnumMember(17, "Forest"), new EnumMember(18, "City"), new EnumMember(19, "Mountains"), new EnumMember(20, "Quarry"), new EnumMember(21, "Plain"), new EnumMember(22, "Parkinglot"), new EnumMember(23, "Sewerpipe"), new EnumMember(24, "Underwater"), new EnumMember(25, "Small Room"), new EnumMember(26, "Medium Room"), new EnumMember(27, "Large Room"), new EnumMember(28, "Medium Hall"), new EnumMember(29, "Large Hall"), new EnumMember(30, "Plate")]) }
             ]
-        ) { Name = "Acoustic Space" },
+        ) { Name = "Acoustic Space" };
+
+    private static RecordDef SchemaRecord0026() =>
         new RecordDef("TACT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1689,7 +1833,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "SNAM", Name = "Sound", Targets = ["SOUN"] },
                 new FormIdDef { Signature = "VNAM", Name = "Voice Type", Targets = ["VTYP"] }
             ]
-        ) { Name = "Talking Activator" },
+        ) { Name = "Talking Activator" };
+
+    private static RecordDef SchemaRecord0027() =>
         new RecordDef("SCPT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1729,7 +1875,9 @@ public static class Fallout3Schema
                     ) { Name = "" }
                 ) { Name = "References", Count = 0 }
             ]
-        ) { Name = "Script" },
+        ) { Name = "Script" };
+
+    private static RecordDef SchemaRecord0028() =>
         new RecordDef("TERM",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1882,7 +2030,9 @@ public static class Fallout3Schema
                     ) { Name = "Menu Item" }
                 ) { Name = "Menu Items", Count = 0 }
             ]
-        ) { Name = "Terminal" },
+        ) { Name = "Terminal" };
+
+    private static RecordDef SchemaRecord0029() =>
         new RecordDef("SCOL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1922,7 +2072,9 @@ public static class Fallout3Schema
                     ) { Name = "Part", Required = true }
                 ) { Name = "Parts", Required = true, Count = 0 }
             ]
-        ) { Name = "Static Collection" },
+        ) { Name = "Static Collection" };
+
+    private static RecordDef SchemaRecord0030() =>
         new RecordDef("MSTT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -1986,7 +2138,9 @@ public static class Fallout3Schema
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "On Local Map", Required = true, EnumRefName = "wbBoolEnum" },
                 new FormIdDef { Signature = "SNAM", Name = "Sound", Targets = ["SOUN"] }
             ]
-        ) { Name = "Moveable Static" },
+        ) { Name = "Moveable Static" };
+
+    private static RecordDef SchemaRecord0031() =>
         new RecordDef("PWAT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2016,7 +2170,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DNAM", Name = "", Required = true }
             ]
-        ) { Name = "Placeable Water" },
+        ) { Name = "Placeable Water" };
+
+    private static RecordDef SchemaRecord0032() =>
         new RecordDef("IDLM",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2042,7 +2198,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "Idle Animations" }
             ]
-        ) { Name = "Idle Marker" },
+        ) { Name = "Idle Marker" };
+
+    private static RecordDef SchemaRecord0033() =>
         new RecordDef("NOTE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2092,7 +2250,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "SNAM", Name = "Sound / NPC" }
             ]
-        ) { Name = "Note" },
+        ) { Name = "Note" };
+
+    private static RecordDef SchemaRecord0034() =>
         new RecordDef("PROJ",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2183,7 +2343,9 @@ public static class Fallout3Schema
                 ) { Name = "Muzzle Flash Model", Required = true },
                 new FieldDef(PrimType.U32) { Signature = "VNAM", Name = "Sound Level", Required = true, EnumRefName = "wbSoundLevelEnum" }
             ]
-        ) { Name = "Projectile" },
+        ) { Name = "Projectile" };
+
+    private static RecordDef SchemaRecord0035() =>
         new RecordDef("NAVI",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
@@ -2279,7 +2441,9 @@ public static class Fallout3Schema
                     ) { Signature = "NVCI", Name = "Connection" }
                 ) { Name = "Navmesh Connections", Count = 0 }
             ]
-        ) { Name = "Navmesh Info Map" },
+        ) { Name = "Navmesh Info Map" };
+
+    private static RecordDef SchemaRecord0036() =>
         new RecordDef("NAVM",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
@@ -2342,7 +2506,9 @@ public static class Fallout3Schema
                     ) { Name = "Edge Link" }
                 ) { Signature = "NVEX", Name = "Edge Links", Count = -1 }
             ]
-        ) { Name = "Navmesh" },
+        ) { Name = "Navmesh" };
+
+    private static RecordDef SchemaRecord0037() =>
         new RecordDef("EXPL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2391,7 +2557,9 @@ public static class Fallout3Schema
                 ) { Signature = "DATA", Name = "Data", Required = true },
                 new FormIdDef { Signature = "INAM", Name = "Placed Impact Object", Targets = ["TREE", "SOUN", "ACTI", "DOOR", "STAT", "FURN", "CONT", "ARMO", "AMMO", "LVLN", "LVLC", "MISC", "WEAP", "BOOK", "KEYM", "ALCH", "LIGH", "GRAS", "ASPC", "IDLM", "ARMA", "MSTT", "NOTE", "PWAT", "SCOL", "TACT", "TERM", "TXST"] }
             ]
-        ) { Name = "Explosion" },
+        ) { Name = "Explosion" };
+
+    private static RecordDef SchemaRecord0038() =>
         new RecordDef("DEBR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2399,7 +2567,9 @@ public static class Fallout3Schema
                     new RawMemberDef("wbDebrisModel")
                 ) { Name = "Models", Required = true, Count = 0 }
             ]
-        ) { Name = "Debris" },
+        ) { Name = "Debris" };
+
+    private static RecordDef SchemaRecord0039() =>
         new RecordDef("IMGS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2471,7 +2641,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DNAM", Name = "" }
             ]
-        ) { Name = "Image Space" },
+        ) { Name = "Image Space" };
+
+    private static RecordDef SchemaRecord0040() =>
         new RecordDef("IMAD",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2602,7 +2774,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "Cinematic", Required = true }
             ]
-        ) { Name = "Image Space Adapter" },
+        ) { Name = "Image Space Adapter" };
+
+    private static RecordDef SchemaRecord0041() =>
         new RecordDef("FLST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -2610,7 +2784,9 @@ public static class Fallout3Schema
                     new FormIdDef { Signature = "LNAM", Name = "FormID" }
                 ) { Name = "FormIDs", Count = 0 }
             ]
-        ) { Name = "FormID List" },
+        ) { Name = "FormID List" };
+
+    private static RecordDef SchemaRecord0042() =>
         new RecordDef("PERK",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2796,7 +2972,9 @@ public static class Fallout3Schema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Perk" },
+        ) { Name = "Perk" };
+
+    private static RecordDef SchemaRecord0043() =>
         new RecordDef("BPTD",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2860,7 +3038,9 @@ public static class Fallout3Schema
                 ) { Name = "Body Parts", Required = true, Count = 0 },
                 new FormIdDef { Signature = "RAGA", Name = "Ragdoll", Targets = ["RGDL"] }
             ]
-        ) { Name = "Body Part Data" },
+        ) { Name = "Body Part Data" };
+
+    private static RecordDef SchemaRecord0044() =>
         new RecordDef("ADDN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2892,7 +3072,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DNAM", Name = "Data", Required = true }
             ]
-        ) { Name = "Addon Node" },
+        ) { Name = "Addon Node" };
+
+    private static RecordDef SchemaRecord0045() =>
         new RecordDef("AVIF",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2906,7 +3088,9 @@ public static class Fallout3Schema
                 ) { Name = "Icon" },
                 new FieldDef(PrimType.StringKC) { Signature = "ANAM", Name = "Short Name", FixedSize = 0 }
             ]
-        ) { Name = "ActorValue Information" },
+        ) { Name = "ActorValue Information" };
+
+    private static RecordDef SchemaRecord0046() =>
         new RecordDef("RADS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2917,7 +3101,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "", Required = true }
             ]
-        ) { Name = "Radiation Stage" },
+        ) { Name = "Radiation Stage" };
+
+    private static RecordDef SchemaRecord0047() =>
         new RecordDef("CAMS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2950,7 +3136,9 @@ public static class Fallout3Schema
                 ) { Signature = "DATA", Name = "Data" },
                 new FormIdDef { Signature = "MNAM", Name = "Image Space Modifier", Targets = ["IMAD"] }
             ]
-        ) { Name = "Camera Shot" },
+        ) { Name = "Camera Shot" };
+
+    private static RecordDef SchemaRecord0048() =>
         new RecordDef("CPTH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -2994,13 +3182,17 @@ public static class Fallout3Schema
                     new FormIdDef { Signature = "SNAM", Name = "Camera Shot", Targets = ["CAMS"] }
                 ) { Name = "Camera Shots", Count = 0 }
             ]
-        ) { Name = "Camera Path" },
+        ) { Name = "Camera Path" };
+
+    private static RecordDef SchemaRecord0049() =>
         new RecordDef("VTYP",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
                 new FieldDef(PrimType.U8) { Signature = "DNAM", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(0, "Allow Default Dialog"), new FlagMember(1, "Female")]) }
             ]
-        ) { Name = "Voice Type" },
+        ) { Name = "Voice Type" };
+
+    private static RecordDef SchemaRecord0050() =>
         new RecordDef("IPCT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3053,7 +3245,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "SNAM", Name = "Sound 1", Targets = ["SOUN"] },
                 new FormIdDef { Signature = "NAM1", Name = "Sound 2", Targets = ["SOUN"] }
             ]
-        ) { Name = "Impact" },
+        ) { Name = "Impact" };
+
+    private static RecordDef SchemaRecord0051() =>
         new RecordDef("IPDS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3074,7 +3268,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "Impacts" }
             ]
-        ) { Name = "Impact DataSet" },
+        ) { Name = "Impact DataSet" };
+
+    private static RecordDef SchemaRecord0052() =>
         new RecordDef("ECZN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3088,7 +3284,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "", Required = true }
             ]
-        ) { Name = "Encounter Zone" },
+        ) { Name = "Encounter Zone" };
+
+    private static RecordDef SchemaRecord0053() =>
         new RecordDef("MESG",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3144,7 +3342,9 @@ public static class Fallout3Schema
                     ) { Name = "Menu Button" }
                 ) { Name = "Menu Buttons", Count = 0 }
             ]
-        ) { Name = "Message" },
+        ) { Name = "Message" };
+
+    private static RecordDef SchemaRecord0054() =>
         new RecordDef("RGDL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3216,7 +3416,9 @@ public static class Fallout3Schema
                 ) { Signature = "RAPS", Name = "Pose Matching Data", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "ANAM", Name = "Death Pose" }
             ]
-        ) { Name = "Ragdoll" },
+        ) { Name = "Ragdoll" };
+
+    private static RecordDef SchemaRecord0055() =>
         new RecordDef("DOBJ",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3246,7 +3448,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "Default Objects", Required = true }
             ]
-        ) { Name = "Default Object Manager" },
+        ) { Name = "Default Object Manager" };
+
+    private static RecordDef SchemaRecord0056() =>
         new RecordDef("LGTM",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3286,13 +3490,17 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "Lighting", Required = true }
             ]
-        ) { Name = "Lighting Template" },
+        ) { Name = "Lighting Template" };
+
+    private static RecordDef SchemaRecord0057() =>
         new RecordDef("MUSC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "FNAM", Name = "FileName" }
             ]
-        ) { Name = "Music Type" },
+        ) { Name = "Music Type" };
+
+    private static RecordDef SchemaRecord0058() =>
         new RecordDef("GRAS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3333,7 +3541,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "", Required = true }
             ]
-        ) { Name = "Grass" },
+        ) { Name = "Grass" };
+
+    private static RecordDef SchemaRecord0059() =>
         new RecordDef("HAIR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3350,7 +3560,9 @@ public static class Fallout3Schema
                 new FieldDef(PrimType.ZString) { Signature = "ICON", Name = "Texture", Required = true },
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(0, "Playable"), new FlagMember(1, "Not Male"), new FlagMember(2, "Not Female"), new FlagMember(3, "Fixed")]) }
             ]
-        ) { Name = "Hair" },
+        ) { Name = "Hair" };
+
+    private static RecordDef SchemaRecord0060() =>
         new RecordDef("IDLE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
@@ -3414,7 +3626,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Idle Animation" },
+        ) { Name = "Idle Animation" };
+
+    private static RecordDef SchemaRecord0061() =>
         new RecordDef("INFO",
             [
                 new StructDef(
@@ -3582,7 +3796,9 @@ public static class Fallout3Schema
                 new FormIdDef { Signature = "KNAM", Name = "ActorValue/Perk", Targets = ["AVIF", "PERK"] },
                 new FieldDef(PrimType.U32) { Signature = "DNAM", Name = "Speech Challenge", InlineEnum = new EnumDef(null, [new EnumMember(0, "None"), new EnumMember(1, "Very Easy"), new EnumMember(2, "Easy"), new EnumMember(3, "Average"), new EnumMember(4, "Hard"), new EnumMember(5, "Very Hard")]) }
             ]
-        ) { Name = "Dialog response" },
+        ) { Name = "Dialog response" };
+
+    private static RecordDef SchemaRecord0062() =>
         new RecordDef("INGR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3668,7 +3884,9 @@ public static class Fallout3Schema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Required = true, Count = 0 }
             ]
-        ) { Name = "Ingredient" },
+        ) { Name = "Ingredient" };
+
+    private static RecordDef SchemaRecord0063() =>
         new RecordDef("KEYM",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3745,7 +3963,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "", Required = true }
             ]
-        ) { Name = "Key" },
+        ) { Name = "Key" };
+
+    private static RecordDef SchemaRecord0064() =>
         new RecordDef("LAND",
             [
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Has Vertex Normals/Height Map"), new FlagMember(1, "Has Vertex Colours"), new FlagMember(2, "Has Layers"), new FlagMember(3, "Unknown 3"), new FlagMember(4, "Auto-Calc Normals"), new FlagMember(10, "Ignored")]) },
@@ -3784,7 +4004,9 @@ public static class Fallout3Schema
                     ) { Name = "Layer" }
                 ) { Name = "Layers", Count = 0 }
             ]
-        ) { Name = "Landscape" },
+        ) { Name = "Landscape" };
+
+    private static RecordDef SchemaRecord0065() =>
         new RecordDef("LIGH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3874,7 +4096,9 @@ public static class Fallout3Schema
                 new FieldDef(PrimType.Float) { Signature = "FNAM", Name = "Fade value", Required = true, DefaultValue = 1 },
                 new FormIdDef { Signature = "SNAM", Name = "Sound", Targets = ["SOUN"] }
             ]
-        ) { Name = "Light" },
+        ) { Name = "Light" };
+
+    private static RecordDef SchemaRecord0066() =>
         new RecordDef("LSCR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3904,7 +4128,9 @@ public static class Fallout3Schema
                     ) { Signature = "LNAM", Name = "Location" }
                 ) { Name = "Locations", Count = 0 }
             ]
-        ) { Name = "Load Screen" },
+        ) { Name = "Load Screen" };
+
+    private static RecordDef SchemaRecord0067() =>
         new RecordDef("LTEX",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3927,7 +4153,9 @@ public static class Fallout3Schema
                     new FormIdDef { Signature = "GNAM", Name = "Grass", Targets = ["GRAS"] }
                 ) { Name = "Grasses", Count = 0 }
             ]
-        ) { Name = "Landscape Texture" },
+        ) { Name = "Landscape Texture" };
+
+    private static RecordDef SchemaRecord0068() =>
         new RecordDef("LVLC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -3969,7 +4197,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Leveled Creature" },
+        ) { Name = "Leveled Creature" };
+
+    private static RecordDef SchemaRecord0069() =>
         new RecordDef("LVLN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -4011,7 +4241,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Leveled NPC" },
+        ) { Name = "Leveled NPC" };
+
+    private static RecordDef SchemaRecord0070() =>
         new RecordDef("LVLI",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -4045,7 +4277,9 @@ public static class Fallout3Schema
                     ) { Name = "Leveled List Entry" }
                 ) { Name = "Leveled List Entries", Count = 0 }
             ]
-        ) { Name = "Leveled Item" },
+        ) { Name = "Leveled Item" };
+
+    private static RecordDef SchemaRecord0071() =>
         new RecordDef("MGEF",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -4101,7 +4335,9 @@ public static class Fallout3Schema
                     new FormIdDef { Signature = "ESCE", Name = "Effect", Targets = ["MGEF"] }
                 ) { Name = "Counter Effects", Count = 0 }
             ]
-        ) { Name = "Base Effect" },
+        ) { Name = "Base Effect" };
+
+    private static RecordDef SchemaRecord0072() =>
         new RecordDef("MISC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -4178,7 +4414,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "", Required = true }
             ]
-        ) { Name = "Misc. Item" },
+        ) { Name = "Misc. Item" };
+
+    private static RecordDef SchemaRecord0073() =>
         new RecordDef("COBJ",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
@@ -4218,7 +4456,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "DATA", Name = "", Required = true }
             ]
-        ) { Name = "Constructible Object" },
+        ) { Name = "Constructible Object" };
+
+    private static RecordDef SchemaRecord0074() =>
         new RecordDef("NPC_",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -4388,7 +4628,9 @@ public static class Fallout3Schema
                 new FieldDef(PrimType.Float) { Signature = "NAM6", Name = "Height", Required = true },
                 new FieldDef(PrimType.Float) { Signature = "NAM7", Name = "Weight", Required = true }
             ]
-        ) { Name = "Non-Player Character" },
+        ) { Name = "Non-Player Character" };
+
+    private static RecordDef SchemaRecord0075() =>
         new RecordDef("PACK",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -4705,7 +4947,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "OnChange", Required = true }
             ]
-        ) { Name = "Package" },
+        ) { Name = "Package" };
+
+    private static RecordDef SchemaRecord0076() =>
         new RecordDef("QUST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -4889,7 +5133,9 @@ public static class Fallout3Schema
                     ) { Name = "Objective" }
                 ) { Name = "Objectives", Count = 0 }
             ]
-        ) { Name = "Quest" },
+        ) { Name = "Quest" };
+
+    private static RecordDef SchemaRecord0077() =>
         new RecordDef("RACE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5042,7 +5288,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "FaceGen Data", Required = true }
             ]
-        ) { Name = "Race" },
+        ) { Name = "Race" };
+
+    private static RecordDef SchemaRecord0078() =>
         new RecordDef("REGN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
@@ -5128,7 +5376,9 @@ public static class Fallout3Schema
                     ) { Name = "Region Data Entry" }
                 ) { Name = "Region Data Entries", Count = 0 }
             ]
-        ) { Name = "Region" },
+        ) { Name = "Region" };
+
+    private static RecordDef SchemaRecord0079() =>
         new RecordDef("SOUN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5183,7 +5433,9 @@ public static class Fallout3Schema
                 new FieldDef(PrimType.S16) { Signature = "GNAM", Name = "Reverb Attenuation Control" },
                 new FieldDef(PrimType.S32) { Signature = "HNAM", Name = "Priority" }
             ]
-        ) { Name = "Sound" },
+        ) { Name = "Sound" };
+
+    private static RecordDef SchemaRecord0080() =>
         new RecordDef("SPEL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5243,7 +5495,9 @@ public static class Fallout3Schema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Required = true, Count = 0 }
             ]
-        ) { Name = "Actor Effect" },
+        ) { Name = "Actor Effect" };
+
+    private static RecordDef SchemaRecord0081() =>
         new RecordDef("STAT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5267,7 +5521,9 @@ public static class Fallout3Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Static" },
+        ) { Name = "Static" };
+
+    private static RecordDef SchemaRecord0082() =>
         new RecordDef("TES4",
             [
                 new StructDef(
@@ -5293,13 +5549,17 @@ public static class Fallout3Schema
                 ) { Signature = "ONAM", Name = "Overridden Forms", Count = -1 },
                 new FieldDef(PrimType.ByteArray) { Signature = "SCRN", Name = "Screenshot" }
             ]
-        ) { Name = "Main File Header" },
+        ) { Name = "Main File Header" };
+
+    private static RecordDef SchemaRecord0083() =>
         new RecordDef("PLYR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID" },
                 new FormIdDef { Signature = "PLYR", Name = "Player", Required = true, DefaultValue = 7 }
             ]
-        ) { Name = "Player Reference" },
+        ) { Name = "Player Reference" };
+
+    private static RecordDef SchemaRecord0084() =>
         new RecordDef("TREE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5350,7 +5610,9 @@ public static class Fallout3Schema
                     ]
                 ) { Signature = "BNAM", Name = "Billboard Dimensions", Required = true }
             ]
-        ) { Name = "Tree" },
+        ) { Name = "Tree" };
+
+    private static RecordDef SchemaRecord0085() =>
         new RecordDef("WATR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5504,7 +5766,9 @@ public static class Fallout3Schema
                 ) { Signature = "DATA", Name = "Visual Data" },
                 new UnusedDef(12)
             ]
-        ) { Name = "Water" },
+        ) { Name = "Water" };
+
+    private static RecordDef SchemaRecord0086() =>
         new RecordDef("WEAP",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5701,7 +5965,9 @@ public static class Fallout3Schema
                 ) { Signature = "CRDT", Name = "Critical Data" },
                 new FieldDef(PrimType.U32) { Signature = "VNAM", Name = "Sound Level", Required = true, EnumRefName = "wbSoundLevelEnum" }
             ]
-        ) { Name = "Weapon" },
+        ) { Name = "Weapon" };
+
+    private static RecordDef SchemaRecord0087() =>
         new RecordDef("WTHR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5762,7 +6028,9 @@ public static class Fallout3Schema
                     ) { Signature = "SNAM", Name = "Sound" }
                 ) { Name = "Sounds", Count = 0 }
             ]
-        ) { Name = "Weather" },
+        ) { Name = "Weather" };
+
+    private static RecordDef SchemaRecord0088() =>
         new RecordDef("WRLD",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true },
@@ -5858,6 +6126,6 @@ public static class Fallout3Schema
                 ) { Name = "Swaps Impact Data" },
                 new RawMemberDef("IfThen")
             ]
-        ) { Name = "Worldspace" },
-    ];
+        ) { Name = "Worldspace" };
+
 }

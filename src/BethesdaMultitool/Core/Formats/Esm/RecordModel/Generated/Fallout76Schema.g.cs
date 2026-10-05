@@ -9,6 +9,188 @@ public static class Fallout76Schema
 {
     public static IReadOnlyList<RecordDef> Records { get; } =
     [
+        SchemaRecord0000(),
+        SchemaRecord0001(),
+        SchemaRecord0002(),
+        SchemaRecord0003(),
+        SchemaRecord0004(),
+        SchemaRecord0005(),
+        SchemaRecord0006(),
+        SchemaRecord0007(),
+        SchemaRecord0008(),
+        SchemaRecord0009(),
+        SchemaRecord0010(),
+        SchemaRecord0011(),
+        SchemaRecord0012(),
+        SchemaRecord0013(),
+        SchemaRecord0014(),
+        SchemaRecord0015(),
+        SchemaRecord0016(),
+        SchemaRecord0017(),
+        SchemaRecord0018(),
+        SchemaRecord0019(),
+        SchemaRecord0020(),
+        SchemaRecord0021(),
+        SchemaRecord0022(),
+        SchemaRecord0023(),
+        SchemaRecord0024(),
+        SchemaRecord0025(),
+        SchemaRecord0026(),
+        SchemaRecord0027(),
+        SchemaRecord0028(),
+        SchemaRecord0029(),
+        SchemaRecord0030(),
+        SchemaRecord0031(),
+        SchemaRecord0032(),
+        SchemaRecord0033(),
+        SchemaRecord0034(),
+        SchemaRecord0035(),
+        SchemaRecord0036(),
+        SchemaRecord0037(),
+        SchemaRecord0038(),
+        SchemaRecord0039(),
+        SchemaRecord0040(),
+        SchemaRecord0041(),
+        SchemaRecord0042(),
+        SchemaRecord0043(),
+        SchemaRecord0044(),
+        SchemaRecord0045(),
+        SchemaRecord0046(),
+        SchemaRecord0047(),
+        SchemaRecord0048(),
+        SchemaRecord0049(),
+        SchemaRecord0050(),
+        SchemaRecord0051(),
+        SchemaRecord0052(),
+        SchemaRecord0053(),
+        SchemaRecord0054(),
+        SchemaRecord0055(),
+        SchemaRecord0056(),
+        SchemaRecord0057(),
+        SchemaRecord0058(),
+        SchemaRecord0059(),
+        SchemaRecord0060(),
+        SchemaRecord0061(),
+        SchemaRecord0062(),
+        SchemaRecord0063(),
+        SchemaRecord0064(),
+        SchemaRecord0065(),
+        SchemaRecord0066(),
+        SchemaRecord0067(),
+        SchemaRecord0068(),
+        SchemaRecord0069(),
+        SchemaRecord0070(),
+        SchemaRecord0071(),
+        SchemaRecord0072(),
+        SchemaRecord0073(),
+        SchemaRecord0074(),
+        SchemaRecord0075(),
+        SchemaRecord0076(),
+        SchemaRecord0077(),
+        SchemaRecord0078(),
+        SchemaRecord0079(),
+        SchemaRecord0080(),
+        SchemaRecord0081(),
+        SchemaRecord0082(),
+        SchemaRecord0083(),
+        SchemaRecord0084(),
+        SchemaRecord0085(),
+        SchemaRecord0086(),
+        SchemaRecord0087(),
+        SchemaRecord0088(),
+        SchemaRecord0089(),
+        SchemaRecord0090(),
+        SchemaRecord0091(),
+        SchemaRecord0092(),
+        SchemaRecord0093(),
+        SchemaRecord0094(),
+        SchemaRecord0095(),
+        SchemaRecord0096(),
+        SchemaRecord0097(),
+        SchemaRecord0098(),
+        SchemaRecord0099(),
+        SchemaRecord0100(),
+        SchemaRecord0101(),
+        SchemaRecord0102(),
+        SchemaRecord0103(),
+        SchemaRecord0104(),
+        SchemaRecord0105(),
+        SchemaRecord0106(),
+        SchemaRecord0107(),
+        SchemaRecord0108(),
+        SchemaRecord0109(),
+        SchemaRecord0110(),
+        SchemaRecord0111(),
+        SchemaRecord0112(),
+        SchemaRecord0113(),
+        SchemaRecord0114(),
+        SchemaRecord0115(),
+        SchemaRecord0116(),
+        SchemaRecord0117(),
+        SchemaRecord0118(),
+        SchemaRecord0119(),
+        SchemaRecord0120(),
+        SchemaRecord0121(),
+        SchemaRecord0122(),
+        SchemaRecord0123(),
+        SchemaRecord0124(),
+        SchemaRecord0125(),
+        SchemaRecord0126(),
+        SchemaRecord0127(),
+        SchemaRecord0128(),
+        SchemaRecord0129(),
+        SchemaRecord0130(),
+        SchemaRecord0131(),
+        SchemaRecord0132(),
+        SchemaRecord0133(),
+        SchemaRecord0134(),
+        SchemaRecord0135(),
+        SchemaRecord0136(),
+        SchemaRecord0137(),
+        SchemaRecord0138(),
+        SchemaRecord0139(),
+        SchemaRecord0140(),
+        SchemaRecord0141(),
+        SchemaRecord0142(),
+        SchemaRecord0143(),
+        SchemaRecord0144(),
+        SchemaRecord0145(),
+        SchemaRecord0146(),
+        SchemaRecord0147(),
+        SchemaRecord0148(),
+        SchemaRecord0149(),
+        SchemaRecord0150(),
+        SchemaRecord0151(),
+        SchemaRecord0152(),
+        SchemaRecord0153(),
+        SchemaRecord0154(),
+        SchemaRecord0155(),
+        SchemaRecord0156(),
+        SchemaRecord0157(),
+        SchemaRecord0158(),
+        SchemaRecord0159(),
+        SchemaRecord0160(),
+        SchemaRecord0161(),
+        SchemaRecord0162(),
+        SchemaRecord0163(),
+        SchemaRecord0164(),
+        SchemaRecord0165(),
+        SchemaRecord0166(),
+        SchemaRecord0167(),
+        SchemaRecord0168(),
+        SchemaRecord0169(),
+        SchemaRecord0170(),
+        SchemaRecord0171(),
+        SchemaRecord0172(),
+        SchemaRecord0173(),
+        SchemaRecord0174(),
+        SchemaRecord0175(),
+        SchemaRecord0176(),
+        SchemaRecord0177(),
+        SchemaRecord0178(),
+    ];
+
+    private static RecordDef SchemaRecord0000() =>
         new RecordDef("ACTI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -895,7 +1077,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Unknown" }
             ]
-        ) { Name = "Activator" },
+        ) { Name = "Activator" };
+
+    private static RecordDef SchemaRecord0001() =>
         new RecordDef("TACT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1680,7 +1864,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "VNAM", Name = "Voice Type", Targets = ["VTYP"] },
                 new FormIdDef { Signature = "FNAM", Name = "Faction", Targets = ["FACT"] }
             ]
-        ) { Name = "Talking Activator" },
+        ) { Name = "Talking Activator" };
+
+    private static RecordDef SchemaRecord0002() =>
         new RecordDef("ALCH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1765,7 +1951,9 @@ public static class Fallout76Schema
                 ) { Name = "Effects", Count = 0 },
                 new FieldDef(PrimType.U32) { Signature = "MIID", Name = "Max Item ID" }
             ]
-        ) { Name = "Ingestible" },
+        ) { Name = "Ingestible" };
+
+    private static RecordDef SchemaRecord0003() =>
         new RecordDef("AMMO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1843,7 +2031,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ZString) { Signature = "NAM1", Name = "Casing Model" },
                 new FieldDef(PrimType.ByteArray) { Signature = "NAM2", Name = "Model Info" }
             ]
-        ) { Name = "Ammunition" },
+        ) { Name = "Ammunition" };
+
+    private static RecordDef SchemaRecord0004() =>
         new RecordDef("ANIO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1858,7 +2048,9 @@ public static class Fallout76Schema
                 ) { Name = "Model" },
                 new FieldDef(PrimType.ZString) { Signature = "BNAM", Name = "Unload Event" }
             ]
-        ) { Name = "Animated Object" },
+        ) { Name = "Animated Object" };
+
+    private static RecordDef SchemaRecord0005() =>
         new RecordDef("ARMO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2337,7 +2529,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "DIQO", Name = "Quest", Targets = ["QUST"] },
                 new FormIdDef { Signature = "VCRY", Name = "Value Currency", Targets = ["", "CNCY"] }
             ]
-        ) { Name = "Armor" },
+        ) { Name = "Armor" };
+
+    private static RecordDef SchemaRecord0006() =>
         new RecordDef("ARMA",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2501,7 +2695,9 @@ public static class Fallout76Schema
                 ) { Name = "Sculpt Data", Count = 0 },
                 new FieldDef(PrimType.U8) { Signature = "VONL", Name = "Unknown Bool", EnumRefName = "wbBoolEnum" }
             ]
-        ) { Name = "Armor Addon" },
+        ) { Name = "Armor Addon" };
+
+    private static RecordDef SchemaRecord0007() =>
         new RecordDef("BOOK",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2898,7 +3094,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U32) { Signature = "BTOF", Name = "Book Take Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Unknown 1"), new FlagMember(1, "Can't be Taken"), new FlagMember(2, "Unknown 3"), new FlagMember(3, "Unknown 4"), new FlagMember(4, "Unknown 5"), new FlagMember(5, "Unknown 6")]) },
                 new FormIdDef { Signature = "BVGO", Name = "Gold Bullion Value" }
             ]
-        ) { Name = "Book" },
+        ) { Name = "Book" };
+
+    private static RecordDef SchemaRecord0008() =>
         new RecordDef("CELL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3108,7 +3306,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "CII0" },
                 new FieldDef(PrimType.Float) { Signature = "CIDH" }
             ]
-        ) { Name = "Cell" },
+        ) { Name = "Cell" };
+
+    private static RecordDef SchemaRecord0009() =>
         new RecordDef("CLAS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3136,7 +3336,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Class" },
+        ) { Name = "Class" };
+
+    private static RecordDef SchemaRecord0010() =>
         new RecordDef("CLMT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3162,7 +3364,9 @@ public static class Fallout76Schema
                 ) { Name = "Model" },
                 new RawMemberDef("wbClimateTiming")
             ]
-        ) { Name = "Climate" },
+        ) { Name = "Climate" };
+
+    private static RecordDef SchemaRecord0011() =>
         new RecordDef("SPGD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3196,7 +3400,9 @@ public static class Fallout76Schema
                 ) { Signature = "DATA", Name = "Data" },
                 new FieldDef(PrimType.ZString) { Signature = "MNAM", Name = "Particle Texture" }
             ]
-        ) { Name = "Shader Particle Geometry" },
+        ) { Name = "Shader Particle Geometry" };
+
+    private static RecordDef SchemaRecord0012() =>
         new RecordDef("RFCT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3208,7 +3414,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Effect Data" }
             ]
-        ) { Name = "Visual Effect" },
+        ) { Name = "Visual Effect" };
+
+    private static RecordDef SchemaRecord0013() =>
         new RecordDef("CONT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3613,7 +3821,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "ONAM", Name = "Filter List", Targets = ["FLST"] },
                 new FieldDef(PrimType.ByteArray) { Signature = "CMIC" }
             ]
-        ) { Name = "Container" },
+        ) { Name = "Container" };
+
+    private static RecordDef SchemaRecord0014() =>
         new RecordDef("CSTY",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3699,7 +3909,9 @@ public static class Fallout76Schema
                 ) { Signature = "CSTG", Name = "" },
                 new FieldDef(PrimType.Float) { Signature = "CSTD" }
             ]
-        ) { Name = "Combat Style" },
+        ) { Name = "Combat Style" };
+
+    private static RecordDef SchemaRecord0015() =>
         new RecordDef("DIAL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3724,7 +3936,9 @@ public static class Fallout76Schema
                     new FormIdDef { Name = "INFO", Targets = ["INFO"] }
                 ) { Signature = "INOA", Name = "INFO Order (All previous modules)", Count = -1 }
             ]
-        ) { Name = "Dialog Topic" },
+        ) { Name = "Dialog Topic" };
+
+    private static RecordDef SchemaRecord0016() =>
         new RecordDef("DOOR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4102,7 +4316,9 @@ public static class Fallout76Schema
                     new FormIdDef { Signature = "TNAM", Name = "Destination", Targets = ["CELL", "WRLD"] }
                 ) { Name = "Random teleport destinations", Count = 0 }
             ]
-        ) { Name = "Door" },
+        ) { Name = "Door" };
+
+    private static RecordDef SchemaRecord0017() =>
         new RecordDef("EFSH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4204,7 +4420,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Effect Shader" },
+        ) { Name = "Effect Shader" };
+
+    private static RecordDef SchemaRecord0018() =>
         new RecordDef("ENCH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4256,7 +4474,9 @@ public static class Fallout76Schema
                 ) { Name = "Effects", Count = 0 },
                 new FieldDef(PrimType.U32) { Signature = "MIID", Name = "Max Item ID" }
             ]
-        ) { Name = "Enchantment" },
+        ) { Name = "Enchantment" };
+
+    private static RecordDef SchemaRecord0019() =>
         new RecordDef("EYES",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4264,7 +4484,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ZString) { Signature = "ICON", Name = "Texture", FixedSize = 0 },
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Playable"), new FlagMember(1, "Not Male"), new FlagMember(2, "Not Female"), new FlagMember(3, "Unknown 4"), new FlagMember(4, "Unknown 5"), new FlagMember(5, "Unknown 6"), new FlagMember(6, "Unknown 7"), new FlagMember(7, "Unknown 8")]) }
             ]
-        ) { Name = "Eyes" },
+        ) { Name = "Eyes" };
+
+    private static RecordDef SchemaRecord0020() =>
         new RecordDef("FACT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4574,7 +4796,9 @@ public static class Fallout76Schema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Faction" },
+        ) { Name = "Faction" };
+
+    private static RecordDef SchemaRecord0021() =>
         new RecordDef("FISH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4603,7 +4827,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "FISD", Name = "Reel In Sound Override" },
                 new FormIdDef { Signature = "FISU", Name = "Fanfare UI Sound Override" }
             ]
-        ) { Name = "Fish" },
+        ) { Name = "Fish" };
+
+    private static RecordDef SchemaRecord0022() =>
         new RecordDef("FURN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5529,7 +5755,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "FFEF" },
                 new FieldDef(PrimType.ByteArray) { Signature = "NVNM" }
             ]
-        ) { Name = "Furniture" },
+        ) { Name = "Furniture" };
+
+    private static RecordDef SchemaRecord0023() =>
         new RecordDef("GLOB",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5541,7 +5769,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "FLTV", Name = "Value" },
                 new EmptyDef { Signature = "NTWK", Name = "Network? Marker" }
             ]
-        ) { Name = "Global" },
+        ) { Name = "Global" };
+
+    private static RecordDef SchemaRecord0024() =>
         new RecordDef("GMST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5555,7 +5785,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Value", Required = true }
             ]
-        ) { Name = "Game Setting" },
+        ) { Name = "Game Setting" };
+
+    private static RecordDef SchemaRecord0025() =>
         new RecordDef("KYWD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5573,7 +5805,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.LString) { Signature = "FULL", Name = "Name", FixedSize = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "NNAM", Name = "Display Name" }
             ]
-        ) { Name = "Keyword" },
+        ) { Name = "Keyword" };
+
+    private static RecordDef SchemaRecord0026() =>
         new RecordDef("LCRT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5591,7 +5825,9 @@ public static class Fallout76Schema
                 ) { Name = "Model" },
                 new FieldDef(PrimType.ByteArray) { Signature = "FNAM" }
             ]
-        ) { Name = "Location Reference Type" },
+        ) { Name = "Location Reference Type" };
+
+    private static RecordDef SchemaRecord0027() =>
         new RecordDef("AACT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5602,7 +5838,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "DATA", Name = "Attraction Rule", Targets = ["AORU"] },
                 new FieldDef(PrimType.LString) { Signature = "FULL", Name = "Name", FixedSize = 0 }
             ]
-        ) { Name = "Action" },
+        ) { Name = "Action" };
+
+    private static RecordDef SchemaRecord0028() =>
         new RecordDef("TXST",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5696,7 +5934,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U16) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "No Specular Map"), new FlagMember(1, "Facegen Textures"), new FlagMember(2, "Has Model Space Normal Map"), new FlagMember(3, "Unknown 3")]) },
                 new FieldDef(PrimType.ZString) { Signature = "MNAM", Name = "Material" }
             ]
-        ) { Name = "Texture Set" },
+        ) { Name = "Texture Set" };
+
+    private static RecordDef SchemaRecord0029() =>
         new RecordDef("HDPT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5926,7 +6166,9 @@ public static class Fallout76Schema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Head Part" },
+        ) { Name = "Head Part" };
+
+    private static RecordDef SchemaRecord0030() =>
         new RecordDef("ASPC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5967,7 +6209,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U8) { Signature = "BEVA", Name = "Boolean Value", EnumRefName = "wbBoolEnum" },
                 new FieldDef(PrimType.Float) { Signature = "FEVA", Name = "Float Value" }
             ]
-        ) { Name = "Acoustic Space" },
+        ) { Name = "Acoustic Space" };
+
+    private static RecordDef SchemaRecord0031() =>
         new RecordDef("MSTT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6374,7 +6618,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "On Local Map", Required = true, DefaultValue = 1, EnumRefName = "wbBoolEnum" },
                 new FormIdDef { Signature = "SNAM", Name = "Looping Sound", Targets = ["SNDR"] }
             ]
-        ) { Name = "Moveable Static" },
+        ) { Name = "Moveable Static" };
+
+    private static RecordDef SchemaRecord0032() =>
         new RecordDef("IDLM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6436,7 +6682,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Idle Marker" },
+        ) { Name = "Idle Marker" };
+
+    private static RecordDef SchemaRecord0033() =>
         new RecordDef("PROJ",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6529,7 +6777,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "PFDX", Name = "X-Axis Drag" },
                 new FieldDef(PrimType.Float) { Signature = "PFDZ", Name = "Z-Axis Drag" }
             ]
-        ) { Name = "Projectile" },
+        ) { Name = "Projectile" };
+
+    private static RecordDef SchemaRecord0034() =>
         new RecordDef("HAZD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6594,7 +6844,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DNAM", Name = "Data" }
             ]
-        ) { Name = "Hazard" },
+        ) { Name = "Hazard" };
+
+    private static RecordDef SchemaRecord0035() =>
         new RecordDef("NAVM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6690,7 +6942,9 @@ public static class Fallout76Schema
                 ) { Signature = "NNAM", Name = "Non Connectors", Count = -1 },
                 new RawMemberDef("IfThen")
             ]
-        ) { Name = "Navmesh" },
+        ) { Name = "Navmesh" };
+
+    private static RecordDef SchemaRecord0036() =>
         new RecordDef("NAVI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6817,7 +7071,9 @@ public static class Fallout76Schema
                     new FormIdDef { Name = "Navmesh", Targets = ["NAVM"] }
                 ) { Signature = "NVSI", Name = "Deleted Navmeshes", Count = -1 }
             ]
-        ) { Name = "Navmesh Info Map" },
+        ) { Name = "Navmesh Info Map" };
+
+    private static RecordDef SchemaRecord0037() =>
         new RecordDef("EXPL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6895,7 +7151,9 @@ public static class Fallout76Schema
                 ) { Signature = "DATA", Name = "Data" },
                 new RawMemberDef("wbDamageTypeArray")
             ]
-        ) { Name = "Explosion" },
+        ) { Name = "Explosion" };
+
+    private static RecordDef SchemaRecord0038() =>
         new RecordDef("DEBR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6903,7 +7161,9 @@ public static class Fallout76Schema
                     new RawMemberDef("wbDebrisModel")
                 ) { Name = "Models", Count = 0 }
             ]
-        ) { Name = "Debris" },
+        ) { Name = "Debris" };
+
+    private static RecordDef SchemaRecord0039() =>
         new RecordDef("IMGS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -7004,7 +7264,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "ZNAM" },
                 new FieldDef(PrimType.ZString) { Signature = "TX00", Name = "LUT" }
             ]
-        ) { Name = "Image Space" },
+        ) { Name = "Image Space" };
+
+    private static RecordDef SchemaRecord0040() =>
         new RecordDef("IMAD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -7133,7 +7395,9 @@ public static class Fallout76Schema
                 ) { Name = "Cinematic", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "FULL", Name = "Name" }
             ]
-        ) { Name = "Image Space Adapter" },
+        ) { Name = "Image Space Adapter" };
+
+    private static RecordDef SchemaRecord0041() =>
         new RecordDef("FLST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -7143,7 +7407,9 @@ public static class Fallout76Schema
                     new FormIdDef { Signature = "LNAM", Name = "FormID" }
                 ) { Name = "FormIDs", Count = 0 }
             ]
-        ) { Name = "FormID List" },
+        ) { Name = "FormID List" };
+
+    private static RecordDef SchemaRecord0042() =>
         new RecordDef("PERK",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8022,7 +8288,9 @@ public static class Fallout76Schema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Perk" },
+        ) { Name = "Perk" };
+
+    private static RecordDef SchemaRecord0043() =>
         new RecordDef("BPTD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8109,7 +8377,9 @@ public static class Fallout76Schema
                     ) { Name = "Body Part" }
                 ) { Name = "Body Parts", Required = true, Count = 0 }
             ]
-        ) { Name = "Body Part Data" },
+        ) { Name = "Body Part Data" };
+
+    private static RecordDef SchemaRecord0044() =>
         new RecordDef("ADDN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8168,7 +8438,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DNAM", Name = "Data" }
             ]
-        ) { Name = "Addon Node" },
+        ) { Name = "Addon Node" };
+
+    private static RecordDef SchemaRecord0045() =>
         new RecordDef("AVIF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8186,7 +8458,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "NAM4", Name = "Associated List", Targets = ["FLST"] },
                 new FieldDef(PrimType.ZString) { Signature = "CNAM", Name = "Description" }
             ]
-        ) { Name = "Actor Value Information" },
+        ) { Name = "Actor Value Information" };
+
+    private static RecordDef SchemaRecord0046() =>
         new RecordDef("CAMS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8427,7 +8701,9 @@ public static class Fallout76Schema
                 ) { Signature = "DATA", Name = "Data" },
                 new FormIdDef { Signature = "MNAM", Name = "Image Space Modifier", Targets = ["IMAD"] }
             ]
-        ) { Name = "Camera Shot" },
+        ) { Name = "Camera Shot" };
+
+    private static RecordDef SchemaRecord0047() =>
         new RecordDef("CPTH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8640,7 +8916,9 @@ public static class Fallout76Schema
                     new FormIdDef { Signature = "SNAM", Name = "Camera Shot", Targets = ["CAMS"] }
                 ) { Name = "Camera Shots", Count = 0 }
             ]
-        ) { Name = "Camera Path" },
+        ) { Name = "Camera Path" };
+
+    private static RecordDef SchemaRecord0048() =>
         new RecordDef("VTYP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8648,7 +8926,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U8) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Allow Default Dialog"), new FlagMember(1, "Female")]) },
                 new FieldDef(PrimType.ZString) { Signature = "ENAM", Name = "TTS voice name" }
             ]
-        ) { Name = "Voice Type" },
+        ) { Name = "Voice Type" };
+
+    private static RecordDef SchemaRecord0049() =>
         new RecordDef("MATT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8661,7 +8941,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ZString) { Signature = "ANAM", Name = "Breakable FX" },
                 new FieldDef(PrimType.ByteArray) { Signature = "MODT", Name = "Model Info" }
             ]
-        ) { Name = "Material Type" },
+        ) { Name = "Material Type" };
+
+    private static RecordDef SchemaRecord0050() =>
         new RecordDef("IPCT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8738,7 +9020,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "NAM4", Name = "Sound 3", Targets = ["SNDR"] },
                 new FieldDef(PrimType.Float) { Signature = "FNAM", Name = "Footstep Particle Max Dist" }
             ]
-        ) { Name = "Impact" },
+        ) { Name = "Impact" };
+
+    private static RecordDef SchemaRecord0051() =>
         new RecordDef("IPDS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8751,7 +9035,9 @@ public static class Fallout76Schema
                     ) { Signature = "PNAM", Name = "" }
                 ) { Name = "Data", Count = 0 }
             ]
-        ) { Name = "Impact Data Set" },
+        ) { Name = "Impact Data Set" };
+
+    private static RecordDef SchemaRecord0052() =>
         new RecordDef("ECZN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8766,7 +9052,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "" }
             ]
-        ) { Name = "Encounter Zone" },
+        ) { Name = "Encounter Zone" };
+
+    private static RecordDef SchemaRecord0053() =>
         new RecordDef("LCTN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -8953,7 +9241,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "NAM6" },
                 new RawMemberDef("wbByteRGBA")
             ]
-        ) { Name = "Location" },
+        ) { Name = "Location" };
+
+    private static RecordDef SchemaRecord0054() =>
         new RecordDef("MESG",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9173,7 +9463,9 @@ public static class Fallout76Schema
                     ) { Name = "Menu Button" }
                 ) { Name = "Menu Buttons", Count = 0 }
             ]
-        ) { Name = "Message" },
+        ) { Name = "Message" };
+
+    private static RecordDef SchemaRecord0055() =>
         new RecordDef("DOBJ",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9186,7 +9478,9 @@ public static class Fallout76Schema
                     ) { Name = "Object" }
                 ) { Signature = "DNAM", Name = "Objects", Count = 0 }
             ]
-        ) { Name = "Default Object Manager" },
+        ) { Name = "Default Object Manager" };
+
+    private static RecordDef SchemaRecord0056() =>
         new RecordDef("LGTM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9284,7 +9578,9 @@ public static class Fallout76Schema
                 new RawMemberDef("wbAmbientColors"),
                 new FormIdDef { Signature = "WGDR", Name = "God Rays", Targets = ["GDRY"] }
             ]
-        ) { Name = "Lighting Template" },
+        ) { Name = "Lighting Template" };
+
+    private static RecordDef SchemaRecord0057() =>
         new RecordDef("MUSC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9302,14 +9598,18 @@ public static class Fallout76Schema
                     new FormIdDef { Name = "Track", Targets = ["MUST", ""] }
                 ) { Signature = "TNAM", Name = "Music Tracks", Count = -1 }
             ]
-        ) { Name = "Music Type" },
+        ) { Name = "Music Type" };
+
+    private static RecordDef SchemaRecord0058() =>
         new RecordDef("FSTP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "DATA", Name = "Impact Data Set", Targets = ["IPDS", ""] },
                 new FieldDef(PrimType.ZString) { Signature = "ANAM", Name = "Tag", FixedSize = 0 }
             ]
-        ) { Name = "Footstep" },
+        ) { Name = "Footstep" };
+
+    private static RecordDef SchemaRecord0059() =>
         new RecordDef("FSTS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9342,7 +9642,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Footsteps", Required = true }
             ]
-        ) { Name = "Footstep Set" },
+        ) { Name = "Footstep Set" };
+
+    private static RecordDef SchemaRecord0060() =>
         new RecordDef("SMBN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9550,7 +9852,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U32) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Random"), new FlagMember(1, "Warn if no child quest started")]) },
                 new FieldDef(PrimType.U32) { Signature = "XNAM", Name = "Max concurrent quests" }
             ]
-        ) { Name = "Story Manager Branch Node" },
+        ) { Name = "Story Manager Branch Node" };
+
+    private static RecordDef SchemaRecord0061() =>
         new RecordDef("SMEN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9759,7 +10063,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U32) { Signature = "XNAM", Name = "Max concurrent quests" },
                 new FieldDef(PrimType.U32) { Signature = "ENAM", Name = "Type", EnumRefName = "wbQuestEventEnum" }
             ]
-        ) { Name = "Story Manager Event Node" },
+        ) { Name = "Story Manager Event Node" };
+
+    private static RecordDef SchemaRecord0062() =>
         new RecordDef("DLBR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9768,7 +10074,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U32) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Top-Level"), new FlagMember(1, "Blocking"), new FlagMember(2, "Exclusive")]) },
                 new FormIdDef { Signature = "SNAM", Name = "Starting Topic", Targets = ["DIAL"] }
             ]
-        ) { Name = "Dialog Branch" },
+        ) { Name = "Dialog Branch" };
+
+    private static RecordDef SchemaRecord0063() =>
         new RecordDef("MUST",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9990,10 +10298,14 @@ public static class Fallout76Schema
                     new FormIdDef { Name = "Track", Targets = ["MUST", ""] }
                 ) { Signature = "SNAM", Name = "Tracks", Count = -1 }
             ]
-        ) { Name = "Music Track" },
+        ) { Name = "Music Track" };
+
+    private static RecordDef SchemaRecord0064() =>
         new RecordDef("DLVW",
             []
-        ) { Name = "Dialog View" },
+        ) { Name = "Dialog View" };
+
+    private static RecordDef SchemaRecord0065() =>
         new RecordDef("EQUP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -10008,7 +10320,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "ANAM", Name = "" }
             ]
-        ) { Name = "Equip Type" },
+        ) { Name = "Equip Type" };
+
+    private static RecordDef SchemaRecord0066() =>
         new RecordDef("RELA",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -10023,7 +10337,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Relationship" },
+        ) { Name = "Relationship" };
+
+    private static RecordDef SchemaRecord0067() =>
         new RecordDef("SCEN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -11645,7 +11961,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U32) { Signature = "XNAM", Name = "Index" },
                 new FormIdDef { Signature = "ONAM", Name = "Sound Output", Targets = ["SOPM"] }
             ]
-        ) { Name = "Scene" },
+        ) { Name = "Scene" };
+
+    private static RecordDef SchemaRecord0068() =>
         new RecordDef("ASTP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -11655,7 +11973,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ZString) { Signature = "FCHT", Name = "Female Child Title" },
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Family Association")]) }
             ]
-        ) { Name = "Association Type" },
+        ) { Name = "Association Type" };
+
+    private static RecordDef SchemaRecord0069() =>
         new RecordDef("OTFT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -11664,7 +11984,9 @@ public static class Fallout76Schema
                 ) { Signature = "INAM", Name = "Items", Count = -1 },
                 new FormIdDef { Signature = "KNAM", Name = "Keyword", Targets = ["KYWD"] }
             ]
-        ) { Name = "Outfit" },
+        ) { Name = "Outfit" };
+
+    private static RecordDef SchemaRecord0070() =>
         new RecordDef("ARTO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -11719,7 +12041,9 @@ public static class Fallout76Schema
                 ) { Name = "Model" },
                 new FieldDef(PrimType.U32) { Signature = "DNAM", Name = "Art Type", InlineEnum = new EnumDef(null, [new EnumMember(0, "Magic Casting"), new EnumMember(1, "Magic Hit Effect"), new EnumMember(2, "Enchantment Effect")]) }
             ]
-        ) { Name = "Art Object" },
+        ) { Name = "Art Object" };
+
+    private static RecordDef SchemaRecord0071() =>
         new RecordDef("MATO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -11754,7 +12078,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Directional Material Data", Required = true }
             ]
-        ) { Name = "Material Object" },
+        ) { Name = "Material Object" };
+
+    private static RecordDef SchemaRecord0072() =>
         new RecordDef("SNDR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12008,12 +12334,16 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "PNAM" },
                 new FieldDef(PrimType.ByteArray) { Signature = "QNAM" }
             ]
-        ) { Name = "Sound Descriptor" },
+        ) { Name = "Sound Descriptor" };
+
+    private static RecordDef SchemaRecord0073() =>
         new RecordDef("DUAL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 }
             ]
-        ) { Name = "Dual Cast Data" },
+        ) { Name = "Dual Cast Data" };
+
+    private static RecordDef SchemaRecord0074() =>
         new RecordDef("SNCT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12026,7 +12356,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "MNAM", Name = "Min Frequency Multiplier" },
                 new FieldDef(PrimType.Float) { Signature = "CNAM", Name = "Sidechain Target Multiplier" }
             ]
-        ) { Name = "Sound Category" },
+        ) { Name = "Sound Category" };
+
+    private static RecordDef SchemaRecord0075() =>
         new RecordDef("SOPM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12085,7 +12417,9 @@ public static class Fallout76Schema
                 ) { Signature = "ATTN", Name = "Dynamic Attenuation Values" },
                 new FormIdDef { Signature = "ENAM", Name = "Effect Chain", Targets = ["AECH"] }
             ]
-        ) { Name = "Sound Output Model" },
+        ) { Name = "Sound Output Model" };
+
+    private static RecordDef SchemaRecord0076() =>
         new RecordDef("COLL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12106,7 +12440,9 @@ public static class Fallout76Schema
                     new FormIdDef { Name = "Forms", Targets = ["COLL"] }
                 ) { Signature = "CNAM", Name = "Collides With", Count = 0 }
             ]
-        ) { Name = "Collision Layer" },
+        ) { Name = "Collision Layer" };
+
+    private static RecordDef SchemaRecord0077() =>
         new RecordDef("CLFM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12312,7 +12648,9 @@ public static class Fallout76Schema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Color" },
+        ) { Name = "Color" };
+
+    private static RecordDef SchemaRecord0078() =>
         new RecordDef("REVB",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12334,7 +12672,9 @@ public static class Fallout76Schema
                 ) { Signature = "DATA", Name = "Data" },
                 new FieldDef(PrimType.U32) { Signature = "ANAM", Name = "Reverb Class", EnumRefName = "wbReverbClassEnum" }
             ]
-        ) { Name = "Reverb Parameters" },
+        ) { Name = "Reverb Parameters" };
+
+    private static RecordDef SchemaRecord0079() =>
         new RecordDef("GRAS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12392,7 +12732,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DNAM", Name = "" }
             ]
-        ) { Name = "Grass" },
+        ) { Name = "Grass" };
+
+    private static RecordDef SchemaRecord0080() =>
         new RecordDef("IDLE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -12620,7 +12962,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "PNAM", Name = "Photomode Category Keyword", Targets = ["KYWD"] },
                 new FieldDef(PrimType.LString) { Signature = "FULL", Name = "Name", FixedSize = 0 }
             ]
-        ) { Name = "Idle Animation" },
+        ) { Name = "Idle Animation" };
+
+    private static RecordDef SchemaRecord0081() =>
         new RecordDef("INFO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -13502,7 +13846,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U32) { Signature = "INAM", Name = "Subtitle Priority", InlineEnum = new EnumDef(null, [new EnumMember(0, "Low"), new EnumMember(1, "Normal"), new EnumMember(2, "Unknown 2"), new EnumMember(3, "Force")]) },
                 new FieldDef(PrimType.ByteArray) { Signature = "NAM8" }
             ]
-        ) { Name = "Dialog response" },
+        ) { Name = "Dialog response" };
+
+    private static RecordDef SchemaRecord0082() =>
         new RecordDef("INGR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -13883,7 +14229,9 @@ public static class Fallout76Schema
                 ) { Name = "Effects", Count = 0 },
                 new FieldDef(PrimType.U32) { Signature = "MIID", Name = "Max Item ID" }
             ]
-        ) { Name = "Ingredient" },
+        ) { Name = "Ingredient" };
+
+    private static RecordDef SchemaRecord0083() =>
         new RecordDef("KEYM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -14255,7 +14603,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "AQIC" },
                 new FormIdDef { Signature = "DIQO", Name = "Quest", Targets = ["QUST"] }
             ]
-        ) { Name = "Key" },
+        ) { Name = "Key" };
+
+    private static RecordDef SchemaRecord0084() =>
         new RecordDef("LAND",
             [
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Has Vertex Normals/Height Map"), new FlagMember(1, "Has Vertex Colours"), new FlagMember(2, "Has Layers"), new FlagMember(3, "Unknown 4"), new FlagMember(4, "Auto-Calc Normals"), new FlagMember(5, "Has Hi-Res Heightfield"), new FlagMember(6, ""), new FlagMember(7, ""), new FlagMember(8, ""), new FlagMember(9, ""), new FlagMember(10, "Ignored")]) },
@@ -14297,7 +14647,9 @@ public static class Fallout76Schema
                     new FieldDef(PrimType.ByteArray) { Signature = "MPCD", Name = "Heightfield Data" }
                 ) { Name = "Hi-Res Heightfield", Count = 0 }
             ]
-        ) { Name = "Landscape" },
+        ) { Name = "Landscape" };
+
+    private static RecordDef SchemaRecord0085() =>
         new RecordDef("LIGH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -14709,7 +15061,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "WGDR", Name = "God Rays", Targets = ["GDRY"] },
                 new FormIdDef { Signature = "SNAM", Name = "Sound", Targets = ["SNDR"] }
             ]
-        ) { Name = "Light" },
+        ) { Name = "Light" };
+
+    private static RecordDef SchemaRecord0086() =>
         new RecordDef("LSCR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -14931,7 +15285,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "PNAM" },
                 new FieldDef(PrimType.LString) { Signature = "LSST", Name = "Loading Screen Text", FixedSize = 0 }
             ]
-        ) { Name = "Load Screen" },
+        ) { Name = "Load Screen" };
+
+    private static RecordDef SchemaRecord0087() =>
         new RecordDef("LTEX",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -14950,7 +15306,9 @@ public static class Fallout76Schema
                     new FormIdDef { Signature = "GNAM", Name = "Unused", Targets = ["GRAS", "REFR"] }
                 ) { Name = "Unused", Count = 0 }
             ]
-        ) { Name = "Landscape Texture" },
+        ) { Name = "Landscape Texture" };
+
+    private static RecordDef SchemaRecord0088() =>
         new RecordDef("LVLN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -15427,7 +15785,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Leveled NPC" },
+        ) { Name = "Leveled NPC" };
+
+    private static RecordDef SchemaRecord0089() =>
         new RecordDef("LVLI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -15931,7 +16291,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Leveled Item" },
+        ) { Name = "Leveled Item" };
+
+    private static RecordDef SchemaRecord0090() =>
         new RecordDef("LVLP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -15975,12 +16337,16 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Leveled Pack In" },
+        ) { Name = "Leveled Pack In" };
+
+    private static RecordDef SchemaRecord0091() =>
         new RecordDef("LVSP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 }
             ]
-        ) { Name = "Leveled Spell" },
+        ) { Name = "Leveled Spell" };
+
+    private static RecordDef SchemaRecord0092() =>
         new RecordDef("MGEF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -16595,7 +16961,9 @@ public static class Fallout76Schema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Magic Effect" },
+        ) { Name = "Magic Effect" };
+
+    private static RecordDef SchemaRecord0093() =>
         new RecordDef("MISC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -17019,7 +17387,9 @@ public static class Fallout76Schema
                     new FieldDef(PrimType.U8) { Name = "Display Index" }
                 ) { Signature = "CDIX", Name = "Component Display Indices", Count = -1 }
             ]
-        ) { Name = "Misc. Item" },
+        ) { Name = "Misc. Item" };
+
+    private static RecordDef SchemaRecord0094() =>
         new RecordDef("COBJ",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -17289,7 +17659,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "INTV", Name = "Data" }
             ]
-        ) { Name = "Constructible Object" },
+        ) { Name = "Constructible Object" };
+
+    private static RecordDef SchemaRecord0095() =>
         new RecordDef("NPC_",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -18147,7 +18519,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "CVT3", Name = "EWS Actor Cost Curve Table", Targets = ["CURV"] },
                 new FormIdDef { Signature = "UNWP", Name = "Unarmed Weapon", Targets = ["WEAP"] }
             ]
-        ) { Name = "Non-Player Character" },
+        ) { Name = "Non-Player Character" };
+
+    private static RecordDef SchemaRecord0096() =>
         new RecordDef("PACK",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -19288,7 +19662,9 @@ public static class Fallout76Schema
                     []
                 ) { Name = "OnChange" }
             ]
-        ) { Name = "Package" },
+        ) { Name = "Package" };
+
+    private static RecordDef SchemaRecord0097() =>
         new RecordDef("QUST",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -22154,7 +22530,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "QTFS", Name = "QTFS - Unknown 2 bytes", FixedSize = 2 },
                 new FieldDef(PrimType.ByteArray) { Signature = "QMDE" }
             ]
-        ) { Name = "Quest" },
+        ) { Name = "Quest" };
+
+    private static RecordDef SchemaRecord0098() =>
         new RecordDef("RACE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -24080,7 +24458,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.LString) { Signature = "SNAM", Name = "Comments" },
                 new FieldDef(PrimType.ByteArray) { Signature = "TSLT" }
             ]
-        ) { Name = "Race" },
+        ) { Name = "Race" };
+
+    private static RecordDef SchemaRecord0099() =>
         new RecordDef("REGN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -24174,7 +24554,9 @@ public static class Fallout76Schema
                 ) { Name = "Region Data Entries", Count = 0 },
                 new FieldDef(PrimType.ByteArray) { Signature = "RCBN" }
             ]
-        ) { Name = "Region" },
+        ) { Name = "Region" };
+
+    private static RecordDef SchemaRecord0100() =>
         new RecordDef("SOUN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -24216,7 +24598,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U8) { Signature = "BEVA", Name = "Boolean Value", EnumRefName = "wbBoolEnum" },
                 new FieldDef(PrimType.Float) { Signature = "FEVA", Name = "Float Value" }
             ]
-        ) { Name = "Sound Marker" },
+        ) { Name = "Sound Marker" };
+
+    private static RecordDef SchemaRecord0101() =>
         new RecordDef("SPEL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -24281,7 +24665,9 @@ public static class Fallout76Schema
                 ) { Name = "Effects", Count = 0 },
                 new FieldDef(PrimType.U32) { Signature = "MIID", Name = "Max Item ID" }
             ]
-        ) { Name = "Spell" },
+        ) { Name = "Spell" };
+
+    private static RecordDef SchemaRecord0102() =>
         new RecordDef("STAT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -24764,7 +25150,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "MNAM", Name = "Distant LOD" }
             ]
-        ) { Name = "Static" },
+        ) { Name = "Static" };
+
+    private static RecordDef SchemaRecord0103() =>
         new RecordDef("TES4",
             [
                 new StructDef(
@@ -24800,13 +25188,17 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U32) { Signature = "INTV", Name = "Unknown" },
                 new FieldDef(PrimType.U32) { Signature = "INCC", Name = "Interior Cell Count", Required = true }
             ]
-        ) { Name = "Main File Header" },
+        ) { Name = "Main File Header" };
+
+    private static RecordDef SchemaRecord0104() =>
         new RecordDef("PLYR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "PLYR", Name = "Player", DefaultValue = 7 }
             ]
-        ) { Name = "Player Reference" },
+        ) { Name = "Player Reference" };
+
+    private static RecordDef SchemaRecord0105() =>
         new RecordDef("TREE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25177,7 +25569,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "CNAM", Name = "Tree Data" }
             ]
-        ) { Name = "Tree" },
+        ) { Name = "Tree" };
+
+    private static RecordDef SchemaRecord0106() =>
         new RecordDef("FLOR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25598,7 +25992,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "FMAG", Name = "Max Harvest Global", Targets = ["GLOB"] },
                 new FormIdDef { Signature = "FMIG", Name = "Min Harvest Global", Targets = ["GLOB"] }
             ]
-        ) { Name = "Flora" },
+        ) { Name = "Flora" };
+
+    private static RecordDef SchemaRecord0107() =>
         new RecordDef("AECH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25641,7 +26037,9 @@ public static class Fallout76Schema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Audio Effect Chain" },
+        ) { Name = "Audio Effect Chain" };
+
+    private static RecordDef SchemaRecord0108() =>
         new RecordDef("AMDL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25668,7 +26066,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "AMMR" },
                 new FieldDef(PrimType.Float) { Signature = "AMRS", Name = "Unknown" }
             ]
-        ) { Name = "Aim Model" },
+        ) { Name = "Aim Model" };
+
+    private static RecordDef SchemaRecord0109() =>
         new RecordDef("AORU",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25683,7 +26083,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "AOR2", Name = "Data" }
             ]
-        ) { Name = "Attraction Rule" },
+        ) { Name = "Attraction Rule" };
+
+    private static RecordDef SchemaRecord0110() =>
         new RecordDef("BNDS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25709,7 +26111,9 @@ public static class Fallout76Schema
                 ) { Signature = "DNAM", Name = "Data" },
                 new FormIdDef { Signature = "TNAM", Name = "Texture", Targets = ["TXST"] }
             ]
-        ) { Name = "Bendable Spline" },
+        ) { Name = "Bendable Spline" };
+
+    private static RecordDef SchemaRecord0111() =>
         new RecordDef("CMPO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25747,13 +26151,17 @@ public static class Fallout76Schema
                     ) { Name = "Item Scrap Quantity" }
                 ) { Signature = "ILAC", Name = "Item Scrap Quantities", Count = -1 }
             ]
-        ) { Name = "Component" },
+        ) { Name = "Component" };
+
+    private static RecordDef SchemaRecord0112() =>
         new RecordDef("DFOB",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "DATA", Name = "Object" }
             ]
-        ) { Name = "Default Object" },
+        ) { Name = "Default Object" };
+
+    private static RecordDef SchemaRecord0113() =>
         new RecordDef("DMGT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25771,7 +26179,9 @@ public static class Fallout76Schema
                 ) { Signature = "DNAM", Name = "Damage Type" },
                 new FormIdDef { Signature = "DAMA", Name = "Actor Value", Targets = ["ACTI", ""] }
             ]
-        ) { Name = "Damage Type Resist" },
+        ) { Name = "Damage Type Resist" };
+
+    private static RecordDef SchemaRecord0114() =>
         new RecordDef("GDRY",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25789,7 +26199,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "God Rays" },
+        ) { Name = "God Rays" };
+
+    private static RecordDef SchemaRecord0115() =>
         new RecordDef("INNR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25829,7 +26241,9 @@ public static class Fallout76Schema
                     ) { Name = "Ruleset" }
                 ) { Name = "Naming Rules", Count = 0 }
             ]
-        ) { Name = "Instance Naming Rules" },
+        ) { Name = "Instance Naming Rules" };
+
+    private static RecordDef SchemaRecord0116() =>
         new RecordDef("KSSM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25850,14 +26264,18 @@ public static class Fallout76Schema
                     ) { Signature = "RNAM", Name = "Sound" }
                 ) { Name = "Sounds", Count = 0 }
             ]
-        ) { Name = "Sound Keyword Mapping" },
+        ) { Name = "Sound Keyword Mapping" };
+
+    private static RecordDef SchemaRecord0117() =>
         new RecordDef("LAYR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "PNAM", Name = "Parent", Targets = ["LAYR"] },
                 new RawMemberDef("wbByteRGBA")
             ]
-        ) { Name = "Layer" },
+        ) { Name = "Layer" };
+
+    private static RecordDef SchemaRecord0118() =>
         new RecordDef("LENS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25884,7 +26302,9 @@ public static class Fallout76Schema
                     ) { Name = "Flare" }
                 ) { Name = "Lens Flare Sprites", Count = 0 }
             ]
-        ) { Name = "Lens Flare" },
+        ) { Name = "Lens Flare" };
+
+    private static RecordDef SchemaRecord0119() =>
         new RecordDef("MSWP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25904,7 +26324,9 @@ public static class Fallout76Schema
                     ) { Name = "Substitution" }
                 ) { Name = "Material Substitutions", Count = 0 }
             ]
-        ) { Name = "Material Swap" },
+        ) { Name = "Material Swap" };
+
+    private static RecordDef SchemaRecord0120() =>
         new RecordDef("NOCM",
             [
                 new ArrayDef(
@@ -25926,7 +26348,9 @@ public static class Fallout76Schema
                     ) { Name = "Unknown" }
                 ) { Name = "Unknown", Count = 0 }
             ]
-        ) { Name = "Navmesh Obstacle Manager" },
+        ) { Name = "Navmesh Obstacle Manager" };
+
+    private static RecordDef SchemaRecord0121() =>
         new RecordDef("UTIL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -25981,7 +26405,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Utility Effect" }
             ]
-        ) { Name = "Utility" },
+        ) { Name = "Utility" };
+
+    private static RecordDef SchemaRecord0122() =>
         new RecordDef("LGDI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -26052,7 +26478,9 @@ public static class Fallout76Schema
                 ) { Signature = "DNAM", Name = "Exclude Filters", Count = -1 },
                 new FormIdDef { Signature = "ENAM", Name = "Legendary Template List" }
             ]
-        ) { Name = "Legendary Item" },
+        ) { Name = "Legendary Item" };
+
+    private static RecordDef SchemaRecord0123() =>
         new RecordDef("NOTE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -26412,7 +26840,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "DIQO", Name = "Quest", Targets = ["QUST"] },
                 new FieldDef(PrimType.ZString) { Signature = "PNAM", Name = "Program File" }
             ]
-        ) { Name = "Note" },
+        ) { Name = "Note" };
+
+    private static RecordDef SchemaRecord0124() =>
         new RecordDef("OMOD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -26531,7 +26961,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ZString) { Signature = "FLTR", Name = "Filter" },
                 new FieldDef(PrimType.ZString) { Signature = "OBST", Name = "Obstacle" }
             ]
-        ) { Name = "Object Modification" },
+        ) { Name = "Object Modification" };
+
+    private static RecordDef SchemaRecord0125() =>
         new RecordDef("OVIS",
             [
                 new ArrayDef(
@@ -26552,7 +26984,9 @@ public static class Fallout76Schema
                     ) { Name = "Static Object" }
                 ) { Name = "Static Objects", Count = 0 }
             ]
-        ) { Name = "Object Visibility Manager" },
+        ) { Name = "Object Visibility Manager" };
+
+    private static RecordDef SchemaRecord0126() =>
         new RecordDef("PKIN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -26943,7 +27377,9 @@ public static class Fallout76Schema
                 ) { Signature = "PRPS", Name = "Properties", Count = -1 },
                 new FieldDef(PrimType.LString) { Signature = "FULL", Name = "Name" }
             ]
-        ) { Name = "Pack-In" },
+        ) { Name = "Pack-In" };
+
+    private static RecordDef SchemaRecord0127() =>
         new RecordDef("RFGP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -26952,7 +27388,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "PNAM", Name = "Pack-In Name" },
                 new FormIdDef { Signature = "LNAM", Name = "Connected Reference" }
             ]
-        ) { Name = "Reference Group" },
+        ) { Name = "Reference Group" };
+
+    private static RecordDef SchemaRecord0128() =>
         new RecordDef("SCCO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -26981,7 +27419,9 @@ public static class Fallout76Schema
                 ) { Name = "Original Coordinates?", Count = 0 },
                 new FieldDef(PrimType.ByteArray) { Signature = "VNAM" }
             ]
-        ) { Name = "Scene Collection" },
+        ) { Name = "Scene Collection" };
+
+    private static RecordDef SchemaRecord0129() =>
         new RecordDef("SCOL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -27055,7 +27495,9 @@ public static class Fallout76Schema
                     ) { Name = "Part" }
                 ) { Name = "Parts", Count = 0 }
             ]
-        ) { Name = "Static Collection" },
+        ) { Name = "Static Collection" };
+
+    private static RecordDef SchemaRecord0130() =>
         new RecordDef("SCSN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -27069,7 +27511,9 @@ public static class Fallout76Schema
                     ) { Signature = "CNAM", Name = "Category Multiplier" }
                 ) { Name = "Category Multipliers", Count = 0 }
             ]
-        ) { Name = "Sound Category Snapshot" },
+        ) { Name = "Sound Category Snapshot" };
+
+    private static RecordDef SchemaRecord0131() =>
         new RecordDef("STAG",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -27083,7 +27527,9 @@ public static class Fallout76Schema
                     ) { Signature = "TNAM", Name = "Sound" }
                 ) { Name = "Sounds", Count = 0 }
             ]
-        ) { Name = "Animation Sound Tag Set" },
+        ) { Name = "Animation Sound Tag Set" };
+
+    private static RecordDef SchemaRecord0132() =>
         new RecordDef("TERM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28243,7 +28689,9 @@ public static class Fallout76Schema
                 ) { Name = "Menu Items", Count = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "SCFC", Name = "Comments" }
             ]
-        ) { Name = "Terminal" },
+        ) { Name = "Terminal" };
+
+    private static RecordDef SchemaRecord0133() =>
         new RecordDef("TRNS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28266,7 +28714,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Transform" },
+        ) { Name = "Transform" };
+
+    private static RecordDef SchemaRecord0134() =>
         new RecordDef("AAPD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28289,7 +28739,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Connections" }
             ]
-        ) { Name = "Aim Assist Pose Data" },
+        ) { Name = "Aim Assist Pose Data" };
+
+    private static RecordDef SchemaRecord0135() =>
         new RecordDef("AAMD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28316,7 +28768,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "UNAM", Name = "ADS Multiplier Steering Degrees Per Sec" },
                 new FieldDef(PrimType.Float) { Signature = "VNAM", Name = "Aim Assist Enabled" }
             ]
-        ) { Name = "Aim Assist Model Data" },
+        ) { Name = "Aim Assist Model Data" };
+
+    private static RecordDef SchemaRecord0136() =>
         new RecordDef("SECH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28353,7 +28807,9 @@ public static class Fallout76Schema
                     ) { Name = "Echo" }
                 ) { Name = "Echos", Count = 0 }
             ]
-        ) { Name = "Sound Echo Marker" },
+        ) { Name = "Sound Echo Marker" };
+
+    private static RecordDef SchemaRecord0137() =>
         new RecordDef("RESO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28361,14 +28817,18 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "NAM2", Name = "Produce", Targets = ["LVLI", ""] },
                 new FormIdDef { Signature = "NAM4", Name = "Interval", Targets = ["GLOB"] }
             ]
-        ) { Name = "Resource" },
+        ) { Name = "Resource" };
+
+    private static RecordDef SchemaRecord0138() =>
         new RecordDef("CURV",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "CRVE", Name = "JSON File Path" },
                 new FieldDef(PrimType.ZString) { Signature = "JASF", Name = "JSON File Path" }
             ]
-        ) { Name = "Curve Table" },
+        ) { Name = "Curve Table" };
+
+    private static RecordDef SchemaRecord0139() =>
         new RecordDef("MSCS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28387,7 +28847,9 @@ public static class Fallout76Schema
                     new FormIdDef { Signature = "SPWN", Name = "Spawn", Targets = ["MISC"] }
                 ) { Name = "Spawns", Count = 0 }
             ]
-        ) { Name = "Misc Item Spawner" },
+        ) { Name = "Misc Item Spawner" };
+
+    private static RecordDef SchemaRecord0140() =>
         new RecordDef("CNCY",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28437,7 +28899,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U16) { Signature = "CRTY", Name = "Collections Order" },
                 new FieldDef(PrimType.U32) { Signature = "FNAM", Name = "Unknown Int" }
             ]
-        ) { Name = "Currency" },
+        ) { Name = "Currency" };
+
+    private static RecordDef SchemaRecord0141() =>
         new RecordDef("PPAK",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28494,7 +28958,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "PPLO", Name = "Level Offsets", Targets = ["FLST", "CURV"] },
                 new FieldDef(PrimType.ByteArray) { Signature = "PPAD" }
             ]
-        ) { Name = "Perk Card Pack" },
+        ) { Name = "Perk Card Pack" };
+
+    private static RecordDef SchemaRecord0142() =>
         new RecordDef("PACH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28518,7 +28984,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "VCRY", Name = "Value Currency", Targets = ["", "CNCY"] },
                 new FormIdDef { Signature = "PAEQ", Name = "Default Power Armor Equipment", Targets = ["LVLI"] }
             ]
-        ) { Name = "Power Armor Chassis" },
+        ) { Name = "Power Armor Chassis" };
+
+    private static RecordDef SchemaRecord0143() =>
         new RecordDef("PCRD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28548,7 +29016,9 @@ public static class Fallout76Schema
                     ) { Name = "Perk" }
                 ) { Name = "Perks", Count = 0 }
             ]
-        ) { Name = "Perk Card" },
+        ) { Name = "Perk Card" };
+
+    private static RecordDef SchemaRecord0144() =>
         new RecordDef("LVPC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28783,7 +29253,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "LVCL" },
                 new FieldDef(PrimType.ByteArray) { Signature = "LVUO" }
             ]
-        ) { Name = "Leveled Perk Card" },
+        ) { Name = "Leveled Perk Card" };
+
+    private static RecordDef SchemaRecord0145() =>
         new RecordDef("STND",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28824,7 +29296,9 @@ public static class Fallout76Schema
                     new FieldDef(PrimType.Float) { Signature = "FLTV", Name = "Snap Angle" }
                 ) { Name = "Snap Angles", Count = 0 }
             ]
-        ) { Name = "Snap Template Node" },
+        ) { Name = "Snap Template Node" };
+
+    private static RecordDef SchemaRecord0146() =>
         new RecordDef("STMP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28872,7 +29346,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "STPT" },
                 new FieldDef(PrimType.ByteArray) { Signature = "SNFG" }
             ]
-        ) { Name = "Snap Template" },
+        ) { Name = "Snap Template" };
+
+    private static RecordDef SchemaRecord0147() =>
         new RecordDef("GCVR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28890,7 +29366,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "YNAM" },
                 new FieldDef(PrimType.Float) { Signature = "ZNAM", Name = "Unused Float" }
             ]
-        ) { Name = "Ground Cover" },
+        ) { Name = "Ground Cover" };
+
+    private static RecordDef SchemaRecord0148() =>
         new RecordDef("EMOT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28921,7 +29399,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Keywords" }
             ]
-        ) { Name = "Emote" },
+        ) { Name = "Emote" };
+
+    private static RecordDef SchemaRecord0149() =>
         new RecordDef("STHD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28938,7 +29418,9 @@ public static class Fallout76Schema
                     ) { Name = "Stage" }
                 ) { Signature = "NAM0", Name = "Stages", Count = -1 }
             ]
-        ) { Name = "Spell Threshold Data" },
+        ) { Name = "Spell Threshold Data" };
+
+    private static RecordDef SchemaRecord0150() =>
         new RecordDef("VOLI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28953,7 +29435,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "MNAM", Name = "Phase Function - Scattering" },
                 new FieldDef(PrimType.Float) { Signature = "NNAM", Name = "Sampling Repartition - Range Factor" }
             ]
-        ) { Name = "Volumetric Lighting" },
+        ) { Name = "Volumetric Lighting" };
+
+    private static RecordDef SchemaRecord0151() =>
         new RecordDef("ECAT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -28968,7 +29452,9 @@ public static class Fallout76Schema
                 ) { Name = "Keywords" },
                 new FieldDef(PrimType.ZString) { Signature = "SNAM", Name = "SWF Class Name" }
             ]
-        ) { Name = "Emote Category" },
+        ) { Name = "Emote Category" };
+
+    private static RecordDef SchemaRecord0152() =>
         new RecordDef("ENTM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29000,7 +29486,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Storefront Data" }
             ]
-        ) { Name = "Entitlement" },
+        ) { Name = "Entitlement" };
+
+    private static RecordDef SchemaRecord0153() =>
         new RecordDef("COEN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29029,7 +29517,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Storefront Data" }
             ]
-        ) { Name = "Consumable Entitlement" },
+        ) { Name = "Consumable Entitlement" };
+
+    private static RecordDef SchemaRecord0154() =>
         new RecordDef("CSEN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29044,7 +29534,9 @@ public static class Fallout76Schema
                     ]
                 ) { Name = "Keywords" }
             ]
-        ) { Name = "Crate Service Entitlement" },
+        ) { Name = "Crate Service Entitlement" };
+
+    private static RecordDef SchemaRecord0155() =>
         new RecordDef("PMFT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29256,7 +29748,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "INAM", Name = "Image Space", Targets = ["IMAD"] },
                 new FormIdDef { Signature = "KNAM", Name = "Keyword", Targets = ["KYWD"] }
             ]
-        ) { Name = "Photo Mode Feature" },
+        ) { Name = "Photo Mode Feature" };
+
+    private static RecordDef SchemaRecord0156() =>
         new RecordDef("CHAL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29687,7 +30181,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.LString) { Signature = "MNAM", Name = "Reward Display", FixedSize = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "RNAM", Name = "Reward Icon" }
             ]
-        ) { Name = "Challenge" },
+        ) { Name = "Challenge" };
+
+    private static RecordDef SchemaRecord0157() =>
         new RecordDef("AVTR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29696,7 +30192,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ZString) { Signature = "SWFI", Name = "SWF Image" },
                 new FormIdDef { Signature = "RENT", Name = "Required Entitlement" }
             ]
-        ) { Name = "Avatar" },
+        ) { Name = "Avatar" };
+
+    private static RecordDef SchemaRecord0158() =>
         new RecordDef("CNDF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29899,7 +30397,9 @@ public static class Fallout76Schema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Condition Form" },
+        ) { Name = "Condition Form" };
+
+    private static RecordDef SchemaRecord0159() =>
         new RecordDef("AUVF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29917,7 +30417,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "AUUV", Name = "Unknown (Ignored in EXE)" }
             ]
-        ) { Name = "AUVF - Unknown" },
+        ) { Name = "AUVF - Unknown" };
+
+    private static RecordDef SchemaRecord0160() =>
         new RecordDef("MDSP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29931,10 +30433,14 @@ public static class Fallout76Schema
                     ) { Name = "Model Swap" }
                 ) { Name = "Model Swaps", Count = 0 }
             ]
-        ) { Name = "Model Swap" },
+        ) { Name = "Model Swap" };
+
+    private static RecordDef SchemaRecord0161() =>
         new RecordDef("EQWG",
             []
-        ) { Name = "Event Quest Widget" },
+        ) { Name = "Event Quest Widget" };
+
+    private static RecordDef SchemaRecord0162() =>
         new RecordDef("CPRD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29949,7 +30455,9 @@ public static class Fallout76Schema
                     new FieldDef(PrimType.ZString) { Signature = "ENAM", Name = "Item Storefront Image" }
                 ) { Name = "Item Storefront Images", Count = 0 }
             ]
-        ) { Name = "Challenge Pass Reward Data" },
+        ) { Name = "Challenge Pass Reward Data" };
+
+    private static RecordDef SchemaRecord0163() =>
         new RecordDef("ASTM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29957,7 +30465,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "ATAT", Name = "Unknown", FixedSize = 4 },
                 new FieldDef(PrimType.ByteArray) { Signature = "ATSI", Name = "Unknown", FixedSize = 4 }
             ]
-        ) { Name = "Unknown - ASTM" },
+        ) { Name = "Unknown - ASTM" };
+
+    private static RecordDef SchemaRecord0164() =>
         new RecordDef("GMRW",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29972,7 +30482,9 @@ public static class Fallout76Schema
                     ) { Name = "Reward" }
                 ) { Name = "Rewards List", Count = 0 }
             ]
-        ) { Name = "Gameplay Reward" },
+        ) { Name = "Gameplay Reward" };
+
+    private static RecordDef SchemaRecord0165() =>
         new RecordDef("PEPF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -29990,7 +30502,9 @@ public static class Fallout76Schema
                 ) { Name = "Playlist Quests", Count = 0 },
                 new FieldDef(PrimType.U8) { Signature = "EPFL", Name = "Unknown Byte" }
             ]
-        ) { Name = "Event Playlist" },
+        ) { Name = "Event Playlist" };
+
+    private static RecordDef SchemaRecord0166() =>
         new RecordDef("QMDL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -30333,7 +30847,9 @@ public static class Fallout76Schema
                     ) { Name = "Module Stage" }
                 ) { Name = "Module Stages", Count = 0 }
             ]
-        ) { Name = "Quest Module" },
+        ) { Name = "Quest Module" };
+
+    private static RecordDef SchemaRecord0167() =>
         new RecordDef("LOUT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -30361,13 +30877,17 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.U16) { Signature = "LLVL", Name = "Loadout Level" },
                 new FieldDef(PrimType.ByteArray) { Signature = "NAM0" }
             ]
-        ) { Name = "Loadout" },
+        ) { Name = "Loadout" };
+
+    private static RecordDef SchemaRecord0168() =>
         new RecordDef("ATXO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "DATA", Name = "Object" }
             ]
-        ) { Name = "ATX Default Object" },
+        ) { Name = "ATX Default Object" };
+
+    private static RecordDef SchemaRecord0169() =>
         new RecordDef("DCGF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -30378,7 +30898,9 @@ public static class Fallout76Schema
                 new FormIdDef { Signature = "DCGL", Name = "Location" },
                 new FieldDef(PrimType.ByteArray) { Signature = "DCGB", Name = "DCGB - Unknown 4 bytes", FixedSize = 4 }
             ]
-        ) { Name = "Daily Content Group" },
+        ) { Name = "Daily Content Group" };
+
+    private static RecordDef SchemaRecord0170() =>
         new RecordDef("DIST",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -30396,7 +30918,9 @@ public static class Fallout76Schema
                 ) { Signature = "DPOS", Name = "Position" },
                 new FieldDef(PrimType.ByteArray) { Signature = "DICO" }
             ]
-        ) { Name = "District" },
+        ) { Name = "District" };
+
+    private static RecordDef SchemaRecord0171() =>
         new RecordDef("PLYT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -30605,7 +31129,9 @@ public static class Fallout76Schema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Player Title" },
+        ) { Name = "Player Title" };
+
+    private static RecordDef SchemaRecord0172() =>
         new RecordDef("WATR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -30726,7 +31252,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "NAM6" },
                 new FieldDef(PrimType.ByteArray) { Signature = "NAM7" }
             ]
-        ) { Name = "Water" },
+        ) { Name = "Water" };
+
+    private static RecordDef SchemaRecord0173() =>
         new RecordDef("WAVE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -30749,7 +31277,9 @@ public static class Fallout76Schema
                 ) { Signature = "WAVD", Name = "Wave Encounter Definitions", Count = -1 },
                 new FieldDef(PrimType.ByteArray) { Signature = "DNAM" }
             ]
-        ) { Name = "Wave Encounter" },
+        ) { Name = "Wave Encounter" };
+
+    private static RecordDef SchemaRecord0174() =>
         new RecordDef("WEAP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -31334,7 +31864,9 @@ public static class Fallout76Schema
                 ) { Name = "Telegraph Data" },
                 new FieldDef(PrimType.Float) { Signature = "WSAM", Name = "Sneak Attack Multiplier" }
             ]
-        ) { Name = "Weapon" },
+        ) { Name = "Weapon" };
+
+    private static RecordDef SchemaRecord0175() =>
         new RecordDef("WTHR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -31499,7 +32031,9 @@ public static class Fallout76Schema
                 new FieldDef(PrimType.Float) { Signature = "KNAM" },
                 new FieldDef(PrimType.Float) { Signature = "INAM" }
             ]
-        ) { Name = "Weather" },
+        ) { Name = "Weather" };
+
+    private static RecordDef SchemaRecord0176() =>
         new RecordDef("WSPR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -31512,7 +32046,9 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "DATA", Name = "Workshop Permissions" }
             ]
-        ) { Name = "Workshop Permissions" },
+        ) { Name = "Workshop Permissions" };
+
+    private static RecordDef SchemaRecord0177() =>
         new RecordDef("WRLD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -31697,7 +32233,9 @@ public static class Fallout76Schema
                 new RawMemberDef("IfThen"),
                 new RawMemberDef("IfThen")
             ]
-        ) { Name = "Worldspace" },
+        ) { Name = "Worldspace" };
+
+    private static RecordDef SchemaRecord0178() =>
         new RecordDef("ZOOM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -31718,6 +32256,6 @@ public static class Fallout76Schema
                     ]
                 ) { Signature = "GNAM", Name = "Data", Required = true }
             ]
-        ) { Name = "Zoom" },
-    ];
+        ) { Name = "Zoom" };
+
 }

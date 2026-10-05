@@ -9,6 +9,53 @@ public static class Tes3Schema
 {
     public static IReadOnlyList<RecordDef> Records { get; } =
     [
+        SchemaRecord0000(),
+        SchemaRecord0001(),
+        SchemaRecord0002(),
+        SchemaRecord0003(),
+        SchemaRecord0004(),
+        SchemaRecord0005(),
+        SchemaRecord0006(),
+        SchemaRecord0007(),
+        SchemaRecord0008(),
+        SchemaRecord0009(),
+        SchemaRecord0010(),
+        SchemaRecord0011(),
+        SchemaRecord0012(),
+        SchemaRecord0013(),
+        SchemaRecord0014(),
+        SchemaRecord0015(),
+        SchemaRecord0016(),
+        SchemaRecord0017(),
+        SchemaRecord0018(),
+        SchemaRecord0019(),
+        SchemaRecord0020(),
+        SchemaRecord0021(),
+        SchemaRecord0022(),
+        SchemaRecord0023(),
+        SchemaRecord0024(),
+        SchemaRecord0025(),
+        SchemaRecord0026(),
+        SchemaRecord0027(),
+        SchemaRecord0028(),
+        SchemaRecord0029(),
+        SchemaRecord0030(),
+        SchemaRecord0031(),
+        SchemaRecord0032(),
+        SchemaRecord0033(),
+        SchemaRecord0034(),
+        SchemaRecord0035(),
+        SchemaRecord0036(),
+        SchemaRecord0037(),
+        SchemaRecord0038(),
+        SchemaRecord0039(),
+        SchemaRecord0040(),
+        SchemaRecord0041(),
+        SchemaRecord0042(),
+        SchemaRecord0043(),
+    ];
+
+    private static RecordDef SchemaRecord0000() =>
         new RecordDef("TES3",
             [
                 new StructDef(
@@ -29,7 +76,9 @@ public static class Tes3Schema
                     ) { Name = "Master File" }
                 ) { Name = "Master Files", Count = 0 }
             ]
-        ) { Name = "Main File Header" },
+        ) { Name = "Main File Header" };
+
+    private static RecordDef SchemaRecord0001() =>
         new RecordDef("ACTI",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -38,7 +87,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "FNAM", Name = "Name", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "SCRI", Name = "Script" }
             ]
-        ) { Name = "Activator" },
+        ) { Name = "Activator" };
+
+    private static RecordDef SchemaRecord0002() =>
         new RecordDef("ALCH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -74,7 +125,9 @@ public static class Tes3Schema
                     ) { Signature = "ENAM", Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Alchemy" },
+        ) { Name = "Alchemy" };
+
+    private static RecordDef SchemaRecord0003() =>
         new RecordDef("APPA",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -92,7 +145,9 @@ public static class Tes3Schema
                 ) { Signature = "AADT", Name = "Data", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "ITEX", Name = "Icon Filename" }
             ]
-        ) { Name = "Apparatus" },
+        ) { Name = "Apparatus" };
+
+    private static RecordDef SchemaRecord0004() =>
         new RecordDef("ARMO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -122,7 +177,9 @@ public static class Tes3Schema
                 ) { Name = "Biped Objects", Count = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "ENAM", Name = "Enchantment" }
             ]
-        ) { Name = "Armor" },
+        ) { Name = "Armor" };
+
+    private static RecordDef SchemaRecord0005() =>
         new RecordDef("BODY",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -138,7 +195,9 @@ public static class Tes3Schema
                     ]
                 ) { Signature = "BYDT", Name = "Data", Required = true }
             ]
-        ) { Name = "Body Part" },
+        ) { Name = "Body Part" };
+
+    private static RecordDef SchemaRecord0006() =>
         new RecordDef("BOOK",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -159,7 +218,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.LString) { Signature = "TEXT", Name = "Book Text", FixedSize = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "ENAM", Name = "Enchantment" }
             ]
-        ) { Name = "Book" },
+        ) { Name = "Book" };
+
+    private static RecordDef SchemaRecord0007() =>
         new RecordDef("BSGN",
             [
                 new FieldDef(PrimType.U32) { Signature = "DELE", Name = "Deleted", InlineEnum = new EnumDef(null, [new EnumMember(0, "True")]) },
@@ -171,7 +232,9 @@ public static class Tes3Schema
                     new FieldDef(PrimType.ZString) { Signature = "NPCS", Name = "Spell", FixedSize = 32 }
                 ) { Name = "Spells", Count = 0 }
             ]
-        ) { Name = "Birthsign" },
+        ) { Name = "Birthsign" };
+
+    private static RecordDef SchemaRecord0008() =>
         new RecordDef("CELL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Location", Required = true },
@@ -228,7 +291,9 @@ public static class Tes3Schema
                     ]
                 ) { Signature = "AMBI", Name = "Ambience" }
             ]
-        ) { Name = "Cell" },
+        ) { Name = "Cell" };
+
+    private static RecordDef SchemaRecord0009() =>
         new RecordDef("CLAS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -254,7 +319,9 @@ public static class Tes3Schema
                 ) { Signature = "CLDT", Name = "Data", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "DESC", Name = "Description" }
             ]
-        ) { Name = "Class" },
+        ) { Name = "Class" };
+
+    private static RecordDef SchemaRecord0010() =>
         new RecordDef("CLOT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -282,7 +349,9 @@ public static class Tes3Schema
                 ) { Name = "Biped Objects", Count = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "ENAM", Name = "Enchantment" }
             ]
-        ) { Name = "Clothing" },
+        ) { Name = "Clothing" };
+
+    private static RecordDef SchemaRecord0011() =>
         new RecordDef("CONT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -301,7 +370,9 @@ public static class Tes3Schema
                     ) { Signature = "NPCO", Name = "Item Entry" }
                 ) { Name = "Inventory", Count = 0 }
             ]
-        ) { Name = "Container" },
+        ) { Name = "Container" };
+
+    private static RecordDef SchemaRecord0012() =>
         new RecordDef("CREA",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -472,7 +543,9 @@ public static class Tes3Schema
                     ) { Name = "Packages" }
                 ) { Name = "Packages", Count = 0 }
             ]
-        ) { Name = "Creature" },
+        ) { Name = "Creature" };
+
+    private static RecordDef SchemaRecord0013() =>
         new RecordDef("DIAL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -484,7 +557,9 @@ public static class Tes3Schema
                 ) { Signature = "DATA", Name = "Data", Required = true },
                 new FieldDef(PrimType.U32) { Signature = "DELE", Name = "Deleted", InlineEnum = new EnumDef(null, [new EnumMember(0, "True")]) }
             ]
-        ) { Name = "Dialog Topic" },
+        ) { Name = "Dialog Topic" };
+
+    private static RecordDef SchemaRecord0014() =>
         new RecordDef("DOOR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -495,7 +570,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SNAM", Name = "Open Sound" },
                 new FieldDef(PrimType.ZString) { Signature = "ANAM", Name = "Close Sound" }
             ]
-        ) { Name = "Door" },
+        ) { Name = "Door" };
+
+    private static RecordDef SchemaRecord0015() =>
         new RecordDef("ENCH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -529,7 +606,9 @@ public static class Tes3Schema
                     ) { Signature = "ENAM", Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Enchantment" },
+        ) { Name = "Enchantment" };
+
+    private static RecordDef SchemaRecord0016() =>
         new RecordDef("FACT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -569,7 +648,9 @@ public static class Tes3Schema
                     ) { Name = "Relation" }
                 ) { Name = "Relations", Count = 0 }
             ]
-        ) { Name = "Faction" },
+        ) { Name = "Faction" };
+
+    private static RecordDef SchemaRecord0017() =>
         new RecordDef("GLOB",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -577,7 +658,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.U8) { Signature = "FNAM", Name = "Variable Type", DefaultValue = 115, InlineEnum = new EnumDef(null, []) },
                 new FieldDef(PrimType.Float) { Signature = "FLTV", Name = "Value", FixedSize = 1 }
             ]
-        ) { Name = "Global" },
+        ) { Name = "Global" };
+
+    private static RecordDef SchemaRecord0018() =>
         new RecordDef("GMST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -589,7 +672,9 @@ public static class Tes3Schema
                     ]
                 ) { Name = "Value" }
             ]
-        ) { Name = "Game Setting" },
+        ) { Name = "Game Setting" };
+
+    private static RecordDef SchemaRecord0019() =>
         new RecordDef("INFO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "INAM", Name = "Response ID", Required = true },
@@ -653,7 +738,9 @@ public static class Tes3Schema
                 ) { Name = "Quest Data" },
                 new FieldDef(PrimType.ZString) { Signature = "BNAM", Name = "Result" }
             ]
-        ) { Name = "Dialog Response" },
+        ) { Name = "Dialog Response" };
+
+    private static RecordDef SchemaRecord0020() =>
         new RecordDef("INGR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -682,7 +769,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SCRI", Name = "Script" },
                 new FieldDef(PrimType.ZString) { Signature = "ITEX", Name = "Icon Filename" }
             ]
-        ) { Name = "Ingredient" },
+        ) { Name = "Ingredient" };
+
+    private static RecordDef SchemaRecord0021() =>
         new RecordDef("LAND",
             [
                 new StructDef(
@@ -698,7 +787,9 @@ public static class Tes3Schema
                 new RawMemberDef("IfThen"),
                 new RawMemberDef("IfThen")
             ]
-        ) { Name = "Landscape" },
+        ) { Name = "Landscape" };
+
+    private static RecordDef SchemaRecord0022() =>
         new RecordDef("LEVC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -715,7 +806,9 @@ public static class Tes3Schema
                     ) { Name = "Leveled Creature Entry" }
                 ) { Name = "Leveled Creature Entries", Count = 0 }
             ]
-        ) { Name = "Leveled Creature" },
+        ) { Name = "Leveled Creature" };
+
+    private static RecordDef SchemaRecord0023() =>
         new RecordDef("LEVI",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -732,7 +825,9 @@ public static class Tes3Schema
                     ) { Name = "Leveled Item Entry" }
                 ) { Name = "Leveled Item Entries", Count = 0 }
             ]
-        ) { Name = "Leveled Item" },
+        ) { Name = "Leveled Item" };
+
+    private static RecordDef SchemaRecord0024() =>
         new RecordDef("LIGH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -760,7 +855,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SCRI", Name = "Script" },
                 new FieldDef(PrimType.ZString) { Signature = "SNAM", Name = "Looping Sound" }
             ]
-        ) { Name = "Light" },
+        ) { Name = "Light" };
+
+    private static RecordDef SchemaRecord0025() =>
         new RecordDef("LOCK",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -778,7 +875,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SCRI", Name = "Script" },
                 new FieldDef(PrimType.ZString) { Signature = "ITEX", Name = "Icon Filename" }
             ]
-        ) { Name = "Lockpick" },
+        ) { Name = "Lockpick" };
+
+    private static RecordDef SchemaRecord0026() =>
         new RecordDef("LTEX",
             [
                 new FieldDef(PrimType.U32) { Signature = "DELE", Name = "Deleted", InlineEnum = new EnumDef(null, [new EnumMember(0, "True")]) },
@@ -786,7 +885,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.U32) { Signature = "INTV", Name = "Texture ID", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "DATA", Name = "Texture Filename", Required = true }
             ]
-        ) { Name = "Landscape Texture" },
+        ) { Name = "Landscape Texture" };
+
+    private static RecordDef SchemaRecord0027() =>
         new RecordDef("MGEF",
             [
                 new FieldDef(PrimType.U32) { Signature = "INDX", Name = "Effect", EnumRefName = "wbMagicEffectEnum" },
@@ -820,7 +921,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "AVFX", Name = "Area Visual" },
                 new FieldDef(PrimType.ZString) { Signature = "DESC", Name = "Description" }
             ]
-        ) { Name = "Magic Effect" },
+        ) { Name = "Magic Effect" };
+
+    private static RecordDef SchemaRecord0028() =>
         new RecordDef("MISC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -837,7 +940,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SCRI", Name = "Script" },
                 new FieldDef(PrimType.ZString) { Signature = "ITEX", Name = "Icon Filename" }
             ]
-        ) { Name = "Misc. Item" },
+        ) { Name = "Misc. Item" };
+
+    private static RecordDef SchemaRecord0029() =>
         new RecordDef("NPC_",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1045,7 +1150,9 @@ public static class Tes3Schema
                 ) { Name = "Packages", Required = true, Count = 0 },
                 new FieldDef(PrimType.Float) { Signature = "XSCL", Name = "Scale", DefaultValue = 1, FixedSize = 1 }
             ]
-        ) { Name = "Non-Player Character" },
+        ) { Name = "Non-Player Character" };
+
+    private static RecordDef SchemaRecord0030() =>
         new RecordDef("PGRD",
             [
                 new StructDef(
@@ -1064,7 +1171,9 @@ public static class Tes3Schema
                 new RawMemberDef("IfThen"),
                 new RawMemberDef("IfThen")
             ]
-        ) { Name = "Path Grid" },
+        ) { Name = "Path Grid" };
+
+    private static RecordDef SchemaRecord0031() =>
         new RecordDef("PROB",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1082,7 +1191,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SCRI", Name = "Script" },
                 new FieldDef(PrimType.ZString) { Signature = "ITEX", Name = "Icon Filename" }
             ]
-        ) { Name = "Probe" },
+        ) { Name = "Probe" };
+
+    private static RecordDef SchemaRecord0032() =>
         new RecordDef("RACE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1170,7 +1281,9 @@ public static class Tes3Schema
                 ) { Name = "Spells", Count = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "DESC", Name = "Description" }
             ]
-        ) { Name = "Race" },
+        ) { Name = "Race" };
+
+    private static RecordDef SchemaRecord0033() =>
         new RecordDef("REFR",
             [
                 new StructDef(
@@ -1220,7 +1333,9 @@ public static class Tes3Schema
                     ]
                 ) { Signature = "DATA", Name = "Reference Data" }
             ]
-        ) { Name = "Placed Object" },
+        ) { Name = "Placed Object" };
+
+    private static RecordDef SchemaRecord0034() =>
         new RecordDef("REGN",
             [
                 new FieldDef(PrimType.U32) { Signature = "DELE", Name = "Deleted", InlineEnum = new EnumDef(null, [new EnumMember(0, "True")]) },
@@ -1258,7 +1373,9 @@ public static class Tes3Schema
                     ) { Signature = "SNAM", Name = "Region Sound" }
                 ) { Name = "Region Sounds", Count = 0 }
             ]
-        ) { Name = "Region" },
+        ) { Name = "Region" };
+
+    private static RecordDef SchemaRecord0035() =>
         new RecordDef("REPA",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1276,7 +1393,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SCRI", Name = "Script" },
                 new FieldDef(PrimType.ZString) { Signature = "ITEX", Name = "Icon Filename" }
             ]
-        ) { Name = "Repair Item" },
+        ) { Name = "Repair Item" };
+
+    private static RecordDef SchemaRecord0036() =>
         new RecordDef("SCPT",
             [
                 new StructDef(
@@ -1296,7 +1415,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ByteArray) { Signature = "SCDT", Name = "Compiled Script" },
                 new FieldDef(PrimType.ZString) { Signature = "SCTX", Name = "Script Source", Required = true }
             ]
-        ) { Name = "Script" },
+        ) { Name = "Script" };
+
+    private static RecordDef SchemaRecord0037() =>
         new RecordDef("SKIL",
             [
                 new FieldDef(PrimType.U32) { Signature = "INDX", Name = "Name", Required = true, EnumRefName = "wbSkillEnum" },
@@ -1400,7 +1521,9 @@ public static class Tes3Schema
                 ) { Signature = "SKDT", Name = "Data", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "DESC", Name = "Description" }
             ]
-        ) { Name = "Skill" },
+        ) { Name = "Skill" };
+
+    private static RecordDef SchemaRecord0038() =>
         new RecordDef("SNDG",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1409,7 +1532,9 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "SNAM", Name = "Sound", Required = true },
                 new FieldDef(PrimType.U32) { Signature = "DELE", Name = "Deleted", InlineEnum = new EnumDef(null, [new EnumMember(0, "True")]) }
             ]
-        ) { Name = "Sound Generator" },
+        ) { Name = "Sound Generator" };
+
+    private static RecordDef SchemaRecord0039() =>
         new RecordDef("SOUN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1423,7 +1548,9 @@ public static class Tes3Schema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Sound" },
+        ) { Name = "Sound" };
+
+    private static RecordDef SchemaRecord0040() =>
         new RecordDef("SPEL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1456,21 +1583,27 @@ public static class Tes3Schema
                     ) { Signature = "ENAM", Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Spellmaking" },
+        ) { Name = "Spellmaking" };
+
+    private static RecordDef SchemaRecord0041() =>
         new RecordDef("SSCR",
             [
                 new FieldDef(PrimType.U32) { Signature = "DELE", Name = "Deleted", InlineEnum = new EnumDef(null, [new EnumMember(0, "True")]) },
                 new FieldDef(PrimType.ZString) { Signature = "DATA", Name = "Numerical ID", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Script", Required = true }
             ]
-        ) { Name = "Start Script" },
+        ) { Name = "Start Script" };
+
+    private static RecordDef SchemaRecord0042() =>
         new RecordDef("STAT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
                 new FieldDef(PrimType.U32) { Signature = "DELE", Name = "Deleted", InlineEnum = new EnumDef(null, [new EnumMember(0, "True")]) },
                 new FieldDef(PrimType.ZString) { Signature = "MODL", Name = "Model", Required = true }
             ]
-        ) { Name = "Static" },
+        ) { Name = "Static" };
+
+    private static RecordDef SchemaRecord0043() =>
         new RecordDef("WEAP",
             [
                 new FieldDef(PrimType.ZString) { Signature = "NAME", Name = "Editor ID", Required = true },
@@ -1515,6 +1648,6 @@ public static class Tes3Schema
                 new FieldDef(PrimType.ZString) { Signature = "ITEX", Name = "Icon Filename" },
                 new FieldDef(PrimType.ZString) { Signature = "ENAM", Name = "Enchantment" }
             ]
-        ) { Name = "Weapon" },
-    ];
+        ) { Name = "Weapon" };
+
 }

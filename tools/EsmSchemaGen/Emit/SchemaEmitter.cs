@@ -15,6 +15,7 @@ public static class SchemaEmitter
 {
     private const char Nl = '\n';
 
+    /// <summary>Emits ordered eager records with one initializer expression per private helper.</summary>
     public static string EmitGame(string className, IReadOnlyList<RecordDef> records)
     {
         var sb = new StringBuilder();
@@ -29,12 +30,26 @@ public static class SchemaEmitter
         sb.Append('{').Append(Nl);
         sb.Append("    public static IReadOnlyList<RecordDef> Records { get; } =").Append(Nl);
         sb.Append("    [").Append(Nl);
-        foreach (var record in records)
+        for (var index = 0; index < records.Count; index++)
         {
-            sb.Append(EmitRecord(record, 2)).Append(',').Append(Nl);
+            sb.Append("        SchemaRecord").Append(index.ToString("D4", CultureInfo.InvariantCulture))
+                .Append("(),").Append(Nl);
         }
 
         sb.Append("    ];").Append(Nl);
+        for (var index = 0; index < records.Count; index++)
+        {
+            sb.Append(Nl);
+            sb.Append("    private static RecordDef SchemaRecord")
+                .Append(index.ToString("D4", CultureInfo.InvariantCulture)).Append("() =>").Append(Nl);
+            sb.Append(EmitRecord(records[index], 2)).Append(';').Append(Nl);
+        }
+
+        if (records.Count > 0)
+        {
+            sb.Append(Nl);
+        }
+
         sb.Append('}').Append(Nl);
         return sb.ToString();
     }
