@@ -3,6 +3,11 @@
 Written for the next session on this worktree, and for the owner. Everything below is committed locally (never
 pushed) unless it says otherwise.
 
+**Current governing remainder (adopted 2026-10-05):**
+[BMT Shared Foundation completion plan](design/bmt-shared-foundation-remainder-20261005.md).
+Its scope, target-aware export contract, dependency order and live ledger supersede older queue/status statements
+below. The full cut-1c, cut-2 and Phase F program remains active, including Starfield NIF composition.
+
 ## 1. Where things stand
 
 **BMT** worktree `C:/dev/Multitool-worktrees/bmt-material-preparation-20260912`, branch
