@@ -655,3 +655,22 @@ After all 55 cases pass, locally checkpoint the seven owned Shared cleanup files
 - `cut1b-slice2-20260925/`: the slice-2 brief and its build/test run.
 - `gate1a-blender-20260925/`: the Blender smoke and full runs and their receipts.
 - `gate1a-blender-dev/`: the harness self-checks.
+
+## October 5 completion-plan checkpoint
+
+Continue from the [governing remainder and live ledger](design/bmt-shared-foundation-remainder-20261005.md),
+which supersedes the historical queue above. BMT component `c917bc2c` partitions
+generated schema initializers while preserving all 739 expressions and eager
+order. Four isolated compiler measurements and four independent runtime graph
+comparisons pass; all nine generator cases pass. The
+[compiler-memory report](validation/schema-compiler-memory-20261005.md) preserves
+the scope, failures and source/receipt bindings. Full application validation is
+still pending; do not treat these component results as the program's acceptance.
+
+Canonical Shared integrates the finite HALF encoder at `2b62c8ba` and borrowed
+HALF DDS view at `cd2718b9`. Actual encoder-produced packages pass 34 Blender
+launches, two source-exact HALF fixture reopen checks and all 15 fault controls.
+The DDS view passes 75 focused plus 170 neighboring cases. BMT's actual candidate
+pin remains `deaa9e95`, tracked gitlink `78c4ef42`; adoption and source-bound BMT
+adapter validation remain open. Existing dirty work, historical failures and
+staged Phase F/K1/scene packages are preserved. No push, tag or release.
