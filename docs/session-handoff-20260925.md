@@ -659,18 +659,38 @@ After all 55 cases pass, locally checkpoint the seven owned Shared cleanup files
 ## October 5 completion-plan checkpoint
 
 Continue from the [governing remainder and live ledger](design/bmt-shared-foundation-remainder-20261005.md),
-which supersedes the historical queue above. BMT component `c917bc2c` partitions
-generated schema initializers while preserving all 739 expressions and eager
-order. Four isolated compiler measurements and four independent runtime graph
-comparisons pass; all nine generator cases pass. The
-[compiler-memory report](validation/schema-compiler-memory-20261005.md) preserves
-the scope, failures and source/receipt bindings. Full application validation is
-still pending; do not treat these component results as the program's acceptance.
+which supersedes the historical queue above. Source6 now has successful portable
+application and test Development builds, a complete 178-file runtime audit and
+actual execution of 1,410 registered cases: 1,407 pass, two Battlespire failures,
+one known malformed-source skip. Pre/post checks match all 10,239 source files.
+The failed aggregate remains unaccepted in
+`TestOutput/round5-schema-focused-failure-20261005/receipt.json`; earlier failures
+remain intact. The [compiler-memory report](validation/schema-compiler-memory-20261005.md)
+separates the subset experiment from these actual application measurements.
+
+Four topical local commits checkpoint the tested Shared pin (`9ab09212`), K2
+(`52748711`, 48 direct passes), speech (`4713578c`, 43) and layer invocation
+(`3026bc7a`, 15). They reuse the exact passing class subsets of source6; no new
+execution at each intermediate commit is implied. The scene fixture and forwarded
+cancellation-token repair is integrated in two test files but unvalidated. The
+other failure is Shared composition metadata repeated per placement; the complete
+45-level case failed while the separate L8 case passed. Foundation has granted
+the exact three-file version-2 source-reference carrier change in the live
+canonical mailbox. Both original retail cases remain required after adoption.
+
+Source6 binds historical HEAD `eef91b6d` and actual Shared `deaa9e95`. Current
+commits and the two scene test edits require a fresh source snapshot and payload
+proof; do not reuse its frozen verifier as current-source acceptance. The 114-path
+K3/HALF/morph composition and additive three-path K4 prerequisite remain staged,
+uncompiled and unexecuted. The gate invocation map identifies four unresolved
+Blender harness prerequisites in `TestOutput/target-gate-rerun-map-20261005/`.
 
 Canonical Shared integrates the finite HALF encoder at `2b62c8ba` and borrowed
 HALF DDS view at `cd2718b9`. Actual encoder-produced packages pass 34 Blender
 launches, two source-exact HALF fixture reopen checks and all 15 fault controls.
-The DDS view passes 75 focused plus 170 neighboring cases. BMT's actual candidate
-pin remains `deaa9e95`, tracked gitlink `78c4ef42`; adoption and source-bound BMT
-adapter validation remain open. Existing dirty work, historical failures and
-staged Phase F/K1/scene packages are preserved. No push, tag or release.
+The DDS view passes 75 focused plus 170 neighboring cases. BMT's tracked and actual
+pin are now both `deaa9e95`; later owned/canonical `20431f21` remains unadopted.
+Source-bound BMT adapter, saved-file, Full/GUI/platform and final consumer
+acceptance remain open. Normal heap-6/admission-10 policy is unchanged. Existing
+dirty work, historical failures and staged packages are preserved. The complete
+cut 1c/cut 2/Phase F program remains active. No push, tag or release.
