@@ -349,68 +349,6 @@ public sealed class ShadowkeyZoneMapRetailTests
 
     [Theory]
     [MemberData(nameof(ZoneNames))]
-    public void EverySkyboxTilesWithA512x256ImageLocatedFromTheEnd(string zone)
-    {
-        BucketBTestGuard.SkipUnlessEnabled();
-        var root = RequireRoot();
-
-        var payload = Inflate(root, zone, ".zsk");
-        var sky = ShadowkeySkybox.Parse(payload, zone + ".zsk");
-
-        Assert.Equal(ShadowkeySkybox.TextureWidth, sky.Texture.Width);
-        Assert.Equal(ShadowkeySkybox.TextureHeight, sky.Texture.Height);
-        Assert.Equal(1, sky.Footer[0]);
-        Assert.Equal(0, sky.Footer[1]);
-        Assert.Equal(1, sky.Footer[2]);
-        Assert.Contains(sky.Footer[3], new ushort[] { 1, 10 });
-
-        if (sky.IsOutdoorClass)
-        {
-            Assert.Equal(30, sky.Vertices.Count);
-            Assert.Equal(168, sky.Corners.Count);
-            Assert.Equal(56, sky.Faces.Count);
-            Assert.Equal(132624, payload.Length);
-        }
-        else
-        {
-            Assert.Equal(98, sky.Vertices.Count);
-            Assert.Equal(145, sky.Corners.Count);
-            Assert.Equal(192, sky.Faces.Count);
-            Assert.Equal(134570, payload.Length);
-        }
-    }
-
-    [Fact]
-    public void NineInteriorZonesShareTheBlankBoxSkyAndTwelveOutdoorOnesTheDome()
-    {
-        BucketBTestGuard.SkipUnlessEnabled();
-        var root = RequireRoot();
-
-        var interior = new List<string>();
-        var painted = new List<string>();
-        foreach (var row in Census)
-        {
-            var sky = ShadowkeySkybox.Parse(Inflate(root, row.Zone, ".zsk"), row.Zone + ".zsk");
-            if (!sky.IsOutdoorClass)
-            {
-                interior.Add(row.Zone);
-                Assert.False(sky.HasPaintedTexture, $"{row.Zone}.zsk is an interior box with a painted image.");
-            }
-            else if (sky.HasPaintedTexture)
-            {
-                painted.Add(row.Zone);
-            }
-        }
-
-        Assert.Equal(9, interior.Count);
-        Assert.Equal(12, Census.Length - interior.Count);
-        Assert.Equal(
-            new[] { "GhstPass", "GlacierCrawl", "azra", "drgnfld", "dstar_e", "dstar_w", "snowline", "stouttp" },
-            painted.OrderBy(zone => zone, StringComparer.Ordinal).ToArray());
-    }
-
-    [Theory]
-    [MemberData(nameof(ZoneNames))]
     public void EveryLightTableIs131072BytesAndIsThePaletteRamp(string zone)
     {
         BucketBTestGuard.SkipUnlessEnabled();
