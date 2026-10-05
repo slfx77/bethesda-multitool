@@ -340,6 +340,30 @@ def check_nodes(result, glb, dump, pairing=None, selection_mode='Default'):
                                'nodesNotNeeded': int(sum(1 for v in plan['needed'] if not v)),
                                'childEdgesDropped': int(sum(len(d.get('children') or []) - len(c) for d, c in zip(dump.nodes, plan['children']))),
                                'meshBindingsDropped': int(sum(1 for d, draws in zip(dump.nodes, plan['drawsMesh']) if d.get('meshIndex') is not None and not draws))}
+    # A rigid binding supplies the complete world transform, including for ordinary descendants. A disabled
+    # ancestor can remain transform-only, and a selected skin can depend on joints outside scene reachability.
+    # Neither absence of its own draw nor coincident local matrices proves that native palette composition.
+    # Derive this conservative dependency closure solely from the selected source hierarchy and palettes.
+    retained = list(plan['reachable'])
+    source_parents = [-1] * len(dump.nodes)
+    for parent, node in enumerate(dump.nodes):
+        for child in node.get('children') or []:
+            source_parents[child] = parent
+    for source_skin in skin_output:
+        skin = dump.skins[source_skin]
+        starts = list(skin.get('jointNodeIndices') or [])
+        if skin.get('skeletonRootNodeIndex') is not None:
+            starts.append(skin['skeletonRootNodeIndex'])
+        for start in starts:
+            node = start
+            while node >= 0 and not retained[node]:
+                retained[node] = True
+                node = source_parents[node]
+    for index, node in enumerate(dump.nodes):
+        if retained[index] and node.get('rigidSkinBinding') is not None:
+            check.fail(Mismatch('nodes/%d' % index, 'unsupported-verification',
+                                'retained rigid skin transform dependency has no independent output expectation'))
+            return
     for index, (gnode, dnode) in enumerate(zip(originals, dump.nodes)):
         if gnode.get('name') != dnode.get('name'):
             check.fail(Mismatch('nodes/%d' % index, 'name', 'GLB %r, dump %r' % (gnode.get('name'), dnode.get('name'))))
@@ -384,10 +408,6 @@ def check_nodes(result, glb, dump, pairing=None, selection_mode='Default'):
             if pairing is not None and pairing.mesh_map.get(gnode['mesh']) != dnode['meshIndex']:
                 check.fail(Mismatch('nodes/%d' % index, 'mesh', 'GLB mesh %d pairs with dump mesh %r, node binds dump mesh %r' % (
                     gnode['mesh'], pairing.mesh_map.get(gnode['mesh']), dnode['meshIndex'])))
-                return
-            if dnode.get('rigidSkinBinding') is not None:
-                check.fail(Mismatch('nodes/%d' % index, 'unsupported-verification',
-                                    'selected rigid skin transform lowering has no independent output expectation'))
                 return
             expected_skin = skin_output.get(dnode.get('skinIndex'))
             actual_skin = gnode.get('skin')

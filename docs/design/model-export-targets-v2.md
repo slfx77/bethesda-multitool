@@ -25,6 +25,9 @@ texture bindings must exist, and their pixels are compared through the establish
 Node-to-skin bindings use exact source identities, and the output must explicitly declare its default
 scene. Portable texture sampling controls and unproved derived texture routes have separate verification
 requirements; an unproved derivation fails verification instead of passing as a skipped comparison.
+Rigid native transforms remain unproved when a retained hierarchy or selected skin palette depends on
+them, including a rigid ancestor with no selected own mesh. This guard precedes ordinary matrix checks;
+coincident local matrices and output fidelity rows cannot establish native arithmetic equivalence.
 
 The bounded image-program oracle proves a single identity-channel BaseColor replacement or modulation
 from the source equations. For qualified lit blend input, it compares the documented brightness-alpha
@@ -79,5 +82,7 @@ The eighth pass has 324 passing cases/expectations: 18 derived-image, 50 members
 runner failures remain recorded: the textured fixture omitted its declared source sampler; after that
 fixture repair, all 76 runner expectations passed in the seventh and eighth passes. The earlier artifact
 replay predates the stricter unverified-resource and skin checks; it does not qualify their later revision.
+`gate-oracle-validation-9/` additionally passes ten rigid-dependency controls and 89 affected regression
+cases. The independent native rigid arithmetic and retained position/normal proof remain open.
 Production-driver self-checks use a stand-in executable and explicitly do not qualify BMT exports.
 Fresh Default/All production exports, cut-1c/cut-2 Blender hops and final reopened retention remain open.
