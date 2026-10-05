@@ -3,7 +3,8 @@
 The isolated ABBA experiment completed four successful Development compilations.
 Moving each generated record expression into an ordinal private helper reduced
 mean sampled compiler private memory by 76.30%. This supports reviewing the
-generator change; full application memory use and runtime behavior remain unproved.
+generator change; the subsequent application measurements below have a separate
+scope and do not establish full application or startup acceptance.
 
 | Arm | Shape | Compiler private peak MiB | Owned-tree working-set peak MiB | Monitored seconds |
 | --- | --- | ---: | ---: | ---: |
@@ -75,6 +76,33 @@ its receipt remains intact.
 
 [`schema-partition-checkpoint.json`](../../TestOutput/adopted-plan-20261005/schema-partition-checkpoint.json)
 binds the component commit, source/runtime checks, generator receipts and retained
-test DLLs. The original 95 inherited source pins remain unchanged. Full application
-build/test, consumer and startup acceptance remain open; the 6 GiB heap / 10 GiB
-application admission settings are unchanged.
+test DLLs. The original 95 inherited source pins were unchanged at that checkpoint.
+
+Subsequent source6 binds BMT `eef91b6d`, actual Shared `deaa9e95`, 10,239 source
+files and the matching Development profile. The real portable application build
+passes with 1,076 warnings, zero errors, eight actual compiler invocations and
+3,488 application compile items. MSBuild takes 685.88 seconds; the monitor takes
+692.229 seconds. Sampled compiler private memory peaks at 3.078 GiB, owned-tree
+private memory at 3.232 GiB and working set at 3.583 GiB. Its source-specific
+diagnostic uses a 3 GiB managed heap cap, 6 GiB admission, 3.75 GiB tree limits and
+the maintained serial coordinator. This does not establish a global minimum heap
+or justify changing the normal 6 GiB heap / 10 GiB application admission policy.
+
+The matching test build passes with 1,465 warnings, zero errors and three actual
+compiler invocations alongside eight exact incremental reuses. MSBuild takes
+371.51 seconds. Eleven project DLL/PDB bindings and the complete 178-file runtime
+tree pass the source/input/payload audit. No AD0001/AD0002 exception is present in
+either build. Retained audit failures and their separately qualified repairs are
+not erased or counted as successes.
+
+The actual focused run registers 1,410 cases across 47 classes: 1,407 pass, two
+Battlespire scene cases fail and one malformed retail NIF explicitly skips.
+Pre/post source verification passes. The failures are a malformed test fixture
+and repeated source metadata exhausting the composition cap; the aggregate is
+unaccepted. See `TestOutput/round5-schema-focused-failure-20261005/receipt.json`
+(SHA256 `e31b79c77ce6a9596463f5a88b31d35da93b91ecea58fa8b73fbd17570698d26`)
+and `round5-schema-test-validation-20261005/test-build-1/test-build-audit.json`
+(SHA256 `e1239d68681fc92742f7fe846d77f6c780408e1559d3a8b7db1df0fe5632eef8`).
+Subsequent topical commits and two test repairs make this a historical source
+receipt. Fresh validation is required for changed sources. Windows Full, GUI,
+Linux, consumer and startup acceptance remain open.
