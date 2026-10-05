@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: 0BSD
 """Self-check of the gate-2 driver's gate-level policy on hand-built receipts, and of its synthetic dispatch for every hop.
 
-Runs ``gate2_common.summarize`` (gate 1a's ``run_gate1a.summarize`` over the hops A, B, C, E and S) and
+Runs ``gate2_common.summarize`` (gate 1a's ``run_gate1a.summarize`` over the hops A, B, L, C, E and S) and
 ``gate2_common.markdown`` over hand-built sample receipts (no artifacts, no validator), so every rule is shown able to
 fail. Exit status 1 on any failed expectation; ``--out <dir>`` also writes the results as JSON.
 
@@ -38,6 +38,7 @@ import shadowkey_gate2_synthetic  # noqa: E402
 import shadowkey_hop_a  # noqa: E402
 import starfield_gate2_synthetic  # noqa: E402
 import starfield_hop_a  # noqa: E402
+import target_animation  # noqa: E402
 from gate1a_common import load_json, sha256_file  # noqa: E402
 
 FAILURES = []
@@ -80,6 +81,7 @@ def receipts(a_states=(True, True), census_states=(True, True), a_passed=(True, 
             'hops': {
                 'A': hop('A', a_controls, passed=a_passed[i]),
                 'B': hop('B', [control(hop_b.CONTROL_TANGENT_W, True)]),
+                'L': hop('L', [control(hop_b.CONTROL_TANGENT_W, True)]),
                 'C': hop('C', [control(FACE, True)]),
                 'E': hop('E', [control(UV, True)]),
                 'S': hop('S', [control(common.CONTROL_SCOPE_GLB, True), control(common.CONTROL_SCOPE_PACKAGE, True)]),
@@ -109,7 +111,7 @@ def policy():
     # 1. Everything passes on the corpus.
     summary = common.summarize(receipts(), forced(True))
     md = common.markdown(receipt_for(summary), shadowkey_hop_a.RECEIPT_TITLE)
-    expect(summary['allPassed'] is True and sorted(summary['hops']) == ['A', 'B', 'C', 'E', 'S'] and 'Overall: **PASS**' in md
+    expect(summary['allPassed'] is True and sorted(summary['hops']) == ['A', 'B', 'C', 'E', 'L', 'S'] and 'Overall: **PASS**' in md
            and md.startswith('# ' + shadowkey_hop_a.RECEIPT_TITLE) and '| A | 2 | 0 | 0 |' in md and '| S | 2 | 0 | 0 |' in md,
            'all hops pass, every control detected: PASS, the per-hop table carries A and S')
     expect(run_gate1a.HOPS == saved, 'run_gate1a.HOPS is restored after the gate-2 summary: %r' % (run_gate1a.HOPS,))
@@ -144,6 +146,25 @@ def policy():
     expect(summary['allPassed'] is False and summary['samplesIncomplete'] == 2, 'a memory-refused (incomplete) sample: FAIL')
     summary = common.summarize(receipts(partial=True), forced(True))
     expect(summary['allPassed'] is True and summary['samplesPartial'] == 2, 'a partial sample (declared by the manifest): PASS')
+    # Refusal belongs to one producing command. It cannot waive unrelated artifacts.
+    partial = {'id': 'refused', 'partial': True, 'partialReasons': ['convert: Unsupported: source geometry']}
+    entry = common.hop_a_entry(partial, None, None, '')
+    expect(entry['passed'] is False, 'a convert refusal cannot waive a missing source dump')
+    entry = common.hop_b_entry(partial, None, '')
+    expect(entry['passed'] is True and entry['checks'][0]['status'] == 'not-applicable',
+           'a matching convert refusal records the missing default GLB as not applicable')
+    entry = common.hop_b_entry(dict(partial, partialReasons=['convertAll: Unsupported: source layers']), None, '')
+    expect(entry['passed'] is False, 'an all-layer refusal cannot waive a missing default GLB')
+    entry = common.hop_b_entry(dict(partial, memoryRefused=['convert']), None, '')
+    expect(entry['passed'] is False, 'memory refusal never substitutes for a supported source refusal')
+    entry = common.hop_l_entry(partial, None, '')
+    expect(entry['passed'] is False, 'a default refusal cannot waive a missing all-layer GLB')
+    all_refused = dict(partial, partialReasons=partial['partialReasons'] + ['convertAll: Unsupported: source geometry'])
+    entry = common.hop_l_entry(all_refused, None, '')
+    expect(entry['passed'] is True and entry['checks'][0]['status'] == 'not-applicable',
+           'both independently refused GLB commands retain their explicit refusal boundary')
+    entry = common.hop_l_entry(dict(all_refused, glb='produced-default.glb'), None, '')
+    expect(entry['passed'] is False, 'a produced default GLB requires the additional all-layer artifact')
     # 6. The policy is gate 1a's: B, C and E summarized identically by both drivers.
     base = receipts()
     one_a = copy.deepcopy(base)
@@ -169,6 +190,11 @@ def dispatch():
             ex = exercise('S', name)
             expect(ex is not None and run_gate1a.synthetic_exercise_detected(ex), '%s real dispatch, hop S, %s: detected' % (reader.READER, name))
     exercise = common.synthetic_dispatcher(shadowkey_hop_a, os.path.join(work, 'gate1a'))
+    for hop_name in ('B', 'L'):
+        for name in target_animation.CONTROLS:
+            ex = exercise(hop_name, name)
+            expect(ex is not None and run_gate1a.synthetic_exercise_detected(ex),
+                   'real dispatch, hop %s, %s: detected' % (hop_name, name))
     for name in gate2_hop_b_images.IMAGE_CONTROLS + (hop_b.CONTROL_MASK, hop_b.CONTROL_TANGENT_W, hop_b.CONTROL_PLACEHOLDER,
                                                      hop_b.CONTROL_TANGENT_PLACEHOLDER, hop_b.CONTROL_GROUP):
         ex = exercise('B', name)

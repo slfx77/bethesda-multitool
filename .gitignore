@@ -247,6 +247,10 @@ tools/scripts/gate2/*
 !tools/scripts/gate2/run_gate2_mesh.py
 !tools/scripts/gate2/selfcheck_fake_bmt.py
 !tools/scripts/gate2/selfcheck_gate2_runner.py
+!tools/scripts/gate2/selfcheck_target_scope.py
+!tools/scripts/gate2/target_scope.py
+!tools/scripts/gate2/selfcheck_target_animation.py
+!tools/scripts/gate2/target_animation.py
 !tools/scripts/gate2/selfcheck_produce_gate2.ps1
 !tools/scripts/gate2/selfcheck_shadowkey_gate2.py
 !tools/scripts/gate2/selfcheck_starfield_gate2.py

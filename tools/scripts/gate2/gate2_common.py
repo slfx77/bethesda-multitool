@@ -3,7 +3,8 @@
 
 Gate 2 has gate 1a's shape per reader (design ``docs/design/model-document-design-20260923.md`` sections 7.2 and 8; the
 reader plans ``docs/design/cut2-shadowkey-reader-plan-20260928.md`` section 8 and
-``docs/design/cut2-starfield-mesh-reader-plan-20260928.md`` section 7). Five hops run on every sample of a
+``docs/design/cut2-starfield-mesh-reader-plan-20260928.md`` section 7), as revised by
+``docs/design/bmt-shared-foundation-remainder-20261005.md``. Six hops run on every sample of a
 ``gate1a-artifacts/1`` manifest the reader's production driver wrote:
 
   A  source to document, the reader's own independent oracle: the source bytes decoded again by the cover tool's decoder
@@ -11,16 +12,19 @@ reader plans ``docs/design/cut2-shadowkey-reader-plan-20260928.md`` section 8 an
      census (A2) and array by array (A3) with ``mesh dump`` and the coverage of ``mesh fidelity``, and the runtime decode
      compared with the checked-in cover expectations. The reader module supplies it (``shadowkey_hop_a``,
      ``starfield_hop_a``).
-  B, C, E  gate 1a's hops, imported and run unchanged (``hop_b``, ``hop_c``, ``hop_e``).
-  S  the gate scope (design section 8, "Dropped only with later-cut reasons"; scoped per reader as cut 1c's SA3 ruling
-     scopes it): every Dropped row of the GLB fidelity report and of the package manifest has a reason the reader's gate
-     scope enumerates, on a target the scope allows, each reason named with the hop that pins the omitted data.
+  B  default selected drawable content, using source-and-invocation-derived membership.
+  L  the separate All-layer GLB, including alternative scenes and their dependencies.
+  C, E  gate 1a's source package and image comparisons (``hop_c``, ``hop_e``).
+  S  source-derived, exact-target GLB omission allowances; package source loss is refused. A report cannot choose its
+     own selection or authorize omissions. Saved Blender verification is required separately; this intermediate gate
+     always reports finalExportAccepted=false, even if all its artifact checks pass.
 
 Verdicts and the control policy are gate 1a's: ``passed`` per hop speaks for the artifact, ``oracleValid`` for the
 oracle's controls; a control no sample reached is exercised synthetically through the same mutation, checks and verdict
 (``run_gate1a.summarize``, run here with this gate's hop tuple, and ``run_gate1a.synthetic_exercise_detected``), and a
 control neither reached nor detected synthetically fails the gate (NEVER EXERCISED). Receipts are gate 1a's format
-(``receipt.json``, ``receipt.md``, ``samples/NNNN_<id>/result.json``), schema ``gate2-receipt/1``.
+(``receipt.json``, ``receipt.md``, ``samples/NNNN_<id>/result.json``), schema ``gate2-receipt/2``. Historical receipts
+remain unchanged. Refusals apply only to the command that produced them; mixed failure/refusal stays incomplete.
 
 Standard library plus numpy (Pillow through gate 1a's image check). Nothing here imports or executes writer or reader
 code; the artifacts are parsed from bytes.
@@ -46,15 +50,18 @@ import hop_b  # noqa: E402
 import hop_c  # noqa: E402
 import hop_e  # noqa: E402
 import run_gate1a  # noqa: E402
+import target_scope  # noqa: E402
+import target_animation  # noqa: E402
 from gate1a_common import HopResult, Mismatch, OracleError, json_loads, load_json, sha256_bytes, sha256_file, tool_versions  # noqa: E402
 from package_reader import Package, mutate_package  # noqa: E402
 
-GATE2_HOPS = ('A', 'B', 'C', 'E', 'S')
-RECEIPT_SCHEMA = 'gate2-receipt/1'
+GATE2_HOPS = ('A', 'B', 'L', 'C', 'E', 'S')
+RECEIPT_SCHEMA = 'gate2-receipt/2'
 HOP_LEGEND = ('Hop A is the reader\'s own independent oracle (source bytes decoded again by the cover tool\'s decoder, '
               'against mesh dump and the fidelity coverage: A1 fields, A2 coverage, A3 geometry, plus the checked-in '
-              'expectations reproduced); hops B, C and E are gate 1a\'s, unchanged; hop S is the gate scope (every Dropped '
-              'row of both writers has a reason the reader\'s scope enumerates).')
+              'expectations reproduced); B validates the default GLB and L the additional all-layer GLB; '
+              'C and E validate the source package. S derives GLB omissions from source and invocation and refuses '
+              'dropped source data in Blender. Final saved-file Blender verification is a separate required gate.')
 MISMATCH_LIMIT = 400
 
 
@@ -368,14 +375,13 @@ def scope_glb(result, sample, scope, work_dir):
         result.controls.append(control)
         return
     rows, _, document = hop_b.load_fidelity_rows(sample['fidelity'])
+    derived = target_scope.GlbScope(scope.document, sample.get('layerSelection', 'Default'))
+    allowance = lambda row: derived.allow(row, scope.allow)
     recorder = Recorder(check)
-    check_scope_rows(recorder, rows, scope.allow, 'glb')
+    check_scope_rows(recorder, rows, allowance, 'glb')
     recorder.done('%d rows, %d Dropped' % (len(rows), sum(check.data['dropped']['glb'].values())))
-    target = scope.control_target()
-    if target is None:
-        control['detail'] = 'not applicable: the dump has no target outside the scope of a Faces-Dropped row'
-        result.controls.append(control)
-        return
+    # An out-of-domain identity is independently outside every possible source-face allowance.
+    target = {'kind': 'Primitive', 'index': len(scope.document.get('meshes') or []), 'primitiveIndex': 0}
     mutated = copy.deepcopy(document)
     for writer in mutated.get('writers') or []:
         if writer.get('format') == 'glb':
@@ -384,7 +390,7 @@ def scope_glb(result, sample, scope, work_dir):
     probe = HopResult('S-control', result.sample_id)
     probe_recorder = Recorder(probe.check('scope (GLB, control)'))
     probe_rows, _, _ = hop_b.load_fidelity_rows(path)
-    check_scope_rows(probe_recorder, probe_rows, scope.allow, 'glb')
+    check_scope_rows(probe_recorder, probe_rows, allowance, 'glb')
     control['detail'] = 'Faces-Dropped row on %s injected in %s' % (short(target), path)
     control['files'] = {'fidelity': path, 'fidelitySha256': sha256_file(path)}
     result.controls.append(control_verdict(control, probe.checks[-1], check, 'glb/' + FACES_WHERE, 'scope'))
@@ -403,7 +409,7 @@ def scope_package(result, sample, scope, work_dir):
     rows = list(package.manifest.get('fidelity') or [])
     package.close()
     recorder = Recorder(check)
-    check_scope_rows(recorder, rows, scope.allow, 'package')
+    check_scope_rows(recorder, rows, target_scope.package_drop, 'package')
     recorder.done('%d rows, %d Dropped' % (len(rows), sum(check.data['dropped']['package'].values())))
     target = scope.control_target()
     if target is None:
@@ -426,7 +432,7 @@ def scope_package(result, sample, scope, work_dir):
     mutated.close()
     probe = HopResult('S-control', result.sample_id)
     probe_recorder = Recorder(probe.check('scope (Blender, control)'))
-    check_scope_rows(probe_recorder, probe_rows, scope.allow, 'package')
+    check_scope_rows(probe_recorder, probe_rows, target_scope.package_drop, 'package')
     control['detail'] = 'Faces-Dropped row on %s injected in %s' % (short(target), path)
     control['files'] = {'package': path, 'packageSha256': sha256_file(path)}
     result.controls.append(control_verdict(control, probe.checks[-1], check, 'package/' + FACES_WHERE, 'scope'))
@@ -444,6 +450,8 @@ def run_scope(sample, reader, work_dir):
         result.check('scope rules').ok(scope.describe())
         os.makedirs(work_dir, exist_ok=True)
         scope_glb(result, sample, scope, work_dir)
+        if sample.get('glbAll') or sample.get('fidelityAll'):
+            scope_glb(result, all_layer_sample(sample), scope, os.path.join(work_dir, 'all-layers'))
         scope_package(result, sample, scope, work_dir)
     except OracleError as failure:
         result.error = str(failure)
@@ -463,7 +471,7 @@ def scope_synthetic_exercise(reader, control_name, work_dir):
     os.makedirs(work_dir, exist_ok=True)
     document = reader.synthetic_scope_document(work_dir)
     scope = reader.Scope(document)
-    rows = scope.allowed_rows()
+    rows = scope.allowed_rows() if control_name == CONTROL_SCOPE_GLB else []
     dump_path = write_json(os.path.join(work_dir, 'dump.json'), {'schemaVersion': 1, 'document': document})
     fidelity_path = write_json(os.path.join(work_dir, 'fidelity.json'), {'writers': [{'format': 'glb', 'failure': None, 'fidelity': {'rows': rows}}]})
     package_path = os.path.join(work_dir, 'package.zip')
@@ -521,7 +529,9 @@ def synthetic_dispatcher(reader, work_root):
             return reader.synthetic_control_exercise(name, work)
         if hop == 'S':
             return scope_synthetic_exercise(reader, name, work)
-        if hop == 'B':
+        if hop in ('B', 'L'):
+            if name in target_animation.CONTROLS:
+                return target_animation.synthetic_control_exercise(name, work)
             if name in hop_b.SYNTHETIC_CONTROLS:
                 return hop_b.synthetic_control_exercise(name, work_dir=work)
             return gate2_hop_b_images.synthetic_control_exercise(name, work_dir=work)
@@ -578,7 +588,7 @@ def hop_a_entry(sample, reader, context, work):
     not applicable; no dump otherwise is a producing failure (an error)."""
     if sample.get('dump'):
         return run_hop('A', sample['id'], lambda: reader.run_hop_a(sample, context, os.path.join(work, 'hop-a')))
-    if sample.get('partial') and not sample.get('memoryRefused'):
+    if artifact_declined(sample, 'dump'):
         return run_gate1a.hop_not_applicable_entry('A', sample['id'], 'source versus document',
                                                    'no dump artifact (sample declared partial by the manifest)')
     return run_gate1a.hop_error_entry('A', sample['id'], 'no dump artifact')
@@ -587,8 +597,8 @@ def hop_a_entry(sample, reader, context, work):
 def hop_b_entry(sample, validator, work):
     """Hop B exactly as ``run_gate1a.main`` runs it, the partial rule and the refusal evidence included."""
     if sample.get('glb'):
-        return run_hop('B', sample['id'], lambda: hop_b.run(sample, validator, os.path.join(work, 'hop-b')))
-    if sample.get('partial') and not sample.get('memoryRefused'):
+        return run_hop('B', sample['id'], lambda: run_target_glb(sample, validator, os.path.join(work, 'hop-b')))
+    if artifact_declined(sample, 'glb'):
         entry = run_gate1a.hop_not_applicable_entry('B', sample['id'], 'GLB versus dump', 'no GLB artifact (sample declared partial by the manifest)')
         if sample.get('dump'):
             run_gate1a.record_refusal_evidence(entry, sample['dump'], sample.get('partialReasons'))
@@ -596,12 +606,49 @@ def hop_b_entry(sample, validator, work):
     return run_gate1a.hop_error_entry('B', sample['id'], 'no GLB artifact')
 
 
+def all_layer_sample(sample):
+    """Bind the additional artifact to an explicit All invocation, independent of its report."""
+    return dict(sample, glb=sample.get('glbAll'), fidelity=sample.get('fidelityAll'), layerSelection='All')
+
+
+def run_target_glb(sample, validator, work):
+    result = hop_b.run(sample, validator, work)
+    animation = target_animation.run(sample, os.path.join(work, 'animation'))
+    result.checks.extend(animation.checks)
+    result.controls.extend(animation.controls)
+    if animation.error:
+        result.error = '; '.join(error for error in (result.error, animation.error) if error)
+        result.traceback = animation.traceback or result.traceback
+    return result
+
+
+def artifact_declined(sample, artifact):
+    """A refusal of one command cannot excuse another command's missing output."""
+    command = {'glb': 'convert', 'glbAll': 'convertAll', 'dump': 'dump', 'package': 'package',
+               'fidelity': 'fidelity', 'fidelityAll': 'fidelityAll'}[artifact]
+    return (not sample.get('memoryRefused') and bool(sample.get('partial')) and
+            any(str(reason).startswith(command + ': ') for reason in sample.get('partialReasons') or []))
+
+
+def hop_l_entry(sample, validator, work):
+    if not sample.get('glbAll'):
+        # A refused Default writer is still recorded, but a successful Default GLB can never
+        # waive a missing alternative-layer artifact merely by setting the partial flag.
+        if not sample.get('glb') and artifact_declined(sample, 'glbAll'):
+            return run_gate1a.hop_not_applicable_entry('L', sample['id'], 'all-layer GLB', 'no GLB written')
+        return run_gate1a.hop_error_entry('L', sample['id'], 'required all-layer GLB artifact is missing')
+    entry = run_hop('L', sample['id'], lambda: run_target_glb(all_layer_sample(sample), validator, os.path.join(work, 'hop-l')))
+    entry['hop'] = 'L'
+    return entry
+
+
 def run_sample(index, sample, reader, context, validator, out_dir):
     sample_id = sample.get('id') or ('%s :: %s' % (sample.get('key'), sample.get('entry')))
     sample['id'] = sample_id
+    sample['layerSelection'] = 'Default'
     work = os.path.join(out_dir, 'samples', '%04d_%s' % (index, safe_name(sample_id)))
     inputs = {}
-    for key in ('glb', 'package', 'dump', 'fidelity'):
+    for key in ('glb', 'glbAll', 'package', 'dump', 'fidelity', 'fidelityAll'):
         path = sample.get(key)
         if path and os.path.isfile(path):
             inputs[key] = {'path': path, 'sha256': sha256_file(path), 'bytes': os.path.getsize(path)}
@@ -611,7 +658,8 @@ def run_sample(index, sample, reader, context, validator, out_dir):
     hops = {
         'A': hop_a_entry(sample, reader, context, work),
         'B': hop_b_entry(sample, validator, work),
-        'C': run_hop('C', sample_id, lambda: hop_c.run(sample, os.path.join(work, 'hop-c'))),
+        'L': hop_l_entry(sample, validator, work),
+        'C': run_hop('C', sample_id, lambda: hop_c.run(dict(sample, partial=artifact_declined(sample, 'package')), os.path.join(work, 'hop-c'))),
         'E': run_hop('E', sample_id, lambda: hop_e.run(sample, os.path.join(work, 'hop-e'))),
         'S': run_hop('S', sample_id, lambda: run_scope(sample, reader, os.path.join(work, 'hop-s'))),
     }
@@ -619,7 +667,7 @@ def run_sample(index, sample, reader, context, validator, out_dir):
     fields = ('id', 'key', 'role', 'source', 'entry', 'sha256', 'platform', 'game', 'exitCodes', 'reader', 'kind', 'name')
     entry = {'sample': {k: sample.get(k) for k in fields}, 'inputs': inputs, 'hops': hops, 'missingArtifacts': missing,
              'partial': bool(sample.get('partial')), 'memoryRefused': list(sample.get('memoryRefused') or []),
-             'complete': not missing or (bool(sample.get('partial')) and not sample.get('memoryRefused'))}
+             'complete': not missing or (not sample.get('glb') and all(artifact_declined(sample, key) for key in missing))}
     try:
         os.makedirs(work, exist_ok=True)
         write_json(os.path.join(work, 'result.json'), entry)
@@ -693,7 +741,9 @@ def main(reader, argv=None):
         tools['oracle'] = {'error': str(failure)}
     receipt = {
         'schema': RECEIPT_SCHEMA,
-        'gate': {'gate': 2, 'reader': reader.READER, 'hops': list(GATE2_HOPS), 'context': context.describe()},
+        'acceptance': {'scope': 'source-package-and-target-glb', 'finalExportAccepted': False,
+                       'savedBlenderVerification': 'required-separate-reopened-file-receipt'},
+        'gate': {'gate': 2, 'contract': target_scope.CONTRACT, 'reader': reader.READER, 'hops': list(GATE2_HOPS), 'context': context.describe()},
         'started': started,
         'finished': datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'manifest': {'path': os.path.abspath(args.manifest), 'sha256': sha256_file(args.manifest), 'samples': len(samples),
