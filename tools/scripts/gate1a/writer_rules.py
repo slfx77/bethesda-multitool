@@ -631,17 +631,72 @@ def ordinary_role(role):
     return role in (None, 'Transform', 'Joint')
 
 
-def layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render, mode='Default'):
+def _validate_draw_nodes(nodes, mesh_count):
+    """Validate the complete original role/reference domain even for suppressed or disconnected nodes."""
+    for node_index, node in enumerate(nodes):
+        role = node.get('role')
+        if role not in (None, 'Transform', 'Joint', 'Helper', 'Marker', 'Collision', 'NoDraw'):
+            raise ValueError('node %d has unknown source role %r' % (node_index, role))
+        mesh = node.get('meshIndex')
+        if mesh is not None and (type(mesh) is not int or not 0 <= mesh < mesh_count):
+            raise ValueError('node %d mesh index %r is outside the source domain' % (node_index, mesh))
+
+
+def source_render_primitives(nodes, meshes, materials):
+    """Validate original declarations before reducing them to Render eligibility; no output rows are consulted.
+
+    Missing purpose in legacy dumps means Render. Unknown purposes never mean an omitted primitive. Every later
+    primitive and material reference is checked after the first Render, including meshes no node will draw.
+    The input primitive objects are dump-reader records; neither source geometry nor image payloads are decoded here.
+    """
+    _validate_draw_nodes(nodes, len(meshes))
+    render = []
+    for mesh_index, mesh in enumerate(meshes):
+        selected = []
+        for primitive_index, primitive in enumerate(mesh['primitives']):
+            purpose = primitive.purpose
+            explicit_null = purpose is None and 'purpose' in getattr(primitive, 'raw', {})
+            if explicit_null or purpose not in (None, 'Render', 'Collision', 'Shadow', 'Occluder', 'Helper', 'NoDraw'):
+                raise ValueError('mesh %d primitive %d has unknown source purpose %r' %
+                                 (mesh_index, primitive_index, purpose))
+            material = primitive.material_index
+            if material is not None and (type(material) is not int or not 0 <= material < len(materials)):
+                raise ValueError('mesh %d primitive %d material index %r is outside the source domain' %
+                                 (mesh_index, primitive_index, material))
+            if purpose in (None, 'Render'):
+                selected.append(primitive_index)
+        render.append(selected)
+    return render
+
+
+def _require_all_morph_targets(variants, morph_nodes):
+    """All has no exclusive-morph omission exception; retaining metadata cannot authorize a lost target."""
+    for node in morph_nodes:
+        if any(variant['reachable'][node] and not variant['keepMesh'][node] for variant in variants):
+            raise ValueError('All disables a retained mesh with morph animation at source node %d' % node)
+        if not any(variant['drawsMesh'][node] for variant in variants):
+            raise ValueError('All suppresses the drawable target of source morph node %d' % node)
+
+
+def layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render, mode='Default', morph_nodes=()):
     """Derive selection from source declarations and the requested mode, never output fidelity rows.
 
     All keeps the default scenes first and then one scene set for each individual source layer. A source root
     shared between variants must admit the same child and mesh bindings; otherwise the current writer cannot
     preserve the original node/skin/animation indices and must refuse rather than combine exclusive alternatives.
+    KeepMesh differences for a validated role/purpose combination with no drawable own binding are immaterial;
+    child-edge equality and All morph-target requirements are unchanged. Callers derive mesh_has_render through
+    source_render_primitives so an early Render cannot mask an invalid later declaration.
     """
     if mode not in ('Default', 'All'):
         raise ValueError('unsupported oracle layer selection %r' % mode)
     count = len(nodes)
     parents = [-1] * count
+    _validate_draw_nodes(nodes, len(mesh_has_render))
+    if any(type(value) is not bool for value in mesh_has_render):
+        raise ValueError('source mesh Render eligibility requires one validated bool per mesh')
+    own_eligible = [node.get('meshIndex') is not None and ordinary_role(node.get('role'))
+                    and mesh_has_render[node['meshIndex']] for node in nodes]
 
     def index(value, label):
         if type(value) is not int or not 0 <= value < count:
@@ -649,6 +704,9 @@ def layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render, mode='Default'
         return value
 
     for parent, node in enumerate(nodes):
+        skin = node.get('skinIndex')
+        if skin is not None and (type(skin) is not int or not 0 <= skin < len(skins)):
+            raise ValueError('node %d skin index %r is outside the source domain' % (parent, skin))
         for child in node.get('children') or []:
             child = index(child, 'child')
             if parents[child] >= 0:
@@ -677,14 +735,21 @@ def layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render, mode='Default'
             index(joint, 'skin joint')
         if skin.get('skeletonRootNodeIndex') is not None:
             index(skin['skeletonRootNodeIndex'], 'skeleton root')
+    for node in morph_nodes:
+        index(node, 'morph target')
+        if nodes[node].get('meshIndex') is None:
+            raise ValueError('source morph node %d has no mesh binding' % node)
     default = _default_layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render)
     if mode == 'Default' or not layer_sets:
+        if mode == 'All':
+            _require_all_morph_targets([default], morph_nodes)
         return default
 
     variants = [default]
     for selected in range(len(layer_sets)):
         layers = [dict(layer, defaultOn=(i == selected)) for i, layer in enumerate(layer_sets)]
         variants.append(_default_layer_plan(nodes, scenes, skins, layers, mesh_has_render))
+    _require_all_morph_targets(variants, morph_nodes)
     roots = []
     for start in range(count):
         root = start
@@ -700,9 +765,10 @@ def layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render, mode='Default'
             decision = (variant['children'][node], variant['keepMesh'][node])
             prior = decisions.get(node)
             if prior is not None and (prior[0] != decision[0] or
-                                      (nodes[node].get('meshIndex') is not None and prior[1] != decision[1])):
+                                      (own_eligible[node] and prior[1] != decision[1])):
                 raise ValueError('layer scenes require conflicting bindings under source root %d' % root)
-            decisions[node] = decision
+            if prior is None:
+                decisions[node] = decision
     children = [decisions[i][0] if i in decisions else list(node.get('children') or [])
                 for i, node in enumerate(nodes)]
     keep_mesh = [decisions[i][1] if i in decisions else True for i in range(count)]
