@@ -9,6 +9,133 @@ public static class SkyrimSchema
 {
     public static IReadOnlyList<RecordDef> Records { get; } =
     [
+        SchemaRecord0000(),
+        SchemaRecord0001(),
+        SchemaRecord0002(),
+        SchemaRecord0003(),
+        SchemaRecord0004(),
+        SchemaRecord0005(),
+        SchemaRecord0006(),
+        SchemaRecord0007(),
+        SchemaRecord0008(),
+        SchemaRecord0009(),
+        SchemaRecord0010(),
+        SchemaRecord0011(),
+        SchemaRecord0012(),
+        SchemaRecord0013(),
+        SchemaRecord0014(),
+        SchemaRecord0015(),
+        SchemaRecord0016(),
+        SchemaRecord0017(),
+        SchemaRecord0018(),
+        SchemaRecord0019(),
+        SchemaRecord0020(),
+        SchemaRecord0021(),
+        SchemaRecord0022(),
+        SchemaRecord0023(),
+        SchemaRecord0024(),
+        SchemaRecord0025(),
+        SchemaRecord0026(),
+        SchemaRecord0027(),
+        SchemaRecord0028(),
+        SchemaRecord0029(),
+        SchemaRecord0030(),
+        SchemaRecord0031(),
+        SchemaRecord0032(),
+        SchemaRecord0033(),
+        SchemaRecord0034(),
+        SchemaRecord0035(),
+        SchemaRecord0036(),
+        SchemaRecord0037(),
+        SchemaRecord0038(),
+        SchemaRecord0039(),
+        SchemaRecord0040(),
+        SchemaRecord0041(),
+        SchemaRecord0042(),
+        SchemaRecord0043(),
+        SchemaRecord0044(),
+        SchemaRecord0045(),
+        SchemaRecord0046(),
+        SchemaRecord0047(),
+        SchemaRecord0048(),
+        SchemaRecord0049(),
+        SchemaRecord0050(),
+        SchemaRecord0051(),
+        SchemaRecord0052(),
+        SchemaRecord0053(),
+        SchemaRecord0054(),
+        SchemaRecord0055(),
+        SchemaRecord0056(),
+        SchemaRecord0057(),
+        SchemaRecord0058(),
+        SchemaRecord0059(),
+        SchemaRecord0060(),
+        SchemaRecord0061(),
+        SchemaRecord0062(),
+        SchemaRecord0063(),
+        SchemaRecord0064(),
+        SchemaRecord0065(),
+        SchemaRecord0066(),
+        SchemaRecord0067(),
+        SchemaRecord0068(),
+        SchemaRecord0069(),
+        SchemaRecord0070(),
+        SchemaRecord0071(),
+        SchemaRecord0072(),
+        SchemaRecord0073(),
+        SchemaRecord0074(),
+        SchemaRecord0075(),
+        SchemaRecord0076(),
+        SchemaRecord0077(),
+        SchemaRecord0078(),
+        SchemaRecord0079(),
+        SchemaRecord0080(),
+        SchemaRecord0081(),
+        SchemaRecord0082(),
+        SchemaRecord0083(),
+        SchemaRecord0084(),
+        SchemaRecord0085(),
+        SchemaRecord0086(),
+        SchemaRecord0087(),
+        SchemaRecord0088(),
+        SchemaRecord0089(),
+        SchemaRecord0090(),
+        SchemaRecord0091(),
+        SchemaRecord0092(),
+        SchemaRecord0093(),
+        SchemaRecord0094(),
+        SchemaRecord0095(),
+        SchemaRecord0096(),
+        SchemaRecord0097(),
+        SchemaRecord0098(),
+        SchemaRecord0099(),
+        SchemaRecord0100(),
+        SchemaRecord0101(),
+        SchemaRecord0102(),
+        SchemaRecord0103(),
+        SchemaRecord0104(),
+        SchemaRecord0105(),
+        SchemaRecord0106(),
+        SchemaRecord0107(),
+        SchemaRecord0108(),
+        SchemaRecord0109(),
+        SchemaRecord0110(),
+        SchemaRecord0111(),
+        SchemaRecord0112(),
+        SchemaRecord0113(),
+        SchemaRecord0114(),
+        SchemaRecord0115(),
+        SchemaRecord0116(),
+        SchemaRecord0117(),
+        SchemaRecord0118(),
+        SchemaRecord0119(),
+        SchemaRecord0120(),
+        SchemaRecord0121(),
+        SchemaRecord0122(),
+        SchemaRecord0123(),
+    ];
+
+    private static RecordDef SchemaRecord0000() =>
         new RecordDef("ACTI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -154,7 +281,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U16) { Signature = "FNAM", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(0, "No Displacement"), new FlagMember(1, "Ignored by Sandbox")]) },
                 new FormIdDef { Signature = "KNAM", Name = "Interaction Keyword", Targets = ["KYWD"] }
             ]
-        ) { Name = "Activator" },
+        ) { Name = "Activator" };
+
+    private static RecordDef SchemaRecord0001() =>
         new RecordDef("TACT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -290,7 +419,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.ByteArray) { Signature = "FNAM" },
                 new FormIdDef { Signature = "VNAM", Name = "Voice Type", Targets = ["VTYP"] }
             ]
-        ) { Name = "Talking Activator" },
+        ) { Name = "Talking Activator" };
+
+    private static RecordDef SchemaRecord0002() =>
         new RecordDef("ALCH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -362,7 +493,9 @@ public static class SkyrimSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Ingestible" },
+        ) { Name = "Ingestible" };
+
+    private static RecordDef SchemaRecord0003() =>
         new RecordDef("AMMO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -420,7 +553,9 @@ public static class SkyrimSchema
                 new RawMemberDef("IsSSE"),
                 new FieldDef(PrimType.ZString) { Signature = "ONAM", Name = "Short Name" }
             ]
-        ) { Name = "Ammunition" },
+        ) { Name = "Ammunition" };
+
+    private static RecordDef SchemaRecord0004() =>
         new RecordDef("ANIO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -435,7 +570,9 @@ public static class SkyrimSchema
                 ) { Name = "Model" },
                 new FieldDef(PrimType.ZString) { Signature = "BNAM", Name = "Unload Event" }
             ]
-        ) { Name = "Animated Object" },
+        ) { Name = "Animated Object" };
+
+    private static RecordDef SchemaRecord0005() =>
         new RecordDef("ARMO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -640,7 +777,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.S32) { Signature = "DNAM", Name = "Armor Rating" },
                 new FormIdDef { Signature = "TNAM", Name = "Template Armor", Targets = ["ARMO"] }
             ]
-        ) { Name = "Armor" },
+        ) { Name = "Armor" };
+
+    private static RecordDef SchemaRecord0006() =>
         new RecordDef("ARMA",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -755,7 +894,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "SNDD", Name = "Footstep Sound", Targets = ["FSTS", ""] },
                 new FormIdDef { Signature = "ONAM", Name = "Art Object", Targets = ["ARTO"] }
             ]
-        ) { Name = "Armor Addon" },
+        ) { Name = "Armor Addon" };
+
+    private static RecordDef SchemaRecord0007() =>
         new RecordDef("BOOK",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -910,7 +1051,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "INAM", Name = "Inventory Art", Targets = ["STAT"] },
                 new FieldDef(PrimType.LString) { Signature = "CNAM", Name = "Description", FixedSize = 0 }
             ]
-        ) { Name = "Book" },
+        ) { Name = "Book" };
+
+    private static RecordDef SchemaRecord0008() =>
         new RecordDef("CELL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1016,7 +1159,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "XCMO", Name = "Music Type", Targets = ["MUSC"] },
                 new FormIdDef { Signature = "XCIM", Name = "Image Space", Targets = ["IMGS"] }
             ]
-        ) { Name = "Cell" },
+        ) { Name = "Cell" };
+
+    private static RecordDef SchemaRecord0009() =>
         new RecordDef("CLAS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1041,7 +1186,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "" }
             ]
-        ) { Name = "Class" },
+        ) { Name = "Class" };
+
+    private static RecordDef SchemaRecord0010() =>
         new RecordDef("CLMT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1067,7 +1214,9 @@ public static class SkyrimSchema
                 ) { Name = "Model" },
                 new RawMemberDef("wbClimateTiming")
             ]
-        ) { Name = "Climate" },
+        ) { Name = "Climate" };
+
+    private static RecordDef SchemaRecord0011() =>
         new RecordDef("SPGD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1089,7 +1238,9 @@ public static class SkyrimSchema
                 ) { Signature = "DATA", Name = "Data" },
                 new FieldDef(PrimType.ZString) { Signature = "ICON", Name = "Particle Texture" }
             ]
-        ) { Name = "Shader Particle Geometry" },
+        ) { Name = "Shader Particle Geometry" };
+
+    private static RecordDef SchemaRecord0012() =>
         new RecordDef("RFCT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1101,7 +1252,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Effect Data" }
             ]
-        ) { Name = "Visual Effect" },
+        ) { Name = "Visual Effect" };
+
+    private static RecordDef SchemaRecord0013() =>
         new RecordDef("CONT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1242,7 +1395,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "SNAM", Name = "Sound - Open", Targets = ["SNDR"] },
                 new FormIdDef { Signature = "QNAM", Name = "Sound - Close", Targets = ["SNDR"] }
             ]
-        ) { Name = "Container" },
+        ) { Name = "Container" };
+
+    private static RecordDef SchemaRecord0014() =>
         new RecordDef("CSTY",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1300,7 +1455,9 @@ public static class SkyrimSchema
                 ) { Signature = "CSFL", Name = "Flight" },
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(0, "Dueling"), new FlagMember(1, "Flanking"), new FlagMember(2, "Allow Dual Wielding")]) }
             ]
-        ) { Name = "Combat Style" },
+        ) { Name = "Combat Style" };
+
+    private static RecordDef SchemaRecord0015() =>
         new RecordDef("DIAL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1324,7 +1481,9 @@ public static class SkyrimSchema
                     new FormIdDef { Name = "INFO", Targets = ["INFO"] }
                 ) { Signature = "INOA", Name = "INFO Order (All previous modules)", Count = -1 }
             ]
-        ) { Name = "Dialog Topic" },
+        ) { Name = "Dialog Topic" };
+
+    private static RecordDef SchemaRecord0016() =>
         new RecordDef("DOOR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1455,7 +1614,9 @@ public static class SkyrimSchema
                     new FormIdDef { Signature = "TNAM", Name = "Destination", Targets = ["CELL", "WRLD"] }
                 ) { Name = "Random teleport destinations", Count = 0 }
             ]
-        ) { Name = "Door" },
+        ) { Name = "Door" };
+
+    private static RecordDef SchemaRecord0017() =>
         new RecordDef("EFSH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1635,7 +1796,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "" }
             ]
-        ) { Name = "Effect Shader" },
+        ) { Name = "Effect Shader" };
+
+    private static RecordDef SchemaRecord0018() =>
         new RecordDef("ENCH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1669,7 +1832,9 @@ public static class SkyrimSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Enchantment" },
+        ) { Name = "Enchantment" };
+
+    private static RecordDef SchemaRecord0019() =>
         new RecordDef("EYES",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1677,7 +1842,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.ZString) { Signature = "ICON", Name = "Texture", FixedSize = 0 },
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Playable"), new FlagMember(1, "Not Male"), new FlagMember(2, "Not Female"), new FlagMember(3, "Unknown 4"), new FlagMember(4, "Unknown 5"), new FlagMember(5, "Unknown 6"), new FlagMember(6, "Unknown 7"), new FlagMember(7, "Unknown 8")]) }
             ]
-        ) { Name = "Eyes" },
+        ) { Name = "Eyes" };
+
+    private static RecordDef SchemaRecord0020() =>
         new RecordDef("FACT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1811,7 +1978,9 @@ public static class SkyrimSchema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Faction" },
+        ) { Name = "Faction" };
+
+    private static RecordDef SchemaRecord0021() =>
         new RecordDef("FURN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1984,14 +2153,18 @@ public static class SkyrimSchema
                 ) { Name = "Marker Entry Points", Count = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "XMRK", Name = "Model FileName" }
             ]
-        ) { Name = "Furniture" },
+        ) { Name = "Furniture" };
+
+    private static RecordDef SchemaRecord0022() =>
         new RecordDef("GLOB",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FieldDef(PrimType.U8) { Signature = "FNAM", Name = "Type", InlineEnum = new EnumDef(null, []) },
                 new FieldDef(PrimType.Float) { Signature = "FLTV", Name = "Value" }
             ]
-        ) { Name = "Global" },
+        ) { Name = "Global" };
+
+    private static RecordDef SchemaRecord0023() =>
         new RecordDef("GMST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2004,25 +2177,33 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Value", Required = true }
             ]
-        ) { Name = "Game Setting" },
+        ) { Name = "Game Setting" };
+
+    private static RecordDef SchemaRecord0024() =>
         new RecordDef("KYWD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new RawMemberDef("wbByteRGBA") { Required = true }
             ]
-        ) { Name = "Keyword" },
+        ) { Name = "Keyword" };
+
+    private static RecordDef SchemaRecord0025() =>
         new RecordDef("LCRT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new RawMemberDef("wbByteRGBA") { Required = true }
             ]
-        ) { Name = "Location Reference Type" },
+        ) { Name = "Location Reference Type" };
+
+    private static RecordDef SchemaRecord0026() =>
         new RecordDef("AACT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new RawMemberDef("wbByteRGBA") { Required = true }
             ]
-        ) { Name = "Action" },
+        ) { Name = "Action" };
+
+    private static RecordDef SchemaRecord0027() =>
         new RecordDef("TXST",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2076,7 +2257,9 @@ public static class SkyrimSchema
                 ) { Signature = "DODT", Name = "Decal Data" },
                 new FieldDef(PrimType.U16) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "No Specular Map"), new FlagMember(1, "Facegen Textures"), new FlagMember(2, "Has Model Space Normal Map")]) }
             ]
-        ) { Name = "Texture Set" },
+        ) { Name = "Texture Set" };
+
+    private static RecordDef SchemaRecord0028() =>
         new RecordDef("HDPT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2107,7 +2290,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "CNAM", Name = "Color", Targets = ["CLFM", ""] },
                 new FormIdDef { Signature = "RNAM", Name = "Valid Races", Targets = ["FLST", ""] }
             ]
-        ) { Name = "Head Part" },
+        ) { Name = "Head Part" };
+
+    private static RecordDef SchemaRecord0029() =>
         new RecordDef("ASPC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2125,7 +2310,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "RDAT", Name = "Use Sound from Region (Interiors Only)", Targets = ["REGN"] },
                 new FormIdDef { Signature = "BNAM", Name = "Environment Type (reverb)", Targets = ["REVB"] }
             ]
-        ) { Name = "Acoustic Space" },
+        ) { Name = "Acoustic Space" };
+
+    private static RecordDef SchemaRecord0030() =>
         new RecordDef("MSTT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2169,7 +2356,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(0, "On Local Map"), new FlagMember(1, "Unknown 1"), new FlagMember(2, "Static")]) },
                 new FormIdDef { Signature = "SNAM", Name = "Looping Sound", Targets = ["SNDR"] }
             ]
-        ) { Name = "Moveable Static" },
+        ) { Name = "Moveable Static" };
+
+    private static RecordDef SchemaRecord0031() =>
         new RecordDef("IDLM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2204,7 +2393,9 @@ public static class SkyrimSchema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Idle Marker" },
+        ) { Name = "Idle Marker" };
+
+    private static RecordDef SchemaRecord0032() =>
         new RecordDef("PROJ",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2278,7 +2469,9 @@ public static class SkyrimSchema
                 ) { Name = "Muzzle Flash Model" },
                 new FieldDef(PrimType.U32) { Signature = "VNAM", Name = "Sound Level", EnumRefName = "wbSoundLevelEnum" }
             ]
-        ) { Name = "Projectile" },
+        ) { Name = "Projectile" };
+
+    private static RecordDef SchemaRecord0033() =>
         new RecordDef("HAZD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2318,7 +2511,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Hazard" },
+        ) { Name = "Hazard" };
+
+    private static RecordDef SchemaRecord0034() =>
         new RecordDef("SLGM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2382,7 +2577,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U8) { Signature = "SLCP", Name = "Maximum Capacity", EnumRefName = "wbSoulGemEnum" },
                 new FormIdDef { Signature = "NAM0", Name = "Linked To", Targets = ["SLGM"] }
             ]
-        ) { Name = "Soul Gem" },
+        ) { Name = "Soul Gem" };
+
+    private static RecordDef SchemaRecord0035() =>
         new RecordDef("NAVM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2469,7 +2666,9 @@ public static class SkyrimSchema
                     new FieldDef(PrimType.U16) { Name = "Vertex" }
                 ) { Signature = "NNAM", Name = "Non Connectors", Count = -1 }
             ]
-        ) { Name = "Navmesh" },
+        ) { Name = "Navmesh" };
+
+    private static RecordDef SchemaRecord0036() =>
         new RecordDef("NAVI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2596,7 +2795,9 @@ public static class SkyrimSchema
                     new FormIdDef { Name = "Navmesh", Targets = ["NAVM"] }
                 ) { Signature = "NVSI", Name = "Deleted Navmeshes", Count = -1 }
             ]
-        ) { Name = "Navmesh Info Map" },
+        ) { Name = "Navmesh Info Map" };
+
+    private static RecordDef SchemaRecord0037() =>
         new RecordDef("EXPL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2722,7 +2923,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Explosion" },
+        ) { Name = "Explosion" };
+
+    private static RecordDef SchemaRecord0038() =>
         new RecordDef("DEBR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2730,7 +2933,9 @@ public static class SkyrimSchema
                     new RawMemberDef("wbDebrisModel")
                 ) { Name = "Models", Count = 0 }
             ]
-        ) { Name = "Debris" },
+        ) { Name = "Debris" };
+
+    private static RecordDef SchemaRecord0039() =>
         new RecordDef("IMGS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2798,7 +3003,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DNAM", Name = "Depth of Field" }
             ]
-        ) { Name = "Image Space" },
+        ) { Name = "Image Space" };
+
+    private static RecordDef SchemaRecord0040() =>
         new RecordDef("IMAD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -2921,7 +3128,9 @@ public static class SkyrimSchema
                     ]
                 ) { Name = "Cinematic", Required = true }
             ]
-        ) { Name = "Image Space Adapter" },
+        ) { Name = "Image Space Adapter" };
+
+    private static RecordDef SchemaRecord0041() =>
         new RecordDef("FLST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2929,7 +3138,9 @@ public static class SkyrimSchema
                     new FormIdDef { Signature = "LNAM", Name = "FormID" }
                 ) { Name = "FormIDs", Count = 0 }
             ]
-        ) { Name = "FormID List" },
+        ) { Name = "FormID List" };
+
+    private static RecordDef SchemaRecord0042() =>
         new RecordDef("PERK",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3136,7 +3347,9 @@ public static class SkyrimSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Perk" },
+        ) { Name = "Perk" };
+
+    private static RecordDef SchemaRecord0043() =>
         new RecordDef("BPTD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3200,7 +3413,9 @@ public static class SkyrimSchema
                     ) { Name = "Body Part" }
                 ) { Name = "Body Parts", Required = true, Count = 0 }
             ]
-        ) { Name = "Body Part Data" },
+        ) { Name = "Body Part Data" };
+
+    private static RecordDef SchemaRecord0044() =>
         new RecordDef("ADDN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3232,7 +3447,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DNAM", Name = "Data" }
             ]
-        ) { Name = "Addon Node" },
+        ) { Name = "Addon Node" };
+
+    private static RecordDef SchemaRecord0045() =>
         new RecordDef("AVIF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3267,7 +3484,9 @@ public static class SkyrimSchema
                     ) { Name = "Node" }
                 ) { Name = "Perk Tree", Count = 0 }
             ]
-        ) { Name = "Actor Value Information" },
+        ) { Name = "Actor Value Information" };
+
+    private static RecordDef SchemaRecord0046() =>
         new RecordDef("CAMS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3301,7 +3520,9 @@ public static class SkyrimSchema
                 ) { Signature = "DATA", Name = "Data" },
                 new FormIdDef { Signature = "MNAM", Name = "Image Space Modifier", Targets = ["IMAD"] }
             ]
-        ) { Name = "Camera Shot" },
+        ) { Name = "Camera Shot" };
+
+    private static RecordDef SchemaRecord0047() =>
         new RecordDef("CPTH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3363,13 +3584,17 @@ public static class SkyrimSchema
                     new FormIdDef { Signature = "SNAM", Name = "Camera Shot", Targets = ["CAMS"] }
                 ) { Name = "Camera Shots", Count = 0 }
             ]
-        ) { Name = "Camera Path" },
+        ) { Name = "Camera Path" };
+
+    private static RecordDef SchemaRecord0048() =>
         new RecordDef("VTYP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FieldDef(PrimType.U8) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Allow Default Dialog"), new FlagMember(1, "Female")]) }
             ]
-        ) { Name = "Voice Type" },
+        ) { Name = "Voice Type" };
+
+    private static RecordDef SchemaRecord0049() =>
         new RecordDef("MATT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3380,7 +3605,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U32) { Signature = "FNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Stair Material"), new FlagMember(1, "Arrows Stick")]) },
                 new FormIdDef { Signature = "HNAM", Name = "Havok Impact Data Set", Targets = ["IPDS", ""] }
             ]
-        ) { Name = "Material Type" },
+        ) { Name = "Material Type" };
+
+    private static RecordDef SchemaRecord0050() =>
         new RecordDef("IPCT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3437,7 +3664,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "NAM1", Name = "Sound 2", Targets = ["SNDR", ""] },
                 new FormIdDef { Signature = "NAM2", Name = "Hazard", Targets = ["HAZD", ""] }
             ]
-        ) { Name = "Impact" },
+        ) { Name = "Impact" };
+
+    private static RecordDef SchemaRecord0051() =>
         new RecordDef("IPDS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3450,7 +3679,9 @@ public static class SkyrimSchema
                     ) { Signature = "PNAM", Name = "" }
                 ) { Name = "Data", Count = 0 }
             ]
-        ) { Name = "Impact Data Set" },
+        ) { Name = "Impact Data Set" };
+
+    private static RecordDef SchemaRecord0052() =>
         new RecordDef("ECZN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3475,7 +3706,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "" }
             ]
-        ) { Name = "Encounter Zone" },
+        ) { Name = "Encounter Zone" };
+
+    private static RecordDef SchemaRecord0053() =>
         new RecordDef("LCTN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3636,7 +3869,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "NAM0", Name = "Horse Marker Ref", Targets = ["REFR"] },
                 new RawMemberDef("wbByteRGBA")
             ]
-        ) { Name = "Location" },
+        ) { Name = "Location" };
+
+    private static RecordDef SchemaRecord0054() =>
         new RecordDef("MESG",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3701,7 +3936,9 @@ public static class SkyrimSchema
                     ) { Name = "Menu Button" }
                 ) { Name = "Menu Buttons", Count = 0 }
             ]
-        ) { Name = "Message" },
+        ) { Name = "Message" };
+
+    private static RecordDef SchemaRecord0055() =>
         new RecordDef("DOBJ",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -3714,7 +3951,9 @@ public static class SkyrimSchema
                     ) { Name = "Object" }
                 ) { Signature = "DNAM", Name = "Objects", Required = true, Count = -1 }
             ]
-        ) { Name = "Default Object Manager" },
+        ) { Name = "Default Object Manager" };
+
+    private static RecordDef SchemaRecord0056() =>
         new RecordDef("LGTM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3772,7 +4011,9 @@ public static class SkyrimSchema
                 ) { Signature = "DATA", Name = "Lighting", Required = true },
                 new RawMemberDef("wbAmbientColors")
             ]
-        ) { Name = "Lighting Template" },
+        ) { Name = "Lighting Template" };
+
+    private static RecordDef SchemaRecord0057() =>
         new RecordDef("MUSC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3788,14 +4029,18 @@ public static class SkyrimSchema
                     new FormIdDef { Name = "Track", Targets = ["MUST", ""] }
                 ) { Signature = "TNAM", Name = "Music Tracks", Count = -1 }
             ]
-        ) { Name = "Music Type" },
+        ) { Name = "Music Type" };
+
+    private static RecordDef SchemaRecord0058() =>
         new RecordDef("FSTP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "DATA", Name = "Impact Data Set", Targets = ["IPDS", ""] },
                 new FieldDef(PrimType.ZString) { Signature = "ANAM", Name = "Tag", FixedSize = 0 }
             ]
-        ) { Name = "Footstep" },
+        ) { Name = "Footstep" };
+
+    private static RecordDef SchemaRecord0059() =>
         new RecordDef("FSTS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3828,7 +4073,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Footsteps", Required = true }
             ]
-        ) { Name = "Footstep Set" },
+        ) { Name = "Footstep Set" };
+
+    private static RecordDef SchemaRecord0060() =>
         new RecordDef("SMBN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3885,7 +4132,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U32) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Random"), new FlagMember(1, "Warn if no child quest started")]) },
                 new FieldDef(PrimType.U32) { Signature = "XNAM", Name = "Max concurrent quests" }
             ]
-        ) { Name = "Story Manager Branch Node" },
+        ) { Name = "Story Manager Branch Node" };
+
+    private static RecordDef SchemaRecord0061() =>
         new RecordDef("SMQN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3953,7 +4202,9 @@ public static class SkyrimSchema
                     ) { Name = "Quest" }
                 ) { Name = "Quests", Count = 0 }
             ]
-        ) { Name = "Story Manager Quest Node" },
+        ) { Name = "Story Manager Quest Node" };
+
+    private static RecordDef SchemaRecord0062() =>
         new RecordDef("SMEN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4011,7 +4262,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U32) { Signature = "XNAM", Name = "Max concurrent quests" },
                 new FieldDef(PrimType.U32) { Signature = "ENAM", Name = "Type", EnumRefName = "wbQuestEventEnum" }
             ]
-        ) { Name = "Story Manager Event Node" },
+        ) { Name = "Story Manager Event Node" };
+
+    private static RecordDef SchemaRecord0063() =>
         new RecordDef("DLBR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4020,7 +4273,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U32) { Signature = "DNAM", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Top-Level"), new FlagMember(1, "Blocking"), new FlagMember(2, "Exclusive")]) },
                 new FormIdDef { Signature = "SNAM", Name = "Starting Topic", Targets = ["DIAL"] }
             ]
-        ) { Name = "Dialog Branch" },
+        ) { Name = "Dialog Branch" };
+
+    private static RecordDef SchemaRecord0064() =>
         new RecordDef("MUST",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4091,7 +4346,9 @@ public static class SkyrimSchema
                     new FormIdDef { Name = "Track", Targets = ["MUST", ""] }
                 ) { Signature = "SNAM", Name = "Tracks", Count = -1 }
             ]
-        ) { Name = "Music Track" },
+        ) { Name = "Music Track" };
+
+    private static RecordDef SchemaRecord0065() =>
         new RecordDef("DLVW",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4105,7 +4362,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U32) { Signature = "ENAM", Name = "Topic Type", Required = true, InlineEnum = new EnumDef(null, []) },
                 new FieldDef(PrimType.U8) { Signature = "DNAM", Name = "Show All Text", Required = true, EnumRefName = "wbBoolEnum" }
             ]
-        ) { Name = "Dialog View" },
+        ) { Name = "Dialog View" };
+
+    private static RecordDef SchemaRecord0066() =>
         new RecordDef("SHOU",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4123,7 +4382,9 @@ public static class SkyrimSchema
                     ) { Signature = "SNAM", Name = "" }
                 ) { Name = "Words of Power", Count = 0 }
             ]
-        ) { Name = "Shout" },
+        ) { Name = "Shout" };
+
+    private static RecordDef SchemaRecord0067() =>
         new RecordDef("EQUP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4132,7 +4393,9 @@ public static class SkyrimSchema
                 ) { Signature = "PNAM", Name = "Slot Parents", Count = 0 },
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Use All Parents", EnumRefName = "wbBoolEnum" }
             ]
-        ) { Name = "Equip Type" },
+        ) { Name = "Equip Type" };
+
+    private static RecordDef SchemaRecord0068() =>
         new RecordDef("RELA",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4147,7 +4410,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Relationship" },
+        ) { Name = "Relationship" };
+
+    private static RecordDef SchemaRecord0069() =>
         new RecordDef("SCEN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4531,7 +4796,9 @@ public static class SkyrimSchema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Scene" },
+        ) { Name = "Scene" };
+
+    private static RecordDef SchemaRecord0070() =>
         new RecordDef("ASTP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4541,7 +4808,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.ZString) { Signature = "FCHT", Name = "Female Child Title" },
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Family Association")]) }
             ]
-        ) { Name = "Association Type" },
+        ) { Name = "Association Type" };
+
+    private static RecordDef SchemaRecord0071() =>
         new RecordDef("OTFT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4549,7 +4818,9 @@ public static class SkyrimSchema
                     new FormIdDef { Name = "Item", Targets = ["ARMO", "LVLI"] }
                 ) { Signature = "INAM", Name = "Items", Count = -1 }
             ]
-        ) { Name = "Outfit" },
+        ) { Name = "Outfit" };
+
+    private static RecordDef SchemaRecord0072() =>
         new RecordDef("ARTO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4574,7 +4845,9 @@ public static class SkyrimSchema
                 ) { Name = "Model" },
                 new FieldDef(PrimType.U32) { Signature = "DNAM", Name = "Art Type", InlineEnum = new EnumDef(null, [new EnumMember(0, "Magic Casting"), new EnumMember(1, "Magic Hit Effect"), new EnumMember(2, "Enchantment Effect")]) }
             ]
-        ) { Name = "Art Object" },
+        ) { Name = "Art Object" };
+
+    private static RecordDef SchemaRecord0073() =>
         new RecordDef("MATO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4610,7 +4883,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Directional Material Data" }
             ]
-        ) { Name = "Material Object" },
+        ) { Name = "Material Object" };
+
+    private static RecordDef SchemaRecord0074() =>
         new RecordDef("MOVT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4638,7 +4913,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "INAM", Name = "Anim Change Thresholds", Required = true }
             ]
-        ) { Name = "Movement Type" },
+        ) { Name = "Movement Type" };
+
+    private static RecordDef SchemaRecord0075() =>
         new RecordDef("SNDR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4715,7 +4992,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "BNAM", Name = "Values" }
             ]
-        ) { Name = "Sound Descriptor" },
+        ) { Name = "Sound Descriptor" };
+
+    private static RecordDef SchemaRecord0076() =>
         new RecordDef("DUAL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4740,7 +5019,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Dual Cast Data" },
+        ) { Name = "Dual Cast Data" };
+
+    private static RecordDef SchemaRecord0077() =>
         new RecordDef("SNCT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4750,7 +5031,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U16) { Signature = "VNAM", Name = "Static Volume Multiplier" },
                 new FieldDef(PrimType.U16) { Signature = "UNAM", Name = "Default Menu Value" }
             ]
-        ) { Name = "Sound Category" },
+        ) { Name = "Sound Category" };
+
+    private static RecordDef SchemaRecord0078() =>
         new RecordDef("SOPM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4795,7 +5078,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "ANAM", Name = "Attenuation Values" }
             ]
-        ) { Name = "Sound Output Model" },
+        ) { Name = "Sound Output Model" };
+
+    private static RecordDef SchemaRecord0079() =>
         new RecordDef("COLL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4816,7 +5101,9 @@ public static class SkyrimSchema
                     new FormIdDef { Name = "Forms", Targets = ["COLL"] }
                 ) { Signature = "CNAM", Name = "Collides With", Count = 0 }
             ]
-        ) { Name = "Collision Layer" },
+        ) { Name = "Collision Layer" };
+
+    private static RecordDef SchemaRecord0080() =>
         new RecordDef("CLFM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4824,7 +5111,9 @@ public static class SkyrimSchema
                 new RawMemberDef("wbByteRGBA") { Required = true },
                 new FieldDef(PrimType.U32) { Signature = "FNAM", Name = "Playable", EnumRefName = "wbBoolEnum" }
             ]
-        ) { Name = "Color" },
+        ) { Name = "Color" };
+
+    private static RecordDef SchemaRecord0081() =>
         new RecordDef("REVB",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4845,7 +5134,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Reverb Parameters" },
+        ) { Name = "Reverb Parameters" };
+
+    private static RecordDef SchemaRecord0082() =>
         new RecordDef("GRAS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4886,7 +5177,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "" }
             ]
-        ) { Name = "Grass" },
+        ) { Name = "Grass" };
+
+    private static RecordDef SchemaRecord0083() =>
         new RecordDef("IDLE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -4959,7 +5252,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data (unused)" }
             ]
-        ) { Name = "Idle Animation" },
+        ) { Name = "Idle Animation" };
+
+    private static RecordDef SchemaRecord0084() =>
         new RecordDef("INFO",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5165,7 +5460,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "TWAT", Name = "Walk Away Topic", Targets = ["DIAL"] },
                 new FormIdDef { Signature = "ONAM", Name = "Audio Output Override", Targets = ["SOPM"] }
             ]
-        ) { Name = "Dialog response" },
+        ) { Name = "Dialog response" };
+
+    private static RecordDef SchemaRecord0085() =>
         new RecordDef("INGR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5320,7 +5617,9 @@ public static class SkyrimSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Ingredient" },
+        ) { Name = "Ingredient" };
+
+    private static RecordDef SchemaRecord0086() =>
         new RecordDef("KEYM",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5463,7 +5762,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "" }
             ]
-        ) { Name = "Key" },
+        ) { Name = "Key" };
+
+    private static RecordDef SchemaRecord0087() =>
         new RecordDef("LAND",
             [
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Has Vertex Normals/Height Map"), new FlagMember(1, "Has Vertex Colours"), new FlagMember(2, "Has Layers"), new FlagMember(3, "Unknown 4"), new FlagMember(4, "Auto-Calc Normals"), new FlagMember(5, ""), new FlagMember(6, ""), new FlagMember(7, ""), new FlagMember(8, ""), new FlagMember(9, ""), new FlagMember(10, "Ignored")]) },
@@ -5505,7 +5806,9 @@ public static class SkyrimSchema
                     new FieldDef(PrimType.ByteArray) { Signature = "MPCD" }
                 ) { Name = "Unknown", Count = 0 }
             ]
-        ) { Name = "Landscape" },
+        ) { Name = "Landscape" };
+
+    private static RecordDef SchemaRecord0088() =>
         new RecordDef("LIGH",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5677,7 +5980,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "SNAM", Name = "Sound", Targets = ["SNDR"] },
                 new RawMemberDef("IsSSE")
             ]
-        ) { Name = "Light" },
+        ) { Name = "Light" };
+
+    private static RecordDef SchemaRecord0089() =>
         new RecordDef("LSCR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5753,7 +6058,9 @@ public static class SkyrimSchema
                 ) { Signature = "XNAM", Name = "Initial Translation Offset" },
                 new FieldDef(PrimType.ZString) { Signature = "MOD2", Name = "Camera Path", FixedSize = 0 }
             ]
-        ) { Name = "Load Screen" },
+        ) { Name = "Load Screen" };
+
+    private static RecordDef SchemaRecord0090() =>
         new RecordDef("LTEX",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5771,7 +6078,9 @@ public static class SkyrimSchema
                 ) { Name = "Grasses", Count = 0 },
                 new RawMemberDef("IsSSE")
             ]
-        ) { Name = "Landscape Texture" },
+        ) { Name = "Landscape Texture" };
+
+    private static RecordDef SchemaRecord0091() =>
         new RecordDef("LVLN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5815,7 +6124,9 @@ public static class SkyrimSchema
                     ]
                 ) { Name = "Model" }
             ]
-        ) { Name = "Leveled NPC" },
+        ) { Name = "Leveled NPC" };
+
+    private static RecordDef SchemaRecord0092() =>
         new RecordDef("LVLI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5850,7 +6161,9 @@ public static class SkyrimSchema
                     ) { Name = "Leveled List Entry" }
                 ) { Name = "Leveled List Entries", Count = 0 }
             ]
-        ) { Name = "Leveled Item" },
+        ) { Name = "Leveled Item" };
+
+    private static RecordDef SchemaRecord0093() =>
         new RecordDef("LVSP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -5883,7 +6196,9 @@ public static class SkyrimSchema
                     ) { Name = "Leveled List Entry" }
                 ) { Name = "Leveled List Entries", Count = 0 }
             ]
-        ) { Name = "Leveled Spell" },
+        ) { Name = "Leveled Spell" };
+
+    private static RecordDef SchemaRecord0094() =>
         new RecordDef("MGEF",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6110,7 +6425,9 @@ public static class SkyrimSchema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Magic Effect" },
+        ) { Name = "Magic Effect" };
+
+    private static RecordDef SchemaRecord0095() =>
         new RecordDef("MISC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6253,7 +6570,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Misc. Item" },
+        ) { Name = "Misc. Item" };
+
+    private static RecordDef SchemaRecord0096() =>
         new RecordDef("APPA",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6390,7 +6709,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Alchemical Apparatus" },
+        ) { Name = "Alchemical Apparatus" };
+
+    private static RecordDef SchemaRecord0097() =>
         new RecordDef("COBJ",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6454,7 +6775,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "BNAM", Name = "Workbench Keyword", Targets = ["KYWD"] },
                 new FieldDef(PrimType.U16) { Signature = "NAM1", Name = "Created Object Count" }
             ]
-        ) { Name = "Constructible Object" },
+        ) { Name = "Constructible Object" };
+
+    private static RecordDef SchemaRecord0098() =>
         new RecordDef("NPC_",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -6777,7 +7100,9 @@ public static class SkyrimSchema
                     ) { Name = "Layer" }
                 ) { Name = "Tint Layers", Count = 0 }
             ]
-        ) { Name = "Non-Player Character" },
+        ) { Name = "Non-Player Character" };
+
+    private static RecordDef SchemaRecord0099() =>
         new RecordDef("PACK",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -7217,7 +7542,9 @@ public static class SkyrimSchema
                     ]
                 ) { Name = "OnChange", Required = true }
             ]
-        ) { Name = "Package" },
+        ) { Name = "Package" };
+
+    private static RecordDef SchemaRecord0100() =>
         new RecordDef("QUST",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -7959,7 +8286,9 @@ public static class SkyrimSchema
                     ) { Name = "Target" }
                 ) { Name = "Targets", Count = 0 }
             ]
-        ) { Name = "Quest" },
+        ) { Name = "Quest" };
+
+    private static RecordDef SchemaRecord0101() =>
         new RecordDef("RACE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9201,7 +9530,9 @@ public static class SkyrimSchema
                 new FormIdDef { Signature = "NAM8", Name = "Morph race", Targets = ["RACE", ""] },
                 new FormIdDef { Signature = "RNAM", Name = "Armor race", Targets = ["RACE", ""] }
             ]
-        ) { Name = "Race" },
+        ) { Name = "Race" };
+
+    private static RecordDef SchemaRecord0102() =>
         new RecordDef("REGN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9283,7 +9614,9 @@ public static class SkyrimSchema
                     ) { Name = "Region Data Entry" }
                 ) { Name = "Region Data Entries", Count = 0 }
             ]
-        ) { Name = "Region" },
+        ) { Name = "Region" };
+
+    private static RecordDef SchemaRecord0103() =>
         new RecordDef("SOUN",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9301,7 +9634,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.ByteArray) { Signature = "SNDD" },
                 new FormIdDef { Signature = "SDSC", Name = "Sound Descriptor", Targets = ["SNDR", ""] }
             ]
-        ) { Name = "Sound Marker" },
+        ) { Name = "Sound Marker" };
+
+    private static RecordDef SchemaRecord0104() =>
         new RecordDef("SPEL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9346,7 +9681,9 @@ public static class SkyrimSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Spell" },
+        ) { Name = "Spell" };
+
+    private static RecordDef SchemaRecord0105() =>
         new RecordDef("SCRL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9425,7 +9762,9 @@ public static class SkyrimSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Scroll" },
+        ) { Name = "Scroll" };
+
+    private static RecordDef SchemaRecord0106() =>
         new RecordDef("STAT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9465,7 +9804,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "MNAM", Name = "Distant LOD" }
             ]
-        ) { Name = "Static" },
+        ) { Name = "Static" };
+
+    private static RecordDef SchemaRecord0107() =>
         new RecordDef("TES4",
             [
                 new StructDef(
@@ -9493,13 +9834,17 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.ByteArray) { Signature = "INTV" },
                 new FieldDef(PrimType.U32) { Signature = "INCC", Name = "Interior Cell Count", Required = true }
             ]
-        ) { Name = "Main File Header" },
+        ) { Name = "Main File Header" };
+
+    private static RecordDef SchemaRecord0108() =>
         new RecordDef("PLYR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "PLYR", Name = "Player", DefaultValue = 7 }
             ]
-        ) { Name = "Player Reference" },
+        ) { Name = "Player Reference" };
+
+    private static RecordDef SchemaRecord0109() =>
         new RecordDef("TREE",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9632,7 +9977,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "CNAM", Name = "Tree Data" }
             ]
-        ) { Name = "Tree" },
+        ) { Name = "Tree" };
+
+    private static RecordDef SchemaRecord0110() =>
         new RecordDef("FLOR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9784,7 +10131,9 @@ public static class SkyrimSchema
                     ]
                 ) { Signature = "PFPC", Name = "Seasonal ingredient production", Required = true }
             ]
-        ) { Name = "Flora" },
+        ) { Name = "Flora" };
+
+    private static RecordDef SchemaRecord0111() =>
         new RecordDef("VOLI",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9799,7 +10148,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.Float) { Signature = "MNAM", Name = "Phase Function - Scattering" },
                 new FieldDef(PrimType.Float) { Signature = "NNAM", Name = "Sampling Repartition - Range Factor" }
             ]
-        ) { Name = "Volumetric Lighting" },
+        ) { Name = "Volumetric Lighting" };
+
+    private static RecordDef SchemaRecord0112() =>
         new RecordDef("LENS",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9826,7 +10177,9 @@ public static class SkyrimSchema
                     ) { Name = "Flare" }
                 ) { Name = "Lens Flare Sprites", Count = 0 }
             ]
-        ) { Name = "Lens Flare" },
+        ) { Name = "Lens Flare" };
+
+    private static RecordDef SchemaRecord0113() =>
         new RecordDef("RGDL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -9898,7 +10251,9 @@ public static class SkyrimSchema
                 ) { Signature = "RAPS", Name = "Pose Matching Data", Required = true },
                 new FieldDef(PrimType.ZString) { Signature = "ANAM", Name = "Death Pose" }
             ]
-        ) { Name = "Ragdoll" },
+        ) { Name = "Ragdoll" };
+
+    private static RecordDef SchemaRecord0114() =>
         new RecordDef("WATR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -10068,7 +10423,9 @@ public static class SkyrimSchema
                 ) { Name = "Noise Textures", Required = true },
                 new RawMemberDef("IsSSE")
             ]
-        ) { Name = "Water" },
+        ) { Name = "Water" };
+
+    private static RecordDef SchemaRecord0115() =>
         new RecordDef("WEAP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -10289,7 +10646,9 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.U32) { Signature = "VNAM", Name = "Detection Sound Level", EnumRefName = "wbSoundlevelEnum" },
                 new FormIdDef { Signature = "CNAM", Name = "Template", Targets = ["WEAP"] }
             ]
-        ) { Name = "Weapon" },
+        ) { Name = "Weapon" };
+
+    private static RecordDef SchemaRecord0116() =>
         new RecordDef("WTHR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -10478,14 +10837,18 @@ public static class SkyrimSchema
                 ) { Name = "Aurora" },
                 new RawMemberDef("IsSSE")
             ]
-        ) { Name = "Weather" },
+        ) { Name = "Weather" };
+
+    private static RecordDef SchemaRecord0117() =>
         new RecordDef("WOOP",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FieldDef(PrimType.LString) { Signature = "FULL", Name = "Name", FixedSize = 0 },
                 new FieldDef(PrimType.LString) { Signature = "TNAM", Name = "Translation", FixedSize = 0 }
             ]
-        ) { Name = "Word of Power" },
+        ) { Name = "Word of Power" };
+
+    private static RecordDef SchemaRecord0118() =>
         new RecordDef("WRLD",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -10632,22 +10995,30 @@ public static class SkyrimSchema
                 new FieldDef(PrimType.ZString) { Signature = "UNAM", Name = "HD LOD Normal Texture" },
                 new RawMemberDef("IfThen")
             ]
-        ) { Name = "Worldspace" },
+        ) { Name = "Worldspace" };
+
+    private static RecordDef SchemaRecord0119() =>
         new RecordDef("CLDC",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 }
             ]
-        ) { Name = "CLDC" },
+        ) { Name = "CLDC" };
+
+    private static RecordDef SchemaRecord0120() =>
         new RecordDef("HAIR",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 }
             ]
-        ) { Name = "HAIR" },
+        ) { Name = "HAIR" };
+
+    private static RecordDef SchemaRecord0121() =>
         new RecordDef("PWAT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 }
             ]
-        ) { Name = "PWAT" },
+        ) { Name = "PWAT" };
+
+    private static RecordDef SchemaRecord0122() =>
         new RecordDef("SCOL",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -10676,11 +11047,13 @@ public static class SkyrimSchema
                     ) { Name = "Part" }
                 ) { Name = "Parts", Count = 0 }
             ]
-        ) { Name = "Static Collection" },
+        ) { Name = "Static Collection" };
+
+    private static RecordDef SchemaRecord0123() =>
         new RecordDef("SCPT",
             [
                 new FieldDef(PrimType.StringKC) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 }
             ]
-        ) { Name = "SCPT" },
-    ];
+        ) { Name = "SCPT" };
+
 }

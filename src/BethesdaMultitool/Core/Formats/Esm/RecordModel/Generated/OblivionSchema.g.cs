@@ -9,6 +9,71 @@ public static class OblivionSchema
 {
     public static IReadOnlyList<RecordDef> Records { get; } =
     [
+        SchemaRecord0000(),
+        SchemaRecord0001(),
+        SchemaRecord0002(),
+        SchemaRecord0003(),
+        SchemaRecord0004(),
+        SchemaRecord0005(),
+        SchemaRecord0006(),
+        SchemaRecord0007(),
+        SchemaRecord0008(),
+        SchemaRecord0009(),
+        SchemaRecord0010(),
+        SchemaRecord0011(),
+        SchemaRecord0012(),
+        SchemaRecord0013(),
+        SchemaRecord0014(),
+        SchemaRecord0015(),
+        SchemaRecord0016(),
+        SchemaRecord0017(),
+        SchemaRecord0018(),
+        SchemaRecord0019(),
+        SchemaRecord0020(),
+        SchemaRecord0021(),
+        SchemaRecord0022(),
+        SchemaRecord0023(),
+        SchemaRecord0024(),
+        SchemaRecord0025(),
+        SchemaRecord0026(),
+        SchemaRecord0027(),
+        SchemaRecord0028(),
+        SchemaRecord0029(),
+        SchemaRecord0030(),
+        SchemaRecord0031(),
+        SchemaRecord0032(),
+        SchemaRecord0033(),
+        SchemaRecord0034(),
+        SchemaRecord0035(),
+        SchemaRecord0036(),
+        SchemaRecord0037(),
+        SchemaRecord0038(),
+        SchemaRecord0039(),
+        SchemaRecord0040(),
+        SchemaRecord0041(),
+        SchemaRecord0042(),
+        SchemaRecord0043(),
+        SchemaRecord0044(),
+        SchemaRecord0045(),
+        SchemaRecord0046(),
+        SchemaRecord0047(),
+        SchemaRecord0048(),
+        SchemaRecord0049(),
+        SchemaRecord0050(),
+        SchemaRecord0051(),
+        SchemaRecord0052(),
+        SchemaRecord0053(),
+        SchemaRecord0054(),
+        SchemaRecord0055(),
+        SchemaRecord0056(),
+        SchemaRecord0057(),
+        SchemaRecord0058(),
+        SchemaRecord0059(),
+        SchemaRecord0060(),
+        SchemaRecord0061(),
+    ];
+
+    private static RecordDef SchemaRecord0000() =>
         new RecordDef("TES4",
             [
                 new StructDef(
@@ -31,7 +96,9 @@ public static class OblivionSchema
                     ) { Name = "Master File" }
                 ) { Name = "Master Files", Count = 0 }
             ]
-        ) { Name = "Main File Header" },
+        ) { Name = "Main File Header" };
+
+    private static RecordDef SchemaRecord0001() =>
         new RecordDef("ACTI",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -46,7 +113,9 @@ public static class OblivionSchema
                 new FormIdDef { Signature = "SCRI", Name = "Script", Targets = ["SCPT"] },
                 new FormIdDef { Signature = "SNAM", Name = "Sound", Targets = ["SOUN"] }
             ]
-        ) { Name = "Activator" },
+        ) { Name = "Activator" };
+
+    private static RecordDef SchemaRecord0002() =>
         new RecordDef("ALCH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -100,7 +169,9 @@ public static class OblivionSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Required = true, Count = 0 }
             ]
-        ) { Name = "Potion" },
+        ) { Name = "Potion" };
+
+    private static RecordDef SchemaRecord0003() =>
         new RecordDef("AMMO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -125,7 +196,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Ammunition" },
+        ) { Name = "Ammunition" };
+
+    private static RecordDef SchemaRecord0004() =>
         new RecordDef("ANIO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -138,7 +211,9 @@ public static class OblivionSchema
                 ) { Name = "Model" },
                 new FormIdDef { Signature = "DATA", Name = "Idle Animation", Required = true, DefaultValue = 257195, Targets = ["IDLE"] }
             ]
-        ) { Name = "Animated Object" },
+        ) { Name = "Animated Object" };
+
+    private static RecordDef SchemaRecord0005() =>
         new RecordDef("APPA",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -161,7 +236,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Apparatus" },
+        ) { Name = "Apparatus" };
+
+    private static RecordDef SchemaRecord0006() =>
         new RecordDef("ARMO",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -222,7 +299,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Armor" },
+        ) { Name = "Armor" };
+
+    private static RecordDef SchemaRecord0007() =>
         new RecordDef("BOOK",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -247,7 +326,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Book" },
+        ) { Name = "Book" };
+
+    private static RecordDef SchemaRecord0008() =>
         new RecordDef("BSGN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -258,7 +339,9 @@ public static class OblivionSchema
                     new RawMemberDef("wbFormIDCkST")
                 ) { Name = "Spells", Count = 0 }
             ]
-        ) { Name = "Birthsign" },
+        ) { Name = "Birthsign" };
+
+    private static RecordDef SchemaRecord0009() =>
         new RecordDef("CELL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -315,7 +398,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "XCLC", Name = "Grid" }
             ]
-        ) { Name = "Cell" },
+        ) { Name = "Cell" };
+
+    private static RecordDef SchemaRecord0010() =>
         new RecordDef("CLAS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -350,7 +435,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Class" },
+        ) { Name = "Class" };
+
+    private static RecordDef SchemaRecord0011() =>
         new RecordDef("CLMT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -373,7 +460,9 @@ public static class OblivionSchema
                 ) { Name = "Model" },
                 new RawMemberDef("wbClimateTiming")
             ]
-        ) { Name = "Climate" },
+        ) { Name = "Climate" };
+
+    private static RecordDef SchemaRecord0012() =>
         new RecordDef("CLOT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -432,7 +521,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Clothing" },
+        ) { Name = "Clothing" };
+
+    private static RecordDef SchemaRecord0013() =>
         new RecordDef("CONT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -462,7 +553,9 @@ public static class OblivionSchema
                 new FormIdDef { Signature = "SNAM", Name = "Open Sound", Targets = ["SOUN"] },
                 new FormIdDef { Signature = "QNAM", Name = "Close Sound", Targets = ["SOUN"] }
             ]
-        ) { Name = "Container" },
+        ) { Name = "Container" };
+
+    private static RecordDef SchemaRecord0014() =>
         new RecordDef("CREA",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -574,7 +667,9 @@ public static class OblivionSchema
                     ) { Name = "Sound Type" }
                 ) { Name = "Sound Types", Count = 0 }
             ]
-        ) { Name = "Creature" },
+        ) { Name = "Creature" };
+
+    private static RecordDef SchemaRecord0015() =>
         new RecordDef("CSTY",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -671,7 +766,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "CSAD", Name = "Advanced" }
             ]
-        ) { Name = "Combat Style" },
+        ) { Name = "Combat Style" };
+
+    private static RecordDef SchemaRecord0016() =>
         new RecordDef("DIAL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -690,7 +787,9 @@ public static class OblivionSchema
                     new FormIdDef { Name = "INFO", Targets = ["INFO"] }
                 ) { Signature = "INOA", Name = "INFO Order (All previous modules)", Count = -1 }
             ]
-        ) { Name = "Dialog Topic" },
+        ) { Name = "Dialog Topic" };
+
+    private static RecordDef SchemaRecord0017() =>
         new RecordDef("DOOR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -711,7 +810,9 @@ public static class OblivionSchema
                     new FormIdDef { Signature = "TNAM", Name = "Destination", Targets = ["CELL", "WRLD"] }
                 ) { Name = "Random Teleport Destinations", Count = 0 }
             ]
-        ) { Name = "Door" },
+        ) { Name = "Door" };
+
+    private static RecordDef SchemaRecord0018() =>
         new RecordDef("EFSH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -830,7 +931,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data" }
             ]
-        ) { Name = "Effect Shader" },
+        ) { Name = "Effect Shader" };
+
+    private static RecordDef SchemaRecord0019() =>
         new RecordDef("ENCH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -876,7 +979,9 @@ public static class OblivionSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Enchantment" },
+        ) { Name = "Enchantment" };
+
+    private static RecordDef SchemaRecord0020() =>
         new RecordDef("EYES",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -884,7 +989,9 @@ public static class OblivionSchema
                 new FieldDef(PrimType.ZString) { Signature = "ICON", Name = "Texture", Required = true },
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "Playable", Required = true, EnumRefName = "wbBoolEnum" }
             ]
-        ) { Name = "Eyes" },
+        ) { Name = "Eyes" };
+
+    private static RecordDef SchemaRecord0021() =>
         new RecordDef("FACT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -911,7 +1018,9 @@ public static class OblivionSchema
                     ) { Name = "Rank" }
                 ) { Name = "Ranks", Count = 0 }
             ]
-        ) { Name = "Faction" },
+        ) { Name = "Faction" };
+
+    private static RecordDef SchemaRecord0022() =>
         new RecordDef("FLOR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -934,7 +1043,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "PFPC", Name = "Seasonal ingredient production", Required = true }
             ]
-        ) { Name = "Flora" },
+        ) { Name = "Flora" };
+
+    private static RecordDef SchemaRecord0023() =>
         new RecordDef("FURN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -949,14 +1060,18 @@ public static class OblivionSchema
                 new FormIdDef { Signature = "SCRI", Name = "Script", Targets = ["SCPT"] },
                 new FieldDef(PrimType.ByteArray) { Signature = "MNAM", Name = "Marker Flags", Required = true, FixedSize = 4 }
             ]
-        ) { Name = "Furniture" },
+        ) { Name = "Furniture" };
+
+    private static RecordDef SchemaRecord0024() =>
         new RecordDef("GLOB",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
                 new FieldDef(PrimType.U8) { Signature = "FNAM", Name = "Type", Required = true, InlineEnum = new EnumDef(null, []) },
                 new FieldDef(PrimType.Float) { Signature = "FLTV", Name = "Value", Required = true }
             ]
-        ) { Name = "Global" },
+        ) { Name = "Global" };
+
+    private static RecordDef SchemaRecord0025() =>
         new RecordDef("GMST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -968,7 +1083,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Value", Required = true }
             ]
-        ) { Name = "Game Setting" },
+        ) { Name = "Game Setting" };
+
+    private static RecordDef SchemaRecord0026() =>
         new RecordDef("GRAS",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -997,7 +1114,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Grass" },
+        ) { Name = "Grass" };
+
+    private static RecordDef SchemaRecord0027() =>
         new RecordDef("HAIR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -1012,7 +1131,9 @@ public static class OblivionSchema
                 new FieldDef(PrimType.ZString) { Signature = "ICON", Name = "Texture", Required = true },
                 new FieldDef(PrimType.U8) { Signature = "DATA", Name = "Flags", Required = true, InlineFlags = new FlagsDef(null, [new FlagMember(0, "Playable"), new FlagMember(1, "Not Male"), new FlagMember(2, "Not Female"), new FlagMember(3, "Fixed")]) }
             ]
-        ) { Name = "Hair" },
+        ) { Name = "Hair" };
+
+    private static RecordDef SchemaRecord0028() =>
         new RecordDef("IDLE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -1211,7 +1332,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Animations", Required = true }
             ]
-        ) { Name = "Idle Animation" },
+        ) { Name = "Idle Animation" };
+
+    private static RecordDef SchemaRecord0029() =>
         new RecordDef("INFO",
             [
                 new StructDef(
@@ -1468,7 +1591,9 @@ public static class OblivionSchema
                     ]
                 ) { Name = "Result Script" }
             ]
-        ) { Name = "Dialog response" },
+        ) { Name = "Dialog response" };
+
+    private static RecordDef SchemaRecord0030() =>
         new RecordDef("INGR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1522,7 +1647,9 @@ public static class OblivionSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Count = 0 }
             ]
-        ) { Name = "Ingredient" },
+        ) { Name = "Ingredient" };
+
+    private static RecordDef SchemaRecord0031() =>
         new RecordDef("KEYM",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1543,7 +1670,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Key" },
+        ) { Name = "Key" };
+
+    private static RecordDef SchemaRecord0032() =>
         new RecordDef("LAND",
             [
                 new FieldDef(PrimType.U32) { Signature = "DATA", Name = "Flags", InlineFlags = new FlagsDef(null, [new FlagMember(0, "Has Vertex Normals/Height Map"), new FlagMember(1, "Has Vertex Colours"), new FlagMember(2, "Has Layers"), new FlagMember(3, "Unknown 4"), new FlagMember(4, "Auto-Calc Normals"), new FlagMember(10, "Ignored")]) },
@@ -1585,7 +1714,9 @@ public static class OblivionSchema
                     new FormIdDef { Name = "Texture", Targets = ["LTEX", ""] }
                 ) { Signature = "VTEX", Name = "Landscape Textures", Count = -1 }
             ]
-        ) { Name = "Landscape" },
+        ) { Name = "Landscape" };
+
+    private static RecordDef SchemaRecord0033() =>
         new RecordDef("LIGH",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1621,7 +1752,9 @@ public static class OblivionSchema
                 new FieldDef(PrimType.Float) { Signature = "FNAM", Name = "Fade value", Required = true, DefaultValue = 1 },
                 new FormIdDef { Signature = "SNAM", Name = "Sound", Targets = ["SOUN"] }
             ]
-        ) { Name = "Light" },
+        ) { Name = "Light" };
+
+    private static RecordDef SchemaRecord0034() =>
         new RecordDef("LSCR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1646,7 +1779,9 @@ public static class OblivionSchema
                     ) { Signature = "LNAM", Name = "Location" }
                 ) { Name = "Locations", Count = 0 }
             ]
-        ) { Name = "Load Screen" },
+        ) { Name = "Load Screen" };
+
+    private static RecordDef SchemaRecord0035() =>
         new RecordDef("LTEX",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -1663,7 +1798,9 @@ public static class OblivionSchema
                     new FormIdDef { Signature = "GNAM", Name = "Grass", Targets = ["GRAS"] }
                 ) { Name = "Grasses", Count = 0 }
             ]
-        ) { Name = "Landscape Texture" },
+        ) { Name = "Landscape Texture" };
+
+    private static RecordDef SchemaRecord0036() =>
         new RecordDef("LVLC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1683,7 +1820,9 @@ public static class OblivionSchema
                 new FormIdDef { Signature = "SCRI", Name = "Script", Targets = ["SCPT"] },
                 new FormIdDef { Signature = "TNAM", Name = "Creature template", Targets = ["CREA", "NPC_"] }
             ]
-        ) { Name = "Leveled Creature" },
+        ) { Name = "Leveled Creature" };
+
+    private static RecordDef SchemaRecord0037() =>
         new RecordDef("LVLI",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1702,7 +1841,9 @@ public static class OblivionSchema
                 ) { Name = "Leveled List Entries", Count = 0 },
                 new UnusedDef(1)
             ]
-        ) { Name = "Leveled Item" },
+        ) { Name = "Leveled Item" };
+
+    private static RecordDef SchemaRecord0038() =>
         new RecordDef("LVSP",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1720,7 +1861,9 @@ public static class OblivionSchema
                     ) { Signature = "LVLO", Name = "Leveled List Entry" }
                 ) { Name = "Leveled List Entries", Count = 0 }
             ]
-        ) { Name = "Leveled Spell" },
+        ) { Name = "Leveled Spell" };
+
+    private static RecordDef SchemaRecord0039() =>
         new RecordDef("MGEF",
             [
                 new RawMemberDef("wbStringMgefCode"),
@@ -1767,7 +1910,9 @@ public static class OblivionSchema
                     new FieldDef(PrimType.U32) { Name = "Counter Effect Code", EnumRefName = "wbChar4" }
                 ) { Signature = "ESCE", Name = "Counter Effects", Count = -1 }
             ]
-        ) { Name = "Magic Effect" },
+        ) { Name = "Magic Effect" };
+
+    private static RecordDef SchemaRecord0040() =>
         new RecordDef("MISC",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1798,7 +1943,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "", Required = true }
             ]
-        ) { Name = "Misc. Item" },
+        ) { Name = "Misc. Item" };
+
+    private static RecordDef SchemaRecord0041() =>
         new RecordDef("NPC_",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -1915,7 +2062,9 @@ public static class OblivionSchema
                 new RawMemberDef("IfThen"),
                 new FieldDef(PrimType.ByteArray) { Signature = "FNAM", Name = "Unknown", Required = true, FixedSize = 2 }
             ]
-        ) { Name = "Non-Player Character" },
+        ) { Name = "Non-Player Character" };
+
+    private static RecordDef SchemaRecord0042() =>
         new RecordDef("PACK",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -2156,7 +2305,9 @@ public static class OblivionSchema
                     ) { Name = "Condition" }
                 ) { Name = "Conditions", Count = 0 }
             ]
-        ) { Name = "Package" },
+        ) { Name = "Package" };
+
+    private static RecordDef SchemaRecord0043() =>
         new RecordDef("PGRD",
             [
                 new FieldDef(PrimType.U16) { Signature = "DATA", Name = "Point Count", Required = true },
@@ -2201,13 +2352,17 @@ public static class OblivionSchema
                     ) { Signature = "PGRL", Name = "Point-to-Reference Mapping" }
                 ) { Name = "Point-to-Reference Mappings", Count = 0 }
             ]
-        ) { Name = "Path Grid" },
+        ) { Name = "Path Grid" };
+
+    private static RecordDef SchemaRecord0044() =>
         new RecordDef("PLYR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
                 new FormIdDef { Signature = "PLYR", Name = "Player", Required = true, DefaultValue = 7 }
             ]
-        ) { Name = "Player Reference" },
+        ) { Name = "Player Reference" };
+
+    private static RecordDef SchemaRecord0045() =>
         new RecordDef("QUST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -2826,7 +2981,9 @@ public static class OblivionSchema
                     ) { Name = "Target" }
                 ) { Name = "Targets", Count = 0 }
             ]
-        ) { Name = "Quest" },
+        ) { Name = "Quest" };
+
+    private static RecordDef SchemaRecord0046() =>
         new RecordDef("RACE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -2963,7 +3120,9 @@ public static class OblivionSchema
                 new RawMemberDef("IfThen"),
                 new FieldDef(PrimType.ByteArray) { Signature = "SNAM", Name = "Unknown", Required = true, FixedSize = 2 }
             ]
-        ) { Name = "Race" },
+        ) { Name = "Race" };
+
+    private static RecordDef SchemaRecord0047() =>
         new RecordDef("REGN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -3042,7 +3201,9 @@ public static class OblivionSchema
                     ) { Name = "Region Data Entry" }
                 ) { Name = "Region Data Entries", Count = 0 }
             ]
-        ) { Name = "Region" },
+        ) { Name = "Region" };
+
+    private static RecordDef SchemaRecord0048() =>
         new RecordDef("ROAD",
             [
                 new ArrayDef(
@@ -3068,7 +3229,9 @@ public static class OblivionSchema
                     ) { Name = "Point", Count = -1 }
                 ) { Signature = "PGRR", Name = "Point-to-Point Connections", Required = true, Count = -1 }
             ]
-        ) { Name = "Road" },
+        ) { Name = "Road" };
+
+    private static RecordDef SchemaRecord0049() =>
         new RecordDef("SBSP",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3080,7 +3243,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DNAM", Name = "Bounds", Required = true }
             ]
-        ) { Name = "Subspace" },
+        ) { Name = "Subspace" };
+
+    private static RecordDef SchemaRecord0050() =>
         new RecordDef("SCPT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -3134,7 +3299,9 @@ public static class OblivionSchema
                     ) { Name = "" }
                 ) { Name = "References", Count = 0 }
             ]
-        ) { Name = "Script" },
+        ) { Name = "Script" };
+
+    private static RecordDef SchemaRecord0051() =>
         new RecordDef("SGST",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3187,7 +3354,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Sigil Stone" },
+        ) { Name = "Sigil Stone" };
+
+    private static RecordDef SchemaRecord0052() =>
         new RecordDef("SKIL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -3209,7 +3378,9 @@ public static class OblivionSchema
                 new FieldDef(PrimType.ZString) { Signature = "ENAM", Name = "Expert Text", Required = true, FixedSize = 0 },
                 new FieldDef(PrimType.ZString) { Signature = "MNAM", Name = "Master Text", Required = true, FixedSize = 0 }
             ]
-        ) { Name = "Skill" },
+        ) { Name = "Skill" };
+
+    private static RecordDef SchemaRecord0053() =>
         new RecordDef("SLGM",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3232,7 +3403,9 @@ public static class OblivionSchema
                 new FieldDef(PrimType.U8) { Signature = "SOUL", Name = "Contained Soul", Required = true, EnumRefName = "wbSoulGemEnum" },
                 new FieldDef(PrimType.U8) { Signature = "SLCP", Name = "Maximum Capacity", Required = true, EnumRefName = "wbSoulGemEnum" }
             ]
-        ) { Name = "Soul Gem" },
+        ) { Name = "Soul Gem" };
+
+    private static RecordDef SchemaRecord0054() =>
         new RecordDef("SOUN",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3264,7 +3437,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "SNDD", Name = "Sound Data" }
             ]
-        ) { Name = "Sound" },
+        ) { Name = "Sound" };
+
+    private static RecordDef SchemaRecord0055() =>
         new RecordDef("SPEL",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3312,7 +3487,9 @@ public static class OblivionSchema
                     ) { Name = "Effect" }
                 ) { Name = "Effects", Required = true, Count = 0 }
             ]
-        ) { Name = "Spell" },
+        ) { Name = "Spell" };
+
+    private static RecordDef SchemaRecord0056() =>
         new RecordDef("STAT",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3333,7 +3510,9 @@ public static class OblivionSchema
                     ) { Name = "Texture" }
                 ) { Signature = "DMTL", Name = "Distant Model Texture List", Count = -1 }
             ]
-        ) { Name = "Static" },
+        ) { Name = "Static" };
+
+    private static RecordDef SchemaRecord0057() =>
         new RecordDef("TREE",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3367,7 +3546,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "BNAM", Name = "Billboard Dimensions", Required = true }
             ]
-        ) { Name = "Tree" },
+        ) { Name = "Tree" };
+
+    private static RecordDef SchemaRecord0058() =>
         new RecordDef("WATR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3448,7 +3629,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "GNAM", Name = "Related Waters", Required = true }
             ]
-        ) { Name = "Water" },
+        ) { Name = "Water" };
+
+    private static RecordDef SchemaRecord0059() =>
         new RecordDef("WEAP",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", FixedSize = 0 },
@@ -3477,7 +3660,9 @@ public static class OblivionSchema
                     ]
                 ) { Signature = "DATA", Name = "Data", Required = true }
             ]
-        ) { Name = "Weapon" },
+        ) { Name = "Weapon" };
+
+    private static RecordDef SchemaRecord0060() =>
         new RecordDef("WTHR",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -3542,7 +3727,9 @@ public static class OblivionSchema
                     ) { Signature = "SNAM", Name = "Sound" }
                 ) { Name = "Sounds", Count = 0 }
             ]
-        ) { Name = "Weather" },
+        ) { Name = "Weather" };
+
+    private static RecordDef SchemaRecord0061() =>
         new RecordDef("WRLD",
             [
                 new FieldDef(PrimType.ZString) { Signature = "EDID", Name = "Editor ID", Required = true, FixedSize = 0 },
@@ -3583,6 +3770,6 @@ public static class OblivionSchema
                 new FieldDef(PrimType.U32) { Signature = "SNAM", Name = "Music", EnumRefName = "wbMusicEnum" },
                 new RawMemberDef("IfThen")
             ]
-        ) { Name = "Worldspace" },
-    ];
+        ) { Name = "Worldspace" };
+
 }
