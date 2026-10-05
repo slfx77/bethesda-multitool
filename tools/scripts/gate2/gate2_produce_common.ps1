@@ -6,12 +6,14 @@
     because that script runs on load and cannot be dot-sourced.
 
 .DESCRIPTION
-    Invoke-Gate2Production runs the BMT exe four times per resolved sample, in this order and one process at a time at
+    Invoke-Gate2Production runs the BMT exe six times per resolved sample, in this order and one process at a time at
     BelowNormal priority:
-        mesh convert  <input> <dir>/model.glb   --format glb --overwrite [--entry e] [--game g]
+        mesh convert  <input> <dir>/model.glb   --format glb --layers default --overwrite [--entry e] [--game g]
+        mesh convert  <input> <dir>/all-layers.glb --format glb --layers all --overwrite [--entry e] [--game g]
         mesh package  <input> <dir>/package.zip --overwrite              [--entry e] [--game g]
         mesh dump     <input> --native --output <dir>/dump.json --overwrite [--entry e] [--game g]
-        mesh fidelity <input> --format glb --json (stdout is <dir>/fidelity.json) [--entry e] [--game g]
+        mesh fidelity <input> --format glb --layers default --json (stdout is <dir>/fidelity.json) [--entry e] [--game g]
+        mesh fidelity <input> --format glb --layers all --json (stdout is <dir>/fidelity-all.json) [--entry e] [--game g]
     Before each command it WAITS (up to MemoryWaitSeconds) for MinFreeGB of free physical memory; no memory or gate option
     is ever passed, so the exe's own admission gate decides. A refusal by that gate ("Memory admission timed out",
     "Memory policy stopped") is recorded under memoryRefused and is NEVER a partial reason: the sample stays incomplete
@@ -146,7 +148,8 @@ function Invoke-Gate2Production {
             source = $resolution.input; sourceStep = $resolution.step; sourceLabel = $resolution.label
             platform = $null; game = $(if ($Game) { $Game } else { $null }); directory = $dir
             reader = $Reader; kind = $sample.kind; name = $sample.name
-            glb = $null; package = $null; dump = $null; fidelity = $null
+            glb = $null; glbAll = $null; package = $null; dump = $null; fidelity = $null; fidelityAll = $null
+            exportContract = 'model-export-targets/2'; layerSelection = 'Default'
             exitCodes = @{}; logs = @{}; timing = @{}
         }
         foreach ($extra in @('slot', 'stem', 'archive', 'entryIndex', 'sourceFiles', 'tags', 'edges', 'primarySource')) {
@@ -164,10 +167,12 @@ function Invoke-Gate2Production {
         if ($EntryKey -and $resolution[$EntryKey]) { $common += @('--entry', $resolution[$EntryKey]) }
         if ($Game) { $common += @('--game', $Game) }
         $commands = @(
-            @{ name = 'convert';  args = @('mesh', 'convert', $inputPath, (Join-Path $dir 'model.glb'), '--format', 'glb', '--overwrite') + $common; artifact = 'glb';      path = (Join-Path $dir 'model.glb') },
+            @{ name = 'convert';  args = @('mesh', 'convert', $inputPath, (Join-Path $dir 'model.glb'), '--format', 'glb', '--layers', 'default', '--overwrite') + $common; artifact = 'glb'; path = (Join-Path $dir 'model.glb') },
+            @{ name = 'convertAll'; args = @('mesh', 'convert', $inputPath, (Join-Path $dir 'all-layers.glb'), '--format', 'glb', '--layers', 'all', '--overwrite') + $common; artifact = 'glbAll'; path = (Join-Path $dir 'all-layers.glb') },
             @{ name = 'package';  args = @('mesh', 'package', $inputPath, (Join-Path $dir 'package.zip'), '--overwrite') + $common;                artifact = 'package';  path = (Join-Path $dir 'package.zip') },
             @{ name = 'dump';     args = @('mesh', 'dump', $inputPath, '--native', '--output', (Join-Path $dir 'dump.json'), '--overwrite') + $common; artifact = 'dump';  path = (Join-Path $dir 'dump.json') },
-            @{ name = 'fidelity'; args = @('mesh', 'fidelity', $inputPath, '--format', 'glb', '--json') + $common;                                 artifact = 'fidelity'; path = (Join-Path $dir 'fidelity.json'); stdoutIsArtifact = $true }
+            @{ name = 'fidelity'; args = @('mesh', 'fidelity', $inputPath, '--format', 'glb', '--layers', 'default', '--json') + $common; artifact = 'fidelity'; path = (Join-Path $dir 'fidelity.json'); stdoutIsArtifact = $true },
+            @{ name = 'fidelityAll'; args = @('mesh', 'fidelity', $inputPath, '--format', 'glb', '--layers', 'all', '--json') + $common; artifact = 'fidelityAll'; path = (Join-Path $dir 'fidelity-all.json'); stdoutIsArtifact = $true }
         )
         Write-Host ("[{0}/{1}] {2} ({3})" -f $index, $Samples.Count, $sample.name, $resolution.label)
         foreach ($command in $commands) {
@@ -184,7 +189,7 @@ function Invoke-Gate2Production {
             }
             $record.exitCodes[$command.name] = $exit
             $record.timing[$command.name] = $timing
-            if ($command.name -eq 'convert' -and (Test-Path -LiteralPath $command.path -PathType Container)) {
+            if ($command.name -in @('convert', 'convertAll') -and (Test-Path -LiteralPath $command.path -PathType Container)) {
                 $found = @(Get-ChildItem -LiteralPath $command.path -Recurse -File -Filter '*.glb' | Select-Object -First 1)
                 if ($found.Count -eq 1) { $command.path = $found[0].FullName }
             }
@@ -215,11 +220,12 @@ function Write-Gate2Artifacts {
         sampleRoot = $SampleRoot
         resolved = $ResolvedPath
         gate2 = $Gate2
+        exportContract = 'model-export-targets/2'
         samples = $Records
     }
     $path = Join-Path $OutRoot 'artifacts.json'
     $document | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
-    $complete = @($Records | Where-Object { $_.glb -and $_.package -and $_.dump -and $_.fidelity }).Count
+    $complete = @($Records | Where-Object { $_.glb -and $_.glbAll -and $_.package -and $_.dump -and $_.fidelity -and $_.fidelityAll }).Count
     $refused = @($Records | Where-Object { $_.ContainsKey('memoryRefused') }).Count
     $partial = @($Records | Where-Object { $_.ContainsKey('partial') }).Count
     Write-Host ("artifacts manifest: {0} ({1} of {2} samples complete; {3} partial; {4} with a memory-refused command)" -f $path, $complete, $Records.Count, $partial, $refused)

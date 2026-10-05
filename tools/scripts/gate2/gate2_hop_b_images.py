@@ -83,6 +83,7 @@ def textured_dump(dds):
         'name': 'textured', 'sourceFormat': 'gate2.synthetic', 'units': None, 'sourceBasis': None, 'nodes': [], 'scenes': [],
         'materials': [{'name': 'textured', 'baseColor': [1, 1, 1, 1], 'alphaMode': 'Opaque', 'doubleSided': False, 'unlit': False,
                        'texture': {'imageIndex': 0, 'samplerIndex': 0, 'textureCoordinateSet': 0}}],
+        'samplers': [{'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Automatic', 'magFilter': 'Automatic'}],
         'skins': [], 'images': [{'name': 'base.dds', 'source': {
             'container': 'dds', 'descriptor': {'width': 8, 'height': 8, 'compression': 'BC1'}, 'origin': 'SourceReference',
             'original': {'container': 'dds', 'byteLength': len(dds), 'sha256': sha256_bytes(dds), 'content': base64.b64encode(dds).decode('ascii')},

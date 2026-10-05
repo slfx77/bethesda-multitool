@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-    Self-check of the two gate-2 production drivers with a stand-in exe (selfcheck_fake_bmt.py): resolution, the four
+    Self-check of the two gate-2 production drivers with a stand-in exe (selfcheck_fake_bmt.py): resolution, the six
     commands per row, the partial rule, the memory-refused rule and the artifacts manifest, then (with -RunOracles) the
     runner over that manifest. Exit 1 on any failed expectation.
 
@@ -9,9 +9,9 @@
     A .cmd shim in <OutRoot>\fake runs selfcheck_fake_bmt.py for every exe call, so no reader, writer or BMT binary runs.
     Shadowkey: the first three cover slots; slot 25 (dagger) is refused by the writer (convert prints "Unsupported:",
     fidelity reports a failure), slot 56 (wormmouth) has mesh package refused by the memory gate, slot 59 (argonian) is
-    produced in full. The driver must read dagger as partial (two reasons, no GLB), wormmouth as memory-refused and NOT
+    produced in full. The driver must read dagger as partial (four reasons, no GLB), wormmouth as memory-refused and NOT
     partial (its package missing), argonian as complete. Starfield: the first two cover files with the first refused.
-    With -RunOracles the runner reads each manifest: the receipt must be schema gate2-receipt/1, count the incomplete and
+    With -RunOracles the runner reads each manifest: the receipt must be schema gate2-receipt/2, count the incomplete and
     partial samples, and pass hop A on the samples whose dump the stand-in wrote (its GLB and package are empty
     containers, so hops B, C and E fail there by design and the overall verdict is FAIL).
 
@@ -75,14 +75,17 @@ if ($Reader -in @('shadowkey', 'both')) {
     $dagger = Find-Sample $manifest 'dagger'
     $worm = Find-Sample $manifest 'wormmouth'
     $argonian = Find-Sample $manifest 'argonian'
-    $daggerOk = $dagger.partial -eq $true -and $dagger.partialReasons.Count -eq 2 -and
-        $dagger.partialReasons[0] -like 'convert: Unsupported:*' -and $dagger.partialReasons[1] -like 'fidelity: "failure"*' -and
+    $daggerOk = $dagger.partial -eq $true -and $dagger.partialReasons.Count -eq 4 -and
+        $dagger.partialReasons[0] -like 'convert: Unsupported:*' -and $dagger.partialReasons[1] -like 'convertAll: Unsupported:*' -and
+        $dagger.partialReasons[2] -like 'fidelity: "failure"*' -and $dagger.partialReasons[3] -like 'fidelityAll: "failure"*' -and
         $null -eq $dagger.glb -and $null -ne $dagger.dump -and -not $dagger.ContainsKey('memoryRefused')
     Expect $daggerOk 'a writer refusal: partial with the convert and fidelity reasons, no GLB, the dump kept'
     Expect ($worm.memoryRefused.Count -eq 1 -and $worm.memoryRefused[0] -eq 'package' -and -not $worm.ContainsKey('partial') -and $null -eq $worm.package -and $null -ne $worm.glb) `
         'a memory-gate refusal: memoryRefused [package], never partial'
-    Expect ($null -ne $argonian.glb -and $null -ne $argonian.package -and $null -ne $argonian.dump -and $null -ne $argonian.fidelity -and -not $argonian.ContainsKey('partial') -and -not $argonian.ContainsKey('memoryRefused')) `
-        'a produced sample: all four artifacts, neither partial nor refused'
+    Expect ($null -ne $argonian.glb -and $null -ne $argonian.glbAll -and $null -ne $argonian.package -and $null -ne $argonian.dump -and $null -ne $argonian.fidelity -and $null -ne $argonian.fidelityAll -and -not $argonian.ContainsKey('partial') -and -not $argonian.ContainsKey('memoryRefused')) `
+        'a produced sample: all six artifacts, neither partial nor refused'
+    Expect ($argonian.logs.convert.arguments -contains 'default' -and $argonian.logs.convertAll.arguments -contains 'all' -and $argonian.logs.fidelityAll.arguments -contains 'all') `
+        'default and all-layer invocations are recorded independently of their fidelity reports'
     Expect ($argonian.source -like '*sources*059_argonian.bin' -and (Test-Path -LiteralPath $argonian.source) -and $argonian.kind -eq 'slot' -and $argonian.exitCodes.convert -eq 0 -and $argonian.timing.convert.ContainsKey('elapsedSeconds')) `
         'the slot input is the extracted loose record; exit codes and timing recorded'
     Expect (@($argonian.logs.convert.arguments) -notcontains '--entry') 'a loose slot input takes no --entry'
@@ -96,8 +99,8 @@ if ($Reader -in @('shadowkey', 'both')) {
         $receipt = Get-Content -LiteralPath (Join-Path $receiptDir 'receipt.json') -Raw | ConvertFrom-Json -AsHashtable
         $argonianEntry = @($receipt.samples | Where-Object { $_.sample.name -like '*argonian*' })[0]
         $daggerEntry = @($receipt.samples | Where-Object { $_.sample.name -like '*dagger*' })[0]
-        Expect ($oracleExit -eq 1 -and $receipt.schema -eq 'gate2-receipt/1' -and $receipt.summary.samplesIncomplete -eq 1 -and $receipt.summary.samplesPartial -eq 1 -and $receipt.summary.allPassed -eq $false) `
-            'shadowkey runner: gate2-receipt/1, one incomplete and one partial sample, FAIL'
+        Expect ($oracleExit -eq 1 -and $receipt.schema -eq 'gate2-receipt/2' -and $receipt.summary.samplesIncomplete -eq 1 -and $receipt.summary.samplesPartial -eq 1 -and $receipt.summary.allPassed -eq $false) `
+            'shadowkey runner: gate2-receipt/2, one incomplete and one partial sample, FAIL'
         Expect ($argonianEntry.hops.A.passed -eq $true -and @($argonianEntry.hops.A.controls | Where-Object { $_.detected -eq $false }).Count -eq 0 -and $argonianEntry.hops.S.passed -eq $true) `
             'shadowkey runner: hop A and hop S pass on the stand-in dump of the produced sample, no control not detected'
         Expect ($daggerEntry.hops.B.checks[0].status -eq 'not-applicable' -and $daggerEntry.hops.A.passed -eq $true) 'shadowkey runner: the partial sample reads hop B not applicable and still runs hop A on its dump'
@@ -129,7 +132,7 @@ if ($Reader -in @('starfield', 'both')) {
         & $Python @oracleArgs | Out-File -LiteralPath (Join-Path $out 'oracles.log') -Encoding utf8
         $receipt = Get-Content -LiteralPath (Join-Path $receiptDir 'receipt.json') -Raw | ConvertFrom-Json -AsHashtable
         $secondEntry = $receipt.samples[1]
-        Expect ($receipt.schema -eq 'gate2-receipt/1' -and $receipt.summary.samplesPartial -eq 1 -and $secondEntry.hops.A.passed -eq $true -and @($secondEntry.hops.A.checks | Where-Object { $_.name -like 'expectations*' })[0].status -eq 'pass') `
+        Expect ($receipt.schema -eq 'gate2-receipt/2' -and $receipt.summary.samplesPartial -eq 1 -and $secondEntry.hops.A.passed -eq $true -and @($secondEntry.hops.A.checks | Where-Object { $_.name -like 'expectations*' })[0].status -eq 'pass') `
             'starfield runner: the produced sample passes hop A, the expectations check included'
     }
 }

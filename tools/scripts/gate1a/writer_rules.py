@@ -631,7 +631,93 @@ def ordinary_role(role):
     return role in (None, 'Transform', 'Joint')
 
 
-def layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render):
+def layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render, mode='Default'):
+    """Derive selection from source declarations and the requested mode, never output fidelity rows.
+
+    All keeps the default scenes first and then one scene set for each individual source layer. A source root
+    shared between variants must admit the same child and mesh bindings; otherwise the current writer cannot
+    preserve the original node/skin/animation indices and must refuse rather than combine exclusive alternatives.
+    """
+    if mode not in ('Default', 'All'):
+        raise ValueError('unsupported oracle layer selection %r' % mode)
+    count = len(nodes)
+    parents = [-1] * count
+
+    def index(value, label):
+        if type(value) is not int or not 0 <= value < count:
+            raise ValueError('%s node index %r is outside the source domain' % (label, value))
+        return value
+
+    for parent, node in enumerate(nodes):
+        for child in node.get('children') or []:
+            child = index(child, 'child')
+            if parents[child] >= 0:
+                raise ValueError('node %d has two parents or duplicate child edges' % child)
+            parents[child] = parent
+    for scene in scenes:
+        for root in scene.get('rootNodeIndices') or []:
+            if parents[index(root, 'scene root')] >= 0:
+                raise ValueError('a scene root has a parent')
+    ids = set()
+    default_groups = set()
+    for layer in layer_sets:
+        layer_id = layer.get('id')
+        if not isinstance(layer_id, str) or not layer_id or layer_id in ids:
+            raise ValueError('missing or duplicate source layer ID')
+        ids.add(layer_id)
+        for member in layer.get('members') or []:
+            index(member, 'layer member')
+        group = layer.get('exclusiveGroup')
+        if layer.get('defaultOn') and group:
+            if group in default_groups:
+                raise ValueError('two default layers occupy exclusive group %r' % group)
+            default_groups.add(group)
+    for skin in skins:
+        for joint in skin.get('jointNodeIndices') or []:
+            index(joint, 'skin joint')
+        if skin.get('skeletonRootNodeIndex') is not None:
+            index(skin['skeletonRootNodeIndex'], 'skeleton root')
+    default = _default_layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render)
+    if mode == 'Default' or not layer_sets:
+        return default
+
+    variants = [default]
+    for selected in range(len(layer_sets)):
+        layers = [dict(layer, defaultOn=(i == selected)) for i, layer in enumerate(layer_sets)]
+        variants.append(_default_layer_plan(nodes, scenes, skins, layers, mesh_has_render))
+    roots = []
+    for start in range(count):
+        root = start
+        while parents[root] >= 0:
+            root = parents[root]
+        roots.append(root)
+    decisions = {}
+    for variant in variants:
+        included = {root for scene_roots in variant['sceneRoots'] for root in scene_roots}
+        for node, root in enumerate(roots):
+            if root not in included:
+                continue
+            decision = (variant['children'][node], variant['keepMesh'][node])
+            prior = decisions.get(node)
+            if prior is not None and (prior[0] != decision[0] or
+                                      (nodes[node].get('meshIndex') is not None and prior[1] != decision[1])):
+                raise ValueError('layer scenes require conflicting bindings under source root %d' % root)
+            decisions[node] = decision
+    children = [decisions[i][0] if i in decisions else list(node.get('children') or [])
+                for i, node in enumerate(nodes)]
+    keep_mesh = [decisions[i][1] if i in decisions else True for i in range(count)]
+    return {
+        'needed': [any(v['needed'][i] for v in variants) for i in range(count)],
+        'active': [any(v['active'][i] for v in variants) for i in range(count)],
+        'keepMesh': keep_mesh,
+        'children': children,
+        'reachable': [any(v['reachable'][i] for v in variants) for i in range(count)],
+        'drawsMesh': [any(v['drawsMesh'][i] for v in variants) for i in range(count)],
+        'sceneRoots': [scene_roots for v in variants for scene_roots in v['sceneRoots']],
+    }
+
+
+def _default_layer_plan(nodes, scenes, skins, layer_sets, mesh_has_render):
     """The static layer selection and draw selection of the GLB writer in Default mode, re-derived from
     ModelGltfLayers.Plan (lines 27-141) and ModelGltfDrawSelection.Plan (lines 83-174). The fidelity row
     ``layers.static-selection`` states the same policy: "direct overlapping memberships use any-selected inclusion;

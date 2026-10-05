@@ -107,16 +107,150 @@ def match_in_order(names, wanted, start):
     return None
 
 
-class GlbDumpPairing:
-    """Maps GLB meshes, primitives, materials, images and nodes back to dump indices by the names the writer keeps."""
+def selected_skin_indices(nodes, skins, draws_mesh):
+    """Source-ordered skin closure of selected drawing nodes, independent of output names and indices."""
+    used = set()
+    for node_index, node in enumerate(nodes):
+        if not draws_mesh[node_index]:
+            continue
+        indices = [node.get('skinIndex')]
+        if node.get('rigidSkinBinding') is not None:
+            indices.append(node['rigidSkinBinding'].get('skinIndex'))
+        for index in indices:
+            if index is None:
+                continue
+            if type(index) is not int or not 0 <= index < len(skins):
+                raise ValueError('node %d skin index %r is outside the source domain' % (node_index, index))
+            used.add(index)
+    return [index for index in range(len(skins)) if index in used]
 
-    def __init__(self, glb, dump):
+
+def selected_draw_membership(dump, selection_mode='Default'):
+    """Exact source-ordered drawable identities, derived before looking at GLB names or fidelity."""
+    def require_index(value, domain, label):
+        if type(value) is not int or not 0 <= value < len(domain):
+            raise ValueError('%s index %r is outside the source domain' % (label, value))
+
+    for node in dump.nodes:
+        if node.get('meshIndex') is not None:
+            require_index(node['meshIndex'], dump.meshes, 'node mesh')
+    render = [[i for i, primitive in enumerate(mesh['primitives']) if primitive.purpose in (None, 'Render')]
+              for mesh in dump.meshes]
+    plan = rules.layer_plan(dump.nodes, dump.scenes, dump.skins, dump.document.get('layerSets') or [],
+                            [bool(primitives) for primitives in render], mode=selection_mode)
+    selected = {node['meshIndex'] for i, node in enumerate(dump.nodes) if plan['drawsMesh'][i]}
+    mesh_indices = [i for i in range(len(dump.meshes)) if i in selected]
+    used_materials = set()
+    for index in mesh_indices:
+        for primitive_index in render[index]:
+            material = dump.meshes[index]['primitives'][primitive_index].material_index
+            if material is not None:
+                require_index(material, dump.materials, 'primitive material')
+                used_materials.add(material)
+    return {'meshes': mesh_indices, 'primitives': {i: render[i] for i in mesh_indices},
+            'materials': [i for i in range(len(dump.materials)) if i in used_materials],
+            'skins': selected_skin_indices(dump.nodes, dump.skins, plan['drawsMesh'])}
+
+
+def check_draw_membership(result, glb, dump, selection_mode='Default'):
+    """Require the exact selected source domain and material bindings; return unambiguous source maps on success.
+
+    Names are checked after deriving ordered source identities. They never select an earlier same-named omitted
+    resource. Accessor comparisons then use these maps, so exchanging same-named geometry cannot change its oracle.
+    """
+    check = result.check('draw membership: exact selected meshes, primitives, materials, skins and bindings')
+    try:
+        selected = selected_draw_membership(dump, selection_mode)
+    except ValueError as failure:
+        check.fail(Mismatch('draw/source', 'domain', str(failure)))
+        return None
+    check.data['layerSelection'] = selection_mode
+    check.data['selectedSourceMeshes'] = selected['meshes']
+    check.data['selectedSourceMaterials'] = selected['materials']
+    check.data['selectedSourceSkins'] = selected['skins']
+    meshes = glb.json.get('meshes') or []
+    materials = glb.json.get('materials') or []
+    skins = glb.json.get('skins') or []
+    if len(meshes) != len(selected['meshes']):
+        check.fail(Mismatch('draw/meshes', 'membership', 'GLB has %d meshes; source selection requires %r' %
+                            (len(meshes), selected['meshes'])))
+        return None
+    if len(materials) != len(selected['materials']):
+        check.fail(Mismatch('draw/materials', 'membership', 'GLB has %d materials; source selection requires %r' %
+                            (len(materials), selected['materials'])))
+        return None
+    if len(skins) != len(selected['skins']):
+        check.fail(Mismatch('draw/skins', 'membership', 'GLB has %d skins; source selection requires %r' %
+                            (len(skins), selected['skins'])))
+        return None
+    material_output = {source: output for output, source in enumerate(selected['materials'])}
+    maps = {'mesh_map': {}, 'primitive_map': {}, 'material_map': {}, 'skin_map': {}}
+    for output, source in enumerate(selected['skins']):
+        if skins[output].get('name') != dump.skins[source].get('name'):
+            check.fail(Mismatch('draw/skins/%d' % output, 'identity',
+                                'GLB name %r; selected source skin %d is %r' %
+                                (skins[output].get('name'), source, dump.skins[source].get('name'))))
+            return None
+        maps['skin_map'][output] = source
+    for output, source in enumerate(selected['materials']):
+        if materials[output].get('name') != dump.materials[source].get('name'):
+            check.fail(Mismatch('draw/materials/%d' % output, 'identity',
+                                'GLB name %r; selected source material %d is %r' %
+                                (materials[output].get('name'), source, dump.materials[source].get('name'))))
+            return None
+        maps['material_map'][output] = source
+    for output, source in enumerate(selected['meshes']):
+        mesh, source_mesh = meshes[output], dump.meshes[source]
+        if mesh.get('name') != source_mesh['name']:
+            check.fail(Mismatch('draw/meshes/%d' % output, 'identity', 'GLB name %r; selected source mesh %d is %r' %
+                                (mesh.get('name'), source, source_mesh['name'])))
+            return None
+        maps['mesh_map'][output] = source
+        primitives = mesh.get('primitives') or []
+        expected = selected['primitives'][source]
+        where = 'draw/meshes/%d/primitives' % output
+        if len(primitives) != len(expected):
+            check.fail(Mismatch(where, 'membership', 'GLB has %d primitives; selected source mesh %d requires %r' %
+                                (len(primitives), source, expected)))
+            return None
+        for ordinal, original in enumerate(expected):
+            primitive, source_primitive = primitives[ordinal], source_mesh['primitives'][original]
+            label = '%s/%d' % (where, ordinal)
+            name = (primitive.get('extras') or {}).get('multitoolPrimitiveName')
+            if name != source_primitive.name:
+                check.fail(Mismatch(label, 'identity', 'GLB name %r; selected source primitive %d is %r' %
+                                    (name, original, source_primitive.name)))
+                return None
+            material = primitive.get('material')
+            expected_material = material_output.get(source_primitive.material_index)
+            if ((material is not None and type(material) is not int) or material != expected_material):
+                check.fail(Mismatch(label + '/material', 'binding',
+                                    'GLB material %r; source material %r maps to %r' %
+                                    (material, source_primitive.material_index, expected_material)))
+                return None
+            maps['primitive_map'][(output, ordinal)] = (source, original)
+    check.ok('%d selected meshes, %d Render primitives and %d bound materials retain exact source membership and bindings' %
+             (len(meshes), len(maps['primitive_map']), len(materials)))
+    return maps
+
+
+class GlbDumpPairing:
+    """Use independently selected source maps when supplied; legacy isolated comparers retain name-based pairing."""
+
+    def __init__(self, glb, dump, membership=None):
         self.glb = glb
         self.dump = dump
         self.mesh_map = {}
         self.primitive_map = {}
         self.material_map = {}
+        self.skin_map = {}
         self.node_offset_ok = None
+        if membership is not None:
+            self.mesh_map.update(membership['mesh_map'])
+            self.primitive_map.update(membership['primitive_map'])
+            self.material_map.update(membership['material_map'])
+            self.skin_map.update(membership['skin_map'])
+            return
         dump_mesh_names = [m['name'] for m in dump.meshes]
         cursor = 0
         for gi, gmesh in enumerate(glb.json.get('meshes', [])):
@@ -152,6 +286,15 @@ class GlbDumpPairing:
                 raise OracleError('GLB material %d (%r) has no dump material of that name after index %d' % (gi, gmat.get('name'), cursor))
             self.material_map[gi] = hit
             cursor = hit + 1
+        dump_skin_names = [skin.get('name') for skin in getattr(dump, 'skins', [])]
+        cursor = 0
+        for output, skin in enumerate(glb.json.get('skins') or []):
+            hit = match_in_order(dump_skin_names, skin.get('name'), cursor)
+            if hit is None:
+                raise OracleError('GLB skin %d (%r) has no dump skin after index %d' %
+                                  (output, skin.get('name'), cursor))
+            self.skin_map[output] = hit
+            cursor = hit + 1
 
 
 def layer_selection_mode(glb):
@@ -166,7 +309,7 @@ def layer_selection_mode(glb):
     return None
 
 
-def check_nodes(result, glb, dump, pairing=None):
+def check_nodes(result, glb, dump, pairing=None, selection_mode='Default'):
     """Names and transforms index for index; children, mesh and skin bindings as the writer's static layer selection
     and draw selection declare them (``rules.layer_plan``, from ModelGltfLayers.Plan and ModelGltfDrawSelection.Plan);
     one coordinate parent per kept scene root. A child the writer keeps that the GLB lacks, a child the writer drops
@@ -180,12 +323,16 @@ def check_nodes(result, glb, dump, pairing=None):
         return
     mode = layer_selection_mode(glb)
     check.data['layerSelectionMode'] = mode
-    if mode not in (None, 'Default'):
-        check.skip('layer selection mode %r is not reproduced (only Default, the mode mesh convert runs, is)' % mode)
+    if mode is not None and mode != selection_mode:
+        check.fail(Mismatch('layers/selection', 'mode', 'GLB declares %r, invocation requested %r' %
+                            (mode, selection_mode)))
         return
     try:
         plan = rules.layer_plan(dump.nodes, dump.scenes, dump.skins, dump.document.get('layerSets') or [],
-                                [any(p.purpose == 'Render' for p in m['primitives']) for m in dump.meshes])
+                                [any(p.purpose in (None, 'Render') for p in m['primitives']) for m in dump.meshes],
+                                mode=selection_mode)
+        skin_output = {source: output for output, source in enumerate(
+            selected_skin_indices(dump.nodes, dump.skins, plan['drawsMesh']))}
     except ValueError as failure:
         check.fail(Mismatch('nodes', 'hierarchy', 'the writer refuses this hierarchy: %s' % failure))
         return
@@ -238,8 +385,16 @@ def check_nodes(result, glb, dump, pairing=None):
                 check.fail(Mismatch('nodes/%d' % index, 'mesh', 'GLB mesh %d pairs with dump mesh %r, node binds dump mesh %r' % (
                     gnode['mesh'], pairing.mesh_map.get(gnode['mesh']), dnode['meshIndex'])))
                 return
-            if ('skin' in gnode) != (dnode.get('skinIndex') is not None):
-                check.fail(Mismatch('nodes/%d' % index, 'skin', 'GLB skin %r, dump skinIndex %r' % (gnode.get('skin'), dnode.get('skinIndex'))))
+            if dnode.get('rigidSkinBinding') is not None:
+                check.fail(Mismatch('nodes/%d' % index, 'unsupported-verification',
+                                    'selected rigid skin transform lowering has no independent output expectation'))
+                return
+            expected_skin = skin_output.get(dnode.get('skinIndex'))
+            actual_skin = gnode.get('skin')
+            if ((actual_skin is not None and type(actual_skin) is not int) or actual_skin != expected_skin):
+                check.fail(Mismatch('nodes/%d' % index, 'skin',
+                                    'GLB skin %r; source skin %r maps to output skin %r' %
+                                    (actual_skin, dnode.get('skinIndex'), expected_skin)))
                 return
         elif 'skin' in gnode:
             check.fail(Mismatch('nodes/%d' % index, 'skin', 'GLB binds skin %r on a node that draws no mesh' % gnode.get('skin')))
@@ -253,23 +408,35 @@ def check_nodes(result, glb, dump, pairing=None):
     if limitation:
         check.skip('coordinate plan unsupported: %s' % limitation)
         return
-    roots = glb.scene_roots()
+    source_default = dump.default_scene_index
+    if type(glb.json.get('scene')) is not int or glb.json['scene'] != source_default:
+        check.fail(Mismatch('scenes/default', 'index', 'GLB default scene %r, expected source default %r' %
+                            (glb.json.get('scene'), source_default)))
+        return
+    output_scenes = glb.json.get('scenes') or []
+    if len(output_scenes) != len(plan['sceneRoots']):
+        check.fail(Mismatch('scenes', 'count', 'GLB has %d scenes; requested %s selection requires %d' %
+                            (len(output_scenes), selection_mode, len(plan['sceneRoots']))))
+        return
     if not parents:
         check.fail(Mismatch('coordinate-parent', 'absent', 'no "multitool coordinates/<root>" node in the GLB'))
         return
-    for root in roots:
-        node = nodes[root]
-        if not str(node.get('name', '')).startswith('multitool coordinates/'):
-            check.fail(Mismatch('scenes/roots', 'root', 'scene root %d (%r) is not a coordinate parent' % (root, node.get('name'))))
+    for scene_index, (scene, expected_roots) in enumerate(zip(output_scenes, plan['sceneRoots'])):
+        wrapped = []
+        for root in scene.get('nodes') or []:
+            if type(root) is not int or not 0 <= root < len(nodes):
+                check.fail(Mismatch('scenes/%d/roots' % scene_index, 'index', 'invalid root %r' % root))
+                return
+            name = str(nodes[root].get('name', ''))
+            if not name.startswith('multitool coordinates/') or not name.split('/')[-1].isdigit():
+                check.fail(Mismatch('scenes/%d/roots' % scene_index, 'root', 'root %d (%r) is not a coordinate parent' %
+                                    (root, name)))
+                return
+            wrapped.append(int(name.split('/')[-1]))
+        if wrapped != expected_roots:
+            check.fail(Mismatch('scenes/%d/roots' % scene_index, 'set', 'GLB wraps %r; source selection requires %r' %
+                                (wrapped, expected_roots)))
             return
-    # The default scene keeps exactly the needed roots of the dump's default scene, in order (ModelGltfLayers.Plan
-    # lines 87-95), each wrapped by its coordinate parent.
-    wrapped = [int(str(nodes[root].get('name', '')).split('/')[-1]) for root in roots]
-    expected_roots = plan['sceneRoots'][dump.default_scene_index] if plan['sceneRoots'] else []
-    if wrapped != expected_roots:
-        check.fail(Mismatch('scenes/roots', 'set', 'GLB default scene wraps %r, the layer selection keeps %r of the dump roots %r' % (
-            wrapped, expected_roots, (dump.scenes[dump.default_scene_index].get('rootNodeIndices') if dump.scenes else None))))
-        return
     for pnode in parents:
         matrix = pnode.get('matrix')
         if matrix is None:
@@ -452,7 +619,9 @@ def check_geometry(result, glb, dump, pairing, allow_signed_zero=False):
                 return
             color_accessor = glb.json['accessors'][attributes['COLOR_0']]
             consuming = dump.materials[prim.material_index] if prim.material_index is not None else {}
-            if rules.blend_plan_applies(consuming):
+            image_plan, _ = image_material_plan(consuming)
+            proved_lit_fallback = image_plan is not None and image_plan['recipe'] == 'brightness-alpha'
+            if rules.blend_plan_applies(consuming) and not proved_lit_fallback:
                 # ModelGltfBlendPreparation (line 69): on the transmission route COLOR_0 carries tint/coverage as float,
                 # not a copy of the attribute; on the lit fallback it is unchanged. Compare, and when the copy does not
                 # hold, record the stream as not compared rather than as a writer mismatch.
@@ -591,14 +760,11 @@ def check_geometry(result, glb, dump, pairing, allow_signed_zero=False):
                         return
     # Skins: joints and inverse bind matrices.
     gskins = glb.json.get('skins', [])
-    dump_skin_names = [s.get('name') for s in dump.skins]
-    cursor = 0
     for si, gskin in enumerate(gskins):
-        hit = match_in_order(dump_skin_names, gskin.get('name'), cursor)
+        hit = pairing.skin_map.get(si)
         if hit is None:
-            check.fail(Mismatch('skins/%d' % si, 'name', 'no dump skin named %r' % gskin.get('name')))
+            check.fail(Mismatch('skins/%d' % si, 'identity', 'no independently paired source skin'))
             return
-        cursor = hit + 1
         dskin = dump.skins[hit]
         if list(gskin['joints']) != list(dskin['jointNodeIndices']):
             check.fail(Mismatch('skins/%d' % si, 'joints', 'GLB %r, dump %r' % (gskin['joints'], dskin['jointNodeIndices'])))
@@ -648,13 +814,18 @@ def check_materials(result, glb, dump, pairing):
         # lowering can replace an unlit source with PBR transmission; this separate route is not re-derived here.
         unlit = 'KHR_materials_unlit' in (gmat.get('extensions') or {})
         blend_route = rules.blend_plan_applies(dmat)
+        image_plan, _ = image_material_plan(dmat)
+        proved_lit_fallback = image_plan is not None and image_plan['recipe'] == 'brightness-alpha'
         expected_unlit = bool(source.get('unlit') if dmat.get('source') is not None else dmat.get('unlit'))
-        if not blend_route and unlit != expected_unlit:
+        if (not blend_route or proved_lit_fallback) and unlit != expected_unlit:
             check.fail(Mismatch(label + '/KHR_materials_unlit', 'presence',
                                 'extension present %r, expected %r from the source material' % (unlit, expected_unlit)))
             return
-        if blend_route:
+        if blend_route and not proved_lit_fallback:
             check.data.setdefault('unlitNotCompared', []).append(gi)
+        if proved_lit_fallback and gmat.get('alphaMode') != 'BLEND':
+            check.fail(Mismatch(label + '/alphaMode', 'value', 'source-selected lit brightness-alpha fallback requires BLEND'))
+            return
         omit_lighting_factors = not blend_route and expected_unlit
         gloss = source.get('glossiness')
         if gloss is not None and gloss >= 0 and not omit_lighting_factors:
@@ -667,8 +838,10 @@ def check_materials(result, glb, dump, pairing):
             check.fail(Mismatch(label + '/doubleSided', 'value', 'got %r, expected %r' % (gmat.get('doubleSided', False), rules.expected_double_sided(dmat))))
             return
         base = [f32(v) for v in pbr.get('baseColorFactor', [1, 1, 1, 1])]
-        if not bits_equal(base, [f32(v) for v in dmat.get('baseColor', [1, 1, 1, 1])]):
-            check.fail(Mismatch(label + '/baseColorFactor', 'value', 'got %r, expected %r' % (base, dmat.get('baseColor'))))
+        base_source = image_plan['material'] if image_plan is not None else dmat
+        expected_base = base_source.get('baseColor', [1, 1, 1, 1])
+        if not bits_equal(base, [f32(v) for v in expected_base]):
+            check.fail(Mismatch(label + '/baseColorFactor', 'value', 'got %r, expected %r' % (base, expected_base)))
             return
         if not omit_lighting_factors:
             metallic = f32(pbr.get('metallicFactor', 1.0))
@@ -708,7 +881,7 @@ def companion_packed(gmat, dmat):
     return layer_index, channel
 
 
-def expected_image_pixels(dump, dmat, role, dump_image_index, packed=None):
+def expected_image_pixels(dump, dmat, role, dump_image_index, packed=None, recipe=None):
     """The pixels the writer declares for one binding: decode, BC5 Z, and for the normal role (and the specular role
     when it rebinds to the prepared normal) the green inversion and companion packing. Returns (rgba, notes dict).
 
@@ -720,6 +893,15 @@ def expected_image_pixels(dump, dmat, role, dump_image_index, packed=None):
         raise OracleError('image %d has no payload (%s)' % (dump_image_index, selection))
     notes = {'selection': selection, 'container': payload['container'], 'sha256': payload['sha256']}
     rgba, notes['decode'] = decode_payload(payload)
+    if recipe == 'brightness-alpha':
+        if image.display_transforms:
+            raise OracleError('brightness-alpha with source display transforms has not been independently qualified')
+        # The documented fallback preserves stored RGB bytes and REPLACES authored alpha with max(R,G,B).
+        # It does not use luminance weights, linearize RGB, premultiply, or multiply the old alpha.
+        output = rgba.copy()
+        output[:, :, 3] = np.maximum(np.maximum(rgba[:, :, 0], rgba[:, :, 1]), rgba[:, :, 2])
+        notes['derivedRecipe'] = 'brightness-alpha: RGB unchanged; A=max(stored R,G,B); source alpha replaced'
+        return output, notes
     for transform in image.display_transforms:
         if transform.get('kind') == 'normalZReconstruction' and not transform.get('inputSigned'):
             rgba, observed = rules.reconstruct_normal_z(rgba, bool(transform.get('positiveZ')))
@@ -749,26 +931,292 @@ def expected_image_pixels(dump, dmat, role, dump_image_index, packed=None):
     return rgba, notes
 
 
+def source_image_references(value, path='material'):
+    """Read source image dependencies recursively; no output binding or fidelity row chooses this closure."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key == 'imageIndex' and child is not None:
+                yield path + '/' + key, child
+            else:
+                yield from source_image_references(child, path + '/' + key)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from source_image_references(child, path + '/' + str(index))
+
+
+def image_material_plan(material):
+    """Independently prove a bounded source image program; return (plan, unsupported reason).
+
+    Qualified program: one BaseColor layer, identity RGBA selectors, unclamped sample replacement or modulation,
+    nonnegative unit source factors/constants/scales, no unresolved preparation. The polynomial in sampled S and
+    accumulated D must be exactly S or S*D for every consumed channel. This derives both the binding and factor from
+    the source, never its portable summary. All other source image programs remain explicitly unproved.
+
+    A qualified lit source on an admitted blend route necessarily selects the brightness-alpha fallback regardless
+    of primitive colors. Unlit transmission/nonseparable choices and source-free blend routes remain unproved here.
+    """
+    source = material.get('source')
+    blend = rules.blend_plan_applies(material)
+    references = list(source_image_references(source, 'source'))
+    if not references:
+        if blend:
+            return None, 'blend image derivation without a qualified source program is unproved'
+        return {'material': material, 'recipe': None, 'sourceProgram': False}, None
+    if not isinstance(source, dict) or source.get('requiredPreparation') is not None:
+        return None, 'source image program retains unresolved preparation'
+    layers = source.get('layers') or []
+    if (len(layers) != 1 or layers[0].get('role') != 'BaseColor' or
+            len(references) != 1 or references[0][0] != 'source/layers/0/binding/imageIndex'):
+        return None, 'only one BaseColor image layer is qualified; every other source dependency remains unproved'
+    layer = layers[0]
+    if layer.get('clampResult') is not False:
+        return None, 'source layer clamp has no independent qualification'
+    if layer.get('swizzle') != {'red': 'Red', 'green': 'Green', 'blue': 'Blue', 'alpha': 'Alpha'}:
+        return None, 'source layer channel selection is not qualified identity RGBA'
+    if type(source.get('unlit')) is not bool:
+        return None, 'source lighting declaration is absent or invalid'
+    if source.get('lightingModel') not in ('Lambert', 'MetallicRoughness', 'Phong', 'BlinnPhong'):
+        return None, 'source lighting domain is not qualified'
+    if blend and source['unlit']:
+        return None, 'unlit transmission and vertex-dependent blend image derivations remain unproved'
+
+    def unit_vector(value):
+        if (not isinstance(value, list) or len(value) != 4 or
+                any(type(v) not in (int, float) or not 0 <= v <= 1 for v in value)):
+            raise ValueError('source layer factors must be four finite unit values')
+        return [float(f32(v)) for v in value]
+
+    def term_polynomial(term, channel):
+        # Coefficients describe an affine factor c + a*S + b*D. Zero selectors have no variable contribution.
+        constant, scale = unit_vector(term.get('constant'))[channel], unit_vector(term.get('scale'))[channel]
+        selector = term.get('input')
+        if selector not in ('Zero', 'SourceColor', 'DestinationColor', 'SourceAlpha', 'DestinationAlpha'):
+            raise ValueError('source equation input has no independent qualification')
+        polynomial = {(0, 0): constant}
+        if scale:
+            if selector == 'SourceColor' or (channel == 3 and selector == 'SourceAlpha'):
+                polynomial[(1, 0)] = scale
+            elif selector == 'DestinationColor' or (channel == 3 and selector == 'DestinationAlpha'):
+                polynomial[(0, 1)] = scale
+            elif selector != 'Zero':
+                raise ValueError('cross-channel source equation has no independent qualification')
+        return polynomial
+
+    try:
+        base, constant, scale = (unit_vector(value) for value in
+                                 (source.get('baseColor'), layer.get('constant'), layer.get('resultScale')))
+        factors = []
+        for channel in range(4):
+            equation = layer.get('alphaOp' if channel == 3 else 'colorOp') or {}
+            if equation.get('operation') != 'Add' or equation.get('clamp') is not False:
+                return None, 'source equation operation or clamp remains unproved'
+            polynomial = collections.defaultdict(float)
+            for key, shift in (('sourceFactor', (1, 0)), ('destinationFactor', (0, 1))):
+                for powers, coefficient in term_polynomial(equation.get(key) or {}, channel).items():
+                    polynomial[(powers[0] + shift[0], powers[1] + shift[1])] += coefficient
+            polynomial = {powers: value for powers, value in polynomial.items() if value != 0}
+            if polynomial == {(1, 0): 1}:
+                accumulator = 1
+            elif polynomial == {(1, 1): 1}:
+                accumulator = base[channel]
+            else:
+                return None, 'source equation is not independently proved sample replacement or modulation'
+            factors.append(float(f32((accumulator * constant[channel]) * scale[channel])))
+    except (ValueError, TypeError, AttributeError) as failure:
+        return None, 'source layer proof unavailable: %s' % failure
+    # A source retains authority even if its inspection summary has omitted or substituted a binding or factor.
+    projected = dict(material)
+    for _, _, key in GLB_BINDINGS:
+        projected[key] = None
+    projected['texture'] = copy.deepcopy(layer['binding'])
+    projected['baseColor'] = factors
+    projected['unlit'] = source['unlit']
+    return {'material': projected, 'recipe': 'brightness-alpha' if blend else None, 'sourceProgram': True}, None
+
+
+GLTF_WRAP = {'Repeat': 10497, 'ClampToEdge': 33071, 'MirroredRepeat': 33648}
+GLTF_MIN_FILTER = {'Automatic': None, 'Nearest': 9728, 'Linear': 9729, 'NearestMipmapNearest': 9984,
+                   'LinearMipmapNearest': 9985, 'NearestMipmapLinear': 9986, 'LinearMipmapLinear': 9987}
+GLTF_MAG_FILTER = {'Automatic': None, 'Nearest': 9728, 'Linear': 9729}
+
+
+def portable_sampler_sources(dump, pairing):
+    """Stable original sampler closure of selected ordinary bindings, before inspecting output resources.
+
+    ModelGltfResources compacts this domain without merging equal-valued identities. An unproved material program
+    prevents computing the complete output map; check_images independently fails that program and never accepts it.
+    """
+    plans = [image_material_plan(dump.materials[index])[0] for index in sorted(set(pairing.material_map.values()))]
+    if any(plan is None for plan in plans):
+        return None
+    materials = [plan['material'] for plan in plans]
+    samplers = getattr(dump, 'samplers', [])
+    used = set()
+    for material in materials:
+        for _, _, key in GLB_BINDINGS:
+            binding = material.get(key)
+            if binding is None:
+                continue
+            index = binding.get('samplerIndex')
+            if type(index) is not int or not 0 <= index < len(samplers):
+                raise ValueError('source sampler index %r is outside the source sampler domain' % index)
+            used.add(index)
+    return sorted(used)
+
+
+def texture_binding_mismatch(glb, dump, source, output, sampler_output, where):
+    """Compare a direct portable occurrence, using the source binding and glTF schema defaults.
+
+    Source TextureCoordinateSet maps to textureInfo.texCoord (default 0). KHR_texture_transform independently maps
+    Offset/Scale/Rotation (defaults [0,0]/[1,1]/0) and its optional texCoord override; it never replaces the base field.
+    SceneSampler maps wrapping/filter enums to the glTF constants above; Automatic means an absent filter property,
+    not an inferred Linear value. The source-ordered compact identity is checked even for equal-valued samplers.
+    No fidelity row, output resource name, or output-selected summary supplies an expected value.
+    """
+    def failure(field, kind, detail):
+        return Mismatch(where + '/' + field, kind, detail)
+
+    source_coordinate = source.get('textureCoordinateSet', 0)
+    coordinate = output.get('texCoord', 0)
+    if type(source_coordinate) is not int or source_coordinate < 0:
+        return failure('texCoord', 'domain', 'invalid source coordinate set %r' % source_coordinate)
+    if type(coordinate) is not int or coordinate != source_coordinate:
+        return failure('texCoord', 'binding', 'GLB %r, source coordinate set %r' % (coordinate, source_coordinate))
+    transform = source.get('transform')
+    if transform is not None and not isinstance(transform, dict):
+        return failure('KHR_texture_transform', 'domain', 'source transform is not an object')
+    transform = transform or {}
+    extension = (output.get('extensions') or {}).get('KHR_texture_transform')
+    if extension is not None and not isinstance(extension, dict):
+        return failure('KHR_texture_transform', 'binding', 'GLB transform is not an object')
+    extension = extension or {}
+    override = transform.get('textureCoordinateOverride')
+    actual_override = extension.get('texCoord')
+    if override is not None and (type(override) is not int or override < 0):
+        return failure('KHR_texture_transform/texCoord', 'domain', 'invalid source coordinate override %r' % override)
+    if ((actual_override is not None and type(actual_override) is not int) or actual_override != override):
+        return failure('KHR_texture_transform/texCoord', 'binding',
+                       'GLB override %r, source override %r' % (actual_override, override))
+    requires_transform = override is not None
+    for key, default in (('offset', [0, 0]), ('scale', [1, 1]), ('rotation', 0)):
+        expected, actual = transform.get(key, default), extension.get(key, default)
+        expected_values = expected if isinstance(default, list) else [expected]
+        actual_values = actual if isinstance(default, list) else [actual]
+
+        def valid(values):
+            return (isinstance(values, list) and len(values) == (2 if isinstance(default, list) else 1) and
+                    all(type(value) in (int, float) and abs(value) <= float(np.finfo(np.float32).max) and
+                        np.isfinite(float(value))
+                        for value in values))
+
+        if not valid(expected_values):
+            return failure('KHR_texture_transform/' + key, 'domain', 'invalid source transform %r' % expected)
+        if not valid(actual_values) or not np.array_equal(np.asarray(actual_values, dtype=np.float32),
+                                                         np.asarray(expected_values, dtype=np.float32)):
+            return failure('KHR_texture_transform/' + key, 'binding', 'GLB %r, source %r' % (actual, expected))
+        # Explicit identity fields normalize to schema defaults; signed zero has the same coordinate operation.
+        requires_transform |= expected != default
+    if requires_transform:
+        for declaration in ('extensionsUsed', 'extensionsRequired'):
+            if 'KHR_texture_transform' not in (glb.json.get(declaration) or []):
+                return failure('KHR_texture_transform/' + declaration, 'binding',
+                               'nonidentity or override transform must require transform-aware consumption')
+
+    textures = glb.json.get('textures') or []
+    texture_index = output.get('index')
+    if type(texture_index) is not int or not 0 <= texture_index < len(textures):
+        return failure('index', 'domain', 'GLB texture index %r is outside the texture domain' % texture_index)
+    samplers = glb.json.get('samplers') or []
+    sampler_index = textures[texture_index].get('sampler')
+    if type(sampler_index) is not int or not 0 <= sampler_index < len(samplers):
+        return failure('sampler', 'binding', 'GLB sampler %r is absent or outside the sampler domain' % sampler_index)
+    source_samplers = getattr(dump, 'samplers', [])
+    original = source.get('samplerIndex')
+    if type(original) is not int or not 0 <= original < len(source_samplers):
+        return failure('sampler', 'domain', 'source sampler %r is outside the source domain' % original)
+    if sampler_output is not None and sampler_output.get(original) != sampler_index:
+        return failure('sampler', 'binding', 'GLB sampler %r, source sampler %r maps to %r' %
+                       (sampler_index, original, sampler_output.get(original)))
+    actual_sampler, expected_sampler = samplers[sampler_index], source_samplers[original]
+    for source_key, output_key, choices, default in (
+            ('wrapU', 'wrapS', GLTF_WRAP, 'Repeat'), ('wrapV', 'wrapT', GLTF_WRAP, 'Repeat'),
+            ('minFilter', 'minFilter', GLTF_MIN_FILTER, 'Automatic'),
+            ('magFilter', 'magFilter', GLTF_MAG_FILTER, 'Automatic')):
+        value = expected_sampler.get(source_key, default)
+        if not isinstance(value, str) or value not in choices:
+            return failure('sampler/' + output_key, 'domain', 'unsupported source %s %r' % (source_key, value))
+        expected = choices[value]
+        actual = actual_sampler.get(output_key, 10497 if output_key.startswith('wrap') else None)
+        if ((expected is None and output_key in actual_sampler) or
+                (expected is not None and (type(actual) is not int or actual != expected))):
+            return failure('sampler/' + output_key, 'binding',
+                           'GLB %r, source %s %r requires %r' % (actual, source_key, value, expected))
+    return None
+
+
 def check_images(result, glb, dump, pairing):
     """Every GLB texture binding's PNG against the expectation built from the dump. A binding whose expectation the
-    oracle cannot build is a FAILED check (kind ``expectation``), never a silent skip; blend-route materials, whose
-    images the writer derives, are listed as not compared and counted in the detail."""
+    oracle cannot build is a FAILED check, never a silent skip. Derived blend images and source-program dependencies
+    outside the independently reproduced bindings block acceptance until their projection has an oracle."""
     check = result.check('images: GLB PNG versus the Pillow decode of the dump payload (within 1/255)')
     from PIL import Image
     compared = 0
     worst = 0
     details = []
+    try:
+        selected_samplers = portable_sampler_sources(dump, pairing)
+    except ValueError as failure:
+        check.fail(Mismatch('samplers/source', 'domain', str(failure)))
+        return
+    sampler_output = None
+    if selected_samplers is not None:
+        check.data['selectedSourceSamplers'] = selected_samplers
+        actual_samplers = glb.json.get('samplers') or []
+        if len(actual_samplers) != len(selected_samplers):
+            check.fail(Mismatch('samplers', 'membership', 'GLB has %d samplers; selected source bindings require %r' %
+                                (len(actual_samplers), selected_samplers)))
+            return
+        sampler_output = {source: output for output, source in enumerate(selected_samplers)}
     for gi, gmat in enumerate(glb.json.get('materials', [])):
         dmat = dump.materials[pairing.material_map[gi]]
-        if rules.blend_plan_applies(dmat):
-            details.append({'material': gi, 'note': 'blend route: the transmission-route derived images are not reproduced'})
+        references = list(source_image_references(dmat))
+        invalid = [(path, index) for path, index in references
+                   if type(index) is not int or not 0 <= index < len(dump.images)]
+        if invalid:
+            check.fail(Mismatch('materials/%d/images' % gi, 'domain',
+                                'source image references outside the image domain: %r' % invalid))
             continue
+        plan, limitation = image_material_plan(dmat)
+        if plan is None:
+            detail = 'source-program image lowering has no independent expectation: ' + limitation
+            details.append({'material': gi, 'note': detail})
+            check.fail(Mismatch('materials/%d/images' % gi, 'unsupported-verification', detail))
+            continue
+        dmat = plan['material']
+        unlit = bool((dmat.get('source') or {}).get('unlit') if dmat.get('source') is not None else dmat.get('unlit'))
+        if plan['sourceProgram']:
+            check.data.setdefault('qualifiedSourcePrograms', []).append({'material': gi, 'recipe': plan['recipe'],
+                'binding': dmat['texture'], 'baseColor': dmat['baseColor']})
+            actual_base = (gmat.get('pbrMetallicRoughness') or {}).get('baseColorFactor', [1, 1, 1, 1])
+            if not bits_equal([f32(v) for v in actual_base], [f32(v) for v in dmat['baseColor']]):
+                check.fail(Mismatch('materials/%d/baseColorFactor' % gi, 'value',
+                                    'output factor does not match the independently projected source layer'))
+                return
+        if plan['recipe'] == 'brightness-alpha' and (gmat.get('alphaMode') != 'BLEND' or
+                'KHR_materials_unlit' in (gmat.get('extensions') or {})):
+            check.fail(Mismatch('materials/%d/alphaMode' % gi, 'value',
+                                'source-selected lit brightness-alpha fallback requires lit BLEND output'))
+            return
         packed = companion_packed(gmat, dmat)
         for role, getter, dump_key in GLB_BINDINGS:
             binding = getter(gmat)
-            if binding is None:
-                continue
             dbinding = dmat.get(dump_key)
+            if binding is None:
+                if dbinding is not None and (role == 'base-color' or not unlit):
+                    check.fail(Mismatch('materials/%d/%s' % (gi, role), 'binding',
+                                        'selected source material requires this texture binding, but the GLB omits it'))
+                    return
+                continue
             record = {'material': gi, 'role': role}
             if role == 'specular' and packed[0] is not None:
                 # ModelGltfMaterials.Clone (line 440, packSpecular): the specular binding is remapped to the prepared
@@ -787,7 +1235,17 @@ def check_images(result, glb, dump, pairing):
                 return
             else:
                 dump_image = dbinding['imageIndex']
+            mismatch = texture_binding_mismatch(glb, dump, dbinding, binding, sampler_output,
+                                                'materials/%d/%s' % (gi, role))
+            if mismatch is not None:
+                check.fail(mismatch)
+                check.data['images'] = details
+                return
             source_index, _ = glb.texture_image(binding['index'])
+            if type(source_index) is not int or not 0 <= source_index < len(glb.json.get('images') or []):
+                check.fail(Mismatch('materials/%d/%s' % (gi, role), 'image-domain',
+                                    'bound GLB image %r is absent or outside the image domain' % source_index))
+                return
             png, mime = glb.image_bytes(source_index)
             if mime != 'image/png' or not png.startswith(b'\x89PNG\r\n\x1a\n'):
                 check.fail(Mismatch('images/%d' % source_index, 'container', 'mimeType %r; the writer embeds PNG only' % mime))
@@ -798,7 +1256,8 @@ def check_images(result, glb, dump, pairing):
                 actual = np.asarray(im.convert('RGBA'), dtype=np.int16)
             record.update({'glbImage': source_index, 'dumpImage': dump_image, 'name': dump.images[dump_image].name})
             try:
-                expected, notes = expected_image_pixels(dump, dmat, role, dump_image, packed=packed)
+                expected, notes = expected_image_pixels(dump, dmat, role, dump_image, packed=packed,
+                                                       recipe=plan['recipe'] if role == 'base-color' else None)
             except OracleError as failure:
                 record['note'] = 'expectation unavailable: %s' % failure
                 details.append(record)
@@ -829,8 +1288,7 @@ def check_images(result, glb, dump, pairing):
     if check.passed is False:
         check.detail = summary
     elif compared == 0:
-        # Reachable only by an untextured mesh or by materials that are all on the blend route: an unavailable
-        # expectation has already failed the check above.
+        # Reachable only by an untextured mesh: every unsupported derivation has failed above.
         check.skip('no textured material binding compared (%s)' % summary)
     else:
         check.ok('%s, max per-channel difference %d/255' % (summary, worst))
@@ -1686,7 +2144,101 @@ def run_group_control(sample_id, glb_bytes, fidelity_path, dump, pairing, pristi
 # MASK control and the group control (on the summarized variant of the set, ``gate1a_synthetic.write_summarized_set``,
 # since the pristine set's carrier is schema 1). The two image controls and the UV shift are reached by every textured
 # corpus sample.
-SYNTHETIC_CONTROLS = GEOMETRY_CONTROL_ORDER + (CONTROL_MASK, CONTROL_GROUP)
+CONTROL_DRAW_PRIMITIVE = 'one selected Render primitive removed from a copy of the GLB'
+CONTROL_DRAW_MATERIAL = 'one selected primitive material binding changed in a copy of the GLB'
+DRAW_CONTROLS = (CONTROL_DRAW_PRIMITIVE, CONTROL_DRAW_MATERIAL)
+SYNTHETIC_CONTROLS = GEOMETRY_CONTROL_ORDER + (CONTROL_MASK, CONTROL_GROUP) + DRAW_CONTROLS
+
+
+def run_draw_control(name, sample_id, glb_bytes, dump, work_dir, selection_mode='Default'):
+    """Mutate emitted membership/bindings while retaining the source and unchanged fidelity as the oracle."""
+    glb = Glb(glb_bytes)
+    pristine = HopResult('B-draw-pristine', sample_id)
+    check_draw_membership(pristine, glb, dump, selection_mode)
+    baseline = pristine.checks[-1]
+    control = {'name': name, 'detected': None, 'detail': None, 'pristinePassed': baseline.passed is True}
+    if baseline.passed is not True:
+        control['detail'] = 'not applicable: the pristine source-derived draw membership already fails'
+        return control
+    document = copy.deepcopy(glb.json)
+    target = None
+    for mesh_index, mesh in enumerate(document.get('meshes') or []):
+        for primitive_index, primitive in enumerate(mesh.get('primitives') or []):
+            if name == CONTROL_DRAW_PRIMITIVE:
+                mesh['primitives'].pop(primitive_index)
+                target = ('draw/meshes/%d/primitives' % mesh_index, 'membership')
+            elif name == CONTROL_DRAW_MATERIAL and primitive.get('material') is not None:
+                materials = document.get('materials') or []
+                if len(materials) > 1:
+                    primitive['material'] = (primitive['material'] + 1) % len(materials)
+                else:
+                    primitive.pop('material')
+                target = ('draw/meshes/%d/primitives/%d/material' % (mesh_index, primitive_index), 'binding')
+            if target is not None:
+                break
+        if target is not None:
+            break
+    if target is None:
+        control['detail'] = 'not applicable: no selected %s to mutate' % (
+            'Render primitive' if name == CONTROL_DRAW_PRIMITIVE else 'primitive material binding')
+        return control
+    mutated = rebuild_glb(document, bytes(glb.bin))
+    probe = HopResult('B-draw-control', sample_id)
+    check_draw_membership(probe, Glb(mutated), dump, selection_mode)
+    first = probe.checks[-1].mismatches[0] if probe.checks[-1].mismatches else None
+    control['detected'] = first is not None and (first.where, first.kind) == target
+    control['expectedMismatchWhere'] = target[0]
+    control['firstMismatch'] = first.to_dict() if first is not None else None
+    control['detail'] = '%s at %s, with the source and fidelity untouched' % (
+        'mismatch detected' if control['detected'] else 'NOT detected', target[0])
+    os.makedirs(work_dir, exist_ok=True)
+    filename = 'control-draw-primitive.glb' if name == CONTROL_DRAW_PRIMITIVE else 'control-draw-material.glb'
+    path = os.path.join(work_dir, filename)
+    with open(path, 'wb') as output:
+        output.write(mutated)
+    control['files'] = {'glb': path, 'glbSha256': sha256_bytes(mutated)}
+    return control
+
+
+def synthetic_draw_control_exercise(name, work_dir=None, pristine_set=None):
+    """Exercise the production mutation against hand-built geometry with one actually used source material."""
+    import gate1a_synthetic
+    work_dir = work_dir or tempfile.mkdtemp(prefix='gate1a-draw-synthetic-')
+    artifacts = (pristine_set or gate1a_synthetic.write_pristine_set)(work_dir)
+    # The older accessor fixture deliberately retains an unbound MASK material. Give this separate draw fixture
+    # a real binding in both independent documents; persist those exact pristine bytes for its receipt.
+    with open(artifacts['dump'], encoding='utf-8') as stream:
+        envelope = json_loads(stream.read())
+    envelope['document']['meshes'][0]['primitives'][0]['materialIndex'] = 0
+    if not envelope['document'].get('nodes'):
+        envelope['document']['nodes'] = [{'name': 'draw-root', 'meshIndex': 0, 'children': []}]
+        envelope['document']['scenes'] = [{'rootNodeIndices': [0]}]
+    with open(artifacts['dump'], 'w', encoding='utf-8', newline='\n') as stream:
+        json.dump(envelope, stream)
+    glb = Glb(artifacts['glbBytes'])
+    document = copy.deepcopy(glb.json)
+    document['meshes'][0]['primitives'][0]['material'] = 0
+    if not document.get('nodes'):
+        document['nodes'] = [{'name': 'draw-root', 'mesh': 0}]
+        document['scenes'] = [{'nodes': [0]}]
+    glb_bytes = rebuild_glb(document, bytes(glb.bin))
+    path = os.path.join(work_dir, 'draw-model.glb')
+    with open(path, 'wb') as stream:
+        stream.write(glb_bytes)
+    dump = Dump(artifacts['dump'])
+    baseline = HopResult('B-draw-synthetic', 'source-selected synthetic')
+    check_draw_membership(baseline, Glb(glb_bytes), dump)
+    control = run_draw_control(name, baseline.sample_id, glb_bytes, dump, work_dir)
+    pristine = baseline.checks[-1]
+    return {'control': name, 'detected': control.get('detected') is True and pristine.passed is True,
+            'verdict': control.get('detected'), 'pristinePassed': pristine.passed is True,
+            'detail': control.get('detail'), 'expectedMismatchWhere': control.get('expectedMismatchWhere'),
+            'firstMismatch': control.get('firstMismatch'),
+            'artifactSha256': {'dump': sha256_bytes(json.dumps(envelope).encode('utf-8')),
+                               'glb': sha256_bytes(glb_bytes),
+                               'mutatedGlb': (control.get('files') or {}).get('glbSha256')},
+            'pristineChecks': [{'name': pristine.name, 'status': pristine.to_dict()['status']}],
+            'workDir': work_dir}
 
 
 def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
@@ -1711,6 +2263,8 @@ def synthetic_control_exercise(control_name, work_dir=None, pristine_set=None):
     ``files`` and ``workDir``."""
     if control_name not in SYNTHETIC_CONTROLS:
         return None
+    if control_name in DRAW_CONTROLS:
+        return synthetic_draw_control_exercise(control_name, work_dir, pristine_set)
     import gate1a_synthetic  # imported here: gate1a_synthetic takes rebuild_glb from this module
     build_set = pristine_set or (gate1a_synthetic.write_summarized_set if control_name == CONTROL_GROUP
                                  else gate1a_synthetic.write_pristine_set)
@@ -1790,8 +2344,11 @@ def run(sample, validator, work_dir):
         dump = pairing = None
         if sample.get('dump'):
             dump = Dump(sample['dump'])
-            pairing = GlbDumpPairing(glb, dump)
-            check_nodes(result, glb, dump, pairing)
+            membership = check_draw_membership(result, glb, dump, sample.get('layerSelection', 'Default'))
+            if membership is None:
+                return result
+            pairing = GlbDumpPairing(glb, dump, membership)
+            check_nodes(result, glb, dump, pairing, sample.get('layerSelection', 'Default'))
             check_geometry(result, glb, dump, pairing)
             check_materials(result, glb, dump, pairing)
             check_images(result, glb, dump, pairing)
@@ -1803,6 +2360,9 @@ def run(sample, validator, work_dir):
             result.check('fidelity rows').skip('no fidelity JSON supplied')
         if dump is not None:
             run_controls(result, glb_bytes, glb, dump, pairing, validator, work_dir, sample.get('fidelity'))
+            for name in DRAW_CONTROLS:
+                result.controls.append(run_draw_control(name, result.sample_id, glb_bytes, dump, work_dir,
+                                                        sample.get('layerSelection', 'Default')))
     except OracleError as failure:
         result.error = str(failure)
     except Exception as failure:  # noqa: BLE001 - an oracle defect must reach the receipt, not abort the run
