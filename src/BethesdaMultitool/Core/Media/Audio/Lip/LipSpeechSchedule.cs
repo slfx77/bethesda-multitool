@@ -1,0 +1,317 @@
+using System.Globalization;
+
+namespace BethesdaMultitool.Core.Media.Audio.Lip;
+
+/// <summary>The New Vegas speech keyframe queue for one decoded LIP grid and one explicit fSpeechDelay value.</summary>
+/// <remarks>
+///     <para>
+///         Follows Shared docs/m5-lip-clock-binding.md:56-81. For the signed source start s, the setting d and the
+///         single-precision dt = 1/30: q = max(-s, 0) * dt; r = min(q, 0.2); A = trunc_float32((q + d) * 1000) / 1000;
+///         queue time = decoded audio position + A; row j's target endpoint is r + (j + 1) * dt - A seconds of
+///         decoded audio. The queue holds an r-second neutral transition, one dt keyframe per row and a 0.2-second
+///         neutral tail, in that order.
+///     </para>
+///     <para>
+///         Every update blends the current weights toward the queue head by the head's accumulated elapsed time over
+///         its duration (MergeMorphDataFrom slot 0x1C, not the speed-limited UpdateToTarget), and a head whose
+///         duration has elapsed is consumed. The result therefore depends on the update cadence, so a sample is
+///         defined by an explicit cadence and a replay from neutral. Float rounding, FMA and hardware audio latency
+///         are not claimed bit-exact, and nothing here maps channels to geometry. <see cref="EvaluateByReplay" /> is
+///         the full-replay reference for the cursor optimization, not an independent engine oracle.
+///     </para>
+///     <para>
+///         The engine rejects a whole phoneme keyframe when any phoneme lies outside [0, 1] while still queueing the
+///         modifiers, which would desynchronize the two queues; such a source, and a modifier holding the
+///         maximum-magnitude float sentinel, is reported unsupported instead of being shortened or clamped. Under
+///         that admission both native queues receive their keyframes in lockstep, so one 33-channel queue models
+///         them; the spec does not document separate per-queue transitions or tails.
+///     </para>
+/// </remarks>
+public sealed class LipSpeechSchedule
+{
+    /// <summary>The single-precision keyframe duration the engine submits for every LIP row.</summary>
+    public const float RowDurationSeconds = 1f / 30f;
+
+    /// <summary>The bound on the initial neutral transition.</summary>
+    public const float MaximumInitialTransitionSeconds = 0.2f;
+
+    /// <summary>The duration of the neutral target appended after the last row.</summary>
+    public const float NeutralTailSeconds = 0.2f;
+
+    /// <summary>The leading channels that are phonemes; the engine admits a phoneme row only inside [0, 1].</summary>
+    public const int PhonemeChannelCount = 16;
+
+    /// <summary>The fastest explicit preview cadence, in updates per second.</summary>
+    public const int MaximumUpdatesPerSecond = 1000;
+
+    /// <summary>How far past the end of the queue a position is still replayed; later positions read that same state.</summary>
+    public const double ReplayMarginSeconds = 1.0;
+
+    private readonly double[] _durations;
+    private readonly float[] _targets;
+
+    /// <summary>Takes ownership of the copied keyframe arrays; the first duration is r and the row count is implied.</summary>
+    private LipSpeechSchedule(int startingFrame, float speechDelaySeconds, float leadInSeconds,
+        int audioDelayMilliseconds, double[] durations, float[] targets)
+    {
+        StartingFrame = startingFrame;
+        RowCount = durations.Length - 2;
+        SpeechDelaySeconds = speechDelaySeconds;
+        LeadInSeconds = leadInSeconds;
+        InitialTransitionSeconds = (float)durations[0];
+        AudioDelayMilliseconds = audioDelayMilliseconds;
+        _durations = durations;
+        _targets = targets;
+        var total = 0d;
+        foreach (var duration in durations)
+        {
+            total += duration;
+        }
+
+        QueueDurationSeconds = total;
+    }
+
+    /// <summary>The number of weights in one sample: sixteen phonemes then seventeen modifiers, in LIP track order.</summary>
+    public static int ChannelCount => LipTimeline.Tracks.Count;
+
+    /// <summary>The source's signed starting-frame field, s.</summary>
+    public int StartingFrame { get; }
+
+    /// <summary>The number of source rows queued between the two neutral keyframes.</summary>
+    public int RowCount { get; }
+
+    /// <summary>The explicit effective fSpeechDelay setting, d, in seconds.</summary>
+    public float SpeechDelaySeconds { get; }
+
+    /// <summary>The single-precision lead q = max(-s, 0) * dt, in seconds.</summary>
+    public float LeadInSeconds { get; }
+
+    /// <summary>The initial neutral transition r = min(q, 0.2), in seconds.</summary>
+    public float InitialTransitionSeconds { get; }
+
+    /// <summary>The audio start delay from queue submission, truncated to whole milliseconds as PlayAfter receives it.</summary>
+    public int AudioDelayMilliseconds { get; }
+
+    /// <summary>The audio start delay A, in seconds.</summary>
+    public double AudioDelaySeconds => AudioDelayMilliseconds / 1000d;
+
+    /// <summary>The number of queued keyframes: the initial transition, every row and the neutral tail.</summary>
+    public int KeyframeCount => _durations.Length;
+
+    /// <summary>The sum of every keyframe duration, measured in queue time from submission.</summary>
+    public double QueueDurationSeconds { get; }
+
+    /// <summary>Builds the queue, copying the source grid so later evaluation never touches the timeline.</summary>
+    /// <param name="timeline">A decoded revision-one LIP grid.</param>
+    /// <param name="speechDelaySeconds">The explicitly resolved effective fSpeechDelay; finite negative values are retained by the resolver but unsupported for scheduling.</param>
+    /// <param name="cancellationToken">Cancels admission and copying.</param>
+    /// <returns>An immutable schedule.</returns>
+    /// <exception cref="ArgumentNullException">The timeline is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The delay is not finite.</exception>
+    /// <exception cref="NotSupportedException">The finite delay is negative or the source is outside the verified preview profile.</exception>
+    public static LipSpeechSchedule Create(LipTimeline timeline, float speechDelaySeconds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(timeline);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!float.IsFinite(speechDelaySeconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(speechDelaySeconds), speechDelaySeconds,
+                "fSpeechDelay must be a finite number of seconds.");
+        }
+
+        if (speechDelaySeconds < 0f)
+        {
+            throw new NotSupportedException(
+                "A negative fSpeechDelay remains valid source information but is unsupported by the speech preview schedule; it is not clamped or replaced.");
+        }
+
+        var channels = ChannelCount;
+        var rows = timeline.FrameCount;
+        var targets = new float[checked((rows + 2) * channels)];
+        for (var row = 0; row < rows; row++)
+        {
+            if ((row & 1023) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            for (var channel = 0; channel < channels; channel++)
+            {
+                var value = timeline.GetValue(row, channel);
+                if (channel < PhonemeChannelCount && value is < 0f or > 1f)
+                {
+                    throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                        $"LIP row {row} sets phoneme {LipTimeline.Tracks[channel].Name} to {value:R}, outside [0, 1]. The engine rejects that whole phoneme keyframe but still queues the row's modifiers, so the preview reports the source unsupported instead of desynchronizing the queues."));
+                }
+
+                if (channel >= PhonemeChannelCount && Math.Abs(value) >= float.MaxValue)
+                {
+                    throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                        $"LIP row {row} sets modifier {LipTimeline.Tracks[channel].Name} to the maximum-magnitude float sentinel, which is outside the verified preview profile."));
+                }
+
+                targets[(row + 1) * channels + channel] = value;
+            }
+        }
+
+        var leadFrames = timeline.StartingFrame < 0 ? -(long)timeline.StartingFrame : 0L;
+        var leadIn = (float)((float)leadFrames * RowDurationSeconds);
+        var initialTransition = MathF.Min(leadIn, MaximumInitialTransitionSeconds);
+        var scaled = (float)((float)(leadIn + speechDelaySeconds) * 1000f);
+        if (scaled >= 2147483648f)
+        {
+            throw new NotSupportedException("The LIP lead and fSpeechDelay exceed the audio delay's millisecond range.");
+        }
+
+        var durations = new double[rows + 2];
+        durations[0] = initialTransition;
+        for (var keyframe = 1; keyframe <= rows; keyframe++)
+        {
+            durations[keyframe] = RowDurationSeconds;
+        }
+
+        durations[rows + 1] = NeutralTailSeconds;
+        cancellationToken.ThrowIfCancellationRequested();
+        return new LipSpeechSchedule(timeline.StartingFrame, speechDelaySeconds, leadIn, (int)scaled, durations,
+            targets);
+    }
+
+    /// <summary>Returns row j's target endpoint, r + (j + 1) * dt - A, in seconds of decoded audio.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The row is outside the source grid.</exception>
+    public double GetRowEndpointSeconds(int row)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, RowCount);
+        return InitialTransitionSeconds + (row + 1d) * RowDurationSeconds - AudioDelaySeconds;
+    }
+
+    /// <summary>Converts a decoded audio position into queue time since submission: position + A.</summary>
+    public double GetQueueTimeSeconds(double audioPositionSeconds) => audioPositionSeconds + AudioDelaySeconds;
+
+    /// <summary>Returns one keyframe's duration in seconds: r for the first, dt for each row, 0.2 for the tail.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The keyframe index is outside the queue.</exception>
+    public double GetKeyframeDurationSeconds(int keyframe)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(keyframe);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(keyframe, KeyframeCount);
+        return _durations[keyframe];
+    }
+
+    /// <summary>Returns one keyframe's target weight; the first and last keyframes are neutral (zero).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The keyframe or channel index is outside the queue.</exception>
+    public float GetKeyframeTarget(int keyframe, int channel)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(keyframe);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(keyframe, KeyframeCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(channel);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(channel, ChannelCount);
+        return _targets[keyframe * ChannelCount + channel];
+    }
+
+    /// <summary>
+    ///     Writes the 33 weights at a decoded audio position by replaying the queue from neutral at a fixed cadence:
+    ///     every complete cadence step since submission, then one fractional step for the remainder.
+    /// </summary>
+    /// <param name="audioPositionSeconds">Seconds since the first decoded audio sample; earlier positions read neutral.</param>
+    /// <param name="updatesPerSecond">The explicit preview cadence, 1 to <see cref="MaximumUpdatesPerSecond" />.</param>
+    /// <param name="destination">Receives the weights in LIP track order; at least <see cref="ChannelCount" /> long.</param>
+    /// <param name="cancellationToken">Cancels the replay.</param>
+    /// <exception cref="ArgumentException">The position is not finite or the destination is too short.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The cadence is outside the supported range.</exception>
+    public void EvaluateByReplay(double audioPositionSeconds, int updatesPerSecond, Span<float> destination,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireDestination(destination);
+        Partition(audioPositionSeconds, updatesPerSecond, out var steps, out var remainder);
+        var current = destination[..ChannelCount];
+        current.Clear();
+        var head = 0;
+        var headElapsed = 0d;
+        var stepSeconds = 1d / updatesPerSecond;
+        for (var step = 0L; step < steps; step++)
+        {
+            if ((step & 4095) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            Advance(ref head, ref headElapsed, current, stepSeconds);
+        }
+
+        if (remainder > 0d)
+        {
+            Advance(ref head, ref headElapsed, current, remainder);
+        }
+    }
+
+    /// <summary>Rejects a cadence outside 1 to <see cref="MaximumUpdatesPerSecond" /> updates per second.</summary>
+    internal static void ValidateCadence(int updatesPerSecond)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(updatesPerSecond, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(updatesPerSecond, MaximumUpdatesPerSecond);
+    }
+
+    /// <summary>Requires room for one complete sample.</summary>
+    internal static void RequireDestination(Span<float> destination)
+    {
+        if (destination.Length < ChannelCount)
+        {
+            throw new ArgumentException("The destination must hold one weight per LIP track.", nameof(destination));
+        }
+    }
+
+    /// <summary>
+    ///     Splits a position into complete cadence steps and a fractional remainder, after clamping queue time to
+    ///     [0, <see cref="QueueDurationSeconds" /> + <see cref="ReplayMarginSeconds" />].
+    /// </summary>
+    internal void Partition(double audioPositionSeconds, int updatesPerSecond, out long steps, out double remainder)
+    {
+        if (!double.IsFinite(audioPositionSeconds))
+        {
+            throw new ArgumentException("The audio position must be finite.", nameof(audioPositionSeconds));
+        }
+
+        ValidateCadence(updatesPerSecond);
+        var queueTime = Math.Clamp(GetQueueTimeSeconds(audioPositionSeconds), 0d,
+            QueueDurationSeconds + ReplayMarginSeconds);
+        steps = (long)Math.Floor(queueTime * updatesPerSecond);
+        remainder = Math.Max(0d, queueTime - steps * (1d / updatesPerSecond));
+    }
+
+    /// <summary>
+    ///     Applies one update of <paramref name="seconds" />: heads whose duration has elapsed are consumed (their
+    ///     targets become current), then the current weights move toward the remaining head by its accumulated
+    ///     elapsed time over its duration.
+    /// </summary>
+    internal void Advance(ref int head, ref double headElapsed, Span<float> current, double seconds)
+    {
+        if (head >= _durations.Length)
+        {
+            return;
+        }
+
+        var channels = ChannelCount;
+        headElapsed += seconds;
+        while (head < _durations.Length && headElapsed >= _durations[head])
+        {
+            headElapsed -= _durations[head];
+            _targets.AsSpan(head * channels, channels).CopyTo(current);
+            head++;
+        }
+
+        if (head >= _durations.Length)
+        {
+            headElapsed = 0d;
+            return;
+        }
+
+        var fraction = (float)(headElapsed / _durations[head]);
+        var target = _targets.AsSpan(head * channels, channels);
+        for (var channel = 0; channel < channels; channel++)
+        {
+            current[channel] += (target[channel] - current[channel]) * fraction;
+        }
+    }
+}

@@ -1,16 +1,21 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.Core.Media.Audio.Lip;
+using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Media.Audio.Lip;
 
 /// <summary>Opt-in differential verification against explicit independently decoded private corpus manifests.</summary>
+[Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
 public sealed class LipCorpusTests
 {
+    /// <summary>Requires the repository's explicit real-asset test opt-in.</summary>
+    public LipCorpusTests() => BucketBTestGuard.SkipUnlessEnabled();
+
     /// <summary>Checks every listed file against independent counts, offsets, ranges and available input hashes.</summary>
     [Fact]
-    [Trait("Category", "Corpus")]
     public void MatchesIndependentManifest()
     {
         var root = Environment.GetEnvironmentVariable("BMT_LIP_CORPUS_ROOT");
@@ -29,7 +34,9 @@ public sealed class LipCorpusTests
                 Assert.False(Path.IsPathRooted(withinRoot) || withinRoot == ".." || withinRoot.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal));
                 var bytes = File.ReadAllBytes(file);
                 if (row.TryGetProperty("sha256", out var expectedHash))
+                {
                     Assert.Equal(expectedHash.GetString(), Convert.ToHexStringLower(SHA256.HashData(bytes)));
+                }
                 var timeline = LipDecoder.Decode(bytes, TestContext.Current.CancellationToken);
                 Assert.Equal(row.GetProperty("n").GetInt32(), timeline.FrameCount);
                 Assert.Equal(row.GetProperty("start").GetInt32(), timeline.StartingFrame);
