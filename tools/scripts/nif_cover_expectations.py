@@ -62,6 +62,21 @@ SCOPE AND PAYLOADS (2026-09-25, cut 1b)
                      probe's float by packing it as a binary32: exact for every non-NaN value.
     At scope cut1b the tags include the probe's anim:* cover vocabulary when --payloads is given.
 
+SCOPE CUT2 (cut 2, K1, 2026-10-03)
+    --scope cut2 runs the probe at its scope 'cut2' (the cut-1a walk plus the 20.0.0.4 scene-graph walk of the probe's
+    LEGACY SCENE GRAPHS), so a record is the cut-1a record with probeScope 'cut2' and probePayloads (as for any other
+    non-default scope), plus two families written ONLY at this scope:
+      A1  nodeGraph  {i: facts} for every parsed NiAVObject block (the av_facts predicate): its type, inline or table
+                     name, stored flags, translation, the nine rotation floats in file order, scale, extra data refs,
+                     controller, properties and collision refs, and for a node its children (null children as -1) and
+                     effects; with footerRoots, the footer's root block indices read after the WALKED last block (a
+                     20.0.0.4 header stores no block sizes, so the header-size footer of the cameras family does not
+                     apply). Every float is the exact double of the stored float32.
+      A1  sequences  {i: facts} for every parsed NiControllerSequence: name, cycle, frequency, start and stop, weight,
+                     accumulation root and each controlled block's target, controller type, interpolator and priority
+                     (palette-resolved at 20.0.0.4), with the text keys of its NiTextKeyExtraData.
+    The checked-in cut2-nif-k1-expectations.jsonl is this scope over cut2-nif-k1-cover-manifest.json, with --no-fallback.
+
 VERIFY-ONLY
     --no-fallback limits the chain to the manifest's own candidates (source, then alsoIn), in both modes.
     --verify-only resolves every manifest file through the same candidate chain and checks its SHA-256 and size,
@@ -71,7 +86,7 @@ VERIFY-ONLY
 
 USAGE
     python nif_cover_expectations.py --manifest <manifest.json> --out <expectations.jsonl>
-        [--sample <Sample dir>] [--probe-dir <tools/scripts>] [--limit N] [--scope cut1a|cut1b] [--payloads]
+        [--sample <Sample dir>] [--probe-dir <tools/scripts>] [--limit N] [--scope cut1a|cut1b|cut2] [--payloads]
     python nif_cover_expectations.py --manifest <manifest.json> --verify-only [--sample ...]
     Prints the resolver coverage (resolved / unresolved with the unresolved list) and the output size.
 """
@@ -573,6 +588,58 @@ def camera_facts(p, blocks, header, data):
     return out
 
 
+def walked_footer_roots(header, data, blocks):
+    """The footer root block indices read after the last WALKED block (num roots + refs; -1 for a null root), or []
+    when a block has no walked size or the footer does not end exactly at EOF. Used at scope cut2, where a 20.0.0.4
+    header stores no block sizes."""
+    if not blocks or any(not isinstance(b.get('size'), int) or b.get('offset') is None for b in blocks):
+        return []
+    pos = blocks[-1]['offset'] + blocks[-1]['size']
+    end = '>' if header['bigEndian'] else '<'
+    if pos + 4 > len(data):
+        return []
+    count = struct.unpack_from(end + 'I', data, pos)[0]
+    if pos + 4 + 4 * count != len(data):
+        return []
+    return [-1 if r == 0xFFFFFFFF else r for r in struct.unpack_from(end + 'I' * count, data, pos + 4)]
+
+
+def node_graph_facts(blocks):
+    """{i: facts} for every parsed NiAVObject block (see SCOPE CUT2, the nodeGraph family)."""
+    out = {}
+    for b in blocks:
+        if not b.get('parsed'):
+            continue
+        if 'rotation' in b and 'flags' in b and 'translation' in b and b['type'] != 'NiSkinData':
+            f = {'type': b['type'], 'name': b.get('name'), 'flags': b['flags'], 'translation': list(b['translation']),
+                 'rotation': list(b['rotation']), 'scale': b['scale'], 'extraData': b['extraData'],
+                 'controller': b['controller'], 'properties': b['properties'], 'collision': b['collision']}
+            if 'children' in b:
+                f['children'] = b['children']
+                f['effects'] = b['effects']
+            out[str(b['i'])] = f
+    return out
+
+
+def sequence_facts(blocks):
+    """{i: facts} for every parsed NiControllerSequence (see SCOPE CUT2, the sequences family)."""
+    out = {}
+    for b in blocks:
+        if not b.get('parsed') or b['type'] != 'NiControllerSequence':
+            continue
+        f = {'name': b['name'], 'cycleType': b['cycleType'], 'frequency': b['frequency'], 'startTime': b['startTime'],
+             'stopTime': b['stopTime'], 'weight': b['weight'], 'accumRootName': b['accumRootName'],
+             'controlledBlocks': [{'nodeName': cb['nodeName'], 'controllerType': cb['controllerType'],
+                                   'interpolator': cb['interpolator'], 'priority': cb.get('priority')}
+                                  for cb in b['controlledBlocks']]}
+        keys = b['textKeys']
+        tb = blocks[keys] if 0 <= keys < len(blocks) else None
+        if tb is not None and tb.get('parsed') and tb['type'] == 'NiTextKeyExtraData':
+            f['textKeys'] = [{'time': k['time'], 'value': k['value']} for k in tb['textKeys']]
+        out[str(b['i'])] = f
+    return out
+
+
 def build_record(p, rec, data, label, step, scope='cut1a', payloads=False):
     probe = p.probe_bytes(data, want_details=True, platform='auto', source=rec['source'], payloads=payloads,
                           scope=scope)
@@ -684,6 +751,14 @@ def build_record(p, rec, data, label, step, scope='cut1a', payloads=False):
     cameras = camera_facts(p, blocks, header, data)
     if cameras:
         out['cameras'] = cameras
+    if scope == 'cut2':
+        graph = node_graph_facts(blocks)
+        if graph:
+            out['nodeGraph'] = graph
+            out['footerRoots'] = walked_footer_roots(header, data, blocks)
+        sequences = sequence_facts(blocks)
+        if sequences:
+            out['sequences'] = sequences
     if payloads:
         out['animation'] = animation_facts(p, blocks, scope)
         out['payloads'] = [{'i': b['i'], 'type': b['type'], 'payload': b['payload']} for b in blocks if 'payload' in b]
@@ -771,8 +846,9 @@ def main(argv=None):
                     os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Sample'))
     ap.add_argument('--probe-dir', default=os.path.dirname(os.path.abspath(__file__)))
     ap.add_argument('--limit', type=int, default=0)
-    ap.add_argument('--scope', choices=('cut1a', 'cut1b'), default='cut1a',
-                    help='the probe scope (see SCOPE AND PAYLOADS; default cut1a, the cut-1a record byte for byte)')
+    ap.add_argument('--scope', choices=('cut1a', 'cut1b', 'cut2'), default='cut1a',
+                    help='the probe scope (see SCOPE AND PAYLOADS and SCOPE CUT2; default cut1a, the cut-1a record '
+                         'byte for byte)')
     ap.add_argument('--payloads', action='store_true', help='decode the animation payloads (see SCOPE AND PAYLOADS)')
     ap.add_argument('--no-fallback', action='store_true',
                     help="resolve through the manifest's own source and alsoIn candidates only, never a Data folder")

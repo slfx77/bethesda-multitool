@@ -265,15 +265,19 @@ internal sealed class NifModelTargetNames
         return index;
     }
 
-    /// <summary>Every placed node's resolved NiObjectNET Name, in block order.</summary>
+    /// <summary>
+    ///     Every placed node's NiObjectNET Name with bytes, in block order: a resolved string-table entry, or since cut-2
+    ///     slice K1 the inline string of a 20.0.0.4 node (<see cref="NifModelNodeFacts.NameBytes" />), compared by the
+    ///     same exact bytes.
+    /// </summary>
     private static List<NifModelTargetName> ObjectNames(NifModelNodeGraph graph)
     {
         var names = new List<NifModelTargetName>(graph.FactsByBlock.Count);
         foreach (var (block, facts) in graph.FactsByBlock.OrderBy(static pair => pair.Key))
         {
-            if (facts.NameValue.IsResolved)
+            if (facts.HasNameBytes)
             {
-                names.Add(new NifModelTargetName(facts.NameValue.RawBytes, block));
+                names.Add(new NifModelTargetName(facts.NameBytes, block));
             }
         }
 

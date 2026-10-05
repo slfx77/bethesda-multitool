@@ -383,10 +383,11 @@ public sealed class MeshDebugCommandTests : IDisposable
     /// <summary>
     ///     The variants are exactly the probe's evidence for the ten scene-graph keys, since cut-1b slice 10 the
     ///     twenty-four .kf stream keys (every BS version a .kf is read at, both byte orders, with the .kf suffix) and
-    ///     since cut 2 the two little-endian 20.0.0.4 .kf keys (user 10 and 11 at BS 11), and the default units are the
-    ///     resolver's no-game answer. Controls: a scene graph at an animation-only BS version (BS 24) and a 20.0.0.4
-    ///     scene graph probe Unsupported and their evidence is not listed; no rule keeps the retired 'later-cut(1b)'
-    ///     handling.
+    ///     since cut 2 the two little-endian 20.0.0.4 .kf keys (user 10 and 11 at BS 11), since cut-2 slice K1 the two
+    ///     20.0.0.4 scene graphs read for their nodes (the same identities, the scene-graph suffix), and the default units
+    ///     are the resolver's no-game answer. Controls: a scene graph at an animation-only BS version (BS 24) and a
+    ///     20.0.0.4 scene graph with a block type outside the K1 bound probe Unsupported and their evidence is not listed;
+    ///     no rule keeps the retired 'later-cut(1b)' handling.
     /// </summary>
     [Fact]
     public void FormatMetadata_VariantsAreTheKeysTheProbeSupports()
@@ -421,10 +422,14 @@ public sealed class MeshDebugCommandTests : IDisposable
             var probe = NifModelTestSupport.Probe(NifKf2004Fixtures.Build(userVersion: userVersion));
             Assert.Equal(ModelProbeKind.Supported, probe.Kind);
             Assert.Contains(probe.Evidence!.Description, metadata.SupportedVariants);
+            var skeleton = NifModelTestSupport.Probe(NifKf2004Fixtures.BuildSkeleton(userVersion));
+            Assert.Equal(ModelProbeKind.Supported, skeleton.Kind);
+            Assert.EndsWith(NifModelProbe.LegacySceneGraphSuffix, skeleton.Evidence!.Description, StringComparison.Ordinal);
+            Assert.Contains(skeleton.Evidence.Description, metadata.SupportedVariants);
         }
 
         Assert.Equal((NifTestFileBuilder.CutOneABsVersions.Length + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-                     NifModelProbe.LegacyKfUserVersions.Count,
+                     NifModelProbe.LegacyKfUserVersions.Count * 2,
             metadata.SupportedVariants.Count);
         var deferred = NifModelTestSupport.Probe(NifModelTestSupport.SingleTriShape(Streams(QuadVertices),
             QuadTriangles, false, 24));
@@ -435,6 +440,7 @@ public sealed class MeshDebugCommandTests : IDisposable
         Assert.DoesNotContain(legacySceneGraph.Evidence!.Description, metadata.SupportedVariants);
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "kf-stream");
         Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "kf-stream-20004");
+        Assert.Contains(metadata.AdmissionRules, rule => rule.Id == "scene-graph-20004");
         Assert.DoesNotContain(metadata.AdmissionRules,
             rule => rule.Handling.Contains("later-cut(1b)", StringComparison.Ordinal));
         Assert.Equal(GameProfiles.For(BethesdaGame.FalloutNewVegas).Units.MetersPerUnit,

@@ -10,12 +10,37 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </summary>
 internal sealed class NifModelNodeFacts
 {
+    /// <summary>
+    ///     The name source of a name stored inline (cut-2 slice K1): nif.xml <c>string</c> is an inline SizedString until
+    ///     20.0.0.5 (nif.xml:5613-5623), so a 20.0.0.4 node carries its name bytes in the block, with no string-table index.
+    /// </summary>
+    public const string InlineNameSource = "inline";
+
     /// <summary>Creates the facts for one block.</summary>
+    /// <param name="blockIndex">The block's index in the header block table.</param>
+    /// <param name="typeName">The block's type name.</param>
+    /// <param name="role">The node role from the block type.</param>
+    /// <param name="nameValue">
+    ///     The decoded NiObjectNET Name: a <see cref="NifStringValue" /> (a header string-table index, 20.1.0.3 and later)
+    ///     or a <see cref="NifSizedStringValue" /> (the inline string of the 20.0.0.4 key, cut-2 slice K1).
+    /// </param>
+    /// <param name="name">The display name.</param>
+    /// <param name="nameSource">Where the display name came from.</param>
+    /// <param name="flags">The NiAVObject Flags as stored.</param>
+    /// <param name="translation">The stored Translation.</param>
+    /// <param name="rowMajorRotation">The stored Matrix33 floats in file order.</param>
+    /// <param name="scale">The stored Scale.</param>
+    /// <param name="transform">The TRS rule's outcome.</param>
+    /// <param name="childBlocks">The non-null child block indices in stored order.</param>
+    /// <param name="nullChildOrdinals">The ordinals of null Children entries.</param>
+    /// <param name="childSlotCount">The stored Children array length.</param>
+    /// <param name="palette">The NiDefaultAVObjectPalette entry that names the block, or null.</param>
+    /// <exception cref="ArgumentException"><paramref name="nameValue" /> is neither string shape.</exception>
     public NifModelNodeFacts(
         int blockIndex,
         string typeName,
         SceneNodeRole role,
-        NifStringValue nameValue,
+        NifValue nameValue,
         string name,
         string nameSource,
         NifIntegerValue flags,
@@ -28,6 +53,14 @@ internal sealed class NifModelNodeFacts
         int childSlotCount,
         NifModelPaletteEntry? palette = null)
     {
+        ArgumentNullException.ThrowIfNull(nameValue);
+        if (nameValue is not (NifStringValue or NifSizedStringValue))
+        {
+            throw new ArgumentException(
+                $"A node name is a string-table reference or an inline string, not a {nameValue.Kind} value.",
+                nameof(nameValue));
+        }
+
         BlockIndex = blockIndex;
         TypeName = typeName;
         Role = role;
@@ -57,17 +90,51 @@ internal sealed class NifModelNodeFacts
     /// </summary>
     public SceneNodeRole Role { get; }
 
-    /// <summary>The decoded NiObjectNET Name (string-table index plus raw bytes).</summary>
-    public NifStringValue NameValue { get; }
+    /// <summary>
+    ///     The decoded NiObjectNET Name: a <see cref="NifStringValue" /> (string-table index plus raw bytes) or, at the
+    ///     20.0.0.4 key (cut-2 slice K1), the inline <see cref="NifSizedStringValue" />.
+    /// </summary>
+    public NifValue NameValue { get; }
 
     /// <summary>
-    ///     The display name: the Latin-1 text of the string-table entry, else the palette name (see
-    ///     <see cref="NameSource" />), else empty.
+    ///     True when the name is stored inline in the block (the 20.0.0.4 key) rather than as a string-table index.
+    /// </summary>
+    public bool IsInlineName => NameValue is NifSizedStringValue;
+
+    /// <summary>The stored string-table index (-1 for none), or null for an inline name, which has no index.</summary>
+    public int? NameIndex => NameValue is NifStringValue reference ? reference.Index : null;
+
+    /// <summary>
+    ///     True when the name has bytes: a string-table index that resolved, or an inline name (an empty one included,
+    ///     since its zero length is stored).
+    /// </summary>
+    public bool HasNameBytes => NameValue switch
+    {
+        NifStringValue reference => reference.IsResolved,
+        NifSizedStringValue => true,
+        _ => false
+    };
+
+    /// <summary>The name's exact bytes: the resolved string-table entry or the inline string; empty when it has none.</summary>
+    public ReadOnlyMemory<byte> NameBytes => NameValue switch
+    {
+        NifStringValue reference => reference.RawBytes,
+        NifSizedStringValue inline => inline.RawBytes,
+        _ => ReadOnlyMemory<byte>.Empty
+    };
+
+    /// <summary>True when the name's bytes include one at or above 0x80.</summary>
+    public bool NameHasNonAsciiBytes => NameBytes.Span.IndexOfAnyInRange((byte)0x80, (byte)0xFF) >= 0;
+
+    /// <summary>
+    ///     The display name: the Latin-1 text of the string-table entry or of the inline string, else the palette name
+    ///     (see <see cref="NameSource" />), else empty.
     /// </summary>
     public string Name { get; }
 
     /// <summary>
-    ///     Where the display name came from: <c>stringTable</c>, <c>none</c> (index -1), <c>unresolved</c>, or
+    ///     Where the display name came from: <c>stringTable</c>, <c>none</c> (index -1), <c>unresolved</c>,
+    ///     <see cref="InlineNameSource" /> (the inline string of a 20.0.0.4 node, cut-2 slice K1), or
     ///     <see cref="NifModelPaletteNames.PaletteNameSource" /> when the node's own name is null, unresolved or empty and
     ///     an NiDefaultAVObjectPalette names the block.
     /// </summary>

@@ -1,0 +1,1424 @@
+{
+ "tool": "tools/scripts/nif_cover_k1.py",
+ "manifestSchema": 2,
+ "purpose": "cut-2 slice K1: every Oblivion 20.0.0.4 skeleton (the type cover marked cover), the FNV/FO3 collisionboxstatic.nif, the pinned 20.0.0.4 .kf with their skeletons, and the two Oblivion skeletons outside the key as decline controls",
+ "scope": "cut2",
+ "blockTypeUniverse": [
+  "BSBound",
+  "BSParentVelocityModifier",
+  "BSXFlags",
+  "NiAlphaController",
+  "NiAlphaProperty",
+  "NiBSBoneLODController",
+  "NiBoolData",
+  "NiBoolInterpolator",
+  "NiBoolTimelineInterpolator",
+  "NiColorData",
+  "NiFlipController",
+  "NiFloatData",
+  "NiFloatInterpolator",
+  "NiGeomMorpherController",
+  "NiMaterialColorController",
+  "NiMaterialProperty",
+  "NiMorphData",
+  "NiNode",
+  "NiPSysAgeDeathModifier",
+  "NiPSysBoundUpdateModifier",
+  "NiPSysBoxEmitter",
+  "NiPSysColorModifier",
+  "NiPSysCylinderEmitter",
+  "NiPSysData",
+  "NiPSysEmitterCtlr",
+  "NiPSysEmitterDeclinationCtlr",
+  "NiPSysEmitterInitialRadiusCtlr",
+  "NiPSysEmitterLifeSpanCtlr",
+  "NiPSysEmitterSpeedCtlr",
+  "NiPSysGravityModifier",
+  "NiPSysGrowFadeModifier",
+  "NiPSysMeshEmitter",
+  "NiPSysModifierActiveCtlr",
+  "NiPSysPositionModifier",
+  "NiPSysRotationModifier",
+  "NiPSysSpawnModifier",
+  "NiPSysSphereEmitter",
+  "NiPSysUpdateCtlr",
+  "NiParticleSystem",
+  "NiPoint3Interpolator",
+  "NiPosData",
+  "NiSourceTexture",
+  "NiStencilProperty",
+  "NiStringExtraData",
+  "NiTextKeyExtraData",
+  "NiTexturingProperty",
+  "NiTransformController",
+  "NiTransformData",
+  "NiTransformInterpolator",
+  "NiTriShape",
+  "NiTriShapeData",
+  "NiTriStrips",
+  "NiTriStripsData",
+  "NiVertexColorProperty",
+  "NiVisController",
+  "NiZBufferProperty",
+  "bhkBlendCollisionObject",
+  "bhkBlendController",
+  "bhkBoxShape",
+  "bhkCapsuleShape",
+  "bhkCollisionObject",
+  "bhkConvexVerticesShape",
+  "bhkLimitedHingeConstraint",
+  "bhkMalleableConstraint",
+  "bhkRagdollConstraint",
+  "bhkRigidBody",
+  "bhkRigidBodyT",
+  "bhkSphereShape",
+  "bhkStiffSpringConstraint"
+ ],
+ "totals": {
+  "files": 39,
+  "keys": 4,
+  "bytes": 1734539,
+  "typeCover": 5,
+  "typeCoverProvedMinimal": true
+ },
+ "keys": [
+  {
+   "key": "10.1.0.106/uv10/bs5/LE",
+   "files": [
+    {
+     "role": "declined-control",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/characters/_1stperson/skeleton.nif",
+     "sha256": "dafcd911371f5622f8119c8503e1316b1262893415d0ac9fa8cb96d30f85903e",
+     "identity": "sha256",
+     "size": 17094,
+     "blockCount": 282,
+     "blockTypes": [
+      "BSBound",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "NiTransformInterpolator"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/characters/_1stperson/skeleton.nif"
+      }
+     ],
+     "declined": "version 10.1.0.106: outside cut 1a (only 20.2.0.7 is walked)"
+    }
+   ]
+  },
+  {
+   "key": "10.2.0.0/uv10/bs6/LE",
+   "files": [
+    {
+     "role": "declined-control",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/boxtest/skeleton.nif",
+     "sha256": "4399bc67fffcb055049a859eeb8dca7e22669d47376d537a41d34cc1ceb39202",
+     "identity": "sha256",
+     "size": 7973,
+     "blockCount": 59,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkConvexVerticesShape",
+      "bhkHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/boxtest/skeleton.nif"
+      }
+     ],
+     "declined": "version 10.2.0.0: outside cut 1a (only 20.2.0.7 is walked)"
+    }
+   ]
+  },
+  {
+   "key": "20.0.0.4/uv10/bs11/LE",
+   "files": [
+    {
+     "role": "kf",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/characters/_male/idleanims/onfire.kf",
+     "sha256": "3251f6c0c8deaaa78001ee4e382621154b1b90195c360809a791f166df748627",
+     "identity": "sha256",
+     "size": 54259,
+     "blockCount": 124,
+     "blockTypes": [
+      "NiControllerSequence",
+      "NiStringPalette",
+      "NiTextKeyExtraData",
+      "NiTransformData",
+      "NiTransformInterpolator"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/characters/_male/idleanims/onfire.kf"
+      }
+     ],
+     "skeleton": {
+      "entry": "meshes/characters/_male/skeleton.nif",
+      "sha256": "43de349062d2f57b1e581353f1907f8f70bcd3c92b4fe3bd049989b93572d435"
+     }
+    }
+   ]
+  },
+  {
+   "key": "20.0.0.4/uv11/bs11/LE",
+   "files": [
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/characters/_male/skeleton.nif",
+     "sha256": "43de349062d2f57b1e581353f1907f8f70bcd3c92b4fe3bd049989b93572d435",
+     "identity": "sha256",
+     "size": 28856,
+     "blockCount": 370,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkConvexVerticesShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/characters/_male/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/characters/_male/skeletonbeast.nif",
+     "sha256": "f7c889f6a0c42b493c312fbd8dc0e0e84d74a6710647190dae15f9408783d92c",
+     "identity": "sha256",
+     "size": 34404,
+     "blockCount": 426,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkConvexVerticesShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/characters/_male/skeletonbeast.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/bear/skeleton.nif",
+     "sha256": "16cd824550aad91ae0b88e19d9e0945d4c49248b1971f250ed530188cc5df58a",
+     "identity": "sha256",
+     "size": 22550,
+     "blockCount": 188,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/bear/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/boar/skeleton.nif",
+     "sha256": "8adf0df255cc926a01e68fcec51766a789df05a1e7758edd674f23076f65b77f",
+     "identity": "sha256",
+     "size": 27150,
+     "blockCount": 217,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkConvexVerticesShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/boar/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "cover",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/clannfear/skeleton.nif",
+     "sha256": "dcbeea4d94bccea8eae9a4456007b07c4bce600e1f20afe947bc0849dd73e2c0",
+     "identity": "sha256",
+     "size": 29367,
+     "blockCount": 273,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/clannfear/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/daedroth/skeleton.nif",
+     "sha256": "5aa706a5384049dd4822b3ecb291373f5da6c54ca554f7bf7c914ee875b19702",
+     "identity": "sha256",
+     "size": 33335,
+     "blockCount": 313,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/daedroth/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/deer/skeleton.nif",
+     "sha256": "bdabbfbccd28afa5224c226aef7400e3c81810470df0048fde70b3a9cee22f48",
+     "identity": "sha256",
+     "size": 32162,
+     "blockCount": 282,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/deer/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/dog/skeleton.nif",
+     "sha256": "2ab0b0a6aa6cb63253d8d2c2557fc831de138ab162088c736b5c4aebac76d1e7",
+     "identity": "sha256",
+     "size": 31664,
+     "blockCount": 268,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/dog/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/flameatronach/skeleton.nif",
+     "sha256": "37f615fc0409daa2eced9971cdd870882e08fd743ea2c804cd422bd03641d225",
+     "identity": "sha256",
+     "size": 32139,
+     "blockCount": 351,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "NiTransformData",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/flameatronach/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/frostatronach/skeleton.nif",
+     "sha256": "287c2c3a3ba544c583c00cecec035ffdfff38d9f3ea0a2ad3a8938b74f4e639c",
+     "identity": "sha256",
+     "size": 24919,
+     "blockCount": 314,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/frostatronach/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "cover",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/ghost/skeleton.nif",
+     "sha256": "7981804aee0a823dd3af1b3840afc20a3e2fde8997448b3a627df4fa905f3af2",
+     "identity": "sha256",
+     "size": 145006,
+     "blockCount": 752,
+     "blockTypes": [
+      "BSBound",
+      "BSParentVelocityModifier",
+      "BSXFlags",
+      "NiAlphaController",
+      "NiAlphaProperty",
+      "NiBSBoneLODController",
+      "NiBoolData",
+      "NiBoolInterpolator",
+      "NiBoolTimelineInterpolator",
+      "NiColorData",
+      "NiFloatData",
+      "NiFloatInterpolator",
+      "NiGeomMorpherController",
+      "NiMaterialProperty",
+      "NiMorphData",
+      "NiNode",
+      "NiPSysAgeDeathModifier",
+      "NiPSysBoundUpdateModifier",
+      "NiPSysColorModifier",
+      "NiPSysData",
+      "NiPSysEmitterCtlr",
+      "NiPSysEmitterInitialRadiusCtlr",
+      "NiPSysEmitterSpeedCtlr",
+      "NiPSysGravityModifier",
+      "NiPSysGrowFadeModifier",
+      "NiPSysMeshEmitter",
+      "NiPSysModifierActiveCtlr",
+      "NiPSysPositionModifier",
+      "NiPSysSpawnModifier",
+      "NiPSysUpdateCtlr",
+      "NiParticleSystem",
+      "NiSourceTexture",
+      "NiStringExtraData",
+      "NiTexturingProperty",
+      "NiTransformController",
+      "NiTransformData",
+      "NiTransformInterpolator",
+      "NiTriShape",
+      "NiTriShapeData",
+      "NiVertexColorProperty",
+      "NiVisController",
+      "NiZBufferProperty",
+      "bhkBoxShape",
+      "bhkCollisionObject",
+      "bhkRigidBodyT"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/ghost/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/goblin/skeleton.nif",
+     "sha256": "41c8b569d90b0cdc5d4b74c3c9837f57466ce7377edfff9ed0844b3ea5414cc8",
+     "identity": "sha256",
+     "size": 26553,
+     "blockCount": 264,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/goblin/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/horse/skeleton.nif",
+     "sha256": "343bfbb82e1450caf821fe42c32741a04353ba1987b135f6c44e6ef51e86236c",
+     "identity": "sha256",
+     "size": 30832,
+     "blockCount": 292,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/horse/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/imp/skeleton.nif",
+     "sha256": "210448bc163eeb120639dc9db975c9202b6e1d6b3df56d1ff66f32fcf372f685",
+     "identity": "sha256",
+     "size": 38265,
+     "blockCount": 369,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/imp/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/landdreugh/skeleton.nif",
+     "sha256": "82ab7ae8b7bf0159812c6f14e08d4fbff8249f2a5bbfba44c2b72dcdb1360332",
+     "identity": "sha256",
+     "size": 40248,
+     "blockCount": 359,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/landdreugh/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/lich/skeleton.nif",
+     "sha256": "b46f45dec5e75808b10f0b2f663d8e03868b695aa60775f1f699a496217f6f9f",
+     "identity": "sha256",
+     "size": 37875,
+     "blockCount": 334,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/lich/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/mehrunesdagon/skeleton.nif",
+     "sha256": "4b48a44626279f66ccb72565dc7fef8d36ebd1c3bc384cb8d76257d062b736c7",
+     "identity": "sha256",
+     "size": 63833,
+     "blockCount": 486,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiAlphaProperty",
+      "NiBSBoneLODController",
+      "NiBoolData",
+      "NiBoolInterpolator",
+      "NiColorData",
+      "NiFloatInterpolator",
+      "NiMaterialProperty",
+      "NiNode",
+      "NiPSysAgeDeathModifier",
+      "NiPSysBoundUpdateModifier",
+      "NiPSysBoxEmitter",
+      "NiPSysColorModifier",
+      "NiPSysData",
+      "NiPSysEmitterCtlr",
+      "NiPSysGrowFadeModifier",
+      "NiPSysPositionModifier",
+      "NiPSysRotationModifier",
+      "NiPSysSpawnModifier",
+      "NiPSysUpdateCtlr",
+      "NiParticleSystem",
+      "NiSourceTexture",
+      "NiStringExtraData",
+      "NiTexturingProperty",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "NiVertexColorProperty",
+      "NiZBufferProperty",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/mehrunesdagon/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/minotaur/skeleton.nif",
+     "sha256": "600e3482ac9c3cf79f88da67c348d2dcced6311e9b62408b251c781ee7b15fc9",
+     "identity": "sha256",
+     "size": 35478,
+     "blockCount": 321,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/minotaur/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/mountainlion/skeleton.nif",
+     "sha256": "9095d8f13357e0b9d3c5d44ff6d6951869975c90d3471d6ed19d2180af2beb9a",
+     "identity": "sha256",
+     "size": 30719,
+     "blockCount": 265,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/mountainlion/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/mudcrab/skeleton.nif",
+     "sha256": "6586543e8149c7db597e017a0bccdbf5c122ef99a417761c041c74540394df10",
+     "identity": "sha256",
+     "size": 38342,
+     "blockCount": 322,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/mudcrab/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/ogre/skeleton.nif",
+     "sha256": "81b7ebe4c736f709ae92a970b560f6bf35cf2f1b035f5ca91b5fa8c541361656",
+     "identity": "sha256",
+     "size": 25469,
+     "blockCount": 277,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/ogre/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/rat/skeleton.nif",
+     "sha256": "e2223dded41f72792387f2c42163a5318d5f005b02851bd55de65a00df77d0fc",
+     "identity": "sha256",
+     "size": 31017,
+     "blockCount": 314,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/rat/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/scamp/skeleton.nif",
+     "sha256": "1569f1b6007cc2e26706710fbec2c4ec74a82a72545e1786614eb455b1f34883",
+     "identity": "sha256",
+     "size": 29553,
+     "blockCount": 285,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/scamp/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/sheep/skeleton.nif",
+     "sha256": "d6ddba8f2d6fc403334c44171918774d85215c28b476752759a37f5f33d5cc27",
+     "identity": "sha256",
+     "size": 28180,
+     "blockCount": 232,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkConvexVerticesShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/sheep/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/skeleton/skeleton.nif",
+     "sha256": "2b20eb7c173d3b8cf20c22f4952f93f2fdb8769768f9546dd35fde8a9b6f2abc",
+     "identity": "sha256",
+     "size": 29823,
+     "blockCount": 285,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkConvexVerticesShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/skeleton/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/slaughterfish/skeleton.nif",
+     "sha256": "acbbcfdedbe2771975e554e0acef51e40a4d399b26a6ef62d30621106f7b9fc7",
+     "identity": "sha256",
+     "size": 21581,
+     "blockCount": 154,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "NiTransformData",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/slaughterfish/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/spiderdaedra/skeleton.nif",
+     "sha256": "b45be966ebf2241086d27da0577334bd4ae2ea639e6f1b2c45eb656f71eca705",
+     "identity": "sha256",
+     "size": 59748,
+     "blockCount": 540,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/spiderdaedra/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/spriggan/skeleton.nif",
+     "sha256": "baae26eea2ff43d9391ca611b059e1b9f5c04432468c4f9703c9d65bd74fad10",
+     "identity": "sha256",
+     "size": 27020,
+     "blockCount": 285,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/spriggan/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "cover",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/stormatronach/skeleton.nif",
+     "sha256": "bfd41fdcc70b9435d6893f011fe585b106b170b6b3446d1ddd03295db0966385",
+     "identity": "sha256",
+     "size": 286839,
+     "blockCount": 757,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiAlphaProperty",
+      "NiBSBoneLODController",
+      "NiMaterialProperty",
+      "NiNode",
+      "NiSourceTexture",
+      "NiStencilProperty",
+      "NiStringExtraData",
+      "NiTexturingProperty",
+      "NiTransformController",
+      "NiTriShape",
+      "NiTriShapeData",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkConvexVerticesShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/stormatronach/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/troll/skeleton.nif",
+     "sha256": "71228ee04643294d0124128271048ec437e74be8fe68a007d51f2234b60e1485",
+     "identity": "sha256",
+     "size": 33460,
+     "blockCount": 354,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/troll/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "cover",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/willothewisp/skeleton.nif",
+     "sha256": "0b1c33cd62e4d74fea1a16837a67dade643ad84a972be25a839b5cfe58a264c1",
+     "identity": "sha256",
+     "size": 113570,
+     "blockCount": 541,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiAlphaProperty",
+      "NiBSBoneLODController",
+      "NiBoolData",
+      "NiBoolInterpolator",
+      "NiColorData",
+      "NiFloatData",
+      "NiFloatInterpolator",
+      "NiGeomMorpherController",
+      "NiMaterialProperty",
+      "NiMorphData",
+      "NiNode",
+      "NiPSysAgeDeathModifier",
+      "NiPSysBoundUpdateModifier",
+      "NiPSysColorModifier",
+      "NiPSysCylinderEmitter",
+      "NiPSysData",
+      "NiPSysEmitterCtlr",
+      "NiPSysEmitterInitialRadiusCtlr",
+      "NiPSysEmitterLifeSpanCtlr",
+      "NiPSysEmitterSpeedCtlr",
+      "NiPSysGrowFadeModifier",
+      "NiPSysMeshEmitter",
+      "NiPSysPositionModifier",
+      "NiPSysSpawnModifier",
+      "NiPSysSphereEmitter",
+      "NiPSysUpdateCtlr",
+      "NiParticleSystem",
+      "NiSourceTexture",
+      "NiStringExtraData",
+      "NiTexturingProperty",
+      "NiTransformController",
+      "NiTransformData",
+      "NiTransformInterpolator",
+      "NiTriStrips",
+      "NiTriStripsData",
+      "NiVertexColorProperty",
+      "NiVisController",
+      "NiZBufferProperty",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkConvexVerticesShape",
+      "bhkRigidBody",
+      "bhkStiffSpringConstraint"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/willothewisp/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "cover",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/wraith/skeleton.nif",
+     "sha256": "3c0715ce518f4fb82a1c4d6b3d16d30540d9c2f5213e3a03ec019b5480107a3d",
+     "identity": "sha256",
+     "size": 93093,
+     "blockCount": 421,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiAlphaProperty",
+      "NiBSBoneLODController",
+      "NiBoolData",
+      "NiBoolInterpolator",
+      "NiColorData",
+      "NiFlipController",
+      "NiFloatData",
+      "NiFloatInterpolator",
+      "NiGeomMorpherController",
+      "NiMaterialColorController",
+      "NiMaterialProperty",
+      "NiMorphData",
+      "NiNode",
+      "NiPSysAgeDeathModifier",
+      "NiPSysBoundUpdateModifier",
+      "NiPSysBoxEmitter",
+      "NiPSysColorModifier",
+      "NiPSysData",
+      "NiPSysEmitterCtlr",
+      "NiPSysEmitterDeclinationCtlr",
+      "NiPSysEmitterInitialRadiusCtlr",
+      "NiPSysEmitterSpeedCtlr",
+      "NiPSysGrowFadeModifier",
+      "NiPSysPositionModifier",
+      "NiPSysRotationModifier",
+      "NiPSysSpawnModifier",
+      "NiPSysUpdateCtlr",
+      "NiParticleSystem",
+      "NiPoint3Interpolator",
+      "NiPosData",
+      "NiSourceTexture",
+      "NiStringExtraData",
+      "NiTexturingProperty",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "NiTriStrips",
+      "NiTriStripsData",
+      "NiVertexColorProperty",
+      "NiVisController",
+      "NiZBufferProperty",
+      "bhkCollisionObject",
+      "bhkConvexVerticesShape",
+      "bhkRigidBody"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/wraith/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/xivilai/skeleton.nif",
+     "sha256": "b7ab61beef19435deeede29caf2a100419850d3a4e6ef5304ecdff87bfd597eb",
+     "identity": "sha256",
+     "size": 35726,
+     "blockCount": 396,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkLimitedHingeConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/xivilai/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "skeleton",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/zombie/skeleton.nif",
+     "sha256": "73caa872746742e8ce747e4d4a4f67377be161dff0aa8feb17e5841d3efb0aed",
+     "identity": "sha256",
+     "size": 30735,
+     "blockCount": 346,
+     "blockTypes": [
+      "BSBound",
+      "BSXFlags",
+      "NiBSBoneLODController",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTextKeyExtraData",
+      "NiTransformController",
+      "NiTransformInterpolator",
+      "bhkBlendCollisionObject",
+      "bhkBlendController",
+      "bhkCapsuleShape",
+      "bhkMalleableConstraint",
+      "bhkRagdollConstraint",
+      "bhkRigidBody",
+      "bhkSphereShape"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/zombie/skeleton.nif"
+      }
+     ]
+    },
+    {
+     "role": "cover",
+     "source": "Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/Fallout - Meshes.bsa",
+     "entry": "meshes/triggers/collisionboxstatic.nif",
+     "sha256": "c2cf45ddec22991fa627bd84b9a3da0b44ddb05ea03c8fdc50f97af80d5fc39d",
+     "identity": "sha256",
+     "size": 3233,
+     "blockCount": 13,
+     "blockTypes": [
+      "BSXFlags",
+      "NiMaterialProperty",
+      "NiNode",
+      "NiStringExtraData",
+      "NiTriStrips",
+      "NiTriStripsData",
+      "bhkBoxShape",
+      "bhkCollisionObject",
+      "bhkRigidBodyT"
+     ],
+     "alsoIn": [
+      {
+       "source": "Sample/Builds/Fallout - New Vegas (2010-8-22, X360 - Final)/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/triggers/collisionboxstatic.nif"
+      },
+      {
+       "source": "Sample/Builds/Fallout - New Vegas (2010-9-5, PS3 - Final)/PS3_GAME/USRDIR/DATA/FALLOUT - MESHES.BSA",
+       "entry": "meshes/triggers/collisionboxstatic.nif"
+      },
+      {
+       "source": "Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/triggers/collisionboxstatic.nif"
+      },
+      {
+       "source": "<SteamLibrary>/Fallout New Vegas/Data/Fallout - Meshes.bsa",
+       "entry": "meshes/triggers/collisionboxstatic.nif"
+      }
+     ]
+    },
+    {
+     "role": "kf",
+     "source": "Sample/Builds/The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)/Data/Oblivion - Meshes.bsa",
+     "entry": "meshes/creatures/deer/recoil.kf",
+     "sha256": "5c1d47c1127147fba40475ef8e4a87e03bd77eb2365f33545ef6a3923326ac0e",
+     "identity": "sha256",
+     "size": 22469,
+     "blockCount": 77,
+     "blockTypes": [
+      "NiControllerSequence",
+      "NiStringPalette",
+      "NiTextKeyExtraData",
+      "NiTransformData",
+      "NiTransformInterpolator"
+     ],
+     "alsoIn": [
+      {
+       "source": "<SteamLibrary>/Oblivion/Data/Oblivion - Meshes.bsa",
+       "entry": "meshes/creatures/deer/recoil.kf"
+      }
+     ],
+     "skeleton": {
+      "entry": "meshes/creatures/deer/skeleton.nif",
+      "sha256": "bdabbfbccd28afa5224c226aef7400e3c81810470df0048fde70b3a9cee22f48"
+     }
+    }
+   ]
+  }
+ ]
+}

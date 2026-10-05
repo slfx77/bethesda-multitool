@@ -32,7 +32,8 @@ internal static class NifModelFormatMetadata
     /// <summary>The catalog display name.</summary>
     public const string DisplayName =
         "Gamebryo NIF (20.2.0.7, user 11: scene graphs at BS 14, 21, 26, 32 and 34; .kf animation streams at BS 14, " +
-        "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams)";
+        "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams, and scene " +
+        "graphs read for their nodes)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -42,13 +43,16 @@ internal static class NifModelFormatMetadata
     ///     (<see cref="NifModelProbe.Describe" />, for example <c>NIF 20.2.0.7, user 11, BS 34, little-endian</c>), then one
     ///     per <c>.kf</c> BS version and byte order (<see cref="NifModelProbe.DescribeAnimationStream" />, for example
     ///     <c>NIF 20.2.0.7, user 11, BS 24, little-endian, .kf animation stream</c>), then (cut 2) one per user version
-    ///     of the little-endian 20.0.0.4 <c>.kf</c> key (<c>NIF 20.0.0.4, user 10, BS 11, little-endian, .kf animation stream</c>).
+    ///     of the little-endian 20.0.0.4 <c>.kf</c> key (<c>NIF 20.0.0.4, user 10, BS 11, little-endian, .kf animation stream</c>),
+    ///     then (cut-2 slice K1) one per user version of the 20.0.0.4 scene graph read for its nodes
+    ///     (<see cref="NifModelProbe.DescribeLegacySceneGraph" />, for example
+    ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>).
     /// </summary>
     public static IReadOnlyList<string> Variants()
     {
         var variants = new List<string>(
             (NifModelProbe.SupportedBsVersions.Count + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-            NifModelProbe.LegacyKfUserVersions.Count);
+            NifModelProbe.LegacyKfUserVersions.Count * 2);
         foreach (var bs in NifModelProbe.SupportedBsVersions)
         {
             variants.Add(NifModelProbe.Describe(NifModelProbe.SupportedVersion, NifModelProbe.SupportedUserVersion, bs,
@@ -68,6 +72,12 @@ internal static class NifModelFormatMetadata
         foreach (var userVersion in NifModelProbe.LegacyKfUserVersions)
         {
             variants.Add(NifModelProbe.DescribeAnimationStream(NifModelProbe.LegacyKfVersion, userVersion,
+                NifModelProbe.LegacyKfBsVersion, false));
+        }
+
+        foreach (var userVersion in NifModelProbe.LegacyKfUserVersions)
+        {
+            variants.Add(NifModelProbe.DescribeLegacySceneGraph(NifModelProbe.LegacyKfVersion, userVersion,
                 NifModelProbe.LegacyKfBsVersion, false));
         }
 
@@ -180,21 +190,41 @@ internal static class NifModelFormatMetadata
                     $"native row keeping the stored palette offsets. An NiStringPalette a bound controlled block " +
                     $"resolved through is Typed; one no binding used keeps the reason " +
                     $"\"{NifModelAnimationCoverage.StringPaletteReason}\".")),
-            new ModelStaticAdmissionRule("later-cut-2-version",
-                "NIF 20.0.0.4 outside that key (a scene graph, another user or BS version, big-endian order, or a .kf " +
-                "stream with a block type outside the eight measured ones, such as the NiFloatData, NiBoolData and " +
-                "NiBSplineCompFloatInterpolator of 17 in a 600-file Oblivion sample)",
+            new ModelStaticAdmissionRule("scene-graph-20004",
                 string.Create(culture,
-                    $"Unsupported with the reason {NifModelProbe.LaterCutTwoCategory}: the Oblivion-era meshes, and the " +
-                    $"Oblivion .kf block types not yet measured at this version, are read from cut 2 as they are " +
-                    $"measured; only the little-endian .kf animation stream at user 10 or 11, BS 11 over the eight " +
-                    $"measured types is read.")),
+                    $"NIF {NifModelProbe.FormatVersion(NifModelProbe.LegacyKfVersion)}, user version " +
+                    $"{string.Join(" or ", NifModelProbe.LegacyKfUserVersions)}, BS {NifModelProbe.LegacyKfBsVersion}, " +
+                    $"little-endian, whose block 0 (the probe) and footer roots (the read) are not animation sequences, " +
+                    $"and whose every block uses one of the {NifModelProbe.LegacySceneGraphBlockTypes.Count} types the 34 " +
+                    $"Oblivion 20.0.0.4 skeletons use ({string.Join(", ", NifModelProbe.LegacySceneGraphBlockTypes)}): " +
+                    $"the Oblivion-era scene-graph identity, bounded to the measured layouts (cut-2 slice K1)"),
+                string.Create(culture,
+                    $"Supported; the probe evidence ends in \"{NifModelProbe.LegacySceneGraphSuffix}\". Every block is " +
+                    $"sized by NifParser's legacy measure walk and decoded strictly against that size. The nodes are " +
+                    $"typed by the scene-graph rules (names read inline, the TRS rule, the hierarchy from the footer " +
+                    $"roots, roles, hidden layer sets) and a {NifModelLegacySceneGraphReader.NodesOnlyDiagnostic} " +
+                    $"diagnostic counts what stays native; every other block is native only: Havok, particles and extra " +
+                    $"data with their own reasons, every other type, placed geometry included, " +
+                    $"\"{NifModelCoverage.LegacyNodesOnlyReason}\". A 20.0.0.4 .kf binds to such a skeleton through the " +
+                    $"kf-stream rule.")),
+            new ModelStaticAdmissionRule("later-cut-2-version",
+                "NIF 20.0.0.4 outside those two (another user or BS version, big-endian order, a .kf stream with a " +
+                "block type outside the eight measured ones, such as the NiFloatData, NiBoolData and " +
+                "NiBSplineCompFloatInterpolator of 17 in a 600-file Oblivion sample, or a scene graph with a block type " +
+                "outside the 69 measured ones)",
+                string.Create(culture,
+                    $"Unsupported with the reason {NifModelProbe.LaterCutTwoCategory}: the Oblivion-era layouts not yet " +
+                    $"measured at this version are read from cut 2 as they are measured; the reason names the first " +
+                    $"block type outside the bound. Both bounds are checked on the header's block table before any block " +
+                    $"is decoded, so a type whose layout the measure walk cannot size is declined, never reported as " +
+                    $"corrupt.")),
             new ModelStaticAdmissionRule("other-version",
                 "Any other NIF version, user version or BS version",
                 string.Create(culture,
                     $"Unsupported with the reason other version: outside the reader's keys ({supportedVersion}, user " +
                     $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
-                    $"animation stream; and the little-endian 20.0.0.4 .kf animation stream at user 10 or 11, BS 11).")),
+                    $"animation stream; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
+                    $"scene graph over its measured block types).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),
@@ -208,7 +238,7 @@ internal static class NifModelFormatMetadata
             new ModelStaticAdmissionRule("corrupt-input",
                 "A header, block layout or footer inconsistent with the file, or a strictly decoded block (NiNode " +
                 "subclasses, the placed geometry types, their geometry data, NiMorphData and " +
-                "BSPackedAdditionalGeometryData) that does not decode exactly",
+                "BSPackedAdditionalGeometryData, and every block of a 20.0.0.4 scene graph) that does not decode exactly",
                 "The read fails as invalid data; nothing is fabricated."),
             new ModelStaticAdmissionRule("partial-decode",
                 "Any other block that decodes only partially",

@@ -19,41 +19,49 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         slice 10 a <c>.kf</c> animation stream (a root that is an NiSequence, the read requiring every root to be an
 ///         NiControllerSequence) at 20.2.0.7, user 11 and any of the BS versions <see cref="AnimationStreamBsVersions" />
 ///         lists, the scene-graph ones plus BS 24, 25, 27, 28, 30, 31 and 33, which only animation streams use; and since
-///         cut 2 a <c>.kf</c> animation stream at the one pre-20.2.0.5 key the reader reads, little-endian 20.0.0.4 at
-///         user 10 or 11, BS 11 (<see cref="IsLegacyKfKey" />), whose blocks all use one of the eight types measured on
-///         the five FNV-shipped files (<see cref="LegacyKfBlockTypes" />, exact tiling in
-///         <c>TestOutput/cut2-prep-20260928/kf2004</c>). That identity is the Oblivion-era <c>.kf</c> identity, not the
-///         five files' alone: 598 of the first 600 <c>.kf</c> of Oblivion's Meshes BSA carry it (550 at user 11, 48 at
-///         user 10; measured 2026-09-28 with the Python probe, <c>kf2004-carry/controls/oblivion_kf_sample.py</c>), 581
-///         of them over the eight types and 17 with an NiFloatData, NiBoolData or NiBSplineCompFloatInterpolator (and
-///         the NiFloatInterpolator or NiBoolInterpolator driving them), which stay <c>later-cut(2)</c> until those
-///         layouts are measured (<see cref="LegacyKfBlockTypeRejection" />, the rule the Python probe's
-///         <c>legacy_kf_decline</c> applies, so both gate instruments decline the same files). Unsupported with a stated
-///         reason: any other 20.0.0.4 file (<c>later-cut(2)</c>: the Oblivion-era scene graphs, a stream with a block
-///         type outside the eight, and a 20.0.0.4 stream at another user or BS version or in big-endian order), a
-///         20.2.0.7 scene graph at an animation-only BS version (<c>animation-stream key</c>) and every other version
-///         (<c>other version</c>).
+///         cut 2 the one pre-20.2.0.5 key the reader reads, little-endian 20.0.0.4 at user 10 or 11, BS 11
+///         (<see cref="IsLegacyKfKey" />), as a <c>.kf</c> animation stream whose blocks all use one of the eight types
+///         measured on the five FNV-shipped files (<see cref="LegacyKfBlockTypes" />, exact tiling in
+///         <c>TestOutput/cut2-prep-20260928/kf2004</c>) and, since cut-2 slice K1, as a scene graph whose blocks all use
+///         one of the 69 types the 34 Oblivion 20.0.0.4 skeletons use (<see cref="LegacySceneGraphBlockTypes" />,
+///         measured 2026-10-03, <c>TestOutput/cut2-remaining-plans-20261003/receipts/obl_skeleton_types.txt</c>; exact
+///         tiling of all 34 and of <c>triggers/collisionboxstatic.nif</c> in
+///         <c>TestOutput/cut2-nif-k1-20261003</c>), read for its nodes (<see cref="NifModelLegacySceneGraphReader" />).
+///         That identity is the Oblivion-era identity, not the FNV files' alone: 598 of the first 600 <c>.kf</c> of
+///         Oblivion's Meshes BSA carry it (550 at user 11, 48 at user 10; measured 2026-09-28 with the Python probe,
+///         <c>kf2004-carry/controls/oblivion_kf_sample.py</c>), 581 of them over the eight types and 17 with an
+///         NiFloatData, NiBoolData or NiBSplineCompFloatInterpolator (and the NiFloatInterpolator or NiBoolInterpolator
+///         driving them), which stay <c>later-cut(2)</c> until those layouts are measured
+///         (<see cref="LegacyKfBlockTypeRejection" />); a scene graph with a type outside the 69 stays
+///         <c>later-cut(2)</c> the same way (<see cref="LegacySceneGraphBlockTypeRejection" />). Both are the rules the
+///         Python probe's <c>legacy_kf_decline</c> applies (the scene-graph one at its scope <c>cut2</c>), so the gate
+///         instruments decline the same files. Unsupported with a stated reason: any other 20.0.0.4 file
+///         (<c>later-cut(2)</c>: a block type outside the bound of its kind, and a 20.0.0.4 file at another user or BS
+///         version or in big-endian order), a 20.2.0.7 scene graph at an animation-only BS version
+///         (<c>animation-stream key</c>) and every other version (<c>other version</c>).
 ///     </para>
 ///     <para>
 ///         The root is taken from the footer when the whole file is in the prefix and the header carries the Block Size
 ///         array (20.2.0.5 and later), and from block 0 (the Gamebryo convention) otherwise. A 20.0.0.4 header has no
 ///         Block Size array and no string table, so the probe never reaches its footer: block 0 decides, an NiSequence
-///         there being the <c>.kf</c> key and anything else the <c>later-cut(2)</c> decline, and the read decides again
-///         from the real footer (<see cref="NifModelReader.IsAnimationStream" /> and the version-aware
-///         <see cref="GraphScopeRejection" />). The eight-type bound is decided on the block types the header walk
-///         read (every retail header of this key fits the prefix many times over: the five files' are under 0x1D0
-///         bytes); should the prefix run out inside the type indices, the types read so far decide and the read
-///         decides again over NifParser's whole block table.
+///         there being the <c>.kf</c> kind and anything else the scene-graph kind, and the read decides again from the
+///         real footer (<see cref="NifModelReader.IsAnimationStream" /> and the version-aware
+///         <see cref="GraphScopeRejection" />). Each bound is decided on the block types the header walk read (every
+///         retail header of this key fits the prefix many times over: the five FNV <c>.kf</c> headers are under 0x1D0
+///         bytes, the 34 skeletons' under 0x400); should the prefix run out inside the type indices, the types read so far
+///         decide and the read decides again over the whole block table, before any block is decoded
+///         (<see cref="LegacyBlockTableRejection" />).
 ///     </para>
 ///     <para>
 ///         Confidence is Confirmed when the header lies wholly inside the prefix, Tentative when it does not (the prefix
 ///         ran out, or the content is complete but the header is truncated or implausible). A supported key stays
 ///         Supported in those cases, so the read reports the precise corruption instead of the probe hiding it; an
 ///         animation-only BS version whose footer the prefix does not reach is Supported and Tentative for the same
-///         reason (a block-0 root is only a convention), the read deciding from the footer. The evidence description is
-///         the header identity, for example <c>NIF 20.2.0.7, user 11, BS 34, little-endian</c>, with
-///         <see cref="AnimationStreamSuffix" /> appended for a <c>.kf</c> stream; Shared's info formatter prints it beside
-///         the format.
+///         reason (a block-0 root is only a convention), the read deciding from the footer, and so is a 20.0.0.4 file
+///         whose block 0 is beyond the prefix. The evidence description is the header identity, for example
+///         <c>NIF 20.2.0.7, user 11, BS 34, little-endian</c>, with <see cref="AnimationStreamSuffix" /> appended for a
+///         <c>.kf</c> stream and <see cref="LegacySceneGraphSuffix" /> for an admitted 20.0.0.4 scene graph; a 20.0.0.4
+///         file declined for a block type keeps the plain identity. Shared's info formatter prints it beside the format.
 ///     </para>
 /// </remarks>
 internal static class NifModelProbe
@@ -65,21 +73,31 @@ internal static class NifModelProbe
     public const uint SupportedUserVersion = 11;
 
     /// <summary>
-    ///     The one pre-20.2.0.5 binary version the reader reads (cut 2), and only as a little-endian <c>.kf</c> animation
-    ///     stream at <see cref="LegacyKfUserVersions" /> and <see cref="LegacyKfBsVersion" />.
+    ///     The one pre-20.2.0.5 binary version the reader reads (cut 2), and only little-endian at
+    ///     <see cref="LegacyKfUserVersions" /> and <see cref="LegacyKfBsVersion" />: a <c>.kf</c> animation stream over
+    ///     <see cref="LegacyKfBlockTypes" />, or (cut-2 slice K1) a scene graph over <see cref="LegacySceneGraphBlockTypes" />.
     /// </summary>
     public const uint LegacyKfVersion = NifVersions.Gamebryo20004;
 
-    /// <summary>The BS stream version of the 20.0.0.4 <c>.kf</c> key.</summary>
+    /// <summary>The BS stream version of the 20.0.0.4 key.</summary>
     public const uint LegacyKfBsVersion = 11;
 
     /// <summary>The suffix the evidence description carries for a <c>.kf</c> animation stream.</summary>
     public const string AnimationStreamSuffix = ", .kf animation stream";
 
+    /// <summary>
+    ///     The suffix the evidence description carries for a 20.0.0.4 scene graph the reader admits (cut-2 slice K1): its
+    ///     nodes are typed and every other block is kept as native state.
+    /// </summary>
+    public const string LegacySceneGraphSuffix = ", scene graph (nodes typed)";
+
     /// <summary>The reason category of a scene graph at a BS version only animation streams use.</summary>
     public const string AnimationStreamKeyCategory = "animation-stream key";
 
-    /// <summary>The reason category of every 20.0.0.4 file outside the <c>.kf</c> key (the Oblivion-era scene graphs).</summary>
+    /// <summary>
+    ///     The reason category of every 20.0.0.4 file the reader does not read: another user or BS version, big-endian
+    ///     order, or a block type outside the bound of its kind (the Oblivion-era layouts not measured yet).
+    /// </summary>
     public const string LaterCutTwoCategory = "later-cut(2)";
 
     private const uint FirstVersionWithEndianByte = 0x14000003;
@@ -102,8 +120,8 @@ internal static class NifModelProbe
     public static IReadOnlyList<uint> AnimationStreamBsVersions { get; } = [14, 21, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34];
 
     /// <summary>
-    ///     The user versions of the 20.0.0.4 <c>.kf</c> key (of the five FNV-shipped files three store 10 and two 11; of
-    ///     the 598 sampled Oblivion files 48 and 550).
+    ///     The user versions of the 20.0.0.4 key (of the five FNV-shipped <c>.kf</c> three store 10 and two 11; of the
+    ///     598 sampled Oblivion <c>.kf</c> 48 and 550; the 34 Oblivion 20.0.0.4 skeletons all store 11).
     /// </summary>
     public static IReadOnlyList<uint> LegacyKfUserVersions { get; } = [10, 11];
 
@@ -117,6 +135,35 @@ internal static class NifModelProbe
     [
         "NiControllerSequence", "NiTextKeyExtraData", "NiStringPalette", "NiTransformInterpolator", "NiTransformData",
         "NiBSplineCompTransformInterpolator", "NiBSplineData", "NiBSplineBasisData"
+    ];
+
+    /// <summary>
+    ///     The 69 block types the 20.0.0.4 scene-graph read is bounded to (cut-2 slice K1), in ordinal order: the types the
+    ///     34 Oblivion 20.0.0.4 <c>skeleton.nif</c> and <c>skeletonbeast.nif</c> of <c>Oblivion - Meshes.bsa</c> use
+    ///     (measured 2026-10-03, <c>TestOutput/cut2-remaining-plans-20261003/receipts/obl_skeleton_types.txt</c>), which
+    ///     include all nine of FNV and FO3's <c>triggers/collisionboxstatic.nif</c>. Every one walks exactly at 20.0.0.4,
+    ///     BS 11 on all 35 files, by the independent Python walk (the probe's <c>LEGACY_SCENE_GRAPH_TYPES</c>, the same set)
+    ///     and by an nif.xml-driven walk, block for block (<c>TestOutput/cut2-nif-k1-20261003/IMPLEMENTATION.md</c>). A
+    ///     scene graph of the key identity with any other type is declined by
+    ///     <see cref="LegacySceneGraphBlockTypeRejection" /> until that layout is measured.
+    /// </summary>
+    public static IReadOnlyList<string> LegacySceneGraphBlockTypes { get; } =
+    [
+        "BSBound", "BSParentVelocityModifier", "BSXFlags", "NiAlphaController", "NiAlphaProperty",
+        "NiBSBoneLODController", "NiBoolData", "NiBoolInterpolator", "NiBoolTimelineInterpolator", "NiColorData",
+        "NiFlipController", "NiFloatData", "NiFloatInterpolator", "NiGeomMorpherController", "NiMaterialColorController",
+        "NiMaterialProperty", "NiMorphData", "NiNode", "NiPSysAgeDeathModifier", "NiPSysBoundUpdateModifier",
+        "NiPSysBoxEmitter", "NiPSysColorModifier", "NiPSysCylinderEmitter", "NiPSysData", "NiPSysEmitterCtlr",
+        "NiPSysEmitterDeclinationCtlr", "NiPSysEmitterInitialRadiusCtlr", "NiPSysEmitterLifeSpanCtlr",
+        "NiPSysEmitterSpeedCtlr", "NiPSysGravityModifier", "NiPSysGrowFadeModifier", "NiPSysMeshEmitter",
+        "NiPSysModifierActiveCtlr", "NiPSysPositionModifier", "NiPSysRotationModifier", "NiPSysSpawnModifier",
+        "NiPSysSphereEmitter", "NiPSysUpdateCtlr", "NiParticleSystem", "NiPoint3Interpolator", "NiPosData",
+        "NiSourceTexture", "NiStencilProperty", "NiStringExtraData", "NiTextKeyExtraData", "NiTexturingProperty",
+        "NiTransformController", "NiTransformData", "NiTransformInterpolator", "NiTriShape", "NiTriShapeData",
+        "NiTriStrips", "NiTriStripsData", "NiVertexColorProperty", "NiVisController", "NiZBufferProperty",
+        "bhkBlendCollisionObject", "bhkBlendController", "bhkBoxShape", "bhkCapsuleShape", "bhkCollisionObject",
+        "bhkConvexVerticesShape", "bhkLimitedHingeConstraint", "bhkMalleableConstraint", "bhkRagdollConstraint",
+        "bhkRigidBody", "bhkRigidBodyT", "bhkSphereShape", "bhkStiffSpringConstraint"
     ];
 
     /// <summary>Probes one bounded candidate.</summary>
@@ -176,10 +223,8 @@ internal static class NifModelProbe
         var evidence = new ModelProbeEvidence(0, length, description);
         if (IsLegacyKfKey(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian))
         {
-            // Block 0 is not a sequence: the 20.0.0.4 key is read only as a .kf, so this is the later-cut(2) decline
-            // (the read refuses such a file from its real footer with the same reason).
-            return new ModelProbeResult(ModelProbeKind.Unsupported, confidence, evidence,
-                LegacySceneGraphReason(id.UserVersion, id.BsVersion));
+            return LegacySceneGraph(id, header, candidate.IsComplete, content.Length, confidence, length, evidence,
+                rootTypes.Count > 0);
         }
 
         if (!SupportedBsVersions.Contains(id.BsVersion))
@@ -204,16 +249,17 @@ internal static class NifModelProbe
 
     /// <summary>
     ///     True for the one pre-20.2.0.5 identity the reader reads (cut 2): little-endian 20.0.0.4 at user 10 or 11,
-    ///     BS 11, and only as a <c>.kf</c> animation stream over <see cref="LegacyKfBlockTypes" />
-    ///     (<see cref="LegacyKfBlockTypeRejection" />). It is the Oblivion-era <c>.kf</c> identity (598 of 600 sampled
-    ///     Oblivion files), of which FNV ships five files; the decoder's legacy header branch (<c>NifHeaderLayout</c>)
-    ///     reads exactly this identity.
+    ///     BS 11, as a <c>.kf</c> animation stream over <see cref="LegacyKfBlockTypes" />
+    ///     (<see cref="LegacyKfBlockTypeRejection" />) or, since cut-2 slice K1, as a scene graph over
+    ///     <see cref="LegacySceneGraphBlockTypes" /> (<see cref="LegacySceneGraphBlockTypeRejection" />). It is the
+    ///     Oblivion-era identity (598 of 600 sampled Oblivion <c>.kf</c>, 34 of the 36 Oblivion skeletons), of which FNV
+    ///     ships six files; the decoder's legacy header branch (<c>NifHeaderLayout</c>) reads exactly this identity.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
     /// <param name="bsVersion">The BS stream version.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian (endian byte 0).</param>
-    /// <returns>True for the 20.0.0.4 <c>.kf</c> key.</returns>
+    /// <returns>True for the 20.0.0.4 key.</returns>
     public static bool IsLegacyKfKey(uint version, uint userVersion, uint bsVersion, bool bigEndian)
     {
         return version == LegacyKfVersion && !bigEndian && LegacyKfUserVersions.Contains(userVersion) &&
@@ -224,7 +270,7 @@ internal static class NifModelProbe
     ///     The reason a <c>.kf</c> of the 20.0.0.4 key uses a block type outside <see cref="LegacyKfBlockTypes" />: the
     ///     <c>later-cut(2)</c> decline naming the first such type in ordinal order, as the Python probe's
     ///     <c>legacy_kf_decline</c> names it. Null when the identity is not the key, or every block's type is one of
-    ///     the eight. The probe applies it to the types its header walk read, the read to NifParser's block table, so
+    ///     the eight. The probe applies it to the types its header walk read, the read to the whole block table, so
     ///     the two gate instruments and the read decline the same files (the Oblivion sample: 17 of 598).
     /// </summary>
     /// <param name="version">The binary version.</param>
@@ -237,29 +283,95 @@ internal static class NifModelProbe
         IEnumerable<string> blockTypes)
     {
         ArgumentNullException.ThrowIfNull(blockTypes);
-        if (!IsLegacyKfKey(version, userVersion, bsVersion, bigEndian))
-        {
-            return null;
-        }
-
-        var other = blockTypes.Where(static type => !LegacyKfBlockTypes.Contains(type, StringComparer.Ordinal))
-            .Min(StringComparer.Ordinal);
-        if (other is null)
+        if (!IsLegacyKfKey(version, userVersion, bsVersion, bigEndian) ||
+            FirstOutside(blockTypes, LegacyKfBlockTypes) is not { } other)
         {
             return null;
         }
 
         return string.Create(CultureInfo.InvariantCulture,
-            $"{LaterCutTwoCategory}: NIF 20.0.0.4 (user {userVersion}, BS {bsVersion}) is read only as a .kf animation " +
-            $"stream over the eight block types measured at this version ({string.Join(", ", LegacyKfBlockTypes)}); " +
+            $"{LaterCutTwoCategory}: NIF 20.0.0.4 (user {userVersion}, BS {bsVersion}) is read as a .kf animation " +
+            $"stream only over the eight block types measured at this version ({string.Join(", ", LegacyKfBlockTypes)}); " +
             $"{other} is not among them, and the other Oblivion-era layouts are read from cut 2 as they are measured.");
     }
 
     /// <summary>
+    ///     The reason a scene graph of the 20.0.0.4 key uses a block type outside
+    ///     <see cref="LegacySceneGraphBlockTypes" /> (cut-2 slice K1): the <c>later-cut(2)</c> decline naming the first
+    ///     such type in ordinal order, as the Python probe's <c>legacy_kf_decline</c> names it at scope <c>cut2</c>. Null
+    ///     when the identity is not the key, or every block's type is one of the 69.
+    /// </summary>
+    /// <param name="version">The binary version.</param>
+    /// <param name="userVersion">The user version.</param>
+    /// <param name="bsVersion">The BS stream version.</param>
+    /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <param name="blockTypes">The type of every block, in block order (repeats allowed).</param>
+    /// <returns>The reason, or null.</returns>
+    public static string? LegacySceneGraphBlockTypeRejection(uint version, uint userVersion, uint bsVersion,
+        bool bigEndian, IEnumerable<string> blockTypes)
+    {
+        ArgumentNullException.ThrowIfNull(blockTypes);
+        if (!IsLegacyKfKey(version, userVersion, bsVersion, bigEndian) ||
+            FirstOutside(blockTypes, LegacySceneGraphBlockTypes) is not { } other)
+        {
+            return null;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{LaterCutTwoCategory}: NIF 20.0.0.4 (user {userVersion}, BS {bsVersion}) is read as a scene graph only " +
+            $"over the {LegacySceneGraphBlockTypes.Count} block types the 34 Oblivion 20.0.0.4 skeletons use (measured; " +
+            $"its nodes typed, every other block kept as native state); {other} is not among them, and the other " +
+            $"Oblivion-era layouts are read from cut 2 as they are measured.");
+    }
+
+    /// <summary>
+    ///     The read's bound for the 20.0.0.4 key before any block is decoded (cut-2 slice K1). The header has no Block
+    ///     Size array, so NifParser sizes every block with its legacy measure walk; a block whose layout that walk cannot
+    ///     size empties the block list, and the decoder would then report corrupt input where the file is merely outside
+    ///     the measured layouts. This walks the header again (<see cref="NifModelProbeHeader" />) for the type of every
+    ///     block and applies the bound of the kind block 0 names, exactly as the probe and the Python probe do: the
+    ///     <c>.kf</c> bound (<see cref="LegacyKfBlockTypeRejection" />) when block 0 is an NiSequence, else the scene-graph
+    ///     bound (<see cref="LegacySceneGraphBlockTypeRejection" />). The read decides again from the real footer once the
+    ///     layout is validated. Null when the identity is not the key, the header cannot be walked (the decoder reports
+    ///     that), or every block is within the bound.
+    /// </summary>
+    /// <param name="file">The whole file.</param>
+    /// <param name="info">NifParser's header.</param>
+    /// <returns>The reason, or null.</returns>
+    public static string? LegacyBlockTableRejection(ReadOnlySpan<byte> file, NifInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        if (!IsLegacyKfKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian) ||
+            info.BlockCount <= 0 || !HasHeaderLine(file, out var newline))
+        {
+            return null;
+        }
+
+        var identityEnd = IdentityEnd(newline, info.BinaryVersion, info.UserVersion);
+        if (identityEnd > file.Length)
+        {
+            return null;
+        }
+
+        var header = NifModelProbeHeader.Read(file, identityEnd, (uint)info.BlockCount, info.IsBigEndian, false, false);
+        if (header.Status != NifModelProbeHeaderStatus.Complete || header.BlockTypeIndices.Count == 0)
+        {
+            return null;
+        }
+
+        var types = BlockTypes(header).ToList();
+        return IsAnimationRoot(types[0])
+            ? LegacyKfBlockTypeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian, types)
+            : LegacySceneGraphBlockTypeRejection(info.BinaryVersion, info.UserVersion, info.BsVersion,
+                info.IsBigEndian, types);
+    }
+
+    /// <summary>
     ///     The reason a header identity is outside every key the reader reads, or null when it is 20.2.0.7, user 11 at
-    ///     one of <see cref="AnimationStreamBsVersions" />, or the 20.0.0.4 <c>.kf</c> key (whether a scene graph at
-    ///     either is read depends on its roots: <see cref="GraphScopeRejection" />). Used by the probe and, as a
-    ///     <see cref="NotSupportedException" /> message, by the read.
+    ///     one of <see cref="AnimationStreamBsVersions" />, or the 20.0.0.4 key (whether a file at either is read depends
+    ///     on its roots and, at 20.0.0.4, on its block types: <see cref="GraphScopeRejection" />,
+    ///     <see cref="LegacyKfBlockTypeRejection" />). Used by the probe and, as a <see cref="NotSupportedException" />
+    ///     message, by the read.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
@@ -283,33 +395,38 @@ internal static class NifModelProbe
         {
             return string.Create(CultureInfo.InvariantCulture,
                 $"{LaterCutTwoCategory}: NIF 20.0.0.4 (user {userVersion}, BS {bsVersion}, " +
-                $"{(bigEndian ? "big-endian" : "little-endian")}) is outside the one 20.0.0.4 key read, the " +
-                $"little-endian .kf animation stream at user 10 or 11, BS 11 (the Oblivion-era .kf identity, bounded " +
-                $"to the eight block types measured on the five FNV-shipped files); the Oblivion-era meshes are read " +
-                $"from cut 2.");
+                $"{(bigEndian ? "big-endian" : "little-endian")}) is outside the one 20.0.0.4 key read, little-endian at " +
+                $"user 10 or 11, BS 11 (the Oblivion-era identity: a .kf animation stream over the eight block types " +
+                $"measured on the five FNV-shipped files, or a scene graph over the {LegacySceneGraphBlockTypes.Count} " +
+                $"block types of the 34 Oblivion skeletons); the other Oblivion-era identities are read from cut 2.");
         }
 
         return string.Create(CultureInfo.InvariantCulture,
             $"other version: NIF {FormatVersion(version)}, user {userVersion}, BS {bsVersion} is outside the reader's " +
             $"keys (20.2.0.7, user 11: a scene graph at BS 14, 21, 26, 32 or 34; a .kf animation stream also at BS 24, " +
-            $"25, 27, 28, 30, 31 or 33; and a little-endian 20.0.0.4 .kf animation stream at user 10 or 11, BS 11).");
+            $"25, 27, 28, 30, 31 or 33; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
+            $"scene graph, each over its measured block types).");
     }
 
     /// <summary>
-    ///     The reason a scene graph (no animation-stream root) at a key read only as a <c>.kf</c> stream is not read: the
-    ///     <c>later-cut(2)</c> decline for the 20.0.0.4 key, the <c>animation-stream key</c> reason for a 20.2.0.7 BS
-    ///     version only streams use; null when the BS version is one a scene graph is read at.
+    ///     The reason a scene graph (no animation-stream root) is not read: at the 20.0.0.4 key the scene-graph bound
+    ///     (<see cref="LegacySceneGraphBlockTypeRejection" />, cut-2 slice K1), null when every block is within it; at
+    ///     20.2.0.7 the <c>animation-stream key</c> reason for a BS version only streams use, null when the BS version is
+    ///     one a scene graph is read at.
     /// </summary>
     /// <param name="version">The binary version.</param>
     /// <param name="userVersion">The user version.</param>
     /// <param name="bsVersion">The BS stream version.</param>
     /// <param name="bigEndian">Whether the body byte order is big-endian.</param>
+    /// <param name="blockTypes">The type of every block, in block order (the bound of the 20.0.0.4 key reads it).</param>
     /// <returns>The reason, or null.</returns>
-    public static string? GraphScopeRejection(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    public static string? GraphScopeRejection(uint version, uint userVersion, uint bsVersion, bool bigEndian,
+        IEnumerable<string> blockTypes)
     {
+        ArgumentNullException.ThrowIfNull(blockTypes);
         if (IsLegacyKfKey(version, userVersion, bsVersion, bigEndian))
         {
-            return LegacySceneGraphReason(userVersion, bsVersion);
+            return LegacySceneGraphBlockTypeRejection(version, userVersion, bsVersion, bigEndian, blockTypes);
         }
 
         return SupportedBsVersions.Contains(bsVersion) ? null : AnimationStreamKeyReason(bsVersion);
@@ -321,18 +438,6 @@ internal static class NifModelProbe
         return string.Create(CultureInfo.InvariantCulture,
             $"{AnimationStreamKeyCategory}: NIF 20.2.0.7, user 11, BS {bsVersion} is read only as a .kf animation " +
             $"stream (its roots NiControllerSequence blocks); a scene graph is read at BS 14, 21, 26, 32 and 34.");
-    }
-
-    /// <summary>
-    ///     The reason text of <see cref="GraphScopeRejection" /> for a 20.0.0.4 file whose roots are not animation
-    ///     sequences: the Oblivion-era scene graphs stay <c>later-cut(2)</c>.
-    /// </summary>
-    public static string LegacySceneGraphReason(uint userVersion, uint bsVersion)
-    {
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{LaterCutTwoCategory}: NIF 20.0.0.4 (user {userVersion}, BS {bsVersion}) is read only as a .kf animation " +
-            $"stream (its roots NiControllerSequence blocks, over the eight block types measured on the five " +
-            $"FNV-shipped files); the Oblivion-era scene graphs are read from cut 2.");
     }
 
     /// <summary>
@@ -375,11 +480,47 @@ internal static class NifModelProbe
         return Describe(version, userVersion, bsVersion, bigEndian) + AnimationStreamSuffix;
     }
 
+    /// <summary>
+    ///     The header identity of an admitted 20.0.0.4 scene graph (cut-2 slice K1), for example
+    ///     <c>NIF 20.0.0.4, user 11, BS 11, little-endian, scene graph (nodes typed)</c>.
+    /// </summary>
+    public static string DescribeLegacySceneGraph(uint version, uint userVersion, uint bsVersion, bool bigEndian)
+    {
+        return Describe(version, userVersion, bsVersion, bigEndian) + LegacySceneGraphSuffix;
+    }
+
     /// <summary>A binary version in dotted form, for example 0x14020007 as <c>20.2.0.7</c>.</summary>
     public static string FormatVersion(uint version)
     {
         return string.Create(CultureInfo.InvariantCulture,
             $"{version >> 24}.{(version >> 16) & 0xFF}.{(version >> 8) & 0xFF}.{version & 0xFF}");
+    }
+
+    /// <summary>
+    ///     The probe's answer for a file of the 20.0.0.4 key whose block 0 is not a sequence (cut-2 slice K1): declined
+    ///     when a block type the header walk read is outside <see cref="LegacySceneGraphBlockTypes" /> (the plain
+    ///     identity as evidence), else Supported with <see cref="LegacySceneGraphSuffix" /> by the header status. When the
+    ///     prefix ran out before block 0's type, the kind is not known: Supported and Tentative with the plain identity,
+    ///     the read deciding over the whole block table.
+    /// </summary>
+    private static ModelProbeResult LegacySceneGraph(NifParser.NifVersionProbe id, NifModelProbeHeader header,
+        bool isComplete, int contentLength, ModelProbeConfidence confidence, int length, ModelProbeEvidence evidence,
+        bool blockZeroRead)
+    {
+        if (LegacySceneGraphBlockTypeRejection(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian,
+                BlockTypes(header)) is { } typeRejection)
+        {
+            return new ModelProbeResult(ModelProbeKind.Unsupported, confidence, evidence, typeRejection);
+        }
+
+        if (!blockZeroRead)
+        {
+            return ByHeaderStatus(header, isComplete, contentLength, confidence, evidence);
+        }
+
+        var graphEvidence = new ModelProbeEvidence(0, length,
+            DescribeLegacySceneGraph(id.BinaryVersion, id.UserVersion, id.BsVersion, id.IsBigEndian));
+        return ByHeaderStatus(header, isComplete, contentLength, confidence, graphEvidence);
     }
 
     /// <summary>The Supported result for a header status: Confirmed and silent when complete, else Tentative with the problem.</summary>
@@ -473,5 +614,13 @@ internal static class NifModelProbe
     private static IEnumerable<string> BlockTypes(NifModelProbeHeader header)
     {
         return header.BlockTypeIndices.Select(index => header.BlockTypeNames[index]);
+    }
+
+    /// <summary>
+    ///     The first block type outside <paramref name="bound" /> in ordinal order, or null when every type is in it.
+    /// </summary>
+    private static string? FirstOutside(IEnumerable<string> blockTypes, IReadOnlyList<string> bound)
+    {
+        return blockTypes.Where(type => !bound.Contains(type, StringComparer.Ordinal)).Min(StringComparer.Ordinal);
     }
 }

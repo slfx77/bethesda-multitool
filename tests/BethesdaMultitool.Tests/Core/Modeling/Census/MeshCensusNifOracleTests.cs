@@ -16,7 +16,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Census;
 ///     payloads, the <c>anim:</c> vocabulary included, a <c>.kf</c> read with its pinned skeleton). Per file: the key, the
 ///     verdict (a declined file is Unsupported; a cut-1a <c>.kf</c>, read with no skeleton in reach, is Unsupported with
 ///     the reader's skeleton reason), the block-type multiset, and the tags two-way, a family the reader's vocabulary
-///     lists as absent or the census marked undecidable for the file skipped and counted.
+///     lists as absent or the census marked undecidable for the file skipped and counted. Since cut-2 slice K1 the one
+///     cut-1a row the probe's default scope declines and the reader reads, the 20.0.0.4 scene graph
+///     collisionboxstatic.nif, is Supported with the probe's block table; its tags are not compared (the declined record
+///     carries none, and the nodes-only read types no geometry or material to tag).
 /// </summary>
 /// <remarks>
 ///     Controls (<see cref="Control_ThePlantedMutations_AreEachReported" />), on the first comparable real row: the
@@ -48,7 +51,14 @@ public sealed class MeshCensusNifOracleTests
 
         Assert.Equal(Text(expectation, "key"), record.Key);
         Assert.Equal(sha256, record.Sha256);
-        if (expectation["declined"] is not null)
+        if (expectation["declined"] is not null && IsReadLegacySceneGraph(bytes))
+        {
+            Assert.True(record.Verdict == MeshCensusVerdict.Supported, $"{file}: {record.Verdict} ({record.Reason})");
+            var mismatch = MeshCensusOracleComparison.BlockTypeMismatch(
+                MeshCensusOracleComparison.ExpectedBlockTypes(expectation), record.BlockTypes);
+            Assert.True(mismatch is null, $"{file}: block types differ: {mismatch}");
+        }
+        else if (expectation["declined"] is not null)
         {
             Assert.Equal(MeshCensusVerdict.Unsupported, record.Verdict);
         }
@@ -174,6 +184,17 @@ public sealed class MeshCensusNifOracleTests
         var name = ExplicitPrefix + VirtualPath(pin.Entry);
         return await MeshCensusOracleRuns.CensusAsync(bytes, path, platform,
             NifModelKfFixtures.OneFile(name, skeletonBytes), name);
+    }
+
+    /// <summary>
+    ///     True when the reader's probe admits the file as a 20.0.0.4 scene graph read for its nodes (cut-2 slice K1), the
+    ///     one kind of file the cut-1a probe scope declines that the reader now reads.
+    /// </summary>
+    private static bool IsReadLegacySceneGraph(byte[] bytes)
+    {
+        var probe = NifModelTestSupport.Probe(bytes);
+        return probe.Kind == ModelProbeKind.Supported &&
+               probe.Evidence!.Description.EndsWith(NifModelProbe.LegacySceneGraphSuffix, StringComparison.Ordinal);
     }
 
     /// <summary>True for a tag outside the animation vocabulary (the cut-1a probe ran at the default scope).</summary>

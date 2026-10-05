@@ -9,10 +9,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 /// <summary>
 ///     The bounded content probe: recognition from the header line alone (never the extension), the scene-graph key
 ///     Supported in both byte orders, a .kf stream Supported at its keys (cut-1b slice 10, and since cut 2 the
-///     little-endian 20.0.0.4 key at user 10 or 11, BS 11) with the .kf evidence, every out-of-scope key Unsupported
-///     with its stated reason (a 20.0.0.4 scene graph, a 20.0.0.4 stream with a block type outside the eight the
-///     reader measured, or a 20.0.0.4 stream at any other user or BS version or in big-endian order, with
-///     later-cut(2)), and Tentative when the header does not fit the 64 KiB prefix.
+///     little-endian 20.0.0.4 key at user 10 or 11, BS 11) with the .kf evidence, since cut-2 slice K1 a 20.0.0.4 scene
+///     graph within the 69 measured block types Supported with the scene-graph evidence, every out-of-scope key
+///     Unsupported with its stated reason (a 20.0.0.4 scene graph or stream with a block type outside its bound, or a
+///     20.0.0.4 file at any other user or BS version or in big-endian order, with later-cut(2)), and Tentative when the
+///     header does not fit the 64 KiB prefix.
 /// </summary>
 public class NifModelProbeTests
 {
@@ -91,8 +92,8 @@ public class NifModelProbeTests
     /// <summary>
     ///     Cut 2: the little-endian 20.0.0.4 <c>.kf</c> key (user 10 or 11, BS 11) is Supported and Confirmed with the
     ///     .kf evidence, its root taken from block 0 because the header has no Block Size array. Control: the same
-    ///     identity over a scene graph (block 0 an NiNode) stays Unsupported with later-cut(2), Confirmed, and its
-    ///     evidence is the plain identity.
+    ///     identity over a scene graph (block 0 an NiNode) with a block type outside the cut-2 K1 bound stays Unsupported
+    ///     with later-cut(2), Confirmed, and its evidence is the plain identity.
     /// </summary>
     [Theory]
     [InlineData(10u)]
@@ -140,10 +141,97 @@ public class NifModelProbeTests
     }
 
     /// <summary>
+    ///     Cut-2 slice K1: the in-bound 20.0.0.4 scene graph (<see cref="NifKf2004Fixtures.BuildSkeleton" />: NiNode,
+    ///     BSXFlags, NiTriStrips, NiTriStripsData, NiMaterialProperty, NiStringExtraData, all among the 69 types of the
+    ///     Oblivion skeletons) is Supported and Confirmed at either user version, its evidence the identity with the
+    ///     scene-graph suffix. Control: the same bytes with a ninth, unreferenced block of a type outside the bound are
+    ///     Unsupported with later-cut(2) naming that type, Confirmed, with the plain identity, so a probe deciding from
+    ///     the identity and block 0 alone fails this theory.
+    /// </summary>
+    [Theory]
+    [InlineData(10u)]
+    [InlineData(11u)]
+    public void LegacySceneGraph_WithinTheMeasuredBound_IsSupported(uint userVersion)
+    {
+        var result = Probe(NifKf2004Fixtures.BuildSkeleton(userVersion));
+        var control = Probe(NifKf2004Fixtures.BuildSkeleton(userVersion, NifKf2004Fixtures.OutOfBoundType));
+
+        Assert.Equal(ModelProbeKind.Supported, result.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, result.Confidence);
+        Assert.Null(result.Reason);
+        Assert.Equal($"NIF 20.0.0.4, user {userVersion}, BS 11, little-endian{NifModelProbe.LegacySceneGraphSuffix}",
+            result.Evidence!.Description);
+
+        Assert.Equal(ModelProbeKind.Unsupported, control.Kind);
+        Assert.Equal(ModelProbeConfidence.Confirmed, control.Confidence);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, control.Reason, StringComparison.Ordinal);
+        Assert.Contains($"; {NifKf2004Fixtures.OutOfBoundType} is not among them", control.Reason,
+            StringComparison.Ordinal);
+        Assert.Equal($"NIF 20.0.0.4, user {userVersion}, BS 11, little-endian", control.Evidence!.Description);
+    }
+
+    /// <summary>
+    ///     Cut-2 slice K1, one rule for both instruments: every type outside the 69 is declined by name, whether nif.xml
+    ///     lays it out (NiSpecularProperty, an Oblivion property no skeleton uses; NiControllerSequence, the .kf root that
+    ///     no scene graph of the bound carries) or not at all (a type nif.xml does not define). The bound is exactly the
+    ///     probe's list: none of the three is in it, and every type of the in-bound fixture is.
+    /// </summary>
+    [Theory]
+    [InlineData("NiSpecularProperty")]
+    [InlineData("NiControllerSequence")]
+    [InlineData("NiK1Unmeasured")]
+    public void LegacySceneGraph_WithATypeOutsideTheBound_IsUnsupported_NamingIt(string blockType)
+    {
+        var result = Probe(NifKf2004Fixtures.BuildSkeleton(extraBlockType: blockType));
+
+        Assert.Equal(ModelProbeKind.Unsupported, result.Kind);
+        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, result.Reason, StringComparison.Ordinal);
+        Assert.Contains($"; {blockType} is not among them", result.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain(blockType, NifModelProbe.LegacySceneGraphBlockTypes);
+        Assert.All(NifKf2004Fixtures.SkeletonBlockTypes,
+            static type => Assert.Contains(type, NifModelProbe.LegacySceneGraphBlockTypes));
+    }
+
+    /// <summary>
+    ///     The 69-type bound is the measured set, transcribed independently here from the census receipt
+    ///     (TestOutput/cut2-remaining-plans-20261003/receipts/obl_skeleton_types.txt, the 69 type names of the 34 Oblivion
+    ///     20.0.0.4 skeletons), and is ordinal-sorted without repeats. Control: the comparison reports a list that lost
+    ///     one type.
+    /// </summary>
+    [Fact]
+    public void LegacySceneGraphBound_IsTheMeasuredSkeletonTypeSet()
+    {
+        string[] measured =
+        [
+            "BSBound", "BSXFlags", "NiBSBoneLODController", "NiNode", "NiStringExtraData", "NiTransformController",
+            "bhkRigidBody", "bhkBlendCollisionObject", "bhkBlendController", "bhkCapsuleShape", "bhkRagdollConstraint",
+            "bhkSphereShape", "bhkMalleableConstraint", "bhkLimitedHingeConstraint", "NiTransformInterpolator",
+            "NiTextKeyExtraData", "bhkConvexVerticesShape", "NiAlphaProperty", "NiMaterialProperty", "NiSourceTexture",
+            "NiTexturingProperty", "NiBoolData", "NiBoolInterpolator", "NiColorData", "NiFloatInterpolator",
+            "NiPSysAgeDeathModifier", "NiPSysBoundUpdateModifier", "NiPSysColorModifier", "NiPSysData",
+            "NiPSysEmitterCtlr", "NiPSysGrowFadeModifier", "NiPSysPositionModifier", "NiPSysSpawnModifier",
+            "NiPSysUpdateCtlr", "NiParticleSystem", "NiVertexColorProperty", "NiZBufferProperty", "NiTransformData",
+            "NiFloatData", "NiGeomMorpherController", "NiMorphData", "NiPSysEmitterInitialRadiusCtlr",
+            "NiPSysEmitterSpeedCtlr", "NiVisController", "NiPSysBoxEmitter", "NiPSysRotationModifier", "NiTriStrips",
+            "NiTriStripsData", "bhkCollisionObject", "NiPSysMeshEmitter", "NiTriShape", "NiTriShapeData",
+            "NiFlipController", "NiMaterialColorController", "NiPSysEmitterDeclinationCtlr", "NiPoint3Interpolator",
+            "NiPosData", "BSParentVelocityModifier", "NiAlphaController", "NiBoolTimelineInterpolator",
+            "NiPSysGravityModifier", "NiPSysModifierActiveCtlr", "bhkBoxShape", "bhkRigidBodyT",
+            "NiPSysCylinderEmitter", "NiPSysEmitterLifeSpanCtlr", "NiPSysSphereEmitter", "bhkStiffSpringConstraint",
+            "NiStencilProperty"
+        ];
+        var bound = NifModelProbe.LegacySceneGraphBlockTypes;
+
+        Assert.Equal(69, measured.Length);
+        Assert.Equal(measured.Order(StringComparer.Ordinal), bound);
+        Assert.Equal(bound.Order(StringComparer.Ordinal), bound);
+        Assert.NotEqual(measured.Skip(1).Order(StringComparer.Ordinal), bound);
+    }
+
+    /// <summary>
     ///     Every other 20.0.0.4 identity stays later-cut(2) from the identity alone (Confirmed, the plain evidence): a BS
     ///     version other than 11, a user version outside 10 and 11, and the big-endian order, each on the .kf bytes that
-    ///     the key admits (the control that the key is exact). A 20.0.0.4 identity prefix with no readable type table
-    ///     (the pre-cut-2 fixture) is Unsupported too, Tentative because block 0 could not be read.
+    ///     the key admits (the control that the key is exact).
     /// </summary>
     [Theory]
     [InlineData(11u, 12u, false)]
@@ -159,18 +247,36 @@ public class NifModelProbeTests
         }
 
         var result = Probe(bytes);
-        var prefix = Probe(IdentityPrefix("Gamebryo File Format, Version 20.0.0.4", 0x14000004, false, 11, 3, 11),
-            isComplete: false);
 
         Assert.Equal(ModelProbeKind.Unsupported, result.Kind);
         Assert.Equal(ModelProbeConfidence.Confirmed, result.Confidence);
         Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, result.Reason, StringComparison.Ordinal);
         Assert.Equal($"NIF 20.0.0.4, user {userVersion}, BS {bsVersion}, {(bigEndian ? "big-endian" : "little-endian")}",
             result.Evidence!.Description);
+    }
 
-        Assert.Equal(ModelProbeKind.Unsupported, prefix.Kind);
+    /// <summary>
+    ///     A 20.0.0.4 key prefix whose block types cannot be read (the identity fields followed by zeros: an empty type
+    ///     table under three block indices) says neither which kind the file is nor whether its types are in a bound.
+    ///     Since cut-2 slice K1 both kinds of the key are read, so the probe stays Supported, Tentative, with the plain
+    ///     identity and the header problem, and the read decides from the whole file, as for every supported key with a
+    ///     truncated or malformed header. Control: the same identity over readable .kf bytes is Confirmed with the .kf
+    ///     evidence.
+    /// </summary>
+    [Fact]
+    public void LegacyIdentityPrefix_WithoutBlockTypes_IsTentative_AndTheReadDecides()
+    {
+        var prefix = Probe(IdentityPrefix("Gamebryo File Format, Version 20.0.0.4", 0x14000004, false, 11, 3, 11),
+            isComplete: false);
+        var control = Probe(NifKf2004Fixtures.Build());
+
+        Assert.Equal(ModelProbeKind.Supported, prefix.Kind);
         Assert.Equal(ModelProbeConfidence.Tentative, prefix.Confidence);
-        Assert.StartsWith(NifModelProbe.LaterCutTwoCategory, prefix.Reason, StringComparison.Ordinal);
+        Assert.Equal("NIF 20.0.0.4, user 11, BS 11, little-endian", prefix.Evidence!.Description);
+        Assert.StartsWith("malformed header", prefix.Reason, StringComparison.Ordinal);
+
+        Assert.Equal(ModelProbeConfidence.Confirmed, control.Confidence);
+        Assert.EndsWith(NifModelProbe.AnimationStreamSuffix, control.Evidence!.Description, StringComparison.Ordinal);
     }
 
     public static TheoryData<byte[], string> OtherVersions => new()
