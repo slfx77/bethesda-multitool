@@ -62,6 +62,7 @@ Usage: python selfcheck_blender_harness.py [--out DIR] [--skip-end-to-end] [--re
 
 import argparse
 import collections
+import copy
 import datetime
 import hashlib
 import io
@@ -74,6 +75,7 @@ import sys
 import time
 import traceback
 import types
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE1A = os.path.dirname(HERE)
@@ -90,7 +92,8 @@ import controls  # noqa: E402
 import import_rules as rules  # noqa: E402
 import probe_builders as builders  # noqa: E402
 import run_blender_hops as run  # noqa: E402
-from gate1a_common import HopResult  # noqa: E402
+from gate1a_common import HopResult, json_loads  # noqa: E402
+import source_carrier  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(GATE1A, '..', '..', '..'))
 FAKE = os.path.join(HERE, 'fake_blender.py')
@@ -455,18 +458,73 @@ def quad_glb(path):
     return path
 
 
+def source_fixture_bytes(name):
+    """An independently authored RETENTION fixture, not a reader result or a native package expectation.
+
+    The existing package-derived native inspection dump remains separate. This literal source-only document
+    exercises byte identity/provenance/opaque values; it does not claim a real reader produced the synthetic mesh.
+    """
+    return json.dumps({'schemaVersion': 1, 'document': {
+        'name': name, 'sourceFormat': 'gate1a.synthetic', 'sourceIdentity': 'gate1a synthetic ' + name,
+        'units': None, 'sourceBasis': None, 'nodes': [], 'scenes': [], 'meshes': [], 'materials': [], 'images': [],
+        'samplers': [], 'skins': [], 'animations': [], 'nativeStates': [],
+        'extras': '{"originalOnly":true,"ordered":[3,1,2],"integer":1152921504606846979,"negativeZero":-0}',
+        'palettes': [{'name': 'independent source palette', 'entries': [[17, 29, 43, 71], [5, 11, 19, 23]]}],
+    }}, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+
+def attach_source_fixture(package, source_path):
+    """Attach the already-authored source unchanged. This helper never extracts an expected document from a ZIP."""
+    with open(source_path, 'rb') as stream:
+        original = stream.read()
+    with zipfile.ZipFile(package) as archive:
+        entries = [(info.filename, archive.read(info)) for info in archive.infolist()]
+    manifest = json_loads(entries[0][1].decode('utf-8'))
+    source = json.loads(original)['document']
+    if (entries[0][0] != 'manifest.json' or manifest['sourceIdentity'] != source['sourceIdentity']
+            or manifest['sourceFormat'] != source['sourceFormat']):
+        raise ValueError('independent fixture identity does not match its selected package')
+    manifest.update(sourceSnapshotSchemaVersion=1, sourceSnapshotPath='source/model-document.json')
+    entries[0] = ('manifest.json', json.dumps(manifest, separators=(',', ':')).encode('utf-8'))
+    with zipfile.ZipFile(package, 'w', compression=zipfile.ZIP_STORED) as archive:
+        for name, raw in entries:
+            archive.writestr(name, raw)
+        archive.writestr('source/model-document.json', original)
+
+
+def fixture_pair_record(package, source):
+    """Explicit simulated producer record. Real producer publication is qualified by its own CLI controls."""
+    return {'sourceSnapshot': source,
+            'sourceSnapshotPair': {'status': 'complete', 'command': 'package', 'purpose': 'Conversion',
+                                   'nativeDetail': 'Metadata', 'packageFilePresent': True, 'snapshotFilePresent': True,
+                                   'hardFailure': False, 'incompleteAfterPublication': False},
+            'exitCodes': {'package': 0}, 'logs': {'package': {'arguments': [
+                'mesh', 'package', 'independent-synthetic-retention-fixture', package,
+                '--source-snapshot', source, '--overwrite']}}}
+
+
 def small_manifest(out):
     inputs = fresh(out, 'inputs')
+    d_source = os.path.join(inputs, 'd.source.json')
+    blend_source = os.path.join(inputs, 'blend.source.json')
+    # Written before either package exists; the native-dump builder below cannot supply these expected bytes.
+    for path, name in ((d_source, 'gate1a_d_synthetic'), (blend_source, 'gate1a_f_blend_pairs')):
+        with open(path, 'wb') as stream:
+            stream.write(source_fixture_bytes(name))
     d_package = builders.build_d_synthetic(os.path.join(inputs, 'd.zip'))
+    attach_source_fixture(d_package, d_source)
     d_dump = builders.write_synthetic_dump(d_package, os.path.join(inputs, 'd.dump.json'))
     blend_package = os.path.join(inputs, 'blend.zip')
     builders.build_blend_probe(blend_package, os.path.join(inputs, 'blend.spec.json'))
+    attach_source_fixture(blend_package, blend_source)
     blend_dump = builders.write_synthetic_dump(blend_package, os.path.join(inputs, 'blend.dump.json'))
     glb_a = builders.build_transmission_glb(os.path.join(inputs, 'a.glb'))
     glb_b = quad_glb(os.path.join(inputs, 'b.glb'))
     manifest = {'schema': 'gate1a-artifacts/1', 'samples': [
-        {'id': 'selfcheck-a :: synthetic d', 'key': 'selfcheck', 'glb': glb_a, 'package': d_package, 'dump': d_dump},
-        {'id': 'selfcheck-b :: blend probe', 'key': 'selfcheck', 'glb': glb_b, 'package': blend_package, 'dump': blend_dump}]}
+        {'id': 'selfcheck-a :: synthetic d', 'key': 'selfcheck', 'glb': glb_a, 'package': d_package, 'dump': d_dump,
+         **fixture_pair_record(d_package, d_source)},
+        {'id': 'selfcheck-b :: blend probe', 'key': 'selfcheck', 'glb': glb_b, 'package': blend_package, 'dump': blend_dump,
+         **fixture_pair_record(blend_package, blend_source)}]}
     path = os.path.join(inputs, 'artifacts.json')
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(manifest, f, indent=1)
@@ -528,6 +586,11 @@ def section_driver(report, out, manifest):
     report.expect('hop D first run: 2 samples + the synthetic set pass, both controls detected, 11 launches (version, 3 x 2, controls 2 x 2)',
                   code == 0 and summary['samplesPassed'] == 3 and summary['controlsDetected'] == 2 and first == 11,
                   (code, summary, first))
+    source_checks = [next(check for check in sample['result']['checks'] if check['name'] == source_carrier.CHECK)
+                     for sample in receipt['hops']['d']['samples']]
+    report.expect('both independently authored retail-shaped fixture sources are qualified; legacy synthetic remains unqualified',
+                  [check['status'] for check in source_checks] == ['pass', 'pass', 'not-applicable']
+                  and [check['data']['sourceQualified'] for check in source_checks] == [True, True, False], source_checks)
     code, receipt = drive(out_dir, manifest)
     report.expect('a rerun resumes: no new launch, every launch reported resumed, same verdict',
                   code == 0 and invocations(state) == first and receipt['summary']['hops']['d']['launchesResumed'] == receipt['summary']['hops']['d']['launches'],
@@ -557,9 +620,16 @@ def section_driver(report, out, manifest):
     code, receipt = drive(out_dir, manifest)
     report.expect('without --retry-failed the failed launch is resumed, not relaunched', code == 1 and invocations(state) == first,
                   invocations(state) - first)
+    # The control readbacks compare their mutated imports with the ORIGINAL source expectations, so each exits 3 by
+    # design when it detects its mutation; the launcher records that as a non-OK outcome, which --retry-failed relaunches.
+    failed = [row for row in receipt['launches'] if (row.get('outcome') or (row.get('run') or {}).get('outcome')) != 'ok']
+    failed_names = sorted('%s/%s' % (row['unit'], row['name']) for row in failed)
     code, receipt = drive(out_dir, manifest, '--retry-failed')
-    report.expect('--retry-failed relaunches only the failed launch and the run passes', code == 0 and invocations(state) == first + 1,
-                  (code, invocations(state) - first))
+    report.expect('--retry-failed relaunches exactly the launches recorded as failed (the crash plus the two control readbacks '
+                  'whose exit 3 is their detected mutation) and the run passes',
+                  code == 0 and invocations(state) == first + len(failed) and len(failed) == 3
+                  and sum(name.endswith('/readback') and '__control-' in name for name in failed_names) == 2,
+                  (code, invocations(state) - first, failed_names))
 
     base = fresh(root, 'select')
     state = write_scenario(base)
@@ -591,6 +661,65 @@ def section_driver(report, out, manifest):
 # --------------------------------------------------------------------------------------------------------------------
 # Section 3: comparators on hand vectors
 # --------------------------------------------------------------------------------------------------------------------
+
+
+def section_source_carrier(report, out, manifest):
+    """Fresh fake imports/saved files, real readback.main and launch receipts; no successful verdict is fabricated."""
+    report.section('2b. exact source retention across the maintained fake save/reopen path')
+    root = fresh(out, 'source-carrier')
+    with open(manifest, encoding='utf-8') as stream:
+        original_sample = json.load(stream)['samples'][0]
+    with open(original_sample['sourceSnapshot'], 'rb') as stream:
+        original = stream.read()
+    report.expect('fixture original bytes equal the independently authored literal including palette order and opaque integer/-0',
+                  original == source_fixture_bytes('gate1a_d_synthetic'), hashlib.sha256(original).hexdigest())
+    for label, setting, signature in (
+            ('changed-text-byte', 'corruptSourceCarrierBytes', 'source member length/hash mismatch'),
+            ('missing-text', 'dropSourceCarrierText', 'missing or nonpersistent carrier text'),
+            ('swapped-pointers', 'swapSourceBindingImages', 'native image pointer'),
+            ('missing-tree', 'dropSourceMaterialTree', 'lost a required native source binding')):
+        base = fresh(root, label)
+        write_scenario(base, **{setting: True})
+        code, receipt = drive(os.path.join(base, 'run'), manifest, '--filter', 'selfcheck-a')
+        sample = next(row for row in receipt['hops']['d']['samples'] if not row['synthetic'])
+        with open(sample['readback'], encoding='utf-8') as stream:
+            observed = json.load(stream)
+        check = next(row for row in sample['result']['checks'] if row['name'] == source_carrier.CHECK)
+        failures = observed['source_carrier']['failures']
+        report.expect('actual readback rejects persisted source control ' + label,
+                      code == 1 and not sample['passed'] and check['status'] == 'fail'
+                      and observed['expectations']['checked'] is True
+                      and any(signature in failure for failure in failures), failures)
+    base = fresh(root, 'external-original-changed')
+    write_scenario(base)
+    altered = original.replace(b'[17,29,43,71]', b'[17,29,43,72]')
+    if altered == original or len(altered) != len(original):
+        raise ValueError('source-only palette mutation did not change exactly one fixed-width value')
+    try:
+        with open(original_sample['sourceSnapshot'], 'wb') as stream:
+            stream.write(altered)
+        code, receipt = drive(os.path.join(base, 'run'), manifest, '--filter', 'selfcheck-a')
+        sample = next(row for row in receipt['hops']['d']['samples'] if not row['synthetic'])
+        with open(sample['readback'], encoding='utf-8') as stream:
+            observed = json.load(stream)
+        failures = observed['source_carrier']['failures']
+        report.expect('actual readback detects a same-length source-only palette change in the external original',
+                      code == 1 and not sample['passed'] and 'original ModelDocument bytes differ' in failures,
+                      failures)
+        readback_launch = next(row for row in receipt['launches'] if row['hop'] == 'd'
+                               and row['unit'] == sample['unit'] and row['name'] == 'readback')
+        with open(readback_launch['receipt'], encoding='utf-8') as stream:
+            launch = json.load(stream)
+        args = launch['command'][launch['command'].index('--') + 1:]
+        report.expect('the failed comparison still binds both actual external arguments and current input/output hashes',
+                      args[-4:] == ['--expect-source-package', os.path.abspath(original_sample['package']),
+                                    '--expect-source-dump', os.path.abspath(original_sample['sourceSnapshot'])]
+                      and launch['fingerprintDocument']['inputs']['sourceDump'] == hashlib.sha256(altered).hexdigest()
+                      and launch['outputs']['dump']['sha256'] == bl.sha256_file(sample['readback'])
+                      and launch['run']['exitCode'] == 3, launch)
+    finally:
+        with open(original_sample['sourceSnapshot'], 'wb') as stream:
+            stream.write(original)
 
 
 def load_importer():
@@ -868,10 +997,263 @@ def bound_holds_checks(report, out, blend_package, blend_spec):
                   (pristine.checks[0].passed, drawn_ok, planted, failed))
 
 
+def palette_v8_checks(report, out):
+    """Source-authored native-row, admission and inherited-rule vectors; no Blender/importer execution.
+
+    Native rows deliberately cannot qualify the distinct source palette values or original bytes below. Those
+    remain an external same-read source-carrier check, not an expected value reconstructed from package metadata.
+    """
+    os.makedirs(out, exist_ok=True)
+    palettes = [
+        {'name': 'warm', 'encoding': 'Rgba8', 'entries': [{'r': 255, 'g': 0, 'b': 7, 'a': 0}],
+         'hasOriginalContent': True, 'originalByteLength': 4, 'originalContent': '/wAHAA=='},
+        {'name': 'cool', 'encoding': 'Rgba8', 'entries': [{'r': 1, 'g': 128, 'b': 254, 'a': 255}],
+         'hasOriginalContent': True, 'originalByteLength': 4, 'originalContent': 'AYD+/w=='}]
+    rows = [
+        {'target': {'kind': 'Palette', 'index': 0}, 'kind': 'synthetic.palette', 'version': 1,
+         'payload': {'word': 7, 'wide': 9007199254740993, 'signed': -0.0, 'floating': 7.0,
+                     'label': 'warm', 'nested': [0, False, 'raw']},
+         'sourceLocation': {'sourceIdentity': 'palette-source', 'elementIdentity': 'palette:0', 'byteOffset': 64, 'byteLength': 4},
+         'hasRawContent': True, 'rawByteLength': 4},
+        {'target': {'kind': 'Document'}, 'kind': 'synthetic.header', 'version': 2,
+         'payload': {'word': 19}, 'hasRawContent': False, 'rawByteLength': 0},
+        {'target': {'kind': 'Palette', 'index': 1}, 'kind': 'synthetic.palette', 'version': 3,
+         'payload': {'word': 254, 'label': 'cool', 'nested': [1, True, 'other']},
+         'sourceLocation': {'sourceIdentity': 'palette-source', 'elementIdentity': 'palette:1', 'byteOffset': 68, 'byteLength': 4},
+         'hasRawContent': True, 'rawByteLength': 4}]
+    manifest = {'packageVersion': 8, 'nativeStates': rows}
+    stored = {'roots': [{'name': 'mt_root'}],
+              'objects': [{'name': 'mt_root', 'properties': {'mt_native': [copy.deepcopy(rows[1])]}}],
+              'scenes': [{'name': 'Scene', 'properties': {'mt_native': copy.deepcopy([rows[0], rows[2]])}}]}
+
+    def check(native_manifest, readback):
+        result = HopResult('D', 'palette-v8-native-rows')
+        recorder = compare_d.Recorder(result.check('native rows'))
+        stats = collections.Counter()
+        compare_d.compare_native_states(recorder, types.SimpleNamespace(manifest=native_manifest), readback, stats)
+        recorder.finish()
+        return recorder.wheres, stats
+
+    wheres, stats = check(manifest, stored)
+    report.expect('v8 Palette rows: pristine source order on scene, Document on root', not wheres, wheres)
+    report.expect('v8 Palette rows: exactly two metadata-only rows, three total rows, two owners',
+                  stats['paletteNativeRowsMetadataOnly'] == 2 and stats['nativeStateRows'] == 3 and stats['nativeStateOwners'] == 2, stats)
+    text_stored = copy.deepcopy(stored)
+    for owner in text_stored['objects'] + text_stored['scenes']:
+        owner['properties']['mt_native'] = json.dumps(owner['properties']['mt_native'])
+    report.expect('v8 Palette rows: Blender JSON-text property storage', not check(manifest, text_stored)[0])
+    # This deliberate blind spot is recorded, not accepted as a palette fidelity result.
+    changed_palettes = copy.deepcopy(palettes)
+    changed_palettes[0]['entries'][0]['r'] = 254
+    report.expect('v8 Palette rows alone cannot qualify changed original palette values',
+                  palettes != changed_palettes and not check(manifest, stored)[0]
+                  and stats['paletteNativeRowsMetadataOnly'] == 2)
+
+    def mutate(label, edit, expected=('mt_native/scene/Scene',)):
+        changed = copy.deepcopy(stored)
+        edit(changed)
+        actual, _ = check(manifest, changed)
+        report.expect('v8 Palette rows reject ' + label, collections.Counter(actual) == collections.Counter(expected), actual)
+
+    def scene_rows(document):
+        return document['scenes'][0]['properties']['mt_native']
+
+    mutations = (
+        ('same-count target swap', lambda d: (scene_rows(d)[0]['target'].update(index=1), scene_rows(d)[1]['target'].update(index=0))),
+        ('same-count row reversal', lambda d: scene_rows(d).reverse()),
+        ('same-count payload change', lambda d: scene_rows(d)[0]['payload'].update(word=8)),
+        ('large-integer payload bit change', lambda d: scene_rows(d)[0]['payload'].update(wide=9007199254740992)),
+        ('payload floating signed-zero change', lambda d: scene_rows(d)[0]['payload'].update(signed=0.0)),
+        ('payload integer changed to float', lambda d: scene_rows(d)[0]['payload'].update(word=7.0)),
+        ('target integer changed to float', lambda d: scene_rows(d)[0]['target'].update(index=0.0)),
+        ('opaque kind change', lambda d: scene_rows(d)[0].update(kind='synthetic.other')),
+        ('payload version change', lambda d: scene_rows(d)[0].update(version=2)),
+        ('source byte offset change', lambda d: scene_rows(d)[0]['sourceLocation'].update(byteOffset=65)),
+        ('source identity change', lambda d: scene_rows(d)[0]['sourceLocation'].update(sourceIdentity='foreign')),
+        ('retained raw-length change', lambda d: scene_rows(d)[0].update(rawByteLength=3)),
+        ('retained raw-presence change', lambda d: scene_rows(d)[0].update(hasRawContent=False)),
+        ('same-count duplicate row', lambda d: scene_rows(d).__setitem__(1, copy.deepcopy(scene_rows(d)[0]))))
+    for label, edit in mutations:
+        mutate(label, edit)
+    mutate('root/scene rows exchanged', lambda d: (
+        d['objects'][0]['properties'].update(mt_native=copy.deepcopy([rows[0], rows[2]])),
+        d['scenes'][0]['properties'].update(mt_native=copy.deepcopy([rows[1]]))),
+        ('mt_native/object/mt_root', 'mt_native/scene/Scene'))
+    mutate('unrelated root corruption alongside intended palette fault', lambda d: (
+        scene_rows(d)[0]['payload'].update(word=8), d['objects'][0]['properties']['mt_native'][0]['payload'].update(word=20)),
+        ('mt_native/object/mt_root', 'mt_native/scene/Scene'))
+    for value in (-1, True, 0.0, '0', None):
+        invalid = copy.deepcopy(manifest)
+        invalid['nativeStates'][0]['target']['index'] = value
+        actual, _ = check(invalid, stored)
+        report.expect('v8 Palette target refuses index %r (%s)' % (value, type(value).__name__),
+                      'nativeStates/0/target' in actual, actual)
+    for field in ('primitiveIndex', 'morphTargetIndex'):
+        invalid = copy.deepcopy(manifest)
+        invalid['nativeStates'][0]['target'][field] = 0
+        actual, _ = check(invalid, stored)
+        report.expect('v8 Palette target refuses ' + field, 'nativeStates/0/target' in actual, actual)
+    for version in (7, 9):
+        invalid = copy.deepcopy(manifest)
+        invalid['packageVersion'] = version
+        report.expect('Palette owner comparator does not silently admit version %d' % version,
+                      'nativeStates/0/target' in check(invalid, stored)[0])
+
+    def exact_numeric_witness(payload):
+        # Independent literal domains: do not call the comparator or the mutation parser under test.
+        # Ordinary Python equality would incorrectly accept int/float/bool and either zero sign.
+        return (type(payload.get('word')) is int and payload['word'] == 7
+                and type(payload.get('wide')) is int and payload['wide'] == 9007199254740993
+                and type(payload.get('signed')) is float and payload['signed'].hex() == '-0x0.0p+0'
+                and type(payload.get('floating')) is float and payload['floating'].hex() == '0x1.c000000000000p+2'
+                and isinstance(payload.get('nested'), list) and len(payload['nested']) == 3
+                and type(payload['nested'][0]) is int and payload['nested'][0] == 0
+                and payload['nested'][1] is False and payload['nested'][2] == 'raw')
+
+    numeric_faults = (
+        ('negative-zero to integer zero', lambda p: p.update(signed=0)),
+        ('negative-zero sign', lambda p: p.update(signed=0.0)),
+        ('greater-than-2^53 integer bit', lambda p: p.update(wide=9007199254740992)),
+        ('greater-than-2^53 integer to float', lambda p: p.update(wide=9007199254740993.0)),
+        ('integer to equal float', lambda p: p.update(word=7.0)),
+        ('float to equal integer', lambda p: p.update(floating=7)),
+        ('boolean to equal integer', lambda p: p['nested'].__setitem__(1, 0)))
+    for label, edit in numeric_faults:
+        damaged = copy.deepcopy(rows[0]['payload'])
+        edit(damaged)
+        report.expect('v8 mutation numeric witness rejects ' + label, not exact_numeric_witness(damaged))
+
+    # Actual ZIP admission and mutation builders, without importing any Shared Python or using it as an oracle.
+    source, _packed = tiny_package(os.path.join(out, 'base.zip'))
+    template = os.path.join(out, 'palette-v8-template.zip')
+    controls._rewrite_package(source, template, manifest_edit=lambda m: m.update(packageVersion=8, evaluationVersion=2, nativeStates=rows), exclusive=True)
+    path = os.path.join(out, 'palette-v8.zip')
+    # Author the original integer-form negative-zero spelling as bytes, before any parser sees it.
+    # JSON decoders with the ordinary int hook lose its sign; the production mutation must preserve its value.
+    with zipfile.ZipFile(template) as original, zipfile.ZipFile(path, 'x', compression=zipfile.ZIP_STORED) as literal:
+        for entry in original.infolist():
+            data = original.read(entry.filename)
+            if entry.filename == 'manifest.json':
+                token = b'"signed": -0.0'
+                if data.count(token) != 1:
+                    raise AssertionError('The raw negative-zero fixture needs exactly one literal marker.')
+                data = data.replace(token, b'"signed": -0', 1)
+            literal.writestr(entry, data)
+    package = rules.package_for_hop_d(path)
+    try:
+        report.expect('v8 package is admitted with exact source-authored native rows', package.version == 8 and package.manifest['nativeStates'] == rows)
+        report.expect('v8 original raw -0 token retains the independent literal numeric domains',
+                      zip_read(path, 'manifest.json').count(b'"signed": -0,') == 1
+                      and exact_numeric_witness(package.manifest['nativeStates'][0]['payload']))
+    finally:
+        package.close()
+    with open(path, 'rb') as source_file:
+        source_bytes = source_file.read()
+    for mutation in ('target-index', 'row-order', 'payload', 'raw-length', 'owner'):
+        target = os.path.join(out, mutation + '.zip')
+        control = controls.mutate_palette_native_rows(path, target, mutation)
+        actual = json.loads(zip_read(target, 'manifest.json'))
+        expected = copy.deepcopy(rows)
+        if mutation == 'target-index':
+            expected[0]['target']['index'], expected[2]['target']['index'] = 1, 0
+        elif mutation == 'row-order':
+            expected[0], expected[2] = expected[2], expected[0]
+        elif mutation == 'payload':
+            expected[0]['payload'] = {'hopDControlOriginal': expected[0]['payload']}
+        elif mutation == 'raw-length':
+            expected[0]['rawByteLength'] = 5
+        else:
+            expected[0]['target'] = {'kind': 'Document'}
+        report.expect('v8 control builder exact one-change ' + mutation,
+                      actual['nativeStates'] == expected and len(actual['nativeStates']) == 3
+                      and control['metadataOnly'] is True and actual['packageVersion'] == 8)
+        # The source row moves only for row-order; payload wrapping is the payload control's sole intended change.
+        witness = actual['nativeStates'][2 if mutation == 'row-order' else 0]['payload']
+        if mutation == 'payload':
+            witness = witness['hopDControlOriginal']
+        report.expect('v8 control builder preserves untouched exact numeric domains ' + mutation,
+                      exact_numeric_witness(witness), witness)
+        with zipfile.ZipFile(path) as original, zipfile.ZipFile(target) as changed:
+            report.expect('v8 control builder preserves every stream/member ' + mutation,
+                          original.namelist() == changed.namelist()
+                          and all(original.read(name) == changed.read(name) for name in original.namelist() if name != 'manifest.json')
+                          and {k: v for k, v in actual.items() if k != 'nativeStates'}
+                          == {k: v for k, v in json.loads(original.read('manifest.json')).items() if k != 'nativeStates'})
+    try:
+        controls.mutate_palette_native_rows(path, os.path.join(out, 'target-index.zip'), 'payload')
+    except ValueError:
+        refused = True
+    else:
+        refused = False
+    with open(path, 'rb') as source_file:
+        unchanged = source_file.read() == source_bytes
+    report.expect('v8 control builders refuse overwrites and preserve pristine bytes', refused and unchanged)
+    for version in range(9, 18):
+        target = os.path.join(out, 'refused-v%d.zip' % version)
+        controls._rewrite_package(path, target, manifest_edit=lambda m, v=version: m.update(packageVersion=v), exclusive=True)
+        try:
+            package = rules.package_for_hop_d(target)
+        except compare_d.OracleError as failure:
+            refused = 'hop D restates the importer through package version 8' in str(failure)
+        else:
+            package.close()
+            refused = False
+        report.expect('Hop D still refuses version %d' % version, refused)
+
+    # Inherited version gates, with literal expected constructions, not an importer cross-check.
+    billboard = {'aim': 'CameraPlane', 'rigid': False, 'front': [0, 0, 1]}
+    for version in (6, 7, 8):
+        combined = dict(manifest, packageVersion=version, nativeStates=rows if version == 8 else [])
+        kind = rules.typed_facing(combined, {'billboard': billboard})
+        expected = [('mt_billboard_00', 'DAMPED_TRACK', 'plane', {'track_axis': 'TRACK_Z'}, 'live')]
+        report.expect('v%d literal typed minimum-arc construction (v8 includes Palette rows)' % version,
+                      kind == 'PlaneMinimumArc' and rules.typed_facing_constraints(billboard, kind) == expected)
+    for version in (7, 8):
+        for rule in ('AuthoredFront', 'DrawnWinding'):
+            for hidden in ('none', 'node', 'primitive', 'material'):
+                material = {'renderState': {'cull': 'FrontAndBack' if hidden == 'material' else 'Back'}}
+                node = {'role': 'NoDraw' if hidden == 'node' else 'Transform'}
+                primitive = {'material': 0, 'purpose': 'NoDraw' if hidden == 'primitive' else 'Render'}
+                combined = dict(manifest, packageVersion=version, nativeStates=rows if version == 8 else [],
+                                materials=[material], reflectedFaces={'rule': rule})
+                expected = 'notDrawn' if hidden != 'none' else ('nativeAuthoredFront' if rule == 'AuthoredFront' else 'drawnWinding')
+                report.expect('v%d %s policy with %s hiding (v8 includes Palette rows)' % (version, rule, hidden),
+                              rules.reflected_face_policy(combined, node, primitive) == expected)
+    report.expect('v8 without a reflected declaration does not invent reflection policy',
+                  rules.reflection_rule(manifest) is None)
+    for declared, actual_type, expected_wheres in ((True, 'EMPTY', []), (True, 'MESH', ['nodes/0/type']),
+                                                  (False, 'MESH', []), (False, 'EMPTY', ['nodes/0/type'])):
+        node = {'name': 'node', 'localMatrix': list(builders.IDENTITY16), 'mesh': 0, 'role': 'NoDraw', 'children': []}
+        combined = dict(manifest, nodes=[node], meshes=[{'primitives': [{'purpose': 'Render'}]}], materials=[])
+        if declared:
+            combined['reflectedFaces'] = {'rule': 'AuthoredFront'}
+        native = {'roots': [{'name': 'mt_root'}], 'objects': [
+            {'name': 'node', 'type': actual_type, 'parent': 'mt_root', 'rotation_mode': 'QUATERNION',
+             'location': [0.0, 0.0, 0.0], 'scale': [1.0, 1.0, 1.0], 'matrix_parent_inverse': copy.deepcopy(IDENTITY4),
+             'properties': {'mt_name': 'node', 'mt_node_index': 0, 'mt_local_matrix': list(builders.IDENTITY16),
+                            'mt_role': 'NoDraw', 'mt_mesh_index': 0}}]}
+        result = HopResult('D', 'v8-controller-split')
+        rec = compare_d.Recorder(result.check('node controller type'))
+        compare_d.compare_nodes(rec, types.SimpleNamespace(manifest=combined), native, collections.Counter())
+        report.expect('v8 never-drawn controller declaration=%s type=%s' % (declared, actual_type),
+                      rec.wheres == expected_wheres, rec.wheres)
+    combined = dict(manifest, nodes=[{'mesh': 0, 'role': 'NoDraw'}], meshes=[{'primitives': [{'purpose': 'Render'}]}],
+                    materials=[], reflectedFaces={'rule': 'AuthoredFront'})
+    for hidden in (True, False):
+        native = {'objects': [{'name': 'prim', 'hide_render': hidden, 'hide_viewport': True,
+                              'properties': {'mt_node_index': 0, 'mt_primitive_index': 0, 'mt_reflected_face_policy': 'notDrawn'}}]}
+        result = HopResult('D', 'v8-hidden-geometry')
+        rec = compare_d.Recorder(result.check('hidden geometry'))
+        compare_d.compare_reflected_faces(rec, types.SimpleNamespace(manifest=combined), native, collections.Counter())
+        report.expect('v8 inherited permanent hiding render=%s' % hidden,
+                      rec.wheres == ([] if hidden else ['objects/prim/hide']), rec.wheres)
+
+
 def section_comparators(report, out, real_packages):
     report.section('3. comparators on hand vectors')
     readback = load_readback()
     work = fresh(out, 'hand')
+    palette_v8_checks(report, os.path.join(work, 'palette-v8'))
     package, manifest = tiny_package(os.path.join(work, 'tiny.zip'))
     dump = builders.write_synthetic_dump(package, os.path.join(work, 'tiny.dump.json'))
     from package_reader import Package
@@ -1920,6 +2302,7 @@ def main(argv=None):
         section_launcher(report, args.out)
         manifest = small_manifest(args.out)
         section_driver(report, args.out, manifest)
+        section_source_carrier(report, args.out, manifest)
         section_long_paths(report, args.out)
         section_comparators(report, args.out, args.real_packages)
         if not args.skip_end_to_end:

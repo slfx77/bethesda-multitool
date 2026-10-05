@@ -68,9 +68,11 @@ constraint (``import_rules.extended_declaration``). Package version 7 (reflected
 modifier (its determinant driver is a construction driver), 'notDrawn' objects are hidden in render and viewport, and a
 lone never-drawn primitive is no longer its node's mesh object.
 
-Package versions 8 to 17 are refused (``import_rules.package_for_hop_d``: the sample reads 'package unreadable'), as
-they were before the package reader admitted them for hops C and C-anim: the version-gated rules above end at version
-7 and the readback model covers none of the records versions 8 to 17 add (``import_rules.HOP_D_LAST_VERSION``).
+Package version 8 retains its Palette native-state rows on the scene, exactly in package source order; Document
+rows remain on the root. This is metadata only (``paletteNativeRowsMetadataOnly``): native rows contain payload JSON
+and retained-byte presence/length, not original palette values or raw blocks. Their exact retention requires the
+separate external same-read source-carrier oracle and is not qualified here. Typed-facing and reflected-face rules
+also apply in version 8. Package versions 9 to 17 remain refused (``import_rules.package_for_hop_d``).
 
 NOT compared, stated rather than implied: node ROTATION (readback.py dumps neither ``rotation_quaternion`` nor
 ``matrix_basis``, and the importer sets location, rotation and scale without updating the view layer before it saves,
@@ -104,6 +106,7 @@ from gate1a_common import HopResult, Mismatch, OracleError, first_bit_mismatch, 
 from hop_c import expected_color_stream  # noqa: E402
 import import_rules as rules  # noqa: E402
 import compare_d_anim  # noqa: E402
+import source_carrier  # noqa: E402
 
 READBACK_SCHEMA = 'multitool.blender-readback/1'
 IMPORT_SUMMARY_SCHEMA = 'multitool.blender-import/1'
@@ -1010,13 +1013,13 @@ def compare_nodes(rec, package, readback, stats, model=None):
         if expected_parent is None or obj.get('parent') != expected_parent:
             rec.fail(where + '/parent', 'value', 'readback %r, expected %r (package parent %r)' % (obj.get('parent'), expected_parent, parent))
         # object type: the primitive's mesh object only for a lone, unskinned, unsheared primitive of a node that is not
-        # camera-facing (a camera-facing controller never holds geometry) and, in a version-7 package, is drawn
+        # camera-facing (a camera-facing controller never holds geometry) and, when reflected faces are declared, drawn
         # (import_model._create_node_object: a never-drawn primitive is hidden, so it never shares its controller)
         facing = rules.camera_facing(node)
         primitives = (manifest['meshes'][int(node['mesh'])].get('primitives') or []) if node.get('mesh') is not None else []
         single = (len(primitives) == 1 and node.get('skin') is None and not sheared and rules.billboard_offset(node) is None
                   and not visibility_split and not facing
-                  and not (manifest.get('packageVersion') == 7 and rules.never_drawn(manifest, node, primitives[0])))
+                  and not (rules.reflection_rule(manifest) is not None and rules.never_drawn(manifest, node, primitives[0])))
         if obj.get('type') != ('MESH' if single else 'EMPTY'):
             rec.fail(where + '/type', 'value', 'readback %r, expected %r' % (obj.get('type'), 'MESH' if single else 'EMPTY'))
         # stored transform (rotation: see the module docstring)
@@ -1445,11 +1448,27 @@ def compare_properties(rec, package, readback, stats):
             expect_property(rec, 'mt_root/properties/mt_fidelity', props, 'mt_fidelity', manifest.get('fidelity'))
 
 
-ELEMENT_KINDS = ('Document', 'Scene', 'Node', 'Mesh', 'Primitive', 'Material', 'Image', 'Sampler', 'Skin', 'Animation', 'MorphTarget')
+ELEMENT_KINDS = ('Document', 'Scene', 'Node', 'Mesh', 'Primitive', 'Material', 'Image', 'Sampler', 'Skin', 'Animation', 'MorphTarget', 'Palette')
+
+
+def _native_rows_equal(actual, expected):
+    """Version-8 opaque JSON values: no integer-to-float rounding, bool coercion or lost floating signed zero.
+
+    This checks parsed payload values, not their original JSON spelling or omitted raw block bytes.
+    """
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return set(actual) == set(expected) and all(_native_rows_equal(actual[key], expected[key]) for key in expected)
+    if isinstance(expected, list):
+        return len(actual) == len(expected) and all(_native_rows_equal(a, e) for a, e in zip(actual, expected))
+    if isinstance(expected, float):
+        return math.isfinite(actual) and math.isfinite(expected) and actual.hex() == expected.hex()
+    return actual == expected
 
 
 def compare_native_states(rec, package, readback, stats):
-    """``mt_native`` on every owner the package's native-state rows target, holding exactly those rows in order."""
+    """``mt_native`` on every target owner, exactly in source order; Palette rows prove metadata, not palette bytes."""
     manifest = package.manifest
     rows = manifest.get('nativeStates') or []
     objects = readback.get('objects') or []
@@ -1483,6 +1502,15 @@ def compare_native_states(rec, package, readback, stats):
         owners = None
         if kind == 'Document':
             owners = [root_key]
+        elif kind == 'Palette':
+            # The package carries no palette table: this proves only row retention, never palette values/raw bytes.
+            # Do not coerce bool, float or string indices, or allow a sub-element target on a palette.
+            if (manifest.get('packageVersion') != 8 or type(index) is not int or index < 0
+                    or primitive is not None or target.get('morphTargetIndex') is not None):
+                rec.fail('nativeStates/%d/target' % number, 'value', 'invalid version-8 Palette target %s' % _brief(target))
+                continue
+            owners = [scene_key]
+            stats['paletteNativeRowsMetadataOnly'] += 1
         elif kind in ('Scene', 'Sampler', 'Animation'):
             owners = [scene_key]
         elif kind == 'Node' and index is not None and int(index) in node_objects:
@@ -1525,8 +1553,19 @@ def compare_native_states(rec, package, readback, stats):
             rec.fail(where, 'presence', 'absent, expected %d row(s)' % len(expected[owner]))
         elif owner not in expected:
             rec.fail(where, 'presence', 'present, but no package row targets this owner')
-        elif not same_property(actual[owner], expected[owner]):
-            rec.fail(where, 'value', 'the stored rows differ from the %d package row(s)' % len(expected[owner]))
+        else:
+            value = actual[owner]
+            if manifest.get('packageVersion') == 8:
+                if isinstance(value, str):
+                    try:
+                        value = json_loads(value)
+                    except ValueError:
+                        pass  # the type check below reports the malformed stored property
+                equal = _native_rows_equal(value, expected[owner])
+            else:
+                equal = same_property(value, expected[owner])
+            if not equal:
+                rec.fail(where, 'value', 'the stored rows differ from the %d package row(s)' % len(expected[owner]))
     stats['nativeStateRows'] = len(rows)
     stats['nativeStateOwners'] = len(expected)
 
@@ -1586,7 +1625,7 @@ def compare_absences(rec, package, readback, stats):
 
 
 def compare_reflected_faces(rec, package, readback, stats):
-    """Package version 7 (import_model._apply_reflected_faces): each primitive object's ``mt_reflected_face_policy``
+    """Package versions 7 and 8 (import_model._apply_reflected_faces): each primitive object's ``mt_reflected_face_policy``
     (``import_rules.reflected_face_policy``), and every 'notDrawn' object hidden in render and viewport. The modifier is
     compare_absences' check and its driver compare_d_anim's."""
     manifest = package.manifest
@@ -1633,11 +1672,20 @@ def compare_import_summary(rec, package, summary):
             rec.fail('import/summary/%s' % key, 'value', 'importer reports %r, expected %r' % (summary.get(key), value))
 
 
-def compare(sample_id, package_path, dump_path, readback_path, import_receipt=None, readback_receipt=None, dump_required=True):
+def compare(sample_id, package_path, dump_path, readback_path, import_receipt=None, readback_receipt=None, dump_required=True,
+            source_snapshot_path=None, source_snapshot_required=False, producer_sample=None,
+            source_blend_path=None, source_readback_script=None):
     """Hop D for one sample: a gate1a HopResult dict whose checks carry every mismatch they saw (``data.mismatches``),
     plus ``stats`` (counts of what was compared) and ``blenderVersion``. ``dump_required=False`` (the synthetic set, which
-    has no exact dump) reads the package-versus-dump check not applicable instead of failing it."""
+    has no exact dump) reads the package-versus-dump check not applicable instead of failing it. The optional original
+    source snapshot is a separate retention check and never replaces the native package/inspection-dump comparison.
+    Production calls require the producer record, saved-file path and caller-selected readback script as well."""
     result = HopResult('D', sample_id)
+    # Independent original retention is evaluated even when the native version/model is unsupported.
+    # Success here cannot waive any of the native checks or their refusal below.
+    source_carrier.compare(result, package_path, source_snapshot_path, readback_path, readback_receipt,
+                           producer=producer_sample, required=source_snapshot_required,
+                           blend_path=source_blend_path, script_path=source_readback_script)
     stats = Counter()
     stats['customNormalsMaxDegrees'] = 0.0
     run_check = result.check('launches: import_model.py and readback.py exit 0')
@@ -1773,7 +1821,7 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
     compare_absences(rec, package, readback, stats)
     rec.finish()
 
-    reflected = result.check('reflected faces: per-primitive policy and hidden never-drawn objects (package version 7)')
+    reflected = result.check('reflected faces: per-primitive policy and hidden never-drawn objects (package versions 7 and 8)')
     rule = rules.reflection_rule(package.manifest)
     if rule is None:
         reflected.skip('the package declares no reflected-face rule (package version %s)' % package.manifest.get('packageVersion'))

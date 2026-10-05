@@ -64,7 +64,7 @@ TOP_LEVEL_MEMBERS = frozenset((
     'packageVersion', 'name', 'sourceFormat', 'sourceIdentity', 'units', 'basis', 'root', 'layerSelection',
     'defaultScene', 'scenes', 'nodes', 'meshes', 'materials', 'images', 'samplers', 'skins', 'layerSets',
     'nativeStates', 'animationCount', 'fidelity', 'extras', 'animations', 'animationSources', 'reflectedFaces',
-    'cameras', 'evaluationVersion',
+    'cameras', 'evaluationVersion', 'sourceSnapshotSchemaVersion', 'sourceSnapshotPath',
 ))
 
 # The record each version from 8 on adds: (family, version, where a required-record mismatch is reported, what it is).
@@ -131,7 +131,22 @@ def admit(manifest):
     if unknown:
         raise OracleError('manifest member(s) %s unknown to the reader (package version %d): a later package revision '
                           'needs a reader that knows it, never one that ignores the member' % (', '.join(unknown), version))
+    # This orthogonal retention declaration does not change the native package version.
+    # Historical packages omit BOTH fields. A partial/null/unknown declaration is never legacy.
+    snapshot_declaration(manifest)
     return version
+
+
+def snapshot_declaration(manifest, required=False):
+    """Known original-document carrier declaration, or None only for a genuinely absent legacy pair."""
+    present = ('sourceSnapshotSchemaVersion' in manifest, 'sourceSnapshotPath' in manifest)
+    if not any(present) and not required:
+        return None
+    if (not all(present) or type(manifest.get('sourceSnapshotSchemaVersion')) is not int
+            or manifest['sourceSnapshotSchemaVersion'] != 1
+            or manifest.get('sourceSnapshotPath') != 'source/model-document.json'):
+        raise OracleError('original source snapshot requires schema 1 and path source/model-document.json')
+    return manifest['sourceSnapshotPath']
 
 
 # --------------------------------------------------------------------------------------------------------- helpers

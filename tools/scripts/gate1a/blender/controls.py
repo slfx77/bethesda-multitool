@@ -8,6 +8,8 @@
   properties have no admission rule a 0.5 offset can break; its F-curve keys and its evaluation then differ).
 * hop D, DDS repack: ``repack_target_image`` picks the image; the repack itself happens inside Blender
   (``inside_blender/repack_dds_control.py``: the image re-encoded through ``save()`` and packed again).
+* hop D, Palette rows: ``mutate_palette_native_rows`` changes target indices, source order, payload JSON,
+  retained-length metadata or ownership in a fresh version-8 package. Original palette/raw bytes stay unqualified.
 * hop F, blend: ``swap_blend_factors`` exchanges every material's source and destination factors (E and T swapped),
   each swapped equation carrying the display record the writer would give it; ``plant_display_nodes`` (design 6.4
   control C2) moves every declared two-node or anchored fit's nodes to (0, 1) and every one-node fit's node to 0, so a
@@ -23,7 +25,7 @@
 * hop B': the custom-attribute GLB is built from scratch (``probe_builders.build_custom_attribute_glb``).
 
 Every function returns a dict describing the change, which the receipt records beside the mutated file's SHA-256. The
-hop D builders open a package through ``import_rules.package_for_hop_d``, which refuses package versions 8 to 17 as hop D
+hop D builders open a package through ``import_rules.package_for_hop_d``, which refuses package versions 9 to 17 as hop D
 does.
 """
 
@@ -41,20 +43,24 @@ sys.path.insert(0, os.path.dirname(HERE))
 from glb_reader import Glb  # noqa: E402
 from hop_b import rebuild_glb  # noqa: E402
 from package_reader import Package  # noqa: E402
+from gate1a_common import json_loads  # noqa: E402
 import import_rules as rules  # noqa: E402
 import probe_builders as builders  # noqa: E402
 
 
-def _rewrite_package(source_path, target_path, manifest_edit=None, entry_edit=None, extra_entries=()):
+def _rewrite_package(source_path, target_path, manifest_edit=None, entry_edit=None, extra_entries=(), exclusive=False,
+                     preserve_negative_zero=False):
     """Copy a package keeping entry order and storage; ``manifest_edit(manifest)`` edits the parsed manifest in place,
-    ``entry_edit(name, bytes) -> bytes`` rewrites entries, ``extra_entries`` appends (name, bytes)."""
+    ``entry_edit(name, bytes) -> bytes`` rewrites entries, ``extra_entries`` appends (name, bytes).
+    ``exclusive=True`` atomically refuses an existing target; historical callers retain their existing behavior.
+    Palette controls opt into ``preserve_negative_zero`` so an unrelated native JSON -0 is not rewritten to int 0."""
     os.makedirs(os.path.dirname(os.path.abspath(target_path)), exist_ok=True)
-    with zipfile.ZipFile(source_path) as src, zipfile.ZipFile(target_path, 'w', compression=zipfile.ZIP_STORED) as dst:
+    with zipfile.ZipFile(source_path) as src, zipfile.ZipFile(target_path, 'x' if exclusive else 'w', compression=zipfile.ZIP_STORED) as dst:
         names = src.namelist()
         for info in src.infolist():
             data = src.read(info.filename)
             if info.filename == 'manifest.json' and manifest_edit is not None:
-                manifest = json.loads(data.decode('utf-8'))
+                manifest = (json_loads if preserve_negative_zero else json.loads)(data.decode('utf-8'))
                 manifest_edit(manifest)
                 data = json.dumps(manifest, indent=1).encode('utf-8')
             elif entry_edit is not None:
@@ -77,6 +83,53 @@ def first_morph_primitive(package_path):
     finally:
         package.close()
     return None
+
+
+def mutate_palette_native_rows(source_path, target_path, mutation):
+    """Write one version-8 native-row control; never claim to mutate or verify original palette/raw bytes.
+
+    The row count and all package streams stay fixed. The caller compares a real saved/reopened control against
+    the pristine source/package oracle; this builder alone establishes no native result. Refuse overwrites.
+    """
+    if mutation not in ('target-index', 'row-order', 'payload', 'raw-length', 'owner'):
+        raise ValueError('unknown palette native-row mutation %r' % mutation)
+    if os.path.normcase(os.path.abspath(source_path)) == os.path.normcase(os.path.abspath(target_path)) or os.path.exists(target_path):
+        raise ValueError('palette control requires a fresh distinct output path')
+    package = rules.package_for_hop_d(source_path)
+    try:
+        if package.version != 8:
+            raise ValueError('palette native-row controls require version 8')
+        rows = package.manifest.get('nativeStates') or []
+        positions = [i for i, row in enumerate(rows) if (row.get('target') or {}).get('kind') == 'Palette']
+        if len(positions) < 2:
+            raise ValueError('palette controls require two distinct original palette targets')
+        first, second = positions[:2]
+        indices = [rows[i]['target'].get('index') for i in (first, second)]
+        if any(type(index) is not int or index < 0 for index in indices) or indices[0] == indices[1]:
+            raise ValueError('palette controls require two distinct nonnegative integer indices')
+        if mutation == 'raw-length' and (type(rows[first].get('rawByteLength')) is not int
+                                         or not 0 <= rows[first]['rawByteLength'] < 2 ** 31 - 1):
+            raise ValueError('raw-length control requires a bounded retained length')
+    finally:
+        package.close()
+
+    def edit(manifest):
+        native = manifest['nativeStates']
+        if mutation == 'target-index':
+            native[first]['target']['index'], native[second]['target']['index'] = indices[1], indices[0]
+        elif mutation == 'row-order':
+            native[first], native[second] = native[second], native[first]
+        elif mutation == 'payload':
+            native[first]['payload'] = {'hopDControlOriginal': native[first]['payload']}
+        elif mutation == 'raw-length':
+            native[first]['rawByteLength'] += 1
+        else:
+            native[first]['target'] = {'kind': 'Document'}
+
+    _rewrite_package(source_path, target_path, manifest_edit=edit, exclusive=True, preserve_negative_zero=True)
+    return {'change': mutation, 'nativeRows': [first, second], 'paletteIndices': indices,
+            'expectedWhere': 'mt_native/scene', 'metadataOnly': True,
+            'additionalOwnerMismatch': 'mt_native/object' if mutation == 'owner' else None}
 
 
 def shape_key_where(mesh_index, primitive_index, target=0):

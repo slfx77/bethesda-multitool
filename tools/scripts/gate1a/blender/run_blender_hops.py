@@ -39,6 +39,9 @@ harness run holds the run mutex).
 Both gate1a-artifacts/1 and gate1c-artifacts/1 retain their original schema/hash and sample fields. Selection receipts
 record missing, unproduced and excluded rows explicitly. The legacy allPassed/exit verdict covers selected checks,
 not complete production or final export acceptance; absent outputs never become passing Blender comparisons.
+Retail Hop D requires a complete same-call package/sourceSnapshot pair and verifies exact saved carrier retention
+against both external files. Legacy synthetic native coverage is explicitly source-unqualified. This orthogonal
+check neither raises the native package-version ceiling nor waives geometry, resource or animation checks.
 """
 
 import argparse
@@ -306,8 +309,12 @@ def run_bprime(runner, samples, missing=()):
 # --------------------------------------------------------------------------------------------------------------------
 
 
-def d_import_and_readback(runner, unit, package, blend_input=None, label=''):
-    """Import (or reuse ``blend_input``) and read back; returns (import receipt, readback receipt, blend, dump)."""
+def d_import_and_readback(runner, unit, package, blend_input=None, label='', source_snapshot=None, expected_package=None):
+    """Import (or reuse ``blend_input``) and read back; returns (import receipt, readback receipt, blend, dump).
+
+    An external same-read source snapshot enables both original expectations. Controls may import a changed ZIP
+    while ``expected_package`` remains the original. Neither expectation is reconstructed from the imported ZIP.
+    """
     work = runner.work('d', unit)
     blend = os.path.join(work, 'model.blend')
     dump = os.path.join(work, 'readback.json')
@@ -323,9 +330,15 @@ def d_import_and_readback(runner, unit, package, blend_input=None, label=''):
         source_blend = blend_input
     readback_receipt = None
     if runner.args.dry_run or (os.path.isfile(source_blend) and (import_receipt is None or (import_receipt.get('run') or {}).get('outcome') == 'ok')):
-        spec = bl.LaunchSpec('d', unit, 'readback', runner.script_command('readback', ['--blend', os.path.abspath(source_blend),
-                                                                                       '--out', dump, '--include-values']),
-                             inputs={'blend': source_blend}, scripts={'readback': runner.scripts['readback']},
+        arguments = ['--blend', os.path.abspath(source_blend), '--out', dump, '--include-values']
+        inputs = {'blend': source_blend}
+        if source_snapshot:
+            original_package = expected_package if expected_package is not None else package
+            arguments += ['--expect-source-package', os.path.abspath(original_package),
+                          '--expect-source-dump', os.path.abspath(source_snapshot)]
+            inputs.update(sourcePackage=original_package, sourceDump=source_snapshot)
+        spec = bl.LaunchSpec('d', unit, 'readback', runner.script_command('readback', arguments),
+                             inputs=inputs, scripts={'readback': runner.scripts['readback']},
                              outputs={'dump': dump}, note=label)
         readback_receipt = runner.launch(spec)
     return import_receipt, readback_receipt, source_blend, dump
@@ -334,7 +347,8 @@ def d_import_and_readback(runner, unit, package, blend_input=None, label=''):
 def run_d(runner, samples, missing=()):
     runner.log('hop D: %d package sample(s) plus the synthetic set; controls: shape-key vertex moved, DDS repacked, '
                'animation key moved' % len(samples))
-    units = [{'unit': s['_unit'], 'sample': s.get('id'), 'package': s['package'], 'dump': s.get('dump'), 'synthetic': False}
+    units = [{'unit': s['_unit'], 'sample': s.get('id'), 'package': s['package'], 'dump': s.get('dump'), 'synthetic': False,
+              'sourceSnapshot': s.get('sourceSnapshot'), 'producer': s['_manifestSample']}
              for s in samples]
     synthetic_package = os.path.join(runner.work('d', 'synthetic-d-set'), 'package.zip')
     builders.build_d_synthetic(synthetic_package)
@@ -345,15 +359,19 @@ def run_d(runner, samples, missing=()):
     results = [] if runner.args.dry_run else missing_samples(runner, 'd', 'package', missing)
     for unit in units:
         runner.log('  D %s' % unit['unit'])
-        import_receipt, readback_receipt, blend, dump = d_import_and_readback(runner, unit['unit'], unit['package'])
+        import_receipt, readback_receipt, blend, dump = d_import_and_readback(
+            runner, unit['unit'], unit['package'], source_snapshot=unit.get('sourceSnapshot'))
         if runner.args.dry_run:
             continue
         result = compare_d.compare(unit['sample'], unit['package'], unit['dump'], dump if readback_receipt else None,
-                                   import_receipt, readback_receipt)
+                                   import_receipt, readback_receipt, source_snapshot_path=unit.get('sourceSnapshot'),
+                                   source_snapshot_required=not unit['synthetic'], producer_sample=unit.get('producer'),
+                                   source_blend_path=blend, source_readback_script=runner.scripts['readback'])
         passed = result['passed']
         document = {'unit': unit['unit'], 'sample': unit['sample'], 'synthetic': unit['synthetic'], 'package': unit['package'],
                     'packageSha256': bl.sha256_file(unit['package']), 'dump': unit['dump'], 'blend': blend,
-                    'readback': dump, 'passed': passed, 'result': result}
+                    'readback': dump, 'sourceSnapshot': unit.get('sourceSnapshot'),
+                    'sourceRetentionRequired': not unit['synthetic'], 'passed': passed, 'result': result}
         runner.write_result('d', unit['unit'], document)
         results.append(document)
         pristine[unit['unit']] = (unit, result, import_receipt, blend)
@@ -401,9 +419,13 @@ def d_shape_key_control(runner, units, pristine):
         control_unit = unit['unit'] + '__control-shape-key'
         mutated = os.path.join(runner.work('d', control_unit), 'control-shape-key.zip')
         change = controls.move_shape_key_vertex(unit['package'], mutated)
-        import_receipt, readback_receipt, _blend, dump = d_import_and_readback(runner, control_unit, mutated, label=name)
+        import_receipt, readback_receipt, _blend, dump = d_import_and_readback(
+            runner, control_unit, mutated, label=name, source_snapshot=unit.get('sourceSnapshot'), expected_package=unit['package'])
         result = compare_d.compare(unit['sample'] + ' (shape-key control)', unit['package'], unit['dump'],
-                                   dump if readback_receipt else None, import_receipt, readback_receipt)
+                                   dump if readback_receipt else None, import_receipt, readback_receipt,
+                                   source_snapshot_path=unit.get('sourceSnapshot'), source_snapshot_required=not synthetic,
+                                   producer_sample=unit.get('producer'), source_blend_path=_blend,
+                                   source_readback_script=runner.scripts['readback'])
         detected, detail = compare_d.control_verdict(entry[1], result, change['expectedWhere'])
         document = {'name': name, 'detected': detected, 'detail': detail + _masked_note(masked), 'onUnit': unit['unit'],
                     'synthetic': synthetic, 'change': change, 'mutatedPackage': mutated, 'mutatedSha256': bl.sha256_file(mutated),
@@ -438,9 +460,13 @@ def d_animation_key_control(runner, units, pristine):
         control_unit = unit['unit'] + '__control-animation-key'
         mutated = os.path.join(runner.work('d', control_unit), 'control-animation-key.zip')
         change = controls.move_animation_key(unit['package'], mutated)
-        import_receipt, readback_receipt, _blend, dump = d_import_and_readback(runner, control_unit, mutated, label=name)
+        import_receipt, readback_receipt, _blend, dump = d_import_and_readback(
+            runner, control_unit, mutated, label=name, source_snapshot=unit.get('sourceSnapshot'), expected_package=unit['package'])
         result = compare_d.compare(unit['sample'] + ' (animation-key control)', unit['package'], unit['dump'],
-                                   dump if readback_receipt else None, import_receipt, readback_receipt)
+                                   dump if readback_receipt else None, import_receipt, readback_receipt,
+                                   source_snapshot_path=unit.get('sourceSnapshot'), source_snapshot_required=not synthetic,
+                                   producer_sample=unit.get('producer'), source_blend_path=_blend,
+                                   source_readback_script=runner.scripts['readback'])
         detected, detail = compare_d.control_verdict(entry[1], result, change['expectedWhere'])
         # Credited only when the EVALUATION check also reports the moved key: the key comparison alone would detect it
         # even if Blender's evaluation were never compared.
@@ -494,9 +520,14 @@ def d_repack_control(runner, units, pristine):
                                   % ((repack_receipt.get('run') or {}).get('outcome'), (repack_receipt.get('run') or {}).get('exitCode'))}
             runner.write_result('d', control_unit, document)
             return document  # one failed repack is reported; never retried on every remaining sample
-        _i, readback_receipt, _b, dump = d_import_and_readback(runner, control_unit, None, blend_input=control_blend, label=name)
+        _i, readback_receipt, _b, dump = d_import_and_readback(
+            runner, control_unit, None, blend_input=control_blend, label=name,
+            source_snapshot=unit.get('sourceSnapshot'), expected_package=unit['package'])
         result = compare_d.compare(unit['sample'] + ' (DDS repack control)', unit['package'], unit['dump'],
-                                   dump if readback_receipt else None, entry[2], readback_receipt)
+                                   dump if readback_receipt else None, entry[2], readback_receipt,
+                                   source_snapshot_path=unit.get('sourceSnapshot'), source_snapshot_required=not synthetic,
+                                   producer_sample=unit.get('producer'), source_blend_path=_b,
+                                   source_readback_script=runner.scripts['readback'])
         detected, detail = compare_d.control_verdict(entry[1], result, target['expectedWhere'])
         document = {'name': name, 'detected': detected, 'detail': detail + _masked_note(masked), 'onUnit': unit['unit'],
                     'synthetic': synthetic, 'target': target, 'repack': repacked, 'maskedCandidatesSkipped': masked, 'result': result}

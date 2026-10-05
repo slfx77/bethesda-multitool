@@ -204,6 +204,7 @@ class IDBlock:
 
     def __init__(self, **attributes):
         self._props = {}
+        self.use_fake_user = False
         self.animation_data = None  # the fake import creates no actions, drivers or NLA tracks
         self.__dict__.update(attributes)
 
@@ -529,10 +530,33 @@ class Image(IDBlock):
         if data is not None:
             self.file_format, self.size = _image_format(data)
 
+    @property
+    def pixels(self):
+        return _PixelBuffer(self.size[0] * self.size[1] * 4)
+
     def pack(self):
         if self._data is None:
             raise RuntimeError('image %s has no file data to pack' % self.name)
         self.packed_file = types.SimpleNamespace(size=len(self._data), data=bytes(self._data))
+
+
+class _PixelBuffer:
+    """Image.pixels as far as the fake can know it: Blender's float RGBA buffer LENGTH from the header dimensions.
+
+    The fake decodes no pixels, so any value read raises instead of inventing data.
+    """
+
+    def __init__(self, length):
+        self._length = length
+
+    def __len__(self):
+        return self._length
+
+    def __getitem__(self, index):
+        raise NotImplementedError('the fake decodes no pixel values')
+
+    def foreach_get(self, target):
+        raise NotImplementedError('the fake decodes no pixel values')
 
 
 def _image_format(data):
@@ -582,6 +606,31 @@ class Object(IDBlock):
     def shape_key_add(self, name='Key', from_mix=True):
         return self.data.shape_key_add(name=name, from_mix=from_mix)
 
+    def evaluated_get(self, depsgraph):
+        """The fake has no dependency graph: an object's evaluated state IS its stored state.
+
+        So import_model's evaluated-output certifications (root precision, bind projections, rest channels) pass in
+        the fake by construction and certify nothing about Blender's evaluation; only real Blender runs do.
+        """
+        if not isinstance(depsgraph, Depsgraph):
+            raise TypeError('evaluated_get requires the context dependency graph')
+        return self
+
+
+class Depsgraph:
+    """bpy.context.evaluated_depsgraph_get(): an opaque token; the fake evaluates nothing (see Object.evaluated_get)."""
+
+
+class ViewLayer:
+    """bpy.context.view_layer: ``update()`` is a no-op (no dependency graph); ``objects.active`` is stored only."""
+
+    def __init__(self):
+        self.objects = types.SimpleNamespace(active=None)
+        self.updates = 0
+
+    def update(self):
+        self.updates += 1
+
 
 class NamedCollection:
     """bpy.data.<kind>: iteration, ``new`` with unique names, ``get``, ``remove``."""
@@ -611,7 +660,7 @@ class NamedCollection:
     def get(self, name):
         return next((item for item in self.items if item.name == name), None)
 
-    def remove(self, item):
+    def remove(self, item, do_unlink=True):
         self.items.remove(item)
 
     def __iter__(self):
@@ -661,6 +710,27 @@ def _new_object(name, data=None, kind=None):
     return Object(name, data, kind)
 
 
+class Text(IDBlock):
+    """Persistent UTF-8-compatible Text observations; no editor or Blender allocation is simulated."""
+
+    def __init__(self, name):
+        super().__init__(name=name)
+        self._body = ''
+
+    def write(self, text):
+        self._body += text
+
+    def clear(self):
+        self._body = ''
+
+    def as_string(self):
+        return self._body
+
+    @property
+    def lines(self):
+        return [types.SimpleNamespace(body=line) for line in self._body.split('\n')]
+
+
 class Data:
     """bpy.data."""
 
@@ -672,6 +742,7 @@ class Data:
         self.node_groups = NamedCollection()
         self.collections = NamedCollection()
         self.actions = NamedCollection()
+        self.texts = NamedCollection(Text)
         self.scenes = NamedCollection(Scene)
         scene = self.scenes.new('Scene')
         scene._data = self
@@ -743,7 +814,9 @@ def install(gltf_importer=None):
     bpy.app = types.SimpleNamespace(version=VERSION, version_string=VERSION_STRING)
     bpy.types = types.SimpleNamespace(NodeSocket=NodeSocket, Bone=None)
     bpy.data = Data()
-    bpy.context = types.SimpleNamespace(scene=bpy.data.scene)
+    depsgraph = Depsgraph()
+    bpy.context = types.SimpleNamespace(scene=bpy.data.scene, view_layer=ViewLayer(),
+                                        evaluated_depsgraph_get=lambda: depsgraph)
     bpy.ops = Ops(bpy, gltf_importer)
     mathutils = types.ModuleType('mathutils')
     mathutils.Matrix, mathutils.Quaternion, mathutils.Vector = Matrix, Quaternion, Vector
