@@ -11,9 +11,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.Travels;
 /// <summary>
 ///     Synthetic vectors for the Shadowkey (N-Gage) per-zone compressed families — the
 ///     <see cref="ShadowkeyCompressedFile" /> envelope and the <c>.zmp</c>, <c>.zcp</c>,
-///     <c>.ztx</c>, <c>.zsk</c>, <c>.zlu</c> and <c>.zfg</c> readers built on it. Everything is
+///     <c>.ztx</c>, <c>.zlu</c> and <c>.zfg</c> readers built on it. Everything is
 ///     little-endian (Symbian/ARM), the opposite of the DOS-era readers next door, so the
-///     byte-order cases carry weight.
+///     byte-order cases carry weight. The <c>.zsk</c> sky is a mesh record read by
+///     <see cref="ShadowkeyMesh" /> (cut-2 decision D8; SETTINGS-SKY slice B1 retired the 512-wide legacy
+///     parser), whose texture-header variants are tested in <c>ShadowkeyMeshLayoutTests</c>.
 ///     <para>
 ///         None of these formats has a magic number: the whole identification is arithmetic —
 ///         a declared inflated length that must match, and a header whose counts must tile the
@@ -161,55 +163,6 @@ public sealed class ShadowkeyZoneMapTests
         rgb[6 * 3 + 1] = 0x00;
         rgb[6 * 3 + 2] = 0xFF;
         return rgb;
-    }
-
-    private static byte[] SkyboxPayload(int vertexCount, int cornerCount, int faceCount, int gapLength)
-    {
-        var meshLength = ShadowkeySkybox.HeaderLength + vertexCount * 6 + cornerCount * 4 + faceCount * 12;
-        var payload = new byte[meshLength + gapLength + ShadowkeySkybox.TextureLength + ShadowkeySkybox.FooterLength];
-        BinaryPrimitives.WriteUInt16LittleEndian(payload, 7);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(2), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(4), (ushort)vertexCount);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(6), (ushort)cornerCount);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(8), (ushort)faceCount);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(10), (ushort)(vertexCount * 3));
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(12), 1);
-
-        for (var i = 0; i < vertexCount; i++)
-        {
-            var offset = ShadowkeySkybox.HeaderLength + i * 6;
-            BinaryPrimitives.WriteInt16LittleEndian(payload.AsSpan(offset), (short)(-100 - i));
-            BinaryPrimitives.WriteInt16LittleEndian(payload.AsSpan(offset + 2), (short)(i * 2));
-            BinaryPrimitives.WriteInt16LittleEndian(payload.AsSpan(offset + 4), (short)(200 + i));
-        }
-
-        var cornerOffset = ShadowkeySkybox.HeaderLength + vertexCount * 6;
-        for (var i = 0; i < cornerCount; i++)
-        {
-            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(cornerOffset + i * 4), (ushort)(i * 256));
-            BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(cornerOffset + i * 4 + 2), 256);
-        }
-
-        var faceOffset = cornerOffset + cornerCount * 4;
-        for (var i = 0; i < faceCount; i++)
-        {
-            var offset = faceOffset + i * 12;
-            for (var word = 0; word < 3; word++)
-            {
-                BinaryPrimitives.WriteUInt16LittleEndian(
-                    payload.AsSpan(offset + word * 2), (ushort)((i + word) % vertexCount));
-                BinaryPrimitives.WriteUInt16LittleEndian(
-                    payload.AsSpan(offset + 6 + word * 2), (ushort)((i + word) % cornerCount));
-            }
-        }
-
-        var imageOffset = payload.Length - ShadowkeySkybox.FooterLength - ShadowkeySkybox.TextureLength;
-        payload[imageOffset] = 0x2A;
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(payload.Length - 8), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(payload.Length - 6), 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(payload.Length - 4), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(payload.Length - 2), 10);
-        return payload;
     }
 
     private static byte[] ToBytes(ReadOnlyMemory<ushort> entries)
@@ -516,75 +469,6 @@ public sealed class ShadowkeyZoneMapTests
 
         Assert.Contains("crypt1.pal", error.Message, StringComparison.Ordinal);
         Assert.Null(ShadowkeyZonePalette.FindColourKeyIndex(new byte[767]));
-    }
-
-    [Fact]
-    public void Skybox_ReadsTheMeshAndLocatesTheImageFromTheFileEnd()
-    {
-        var sky = ShadowkeySkybox.Parse(
-            SkyboxPayload(4, 5, 2, ShadowkeySkybox.OutdoorGapLength),
-            "azra.zsk");
-
-        Assert.Equal(4, sky.Vertices.Count);
-        Assert.Equal(new ShadowkeySkyVertex(-101, 2, 201), sky.Vertices[1]);
-        Assert.Equal(5, sky.Corners.Count);
-        Assert.Equal(1f, sky.Corners[1].UnitsU);
-        Assert.Equal(2, sky.Faces.Count);
-        Assert.Equal(new ShadowkeySkyFace(1, 2, 3, 1, 2, 3), sky.Faces[1]);
-        Assert.True(sky.IsOutdoorClass);
-        Assert.Equal(ShadowkeySkybox.TextureWidth, sky.Texture.Width);
-        Assert.Equal(ShadowkeySkybox.TextureHeight, sky.Texture.Height);
-        Assert.Equal((byte)0x2A, sky.Texture.Indices[0]);
-        Assert.True(sky.HasPaintedTexture);
-        Assert.Equal(new ushort[] { 1, 0, 1, 10 }, sky.Footer);
-    }
-
-    [Fact]
-    public void Skybox_AcceptsTheFourByteInteriorGap()
-    {
-        var sky = ShadowkeySkybox.Parse(
-            SkyboxPayload(3, 3, 1, ShadowkeySkybox.InteriorGapLength),
-            "crypt1.zsk");
-
-        Assert.False(sky.IsOutdoorClass);
-        Assert.Equal(ShadowkeySkybox.InteriorGapLength, sky.GapLength);
-    }
-
-    [Fact]
-    public void Skybox_RejectsAGapThatIsNeitherFourNorSix()
-    {
-        var payload = SkyboxPayload(4, 5, 2, 5);
-
-        var error = Assert.Throws<InvalidDataException>(() => ShadowkeySkybox.Parse(payload, "azra.zsk"));
-
-        Assert.Contains("azra.zsk", error.Message, StringComparison.Ordinal);
-        Assert.Contains("gap of 5", error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Skybox_RejectsWrongHeaderConstantsAndAMiscountedCoordinateBlock()
-    {
-        var wrongTag = SkyboxPayload(4, 5, 2, ShadowkeySkybox.OutdoorGapLength);
-        BinaryPrimitives.WriteUInt16LittleEndian(wrongTag.AsSpan(0), 8);
-        Assert.Throws<InvalidDataException>(() => ShadowkeySkybox.Parse(wrongTag, "azra.zsk"));
-
-        var wrongCoordinates = SkyboxPayload(4, 5, 2, ShadowkeySkybox.OutdoorGapLength);
-        BinaryPrimitives.WriteUInt16LittleEndian(wrongCoordinates.AsSpan(10), 11);
-        var error = Assert.Throws<InvalidDataException>(() => ShadowkeySkybox.Parse(wrongCoordinates, "azra.zsk"));
-        Assert.Contains("11 coordinates", error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Skybox_RejectsAFaceThatIndexesAVertexThatDoesNotExist()
-    {
-        var payload = SkyboxPayload(4, 5, 2, ShadowkeySkybox.OutdoorGapLength);
-        var faceOffset = ShadowkeySkybox.HeaderLength + 4 * 6 + 5 * 4;
-        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(faceOffset), 4);
-
-        var error = Assert.Throws<InvalidDataException>(() => ShadowkeySkybox.Parse(payload, "azra.zsk"));
-
-        Assert.Contains("face vertex index 4", error.Message, StringComparison.Ordinal);
-        Assert.Contains(faceOffset.ToString(CultureInfo.InvariantCulture), error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
