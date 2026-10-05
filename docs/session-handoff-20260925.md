@@ -1,5 +1,7 @@
 # Session handoff, 2026-09-25 (paused for the weekly usage limit)
 
+**Current continuation:** [October 5 return-to-Claude handoff](claude-return-handoff-20261005.md). It supersedes the historical next-step queue below and records the applied, unvalidated snapshot test repair.
+
 Written for the next session on this worktree, and for the owner. Everything below is committed locally (never
 pushed) unless it says otherwise.
 
@@ -728,3 +730,7 @@ reusable preparation. Normal heap-6/admission-10 policy remains unchanged.
 Preserve other sessions' dirt, historical failures and staged packages. The
 complete cut 1c/cut 2/Phase F program remains active, including Full/GUI/platform,
 licensing, performance and final consumer checks. No push, tag or release.
+
+## October 5 return to Claude
+
+The owner requested transfer back to Claude. Read the [return handoff](claude-return-handoff-20261005.md) for inherited state, completed checkpoints, exact dirty paths, staged/WIP candidates and resume commands. Foundation integrated dump39cb at canonical4effb51e. Snapshot5 is now integrated but uncommitted: Full1 succeeds, focused1 has 45 passes/one fixture failure, and interrupted neighbor1 ran zero cases. Its one-file test repair is applied; no successor source capture/build/tests ran. BMT purpose/sidecar stays staged; 65 pure producer observations passed without application execution. Hop D ZIP fixes are unimplemented and fake-fixture migration is unfinished. All delegates stopped, no heavy run remains, and the full program is incomplete.
