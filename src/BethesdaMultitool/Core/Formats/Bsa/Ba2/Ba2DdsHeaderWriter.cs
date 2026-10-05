@@ -1,5 +1,5 @@
 // The DDS header this emits is the Microsoft DDS file format: the DDS_HEADER, DDS_PIXELFORMAT and
-// DDS_HEADER_DXT10 layouts, the legacy D3DFMT/FourCC codes (DXT1/3/5, BC4U/BC5U, A16B16G16R16F),
+// DDS_HEADER_DXT10 layouts, the legacy D3DFMT/FourCC codes (DXT1/3/5, BC4U/BC5U/BC5S, A16B16G16R16F),
 // and the DXGI_FORMAT enum are all from Microsoft's DDS programming guide and DirectXTex. The
 // optional Xbox surface trailer follows DirectXTex's "XBOX" DDS variant (DirectXTexXbox). BA2
 // stores only raw surface bytes; this header is reconstructed from the DX10 entry metadata. Not
@@ -18,9 +18,11 @@ public enum Ba2DxgiFormat
     R32G32B32A32_FLOAT = 2,
     R16G16B16A16_FLOAT = 10,
     R16G16B16A16_UNORM = 11,
+    R11G11B10_FLOAT = 26,
     R8G8B8A8_UNORM = 28,
     R8G8B8A8_UNORM_SRGB = 29,
     R8G8B8A8_SNORM = 31,
+    R32_FLOAT = 41,
     R8_UNORM = 61,
     BC1_UNORM = 71,
     BC1_UNORM_SRGB = 72,
@@ -28,12 +30,14 @@ public enum Ba2DxgiFormat
     BC3_UNORM = 77,
     BC3_UNORM_SRGB = 78,
     BC4_UNORM = 80,
+    BC4_SNORM = 81,
     BC5_UNORM = 83,
     BC5_SNORM = 84,
     B5G6R5_UNORM = 85,
     B8G8R8A8_UNORM = 87,
     B8G8R8X8_UNORM = 88,
     BC6H_UF16 = 95,
+    BC6H_SF16 = 96,
     BC7_UNORM = 98,
     BC7_UNORM_SRGB = 99
 }
@@ -229,6 +233,11 @@ public static class Ba2DdsHeaderWriter
             return (uint)(Math.Ceiling(w / 4m) * Math.Ceiling(h / 4m) * 16);
         }
 
+        uint Block8(uint w, uint h)
+        {
+            return (uint)(Math.Ceiling(w / 4m) * Math.Ceiling(h / 4m) * 8);
+        }
+
         switch (format)
         {
             case Ba2DxgiFormat.BC1_UNORM:
@@ -253,8 +262,20 @@ public static class Ba2DdsHeaderWriter
             case Ba2DxgiFormat.R32G32B32A32_FLOAT:
                 return Dx10(width * height);
             case Ba2DxgiFormat.BC6H_UF16:
+            case Ba2DxgiFormat.BC6H_SF16:
             case Ba2DxgiFormat.BC7_UNORM:
                 return Dx10(Block16(width, height));
+
+            // Signed BC4 has a legacy FourCC (BC4S) as BC5_SNORM has BC5S, but the DX10 header names the DXGI format
+            // exactly, and no shipped archive holds one (TEXTURES-BC section 3), so nothing depends on the legacy form.
+            case Ba2DxgiFormat.BC4_SNORM:
+                return Dx10(Block8(width, height));
+
+            // 32-bit floating-point formats with no legacy FourCC: a pitch of 4 bytes per texel.
+            case Ba2DxgiFormat.R11G11B10_FLOAT:
+            case Ba2DxgiFormat.R32_FLOAT:
+                headerFlags = HeaderFlagsPitch;
+                return Dx10(width * 4);
 
             case Ba2DxgiFormat.R8G8B8A8_UNORM:
                 headerFlags = HeaderFlagsPitch;
@@ -311,8 +332,9 @@ public static class Ba2DdsHeaderWriter
     {
         return format is
             Ba2DxgiFormat.BC1_UNORM_SRGB or Ba2DxgiFormat.BC3_UNORM_SRGB or Ba2DxgiFormat.BC6H_UF16
-            or Ba2DxgiFormat.BC7_UNORM or Ba2DxgiFormat.BC7_UNORM_SRGB or Ba2DxgiFormat.R32G32B32A32_FLOAT
-            or Ba2DxgiFormat.R8G8B8A8_UNORM_SRGB;
+            or Ba2DxgiFormat.BC6H_SF16 or Ba2DxgiFormat.BC4_SNORM or Ba2DxgiFormat.BC7_UNORM
+            or Ba2DxgiFormat.BC7_UNORM_SRGB or Ba2DxgiFormat.R32G32B32A32_FLOAT or Ba2DxgiFormat.R11G11B10_FLOAT
+            or Ba2DxgiFormat.R32_FLOAT or Ba2DxgiFormat.R8G8B8A8_UNORM_SRGB;
     }
 
     private static bool IsBlockCompressed(Ba2DxgiFormat format)
@@ -320,8 +342,8 @@ public static class Ba2DdsHeaderWriter
         return format is
             Ba2DxgiFormat.BC1_UNORM or Ba2DxgiFormat.BC1_UNORM_SRGB or Ba2DxgiFormat.BC2_UNORM
             or Ba2DxgiFormat.BC3_UNORM or Ba2DxgiFormat.BC3_UNORM_SRGB or Ba2DxgiFormat.BC4_UNORM
-            or Ba2DxgiFormat.BC5_SNORM or Ba2DxgiFormat.BC5_UNORM or Ba2DxgiFormat.BC7_UNORM
-            or Ba2DxgiFormat.BC7_UNORM_SRGB;
+            or Ba2DxgiFormat.BC4_SNORM or Ba2DxgiFormat.BC5_SNORM or Ba2DxgiFormat.BC5_UNORM
+            or Ba2DxgiFormat.BC7_UNORM or Ba2DxgiFormat.BC7_UNORM_SRGB;
     }
 
     /// <summary>The DDS_PIXELFORMAT fields plus the dwPitchOrLinearSize for one DXGI format.</summary>

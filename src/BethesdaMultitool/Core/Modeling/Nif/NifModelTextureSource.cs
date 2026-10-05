@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using DDXConv;
@@ -30,13 +31,25 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <para>
 ///         Content: a DDS keeps its original bytes with a descriptor from Shared's inspection (header, extent and the BC1
 ///         selector scan; no decode), or BMT's minimal header for cube maps and formats inspection refuses; BC5 gets a
-///         <see cref="SceneNormalZReconstruction" /> (Assumed). A DDX keeps its original bytes; its header is read by
+///         <see cref="SceneNormalZReconstruction" /> (Assumed), whose input is signed for BC5_SNORM (DXGI 84 or FourCC
+///         BC5S) and unsigned otherwise. A DDX keeps its original bytes; its header is read by
 ///         <see cref="NifDdxHeader" />, DDXConv relayouts it with a fresh <see cref="DecodeDiagnostics" />, fabricated
 ///         all-zero levels beyond the declared count are trimmed, and <see cref="NifDdxGate" /> decides between a
 ///         <see cref="SceneStandardImagePayload" /> and a <c>bmt.ddx-recovery</c> derivation. A relayout that throws
 ///         leaves the original alone, with a diagnostic. Relayout is allowed during inspection (owner decision,
 ///         2026-09-24: block relayout is not pixel decoding); nothing here decodes a pixel, merges channels or makes a
 ///         PNG, and all image work goes through <see cref="INifTextureCodec" />.
+///     </para>
+///     <para>
+///         Numeric domain (cut-2 plan TEXTURES-BC, slice T1): on the header path the declared format is also read through
+///         <see cref="DdsFormatFacts" /> (the DXGI value, a legacy FourCC such as BC4S, BC5S or the numeric 0x71, or the
+///         DDPF_BUMPDUDV signed masks BMT's BA2 extraction writes), which states the descriptor's compression (BC1 to BC7,
+///         or none, as the <c>dds</c> facts also do), channels, bits per pixel and an sRGB format's color space. A format
+///         whose samples are not unsigned normalized (signed normalized, floating point, or typeless) also gets a
+///         <see cref="TextureDomainKind" /> native row with its domain, because Shared's
+///         <see cref="SceneTextureDescriptor" /> has no numeric-domain member yet (TEXTURES-BC ask S1), and a
+///         <see cref="TextureDomainDiagnostic" /> diagnostic: no lossless representation in another domain is made, so
+///         whether a writer reproduces such a texture exactly is reported, not assumed.
 ///     </para>
 ///     <para>
 ///         The Xbox specular companion (<see cref="TryResolveSpecularCompanion" />) applies only to a normal-map slot
@@ -53,11 +66,26 @@ internal sealed class NifModelTextureSource
     /// <summary>The payload version of <see cref="TextureKind" /> rows.</summary>
     public const int TexturePayloadVersion = 1;
 
+    /// <summary>
+    ///     The native-state kind of the per-image numeric-domain rows: one for each header-path DDS whose declared format
+    ///     is not unsigned normalized (cut-2 plan TEXTURES-BC, slice T1), until Shared types the domain (ask S1).
+    /// </summary>
+    public const string TextureDomainKind = "bmt.nif.texture-domain";
+
+    /// <summary>The payload version of <see cref="TextureDomainKind" /> rows.</summary>
+    public const int TextureDomainPayloadVersion = 1;
+
     /// <summary>Diagnostic code for a missing or ambiguous texture.</summary>
     public const string MissingDiagnostic = "bmt.nif.texture-missing";
 
     /// <summary>Diagnostic code for a DDS that Shared's inspection refused.</summary>
     public const string DdsHeaderDiagnostic = "bmt.nif.dds-header";
+
+    /// <summary>
+    ///     Diagnostic code for a DDS whose declared format is signed normalized, floating point or typeless (one per such
+    ///     image; see <see cref="TextureDomainKind" />).
+    /// </summary>
+    public const string TextureDomainDiagnostic = "bmt.nif.texture-domain";
 
     /// <summary>Diagnostic code for a DDX whose header could not be read.</summary>
     public const string DdxHeaderDiagnostic = "bmt.nif.ddx-header";
@@ -78,6 +106,16 @@ internal sealed class NifModelTextureSource
         "BC5 (ATI2) stores the normal's X and Y; Z is reconstructed in the positive hemisphere from unsigned R/G " +
         "(Assumed, plan section 4)";
 
+    private const string SignedNormalZEvidence =
+        "BC5_SNORM (DXGI 84 or FourCC BC5S) stores the normal's X and Y as signed normalized values; Z is " +
+        "reconstructed in the positive hemisphere from signed R/G (Assumed, plan section 4; cut-2 TEXTURES-BC T1)";
+
+    private const string SrgbEvidence = "the DXGI format is an sRGB format";
+
+    private const string DomainEvidence =
+        "the DDS header's declared format; Shared's SceneTextureDescriptor has no numeric-domain member yet " +
+        "(cut-2 TEXTURES-BC ask S1)";
+
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     private readonly Dictionary<(string Sha256, SceneImageOrigin Origin), int> _bySha = [];
@@ -90,6 +128,7 @@ internal sealed class NifModelTextureSource
     private readonly ModelReadContext _context;
     private readonly NifModelDiagnosticSink _diagnostics = new();
     private readonly Dictionary<int, NifModelBlockDisposition> _dispositions = [];
+    private readonly Dictionary<int, DdsFormatFacts> _domains = [];
     private readonly Dictionary<int, int> _imageByFedBlock = [];
     private readonly List<NifModelTextureImage> _images = [];
     private readonly NifModelReadState _state;
@@ -218,15 +257,25 @@ internal sealed class NifModelTextureSource
         _images[image].Facts[key] = value;
     }
 
-    /// <summary>Finishes the read: images, native rows, dispositions and diagnostics.</summary>
+    /// <summary>
+    ///     Finishes the read: images, native rows (a <see cref="TextureKind" /> row per image, followed by a
+    ///     <see cref="TextureDomainKind" /> row for an image whose declared format is not unsigned normalized),
+    ///     dispositions and diagnostics.
+    /// </summary>
     public NifModelTextureResult Complete()
     {
-        var rows = new List<SceneNativeState>(_images.Count);
+        var rows = new List<SceneNativeState>(_images.Count + _domains.Count);
         foreach (var record in _images)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            rows.Add(new SceneNativeState(new SceneElementRef(SceneElementKind.Image, record.Index), TextureKind,
-                TexturePayloadVersion, Payload(record).ToJsonString(), Location(record)));
+            var target = new SceneElementRef(SceneElementKind.Image, record.Index);
+            rows.Add(new SceneNativeState(target, TextureKind, TexturePayloadVersion, Payload(record).ToJsonString(),
+                Location(record)));
+            if (_domains.TryGetValue(record.Index, out var format))
+            {
+                rows.Add(new SceneNativeState(target, TextureDomainKind, TextureDomainPayloadVersion,
+                    DomainPayload(record, format).ToJsonString(), Location(record)));
+            }
         }
 
         return new NifModelTextureResult(_images.Select(r => r.Image).ToArray(), rows.AsReadOnly(), _dispositions,
@@ -399,10 +448,11 @@ internal sealed class NifModelTextureSource
         SceneImageSource source;
         byte? ddxFormat = null;
         string? ddsCompression = null;
+        DdsFormatFacts? domain = null;
         switch (container)
         {
             case "dds":
-                (source, ddsCompression) = BuildDds(name, bytes, location, origin, facts);
+                (source, ddsCompression, domain) = BuildDds(name, bytes, location, origin, facts);
                 break;
             case "ddx":
                 (source, ddxFormat) = BuildDdx(name, bytes, location, origin, facts);
@@ -427,12 +477,25 @@ internal sealed class NifModelTextureSource
         }
 
         _images.Add(record);
+        if (domain is not null)
+        {
+            _domains[record.Index] = domain;
+        }
+
         _bySha[(read.Sha256!, origin)] = record.Index;
         _byReference[(match.Reference, origin)] = record.Index;
         return record.Index;
     }
 
-    private (SceneImageSource Source, string? Compression) BuildDds(string name, byte[] bytes,
+    /// <summary>
+    ///     A DDS image: Shared's inspection descriptor, or on refusal BMT's header descriptor restated with what the
+    ///     declared format establishes (<see cref="Describe" />).
+    /// </summary>
+    /// <returns>
+    ///     The source; the compression it names (for <see cref="IsBc5" />); and, for a header-path format that is not
+    ///     unsigned normalized, its facts for the <see cref="TextureDomainKind" /> row (null otherwise).
+    /// </returns>
+    private (SceneImageSource Source, string? Compression, DdsFormatFacts? Domain) BuildDds(string name, byte[] bytes,
         SceneSourceLocation location, SceneImageOrigin origin, JsonObject facts)
     {
         var original = new SceneImagePayload("dds", bytes);
@@ -451,15 +514,26 @@ internal sealed class NifModelTextureSource
                 ["bitsPerPixel"] = info.BitsPerPixel
             };
             return (new SceneImageSource("dds", NifTextureDescriptors.FromDdsInfo(info, bytes), original, location,
-                displayTransforms: NormalZ(info.Compression), origin: origin), info.Compression);
+                displayTransforms: NormalZ(info.Compression), origin: origin), info.Compression, null);
         }
         catch (Exception failure) when (failure is InvalidDataException or NotSupportedException or OverflowException)
         {
             if (NifDdsHeader.TryRead(bytes, out var header))
             {
+                var format = DdsFormatFacts.TryRead(bytes, out var declared) ? declared : null;
                 var headerFacts = header.ToJson();
                 headerFacts["descriptor"] = "BMT minimal DDS header (Shared inspection refused the surface)";
                 headerFacts["inspection"] = failure.Message;
+                if (format is not null)
+                {
+                    // The header's own map names only the BC FourCCs and DXGI ranges; the table states the same
+                    // compression for those and also names BC4S, BC5S and the uncompressed formats, as the descriptor does.
+                    headerFacts["compression"] = format.Compression;
+                    headerFacts["format"] = format.Name;
+                    headerFacts["declaredBy"] = format.DeclaredBy;
+                    headerFacts["numericDomain"] = format.DomainName;
+                }
+
                 facts["dds"] = headerFacts;
                 if (!header.IsCube)
                 {
@@ -468,16 +542,72 @@ internal sealed class NifModelTextureSource
                         "comes from the header alone.");
                 }
 
-                return (new SceneImageSource("dds", NifTextureDescriptors.FromDdsHeader(header), original, location,
-                    displayTransforms: NormalZ(header.Compression), origin: origin), header.Compression);
+                var domain = format is { Domain: not DdsNumericDomain.Unorm } ? format : null;
+                if (domain is not null)
+                {
+                    _diagnostics.Add(TextureDomainDiagnostic,
+                        $"Texture '{name}' declares {domain.Name} ({domain.DeclaredBy}): {domain.DomainDescription}. " +
+                        "Its original bytes are kept and no lossless representation in another numeric domain is " +
+                        "made, so whether a writer reproduces its samples exactly is not established (cut-2 " +
+                        "TEXTURES-BC, slices T2 to T5).");
+                }
+
+                var compression = format?.Compression ?? header.Compression;
+                return (new SceneImageSource("dds", Describe(NifTextureDescriptors.FromDdsHeader(header), format),
+                    original, location,
+                    displayTransforms: NormalZ(compression, format?.Domain == DdsNumericDomain.Snorm),
+                    origin: origin), compression, domain);
             }
 
             facts["dds"] = new JsonObject { ["inspection"] = failure.Message, ["header"] = "unreadable" };
             _diagnostics.Add(DdsHeaderDiagnostic,
                 $"Texture '{name}' has no readable DDS header ({failure.Message}); its original bytes are kept.");
             return (new SceneImageSource("dds", new SceneTextureDescriptor(), original, location, origin: origin),
-                null);
+                null, null);
         }
+    }
+
+    /// <summary>
+    ///     The header descriptor restated with what the declared format establishes (cut-2 plan TEXTURES-BC, slice T1):
+    ///     the compression (BC1 to BC7, or none), the stored channels, the bits per pixel, an sRGB format's color space
+    ///     (Authored, as <see cref="NifTextureDescriptors.FromDdsInfo" /> declares it) and, for a header that names neither
+    ///     a FourCC nor a DXGI value, the mask family's identity. Every other field is the header descriptor's, unchanged;
+    ///     a format the table does not describe leaves the descriptor as it is.
+    /// </summary>
+    private static SceneTextureDescriptor Describe(SceneTextureDescriptor header, DdsFormatFacts? format)
+    {
+        if (format is null)
+        {
+            return header;
+        }
+
+        var (formatNamespace, formatCode) = header.PixelFormatNamespace is null && format.MaskFormatId is { } maskId
+            ? ("DDS", maskId)
+            : (header.PixelFormatNamespace, header.PixelFormatCode);
+        return new SceneTextureDescriptor(header.Width, header.Height, header.Depth, header.ArrayLayers, header.IsCube,
+            header.MipLevels, formatNamespace, formatCode, format.BitsPerPixel, format.Channels, format.Compression,
+            format.Srgb ? SceneColorSpace.Srgb : header.ColorSpace,
+            format.Srgb ? SceneValueProvenance.Authored : header.ColorSpaceProvenance,
+            format.Srgb ? SrgbEvidence : header.ColorSpaceEvidence, header.AlphaMeaning, header.Layout);
+    }
+
+    /// <summary>The <see cref="TextureDomainKind" /> payload of one image: its declared format and numeric domain.</summary>
+    private static JsonObject DomainPayload(NifModelTextureImage record, DdsFormatFacts format)
+    {
+        return new JsonObject
+        {
+            ["index"] = record.Index,
+            ["name"] = record.Image.Name,
+            ["format"] = format.Name,
+            ["declaredBy"] = format.DeclaredBy,
+            ["domain"] = format.DomainName,
+            ["range"] = format.DomainDescription,
+            ["compression"] = format.Compression,
+            ["channels"] = format.Channels.ToString(),
+            ["bitsPerPixel"] = format.BitsPerPixel,
+            ["srgb"] = format.Srgb,
+            ["evidence"] = DomainEvidence
+        };
     }
 
     private (SceneImageSource Source, byte? Format) BuildDdx(string name, byte[] bytes, SceneSourceLocation location,
@@ -676,10 +806,18 @@ internal sealed class NifModelTextureSource
         return new SceneSourceLocation(owner.SourceId, assetReference: owner);
     }
 
-    private static IEnumerable<SceneImageDisplayTransform> NormalZ(string? compression)
+    /// <summary>
+    ///     The BC5 normal's Z rule: positive hemisphere, Assumed, with signed input for a BC5_SNORM declaration
+    ///     (<paramref name="signedInput" />) and unsigned input otherwise; no rule for any other compression.
+    /// </summary>
+    private static IEnumerable<SceneImageDisplayTransform> NormalZ(string? compression, bool signedInput = false)
     {
         return string.Equals(compression, "BC5", StringComparison.Ordinal)
-            ? [new SceneNormalZReconstruction(false, true, SceneValueProvenance.Assumed, NormalZEvidence)]
+            ?
+            [
+                new SceneNormalZReconstruction(signedInput, true, SceneValueProvenance.Assumed,
+                    signedInput ? SignedNormalZEvidence : NormalZEvidence)
+            ]
             : [];
     }
 
