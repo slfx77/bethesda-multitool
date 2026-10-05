@@ -35,6 +35,10 @@ memory), ``<out>/results/<hop>/<unit>.json`` per sample, ``<out>/work/`` (probe 
 dumps, renders). Exit codes: 0 every selected hop passed with every control detected; 1 a check failed or a control was
 not detected (or was masked); 2 usage, a refused limit, or the wrong Blender; 3 aborted (admission timeout, or another
 harness run holds the run mutex).
+
+Both gate1a-artifacts/1 and gate1c-artifacts/1 retain their original schema/hash and sample fields. Selection receipts
+record missing, unproduced and excluded rows explicitly. The legacy allPassed/exit verdict covers selected checks,
+not complete production or final export acceptance; absent outputs never become passing Blender comparisons.
 """
 
 import argparse
@@ -173,16 +177,24 @@ class Runner:
 
 
 def load_samples(paths):
+    """Accept the two production manifests without rewriting their schema, sample fields or original bytes."""
     manifests, samples = [], []
     for tag_index, path in enumerate(paths):
         manifest = load_json(path)
-        if manifest.get('schema') != 'gate1a-artifacts/1':
-            raise SystemExit('%s is not a gate1a-artifacts/1 manifest' % path)
+        schema = manifest.get('schema')
+        if schema not in ('gate1a-artifacts/1', 'gate1c-artifacts/1'):
+            raise SystemExit('%s is not a supported gate1a-artifacts/1 or gate1c-artifacts/1 manifest' % path)
         tag = 'm%d' % tag_index
-        entries = manifest.get('samples') or []
-        manifests.append({'path': os.path.abspath(path), 'sha256': bl.sha256_file(path), 'tag': tag, 'samples': len(entries)})
+        entries = manifest.get('samples')
+        if not isinstance(entries, list) or any(not isinstance(sample, dict) for sample in entries):
+            raise SystemExit('%s must declare a samples array of objects' % path)
+        manifests.append({'path': os.path.abspath(path), 'sha256': bl.sha256_file(path), 'schema': schema,
+                          'tag': tag, 'samples': len(entries)})
         for index, sample in enumerate(entries):
+            original = sample
             sample = dict(sample)
+            # Keep even source fields whose names collide with the harness's private bookkeeping.
+            sample['_manifestSample'] = original
             sample['_unit'] = '%s-%04d_%s' % (tag, index, bl.safe_name(sample.get('id') or sample.get('entry') or index, 90))
             samples.append(sample)
     return manifests, samples
@@ -199,6 +211,31 @@ def select(samples, key, text_filter, limit):
     if limit:
         declared = declared[:limit]
     return [s for s in declared if os.path.isfile(s[key])], [s for s in declared if not os.path.isfile(s[key])]
+
+
+def selection_report(samples, key, present, missing, text_filter, limit):
+    """Retain every original row's disposition; an absent/declined output is not a successful Blender comparison."""
+    selected_units = {sample['_unit'] for sample in present}
+    missing_units = {sample['_unit'] for sample in missing}
+    rows = []
+    for sample in samples:
+        matches = not text_filter or text_filter.lower() in json.dumps(
+            {k: v for k, v in sample.items() if not k.startswith('_')}).lower()
+        if not matches:
+            state = 'excluded-by-filter'
+        elif not sample.get(key):
+            state = 'no-artifact-produced'
+        elif sample['_unit'] in missing_units:
+            state = 'declared-file-missing'
+        elif sample['_unit'] in selected_units:
+            state = 'selected-present'
+        else:
+            state = 'excluded-by-limit'
+        rows.append({'unit': sample['_unit'], 'state': state,
+                     'sample': sample.get('_manifestSample', {k: v for k, v in sample.items() if k != '_unit'})})
+    return {'artifact': key, 'filter': text_filter, 'limit': limit, 'manifestRows': len(samples),
+            'complete': bool(rows) and all(row['state'] == 'selected-present' for row in rows),
+            'counts': _count(row['state'] for row in rows), 'rows': rows}
 
 
 def missing_samples(runner, hop, key, missing):
@@ -675,8 +712,11 @@ def f_document(runner, result_obj, unit, diagnostics):
 # --------------------------------------------------------------------------------------------------------------------
 
 
-def summarize(hop_outputs, runner, subset):
-    summary = {'hops': {}, 'allPassed': True, 'subset': subset}
+def summarize(hop_outputs, runner, subset, selection=None):
+    summary = {'hops': {}, 'allPassed': True, 'subset': subset,
+               'allPassedScope': 'selected-artifact-and-synthetic-checks',
+               'selectionComplete': bool(selection) and all(row['complete'] for row in selection.values()),
+               'finalExportAccepted': False}
     for hop, output in hop_outputs.items():
         samples = output.get('samples') or []
         controls_list = output.get('controls') or []
@@ -758,7 +798,13 @@ def markdown(receipt):
                 detail = ('%s: %s: %s' % (failed[0]['name'], (failed[0]['firstMismatch'] or {}).get('where'),
                                           (failed[0]['firstMismatch'] or {}).get('detail'))) if failed else 'all checks passed'
             lines.append('- %s `%s` %s: %s' % (hop, sample.get('unit'), status, detail))
-    lines += ['', 'Overall: **%s**' % ('PASS' if receipt['summary']['allPassed'] and not receipt.get('aborted') else 'FAIL'), '']
+    lines += ['', '## Artifact selection', '']
+    for hop, selection in receipt.get('selection', {}).items():
+        lines.append('- %s `%s`: complete=%s; %s. Original row identities and production status are retained in receipt.json.'
+                     % (hop, selection['artifact'], selection['complete'], selection['counts']))
+    lines += ['', 'Selected artifact and synthetic checks: **%s**'
+              % ('PASS' if receipt['summary']['allPassed'] and not receipt.get('aborted') else 'FAIL'),
+              'Full export acceptance: **NOT ESTABLISHED**. Missing, unproduced, declined and excluded rows are not passing Blender comparisons.', '']
     return '\n'.join(lines) + '\n'
 
 
@@ -768,7 +814,7 @@ def parse_arguments(argv):
     parser.add_argument('--out', default=os.path.join(REPO, 'TestOutput', 'gate1a-blender-%s' % datetime.datetime.now().strftime('%Y%m%d-%H%M%S')))
     parser.add_argument('--blender', default=bl.DEFAULT_BLENDER)
     parser.add_argument('--allow-blender-version', help='accept this exact version string instead of 5.1.x')
-    parser.add_argument('--artifacts', action='append', help='a gate1a-artifacts/1 manifest (repeatable; default: the 66bf702 gate manifest and the go.nif extra)')
+    parser.add_argument('--artifacts', action='append', help='a gate1a-artifacts/1 or gate1c-artifacts/1 manifest (repeatable; default: the 66bf702 gate manifest and the go.nif extra)')
     parser.add_argument('--shared', help='the Multitool.Shared root (default: found above this script)')
     parser.add_argument('--limit', type=int, help="per hop, the first N corpus samples after --filter (B' and D)")
     parser.add_argument('--filter', help='substring a corpus sample must contain (id, entry, key, paths)')
@@ -831,6 +877,13 @@ def main(argv=None, probe=None, foreign_processes=None, sleep=None, clock=None, 
                'out': os.path.abspath(args.out), 'limits': limits.to_dict(), 'blender': blender, 'manifests': manifests,
                'scripts': identity_of_scripts(scripts), 'sharedGitHead': git_head(args.shared_root), 'harness': harness_identity(),
                'options': {k: v for k, v in vars(args).items() if k not in ('artifacts',)}, 'hops': {}, 'aborted': None}
+    selections, selected_samples = {}, {}
+    for hop, key in (('bprime', 'glb'), ('d', 'package')):
+        if hop in hops:
+            present, missing = select(samples, key, args.filter, args.limit)
+            selected_samples[hop] = (present, missing)
+            selections[hop] = selection_report(samples, key, present, missing, args.filter, args.limit)
+    receipt['selection'] = selections
     launcher = bl.Launcher(limits, probe=probe, foreign_processes=foreign_processes, log=log,
                            **({'sleep': sleep} if sleep else {}), **({'clock': clock} if clock else {}))
     store = bl.LaunchStore(os.path.abspath(args.out), blender)
@@ -857,9 +910,9 @@ def main(argv=None, probe=None, foreign_processes=None, sleep=None, clock=None, 
                                      % (runner.blender, blender.get('versionLine')))
         for hop in hops:
             if hop == 'bprime':
-                hop_outputs[hop] = run_bprime(runner, *select(samples, 'glb', args.filter, args.limit))
+                hop_outputs[hop] = run_bprime(runner, *selected_samples[hop])
             elif hop == 'd':
-                hop_outputs[hop] = run_d(runner, *select(samples, 'package', args.filter, args.limit))
+                hop_outputs[hop] = run_d(runner, *selected_samples[hop])
             else:
                 hop_outputs[hop] = run_f(runner)
     except VersionRefused as failure:
@@ -878,7 +931,7 @@ def main(argv=None, probe=None, foreign_processes=None, sleep=None, clock=None, 
     finally:
         lock.release()
     receipt['hops'] = hop_outputs
-    receipt['summary'] = summarize(hop_outputs, runner, '; '.join(subset))
+    receipt['summary'] = summarize(hop_outputs, runner, '; '.join(subset), selections)
     receipt['launches'] = runner.launches
     receipt['finished'] = utc_now()
     with open(os.path.join(args.out, 'receipt.json'), 'w', encoding='utf-8') as f:
