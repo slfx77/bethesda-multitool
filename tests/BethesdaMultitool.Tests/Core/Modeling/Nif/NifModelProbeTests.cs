@@ -117,14 +117,13 @@ public class NifModelProbeTests
 
     /// <summary>
     ///     Cut 2, the review fix (one definition of the key for both gate instruments): the key identity over a block
-    ///     type outside the eight the reader measured (an Oblivion <c>.kf</c> driving a float or a bool; 17 of 598 in
-    ///     the measured sample) is Unsupported with later-cut(2) naming that type, Confirmed, with the plain identity
+    ///     type outside the sixteen measured types (a walkable NiColorData or an unknown type) is Unsupported with later-cut(2) naming that type, Confirmed, with the plain identity
     ///     as evidence, which is the Python probe's decision for the same bytes. Control: the same file without the
     ///     sixth block is Supported, so a probe deciding from the identity and block 0 alone fails this theory.
     /// </summary>
     [Theory]
-    [InlineData("NiFloatData")]
-    [InlineData("NiBoolData")]
+    [InlineData("NiColorData")]
+    [InlineData("NiK2Unmeasured")]
     public void LegacyKfWithAnUnmeasuredBlockType_IsUnsupported_LaterCutTwo(string blockType)
     {
         var result = Probe(NifKf2004Fixtures.Build(extraBlockType: blockType));

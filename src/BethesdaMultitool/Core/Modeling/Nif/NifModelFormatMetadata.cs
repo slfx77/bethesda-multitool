@@ -179,9 +179,10 @@ internal static class NifModelFormatMetadata
                     $"{string.Join(" or ", NifModelProbe.LegacyKfUserVersions)}, BS {NifModelProbe.LegacyKfBsVersion}, " +
                     $"little-endian, whose block 0 (the probe: its header has no Block Size array, so the footer is out of " +
                     $"reach) and every footer root (the read) is an NiControllerSequence, and whose every block uses one " +
-                    $"of the eight types measured on the five FNV-shipped 20.0.0.4 .kf " +
-                    $"({string.Join(", ", NifModelProbe.LegacyKfBlockTypes)}): the Oblivion-era .kf identity, bounded " +
-                    $"to the measured layouts (cut 2)"),
+                    $"of the {NifModelProbe.LegacyKfBlockTypes.Count} types measured at this version " +
+                    $"({string.Join(", ", NifModelProbe.LegacyKfBlockTypes)}; the first eight those of the five " +
+                    $"FNV-shipped 20.0.0.4 .kf, the other eight since cut-2 slice K2 those of the 686 Oblivion 20.0.0.4 " +
+                    $".kf outside them): the Oblivion-era .kf identity, bounded to the measured layouts (cut 2)"),
                 string.Create(culture,
                     $"Supported as a .kf animation stream by the kf-stream rule, its blocks sized by NifParser's legacy " +
                     $"measure walk. The sequence Name and Accum Root Name are inline strings and each controlled block " +
@@ -189,7 +190,11 @@ internal static class NifModelFormatMetadata
                     $"them and binds, maps and records the clip exactly as for a 20.2.0.7 stream, the clip extras and " +
                     $"native row keeping the stored palette offsets. An NiStringPalette a bound controlled block " +
                     $"resolved through is Typed; one no binding used keeps the reason " +
-                    $"\"{NifModelAnimationCoverage.StringPaletteReason}\".")),
+                    $"\"{NifModelAnimationCoverage.StringPaletteReason}\". The float, bool and Point3 interpolators, " +
+                    $"their key data and the float B-splines (cut-2 slice K2) read through the same views as at " +
+                    $"20.2.0.7; the morph, property, visibility and particle controllers they drive bind to no mesh, " +
+                    $"material or property in a .kf, so those blocks stay native with the reasons a 20.2.0.7 stream " +
+                    $"gives them, and an NiBSplineTransformInterpolator types transform tracks as the compact form does.")),
             new ModelStaticAdmissionRule("scene-graph-20004",
                 string.Create(culture,
                     $"NIF {NifModelProbe.FormatVersion(NifModelProbe.LegacyKfVersion)}, user version " +
@@ -208,10 +213,11 @@ internal static class NifModelFormatMetadata
                     $"\"{NifModelCoverage.LegacyNodesOnlyReason}\". A 20.0.0.4 .kf binds to such a skeleton through the " +
                     $"kf-stream rule.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
-                "NIF 20.0.0.4 outside those two (another user or BS version, big-endian order, a .kf stream with a " +
-                "block type outside the eight measured ones, such as the NiFloatData, NiBoolData and " +
-                "NiBSplineCompFloatInterpolator of 17 in a 600-file Oblivion sample, or a scene graph with a block type " +
-                "outside the 69 measured ones)",
+                string.Create(culture,
+                    $"NIF 20.0.0.4 outside those two (another user or BS version, big-endian order, a .kf stream with a " +
+                    $"block type outside the {NifModelProbe.LegacyKfBlockTypes.Count} measured ones, which no shipped " +
+                    $"Oblivion .kf has since cut-2 slice K2, or a scene graph with a block type outside the " +
+                    $"{NifModelProbe.LegacySceneGraphBlockTypes.Count} measured ones)"),
                 string.Create(culture,
                     $"Unsupported with the reason {NifModelProbe.LaterCutTwoCategory}: the Oblivion-era layouts not yet " +
                     $"measured at this version are read from cut 2 as they are measured; the reason names the first " +
