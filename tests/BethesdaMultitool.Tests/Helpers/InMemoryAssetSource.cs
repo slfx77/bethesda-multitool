@@ -6,16 +6,25 @@ namespace BethesdaMultitool.Tests.Helpers;
 /// <summary>
 ///     A read-only <see cref="IAssetSource" /> over byte arrays held in memory, for model-reader tests that need a real
 ///     <c>ModelSourceItem</c> without touching the file system. Paths are normalized by <see cref="AssetReference" />
-///     and compared ordinally; an unknown path or a foreign source id is refused rather than resolved by name.
+///     and compared ordinally unless a test models a case-insensitive store; an unknown path or a foreign source id is
+///     refused rather than resolved by name.
 /// </summary>
 internal sealed class InMemoryAssetSource : IAssetSource
 {
-    private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _files;
 
     /// <summary>Creates an empty source.</summary>
-    public InMemoryAssetSource(string id = "memory")
+    /// <param name="id">The source id.</param>
+    /// <param name="pathComparer">
+    ///     The path comparison; null keeps <see cref="StringComparer.Ordinal" />. A test staging entries of a Bethesda
+    ///     archive passes <see cref="StringComparer.OrdinalIgnoreCase" />: the archive stores its names lowercased
+    ///     while a NIF may author another case, and the game resolves the two as one entry.
+    /// </param>
+    public InMemoryAssetSource(string id = "memory", StringComparer? pathComparer = null)
     {
         Id = id;
+        PathComparer = pathComparer ?? StringComparer.Ordinal;
+        _files = new Dictionary<string, byte[]>(PathComparer);
     }
 
     /// <inheritdoc />
@@ -25,7 +34,7 @@ internal sealed class InMemoryAssetSource : IAssetSource
     public string DisplayName => Id;
 
     /// <inheritdoc />
-    public StringComparer PathComparer => StringComparer.Ordinal;
+    public StringComparer PathComparer { get; }
 
     /// <summary>Adds (or replaces) a file and returns its entry.</summary>
     public AssetEntry Add(string path, byte[] bytes)
@@ -43,7 +52,7 @@ internal sealed class InMemoryAssetSource : IAssetSource
         foreach (var (path, bytes) in _files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (prefix is null || path.StartsWith(prefix, StringComparison.Ordinal))
+            if (prefix is null || (path.Length >= prefix.Length && PathComparer.Equals(path[..prefix.Length], prefix)))
             {
                 yield return new AssetEntry(new AssetReference(Id, path), bytes.Length);
             }
