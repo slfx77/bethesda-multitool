@@ -63,8 +63,8 @@ internal static class NifGeometryMorphReader
         for (var target = 0; target < targets.Length; target++)
         {
             var offset = checked(m + MorphDataPrefixSize + target * (4 + 12 * (int)vertices));
-            var nameRef = frames.FrameNameIndices[target];
-            if ((uint)nameRef >= (uint)nif.Strings.Count || string.IsNullOrWhiteSpace(nif.Strings[nameRef]))
+            if (frames.FrameNames[target].HeaderIndex is not { } nameRef ||
+                (uint)nameRef >= (uint)nif.Strings.Count || string.IsNullOrWhiteSpace(nif.Strings[nameRef]))
                 return false;
             var positions = new Vector3[(int)vertices];
             for (var vertex = 0; vertex < positions.Length; vertex++)
@@ -76,7 +76,8 @@ internal static class NifGeometryMorphReader
             }
 
             var item = view.Items[target];
-            var fallback = BitConverter.UInt32BitsToSingle(item.WeightBits);
+            if (item.WeightBits is not { } weightBits) return false;
+            var fallback = BitConverter.UInt32BitsToSingle(weightBits);
             if (!Finite(fallback) ||
                 !TryReadCurve(data, nif, item.InterpolatorRef, fallback, ref totalKeys, out var curve)) return false;
             targets[target] = new NifGeometryMorphTarget(nif.Strings[nameRef], positions, curve);

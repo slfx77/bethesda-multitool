@@ -9,8 +9,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// <summary>
 ///     Reads a geometry block's morph targets (plan section 3, the NiMorphData row): the first NiGeomMorpherController on
 ///     the shape's controller chain names an NiMorphData, whose morphs 1..n become one <see cref="SceneMorphTarget" />
-///     each, named by their Frame Name. Relative Targets 1 gives position deltas, 0 gives absolute positions; morph 0 is
-///     the base and is compared bit for bit with the stored positions, with a diagnostic on any difference.
+///     each, named by their Frame Name (<see cref="FrameName" />: the resolved header string from 20.1.0.3 on, or the
+///     inline SizedString of the 20.0.0.4 key). Relative Targets 1 gives position deltas, 0 gives absolute positions;
+///     morph 0 is the base and is compared bit for bit with the stored positions, with a diagnostic on any difference.
 /// </summary>
 /// <remarks>
 ///     Weights, keys and interpolators are animation (cut 1b): the controller stays NativeOnly and the mesh declares no
@@ -156,9 +157,7 @@ internal static class NifModelMorphReader
             }
 
             vectors[m] = array;
-            names[m] = morph.TryGet("Frame Name", out var name) && name is NifStringValue { Text: { } text }
-                ? text
-                : "";
+            names[m] = morph.TryGet("Frame Name", out var name) ? FrameName(name) : "";
         }
 
         if (morphs.Count > 0)
@@ -227,6 +226,22 @@ internal static class NifModelMorphReader
                 $"{data.Vertices.Count} packed vertices, each gathering its shape vertex's vector through the point " +
                 $"indices");
         return (targets, null, null);
+    }
+
+    /// <summary>
+    ///     A morph's Frame Name as Latin-1 text, the convention node names use: before 20.0.0.5 the nif.xml
+    ///     <c>string</c> is an inline <c>SizedString</c> (the 20.0.0.4 key admitted in cut-2 slice K1), from
+    ///     20.1.0.3 on a header string-table index. An absent or unresolved index stays empty; an inline name is never
+    ///     dropped.
+    /// </summary>
+    private static string FrameName(NifValue value)
+    {
+        return value switch
+        {
+            NifSizedStringValue inline => inline.Text,
+            NifStringValue { Text: { } resolved } => resolved,
+            _ => ""
+        };
     }
 
     /// <summary>

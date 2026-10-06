@@ -908,7 +908,8 @@ internal sealed class NifModelAnimationReader
                 continue;
             }
 
-            if (!_source.TryReadMorpherController(morpher, out var controllerView))
+            if (!_source.TryReadMorpherController(morpher, out var controllerView, _cancellationToken) ||
+                !controllerView.ConsumedExactly)
             {
                 GroupNative(sequence, group, pending, NifModelAnimationReasons.MorpherUnreadable,
                     NifModelAnimationReasons.MorpherUnreadableCode);
@@ -916,7 +917,7 @@ internal sealed class NifModelAnimationReader
             }
 
             if (!NifModelAnimationMorphs.TryReadMorphData(_source, controllerView, out var data, out var reason,
-                    out var code))
+                    out var code, _cancellationToken))
             {
                 GroupNative(sequence, group, pending, reason, code);
                 continue;
@@ -941,7 +942,7 @@ internal sealed class NifModelAnimationReader
                     continue;
                 }
 
-                var morph = NifModelAnimationMorphs.FrameIndex(data, strings, frameName.Span);
+                var morph = NifModelAnimationMorphs.FrameIndex(data, strings, frameName.Span, _cancellationToken);
                 if (morph < 0)
                 {
                     AddNative(pending, BindingBlocks(sequence, block.InterpolatorRef),
@@ -1349,7 +1350,7 @@ internal sealed class NifModelAnimationReader
         List<NifModelMorphTrackSource> sources,
         List<(int Block, string Kind, NifTimeControllerHeader Header, int Interpolator)> typed)
     {
-        if (!_source.TryReadMorpherController(controller, out var view) || !view.ConsumedExactly)
+        if (!_source.TryReadMorpherController(controller, out var view, _cancellationToken) || !view.ConsumedExactly)
         {
             Decide(controller, NifModelAnimationReasons.MorpherUnreadable,
                 NifModelAnimationReasons.MorpherUnreadableCode, controller);
@@ -1392,7 +1393,7 @@ internal sealed class NifModelAnimationReader
         }
 
         if (!NifModelAnimationMorphs.TryReadMorphData(_source, view, out var data, out var dataReason,
-                out var dataCode))
+                out var dataCode, _cancellationToken))
         {
             MorpherNative(controller, slotBlocks, dataReason, dataCode);
             return;
@@ -1417,6 +1418,7 @@ internal sealed class NifModelAnimationReader
         var hasCurve = false;
         for (var morph = 1; morph < data.MorphCount; morph++)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             var result = morph < view.Items.Length
                 ? NifModelAnimationMorphs.MapSlot(_source, morph, view.Items[morph].InterpolatorRef,
                     view.Items[morph].WeightBits)
