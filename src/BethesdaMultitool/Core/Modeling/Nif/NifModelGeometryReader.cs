@@ -146,16 +146,21 @@ internal static class NifModelGeometryReader
             var groups = GroupByMaterial(graph.OccurrencesByBlock[index], data, materialFor, cancellationToken);
             var morph = NifModelMorphReader.Read(state, shape, data, diagnostics);
             var skin = skins?.Read(shape, data, graph.OccurrencesByBlock[index]) ?? NifModelShapeSkin.None;
+            var binaryTangents = NifModelBinaryTangentReader.Read(state, shape, data, diagnostics, cancellationToken);
             var attributes = skin.FaceAttributes.Count == 0
                 ? data.Attributes
                 : data.Attributes.Concat(skin.FaceAttributes).ToArray();
+            if (binaryTangents is { Attributes.Count: > 0 })
+            {
+                attributes = attributes.Concat(binaryTangents.Attributes).ToArray();
+            }
             var name = graph.FactsByBlock.TryGetValue(index, out var facts) ? facts.Name : "";
             for (var variant = 0; variant < groups.Count; variant++)
             {
                 var (material, nodes) = groups[variant];
                 var primitive = new ScenePrimitive(NifModelCoverage.Identity(data.BlockIndex), data.Vertices,
                     data.Triangulation!.Indices, material, SceneColorEncoding.FloatingPoint, morph.Targets,
-                    skinInfluences: skin.Influences, tangents: data.Tangents,
+                    skinInfluences: skin.Influences, tangents: binaryTangents?.Tangents ?? data.Tangents,
                     additionalTextureCoordinates: data.AdditionalTextureCoordinates, normalMode: data.NormalMode)
                 {
                     Faces = skin.Faces,
@@ -184,8 +189,17 @@ internal static class NifModelGeometryReader
                     meshByFed.TryAdd(morphData, meshIndex);
                 }
 
-                rows.Add(new NifModelPrimitiveRow(meshIndex, data.BlockIndex,
-                    PrimitivePayload(state, shape, data, morph, skin, nodes, material, variant, groups.Count)));
+                var payload = PrimitivePayload(state, shape, data, morph, skin, nodes, material, variant, groups.Count);
+                if (binaryTangents is not null)
+                {
+                    payload["binaryTangentAttachment"] = binaryTangents.Facts.DeepClone();
+                    foreach (var tangentBlock in binaryTangents.Blocks)
+                    {
+                        meshByFed.TryAdd(tangentBlock, meshIndex);
+                    }
+                }
+
+                rows.Add(new NifModelPrimitiveRow(meshIndex, data.BlockIndex, payload));
             }
 
             Mark(dispositions, index, NifModelBlockDisposition.Typed);
@@ -193,6 +207,15 @@ internal static class NifModelGeometryReader
             if (packedIndex is { } typedPacked)
             {
                 Mark(dispositions, typedPacked, NifModelBlockDisposition.Typed);
+            }
+
+            if (binaryTangents is not null)
+            {
+                foreach (var tangentBlock in binaryTangents.Blocks)
+                {
+                    Mark(dispositions, tangentBlock, binaryTangents.Reason is { } tangentReason
+                        ? NifModelBlockDisposition.NativeOnly(tangentReason) : NifModelBlockDisposition.Typed);
+                }
             }
 
             foreach (var (block, disposition) in morph.Dispositions)

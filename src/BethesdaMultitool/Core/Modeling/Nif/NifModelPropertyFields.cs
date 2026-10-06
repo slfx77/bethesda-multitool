@@ -131,9 +131,12 @@ internal static class NifModelPropertyFields
     public static string? Name(NifDecodedBlock block)
     {
         ArgumentNullException.ThrowIfNull(block);
-        return block.Root.TryGet("Name", out var value) && value is NifStringValue { Text: { Length: > 0 } text }
-            ? text
-            : null;
+        return block.Root.TryGet("Name", out var value) ? value switch
+        {
+            NifStringValue { Text: { Length: > 0 } text } => text,
+            NifSizedStringValue { Text: { Length: > 0 } text } => text,
+            _ => null
+        } : null;
     }
 
     private static T Get<T>(NifDecodedBlock block, NifStructValue owner, string field) where T : NifValue

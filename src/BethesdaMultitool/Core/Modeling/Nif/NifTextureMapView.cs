@@ -6,7 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Decoding;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     A typed view of one NiTexturingProperty map, the TexDesc struct from 20.1.0.3 (nif.xml:6498-6569): Source
+///     A typed view of one NiTexturingProperty map: old separate uint clamp/filter/UV fields or modern TexDesc Source
 ///     (NiSourceTexture), the TexturingMapFlags bitfield (nif.xml:5509-5517) and the optional NiTextureTransform
 ///     (Translation, Scale, Rotation, Transform Method, Center).
 /// </summary>
@@ -18,11 +18,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </remarks>
 internal sealed class NifTextureMapView
 {
-    private NifTextureMapView(string slot, int source, ushort flags)
+    private NifTextureMapView(string slot, int source, ushort? flags, uint? legacyClamp, uint? legacyFilter,
+        uint? legacyUvSet)
     {
         Slot = slot;
         Source = source;
         Flags = flags;
+        LegacyClampMode = legacyClamp;
+        LegacyFilterMode = legacyFilter;
+        LegacyUvSet = legacyUvSet;
     }
 
     /// <summary>The map's slot name in NiTexturingProperty (Base, Dark, Detail, Gloss, Glow, Bump Map, Normal, ...).</summary>
@@ -32,16 +36,25 @@ internal sealed class NifTextureMapView
     public int Source { get; }
 
     /// <summary>The stored TexturingMapFlags.</summary>
-    public ushort Flags { get; }
+    public ushort? Flags { get; }
+
+    /// <summary>The separately stored pre-20.1 clamp enum, without narrowing or masking.</summary>
+    public uint? LegacyClampMode { get; }
+
+    /// <summary>The separately stored pre-20.1 filter enum, without narrowing or masking.</summary>
+    public uint? LegacyFilterMode { get; }
+
+    /// <summary>The separately stored pre-20.1 UV set, retaining all 32 bits.</summary>
+    public uint? LegacyUvSet { get; }
 
     /// <summary>Texture Index (bits 0-7): the texture-coordinate set.</summary>
-    public int UvSet => Flags & 0xFF;
+    public long UvSet => LegacyUvSet is { } value ? value : Flags!.Value & 0xFF;
 
     /// <summary>Filter Mode (bits 8-11).</summary>
-    public int FilterMode => (Flags >> 8) & 0xF;
+    public long FilterMode => LegacyFilterMode is { } value ? value : (Flags!.Value >> 8) & 0xF;
 
     /// <summary>Clamp Mode (bits 12-15, by the declared width 4).</summary>
-    public int ClampMode => (Flags >> 12) & 0xF;
+    public long ClampMode => LegacyClampMode is { } value ? value : (Flags!.Value >> 12) & 0xF;
 
     /// <summary>Has Texture Transform.</summary>
     public bool HasTransform { get; private init; }
@@ -66,15 +79,19 @@ internal sealed class NifTextureMapView
     {
         ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(map);
-        var flags = (ushort)NifModelPropertyFields.Integer(block, map, "Flags").RawBits;
+        var legacy = map.TryGet("UV Set", out _);
+        var flags = legacy ? (ushort?)null : (ushort)NifModelPropertyFields.Integer(block, map, "Flags").RawBits;
+        var clamp = legacy ? (uint?)NifModelPropertyFields.Integer(block, map, "Clamp Mode").RawBits : null;
+        var filter = legacy ? (uint?)NifModelPropertyFields.Integer(block, map, "Filter Mode").RawBits : null;
+        var uvSet = legacy ? (uint?)NifModelPropertyFields.Integer(block, map, "UV Set").RawBits : null;
         var source = NifModelPropertyFields.Ref(block, map, "Source");
         var hasTransform = NifModelPropertyFields.OptionalInteger(map, "Has Texture Transform") is { RawBits: not 0 };
         if (!hasTransform)
         {
-            return new NifTextureMapView(slot, source, flags);
+            return new NifTextureMapView(slot, source, flags, clamp, filter, uvSet);
         }
 
-        return new NifTextureMapView(slot, source, flags)
+        return new NifTextureMapView(slot, source, flags, clamp, filter, uvSet)
         {
             HasTransform = true,
             Translation = NifModelPropertyFields.TexCoord(block, map, "Translation"),
@@ -93,6 +110,7 @@ internal sealed class NifTextureMapView
             ["slot"] = Slot,
             ["source"] = Source,
             ["flags"] = Flags,
+            ["fieldLayout"] = LegacyUvSet.HasValue ? "separate uint fields through 20.0.0.5" : "TexturingMapFlags",
             ["uvSet"] = UvSet,
             ["filterMode"] = FilterMode,
             ["clampMode"] = ClampMode,

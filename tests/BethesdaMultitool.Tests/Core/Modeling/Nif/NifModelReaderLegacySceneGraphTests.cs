@@ -20,7 +20,7 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     every block decoded strictly.
 /// </summary>
 /// <remarks>
-///     Controls, each able to fail alone: a ninth block of a type outside the bound (an NiSpecularProperty whose layout
+///     Controls, each able to fail alone: a ninth block of a type outside the bound (an NiShadeProperty whose layout
 ///     walks) is declined by name at the read; a type nif.xml does not define, which the legacy measure walk cannot size,
 ///     is declined by name too, never reported as corrupt, while the decoder alone over the same bytes reports corrupt
 ///     input (the pre-decode bound is what makes it a decline); the 10.x per-block word planted before every block is
@@ -44,7 +44,7 @@ public sealed class NifModelReaderLegacySceneGraphTests
     [Theory]
     [InlineData(10u)]
     [InlineData(11u)]
-    public void LegacySkeleton_TypesItsNodes_AndKeepsEveryOtherBlockNative(uint userVersion)
+    public void LegacySkeleton_TypesNodesGeometryAndMaterial_AndKeepsOtherBlocksNative(uint userVersion)
     {
         var result = Read(NifKf2004Fixtures.BuildSkeleton(userVersion), path: MeshPath);
         var document = result.Document;
@@ -53,9 +53,14 @@ public sealed class NifModelReaderLegacySceneGraphTests
         Assert.Equal(new[] { 0 }, Assert.Single(document.Scenes).RootNodeIndices);
         Assert.Equal(new[] { 1, 3 }, document.Nodes[0].Children);
         Assert.Equal(new[] { 2 }, document.Nodes[1].Children);
-        Assert.Null(document.Nodes[3].MeshIndex);
-        Assert.Empty(document.Meshes);
-        Assert.Empty(document.Materials);
+        Assert.Equal(0, document.Nodes[3].MeshIndex);
+        var primitive = Assert.Single(Assert.Single(document.Meshes).Primitives);
+        Assert.Equal(new[] { 0, 1, 2, 1, 3, 2 }, primitive.Indices);
+        Assert.Equal(4, primitive.Vertices.Count);
+        Assert.Equal(0, primitive.MaterialIndex);
+        var material = Assert.Single(document.Materials).Source!;
+        Assert.Equal(new Vector4(1f, 1f, 1f, 1f), material.BaseColor);
+        Assert.Equal(10f, material.Glossiness);
         Assert.Empty(document.Images);
         Assert.Empty(document.Skins);
         Assert.Empty(document.Animations);
@@ -77,15 +82,9 @@ public sealed class NifModelReaderLegacySceneGraphTests
         var coverage = result.Coverage;
         Assert.Equal(NifKf2004Fixtures.SkeletonBlockTypes, coverage.Elements.Select(static e => e.Kind));
         Assert.Equal(0, coverage.DroppedCount);
-        Assert.Equal(new[] { "block:0", "block:2", "block:3" }, coverage.Classifications
+        Assert.Equal(new[] { "block:0", "block:2", "block:3", "block:4", "block:5", "block:6" }, coverage.Classifications
             .Where(static c => c.Kind == ModelSourceCoverageKind.Typed).Select(static c => c.ElementIdentity));
         Assert.Equal(NifModelCoverage.ExtraDataReason, coverage.GetClassification("block:1").Reason);
-        foreach (var block in new[] { 4, 5, 6 })
-        {
-            Assert.Equal(NifModelCoverage.LegacyNodesOnlyReason,
-                coverage.GetClassification(NifModelCoverage.Identity(block)).Reason);
-        }
-
         Assert.Equal(NifModelCoverage.UnreachableReason, coverage.GetClassification("block:7").Reason);
 
         var root = BlockPayload(document, 0);
@@ -103,15 +102,14 @@ public sealed class NifModelReaderLegacySceneGraphTests
             Assert.True((bool)decode["complete"]!, $"block {block} did not decode completely");
         }
 
-        var diagnostic = Assert.Single(document.Diagnostics,
+        Assert.DoesNotContain(document.Diagnostics,
             static d => d.Code == NifModelLegacySceneGraphReader.NodesOnlyDiagnostic);
-        Assert.Contains("3 block(s) typed, 5 kept as native state", DiagnosticText(diagnostic), StringComparison.Ordinal);
         SceneValidation.ValidateStructure(document);
     }
 
     /// <summary>
     ///     Control: a ninth, unreferenced block whose type is outside the bound is declined by the read with the
-    ///     later-cut(2) reason naming it, whether nif.xml lays it out (NiSpecularProperty: the layout walks, so the decline
+    ///     later-cut(2) reason naming it, whether nif.xml lays it out (NiShadeProperty: the layout walks, so the decline
     ///     is the bound's) or does not define it at all (the legacy measure walk cannot size it, so without the bound on the
     ///     header's block table the decoder would report corrupt input, which the second assertion shows on the decoder
     ///     alone). The same file without the block reads (the theory above).

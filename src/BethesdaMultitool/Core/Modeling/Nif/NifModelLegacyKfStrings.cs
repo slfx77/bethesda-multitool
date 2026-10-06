@@ -66,7 +66,7 @@ internal sealed class NifModelLegacyKfStrings
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(info);
-        if (!NifModelProbe.IsLegacyKfKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
+        if (!NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian))
         {
             return null;
         }

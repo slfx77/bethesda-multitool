@@ -13,13 +13,17 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 /// </remarks>
 internal sealed class NifZBufferPropertyView
 {
-    private NifZBufferPropertyView(ushort flags)
+    private NifZBufferPropertyView(ushort flags, uint? legacyFunction)
     {
         Flags = flags;
+        LegacyFunction = legacyFunction;
     }
 
     /// <summary>The stored ZBufferFlags.</summary>
     public ushort Flags { get; }
+
+    /// <summary>The separate pre-20.1 function, retaining every bit instead of reading flags bits 2-4.</summary>
+    public uint? LegacyFunction { get; }
 
     /// <summary>ZBuffer Test (bit 0).</summary>
     public bool Test => (Flags & 0x0001) != 0;
@@ -28,13 +32,16 @@ internal sealed class NifZBufferPropertyView
     public bool Write => (Flags & 0x0002) != 0;
 
     /// <summary>Test Func (bits 2-4, by the declared width 3).</summary>
-    public int TestFunction => (Flags >> 2) & 0x7;
+    public long TestFunction => LegacyFunction is { } value ? value : (Flags >> 2) & 0x7;
 
     /// <summary>Reads the view.</summary>
     public static NifZBufferPropertyView Read(NifDecodedBlock block)
     {
         ArgumentNullException.ThrowIfNull(block);
-        return new NifZBufferPropertyView((ushort)NifModelPropertyFields.Integer(block, block.Root, "Flags").RawBits);
+        return new NifZBufferPropertyView((ushort)NifModelPropertyFields.Integer(block, block.Root, "Flags").RawBits,
+            block.Root.TryGet("Function", out _)
+                ? (uint?)NifModelPropertyFields.Integer(block, block.Root, "Function").RawBits
+                : null);
     }
 
     /// <summary>The decoded members for native state.</summary>
@@ -46,7 +53,8 @@ internal sealed class NifZBufferPropertyView
             ["zBufferTest"] = Test,
             ["zBufferWrite"] = Write,
             ["testFunc"] = TestFunction,
-            ["testFuncRule"] = "decoded by the declared width 3 (bits 2-4); nif.xml's mask 0x003C contradicts it"
+            ["testFuncRule"] = LegacyFunction.HasValue ? "separate uint Function through 20.0.0.5" :
+                "decoded by the declared width 3 (bits 2-4); nif.xml's mask 0x003C contradicts it"
         };
     }
 }

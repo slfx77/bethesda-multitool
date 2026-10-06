@@ -81,6 +81,9 @@ internal sealed class NifModelTextureSource
     /// <summary>Diagnostic code for a DDS that Shared's inspection refused.</summary>
     public const string DdsHeaderDiagnostic = "bmt.nif.dds-header";
 
+    /// <summary>Diagnostic for an explicit HALF fallback refusal; original bytes and source metadata remain available.</summary>
+    public const string HalfFallbackDiagnostic = "bmt.nif.half-fallback";
+
     /// <summary>
     ///     Diagnostic code for a DDS whose declared format is signed normalized, floating point or typeless (one per such
     ///     image; see <see cref="TextureDomainKind" />).
@@ -234,6 +237,75 @@ internal sealed class NifModelTextureSource
 
         _companions[normalImage] = result;
         return result;
+    }
+
+    /// <summary>
+    ///     Resolves the unreferenced _n.dds sibling of a legacy Base image as an engine convention. A missing,
+    ///     ambiguous or unreadable optional companion adds no invented image; explicit non-Oblivion games opt out.
+    /// </summary>
+    public int? TryResolveOblivionNormalCompanion(int baseImage, string authoredBasePath, int sourceBlock)
+    {
+        ArgumentNullException.ThrowIfNull(authoredBasePath);
+        var info = _state.Info;
+        if (!NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
+                info.IsBigEndian) ||
+            (_context.AppOptions.TryGetValue(BethesdaModelRegistration.GameOption, out var game) &&
+             !game.Equals("auto", StringComparison.OrdinalIgnoreCase) &&
+             !game.Trim().Equals("Oblivion", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var original = _images[baseImage];
+        // Content deduplication may have given this image another path's name. Resolve from this occurrence's
+        // authored path, so equal diffuse bytes never alias two different normal companions.
+        var path = OblivionNormalPath(authoredBasePath);
+        var result = path is null ? null : ResolveCore(path, ReadOnlyMemory<byte>.Empty,
+            SceneTextureLayerRole.Normal, sourceBlock, SceneImageOrigin.PlatformCompanion, baseImage, false);
+        if (original.Facts["oblivionNormalCompanions"] is not JsonArray requests)
+        {
+            requests = new JsonArray();
+            original.Facts["oblivionNormalCompanions"] = requests;
+        }
+
+        var facts = new JsonObject
+        {
+            ["basePath"] = authoredBasePath,
+            ["path"] = path,
+            ["image"] = result,
+            ["rule"] = "engine convention: authored Base path without extension, then _n.dds",
+            ["provenance"] = nameof(SceneValueProvenance.Assumed),
+            ["outcome"] = result is null ? "no unique readable companion" : "resolved"
+        };
+        if (requests.Count < NifModelNativeValues.MaximumInlineElements)
+        {
+            requests.Add(facts);
+        }
+        if (result is { } resolved)
+        {
+            _images[resolved].Facts["engineConvention"] = "Oblivion Base _n.dds sibling; Assumed, not an authored NIF reference";
+        }
+
+        return result;
+    }
+
+    /// <summary>Pure naming rule shared by production lookup and independently specified naming controls.</summary>
+    public static string? OblivionNormalPath(string basePath)
+    {
+        ArgumentNullException.ThrowIfNull(basePath);
+        var normalized = NifTexturePathUtility.Normalize(basePath).Replace('\\', '/');
+        var extension = normalized.LastIndexOf('.');
+        var separator = normalized.LastIndexOf('/');
+        return extension > separator + 1 ? normalized[..extension] + "_n.dds" : null;
+    }
+
+    /// <summary>Positive source-format evidence for a normal alpha channel, excluding the ordinary BC1 case.</summary>
+    public bool HasOblivionSpecularAlpha(int image)
+    {
+        var record = _images[image];
+        return record.Container == "dds" && record.Image.Source is { Original: not null } source &&
+               record.DdsCompression is not null && record.DdsCompression != "BC1" &&
+               source.Descriptor.Channels == SceneTextureChannels.Rgba;
     }
 
     /// <summary>True when the image resolved to a DDX whose path follows the <c>_n</c> normal-map convention.</summary>
@@ -553,8 +625,28 @@ internal sealed class NifModelTextureSource
                 }
 
                 var compression = format?.Compression ?? header.Compression;
-                return (new SceneImageSource("dds", Describe(NifTextureDescriptors.FromDdsHeader(header), format),
-                    original, location,
+                var descriptor = Describe(NifTextureDescriptors.FromDdsHeader(header), format);
+                SceneStandardImagePayload? standard = null;
+                if (_context.Purpose == ModelReadPurpose.Conversion && format?.Name == "R16G16B16A16_FLOAT")
+                {
+                    standard = NifHalfTextureFallback.TryCreate(bytes, descriptor, _cache, _codec,
+                        _cancellationToken, out var refused);
+                    headerFacts["halfFallback"] = new JsonObject
+                    {
+                        ["status"] = standard is null ? "refused" : "finite-half-standard-payload",
+                        ["reason"] = standard is null ? refused : standard.Note,
+                        ["outputSha256"] = standard?.Payload.Sha256,
+                        ["outputBytes"] = standard?.Payload.ByteLength,
+                        ["nativePixelsQualified"] = false
+                    };
+                    if (standard is null)
+                    {
+                        _diagnostics.Add(HalfFallbackDiagnostic,
+                            $"Texture '{name}': HALF fallback refused ({refused}); original DDS retained.");
+                    }
+                }
+
+                return (new SceneImageSource("dds", descriptor, original, location, standard,
                     displayTransforms: NormalZ(compression, format?.Domain == DdsNumericDomain.Snorm),
                     origin: origin), compression, domain);
             }
