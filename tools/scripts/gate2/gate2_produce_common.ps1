@@ -10,7 +10,7 @@
     BelowNormal priority:
         mesh convert  <input> <dir>/model.glb   --format glb --layers default --overwrite [--entry e] [--game g]
         mesh convert  <input> <dir>/all-layers.glb --format glb --layers all --overwrite [--entry e] [--game g]
-        mesh package  <input> <dir>/package.zip --overwrite              [--entry e] [--game g]
+        mesh package  <input> <dir>/package.zip --source-snapshot <dir>/package-source.json --overwrite [--entry e] [--game g]
         mesh dump     <input> --native --output <dir>/dump.json --overwrite [--entry e] [--game g]
         mesh fidelity <input> --format glb --layers default --json (stdout is <dir>/fidelity.json) [--entry e] [--game g]
         mesh fidelity <input> --format glb --layers all --json (stdout is <dir>/fidelity-all.json) [--entry e] [--game g]
@@ -113,6 +113,7 @@ function Get-Gate2PartialRules {
             $memoryRefused += $command.name
             continue
         }
+        if ($command.name -eq 'package' -and $Record.sourceSnapshotPair.hardFailure) { continue }
         $line = [regex]::Match($text, '(?m)^(Unsupported|Skipped|Declined|Not converted|reason|status):.*$|"failure":\s*"[^"]+"')
         if ($line.Success) { $reasons += ($command.name + ': ' + $line.Value.Trim()) }
         elseif ($text -match '(?i)declin|later-cut') { $reasons += ($command.name + ': declined') }
@@ -148,7 +149,8 @@ function Invoke-Gate2Production {
             source = $resolution.input; sourceStep = $resolution.step; sourceLabel = $resolution.label
             platform = $null; game = $(if ($Game) { $Game } else { $null }); directory = $dir
             reader = $Reader; kind = $sample.kind; name = $sample.name
-            glb = $null; glbAll = $null; package = $null; dump = $null; fidelity = $null; fidelityAll = $null
+            glb = $null; glbAll = $null; package = $null; sourceSnapshot = $null; dump = $null; fidelity = $null; fidelityAll = $null
+            sourceSnapshotPair = @{ status = 'not-produced'; command = 'package'; purpose = 'Conversion'; nativeDetail = 'Metadata'; incompleteAfterPublication = $false; hardFailure = $false }
             exportContract = 'model-export-targets/2'; layerSelection = 'Default'
             exitCodes = @{}; logs = @{}; timing = @{}
         }
@@ -169,7 +171,7 @@ function Invoke-Gate2Production {
         $commands = @(
             @{ name = 'convert';  args = @('mesh', 'convert', $inputPath, (Join-Path $dir 'model.glb'), '--format', 'glb', '--layers', 'default', '--overwrite') + $common; artifact = 'glb'; path = (Join-Path $dir 'model.glb') },
             @{ name = 'convertAll'; args = @('mesh', 'convert', $inputPath, (Join-Path $dir 'all-layers.glb'), '--format', 'glb', '--layers', 'all', '--overwrite') + $common; artifact = 'glbAll'; path = (Join-Path $dir 'all-layers.glb') },
-            @{ name = 'package';  args = @('mesh', 'package', $inputPath, (Join-Path $dir 'package.zip'), '--overwrite') + $common;                artifact = 'package';  path = (Join-Path $dir 'package.zip') },
+            @{ name = 'package';  args = @('mesh', 'package', $inputPath, (Join-Path $dir 'package.zip'), '--source-snapshot', (Join-Path $dir 'package-source.json'), '--overwrite') + $common; artifact = 'package'; path = (Join-Path $dir 'package.zip'); sourceSnapshot = (Join-Path $dir 'package-source.json') },
             @{ name = 'dump';     args = @('mesh', 'dump', $inputPath, '--native', '--output', (Join-Path $dir 'dump.json'), '--overwrite') + $common; artifact = 'dump';  path = (Join-Path $dir 'dump.json') },
             @{ name = 'fidelity'; args = @('mesh', 'fidelity', $inputPath, '--format', 'glb', '--layers', 'default', '--json') + $common; artifact = 'fidelity'; path = (Join-Path $dir 'fidelity.json'); stdoutIsArtifact = $true },
             @{ name = 'fidelityAll'; args = @('mesh', 'fidelity', $inputPath, '--format', 'glb', '--layers', 'all', '--json') + $common; artifact = 'fidelityAll'; path = (Join-Path $dir 'fidelity-all.json'); stdoutIsArtifact = $true }
@@ -194,6 +196,23 @@ function Invoke-Gate2Production {
                 if ($found.Count -eq 1) { $command.path = $found[0].FullName }
             }
             $produced = (Test-Path -LiteralPath $command.path -PathType Leaf) -and ((Get-Item -LiteralPath $command.path).Length -gt 0)
+            if ($command.name -eq 'package') {
+                $snapshotProduced = (Test-Path -LiteralPath $command.sourceSnapshot -PathType Leaf) -and ((Get-Item -LiteralPath $command.sourceSnapshot).Length -gt 0)
+                $record.sourceSnapshotPair.status = 'incomplete'
+                $record.sourceSnapshotPair.packageFilePresent = $produced
+                $record.sourceSnapshotPair.snapshotFilePresent = $snapshotProduced
+                $pairError = if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Raw } else { '' }
+                $record.sourceSnapshotPair.incompleteAfterPublication = [bool]($pairError -match 'Source snapshot pair incomplete after package publication')
+                $record.sourceSnapshotPair.hardFailure = $record.sourceSnapshotPair.incompleteAfterPublication -or
+                    [bool]($pairError -match 'Source snapshot pair incomplete: (staging, packaging or source retirement failed|generated output and owned-stage cleanup failed)')
+                if ($exit -eq 0 -and $produced -and $snapshotProduced) {
+                    $record.sourceSnapshot = $command.sourceSnapshot
+                    $record.sourceSnapshotPair.status = 'complete'
+                } else {
+                    # A surviving ZIP or old sidecar is observed evidence, never a successful pair.
+                    $produced = $false
+                }
+            }
             if ($exit -eq 0 -and $produced) { $record[$command.artifact] = $command.path }
             $peakMiB = if ($timing.ContainsKey('peakWorkingSetBytes')) { [Math]::Round($timing.peakWorkingSetBytes / 1MB) } else { '?' }
             Write-Host ("    {0}: exit {1}{2} ({3} s, peak {4} MiB)" -f $command.name, $exit, $(if ($exit -eq -1) { ' (timeout)' } elseif (-not $produced -and $exit -eq 0) { ' (no output file)' } else { '' }), $timing.elapsedSeconds, $peakMiB)
@@ -225,7 +244,7 @@ function Write-Gate2Artifacts {
     }
     $path = Join-Path $OutRoot 'artifacts.json'
     $document | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
-    $complete = @($Records | Where-Object { $_.glb -and $_.glbAll -and $_.package -and $_.dump -and $_.fidelity -and $_.fidelityAll }).Count
+    $complete = @($Records | Where-Object { $_.glb -and $_.glbAll -and $_.package -and $_.sourceSnapshot -and $_.dump -and $_.fidelity -and $_.fidelityAll }).Count
     $refused = @($Records | Where-Object { $_.ContainsKey('memoryRefused') }).Count
     $partial = @($Records | Where-Object { $_.ContainsKey('partial') }).Count
     Write-Host ("artifacts manifest: {0} ({1} of {2} samples complete; {3} partial; {4} with a memory-refused command)" -f $path, $complete, $Records.Count, $partial, $refused)

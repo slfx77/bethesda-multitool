@@ -15,7 +15,7 @@
     3. For each resolved model row (roles design, proposed, alternate, edge-control) and the basis record the exe runs, in
        this order and one at a time:
            mesh convert  <input> <out>/model.glb    --format glb --overwrite [--entry] [--game]
-           mesh package  <input> <out>/package.zip  --overwrite              [--entry] [--game]
+           mesh package  <input> <out>/package.zip --source-snapshot <out>/package-source.json --overwrite [--entry] [--game]
            mesh dump     <input> --native --output <out>/dump.json --overwrite [--entry] [--game]
            mesh fidelity <input> --format glb --json  (stdout -> <out>/fidelity.json) [--entry] [--game]
            mesh info     <input> --json               (stdout -> <out>/info.json)     [--entry] [--game]
@@ -222,7 +222,8 @@ foreach ($sample in $work) {
         id = $sample.id; name = $sample.name; key = $sample.key; role = $sample.role; game = $sample.game; population = $sample.population
         entry = $sample.entry; index = $sample.index; tag = $sample.tag; sha256 = $sample.sha256; size = $sample.size
         storedSha256 = $sample.storedSha256; segmentType = $sample.segmentType; controls = $sample.controls; declined = $sample.declined
-        directory = $dir; glb = $null; package = $null; dump = $null; fidelity = $null; info = $null; payload = $null
+        directory = $dir; glb = $null; package = $null; sourceSnapshot = $null; dump = $null; fidelity = $null; info = $null; payload = $null
+        sourceSnapshotPair = @{ status = 'not-produced'; command = 'package'; purpose = 'Conversion'; nativeDetail = 'Metadata'; incompleteAfterPublication = $false; hardFailure = $false }
         exitCodes = @{}; logs = @{}; timing = @{}
     }
     if ($resolution.status -ne 'resolved') {
@@ -252,7 +253,7 @@ foreach ($sample in $work) {
     } else {
         @(
             @{ name = 'convert';  args = @('mesh', 'convert', $modelInput, (Join-Path $dir 'model.glb'), '--format', 'glb', '--overwrite') + $common; artifact = 'glb';      path = (Join-Path $dir 'model.glb') },
-            @{ name = 'package';  args = @('mesh', 'package', $modelInput, (Join-Path $dir 'package.zip'), '--overwrite') + $common;                artifact = 'package';  path = (Join-Path $dir 'package.zip') },
+            @{ name = 'package';  args = @('mesh', 'package', $modelInput, (Join-Path $dir 'package.zip'), '--source-snapshot', (Join-Path $dir 'package-source.json'), '--overwrite') + $common; artifact = 'package'; path = (Join-Path $dir 'package.zip'); sourceSnapshot = (Join-Path $dir 'package-source.json') },
             @{ name = 'dump';     args = @('mesh', 'dump', $modelInput, '--native', '--output', (Join-Path $dir 'dump.json'), '--overwrite') + $common; artifact = 'dump';  path = (Join-Path $dir 'dump.json') },
             @{ name = 'fidelity'; args = @('mesh', 'fidelity', $modelInput, '--format', 'glb', '--json') + $common;                                 artifact = 'fidelity'; path = (Join-Path $dir 'fidelity.json'); stdoutIsArtifact = $true },
             @{ name = 'info';     args = @('mesh', 'info', $modelInput, '--json') + $common;                                                        artifact = 'info';     path = (Join-Path $dir 'info.json');     stdoutIsArtifact = $true }
@@ -280,6 +281,22 @@ foreach ($sample in $work) {
             if ($found.Count -eq 1) { $command.path = $found[0].FullName }
         }
         $produced = (Test-Path -LiteralPath $command.path -PathType Leaf) -and ((Get-Item -LiteralPath $command.path).Length -gt 0)
+        if ($command.name -eq 'package') {
+            $snapshotProduced = (Test-Path -LiteralPath $command.sourceSnapshot -PathType Leaf) -and ((Get-Item -LiteralPath $command.sourceSnapshot).Length -gt 0)
+            $record.sourceSnapshotPair.status = 'incomplete'
+            $record.sourceSnapshotPair.packageFilePresent = $produced
+            $record.sourceSnapshotPair.snapshotFilePresent = $snapshotProduced
+            $pairError = if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr -Raw } else { '' }
+            $record.sourceSnapshotPair.incompleteAfterPublication = [bool]($pairError -match 'Source snapshot pair incomplete after package publication')
+            $record.sourceSnapshotPair.hardFailure = $record.sourceSnapshotPair.incompleteAfterPublication -or
+                [bool]($pairError -match 'Source snapshot pair incomplete: (staging, packaging or source retirement failed|generated output and owned-stage cleanup failed)')
+            if ($exit -eq 0 -and $produced -and $snapshotProduced) {
+                $record.sourceSnapshot = $command.sourceSnapshot
+                $record.sourceSnapshotPair.status = 'complete'
+            } else {
+                $produced = $false
+            }
+        }
         # A decline row's info JSON is its artifact whatever the exit code (the exe exits nonzero on a decline).
         if ($produced -and ($exit -eq 0 -or $sample.role -eq 'declined-control')) { $record[$command.artifact] = $command.path }
         $peakMiB = if ($timing.ContainsKey('peakWorkingSetBytes')) { [Math]::Round($timing.peakWorkingSetBytes / 1MB) } else { '?' }
@@ -302,11 +319,18 @@ foreach ($sample in $work) {
             $memoryRefused += $command.name
             continue
         }
+        if ($command.name -eq 'package' -and $record.sourceSnapshotPair.hardFailure) { continue }
         $line = [regex]::Match($text, '(?m)^(Unsupported|Skipped|Declined|Not converted|reason|status):.*$|"failure":\s*"[^"]+"')
         if ($line.Success) { $reasons += ($command.name + ': ' + $line.Value.Trim()) }
         elseif ($text -match '(?i)declin|later-cut') { $reasons += ($command.name + ': declined') }
     }
-    if ($reasons.Count -gt 0) { $record.partial = $true; $record.partialReasons = $reasons }
+    if ($reasons.Count -gt 0) {
+        $record.partialReasons = $reasons
+        # Classic partial is sample-wide. A different writer's refusal cannot excuse a failed package pair.
+        $unclassifiedPairFailure = $record.sourceSnapshotPair.status -eq 'incomplete' -and
+            @($reasons | Where-Object { $_ -like 'package: *' }).Count -eq 0 -and $memoryRefused -notcontains 'package'
+        if (-not $unclassifiedPairFailure) { $record.partial = $true }
+    }
     if ($memoryRefused.Count -gt 0) {
         $record.memoryRefused = $memoryRefused
         Write-Host ("    memory refused: {0} (incomplete, not partial)" -f ($memoryRefused -join ', '))
@@ -327,7 +351,7 @@ $manifestDocument = @{
 $artifactsPath = Join-Path $OutRoot 'artifacts.json'
 $manifestDocument | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $artifactsPath -Encoding utf8NoBOM
 $models = @($samples | Where-Object { $_.role -ne 'declined-control' })
-$complete = @($models | Where-Object { $_.glb -and $_.package -and $_.dump -and $_.fidelity -and $_.info }).Count
+$complete = @($models | Where-Object { $_.glb -and $_.package -and $_.sourceSnapshot -and $_.dump -and $_.fidelity -and $_.info }).Count
 $memoryRefusedSamples = @($samples | Where-Object { $_.ContainsKey('memoryRefused') }).Count
 Write-Host ("artifacts manifest: {0} ({1} of {2} model samples complete; {3} decline rows; {4} with a memory-refused command)" -f $artifactsPath, $complete, $models.Count, ($samples.Count - $models.Count), $memoryRefusedSamples)
 

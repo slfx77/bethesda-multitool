@@ -65,7 +65,7 @@ if payload[:2] == b'MZ':
 if 'MEMREFUSE' in name and command == 'package':
     sys.stderr.write('Memory admission timed out after 60 s\n')
     sys.exit(1)
-if 'UNSUPPORTED' in name and command == 'convert':
+if ('UNSUPPORTED' in name or 'PAIRFAIL' in name) and command == 'convert':
     print('Unsupported: the GLB writer refused the item (fake)')
     sys.exit(1)
 info = {'schema': 'multitool.mesh-info/1', 'status': 'Completed', 'format': 'bmt.xngine.3d', 'vertices': 0, 'writers': []}
@@ -78,6 +78,13 @@ if command == 'convert':
 elif command == 'package':
     with zipfile.ZipFile(argv[3], 'w') as package:
         package.writestr('manifest.json', json.dumps({'packageVersion': 2}))
+    if 'PAIRFAIL' in name:
+        sys.stderr.write('Source snapshot pair incomplete after package publication: valid ZIP remains; sidecar move failed.\n')
+        sys.exit(1)
+    if 'SNAPMISSING' not in name and option('--source-snapshot'):
+        with open(option('--source-snapshot'), 'w', encoding='utf-8') as snapshot:
+            if 'SNAPEMPTY' not in name:
+                snapshot.write(json.dumps({'schemaVersion': 1, 'document': {'name': entry or name, 'fixtureOnly': True}}))
 elif command == 'dump':
     open(option('--output'), 'w', encoding='utf-8').write(json.dumps({'schemaVersion': 1, 'document': {'name': entry or name}}))
 elif command in ('fidelity', 'info'):
@@ -124,7 +131,8 @@ def main(argv):
     first = exercises.static_exercise_record()
     second = synthetic.basis_record()
     write_numbered_bsa(os.path.join(builds, 'ARENA2', 'ARCH3D.BSA'), [(7001, first), (7001, second)])
-    for name, data in (('MEMREFUSE.3D', first), ('UNSUPPORTED.3D', second), ('STRAY.EXE', b'MZ\x90\x00' + b'\0' * 60)):
+    for name, data in (('MEMREFUSE.3D', first), ('UNSUPPORTED.3D', second), ('STRAY.EXE', b'MZ\x90\x00' + b'\0' * 60),
+                       ('SNAPMISSING.3D', first), ('SNAPEMPTY.3D', first), ('PAIRFAIL.3D', first)):
         with open(os.path.join(builds, 'loose', name), 'wb') as handle:
             handle.write(data)
     stray = b'MZ\x90\x00' + b'\0' * 60
@@ -134,7 +142,10 @@ def main(argv):
         row('alternate', 'MEMREFUSE.3D', 'Builds/Fake/loose/MEMREFUSE.3D', 'MEMREFUSE.3D', None, 'loose', first),
         row('proposed', 'UNSUPPORTED.3D', 'Builds/Fake/loose/UNSUPPORTED.3D', 'UNSUPPORTED.3D', None, 'loose', second),
         row('declined-control', 'STRAY.EXE', 'Builds/Fake/loose/STRAY.EXE', 'STRAY.EXE', None, 'loose', stray, declined='not a mesh'),
-        dict(row('design', 'WRONG BYTES', 'Builds/Fake/loose/MEMREFUSE.3D', 'MEMREFUSE.3D', None, 'loose', first), sha256='0' * 64)]}
+        dict(row('design', 'WRONG BYTES', 'Builds/Fake/loose/MEMREFUSE.3D', 'MEMREFUSE.3D', None, 'loose', first), sha256='0' * 64),
+        row('edge-control', 'SNAPMISSING.3D', 'Builds/Fake/loose/SNAPMISSING.3D', 'SNAPMISSING.3D', None, 'loose', first),
+        row('edge-control', 'SNAPEMPTY.3D', 'Builds/Fake/loose/SNAPEMPTY.3D', 'SNAPEMPTY.3D', None, 'loose', first),
+        row('edge-control', 'PAIRFAIL.3D', 'Builds/Fake/loose/PAIRFAIL.3D', 'PAIRFAIL.3D', None, 'loose', first)]}
     manifest_path = os.path.join(work, 'cover.json')
     with open(manifest_path, 'w', encoding='utf-8') as handle:
         json.dump(manifest, handle, indent=1)
@@ -158,13 +169,21 @@ def main(argv):
     with open(artifacts_path, 'rb') as handle:
         artifacts = json.loads(handle.read().decode('utf-8-sig'))
     samples = {s['name']: s for s in artifacts['samples']}
-    expect(artifacts['schema'] == 'gate1c-artifacts/1' and len(samples) == 7, 'artifacts.json schema gate1c-artifacts/1 with 6 rows and the basis record: %d' % len(samples))
+    expect(artifacts['schema'] == 'gate1c-artifacts/1' and len(samples) == 10,
+           'artifacts.json schema gate1c-artifacts/1 preserves 6 inherited rows and basis, plus 3 pair controls: %d' % len(samples))
     design = samples.get('ARCH3D 7001 (index 0)') or {}
     edge = samples.get('ARCH3D 7001 (index 1)') or {}
     expect(all(design.get(k) for k in ('glb', 'package', 'dump', 'fidelity', 'info', 'payload')) and set(design.get('exitCodes', {}).values()) == {0},
            'the complete row has every artifact and exit 0 on all five commands')
+    expect(design.get('sourceSnapshot') and design['sourceSnapshot'] != design['dump'] and
+           design.get('sourceSnapshotPair', {}).get('status') == 'complete', 'complete classic row has a distinct same-call original snapshot')
     expect(design.get('exeEntry') == '7001' and edge.get('exeEntry') == '7001~1', 'the D6 names reach the rows: %r, %r' % (design.get('exeEntry'), edge.get('exeEntry')))
     calls = [json.loads(line) for line in open(log, encoding='utf-8')]
+    package_calls = [call for call in calls if call[1] == 'package']
+    dump_calls = [call for call in calls if call[1] == 'dump']
+    expect(all('--source-snapshot' in call for call in package_calls) and
+           all('--native' in call and '--purpose' not in call and '--source-snapshot' not in call for call in dump_calls),
+           'package owns the snapshot option; separate Inspection/Full dump invocations remain unchanged')
     edge_calls = [c for c in calls if '--entry' in c and c[c.index('--entry') + 1] == '7001~1']
     expect(len(edge_calls) == 5, "the second record's five commands carry --entry 7001~1 (%d)" % len(edge_calls))
     cover_calls = [c for c in calls if 'BASISY.3D' not in ' '.join(c)]
@@ -195,6 +214,15 @@ def main(argv):
     expect(run_gate1c.completeness(refused, inputs(refused))[1] is False and run_gate1c.completeness(unsupported, inputs(unsupported))[1] is True
            and run_gate1c.completeness(design, inputs(design))[1] is True and run_gate1c.completeness(wrong, inputs(wrong))[1] is False,
            'the driver reads the refused and unresolved rows incomplete, the partial and complete rows complete')
+    for name in ('SNAPMISSING.3D', 'SNAPEMPTY.3D', 'PAIRFAIL.3D'):
+        failed = samples[name]
+        expect(failed.get('package') is None and failed.get('sourceSnapshot') is None and not failed.get('partial') and
+               failed['sourceSnapshotPair']['status'] == 'incomplete' and
+               run_gate1c.completeness(failed, inputs(failed))[1] is False,
+               name + ': missing/empty/failed sidecar cannot authorize the surviving ZIP or be hidden by another writer refusal')
+    expect(samples['PAIRFAIL.3D']['sourceSnapshotPair']['incompleteAfterPublication'] is True and
+           any(reason.startswith('convert: Unsupported:') for reason in samples['PAIRFAIL.3D'].get('partialReasons', [])),
+           'post-ZIP failure retains the explicit unrelated GLB refusal reason without treating the failed pair as partial')
     import hop_decline
     entry = hop_decline.run(dict(decline, id='STRAY.EXE')).to_dict()
     expect(entry['passed'] and entry['controls'][0]['detected'] is True, 'the decline hop passes the stray NotAModel and detects its control')

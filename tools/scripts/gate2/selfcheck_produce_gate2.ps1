@@ -82,8 +82,15 @@ if ($Reader -in @('shadowkey', 'both')) {
     Expect $daggerOk 'a writer refusal: partial with the convert and fidelity reasons, no GLB, the dump kept'
     Expect ($worm.memoryRefused.Count -eq 1 -and $worm.memoryRefused[0] -eq 'package' -and -not $worm.ContainsKey('partial') -and $null -eq $worm.package -and $null -ne $worm.glb) `
         'a memory-gate refusal: memoryRefused [package], never partial'
-    Expect ($null -ne $argonian.glb -and $null -ne $argonian.glbAll -and $null -ne $argonian.package -and $null -ne $argonian.dump -and $null -ne $argonian.fidelity -and $null -ne $argonian.fidelityAll -and -not $argonian.ContainsKey('partial') -and -not $argonian.ContainsKey('memoryRefused')) `
-        'a produced sample: all six artifacts, neither partial nor refused'
+    Expect ($null -ne $argonian.glb -and $null -ne $argonian.glbAll -and $null -ne $argonian.package -and $null -ne $argonian.sourceSnapshot -and $null -ne $argonian.dump -and $null -ne $argonian.fidelity -and $null -ne $argonian.fidelityAll -and -not $argonian.ContainsKey('partial') -and -not $argonian.ContainsKey('memoryRefused')) `
+        'a produced sample: six command artifacts plus same-call source snapshot, neither partial nor refused'
+    Expect ($argonian.logs.Count -eq 6 -and $argonian.logs.package.arguments -contains '--source-snapshot' -and
+        $argonian.logs.dump.arguments -contains '--native' -and $argonian.logs.dump.arguments -notcontains '--purpose' -and
+        $argonian.sourceSnapshotPair.status -eq 'complete' -and $argonian.sourceSnapshotPair.purpose -eq 'Conversion' -and
+        $argonian.sourceSnapshotPair.nativeDetail -eq 'Metadata' -and $argonian.sourceSnapshot -ne $argonian.dump) `
+        'six commands retained: package captures Conversion/Metadata separately from original Inspection/Full dump'
+    Expect ($null -eq $worm.sourceSnapshot -and $worm.sourceSnapshotPair.status -eq 'incomplete') `
+        'memory-refused package cannot authorize a source snapshot'
     Expect ($argonian.logs.convert.arguments -contains 'default' -and $argonian.logs.convertAll.arguments -contains 'all' -and $argonian.logs.fidelityAll.arguments -contains 'all') `
         'default and all-layer invocations are recorded independently of their fidelity reports'
     Expect ($argonian.source -like '*sources*059_argonian.bin' -and (Test-Path -LiteralPath $argonian.source) -and $argonian.kind -eq 'slot' -and $argonian.exitCodes.convert -eq 0 -and $argonian.timing.convert.ContainsKey('elapsedSeconds')) `
@@ -122,6 +129,9 @@ if ($Reader -in @('starfield', 'both')) {
     Expect ($manifest.gate2.reader -eq 'starfield' -and $manifest.samples.Count -eq 2) 'starfield manifest: reader starfield, 2 samples'
     Expect ($first.partial -eq $true -and $null -eq $first.glb -and $first.archive -eq 'Starfield - Meshes01.ba2' -and $first.entryIndex -eq 220702) 'starfield: the refused entry is partial; its archive and directory index are recorded'
     $arguments = @($second.logs.convert.arguments)
+    Expect ($second.logs.Count -eq 6 -and $second.logs.package.arguments -contains '--source-snapshot' -and
+        $second.sourceSnapshot -ne $second.dump -and (Test-Path -LiteralPath $second.sourceSnapshot -PathType Leaf)) `
+        'Starfield package sidecar is recorded without an additional reader process or reused Inspection dump'
     Expect ($arguments -contains '--entry' -and $arguments[[array]::IndexOf($arguments, '--entry') + 1] -eq $second.entry -and $second.glb -like '*model.glb*Starfield - Meshes01.ba2*.mesh.glb') `
         'starfield: the exe reads the archive with --entry, and the GLB is found under the directory convert writes an entry into'
     if ($RunOracles) {

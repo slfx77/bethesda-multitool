@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Modeling;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection;
+using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Media.Blender.Operations;
 
 namespace BethesdaMultitool.CLI.Commands.Mesh;
@@ -20,7 +21,8 @@ namespace BethesdaMultitool.CLI.Commands.Mesh;
 /// <remarks>
 ///     Exit codes: the Shared result's for <c>validate</c>, <c>fidelity</c>, <c>dump</c> (0 complete, 1 failed or not a
 ///     model, 2 ambiguous) and <c>package</c> (0 published or skipped because the zip exists without
-///     <c>--overwrite</c>, 1 failed or not a model); 0 for a completed <c>formats</c>; 1 with the message on standard
+///     <c>--overwrite</c>, 1 failed or not a model; with <c>--source-snapshot</c>, 0 only for a complete published pair);
+///     0 for a completed <c>formats</c>; 1 with the message on standard
 ///     error for an IO, access, argument, not-supported or invalid-data failure outside a result (a missing input, a
 ///     <c>--output</c> dump file that exists without <c>--overwrite</c>, a package name that is not <c>.zip</c>); 130 on
 ///     cancellation. No command launches Blender.
@@ -111,6 +113,14 @@ internal static class MeshDebugCommands
         var platform = MeshCommand.CreatePlatformOption();
         var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
+        var purpose = new Option<string>("--purpose")
+        {
+            Description = "inspection retains encoded images; conversion may decode images for the source document",
+            DefaultValueFactory = _ => "inspection",
+            Arity = ArgumentArity.ExactlyOne,
+            AllowMultipleArgumentsPerToken = false
+        };
+        purpose.AcceptOnlyFromAmong("inspection", "conversion");
         var native = new Option<bool>("--native")
         {
             Description = "Include full reader-retained native payloads and raw bytes in the JSON document"
@@ -121,26 +131,38 @@ internal static class MeshDebugCommands
         };
         var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing --output file" };
         var command = new Command("dump",
-            "Write the exact model document as the shared JSON schema without decoding pixels or running writers");
+            "Write the exact source document as shared JSON; inspection is pixel-free, conversion may decode images; no writers run");
         command.Arguments.Add(input);
         command.Options.Add(entry);
         command.Options.Add(game);
         command.Options.Add(platform);
         command.Options.Add(skeleton);
         command.Options.Add(dataRoot);
+        command.Options.Add(purpose);
         command.Options.Add(native);
         command.Options.Add(output);
         command.Options.Add(overwrite);
         command.SetAction((parse, token) => ExecuteDumpAsync(parse.GetValue(input)!, parse.GetValue(entry),
             parse.GetValue(game), parse.GetValue(native), Console.OpenStandardOutput(), Console.Error, token,
             dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform), outputPath: parse.GetValue(output),
-            overwrite: parse.GetValue(overwrite), skeleton: parse.GetValue(skeleton)));
+            overwrite: parse.GetValue(overwrite), skeleton: parse.GetValue(skeleton),
+            purpose: parse.GetValue(purpose) == "conversion" ? ModelReadPurpose.Conversion : ModelReadPurpose.Inspection));
         CliOptionValueGrammar.Apply(command);
         return command;
     }
 
     /// <summary>Creates <c>mesh package</c>.</summary>
     public static Command CreatePackage()
+    {
+        return CreatePackage(null, Console.Out, Console.Error);
+    }
+
+    /// <summary>Builds the same package action with explicit observation and text destinations.</summary>
+    /// <param name="memory">The existing injectable observation gate, or null for the ordinary process observer.</param>
+    /// <param name="standardOutput">The package accounting destination.</param>
+    /// <param name="error">The failure and incomplete-pair diagnostic destination.</param>
+    /// <returns>The same command grammar and action used by the production zero-argument factory.</returns>
+    internal static Command CreatePackage(ModelMemoryGate? memory, TextWriter standardOutput, TextWriter error)
     {
         var input = new Argument<string>("input") { Description = MeshCommand.SingleInputDescription };
         var output = new Argument<string>("output_zip") { Description = "The exact .zip filename of the Blender import package" };
@@ -150,7 +172,16 @@ internal static class MeshDebugCommands
         var skeleton = MeshCommand.CreateSkeletonOption();
         var dataRoot = MeshCommand.CreateDataRootOption();
         var scale = MeshCommand.CreateScaleOption();
-        var overwrite = new Option<bool>("--overwrite") { Description = "Replace an existing package; otherwise skip it" };
+        var overwrite = new Option<bool>("--overwrite")
+        {
+            Description = "Replace an existing package and optional source snapshot; without this, existing outputs are preserved"
+        };
+        var sourceSnapshot = new Option<string?>("--source-snapshot")
+        {
+            Description = "Publish original Conversion/Metadata JSON from this same package read; an incomplete pair fails",
+            Arity = ArgumentArity.ExactlyOne,
+            AllowMultipleArgumentsPerToken = false
+        };
         var command = new Command("package",
             "Prepare the Blender import package (manifest, streams, images) without requiring or launching Blender");
         command.Arguments.Add(input);
@@ -162,10 +193,11 @@ internal static class MeshDebugCommands
         command.Options.Add(dataRoot);
         command.Options.Add(scale);
         command.Options.Add(overwrite);
+        command.Options.Add(sourceSnapshot);
         command.SetAction((parse, token) => ExecutePackageAsync(parse.GetValue(input)!, parse.GetValue(output)!,
-            parse.GetValue(entry), parse.GetValue(game), parse.GetValue(scale), parse.GetValue(overwrite), Console.Out,
-            Console.Error, token, dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform),
-            skeleton: parse.GetValue(skeleton)));
+            parse.GetValue(entry), parse.GetValue(game), parse.GetValue(scale), parse.GetValue(overwrite), standardOutput,
+            error, token, memory: memory, dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform),
+            skeleton: parse.GetValue(skeleton), sourceSnapshotPath: parse.GetValue(sourceSnapshot)));
         CliOptionValueGrammar.Apply(command);
         return command;
     }
@@ -242,6 +274,7 @@ internal static class MeshDebugCommands
     /// <param name="outputPath">The JSON file to publish instead of writing to <paramref name="jsonOutput" />, or null.</param>
     /// <param name="overwrite">Whether an existing <paramref name="outputPath" /> may be replaced.</param>
     /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null.</param>
+    /// <param name="purpose">Inspection by default; Conversion may decode images while preserving source values.</param>
     /// <returns>
     ///     The Shared exit code (0 complete, 1 failed or not a model, 2 ambiguous), 1 with a message for a failure outside
     ///     a result (an existing file output without <paramref name="overwrite" /> included), or 130 on cancellation.
@@ -249,15 +282,15 @@ internal static class MeshDebugCommands
     internal static Task<int> ExecuteDumpAsync(string input, string? entry, string? game, bool includeNative,
         Stream jsonOutput, TextWriter error, CancellationToken cancellationToken, ModelMemoryGate? memory = null,
         IReadOnlyList<string>? dataRoots = null, string? platform = null, string? outputPath = null,
-        bool overwrite = false, string? skeleton = null)
+        bool overwrite = false, string? skeleton = null, ModelReadPurpose purpose = ModelReadPurpose.Inspection)
     {
         return GuardAsync(async () =>
         {
             var result = outputPath is null
                 ? await BethesdaModelWorkflow.DumpAsync(input, entry, jsonOutput, includeNative, game, platform,
-                    dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false)
+                    dataRoots, memory, cancellationToken, skeleton, purpose).ConfigureAwait(false)
                 : await BethesdaModelWorkflow.DumpToFileAsync(input, entry, outputPath, overwrite, includeNative, game,
-                    platform, dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false);
+                    platform, dataRoots, memory, cancellationToken, skeleton, purpose).ConfigureAwait(false);
             if (result.Reason is { } reason)
             {
                 await error.WriteLineAsync(reason).ConfigureAwait(false);
@@ -275,6 +308,8 @@ internal static class MeshDebugCommands
     /// <summary>
     ///     Runs <c>mesh package</c> (AWE's <c>ModelPackageCommand</c>) and writes the Shared package accounting; the
     ///     terminal report is never cut short by a cancellation that arrives while it is written.
+    ///     With a same-read source sidecar, a skip or publication failure reports an incomplete pair. A valid ZIP
+    ///     survives a sidecar failure; only that same call's successful sidecar publication permits exit zero.
     /// </summary>
     /// <param name="input">The model file or archive.</param>
     /// <param name="output">The exact .zip to publish.</param>
@@ -289,16 +324,26 @@ internal static class MeshDebugCommands
     /// <param name="dataRoots">Data folders to resolve textures from; null or empty infers one.</param>
     /// <param name="platform">The console a big-endian input was shipped for (x360 or ps3), or null.</param>
     /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null.</param>
-    /// <returns>The Shared exit code (0 published or skipped, 1 failed), 1 with a message outside a result, or 130.</returns>
+    /// <param name="sourceSnapshotPath">Optional same-read sidecar path; incomplete requested pairs fail rather than count a skip as success.</param>
+    /// <returns>The Shared exit code without a sidecar; with one, 0 only for a complete published pair, 1 on failure or 130 on cancellation.</returns>
     internal static Task<int> ExecutePackageAsync(string input, string output, string? entry, string? game,
         double scale, bool overwrite, TextWriter standardOutput, TextWriter error, CancellationToken cancellationToken,
         ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null, string? platform = null,
-        string? skeleton = null)
+        string? skeleton = null, string? sourceSnapshotPath = null)
     {
         return GuardAsync(async () =>
         {
-            var result = await BethesdaModelWorkflow.PackageAsync(input, entry, output, scale, overwrite, game, platform,
-                dataRoots, memory, cancellationToken, skeleton).ConfigureAwait(false);
+            ModelPackageResult result;
+            try
+            {
+                result = await BethesdaModelWorkflow.PackageAsync(input, entry, output, scale, overwrite, game, platform,
+                    dataRoots, memory, cancellationToken, skeleton, sourceSnapshotPath).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException failure) when (sourceSnapshotPath is not null && cancellationToken.IsCancellationRequested)
+            {
+                await error.WriteLineAsync("Source snapshot pair incomplete: " + failure.Message).ConfigureAwait(false);
+                throw;
+            }
             ModelPackageTextFormatter.Write(standardOutput, result, CancellationToken.None);
             return result.ExitCode;
         }, error, cancellationToken);

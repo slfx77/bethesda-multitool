@@ -437,16 +437,17 @@ public static class BethesdaModelWorkflow
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
-    /// <returns>A pixel-free dump request.</returns>
+    /// <param name="purpose">Inspection by default; Conversion permits reader-side image decoding.</param>
+    /// <returns>A source dump request with the ordinary source, companion and 512 MiB workspace estimate.</returns>
     /// <exception cref="ArgumentException">The destination is not writable.</exception>
     public static ModelDumpRequest CreateDumpRequest(ModelInputItem item, Stream output, bool includeNative,
         string? game, ModelCompanionResolver? resolver = null, string? platform = null, string? skeleton = null,
-        ClassicModelInstall? classicInstall = null)
+        ClassicModelInstall? classicInstall = null, ModelReadPurpose purpose = ModelReadPurpose.Inspection)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(output);
         return new ModelDumpRequest(item, output, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            includeNative,
+            purpose, includeNative,
             CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall), resolver);
     }
 
@@ -463,21 +464,23 @@ public static class BethesdaModelWorkflow
     /// <param name="platform">The console platform of a big-endian input, or null.</param>
     /// <param name="skeleton">The <see cref="BethesdaModelRegistration.SkeletonOption" /> value, or null.</param>
     /// <param name="classicInstall">The classic install the input sits in, or null (<see cref="CreateAppOptions" />).</param>
+    /// <param name="sourceSnapshotOutput">Optional borrowed stream for the original document from this exact read.</param>
     /// <returns>The Shared package request.</returns>
     /// <exception cref="ArgumentException">
-    ///     The destination is not a <c>.zip</c>, aliases the physical input, or the options select another writer.
+    ///     The destination is not a <c>.zip</c>, aliases the physical input, the options select another writer, or the
+    ///     optional borrowed snapshot stream is not writable or is an identifiable input/output alias.
     /// </exception>
     public static ModelPackageRequest CreatePackageRequest(ModelInputItem item, string output,
         ModelConvertOptions options, string? game, ModelCompanionResolver? resolver = null, string? platform = null,
-        string? skeleton = null, ClassicModelInstall? classicInstall = null)
+        string? skeleton = null, ClassicModelInstall? classicInstall = null, Stream? sourceSnapshotOutput = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(output);
         return new ModelPackageRequest(item, Path.GetFullPath(output), _ => BethesdaModelRegistration.CreateCache(),
-            EstimateMemory, options,
-            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
-            companionResolver: resolver);
+            EstimateMemory, options, ModelNativeDetail.Metadata,
+            CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
+            resolver, null, sourceSnapshotOutput);
     }
 
     /// <summary>Inspects one model: a loose file, or one entry of an archive.</summary>
@@ -560,16 +563,18 @@ public static class BethesdaModelWorkflow
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading and serialization.</param>
     /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
+    /// <param name="purpose">Inspection by default; Conversion may decode images without preparing a writer.</param>
     /// <returns>The Shared terminal result (exit 0 complete, 1 failed, 2 ambiguous, 130 canceled), handles retired.</returns>
     /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     /// <remarks>
-    ///     The operation reads with the inspection purpose (no pixel decoding) and writes incrementally: a failed or
-    ///     canceled dump may leave partial JSON in the destination. A caller needing an atomic file uses
+    ///     Inspection is pixel-free; Conversion may decode images through the same admitted read lifetime. Output is
+    ///     incremental: a failed or canceled dump may leave partial JSON. A caller needing an atomic file uses
     ///     <see cref="DumpToFileAsync" />.
     /// </remarks>
     public static async Task<ModelDumpResult> DumpAsync(string input, string? entry, Stream output,
         bool includeNative, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null,
+        ModelReadPurpose purpose = ModelReadPurpose.Inspection)
     {
         ArgumentNullException.ThrowIfNull(output);
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
@@ -578,7 +583,7 @@ public static class BethesdaModelWorkflow
         await using var companions = OpenTextureCompanions(input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
         var request = CreateDumpRequest(opened.Item, output, includeNative, game, resolver, platform,
-            skeletonCompanion?.Path, install);
+            skeletonCompanion?.Path, install, purpose);
         var result = await new ModelDumpOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
@@ -601,6 +606,7 @@ public static class BethesdaModelWorkflow
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading, serialization and publication.</param>
     /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
+    /// <param name="purpose">Inspection by default; Conversion may decode images without preparing a writer.</param>
     /// <returns>The completed Shared result (exit 0), handles retired.</returns>
     /// <exception cref="IOException">
     ///     The destination is the model input, a directory, or an existing file without <paramref name="overwrite" />
@@ -610,7 +616,8 @@ public static class BethesdaModelWorkflow
     /// <exception cref="OperationCanceledException">The dump was canceled; nothing was published.</exception>
     public static async Task<ModelDumpResult> DumpToFileAsync(string input, string? entry, string outputPath,
         bool overwrite, bool includeNative, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null,
+        ModelReadPurpose purpose = ModelReadPurpose.Inspection)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
@@ -634,7 +641,7 @@ public static class BethesdaModelWorkflow
         await StagedStreamExport.WriteGeneratedAsync(destination, async (output, token) =>
         {
             var result = await DumpAsync(input, entry, output, includeNative, game, platform, dataRoots, memory, token,
-                    skeleton)
+                    skeleton, purpose)
                 .ConfigureAwait(false);
             if (result.Status == ModelInfoStatus.Canceled)
             {
@@ -668,17 +675,136 @@ public static class BethesdaModelWorkflow
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels probing, admission, reading, planning and packaging.</param>
     /// <param name="skeleton">The skeleton file a <c>.kf</c> input binds to (<c>--skeleton</c>), or null to walk up.</param>
-    /// <returns>The Shared result (Converted or Skipped exit 0, failure 1, canceled 130), handles retired.</returns>
+    /// <param name="sourceSnapshotPath">Optional exact same-read Conversion/Metadata JSON sidecar; null preserves package-only behavior.</param>
+    /// <returns>The Shared result, handles retired; with a sidecar, only a complete Converted/exit-zero pair returns.</returns>
     /// <exception cref="ArgumentException">The output is not a <c>.zip</c> name or aliases the physical input.</exception>
+    /// <exception cref="IOException">
+    ///     A requested sidecar collides with a known input/output, is an existing file without overwrite, or the pair
+    ///     failed staging, packaging, retirement or publication. A ZIP already published is retained.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    ///     A requested sidecar was canceled before its final publication. A ZIP already published is retained.
+    /// </exception>
     /// <remarks>
     ///     The operation's preflight is <see cref="ModelBlendWriter.PreflightPackage" />: it parses the writer options and
     ///     locates no tool, so a missing, unknown or rejected host Blender cannot fail packaging. The package is staged
     ///     beside the output and moved into place, so a failed write never leaves a partial output; a destination that
     ///     appears during the run is reported as Skipped, never replaced without <paramref name="overwrite" />.
+    ///     An optional sidecar is staged separately and published after the successful ZIP and sink flush/close.
+    ///     A sidecar failure throws while retaining any published ZIP and the prior public sidecar. Filesystem links
+    ///     and unspecified companion aliases remain caller responsibilities under the ordinary lexical path policy.
     /// </remarks>
     public static async Task<ModelPackageResult> PackageAsync(string input, string? entry, string output,
         double scale, bool overwrite, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
-        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null)
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null,
+        string? sourceSnapshotPath = null)
+    {
+        if (sourceSnapshotPath is null)
+        {
+            return await PackageCoreAsync(input, entry, output, scale, overwrite, game, platform, dataRoots, memory,
+                cancellationToken, skeleton, null).ConfigureAwait(false);
+        }
+
+        var destination = ValidatePackageSnapshotPaths(input, output, sourceSnapshotPath, overwrite, skeleton);
+        ModelPackageResult? completed = null;
+        try
+        {
+            await StagedStreamExport.WriteGeneratedAsync(destination, async (snapshot, token) =>
+            {
+                completed = await PackageCoreAsync(input, entry, output, scale, overwrite, game, platform, dataRoots,
+                    memory, token, skeleton, snapshot).ConfigureAwait(false);
+                if (completed.Outcome == ModelItemOutcome.Canceled)
+                {
+                    throw new OperationCanceledException("Source snapshot pair incomplete: packaging canceled.", token);
+                }
+
+                if (completed.Outcome != ModelItemOutcome.Converted || completed.ExitCode != 0)
+                {
+                    // Preserve the ordinary explicit source/writer refusal and memory diagnostic for producer classification.
+                    throw new InvalidDataException($"{completed.Outcome}: {completed.Reason ?? completed.CleanupFailure}" +
+                        Environment.NewLine + "Source snapshot pair incomplete: no sidecar was published.");
+                }
+            }, overwrite, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (completed?.Outcome == ModelItemOutcome.Converted &&
+                                        failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+        {
+            var message = $"Source snapshot pair incomplete after package publication: '{output}' remains; " +
+                          $"sidecar '{destination}' was not published. {failure.Message}";
+            if (failure is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(message, failure, cancellationToken);
+            }
+
+            throw new IOException(message, failure);
+        }
+        catch (Exception failure) when (completed is null &&
+                                        failure is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
+        {
+            var message = "Source snapshot pair incomplete: staging, packaging or source retirement failed before " +
+                          "the pair completed. Any ZIP already published was retained. " + failure.Message;
+            if (failure is OperationCanceledException && cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(message, failure, cancellationToken);
+            }
+
+            throw new IOException(message, failure);
+        }
+        catch (AggregateException failure)
+        {
+            throw new IOException("Source snapshot pair incomplete: generated output and owned-stage cleanup failed. " +
+                                  "Any published package was retained. " + failure.Message, failure);
+        }
+
+        return completed ?? throw new InvalidDataException("Source snapshot pair incomplete: no package result.");
+    }
+
+    /// <summary>Checks all known public destination identities before creating a stage or opening model sources.</summary>
+    private static string ValidatePackageSnapshotPaths(string input, string output, string snapshot, bool overwrite,
+        string? skeleton)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(input);
+        ArgumentException.ThrowIfNullOrWhiteSpace(output);
+        ArgumentException.ThrowIfNullOrWhiteSpace(snapshot);
+        var physicalInput = ModelPathPolicy.NormalizeAbsolute(input);
+        var package = ModelPathPolicy.NormalizeAbsolute(output);
+        var destination = ModelPathPolicy.NormalizeAbsolute(snapshot);
+        if (!string.Equals(Path.GetExtension(package), ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("A model package requires a .zip destination.", nameof(output));
+        }
+
+        if (ModelPathPolicy.Comparer.Equals(package, physicalInput) ||
+            ModelPathPolicy.Comparer.Equals(destination, physicalInput) ||
+            ModelPathPolicy.Comparer.Equals(destination, package))
+        {
+            throw new IOException("The source snapshot, package and physical input must have distinct paths.");
+        }
+
+        if (skeleton is not null &&
+            (ModelPathPolicy.Comparer.Equals(destination, ModelPathPolicy.NormalizeAbsolute(skeleton)) ||
+             ModelPathPolicy.Comparer.Equals(package, ModelPathPolicy.NormalizeAbsolute(skeleton))))
+        {
+            throw new IOException("The package or source snapshot destination aliases the explicitly named skeleton companion.");
+        }
+
+        if (Directory.Exists(package) || Directory.Exists(destination))
+        {
+            throw new IOException("The package and source snapshot destinations must be files, not existing directories.");
+        }
+
+        if (!overwrite && File.Exists(destination))
+        {
+            throw new IOException($"The source snapshot '{destination}' already exists; pass --overwrite to replace it.");
+        }
+
+        return destination;
+    }
+
+    /// <summary>Runs exactly one shared package read, retaining the original source/companion retirement lifetime.</summary>
+    private static async Task<ModelPackageResult> PackageCoreAsync(string input, string? entry, string output,
+        double scale, bool overwrite, string? game, string? platform, IReadOnlyList<string>? dataRoots,
+        ModelMemoryGate? memory, CancellationToken cancellationToken, string? skeleton, Stream? sourceSnapshotOutput)
     {
         await using var skeletonCompanion = BethesdaSkeletonCompanion.Open(skeleton);
         await using var opened = await OpenSingleAsync(input, entry, cancellationToken).ConfigureAwait(false);
@@ -686,7 +812,7 @@ public static class BethesdaModelWorkflow
         await using var companions = OpenTextureCompanions(input, dataRoots, install);
         var resolver = ComposeResolver(companions, skeletonCompanion);
         var request = CreatePackageRequest(opened.Item, output, new ModelConvertOptions(BlendFormat, scale, overwrite),
-            game, resolver, platform, skeletonCompanion?.Path, install);
+            game, resolver, platform, skeletonCompanion?.Path, install, sourceSnapshotOutput);
         var result = await new ModelPackageOperation(CreateReaders(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
         await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
