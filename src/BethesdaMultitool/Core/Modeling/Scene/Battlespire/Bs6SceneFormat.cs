@@ -1,0 +1,64 @@
+using Slfx77.Multitool.Core.Models.Catalog;
+
+namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+
+/// <summary>
+///     The static description of the Battlespire level scene reader, <c>bmt.battlespire.bs6</c> (cut-2 SCENE-3D plan,
+///     slice S1): its format id, its source bound and its format metadata, whose admission rules state the dimension
+///     (<see cref="SceneDimension" />), the placement and flat rules, and what stays native.
+/// </summary>
+internal static class Bs6SceneFormat
+{
+    /// <summary>The reader's format id.</summary>
+    public const string FormatId = "bmt.battlespire.bs6";
+
+    /// <summary>The reader's display name.</summary>
+    public const string DisplayName = "Battlespire BS6 level (scene)";
+
+    /// <summary>
+    ///     The largest level the reader loads: 4 MiB (Assumed; the largest of the 45 retail levels is 259,282 bytes, and the
+    ///     GUI's level probe uses the same bound).
+    /// </summary>
+    public const int MaximumSourceBytes = 4 * 1024 * 1024;
+
+    /// <summary>The level's root chunk tag.</summary>
+    public const string RootTag = "GNRL";
+
+    /// <summary>The supported-variant description.</summary>
+    public const string Variant =
+        "one GNRL chunk tree per file (4-byte ASCII tag, little-endian u32 length, groups GNRL TEXI STRU SNAP VIEW CTRL " +
+        "LINK OBJS OBJD LITS LITD FLAS FLAD): OBJS/LFIL mesh list and OBJD placements, FLAS/FLAD flats, LITS/LITD lights; " +
+        "loose .BS6 files and BS6.BSA entries";
+
+    /// <summary>The unit policy text.</summary>
+    public const string UnitPolicy =
+        "the Battlespire XnGine row, 2^-14 m per native mesh unit (Assumed, RE-4); placements in world units are scaled by " +
+        "256 into the meshes' native units, so the scene keeps the meshes' units and +Y-up basis";
+
+    /// <summary>The format metadata the catalog and <c>scene info</c> read.</summary>
+    public static ModelSourceFormatMetadata Metadata { get; } = new(DisplayName, [Variant], Bs6SceneUnits.Units,
+        UnitPolicy,
+        [
+            SceneDimension.ThreeDRule,
+            new ModelStaticAdmissionRule("bmt.battlespire.bs6.placements",
+                "an OBJD whose IDFI indexes the LFIL mesh list and whose mesh resolves as a companion (3D.BSA, then 3D.BS6, " +
+                "then a loose .3D beside them)",
+                "one placement of the mesh's cut-1c XnGine document (one document per distinct mesh, shared by the " +
+                "composer), transformed by " + Bs6SceneUnits.PlacementRuleId + "; an unresolved mesh or an out-of-range " +
+                "IDFI stays a native row"),
+            new ModelStaticAdmissionRule("bmt.battlespire.bs6.flats",
+                "a FLAD whose FILN names an image of BSI.BSA",
+                "a double-sided quad of the image's frame 0, 1 world unit per pixel (Assumed, as the legacy export), base " +
+                "at POSI, with an AxialY billboard (Assumed); SCAL is kept, not applied"),
+            new ModelStaticAdmissionRule("bmt.battlespire.bs6.lights",
+                "a LITD light",
+                "kept as a native row (position, brightness, radius) until Shared's SceneLight (SA-L1) exists"),
+            new ModelStaticAdmissionRule("bmt.battlespire.bs6.level-state",
+                "views, snap grids, water, bits, bounds, the texture directory and every other chunk",
+                "kept in the bmt.battlespire.bs6.level native row (raw bytes with full native detail)"),
+            new ModelStaticAdmissionRule("bmt.battlespire.bs6.incomplete",
+                "a GNRL chunk whose length does not span the whole file or entry (the retail BS6.BSA entry 'C', which " +
+                "splices a second level into its light list)",
+                "recognized and declined (Unsupported) by the probe")
+        ]);
+}

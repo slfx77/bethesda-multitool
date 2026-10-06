@@ -55,6 +55,7 @@ public static class Program
         "video",
         "export",
         "mesh",
+        "scene",
         "analyze",
         "report",
         "version-track",
@@ -197,6 +198,7 @@ public static class Program
             }
             exitCode = parseResult.InvokeAsync(configuration, cancellation.Token).GetAwaiter().GetResult();
             exitCode = CLI.Commands.Mesh.MeshCommand.MapUsageExitCode(parseResult, exitCode);
+            exitCode = CLI.Commands.Scene.SceneCommand.MapUsageExitCode(parseResult, exitCode);
             if (cancellation.IsCancellationRequested) exitCode = 130;
         }
         finally
@@ -272,6 +274,7 @@ public static class Program
         rootCommand.Subcommands.Add(VideoCommand.Create());
         rootCommand.Subcommands.Add(ExportCommand.Create());
         rootCommand.Subcommands.Add(CLI.Commands.Mesh.MeshCommand.Create());
+        rootCommand.Subcommands.Add(CLI.Commands.Scene.SceneCommand.Create());
         rootCommand.Subcommands.Add(AnalyzeCommand.Create());
         rootCommand.Subcommands.Add(ReportCommand.Create());
         rootCommand.Subcommands.Add(VersionTrackCommand.Create());

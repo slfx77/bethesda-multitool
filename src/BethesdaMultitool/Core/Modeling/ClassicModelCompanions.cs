@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     <see cref="IAssetSource" /> over one or more classic data roots whose <see cref="ResolveAsync" /> is the
 ///     <see cref="ModelCompanionResolver" /> a model read uses to find a mesh's textures and palettes by their source-native
 ///     names: <c>TEXTURE.042</c>, <c>ART_PAL.COL</c>, <c>WALL35.BSI</c> inside <c>BSI.BSA</c>, <c>WORLD.INI</c>, a map
-///     palette such as <c>island.COL</c>, and <c>TEXBSI.042</c>.
+///     palette such as <c>island.COL</c>, and <c>TEXBSI.042</c>; and, since cut-2 slice S1, the mesh records a scene
+///     reader places, such as <c>7ARCH.3D</c> inside Battlespire's <c>3D.BSA</c>.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -27,6 +28,11 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         <item><c>TEXBSI.nnn</c>: <c>R/fxart</c>, then the parent's <c>fxart</c> when R is a <c>3dart</c> folder, then R.</item>
 ///         <item><c>*.BSI</c>: an entry of <c>R/BSI.BSA</c>, then of <c>R/GAMEDATA/BSI.BSA</c> (Battlespire keeps its
 ///             images in that archive, stored LZSS-compressed or not; the entry is served decompressed).</item>
+///         <item><c>*.3D</c> (cut-2 slice S1, the Battlespire level scene): an entry of <c>R/3D.BSA</c>, then of
+///             <c>R/3D.BS6</c>, then of <c>R/GAMEDATA/3D.BSA</c> and <c>R/GAMEDATA/3D.BS6</c>, then a loose file in R: the
+///             legacy <c>BattlespireMeshLibrary</c>'s order (3D.BSA's 2,400 records, 3D.BS6's 2,115, then the 245 loose
+///             meshes; no name repeats inside either archive, measured 2026-10-04). Entries are served decompressed. No
+///             model reader asked for a <c>.3D</c> before, so no earlier lookup changes.</item>
 ///         <item>Any other basename: R.</item>
 ///     </list>
 ///     <para>
@@ -49,8 +55,8 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         resolution that issued it. Bytes are read only when an occurrence is opened, bounded by
 ///         <see cref="MaximumCompanionBytes" /> (the model workflow's 64 MiB companion allowance by default; the largest
 ///         measured companion is a 1,097,216-byte Redguard TEXTURE file, and the most one retail mesh loads is 2,502,121
-///         bytes, slice-7 receipt <c>measure_slice7_textures.json</c>). <c>BSI.BSA</c> is opened once, on first use, and
-///         released with this source.
+///         bytes, slice-7 receipt <c>measure_slice7_textures.json</c>). <c>BSI.BSA</c>, <c>3D.BSA</c> and <c>3D.BS6</c> are
+///         each opened once, on first use, and released with this source.
 ///     </para>
 ///     <para>
 ///         Ownership: the caller owns this source and keeps it alive until the operation and every returned handle are
@@ -67,6 +73,12 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
     /// <summary>The Battlespire image archive the <c>*.BSI</c> names resolve inside.</summary>
     public const string BsiArchiveName = "BSI.BSA";
 
+    /// <summary>Battlespire's first mesh archive, the first place a <c>*.3D</c> name resolves.</summary>
+    public const string MeshArchiveName = "3D.BSA";
+
+    /// <summary>Battlespire's second mesh archive (a BSA despite the extension), the second place a <c>*.3D</c> name resolves.</summary>
+    public const string SecondMeshArchiveName = "3D.BS6";
+
     private const string RootLocation = "root";
     private const string Arena2Location = "arena2";
     private const string ArtLocation = "3dart";
@@ -75,14 +87,30 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
     private const string ParentFxArtLocation = "parent-fxart";
     private const string BsiLocation = "bsi";
     private const string GameDataBsiLocation = "gamedata-bsi";
+    private const string MeshArchiveLocation = "3d-bsa";
+    private const string SecondMeshArchiveLocation = "3d-bs6";
+    private const string GameDataMeshArchiveLocation = "gamedata-3d-bsa";
+    private const string GameDataSecondMeshArchiveLocation = "gamedata-3d-bs6";
 
     private static readonly string[] TextureLocations = [RootLocation, Arena2Location, ArtLocation];
     private static readonly string[] WorldIniLocations = [RootLocation, ParentLocation];
     private static readonly string[] TexBsiLocations = [FxArtLocation, ParentFxArtLocation, RootLocation];
     private static readonly string[] BsiLocations = [BsiLocation, GameDataBsiLocation];
+
+    private static readonly string[] MeshLocations =
+    [
+        MeshArchiveLocation, SecondMeshArchiveLocation, GameDataMeshArchiveLocation, GameDataSecondMeshArchiveLocation,
+        RootLocation
+    ];
+
     private static readonly string[] OtherLocations = [RootLocation];
+
     private static readonly string[] AllLocations =
-        [RootLocation, Arena2Location, ArtLocation, FxArtLocation, ParentLocation, ParentFxArtLocation, BsiLocation, GameDataBsiLocation];
+    [
+        RootLocation, Arena2Location, ArtLocation, FxArtLocation, ParentLocation, ParentFxArtLocation, BsiLocation,
+        GameDataBsiLocation, MeshArchiveLocation, SecondMeshArchiveLocation, GameDataMeshArchiveLocation,
+        GameDataSecondMeshArchiveLocation
+    ];
 
     private readonly ConcurrentDictionary<string, Lazy<ArchiveIndex>> _archives = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _byPath = new(StringComparer.OrdinalIgnoreCase);
@@ -221,7 +249,10 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
     }
 
     /// <inheritdoc />
-    /// <remarks>Every file each location holds, and every entry of each <c>BSI.BSA</c>, under the virtual paths resolution issues.</remarks>
+    /// <remarks>
+    ///     Every file each location holds, and every entry of each <c>BSI.BSA</c>, <c>3D.BSA</c> and <c>3D.BS6</c>, under the
+    ///     virtual paths resolution issues.
+    /// </remarks>
     public async IAsyncEnumerable<AssetEntry> EnumerateAsync(string? prefix = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -277,10 +308,12 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
             throw new FileNotFoundException("The path names no classic companion.", reference.Path);
         }
 
-        return ValueTask.FromResult<Stream>(new MemoryStream(Read(found[0]), false));
+        var bytes = Read(found[0]);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult<Stream>(new MemoryStream(bytes, false));
     }
 
-    /// <summary>Releases every <c>BSI.BSA</c> this source opened and forgets the issued occurrences.</summary>
+    /// <summary>Releases every archive this source opened and forgets the issued occurrences.</summary>
     public ValueTask DisposeAsync()
     {
         foreach (var archive in _archives.Values)
@@ -316,6 +349,11 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
             return TexBsiLocations;
         }
 
+        if (upper.EndsWith(".3D", StringComparison.Ordinal))
+        {
+            return MeshLocations;
+        }
+
         return upper.EndsWith(".BSI", StringComparison.Ordinal) ? BsiLocations : OtherLocations;
     }
 
@@ -346,10 +384,18 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
         switch (location)
         {
             case BsiLocation:
-                return ArchiveEntries(Path.Combine(directory, BsiArchiveName));
+                return ArchiveEntries(directory, BsiArchiveName);
             case GameDataBsiLocation:
-                return Child(directory, "GAMEDATA") is { } gameData
-                    ? ArchiveEntries(Path.Combine(gameData, BsiArchiveName))
+                return Child(directory, "GAMEDATA") is { } gameData ? ArchiveEntries(gameData, BsiArchiveName) : [];
+            case MeshArchiveLocation:
+                return ArchiveEntries(directory, MeshArchiveName);
+            case SecondMeshArchiveLocation:
+                return ArchiveEntries(directory, SecondMeshArchiveName);
+            case GameDataMeshArchiveLocation:
+                return Child(directory, "GAMEDATA") is { } meshData ? ArchiveEntries(meshData, MeshArchiveName) : [];
+            case GameDataSecondMeshArchiveLocation:
+                return Child(directory, "GAMEDATA") is { } secondMeshData
+                    ? ArchiveEntries(secondMeshData, SecondMeshArchiveName)
                     : [];
             default:
                 return Folder(location, directory) is { } folder ? Files(folder) : [];
@@ -400,14 +446,18 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
             new Companion(Path.GetFileName(path), null, path, path, null));
     }
 
-    /// <summary>An archive's entries as companions (an absent or unreadable archive holds none).</summary>
-    private IEnumerable<Companion> ArchiveEntries(string archivePath)
+    /// <summary>
+    ///     The entries of the archive <paramref name="archiveName" /> in <paramref name="directory" /> (matched without
+    ///     regard to case, an exact match first) as companions; an absent or unreadable archive holds none.
+    /// </summary>
+    private IEnumerable<Companion> ArchiveEntries(string directory, string archiveName)
     {
+        var archivePath = Path.Combine(directory, archiveName);
         var direct = File.Exists(archivePath)
             ? archivePath
-            : Directory.Exists(Path.GetDirectoryName(archivePath))
-                ? Directory.EnumerateFiles(Path.GetDirectoryName(archivePath)!).FirstOrDefault(candidate =>
-                    string.Equals(Path.GetFileName(candidate), BsiArchiveName, StringComparison.OrdinalIgnoreCase))
+            : Directory.Exists(directory)
+                ? Directory.EnumerateFiles(directory).FirstOrDefault(candidate =>
+                    string.Equals(Path.GetFileName(candidate), archiveName, StringComparison.OrdinalIgnoreCase))
                 : null;
         if (direct is null)
         {
@@ -431,7 +481,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
                 throw TooLarge(companion, entry.Size);
             }
 
-            var bytes = index.Extract(entry);
+            var bytes = index.Extract(entry, MaximumCompanionBytes);
             return bytes.LongLength > MaximumCompanionBytes ? throw TooLarge(companion, bytes.LongLength) : bytes;
         }
 
@@ -481,11 +531,11 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
             }
         }
 
-        public byte[] Extract(ArchiveEntry entry)
+        public byte[] Extract(ArchiveEntry entry, long maximumBytes)
         {
             lock (_gate)
             {
-                return Reader!.Extract(entry);
+                return Reader!.ExtractBounded(entry, maximumBytes);
             }
         }
     }

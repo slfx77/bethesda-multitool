@@ -19,7 +19,7 @@ namespace BethesdaMultitool.Core.Compression;
 ///         <c>bsatool/bsa_format.txt</c>, Unlicense) is a close relative but NOT bit-compatible:
 ///         its code pair is byte-swapped (offset high nibble + length first, low offset byte
 ///         second) and its ring prefill zeroes the final 18 bytes instead of using 0x20
-///         throughout. That variant is <see cref="DecompressBattlespire" />; the two must never
+///         throughout. That variant is <see cref="DecompressBattlespire(ReadOnlySpan{byte})" />; the two must never
 ///         be merged into one code path, because every one of those differences silently decodes
 ///         garbage on the other game's data.
 ///     </para>
@@ -46,9 +46,19 @@ internal static class LzssCodec
     /// </summary>
     public static byte[] DecompressBattlespire(ReadOnlySpan<byte> input)
     {
+        return DecompressBattlespire(input, int.MaxValue);
+    }
+
+    /// <summary>Decodes Battlespire LZSS, refusing a token before it exceeds the output allocation bound.</summary>
+    /// <param name="input">The stored bytes.</param>
+    /// <param name="maximumOutputBytes">The strict decoded-byte limit.</param>
+    /// <returns>The bounded decoded record.</returns>
+    internal static byte[] DecompressBattlespire(ReadOnlySpan<byte> input, int maximumOutputBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumOutputBytes);
         const int prefillBoundary = WindowSize - 18;
 
-        var output = new List<byte>(input.Length * 2);
+        var output = new List<byte>((int)Math.Min((long)input.Length * 2, maximumOutputBytes));
         Span<byte> window = stackalloc byte[WindowSize];
         window[..prefillBoundary].Fill(0x20);
         window[prefillBoundary..].Clear();
@@ -79,7 +89,13 @@ internal static class LzssCodec
                     break;
                 }
 
+                if (output.Count == maximumOutputBytes)
+                {
+                    throw new InvalidDataException("Battlespire LZSS exceeds its output allocation bound.");
+                }
+
                 var value = input[inPos++];
+                ReserveBattlespireOutput(output, 1, maximumOutputBytes);
                 output.Add(value);
                 window[writePos] = value;
                 writePos = (writePos + 1) & WindowMask;
@@ -99,7 +115,12 @@ internal static class LzssCodec
                 // and the second byte's low nibble the length.
                 var offset = first | ((second & 0xF0) << 4);
                 var length = (second & 0x0F) + 3;
+                if (length > maximumOutputBytes - output.Count)
+                {
+                    throw new InvalidDataException("Battlespire LZSS exceeds its output allocation bound.");
+                }
 
+                ReserveBattlespireOutput(output, length, maximumOutputBytes);
                 for (var i = 0; i < length; i++)
                 {
                     var value = window[(offset + i) & WindowMask];
@@ -111,6 +132,17 @@ internal static class LzssCodec
         }
 
         return [.. output];
+    }
+
+    /// <summary>Keeps List capacity growth within the same bound as the decoded count.</summary>
+    private static void ReserveBattlespireOutput(List<byte> output, int additional, int maximumOutputBytes)
+    {
+        var required = output.Count + additional;
+        if (required > output.Capacity)
+        {
+            output.Capacity = (int)Math.Min(maximumOutputBytes,
+                Math.Max(required, Math.Max(4L, (long)output.Capacity * 2)));
+        }
     }
 
     /// <summary>Decode a type-04 LZSS stream into a buffer of the known decompressed size.</summary>
