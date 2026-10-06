@@ -181,7 +181,8 @@ internal sealed class NifHeaderLayout
     }
 
     /// <summary>
-    ///     Re-reads a pre-20.2.0.5 header. Only little-endian 20.0.0.4 at user 10 or 11 with BS 11 is read (the
+    ///     Re-reads a pre-20.2.0.5 header. Little-endian 20.0.0.4 at user 10 or 11 and 20.0.0.5 at user 11, BS 11,
+    ///     are the measured Oblivion keys. K3 adds the latter; the former includes the
     ///     FNV-shipped <c>.kf</c> identity, measured over the five files in
     ///     <c>TestOutput/cut2-prep-20260928/kf2004/report.txt</c>); every other early identity keeps the
     ///     <see cref="NotSupportedException" /> refusal. The header holds no Block Size array (since 20.2.0.5) and no
@@ -197,19 +198,20 @@ internal sealed class NifHeaderLayout
     /// </exception>
     private static NifHeaderLayout ReadLegacyOblivionKf(ReadOnlySpan<byte> file, NifInfo info)
     {
-        if (info.BinaryVersion != LegacyKfVersion || info.IsBigEndian ||
-            info.UserVersion is not (10 or 11) || info.BsVersion != LegacyKfBsVersion)
+        var key = (info.BinaryVersion == LegacyKfVersion && info.UserVersion is 10 or 11) ||
+                  (info.BinaryVersion == NifVersions.Gamebryo20005 && info.UserVersion == 11);
+        if (!key || info.IsBigEndian || info.BsVersion != LegacyKfBsVersion)
         {
             throw new NotSupportedException(
                 $"NIF version 0x{info.BinaryVersion:X8} has no Block Size array; the block decoder reads 20.2.0.5 " +
-                "or later, and of the earlier versions only little-endian 20.0.0.4 at user 10 or 11, BS 11 (the " +
-                "FNV-shipped .kf identity), whose block sizes come from the legacy measure walk.");
+                "or later, and of the earlier versions only little-endian 20.0.0.4 at user 10 or 11 and " +
+                "20.0.0.5 at user 11, BS 11, whose block sizes come from the legacy measure walk.");
         }
 
         if (info.Blocks.Count != info.BlockCount)
         {
             throw new InvalidDataException(
-                $"NIF legacy header at 20.0.0.4 declares {info.BlockCount} blocks but the measure walk sized " +
+                $"NIF legacy header at 0x{info.BinaryVersion:X8} declares {info.BlockCount} blocks but the measure walk sized " +
                 $"{info.Blocks.Count}; without a header Block Size array an unsized block leaves no trustworthy " +
                 "layout.");
         }

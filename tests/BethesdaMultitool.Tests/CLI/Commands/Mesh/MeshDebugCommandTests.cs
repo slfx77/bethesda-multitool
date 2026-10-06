@@ -429,7 +429,7 @@ public sealed class MeshDebugCommandTests : IDisposable
         }
 
         Assert.Equal((NifTestFileBuilder.CutOneABsVersions.Length + NifModelProbe.AnimationStreamBsVersions.Count) * 2 +
-                     NifModelProbe.LegacyKfUserVersions.Count * 2,
+                     NifModelProbe.LegacyKfUserVersions.Count * 2 + 1,
             metadata.SupportedVariants.Count);
         var deferred = NifModelTestSupport.Probe(NifModelTestSupport.SingleTriShape(Streams(QuadVertices),
             QuadTriangles, false, 24));

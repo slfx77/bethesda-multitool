@@ -59,7 +59,7 @@ internal static class NifModelRenderStateMapping
     ///     A TestFunction (nif.xml:4322-4351), used by the alpha test and the z-buffer, where the incoming value is the
     ///     left operand: 0 ALWAYS, 1 LESS, 2 EQUAL, 3 LESS_EQUAL, 4 GREATER, 5 NOT_EQUAL, 6 GREATER_EQUAL, 7 NEVER.
     /// </summary>
-    public static SceneCompareFunction? TestFunction(int value)
+    public static SceneCompareFunction? TestFunction(long value)
     {
         return value switch
         {
@@ -79,7 +79,7 @@ internal static class NifModelRenderStateMapping
     ///     A StencilTestFunc (nif.xml:4247-4272; "VRef op VBuf", so the reference is the left operand, as Shared's stencil
     ///     test defines): 0 NEVER, 1 LESS, 2 EQUAL, 3 LESS_EQUAL, 4 GREATER, 5 NOT_EQUAL, 6 GREATER_EQUAL, 7 ALWAYS.
     /// </summary>
-    public static SceneCompareFunction? StencilFunction(int value)
+    public static SceneCompareFunction? StencilFunction(long value)
     {
         return value switch
         {
@@ -99,7 +99,7 @@ internal static class NifModelRenderStateMapping
     ///     A StencilAction (nif.xml:4274-4298): KEEP, ZERO, REPLACE, INCREMENT, DECREMENT, INVERT. INCREMENT and DECREMENT
     ///     are read as saturating (Assumed: nif.xml does not say; the reader records the assumption).
     /// </summary>
-    public static SceneStencilOperation? StencilAction(int value)
+    public static SceneStencilOperation? StencilAction(long value)
     {
         return value switch
         {
@@ -117,7 +117,7 @@ internal static class NifModelRenderStateMapping
     ///     A StencilDrawMode (nif.xml:4300-4320): DRAW_CCW and DRAW_CCW_OR_BOTH (0, "application default") map to
     ///     CounterClockwise, the latter Assumed; DRAW_CW to Clockwise; DRAW_BOTH to Both.
     /// </summary>
-    public static SceneStencilDrawMode StencilDrawMode(int value, out bool assumed)
+    public static SceneStencilDrawMode StencilDrawMode(long value, out bool assumed)
     {
         assumed = value == 0;
         return value switch
@@ -145,7 +145,7 @@ internal static class NifModelRenderStateMapping
     ///     A TexFilterMode (nif.xml:4108-4139) as minification and magnification filters. Anisotropic filtering has no
     ///     typed carrier: it is read as trilinear and the raw mode stays in native state.
     /// </summary>
-    public static (SceneTextureFilter Min, SceneTextureFilter Mag)? Filter(int mode)
+    public static (SceneTextureFilter Min, SceneTextureFilter Mag)? Filter(long mode)
     {
         return mode switch
         {
@@ -161,7 +161,7 @@ internal static class NifModelRenderStateMapping
     }
 
     /// <summary>A SourceVertexMode: 0 ignore, 1 emissive, 2 ambient and diffuse.</summary>
-    public static SceneVertexColorSource? VertexColorSource(int mode)
+    public static SceneVertexColorSource? VertexColorSource(long mode)
     {
         return mode switch
         {
@@ -173,7 +173,7 @@ internal static class NifModelRenderStateMapping
     }
 
     /// <summary>A LightingMode: 0 emissive, 1 emissive + ambient + diffuse.</summary>
-    public static SceneVertexLightingMode VertexLighting(int mode)
+    public static SceneVertexLightingMode VertexLighting(long mode)
     {
         return mode == 0 ? SceneVertexLightingMode.Emissive : SceneVertexLightingMode.EmissiveAmbientDiffuse;
     }

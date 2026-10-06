@@ -4,7 +4,7 @@ using BethesdaMultitool.Core.Formats.Nif.Decoding;
 namespace BethesdaMultitool.Core.Modeling.Nif;
 
 /// <summary>
-///     A typed view of NiTexturingProperty from 20.1.0.2 (nif.xml:12466-12553): the TexturingFlags bitfield
+///     A typed view of NiTexturingProperty: explicit legacy Apply Mode, or the modern TexturingFlags bitfield
 ///     (nif.xml:5499-5507: Multitexture bit 0, Apply Mode bits 1-3, Decal Count bits 4-11), Texture Count, and each map
 ///     whose Has flag is set, in stored order. The Bump Map (with its luma scale, offset and matrix) and the Shader Textures
 ///     have no typed carrier and are only counted here; the block's decoded fields keep them in native state.
@@ -28,20 +28,24 @@ internal sealed class NifTexturingPropertyView
         ("Decal 3 Texture", "Decal 3")
     ];
 
-    private NifTexturingPropertyView(ushort flags, uint textureCount, IReadOnlyList<NifTextureMapView> maps,
-        int shaderTextureCount)
+    private NifTexturingPropertyView(ushort? flags, uint? legacyApplyMode, uint textureCount,
+        IReadOnlyList<NifTextureMapView> maps, int shaderTextureCount)
     {
         Flags = flags;
+        LegacyApplyMode = legacyApplyMode;
         TextureCount = textureCount;
         Maps = maps;
         ShaderTextureCount = shaderTextureCount;
     }
 
     /// <summary>The stored TexturingFlags.</summary>
-    public ushort Flags { get; }
+    public ushort? Flags { get; }
+
+    /// <summary>The separate Apply Mode enum stored through 20.1.0.1, retaining all 32 bits.</summary>
+    public uint? LegacyApplyMode { get; }
 
     /// <summary>Apply Mode (bits 1-3): ApplyMode (nif.xml:604-623), 0..4 defined.</summary>
-    public int ApplyMode => (Flags >> 1) & 0x7;
+    public long ApplyMode => LegacyApplyMode is { } value ? value : (Flags!.Value >> 1) & 0x7;
 
     /// <summary>The stored Texture Count.</summary>
     public uint TextureCount { get; }
@@ -53,7 +57,7 @@ internal sealed class NifTexturingPropertyView
     public int ShaderTextureCount { get; }
 
     /// <summary>The highest texture-coordinate set any typed map (every map but the bump map) uses; 0 when none.</summary>
-    public int MaximumUvSet => Maps.Where(m => m.Slot != "Bump Map" && m.Source >= 0).Select(m => m.UvSet)
+    public long MaximumUvSet => Maps.Where(m => m.Slot != "Bump Map" && m.Source >= 0).Select(m => m.UvSet)
         .DefaultIfEmpty(0).Max();
 
     /// <summary>Reads the view.</summary>
@@ -61,7 +65,9 @@ internal sealed class NifTexturingPropertyView
     {
         ArgumentNullException.ThrowIfNull(block);
         var root = block.Root;
-        var flags = (ushort)NifModelPropertyFields.Integer(block, root, "Flags").RawBits;
+        var legacy = root.TryGet("Apply Mode", out _);
+        var flags = legacy ? (ushort?)null : (ushort)NifModelPropertyFields.Integer(block, root, "Flags").RawBits;
+        var applyMode = legacy ? (uint?)NifModelPropertyFields.Integer(block, root, "Apply Mode").RawBits : null;
         var count = (uint)NifModelPropertyFields.Integer(block, root, "Texture Count").RawBits;
         var maps = new List<NifTextureMapView>();
         foreach (var (field, slot) in MapFields)
@@ -75,7 +81,7 @@ internal sealed class NifTexturingPropertyView
         var shaderTextures = NifModelPropertyFields.OptionalInteger(root, "Num Shader Textures") is { } number
             ? (int)number.RawBits
             : 0;
-        return new NifTexturingPropertyView(flags, count, maps.AsReadOnly(), shaderTextures);
+        return new NifTexturingPropertyView(flags, applyMode, count, maps.AsReadOnly(), shaderTextures);
     }
 
     /// <summary>The decoded members for native state.</summary>
@@ -84,9 +90,9 @@ internal sealed class NifTexturingPropertyView
         return new JsonObject
         {
             ["flags"] = Flags,
-            ["multitexture"] = (Flags & 1) != 0,
+            ["multitexture"] = Flags is { } flags ? (flags & 1) != 0 : null,
             ["applyMode"] = ApplyMode,
-            ["decalCount"] = (Flags >> 4) & 0xFF,
+            ["decalCount"] = Flags is { } packed ? (packed >> 4) & 0xFF : null,
             ["textureCount"] = TextureCount,
             ["maps"] = new JsonArray(Maps.Select(m => (JsonNode?)m.ToJson()).ToArray()),
             ["shaderTextures"] = ShaderTextureCount

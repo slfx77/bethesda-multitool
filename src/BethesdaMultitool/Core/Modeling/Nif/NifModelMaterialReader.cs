@@ -682,7 +682,7 @@ internal sealed class NifModelMaterialReader
                     continue;
                 }
 
-                image = _textures.Resolve(sourceView.FileNameText, sourceView.FileName!.RawBytes, role,
+                image = _textures.Resolve(sourceView.FileNameText, sourceView.FileNameBytes, role,
                     sourceBlock.Index);
             }
             else
@@ -692,16 +692,59 @@ internal sealed class NifModelMaterialReader
 
             var binding = new SceneTextureBinding(image, sampler)
             {
-                TextureCoordinateSet = map.UvSet,
+                TextureCoordinateSet = checked((int)map.UvSet),
                 Transform = transform
             };
             var (layer, equation) = MapLayer(build, view, map, role, binding, block);
-            AddLayer(build, layer, origin, block.Index, equation, map.Slot, map.UvSet);
+            AddLayer(build, layer, origin, block.Index, equation, map.Slot, checked((int)map.UvSet));
+            if (map.Slot == "Base" && sourceView.IsExternal && view.LegacyApplyMode is not null &&
+                _textures.TryResolveOblivionNormalCompanion(image, sourceView.FileNameText, sourceBlock.Index)
+                    is { } normalImage)
+            {
+                var normalBinding = binding with { ImageIndex = normalImage };
+                AddLayer(build, NifModelLayerAlgebra.Modulate(SceneTextureLayerRole.Normal, normalBinding),
+                    "Oblivion engine convention: Base _n.dds sibling", block.Index, "product (Assumed)",
+                    map.Slot, checked((int)map.UvSet));
+                DeclareNormalGreen(build);
+                build.Assume("Oblivion _n.dds engine convention: optional Base sibling supplies normals; it shares " +
+                             "the Base map's sampler, UV set and transform (Assumed, not an authored NIF reference)");
+                if (CanBindOblivionSpecular(build, view) && _textures.HasOblivionSpecularAlpha(normalImage))
+                {
+                    AddLayer(build, NifModelLayerAlgebra.Modulate(SceneTextureLayerRole.Specular, normalBinding),
+                        "Oblivion ordinary normal alpha", block.Index, "product, strength from alpha (Assumed)",
+                        map.Slot, checked((int)map.UvSet));
+                    build.Assume("Oblivion ordinary static opaque Base-only material: resolved non-BC1 normal alpha " +
+                                 "supplies specular strength (Assumed; special families remain native)");
+                }
+                else
+                {
+                    build.Facts["oblivionSpecular"] = "native behavior: special/animated material or no positive " +
+                                                       "non-BC1 RGBA normal evidence; no alpha specular binding invented";
+                }
+            }
+
             if (role == SceneTextureLayerRole.Normal)
             {
                 DeclareNormalGreen(build);
             }
         }
+    }
+
+    private bool CanBindOblivionSpecular(NifModelMaterialBuild build, NifTexturingPropertyView view)
+    {
+        // Conservative decoded-field analogue of the renderer's ordinary policy. The relation is Assumed here,
+        // not a claim that its much narrower retail source proof covers every legacy key or material variant.
+        if (!BethesdaMultitool.Core.Formats.Nif.Rendering.Materials.OblivionOrdinarySpecularPolicy
+                .IsOrdinaryMaterialName(build.Name) || build.BaseColor.W != 1f ||
+            build.EmissiveColor is not { } emissive || emissive != Vector3.Zero ||
+            build.Properties.Get(NifPropertySlot.Alpha) is not null ||
+            build.Properties.Get(NifPropertySlot.Shade) is not null ||
+            view.Maps.Any(static map => map.Source >= 0 && map.Slot != "Base"))
+        {
+            return false;
+        }
+
+        return !_state.Blocks.Any(block => _state.Schema.Inherits(block.Type, "NiTimeController"));
     }
 
     private (SceneTextureLayer Layer, string Equation) MapLayer(NifModelMaterialBuild build,
@@ -835,6 +878,16 @@ internal sealed class NifModelMaterialReader
         var block = _state.Blocks[property.BlockIndex];
         NifModelPropertyFields.RequireComplete(block);
         var view = NifStencilPropertyView.Read(block);
+        var facts = view.ToJson();
+        facts["block"] = block.Index;
+        build.Facts["stencil"] = facts;
+        if (view.DrawMode is < 0 or > 3 || view.EnabledValue > 1)
+        {
+            Undefined(block, view.EnabledValue > 1 ? "Stencil Enabled" : "Draw Mode",
+                view.EnabledValue > 1 ? view.EnabledValue : view.DrawMode);
+            return;
+        }
+
         var drawMode = NifModelRenderStateMapping.StencilDrawMode(view.DrawMode, out var assumed);
         if (assumed)
         {
@@ -845,9 +898,11 @@ internal sealed class NifModelMaterialReader
         var depthFail = NifModelRenderStateMapping.StencilAction(view.DepthFailAction);
         var pass = NifModelRenderStateMapping.StencilAction(view.PassAction);
         SceneStencilTest? test = null;
-        if (fail is { } failOperation && depthFail is { } depthFailOperation && pass is { } passOperation)
+        var function = NifModelRenderStateMapping.StencilFunction(view.TestFunction);
+        if (fail is { } failOperation && depthFail is { } depthFailOperation && pass is { } passOperation &&
+            function is { } comparison)
         {
-            test = new SceneStencilTest(NifModelRenderStateMapping.StencilFunction(view.TestFunction)!.Value,
+            test = new SceneStencilTest(comparison,
                 view.Reference, view.Mask, view.Mask, failOperation, depthFailOperation, passOperation, view.Enabled);
             build.Assume("the stencil mask is both the read and the write mask (Assumed)");
             if (new[] { failOperation, depthFailOperation, passOperation }.Any(o =>
@@ -858,13 +913,28 @@ internal sealed class NifModelMaterialReader
         }
         else
         {
-            Undefined(block, "Stencil Action", view.Flags);
+            if (fail is null)
+            {
+                Undefined(block, "Fail Action", view.FailAction);
+            }
+
+            if (depthFail is null)
+            {
+                Undefined(block, "Z Fail Action", view.DepthFailAction);
+            }
+
+            if (pass is null)
+            {
+                Undefined(block, "Pass Action", view.PassAction);
+            }
+
+            if (function is null)
+            {
+                Undefined(block, "Stencil Function", view.TestFunction);
+            }
         }
 
         build.Stencil = new SceneStencilState(drawMode, test);
-        var facts = view.ToJson();
-        facts["block"] = block.Index;
-        build.Facts["stencil"] = facts;
         build.TypedBlocks.Add(block.Index);
     }
 
@@ -873,11 +943,16 @@ internal sealed class NifModelMaterialReader
         var block = _state.Blocks[property.BlockIndex];
         NifModelPropertyFields.RequireComplete(block);
         var view = NifZBufferPropertyView.Read(block);
-        build.Depth = new SceneDepthState(view.Test, view.Write,
-            NifModelRenderStateMapping.TestFunction(view.TestFunction)!.Value);
         var facts = view.ToJson();
         facts["block"] = block.Index;
         build.Facts["zBuffer"] = facts;
+        if (NifModelRenderStateMapping.TestFunction(view.TestFunction) is not { } function)
+        {
+            Undefined(block, "Function", view.TestFunction);
+            return;
+        }
+
+        build.Depth = new SceneDepthState(view.Test, view.Write, function);
         build.TypedBlocks.Add(block.Index);
     }
 
@@ -893,6 +968,12 @@ internal sealed class NifModelMaterialReader
         if (NifModelRenderStateMapping.VertexColorSource(view.SourceVertexMode) is not { } source)
         {
             Undefined(block, "Source Vertex Mode", view.SourceVertexMode);
+            return;
+        }
+
+        if (view.LightingMode is < 0 or > 1)
+        {
+            Undefined(block, "Lighting Mode", view.LightingMode);
             return;
         }
 

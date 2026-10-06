@@ -33,7 +33,7 @@ internal static class NifModelFormatMetadata
     public const string DisplayName =
         "Gamebryo NIF (20.2.0.7, user 11: scene graphs at BS 14, 21, 26, 32 and 34; .kf animation streams at BS 14, " +
         "21, 24 to 28 and 30 to 34; 20.0.0.4, user 10 or 11, BS 11, little-endian: .kf animation streams, and scene " +
-        "graphs read for their nodes)";
+        "graphs; 20.0.0.5, user 11, BS 11, little-endian scene graphs)";
 
     /// <summary>The immutable description the reader returns as its format metadata.</summary>
     public static ModelSourceFormatMetadata Description { get; } = Create();
@@ -81,6 +81,8 @@ internal static class NifModelFormatMetadata
                 NifModelProbe.LegacyKfBsVersion, false));
         }
 
+        variants.Add(NifModelProbe.DescribeLegacySceneGraph(0x14000005, 11, 11, false));
+
         return variants.AsReadOnly();
     }
 
@@ -105,7 +107,9 @@ internal static class NifModelFormatMetadata
             $"fo3 (Fallout3): {fo3.MetersPerUnit:R} m per unit, " +
             $"{NifModelUnits.ToSceneProvenance(fo3.Provenance)}: {fo3.Evidence}. " +
             $"The other Gamebryo 20.x game names (Oblivion, Skyrim, Fallout4, Fallout76, Starfield) select their own " +
-            $"profiles. Omitted or auto, the game is not established and FNV's value is used as Assumed " +
+            $"profiles. Omitted or auto, the three admitted 20.0.0.x scene keys infer Oblivion and its 1/69.9904 " +
+            $"factor as Assumed, except the six reused Fallout asset names at 20.0.0.4; those remain ambiguous. " +
+            $"For other identities, the game is not established and FNV's value is used as Assumed " +
             $"({NifModelUnits.AssumedGameEvidence}). Any other value is refused, never replaced by a default. The " +
             $"basis is +Z up, +Y forward, right-handed (Assumed) and is not normalized by the reader. The " +
             $"{BethesdaModelRegistration.PlatformOption} option (the CLI's --platform: {NifPackedPlatformOption.X360Value} " +
@@ -196,28 +200,21 @@ internal static class NifModelFormatMetadata
                     $"material or property in a .kf, so those blocks stay native with the reasons a 20.2.0.7 stream " +
                     $"gives them, and an NiBSplineTransformInterpolator types transform tracks as the compact form does.")),
             new ModelStaticAdmissionRule("scene-graph-20004",
-                string.Create(culture,
-                    $"NIF {NifModelProbe.FormatVersion(NifModelProbe.LegacyKfVersion)}, user version " +
-                    $"{string.Join(" or ", NifModelProbe.LegacyKfUserVersions)}, BS {NifModelProbe.LegacyKfBsVersion}, " +
-                    $"little-endian, whose block 0 (the probe) and footer roots (the read) are not animation sequences, " +
-                    $"and whose every block uses one of the {NifModelProbe.LegacySceneGraphBlockTypes.Count} types the 34 " +
-                    $"Oblivion 20.0.0.4 skeletons use ({string.Join(", ", NifModelProbe.LegacySceneGraphBlockTypes)}): " +
-                    $"the Oblivion-era scene-graph identity, bounded to the measured layouts (cut-2 slice K1)"),
+                "NIF 20.0.0.4 at user 10 or 11, or 20.0.0.5 at user 11; BS 11, little-endian, with scene roots. " +
+                "Each key has its own preserved header-type bound (99, 115 and 99 respectively).",
                 string.Create(culture,
                     $"Supported; the probe evidence ends in \"{NifModelProbe.LegacySceneGraphSuffix}\". Every block is " +
-                    $"sized by NifParser's legacy measure walk and decoded strictly against that size. The nodes are " +
-                    $"typed by the scene-graph rules (names read inline, the TRS rule, the hierarchy from the footer " +
-                    $"roots, roles, hidden layer sets) and a {NifModelLegacySceneGraphReader.NodesOnlyDiagnostic} " +
-                    $"diagnostic counts what stays native; every other block is native only: Havok, particles and extra " +
-                    $"data with their own reasons, every other type, placed geometry included, " +
-                    $"\"{NifModelCoverage.LegacyNodesOnlyReason}\". A 20.0.0.4 .kf binds to such a skeleton through the " +
-                    $"kf-stream rule.")),
+                    $"sized by NifParser's legacy measure walk and decoded strictly against that size. The full scene " +
+                    $"pipeline reads nodes, geometry, skins, materials, layers and expressible animation; old material " +
+                    $"fields and inline names retain their version-specific layouts. Havok, particles, texture flips " +
+                    $"and other vocabulary gaps remain native with reasons. A 20.0.0.4 .kf may bind to these skeletons; " +
+                    $"standalone 20.0.0.5 .kf streams are still unmeasured and declined.")),
             new ModelStaticAdmissionRule("later-cut-2-version",
                 string.Create(culture,
-                    $"NIF 20.0.0.4 outside those two (another user or BS version, big-endian order, a .kf stream with a " +
+                    $"NIF 20.0.0.4/20.0.0.5 outside the admitted identities (another user or BS version, big-endian order, a .kf stream with a " +
                     $"block type outside the {NifModelProbe.LegacyKfBlockTypes.Count} measured ones, which no shipped " +
                     $"Oblivion .kf has since cut-2 slice K2, or a scene graph with a block type outside the " +
-                    $"{NifModelProbe.LegacySceneGraphBlockTypes.Count} measured ones)"),
+                    $"key-specific header-type bound)"),
                 string.Create(culture,
                     $"Unsupported with the reason {NifModelProbe.LaterCutTwoCategory}: the Oblivion-era layouts not yet " +
                     $"measured at this version are read from cut 2 as they are measured; the reason names the first " +
@@ -230,7 +227,7 @@ internal static class NifModelFormatMetadata
                     $"Unsupported with the reason other version: outside the reader's keys ({supportedVersion}, user " +
                     $"{NifModelProbe.SupportedUserVersion}: BS {supportedBs} for a scene graph, BS {streamBs} for a .kf " +
                     $"animation stream; and little-endian 20.0.0.4 at user 10 or 11, BS 11: a .kf animation stream or a " +
-                    $"scene graph over its measured block types).")),
+                    $"scene graph over its bounded block types; 20.0.0.5, user 11, BS 11, little-endian scene graphs).")),
             new ModelStaticAdmissionRule("root-type",
                 "A footer root that is not an NiAVObject, when no root is an animation sequence",
                 "The read fails as invalid data."),
@@ -427,6 +424,13 @@ internal static class NifModelFormatMetadata
                 "A normal-map slot whose file resolved to a DDX and whose path follows the _n convention",
                 "The _s specular companion is resolved as its own image (origin PlatformCompanion) when present; BC5 " +
                 "and BC4 are never merged."),
+            new ModelStaticAdmissionRule("oblivion-companions",
+                "An old-layout Base map at an admitted Oblivion-era key, without an explicit non-Oblivion game",
+                "The optional authored-path _n.dds sibling becomes a separate PlatformCompanion image and Normal " +
+                "layer with the same sampler, UV set and transform (engine convention, Assumed). Equal diffuse " +
+                "contents do not merge distinct sibling lookups. Static opaque ordinary Base-only materials may " +
+                "bind its alpha as specular only with positive non-BC1 RGBA DDS evidence; other cases keep their " +
+                "source scalars and native behavior facts. No companion pixels are generated or merged."),
             new ModelStaticAdmissionRule("pixel-free-inspection",
                 "Inspection (mesh info, mesh validate)",
                 "Reads exactly what conversion reads and decodes no pixel: image work is header inspection, the BC1 " +

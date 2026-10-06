@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
@@ -15,7 +16,7 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
 /// <summary>
 ///     K2 retail field and binding acceptance. Decoding a KF's values is separate from admitting its pinned skeleton:
-///     five covers have K1 skeletons and the sixth deliberately retains the unsupported 20.0.0.5 boundary until K3.
+///     five covers have K1 skeletons and the sixth uses the independently refreshed K3 Baliwog skeleton.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -64,7 +65,7 @@ public sealed class Cut2NifK2KfOracleTests
         }
     }
 
-    /// <summary>Five KF covers bind to their exact skeleton; the sixth still refuses the 20.0.0.5 skeleton.</summary>
+    /// <summary>All six KF covers bind to the exact pinned skeleton, including the independently measured Baliwog.</summary>
     [Theory]
     [MemberData(nameof(Cut2NifK2CoverManifest.KfRows), MemberType = typeof(Cut2NifK2CoverManifest))]
     public void KfRead_RespectsThePinnedSkeletonBoundary(string entry, string sha256)
@@ -83,50 +84,107 @@ public sealed class Cut2NifK2KfOracleTests
         };
         Assert.Equal(ModelProbeKind.Supported, NifModelTestSupport.Probe(bytes).Kind);
         var resolver = NifModelKfFixtures.OneFile(name, skeleton);
-        if (skeletonFile.Key.StartsWith("20.0.0.5/", StringComparison.Ordinal))
-        {
-            var refusal = Assert.Throws<NotSupportedException>(() => NifModelTestSupport.ReadWith(bytes, resolver,
-                path: file.DataRelativePath, options: options));
-            Assert.Contains("is not a scene graph the reader reads: other version", refusal.Message,
-                StringComparison.Ordinal);
-            Assert.Equal(ModelProbeKind.Unsupported, NifModelTestSupport.Probe(skeleton).Kind);
-        }
-        else
-        {
-            var result = NifModelTestSupport.ReadWith(bytes, resolver, path: file.DataRelativePath, options: options);
-            SceneValidation.ValidateStructure(result.Document);
-            Assert.Equal(0, result.Coverage.DroppedCount);
-            var expected = Cut2NifK2Expectations.Require(file);
-            var animation = expected["animation"]!.AsObject();
-            var sequence = Assert.Single(animation, static row =>
-                row.Value!["type"]!.GetValue<string>() == "NiControllerSequence").Value!.AsObject();
-            var clip = Assert.Single(result.Document.Animations);
-            var textKeys = animation[sequence["textKeys"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture)]!
-                ["textKeys"]!.AsArray();
-            AssertClip(clip, sequence, textKeys);
-            AssertControlledBlocks(clip, sequence);
-            Assert.NotEmpty(clip.TransformTracks);
-            var skeletonExpected = Cut2NifK2Expectations.Require(skeletonFile);
-            var differences = new List<string>();
-            var order = Cut2NifK1Comparisons.ExpectedPlacements(skeletonExpected, differences);
-            Assert.Empty(differences);
-            var graph = skeletonExpected["nodeGraph"]!.AsObject();
-            Assert.Equal(order.Select(block => graph[block.ToString(CultureInfo.InvariantCulture)]!["name"]!
-                .GetValue<string>()), result.Document.Nodes.Select(static node => node.Name));
-            var provenance = Assert.Single(NifModelTestSupport.Rows(result.Document, NifModelSkeletonProvenance.Kind));
-            Assert.Equal(pin.Sha256, JsonNode.Parse(provenance.PayloadJson)!["sha256"]!.GetValue<string>());
-            Assert.All(result.Coverage.Classifications, static row => Assert.True(
-                row.Kind == ModelSourceCoverageKind.Typed || !string.IsNullOrWhiteSpace(row.Reason),
-                $"{row.ElementIdentity}: native coverage needs a reason."));
+        Assert.Equal(ModelProbeKind.Supported, NifModelTestSupport.Probe(skeleton).Kind);
+        var result = NifModelTestSupport.ReadWith(bytes, resolver, path: file.DataRelativePath, options: options);
+        SceneValidation.ValidateStructure(result.Document);
+        Assert.Equal(0, result.Coverage.DroppedCount);
+        var expected = Cut2NifK2Expectations.Require(file);
+        var animation = expected["animation"]!.AsObject();
+        var sequence = Assert.Single(animation, static row =>
+            row.Value!["type"]!.GetValue<string>() == "NiControllerSequence").Value!.AsObject();
+        var clip = Assert.Single(result.Document.Animations);
+        var textKeys = animation[sequence["textKeys"]!.GetValue<int>().ToString(CultureInfo.InvariantCulture)]!
+            ["textKeys"]!.AsArray();
+        AssertClip(clip, sequence, textKeys);
+        AssertControlledBlocks(clip, sequence);
+        Assert.NotEmpty(clip.TransformTracks);
+        var skeletonExpected = skeletonFile.Key.StartsWith("20.0.0.5/", StringComparison.Ordinal)
+            ? Cut2NifK3MigrationExpectations.Require(skeletonFile)
+            : Cut2NifK2Expectations.Require(skeletonFile);
+        Assert.Empty(Cut2NifK3SkeletonComparisons.Compare(result.Document, skeletonExpected));
+        AssertSkeletonControls(result.Document, skeletonExpected);
+        var provenance = Assert.Single(NifModelTestSupport.Rows(result.Document, NifModelSkeletonProvenance.Kind));
+        Assert.Equal(pin.Sha256, JsonNode.Parse(provenance.PayloadJson)!["sha256"]!.GetValue<string>());
+        Assert.All(result.Coverage.Classifications, static row => Assert.True(
+            row.Kind == ModelSourceCoverageKind.Typed || !string.IsNullOrWhiteSpace(row.Reason),
+            $"{row.ElementIdentity}: native coverage needs a reason."));
 
-            // A same-layout, unrelated skeleton cannot silently retain bindings against the wrong node names.
-            var builder = new NifTestFileBuilder(false, 34);
-            NifModelTestSupport.AddNode(builder, builder.AddString("Unrelated Root"), []);
-            var refusal = Assert.Throws<NotSupportedException>(() => NifModelTestSupport.ReadWith(bytes,
-                NifModelKfFixtures.OneFile(name, builder.Build()), path: file.DataRelativePath, options: options));
-            Assert.StartsWith(NifModelAnimationStreamReader.NoClipExpressibleReason, refusal.Message,
-                StringComparison.Ordinal);
+        // A same-layout, unrelated skeleton cannot silently retain bindings against the wrong node names.
+        var builder = new NifTestFileBuilder(false, 34);
+        NifModelTestSupport.AddNode(builder, builder.AddString("Unrelated Root"), []);
+        var refusal = Assert.Throws<NotSupportedException>(() => NifModelTestSupport.ReadWith(bytes,
+            NifModelKfFixtures.OneFile(name, builder.Build()), path: file.DataRelativePath, options: options));
+        Assert.StartsWith(NifModelAnimationStreamReader.NoClipExpressibleReason, refusal.Message,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>Same-count mutations reject a wrong rest frame, name, child order or root selection.</summary>
+    private static void AssertSkeletonControls(ModelDocument document, JsonObject expected)
+    {
+        static ModelDocument Changed(IReadOnlyList<SceneNode> nodes, IEnumerable<SceneDefinition> scenes)
+        {
+            return new ModelDocument("nif", "skeleton oracle control", scenes, nodes, []);
         }
+
+        var nodes = document.Nodes.ToArray();
+        var first = nodes[0];
+        nodes[0] = new SceneNode(first.Name + "#", first.LocalTransform, first.Children);
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(Changed(nodes, document.Scenes), expected),
+            static difference => difference.EndsWith(": name", StringComparison.Ordinal));
+
+        var matrix = first.LocalTransform;
+        matrix.M41 += 1f;
+        nodes[0] = new SceneNode(first.Name, matrix, first.Children);
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(Changed(nodes, document.Scenes), expected),
+            static difference => difference.Contains(": translation[", StringComparison.Ordinal));
+
+        matrix = first.LocalTransform;
+        matrix.M12 += 0.5f;
+        nodes[0] = new SceneNode(first.Name, matrix, first.Children);
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(Changed(nodes, document.Scenes), expected),
+            static difference => difference.Contains(": linear[", StringComparison.Ordinal));
+
+        nodes[0] = first;
+        Assert.True(nodes.Length > 1, "The wrong-root control requires another node.");
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(Changed(nodes, [new SceneDefinition("wrong root", [1])]),
+                expected), static difference => difference.StartsWith("roots:", StringComparison.Ordinal));
+
+        var branch = Array.FindIndex(nodes, static node => node.Children.Count >= 2);
+        Assert.True(branch >= 0, "The child-order control requires two stored children.");
+        var original = nodes[branch];
+        var children = original.Children.ToArray();
+        (children[0], children[1]) = (children[1], children[0]);
+        nodes[branch] = new SceneNode(original.Name, original.LocalTransform, children);
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(Changed(nodes, document.Scenes), expected),
+            static difference => difference.EndsWith(": children", StringComparison.Ordinal));
+
+        nodes = document.Nodes.ToArray();
+        var componentIndex = Array.FindIndex(nodes, static node => node.LocalTrs is { } value &&
+            value.Scale.X != 0 && value.Scale.Y != 0);
+        Assert.True(componentIndex >= 0, "The component controls require a nonzero source TRS node.");
+        original = nodes[componentIndex];
+        var components = original.LocalTrs!.Value;
+
+        // Removing components preserves the exact rest matrix, but loses the base for component animation.
+        nodes[componentIndex] = new SceneNode(original.Name, original.LocalTransform, original.Children);
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(Changed(nodes, document.Scenes), expected),
+            static difference => difference.Contains(": TRS representation", StringComparison.Ordinal));
+
+        // Two negative scale axes and a compensating half-turn keep the same rest matrix. A subsequent rotation
+        // override exposes the different scale components, so matrix equality alone cannot qualify the skeleton.
+        var wrongComponents = components with
+        {
+            Scale = new Vector3(-components.Scale.X, -components.Scale.Y, components.Scale.Z),
+            Rotation = Quaternion.Concatenate(new Quaternion(0, 0, 1, 0), components.Rotation)
+        };
+        nodes[componentIndex] = new SceneNode(original.Name, wrongComponents, original.Children);
+        var differences = Cut2NifK3SkeletonComparisons.Compare(Changed(nodes, document.Scenes), expected);
+        Assert.DoesNotContain(differences, static difference => difference.Contains(": linear[", StringComparison.Ordinal));
+        Assert.DoesNotContain(differences, static difference => difference.Contains(": translation[", StringComparison.Ordinal));
+        Assert.Contains(differences, static difference => difference.Contains(": TRS scale[", StringComparison.Ordinal));
+        var originalOverride = (components with { Rotation = Quaternion.Identity }).ToMatrix();
+        var changedOverride = (wrongComponents with { Rotation = Quaternion.Identity }).ToMatrix();
+        Assert.NotEqual(originalOverride.M11, changedOverride.M11);
     }
 
     /// <summary>The 10.2.0.0 cover control remains outside admission although its types include newly admitted ones.</summary>

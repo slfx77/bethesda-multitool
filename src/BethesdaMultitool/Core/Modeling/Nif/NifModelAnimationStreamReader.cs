@@ -279,7 +279,7 @@ internal static class NifModelAnimationStreamReader
                 throw new NotSupportedException($"The skeleton '{path}' is a .kf animation stream, not a scene graph.");
             }
 
-            var legacy = NifModelProbe.IsLegacyKfKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
+            var legacy = NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
                 info.IsBigEndian);
             var blocks = NifModelReader.DecodeBlocks(decoder, schema, info, legacy, cancellationToken);
             var skeletonState = new NifModelReadState(item, ModelNativeDetail.Metadata, bytes, sha256, info, schema,

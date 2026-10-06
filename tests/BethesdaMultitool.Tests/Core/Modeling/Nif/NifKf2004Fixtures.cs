@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     <see cref="BuildSkeleton" /> (cut-2 slice K1) is a 20.0.0.4 SCENE GRAPH within the 69-type bound the reader
 ///     admits (a node hierarchy holding the target 'Bip01', a hidden node, a placed NiTriStrips with its data and
 ///     material, extra data and an unreferenced block); <see cref="BuildSceneGraph" /> is the same identity over an NiNode
-///     and an NiSpecularProperty, a type outside that bound: the reader's <c>later-cut(2)</c> control.
+///     and an NiShadeProperty, a type outside that bound: the reader's <c>later-cut(2)</c> control.
 ///     <c>NifTestFileBuilder</c> cannot write any of them: it builds 20.2.0.7 headers (Block Size array, string table,
 ///     indexed strings).
 /// </summary>
@@ -47,7 +47,7 @@ internal static class NifKf2004Fixtures
     ///     The block type outside the 69-type scene-graph bound that <see cref="BuildSceneGraph" /> carries: an Oblivion
     ///     property (73 Oblivion 20.0.0.4 files use it, plan census) that no Oblivion skeleton uses.
     /// </summary>
-    public const string OutOfBoundType = "NiSpecularProperty";
+    public const string OutOfBoundType = "NiShadeProperty";
 
     /// <summary>A block type nif.xml does not define, whose layout no measure walk can size.</summary>
     public const string UnmeasuredType = "NiK1Unmeasured";
@@ -202,7 +202,7 @@ internal static class NifKf2004Fixtures
         // Block 0: NiNode with the property.
         WriteNode(writer, SceneGraphNodeName, 0x000E, (0f, 0f, 0f), Identity, [], properties: [1]);
 
-        // Block 1: NiSpecularProperty (an empty inline name, no extra data, no controller, Flags 1).
+        // Block 1: NiShadeProperty (an empty inline name, no extra data, no controller, Flags 1).
         WriteObjectNet(writer, "");
         writer.Write((ushort)1);
 

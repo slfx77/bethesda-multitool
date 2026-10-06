@@ -176,8 +176,8 @@ public class NifModelProbeTests
     ///     probe's list: none of the three is in it, and every type of the in-bound fixture is.
     /// </summary>
     [Theory]
-    [InlineData("NiSpecularProperty")]
-    [InlineData("NiControllerSequence")]
+    [InlineData("NiShadeProperty")]
+    [InlineData("NiPortal")]
     [InlineData("NiK1Unmeasured")]
     public void LegacySceneGraph_WithATypeOutsideTheBound_IsUnsupported_NamingIt(string blockType)
     {

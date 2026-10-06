@@ -134,12 +134,12 @@ public sealed class NifKf2004LegacyDecodeTests
 
     /// <summary>
     ///     Control: every other pre-20.2.0.5 identity keeps the decoder's refusal: a changed BS version, a user
-    ///     version outside 10/11, and 20.0.0.5 (no shipped file; the decoder stays narrower than the clip reader).
+    ///     version outside 10/11, and 20.0.0.5 user 10 (outside the measured user-11 K3 identity).
     /// </summary>
     [Theory]
     [InlineData(0x14000004u, 11u, 12u)]
     [InlineData(0x14000004u, 9u, 11u)]
-    [InlineData(0x14000005u, 11u, 11u)]
+    [InlineData(0x14000005u, 10u, 11u)]
     public void Decoder_StillRefusesEveryOtherLegacyIdentity(uint version, uint userVersion, uint bsVersion)
     {
         var bytes = NifKf2004Fixtures.Build(version, userVersion, bsVersion);

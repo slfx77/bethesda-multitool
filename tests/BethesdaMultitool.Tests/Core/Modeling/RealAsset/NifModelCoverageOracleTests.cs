@@ -161,7 +161,7 @@ public sealed class NifModelCoverageOracleTests
         Assert.DoesNotContain(NifModelProbe.AnimationStreamSuffix, twinProbe.Evidence.Description, StringComparison.Ordinal);
         var twinRead = Read(twinBytes, twin);
         Assert.Equal(4, twinRead.Document.Nodes.Count);
-        Assert.Single(twinRead.Document.Diagnostics,
+        Assert.DoesNotContain(twinRead.Document.Diagnostics,
             static d => d.Code == NifModelLegacySceneGraphReader.NodesOnlyDiagnostic);
     }
 

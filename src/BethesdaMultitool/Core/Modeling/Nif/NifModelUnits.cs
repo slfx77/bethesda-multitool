@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Games;
 using Slfx77.Multitool.Core.Models;
 
@@ -61,6 +62,52 @@ internal static class NifModelUnits
             : $"{BethesdaModelRegistration.GameOption}={value}";
         return new SceneUnits(units.MetersPerUnit, ToSceneProvenance(units.Provenance),
             string.Create(CultureInfo.InvariantCulture, $"{game} per {source}: {units.Evidence}"));
+    }
+
+    /// <summary>
+    ///     Resolves explicit game evidence first, then the bounded Oblivion key inference. Reused Fallout names
+    ///     remain ambiguous; a name excludes inference but never proves a particular game or edition.
+    /// </summary>
+    public static SceneUnits Resolve(IReadOnlyDictionary<string, string> appOptions, NifInfo info, string path)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        ArgumentNullException.ThrowIfNull(path);
+        var explicitOrDefault = Resolve(appOptions);
+        if (appOptions.TryGetValue(BethesdaModelRegistration.GameOption, out var selected) &&
+            !string.Equals(selected, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return explicitOrDefault;
+        }
+
+        if (!NifModelProbe.IsLegacySceneGraphKey(info.BinaryVersion, info.UserVersion, info.BsVersion,
+                info.IsBigEndian))
+        {
+            return explicitOrDefault;
+        }
+
+        var name = path.Replace('\\', '/').Split('/')[^1];
+        if (info.BinaryVersion == NifModelProbe.LegacyKfVersion && IsReusedFalloutName(name))
+        {
+            return new SceneUnits(explicitOrDefault.MetersPerUnit, SceneValueProvenance.Assumed,
+                "20.0.0.4 is shared by Oblivion and six Fallout assets; this name is ambiguous, not proof of " +
+                "edition; game not established, FNV units assumed; select --game for an established profile");
+        }
+
+        var units = GameProfiles.For(BethesdaGame.Oblivion).Units;
+        return new SceneUnits(units.MetersPerUnit, SceneValueProvenance.Assumed,
+            string.Create(CultureInfo.InvariantCulture,
+                $"Oblivion inferred from the NIF key ({NifModelProbe.Describe(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian)}); " +
+                $"the game inference is Assumed; the profile unit factor is {units.Provenance}: {units.Evidence}"));
+    }
+
+    private static bool IsReusedFalloutName(string name)
+    {
+        return name.Equals("eatidle.kf", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("pistolvariant01.kf", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("talk_handsatside_moving.kf", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("talk_handsatside_moving2.kf", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("talk_handsatside_still2.kf", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("collisionboxstatic.nif", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Parses a game option value (see the type remarks).</summary>
