@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Text.Json;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Modeling;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
@@ -134,6 +135,7 @@ internal static class MeshDebugCommands
             parse.GetValue(game), parse.GetValue(native), Console.OpenStandardOutput(), Console.Error, token,
             dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform), outputPath: parse.GetValue(output),
             overwrite: parse.GetValue(overwrite), skeleton: parse.GetValue(skeleton)));
+        CliOptionValueGrammar.Apply(command);
         return command;
     }
 
@@ -164,6 +166,7 @@ internal static class MeshDebugCommands
             parse.GetValue(entry), parse.GetValue(game), parse.GetValue(scale), parse.GetValue(overwrite), Console.Out,
             Console.Error, token, dataRoots: parse.GetValue(dataRoot), platform: parse.GetValue(platform),
             skeleton: parse.GetValue(skeleton)));
+        CliOptionValueGrammar.Apply(command);
         return command;
     }
 

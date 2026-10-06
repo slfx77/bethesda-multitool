@@ -3,6 +3,7 @@ using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.Globalization;
 using System.Text.Json;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Modeling;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection;
@@ -74,6 +75,7 @@ internal static class MeshCommand
         command.Subcommands.Add(MeshDebugCommands.CreateDump());
         command.Subcommands.Add(MeshDebugCommands.CreatePackage());
         command.Subcommands.Add(MeshCensusCommand.Create());
+        CliOptionValueGrammar.Apply(command);
         return command;
     }
 
