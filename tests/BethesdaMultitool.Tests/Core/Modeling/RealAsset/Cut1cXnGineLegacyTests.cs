@@ -251,8 +251,9 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
     ///     them (its corners, and its kept triangles split by whether they name three distinct points); the
     ///     <c>bmt.xngine.repeated-point-faces</c> diagnostic appears exactly when there are any; no face of the document
     ///     repeats a point (counted from <c>Faces</c> and <c>PointIndices</c> independently of the reader); and Shared's
-    ///     Blender admission, planned without Blender, reports no Dropped <c>faces-repeat-vertex</c> row. Control: the same
-    ///     document written the slice-5 way (one face of all a plane's corners) gets that Dropped row on exactly the
+    ///     Blender admission, planned without Blender, reports no <c>faces-repeat-vertex</c> row. Control: the same
+    ///     document written the slice-5 way (one face of all a plane's corners) gets that row (Degraded native geometry,
+    ///     faces kept in the source carrier) on exactly the
     ///     primitives holding a pinned plane, and on no other row, through the same planning.
     /// </summary>
     [Theory]
@@ -288,14 +289,18 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
         var oneFace = XnGineModelTestSupport.WithOneFacePerPlane(document);
         var repeating = XnGineModelTestSupport.RepeatedPointFaces(oneFace);
         Assert.Equal(pins.RepeatedPointPlanes, repeating.Values.SelectMany(planes => planes).Order().ToArray());
-        var dropped = XnGineModelTestSupport.BlenderRows(oneFace)
-            .Where(row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex).ToList();
-        Assert.All(dropped, row =>
+        // Since Shared d8a48348 Blender keeps such faces in the version-1 source carrier: native geometry is Degraded
+        // and the original faces are retained as exact Metadata on the same primitive (previously Dropped).
+        var oneFaceRows = XnGineModelTestSupport.BlenderRows(oneFace);
+        var degraded = oneFaceRows.Where(row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex).ToList();
+        Assert.All(degraded, row =>
         {
-            Assert.Equal(ModelFidelityOutcome.Dropped, row.Outcome);
+            Assert.Equal(ModelFidelityOutcome.Degraded, row.Outcome);
             Assert.Equal(SceneElementKind.Primitive, row.Target.Kind);
+            Assert.Contains(oneFaceRows, source => source.FeatureId == "topology/source" && source.Target == row.Target
+                && source.Outcome == ModelFidelityOutcome.Metadata);
         });
-        Assert.Equal(repeating.Keys.Order().ToArray(), dropped.Select(row => row.Target.PrimitiveIndex!.Value).Order().ToArray());
+        Assert.Equal(repeating.Keys.Order().ToArray(), degraded.Select(row => row.Target.PrimitiveIndex!.Value).Order().ToArray());
 
         // The corner lists and faces against the probe: its corners, and its kept triangles split by whether they name
         // three distinct points.
