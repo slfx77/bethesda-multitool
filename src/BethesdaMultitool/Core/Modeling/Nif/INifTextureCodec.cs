@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     The texture source's complete image-processing surface (plan section 4, "Inspection must not"): header inspection
 ///     with the BC1 selector scan, and the DDX block relayout. Neither decodes a pixel. Inspection may run both (the owner
 ///     ruled on 2026-09-24 that the block-only relayout is not pixel decoding); no pixel decoder is reachable through this
-///     seam, and tests count its calls to show what an inspection read performs.
+///     seam, and tests count its calls to show what an inspection read performs. Conversion-only finite HALF storage
+///     recontainerization is separately counted and must not run during inspection or preview.
 /// </summary>
 internal interface INifTextureCodec
 {
@@ -21,4 +22,8 @@ internal interface INifTextureCodec
     /// <param name="diagnostics">A fresh per-conversion counter sink.</param>
     /// <returns>The DDS bytes.</returns>
     byte[] RelayoutDdx(byte[] ddx, DecodeDiagnostics diagnostics);
+
+    /// <summary>Conversion-only forwarding to the Shared finite raw-HALF EXR encoder; never decodes or transfers values.</summary>
+    byte[] EncodeHalfExr(int width, int height, ReadOnlyMemory<byte> pixels, long maximumBytes,
+        CancellationToken cancellationToken);
 }

@@ -35,6 +35,8 @@ public class NifModelInspectionTests
 
         Assert.Equal(2, inspectionSpy.Inspections);
         Assert.Equal(1, inspectionSpy.Relayouts);
+        Assert.Equal(0, inspectionSpy.HalfEncodes);
+        Assert.Equal(0, conversionSpy.HalfEncodes);
         Assert.Equal(conversionSpy.Inspections, inspectionSpy.Inspections);
         Assert.Equal(conversionSpy.Relayouts, inspectionSpy.Relayouts);
         var glow = inspection.Images[1].Source!;
@@ -70,6 +72,17 @@ public class NifModelInspectionTests
         public int Inspections { get; private set; }
 
         public int Relayouts { get; private set; }
+
+        /// <summary>Counts conversion-only HALF operations so inspection cannot hide preparation work.</summary>
+        public int HalfEncodes { get; private set; }
+
+        /// <inheritdoc />
+        public byte[] EncodeHalfExr(int width, int height, ReadOnlyMemory<byte> pixels, long maximumBytes,
+            CancellationToken cancellationToken)
+        {
+            HalfEncodes++;
+            return NifTextureCodec.Instance.EncodeHalfExr(width, height, pixels, maximumBytes, cancellationToken);
+        }
 
         public byte[]? LastRelayout { get; private set; }
 
