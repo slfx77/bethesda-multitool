@@ -296,10 +296,11 @@ public sealed class XnGineModelReaderTests : IDisposable
     ///     (3, 4), (1, 2), (9, 10) (the stored u and v of c1, c0 and c4) and one xngine.plane value; the triangle indices
     ///     keep both reference triangles. <c>bmt.xngine.uv-rule</c> keeps the stored corners, the face and the left-out
     ///     triangle, the diagnostic names the rule, no face repeats a point, and Shared's Blender admission (planned
-    ///     in-process, without Blender) reports no Dropped <c>faces-repeat-vertex</c> row. Control 1: the same document
-    ///     written the slice-5 way (one face of all five corners) still repeats p2 and gets that Dropped row through the
+    ///     in-process, without Blender) reports no <c>faces-repeat-vertex</c> row. Control 1: the same document
+    ///     written the slice-5 way (one face of all five corners) still repeats p2 and gets that row (Degraded native
+    ///     geometry, faces kept in the source carrier) through the
     ///     same planning. Control 2: corner 4 on a distinct point p4 at p2's position repeats nothing, because identity
-    ///     is the point, not the position: one five-corner face, no corner list, no diagnostic, no Dropped row.
+    ///     is the point, not the position: one five-corner face, no corner list, no diagnostic, no such row.
     /// </summary>
     [Fact]
     public void RepeatedSourcePoint_ReachesFacesAsItsTriangles_AndBlenderDropsNoFace()
@@ -339,10 +340,14 @@ public sealed class XnGineModelReaderTests : IDisposable
         Assert.Equal(new (short, short)[] { (1, 2), (9, 10), (7, 8), (5, 6), (3, 4) },
             XnGineModelTestSupport.StoredUv(oldPrimitive));
         Assert.Equal(new[] { 0 }, Assert.Single(XnGineModelTestSupport.RepeatedPointFaces(oneFace)).Value);
-        var dropped = Assert.Single(XnGineModelTestSupport.BlenderRows(oneFace),
-            row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex);
-        Assert.Equal(ModelFidelityOutcome.Dropped, dropped.Outcome);
-        Assert.Equal(new SceneElementRef(SceneElementKind.Primitive, 0, 0), dropped.Target);
+        // Since Shared d8a48348 Blender keeps such faces in the version-1 source carrier: native geometry is Degraded
+        // and the original faces are retained as exact Metadata on the same primitive (previously Dropped).
+        var oneFaceRows = XnGineModelTestSupport.BlenderRows(oneFace);
+        var degraded = Assert.Single(oneFaceRows, row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex);
+        Assert.Equal(ModelFidelityOutcome.Degraded, degraded.Outcome);
+        Assert.Equal(new SceneElementRef(SceneElementKind.Primitive, 0, 0), degraded.Target);
+        Assert.Contains(oneFaceRows, row => row.FeatureId == "topology/source" && row.Target == degraded.Target
+            && row.Outcome == ModelFidelityOutcome.Metadata);
 
         // Control 2: the same shape on a distinct fifth point.
         var control = Assert.Single(distinct.Meshes[0].Primitives);
