@@ -87,24 +87,34 @@ internal static class NifModelAnimationMorphs
     /// <param name="data">The frame table.</param>
     /// <param name="reason">Why the controller stays native; null on success.</param>
     /// <param name="code">The code of <paramref name="reason" />; null on success.</param>
+    /// <param name="cancellationToken">Cancels source reads and result publication.</param>
     /// <returns>True when the morph data admits typed weights.</returns>
     public static bool TryReadMorphData(
         NifModelAnimationSource source,
         NifGeomMorpherControllerView controller,
         [NotNullWhen(true)] out NifMorphDataView? data,
         [NotNullWhen(false)] out string? reason,
-        [NotNullWhen(false)] out string? code)
+        [NotNullWhen(false)] out string? code,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(controller);
         data = null;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (controller.LegacyUnknownWords is not null &&
+            (controller.MorpherFlags != 0 || controller.AlwaysUpdate > 1 || (controller.Header.Flags & 0xff00) != 0))
+        {
+            (reason, code) = (NifModelAnimationReasons.LegacyMorphSemantics,
+                NifModelAnimationReasons.LegacyMorphSemanticsCode);
+            return false;
+        }
         if (!source.Is(controller.DataRef, NifModelMorphReader.MorphDataType))
         {
             (reason, code) = (NifModelAnimationReasons.MorphDataUnresolved, NifModelAnimationReasons.MorphDataUnresolvedCode);
             return false;
         }
 
-        if (!source.TryReadMorphData(controller.DataRef, out var view) || !view.ConsumedExactly)
+        if (!source.TryReadMorphData(controller.DataRef, out var view, cancellationToken) || !view.ConsumedExactly)
         {
             (reason, code) = (NifModelAnimationReasons.MorphDataUnreadable, NifModelAnimationReasons.MorphDataUnreadableCode);
             return false;
@@ -122,6 +132,14 @@ internal static class NifModelAnimationMorphs
             return false;
         }
 
+        if (controller.LegacyUnknownWords is not null && controller.Items.Length != view.MorphCount)
+        {
+            (reason, code) = (NifModelAnimationReasons.LegacyMorphCountMismatch,
+                NifModelAnimationReasons.LegacyMorphCountMismatchCode);
+            return false;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
         data = view;
         (reason, code) = (null, null);
         return true;
@@ -131,15 +149,24 @@ internal static class NifModelAnimationMorphs
     /// <param name="data">The frame table.</param>
     /// <param name="strings">The file's raw header string table.</param>
     /// <param name="frameName">The Interpolator ID bytes.</param>
+    /// <param name="cancellationToken">Cancels the ordered lookup and long exact-byte comparisons.</param>
     /// <returns>The morph index (0 is the Base), or -1 when no frame matches.</returns>
-    public static int FrameIndex(NifMorphDataView data, NifHeaderStringTable strings, ReadOnlySpan<byte> frameName)
+    public static int FrameIndex(NifMorphDataView data, NifHeaderStringTable strings, ReadOnlySpan<byte> frameName,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(strings);
+        cancellationToken.ThrowIfCancellationRequested();
         for (var morph = 0; morph < data.MorphCount; morph++)
         {
-            if (NifAnimationStrings.TryGetRaw(strings, data.FrameNameIndices[morph], out var bytes, out var isNone) &&
-                !isNone && bytes.Span.SequenceEqual(frameName))
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = data.FrameNames[morph];
+            var matches = name.InlineBytes is { } inline
+                ? NamesEqual(inline.Span, frameName, cancellationToken)
+                : name.HeaderIndex is { } index &&
+                  NifAnimationStrings.TryGetRaw(strings, index, out var bytes, out var isNone) &&
+                  !isNone && NamesEqual(bytes.Span, frameName, cancellationToken);
+            if (matches)
             {
                 return morph;
             }
@@ -148,13 +175,28 @@ internal static class NifModelAnimationMorphs
         return -1;
     }
 
+    /// <summary>Compares original bytes without an uncancellable walk over a long inline name.</summary>
+    private static bool NamesEqual(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right, CancellationToken token)
+    {
+        if (left.Length != right.Length) return false;
+        for (var offset = 0; offset < left.Length;)
+        {
+            token.ThrowIfCancellationRequested();
+            var count = Math.Min(4096, left.Length - offset);
+            if (!left.Slice(offset, count).SequenceEqual(right.Slice(offset, count))) return false;
+            offset += count;
+        }
+        token.ThrowIfCancellationRequested();
+        return true;
+    }
+
     /// <summary>Maps one non-Base morph slot to its weight curve, or the reason it stays native.</summary>
     /// <param name="source">The file's views.</param>
     /// <param name="morphIndex">The morph index (1 or more).</param>
     /// <param name="interpolatorRef">The slot's Interpolator ref as stored (-1 for none).</param>
     /// <param name="storedWeightBits">
     ///     The controller's stored item weight bits for the slot (an embedded morpher), which the engine uses when the
-    ///     slot has no interpolator value; null for a sequence controlled block, which stores none.
+    ///     slot has no interpolator value; null for legacy reference-only items and sequence controlled blocks.
     /// </param>
     /// <returns>The result.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The morph index is the Base or negative.</exception>

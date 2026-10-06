@@ -301,23 +301,31 @@ internal sealed class NifModelAnimationSource
     /// <summary>Reads an NiGeomMorpherController through the slice-7 view reader.</summary>
     /// <param name="block">The block index.</param>
     /// <param name="view">The view.</param>
-    /// <returns>False when the block is not a readable 20.2.0.7 NiGeomMorpherController.</returns>
-    public bool TryReadMorpherController(int block, [NotNullWhen(true)] out NifGeomMorpherControllerView? view)
+    /// <param name="cancellationToken">Cancels bounded source reads before publication.</param>
+    /// <returns>False when the controller is outside the explicitly supported modern or legacy layout.</returns>
+    public bool TryReadMorpherController(int block, [NotNullWhen(true)] out NifGeomMorpherControllerView? view,
+        CancellationToken cancellationToken = default)
     {
         view = null;
+        cancellationToken.ThrowIfCancellationRequested();
         return Is(block, MorpherControllerType) &&
-               NifGeomMorpherReader.TryReadControllerView(_bytes, State.Info, State.Info.Blocks[block], out view);
+               NifGeomMorpherReader.TryReadControllerView(_bytes, State.Info, State.Info.Blocks[block], out view,
+                   cancellationToken);
     }
 
     /// <summary>Reads the frame table of an NiMorphData block through the slice-7 view reader.</summary>
     /// <param name="block">The block index.</param>
     /// <param name="view">The view.</param>
-    /// <returns>False when the block is not a readable 20.2.0.7 NiMorphData.</returns>
-    public bool TryReadMorphData(int block, [NotNullWhen(true)] out NifMorphDataView? view)
+    /// <param name="cancellationToken">Cancels bounded frame-name reads before publication.</param>
+    /// <returns>False when the morph data is outside the explicitly supported modern or legacy layout.</returns>
+    public bool TryReadMorphData(int block, [NotNullWhen(true)] out NifMorphDataView? view,
+        CancellationToken cancellationToken = default)
     {
         view = null;
+        cancellationToken.ThrowIfCancellationRequested();
         return Is(block, MorphDataType) &&
-               NifGeomMorpherReader.TryReadMorphDataView(_bytes, State.Info, State.Info.Blocks[block], out view);
+               NifGeomMorpherReader.TryReadMorphDataView(_bytes, State.Info, State.Info.Blocks[block], out view,
+                   cancellationToken);
     }
 
     /// <summary>Reads an NiFloatInterpolator through the slice-7 view reader.</summary>

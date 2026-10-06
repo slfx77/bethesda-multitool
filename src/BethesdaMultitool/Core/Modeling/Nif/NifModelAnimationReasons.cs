@@ -299,6 +299,18 @@ internal static class NifModelAnimationReasons
     /// <summary>The code of <see cref="MorphDataUnreadable" />.</summary>
     public const string MorphDataUnreadableCode = "morphDataUnreadable";
 
+    /// <summary>A legacy controller cannot lose or invent reference-only slots.</summary>
+    public const string LegacyMorphCountMismatch = "legacy morpher item count differs from the morph frame count";
+
+    /// <summary>The code of <see cref="LegacyMorphCountMismatch" />.</summary>
+    public const string LegacyMorphCountMismatchCode = "legacyMorphCountMismatch";
+
+    /// <summary>The legacy source declares normal recomputation or an unqualified controller flag value.</summary>
+    public const string LegacyMorphSemantics = "legacy morpher normal-update or unknown controller semantics are not represented";
+
+    /// <summary>The code of <see cref="LegacyMorphSemantics" />.</summary>
+    public const string LegacyMorphSemanticsCode = "legacyMorphSemantics";
+
     /// <summary>
     ///     Cut-1b slice 10: a morph binding whose target occurrence draws no mesh carrying exactly the morph data's targets
     ///     (the cut-1a geometry and morph readers did not type them, for example a vertex count that differs from the
