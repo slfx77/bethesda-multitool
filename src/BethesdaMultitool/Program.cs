@@ -7,6 +7,7 @@ using BethesdaMultitool.CLI.Commands.Classic;
 using BethesdaMultitool.CLI.Commands.Diagnostics;
 using BethesdaMultitool.CLI.Commands.Sprite;
 using BethesdaMultitool.CLI.Commands.Video;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
 using Spectre.Console;
@@ -235,7 +236,9 @@ public static class Program
                || outputRedirected || noColor || jsonOutput;
     }
 
-    private static RootCommand CreateCliCommand()
+    /// <summary>Builds the complete CLI command tree, with the option-value grammar applied to every command.</summary>
+    /// <returns>The root command the process parses its arguments with.</returns>
+    internal static RootCommand CreateCliCommand()
     {
         var rootCommand = BuildRootCommand();
 
@@ -281,6 +284,7 @@ public static class Program
         rootCommand.Subcommands.Add(
             BuildShaderBytecodePackCommand.Create());
 
+        CliOptionValueGrammar.Apply(rootCommand);
         return rootCommand;
     }
 
