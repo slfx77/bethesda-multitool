@@ -257,6 +257,7 @@ tools/scripts/gate2/*
 !tools/scripts/gate2/selfcheck_target_animation.py
 !tools/scripts/gate2/target_animation.py
 !tools/scripts/gate2/selfcheck_produce_gate2.ps1
+!tools/scripts/gate2/selfcheck_source_snapshot_producer.ps1
 !tools/scripts/gate2/selfcheck_shadowkey_gate2.py
 !tools/scripts/gate2/selfcheck_starfield_gate2.py
 !tools/scripts/gate2/shadowkey_gate2.py

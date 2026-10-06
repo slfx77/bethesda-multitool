@@ -85,6 +85,12 @@ def main(argv):
         with zipfile.ZipFile(argv[3], 'w', compression=zipfile.ZIP_STORED) as package:
             package.writestr('manifest.json', json.dumps({'packageVersion': 3, 'name': stem, 'meshes': [], 'materials': [], 'images': [],
                                                           'fidelity': []}))
+        # Driver-shape fixture only; this is not a source oracle or same-read production acceptance.
+        if '--source-snapshot' in argv:
+            snapshot = argv[argv.index('--source-snapshot') + 1]
+            with open(snapshot, 'w', encoding='utf-8') as handle:
+                json.dump({'schemaVersion': 1, 'document': {'name': stem, 'sourceIdentity': source,
+                           'fixtureOnly': True}}, handle)
         return 0
     document, info, scope = documents(source, entry)
     if command == 'dump':
