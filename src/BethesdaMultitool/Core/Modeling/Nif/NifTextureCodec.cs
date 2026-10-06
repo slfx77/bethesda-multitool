@@ -30,4 +30,11 @@ internal sealed class NifTextureCodec : INifTextureCodec
         ArgumentNullException.ThrowIfNull(diagnostics);
         return new DdxParser().ConvertDdxToDds(ddx, new ConversionOptions { Diagnostics = diagnostics });
     }
+
+    /// <inheritdoc />
+    public byte[] EncodeHalfExr(int width, int height, ReadOnlyMemory<byte> pixels, long maximumBytes,
+        CancellationToken cancellationToken)
+    {
+        return OpenExrHalfEncoder.EncodeRgbaHalf(width, height, pixels, maximumBytes, cancellationToken);
+    }
 }
