@@ -136,7 +136,11 @@ public sealed class ArchiveReader : IDisposable
         }
 
         byte[] data;
-        if (Backend is IBsaExtractorSource bsa && entry.Record is BsaFileRecord bsaRecord)
+        if (Backend is XnGineBsaBackend xngine)
+        {
+            data = xngine.ExtractBounded(entry, (int)maximumBytes);
+        }
+        else if (Backend is IBsaExtractorSource bsa && entry.Record is BsaFileRecord bsaRecord)
         {
             data = bsa.Extractor.ExtractFileBounded(bsaRecord, maximumBytes);
         }

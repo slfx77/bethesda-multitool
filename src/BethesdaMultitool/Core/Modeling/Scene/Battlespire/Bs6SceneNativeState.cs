@@ -1,0 +1,214 @@
+using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Battlespire;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Sources;
+
+namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+
+/// <summary>
+///     The scene's own native rows (cut-2 SCENE-3D plan, slice S1), each targeting the document, beside the placed meshes'
+///     and sprites' rows the scene keeps once per distinct document: the level facts and chunk table, every placement,
+///     every flat, every light (the native form until Shared's SceneLight, SA-L1) and the mesh resolutions.
+/// </summary>
+internal static class Bs6SceneNativeState
+{
+    /// <summary>The level row: facts, the mesh list and the whole chunk table (raw bytes with full native detail).</summary>
+    public const string LevelKind = "bmt.battlespire.bs6.level";
+
+    /// <summary>The placements row: every OBJD with its fields, outcome and identity.</summary>
+    public const string PlacementsKind = "bmt.battlespire.bs6.placements";
+
+    /// <summary>The flats row: every FLAD with its fields, outcome and identity.</summary>
+    public const string FlatsKind = "bmt.battlespire.bs6.flats";
+
+    /// <summary>The lights row: every LITD's id, position, brightness and radius.</summary>
+    public const string LightsKind = "bmt.battlespire.bs6.lights";
+
+    /// <summary>The meshes row: every distinct LFIL name a placement uses, how it resolved, and where its rows went.</summary>
+    public const string MeshesKind = "bmt.battlespire.bs6.meshes";
+
+    /// <summary>The payload version of every row.</summary>
+    public const int PayloadVersion = 1;
+
+    /// <summary>The level row.</summary>
+    /// <param name="level">The parsed level.</param>
+    /// <param name="reference">The level occurrence.</param>
+    /// <param name="detail">Whether raw bytes are retained.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Level(Bs6SceneLevel level, AssetReference reference, ModelNativeDetail detail)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(reference);
+        var file = level.File;
+        var chunks = new JsonArray();
+        foreach (var chunk in level.Chunks)
+        {
+            chunks.Add(new JsonArray(chunk.Offset, chunk.Kind, chunk.Length, chunk.Depth, chunk.Parent));
+        }
+
+        var payload = new JsonObject
+        {
+            ["name"] = level.Name,
+            ["length"] = level.Bytes.Length,
+            ["sha256"] = level.Sha256,
+            ["meshNames"] = new JsonArray(file.MeshNames.Select(static name => (JsonNode?)name).ToArray()),
+            ["radius"] = file.Radius,
+            ["center"] = Vector(file.Center),
+            ["boundingBox"] = file.BoundingBox is { } box ? new JsonArray(Vector(box.Min), Vector(box.Max)) : null,
+            ["water"] = file.Water,
+            ["bits"] = file.Bits,
+            ["textureDirectory"] = file.TextureDirectory,
+            ["views"] = file.ViewCount,
+            ["snapGrids"] = file.SnapCount,
+            ["placementRule"] = Bs6SceneUnits.PlacementRuleId,
+            ["placementEvidence"] = Bs6SceneUnits.PlacementEvidence,
+            ["chunkColumns"] = new JsonArray("offset", "kind", "length", "depth", "parent"),
+            ["chunks"] = chunks
+        };
+        var location = new SceneSourceLocation(reference.ToString(), "level", 0, level.Bytes.Length, reference);
+        if (detail != ModelNativeDetail.Full)
+        {
+            return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), LevelKind, PayloadVersion,
+                payload.ToJsonString(), location);
+        }
+
+        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), LevelKind, PayloadVersion,
+            payload.ToJsonString(), location, new ReadOnlyMemory<byte>(level.Bytes));
+    }
+
+    /// <summary>The placements row.</summary>
+    /// <param name="level">The parsed level.</param>
+    /// <param name="objectMeshes">Per OBJD, its mesh resolution, or null when its IDFI is out of range.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Placements(Bs6SceneLevel level, IReadOnlyList<Bs6SceneMesh?> objectMeshes)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(objectMeshes);
+        var file = level.File;
+        var rows = new JsonArray();
+        for (var k = 0; k < file.Objects.Count; k++)
+        {
+            var placed = file.Objects[k];
+            var mesh = objectMeshes[k];
+            var inRange = placed.MeshIndex >= 0 && placed.MeshIndex < file.MeshNames.Count;
+            rows.Add(new JsonObject
+            {
+                ["ordinal"] = k,
+                ["chunk"] = level.Chunks[level.ObjectChunks[k]].Offset,
+                ["idnb"] = placed.Id,
+                ["idfi"] = placed.MeshIndex,
+                ["mesh"] = inRange ? file.MeshNames[placed.MeshIndex] : null,
+                ["posi"] = Vector(placed.Position),
+                ["angs"] = Vector(placed.Angles),
+                ["sele"] = placed.Selected,
+                ["identity"] = mesh is { IsResolved: true } ? Bs6SceneComposition.ObjectIdentity(k) : null,
+                ["reason"] = !inRange
+                    ? "IDFI indexes outside the level's mesh list"
+                    : mesh is { IsResolved: true } ? null : mesh?.Reason
+            });
+        }
+
+        return Row(PlacementsKind, new JsonObject { ["placements"] = rows });
+    }
+
+    /// <summary>The flats row.</summary>
+    /// <param name="level">The parsed level.</param>
+    /// <param name="flatSprites">Per FLAD, its sprite resolution, or null when it names no sprite.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Flats(Bs6SceneLevel level, IReadOnlyList<Bs6SceneSprite?> flatSprites)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(flatSprites);
+        var file = level.File;
+        var rows = new JsonArray();
+        for (var k = 0; k < file.Flats.Count; k++)
+        {
+            var flat = file.Flats[k];
+            var sprite = flatSprites[k];
+            rows.Add(new JsonObject
+            {
+                ["ordinal"] = k,
+                ["chunk"] = level.Chunks[level.FlatChunks[k]].Offset,
+                ["idnb"] = flat.Id,
+                ["sprite"] = flat.FileName,
+                ["posi"] = Vector(flat.Position),
+                ["scal"] = flat.Scale,
+                ["identity"] = sprite is { IsResolved: true } ? Bs6SceneComposition.FlatIdentity(k) : null,
+                ["reason"] = sprite is null ? "the flat names no sprite" : sprite.IsResolved ? null : sprite.Reason
+            });
+        }
+
+        return Row(FlatsKind, new JsonObject
+        {
+            ["sizeRule"] = Bs6SceneSprites.SizeRule,
+            ["flats"] = rows
+        });
+    }
+
+    /// <summary>The lights row: the native form of every LITD until Shared's SceneLight (SA-L1).</summary>
+    /// <param name="level">The parsed level.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Lights(Bs6SceneLevel level)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        var file = level.File;
+        var rows = new JsonArray();
+        for (var k = 0; k < file.Lights.Count; k++)
+        {
+            var light = file.Lights[k];
+            rows.Add(new JsonObject
+            {
+                ["ordinal"] = k,
+                ["chunk"] = level.Chunks[level.LightChunks[k]].Offset,
+                ["idnb"] = light.Id,
+                ["posi"] = Vector(light.Position),
+                ["brightness"] = light.Brightness,
+                ["radius"] = light.Radius
+            });
+        }
+
+        return Row(LightsKind, new JsonObject
+        {
+            ["note"] = "lights stay native until Shared's SceneLight (SA-L1); POSI is in world units, Y down, like a placement's",
+            ["lights"] = rows
+        });
+    }
+
+    /// <summary>The meshes row, from the rows the reader built per distinct mesh.</summary>
+    /// <param name="meshes">One object per distinct mesh name.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Meshes(JsonArray meshes)
+    {
+        ArgumentNullException.ThrowIfNull(meshes);
+        return Row(MeshesKind, new JsonObject { ["meshes"] = meshes });
+    }
+
+    /// <summary>A placed document's native row re-targeted into the scene through a placement's map.</summary>
+    /// <param name="state">The document's row.</param>
+    /// <param name="target">The row's target in the scene.</param>
+    /// <returns>The re-targeted row (raw bytes copied when retained).</returns>
+    public static SceneNativeState Retarget(SceneNativeState state, SceneElementRef target)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(target);
+        if (!state.HasRawContent)
+        {
+            return new SceneNativeState(target, state.Kind, state.Version, state.PayloadJson, state.SourceLocation);
+        }
+
+        return new SceneNativeState(target, state.Kind, state.Version, state.PayloadJson, state.SourceLocation,
+            new ReadOnlyMemory<byte>(state.CopyRawContent()));
+    }
+
+    private static SceneNativeState Row(string kind, JsonObject payload)
+    {
+        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), kind, PayloadVersion,
+            payload.ToJsonString());
+    }
+
+    private static JsonArray Vector(Bs6Vector vector)
+    {
+        return new JsonArray(vector.X, vector.Y, vector.Z);
+    }
+}

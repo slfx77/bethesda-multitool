@@ -89,9 +89,24 @@ internal sealed class XnGineBsaBackend : IArchiveBackend
 
     public byte[] Extract(ArchiveEntry entry)
     {
+        return ExtractBounded(entry, int.MaxValue);
+    }
+
+    /// <summary>Bounds stored and decoded allocation before reading or expanding a record.</summary>
+    /// <param name="entry">The indexed record.</param>
+    /// <param name="maximumBytes">The limit for each stored or decoded form.</param>
+    /// <returns>The bounded decoded payload.</returns>
+    internal byte[] ExtractBounded(ArchiveEntry entry, int maximumBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
         if (entry.Record is not XnGineBsaEntry record)
         {
             throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
+        }
+
+        if (record.Size > maximumBytes)
+        {
+            throw new InvalidDataException("XnGine BSA stored record exceeds the allocation bound.");
         }
 
         var bytes = new byte[record.Size];
@@ -109,7 +124,7 @@ internal sealed class XnGineBsaBackend : IArchiveBackend
 
         // Battlespire's per-entry compression. The archive stores no decompressed size, so the
         // codec is input-driven and returns whatever the stream yields.
-        return record.Compressed ? LzssCodec.DecompressBattlespire(bytes) : bytes;
+        return record.Compressed ? LzssCodec.DecompressBattlespire(bytes, maximumBytes) : bytes;
     }
 
     public void Dispose()

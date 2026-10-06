@@ -224,6 +224,9 @@ tools/scripts/*
 !tools/scripts/nif_cover_k1.py
 !tools/scripts/nif_cover_k2.py
 !tools/scripts/selfcheck_nif_k2.py
+# Battlespire BS6 scene oracle (cut-2 slice S1): an independent level walker computing every placement's world
+# matrix from POSI, ANGS and LFIL, with the negated, 360-per-turn and X-before-Y controls.
+!tools/scripts/bs6_scene_oracle.py
 !tools/scripts/gate1a/
 !tools/scripts/gate1c/
 !tools/scripts/gate1a/**

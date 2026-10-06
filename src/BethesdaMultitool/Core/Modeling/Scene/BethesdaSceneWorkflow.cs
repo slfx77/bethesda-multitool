@@ -1,0 +1,345 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Models.Catalog;
+using Slfx77.Multitool.Core.Models.Export;
+using Slfx77.Multitool.Core.Models.Inspection;
+using Slfx77.Multitool.Core.Models.Sources;
+using Slfx77.Multitool.Core.Settings;
+using Slfx77.Multitool.Media.Processing.Models;
+
+namespace BethesdaMultitool.Core.Modeling.Scene;
+
+/// <summary>
+///     Composes BMT's scene readers (<see cref="BethesdaSceneRegistration" />) with the same Shared inspection and
+///     conversion operations, writers and memory gate <c>mesh</c> uses (cut-2 SCENE-3D plan, slice S0; design section 3.8:
+///     "Same planner, skip rules, exit codes and writers as mesh"). It owns every input and companion source it opens
+///     until the operation and any returned unretired handles are finished.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The scene shell reuses Shared's model operations over its own source-reader registry, as the Shadowkey zone
+///         already reaches them through <c>mesh</c>. This is the adopted S0 ownership decision: BMT owns the thin shell
+///         and format readers, and no duplicate Shared SceneInfo or SceneConvert operation is introduced.
+///     </para>
+///     <para>
+///         Inputs: a level file (its folder is the source), a container (<see cref="BethesdaModelWorkflow.IsArchive" />:
+///         <c>.bsa</c>, <c>.ba2</c>, an XnGine <c>.bs6</c> or a Redguard <c>.rob</c> by content) with <c>--entry</c> or,
+///         for conversion, <c>--all</c> (design section 3.3: "A container input requires -e or --all, as scene does"),
+///         or for conversion a directory batch. Misusing <c>--entry</c> or <c>--all</c> is a
+///         <see cref="SceneUsageException" /> (exit 2).
+///     </para>
+///     <para>
+///         Companions: always the classic ones (<see cref="ClassicModelCompanions" />) over the given data roots, else the
+///         classic install the input sits in and the input's own folder: every scene reader planned in cut 2 is a classic
+///         one (S1 to S5) or resolves its own siblings (S6). Since S1 they serve mesh records by name too (3D.BSA, 3D.BS6,
+///         loose <c>.3D</c>).
+///     </para>
+///     <para>
+///         Memory: a Battlespire level is estimated by its pre-pass (<see cref="Bs6SceneMemory" />), any other scene item
+///         by its length (the level bound when unknown), the classic companion allowance and the writer workspace.
+///     </para>
+/// </remarks>
+public static class BethesdaSceneWorkflow
+{
+    /// <summary>The usage error of a container input without <c>--entry</c> on <c>scene info</c>.</summary>
+    public const string ContainerNeedsEntry =
+        "A container input (" + BethesdaModelWorkflow.ArchiveKinds + ") needs --entry naming the scene inside it.";
+
+    /// <summary>The usage error of a container input without <c>--entry</c> or <c>--all</c> on <c>scene convert</c>.</summary>
+    public const string ContainerNeedsSelection =
+        "A container input (" + BethesdaModelWorkflow.ArchiveKinds +
+        ") needs --entry naming one scene inside it, or --all for every scene it holds.";
+
+    /// <summary>The usage error of <c>--entry</c> or <c>--all</c> on an input that is not a container.</summary>
+    public const string SelectionNeedsContainer =
+        "--entry and --all apply to container inputs only (" + BethesdaModelWorkflow.ArchiveKinds + ").";
+
+    /// <summary>The usage error of <c>--entry</c> beside <c>--all</c>.</summary>
+    public const string EntryExcludesAll = "--entry and --all exclude each other.";
+
+    /// <summary>The evidence of a scene item no format pre-pass recognizes.</summary>
+    private static readonly string GenericEstimateEvidence = string.Create(CultureInfo.InvariantCulture,
+        $"Scene item without a format pre-pass: source length ({Bs6SceneFormat.MaximumSourceBytes / (1024 * 1024)} MiB " +
+        $"level bound when unknown), the {ClassicModelCompanions.CompanionAllowanceBytes / (1024 * 1024)} MiB classic " +
+        $"companion allowance and {BethesdaModelWorkflow.WriterWorkspaceBytes / (1024 * 1024)} MiB of writer workspace.");
+
+    /// <summary>
+    ///     Estimates one scene item's memory: the Battlespire pre-pass when the item is a level
+    ///     (<see cref="Bs6SceneMemory.TryEstimate" />), else its length, the classic companion allowance and the writer
+    ///     workspace.
+    /// </summary>
+    /// <param name="item">The planned input.</param>
+    /// <param name="cancellationToken">Cancels the bounded pre-admission read and estimate.</param>
+    /// <returns>The estimate the Shared memory gate admits against.</returns>
+    public static ModelMemoryEstimate EstimateMemory(ModelInputItem item, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (Bs6SceneMemory.TryEstimate(item, out var estimate, cancellationToken) && estimate is not null)
+        {
+            return estimate;
+        }
+
+        return new ModelMemoryEstimate(item.Source.Entry.Length ?? Bs6SceneFormat.MaximumSourceBytes,
+            ClassicModelCompanions.CompanionAllowanceBytes + BethesdaModelWorkflow.WriterWorkspaceBytes,
+            GenericEstimateEvidence);
+    }
+
+    /// <summary>Inspects one scene: a level file, or one container entry.</summary>
+    /// <param name="input">The scene file or container.</param>
+    /// <param name="entry">The container entry; required for a container, refused for a file.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders companions resolve from, earlier first; null or empty infers them.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="cancellationToken">Cancels probing, admission, reading and writer planning.</param>
+    /// <param name="readers">The reader registry; null uses <see cref="BethesdaSceneRegistration.CreateReaders" />.</param>
+    /// <returns>The Shared inspection result, with any unretired handles already retired.</returns>
+    /// <exception cref="SceneUsageException">A container without <c>--entry</c>, or <c>--entry</c> on a file.</exception>
+    /// <exception cref="FileNotFoundException">The input does not exist, or the container has no such entry.</exception>
+    public static async Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game,
+        IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
+        CancellationToken cancellationToken = default, ModelSourceRegistry? readers = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(input);
+        var full = Path.GetFullPath(input);
+        if (!File.Exists(full))
+        {
+            throw new FileNotFoundException("The scene input must be an existing file.", full);
+        }
+
+        var container = BethesdaModelWorkflow.IsArchive(full);
+        if (container && string.IsNullOrWhiteSpace(entry))
+        {
+            throw new SceneUsageException(ContainerNeedsEntry);
+        }
+
+        if (!container && entry is not null)
+        {
+            throw new SceneUsageException(SelectionNeedsContainer);
+        }
+
+        await using var opened = await OpenSingleAsync(full, entry, cancellationToken)
+            .ConfigureAwait(false);
+        var install = ClassicModelInstall.Detect(full);
+        await using var companions = OpenCompanions(full, dataRoots, install);
+        var request = new ModelInfoRequest(opened.Item, _ => BethesdaSceneRegistration.CreateCache(),
+            item => EstimateMemory(item, cancellationToken),
+            appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
+            companionResolver: new ModelCompanionResolver(companions.ResolveAsync));
+        var result = await new ModelInfoOperation(readers ?? BethesdaSceneRegistration.CreateReaders(),
+                BethesdaModelWorkflow.CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
+            .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+        await RetireAsync(result.UnretiredInput, result.UnretiredCache).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>Converts a scene file, a directory of scenes, or container entries through the Shared operation.</summary>
+    /// <param name="input">A scene file, a directory, or a container.</param>
+    /// <param name="entry">For a container, one entry path.</param>
+    /// <param name="all">For a container, every entry a scene reader recognizes.</param>
+    /// <param name="output">A destination directory, or an exact file name for a single input.</param>
+    /// <param name="options">The Shared writer, scale, overwrite and layer options.</param>
+    /// <param name="game">The game whose units apply, or null.</param>
+    /// <param name="dataRoots">Data folders companions resolve from, earlier first; null or empty infers them.</param>
+    /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
+    /// <param name="cancellationToken">Cancels planning, reading, writing and external execution.</param>
+    /// <param name="toolSettings">The shared external-tool settings, or null for the default per-user store.</param>
+    /// <param name="readers">The reader registry; null uses <see cref="BethesdaSceneRegistration.CreateReaders" />.</param>
+    /// <returns>The Shared per-item results; returned handles are retired before the sources close.</returns>
+    /// <exception cref="SceneUsageException">The selection does not fit the input (see the type remarks).</exception>
+    /// <exception cref="FileNotFoundException">The input does not exist.</exception>
+    public static async Task<ModelConvertResult> ConvertAsync(string input, string? entry, bool all, string output,
+        ModelConvertOptions options, string? game, IReadOnlyList<string>? dataRoots = null,
+        ModelMemoryGate? memory = null, CancellationToken cancellationToken = default,
+        ExternalToolSettings? toolSettings = null, ModelSourceRegistry? readers = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(input);
+        ArgumentNullException.ThrowIfNull(options);
+        if (entry is not null && all)
+        {
+            throw new SceneUsageException(EntryExcludesAll);
+        }
+
+        var full = Path.GetFullPath(input);
+        IAssetSource source;
+        IAsyncEnumerable<ModelInputItem> inputs;
+        if (Directory.Exists(full))
+        {
+            if (entry is not null || all)
+            {
+                throw new SceneUsageException(SelectionNeedsContainer);
+            }
+
+            source = new FolderAssetSource(full);
+            inputs = ModelInputExpansion.DirectoryAsync(source, full, cancellationToken: cancellationToken);
+        }
+        else if (!File.Exists(full))
+        {
+            throw new FileNotFoundException("The scene input must be an existing file or directory.", full);
+        }
+        else if (BethesdaModelWorkflow.IsArchive(full))
+        {
+            if (entry is null && !all)
+            {
+                throw new SceneUsageException(ContainerNeedsSelection);
+            }
+
+            var wanted = entry is null ? null : AssetPath.Normalize(entry.Replace('\\', '/'));
+            var archive = new SceneArchiveSource(full);
+            source = archive;
+            inputs = ModelInputExpansion.ContainerAsync(archive, full,
+                wanted is null ? null : candidate => archive.PathComparer.Equals(candidate.Reference.Path, wanted),
+                explicitlyNamed: wanted is not null, cancellationToken: cancellationToken);
+        }
+        else
+        {
+            if (entry is not null || all)
+            {
+                throw new SceneUsageException(SelectionNeedsContainer);
+            }
+
+            var opened = await BethesdaModelWorkflow.OpenSingleAsync(full, null, cancellationToken).ConfigureAwait(false);
+            source = opened.Source;
+            inputs = Single(opened.Item);
+        }
+
+        await using (source.ConfigureAwait(false))
+        {
+            var install = ClassicModelInstall.Detect(full);
+            await using var companions = OpenCompanions(full, dataRoots, install);
+            var request = new ModelConvertRequest(
+                await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false),
+                _ => BethesdaSceneRegistration.CreateCache(), item => EstimateMemory(item, cancellationToken),
+                appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
+                companionResolver: new ModelCompanionResolver(companions.ResolveAsync));
+            var writers = BethesdaModelWorkflow.CreateWriters(toolSettings);
+            var result = await new ModelConvertOperation(
+                    new ModelOutputPlanner(readers ?? BethesdaSceneRegistration.CreateReaders(), writers), writers,
+                    memory ?? ModelProcessMemoryObserver.CreateGate())
+                .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+            await BethesdaModelWorkflow.RetireReturnedResourcesAsync(result).ConfigureAwait(false);
+            return result;
+        }
+    }
+
+    /// <summary>
+    ///     The <c>dimension:</c> value of a completed inspection: the dimension rule (<see cref="SceneDimension" />) of the
+    ///     registered reader whose format id the document carries, or <see cref="SceneDimension.NotDeclared" />.
+    /// </summary>
+    /// <param name="result">The inspection result.</param>
+    /// <param name="readers">The registry the inspection used; null uses <see cref="BethesdaSceneRegistration.CreateReaders" />.</param>
+    /// <returns>The value, or null when the inspection read no document.</returns>
+    public static string? DescribeDimension(ModelInfoResult result, ModelSourceRegistry? readers = null)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.Document is not { } document)
+        {
+            return null;
+        }
+
+        foreach (var registration in (readers ?? BethesdaSceneRegistration.CreateReaders()).Registrations)
+        {
+            if (string.Equals(registration.FormatId, document.Format, StringComparison.Ordinal))
+            {
+                return SceneDimension.Describe((registration.Reader as IModelSourceFormatMetadataProvider)?.FormatMetadata);
+            }
+        }
+
+        return SceneDimension.NotDeclared;
+    }
+
+    /// <summary>
+    ///     Opens the classic companions for a scene input: over the explicit data roots, else the detected install root
+    ///     followed by the input's own folder (a directory input is its own folder).
+    /// </summary>
+    /// <param name="fullPath">The input's full path.</param>
+    /// <param name="dataRoots">Explicit data roots, or null or empty to infer.</param>
+    /// <param name="install">The classic install the input sits in, or null.</param>
+    /// <returns>The companion source the caller owns and disposes.</returns>
+    /// <exception cref="DirectoryNotFoundException">An explicit data root does not exist.</exception>
+    internal static ClassicModelCompanions OpenCompanions(string fullPath, IReadOnlyList<string>? dataRoots,
+        ClassicModelInstall? install)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        if (dataRoots is { Count: > 0 })
+        {
+            return ClassicModelCompanions.OpenDataRoots(ClassicModelCompanions.ChooseDataRoots(fullPath, dataRoots),
+                Bs6SceneMemory.MeshCompanionAllowance);
+        }
+
+        var roots = new List<string>(2);
+        if (install is not null)
+        {
+            roots.Add(install.Root);
+        }
+
+        var own = Directory.Exists(fullPath) ? fullPath : Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(own))
+        {
+            roots.Add(own);
+        }
+
+        return ClassicModelCompanions.OpenDataRoots(roots, Bs6SceneMemory.MeshCompanionAllowance);
+    }
+
+    /// <summary>Yields one already planned item.</summary>
+    private static async IAsyncEnumerable<ModelInputItem> Single(ModelInputItem item)
+    {
+        await Task.CompletedTask.ConfigureAwait(false);
+        yield return item;
+    }
+
+    /// <summary>Opens one item, bounding archive extraction before Shared's probe opens its source.</summary>
+    private static async Task<BethesdaModelWorkflow.OpenedModel> OpenSingleAsync(string full, string? entry,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (entry is null)
+        {
+            return await BethesdaModelWorkflow.OpenSingleAsync(full, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        var wanted = AssetPath.Normalize(entry.Replace('\\', '/'));
+        var archive = new SceneArchiveSource(full);
+        try
+        {
+            var directory = wanted.Contains('/', StringComparison.Ordinal) ? wanted[..wanted.LastIndexOf('/')] : null;
+            await foreach (var candidate in archive.EnumerateAsync(directory, cancellationToken).ConfigureAwait(false))
+            {
+                if (archive.PathComparer.Equals(candidate.Reference.Path, wanted))
+                {
+                    var item = ModelInputItem.ContainerEntry(new ModelSourceItem(archive, candidate), full,
+                        candidate.Reference.Path, explicitlyNamed: true);
+                    return new BethesdaModelWorkflow.OpenedModel(archive, item);
+                }
+            }
+
+            throw new FileNotFoundException($"The archive has no entry '{entry}'.", full);
+        }
+        catch
+        {
+            await archive.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Retires a returned input stream and cache.</summary>
+    private static async ValueTask RetireAsync(Stream? input, IModelReadCacheScope? cache)
+    {
+        try
+        {
+            if (input is not null)
+            {
+                await input.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (cache is not null)
+            {
+                await cache.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+}

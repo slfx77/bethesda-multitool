@@ -1,0 +1,417 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Battlespire;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Xngine;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Catalog;
+using Slfx77.Multitool.Core.Models.Composition;
+using Slfx77.Multitool.Core.Models.Sources;
+
+namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+
+/// <summary>
+///     The Battlespire level scene reader, <c>bmt.battlespire.bs6</c> (cut-2 SCENE-3D plan, slice S1; design section 3.8
+///     and appendix C.1, "BS6 (flats become billboards)"): one level, a loose <c>.BS6</c> or a BS6.BSA entry, read as one
+///     composed 3D document of its placed meshes and flats, registered in the <c>scene</c> registry only
+///     (<see cref="BethesdaSceneRegistration" />).
+/// </summary>
+/// <remarks>
+///     <para>
+///         Reading: the game option must be absent, <c>auto</c> or Battlespire; the level is read under
+///         <see cref="Bs6SceneFormat.MaximumSourceBytes" />, parsed by BMT's <c>Bs6File</c> and located chunk by chunk
+///         (<see cref="Bs6SceneLevel" />; a GNRL chunk that does not span the level is refused). Each distinct LFIL name an
+///         in-range OBJD uses is read once as its cut-1c XnGine document (<see cref="Bs6SceneMeshes" />, through the
+///         context's companion resolver: 3D.BSA, 3D.BS6, loose), each distinct FLAD sprite becomes one billboard quad
+///         document (<see cref="Bs6SceneSprites" />, BSI.BSA), and the placements are composed through Shared's
+///         <c>ModelSceneComposer</c> (<see cref="Bs6SceneComposition" />) with the transforms of
+///         <see cref="Bs6SceneUnits" />. A level that places nothing at all is declined (NotSupported).
+///     </para>
+///     <para>
+///         The document: the composition re-stated under this format id and the level's stem, with the meshes' units and
+///         basis, the level's path and SHA-256 as provenance, the composed nodes, meshes, materials, images, palettes and
+///         extras, the five default-off include layer sets (<see cref="SceneLayerKinds" />; all empty: lights stay native
+///         rows until SA-L1, and a level has no marker, collision, editor or terrain node yet), each distinct placed
+///         document's native rows and diagnostics once (re-targeted through its first placement), and the scene's own
+///         rows (<see cref="Bs6SceneNativeState" />) and diagnostics (<see cref="Bs6SceneDiagnostics" />). The census is
+///         every chunk (<see cref="Bs6SceneCoverage" />). The per-item cache scope is passed to the mesh reads, which
+///         take no state from it.
+///     </para>
+///     <para>
+///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the mesh reads and the sprites build
+///         their images from headers alone and never reach the codec, so <see cref="SupportsInspectionWithoutPixelDecoding" />
+///         holds; everything else is the same document a conversion read builds.
+///     </para>
+/// </remarks>
+public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
+{
+    /// <summary>The largest level the reader loads (<see cref="Bs6SceneFormat.MaximumSourceBytes" />).</summary>
+    public const int MaximumSourceBytes = Bs6SceneFormat.MaximumSourceBytes;
+
+    private readonly IXnGineTextureCodec _codec;
+
+    /// <summary>Creates the reader with the production pixel codec.</summary>
+    public Bs6SceneModelReader()
+        : this(XnGineTextureCodec.Instance)
+    {
+    }
+
+    /// <summary>Creates the reader with a given pixel codec (a spy in tests).</summary>
+    /// <param name="codec">Every pixel operation the mesh and sprite reads perform.</param>
+    internal Bs6SceneModelReader(IXnGineTextureCodec codec)
+    {
+        ArgumentNullException.ThrowIfNull(codec);
+        _codec = codec;
+    }
+
+    /// <inheritdoc />
+    public string FormatId => Bs6SceneFormat.FormatId;
+
+    /// <inheritdoc />
+    public bool SupportsInspectionWithoutPixelDecoding => true;
+
+    /// <inheritdoc />
+    public ModelSourceFormatMetadata FormatMetadata => Bs6SceneFormat.Metadata;
+
+    /// <inheritdoc />
+    public ModelProbeResult Probe(ModelSourceCandidate candidate)
+    {
+        return Bs6SceneModelProbe.Probe(candidate);
+    }
+
+    /// <inheritdoc />
+    public ModelReadResult Read(ModelSourceItem item, ModelReadContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
+        {
+            throw new ArgumentException("The reader and context must borrow the same source occurrence.", nameof(item));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireBattlespire(context.AppOptions);
+        if (item.Length > MaximumSourceBytes)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The level declares {item.Length} bytes, more than the reader's {MaximumSourceBytes}-byte budget."));
+        }
+
+        context = WithCancellationAwareResolver(context);
+        var bytes = ReadBounded(context.Input, MaximumSourceBytes, cancellationToken);
+        var fileName = Path.GetFileName(item.Reference.Path);
+        var level = Bs6SceneLevel.Parse(bytes, fileName);
+        var file = level.File;
+        _ = Bs6SceneMemory.Measure(file, cancellationToken);
+        var meshes = new Bs6SceneMeshes(item, fileName, context, _codec, cancellationToken);
+        var sprites = new Bs6SceneSprites(item, context, _codec, cancellationToken);
+
+        var objectMeshes = new Bs6SceneMesh?[file.Objects.Count];
+        for (var k = 0; k < objectMeshes.Length; k++)
+        {
+            var index = file.Objects[k].MeshIndex;
+            if (index >= 0 && index < file.MeshNames.Count)
+            {
+                objectMeshes[k] = meshes.Resolve(file.MeshNames[index]);
+            }
+        }
+
+        var flatSprites = new Bs6SceneSprite?[file.Flats.Count];
+        for (var k = 0; k < flatSprites.Length; k++)
+        {
+            if (!string.IsNullOrEmpty(file.Flats[k].FileName))
+            {
+                flatSprites[k] = sprites.Resolve(file.Flats[k].FileName);
+            }
+        }
+
+        var placements = Bs6SceneComposition.Placements(file, objectMeshes, flatSprites);
+        if (placements.Count == 0)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"'{fileName}' places none of its {file.Objects.Count} placements and {file.Flats.Count} flats: no mesh " +
+                $"or sprite resolves through the companions (3D.BSA, 3D.BS6, loose .3D, BSI.BSA)."));
+        }
+
+        var name = Path.GetFileNameWithoutExtension(fileName);
+        var composed = Bs6SceneComposition.Compose(name, placements, item.Reference.ToString(), cancellationToken);
+        var document = Restate(item, context, level, composed, objectMeshes, flatSprites, meshes.Resolved,
+            sprites.Resolved, cancellationToken);
+        var coverage = Bs6SceneCoverage.Build(item.Reference, level,
+            objectMeshes.Select(static mesh => mesh is { IsResolved: true }).ToList(),
+            objectMeshes.Select((mesh, k) => mesh is { IsResolved: true } ? null : ObjectReason(file, k, mesh)).ToList(),
+            flatSprites.Select(static sprite => sprite is { IsResolved: true }).ToList(),
+            flatSprites.Select(static sprite => sprite is { IsResolved: true } ? null : sprite?.Reason ?? "the flat names no sprite")
+                .ToList(),
+            cancellationToken);
+        return new ModelReadResult(document, coverage);
+    }
+
+    /// <summary>Retains the borrowed dependencies and checks cancellation even when a resolver returns no candidates.</summary>
+    private static ModelReadContext WithCancellationAwareResolver(ModelReadContext context)
+    {
+        return new ModelReadContext(context.Item, context.Input, context.CacheScope, context.NativeDetail,
+            context.AppOptions, async (owner, name, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                var result = await context.CompanionResolver(owner, name, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                return result;
+            }, context.Purpose);
+    }
+
+    /// <summary>
+    ///     Copies at most <paramref name="maximumBytes" /> from a stream and leaves it open.
+    /// </summary>
+    /// <param name="input">The stream.</param>
+    /// <param name="maximumBytes">The budget.</param>
+    /// <param name="cancellationToken">Cancels between reads.</param>
+    /// <returns>The bytes.</returns>
+    /// <exception cref="NotSupportedException">The stream holds more than <paramref name="maximumBytes" />.</exception>
+    internal static byte[] ReadBounded(Stream input, int maximumBytes, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var output = new MemoryStream();
+        var buffer = new byte[64 * 1024];
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var count = input.Read(buffer, 0, (int)Math.Min(buffer.Length, (long)maximumBytes - output.Length + 1));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (count == 0)
+            {
+                break;
+            }
+
+            if (output.Length + count > maximumBytes)
+            {
+                throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                    $"The input exceeds its {maximumBytes}-byte budget."));
+            }
+
+            output.Write(buffer, 0, count);
+        }
+
+        return output.ToArray();
+    }
+
+    /// <summary>
+    ///     Refuses a <c>bmt.game</c> option that names another game than Battlespire (absent and <c>auto</c> pass): BS6
+    ///     levels are Battlespire's, so the user asserted a game the file cannot belong to.
+    /// </summary>
+    /// <param name="options">The read's app options.</param>
+    /// <exception cref="ArgumentException">The option names another game.</exception>
+    internal static void RequireBattlespire(IReadOnlyDictionary<string, string> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!options.TryGetValue(BethesdaModelRegistration.GameOption, out var value) ||
+            string.Equals(value.Trim(), "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (XnGineGameIdentity.TryParseXnGineGame(value, out var game) && game == BethesdaGame.Battlespire)
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            $"A BS6 level is Battlespire's; the {BethesdaModelRegistration.GameOption} option '{value}' names another game.",
+            nameof(options));
+    }
+
+    private static string ObjectReason(Bs6File file, int k, Bs6SceneMesh? mesh)
+    {
+        var index = file.Objects[k].MeshIndex;
+        return index < 0 || index >= file.MeshNames.Count
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"IDFI {index} indexes outside the level's {file.MeshNames.Count}-name mesh list")
+            : mesh?.Reason ?? "the mesh did not resolve";
+    }
+
+    private static ModelDocument Restate(ModelSourceItem item, ModelReadContext context, Bs6SceneLevel level,
+        ModelCompositionResult composed, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
+        IReadOnlyList<Bs6SceneSprite?> flatSprites, IReadOnlyList<Bs6SceneMesh> meshes,
+        IReadOnlyList<Bs6SceneSprite> sprites, CancellationToken cancellationToken)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var scene = composed.Document;
+        var firstMaps = Bs6SceneComposition.FirstMaps(composed);
+        var native = new List<SceneNativeState>(scene.NativeStates);
+        var placedDiagnostics = new List<(string Owner, SceneDiagnostic Diagnostic)>();
+        var meshRows = new JsonArray();
+        var placementCounts = new Dictionary<Bs6SceneMesh, int>(ReferenceEqualityComparer.Instance);
+        foreach (var placed in objectMeshes)
+        {
+            if (placed is not null)
+            {
+                placementCounts[placed] = placementCounts.GetValueOrDefault(placed) + 1;
+            }
+        }
+
+        foreach (var mesh in meshes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var row = new JsonObject
+            {
+                ["name"] = mesh.ListName,
+                ["requested"] = mesh.RequestedName,
+                ["companion"] = mesh.Item?.Reference.Path,
+                ["recordBytes"] = mesh.RecordBytes,
+                ["placements"] = placementCounts.GetValueOrDefault(mesh),
+                ["resolved"] = mesh.IsResolved,
+                ["reason"] = mesh.Reason
+            };
+            if (mesh is { Document: { } document, Placement: { } placement } && firstMaps.TryGetValue(placement, out var map))
+            {
+                row["nativeRows"] = new JsonArray(native.Count, document.NativeStates.Count);
+                foreach (var state in document.NativeStates)
+                {
+                    native.Add(Bs6SceneNativeState.Retarget(state, map.Map(state.Target)));
+                }
+
+                row["diagnosticCodes"] = new JsonArray(document.Diagnostics
+                    .Select(static diagnostic => (JsonNode?)diagnostic.Code).ToArray());
+                placedDiagnostics.AddRange(document.Diagnostics.Select(diagnostic => (mesh.RequestedName, diagnostic)));
+            }
+
+            meshRows.Add(row);
+        }
+
+        foreach (var sprite in sprites)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (sprite is { Document: { } document, Placement: { } placement } &&
+                firstMaps.TryGetValue(placement, out var map))
+            {
+                foreach (var state in document.NativeStates)
+                {
+                    native.Add(Bs6SceneNativeState.Retarget(state, map.Map(state.Target)));
+                }
+
+                placedDiagnostics.AddRange(document.Diagnostics.Select(diagnostic => (sprite.Name, diagnostic)));
+            }
+        }
+
+        native.Add(Bs6SceneNativeState.Level(level, item.Reference, context.NativeDetail));
+        native.Add(Bs6SceneNativeState.Placements(level, objectMeshes));
+        native.Add(Bs6SceneNativeState.Flats(level, flatSprites));
+        native.Add(Bs6SceneNativeState.Lights(level));
+        native.Add(Bs6SceneNativeState.Meshes(meshRows));
+
+        var sceneDiagnostics = SceneDiagnostics(level, objectMeshes, flatSprites, sprites, scene, culture);
+        var diagnostics = new List<SceneDiagnostic>(scene.Diagnostics);
+        if (diagnostics.Count + placedDiagnostics.Count + sceneDiagnostics.Count + 1 <= ModelDocument.MaximumDiagnostics)
+        {
+            diagnostics.AddRange(placedDiagnostics.Select(static entry => entry.Diagnostic));
+        }
+        else
+        {
+            foreach (var group in placedDiagnostics.GroupBy(static entry => entry.Diagnostic.Code, StringComparer.Ordinal))
+            {
+                var owners = group.Select(static entry => entry.Owner).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                diagnostics.Add(Bs6SceneDiagnostics.Create(group.Key, string.Create(culture,
+                    $"raised by {owners.Count} placed document(s): {string.Join(", ", owners.Take(16))}" +
+                    $"{(owners.Count > 16 ? ", ..." : string.Empty)} (aggregated; read a mesh alone with mesh info for its message)")));
+            }
+
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.MeshDiagnosticsAggregated, string.Create(culture,
+                $"{placedDiagnostics.Count} diagnostics of the placed documents are aggregated by code to stay inside the " +
+                $"document's {ModelDocument.MaximumDiagnostics}-diagnostic bound")));
+        }
+
+        diagnostics.AddRange(sceneDiagnostics);
+        return new ModelDocument(Bs6SceneFormat.FormatId, scene.Name, scene.Scenes, scene.Nodes, scene.Meshes,
+            materials: scene.Materials, images: scene.Images, samplers: scene.Samplers, animations: scene.Animations,
+            defaultSceneIndex: scene.DefaultSceneIndex, sourceIdentity: item.Reference.ToString(),
+            extrasJson: scene.ExtrasJson, skins: scene.Skins, diagnostics: diagnostics, units: Bs6SceneUnits.Units,
+            sourceBasis: Bs6SceneUnits.Basis, nativeStates: native,
+            layerSets: scene.LayerSets.Concat(SceneLayerKinds.CreateLayerSets(static _ => [])),
+            palettes: scene.Palettes, cameras: scene.Cameras)
+        {
+            SourceProvenance = new SceneSourceProvenance(item.Reference.Path, level.Sha256),
+            ReflectedFaces = scene.ReflectedFaces
+        };
+    }
+
+    private static List<SceneDiagnostic> SceneDiagnostics(Bs6SceneLevel level, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
+        IReadOnlyList<Bs6SceneSprite?> flatSprites, IReadOnlyList<Bs6SceneSprite> sprites, ModelDocument scene,
+        CultureInfo culture)
+    {
+        var file = level.File;
+        var diagnostics = new List<SceneDiagnostic>();
+        var outOfRange = file.Objects.Count(placed => placed.MeshIndex < 0 || placed.MeshIndex >= file.MeshNames.Count);
+        if (outOfRange > 0)
+        {
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.PlacementOutOfRange, string.Create(culture,
+                $"{outOfRange} placement(s) index outside the level's {file.MeshNames.Count}-name mesh list and are kept in " +
+                $"{Bs6SceneNativeState.PlacementsKind} only")));
+        }
+
+        var unresolved = objectMeshes.Where(static mesh => mesh is { IsResolved: false }).ToList();
+        if (unresolved.Count > 0)
+        {
+            var names = unresolved.Select(static mesh => mesh!).DistinctBy(static mesh => mesh.ListName,
+                StringComparer.OrdinalIgnoreCase).ToList();
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.MeshUnresolved, string.Create(culture,
+                $"{unresolved.Count} placement(s) of {names.Count} mesh name(s) resolve to no placeable mesh and are kept " +
+                $"in {Bs6SceneNativeState.PlacementsKind} only: " +
+                $"{string.Join("; ", names.Take(16).Select(static mesh => mesh.ListName + " (" + mesh.Reason + ")"))}" +
+                $"{(names.Count > 16 ? "; ..." : string.Empty)}")));
+        }
+
+        var unplacedFlats = flatSprites.Count(static sprite => sprite is { IsResolved: false });
+        if (unplacedFlats > 0)
+        {
+            var names = sprites.Where(static sprite => !sprite.IsResolved).ToList();
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatUnresolved, string.Create(culture,
+                $"{unplacedFlats} flat(s) name a sprite that resolves to nothing: " +
+                $"{string.Join("; ", names.Take(16).Select(static sprite => sprite.Name + " (" + sprite.Reason + ")"))}")));
+        }
+
+        var placedFlats = flatSprites.Count(static sprite => sprite is { IsResolved: true });
+        if (placedFlats > 0)
+        {
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatsAssumed, string.Create(culture,
+                $"{placedFlats} flat(s) are billboard quads: {Bs6SceneSprites.SizeRule}; facing AxialY " +
+                $"({Bs6SceneSprites.FacingEvidence}); the writers keep the rest pose and report the facing Degraded")));
+        }
+
+        var scaled = file.Flats.Where((flat, k) => flatSprites[k] is { IsResolved: true } && flat.Scale != 0).Count();
+        if (scaled > 0)
+        {
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatScaleUnapplied, string.Create(culture,
+                $"{scaled} placed flat(s) carry a non-zero SCAL; it is kept in {Bs6SceneNativeState.FlatsKind} and not " +
+                $"applied (SCAL is not the size: 0 on 2,262 of 2,272 retail flats)")));
+        }
+
+        var frame0 = sprites.Where(static sprite => sprite.IsFrame0).Select(static sprite => sprite.Name).ToList();
+        if (frame0.Count > 0)
+        {
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatFrame0, string.Create(culture,
+                $"{frame0.Count} flat sprite(s) hold more than frame 0 and show image 0 frame 0 (derivation " +
+                $"{XnGineModelTextures.Frame0Recipe}, Degraded in both writers): {string.Join(", ", frame0.Take(16))}")));
+        }
+
+        if (file.Lights.Count > 0)
+        {
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.LightsNative, string.Create(culture,
+                $"{file.Lights.Count} light(s) are kept as native rows ({Bs6SceneNativeState.LightsKind}: position, " +
+                $"brightness, radius) until Shared's SceneLight (SA-L1); none is drawn")));
+        }
+
+        var distinctImages = scene.Images.Select(static image => image.Source?.Original?.Sha256)
+            .Distinct(StringComparer.Ordinal).Count();
+        if (distinctImages < scene.Images.Count)
+        {
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.ImagesPerMesh, string.Create(culture,
+                $"{scene.Images.Count} image rows carry {distinctImages} distinct originals: an image used by several " +
+                $"placed meshes is carried once per mesh document (the composer shares resources per document); each " +
+                $"draws identically")));
+        }
+
+        return diagnostics;
+    }
+}
