@@ -17,6 +17,12 @@ namespace BethesdaMultitool;
 ///         kind the next source also contains keeps its decision and a kind new to it arrives checked.
 ///     </para>
 ///     <para>
+///         The control sits in the gallery's toolbar, so its counts are the gallery's: the LIST of kinds is the
+///         whole source's (a kind that left the list would come back checked, see
+///         <see cref="AssetKindCensus.Scoped" />), but each count is the number of that kind among the open
+///         folder's direct files, zero included. The tree status line still reports the source-wide figure.
+///     </para>
+///     <para>
 ///         Checks live in the source selection, not in the tree, so hiding and re-showing a node never loses
 ///         its export check.
 ///     </para>
@@ -44,12 +50,30 @@ public sealed partial class AssetBrowserTab
     /// <remarks>The caller applies the result: the tree is not attached yet, so a re-projection here would be wasted.</remarks>
     private void RefreshKindOptions(AssetNode root)
     {
-        var census = AssetKindCensus.Present(root);
-        _presentKinds = census.Select(entry => entry.Kind).ToArray();
-        _replacingKindOptions = true;
-        try { _assetTypes.ReplaceOptions(AssetKindLabels.CreateFilterOptions(census)); }
-        finally { _replacingKindOptions = false; }
+        _presentKinds = AssetKindCensus.Present(root).Select(entry => entry.Kind).ToArray();
+        ReplaceKindOptions();
         _kindFilter = DeriveKindFilter();
+    }
+
+    /// <summary>Re-counts the listed kinds after the gallery opens another folder; the list and every decision stay.</summary>
+    /// <remarks>Only the counts change, so the Shared selection keeps its checks and the derived filter is unchanged.</remarks>
+    private void RefreshKindCounts()
+    {
+        if (_presentKinds.Length == 0) return;
+        ReplaceKindOptions();
+    }
+
+    /// <summary>
+    ///     Publishes the source's kinds, each counted over exactly the files the gallery filters: the open folder's
+    ///     direct files, or none before a folder is open.
+    /// </summary>
+    private void ReplaceKindOptions()
+    {
+        IReadOnlyList<AssetNode> scope = _galleryProjection?.Items ?? Array.Empty<AssetNode>();
+        var options = AssetKindLabels.CreateFilterOptions(AssetKindCensus.Scoped(_presentKinds, scope));
+        _replacingKindOptions = true;
+        try { _assetTypes.ReplaceOptions(options); }
+        finally { _replacingKindOptions = false; }
     }
 
     /// <summary>Applies a user's checkbox change to the tree and gallery.</summary>

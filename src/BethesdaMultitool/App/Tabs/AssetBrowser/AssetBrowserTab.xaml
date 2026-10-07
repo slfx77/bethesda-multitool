@@ -110,8 +110,14 @@
                     AutomationProperties.AutomationId="Assets.Images.Filter">
                   <browsing:BrowserFilterToolbar.Filters>
                     <StackPanel Spacing="8" MinWidth="208" MaxWidth="400">
-                      <!--  Shared asset-type visibility filter; BMT supplies the kinds and counts and owns the predicate.  -->
+                      <!--  Shared asset-type visibility filter; BMT supplies the kinds and counts and owns the predicate.
+                            The kinds are the whole source's, the counts the open folder's (AssetKindCensus.Scoped).  -->
                       <browsing:BrowserTypeFilterControl x:Name="AssetTypeFilters" />
+                      <TextBlock x:Name="AssetTypeScopeText" TextWrapping="Wrap"
+                          Style="{StaticResource CaptionTextBlockStyle}"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                          live:RuntimeLocalization.Uid="AssetTypeFilter_Scope"
+                          AutomationProperties.AutomationId="Assets.Types.Scope" />
                       <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                       <Button x:Name="ClearThumbnailCacheButton" HorizontalAlignment="Stretch"
                           Click="ClearThumbnailCache_Click"
@@ -159,6 +165,7 @@
                         own zoom row is the toggle.  -->
                   <images:ImagePreviewControl x:Name="ImagePreview" Grid.Row="0" Visibility="Collapsed"
                                               FilteringEnabled="False"
+                                              SizeChanged="ImagePreview_SizeChanged"
                                               AutomationProperties.AutomationId="Assets.Image.Preview" />
 
                   <Grid x:Name="ShadowkeyPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
@@ -300,7 +307,8 @@
                       Text="" />
                   </Grid>
 
-                  <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets).  -->
+                  <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets). The toggle lays
+                        every frame out at once in equal cells (SpriteSheetLayout) and flows again with the pane.  -->
                   <StackPanel x:Name="ImageFramePanel" Grid.Row="1" Margin="0,8,0,0"
                               Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
                     <NumberBox x:Name="ImageFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
@@ -308,6 +316,10 @@
                                live:RuntimeLocalization.Uid="AssetPreview_Frame"
                                ValueChanged="ImageFrame_ValueChanged"
                                AutomationProperties.AutomationId="Assets.Image.Frame" />
+                    <ToggleButton x:Name="ImageSheetToggle" VerticalAlignment="Bottom"
+                                  live:RuntimeLocalization.Uid="AssetPreview_SpriteSheet"
+                                  Checked="ImageSheetToggle_Changed" Unchecked="ImageSheetToggle_Changed"
+                                  AutomationProperties.AutomationId="Assets.Image.SpriteSheet" />
                   </StackPanel>
 
                   <TextBlock
