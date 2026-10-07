@@ -24,6 +24,7 @@ Order of operations in the writer (ModelGltfLowering.Apply, lines 18-62):
      sets (SceneGltfSkinBuilder.AddInfluences), node matrices as M11..M44 (MatrixJson).
 """
 
+import collections
 import math
 
 import numpy as np
@@ -387,6 +388,148 @@ def normalize_weights(weights, stride, vertex_count):
     return out.reshape(-1), float(np.abs(sums - 1).max()) if vertex_count else 0.0
 
 
+def _ordered_sum(columns):
+    """Sequential binary64 sum in lane order (C# ``sum += weight``), one vertex per row."""
+    total = np.zeros(columns.shape[0], dtype=np.float64)
+    for lane in range(columns.shape[1]):
+        total = total + columns[:, lane]
+    return total
+
+
+def glb_written_weights(weights, joints, stride, vertex_count):
+    """The WEIGHTS lanes the GLB writer stores, signed lanes and duplicate joints included.
+
+    Restated from Shared 4b9b26f4 ``ModelGltfGeometry.NormalizeWeights`` (ModelGltfGeometry.cs lines 565-665) and
+    ``ModelGltfSignedLanes`` (ModelGltfSignedLanes.cs: Classify lines 70-104, Lowered 110-113, WrittenWeight 121-125,
+    TryMergeDuplicateJoints 154-197, MergedWeight 203-208); signed lanes since Shared c1adabed, duplicate-joint merging
+    since 8ca8c5e2 (fix 4), with 623669f8 and d0e851e8. Per vertex, with S the ordered binary64 sum of all lanes and P
+    that of the positive lanes:
+
+    * valid (every lane finite with a nonnegative joint, no joint on two positive lanes, no negative lane on a joint a
+      positive lane uses, and P > 0 when a lane is negative, else S > 0) and unsigned: S == 1 keeps the lanes,
+      otherwise each lane becomes (float)(w / S);
+    * valid and signed (a negative lane): the negative lane is written 0 in its own slot, each positive lane
+      (float)(w / P), a zero lane unchanged (Lowered);
+    * invalid but every lane finite and nonnegative with a nonnegative joint, S finite and positive, and a joint on two
+      or more positive lanes: those lanes are summed in binary64 into the joint's first positive slot, its later
+      slots written 0 (joint kept), then every lane (float)(m) when S == 1, else (float)(m / S) (MergedWeight);
+    * anything else, or a positive contribution that rounds to 0, makes the whole item Unsupported (no GLB).
+
+    Returns (expected float32 lanes flat, max |S - 1| over written vertices, info) with info counting the signed,
+    merged and unsupported vertices and naming the first unsupported one."""
+    w32 = np.asarray(weights, dtype=np.float32).reshape(vertex_count, stride)
+    j = np.asarray(joints, dtype=np.int64).reshape(vertex_count, stride)
+    w = w32.astype(np.float64)
+    info = {'signedVertices': 0, 'mergedVertices': 0, 'unsupportedVertices': 0, 'firstUnsupported': None}
+    if vertex_count == 0:
+        return w32.reshape(-1), 0.0, info
+    with np.errstate(invalid='ignore', over='ignore', divide='ignore'):
+        total = _ordered_sum(w)
+        positive = _ordered_sum(np.where(w > 0, w, 0.0))
+    signed = (w < 0).any(axis=1)
+    duplicate_positive = np.zeros(vertex_count, dtype=bool)
+    negative_on_positive = np.zeros(vertex_count, dtype=bool)
+    for a in range(stride):
+        for b in range(stride):
+            if a == b:
+                continue
+            same = j[:, a] == j[:, b]
+            if a < b:
+                duplicate_positive |= same & (w[:, a] > 0) & (w[:, b] > 0)
+            negative_on_positive |= same & (w[:, a] < 0) & (w[:, b] > 0)
+    valid = (np.isfinite(w32).all(axis=1) & (j >= 0).all(axis=1) & ~duplicate_positive & ~negative_on_positive &
+             np.isfinite(total) & np.where(signed, positive > 0, total > 0))
+    out = w32.copy()
+    with np.errstate(invalid='ignore', over='ignore', divide='ignore'):
+        lowered = signed & valid
+        if lowered.any():
+            quotient = (w[lowered] / positive[lowered][:, None]).astype(np.float32)
+            out[lowered] = np.where(w[lowered] < 0, np.float32(0), np.where(w[lowered] > 0, quotient, w32[lowered]))
+        normalized = valid & ~signed & (total != 1)
+        if normalized.any():
+            out[normalized] = (w[normalized] / total[normalized][:, None]).astype(np.float32)
+    info['signedVertices'] = int(lowered.sum())
+    written = valid.copy()
+    contributions = w.copy()
+
+    def refuse(vertex, reason):
+        info['unsupportedVertices'] += 1
+        if info['firstUnsupported'] is None:
+            info['firstUnsupported'] = {'vertex': int(vertex), 'joints': j[vertex].tolist(),
+                                        'weights': [float(x) for x in w32[vertex]], 'reason': reason}
+
+    for vertex in np.flatnonzero(~valid):
+        lanes = w[vertex]
+        if not (np.isfinite(w32[vertex]).all() and (lanes >= 0).all() and (j[vertex] >= 0).all()):
+            refuse(vertex, 'a nonfinite or negative lane, or a negative joint, on a vertex that cannot be lowered')
+            continue
+        whole = 0.0
+        for lane in lanes:
+            whole += float(lane)
+        if not math.isfinite(whole) or whole <= 0:
+            refuse(vertex, 'zero or nonfinite lane sum')
+            continue
+        merged = [float(lane) for lane in lanes]
+        duplicated = False
+        for a in range(stride):
+            if merged[a] <= 0:
+                continue
+            for b in range(a + 1, stride):
+                if j[vertex, b] != j[vertex, a] or merged[b] <= 0:
+                    continue
+                merged[a] += merged[b]
+                merged[b] = 0.0
+                duplicated = True
+        if not duplicated:
+            refuse(vertex, 'invalid lanes without a duplicate positive joint to merge')
+            continue
+        values = [np.float32(m) if whole == 1.0 else np.float32(m / whole) for m in merged]
+        if not all(np.isfinite(v) for v in values):
+            refuse(vertex, 'a merged contribution has no finite Float32 value')
+            continue
+        out[vertex] = values
+        contributions[vertex] = merged
+        written[vertex] = True
+        info['mergedVertices'] += 1
+    # NormalizeWeights: "contribution > 0 && normalized == 0" is invalid, the contribution being the merged lane on a
+    # merged vertex (a later duplicate slot contributes 0 and is written 0 by design) and the source lane otherwise.
+    underflow = written & ((contributions > 0) & (out == 0)).any(axis=1)
+    for vertex in np.flatnonzero(underflow):
+        refuse(vertex, 'a positive contribution rounds to Float32 zero')
+    sum_error = float(np.abs(total[written] - 1).max()) if written.any() else 0.0
+    return out.reshape(-1), sum_error, info
+
+
+def writes_unit_vertex_alpha(material):
+    """Shared 4b9b26f4 ModelGltfMaterials.WritesUnitVertexAlpha (lines 88-91) with UnitVertexAlpha (lines 458-466),
+    applied by ModelGltfPrimitives.ApplyCore (lines 233-258; 8ca8c5e2 fix 5): a consuming material whose vertex colors
+    feed ambient and diffuse, lit emissive + ambient + diffuse, unit neutral scale and ``useAlphaForOpacity`` false
+    has every COLOR_0 alpha written as one (RGB unchanged). Read from the dump material's own renderState."""
+    if not material:
+        return False
+    use = (material.get('renderState') or {}).get('vertexColorUse')
+    return (isinstance(use, dict) and use.get('source') == 'AmbientDiffuse' and
+            use.get('lighting') == 'EmissiveAmbientDiffuse' and use.get('useAlphaForOpacity') is False and
+            [float(v) for v in (use.get('neutralScale') or [])] == [1.0, 1.0, 1.0, 1.0])
+
+
+def image_unresolved(image):
+    """Shared 4b9b26f4 ModelGltfImages.IsUnresolved (ModelGltfImages.cs lines 424-428): a source-form image that is not
+    derived and has no original bytes. Legacy (source-free) and derived images are resolved; so is an image record
+    without source fields at all (the hand-built stand-ins of the selfchecks carry only a writer-selected payload)."""
+    return (getattr(image, 'source', None) is not None and getattr(image, 'origin', None) != 'Derived' and
+            getattr(image, 'original', None) is None)
+
+
+def binding_unresolved(images, binding):
+    """ModelGltfMaterials.Unresolved (lines 432-436): only an in-domain binding can be unresolved; an out-of-range
+    index stays for domain validation."""
+    if not binding:
+        return False
+    index = binding.get('imageIndex')
+    return type(index) is int and 0 <= index < len(images) and image_unresolved(images[index])
+
+
 def joint_weight_sets(joints, weights, stride, vertex_count):
     """SceneGltfSkinBuilder.AddInfluences (lines 63-93): sets of four slots, absent trailing slots zero."""
     sets = (stride - 1) // 4 + 1
@@ -543,10 +686,12 @@ def prepare_normal_map(rgba, green_down, companion=None, channel='Red'):
 
 
 def packed_specular_layer(material):
-    """ModelGltfNormalCompanion.Derive (lines 21-52): the single Specular layer whose swizzle alpha is not Alpha.
+    """The SHAPE of ModelGltfNormalCompanion.Derive (Shared 4b9b26f4 ModelGltfNormalCompanion.cs lines 38-48): the
+    single Specular layer whose swizzle alpha is not Alpha, read against the material's summary normal binding.
 
-    Returns (layer index, channel name) or (None, 'Alpha'). Whether Core's summary accepts the candidate is
-    not reproduced; the fidelity row ``normal-map.scalar-packed`` says whether the writer packed it."""
+    Returns (layer index, channel name) or (None, 'Alpha'). Whether Core's summary accepts the candidate is not
+    reproduced here; ``writer_layer_plan`` re-derives the complete decision from the source layers alone, and hop B
+    takes the packed decision from it (this helper remains for callers that hold a summary-shaped material)."""
     source = material.get('source')
     if not source or material.get('normalTexture') is None:
         return None, 'Alpha'
@@ -559,6 +704,389 @@ def packed_specular_layer(material):
     if alpha == 'Alpha':
         return None, 'Alpha'
     return specular[0], alpha
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Source layer programs (multi-layer material image programs), restated from Shared 4b9b26f4. Paths are relative to
+# shared/Multitool.Shared/src/: Core = Slfx77.Multitool.Core/Models/, Media = Slfx77.Multitool.Media/Models/. The
+# writer never lowers source layers itself; it lowers Core's ordinary summary of them (ModelGltfMaterials.PlanCore,
+# Media ModelGltfMaterials.cs lines 112-114: ``summary = ModelGltfNormalCompanion.Derive(original, ...)``,
+# ``candidate = summary?.Material ?? original``), so the expected bindings and factors are that summary, re-derived
+# here from the dump's source layers alone. The dump's own summary fields (texture, normalTexture, specularTexture,
+# emissiveTexture, factors) are never read by these functions.
+
+LAYER_CHANNELS = ('red', 'green', 'blue', 'alpha')
+TEXTURE_CHANNEL_NAMES = ('Red', 'Green', 'Blue', 'Alpha')
+# Core SceneMaterialSummary.Derive (SceneMaterialSummary.cs lines 53-90): role -> (consumed RGBA mask, allowTint).
+PROJECTED_ROLES = {'BaseColor': (15, True), 'Normal': (7, False), 'Specular': (8, True), 'SpecularColor': (7, True),
+                   'MetallicRoughness': (6, True), 'Occlusion': (1, False), 'Transmission': (1, True), 'Glow': (7, True)}
+# Lines 58-64: a Detail, Dark or Decal layer clears the base map (an ordered base-color stack).
+STACK_ROLES = ('Detail', 'Dark', 'Decal')
+# Lines 65-68: roles with no ordinary material field. ModelGltfMaterials.UnrepresentedLayer (Media ModelGltfMaterials.cs
+# lines 325-335, Shared 8ca8c5e2 fix 2) turns the first three into Degraded rows; LightMap stays blocking.
+NO_FIELD_ROLES = ('Parallax', 'Environment', 'EnvironmentMask', 'LightMap')
+UNREPRESENTED_CODES = {'Environment': 'material.environment-unrepresented',
+                       'EnvironmentMask': 'material.environment-mask-unrepresented',
+                       'Parallax': 'material.parallax-unrepresented'}  # UnrepresentedCode, lines 340-348
+# ModelGltfMaterials.SourceIssues line 266: these summary issue groups are lowered elsewhere and produce no row here.
+SKIPPED_ISSUE_GROUPS = ('render-state/alpha', 'normal-green', 'lighting-model', 'glossiness')
+# ModelGltfMaterials.Bindings (lines 416-426): the ordinary bindings in report order, with the summary role feeding each.
+BINDING_ROLES = (('base-color', 'BaseColor'), ('normal', 'Normal'), ('metallic-roughness', 'MetallicRoughness'),
+                 ('specular', 'Specular'), ('specular-color', 'SpecularColor'), ('occlusion', 'Occlusion'),
+                 ('emissive', 'Glow'), ('transmission', 'Transmission'))
+# ValidateOrdinary (lines 743-745): the transfer each ordinary binding is read with; specular is skipped (line 741).
+SRGB_BINDINGS = ('base-color', 'specular-color', 'emissive')
+
+
+def _f32_value(value):
+    """A retained Float32 component as the binary64 value C# reads (SceneBlendTerm.GetComponent)."""
+    with np.errstate(over='ignore', invalid='ignore'):
+        return float(np.float32(value))
+
+
+def _component(vector, channel):
+    try:
+        return _f32_value(vector[channel])
+    except (TypeError, IndexError, ValueError):
+        return math.nan
+
+
+def layer_swizzle_identity(swizzle, channel):
+    """Core SceneTextureLayerProjection.IsIdentitySwizzle (SceneTextureLayerProjection.cs lines 123-132): only the
+    consumed channel's selector is inspected."""
+    return (swizzle or {}).get(LAYER_CHANNELS[channel]) == TEXTURE_CHANNEL_NAMES[channel]
+
+
+def _term_is(term, channel, constant, scale, selector):
+    """SceneTextureLayerProjection.IsFactor (lines 141-149): exact coefficients, the selector only when the scale is
+    nonzero, and alpha's SourceAlpha/DestinationAlpha spelling of the color selectors."""
+    term = term or {}
+    chosen = term.get('input')
+    return (_component(term.get('constant'), channel) == constant and _component(term.get('scale'), channel) == scale and
+            (scale == 0 or chosen == selector or
+             (channel == 3 and ((selector == 'SourceColor' and chosen == 'SourceAlpha') or
+                                (selector == 'DestinationColor' and chosen == 'DestinationAlpha')))))
+
+
+def layer_source_participation(equation, channel):
+    """SceneTextureLayerProjection.TrySourceParticipation (lines 102-117): False for replacement (S*1 + D*0), True for
+    modulation (S*D + D*0, or S*0 + D*S), None for every other equation."""
+    if not isinstance(equation, dict) or equation.get('operation') != 'Add':
+        return None
+    source, destination = equation.get('sourceFactor'), equation.get('destinationFactor')
+    if _term_is(source, channel, 1, 0, 'Zero') and _term_is(destination, channel, 0, 0, 'Zero'):
+        return False
+    if ((_term_is(source, channel, 0, 1, 'DestinationColor') and _term_is(destination, channel, 0, 0, 'Zero')) or
+            (_term_is(source, channel, 0, 0, 'Zero') and _term_is(destination, channel, 0, 1, 'SourceColor'))):
+        return True
+    return None
+
+
+def project_layer_role(layers, role, factor, channels, allow_tint, alpha_routed_layer=None):
+    """Core SceneMaterialSummaryLayers.Project (SceneMaterialSummaryLayers.cs lines 23-76) for one role.
+
+    ``factor`` is the Float32 accumulator before sampling; ``alpha_routed_layer`` names the layer whose alpha selector
+    ModelGltfNormalCompanion.Derive replaces by Alpha in its writer-local candidate (lines 50-55). Per consumed channel:
+    identity selector, a recognized equation, ``before = (usesSource ? factor : 1) * constant`` (an active
+    intermediate clamp, outside [0, 1], refuses), ``value = before * resultScale`` (an active final clamp refuses),
+    ``(float)value`` finite, and for a data role (allowTint false) exactly 1. A second layer of the role is an issue
+    on that later layer and no binding (lines 33-38).
+
+    Returns (layer index or None, projected Float32 factor as four floats, issues as (feature key, reason) pairs)."""
+    selected = None
+    for index, layer in enumerate(layers):
+        if layer.get('role') != role:
+            continue
+        if selected is not None:
+            return None, list(factor), [('layers/%d' % index,
+                                         'Multiple layers for this role require an ordered layer program or image baking.')]
+        selected = index
+    if selected is None:
+        return None, list(factor), []
+    layer = layers[selected]
+    swizzle = dict(layer.get('swizzle') or {})
+    if alpha_routed_layer == selected:
+        swizzle['alpha'] = 'Alpha'
+    key = 'layers/%d' % selected
+    projected = list(factor)
+    for channel in range(4):
+        if not channels & (1 << channel):
+            continue
+        if not layer_swizzle_identity(swizzle, channel):
+            return None, list(factor), [(key, 'Channel selection requires an explicitly derived texture or a richer material binding.')]
+        equation = layer.get('alphaOp' if channel == 3 else 'colorOp') or {}
+        uses_source = layer_source_participation(equation, channel)
+        if uses_source is None:
+            return None, list(factor), [(key, 'This layer equation is not a single sampled-channel multiplication.')]
+        accumulator = factor[channel] if uses_source else 1.0
+        before = accumulator * _component(layer.get('constant'), channel)
+        if equation.get('clamp') and (before < 0 or before > 1):
+            return None, list(factor), [(key, 'Intermediate clamping changes the sampled-channel response and requires layer lowering.')]
+        value = before * _component(layer.get('resultScale'), channel)
+        if layer.get('clampResult') and (value < 0 or value > 1):
+            return None, list(factor), [(key, 'Final clamping changes the sampled-channel response and requires layer lowering.')]
+        rounded = _f32_value(value)
+        if not math.isfinite(value) or not math.isfinite(rounded):
+            return None, list(factor), [(key, 'The layer multiplier exceeds the finite portable scalar domain.')]
+        if not allow_tint and rounded != 1:
+            return None, list(factor), [(key, 'This data-map role cannot fold encoded-channel tint into its existing material control.')]
+        projected[channel] = rounded
+    return selected, projected, []
+
+
+def _vector(value, length, default):
+    if value is None:
+        return [_f32_value(v) for v in default]
+    return [_f32_value(value[i]) for i in range(length)]
+
+
+def _summary_projection(source, alpha_routed_layer=None):
+    """The layer-dependent part of Core SceneMaterialSummary.Derive (SceneMaterialSummary.cs lines 53-95 and the factor
+    domains of lines 119-146), with ``alpha_routed_layer`` as in ``project_layer_role``. Issues outside the layer
+    program (alpha summary, IOR, ambient color, the clipping of specular color, metallic, roughness, transmission and
+    occlusion factors) are not restated: they belong to other checks and none of them selects a binding."""
+    layers = source.get('layers') or []
+    issues = []
+    bound = {}
+    base_factor = _vector(source.get('baseColor'), 4, (1, 1, 1, 1))
+    index, base, found = project_layer_role(layers, 'BaseColor', base_factor, 15, True, alpha_routed_layer)
+    issues += found
+    for layer_index, layer in enumerate(layers):
+        role = layer.get('role')
+        if role in STACK_ROLES:
+            index, base = None, list(base_factor)
+            issues.append(('layers/%d' % layer_index, 'The ordered base-color layer stack requires image baking or a layered material implementation.'))
+        elif role in NO_FIELD_ROLES:
+            issues.append(('layers/%d' % layer_index, 'This role has no equivalent ordinary material field; the original layer remains available to the writer.'))
+    bound['BaseColor'] = index
+    clipped = [min(max(v, 0.0), 1.0) for v in base]
+    if clipped != base:  # UnitColor, lines 177-184
+        issues.append(('base-color', 'The ordinary color factor clips source channels outside [0,1].'))
+    index, _, found = project_layer_role(layers, 'Normal', [1.0] * 4, 7, False, alpha_routed_layer)
+    issues += found
+    bound['Normal'] = index
+    specular_factor = _f32_value(source['specularFactor']) if source.get('specularFactor') is not None else 1.0
+    index, specular, found = project_layer_role(layers, 'Specular', [specular_factor] * 4, 8, True, alpha_routed_layer)
+    issues += found
+    bound['Specular'] = index
+    specular_value = min(max(specular[3], 0.0), 1.0)
+    if specular_value != specular[3]:  # Unit, lines 187-194
+        issues.append(('specular-factor', 'The ordinary factor clips a source scalar outside [0,1].'))
+    specular_color = _vector(source.get('specularColor'), 3, (1, 1, 1)) + [1.0]
+    index, specular_color, found = project_layer_role(layers, 'SpecularColor', specular_color, 7, True, alpha_routed_layer)
+    issues += found
+    bound['SpecularColor'] = index
+    if [max(v, 0.0) for v in specular_color[:3]] != specular_color[:3]:  # Nonnegative, lines 197-204
+        issues.append(('specular-color', 'Negative source channels have no equivalent nonnegative ordinary factor.'))
+    roughness = _f32_value(source['roughnessFactor']) if source.get('roughnessFactor') is not None else 1.0
+    metallic = _f32_value(source['metallicFactor']) if source.get('metallicFactor') is not None else 0.0
+    index, _, found = project_layer_role(layers, 'MetallicRoughness', [1.0, roughness, metallic, 1.0], 6, True, alpha_routed_layer)
+    issues += found
+    bound['MetallicRoughness'] = index
+    index, _, found = project_layer_role(layers, 'Occlusion', [1.0] * 4, 1, False, alpha_routed_layer)
+    issues += found
+    bound['Occlusion'] = index
+    transmission = _f32_value(source['transmissionFactor']) if source.get('transmissionFactor') is not None else 0.0
+    index, _, found = project_layer_role(layers, 'Transmission', [transmission] * 4, 1, True, alpha_routed_layer)
+    issues += found
+    bound['Transmission'] = index
+    emissive_color = _vector(source.get('emissiveColor'), 3, (0, 0, 0)) + [1.0]
+    index, emissive, found = project_layer_role(layers, 'Glow', emissive_color, 7, True, alpha_routed_layer)
+    issues += found
+    bound['Glow'] = index
+    if index is not None and source.get('emissiveColor') is None:  # lines 91-93
+        issues.append(('emissive-color', 'The source has a glow layer without a declared emission color.'))
+    # Emission, lines 211-235: nonnegative color, nonnegative multiplier, MathF scale = max(1, max(r, g, b)), strength
+    # (float)((double)scale * multiplier); a scale other than one (HDR) is an issue, so the writer refuses it.
+    color = [max(v, 0.0) for v in emissive[:3]]
+    if color != emissive[:3]:
+        issues.append(('emissive-color', 'Negative source channels have no equivalent nonnegative ordinary factor.'))
+    multiplier = _f32_value(source['emissiveMultiplier']) if source.get('emissiveMultiplier') is not None else 1.0
+    if multiplier < 0:
+        issues.append(('emissive-multiplier', 'Negative source emission has no equivalent ordinary emission strength.'))
+        multiplier = 0.0
+    scale = max(1.0, max(color[0], max(color[1], color[2])))
+    strength = scale * multiplier
+    if scale != 1:
+        issues.append(('emissive-color', 'HDR emission is split between normalized RGB and strength with Float32 rounding.'))
+    if strength > float(np.finfo(np.float32).max):
+        issues.append(('emissive-multiplier', 'The combined emission multiplier exceeds the finite portable strength domain.'))
+        strength = float(np.finfo(np.float32).max)
+    factors = {'baseColor': clipped, 'specularFactor': specular_value,
+               'specularColorFactor': [max(v, 0.0) for v in specular_color[:3]],
+               'emissiveFactor': [_f32_value(np.float32(v) / np.float32(scale)) for v in color],
+               'emissiveStrength': _f32_value(strength)}
+    return {'bound': bound, 'issues': issues, 'factors': factors}
+
+
+def writer_layer_plan(source):
+    """What the GLB writer does with one material's source layers, re-derived from the source alone.
+
+    1. Core's strict summary projection (``_summary_projection``).
+    2. ModelGltfNormalCompanion.Derive (Media ModelGltfNormalCompanion.cs lines 29-66): when the strict summary binds a
+       normal map and the material has exactly ONE Specular layer whose alpha selector is not Alpha, a candidate with
+       that selector routed to Alpha is projected; it replaces the strict summary only when it binds that layer as
+       specular and carries no issue on it (lines 56-61). The original selector is the packed channel.
+    3. ModelGltfMaterials.SourceIssues (Media ModelGltfMaterials.cs lines 259-310): summary issues grouped by feature;
+       the groups of line 266 are skipped; a ``layers/N`` group of exactly one issue on an Environment,
+       EnvironmentMask or Parallax layer is a Degraded row (UnrepresentedLayer lines 325-335, UnrepresentedCode
+       340-348); every other group (lines 275-277) and, in the second loop (lines 286-309), a layer of a repeated role
+       or a BaseColor layer beside a Detail/Dark/Decal stack, is a blocking limitation, so the writer refuses.
+
+    Returns a dict: ``bindings`` {binding key: layer index or None}, ``factors``, ``packed`` (layer index, channel) or
+    (None, 'Alpha'), ``unrepresented`` [(layer index, role, reason code)], ``blocking`` [(feature, reason)] and
+    ``issueKeys`` (every summary issue key, for the second loop's skip)."""
+    layers = source.get('layers') or []
+    strict = _summary_projection(source)
+    chosen, packed = strict, (None, 'Alpha')
+    specular = [i for i, layer in enumerate(layers) if layer.get('role') == 'Specular']
+    if strict['bound']['Normal'] is not None and len(specular) == 1:
+        selector = (layers[specular[0]].get('swizzle') or {}).get('alpha')
+        if selector != 'Alpha':
+            candidate = _summary_projection(source, alpha_routed_layer=specular[0])
+            feature = 'layers/%d' % specular[0]
+            if candidate['bound']['Specular'] == specular[0] and not any(key == feature for key, _ in candidate['issues']):
+                chosen, packed = candidate, (specular[0], selector)
+    groups = collections.OrderedDict()
+    for key, reason in chosen['issues']:
+        groups.setdefault(key, []).append(reason)
+    blocking, unrepresented = [], []
+    for key, reasons in groups.items():
+        if key in SKIPPED_ISSUE_GROUPS:
+            continue
+        layer_index = int(key[7:]) if key.startswith('layers/') and key[7:].isdigit() else None
+        role = layers[layer_index].get('role') if layer_index is not None and layer_index < len(layers) else None
+        if len(reasons) == 1 and role in UNREPRESENTED_CODES:
+            unrepresented.append((layer_index, role, UNREPRESENTED_CODES[role]))
+        else:
+            blocking.append(('material/source/' + key, ' '.join(reasons)))
+    issue_keys = set(groups)
+    roles = collections.Counter(layer.get('role') for layer in layers)
+    stack = any(layer.get('role') in STACK_ROLES for layer in layers)
+    for layer_index, layer in enumerate(layers):
+        if 'layers/%d' % layer_index in issue_keys or layer_index == packed[0]:
+            continue
+        if roles[layer.get('role')] > 1 or (stack and layer.get('role') == 'BaseColor'):
+            blocking.append(('material/source/layers/%d' % layer_index, 'material.layer-stack-unavailable'))
+    bindings = {key: chosen['bound'][role] for key, role in BINDING_ROLES}
+    return {'bindings': bindings, 'factors': chosen['factors'], 'packed': packed, 'unrepresented': unrepresented,
+            'blocking': blocking, 'issueKeys': issue_keys}
+
+
+def same_sampling(first, second):
+    """ModelGltfNormalMaps.SameSampling (Media ModelGltfNormalMaps.cs lines 119-126): one packed image keeps both
+    bindings only with equal sampler, effective coordinate set and transform offset/scale/rotation (null = identity)."""
+    def transform(binding):
+        value = binding.get('transform') or {}
+        return ([_f32_value(v) for v in (value.get('offset') or (0, 0))], [_f32_value(v) for v in (value.get('scale') or (1, 1))],
+                _f32_value(value.get('rotation') or 0))
+    return (first.get('samplerIndex') == second.get('samplerIndex') and
+            first.get('effectiveTextureCoordinateSet') == second.get('effectiveTextureCoordinateSet') and
+            transform(first) == transform(second))
+
+
+def image_color_space(image):
+    """The declared source transfer of an image (its descriptor's colorSpace), or None for a legacy image."""
+    if getattr(image, 'source', None) is None:
+        return None
+    return ((image.source or {}).get('descriptor') or {}).get('colorSpace') or 'Unknown'
+
+
+def expected_material_rows(source, layer_plan, binding_map, images):
+    """The image-program rows ModelGltfMaterials.PlanCore and the normal-map plan emit for one admitted material, and
+    the content-dependent refusals, given the source bindings ``binding_map`` {binding key: binding dict or None}.
+
+    * OmitUnresolved (lines 387-411): every binding whose in-domain image is unresolved (``image_unresolved``) is
+      omitted with ``material/bindings/<key>`` Dropped ``material.unresolved-image-omitted``, except that a packed
+      companion with an unresolved normal or specular image refuses (``material.unresolved-companion-unavailable``).
+    * SourceIssues: Degraded unrepresented rows (``material/source/layers/N``), then per layer outside the issue keys:
+      the packed layer ``material.scalar-channel-routed`` Converted (lines 291-294), a layer whose image is omitted
+      ``material.unresolved-layer-omitted`` Dropped (lines 299-305), otherwise ``material.layer-projected`` Converted.
+    * ValidateOrdinary (lines 726-755) on the portable material (omitted bindings absent): ``material/transfer/<key>``
+      Degraded ``material.texture-transfer-unknown`` for an Unknown source transfer, a declared transfer other than the
+      binding's (Srgb for base-color, specular-color, emissive; Linear otherwise; specular skipped) refuses; an unlit
+      material keeping a lighting map refuses (lines 706-711).
+    * ModelGltfNormalMaps.Plan (lines 27-54) when the portable material keeps a normal binding: ``normal-map/green``
+      (GreenRow lines 160-175: Unknown provenance or no declaration Degraded green-unknown, Down Converted
+      green-inverted, else Exact green-preserved) and, for a packed companion, ``normal-map/specular-alpha`` resolved
+      to Converted ``normal-map.scalar-packed`` (ModelGltfNormalMaps.Apply lines 106-110), different sampling refusing.
+
+    Returns (rows as sorted (featureId, outcome, reasonCode, image index or None) tuples, omitted image set,
+    refusals as (feature, reason) pairs)."""
+    layers = source.get('layers') or []
+    packed_layer = layer_plan['packed'][0]
+    refusals = []
+
+    def unresolved(binding):
+        index = (binding or {}).get('imageIndex')
+        return binding is not None and type(index) is int and 0 <= index < len(images) and image_unresolved(images[index])
+
+    rows = []
+    omitted = set()
+    companion_missing = packed_layer is not None and (unresolved(binding_map.get('normal')) or
+                                                      unresolved(binding_map.get('specular')))
+    for key, _ in BINDING_ROLES:
+        binding = binding_map.get(key)
+        if binding is None or not unresolved(binding) or (companion_missing and key in ('normal', 'specular')):
+            continue
+        omitted.add(binding['imageIndex'])
+        rows.append(('material/bindings/' + key, 'Dropped', 'material.unresolved-image-omitted', binding['imageIndex']))
+    if companion_missing:
+        refusals.append(('material/normal-companion', 'material.unresolved-companion-unavailable'))
+    for layer_index, role, code in layer_plan['unrepresented']:
+        rows.append(('material/source/layers/%d' % layer_index, 'Degraded', code,
+                     (layers[layer_index].get('binding') or {}).get('imageIndex')))
+    for layer_index, layer in enumerate(layers):
+        if 'layers/%d' % layer_index in layer_plan['issueKeys']:
+            continue
+        image = (layer.get('binding') or {}).get('imageIndex')
+        if layer_index == packed_layer:
+            rows.append(('material/source/layers/%d' % layer_index, 'Converted', 'material.scalar-channel-routed', None))
+        elif image in omitted:
+            rows.append(('material/source/layers/%d' % layer_index, 'Dropped', 'material.unresolved-layer-omitted', image))
+        else:
+            rows.append(('material/source/layers/%d' % layer_index, 'Converted', 'material.layer-projected', None))
+    portable = {key: (None if binding is None or binding['imageIndex'] in omitted else binding)
+                for key, binding in binding_map.items()}
+    if source.get('unlit') and any(portable.get(key) is not None for key, _ in BINDING_ROLES if key != 'base-color'):
+        refusals.append(('material/unlit-inputs', 'material.unlit-folding-unavailable'))
+    for key, _ in BINDING_ROLES:
+        binding = portable.get(key)
+        if binding is None or key == 'specular':
+            continue
+        index = binding.get('imageIndex')
+        if type(index) is not int or not 0 <= index < len(images):
+            refusals.append(('material/bindings/' + key, 'material.binding-outside-source'))
+            continue
+        declared = image_color_space(images[index])
+        if declared is None:
+            continue
+        expected = 'Srgb' if key in SRGB_BINDINGS else 'Linear'
+        if declared == 'Unknown':
+            rows.append(('material/transfer/' + key, 'Degraded', 'material.texture-transfer-unknown', None))
+        elif declared != expected:
+            refusals.append(('material/transfer/' + key, 'material.texture-transfer-unimplemented'))
+    if portable.get('normal') is not None:
+        green = source.get('normalGreen')
+        known = isinstance(green, dict) and green.get('provenance') not in (None, 'Unknown')
+        down = isinstance(green, dict) and green.get('green') == 'Down'
+        rows.append(('normal-map/green',) + (('Degraded', 'normal-map.green-unknown') if not known else
+                                             ('Converted', 'normal-map.green-inverted') if down else
+                                             ('Exact', 'normal-map.green-preserved')) + (None,))
+        if packed_layer is not None and portable.get('specular') is not None:
+            if same_sampling(portable['normal'], portable['specular']):
+                rows.append(('normal-map/specular-alpha', 'Converted', 'normal-map.scalar-packed', None))
+            else:
+                refusals.append(('normal-map/specular-alpha', 'normal-map.incompatible-sampling'))
+    return sorted(rows, key=lambda row: (row[0], row[1], row[2], -1 if row[3] is None else row[3])), omitted, refusals
+
+
+def normal_requires_pixel_changes(source, packed):
+    """ModelGltfNormalMapPlan.RequiresPixelChanges (Media ModelGltfNormalMapPlan.cs line 54): green Down or a packed
+    companion. Otherwise the normal binding keeps its source image (ModelGltfImageWorkspace.AddPreparedNormal lines
+    171-172); with it, the writer appends one prepared PNG per material (lines 181-194)."""
+    green = source.get('normalGreen')
+    return (isinstance(green, dict) and green.get('green') == 'Down') or packed[0] is not None
 
 
 def summary_double_sided(material):

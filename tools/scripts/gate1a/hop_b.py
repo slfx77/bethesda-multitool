@@ -12,7 +12,11 @@ Four checks (design section 7.2, row B):
      (``SceneVertexNormals.ReconstructMissing`` with fillUnreferenced), a referenced zero lane must be unit length
      (its area-weighted reconstruction is not reproduced).
   3. Every GLB PNG equals Pillow's decode of the dump's image payload after the declared image conversions,
-     within 1/255 per channel, with the maximum difference recorded.
+     within 1/255 per channel, with the maximum difference recorded. Bindings, the packed specular companion and the
+     program factors are re-derived from the dump's SOURCE layers (``image_material_plan`` with
+     ``writer_rules.writer_layer_plan``): BaseColor, Normal, Specular (own image, the normal's image, or the packed
+     companion) and Glow bind; Environment, EnvironmentMask and Parallax bind nothing and must report their Degraded
+     rows; unresolved images are omitted; every other program fails as unproved with its reason.
   4. Every fidelity row of ``mesh fidelity --format glb --json`` is present in the GLB's multitoolFidelity
      carrier as often as in the report (both are compared as multisets and every row is judged, so a duplicated row
      cannot hide behind an agreeing copy; a schema-2 carrier, Shared 303ce00 SA-K4, is first expanded from its groups
@@ -640,6 +644,14 @@ def check_geometry(result, glb, dump, pairing, allow_signed_zero=False):
                 check.data.setdefault('normalsMaxDegrees', {})[label] = max_degrees
             expected_colors, color_path = rules.expected_primary_colors(prim)
             encoding = 'FloatingPoint' if color_path == 'attribute' else prim.color_encoding
+            if prim.material_index is not None and rules.writes_unit_vertex_alpha(dump.materials[prim.material_index]):
+                # Shared 8ca8c5e2 fix 5 (ModelGltfPrimitives.ApplyCore lines 233-258): the consuming material declares
+                # that vertex alpha is not opacity, so every COLOR_0 alpha is written as one and RGB is unchanged.
+                replaced = int((expected_colors[:, 3] != 1).sum())
+                expected_colors = expected_colors.copy()
+                expected_colors[:, 3] = 1
+                check.data.setdefault('unitVertexAlpha', []).append({'primitive': label, 'material': prim.material_index,
+                                                                     'replacedAlphas': replaced})
             if 'COLOR_0' not in attributes:
                 check.fail(Mismatch(label + '/COLOR_0', 'presence', 'COLOR_0 accessor absent'))
                 return
@@ -744,7 +756,19 @@ def check_geometry(result, glb, dump, pairing, allow_signed_zero=False):
                 return
             # Skin influences.
             if prim.influences_per_vertex:
-                expected_weights, max_sum_error = rules.normalize_weights(prim.weights, prim.influences_per_vertex, prim.vertex_count)
+                # Signed lanes (Shared c1adabed) and duplicate positive joints (8ca8c5e2 fix 4) are lowered as
+                # rules.glb_written_weights restates; a vertex the writer cannot lower refuses the item, so a GLB beside
+                # it fails here.
+                expected_weights, max_sum_error, lane_info = rules.glb_written_weights(
+                    prim.weights, prim.joint_indices, prim.influences_per_vertex, prim.vertex_count)
+                if lane_info['unsupportedVertices']:
+                    check.fail(Mismatch(label + '/WEIGHTS', 'unsupported',
+                                        '%d vertices cannot be lowered (first %r); the writer refuses the item, but a GLB exists'
+                                        % (lane_info['unsupportedVertices'], lane_info['firstUnsupported'])))
+                    return
+                if lane_info['signedVertices'] or lane_info['mergedVertices']:
+                    check.data.setdefault('loweredSkinLanes', {})[label] = {
+                        'signedVertices': lane_info['signedVertices'], 'mergedVertices': lane_info['mergedVertices']}
                 sets = rules.joint_weight_sets(prim.joint_indices, expected_weights, prim.influences_per_vertex, prim.vertex_count)
                 for s, (joints, weights) in enumerate(sets):
                     jk, wk = 'JOINTS_%d' % s, 'WEIGHTS_%d' % s
@@ -874,7 +898,52 @@ def check_materials(result, glb, dump, pairing):
             if metallic != f32(dmat.get('metallicFactor', 1.0) if dmat.get('metallicFactor') is not None else 1.0):
                 check.fail(Mismatch(label + '/metallicFactor', 'value', 'got %r, expected %r' % (metallic, dmat.get('metallicFactor'))))
                 return
+        if image_plan is not None and image_plan['sourceProgram'] and not omit_lighting_factors and not blend_route:
+            mismatch = source_program_factor_mismatch(gmat, image_plan, dump, label)
+            if mismatch is not None:
+                check.fail(mismatch)
+                return
+            check.data.setdefault('sourceProgramFactors', {})[label] = image_plan['factors']
     check.ok('%d materials' % len(glb.json.get('materials', [])))
+
+
+def source_program_factor_mismatch(gmat, plan, dump, label):
+    """The specular and emissive factors of a qualified source program, re-derived from its layers
+    (``writer_rules._summary_projection``: Core SceneMaterialSummary.Derive lines 76-95 and 131-144, Emission lines
+    211-235), against the GLB the way SceneGltfBuilder.AddMaterials writes them (Shared 4b9b26f4 SceneGltfBuilder.cs
+    lines 320-323: KHR_materials_specular exists when the portable material keeps a specular texture, a specular
+    color other than one, or, under MetallicRoughness lighting, a specular factor other than one; lines 357-367 write
+    the factor and color; lines 369-377 write emissiveFactor and KHR_materials_emissive_strength, glTF defaults
+    [0, 0, 0] and 1 when absent). A specular texture whose image is unresolved is omitted (ModelGltfMaterials.Clone
+    lines 784-785), so it does not open the extension. Returns a Mismatch or None."""
+    factors = plan['factors']
+    source = plan['material'].get('source') or {}
+    extensions = gmat.get('extensions') or {}
+    specular = extensions.get('KHR_materials_specular')
+    texture = plan['material'].get('specularTexture')
+    kept_texture = texture is not None and not rules.binding_unresolved(dump.images, texture)
+    lighting = 'MetallicRoughness' if source.get('lightingModel') in ('Phong', 'BlinnPhong') else source.get('lightingModel')
+    has_specular = (kept_texture or factors['specularColorFactor'] != [1.0, 1.0, 1.0] or
+                    (lighting == 'MetallicRoughness' and factors['specularFactor'] != 1))
+    if has_specular != (specular is not None):
+        return Mismatch(label + '/KHR_materials_specular', 'presence', 'extension present %r, the source program expects %r '
+                        '(texture kept %r, color %r, factor %r, lighting %s)' % (specular is not None, has_specular, kept_texture,
+                        factors['specularColorFactor'], factors['specularFactor'], lighting))
+    if specular is not None:
+        actual = f32(specular.get('specularFactor', 1.0))
+        if actual != f32(factors['specularFactor']):
+            return Mismatch(label + '/specularFactor', 'value', 'got %r, the source program projects %r' % (actual, factors['specularFactor']))
+        actual = [f32(v) for v in specular.get('specularColorFactor', [1.0, 1.0, 1.0])]
+        if not bits_equal(actual, [f32(v) for v in factors['specularColorFactor']]):
+            return Mismatch(label + '/specularColorFactor', 'value', 'got %r, the source program projects %r'
+                            % (actual, factors['specularColorFactor']))
+    actual = [f32(v) for v in gmat.get('emissiveFactor', [0.0, 0.0, 0.0])]
+    if not bits_equal(actual, [f32(v) for v in factors['emissiveFactor']]):
+        return Mismatch(label + '/emissiveFactor', 'value', 'got %r, the source program projects %r' % (actual, factors['emissiveFactor']))
+    actual = f32((extensions.get('KHR_materials_emissive_strength') or {}).get('emissiveStrength', 1.0))
+    if actual != f32(factors['emissiveStrength']):
+        return Mismatch(label + '/emissiveStrength', 'value', 'got %r, the source program projects %r' % (actual, factors['emissiveStrength']))
+    return None
 
 
 def decode_payload(payload):
@@ -911,8 +980,11 @@ def expected_image_pixels(dump, dmat, role, dump_image_index, packed=None, recip
     """The pixels the writer declares for one binding: decode, BC5 Z, and for the normal role (and the specular role
     when it rebinds to the prepared normal) the green inversion and companion packing. Returns (rgba, notes dict).
 
-    ``packed`` is the (layer index, channel) pair from ``companion_packed`` when the caller holds the GLB material;
-    None falls back to the layer shape alone (``rules.packed_specular_layer``)."""
+    ``packed`` is the (layer index, channel) pair of the packed companion: hop B passes the decision
+    ``image_material_plan`` re-derives from the source layers (``writer_rules.writer_layer_plan``); hop E passes
+    ``companion_packed``. None falls back to the layer shape alone (``rules.packed_specular_layer``). The normal
+    green convention is the source's (SceneMaterial.NormalGreen is Source?.NormalGreen, Core SceneMaterial.cs line 73),
+    which ``image_material_plan`` copies onto the material it projects."""
     image = dump.images[dump_image_index]
     payload, selection = image.writer_selected_payload()
     if payload is None:
@@ -947,6 +1019,10 @@ def expected_image_pixels(dump, dmat, role, dump_image_index, packed=None, recip
             for transform in companion_image.display_transforms:
                 if transform.get('kind') == 'normalZReconstruction' and not transform.get('inputSigned'):
                     companion, _ = rules.reconstruct_normal_z(companion, bool(transform.get('positiveZ')))
+            if companion.shape[:2] != rgba.shape[:2]:
+                # ModelGltfNormalMaps.Apply (Shared 4b9b26f4 lines 86-88): unequal dimensions refuse; nothing resamples.
+                raise OracleError('normal image %s and companion image %s differ in size; the writer refuses to pack them'
+                                  % (rgba.shape[:2], companion.shape[:2]))
             notes['companion'] = {'imageIndex': binding['imageIndex'], 'channel': channel}
         specular_index = (dmat.get('specularTexture') or {}).get('imageIndex')
         if role == 'specular' and layer_index is None and specular_index != dmat['normalTexture'].get('imageIndex'):
@@ -970,34 +1046,82 @@ def source_image_references(value, path='material'):
             yield from source_image_references(child, path + '/' + str(index))
 
 
-def image_material_plan(material):
+# The source layer roles whose ordinary binding hop B reproduces, and the summary material key each one fills
+# (Core SceneMaterialSummary.Derive lines 119-146: Texture, NormalTexture, SpecularTexture, EmissiveTexture).
+QUALIFIED_ROLES = ('BaseColor', 'Normal', 'Specular', 'Glow')
+ROLE_SUMMARY_KEYS = (('Normal', 'normal', 'normalTexture'), ('Specular', 'specular', 'specularTexture'),
+                     ('Glow', 'emissive', 'emissiveTexture'))
+IDENTITY_SWIZZLE = {'red': 'Red', 'green': 'Green', 'blue': 'Blue', 'alpha': 'Alpha'}
+# ModelGltfNormalMaps.Select (Shared 4b9b26f4 ModelGltfNormalMaps.cs lines 145-154): the admitted companion selectors.
+PACKED_SELECTORS = ('Red', 'Green', 'Blue', 'Alpha', 'Zero', 'One')
+# Roles the writer refuses outright (SceneMaterialSummary.Derive lines 58-68 issue, ModelGltfMaterials.SourceIssues
+# lines 272-277 Block): an ordered base-color stack and light maps.
+REFUSED_ROLES = rules.STACK_ROLES + ('LightMap',)
+
+
+def image_material_plan(material, images=None):
     """Independently prove a bounded source image program; return (plan, unsupported reason).
 
-    Qualified program: one BaseColor layer, identity RGBA selectors, unclamped sample replacement or modulation,
-    nonnegative unit source factors/constants/scales, no unresolved preparation. The polynomial in sampled S and
-    accumulated D must be exactly S or S*D for every consumed channel. This derives both the binding and factor from
-    the source, never its portable summary. All other source image programs remain explicitly unproved.
+    BaseColor (unchanged proof): exactly one BaseColor layer, identity RGBA selectors, unclamped sample replacement or
+    modulation, nonnegative unit source factors/constants/scales, no unresolved preparation. The polynomial in sampled
+    S and accumulated D must be exactly S or S*D for every consumed channel. This derives both the binding and factor
+    from the source, never its portable summary.
+
+    Further layers (Shared 4b9b26f4; ``writer_rules.writer_layer_plan`` restates the writer, file and line cited there):
+    at most one Normal, Specular and Glow layer, each with clampResult and both equation clamps false, identity RGBA
+    selectors (a Specular layer may select any admitted companion channel as its alpha) and the writer's replacement or
+    modulation equation on every consumed channel (Normal and Glow RGB, Specular alpha). Normal binds its layer
+    (Linear, untinted: constant times scale exactly one); Specular binds its layer, or, when its alpha selector is not
+    Alpha, is the packed companion of ModelGltfNormalCompanion.Derive; Glow binds its layer as emissive. Environment,
+    EnvironmentMask and Parallax layers bind nothing and must report their Degraded row (Shared 8ca8c5e2 fix 2). Every
+    binding, the packed decision and the factors come from the source layers: the dump's summary fields (texture,
+    normalTexture, specularTexture, emissiveTexture) are never read. A program the writer refuses
+    (``writer_layer_plan`` blocking issues, different companion sampling, and with ``images`` the content refusals of
+    ``writer_rules.expected_material_rows``) is returned unproved with that reason, so a GLB beside it fails. Every
+    other source image program (other roles, repeated roles, stray image references, any multi-layer program on the
+    blend route) remains explicitly unproved.
 
     A qualified lit source on an admitted blend route necessarily selects the brightness-alpha fallback regardless
     of primitive colors. Unlit transmission/nonseparable choices and source-free blend routes remain unproved here.
-    """
+
+    With ``images`` (the dump's image list) the plan also carries ``expectedRows`` and ``omitted`` (the unresolved
+    images whose bindings the writer omits)."""
     source = material.get('source')
     blend = rules.blend_plan_applies(material)
     references = list(source_image_references(source, 'source'))
     if not references:
         if blend:
             return None, 'blend image derivation without a qualified source program is unproved'
-        return {'material': material, 'recipe': None, 'sourceProgram': False}, None
+        return {'material': material, 'recipe': None, 'sourceProgram': False, 'packed': (None, 'Alpha')}, None
     if not isinstance(source, dict) or source.get('requiredPreparation') is not None:
         return None, 'source image program retains unresolved preparation'
     layers = source.get('layers') or []
-    if (len(layers) != 1 or layers[0].get('role') != 'BaseColor' or
-            len(references) != 1 or references[0][0] != 'source/layers/0/binding/imageIndex'):
-        return None, 'only one BaseColor image layer is qualified; every other source dependency remains unproved'
-    layer = layers[0]
+    layer_paths = {'source/layers/%d/binding/imageIndex' % index for index in range(len(layers))}
+    stray = [path for path, _ in references if path not in layer_paths]
+    if stray:
+        return None, 'source image dependencies outside the layer bindings remain unproved: %s' % ', '.join(stray[:3])
+    roles = collections.Counter(layer.get('role') for layer in layers)
+    refused = sorted(str(role) for role in roles if role in REFUSED_ROLES)
+    if refused:
+        return None, ('the writer refuses source layer role(s) %s (SceneMaterialSummary.Derive lines 58-68, '
+                      'ModelGltfMaterials.SourceIssues lines 272-277); no GLB may exist' % ', '.join(refused))
+    unknown = sorted(str(role) for role in roles if role not in QUALIFIED_ROLES and role not in rules.UNREPRESENTED_CODES)
+    if unknown:
+        return None, 'source layer role(s) %s have no independent expectation' % ', '.join(unknown)
+    repeated = sorted(role for role in QUALIFIED_ROLES if roles[role] > 1)
+    if repeated:
+        return None, ('repeated %s layers form a stack the writer refuses (SceneMaterialSummaryLayers.Project lines '
+                      '33-38, ModelGltfMaterials.SourceIssues lines 295-298)' % ', '.join(repeated))
+    if roles['BaseColor'] != 1:
+        return None, 'a source program without a BaseColor layer is unproved; only BaseColor programs are qualified'
+    if blend and len(layers) != 1:
+        return None, ('only one BaseColor image layer is qualified on the blend route; every other source dependency '
+                      'remains unproved')
+    base_index = next(index for index, layer in enumerate(layers) if layer.get('role') == 'BaseColor')
+    layer = layers[base_index]
     if layer.get('clampResult') is not False:
         return None, 'source layer clamp has no independent qualification'
-    if layer.get('swizzle') != {'red': 'Red', 'green': 'Green', 'blue': 'Blue', 'alpha': 'Alpha'}:
+    if layer.get('swizzle') != IDENTITY_SWIZZLE:
         return None, 'source layer channel selection is not qualified identity RGBA'
     if type(source.get('unlit')) is not bool:
         return None, 'source lighting declaration is absent or invalid'
@@ -1050,14 +1174,71 @@ def image_material_plan(material):
             factors.append(float(f32((accumulator * constant[channel]) * scale[channel])))
     except (ValueError, TypeError, AttributeError) as failure:
         return None, 'source layer proof unavailable: %s' % failure
+    # The further roles: the oracle's own qualification first (selectors, clamps, recognized equations), then the
+    # writer's projection of the whole program (writer_rules.writer_layer_plan) decides bindings, packing and refusal.
+    for index, other in enumerate(layers):
+        role = other.get('role')
+        if role not in ('Normal', 'Specular', 'Glow'):
+            continue
+        if (other.get('clampResult') is not False or (other.get('colorOp') or {}).get('clamp') is not False or
+                (other.get('alphaOp') or {}).get('clamp') is not False):
+            return None, 'source %s layer clamp has no independent qualification (layers/%d)' % (role, index)
+        swizzle = other.get('swizzle') or {}
+        expected = dict(IDENTITY_SWIZZLE)
+        if role == 'Specular' and swizzle.get('alpha') in PACKED_SELECTORS:
+            expected['alpha'] = swizzle['alpha']
+        if swizzle != expected:
+            return None, 'source %s layer channel selection %r is not qualified (layers/%d)' % (role, swizzle, index)
+        for channel in ((3,) if role == 'Specular' else (0, 1, 2)):
+            equation = other.get('alphaOp' if channel == 3 else 'colorOp')
+            if rules.layer_source_participation(equation, channel) is None:
+                return None, ("source %s layer equation is not the writer's sampled replacement or modulation "
+                              '(layers/%d, channel %d; SceneTextureLayerProjection.TrySourceParticipation lines 102-117)'
+                              % (role, index, channel))
+    try:
+        layer_plan = rules.writer_layer_plan(source)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError) as failure:
+        return None, 'source layer projection unavailable: %s' % failure
+    if layer_plan['blocking']:
+        return None, ('the writer refuses this layer program (%s); no GLB may exist'
+                      % '; '.join('%s: %s' % entry for entry in layer_plan['blocking'][:3]))
+    if layer_plan['bindings']['base-color'] != base_index or layer_plan['factors']['baseColor'] != factors:
+        return None, ('the writer projection of the BaseColor layer (layers/%r, factor %r) disagrees with the proof '
+                      '(layers/%d, factor %r)' % (layer_plan['bindings']['base-color'], layer_plan['factors']['baseColor'],
+                                                  base_index, factors))
     # A source retains authority even if its inspection summary has omitted or substituted a binding or factor.
     projected = dict(material)
     for _, _, key in GLB_BINDINGS:
         projected[key] = None
     projected['texture'] = copy.deepcopy(layer['binding'])
+    for role, key, summary_key in ROLE_SUMMARY_KEYS:
+        index = next((i for i, other in enumerate(layers) if other.get('role') == role), None)
+        if layer_plan['bindings'][key] != index:
+            return None, ('the writer projection binds %s layer %r, the source program has it at %r'
+                          % (role, layer_plan['bindings'][key], index))
+        if index is not None:
+            projected[summary_key] = copy.deepcopy(layers[index]['binding'])
     projected['baseColor'] = factors
     projected['unlit'] = source['unlit']
-    return {'material': projected, 'recipe': 'brightness-alpha' if blend else None, 'sourceProgram': True}, None
+    projected['normalGreen'] = source.get('normalGreen')
+    packed = layer_plan['packed']
+    if packed[0] is not None and not rules.same_sampling(projected['normalTexture'], projected['specularTexture']):
+        return None, ('the packed specular companion (layers/%d) and the normal map sample differently; the writer '
+                      'refuses (ModelGltfNormalMaps.Plan lines 36-42, ModelGltfMaterials.PlanCore lines 164-165)' % packed[0])
+    plan = {'material': projected, 'recipe': 'brightness-alpha' if blend else None, 'sourceProgram': True,
+            'packed': packed, 'baseLayer': base_index, 'factors': layer_plan['factors'],
+            'unrepresented': layer_plan['unrepresented'],
+            'normalPrepared': projected['normalTexture'] is not None and rules.normal_requires_pixel_changes(source, packed)}
+    if images is not None:
+        binding_map = {role: projected.get(key) for role, _, key in GLB_BINDINGS}
+        rows, omitted, refusals = rules.expected_material_rows(source, layer_plan, binding_map, images)
+        if refusals:
+            return None, ('the writer refuses this material (%s); no GLB may exist'
+                          % '; '.join('%s: %s' % entry for entry in refusals[:3]))
+        plan['expectedRows'] = rows
+        plan['omitted'] = omitted
+        plan['normalPrepared'] = plan['normalPrepared'] and projected['normalTexture']['imageIndex'] not in omitted
+    return plan, None
 
 
 GLTF_WRAP = {'Repeat': 10497, 'ClampToEdge': 33071, 'MirroredRepeat': 33648}
@@ -1072,7 +1253,8 @@ def portable_sampler_sources(dump, pairing):
     ModelGltfResources compacts this domain without merging equal-valued identities. An unproved material program
     prevents computing the complete output map; check_images independently fails that program and never accepts it.
     """
-    plans = [image_material_plan(dump.materials[index])[0] for index in sorted(set(pairing.material_map.values()))]
+    plans = [image_material_plan(dump.materials[index], dump.images)[0]
+             for index in sorted(set(pairing.material_map.values()))]
     if any(plan is None for plan in plans):
         return None
     materials = [plan['material'] for plan in plans]
@@ -1081,7 +1263,8 @@ def portable_sampler_sources(dump, pairing):
     for material in materials:
         for _, _, key in GLB_BINDINGS:
             binding = material.get(key)
-            if binding is None:
+            if binding is None or rules.binding_unresolved(dump.images, binding):
+                # An unresolved image is never planned (Shared 8ca8c5e2 fix 6), so its binding selects no sampler.
                 continue
             index = binding.get('samplerIndex')
             if type(index) is not int or not 0 <= index < len(samplers):
@@ -1180,6 +1363,64 @@ def texture_binding_mismatch(glb, dump, source, output, sampler_output, where):
     return None
 
 
+def expected_output_identity(plan, gi, role, dump_image, dmat):
+    """The output image a binding must sample, named by its source: ('prepared normal', GLB material) for the normal
+    binding when the material's normal map needs pixel changes (ModelGltfNormalMapPlan.RequiresPixelChanges, line 54;
+    ModelGltfImageWorkspace.AddPreparedNormal lines 181-194 appends one prepared PNG per material) and for a specular
+    binding remapped onto it (ModelGltfMaterials.Clone lines 786-791: a packed companion, or a specular binding
+    sampling the normal's own image); ('source image', dump image) otherwise, one output image per source image
+    (ModelGltfResources.Compact lines 56-63 never merges distinct source identities). None on the blend route, whose
+    derived images this oracle does not name."""
+    if plan['recipe'] is not None:
+        return None
+    prepared = plan.get('normalPrepared', False)
+    normal = (dmat.get('normalTexture') or {}).get('imageIndex')
+    if prepared and (role == 'normal' or
+                     (role == 'specular' and (plan['packed'][0] is not None or dump_image == normal))):
+        return ('prepared normal', gi)
+    return ('source image', dump_image)
+
+
+def output_image_membership_mismatch(glb, identities, owners):
+    """Every expected output identity is ONE GLB image and every GLB image serves ONE identity (``identities`` and
+    ``owners`` as collected by ``check_images``), and every GLB image is sampled by some material binding: final
+    resource compaction keeps only bound images (ModelGltfResources.Compact lines 34-63), so an embedded image no
+    binding samples (an unrepresented environment cube, for instance, which is never planned:
+    ModelGltfDrawSelection.Plan lines 80-96 and Include lines 244-249) is a failure. Returns a Mismatch or None."""
+    for identity, images in sorted(identities.items(), key=str):
+        if len(images) > 1:
+            return Mismatch('images/identity', 'image-identity', 'bindings that must sample one output image (%s %r) use GLB '
+                            'images %r' % (identity[0], identity[1], sorted(images)))
+    for image, served in sorted(owners.items()):
+        if len(served) > 1:
+            return Mismatch('images/%d' % image, 'image-identity', 'GLB image %d serves %r, which the writer keeps as distinct '
+                            'output images' % (image, sorted(served, key=str)))
+    textures = glb.json.get('textures') or []
+    used = set()
+
+    def walk(value, key=None):
+        if isinstance(value, dict):
+            if key is not None and key.endswith('Texture') and type(value.get('index')) is int:
+                if 0 <= value['index'] < len(textures):
+                    texture = textures[value['index']]
+                    used.add(texture.get('source'))
+                    for extension in (texture.get('extensions') or {}).values():
+                        if isinstance(extension, dict) and 'source' in extension:
+                            used.add(extension['source'])
+            for child_key, child in value.items():
+                walk(child, child_key)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child, key)
+
+    walk(glb.json.get('materials') or [])
+    orphans = [index for index in range(len(glb.json.get('images') or [])) if index not in used]
+    if orphans:
+        return Mismatch('images', 'membership', 'GLB images %r are sampled by no material binding; the writer embeds only bound '
+                        'images (ModelGltfResources.Compact lines 34-63)' % orphans[:8])
+    return None
+
+
 def check_images(result, glb, dump, pairing):
     """Every GLB texture binding's PNG against the expectation built from the dump. A binding whose expectation the
     oracle cannot build is a FAILED check, never a silent skip. Derived blend images and source-program dependencies
@@ -1195,6 +1436,7 @@ def check_images(result, glb, dump, pairing):
         check.fail(Mismatch('samplers/source', 'domain', str(failure)))
         return
     sampler_output = None
+    identities, owners = {}, {}
     if selected_samplers is not None:
         check.data['selectedSourceSamplers'] = selected_samplers
         actual_samplers = glb.json.get('samplers') or []
@@ -1212,7 +1454,7 @@ def check_images(result, glb, dump, pairing):
             check.fail(Mismatch('materials/%d/images' % gi, 'domain',
                                 'source image references outside the image domain: %r' % invalid))
             continue
-        plan, limitation = image_material_plan(dmat)
+        plan, limitation = image_material_plan(dmat, dump.images)
         if plan is None:
             detail = 'source-program image lowering has no independent expectation: ' + limitation
             details.append({'material': gi, 'note': detail})
@@ -1222,7 +1464,11 @@ def check_images(result, glb, dump, pairing):
         unlit = bool((dmat.get('source') or {}).get('unlit') if dmat.get('source') is not None else dmat.get('unlit'))
         if plan['sourceProgram']:
             check.data.setdefault('qualifiedSourcePrograms', []).append({'material': gi, 'recipe': plan['recipe'],
-                'binding': dmat['texture'], 'baseColor': dmat['baseColor']})
+                'binding': dmat['texture'], 'baseColor': dmat['baseColor'],
+                'roles': [layer.get('role') for layer in dmat['source'].get('layers') or []],
+                'packedCompanion': list(plan['packed']) if plan['packed'][0] is not None else None,
+                'normalPrepared': plan['normalPrepared'], 'omittedImages': sorted(plan.get('omitted') or ()),
+                'unrepresented': [list(entry) for entry in plan['unrepresented']]})
             actual_base = (gmat.get('pbrMetallicRoughness') or {}).get('baseColorFactor', [1, 1, 1, 1])
             if not bits_equal([f32(v) for v in actual_base], [f32(v) for v in dmat['baseColor']]):
                 check.fail(Mismatch('materials/%d/baseColorFactor' % gi, 'value',
@@ -1233,16 +1479,32 @@ def check_images(result, glb, dump, pairing):
             check.fail(Mismatch('materials/%d/alphaMode' % gi, 'value',
                                 'source-selected lit brightness-alpha fallback requires lit BLEND output'))
             return
-        packed = companion_packed(gmat, dmat)
+        # The packed decision is re-derived from the source layers (writer_rules.writer_layer_plan restating
+        # ModelGltfNormalCompanion.Derive); the GLB is never consulted to decide it.
+        packed = plan['packed']
         for role, getter, dump_key in GLB_BINDINGS:
             binding = getter(gmat)
             dbinding = dmat.get(dump_key)
+            unresolved = rules.binding_unresolved(dump.images, dbinding)
             if binding is None:
                 if dbinding is not None and (role == 'base-color' or not unlit):
+                    if unresolved and not (role in ('normal', 'specular') and packed[0] is not None):
+                        # Shared 8ca8c5e2 fix 6 (ModelGltfMaterials.OmitUnresolved lines 387-414): a binding whose source
+                        # image has no content (ModelGltfImages.IsUnresolved) is omitted, never filled. A packed
+                        # normal/specular companion with a missing image still refuses, so it never reaches this branch.
+                        details.append({'material': gi, 'role': role, 'omittedUnresolvedImage': dbinding['imageIndex'],
+                                        'name': dump.images[dbinding['imageIndex']].name})
+                        continue
                     check.fail(Mismatch('materials/%d/%s' % (gi, role), 'binding',
                                         'selected source material requires this texture binding, but the GLB omits it'))
                     return
                 continue
+            if unresolved:
+                check.fail(Mismatch('materials/%d/%s' % (gi, role), 'binding',
+                                    'GLB binds a texture whose source image %d has no content; the writer omits such a binding'
+                                    % dbinding['imageIndex']))
+                check.data['images'] = details
+                return
             record = {'material': gi, 'role': role}
             if role == 'specular' and packed[0] is not None:
                 # ModelGltfMaterials.Clone (line 440, packSpecular): the specular binding is remapped to the prepared
@@ -1281,6 +1543,11 @@ def check_images(result, glb, dump, pairing):
                 im.load()
                 actual = np.asarray(im.convert('RGBA'), dtype=np.int16)
             record.update({'glbImage': source_index, 'dumpImage': dump_image, 'name': dump.images[dump_image].name})
+            identity = expected_output_identity(plan, gi, role, dump_image, dmat)
+            if identity is not None:
+                record['outputIdentity'] = list(identity)
+                identities.setdefault(identity, set()).add(source_index)
+                owners.setdefault(source_index, set()).add(identity)
             try:
                 expected, notes = expected_image_pixels(dump, dmat, role, dump_image, packed=packed,
                                                        recipe=plan['recipe'] if role == 'base-color' else None)
@@ -1305,6 +1572,10 @@ def check_images(result, glb, dump, pairing):
                 check.fail(Mismatch('materials/%d/%s' % (gi, role), 'pixels', 'max per-channel difference %r on %d pixels (bound 1/255)' % (per_channel, differing)))
                 check.data['images'] = details
                 return
+    if check.passed is not False:
+        mismatch = output_image_membership_mismatch(glb, identities, owners)
+        if mismatch is not None:
+            check.fail(mismatch)
     not_compared = sum(1 for entry in details if 'note' in entry)
     check.data['images'] = details
     check.data['maxDifference'] = worst
@@ -1455,6 +1726,59 @@ FILLED_TANGENTS_TEXT = re.compile(r'Filled (\d+) unused zero-tangent slots')
 PLACEHOLDER_TANGENTS_TEXT = re.compile(r'Exactly (\d+) zero-tangent vertex slot\(s\)')
 
 
+# The material features whose rows the source image program fully determines (writer_rules.expected_material_rows).
+PROGRAM_ROW_PREFIXES = ('material/source/layers/', 'material/bindings/', 'material/transfer/', 'normal-map/')
+NAMED_IMAGE_CODES = tuple(rules.UNREPRESENTED_CODES.values()) + ('material.unresolved-layer-omitted', 'material.unresolved-image-omitted')
+NAMED_IMAGE_TEXT = re.compile(r'samples image (\d+) ')
+
+
+def material_program_rows_mismatch(rows, dump, pairing, values):
+    """The image-program rows of every admitted material with a qualified source program, re-derived from the dump.
+
+    For each GLB-mapped dump material whose ``image_material_plan`` (with the dump's images) is a source program, the
+    report's rows of that material under PROGRAM_ROW_PREFIXES must equal ``plan['expectedRows']`` as a multiset of
+    (featureId, outcome, reasonCode): the Environment, EnvironmentMask and Parallax Degraded rows of Shared 8ca8c5e2
+    fix 2 (ModelGltfMaterials.SourceIssues lines 272-274), the per-layer projected / packed / unresolved rows (lines
+    286-309), the omitted-binding rows (OmitUnresolved lines 394-405), the transfer rows (ValidateOrdinary lines
+    743-750) and the normal-map rows (ModelGltfNormalMaps GreenRow lines 160-175, Apply lines 106-110). Rows that name
+    an image ("samples image N ") must name the image the source layer or binding samples. An unqualified material is
+    not judged here: check_images already fails it. Appends one ``values`` entry per judged material and returns a
+    Mismatch or None."""
+    for index in sorted(set(pairing.material_map.values())):
+        plan, _ = image_material_plan(dump.materials[index], dump.images)
+        if plan is None or not plan['sourceProgram']:
+            continue
+        expected = plan['expectedRows']
+        reported = [row for row in rows if (row.get('target') or {}).get('kind') == 'Material' and
+                    (row.get('target') or {}).get('index') == index and
+                    str(row.get('featureId') or '').startswith(PROGRAM_ROW_PREFIXES)]
+        reported_keys = sorted((row.get('featureId'), row.get('outcome'), row.get('reasonCode')) for row in reported)
+        expected_keys = sorted((feature, outcome, code) for feature, outcome, code, _ in expected)
+        entry = {'row': 'material image-program rows', 'material': index, 'expected': expected_keys,
+                 'reported': reported_keys, 'present': reported_keys == expected_keys}
+        values.append(entry)
+        if reported_keys != expected_keys:
+            missing = list((collections.Counter(expected_keys) - collections.Counter(reported_keys)).elements())
+            extra = list((collections.Counter(reported_keys) - collections.Counter(expected_keys)).elements())
+            return Mismatch('fidelity/material/%d/image-program' % index, 'set',
+                            'the source image program expects rows %r that the report lacks, and the report carries %r that '
+                            'it does not expect' % (missing[:4], extra[:4]))
+        named = {(feature, code): image for feature, _, code, image in expected if image is not None}
+        for row in reported:
+            if row.get('reasonCode') not in NAMED_IMAGE_CODES:
+                continue
+            match = NAMED_IMAGE_TEXT.search(row.get('description') or '')
+            declared = int(match.group(1)) if match else None
+            wanted = named.get((row.get('featureId'), row.get('reasonCode')))
+            if declared != wanted:
+                entry['present'] = False
+                entry['namedImage'] = {'featureId': row.get('featureId'), 'declared': declared, 'expected': wanted}
+                return Mismatch('fidelity/material/%d/%s' % (index, row.get('featureId')), 'value',
+                                'row %s names image %r; the source samples image %r there'
+                                % (row.get('reasonCode'), declared, wanted))
+    return None
+
+
 def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
     check = result.check('fidelity rows: report versus GLB carrier and declared values')
     rows, fidelity, document = load_fidelity_rows(fidelity_path)
@@ -1562,6 +1886,55 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
             values.append({'row': code, 'material': index, 'declared': declared, 'present': found})
             if not found or not gmats:
                 check.fail(Mismatch('fidelity/material/%d/glossiness' % index, 'value', 'declared roughness %r not on the GLB material' % declared))
+                return
+        elif code in ('colors.non-opacity-alpha-omitted', 'colors.non-opacity-alpha-unit') and dump is not None:
+            # Shared 8ca8c5e2 fix 5, ModelGltfPrimitives.UnitAlphaRow (lines 311-337): the row exists only under the
+            # material's non-opacity promise and counts the alphas other than exactly one.
+            target = row['target']
+            prim = dump.meshes[target['index']]['primitives'][target['primitiveIndex']]
+            material = dump.materials[prim.material_index] if prim.material_index is not None else None
+            colors, _ = rules.expected_primary_colors(prim)
+            replaced = int((colors[:, 3] != 1).sum())
+            match = re.match(r'.*?: (\d+) of (\d+) vertices carry another source alpha', row.get('description') or '', re.S)
+            declared = (int(match.group(1)), int(match.group(2))) if match else (0, prim.vertex_count)
+            expected_code = 'colors.non-opacity-alpha-omitted' if replaced else 'colors.non-opacity-alpha-unit'
+            ok = (rules.writes_unit_vertex_alpha(material) and code == expected_code and
+                  (code == 'colors.non-opacity-alpha-unit' or (match is not None and declared == (replaced, prim.vertex_count))))
+            values.append({'row': code, 'target': target, 'declared': list(declared), 'measuredReplaced': replaced,
+                           'expectedRow': expected_code, 'present': ok})
+            if not ok:
+                check.fail(Mismatch('fidelity/vertex-colors/alpha', 'value', 'row %s declares %r; the dump material promise is %s and %d of %d alphas differ from one (expected %s)'
+                                    % (code, declared, rules.writes_unit_vertex_alpha(material), replaced, prim.vertex_count, expected_code)))
+                return
+        elif code in ('geometry.skin-weights-signed-lane', 'geometry.skin-weights-duplicate-joints-merged') and dump is not None:
+            # ModelGltfGeometry.NormalizeWeights (Shared 4b9b26f4 lines 565-665): SignedLaneRow and DuplicateJointRow
+            # name the vertices they lowered; the count must equal rules.glb_written_weights' count.
+            target = row['target']
+            prim = dump.meshes[target['index']]['primitives'][target['primitiveIndex']]
+            measured = {'signedVertices': 0, 'mergedVertices': 0}
+            if prim.influences_per_vertex:
+                _, _, measured = rules.glb_written_weights(prim.weights, prim.joint_indices, prim.influences_per_vertex, prim.vertex_count)
+            key = 'signedVertices' if code == 'geometry.skin-weights-signed-lane' else 'mergedVertices'
+            match = re.match(r'(\d+) of (\d+) vertices', row.get('description') or '')
+            declared = (int(match.group(1)), int(match.group(2))) if match else None
+            ok = declared == (measured[key], prim.vertex_count) and measured[key] > 0
+            values.append({'row': code, 'target': target, 'declared': declared, 'measured': measured[key], 'present': ok})
+            if not ok:
+                check.fail(Mismatch('fidelity/%s' % row.get('featureId'), 'value', 'declared %r, the lane rule lowers %d of %d vertices'
+                                    % (declared, measured[key], prim.vertex_count)))
+                return
+        elif code == 'material.unresolved-image-omitted' and dump is not None:
+            # ModelGltfMaterials.OmitUnresolved (Shared 4b9b26f4 lines 387-414): the named image must be one the
+            # material's source depends on, and its dump record must carry no content (ModelGltfImages.IsUnresolved).
+            index = row['target']['index']
+            match = re.search(r'samples image (\d+) ', row.get('description') or '')
+            image = int(match.group(1)) if match else None
+            references = {value for _, value in source_image_references(dump.materials[index])}
+            ok = (image is not None and image in references and 0 <= image < len(dump.images) and
+                  rules.image_unresolved(dump.images[image]))
+            values.append({'row': code, 'material': index, 'image': image, 'present': ok})
+            if not ok:
+                check.fail(Mismatch('fidelity/material/%d/bindings' % index, 'value', 'row omits image %r, which is not an unresolved source dependency of the material' % image))
                 return
         elif code in ('geometry.normals-preserved', 'geometry.normal-direction-absent') and dump is not None:
             target = row['target']
@@ -1807,6 +2180,11 @@ def check_fidelity(result, glb, fidelity_path, dump=None, pairing=None):
         if placeholder_twice:
             check.fail(Mismatch('fidelity/geometry/unreferenced-normal-slots', 'set', 'the report carries the placeholder row more than once on primitives %r; '
                                 'the writer adds it at most once per primitive' % placeholder_twice))
+            return
+    if dump is not None and pairing is not None:
+        mismatch = material_program_rows_mismatch(rows, dump, pairing, values)
+        if mismatch is not None:
+            check.fail(mismatch)
             return
     check.data['declaredValues'] = values
     check.data['rowCount'] = len(rows)

@@ -19,6 +19,7 @@ textures and on synthetic files; `dds_decode.py` records which decoder handled e
 | `dump_reader.py` | The exact dump (schema 1): vertices, indices, tangents, additional UV sets, skin influences, morph targets, faces, points, attribute streams (base64 with declared component types), images (original / standard / derivation payloads, base64, SHA-256 verified), units, basis, materials, nodes, skins. JSON `-0` is kept as -0.0 (Python's `json` would read it as integer 0). |
 | `writer_rules.py` | The writer's declared conversions re-derived from the Shared sources (each function names its source lines): the coordinate parent matrix, normal normalization, the tangent rule of pinned Shared 591d083 (`tangent_plan`, with `classify_tangents`, `referenced_vertices`, `expected_tangent_rows` and the tuple form `normalize_tangents`: normalization, the unreferenced zero-direction placeholders of 1c2f5b7 and every row the writer emits for them; for refusal diagnostics only, the previous pin's tangent refusal `previous_pin_invalid_tangents` and both writers' refusal texts `TANGENT_REFUSAL_TEXTS`), the atan2 direction error (`direction_degrees`), weight normalization, four-slot joint sets, index reversal, MASK cutoff, gloss to roughness, sRGB EOTF for primary colors, integer normalization, absolute morph deltas, BC5 Z reconstruction, green inversion and companion packing, double-sided derivation. |
 | `selfcheck_tangents.py` | Hand-vector self-check of the tangent and direction rules (exit 1 on any failed expectation): exact normalization, the unchanged unit case, both sides of the float32 tolerance boundary, every invalid class, the tiny angles the acos form of the previous writer rounded to zero, and (591d083) the placeholder bits of both handedness signs, a referenced zero lane (a degenerate triangle included) staying invalid, handedness and finiteness tested before the zero test, a subnormal direction normalized rather than filled, the lazy reference mask, the row list of every branch of `NormalizeTangents`, and hop E's use of the rule on the `gate1a_synthetic` GLB against a package of its source lanes (`hop_e.compare_geometry`): the placeholders written out by hand pass, three wrong placeholder forms fail as TANGENT value mismatches, and a zero lane the PACKAGE's index stream references (a real triangle, or only a degenerate one) is refused as unsupported although the GLB carries the placeholder there. |
+| `selfcheck_multilayer_images.py` | Hand-authored multi-layer image programs for hop B (exit 1 on any failed expectation): BaseColor + Normal + Specular + Glow + Environment with the specular layer on the normal's image, and the packed companion (a Specular layer on its own image through Red); the prepared and packed PNGs are written out by hand. A passing artifact beside each failing mutation: swapped normal and base-color bindings, the green inversion stripped, a specular binding on a copy of the prepared PNG, the packed specular bound to the raw companion, the packed decision changed in the source only, the Glow binding moved to base color or removed, an environment image bound as emissive, an unbound embedded image, a summary that disagrees with the layers (the layers win), an unresolved normal image (omitted with its specular binding) and an unresolved packed companion (refused), eleven programs that stay `unsupported-verification` with their reasons, the image-program rows (a missing environment row, a renamed image, a demoted outcome, a missing or extra packing row) and the specular and emissive factors. |
 | `hop_b.py` | Hop B: validator, accessors, nodes, materials, images, fidelity rows; eight controls. `carrier_fidelity_rows` reads the GLB carrier in both schemas (schema 2 of Shared 303ce00, SA-K4: the groups expanded to one row per target, counts and ranges checked, the maximum rule on grouped bounds) and `run_group_control` is the eighth control (a group's first range shifted by one target, on a schema-2 carrier only). The three accessor controls are table-driven (`GEOMETRY_CONTROLS`, `run_geometry_control`), the MASK control is `run_mask_control`, and `synthetic_control_exercise(control name)` runs any of those five on the `gate1a_synthetic` set through the same mutation, pristine checks and verdict, for the driver's use when no corpus sample reaches the control; its `detected` requires the set's own pristine accessor, fidelity and material checks to pass, so a set that drifted from `writer_rules` cannot carry the control. |
 | `gate1a_synthetic.py` | The hand-built hop-B artifact set (one implementation): the two-primitive dump (since 591d083 the first primitive carries two unreferenced zero-direction tangent lanes, one of each handedness, beside its normalized lane) and one MASK material, the GLB the pinned writer would emit for it, the fidelity rows (the filled, placeholder and geometry/tangent-normalization rows written out by hand); `write_pristine_set(dir)` writes `dump.json`, `model.glb` and `fidelity.json` and returns their SHA-256s; `write_summarized_set(dir)` adds the six per-target morph rows of `morph_rows()` and embeds them as the schema-2 carrier `summarize_carrier` builds (an independent restatement of Shared 303ce00's grouping: three groups, the pristine set's two identical morph-tangent rows, the contiguous positions run and the sparse rounding pair), the report keeping every row; `build_package(path)` writes the Blender package (v3) of the same primitives with their source lanes, for hop E. Used by `selfcheck_hop_b_paths.py`, `selfcheck_tangents.py` (hop E) and `hop_b.synthetic_control_exercise`. `write_version_set(dir, version)` writes a separate static dump and package of version 8, 9, 10, 11 or 13 to 17 (one skinned triangle, a four-node hierarchy with a matrix-only node, one material, the version's record and every lower record a static package can carry), the records written out by hand; hop C's record controls are exercised on it. |
 | `selfcheck_hop_b_paths.py` | Variants of the `gate1a_synthetic` set exercising the hop-B paths no produced artifact of the 2026-09-24 manifest reaches (exit 1 on any failed expectation): the placeholder and reconstructed zero-normal lanes and the reconstructed unit-length bound, the derived `geometry/normals` rows, the morph-tangent row's presence, the tangent placeholder lanes (four wrong stored forms), the invalid tangent classes that stay refused, every tangent row the writer can and cannot emit (counts, featureIds, outcomes, bounds, missing rows), duplicated rows (in the report only, or in both the report and the carrier: filled, tangent placeholder, `geometry/normals`, normal placeholder and morph-tangent rows, and a wrong-count filled row ahead of the right one), the refusal evidence's previous-pin verdict and quoted refusal text, placeholders alone driving the morph-tangent row, the three accessor controls and their masking cases, the w flip's lane choice, the MASK control, the driver's synthetic exercise of all four, and that exercise reading NOT detected on a drifted set (a wrong stored TANGENT lane, a wrong stored tangent placeholder, a fidelity report missing a row, a wrong MASK cutoff) even where the control's own verdict is a detection. |
@@ -125,6 +126,14 @@ sample's carrier is summarized, which the Redguard `.3DC` BMANA001 row and the 1
 python tools/scripts/gate1a/selfcheck_fidelity_summary.py
 ```
 
+Self-check of hop B's multi-layer material image programs (Normal, Specular, Glow, the packed companion,
+Environment/EnvironmentMask/Parallax rows, unresolved images) on hand-authored materials and PNGs (no artifacts needed;
+exit 1 on any failure):
+
+```
+python tools/scripts/gate1a/selfcheck_multilayer_images.py
+```
+
 Self-check of the driver's gate-level control policy (synthetic exercise of a control the corpus never reaches;
 no artifacts needed; exit 1 on any failure, and it proves the policy can fail):
 
@@ -199,12 +208,28 @@ python tools/scripts/gate1a/selfcheck_package_versions.py
    from the dump (original, or a PNG/DDS StandardPayload, or the recovery derivation), after the declared
    transforms: BC5 Z reconstruction (`round-half-away((sqrt(max(0, 1 - x^2 - y^2)) + 1) / 2 * 255)`), green
    inversion `255 - G` for a normal map declared green-down, and companion packing (the single Specular
-   layer's declared channel copied into alpha). A companion counts as packed only on the writer's own
-   evidence: the layer shape AND a `KHR_materials_specular.specularTexture` binding on the GLB material
-   (`ModelGltfNormalCompanion.Derive` falls back to the strict summary, which binds none). When it is packed
-   the writer rebinds the specular texture to the prepared normal PNG (`ModelGltfMaterials.Clone` line 440),
-   so the oracle expects the specular binding to be that PNG (image identity asserted) and compares it against
-   the prepared normal image, whatever the dump's strict summary bound as `specularTexture`. Pass is max
+   layer's declared channel copied into alpha). The bindings, the packed decision and the factors come from the
+   dump's SOURCE layers, never from its summary fields and never from the GLB (`image_material_plan`, Shared
+   4b9b26f4): the BaseColor layer keeps its independent proof (one layer, identity RGBA, unclamped replacement or
+   modulation, the polynomial in S and D exactly S or S*D), and `writer_rules.writer_layer_plan` restates what the
+   writer binds for the other layers (Core `SceneMaterialSummary.Derive` lines 53-95 and
+   `SceneMaterialSummaryLayers.Project` lines 23-76, Media `ModelGltfNormalCompanion.Derive` lines 29-66 and
+   `ModelGltfMaterials.SourceIssues` lines 259-310), after the oracle's own qualification (at most one Normal,
+   Specular and Glow layer, no clamp, identity selectors, the writer's replacement or modulation on every consumed
+   channel). Normal binds its layer (untinted); Glow binds its layer as emissive; Specular binds its layer, and
+   when its alpha selector is not Alpha it is the packed companion: the writer packs that channel into the
+   prepared normal's alpha and rebinds the specular texture to the prepared normal PNG
+   (`ModelGltfMaterials.Clone` lines 784-792, which also rebinds a specular layer sampling the normal's own image),
+   so the specular binding must be that PNG. Environment, EnvironmentMask and Parallax layers bind nothing (Shared
+   8ca8c5e2 fix 2). A binding whose image is unresolved is omitted, never filled (fix 6), except a packed companion,
+   which the writer refuses. Bindings that must sample one output image (one material's prepared normal, or one
+   source image) share one GLB image and distinct ones never do, and every GLB image is sampled by some binding
+   (`ModelGltfResources.Compact` lines 34-63). Every other source image program (other roles, repeated roles,
+   LightMap and base-color stacks, clamps, non-identity selectors, unrecognized equations, stray image references,
+   multi-layer programs on the blend route) and every program the writer refuses (a tinted normal, HDR emission,
+   different companion sampling, an unresolved companion) fails with kind `unsupported-verification` and a precise
+   reason, so a GLB beside it never passes silently. The materials check also compares the program's specular
+   factor, specular color, emissive factor and emissive strength (`source_program_factor_mismatch`). Pass is max
    per-channel difference <= 1/255; the receipt records the maximum difference, the differing pixel count,
    the decoder cross-check, and `bindingsCompared` / `bindingsNotCompared`. A binding whose expectation the
    oracle cannot build (an unreadable payload, a missing payload, an unsupported surface) is a FAILED check
@@ -219,7 +244,12 @@ python tools/scripts/gate1a/selfcheck_package_versions.py
    either gate run carries a duplicated key, 0 of 4,711 rows on each pin, so nothing measured changes), and the values
    rows declare are present in the file: the "stored float32 factor" on the coordinate parents, `(T+0.5)/255` as the
    MASK cutoff, `sqrt(2/(g+2))` as roughness, and the green-inversion / scalar-packing / normal-Z rows verified
-   through the image check. The geometry rows are re-derived from the dump primitive each row targets:
+   through the image check. Every admitted material with a qualified source program carries exactly the image-program
+   rows `writer_rules.expected_material_rows` derives from its source (`material_program_rows_mismatch`): the Degraded
+   environment, environment-mask and parallax rows of Shared 8ca8c5e2 fix 2, one projected, packed (scalar-channel
+   routed) or unresolved-omitted row per other layer, the omitted-binding rows, the unknown-transfer rows and the
+   normal-map green and scalar-packed rows, compared as a multiset, and a row that names an image names the one its
+   layer or binding samples. The geometry rows are re-derived from the dump primitive each row targets:
    `geometry.normals-normalized` and `geometry.tangents-normalized` re-measure the observed error with the writer's
    own formula (`ModelGltfGeometry.DirectionDegrees`, since 0fe3212 and unchanged at 591d083: `atan2(|cross(source, output)|, dot)` in
    double, which keeps the sub-1e-8-radian angles the earlier `acos(clamp(dot / sqrt(|s|^2 |o|^2)))` rounded
