@@ -37,7 +37,10 @@
 .PARAMETER TimeoutSeconds
     Per-command timeout; a timed-out process is killed and recorded as exit code -1.
 .PARAMETER MinFreeGB
-    Free physical memory each command waits for before it is launched (default 5).
+    Commit headroom each command waits for before it is launched (default 5), with a physical floor of
+    min(1, MinFreeGB) GiB: the capacity the exe's own admission measures on Windows (current commit headroom plus
+    a 1 GiB resident floor, Shared 5e4a9b5b). 0 disables the wait. The exe's own gate stays the authority and is
+    never bypassed; this only avoids launching into a refusal.
 .PARAMETER MemoryWaitSeconds
     Longest wait for MinFreeGB before a command is launched anyway and left to the exe's gate (default 1800).
 .PARAMETER RunOracles
