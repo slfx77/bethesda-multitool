@@ -947,17 +947,18 @@ public sealed class PluginConversionPipeline
         NewVsOverrideClassifier classifier,
         PluginBuildOptions options)
     {
-        foreach (var (recordType, models) in EnumerateModelsByType(dmpRecords))
+        foreach (var row in EnumerateModelsByType(dmpRecords))
         {
-            foreach (var model in models)
+            var recordType = row.RecordType;
+            foreach (var model in row.Models)
             {
-                var sourceFormId = ExtractFormId(model);
+                var sourceFormId = row.FormIdOf(model);
                 if (sourceFormId == 0 || classifier.IsOverride(sourceFormId))
                 {
                     continue;
                 }
 
-                if (!TryFindMasterByEditorId(recordType, model, out var masterFormId)
+                if (!TryFindMasterByEditorId(recordType, row, model, out var masterFormId)
                     || masterFormId == sourceFormId)
                 {
                     continue;
@@ -1810,10 +1811,12 @@ public sealed class PluginConversionPipeline
     ///     Returns true when a new-record model's EditorID names an existing master record
     ///     of the same type. The DMP routinely captures duplicate runtime copies of master
     ///     NPCs/creatures with new FormIDs; we want the override path to handle those, not
-    ///     a second emitted record. Model EditorID is read via reflection so the check
-    ///     works generically for any record type whose model exposes an EditorId property.
+    ///     a second emitted record. Model EditorID is read through the row's accessor
+    ///     (<see cref="PipelineModelGroup.EditorIdOf" />), so the check works generically for any
+    ///     record type whose model exposes an EditorId property.
     /// </summary>
-    private bool TryFindMasterByEditorId(string recordType, object model, out uint masterFormId)
+    private bool TryFindMasterByEditorId(string recordType, PipelineModelGroup row, object model,
+        out uint masterFormId)
     {
         masterFormId = 0;
         if (recordType == "SCPT" && model is ScriptRecord script)
@@ -1830,9 +1833,8 @@ public sealed class PluginConversionPipeline
             return false;
         }
 
-        var editorIdProperty = model.GetType().GetProperty("EditorId");
-        if (editorIdProperty?.GetValue(model) is not string editorId
-            || string.IsNullOrEmpty(editorId))
+        var editorId = row.EditorIdOf(model);
+        if (string.IsNullOrEmpty(editorId))
         {
             return false;
         }
@@ -1934,145 +1936,147 @@ public sealed class PluginConversionPipeline
     ///     Walks the digested record collection and yields per-type model lists for the
     ///     simple-type set. Cell children (REFR/ACHR/ACRE/PGRE) are NOT yielded here — they
     ///     emit inside the cell hierarchy via the planner's
-    ///     <see cref="PlanCellSectionBuilder" />.
+    ///     <see cref="PlanCellSectionBuilder" />. Each row is typed by its model
+    ///     (<see cref="PipelineModelGroup.Of{TModel}" />), so the identity accessors need no runtime-type
+    ///     reflection; internal so a routing test can check every row's model type.
     /// </summary>
-    private static IEnumerable<(string RecordType, IEnumerable<object> Models)> EnumerateModelsByType(
+    internal static IEnumerable<PipelineModelGroup> EnumerateModelsByType(
         RecordCollection records)
     {
-        yield return ("GMST", records.GameSettings);
-        yield return ("GLOB", records.Globals);
-        yield return ("WEAP", records.Weapons);
-        yield return ("ARMO", records.Armor);
-        yield return ("AMMO", records.Ammo);
-        yield return ("ALCH", records.Consumables);
-        yield return ("BOOK", records.Books);
-        yield return ("MISC", records.MiscItems);
-        yield return ("KEYM", records.Keys);
-        yield return ("CONT", records.Containers);
-        yield return ("FACT", records.Factions);
+        yield return PipelineModelGroup.Of("GMST", records.GameSettings);
+        yield return PipelineModelGroup.Of("GLOB", records.Globals);
+        yield return PipelineModelGroup.Of("WEAP", records.Weapons);
+        yield return PipelineModelGroup.Of("ARMO", records.Armor);
+        yield return PipelineModelGroup.Of("AMMO", records.Ammo);
+        yield return PipelineModelGroup.Of("ALCH", records.Consumables);
+        yield return PipelineModelGroup.Of("BOOK", records.Books);
+        yield return PipelineModelGroup.Of("MISC", records.MiscItems);
+        yield return PipelineModelGroup.Of("KEYM", records.Keys);
+        yield return PipelineModelGroup.Of("CONT", records.Containers);
+        yield return PipelineModelGroup.Of("FACT", records.Factions);
         // MESG must precede script-bearing records. Object scripts can reference message
         // records by SCRO slot (UlyssesScript -> FollowerMessageDeadUlysses); emitting MESG
         // later means the script encoder has no allocated target yet and preserves the slot
         // count only by writing a null SCRO.
-        yield return ("MESG", records.Messages);
+        yield return PipelineModelGroup.Of("MESG", records.Messages);
         // IMAD must precede scripts: new SCPT SCRO tables may invoke a captured-new
         // imagespace modifier, and legacy routing validates those refs against records
         // already emitted in this pass.
-        yield return ("IMAD", records.ImageSpaceModifiers);
+        yield return PipelineModelGroup.Of("IMAD", records.ImageSpaceModifiers);
         // PACK must precede NPC_ so the NPC encoder can validate its PKID list against the
         // set of (master ∪ just-emitted) PACK FormIDs and drop dangling refs. A dangling
         // PKID leaves the NPC without its packages → it falls through to default behavior →
         // the crucified idle.
-        yield return ("PACK", records.Packages);
+        yield return PipelineModelGroup.Of("PACK", records.Packages);
         // SCPT must precede NPC_ (and QUST) for the same reason: the NPC encoder validates
         // its SCRI against (master ∪ emitted) script FormIDs. Emitting SCPT after NPC_
         // means every new NPC's SCRI to a newly-emitted script dangles, gets dropped, and
         // the engine attaches no script — breaking dialogue control / follower behavior.
         // Observed: UlyssesScript emitted at 0x01000A0F but Ulysses NPC's SCRI was nulled
         // because SCPT hadn't been emitted yet when NPC_ encoder validated it.
-        yield return ("SCPT", records.Scripts);
+        yield return PipelineModelGroup.Of("SCPT", records.Scripts);
         // VTYP must precede NPC_/CREA so the post-emit FormID remapper can rewrite a new NPC's
         // VTCK from its proto source FormID to the allocator-issued one. Without this, Ulysses'
         // VTCK kept the proto FormID 0x0014F3EB instead of the allocated 0x01002FA5, the
         // engine couldn't resolve the voice type, and audio fell back to MaleAdult01Default.
-        yield return ("VTYP", records.VoiceTypes);
-        yield return ("NPC_", records.Npcs);
+        yield return PipelineModelGroup.Of("VTYP", records.VoiceTypes);
+        yield return PipelineModelGroup.Of("NPC_", records.Npcs);
         // DIAL and INFO are handled separately by DialogGrupBuilder so INFOs get nested
         // as type-7 Topic Children GRUPs under each DIAL. Emitting them as two flat
         // top-level GRUPs crashes the FNV runtime on dialog tree walks.
-        yield return ("QUST", records.Quests);
-        yield return ("ACTI", records.Activators);
-        yield return ("DOOR", records.Doors);
-        yield return ("LIGH", records.Lights);
-        yield return ("STAT", records.Statics);
+        yield return PipelineModelGroup.Of("QUST", records.Quests);
+        yield return PipelineModelGroup.Of("ACTI", records.Activators);
+        yield return PipelineModelGroup.Of("DOOR", records.Doors);
+        yield return PipelineModelGroup.Of("LIGH", records.Lights);
+        yield return PipelineModelGroup.Of("STAT", records.Statics);
         // SCOL must follow STAT so the per-type emitted-new-STAT set is populated before
         // SCOL's ONAM validation runs (parts pointing at brand-new STATs would otherwise drop).
-        yield return ("SCOL", records.StaticCollections);
-        yield return ("FURN", records.Furniture);
-        yield return ("TERM", records.Terminals);
-        yield return ("PROJ", records.Projectiles);
-        yield return ("EXPL", records.Explosions);
-        yield return ("IMOD", records.WeaponMods);
-        yield return ("ARMA", records.ArmorAddons);
-        yield return ("RCPE", records.Recipes);
-        yield return ("RCCT", records.RecipeCategories);
+        yield return PipelineModelGroup.Of("SCOL", records.StaticCollections);
+        yield return PipelineModelGroup.Of("FURN", records.Furniture);
+        yield return PipelineModelGroup.Of("TERM", records.Terminals);
+        yield return PipelineModelGroup.Of("PROJ", records.Projectiles);
+        yield return PipelineModelGroup.Of("EXPL", records.Explosions);
+        yield return PipelineModelGroup.Of("IMOD", records.WeaponMods);
+        yield return PipelineModelGroup.Of("ARMA", records.ArmorAddons);
+        yield return PipelineModelGroup.Of("RCPE", records.Recipes);
+        yield return PipelineModelGroup.Of("RCCT", records.RecipeCategories);
         // Keep forensic COBJ captures visible to the Phase-3 no-encoder diagnostic. COBJ
         // is intentionally absent from PlannedEncoders because the retained hybrid writer
         // is incompatible with the FNV xEdit schema.
-        yield return ("COBJ", records.ConstructibleObjects);
-        yield return ("EYES", records.Eyes);
-        yield return ("HAIR", records.Hair);
-        yield return ("REPU", records.Reputations);
-        yield return ("AVIF", records.ActorValueInfos);
-        yield return ("MUSC", records.MusicTypes);
-        yield return ("NOTE", records.Notes);
-        yield return ("FLST", records.FormLists);
+        yield return PipelineModelGroup.Of("COBJ", records.ConstructibleObjects);
+        yield return PipelineModelGroup.Of("EYES", records.Eyes);
+        yield return PipelineModelGroup.Of("HAIR", records.Hair);
+        yield return PipelineModelGroup.Of("REPU", records.Reputations);
+        yield return PipelineModelGroup.Of("AVIF", records.ActorValueInfos);
+        yield return PipelineModelGroup.Of("MUSC", records.MusicTypes);
+        yield return PipelineModelGroup.Of("NOTE", records.Notes);
+        yield return PipelineModelGroup.Of("FLST", records.FormLists);
         // Leveled lists share one model but three signatures — partition at yield time so
         // each emits under the right wire signature. The encoder handles all three the same.
-        yield return ("LVLI", records.LeveledLists.Where(l => l.ListType == "LVLI"));
-        yield return ("LVLN", records.LeveledLists.Where(l => l.ListType == "LVLN"));
-        yield return ("LVLC", records.LeveledLists.Where(l => l.ListType == "LVLC"));
-        yield return ("CREA", records.Creatures);
-        yield return ("CLAS", records.Classes);
-        yield return ("SOUN", records.Sounds);
-        yield return ("TXST", records.TextureSets);
-        yield return ("LTEX", records.LandTextures);
-        yield return ("CHAL", records.Challenges);
-        yield return ("BPTD", records.BodyPartData);
-        yield return ("ENCH", records.Enchantments);
-        yield return ("SPEL", records.Spells);
-        yield return ("PERK", records.Perks);
-        yield return ("MGEF", records.BaseEffects);
-        yield return ("WRLD", records.Worldspaces);
-        yield return ("RACE", records.Races);
+        yield return PipelineModelGroup.Of("LVLI", records.LeveledLists.Where(l => l.ListType == "LVLI"));
+        yield return PipelineModelGroup.Of("LVLN", records.LeveledLists.Where(l => l.ListType == "LVLN"));
+        yield return PipelineModelGroup.Of("LVLC", records.LeveledLists.Where(l => l.ListType == "LVLC"));
+        yield return PipelineModelGroup.Of("CREA", records.Creatures);
+        yield return PipelineModelGroup.Of("CLAS", records.Classes);
+        yield return PipelineModelGroup.Of("SOUN", records.Sounds);
+        yield return PipelineModelGroup.Of("TXST", records.TextureSets);
+        yield return PipelineModelGroup.Of("LTEX", records.LandTextures);
+        yield return PipelineModelGroup.Of("CHAL", records.Challenges);
+        yield return PipelineModelGroup.Of("BPTD", records.BodyPartData);
+        yield return PipelineModelGroup.Of("ENCH", records.Enchantments);
+        yield return PipelineModelGroup.Of("SPEL", records.Spells);
+        yield return PipelineModelGroup.Of("PERK", records.Perks);
+        yield return PipelineModelGroup.Of("MGEF", records.BaseEffects);
+        yield return PipelineModelGroup.Of("WRLD", records.Worldspaces);
+        yield return PipelineModelGroup.Of("RACE", records.Races);
         // Remaining types with registered encoders — dispatched here so DMP-captured
         // overrides for these record types reach the merge engine.
-        yield return ("CSTY", records.CombatStyles);
-        yield return ("LGTM", records.LightingTemplates);
-        yield return ("WATR", records.Water);
+        yield return PipelineModelGroup.Of("CSTY", records.CombatStyles);
+        yield return PipelineModelGroup.Of("LGTM", records.LightingTemplates);
+        yield return PipelineModelGroup.Of("WATR", records.Water);
         // PWAT after WATR so its DNAM parent-water FormID resolves against just-emitted new
         // WATR records. PWAT had a registered encoder and a typed model but no yield and no
         // producer, so it was structurally unemittable — refs on a proto-only placeable water
         // dropped as refr.dangling-base.
-        yield return ("PWAT", records.PlaceableWaters);
-        yield return ("WTHR", records.Weather);
+        yield return PipelineModelGroup.Of("PWAT", records.PlaceableWaters);
+        yield return PipelineModelGroup.Of("WTHR", records.Weather);
         // CLMT after WTHR so its WLST weather links resolve against just-emitted new WTHR
         // FormIDs; GRAS next to LTEX because LTEX GNAM points at GRAS. Both had encoders that
         // nothing ever fed — this yield is what makes them reachable.
-        yield return ("CLMT", records.Climate);
+        yield return PipelineModelGroup.Of("CLMT", records.Climate);
         // TREE must be yielded before REGN below: RDOT "Object" entries target TREE/STAT/LTEX
         // and this enumeration governs FormID allocation + remap order for those references.
-        yield return ("TREE", records.Trees);
-        yield return ("GRAS", records.Grasses);
-        yield return ("IMGS", records.ImageSpaces);
+        yield return PipelineModelGroup.Of("TREE", records.Trees);
+        yield return PipelineModelGroup.Of("GRAS", records.Grasses);
+        yield return PipelineModelGroup.Of("IMGS", records.ImageSpaces);
         // Close encoder coverage for every type with a runtime reader.
-        yield return ("ECZN", records.EncounterZones);
-        yield return ("MICN", records.MenuIcons);
+        yield return PipelineModelGroup.Of("ECZN", records.EncounterZones);
+        yield return PipelineModelGroup.Of("MICN", records.MenuIcons);
         // VTYP yielded near the top (before NPC_/CREA) — see comment there.
-        yield return ("CCRD", records.CaravanCards);
-        yield return ("CMNY", records.CaravanMoney);
-        yield return ("CDCK", records.CaravanDecks);
-        yield return ("INGR", records.Ingredients);
+        yield return PipelineModelGroup.Of("CCRD", records.CaravanCards);
+        yield return PipelineModelGroup.Of("CMNY", records.CaravanMoney);
+        yield return PipelineModelGroup.Of("CDCK", records.CaravanDecks);
+        yield return PipelineModelGroup.Of("INGR", records.Ingredients);
         // FLOR has no typed model — pull flora out of the shared GenericRecords list by signature.
         // PFIG (ingredient), SCRI (script), and SNAM (sound) are remapped from the plan's
         // already-complete allocation table; enumeration order no longer allocates targets.
         // Runtime-only INGR is intentionally not planned until its required ENIT/effects are modeled.
-        yield return ("FLOR", records.GenericRecords.Where(g => g.RecordType == "FLOR"));
+        yield return PipelineModelGroup.Of("FLOR", records.GenericRecords.Where(g => g.RecordType == "FLOR"));
         // MSTT/ANIO share FLOR's shape: no typed model, decoded by RuntimeGenericReader into the
         // shared GenericRecords list. Yielded after SOUN and IDLE respectively so MSTT's SNAM
         // (sound) and ANIO's DATA (idle animation) references remap against already-allocated new
         // FormIDs. Before these yields existed the records were dropped here with no diagnostic —
         // the encoder-missing warning at the top of the merge loop can only fire for a type that
         // is yielded at all.
-        yield return ("MSTT", records.GenericRecords.Where(g => g.RecordType == "MSTT"));
-        yield return ("ANIO", records.GenericRecords.Where(g => g.RecordType == "ANIO"));
+        yield return PipelineModelGroup.Of("MSTT", records.GenericRecords.Where(g => g.RecordType == "MSTT"));
+        yield return PipelineModelGroup.Of("ANIO", records.GenericRecords.Where(g => g.RecordType == "ANIO"));
         // TACT after SCPT/SOUN/VTYP so its SCRI, SNAM/INAM and VNAM references remap against
         // already-allocated new FormIDs; ASPC after SOUN and REGN for its five SNAM slots and
         // RDAT; ADDN after SOUN for its SNAM.
-        yield return ("TACT", records.GenericRecords.Where(g => g.RecordType == "TACT"));
-        yield return ("ASPC", records.GenericRecords.Where(g => g.RecordType == "ASPC"));
-        yield return ("ADDN", records.GenericRecords.Where(g => g.RecordType == "ADDN"));
-        yield return ("LSCT", records.LoadScreenTypes);
+        yield return PipelineModelGroup.Of("TACT", records.GenericRecords.Where(g => g.RecordType == "TACT"));
+        yield return PipelineModelGroup.Of("ASPC", records.GenericRecords.Where(g => g.RecordType == "ASPC"));
+        yield return PipelineModelGroup.Of("ADDN", records.GenericRecords.Where(g => g.RecordType == "ADDN"));
+        yield return PipelineModelGroup.Of("LSCT", records.LoadScreenTypes);
         // Generic-record types wired 2026-08-26. Each is decoded on every DMP load into the shared
         // GenericRecords list and was previously dropped here with no diagnostic. Placement follows
         // the same forward-reference rule as the block above — a type is yielded only after every
@@ -2081,40 +2085,32 @@ public sealed class PluginConversionPipeline
         //   CHIP.YNAM/ZNAM → SOUN, MSET.HNAM/INAM → SOUN (yielded far earlier)
         //   CAMS.MNAM → IMAD (yielded near the top, before SCPT)
         //   IDLM has no emitted references at all — IDLA is not recovered, so IDLC is written as 0.
-        yield return ("LSCR", records.GenericRecords.Where(g => g.RecordType == "LSCR"));
-        yield return ("CHIP", records.GenericRecords.Where(g => g.RecordType == "CHIP"));
-        yield return ("IDLM", records.GenericRecords.Where(g => g.RecordType == "IDLM"));
-        yield return ("CAMS", records.GenericRecords.Where(g => g.RecordType == "CAMS"));
-        yield return ("MSET", records.GenericRecords.Where(g => g.RecordType == "MSET"));
+        yield return PipelineModelGroup.Of("LSCR", records.GenericRecords.Where(g => g.RecordType == "LSCR"));
+        yield return PipelineModelGroup.Of("CHIP", records.GenericRecords.Where(g => g.RecordType == "CHIP"));
+        yield return PipelineModelGroup.Of("IDLM", records.GenericRecords.Where(g => g.RecordType == "IDLM"));
+        yield return PipelineModelGroup.Of("CAMS", records.GenericRecords.Where(g => g.RecordType == "CAMS"));
+        yield return PipelineModelGroup.Of("MSET", records.GenericRecords.Where(g => g.RecordType == "MSET"));
         // Round 3 of the M1 wiring. Placed here for the same forward-reference reason: RGDL's XNAM
         // points at an NPC_/CREA and its TNAM at a BPTD, all three yielded well above. EFSH and
         // CSNO reference nothing outside their own DATA block.
-        yield return ("EFSH", records.GenericRecords.Where(g => g.RecordType == "EFSH"));
-        yield return ("RGDL", records.GenericRecords.Where(g => g.RecordType == "RGDL"));
-        yield return ("CSNO", records.GenericRecords.Where(g => g.RecordType == "CSNO"));
-        yield return ("IDLE", records.IdleAnimations);
-        yield return ("IPCT", records.ImpactData);
+        yield return PipelineModelGroup.Of("EFSH", records.GenericRecords.Where(g => g.RecordType == "EFSH"));
+        yield return PipelineModelGroup.Of("RGDL", records.GenericRecords.Where(g => g.RecordType == "RGDL"));
+        yield return PipelineModelGroup.Of("CSNO", records.GenericRecords.Where(g => g.RecordType == "CSNO"));
+        yield return PipelineModelGroup.Of("IDLE", records.IdleAnimations);
+        yield return PipelineModelGroup.Of("IPCT", records.ImpactData);
         // IPDS's whole payload is a 12-slot table of IPCT references, so it must follow IPCT.
         // DOBJ's 34 slots point at ALCH/SPEL/FACT/NPC_/MUSC/VTYP, all yielded far above.
-        yield return ("IPDS", records.GenericRecords.Where(g => g.RecordType == "IPDS"));
-        yield return ("DOBJ", records.GenericRecords.Where(g => g.RecordType == "DOBJ"));
-        yield return ("HDPT", records.HeadParts);
-        yield return ("CPTH", records.CameraPaths);
-        yield return ("ALOC", records.AudioLocationControllers);
-        yield return ("DEBR", records.Debris);
-        yield return ("REGN", records.Regions);
-        yield return ("RADS", records.RadiationStages);
-        yield return ("DEHY", records.DehydrationStages);
-        yield return ("HUNG", records.HungerStages);
-        yield return ("SLPD", records.SleepDeprivationStages);
-    }
-
-    private static uint ExtractFormId(object model)
-    {
-        var prop = model.GetType().GetProperty("FormId")
-                   ?? throw new InvalidOperationException(
-                       $"Model {model.GetType().Name} has no FormId property.");
-        return (uint)prop.GetValue(model)!;
+        yield return PipelineModelGroup.Of("IPDS", records.GenericRecords.Where(g => g.RecordType == "IPDS"));
+        yield return PipelineModelGroup.Of("DOBJ", records.GenericRecords.Where(g => g.RecordType == "DOBJ"));
+        yield return PipelineModelGroup.Of("HDPT", records.HeadParts);
+        yield return PipelineModelGroup.Of("CPTH", records.CameraPaths);
+        yield return PipelineModelGroup.Of("ALOC", records.AudioLocationControllers);
+        yield return PipelineModelGroup.Of("DEBR", records.Debris);
+        yield return PipelineModelGroup.Of("REGN", records.Regions);
+        yield return PipelineModelGroup.Of("RADS", records.RadiationStages);
+        yield return PipelineModelGroup.Of("DEHY", records.DehydrationStages);
+        yield return PipelineModelGroup.Of("HUNG", records.HungerStages);
+        yield return PipelineModelGroup.Of("SLPD", records.SleepDeprivationStages);
     }
 
     /// <summary>

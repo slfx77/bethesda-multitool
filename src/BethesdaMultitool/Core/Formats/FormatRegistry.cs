@@ -65,6 +65,14 @@ public static class FormatRegistry
     public static FrozenDictionary<FileCategory, uint> CategoryColors => CategoryColorsLazy.Value;
 
     /// <summary>
+    ///     The registry as an <see cref="IFileConverterResolver" />. Callers hand it to a format-tier reader that
+    ///     converts mid-read, such as the BSA extractor's DDX and NIF enabling methods, so that reader never names
+    ///     this dispatch-tier class (M2.3 layering). Each lookup delegates to <see cref="GetByExtension" /> or
+    ///     <see cref="GetConverterByExtension" />, so it returns the same format singletons.
+    /// </summary>
+    public static IFileConverterResolver ConverterResolver { get; } = new RegistryConverterResolver();
+
+    /// <summary>
     ///     Display names for UI filter checkboxes.
     /// </summary>
     public static IReadOnlyList<string> DisplayNames { get; } = FormatsLazy.Value
@@ -461,5 +469,21 @@ public static class FormatRegistry
         return x >= 0.0031308
             ? 1.055 * Math.Pow(x, 1.0 / 2.4) - 0.055
             : 12.92 * x;
+    }
+
+    /// <summary>Adapts the static registry to <see cref="IFileConverterResolver" />.</summary>
+    private sealed class RegistryConverterResolver : IFileConverterResolver
+    {
+        /// <inheritdoc />
+        public IFileFormat? ResolveFormat(string extension)
+        {
+            return GetByExtension(extension);
+        }
+
+        /// <inheritdoc />
+        public IFileConverter? ResolveConverter(string extension)
+        {
+            return GetConverterByExtension(extension);
+        }
     }
 }

@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Orchestration;
 using Spectre.Console;
+using FormatRegistry = BethesdaMultitool.Core.Formats.FormatRegistry;
 
 namespace BethesdaMultitool.CLI.Commands.Bsa;
 
@@ -453,7 +454,7 @@ internal static class BsaConvertCommand
         }
 
         AnsiConsole.MarkupLine("[yellow]Step 4c:[/] Converting {0:N0} NIF files...", nifFiles.Length);
-        extractor.EnableNifConversion(true, verbose);
+        extractor.EnableNifConversion(true, FormatRegistry.ConverterResolver, verbose);
 
         var nifConverted = 0;
         var nifSkipped = 0;

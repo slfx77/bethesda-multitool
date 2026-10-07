@@ -2,7 +2,6 @@ using System.CommandLine;
 using System.Globalization;
 using System.IO.MemoryMappedFiles;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Minidump;
 using Spectre.Console;
@@ -21,13 +20,6 @@ public static class RttiCommand
 
     internal const string UsageTextNoAction =
         "[yellow]Usage:[/] rtti <dmp> <va> [[<va2> ...]] or rtti <dmp> --scan 0xSTART-0xEND or rtti <dmp> --census";
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver()
-    };
 
     public static Command Create()
     {
@@ -483,9 +475,18 @@ public static class RttiCommand
             Directory.CreateDirectory(dir);
         }
 
-        var json = JsonSerializer.Serialize(report, JsonOptions);
-        File.WriteAllText(outputPath, json);
+        File.WriteAllText(outputPath, FormatCensusReportJson(report));
         AnsiConsole.MarkupLine($"\n[green]Full report saved:[/] {outputPath}");
+    }
+
+    /// <summary>
+    ///     The <c>rtti --census-all</c> report document: indented, camelCase, nulls written. Serialized through
+    ///     source-generated metadata (<see cref="RttiCensusJsonContext" />), so the trimmed CLI needs no
+    ///     reflection-based serialization; the options match the reflection serializer it replaces.
+    /// </summary>
+    internal static string FormatCensusReportJson(AggregatedCensusReport report)
+    {
+        return JsonSerializer.Serialize(report, RttiCensusJsonContext.Default.AggregatedCensusReport);
     }
 
     private static void PrintAggregatedSummary(AggregatedCensusReport report)

@@ -15,8 +15,6 @@ namespace BethesdaMultitool.CLI.Rendering.Nif;
 /// </summary>
 internal static class RenderNifHelpers
 {
-    private static readonly JsonSerializerOptions JsonOptions = RenderIndexJsonContext.Default.Options;
-
     internal static List<ArchiveEntry> CollectNifFiles(
         IReadOnlyList<ArchiveEntry> files, string? filter)
     {
@@ -157,7 +155,8 @@ internal static class RenderNifHelpers
         // Write index file
         var indexPath = Path.Combine(outputDir, "sprite-index.json");
         var sortedIndex = new SortedDictionary<string, SpriteIndexEntry>(index);
-        var json = JsonSerializer.Serialize(sortedIndex, JsonOptions);
+        var json = JsonSerializer.Serialize(
+            sortedIndex, RenderIndexJsonContext.Default.SortedDictionaryStringSpriteIndexEntry);
         File.WriteAllText(indexPath, json);
 
         // Summary

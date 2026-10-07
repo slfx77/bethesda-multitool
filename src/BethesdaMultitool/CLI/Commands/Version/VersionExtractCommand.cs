@@ -1,6 +1,5 @@
 using System.CommandLine;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using BethesdaMultitool.Core.Minidump;
 using BethesdaMultitool.Core.VersionTracking.Caching;
 using BethesdaMultitool.Core.VersionTracking.Extraction;
@@ -14,13 +13,6 @@ namespace BethesdaMultitool.CLI.Commands.Version;
 /// </summary>
 internal static class VersionExtractCommand
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver()
-    };
-
     public static Command Create(string defaultCacheDir)
     {
         var command = new Command("extract", "Extract snapshot from a single ESM or DMP file");
@@ -213,8 +205,17 @@ internal static class VersionExtractCommand
             Directory.CreateDirectory(dir);
         }
 
-        var json = JsonSerializer.Serialize(snapshot, JsonOptions);
-        File.WriteAllText(outputPath, json);
+        File.WriteAllText(outputPath, FormatSnapshotJson(snapshot));
         AnsiConsole.MarkupLine($"[green]Snapshot saved:[/] {outputPath}");
+    }
+
+    /// <summary>
+    ///     The snapshot document this command writes: indented, camelCase, nulls written. Serialized through
+    ///     source-generated metadata (<see cref="VersionSnapshotJsonContext" />), so the trimmed CLI needs no
+    ///     reflection-based serialization; the options match the reflection serializer it replaces.
+    /// </summary>
+    internal static string FormatSnapshotJson(VersionSnapshot snapshot)
+    {
+        return JsonSerializer.Serialize(snapshot, VersionSnapshotJsonContext.Default.VersionSnapshot);
     }
 }

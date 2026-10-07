@@ -13,6 +13,11 @@ namespace BethesdaMultitool.Core.Formats.Bsa.Extraction;
 ///     Extracts files from BSA archives.
 ///     BSA format is always little-endian, even for Xbox 360 archives.
 ///     Thread-safe: uses memory-mapped file for lock-free concurrent reads.
+///     <para>
+///         Xbox 360 conversion (DDX to DDS, XMA to WAV, the NIF endian swap) is opt-in per extractor. The DDX and
+///         NIF converters come from the <see cref="IFileConverterResolver" /> handed to the enabling methods, so
+///         this format-tier reader never depends on the dispatch-tier format registry (M2.3 layering).
+///     </para>
 /// </summary>
 public sealed class BsaExtractor : IDisposable
 {
@@ -23,9 +28,10 @@ public sealed class BsaExtractor : IDisposable
 
     private readonly long _archiveFileLength;
 
-    // Converter cache - keyed by extension (e.g., ".ddx", ".nif")
-    // Uses FormatRegistry to resolve converters. Guarded by _converterLock: converters are
-    // resolved lazily on first touch, which can race when conversion-enabled extraction fans out.
+    // Converter cache - keyed by extension (e.g., ".ddx", ".nif"). Converters come from the
+    // IFileConverterResolver bound by EnableDdxConversion/EnableNifConversion (the CLI and the GUI pass
+    // the registry-backed resolver). Guarded by _converterLock: converters are resolved lazily on first
+    // touch, which can race when conversion-enabled extraction fans out.
     private readonly Dictionary<string, IFileConverter?> _converterCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _converterLock = new();
     private readonly bool _defaultCompressed;
@@ -40,6 +46,11 @@ public sealed class BsaExtractor : IDisposable
     // concurrent ExtractFile calls share it without locks (same pattern as Ba2Extractor, which
     // adopted it because per-read CreateViewAccessor is a real MapViewOfFile each time).
     private readonly MemoryMappedViewAccessor _view;
+
+    // The converter source bound by the first Enable*Conversion call that turned DDX or NIF conversion on.
+    // Read and written under _converterLock; null until then, so nothing is resolved before a caller chose
+    // where converters come from.
+    private IFileConverterResolver? _converterResolver;
     private bool _disposed;
 
     // Set once by ArchiveHandleRegistry when this instance becomes a shared handle; the
@@ -129,11 +140,18 @@ public sealed class BsaExtractor : IDisposable
     ///     Enable DDX to DDS conversion during extraction.
     /// </summary>
     /// <param name="enable">Whether to enable conversion.</param>
+    /// <param name="converters">
+    ///     Where the DDX converter comes from: the CLI and the GUI pass the registry-backed resolver
+    ///     (<c>FormatRegistry.ConverterResolver</c>). Enabling binds the extractor to the first resolver it is
+    ///     given, and a converter, once resolved for an extension, is kept for the extractor's lifetime. Not
+    ///     consulted when <paramref name="enable" /> is false.
+    /// </param>
     /// <param name="verbose">Whether to enable verbose logging for the converter.</param>
-    /// <returns>True if conversion was successfully enabled, false if DDXConv is not available.</returns>
-    public bool EnableDdxConversion(bool enable, bool verbose = false)
+    /// <returns>True if conversion was successfully enabled, false if the resolver has no DDX converter.</returns>
+    public bool EnableDdxConversion(bool enable, IFileConverterResolver converters, bool verbose = false)
     {
         ThrowIfShared();
+        ArgumentNullException.ThrowIfNull(converters);
         _verbose = verbose;
 
         if (!enable)
@@ -142,7 +160,7 @@ public sealed class BsaExtractor : IDisposable
             return true;
         }
 
-        var converter = GetOrCreateConverter(".ddx");
+        var converter = BindConverter(".ddx", converters);
         if (converter == null)
         {
             return false;
@@ -153,7 +171,8 @@ public sealed class BsaExtractor : IDisposable
     }
 
     /// <summary>
-    ///     Convert DDX data to DDS.
+    ///     Convert DDX data to DDS with the converter chosen through <see cref="EnableDdxConversion" />. Before any
+    ///     enabling call there is no converter, and the result says so.
     /// </summary>
     /// <param name="ddxData">The DDX file data.</param>
     /// <returns>Conversion result with DDS data if successful.</returns>
@@ -215,11 +234,18 @@ public sealed class BsaExtractor : IDisposable
     ///     Enable NIF conversion (Xbox 360 big-endian to PC little-endian) during extraction.
     /// </summary>
     /// <param name="enable">Whether to enable conversion.</param>
+    /// <param name="converters">
+    ///     Where the NIF converter, and the NIF format module whose parse decides whether a file needs converting,
+    ///     come from: the CLI and the GUI pass the registry-backed resolver (<c>FormatRegistry.ConverterResolver</c>).
+    ///     Enabling binds the extractor to the first resolver it is given, and a converter, once resolved for an
+    ///     extension, is kept for the extractor's lifetime. Not consulted when <paramref name="enable" /> is false.
+    /// </param>
     /// <param name="verbose">Whether to enable verbose logging for the converter.</param>
-    /// <returns>True if conversion was successfully enabled.</returns>
-    public bool EnableNifConversion(bool enable, bool verbose = false)
+    /// <returns>True if conversion was successfully enabled, false if the resolver has no NIF converter.</returns>
+    public bool EnableNifConversion(bool enable, IFileConverterResolver converters, bool verbose = false)
     {
         ThrowIfShared();
+        ArgumentNullException.ThrowIfNull(converters);
         _verbose = verbose;
 
         if (!enable)
@@ -228,7 +254,7 @@ public sealed class BsaExtractor : IDisposable
             return true;
         }
 
-        var converter = GetOrCreateConverter(".nif");
+        var converter = BindConverter(".nif", converters);
         if (converter == null)
         {
             return false;
@@ -239,7 +265,8 @@ public sealed class BsaExtractor : IDisposable
     }
 
     /// <summary>
-    ///     Convert Xbox 360 NIF (big-endian) to PC NIF (little-endian).
+    ///     Convert Xbox 360 NIF (big-endian) to PC NIF (little-endian) with the converter chosen through
+    ///     <see cref="EnableNifConversion" />. Before any enabling call there is no converter, and the result says so.
     /// </summary>
     /// <param name="nifData">The NIF file data.</param>
     /// <returns>Conversion result with PC NIF data if successful.</returns>
@@ -251,8 +278,9 @@ public sealed class BsaExtractor : IDisposable
             return new ConversionResult { Success = false, Notes = "NIF converter not initialized" };
         }
 
-        // Get the format to check if conversion is needed
-        var format = FormatRegistry.GetByExtension(".nif");
+        // The resolver that supplied the converter supplies the NIF format module too; its parse decides
+        // whether conversion is needed.
+        var format = ResolveFormat(".nif");
         if (format == null)
         {
             return new ConversionResult { Success = false, Notes = "NIF format not found" };
@@ -281,26 +309,61 @@ public sealed class BsaExtractor : IDisposable
     }
 
     /// <summary>
-    ///     Get or create a converter for the given extension using FormatRegistry.
+    ///     Gets the cached converter for <paramref name="extension" />, resolving it through the bound resolver on
+    ///     first use.
     /// </summary>
     private IFileConverter? GetOrCreateConverter(string extension)
     {
         lock (_converterLock)
         {
-            if (_converterCache.TryGetValue(extension, out var cached))
-            {
-                return cached;
-            }
-
-            var converter = FormatRegistry.GetConverterByExtension(extension);
-            if (converter != null)
-            {
-                converter.Initialize(_verbose);
-            }
-
-            _converterCache[extension] = converter;
-            return converter;
+            return GetOrCreateConverterLocked(extension);
         }
+    }
+
+    /// <summary>
+    ///     Binds <paramref name="converters" /> as this extractor's converter source unless one is already bound,
+    ///     then gets the converter for <paramref name="extension" />.
+    /// </summary>
+    private IFileConverter? BindConverter(string extension, IFileConverterResolver converters)
+    {
+        lock (_converterLock)
+        {
+            _converterResolver ??= converters;
+            return GetOrCreateConverterLocked(extension);
+        }
+    }
+
+    /// <summary>Gets a format module from the bound resolver, or null when no resolver is bound.</summary>
+    private IFileFormat? ResolveFormat(string extension)
+    {
+        lock (_converterLock)
+        {
+            return _converterResolver?.ResolveFormat(extension);
+        }
+    }
+
+    /// <summary>
+    ///     Cache lookup, then resolution through the bound resolver; the caller holds <c>_converterLock</c>. With no
+    ///     resolver bound there is nothing to resolve, so the miss is reported and NOT cached, and a later enabling
+    ///     call can still resolve the extension. A resolved converter, or a resolved null, is cached, and a converter
+    ///     is initialized once, exactly as the registry lookups were before the M2.3 inversion.
+    /// </summary>
+    private IFileConverter? GetOrCreateConverterLocked(string extension)
+    {
+        if (_converterCache.TryGetValue(extension, out var cached))
+        {
+            return cached;
+        }
+
+        if (_converterResolver is not { } resolver)
+        {
+            return null;
+        }
+
+        var converter = resolver.ResolveConverter(extension);
+        converter?.Initialize(_verbose);
+        _converterCache[extension] = converter;
+        return converter;
     }
 
     /// <summary>

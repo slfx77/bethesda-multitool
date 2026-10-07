@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Diagnostics;
 
 namespace BethesdaMultitool.Core.Resources;
@@ -19,8 +20,16 @@ namespace BethesdaMultitool.Core.Resources;
 ///         key and the factory would return null for a synthetic, disk-unbacked asset). Injected
 ///         entries are released only by an explicit <see cref="Evict" /> / <see cref="Release" />.
 ///     </para>
+///     <para>
+///         <typeparamref name="TValue" /> carries the <c>PublicParameterlessConstructor</c> requirement of
+///         <see cref="Lazy{T}" />'s type parameter. The cache never calls Lazy's parameterless constructor (every
+///         entry has a factory), but the trimmed CLI's analyzer cannot see that, so the requirement is declared
+///         here instead of being suppressed (IL2091). A cached type without such a constructor is unaffected.
+///     </para>
 /// </summary>
-internal sealed class ConcurrentLazyCache<TKey, TValue> : IMemoryPressureParticipant, IDisposable
+internal sealed class ConcurrentLazyCache<TKey,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TValue>
+    : IMemoryPressureParticipant, IDisposable
     where TKey : notnull
     where TValue : class
 {

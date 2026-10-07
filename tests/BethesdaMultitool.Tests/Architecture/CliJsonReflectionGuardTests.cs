@@ -29,14 +29,6 @@ public sealed class CliJsonReflectionGuardTests
     private const string DefaultResolverType = "System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver";
     private const string RendererProfilerTraceType = "BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling.RendererProfilerTrace";
 
-    private const string ExplicitDefaultResolverReason =
-        "Sets TypeInfoResolver = new DefaultJsonTypeInfoResolver() explicitly, so it does not throw under the " +
-        "disabled default; it still depends on TrimMode=partial leaving the app assembly untrimmed. Deferred.";
-
-    private const string GuiOnlyReason =
-        "Reached only from App/** and the untrimmed profiler apps (BethesdaRendererProfiler, " +
-        "BethesdaMap2DProfiler); the trimmed CLI exe cannot reach it. Deferred.";
-
     /// <summary>
     ///     Known reflection-only sites, pinned to one member and an exact count. Adding another call to
     ///     an exempt member must fail too: default options and resolver-backed options use the same overload.
@@ -46,20 +38,10 @@ public sealed class CliJsonReflectionGuardTests
         new(RendererProfilerTraceType, "Event",
             "Environment-gated (FALLOUT_VIEWER_PROFILE_JSONL) trace of a Dictionary<string, object?> payload; " +
             "moving it to Utf8JsonWriter needs a primitive switch that keeps RendererProfilerTraceTests' payload " +
-            "byte-identical. Deferred."),
-        new("BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking.MeshRenameMapService", "Save", GuiOnlyReason),
-        new("BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking.MeshRenameMapService", "TryLoad", GuiOnlyReason),
-        new("BethesdaMultitool.CLI.Commands.Version.VersionExtractCommand", ".cctor", ExplicitDefaultResolverReason),
-        new("BethesdaMultitool.CLI.Commands.Version.VersionExtractCommand", "WriteCacheOutput", ExplicitDefaultResolverReason),
-        new("BethesdaMultitool.Core.VersionTracking.Reporting.JsonTimelineWriter", ".cctor", ExplicitDefaultResolverReason),
-        new("BethesdaMultitool.Core.VersionTracking.Reporting.JsonTimelineWriter", "WriteTimeline", ExplicitDefaultResolverReason),
-        new("BethesdaMultitool.CLI.Commands.Dmp.RttiCommand", ".cctor", ExplicitDefaultResolverReason),
-        new("BethesdaMultitool.CLI.Commands.Dmp.RttiCommand", "ExecuteCensusAll", ExplicitDefaultResolverReason),
-        new("BethesdaMultitool.CLI.Rendering.Nif.RenderNifHelpers", "WriteIndexAndSummary",
-            "mesh cutover owns this file; sprite-index.json still uses reflection JSON - reported, not fixed here. " +
-            "(Its options are RenderIndexJsonContext.Default.Options, so the call resolves through a " +
-            "source-generated context and does not throw today; the scan flags the JsonSerializerOptions overload " +
-            "because it cannot see where the options came from. The JsonTypeInfo overload would clear it.)")
+            "byte-identical. Deferred within P76 (WORK-PACKAGES P76 lists this file) to the typed-fix plan " +
+            "for the remaining trim sites. Until that port lands, the CLI process, whose runtimeconfig disables " +
+            "reflection-based serialization, throws here whenever FALLOUT_VIEWER_PROFILE_JSONL configures a " +
+            "trace writer.")
     ];
 
     private static readonly Lazy<IReadOnlyList<JsonCallSite>> AppAssemblySites =
