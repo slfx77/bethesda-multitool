@@ -1166,7 +1166,7 @@ Type: {2}
   <data name="Shadowkey_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model preview status</value></data>
   <data name="AssetKind_Save" xml:space="preserve"><value>Save</value></data>
   <data name="AssetKind_Folder" xml:space="preserve"><value>Folder</value></data>
-  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear stored DDS/DDX thumbnails. Current previews stay open. Browsing may store new thumbnails.</value></data>
+  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear stored DDS/DDX thumbnails and movie posters. Current previews stay open. Browsing may store new thumbnails.</value></data>
   <data name="AssetPreview_Empty.Text" xml:space="preserve"><value>Select an asset to preview it.</value></data>
   <data name="Shadowkey_WholeNumbers" xml:space="preserve"><value>Choose whole-number frame and skin indices.</value></data>
   <data name="Assets_PreviewPanel" xml:space="preserve"><value>Preview</value></data>
@@ -1187,4 +1187,7 @@ Type: {2}
   <data name="AssetPreview_SpriteSheet.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show every frame at once in a grid of equal cells, each the size of the largest frame</value></data>
   <data name="AssetPreview_Sheet" xml:space="preserve"><value>{0:N0} frames in {1:N0} columns and {2:N0} rows; each cell is {3:N0} × {4:N0} pixels</value></data>
   <data name="AssetPreview_SheetTooLarge" xml:space="preserve"><value>These {0:N0} frames are too large to show together; showing one frame at a time.</value></data>
+  <data name="AssetGallery_KindFramesDurationAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:g}; {5:N0} bytes</value></data>
+  <data name="AssetGallery_KindSizeDurationAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:g}; {4:N0} bytes</value></data>
+  <data name="AssetGallery_VideoPosterTooLarge" xml:space="preserve"><value>No poster frame: thumbnails decode movies of up to {0:N0} MiB, and this one is larger.</value></data>
 </root>

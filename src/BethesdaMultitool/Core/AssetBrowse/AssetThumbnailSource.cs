@@ -11,14 +11,31 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         FIRST frame. The gallery shows one cell per file, not per frame; the preview pane is
 ///         where every frame is reachable.
 ///     </para>
+///     <para>
+///         A movie thumbnails as its poster: the frame its player shows at Shared's default poster
+///         position, through <see cref="VideoPosterProducer" /> and the player's own decoders.
+///     </para>
 /// </summary>
 internal static class AssetThumbnailSource
 {
-    /// <summary>Kinds this class can produce a picture for. Anything else gets an icon, not a thumbnail.</summary>
-    public static bool CanRender(AssetNode node)
+    /// <summary>
+    ///     Kinds whose stored pixels are a picture: textures and sprites. The image decoders and the image
+    ///     preview surface take exactly these; a movie's poster is a thumbnail, not an image preview.
+    /// </summary>
+    public static bool IsPicture(AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         return node.Kind is AssetNodeKind.Texture or AssetNodeKind.Sprite;
+    }
+
+    /// <summary>
+    ///     Kinds this class can produce a thumbnail for: every picture, and every movie this build plays (its
+    ///     poster frame). Anything else gets an icon, not a thumbnail.
+    /// </summary>
+    public static bool CanRender(AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return IsPicture(node) || AssetVideoPosterSource.CanRender(node);
     }
 
     /// <summary>
@@ -38,38 +55,70 @@ internal static class AssetThumbnailSource
     /// <summary>
     ///     Decodes and scales one node exactly as the shorter overload does, and also reports what was
     ///     decoded: the full first-frame size and the frame count, for a caption that describes the
-    ///     asset rather than its thumbnail. <paramref name="imageInfo" /> is null whenever the result is.
+    ///     asset rather than its thumbnail. <paramref name="imageInfo" /> is null when nothing could be
+    ///     described; a DDS header or a movie that opened can be described even when no picture decodes.
+    ///     A movie renders its poster without persistence; <see cref="Render" /> takes a persistent producer.
     /// </summary>
     public static RgbaThumbnail? TryRender(
         AssetBrowseSession session, AssetNode node, int cellPixels, DdsThumbnailProducer? persistentDds,
         double deviceScale, CancellationToken cancellationToken, out AssetImageInfo? imageInfo)
     {
+        var result = Render(session, node, cellPixels, persistentDds, null, deviceScale, cancellationToken);
+        imageInfo = result.ImageInfo;
+        return result.Thumbnail;
+    }
+
+    /// <summary>
+    ///     Decodes and scales one node and reports everything its gallery tile shows: the picture, the asset's
+    ///     stored size and frame count, a movie's duration and tracks, and a specific reason when a movie has
+    ///     no poster. Pictures decode exactly as <see cref="TryRender(AssetBrowseSession, AssetNode, int, DdsThumbnailProducer?, double, CancellationToken)" />
+    ///     always has.
+    /// </summary>
+    /// <param name="session">The opened source the node belongs to.</param>
+    /// <param name="node">Any node; one <see cref="CanRender" /> refuses yields <see cref="AssetThumbnailResult.None" />.</param>
+    /// <param name="cellPixels">The maximum pixel edge passed to <see cref="ThumbnailScaler" />.</param>
+    /// <param name="persistentDds">The persistent DDS/DDX producer, or null to decode every texture directly.</param>
+    /// <param name="videoPosters">The persistent poster producer, or null to render posters without persistence.</param>
+    /// <param name="deviceScale">The captured presentation scale; it is part of persistent identities only.</param>
+    /// <param name="cancellationToken">Observed between steps; cancellation is never reported as a missing picture.</param>
+    internal static AssetThumbnailResult Render(
+        AssetBrowseSession session, AssetNode node, int cellPixels, DdsThumbnailProducer? persistentDds,
+        VideoPosterProducer? videoPosters, double deviceScale, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellPixels);
-        imageInfo = null;
 
         if (!CanRender(node))
         {
-            return null;
+            return AssetThumbnailResult.None;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (!IsPicture(node))
+        {
+            return (videoPosters ?? VideoPosterProducer.Uncached)
+                .TryRender(session, node, cellPixels, deviceScale, cancellationToken);
+        }
+
         if (persistentDds is not null && node.Kind == AssetNodeKind.Texture && AssetImageDecoding.IsDdsName(node.Name))
         {
-            return persistentDds.TryRender(session, node, cellPixels, deviceScale, cancellationToken, out _, out imageInfo);
+            var texture = persistentDds.TryRender(session, node, cellPixels, deviceScale, cancellationToken,
+                out var hit, out var textureInfo);
+            return new AssetThumbnailResult(texture, textureInfo, null, null, hit);
         }
 
         var frames = AssetImageDecoding.TryDecodeFrames(session, node);
         if (frames is null || frames.Count == 0)
         {
-            return null;
+            return AssetThumbnailResult.None;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         var first = frames[0];
-        imageInfo = new AssetImageInfo(first.Width, first.Height, frames.Count);
-        return ThumbnailScaler.Fit(new RgbaThumbnail(first.Width, first.Height, first.Rgba), cellPixels);
+        var thumbnail = ThumbnailScaler.Fit(new RgbaThumbnail(first.Width, first.Height, first.Rgba), cellPixels);
+        return new AssetThumbnailResult(thumbnail, new AssetImageInfo(first.Width, first.Height, frames.Count),
+            null, null, false);
     }
 }

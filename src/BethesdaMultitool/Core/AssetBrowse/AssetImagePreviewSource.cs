@@ -33,7 +33,7 @@ internal static class AssetImagePreviewSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!AssetThumbnailSource.CanRender(node))
+        if (!AssetThumbnailSource.IsPicture(node))
         {
             return null;
         }

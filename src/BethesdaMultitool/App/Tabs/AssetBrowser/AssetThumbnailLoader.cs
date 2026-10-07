@@ -7,15 +7,17 @@ using Slfx77.Multitool.WinUI.Images;
 
 namespace BethesdaMultitool;
 
-/// <summary>Connects Bethesda's existing image and palette decoder to Shared's bounded thumbnail worker and cache.</summary>
+/// <summary>Connects Bethesda's existing image, palette and movie decoders to Shared's bounded thumbnail worker and cache.</summary>
 /// <remarks>The browser must await disposal before releasing its source lease. Each attachment creates one loader;
-/// source replacement never changes the decoder captured by an in-flight request.</remarks>
+/// source replacement never changes the decoder captured by an in-flight request. DDS/DDX thumbnails and movie
+/// posters persist through the same application owner under distinct recipes.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
     // ApplicationThumbnailCache construction retains configuration only; opening occurs on the worker.
     private static readonly ApplicationThumbnailCache PersistentThumbnails = new("BethesdaMultitool");
     private readonly ThumbnailLoader<AssetNode> _loader;
     private readonly DdsThumbnailProducer _persistentDds;
+    private readonly VideoPosterProducer _videoPosters;
     private readonly double _deviceScale;
     private readonly ThumbnailCacheObservation _observation;
     private bool _started;
@@ -37,6 +39,7 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         _loader = new ThumbnailLoader<AssetNode>(dispatcher, cellPixels, deviceScale,
             maximumCacheEntries: 2048, maximumCacheBytes: 64L * 1024 * 1024);
         _persistentDds = new DdsThumbnailProducer(PersistentThumbnails);
+        _videoPosters = new VideoPosterProducer(PersistentThumbnails);
         _deviceScale = deviceScale;
         _observation = observation;
         _observation.Attach(this, () => _loader.CacheStatistics, _loader.TrimCacheToBytes);
@@ -51,13 +54,16 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         _started = true;
         _loader.BeginContentSession((node, pixels, token) =>
         {
-            var thumbnail = AssetThumbnailSource.TryRender(source, node, pixels, _persistentDds, _deviceScale, token,
-                out var imageInfo);
+            var result = AssetThumbnailSource.Render(source, node, pixels, _persistentDds, _videoPosters,
+                _deviceScale, token);
             // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.
-            node.ImageInfo = imageInfo;
-            return thumbnail is { } image
-                ? new ThumbnailContent(new DecodedImage(image.Width, image.Height, image.Rgba))
-                : new ThumbnailContent(null, [DocumentText.Resource("AssetGallery_NoPreview")]);
+            node.ImageInfo = result.ImageInfo;
+            // A movie's metadata travels with the content: Shared keeps it on the tile, which captions its duration.
+            return result.Thumbnail is { } image
+                ? new ThumbnailContent(new DecodedImage(image.Width, image.Height, image.Rgba),
+                    mediaMetadata: result.Media)
+                : new ThumbnailContent(null,
+                    [result.Diagnostic ?? DocumentText.Resource("AssetGallery_NoPreview")], result.Media);
         }, cancellationToken);
     }
 

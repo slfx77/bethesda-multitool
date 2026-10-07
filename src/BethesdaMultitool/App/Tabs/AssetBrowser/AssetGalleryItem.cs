@@ -9,8 +9,8 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Adapts an original Bethesda leaf node of any kind to the shared tile without owning checks,
-///     artwork or source lifetime. Picture kinds request a decoded thumbnail; every other kind shows
-///     its kind glyph and never asks the worker for artwork.
+///     artwork or source lifetime. Picture kinds request a decoded thumbnail and playable movies a
+///     poster frame; every other kind shows its kind glyph and never asks the worker for artwork.
 /// </summary>
 internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 {
@@ -36,17 +36,25 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 
     /// <summary>The exact original node retained by both native layouts.</summary>
     internal AssetNode Node => Reference;
-    /// <summary>What the asset is, with its full decoded size and frame count once a picture is decoded, then its size on disk.</summary>
-    public override string Caption => _imageInfo switch
+    /// <summary>
+    ///     What the asset is, with its full decoded size and frame count once a picture or poster is decoded, a
+    ///     movie's duration (rounded up to a tenth of a second) when its metadata states one, then its size on disk.
+    /// </summary>
+    public override string Caption => (_imageInfo, MediaMetadata?.Duration) switch
     {
-        null => _catalog.Format("AssetGallery_KindAndBytes", KindLabel, Node.Size),
-        { FrameCount: > 1 } info => _catalog.Format("AssetGallery_KindFramesAndBytes", KindLabel, info.Width, info.Height,
-            info.FrameCount, Node.Size),
-        var info => _catalog.Format("AssetGallery_KindSizeAndBytes", KindLabel, info.Width, info.Height, Node.Size)
+        (null, _) => _catalog.Format("AssetGallery_KindAndBytes", KindLabel, Node.Size),
+        ({ FrameCount: > 1 } info, { } duration) => _catalog.Format("AssetGallery_KindFramesDurationAndBytes",
+            KindLabel, info.Width, info.Height, info.FrameCount, AssetVideoPosterSource.CaptionDuration(duration),
+            Node.Size),
+        ({ } info, { } duration) => _catalog.Format("AssetGallery_KindSizeDurationAndBytes", KindLabel, info.Width,
+            info.Height, AssetVideoPosterSource.CaptionDuration(duration), Node.Size),
+        ({ FrameCount: > 1 } info, _) => _catalog.Format("AssetGallery_KindFramesAndBytes", KindLabel, info.Width,
+            info.Height, info.FrameCount, Node.Size),
+        ({ } info, _) => _catalog.Format("AssetGallery_KindSizeAndBytes", KindLabel, info.Width, info.Height, Node.Size)
     };
     /// <summary>The current-language name of the node's kind, for every kind the tree lists.</summary>
     private string KindLabel => _catalog.GetString(AssetKindLabels.CaptionKey(Node.Kind));
-    /// <summary>Only picture kinds ask the worker for artwork; every other kind keeps its glyph without a decode attempt.</summary>
+    /// <summary>Only pictures and playable movies ask the worker for artwork; every other kind keeps its glyph without a decode attempt.</summary>
     public override bool CanRequestThumbnail => AssetThumbnailSource.CanRender(Node);
     /// <summary>A Segoe Fluent Icons glyph naming the kind, shown until (or instead of) decoded artwork.</summary>
     public override string NoArtworkGlyph => Node.Kind switch

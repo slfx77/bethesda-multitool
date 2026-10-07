@@ -53,7 +53,7 @@ internal static class AssetPreviewRouting
             return AssetPreviewSurface.Sky;
         }
 
-        if (AssetThumbnailSource.CanRender(node))
+        if (AssetThumbnailSource.IsPicture(node))
         {
             return AssetPreviewSurface.Image;
         }
