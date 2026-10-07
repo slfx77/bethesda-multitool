@@ -61,7 +61,7 @@ internal static class RedguardSceneNativeState
         var chunks = new JsonArray();
         foreach (var chunk in source.Chunks)
         {
-            chunks.Add(new JsonArray(chunk.Offset, chunk.Tag, chunk.Length,
+            chunks.Add((JsonNode)new JsonArray(chunk.Offset, chunk.Tag, chunk.Length,
                 Convert.ToHexStringLower(SHA256.HashData(source.Bytes.Span.Slice(chunk.Offset, chunk.Length)))));
         }
 
@@ -195,7 +195,7 @@ internal static class RedguardSceneNativeState
             var list = new JsonArray();
             foreach (var light in decoded ?? Array.Empty<RedguardRgmLight>())
             {
-                list.Add(new JsonObject
+                list.Add((JsonNode)new JsonObject
                 {
                     ["index"] = light.Index,
                     ["world"] = light.WorldIndex,
@@ -238,7 +238,7 @@ internal static class RedguardSceneNativeState
             var list = new JsonArray();
             foreach (var marker in decoded ?? Array.Empty<RedguardRgmMarker>())
             {
-                list.Add(new JsonObject
+                list.Add((JsonNode)new JsonObject
                 {
                     ["index"] = marker.Index,
                     ["position"] = Vector(marker.Position),
@@ -297,7 +297,7 @@ internal static class RedguardSceneNativeState
             var rows = new JsonArray();
             for (var k = first; k < Math.Min(count, first + RowsPerPart); k++)
             {
-                rows.Add(row(k));
+                rows.Add((JsonNode)row(k));
             }
 
             parts.Add(Row(kind, new JsonObject

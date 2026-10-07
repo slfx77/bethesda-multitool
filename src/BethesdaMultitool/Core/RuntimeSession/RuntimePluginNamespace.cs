@@ -77,7 +77,7 @@ internal sealed class RuntimePluginNamespace
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { return result; }
             if (!hash.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase)) return result;
-            plugins.Add(new JsonObject { ["index"] = index, ["name"] = name, ["sha256"] = hash,
+            plugins.Add((JsonNode)new JsonObject { ["index"] = index, ["name"] = name, ["sha256"] = hash,
                 ["hashScope"] = _guestCandidates is null ? "verified-isolated-plugin-file-on-disk" : "verified-guest-open-handle-and-pinned-file",
                 ["status"] = "verified", ["nameEvidence"] = _queryEvidence,
                 ["backingPath"] = file.CopyPath,

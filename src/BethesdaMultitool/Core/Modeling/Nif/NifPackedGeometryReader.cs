@@ -292,7 +292,7 @@ internal static class NifPackedGeometryReader
                 kept = faces.KeptTriangles;
             }
 
-            perPartition.Add(new JsonObject
+            perPartition.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = partition.Ordinal,
                 ["firstVertex"] = next,

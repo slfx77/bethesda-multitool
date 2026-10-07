@@ -277,7 +277,7 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
                 placedDiagnostics.AddRange(document.Diagnostics.Select(diagnostic => (mesh.RequestedName, diagnostic)));
             }
 
-            meshRows.Add(row);
+            meshRows.Add((JsonNode)row);
         }
 
         foreach (var sprite in sprites)

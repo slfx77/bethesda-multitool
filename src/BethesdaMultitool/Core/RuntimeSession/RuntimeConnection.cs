@@ -57,7 +57,7 @@ public sealed class RuntimeConnection : IAsyncDisposable
                     if (!module.ModuleName.Contains("nvse", StringComparison.OrdinalIgnoreCase)) continue;
                     var mappedFile = RuntimeModuleIdentity.MappedFile(process, module);
                     await using var moduleFile = File.OpenRead(RuntimeModuleIdentity.ReadableMappedPath(mappedFile));
-                    modules.Add(new JsonObject { ["path"] = module.FileName, ["mappedFile"] = mappedFile,
+                    modules.Add((JsonNode)new JsonObject { ["path"] = module.FileName, ["mappedFile"] = mappedFile,
                         ["sha256"] = Convert.ToHexStringLower(await SHA256.HashDataAsync(moduleFile, token)),
                         ["imageBase"] = module.BaseAddress.ToInt64(), ["imageSize"] = module.ModuleMemorySize,
                         ["hashScope"] = "mapped-module-backing-file-on-disk" });

@@ -259,7 +259,7 @@ internal static class NifModelBillboardScaleSign
             var keys = new JsonArray();
             foreach (var key in occurrence.Keys)
             {
-                keys.Add(new JsonObject
+                keys.Add((JsonNode)new JsonObject
                 {
                     ["node"] = key.Node,
                     ["clip"] = key.Clip,
@@ -268,7 +268,7 @@ internal static class NifModelBillboardScaleSign
                 });
             }
 
-            listed.Add(new JsonObject
+            listed.Add((JsonNode)new JsonObject
             {
                 ["node"] = occurrence.Node,
                 ["restWorldScale"] = occurrence.RestWorldScale is { } rest ? NifModelNativeValues.Double(rest) : null,

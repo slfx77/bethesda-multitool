@@ -332,7 +332,7 @@ internal static class Redguard3DcModelNativeState
             var later = new JsonArray();
             for (var frame = 1; frame < file.FrameCount; frame++)
             {
-                later.Add(file.WideFrames
+                later.Add((JsonNode)(file.WideFrames
                     ? XnGineModelNativeState.Integers([
                         BinaryPrimitives.ReadInt32LittleEndian(span[cursor..]),
                         BinaryPrimitives.ReadInt32LittleEndian(span[(cursor + 4)..]),
@@ -342,11 +342,11 @@ internal static class Redguard3DcModelNativeState
                         BinaryPrimitives.ReadInt16LittleEndian(span[cursor..]),
                         BinaryPrimitives.ReadInt16LittleEndian(span[(cursor + 2)..]),
                         BinaryPrimitives.ReadInt16LittleEndian(span[(cursor + 4)..])
-                    ]));
+                    ])));
                 cursor += file.WideFrames ? Redguard3DcFile.WidePointLength : Redguard3DcFile.NarrowPointLength;
             }
 
-            points.Add(new JsonObject { ["point"] = point, ["keyframe"] = keyframe, ["later"] = later });
+            points.Add((JsonNode)new JsonObject { ["point"] = point, ["keyframe"] = keyframe, ["later"] = later });
         }
 
         return points;
@@ -435,7 +435,7 @@ internal static class Redguard3DcModelNativeState
             for (var frame = 0; frame < file.FrameCount; frame++)
             {
                 var record = file.FrameTable[frame];
-                frames.Add(new JsonObject
+                frames.Add((JsonNode)new JsonObject
                 {
                     ["frame"] = frame,
                     ["pointOffset"] = record.PointOffset,

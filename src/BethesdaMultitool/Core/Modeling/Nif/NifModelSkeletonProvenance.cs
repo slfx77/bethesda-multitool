@@ -134,7 +134,7 @@ internal sealed class NifModelSkeletonProvenance
         var candidates = new JsonArray();
         foreach (var candidate in Candidates)
         {
-            candidates.Add(new JsonObject
+            candidates.Add((JsonNode)new JsonObject
             {
                 ["path"] = candidate.Path,
                 ["outcome"] = OutcomeCode(candidate.Outcome),
@@ -151,7 +151,7 @@ internal sealed class NifModelSkeletonProvenance
         var unmatched = new JsonArray();
         foreach (var match in Unmatched)
         {
-            unmatched.Add(new JsonObject
+            unmatched.Add((JsonNode)new JsonObject
             {
                 ["name"] = NifModelNativeValues.Text(match.RawName.Span),
                 ["code"] = NifModelTargetNames.Code(match.Block),

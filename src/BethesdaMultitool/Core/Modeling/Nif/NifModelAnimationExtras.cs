@@ -119,7 +119,7 @@ internal static class NifModelAnimationExtras
         {
             var block = view.ControlledBlocks[ordinal];
             JsonNode? priority = block.Priority is { } stored ? JsonValue.Create((int)stored) : null;
-            controlledBlocks.Add(new JsonObject
+            controlledBlocks.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = ordinal,
                 ["interpolatorRef"] = block.InterpolatorRef,
@@ -185,7 +185,7 @@ internal static class NifModelAnimationExtras
         for (var ordinal = 0; ordinal < legacy.ControlledBlocks.Length; ordinal++)
         {
             var block = legacy.ControlledBlocks[ordinal];
-            blocks.Add(new JsonObject
+            blocks.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = ordinal,
                 ["palette"] = block.StringPaletteRef,
@@ -228,7 +228,7 @@ internal static class NifModelAnimationExtras
         var list = new JsonArray();
         foreach (var (block, kind, header, interpolator) in controllers)
         {
-            list.Add(new JsonObject
+            list.Add((JsonNode)new JsonObject
             {
                 ["block"] = block,
                 ["kind"] = kind,
@@ -303,7 +303,7 @@ internal static class NifModelAnimationExtras
                 entry["squadPolicySource"] = track.SquadPolicySource;
             }
 
-            array.Add(entry);
+            array.Add((JsonNode)entry);
         }
 
         return array;
@@ -314,7 +314,7 @@ internal static class NifModelAnimationExtras
         var array = new JsonArray();
         foreach (var track in tracks)
         {
-            array.Add(new JsonObject
+            array.Add((JsonNode)new JsonObject
             {
                 [sourceField] = track.Source,
                 ["interpolator"] = track.Interpolator,
@@ -332,7 +332,7 @@ internal static class NifModelAnimationExtras
         var array = new JsonArray();
         foreach (var track in tracks)
         {
-            array.Add(new JsonObject
+            array.Add((JsonNode)new JsonObject
             {
                 [sourceField] = track.Source,
                 ["interpolator"] = track.Interpolator,
@@ -365,7 +365,7 @@ internal static class NifModelAnimationExtras
                 var list = new JsonArray();
                 foreach (var (morph, interpolator) in slots)
                 {
-                    list.Add(new JsonObject { ["morph"] = morph, ["interpolator"] = interpolator });
+                    list.Add((JsonNode)new JsonObject { ["morph"] = morph, ["interpolator"] = interpolator });
                 }
 
                 entry["slots"] = list;
@@ -377,7 +377,7 @@ internal static class NifModelAnimationExtras
                 entry["target"] = track.Target;
             }
 
-            array.Add(entry);
+            array.Add((JsonNode)entry);
         }
 
         return array;

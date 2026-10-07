@@ -21,6 +21,15 @@ public sealed class NifModelAnimationNativeStateTests
     private const int SequenceBlock = 3;
     private const int FirstAnimation = 3;
 
+    /// <summary>The Euler row's per-axis key types: X keyed linearly (1), Y and Z empty (0).</summary>
+    private static readonly uint[] EulerAxisKeyTypes = [1u, 0u, 0u];
+
+    /// <summary>The Euler row's axis names, in stored order.</summary>
+    private static readonly string[] EulerAxisNames = ["x", "y", "z"];
+
+    /// <summary>The Euler row's per-axis states for the fixture: X keyed, Y and Z constant.</summary>
+    private static readonly string[] EulerAxisStates = ["Keyed", "Constant", "Constant"];
+
     /// <summary>
     ///     The sequence clip's row round-trips its fields exactly: target Animation 3, the sequence's byte range, the name
     ///     bytes 'Idl' + 0xE9 (text and raw hex), the weight, cycle, start and stop bits, the accumulation root, manager
@@ -161,6 +170,55 @@ public sealed class NifModelAnimationNativeStateTests
     }
 
     /// <summary>
+    ///     An XYZ_ROTATION (Euler) group's row entry (slice 13, RE-20) keeps its extras source (controlled block 0,
+    ///     interpolator 4, node 1, stored axis key types 1, 0, 0) and adds its index, order, per-axis state, key type and
+    ///     key count, the conversion and the clock; no quaternion rotation track is listed for the node. Control: the same
+    ///     keys as a LINEAR quaternion give an empty Euler list and a rotation transform track.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EulerTrackRow_KeepsItsSource_AndStatesItsAxes(bool bigEndian)
+    {
+        var (state, graph) = ReadGraph(RotationFixture(bigEndian, EulerRotation((0f, 0f), (1f, 1.5f))));
+        var result = NifModelAnimationReader.ReadNif(state, graph, TestContext.Current.CancellationToken);
+
+        var row = Assert.Single(NifModelAnimationNativeState.Build(state, result, 0,
+            TestContext.Current.CancellationToken));
+
+        var payload = JsonNode.Parse(row.PayloadJson)!.AsObject();
+        var euler = Assert.Single(payload["eulerTracks"]!.AsArray())!;
+        Assert.Equal(0, euler["controlledBlock"]!.GetValue<int>());
+        Assert.Equal(4, euler["interpolator"]!.GetValue<int>());
+        Assert.Equal("rotation", euler["property"]!.GetValue<string>());
+        Assert.Equal(1, euler["node"]!.GetValue<int>());
+        Assert.Equal(EulerAxisKeyTypes, euler["axisKeyTypes"]!.AsArray().Select(static k => k!.GetValue<uint>()));
+        Assert.Equal(0, euler["index"]!.GetValue<int>());
+        Assert.Equal(nameof(SceneEulerOrder.Xyz), euler["order"]!.GetValue<string>());
+        var axes = euler["axes"]!.AsArray();
+        Assert.Equal(EulerAxisNames, axes.Select(static a => a!["axis"]!.GetValue<string>()));
+        Assert.Equal(EulerAxisStates, axes.Select(static a => a!["state"]!.GetValue<string>()));
+        Assert.Equal("LINEAR (1)", axes[0]!["keyType"]!.GetValue<string>());
+        Assert.Equal(2, axes[0]!["keyCount"]!.GetValue<int>());
+        Assert.Equal("none (empty axis, angle 0)", axes[1]!["keyType"]!.GetValue<string>());
+        Assert.Equal(NifModelAnimationNativeState.EulerConversion, euler["conversion"]!.GetValue<string>());
+        Assert.False(euler["hasClock"]!.GetValue<bool>());
+        Assert.DoesNotContain(payload["tracks"]!.AsArray(),
+            static t => t!["property"]!.GetValue<string>() == "rotation");
+
+        var quarter = MathF.Sqrt(0.5f);
+        var (linearState, linearGraph) = ReadGraph(RotationFixture(bigEndian,
+            LinearRotation((0f, 1f, 0f, 0f, 0f), (1f, quarter, 0f, 0f, quarter))));
+        var linear = NifModelAnimationReader.ReadNif(linearState, linearGraph, TestContext.Current.CancellationToken);
+        var linearRow = Assert.Single(NifModelAnimationNativeState.Build(linearState, linear, 0,
+            TestContext.Current.CancellationToken));
+        var linearPayload = JsonNode.Parse(linearRow.PayloadJson)!.AsObject();
+        Assert.Empty(linearPayload["eulerTracks"]!.AsArray());
+        Assert.Contains(linearPayload["tracks"]!.AsArray(),
+            static t => t!["property"]!.GetValue<string>() == "rotation");
+    }
+
+    /// <summary>
     ///     Root (node 0, manager 2) with child Bone (node 1); manager 2 lists sequence 3, named 'Idl' + 0xE9, weight
     ///     0.75, CLAMP over [0, 1.5], accumulation root 'Root', text keys 5 (2.0 then 0.5 with the given first label and
     ///     'a'), one transform controlled block (interpolator 4 on Bone, priority 26, 'CtlId', 'InterpId') and one
@@ -204,6 +262,27 @@ public sealed class NifModelAnimationNativeStateTests
         Add(builder, 2, "NiTransformController", TransformControllerBlock(1, 3, Active | ClampCycle));
         Add(builder, 3, "NiTransformInterpolator", TransformInterpolator(4));
         Add(builder, 4, "NiTransformData", TransformData(NoRotation, (0f, 0f, 0f, 0f), (1f, 10f, 0f, 0f)));
+        return builder.Build();
+    }
+
+    /// <summary>
+    ///     Root (node 0, manager 2) with child Bone (node 1); manager 2 lists sequence 3 'Turn' with one transform
+    ///     controlled block (interpolator 4 on Bone); 5 the transform data with the given rotation part and two LINEAR
+    ///     translation keys.
+    /// </summary>
+    private static byte[] RotationFixture(bool bigEndian, Action<NifTestBlockWriter> rotation)
+    {
+        var builder = new NifTestFileBuilder(bigEndian, Bs);
+        var root = builder.AddString("Root");
+        var bone = builder.AddString("Bone");
+        var turn = builder.AddString("Turn");
+        var type = builder.AddString(TransformController);
+        Add(builder, 0, "NiNode", Node(root, [1], 2));
+        Add(builder, 1, "NiNode", Node(bone, []));
+        Add(builder, 2, "NiControllerManager", Manager(0, [3], -1));
+        Add(builder, 3, "NiControllerSequence", Sequence(turn, [Controlled(4, bone, type)], manager: 2));
+        Add(builder, 4, "NiTransformInterpolator", TransformInterpolator(5));
+        Add(builder, 5, "NiTransformData", TransformData(rotation, (0f, 0f, 0f, 0f), (1f, 1f, 2f, 3f)));
         return builder.Build();
     }
 }

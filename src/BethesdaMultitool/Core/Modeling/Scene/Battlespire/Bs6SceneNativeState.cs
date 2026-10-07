@@ -44,7 +44,7 @@ internal static class Bs6SceneNativeState
         var chunks = new JsonArray();
         foreach (var chunk in level.Chunks)
         {
-            chunks.Add(new JsonArray(chunk.Offset, chunk.Kind, chunk.Length, chunk.Depth, chunk.Parent));
+            chunks.Add((JsonNode)new JsonArray(chunk.Offset, chunk.Kind, chunk.Length, chunk.Depth, chunk.Parent));
         }
 
         var payload = new JsonObject
@@ -92,7 +92,7 @@ internal static class Bs6SceneNativeState
             var placed = file.Objects[k];
             var mesh = objectMeshes[k];
             var inRange = placed.MeshIndex >= 0 && placed.MeshIndex < file.MeshNames.Count;
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = k,
                 ["chunk"] = level.Chunks[level.ObjectChunks[k]].Offset,
@@ -126,7 +126,7 @@ internal static class Bs6SceneNativeState
         {
             var flat = file.Flats[k];
             var sprite = flatSprites[k];
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = k,
                 ["chunk"] = level.Chunks[level.FlatChunks[k]].Offset,
@@ -157,7 +157,7 @@ internal static class Bs6SceneNativeState
         for (var k = 0; k < file.Lights.Count; k++)
         {
             var light = file.Lights[k];
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = k,
                 ["chunk"] = level.Chunks[level.LightChunks[k]].Offset,

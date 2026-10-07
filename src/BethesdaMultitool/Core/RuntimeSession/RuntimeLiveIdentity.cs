@@ -53,7 +53,7 @@ internal sealed class RuntimeLiveIdentity
                 var value = await Evaluate("GetNthModName " + index.ToString(CultureInfo.InvariantCulture));
                 var plugin = new JsonObject { ["index"] = index, ["status"] = "unavailable",
                     ["nameEvidence"] = "engine-get-nth-mod-name-and-count" };
-                plugins.Add(plugin);
+                plugins.Add((JsonNode)plugin);
                 if (!Value(value, "string", out var element) || !element.TryGetProperty("complete", out var full) ||
                     full.ValueKind != JsonValueKind.True || Text(element, "value") is not { } name || !ValidName(name) || !names.Add(name))
                 {
