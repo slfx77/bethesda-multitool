@@ -57,7 +57,7 @@ internal sealed class NifModelTextureImage
         RequestCount++;
         if (Requests.Count < NifModelNativeValues.MaximumInlineElements)
         {
-            Requests.Add(request);
+            Requests.Add((JsonNode)request);
         }
     }
 

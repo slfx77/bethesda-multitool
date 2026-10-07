@@ -145,7 +145,7 @@ internal static class StarfieldMeshModelNativeState
         var sections = new JsonArray();
         foreach (var section in mesh.Sections)
         {
-            sections.Add(new JsonObject
+            sections.Add((JsonNode)new JsonObject
             {
                 ["name"] = section.Name,
                 ["offset"] = section.Offset,

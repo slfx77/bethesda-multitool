@@ -215,7 +215,7 @@ internal static class DaggerfallSceneReading
                 placedDiagnostics.AddRange(document.Diagnostics.Select(diagnostic => (mesh.RequestedName, diagnostic)));
             }
 
-            meshRows.Add(row);
+            meshRows.Add((JsonNode)row);
         }
 
         foreach (var flat in flats)

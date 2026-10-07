@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
@@ -286,6 +287,45 @@ public class ShadowkeyZoneModelReaderTests
             .HasRawContent);
         Assert.Equal(6 * 4, full.Document.NativeStates.Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneCellsKind)
             .RawByteLength);
+    }
+
+    /// <summary>
+    ///     The <c>.pth</c> paths and the <c>.stn</c> locks reach their rows as stored: the path's name and its raw 24.8 point
+    ///     pairs in file order, the lock's condition and instance name. Control: the builder's default zone stores neither,
+    ///     so both rows hold empty lists.
+    /// </summary>
+    [Fact]
+    public void ThePathsAndLocks_ReachTheirNativeRows_AsStored()
+    {
+        var files = new ShadowkeyTestBuilder.Zone().Build();
+        var pth = new byte[2 + ShadowkeyZoneFiles.PathHeaderLength + 2 * ShadowkeyZoneFiles.PathPointLength];
+        BinaryPrimitives.WriteUInt16LittleEndian(pth, 1);
+        "patrol"u8.CopyTo(pth.AsSpan(2));
+        BinaryPrimitives.WriteUInt16LittleEndian(pth.AsSpan(2 + ShadowkeyZoneFiles.NameFieldLength), 2);
+        var points = pth.AsSpan(2 + ShadowkeyZoneFiles.PathHeaderLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(points, 0x100);
+        BinaryPrimitives.WriteUInt32LittleEndian(points[4..], 0x280);
+        BinaryPrimitives.WriteUInt32LittleEndian(points[8..], 0x300);
+        BinaryPrimitives.WriteUInt32LittleEndian(points[12..], 0x80);
+        files["testzone.pth"] = pth;
+        files["testzone.stn"] = [1, 0, 3, 0, .. "key"u8, 2, 0, .. "p0"u8];
+
+        var stored = ReadZone(files).Document;
+        var plain = ReadZone(new ShadowkeyTestBuilder.Zone().Build()).Document;
+
+        Assert.Equal(
+            """{"paths":[{"name":"patrol","points":[[256,640],[768,128]]}],"unit":"24.8 fixed-point tiles (mesh units)"}""",
+            NativePayload(stored, ShadowkeyModelNativeState.ZonePathsKind));
+        Assert.Equal("""{"locks":[{"condition":"key","entity":"p0"}]}""",
+            NativePayload(stored, ShadowkeyModelNativeState.ZoneLocksKind));
+        Assert.Equal("""{"paths":[],"unit":"24.8 fixed-point tiles (mesh units)"}""",
+            NativePayload(plain, ShadowkeyModelNativeState.ZonePathsKind));
+        Assert.Equal("""{"locks":[]}""", NativePayload(plain, ShadowkeyModelNativeState.ZoneLocksKind));
+    }
+
+    private static string NativePayload(ModelDocument document, string kind)
+    {
+        return document.NativeStates.Single(state => state.Kind == kind).PayloadJson;
     }
 
     [Fact]

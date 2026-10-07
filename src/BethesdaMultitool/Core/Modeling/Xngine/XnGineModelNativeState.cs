@@ -258,7 +258,7 @@ internal static class XnGineModelNativeState
             var array = new JsonArray();
             foreach (var plane in planes)
             {
-                array.Add(new JsonObject
+                array.Add((JsonNode)new JsonObject
                 {
                     ["ordinal"] = plane.Index,
                     ["pointCount"] = plane.Points.Count,
@@ -327,7 +327,7 @@ internal static class XnGineModelNativeState
         foreach (var result in triangulated.Where(static plane => plane.IsOmitted))
         {
             var plane = mesh.Planes[result.PlaneIndex];
-            planes.Add(new JsonObject
+            planes.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = plane.Index,
                 ["textureKey"] = plane.TextureKey,
@@ -347,7 +347,7 @@ internal static class XnGineModelNativeState
         var keys = new JsonArray();
         foreach (var key in emptiedKeys)
         {
-            keys.Add(new JsonObject
+            keys.Add((JsonNode)new JsonObject
             {
                 ["textureKey"] = key.Key,
                 ["textureArchive"] = key.Archive,
@@ -405,7 +405,7 @@ internal static class XnGineModelNativeState
             foreach (var point in inputs.UnreferencedPoints)
             {
                 var stored = mesh.Points[point];
-                points.Add(new JsonObject
+                points.Add((JsonNode)new JsonObject
                 {
                     ["point"] = point,
                     ["position"] = Integers([stored.X, stored.Y, stored.Z])
@@ -485,7 +485,7 @@ internal static class XnGineModelNativeState
         var sizes = new JsonArray();
         for (var i = 0; i < textures.Count; i++)
         {
-            sizes.Add(new JsonObject
+            sizes.Add((JsonNode)new JsonObject
             {
                 ["primitive"] = i,
                 ["textureKey"] = textures[i].Key.Key,
@@ -566,16 +566,16 @@ internal static class XnGineModelNativeState
             var faces = new JsonArray();
             foreach (var face in repeated.Faces)
             {
-                faces.Add(Integers([face.A, face.B, face.C]));
+                faces.Add((JsonNode)Integers([face.A, face.B, face.C]));
             }
 
             var leftOut = new JsonArray();
             foreach (var triangle in repeated.LeftOut)
             {
-                leftOut.Add(Integers([triangle.A, triangle.B, triangle.C]));
+                leftOut.Add((JsonNode)Integers([triangle.A, triangle.B, triangle.C]));
             }
 
-            planes.Add(new JsonObject
+            planes.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = repeated.Plane,
                 ["primitive"] = repeated.Primitive,

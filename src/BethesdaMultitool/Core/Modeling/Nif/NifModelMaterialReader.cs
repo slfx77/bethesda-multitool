@@ -159,7 +159,7 @@ internal sealed class NifModelMaterialReader
         _placementCounts[index]++;
         if (_placements[index].Count < NifModelNativeValues.MaximumInlineElements)
         {
-            _placements[index].Add(new JsonObject
+            _placements[index].Add((JsonNode)new JsonObject
             {
                 ["geometryBlock"] = _resolver.BlockOf(nodeIndex),
                 ["dataBlock"] = data.BlockIndex,
@@ -1023,12 +1023,12 @@ internal sealed class NifModelMaterialReader
                 layer.Swizzle.Alpha);
         }
 
-        build.LayerFacts.Add(facts);
+        build.LayerFacts.Add((JsonNode)facts);
     }
 
     private static void Omit(NifModelMaterialBuild build, string origin, string reason)
     {
-        build.OmittedLayers.Add(new JsonObject { ["source"] = origin, ["reason"] = reason });
+        build.OmittedLayers.Add((JsonNode)new JsonObject { ["source"] = origin, ["reason"] = reason });
     }
 
     /// <summary>

@@ -279,7 +279,7 @@ internal sealed class NifModelTextureSource
         };
         if (requests.Count < NifModelNativeValues.MaximumInlineElements)
         {
-            requests.Add(facts);
+            requests.Add((JsonNode)facts);
         }
         if (result is { } resolved)
         {
@@ -508,7 +508,7 @@ internal sealed class NifModelTextureSource
 
             if (aliases.Count < NifModelNativeValues.MaximumInlineElements)
             {
-                aliases.Add(resolution);
+                aliases.Add((JsonNode)resolution);
             }
 
             return same;

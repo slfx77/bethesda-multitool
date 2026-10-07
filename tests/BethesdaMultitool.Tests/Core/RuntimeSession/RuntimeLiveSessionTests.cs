@@ -91,6 +91,37 @@ public sealed class RuntimeLiveSessionTests
         Assert.False(engine.Requests.TryRead(out _));
     }
 
+    [Fact]
+    public async Task Jobs_lists_each_retained_job_with_its_latest_status_without_sending_a_frame()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var token = deadline.Token;
+        await using var engine = new EngineStream();
+        await using var connection = Connection(engine);
+        await using var session = new RuntimeLiveSession(connection);
+        // Control: before the engine reports a job the list is empty.
+        var empty = await session.SendAsync(Request("""{"op":"jobs"}"""), token);
+        Assert.Equal("[]", empty.GetProperty("jobs").GetRawText());
+        var first = session.SendAsync(Request("""{"op":"script.run","name":"probe"}"""), token);
+        var firstFrame = await engine.Requests.ReadAsync(token);
+        await engine.ReplyAsync(firstFrame.RequestId, "live-result", "running", "4");
+        await first;
+        var second = session.SendAsync(Request("""{"op":"sequence.run","sequence":{"version":1,"steps":[]}}"""), token);
+        var secondFrame = await engine.Requests.ReadAsync(token);
+        await engine.ReplyAsync(secondFrame.RequestId, "live-result", "running", "6");
+        await second;
+        await engine.ReplyAsync(firstFrame.RequestId, "live-job", "cancelled", "4");
+        await session.WaitForJobAsync("4", token);
+
+        var listed = await session.SendAsync(Request("""{"op":"jobs"}"""), token);
+
+        Assert.Equal("live-jobs", listed.GetProperty("kind").GetString());
+        Assert.Equal("completed", listed.GetProperty("status").GetString());
+        Assert.Equal("""[{"jobId":"4","status":"cancelled"},{"jobId":"6","status":"running"}]""",
+            listed.GetProperty("jobs").GetRawText());
+        Assert.False(engine.Requests.TryRead(out _));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -69,7 +69,7 @@ internal static class DaggerfallSceneNativeState
             if (slot < parsed.ModelReferences.Count)
             {
                 var slotReference = parsed.ModelReferences[slot];
-                references.Add(new JsonArray(slot, slotReference.ModelId, slotReference.Description,
+                references.Add((JsonNode)new JsonArray(slot, slotReference.ModelId, slotReference.Description,
                     slotReference.ModelIdNumber is { } id ? JsonValue.Create(id) : null, parsed.ModelData[slot]));
             }
         }
@@ -77,7 +77,7 @@ internal static class DaggerfallSceneNativeState
         var unknown = new JsonArray();
         foreach (var node in parsed.UnknownObjects)
         {
-            unknown.Add(new JsonArray(node.Position, node.Next, node.Index, node.UnknownOffset));
+            unknown.Add((JsonNode)new JsonArray(node.Position, node.Next, node.Index, node.UnknownOffset));
         }
 
         var header = parsed.ObjectHeader;
@@ -143,7 +143,7 @@ internal static class DaggerfallSceneNativeState
                 ? placed.Block.Block.ModelReferences[model.ModelIndex]
                 : (DaggerfallRdbModelReference?)null;
             var numbered = mesh?.Id ?? placed.Block.ModelId(model, out _);
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = entry.Ordinal,
                 ["list"] = entry.List,
@@ -187,7 +187,7 @@ internal static class DaggerfallSceneNativeState
 
             var value = entry.Object;
             var sprite = resolved.Flats[entry.Ordinal];
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = entry.Ordinal,
                 ["list"] = entry.List,
@@ -235,7 +235,7 @@ internal static class DaggerfallSceneNativeState
 
             var value = entry.Object;
             var document = DaggerfallSceneUnits.Translation(value.XPos, value.YPos, value.ZPos, placed.GridX, placed.GridZ);
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = entry.Ordinal,
                 ["list"] = entry.List,
@@ -275,7 +275,7 @@ internal static class DaggerfallSceneNativeState
             }
 
             var mesh = resolved.Meshes[entry.Ordinal];
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["owner"] = entry.Ordinal,
                 ["ownerIdentity"] = mesh is { IsResolved: true } ? DaggerfallSceneComposition.ObjectIdentity(placed, entry.Ordinal) : null,
@@ -320,7 +320,7 @@ internal static class DaggerfallSceneNativeState
         var slots = new JsonArray();
         foreach (var slot in blocks.Slots)
         {
-            slots.Add(new JsonObject
+            slots.Add((JsonNode)new JsonObject
             {
                 ["slot"] = slot.Slot,
                 ["x"] = slot.Cell.X,

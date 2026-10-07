@@ -168,7 +168,7 @@ public sealed class RuntimeLiveSession : IAsyncDisposable
         {
             var jobs = new JsonArray();
             foreach (var pair in _jobs)
-                jobs.Add(new JsonObject { ["jobId"] = pair.Key,
+                jobs.Add((JsonNode)new JsonObject { ["jobId"] = pair.Key,
                     ["status"] = pair.Value.Latest.TryGetProperty("status", out var status) ? status.GetString() : "unknown" });
             return Element(new JsonObject { ["kind"] = "live-jobs", ["status"] = "completed", ["jobs"] = jobs });
         }

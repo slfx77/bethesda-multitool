@@ -195,7 +195,7 @@ internal static class NifModelAnimationNativeState
         for (var ordinal = 0; ordinal < view.ControlledBlocks.Length; ordinal++)
         {
             var block = view.ControlledBlocks[ordinal];
-            array.Add(new JsonObject
+            array.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = ordinal,
                 ["nodeName"] = RawText(strings, block.NodeNameIndex),
@@ -227,7 +227,7 @@ internal static class NifModelAnimationNativeState
             entry["keyCount"] = track.Spline is { } spline ? spline.ControlPointCount : track.Times.Count;
             entry["conversion"] = squad ? SquadConversion : Conversion(track.Property);
             entry["hasClock"] = track.Clock is not null;
-            array.Add(entry);
+            array.Add((JsonNode)entry);
         }
 
         return array;
@@ -248,7 +248,7 @@ internal static class NifModelAnimationNativeState
             entry["axes"] = new JsonArray(Axis("x", track.X), Axis("y", track.Y), Axis("z", track.Z));
             entry["conversion"] = EulerConversion;
             entry["hasClock"] = track.Clock is not null;
-            array.Add(entry);
+            array.Add((JsonNode)entry);
         }
 
         return array;
@@ -323,7 +323,7 @@ internal static class NifModelAnimationNativeState
                 entry["hasClock"] = track.Clock is not null;
             }
 
-            array.Add(entry);
+            array.Add((JsonNode)entry);
         }
 
         return array;
@@ -358,7 +358,7 @@ internal static class NifModelAnimationNativeState
             entry["width"] = curve.ComponentCount;
             entry["conversion"] = track.Target.Kind == ScenePropertyKind.NodeVisibility ? VisibilityConversion : "none";
             entry["hasClock"] = track.Clock is not null;
-            array.Add(entry);
+            array.Add((JsonNode)entry);
         }
 
         return array;
@@ -382,7 +382,7 @@ internal static class NifModelAnimationNativeState
                 continue;
             }
 
-            array.Add(new JsonObject
+            array.Add((JsonNode)new JsonObject
             {
                 ["block"] = decision.Block,
                 ["source"] = decision.SourceBlock,
@@ -429,7 +429,7 @@ internal static class NifModelAnimationNativeState
         var array = new JsonArray();
         foreach (var key in mapped.Keys)
         {
-            array.Add(new JsonObject
+            array.Add((JsonNode)new JsonObject
             {
                 ["timeBits"] = key.TimeBits,
                 ["labelIndex"] = key.LabelIndex,

@@ -114,7 +114,7 @@ internal static class ShadowkeyModelNativeState
         var sections = new JsonArray();
         foreach (var section in mesh.Sections)
         {
-            sections.Add(new JsonObject
+            sections.Add((JsonNode)new JsonObject
             {
                 ["name"] = section.Name, ["offset"] = section.Offset, ["length"] = section.Length
             });
@@ -145,7 +145,7 @@ internal static class ShadowkeyModelNativeState
         var sequences = new JsonArray();
         foreach (var sequence in mesh.Sequences)
         {
-            sequences.Add(new JsonObject
+            sequences.Add((JsonNode)new JsonObject
             {
                 ["start"] = sequence.Start, ["end"] = sequence.EndExclusive, ["rate"] = sequence.Rate,
                 ["length"] = sequence.Length
@@ -394,7 +394,7 @@ internal static class ShadowkeyModelNativeState
         var rows = new JsonArray();
         foreach (var surface in surfaces)
         {
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["log2U"] = surface.Log2U, ["log2V"] = surface.Log2V, ["offsetU"] = surface.OffsetU,
                 ["offsetV"] = surface.OffsetV, ["flags"] = surface.Flags, ["texture"] = surface.TextureIndex
@@ -421,7 +421,7 @@ internal static class ShadowkeyModelNativeState
         var rows = new JsonArray();
         foreach (var trigger in triggers)
         {
-            rows.Add(new JsonObject
+            rows.Add((JsonNode)new JsonObject
             {
                 ["x0"] = trigger.X0, ["y0"] = trigger.Y0, ["x1"] = trigger.X1, ["y1"] = trigger.Y1,
                 ["name"] = trigger.Name
@@ -439,10 +439,10 @@ internal static class ShadowkeyModelNativeState
             var points = new JsonArray();
             foreach (var point in path.Points)
             {
-                points.Add(new JsonArray(point.RawX, point.RawY));
+                points.Add((JsonNode)new JsonArray(point.RawX, point.RawY));
             }
 
-            rows.Add(new JsonObject { ["name"] = path.Name, ["points"] = points });
+            rows.Add((JsonNode)new JsonObject { ["name"] = path.Name, ["points"] = points });
         }
 
         return new JsonObject { ["paths"] = rows, ["unit"] = "24.8 fixed-point tiles (mesh units)" };
@@ -453,7 +453,7 @@ internal static class ShadowkeyModelNativeState
         var rows = new JsonArray();
         foreach (var entry in locks)
         {
-            rows.Add(new JsonObject { ["condition"] = entry.Condition, ["entity"] = entry.EntityName });
+            rows.Add((JsonNode)new JsonObject { ["condition"] = entry.Condition, ["entity"] = entry.EntityName });
         }
 
         return new JsonObject { ["locks"] = rows };
@@ -487,7 +487,7 @@ internal static class ShadowkeyModelNativeState
                 row["entityName"] = placement.Definition?.Name;
             }
 
-            rows.Add(row);
+            rows.Add((JsonNode)row);
         }
 
         return new JsonObject

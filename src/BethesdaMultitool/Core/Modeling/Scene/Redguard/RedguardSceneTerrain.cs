@@ -264,7 +264,7 @@ internal static class RedguardSceneTerrain
         var tiles = new JsonArray();
         foreach (var tile in world.Tiles)
         {
-            tiles.Add(new JsonObject
+            tiles.Add((JsonNode)new JsonObject
             {
                 ["index"] = tile.Index,
                 ["offset"] = tile.Offset,
