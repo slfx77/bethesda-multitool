@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Caching;
@@ -9,12 +7,12 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>Persists only self-contained DDS/DDX thumbnails using exact readable-source provenance.</summary>
 /// <remarks>The caller retains its source lease and runs this synchronous producer on a worker. A hit still
-/// reads and hashes original bytes; only decoding and scaling are avoided. No source payload is persisted.</remarks>
+/// reads and hashes original bytes; only decoding and scaling are avoided. No source payload is persisted.
+/// The identity is <see cref="PersistentThumbnailKey" />'s, under this producer's own recipe.</remarks>
 internal sealed class DdsThumbnailProducer
 {
-    private const int MaximumCacheSourceBytes = 64 * 1024 * 1024;
-    private const string Recipe = "bmt-dds-thumbnail/v1;DdsTextureDecoder;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
-    private static readonly UTF8Encoding IdentityEncoding = new(false, true);
+    /// <summary>The versioned decode-and-scale recipe in every DDS/DDX thumbnail identity.</summary>
+    internal const string Recipe = "bmt-dds-thumbnail/v1;DdsTextureDecoder;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
     private readonly ApplicationThumbnailCache _cache;
 
     /// <summary>Retains optional shared storage without opening, creating or reading a directory.</summary>
@@ -72,7 +70,8 @@ internal sealed class DdsThumbnailProducer
             return null;
         }
         imageInfo = DescribeDdsHeader(read.Data);
-        var key = TryCreateKey(session.SourcePath, node.VirtualPath, read, cellPixels, deviceScale);
+        var key = PersistentThumbnailKey.TryCreate(Recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
+            deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
         var storage = key is null ? null : _cache.TryOpen(cancellationToken);
         if (storage is not null && key is not null && storage.TryRead(key, cancellationToken) is { } cached)
@@ -128,58 +127,6 @@ internal sealed class DdsThumbnailProducer
             return DdsTextureDecoder.Decode(bytes);
         }
         catch (Exception error) when (error is InvalidDataException or NotSupportedException or IOException or ArgumentException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Encodes an unambiguous source/occurrence/content/recipe identity without labels or opening generations.</summary>
-    /// <param name="sourcePath">The stable physical source root/archive, preserving case-sensitive spelling.</param>
-    /// <param name="requestedPath">The merged VFS path occurrence; no unavailable archive ordinal is fabricated.</param>
-    /// <param name="read">Actual primary metadata and exact bytes returned together by one VFS read.</param>
-    /// <param name="cellPixels">The actual scaling bound.</param>
-    /// <param name="deviceScale">The captured presentation scale; it does not change the existing pixel scaler.</param>
-    /// <returns>A bounded key, or null when safe persistence is unavailable; decoding remains usable.</returns>
-    private static ThumbnailCacheKey? TryCreateKey(string sourcePath, string requestedPath,
-        GameFileReadResult read, int cellPixels, double deviceScale)
-    {
-        if (read.Data.Length > MaximumCacheSourceBytes || !Path.IsPathFullyQualified(sourcePath) ||
-            !Path.IsPathFullyQualified(read.Entry.Source) || string.IsNullOrWhiteSpace(read.Entry.Path))
-        {
-            return null;
-        }
-        string[] fields = [Recipe, "merged-vfs-first-readable-path/v1", sourcePath,
-            VfsPath.Normalize(requestedPath), read.Entry.Source, VfsPath.Normalize(read.Entry.Path)];
-        try
-        {
-            // Four-byte lengths, then scalar fields and the fixed SHA-256 digest. Strict UTF-8 avoids
-            // replacement-character aliases; oversized/invalid identities simply remain uncached.
-            long length = 4 + 8 + 8 + 8 + SHA256.HashSizeInBytes;
-            foreach (var field in fields)
-            {
-                length += 4L + IdentityEncoding.GetByteCount(field);
-            }
-            if (length > ThumbnailCacheKey.MaximumIdentityBytes)
-            {
-                return null;
-            }
-            using var identity = new MemoryStream((int)length);
-            using var writer = new BinaryWriter(identity, IdentityEncoding, leaveOpen: true);
-            foreach (var field in fields)
-            {
-                var bytes = IdentityEncoding.GetBytes(field);
-                writer.Write(bytes.Length);
-                writer.Write(bytes);
-            }
-            writer.Write(cellPixels);
-            writer.Write(deviceScale);
-            writer.Write(read.Entry.Size);
-            writer.Write((long)read.Data.Length);
-            writer.Write(SHA256.HashData(read.Data));
-            writer.Flush();
-            return new ThumbnailCacheKey(identity.GetBuffer().AsSpan(0, checked((int)identity.Length)));
-        }
-        catch (EncoderFallbackException)
         {
             return null;
         }

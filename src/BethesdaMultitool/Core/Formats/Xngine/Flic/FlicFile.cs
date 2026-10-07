@@ -44,12 +44,16 @@ internal sealed class FlicFile
     private const int FrameHeaderLength = 16;
     private const int ChunkHeaderLength = 6;
 
+    /// <summary>The last-frame bound that decodes every block: a full parse.</summary>
+    private const int AllFrames = int.MaxValue;
+
     private FlicFile(
         string name,
         int width,
         int height,
         uint millisecondsPerFrame,
         int declaredFrameCount,
+        int frameCount,
         IReadOnlyList<FlicFrame> frames)
     {
         Name = name;
@@ -57,6 +61,7 @@ internal sealed class FlicFile
         Height = height;
         MillisecondsPerFrame = millisecondsPerFrame;
         DeclaredFrameCount = declaredFrameCount;
+        FrameCount = frameCount;
         Frames = frames;
     }
 
@@ -81,11 +86,22 @@ internal sealed class FlicFile
     /// <summary>The original unsigned millisecond delay, without floating-point conversion.</summary>
     public uint MillisecondsPerFrame { get; }
 
-    /// <summary>Decoded frames, each already paired with the palette in force when it was drawn.</summary>
+    /// <summary>
+    ///     Decoded frames, each already paired with the palette in force when it was drawn. Every
+    ///     display frame after <see cref="Parse" />; only the requested prefix after
+    ///     <see cref="ParseThrough" />.
+    /// </summary>
     public IReadOnlyList<FlicFrame> Frames { get; }
 
+    /// <summary>
+    ///     Display frames in the whole animation, the loop-back block excluded. Equal to
+    ///     <see cref="Frames" />' count after a full parse; after <see cref="ParseThrough" /> it is still
+    ///     the count a full parse returns, because every frame block is walked even where none is decoded.
+    /// </summary>
+    public int FrameCount { get; }
+
     /// <summary>Total running time.</summary>
-    public double DurationSeconds => Frames.Count * SecondsPerFrame;
+    public double DurationSeconds => FrameCount * SecondsPerFrame;
 
     /// <summary>True when the header carries a recognized FLIC magic.</summary>
     public static bool IsFlic(ReadOnlySpan<byte> bytes)
@@ -100,7 +116,35 @@ internal sealed class FlicFile
     }
 
     /// <summary>Decodes every frame of a FLIC.</summary>
-    public static FlicFile Parse(ReadOnlySpan<byte> bytes, string name) => ParseCore(bytes, name, null, default);
+    public static FlicFile Parse(ReadOnlySpan<byte> bytes, string name) => ParseCore(bytes, name, null, AllFrames, default);
+
+    /// <summary>
+    ///     Decodes display frames <c>0</c> through <paramref name="lastFrame" /> exactly as <see cref="Parse" />
+    ///     does, then walks the remaining frame blocks only to count them: no chunk after that frame is read,
+    ///     decoded or validated. This is the bounded decode a poster frame needs, the same codec stopped
+    ///     early rather than a second decoder, so its frames equal a full parse's bit for bit.
+    ///     <para>
+    ///         <see cref="Frames" /> holds the decoded prefix (every display frame when
+    ///         <paramref name="lastFrame" /> reaches past the end; the loop-back block is still dropped) and
+    ///         <see cref="FrameCount" /> the whole animation's display count. A <paramref name="lastFrame" /> of
+    ///         -1 decodes nothing and only describes the animation: its size, delay and frame count.
+    ///     </para>
+    ///     <para>
+    ///         ⚠ A defect in a later block's chunks goes unseen here, so a prefix can decode where a full parse
+    ///         throws. Frame headers are still walked and checked to the end of the file.
+    ///     </para>
+    /// </summary>
+    /// <param name="bytes">Borrowed encoded bytes, stable until this synchronous call returns.</param>
+    /// <param name="name">Source label used in diagnostics.</param>
+    /// <param name="lastFrame">The last display frame to decode, or -1 to decode none.</param>
+    /// <param name="cancellationToken">Cancels frame, chunk, row and packet work before return.</param>
+    /// <returns>Detached indexed frames 0 to <paramref name="lastFrame" /> and the whole display count.</returns>
+    internal static FlicFile ParseThrough(ReadOnlySpan<byte> bytes, string name, int lastFrame,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(lastFrame, -1);
+        return ParseCore(bytes, name, null, lastFrame, cancellationToken);
+    }
 
     /// <summary>Decodes only the explicitly supported media profile within preallocation limits.</summary>
     /// <param name="bytes">Borrowed encoded bytes, stable until this synchronous call returns.</param>
@@ -113,12 +157,17 @@ internal sealed class FlicFile
     {
         ArgumentNullException.ThrowIfNull(limits);
         limits.Validate();
-        return ParseCore(bytes, name, limits, cancellationToken);
+        return ParseCore(bytes, name, limits, AllFrames, cancellationToken);
     }
 
     /// <summary>Shares the existing codec while optional admission checks protect the new media adapter.</summary>
+    /// <remarks>
+    ///     Frame blocks after <paramref name="lastFrame" /> are counted but never decoded. Only the unbounded
+    ///     callers (<see cref="Parse" />, <see cref="ParseBounded" />) pass <see cref="AllFrames" />, so strict
+    ///     limits always see every block.
+    /// </remarks>
     private static FlicFile ParseCore(ReadOnlySpan<byte> bytes, string name, FlicDecodeLimits? limits,
-        CancellationToken cancellationToken)
+        int lastFrame, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (limits is not null && bytes.Length > limits.MaximumEncodedBytes)
@@ -183,6 +232,7 @@ internal sealed class FlicFile
         // The running frame: whole-frame chunks replace it, delta chunks patch it in place.
         var canvas = new byte[width * height];
         var frames = new List<FlicFrame>();
+        var blocks = 0;
         Palette? palette = null;
 
         var offset = HeaderLength;
@@ -203,6 +253,13 @@ internal sealed class FlicFile
             {
                 case FrameTypeChunk:
                 {
+                    if (blocks > lastFrame)
+                    {
+                        // Past the requested frame: the block is counted toward FrameCount and never decoded.
+                        blocks++;
+                        break;
+                    }
+
                     if (limits is not null)
                     {
                         if (frames.Count >= limits.MaximumFrameBlocks)
@@ -267,6 +324,7 @@ internal sealed class FlicFile
                     // previous image and still occupy their slot in time — 8 of KING.FLC's 90
                     // frames are like this, and skipping them would shorten the animation.
                     frames.Add(NewFrame(canvas, width, height, palette, name));
+                    blocks++;
                     break;
                 }
 
@@ -287,7 +345,7 @@ internal sealed class FlicFile
             throw new InvalidDataException($"'{name}' needs its declared display blocks and one loop-back block.");
         }
 
-        if (frames.Count == 0)
+        if (blocks == 0)
         {
             throw new InvalidDataException($"'{name}' contains no picture chunks.");
         }
@@ -295,8 +353,10 @@ internal sealed class FlicFile
         // A FLIC always stores one more frame block than its header declares: the extra one is a
         // delta back to frame 0 so playback can loop seamlessly. Dropping it makes the decoded
         // count equal the declared count — verified across all 20 retail animations, where the
-        // block count is exactly header + 1 every time.
-        if (frames.Count > 1)
+        // block count is exactly header + 1 every time. A full parse decoded every block, so this
+        // drops its last; a ParseThrough prefix only holds the loop-back when it decoded that far.
+        var frameCount = blocks > 1 ? blocks - 1 : blocks;
+        if (frames.Count > frameCount)
         {
             if (limits is not null &&
                 (!frames[0].Image.Indices.AsSpan().SequenceEqual(frames[^1].Image.Indices) ||
@@ -307,7 +367,7 @@ internal sealed class FlicFile
             frames.RemoveAt(frames.Count - 1);
         }
 
-        return new FlicFile(name, width, height, speed, declaredFrames, frames);
+        return new FlicFile(name, width, height, speed, declaredFrames, frameCount, frames);
     }
 
     /// <summary>Charges actual allocations, including discarded ring frames and superseded palettes, before allocation.</summary>

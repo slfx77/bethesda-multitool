@@ -86,10 +86,67 @@ internal sealed class ClassicVideoClip : IVideoFrameSource
     {
         ArgumentNullException.ThrowIfNull(node);
 
-        var extension = Path.GetExtension(node.Name);
+        return CanOpen(node.Name);
+    }
+
+    /// <summary>True for a file name whose extension this class can open: <c>.flc</c>, <c>.cel</c> or <c>.vid</c>.</summary>
+    internal static bool CanOpen(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        var extension = Path.GetExtension(fileName);
         return extension.Equals(".flc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".cel", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".vid", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     True for the names whose movies decode on demand rather than at open: Bink and Interplay MVE
+    ///     (<c>.bik</c>, <c>.mve</c>) and Smacker (<c>.smk</c>). Pairs with <see cref="TryOpenOnDemand" />.
+    /// </summary>
+    internal static bool IsOnDemandName(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        return BinkVideoClip.CanOpen(fileName) || SmackerVideoClip.CanOpen(fileName);
+    }
+
+    /// <summary>
+    ///     The content decision for the on-demand formats over bytes already read, shared by
+    ///     <see cref="TryOpenAnyVideo" /> and the gallery's poster so both open the same decoder.
+    /// </summary>
+    /// <param name="bytes">The movie's whole file, retained by the returned clip.</param>
+    /// <param name="fileName">The file name whose extension selects the probes.</param>
+    /// <returns>A clip that decodes on demand, or null when no probe accepts the bytes.</returns>
+    internal static IVideoFrameSource? TryOpenOnDemand(byte[] bytes, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        if (BinkVideoClip.CanOpen(fileName))
+        {
+            // Two formats share the .mve extension: Van Buren's two Movies\*.mve are Bink under
+            // that name, while Fallout's and Fallout 2's ART\CUTS\*.MVE are Interplay's own MVE.
+            // Each probe is by content, so the order only decides which is asked first.
+            return (IVideoFrameSource?)BinkVideoClip.TryOpen(bytes, fileName)
+                   ?? (InterplayMveVideoClip.CanOpen(fileName)
+                       ? InterplayMveVideoClip.TryOpen(bytes, fileName)
+                       : null);
+        }
+
+        return SmackerVideoClip.CanOpen(fileName) ? SmackerVideoClip.TryOpen(bytes, fileName) : null;
+    }
+
+    /// <summary>
+    ///     Seconds each Daggerfall VID frame is shown for: the header's delay in milliseconds, or 15 fps
+    ///     when the header states none. The player's clip and the gallery's poster both time a VID by it.
+    /// </summary>
+    internal static double VidSecondsPerFrame(DaggerfallVidFile vid)
+    {
+        ArgumentNullException.ThrowIfNull(vid);
+
+        // The VID header's delay is in the same units the exporter uses for its frame timing.
+        return vid.GlobalDelay > 0 ? vid.GlobalDelay / 1000.0 : 1.0 / 15.0;
     }
 
     /// <summary>
@@ -118,29 +175,11 @@ internal sealed class ClassicVideoClip : IVideoFrameSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
-        if (BinkVideoClip.CanOpen(node.Name))
+        if (IsOnDemandName(node.Name))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var bytes = session.FileSystem.TryReadAllBytes(node.VirtualPath);
-            if (bytes is null)
-            {
-                return null;
-            }
-
-            // Two formats share the .mve extension: Van Buren's two Movies\*.mve are Bink under
-            // that name, while Fallout's and Fallout 2's ART\CUTS\*.MVE are Interplay's own MVE.
-            // Each probe is by content, so the order only decides which is asked first.
-            return (IVideoFrameSource?)BinkVideoClip.TryOpen(bytes, node.Name)
-                   ?? (InterplayMveVideoClip.CanOpen(node.Name)
-                       ? InterplayMveVideoClip.TryOpen(bytes, node.Name)
-                       : null);
-        }
-
-        if (SmackerVideoClip.CanOpen(node.Name))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var bytes = session.FileSystem.TryReadAllBytes(node.VirtualPath);
-            return bytes is null ? null : SmackerVideoClip.TryOpen(bytes, node.Name);
+            return bytes is null ? null : TryOpenOnDemand(bytes, node.Name);
         }
 
         return TryOpen(session, node, cancellationToken);
@@ -208,9 +247,6 @@ internal sealed class ClassicVideoClip : IVideoFrameSource
         // EnumerateFrames replays the block stream, which is the only way to resolve the
         // incremental frames; the result is retained so playback does not replay per seek.
         var frames = vid.EnumerateFrames().Select(f => (f.Bitmap, f.Palette)).ToList();
-
-        // The VID header's delay is in the same units the exporter uses for its frame timing.
-        var secondsPerFrame = vid.GlobalDelay > 0 ? vid.GlobalDelay / 1000.0 : 1.0 / 15.0;
-        return new ClassicVideoClip(vid.Name, vid.Width, vid.Height, secondsPerFrame, frames);
+        return new ClassicVideoClip(vid.Name, vid.Width, vid.Height, VidSecondsPerFrame(vid), frames);
     }
 }
