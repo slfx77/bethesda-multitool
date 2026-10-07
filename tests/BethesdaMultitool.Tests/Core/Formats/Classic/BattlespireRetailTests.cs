@@ -449,9 +449,12 @@ public sealed class BattlespireRetailTests
     [Fact]
     public void APinnedLevel_StandsItsWallRingUpAndTurnsItInward()
     {
-        // The mechanism that fixes the ANGS convention. L8's arena is ringed by 14 7volc panels,
+        // The mechanism that fixes the PITCH convention. L8's arena is ringed by 14 7volc panels,
         // each 5,120 units long in Z and as little as 0 thick in Y, each placed at ANGS (512,0,0).
-        // Reading component 0 as a pitch stands them up; the raw (unnegated) sign turns them in.
+        // Reading component 0 as a pitch stands them up; its raw (unnegated) sign turns them in.
+        // ⚠ That is all the ring can settle: every panel's yaw is 0, so it cannot see the yaw's sign
+        // (GAME.EXE negates the yaw, RE-27), and facing inward survives any isometry, so it cannot see
+        // chirality. The extents below are identical under either yaw sign.
         var root = RequireGameData();
         var path = Path.Combine(root, "BS6.BSA");
         Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage("BS6.BSA"));

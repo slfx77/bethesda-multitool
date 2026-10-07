@@ -5,8 +5,8 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Battlespire;
 
 /// <summary>
-///     Pins Battlespire flat billboards — the sizing rule, the Y-down build direction and the
-///     reserved texture archive, each measured or chosen on 2026-09-06.
+///     Pins Battlespire flat billboards: the sizing rule, the Y-down build direction, the centered
+///     anchor GAME.EXE draws (RE-28, 2026-10-07) and the reserved texture archive.
 /// </summary>
 public sealed class Bs6FlatBillboardTests
 {
@@ -30,15 +30,43 @@ public sealed class Bs6FlatBillboardTests
     }
 
     [Fact]
-    public void Build_StandsTheQuadUpFromItsBaseInTheGamesYDownSpace()
+    public void Build_WindsEachCopyCounterClockwiseAboutItsOwnNormal()
     {
-        // ⚠ Battlespire space is Y-DOWN, the space Bs6SceneAssembler.Placement works in, so "up" is
-        // −Y. Building it Y-up buries every flat in the floor.
-        var mesh = Bs6FlatBillboard.Build(0, 64, 128);
-        var ys = mesh.SubMeshes[0].Vertices.Select(v => v.Position.Y).ToList();
+        // GAME.EXE displays the native frame right-handed and the GLB exporter maps it by a rotation that keeps the
+        // winding, so each triangle's right-hand cross product must point along its vertices' normal. By hand on the
+        // 64 x 128 quad (centered): the front copy's first triangle runs (-32, -64, 0), (32, 64, 0), (32, -64, 0),
+        // whose cross product is (0, 0, -8192), along its normal -Z. The former order ran (-32, -64, 0),
+        // (32, -64, 0), (32, 64, 0), whose cross product is (0, 0, +8192), against it, and fails here.
+        var sub = Assert.Single(Bs6FlatBillboard.Build(0, 64, 128).SubMeshes);
 
-        Assert.Equal(0f, ys.Max(), 3);
-        Assert.Equal(-128f, ys.Min(), 3);
+        for (var i = 0; i + 2 < sub.Indices.Count; i += 3)
+        {
+            var a = sub.Vertices[sub.Indices[i]];
+            var b = sub.Vertices[sub.Indices[i + 1]];
+            var c = sub.Vertices[sub.Indices[i + 2]];
+            var facing = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
+            Assert.True(Vector3.Dot(facing, a.Normal) > 0, $"triangle {i / 3} winds against its normal");
+        }
+
+        Assert.Equal(new Vector3(32, 64, 0), sub.Vertices[sub.Indices[1]].Position);
+    }
+
+    [Fact]
+    public void Build_CentersTheQuadOnItsPositionAsGameExeDoes()
+    {
+        // GAME.EXE draws every BS6 FLAT through its centered corner handler sub_8B840 (RE-28 B1, read, emulated and
+        // verified; retail: the fire sprites stand on the meshes below them for 55 of 62 placements centered, 0 of 62
+        // on their base). By hand for 64 x 128 at one world unit per pixel: y spans -64..64 in the game's Y-DOWN space,
+        // where the former base anchor spanned -128..0. The texture origin is the top-left corner (-32, -64), u along
+        // +X and v down, so the opposite corner (32, 64) carries texel (64, 128) and no corner on the right carries u 0.
+        var sub = Assert.Single(Bs6FlatBillboard.Build(0, 64, 128).SubMeshes);
+        var ys = sub.Vertices.Select(v => v.Position.Y).ToList();
+
+        Assert.Equal(64f, ys.Max(), 3);
+        Assert.Equal(-64f, ys.Min(), 3);
+        Assert.Contains(sub.Vertices, v => v.Position == new Vector3(-32, -64, 0) && v.TexelUv == Vector2.Zero);
+        Assert.Contains(sub.Vertices, v => v.Position == new Vector3(32, 64, 0) && v.TexelUv == new Vector2(64, 128));
+        Assert.DoesNotContain(sub.Vertices, v => v.Position.X > 0 && v.TexelUv.X < 1);
     }
 
     [Fact]

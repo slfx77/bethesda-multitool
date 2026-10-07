@@ -2,13 +2,16 @@
 """Hop A3x: the reader's drawn planes against the LEGACY ``classic mesh`` decomposition of the same bytes, per plane,
 triangle for triangle (cut-1c plan section 9, ``XnGineLegacyComparison`` restated over the exact dump).
 
-The legacy side is ``legacy_uv`` (the decomposer's rule restated in float32): each legacy polygon triangle ``(0, i, i+1)``
-written ``(0, i+1, i)`` by the legacy exporter must match the reader's i-th triangle of the same plane corner for corner:
-the position at native scale ``(x, -y, z)`` (the legacy /256 undone exactly), the normal (the legacy's normalized normal
-with Y negated against the reader's normal normalized; skipped on a ``.3DC``, whose reader normals are Flat zeros by plan
-decision D4), and the UV, the legacy texel UV ``U / 16`` times ``1 / size`` with ``size`` the texel size the primitive's
-key resolves to INDEPENDENTLY (the A4x texture oracle: an image's own size, the legacy swatch for a solid, 64 for
-anything else and for every ``.3DC`` key), which must also equal the size the uv-rule row declares.
+The legacy side is ``legacy_uv`` (the decomposer's rule restated in float32): each legacy polygon triangle ``(0, i, i+1)``,
+as the decomposer fans it, must match the reader's i-th triangle of the same plane corner for corner, both taken into
+the READER's frame, the proper half turn about X ``Q = diag(1, -1, -1)`` (FALL.EXE, GAME.EXE and RG.EXE display the
+native frame right-handed, 2026-10-06), with no triangle reversed on either side (the legacy exporter's own output frame
+and corner swap are not compared here): the position at native scale ``(x, -y, -z)`` (the legacy /256 undone exactly),
+the normal (the legacy's normalized normal with Y and Z negated against
+the reader's normal normalized; skipped on a ``.3DC``, whose reader normals are Flat zeros by plan decision D4), and the
+UV, the legacy texel UV ``U / 16`` times ``1 / size`` with ``size`` the texel size the primitive's key resolves to
+INDEPENDENTLY (the A4x texture oracle: an image's own size, the legacy swatch for a solid, 64 for anything else and for
+every ``.3DC`` key), which must also equal the size the uv-rule row declares.
 
 Exclusions, each counted and checked against the plan's documented list rather than silently skipped: a plane the
 legacy keeps and the reader omits must be a zero-normal three-corner plane (D5); a plane whose UVs only the legacy parse
@@ -104,7 +107,7 @@ def compare(planes, view, sizes, reader_unfold, legacy_unfold, stack):
         if not stack:
             source = view['normals'][k]
             legacy_normal = normalize([f32(source[0]) / f32(256), f32(source[1]) / f32(256), f32(source[2]) / f32(256)])
-            normal = [legacy_normal[0], -legacy_normal[1], legacy_normal[2]]
+            normal = [legacy_normal[0], -legacy_normal[1], -legacy_normal[2]]
         for t, (legacy_triangle, reader_triangle) in enumerate(zip(legacy['triangles'], drawn['triangles'])):
             out['triangles'] += 1
             for c in range(3):
@@ -115,7 +118,7 @@ def compare(planes, view, sizes, reader_unfold, legacy_unfold, stack):
                     out['mismatches'].append('plane %d triangle %d corner %d: reader vertex %d outside the plane' % (k, t, c, rv))
                     continue
                 point = points[corners[source_corner][0]]
-                expected = (f32(point[0]), -f32(point[1]), f32(point[2]))
+                expected = (f32(point[0]), -f32(point[1]), -f32(point[2]))
                 actual = tuple(f32(v) for v in drawn['positions'][rv])
                 if expected != actual:
                     out['mismatches'].append('plane %d triangle %d corner %d: position legacy %r reader %r' % (
@@ -157,15 +160,16 @@ def move_vertex(planes, excluded=frozenset()):
 
 def fan_from_c0(planes):
     """A copy whose n-gons are fanned from their lowest SOURCE corner over the vertices the triangles reference
-    (``FanFromCornerZero``, restated): (kept[0], kept[i+1], kept[i]) in the reader's reversed orientation."""
+    (``FanFromCornerZero``, restated): (kept[0], kept[i], kept[i+1]) in the reader's stored orientation (plane-local
+    vertex j carries stored corner j, so sorting the vertices sorts the corners)."""
     copy = {}
     for k, plane in planes.items():
         n = plane['count']
         if n <= 3:
             copy[k] = plane
             continue
-        used = sorted({v for t in plane['triangles'] for v in t}, key=lambda vertex: common.corner_of_vertex(n, vertex))
-        fan = [(used[0], used[i + 1], used[i]) for i in range(1, len(used) - 1)]
+        used = sorted({v for t in plane['triangles'] for v in t})
+        fan = [(used[0], used[i], used[i + 1]) for i in range(1, len(used) - 1)]
         copy[k] = dict(plane, triangles=fan)
     return copy
 

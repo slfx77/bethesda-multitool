@@ -16,8 +16,9 @@ namespace BethesdaMultitool.CLI.Rendering.Map;
 ///     <para>
 ///         Without the install the surface falls back to a DIAGNOSTIC hue per texture index —
 ///         stable, legible, and not the game's art. The textured composite applies the rotation
-///         the surface sampler applies to its texel lookups; whether the polygon renderer turns
-///         the texture the same way is a stated assumption, not a measured one.
+///         the surface sampler applies to its texel lookups; the polygon renderer turns it the same
+///         way (RG.EXE per-cell tables 0x334E38/0x334E58, read 2026-10-06), though it shows texels
+///         1..63 of each 64-texel record where this map composite samples all 64.
 ///     </para>
 /// </summary>
 internal static class RedguardMapRenderer

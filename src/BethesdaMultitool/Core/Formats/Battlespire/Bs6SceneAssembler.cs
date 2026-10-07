@@ -3,13 +3,13 @@ using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 
 namespace BethesdaMultitool.Core.Formats.Battlespire;
 
-/// <summary>What an assembly run resolved, and what it could not.</summary>
 /// <summary>What a flat assembly produced, and which sprite names the archive lacks.</summary>
 internal sealed record Bs6FlatAssembly(
     IReadOnlyList<XnGineMeshInstance> Instances,
     int Placed,
     IReadOnlyList<string> MissingSprites);
 
+/// <summary>What an assembly run resolved, and what it could not.</summary>
 internal sealed record Bs6SceneAssembly(
     IReadOnlyList<XnGineMeshInstance> Instances,
     int Placed,
@@ -24,7 +24,7 @@ internal sealed record Bs6SceneAssembly(
 ///     Places a Battlespire level's meshes into one scene. Each <c>OBJS/OBJD</c> names a mesh by
 ///     index into the level's <c>LFIL</c> list and carries a <c>POSI</c> and an <c>ANGS</c>.
 ///     <para>
-///         <b>Units are measured, the rotation convention is not.</b> <c>POSI</c> is in world units,
+///         <b>Units are measured, the rotation is read from GAME.EXE.</b> <c>POSI</c> is in world units,
 ///         the same units a mesh's points reach after the 1/256 divisor: on the retail <c>L8.BS6</c>
 ///         the placements span x −7,025..8,578 and z −11,586..4,418 while <c>7arch</c> alone is
 ///         212,992 native (832 world) units wide, so <c>POSI</c> cannot be native units. Its second
@@ -36,9 +36,19 @@ internal sealed record Bs6SceneAssembly(
 ///         else does.
 ///     </para>
 ///     <para>
-///         The rotation convention is the plain one — component 0 about X, 1 about Y, 2 about Z,
-///         unnegated, applied Y then X then Z — and each part of that was established from the
-///         retail data by what the angles are USED FOR (2026-09-04), not assumed:
+///         ⚑ <b>The rotation is GAME.EXE's own</b> (RE-27, 2026-10-06; capstone and unicorn on the
+///         shipped V1.5 executable). The ANGS words are sign-extended into <c>sub_89004</c>
+///         (0x3D8B0..0x3D8F7), which builds <c>Rz(C) Rx(A) Ry(-B)</c> from standard right-handed
+///         rotations on the native frame, with A, B and C components 0, 1 and 2 and 2,048 units per
+///         turn: <b>the yaw is NEGATED, the pitch and the roll are not</b>, and the yaw applies first,
+///         then the pitch, then the roll. Emulated on 208 triples, that closed form is within 7.8e-7 of
+///         the shipped code, while the unnegated yaw, the reversed order and the transpose are each
+///         about 2 off. On the 7,426 retail placements the unnegated yaw moves exactly the 1,718
+///         whose yaw is not a multiple of 1,024 (a half turn hides the sign).
+///     </para>
+///     <para>
+///         The retail statistics below (2026-09-04) found the axes and the order by what the angles
+///         are USED FOR; they agree with the executable but could not see the yaw's sign:
 ///     </para>
 ///     <list type="bullet">
 ///         <item>
@@ -57,16 +67,24 @@ internal sealed record Bs6SceneAssembly(
 ///             rarest at 1,279.
 ///         </item>
 ///         <item>
-///             The angles are NOT negated: with the raw sign all 14 of <c>L8</c>'s ring panels face
-///             inward, toward the arena the player fights in; negated, only 8 do.
+///             ⚠ <c>L8</c>'s ring settles only the PITCH sign: each of its 14 panels is placed at ANGS
+///             (512, 0, 0), and with the raw pitch all 14 face inward, toward the arena the player
+///             fights in; negated, only 8 do. Every panel's yaw is 0, so the ring cannot see the yaw's
+///             sign, and facing inward survives any isometry, so it cannot see chirality either. Until
+///             2026-10-06 this class carried the ring's verdict over to the yaw and left it unnegated.
 ///         </item>
 ///         <item>
 ///             Order matters for the 32% of placements that set two or more components. Applying Y
 ///             then X then Z stands up 88.7% of the flat, Z-long panels among them, the best of the
-///             six orders, and it is also the order DaggerfallConnect documents for the sibling
-///             engine's RDB models (MIT, <c>RDBLayout.GetModelMatrix</c>).
+///             six orders, which is the order <c>sub_89004</c> builds.
 ///         </item>
 ///     </list>
+///     <para>
+///         The transforms stay in the game's native Y-down frame. FALL.EXE, GAME.EXE and RG.EXE all
+///         display that frame right-handed, so the GLB exporter maps it once by the proper half turn
+///         about X (<see cref="XnGineGlbFrame.HalfTurnAboutX" />) and a level comes out as the game's,
+///         not as its mirror image.
+///     </para>
 ///     <para>
 ///         Three statistical probes tried first — marker burial, prop uprightness, prop
 ///         floor-contact clustering — each picked a different winner and are recorded here as dead
@@ -81,17 +99,18 @@ internal static class Bs6SceneAssembler
     public const float AngleUnitsPerTurn = 2048f;
 
     /// <summary>
-    ///     The placement transform of one object, in the game's own Y-down space: the components
-    ///     read as rotations about X, Y and Z, applied Y first, then X, then Z, and the translation
-    ///     last. Same composition order DaggerfallConnect uses for the sibling engine's RDB models
-    ///     (MIT; <c>RDBLayout.GetModelMatrix</c>), but with the raw angle signs — that reference
-    ///     negates all three as part of its conversion into Unity's left-handed space, which is a
-    ///     step this pipeline does separately when it flips Y for glTF.
+    ///     The placement transform of one object, in the game's own Y-down space: GAME.EXE's
+    ///     <c>Rz(C) Rx(A) Ry(-B)</c> on the ANGS components (A, B, C) = (0, 1, 2), so the yaw
+    ///     applies first and NEGATED, then the pitch, then the roll, and the translation last.
+    ///     <para>
+    ///         ⚠ <c>System.Numerics</c> is ROW-vector, so the product lists the factors in the order
+    ///         they apply; <c>CreateRotationY(a)</c> applied to a row vector is the standard Ry(a).
+    ///     </para>
     /// </summary>
     public static Matrix4x4 Placement(Bs6Vector position, Bs6Vector angles)
     {
         const float scale = float.Tau / AngleUnitsPerTurn;
-        return Matrix4x4.CreateRotationY(angles.Y * scale)
+        return Matrix4x4.CreateRotationY(-(angles.Y * scale))
                * Matrix4x4.CreateRotationX(angles.X * scale)
                * Matrix4x4.CreateRotationZ(angles.Z * scale)
                * Matrix4x4.CreateTranslation(position.X, position.Y, position.Z);

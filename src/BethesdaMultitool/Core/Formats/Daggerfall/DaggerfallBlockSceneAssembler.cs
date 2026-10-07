@@ -16,7 +16,8 @@ internal sealed record DaggerfallBlockAssembly(
 ///     <para>
 ///         The placement rules: a model's ARCH3D id is <c>ObjectId1 * 100 + ObjectId2</c>; it is
 ///         rotated about Y in <see cref="AngleUnitsPerTurn" /> units per full turn; and it is
-///         offset by its sub-block's own position and rotation.
+///         offset by its sub-block's own position and rotation, exactly as FALL.EXE composes them
+///         (see <see cref="TransformFor" />).
 ///     </para>
 ///     <para>
 ///         ⚠⚠
@@ -55,20 +56,27 @@ internal sealed record DaggerfallBlockAssembly(
 ///         population is the only one that can discriminate.
 ///     </para>
 ///     <para>
-///         ⚠ The SIGN is NOT settled by that oracle and is not claimed here: both signs score 32 of
-///         32 on the affected subset (17 of those rotate a half turn, where sign cannot matter, and
-///         the other 15 land on built cells either way). It follows the sibling engine's measured
-///         convention instead — <see cref="Battlespire.Bs6SceneAssembler" /> established raw,
-///         unnegated angles on the same 2,048-unit scale, with the handedness flip done separately
-///         as a frame conversion, which is exactly the shape of this transform.
+///         ⚑ <b>The SIGN is read from FALL.EXE</b> (RE-26, 2026-10-06): every yaw is Ry(-yaw) on the
+///         native frame (build_rotation_3x3 0x137000 for the mesh, sub_8302D for a model's offset:
+///         <c>x' = c x - s z</c>, <c>z' = s x + c z</c>, emulated on 304 cases within 1.97 units while
+///         Ry(+yaw) is 7,888 off). The automap oracle cannot see it: both signs score 32 of 32 on
+///         the affected subset.
 ///     </para>
 ///     <para>
-///         ⚠ <b>Z is MIRRORED as <c>4096 - z</c>, not used directly.</b> Daggerfall authors block
-///         coordinates in a left-handed frame, so placing them unmirrored builds a block that is
-///         internally consistent and reflected as a whole — every wall in the right place relative
-///         to its neighbours, and the entire building inside out. That is exactly the kind of error
-///         that renders convincingly, so it is stated here and pinned by a test rather than left to
-///         be noticed by eye.
+///         ⚑ <b>The only reflection is the sub-block's POSITION, about the block's far edge.</b>
+///         load_city_blocks puts a block's origin at <c>Z0 = base.z + ((row + 1) &lt;&lt; 12)</c>
+///         (0x1ED3C..0x1ED4F) and sub_1E854 places a sub-block at <c>Z = Z0 - slot.z</c>
+///         (0x1E88E..0x1E8C1); a model's offset is turned by its sub-block's Ry(-yaw) and added
+///         UNREFLECTED (0x84BFF..0x84C2B), and no geometry is ever reflected. The engine displays
+///         that native frame right-handed, so the GLB exporter maps it once by the proper half turn
+///         about X (<see cref="XnGineGlbFrame.HalfTurnAboutX" />).
+///     </para>
+///     <para>
+///         ⛔ Until 2026-10-06 this class turned by Ry(+yaw) and then mirrored the SUMMED position
+///         (<c>z -> 4096 - z</c>), a reflection that only compensated the exporter's former Y flip.
+///         That is no rigid image of the engine's block (RESIAL07.RMB affine rms 80,854) and put 28
+///         of the 9,982 retail exterior sub-block models outside their own block square, where the
+///         engine's composition puts none.
 ///     </para>
 /// </summary>
 internal static class DaggerfallBlockSceneAssembler
@@ -85,17 +93,6 @@ internal static class DaggerfallBlockSceneAssembler
 
     /// <summary>Stored units in a quarter turn, the only rotation retail city blocks use.</summary>
     public const int QuarterTurnUnits = 512;
-
-    /// <summary>
-    ///     Converts a block-space position into the mirrored frame: <c>z → 4096 - z</c>.
-    ///     <para>
-    ///         ⚠ This is a MIRROR, not a rotation, so it reverses handedness and therefore triangle
-    ///         winding. Consumers that cull back faces must account for that; the diagnostic and
-    ///         viewer paths here render both sides.
-    ///     </para>
-    /// </summary>
-    public static Matrix4x4 MirrorMatrix { get; } =
-        Matrix4x4.CreateScale(1, 1, -1) * Matrix4x4.CreateTranslation(0, 0, BlockSideUnits);
 
     /// <summary>
     ///     Places every model of every sub-block, resolving meshes through <paramref name="resolve" />.
@@ -149,10 +146,19 @@ internal static class DaggerfallBlockSceneAssembler
     }
 
     /// <summary>
-    ///     Builds one model's placement: its own rotation and position, then its sub-block's.
+    ///     Builds one model's placement in the engine's native frame, for a block at column 0, row 0
+    ///     and base 0: <c>W = (slot.x, 0, 4096 - slot.z) + Ry(-theta) (Pm + Ry(-psi) n)</c>, with
+    ///     theta the sub-block's yaw, psi the model's and Pm the model's offset (FALL.EXE, see the
+    ///     type remarks).
     ///     <para>
     ///         ⚠ <c>System.Numerics</c> is ROW-vector, so composing <c>A * B</c> applies A THEN B.
     ///         The model's own transform must therefore come first in the product, not last.
+    ///         <c>CreateRotationY(a)</c> applied to a row vector is the standard Ry(a).
+    ///     </para>
+    ///     <para>
+    ///         ⚠ Not modeled: FALL.EXE's vertical rule for sub-block models (0x84C38..0x84CB0; only 2 of
+    ///         the 9,982 retail exterior models have y &gt; 0), terrain heights and the city layout. The
+    ///         interior object sets take the same composition, which FALL.EXE was not read for.
     ///     </para>
     /// </summary>
     public static Matrix4x4 TransformFor(DaggerfallRmbSubRecord sub, DaggerfallRmbModel model)
@@ -162,22 +168,16 @@ internal static class DaggerfallBlockSceneAssembler
         const float scale = float.Tau / AngleUnitsPerTurn;
 
         var model2Sub =
-            Matrix4x4.CreateRotationY(model.YRotation * scale) *
+            Matrix4x4.CreateRotationY(-(model.YRotation * scale)) *
             Matrix4x4.CreateTranslation(model.XPos, model.YPos, model.ZPos);
 
+        // The sub-block's POSITION is the one reflection FALL.EXE makes, about the block's far edge
+        // (Z = Z0 - slot.z with Z0 = 4096 for row 0). The model's offset turns with the sub-block and
+        // is added unreflected.
         var sub2Block =
-            Matrix4x4.CreateRotationY(sub.YRotation * scale) *
-            Matrix4x4.CreateTranslation(sub.XPos, 0, sub.ZPos);
+            Matrix4x4.CreateRotationY(-(sub.YRotation * scale)) *
+            Matrix4x4.CreateTranslation(sub.XPos, 0, BlockSideUnits - sub.ZPos);
 
-        // ⚠ The mirror is a FRAME CONVERSION and is applied exactly ONCE, at the end. Mirroring
-        // each position as it is composed re-mirrors: a model at z=1000 inside a sub-block at z=0
-        // would land at 3096 + 4096 instead of 3096, pushing half the block outside its own square.
-        return model2Sub * sub2Block * MirrorMatrix;
-    }
-
-    /// <summary>Mirrors a single Z coordinate into the block's frame.</summary>
-    public static float MirrorZ(int z)
-    {
-        return BlockSideUnits - z;
+        return model2Sub * sub2Block;
     }
 }

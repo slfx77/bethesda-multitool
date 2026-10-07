@@ -374,9 +374,11 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         var placedFlats = flatSprites.Count(static sprite => sprite is { IsResolved: true });
         if (placedFlats > 0)
         {
-            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatsAssumed, string.Create(culture,
-                $"{placedFlats} flat(s) are billboard quads: {Bs6SceneSprites.SizeRule}; facing AxialY " +
-                $"({Bs6SceneSprites.FacingEvidence}); the writers keep the rest pose and report the facing Degraded")));
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatPresentation, string.Create(culture,
+                $"{placedFlats} flat(s) are billboard quads drawn as GAME.EXE draws them: anchor " +
+                $"{Bs6SceneSprites.AnchorRule}; facing {Bs6SceneSprites.FacingEvidence}; still approximate: the size, " +
+                $"{Bs6SceneSprites.SizeRule}; the GLB writer keeps the rest pose (Degraded), and the engine cycles " +
+                $"multi-frame sprites where the quad shows frame 0")));
         }
 
         var scaled = file.Flats.Where((flat, k) => flatSprites[k] is { IsResolved: true } && flat.Scale != 0).Count();
@@ -384,7 +386,8 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         {
             diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatScaleUnapplied, string.Create(culture,
                 $"{scaled} placed flat(s) carry a non-zero SCAL; it is kept in {Bs6SceneNativeState.FlatsKind} and not " +
-                $"applied (SCAL is not the size: 0 on 2,262 of 2,272 retail flats)")));
+                $"applied (SCAL is not the size: GAME.EXE adds a constant 0 to a FLAT's size, 0x3DBBE, and SCAL is 0 on " +
+                $"2,262 of 2,272 retail flats)")));
         }
 
         var frame0 = sprites.Where(static sprite => sprite.IsFrame0).Select(static sprite => sprite.Name).ToList();

@@ -227,6 +227,11 @@ tools/scripts/*
 # Battlespire BS6 scene oracle (cut-2 slice S1): an independent level walker computing every placement's world
 # matrix from POSI, ANGS and LFIL, with the negated, 360-per-turn and X-before-Y controls.
 !tools/scripts/bs6_scene_oracle.py
+# Daggerfall RDB block and dungeon scene oracle (cut-2 slice S3): an independent block and dungeon walker computing
+# every placement's world matrix, with the rotation-multiplied, Z-grid-not-negated, mirror-omitted, Y-rotation-unnegated
+# and placement-mirrored controls, and its synthetic self-check.
+!tools/scripts/daggerfall_scene_oracle.py
+!tools/scripts/selfcheck_daggerfall_scene_oracle.py
 !tools/scripts/gate1a/
 !tools/scripts/gate1c/
 !tools/scripts/gate1a/**
@@ -276,6 +281,10 @@ tools/scripts/redguard/*
 !tools/scripts/redguard/control.py
 !tools/scripts/redguard/placement_rotation.py
 !tools/scripts/redguard/multiaxis_control.py
+# Redguard RGM scene source oracle (cut-2 slice S2): an independent bounded placement walker over the map bytes
+# that the Redguard scene reader's Bucket-B pins cite, and its synthetic self-check.
+!tools/scripts/redguard/scene_source_oracle.py
+!tools/scripts/redguard/selfcheck_scene_source.py
 
 # Reproducible GLB export-render comparison; captures remain under TestOutput.
 !tools/validation/

@@ -10,14 +10,15 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     0.001 rad corner test keeps, in the order <c>c1, c2, ..., c(n-1), c0</c>, and is fanned from the FIRST KEPT corner
 ///     as <c>(K0, K(i), K(i+1))</c>; an n-gon keeping fewer than three corners yields no triangle; and a triangle that
 ///     covers exactly no area is omitted when the plane's authored normal is zero. The fan is therefore index for index
-///     the legacy exporter's triangle stream once the document reverses each triangle.
+///     the legacy decomposer's triangle stream, which the document writes unreversed (the reader's half turn about X is
+///     proper, <see cref="XnGineModelBasis.WindingRuleId" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         PRECISION IS PART OF THE RULE. The reference runs the corner test in <see cref="Vector3" /> float32 (the
 ///         int-to-float conversion, the edge subtraction, the two lengths, their product, the edge dot, the division and
 ///         the clamp) and only the final arccosine in double. This type computes the same chain with the same
-///         operations, in the SOURCE coordinates (before the Y negation). A float64 chain flips 32 verdicts on 28 retail
+///         operations, in the SOURCE coordinates (before the reader's half turn). A float64 chain flips 32 verdicts on 28 retail
 ///         planes whose angles sit within about 6e-5 rad of the threshold (slice-2 receipt
 ///         <c>float32_corner_divergence.json</c>), so a "more accurate" test would disagree with the legacy output.
 ///     </para>

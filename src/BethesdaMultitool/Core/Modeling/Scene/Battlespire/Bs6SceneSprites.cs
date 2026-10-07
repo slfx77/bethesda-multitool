@@ -10,8 +10,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 
 /// <summary>
 ///     Builds the billboard document of each distinct flat sprite (cut-2 SCENE-3D plan, slice S1, "Flats"): a quad of the
-///     sprite's BSI image, image 0 frame 0, with an AxialY <see cref="SceneBillboard" />, in the cut-1c XnGine document
-///     conventions (native units, +Y up), once per distinct name so the composer shares it.
+///     sprite's BSI image, image 0 frame 0, centered and faced as GAME.EXE draws a BS6 FLAT, with a camera-plane
+///     <see cref="SceneBillboard" /> locked about +Y, in the cut-1c XnGine document conventions (native units, +Y up), once
+///     per distinct name so the composer shares it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -25,17 +26,43 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         report Degraded). An inspection read decodes nothing.
 ///     </para>
 ///     <para>
-///         Geometry (Assumed, as the legacy <c>Bs6FlatBillboard</c> states it): one world unit (256 native units) per pixel,
-///         so a W x H sprite is a quad W x 256 wide and H x 256 tall, base centred on the node origin (the flat's POSI) and
-///         standing up +Y, its readable side facing +Z, two triangles wound counter-clockwise seen from +Z, normals flat.
-///         The material is the XnGine one: opaque, double-sided (the legacy export emitted the quad twice for that), lit,
-///         metallic 0, roughness 1. UVs are exact: (0, 0) top-left to (1, 1) bottom-right.
+///         Anchor, read from GAME.EXE V1.5 and emulated (RE-28 B1, verified independently; <see cref="AnchorRule" />):
+///         sub_3D724 submits every BS6 FLAT (object type 0x21) with the constant flags 1 (0x3DBC0), which selects the
+///         centered corner handler sub_8B840 (jump table 0xF50DC, entries 0 and 1): the corners are the flat's position
+///         plus the flat matrix times (+-W s / 2, +-H s / 2), s the size of one texel, and the loader adds nothing to POSI
+///         (0x253F2..0x25407, then sub_25B21 only buckets the object). So the quad is CENTERED on the node origin (the
+///         flat's POSI); a retail control agrees: the fire sprites (flmw00, flmw01, flam00) stand on the fire pits,
+///         torches and fireplaces below them for 55 of 62 placements when centered, for 0 of 62 when base-anchored
+///         (receipt <c>bs6_flat_anchor_control.json</c>, TestOutput/xngine-chirality-v2-20261006).
 ///     </para>
 ///     <para>
-///         Billboard (Assumed until GAME.EXE is read, RE item): CameraPosition aim locked about +Y with a fixed up, the
-///         form <see cref="SceneNodePresentation" /> derives as AxialY in the +Y-up basis: XnGine flats are drawn turning
-///         about the vertical axis to face the viewer (Daggerfall's flats do; Battlespire's billboard code is not read).
-///         Both writers keep the quad at its rest pose and report the facing Degraded.
+///         Size (Assumed, <see cref="SizeRule" />): GAME.EXE draws a texel s16[record +0x16] / 256 across (0x8B747..0x8B76A)
+///         and adds a constant 0 for a FLAT (0x3DBBE), so SCAL never enters, but which BSI field feeds record +0x16 is not
+///         traced; the quad keeps the legacy assumption, one world unit (256 native units) per texel, so a W x H sprite is
+///         W x 256 wide and H x 256 tall. The same control measures the likely field: BHDR +22, the same offset, holds 256
+///         on 2,244 of the 2,272 retail flats (where the assumption is then exact) and 66 to 125 on the 28 flats of the
+///         15 character sprites, 14 of the 24 with a surface below standing on it at BHDR +22 / 256 per texel against 2
+///         of 24 at one unit per texel; the scene reports the size as the remaining approximation.
+///     </para>
+///     <para>
+///         The quad stands up +Y, its readable side facing +Z, two triangles wound counter-clockwise seen from +Z, normals
+///         flat. The material is the XnGine one: opaque, double-sided (the legacy export emitted the quad twice for that),
+///         lit, metallic 0, roughness 1. UVs run (0, 0) top-left to (1, 1) bottom-right, u along the quad's +X (the
+///         camera's right) and v down it, as GAME.EXE draws a flat (RE-28 U7 to U9: read, emulated and verified): the
+///         flat's texture origin is the (-h, top) corner (0x8B7DC..0x8B803), u runs along column 0 of the flat matrix and v
+///         along column 1 (0x89F6C..0x8A084), the rasterizers write left to right, and the only mirror, bit 0x20 of the
+///         flags (0x8BC22..0x8BC51), never reaches a FLAT, which is submitted with the constant flags 1.
+///     </para>
+///     <para>
+///         Billboard, read from GAME.EXE and emulated (<see cref="FacingEvidence" />): one flat matrix per frame from the
+///         camera pitch alone makes all flats parallel and upright, facing along the camera's horizontal forward:
+///         camera-plane aim locked about +Y (<see cref="SceneBillboardAxisFrame.Document" />, rigid, no separate roll),
+///         never toward the camera position. Shared has no legacy presentation mode for that declaration
+///         (<see cref="SceneNodePresentation" /> derives only the unlocked camera plane and the position-aimed AxialY, and
+///         its source validation rejects a legacy billboard that disagrees with the typed one), so the node carries the
+///         exact typed billboard and no presentation, as the Daggerfall and Redguard scenes' flats do: Shared's presentation
+///         workspace evaluates it as declared, the GLB writer keeps the rest pose (Degraded) with the declaration in its
+///         extras, and the Blender package builds the document-locked facing constraint.
 ///     </para>
 /// </remarks>
 internal sealed class Bs6SceneSprites
@@ -51,13 +78,31 @@ internal sealed class Bs6SceneSprites
 
     /// <summary>The size rule every sprite quad follows.</summary>
     public const string SizeRule =
-        "1 world unit (256 native units) per sprite pixel, base at POSI: a stated assumption of the legacy export " +
-        "(Bs6FlatBillboard.WorldUnitsPerPixel); SCAL is not the size (0 on 2,262 of 2,272 retail flats)";
+        "1 world unit (256 native units) per sprite texel (Assumed, the legacy Bs6FlatBillboard.WorldUnitsPerPixel): " +
+        "GAME.EXE draws a texel s16[record +0x16] / 256 across (0x8B747..0x8B76A) and adds a constant 0 for a FLAT " +
+        "(0x3DBBE), so SCAL is not the size (and is 0 on 2,262 of 2,272 retail flats), but which BSI field feeds record " +
+        "+0x16 is not traced; measured: BHDR +22 holds 256 on 2,244 of the 2,272 retail flats (the assumption exact there " +
+        "if it is that field) and 66 to 125 on the 28 flats of the 15 character sprites, 14 of the 24 with a surface " +
+        "below standing on it at BHDR +22 / 256 per texel against 2 of 24 at one unit per texel";
+
+    /// <summary>The anchor rule every sprite quad follows.</summary>
+    public const string AnchorRule =
+        "centered on POSI, read from GAME.EXE V1.5 and emulated (RE-28 B1, verified): sub_3D724 submits every BS6 FLAT " +
+        "(object type 0x21, created at 0x2535F) with the constant flags 1 (0x3DBC0), selecting the centered corner " +
+        "handler sub_8B840 (jump table 0xF50DC entries 0 and 1; corners pos + M(+-W s / 2, +-H s / 2)), and the loader " +
+        "adds nothing after POSI (0x253F2..0x25407, sub_25B21 only buckets); retail control: the fire sprites stand on " +
+        "the fire pits, torches and fireplaces below them for 55 of 62 placements centered, 0 of 62 base-anchored";
 
     /// <summary>The facing evidence every sprite billboard declares.</summary>
     public const string FacingEvidence =
-        "Assumed: XnGine flats turn about the vertical axis to face the viewer, as Daggerfall's flats do (recalled); " +
-        "Battlespire's billboard routine in GAME.EXE is not read";
+        "read from GAME.EXE V1.5 and emulated (RE-28 U7 and B1, verified independently): each frame sub_89E18 builds " +
+        "the flat matrix from build(camera pitch [0xF4EDC], 0, 0) (0x89E3B..0x89E7C; the identity when the debug value " +
+        "[0xF5908] is 100) scaled by positive factors, and stores its columns U = M(1, 0, 0) and V = M(0, 1, 0) " +
+        "(0x89F6C..0x8A084); sub_8B6F0 puts every flat's corners at its view position plus that matrix times its " +
+        "corner offsets through the handler table 0xF50DC (0x8B7CB): all flats are parallel and upright, their width " +
+        "along the camera's horizontal right, their normal the camera's horizontal forward (camera-plane aim locked " +
+        "about the vertical, never toward the camera position); a BS6 FLAT is submitted with the constant flags 1 " +
+        "(0x3DBC0), so it is never mirrored";
 
     private readonly Dictionary<string, Bs6SceneSprite> _byName = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationToken _cancellationToken;
@@ -87,9 +132,9 @@ internal sealed class Bs6SceneSprites
     public IReadOnlyList<Bs6SceneSprite> Resolved => _order;
 
     /// <summary>The billboard every sprite quad declares (see the type remarks).</summary>
-    public static SceneBillboard Billboard { get; } = new(SceneBillboardAim.CameraPosition, Vector3.UnitY, true,
-        Vector3.Zero, Vector3.Zero, null, Vector3.UnitZ, Vector3.UnitY, SceneBillboardRoll.FixedUp, null,
-        facingProvenance: SceneValueProvenance.Assumed, facingEvidence: FacingEvidence);
+    public static SceneBillboard Billboard { get; } = new(SceneBillboardAim.CameraPlane, Vector3.UnitY, true,
+        Vector3.Zero, Vector3.Zero, null, Vector3.UnitZ, Vector3.UnitY, null, SceneBillboardAxisFrame.Document,
+        facingProvenance: SceneValueProvenance.ReverseEngineered, facingEvidence: FacingEvidence);
 
     /// <summary>Resolves one sprite name once.</summary>
     /// <param name="name">The FILN name.</param>
@@ -110,7 +155,8 @@ internal sealed class Bs6SceneSprites
 
     /// <summary>
     ///     The quad's four vertices in native units for a W x H sprite (see the type remarks): top-left, top-right,
-    ///     bottom-right, bottom-left, normals zero (flat shading derives them).
+    ///     bottom-right, bottom-left, centered on the origin as GAME.EXE's handler sub_8B840 centers a FLAT on its POSI,
+    ///     normals zero (flat shading derives them).
     /// </summary>
     /// <param name="width">The sprite width in pixels.</param>
     /// <param name="height">The sprite height in pixels.</param>
@@ -119,14 +165,14 @@ internal sealed class Bs6SceneSprites
     {
         var scale = WorldUnitsPerPixel * Bs6SceneUnits.NativeUnitsPerWorldUnit;
         var half = width * scale / 2f;
-        var top = (float)height * scale;
+        var top = height * scale / 2f;
         var white = Vector4.One;
         return
         [
             new SceneVertex(new Vector3(-half, top, 0f), Vector3.Zero, white, new Vector2(0f, 0f)),
             new SceneVertex(new Vector3(half, top, 0f), Vector3.Zero, white, new Vector2(1f, 0f)),
-            new SceneVertex(new Vector3(half, 0f, 0f), Vector3.Zero, white, new Vector2(1f, 1f)),
-            new SceneVertex(new Vector3(-half, 0f, 0f), Vector3.Zero, white, new Vector2(0f, 1f))
+            new SceneVertex(new Vector3(half, -top, 0f), Vector3.Zero, white, new Vector2(1f, 1f)),
+            new SceneVertex(new Vector3(-half, -top, 0f), Vector3.Zero, white, new Vector2(0f, 1f))
         ];
     }
 
@@ -275,8 +321,11 @@ internal sealed class Bs6SceneSprites
         {
             NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Flat)
         };
-        var node = new SceneNode(name.ToLowerInvariant(), Matrix4x4.Identity, meshIndex: 0,
-            presentation: SceneNodePresentation.FromSourceBillboard(Billboard, Bs6SceneUnits.Basis))
+
+        // The exact typed billboard and no legacy presentation: SceneNodePresentation.FromSourceBillboard has no mode for a
+        // document-locked camera-plane facing (it throws), and an AxialY presentation beside it fails Shared's source
+        // validation (the legacy billboard must equal the one TryDeriveBillboard derives from the typed declaration).
+        var node = new SceneNode(name.ToLowerInvariant(), Matrix4x4.Identity, meshIndex: 0)
         {
             Role = SceneNodeRole.Transform,
             Billboard = Billboard
@@ -317,7 +366,10 @@ internal sealed class Bs6SceneSprites
             ["frame0"] = frame0,
             ["worldUnitsPerPixel"] = WorldUnitsPerPixel,
             ["sizeRule"] = SizeRule,
-            ["billboard"] = "AxialY: CameraPosition aim locked about +Y, fixed up (Assumed)"
+            ["anchorRule"] = AnchorRule,
+            ["billboard"] =
+                "CameraPlane aim locked about document +Y (axis frame Document, rigid, no roll): GAME.EXE's facing " +
+                "(ReverseEngineered)"
         };
     }
 

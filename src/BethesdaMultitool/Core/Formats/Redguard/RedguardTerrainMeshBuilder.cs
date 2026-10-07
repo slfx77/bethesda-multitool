@@ -27,10 +27,19 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///         reader's nav-node oracle agrees (1,337 of 1,424 within 64).
 ///     </para>
 ///     <para>
-///         ⚠ Which DIAGONAL a non-planar quad is split on is not established: the loader
-///         recomputes a split flag from the four heights, but the renderer's choice of diagonal was
-///         not read. Every quad here is split on its <c>(cx, cz)–(cx+1, cz+1)</c> diagonal — on a
-///         planar quad (the unflagged case) either diagonal gives the same surface.
+///         ⚑ The <c>(cx, cz)-(cx+1, cz+1)</c> diagonal is RG.EXE's own for every quad (RG-F2,
+///         2026-10-06): the renderer <c>FUN_003600E5</c> draws a flagged quad as two triangles on it
+///         and an unflagged one as a planar quad, the loader ORs the flag into every nonplanar quad and
+///         never clears it (0x34FD63), and the ground height <c>FUN_00351128</c> walks the same
+///         diagonal (28,680 of 28,680 emulated ISLAND samples).
+///     </para>
+///     <para>
+///         ⚠ UVs: each cell here spans its whole texture, while RG.EXE starts one texel in and steps
+///         62 texels (0x360532, 0x360564; step 0x3E00 at 0x3604A1, 0x3604BC), so the engine shows
+///         texels 1..63 of each 64-texel record and never its outer ring: the legacy GLB is off by at
+///         most one texel at each cell edge. The builder is shared with the cut-2 scene reader
+///         (<c>RedguardSceneTerrain</c>), so an inset made here moves both. The per-cell quarter turn
+///         already equals RG.EXE's tables (0x334E38, 0x334E58).
 ///     </para>
 ///     <para>
 ///         ⚠ The mesh is chunked into sub-meshes of at most <see cref="MaxQuadsPerSubMesh" /> quads
@@ -160,9 +169,12 @@ internal static class RedguardTerrainMeshBuilder
             _vertices.Add(new XnGineVertex(c, normal, uv[(rotation + 2) & 3]));
             _vertices.Add(new XnGineVertex(d, normal, uv[(rotation + 3) & 3]));
 
-            // Wound so the triangle's cross product points +Y, the mirror of the declared -Y
-            // (up) normal — the same relation the decoded meshes and the flat billboards carry
-            // in this left-handed Y-down space.
+            // Wound so the triangle's cross product points +Y while the declared normal points -Y (up).
+            // RG.EXE displays this Y-down frame right-handed (RG-C1, 2026-10-06), so by the right-hand
+            // rule this order faces DOWN, against the normal; the decoded meshes run the other way
+            // (counter-clockwise about their normals). Kept because the cut-2 scene reader
+            // (RedguardSceneTerrain) consumes these indices too, so turning them must land with that
+            // reader's own orientation rule; the legacy GLB draws the terrain double-sided.
             _indices.Add(first);
             _indices.Add(first + 1);
             _indices.Add(first + 2);

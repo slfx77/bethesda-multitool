@@ -16,11 +16,14 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Xngine;
 
 /// <summary>
 ///     The XnGine <c>.3D</c> reader, geometry only (cut-1c plan section 8, slice 5; sections 3 and 6), on synthetic
-///     records whose every expected value is worked out by hand in the test: the document shape, the Y negation and the
-///     reversed faces, the fan from the first kept corner, the split vertices with their explicit source points, the
-///     stored <c>xngine.uv16</c> against the reference-rule portable UVs (and the unfold only where the reference
-///     applies it), the omission of planes and texture keys that yield no triangle, the coverage census, the native
-///     rows, and the declines. Each check that could pass vacuously is paired with the plan's control, which must fail.
+///     records whose every expected value is worked out by hand in the test: the document shape, the half turn about X
+///     (positions (x, -y, -z), owner ruling 2026-10-06, option B) with every face in its stored corner order, the
+///     chirality (a chiral tetrahedron keeps its signed volume, and its mirror image, which the former reader wrote,
+///     passes only the winding check), the fan from the first kept corner, the split vertices with their explicit source
+///     points, the stored <c>xngine.uv16</c> against the reference-rule portable UVs (and the unfold only where the
+///     reference applies it), the omission of planes and texture keys that yield no triangle, the coverage census, the
+///     native rows, and the declines. Each check that could pass vacuously is paired with the plan's control, which must
+///     fail.
 /// </summary>
 public sealed class XnGineModelReaderTests : IDisposable
 {
@@ -126,21 +129,32 @@ public sealed class XnGineModelReaderTests : IDisposable
         Assert.Equal(1.0 / 20480, document.Units!.MetersPerUnit);
         Assert.Equal(SceneValueProvenance.Assumed, document.Units.Provenance);
         Assert.StartsWith("Redguard per content", document.Units.Evidence, StringComparison.Ordinal);
+        Assert.Same(XnGineModelBasis.Basis, document.SourceBasis);
         Assert.Equal(Vector3.UnitY, document.SourceBasis!.Up);
         Assert.Equal(Vector3.UnitZ, document.SourceBasis.Forward);
+        Assert.Equal(Vector3.UnitX, document.SourceBasis.Right);
         Assert.Equal(SceneHandedness.RightHanded, document.SourceBasis.Handedness);
         Assert.True(document.SourceBasis.NormalizedByReader);
-        Assert.Equal(SceneValueProvenance.Assumed, document.SourceBasis.Provenance);
+        // Settled from the three engines' code on 2026-10-06 (RE-26, RE-27, RG-C1), no longer Assumed.
+        Assert.Equal(SceneValueProvenance.ReverseEngineered, document.SourceBasis.Provenance);
+        Assert.Contains("RE-26 FALL.EXE, RE-27 GAME.EXE, RG-C1 RG.EXE", document.SourceBasis.Evidence,
+            StringComparison.Ordinal);
+        Assert.Contains("(X, -Y, -Z), the half turn about X", document.SourceBasis.Evidence, StringComparison.Ordinal);
+        // The winding rule id was bumped with the rule (the former bmt.xngine.faces-reversed/1 wrote the mirror image).
+        Assert.Equal("bmt.xngine.faces-stored/1", XnGineModelTestSupport.Payload(document,
+            XnGineModelNativeState.UvRuleKind)["windingRule"]!.GetValue<string>());
         Assert.Equal("3dart/MODEL.3D", document.SourceProvenance!.RelativePath);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), document.SourceProvenance.Sha256);
         Assert.Contains(document.Diagnostics, d => d.Code == XnGineModelDiagnostics.TextureSizeAssumed);
     }
 
     /// <summary>
-    ///     Primitive 0 (key 0x0182): planes 0 and 2. Plane 0's face is (c0, c4, c3, c2, c1) = points (0, 3, 4, 2, 1); its
-    ///     kept corners are c1, c2, c4, c0 (c3 is collinear), fanned from c1 as (1, 2, 4), (1, 4, 0) and written reversed
-    ///     (1, 4, 2), (1, 0, 4), i.e. face-local vertices (4, 1, 3), (4, 0, 1). Plane 2's face is (c0, c2, c1) = points
-    ///     (0, 3, 2) and its one triangle is written (0, 1, 2) of that face.
+    ///     Primitive 0 (key 0x0182): planes 0 and 2. Plane 0's face is its stored corner order (c0, c1, c2, c3, c4) = points
+    ///     (0, 1, 2, 4, 3), vertex j carrying corner j; its kept corners are c1, c2, c4, c0 (c3 is collinear), fanned from
+    ///     c1 as (1, 2, 4), (1, 4, 0) and written as they are, face-local vertices (1, 2, 4), (1, 4, 0). Plane 2's face is
+    ///     (c0, c1, c2) = points (0, 2, 3) and its one triangle is (0, 1, 2) of that face. (The former rule,
+    ///     <c>bmt.xngine.faces-reversed/1</c>, wrote plane 0 as points (0, 3, 4, 2, 1) with triangles (4, 1, 3), (4, 0, 1),
+    ///     so the point, triangle and stored-UV pins here fail on it.)
     /// </summary>
     [Fact]
     public void FixtureA_FacesTrianglesPointsAndAttributes_AreTheHandComputedOnes()
@@ -151,18 +165,18 @@ public sealed class XnGineModelReaderTests : IDisposable
 
         Assert.Equal(new[] { 5, 3 }, first.Faces!.FaceSizes);
         Assert.Equal(Enumerable.Range(0, 8), first.Faces.CornerIndices);
-        Assert.Equal(new[] { 4, 1, 3, 4, 0, 1, 5, 6, 7 }, first.Indices);
+        Assert.Equal(new[] { 1, 2, 4, 1, 4, 0, 5, 6, 7 }, first.Indices);
         Assert.Equal(5, first.PointIndices!.PointCount);
-        Assert.Equal(new[] { 0, 3, 4, 2, 1, 0, 3, 2 }, first.PointIndices.Values);
+        Assert.Equal(new[] { 0, 1, 2, 4, 3, 0, 2, 3 }, first.PointIndices.Values);
         Assert.Equal(new[] { 0, 2 }, XnGineModelTestSupport.PlaneOrdinals(first));
-        Assert.Equal(new (short, short)[] { (0, 0), (0, 4096), (7, 9), (0, 4096), (4096, 0), (16, 32), (-8, 8), (8, 8) },
+        Assert.Equal(new (short, short)[] { (0, 0), (4096, 0), (0, 4096), (7, 9), (0, 4096), (16, 32), (8, 8), (-8, 8) },
             XnGineModelTestSupport.StoredUv(first));
 
         Assert.Equal(new[] { 3 }, second.Faces!.FaceSizes);
         Assert.Equal(new[] { 0, 1, 2 }, second.Indices);
-        Assert.Equal(new[] { 0, 2, 1 }, second.PointIndices!.Values);
+        Assert.Equal(new[] { 0, 1, 2 }, second.PointIndices!.Values);
         Assert.Equal(new[] { 1 }, XnGineModelTestSupport.PlaneOrdinals(second));
-        Assert.Equal(new (short, short)[] { (0, 0), (0, 1024), (1024, 0) }, XnGineModelTestSupport.StoredUv(second));
+        Assert.Equal(new (short, short)[] { (0, 0), (1024, 0), (0, 1024) }, XnGineModelTestSupport.StoredUv(second));
 
         // One source point domain for the whole mesh, named by the record's point list, never by its size.
         Assert.NotNull(first.PointIndices.SourceDomainId);
@@ -171,33 +185,48 @@ public sealed class XnGineModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     Positions are (x, -y, z), normals (nx, -ny, nz) / 256 (here (0, 1, 0)), colors white, and the portable UVs
-    ///     are the reference rule / 16 / 64: plane 0's fit maps u = 16 x, v = 16 z, so its later corners take (2048,
-    ///     4096) and (0, 4096) whatever they store; the triangles accumulate their deltas.
+    ///     Positions are (x, -y, -z) in stored corner order, normals (nx, -ny, -nz) / 256 (here (0, 1, -0)), colors white,
+    ///     and the portable UVs are the reference rule / 16 / 64: plane 0's fit maps u = 16 x, v = 16 z, so its later
+    ///     corners take (2048, 4096) and (0, 4096) whatever they store; the triangles accumulate their deltas (plane 2:
+    ///     c0 (16, 32), c1 = c0 + (8, 8), c2 = c1 + (-8, 8)). Each negation is the float negation the reader writes, so a
+    ///     zero z is -0.0, bit for bit (hop A6 compares bits); the control, the integer negation before the conversion,
+    ///     gives +0.0 and fails that pin. The z pins also fail on the former reader's mirror image (x, -y, z).
     /// </summary>
     [Fact]
-    public void FixtureA_Vertices_AreNegatedAndCarryTheReferenceRuleUvs()
+    public void FixtureA_Vertices_AreTheHalfTurnAndCarryTheReferenceRuleUvs()
     {
         var document = XnGineModelTestSupport.Read(FixtureA().Build()).Document;
         var first = document.Meshes[0].Primitives[0];
         var second = document.Meshes[0].Primitives[1];
 
-        Assert.Equal(new Vector3[]
-        {
-            new(0, -16, 0), new(0, -16, 256), new(128, -16, 256), new(256, -16, 256), new(256, -16, 0),
-            new(0, -16, 0), new(0, -16, 256), new(256, -16, 256)
-        }, first.Vertices.Select(v => v.Position).ToArray());
+        const float negativeZero = float.NegativeZero;
+        Vector3[] expected =
+        [
+            new(0, -16, negativeZero), new(256, -16, negativeZero), new(256, -16, -256), new(128, -16, -256),
+            new(0, -16, -256), new(0, -16, negativeZero), new(256, -16, -256), new(0, -16, -256)
+        ];
+        Assert.Equal(expected, first.Vertices.Select(v => v.Position).ToArray());
+        Assert.All(expected.Zip(first.Vertices), pair =>
+            Assert.True(XnGineModelTestSupport.SameBits(pair.First, pair.Second.Position),
+                $"expected {pair.First} bit for bit, got {pair.Second.Position}"));
+        Assert.Equal(new Vector3[] { new(0, -16, negativeZero), new(256, -16, negativeZero), new(256, -16, -256) },
+            second.Vertices.Select(v => v.Position).ToArray());
         Assert.All(first.Vertices.Concat(second.Vertices), v =>
         {
             Assert.Equal(Up, v.Normal);
+            Assert.True(XnGineModelTestSupport.SameBits(new Vector3(0, 1, negativeZero), v.Normal));
             Assert.Equal(Vector4.One, v.Color);
         });
+
+        // Control: negating the stored integer before the conversion writes +0.0, which the bit pin rejects.
+        Assert.False(XnGineModelTestSupport.SameBits(expected[0], new Vector3(0, -16, IntegerNegation(0))));
+
         Assert.Equal(new Vector2[]
         {
-            new(0, 0), new(0, 4), new(2, 4), new(4, 4), new(4, 0),
-            new(16f / 1024, 32f / 1024), new(16f / 1024, 48f / 1024), new(24f / 1024, 40f / 1024)
+            new(0, 0), new(4, 0), new(4, 4), new(2, 4), new(0, 4),
+            new(16f / 1024, 32f / 1024), new(24f / 1024, 40f / 1024), new(16f / 1024, 48f / 1024)
         }, first.Vertices.Select(v => v.TexCoord).ToArray());
-        Assert.Equal(new Vector2[] { new(0, 0), new(1, 1), new(1, 0) }, second.Vertices.Select(v => v.TexCoord).ToArray());
+        Assert.Equal(new Vector2[] { new(0, 0), new(1, 0), new(1, 1) }, second.Vertices.Select(v => v.TexCoord).ToArray());
         Assert.All(document.Meshes[0].Primitives, p =>
         {
             Assert.Equal(SceneNormalMode.Vertex, p.NormalMode);
@@ -206,31 +235,82 @@ public sealed class XnGineModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     The plan's winding control: every triangle's geometric normal points along its vertices' authored normal after
-    ///     the Y negation and the reversal; the unreversed winding points against it everywhere.
+    ///     The plan's winding check: every triangle's geometric normal points along its vertices' authored normal under the
+    ///     half turn (the stored order runs counter-clockwise about the stored normal, and a proper map keeps that); the
+    ///     opposite winding points against it everywhere. This is CONSISTENCY ONLY: a mirror image with every triangle
+    ///     reversed passes it just as well, so it cannot see chirality
+    ///     (<see cref="Chirality_IsTheHalfTurn_AndTheMirrorImagePassesOnlyTheWindingCheck" /> can).
     /// </summary>
     [Fact]
-    public void Winding_FacesOutward_AndTheUnreversedWindingDoesNot()
+    public void Winding_FacesOutward_AndTheOppositeWindingDoesNot()
     {
         var document = XnGineModelTestSupport.Read(FixtureA().Build()).Document;
 
         var (outward, inward) = (0, 0);
         foreach (var primitive in document.Meshes[0].Primitives)
         {
-            for (var t = 0; t < primitive.Indices.Count; t += 3)
-            {
-                var a = primitive.Vertices[primitive.Indices[t]];
-                var b = primitive.Vertices[primitive.Indices[t + 1]];
-                var c = primitive.Vertices[primitive.Indices[t + 2]];
-                var reversed = Vector3.Dot(Vector3.Cross(b.Position - a.Position, c.Position - a.Position), a.Normal);
-                var unreversed = Vector3.Dot(Vector3.Cross(c.Position - a.Position, b.Position - a.Position), a.Normal);
-                outward += reversed > 0 ? 1 : 0;
-                inward += unreversed > 0 ? 1 : 0;
-            }
+            var positions = primitive.Vertices.Select(static v => v.Position).ToArray();
+            var normals = primitive.Vertices.Select(static v => v.Normal).ToArray();
+            outward += OutwardTriangles(positions, normals, primitive.Indices);
+            inward += OutwardTriangles(positions, normals, Reversed(primitive.Indices));
         }
 
         Assert.Equal(4, outward);
         Assert.Equal(0, inward);
+    }
+
+    /// <summary>
+    ///     The chirality control the winding check cannot be (owner ruling 2026-10-06, option B; RE-26, RE-27, RG-C1): a
+    ///     CHIRAL tetrahedron (<see cref="ChiralTetrahedron" />) whose apex p3 lies at native (384, -2048, 256) must reach
+    ///     the document at (384, 2048, -256): at positive X (the camera's right), highest (+Y is up) and at negative Z
+    ///     (native +Z runs into the screen, away from the zero-angle camera, which looks along document -Z); every point is
+    ///     (x, -y, -z) bit for bit; and the signed volume det[p1 - p0, p2 - p0, p3 - p0], 1024 x (0 x 256 - 768 x -2048) =
+    ///     1,610,612,736 in the native frame, is the same in the document because the half turn is proper. Each 3-corner
+    ///     plane is one face in stored order and its own triangle, all four facing outward. Control: the former reader's
+    ///     output, the mirror image
+    ///     (x, -y, z) with every triangle reversed (this document with z negated on every position and normal and each
+    ///     triangle's last two corners swapped), passes the winding check with the same 4 of 4, yet its signed volume is
+    ///     -1,610,612,736 and its apex lies at z = +256, so both chirality pins reject it.
+    /// </summary>
+    [Fact]
+    public void Chirality_IsTheHalfTurn_AndTheMirrorImagePassesOnlyTheWindingCheck()
+    {
+        var document = XnGineModelTestSupport.Read(ChiralTetrahedron()).Document;
+
+        var primitive = Assert.Single(document.Meshes[0].Primitives);
+        Assert.Equal(new[] { 3, 3, 3, 3 }, primitive.Faces!.FaceSizes);
+        Assert.Equal(new[] { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 }, primitive.PointIndices!.Values);
+        Assert.Equal(Enumerable.Range(0, 12), primitive.Indices);
+        var byPoint = XnGineModelTestSupport.PositionsByPoint(document);
+        const float negativeZero = float.NegativeZero;
+        Vector3[] expected =
+            [new(0, negativeZero, negativeZero), new(1024, negativeZero, negativeZero), new(0, negativeZero, -768),
+                new(384, 2048, -256)];
+        Assert.Equal(new[] { 0, 1, 2, 3 }, byPoint.Keys);
+        for (var p = 0; p < expected.Length; p++)
+        {
+            Assert.True(XnGineModelTestSupport.SameBits(expected[p], byPoint[p]),
+                $"point {p}: expected {expected[p]} bit for bit, got {byPoint[p]}");
+        }
+
+        var apex = byPoint[3];
+        Assert.True(apex.X > 0 && apex.Z < 0 && byPoint.Values.All(v => v.Y <= apex.Y),
+            $"the apex must lie at x > 0, highest and at z < 0; got {apex}");
+        const double nativeVolume = 1_610_612_736d;
+        Assert.Equal(nativeVolume, XnGineModelTestSupport.SignedVolume(byPoint[0], byPoint[1], byPoint[2], byPoint[3]));
+        var positions = primitive.Vertices.Select(static v => v.Position).ToArray();
+        var normals = primitive.Vertices.Select(static v => v.Normal).ToArray();
+        Assert.Equal(4, OutwardTriangles(positions, normals, primitive.Indices));
+
+        // Control: the former reader's mirror image passes the winding check and fails both chirality pins.
+        var mirroredPositions = positions.Select(static v => v with { Z = -v.Z }).ToArray();
+        var mirroredNormals = normals.Select(static v => v with { Z = -v.Z }).ToArray();
+        Assert.Equal(4, OutwardTriangles(mirroredPositions, mirroredNormals, Reversed(primitive.Indices)));
+        var mirroredApex = mirroredPositions[primitive.PointIndices.Values.ToList().IndexOf(3)];
+        Assert.False(mirroredApex.X > 0 && mirroredApex.Z < 0, $"the mirror image's apex {mirroredApex} must fail");
+        Assert.Equal(-nativeVolume, XnGineModelTestSupport.SignedVolume(byPoint[0] with { Z = -byPoint[0].Z },
+            byPoint[1] with { Z = -byPoint[1].Z }, byPoint[2] with { Z = -byPoint[2].Z },
+            byPoint[3] with { Z = -byPoint[3].Z }));
     }
 
     /// <summary>
@@ -280,7 +360,7 @@ public sealed class XnGineModelReaderTests : IDisposable
 
         var primitive = XnGineModelTestSupport.Read(builder.Build()).Document.Meshes[0].Primitives[0];
 
-        Assert.Equal(new[] { 0, 2, 1, 4, 3, 2 }, primitive.PointIndices!.Values);
+        Assert.Equal(new[] { 0, 1, 2, 4, 2, 3 }, primitive.PointIndices!.Values);
         Assert.Equal(primitive.Vertices[0].Position, primitive.Vertices[3].Position);
         var welded = primitive.Vertices.Select(v =>
             primitive.PointIndices.Values[primitive.Vertices.ToList().FindIndex(w => w.Position == v.Position)]).ToArray();
@@ -291,11 +371,12 @@ public sealed class XnGineModelReaderTests : IDisposable
     ///     Slice-5 review finding 1, option (b) (slice 7): a drawn pentagon whose corners 2 and 4 name the same point
     ///     (corners p0, p1, p2, p3, p2 with p3 = (128, 16, 384) a spike) keeps corners c1, c2, c4, c0 and draws the
     ///     triangles (1, 2, 4), of zero area because c2 and c4 are one point, and (1, 4, 0), which covers area. It reaches
-    ///     Faces as its kept triangles that name three points: one 3-corner face listing (c1, c0, c4) as the triangle
-    ///     indices do, the vertices (4, 0, 1) of the plane's five (vertex j carries corner 0 or n - j), with xngine.uv16
-    ///     (3, 4), (1, 2), (9, 10) (the stored u and v of c1, c0 and c4) and one xngine.plane value; the triangle indices
-    ///     keep both reference triangles. <c>bmt.xngine.uv-rule</c> keeps the stored corners, the face and the left-out
-    ///     triangle, the diagnostic names the rule, no face repeats a point, and Shared's Blender admission (planned
+    ///     Faces as its kept triangles that name three points: one 3-corner face listing (c1, c4, c0) as the triangle
+    ///     indices do, the vertices (1, 4, 0) of the plane's five (vertex j carries corner j), with xngine.uv16
+    ///     (3, 4), (9, 10), (1, 2) (the stored u and v of c1, c4 and c0) and one xngine.plane value; the triangle indices
+    ///     keep both reference triangles, (1, 2, 4) and (1, 4, 0). <c>bmt.xngine.uv-rule</c> keeps the stored corners, the
+    ///     face and the left-out triangle under the rule's version-2 id (the faces listed (A, B, C); version 1 listed the
+    ///     same face (1, 0, 4)), the diagnostic names the rule, no face repeats a point, and Shared's Blender admission (planned
     ///     in-process, without Blender) reports no <c>faces-repeat-vertex</c> row. Control 1: the same document
     ///     written the slice-5 way (one face of all five corners) still repeats p2 and gets that row (Degraded native
     ///     geometry, faces kept in the source carrier) through the
@@ -310,10 +391,10 @@ public sealed class XnGineModelReaderTests : IDisposable
 
         var primitive = Assert.Single(repeated.Meshes[0].Primitives);
         Assert.Equal(new[] { 3 }, primitive.Faces!.FaceSizes);
-        Assert.Equal(new[] { 4, 0, 1 }, primitive.Faces.CornerIndices);
-        Assert.Equal(new[] { 0, 2, 3, 2, 1 }, primitive.PointIndices!.Values);
-        Assert.Equal(new[] { 4, 1, 3, 4, 0, 1 }, primitive.Indices);
-        Assert.Equal(new (short, short)[] { (3, 4), (1, 2), (9, 10) }, XnGineModelTestSupport.StoredUv(primitive));
+        Assert.Equal(new[] { 1, 4, 0 }, primitive.Faces.CornerIndices);
+        Assert.Equal(new[] { 0, 1, 2, 3, 2 }, primitive.PointIndices!.Values);
+        Assert.Equal(new[] { 1, 2, 4, 1, 4, 0 }, primitive.Indices);
+        Assert.Equal(new (short, short)[] { (3, 4), (9, 10), (1, 2) }, XnGineModelTestSupport.StoredUv(primitive));
         Assert.Equal(new[] { 0 }, XnGineModelTestSupport.PlaneOrdinals(primitive));
         Assert.Empty(XnGineModelTestSupport.RepeatedPointFaces(repeated));
 
@@ -321,13 +402,16 @@ public sealed class XnGineModelReaderTests : IDisposable
         Assert.Equal(1, rule["repeatedPointPlanes"]!.GetValue<int>());
         Assert.Equal(1, rule["repeatedPointPlanesWithArea"]!.GetValue<int>());
         Assert.Equal(new[] { 0 }, rule["repeatedPointPlaneOrdinals"]!.AsArray().Select(o => o!.GetValue<int>()).ToArray());
+        Assert.Equal("bmt.xngine.repeated-point-faces-as-triangles/2", rule["repeatedPointFaceRule"]!.GetValue<string>());
         Assert.Equal(XnGineModelGeometry.RepeatedPointFaceRuleId, rule["repeatedPointFaceRule"]!.GetValue<string>());
+        Assert.Contains("one 3-corner face each listing (A, B, C)", rule["repeatedPointFaceRuleText"]!.GetValue<string>(),
+            StringComparison.Ordinal);
         Assert.Equal(1, rule["repeatedPointFaces"]!.GetValue<int>());
         Assert.Equal(1, rule["repeatedPointTrianglesLeftOut"]!.GetValue<int>());
         Assert.Equal(0, rule["repeatedPointPlanesWithoutFace"]!.GetValue<int>());
         var entry = Assert.Single(rule["repeatedPointPlaneCorners"]!.AsArray())!;
         Assert.Equal("{\"ordinal\":0,\"primitive\":0,\"firstVertex\":0,\"points\":[0,1,2,3,2],\"u\":[1,3,5,7,9]," +
-                     "\"v\":[2,4,6,8,10],\"faces\":[[1,0,4]],\"leftOut\":[[1,2,4]]}", entry.ToJsonString());
+                     "\"v\":[2,4,6,8,10],\"faces\":[[1,4,0]],\"leftOut\":[[1,2,4]]}", entry.ToJsonString());
         Assert.Single(repeated.Diagnostics, d => d.Code == XnGineModelDiagnostics.RepeatedPointFaces);
         Assert.DoesNotContain(XnGineModelTestSupport.BlenderRows(repeated),
             row => row.ReasonCode == XnGineModelTestSupport.FacesRepeatVertex);
@@ -337,7 +421,7 @@ public sealed class XnGineModelReaderTests : IDisposable
         var oldPrimitive = Assert.Single(oneFace.Meshes[0].Primitives);
         Assert.Equal(new[] { 5 }, oldPrimitive.Faces!.FaceSizes);
         Assert.Equal(new[] { 0, 1, 2, 3, 4 }, oldPrimitive.Faces.CornerIndices);
-        Assert.Equal(new (short, short)[] { (1, 2), (9, 10), (7, 8), (5, 6), (3, 4) },
+        Assert.Equal(new (short, short)[] { (1, 2), (3, 4), (5, 6), (7, 8), (9, 10) },
             XnGineModelTestSupport.StoredUv(oldPrimitive));
         Assert.Equal(new[] { 0 }, Assert.Single(XnGineModelTestSupport.RepeatedPointFaces(oneFace)).Value);
         // Since Shared d8a48348 Blender keeps such faces in the version-1 source carrier: native geometry is Degraded
@@ -352,7 +436,7 @@ public sealed class XnGineModelReaderTests : IDisposable
         // Control 2: the same shape on a distinct fifth point.
         var control = Assert.Single(distinct.Meshes[0].Primitives);
         Assert.Equal(new[] { 5 }, control.Faces!.FaceSizes);
-        Assert.Equal(new[] { 0, 4, 3, 2, 1 }, control.PointIndices!.Values);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, control.PointIndices!.Values);
         Assert.Equal(primitive.Vertices.Select(v => v.Position), control.Vertices.Select(v => v.Position));
         var controlRule = XnGineModelTestSupport.Payload(distinct, XnGineModelNativeState.UvRuleKind);
         Assert.Equal(0, controlRule["repeatedPointPlanes"]!.GetValue<int>());
@@ -568,7 +652,7 @@ public sealed class XnGineModelReaderTests : IDisposable
         var result = XnGineModelTestSupport.Read(bytes, detail: ModelNativeDetail.Full);
 
         var document = result.Document;
-        Assert.All(document.Meshes[0].Primitives, p => Assert.Equal(new[] { 0, 2, 1 }, p.PointIndices!.Values));
+        Assert.All(document.Meshes[0].Primitives, p => Assert.Equal(new[] { 0, 1, 2 }, p.PointIndices!.Values));
         var row = Assert.Single(XnGineModelTestSupport.Rows(document, XnGineModelNativeState.UnreferencedPointsKind));
         Assert.Equal(new SceneElementRef(SceneElementKind.Mesh, 0), row.Target);
         var payload = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.UnreferencedPointsKind);
@@ -830,6 +914,69 @@ public sealed class XnGineModelReaderTests : IDisposable
         builder.AddPoint(256, 16, 256);
         builder.AddPlane(0x0182, [(0, 1, 2), (1, 3, 4), (2, 5, 6), (3, 7, 8), (lastCornerPoint, 9, 10)], (0, -256, 0));
         return builder.Build();
+    }
+
+    /// <summary>
+    ///     The chiral tetrahedron of <see cref="Chirality_IsTheHalfTurn_AndTheMirrorImagePassesOnlyTheWindingCheck" />
+    ///     (8-byte headers, header +20 = 1714): native points p0 (0, 0, 0), p1 (1024, 0, 0), p2 (0, 0, 768) and the apex
+    ///     p3 (384, -2048, 256) (native Y runs down, so the apex is on top), whose six squared edge lengths 589,824,
+    ///     1,048,576, 1,638,400, 4,407,296, 4,603,904 and 4,669,440 all differ, so no isometry but the identity maps the
+    ///     labeled points onto themselves. Four 3-corner planes, each listing its corners counter-clockwise about its
+    ///     outward authored normal in the native frame (the order retail planes keep): (p0, p2, p1) with normal (0, 256, 0),
+    ///     whose corner cross product is (0, 786432, 0); (p0, p1, p3) with (0, -32, -254), cross (0, -262144, -2097152);
+    ///     (p0, p3, p2) with (-252, -47, 0), cross (-1572864, -294912, 0); and (p1, p2, p3) with (153, -22, 204), cross
+    ///     (1572864, -229376, 2097152). Each normal points away from the centroid (352, -512, 256).
+    /// </summary>
+    private static byte[] ChiralTetrahedron()
+    {
+        var builder = new XnGineTestMeshBuilder("v2.7", 8) { HeaderPlus20 = 1714 };
+        builder.AddPoint(0, 0, 0);
+        builder.AddPoint(1024, 0, 0);
+        builder.AddPoint(0, 0, 768);
+        builder.AddPoint(384, -2048, 256);
+        builder.AddPlane(0x0182, [(0, 0, 0), (2, 0, 0), (1, 0, 0)], (0, 256, 0));
+        builder.AddPlane(0x0182, [(0, 0, 0), (1, 0, 0), (3, 0, 0)], (0, -32, -254));
+        builder.AddPlane(0x0182, [(0, 0, 0), (3, 0, 0), (2, 0, 0)], (-252, -47, 0));
+        builder.AddPlane(0x0182, [(1, 0, 0), (2, 0, 0), (3, 0, 0)], (153, -22, 204));
+        return builder.Build();
+    }
+
+    /// <summary>
+    ///     The triangles whose geometric normal (B - A) x (C - A) points along the first corner's normal: the winding
+    ///     check, which a mirror image with reversed triangles passes as well as the truth (consistency only).
+    /// </summary>
+    private static int OutwardTriangles(IReadOnlyList<Vector3> positions, IReadOnlyList<Vector3> normals,
+        IReadOnlyList<int> indices)
+    {
+        var outward = 0;
+        for (var t = 0; t + 2 < indices.Count; t += 3)
+        {
+            var a = positions[indices[t]];
+            var cross = Vector3.Cross(positions[indices[t + 1]] - a, positions[indices[t + 2]] - a);
+            outward += Vector3.Dot(cross, normals[indices[t]]) > 0 ? 1 : 0;
+        }
+
+        return outward;
+    }
+
+    /// <summary>Every triangle of an index list with its last two corners swapped, (A, C, B).</summary>
+    private static int[] Reversed(IReadOnlyList<int> indices)
+    {
+        var reversed = new int[indices.Count];
+        for (var t = 0; t + 2 < indices.Count; t += 3)
+        {
+            reversed[t] = indices[t];
+            reversed[t + 1] = indices[t + 2];
+            reversed[t + 2] = indices[t + 1];
+        }
+
+        return reversed;
+    }
+
+    /// <summary>A stored coordinate negated as an integer and only then converted, the reading the bit pins reject.</summary>
+    private static float IntegerNegation(int stored)
+    {
+        return -stored;
     }
 
     private static byte[] UnfoldRecord()

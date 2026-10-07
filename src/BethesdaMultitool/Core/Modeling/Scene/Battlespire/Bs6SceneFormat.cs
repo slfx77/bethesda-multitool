@@ -48,8 +48,11 @@ internal static class Bs6SceneFormat
                 "IDFI stays a native row"),
             new ModelStaticAdmissionRule("bmt.battlespire.bs6.flats",
                 "a FLAD whose FILN names an image of BSI.BSA",
-                "a double-sided quad of the image's frame 0, 1 world unit per pixel (Assumed, as the legacy export), base " +
-                "at POSI, with an AxialY billboard (Assumed); SCAL is kept, not applied"),
+                "a double-sided quad of the image's frame 0 as GAME.EXE draws a BS6 FLAT: centered on POSI (the centered " +
+                "handler sub_8B840, RE-28), with a camera-plane billboard locked about +Y (all flats parallel, never " +
+                "toward the camera position), u along the camera's right and never mirrored; 1 world unit per texel " +
+                "(Assumed: the BSI field GAME.EXE sizes a texel by is not traced); SCAL is kept, not applied (GAME.EXE " +
+                "adds a constant 0)"),
             new ModelStaticAdmissionRule("bmt.battlespire.bs6.lights",
                 "a LITD light",
                 "kept as a native row (position, brightness, radius) until Shared's SceneLight (SA-L1) exists"),

@@ -140,11 +140,12 @@ internal static class Redguard3DcModelFormatMetadata
                 "NotAModel."),
             new ModelStaticAdmissionRule("poses",
                 "Every read",
-                "The keyframe (frame 0, int32 points) is the base geometry, mapped as a static .3D is (Y negated, faces " +
-                "reversed, split vertices with explicit source points, xngine.uv16 and xngine.plane). Frames 1 to N-1 " +
-                "become morph targets named 'pose NNN' on every primitive: a narrow file's int16 deltas exactly as " +
-                "PositionDeltas (added to the keyframe, never accumulated frame to frame), a wide file's int32 poses " +
-                "exactly as AbsolutePositions. A corner is kept when the reference corner test keeps it in any pose."),
+                "The keyframe (frame 0, int32 points) is the base geometry, mapped as a static .3D is (the half turn " +
+                "about X, (X, -Y, -Z), faces in stored corner order, split vertices with explicit source points, " +
+                "xngine.uv16 and xngine.plane). Frames 1 to N-1 become morph targets named 'pose NNN' on every " +
+                "primitive, under the same half turn: a narrow file's int16 deltas exactly as PositionDeltas (added to " +
+                "the keyframe, never accumulated frame to frame), a wide file's int32 poses exactly as " +
+                "AbsolutePositions. A corner is kept when the reference corner test keeps it in any pose."),
             new ModelStaticAdmissionRule("normals",
                 "Every read",
                 "Flat on both widths (plan decision D4): vertex normals (0, 0, 0) with Flat provenance and no normal " +

@@ -3,9 +3,12 @@
 
 The probe decodes the sample's payload on its own (the 64-byte header, the point and normal lists, every plane's count,
 unknown byte, texture key, header tail and STORED corners, the plane-data area, the D5 triangulation); the dump is what
-``mesh dump --native`` wrote. Compared, after the reader's declared negation and winding rule (positions ``(x, -y, z)``,
-normals ``(nx, -ny, nz) / 256``, face corners ``(c0, c(n-1), .., c1)``, each reference triangle ``(A, B, C)`` written
-``(A, C, B)``), exactly as the test project's ``Cut1cXnGineOracleTests.CompareA6`` compares the in-process document:
+``mesh dump --native`` wrote. Compared, after the reader's declared normalization, the half turn about X
+``Q = diag(1, -1, -1)`` (positions ``(x, -y, -z)`` and normals ``(nx, -ny, -nz) / 256``, each negation applied to the
+float so a zero Y or Z is -0.0, compared bit for bit), with every face in its STORED corner order
+``(c0, c1, .., c(n-1))`` and each reference triangle ``(A, B, C)`` written as is (Q is proper, so nothing is reversed;
+FALL.EXE, GAME.EXE and RG.EXE display the native frame right-handed, 2026-10-06), exactly as the test project's
+``Cut1cXnGineOracleTests.CompareA6`` compares the in-process document:
 
 1. payload and header row: the source digest, every header field, the walk's end, the record length;
 2. planes row: every plane's corner count, unknown byte, key and header tail (or the canonical digest of a summarized row);
@@ -60,14 +63,14 @@ def _bits_equal(a, b):
 
 
 def expected_position(point):
-    """(x, -y, z) as float32, the negation applied to the float (so a zero Y is -0.0, as the reader writes it)."""
-    return [f32(point[0]), float(-np.float32(point[1])), f32(point[2])]
+    """(x, -y, -z) as float32, each negation applied to the float (so a zero Y or Z is -0.0, as the reader writes it)."""
+    return [f32(point[0]), float(-np.float32(point[1])), float(-np.float32(point[2]))]
 
 
 def expected_normal(normal):
-    """(nx, -ny, nz) / 256 as float32 (exact: a power-of-two division)."""
+    """(nx, -ny, -nz) / 256 as float32 (exact: a power-of-two division; a zero Y or Z component is -0.0)."""
     return [float(np.float32(normal[0]) / np.float32(256)), float(-np.float32(normal[1]) / np.float32(256)),
-            float(np.float32(normal[2]) / np.float32(256))]
+            float(-np.float32(normal[2]) / np.float32(256))]
 
 
 def repeats_point(corners):
@@ -150,7 +153,8 @@ def compare_planes_row(xdump, probe, payload, plane_header):
 
 def compare_geometry(xdump, probe, keyframe=None, flat=False):
     """Every drawn plane against the probe (see the module docstring). ``keyframe`` replaces the probe's points (a
-    .3DC keyframe) and ``flat`` expects zero normals (plan decision D4). Returns (differences, planes compared)."""
+    .3DC keyframe) and ``flat`` expects zero normals (plan decision D4). Plane-local vertex j carries stored corner j.
+    Returns (differences, planes compared)."""
     diffs = []
     planes = common.reader_planes(xdump)
     points = keyframe if keyframe is not None else probe['points']
@@ -172,20 +176,18 @@ def compare_geometry(xdump, probe, keyframe=None, flat=False):
             diffs.append('plane %d: %d vertices, probe %d corners' % (k, drawn['count'], count))
             continue
         normal = [0.0, 0.0, 0.0] if flat else expected_normal(normals[k])
-        for j in range(count):
-            q = common.corner_of_vertex(count, j)
+        for q in range(count):
             point = corners[q][0]
-            if not _bits_equal(drawn['positions'][j], expected_position(points[point])):
-                diffs.append('plane %d corner %d position: dump %r, expected %r' % (k, q, list(map(float, drawn['positions'][j])),
+            if not _bits_equal(drawn['positions'][q], expected_position(points[point])):
+                diffs.append('plane %d corner %d position: dump %r, expected %r' % (k, q, list(map(float, drawn['positions'][q])),
                                                                                  expected_position(points[point])))
-            if not _bits_equal(drawn['normals'][j], normal):
-                diffs.append('plane %d corner %d normal: dump %r, expected %r' % (k, q, list(map(float, drawn['normals'][j])), normal))
-            if drawn['points'][j] != point:
-                diffs.append('plane %d corner %d point index: dump %d, probe %d' % (k, q, drawn['points'][j], point))
+            if not _bits_equal(drawn['normals'][q], normal):
+                diffs.append('plane %d corner %d normal: dump %r, expected %r' % (k, q, list(map(float, drawn['normals'][q])), normal))
+            if drawn['points'][q] != point:
+                diffs.append('plane %d corner %d point index: dump %d, probe %d' % (k, q, drawn['points'][q], point))
         triangles = [tuple(t) for t in theirs['triangles']]
         if repeats_point(corners):
-            expected_faces = [[common.corner_of_vertex(count, t[0]), common.corner_of_vertex(count, t[2]),
-                               common.corner_of_vertex(count, t[1])] for t in triangles if distinct_points(corners, t)]
+            expected_faces = [list(t) for t in triangles if distinct_points(corners, t)]
         else:
             expected_faces = [list(range(count))]
         if drawn['faces'] != expected_faces:
@@ -193,15 +195,13 @@ def compare_geometry(xdump, probe, keyframe=None, flat=False):
         else:
             cursor = 0
             for face in drawn['faces']:
-                for vertex in face:
-                    q = common.corner_of_vertex(count, vertex)
+                for q in face:
                     if tuple(drawn['faceUv'][cursor]) != (corners[q][1], corners[q][2]):
                         diffs.append('plane %d corner %d uv16: dump %r, probe %r' % (k, q, drawn['faceUv'][cursor], (corners[q][1], corners[q][2])))
                     cursor += 1
-        expected_triangles = [(t[0], t[2], t[1]) for t in triangles]
-        actual = [tuple(common.corner_of_vertex(count, v) for v in t) for t in drawn['triangles']]
-        if actual != expected_triangles:
-            diffs.append('plane %d triangle stream: dump %r, probe (reversed) %r' % (k, actual[:6], expected_triangles[:6]))
+        actual = [tuple(t) for t in drawn['triangles']]
+        if actual != triangles:
+            diffs.append('plane %d triangle stream: dump %r, probe %r' % (k, actual[:6], triangles[:6]))
     for prim in xdump.primitives():
         if not np.all(prim.colors == np.float32(1)):
             diffs.append('primitive %s carries a color other than (1, 1, 1, 1)' % prim.name)
@@ -287,7 +287,8 @@ def compare_rows(xdump, probe, points=None, unreferenced_row=True):
         for mine, theirs in zip(entries, repeated):
             corners = theirs['corners']
             triangles = [tuple(t) for t in theirs['triangles']]
-            faces = [[t[0], t[2], t[1]] for t in triangles if distinct_points(corners, t)]
+            # Each written face lists its corners as the face does: (A, B, C), the reference orientation (stored order).
+            faces = [list(t) for t in triangles if distinct_points(corners, t)]
             left = [list(t) for t in triangles if not distinct_points(corners, t)]
             if (mine.get('ordinal'), mine.get('points'), mine.get('u'), mine.get('v'), mine.get('faces'), mine.get('leftOut')) != \
                     (theirs['index'], [c[0] for c in corners], [c[1] for c in corners], [c[2] for c in corners], faces, left):

@@ -13,18 +13,20 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 ///     through the vertices' source points:
 ///     <list type="bullet">
 ///         <item>
-///             a NARROW file (int16 deltas) gives <see cref="SceneMorphTarget.PositionDeltas" /> <c>(dx, -dy, dz)</c>,
+///             a NARROW file (int16 deltas) gives <see cref="SceneMorphTarget.PositionDeltas" /> <c>(dx, -dy, -dz)</c>,
 ///             exactly the frame's stored deltas (<see cref="Redguard3DcFile.NarrowDeltas" />), which are relative to the
 ///             KEYFRAME and never accumulated frame to frame (accumulating them changes a pose on 109 of the 109 retail
 ///             narrow files with three or more frames; slice-6 receipt <c>measure_slice6_extra.json</c>);
 ///         </item>
 ///         <item>
-///             a WIDE file (int32 poses) gives <see cref="SceneMorphTarget.AbsolutePositions" /> <c>(x, -y, z)</c>,
+///             a WIDE file (int32 poses) gives <see cref="SceneMorphTarget.AbsolutePositions" /> <c>(x, -y, -z)</c>,
 ///             exactly the frame's stored pose (<see cref="Redguard3DcFile.Pose" />), with no position deltas.
 ///         </item>
 ///     </list>
-///     Every value is an integer below 2^24 on retail data (the largest pose coordinate is 524,288), so each float32
-///     is exact; <see cref="ReachesFloatLimit" /> says when a pose position would not be.
+///     Both take the keyframe's half turn about X (<see cref="XnGineModelBasis" />; a delta is linear in the points, so
+///     the same map serves it), each coordinate converted to float32 and then negated as the keyframe's is. Every value
+///     is an integer below 2^24 on retail data (the largest pose coordinate is 524,288), so each float32 is exact;
+///     <see cref="ReachesFloatLimit" /> says when a pose position would not be.
 /// </summary>
 internal sealed class Redguard3DcModelPoses : IXnGinePoseStack
 {
@@ -87,7 +89,7 @@ internal sealed class Redguard3DcModelPoses : IXnGinePoseStack
             for (var i = 0; i < values.Length; i++)
             {
                 var point = stored[vertexPoints[i]];
-                values[i] = new Vector3(point.X, -(float)point.Y, point.Z);
+                values[i] = new Vector3(point.X, -(float)point.Y, -(float)point.Z);
             }
 
             var name = TargetName(target + 1);

@@ -795,6 +795,64 @@ public sealed class RedguardSceneRetailTests
     }
 
     [Fact]
+    public void FlatsTakeRgExeSizeFromTheRecordScaleWordAndCenterOnThePosition()
+    {
+        // RG-F1 (2026-10-06): RG.EXE draws an MPSF flat at (256 + s) & 0xFFFF native units per texel, s the TEXTURE
+        // record's i16 at +0x18, CENTERED on its position. Every key of the 956 retail flats, from the RE census
+        // (TestOutput/rg-exe-flats-terrain-re-20261006/receipts/flat_scale_census.json: uses, texel size, scale
+        // word), with the half extents worked by hand as ((w u) >> 1) / 256 world units. The readings this rejects:
+        // one world unit per texel (the former stated assumption; the 386 scaled flats come out too big), a base
+        // anchor (every flat, y would run from -h to 0), and (w u) / 2 without the engine's shift (351#7..#9).
+        var expected = new Dictionary<(int Archive, int Record), (int Uses, float HalfWidth, float HalfHeight)>
+        {
+            [(72, 0)] = (5, 65f, 61.5f),
+            [(350, 0)] = (55, 32f, 32f),
+            [(350, 1)] = (100, 32f, 32f),
+            [(350, 2)] = (50, 32f, 23f),
+            [(350, 3)] = (89, 32f, 25.5f),
+            [(350, 4)] = (28, 32f, 22.5f),
+            [(350, 5)] = (102, 25.5f, 19.5f),
+            [(350, 6)] = (116, 22.5f, 17f),
+            [(351, 7)] = (5, 10.50390625f, 23.875f),
+            [(351, 8)] = (3, 7.640625f, 21.96484375f),
+            [(351, 9)] = (3, 6.68359375f, 20.375f),
+            [(352, 0)] = (364, 10.25f, 22.25f),
+            [(352, 1)] = (11, 2.25f, 6.5f),
+            [(354, 0)] = (24, 30.5f, 23f),
+            [(494, 0)] = (1, 47.5f, 48f)
+        };
+
+        var root = RequireDataRoot();
+        var uses = new Dictionary<(int Archive, int Record), int>();
+        var unexpected = new List<string>();
+        foreach (var path in Directory.GetFiles(Path.Combine(root, "maps"), "*.RGM"))
+        {
+            using var level = RedguardLevelLoader.Load(path);
+            Assert.Empty(level.Flats.WrappedScaleTextures);
+            foreach (var flat in level.Flats.Instances)
+            {
+                var sub = Assert.Single(flat.Mesh.SubMeshes);
+                var key = (sub.TextureArchive, sub.TextureRecord);
+                if (!expected.TryGetValue(key, out var want))
+                {
+                    unexpected.Add($"{level.Stem}:{key}");
+                    continue;
+                }
+
+                uses[key] = uses.GetValueOrDefault(key) + 1;
+                Assert.Equal(want.HalfWidth, sub.Vertices.Max(v => v.Position.X), 1e-4f);
+                Assert.Equal(-want.HalfWidth, sub.Vertices.Min(v => v.Position.X), 1e-4f);
+                Assert.Equal(want.HalfHeight, sub.Vertices.Max(v => v.Position.Y), 1e-4f);
+                Assert.Equal(-want.HalfHeight, sub.Vertices.Min(v => v.Position.Y), 1e-4f);
+            }
+        }
+
+        Assert.Empty(unexpected);
+        Assert.All(expected, pair => Assert.Equal(pair.Value.Uses, uses.GetValueOrDefault(pair.Key)));
+        Assert.Equal(956, uses.Values.Sum());
+    }
+
+    [Fact]
     public void DiscOneFxArtIsPreferredAndIndexParallelToTheSoftwareArt()
     {
         var root = RequireDataRoot();

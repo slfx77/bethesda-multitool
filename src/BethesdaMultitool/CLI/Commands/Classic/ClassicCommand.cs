@@ -337,6 +337,12 @@ public static class ClassicCommand
                 level.Flats.MissingTextures.Count, Markup.Escape(string.Join(", ", level.Flats.MissingTextures.Take(8))));
         }
 
+        // A flat whose 256 + scale word is not positive is drawn with RG.EXE's 16-bit wrap; say so (none on retail).
+        if (level.Flats.WrappedScaleNote is { } wrappedNote)
+        {
+            AnsiConsole.MarkupLine("  [yellow]{0}[/]", Markup.Escape(wrappedNote));
+        }
+
         foreach (var (name, reason) in level.MeshFailures.Take(6))
         {
             AnsiConsole.MarkupLine("  [red]unparsed[/] {0}: {1}", Markup.Escape(name), Markup.Escape(reason));
@@ -2219,7 +2225,7 @@ public static class ClassicCommand
         }
 
         return
-            $"index {min}..{max} = world Y {-RedguardWldFile.HeightTable[max]}..{-RedguardWldFile.HeightTable[min]}; quad-split bit stored on {stored} cells, loader rule sets {computed}";
+            $"index {min}..{max} = world Y {-RedguardWldFile.HeightTable[max]}..{-RedguardWldFile.HeightTable[min]}; quad-split bit stored on {stored} cells, loader rule sets {computed}; the runtime flag is stored OR computed";
     }
 
     private static string SurfaceDetail(RedguardWldFile wld)

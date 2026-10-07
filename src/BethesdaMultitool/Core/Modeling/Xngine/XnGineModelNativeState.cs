@@ -551,8 +551,9 @@ internal static class XnGineModelNativeState
     /// <summary>
     ///     The repeated-point planes as JSON, in plane order: per plane its ordinal, primitive and first vertex (the
     ///     layout <see cref="XnGineRepeatedPointPlane" /> describes), its stored corners (point indices, u and v, in stored
-    ///     order), the faces it was written as (source corners in the order each face lists them, <c>(A, C, B)</c>) and the
-    ///     kept triangles left out of <c>Faces</c> (source corners in the reference orientation).
+    ///     order), the faces it was written as (source corners in the order each face lists them, <c>(A, B, C)</c>, the
+    ///     reference orientation) and the kept triangles left out of <c>Faces</c> (source corners in the reference
+    ///     orientation).
     /// </summary>
     internal static JsonArray RepeatedPointCorners(XnGineMesh mesh, XnGineModelGeometryResult geometry)
     {
@@ -565,7 +566,7 @@ internal static class XnGineModelNativeState
             var faces = new JsonArray();
             foreach (var face in repeated.Faces)
             {
-                faces.Add(Integers([face.A, face.C, face.B]));
+                faces.Add(Integers([face.A, face.B, face.C]));
             }
 
             var leftOut = new JsonArray();

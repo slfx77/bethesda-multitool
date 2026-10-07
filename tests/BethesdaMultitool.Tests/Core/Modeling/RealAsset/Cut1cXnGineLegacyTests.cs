@@ -319,7 +319,8 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
                     .Select(t => t!.AsArray().Select(v => v!.GetValue<int>()).ToArray()).ToArray();
                 bool NamesThreePoints(int[] t) =>
                     new[] { corners[t[0]][0], corners[t[1]][0], corners[t[2]][0] }.Distinct().Count() == 3;
-                var expectedFaces = kept.Where(NamesThreePoints).Select(t => new[] { t[0], t[2], t[1] }).ToArray();
+                // Each face lists its triangle's source corners in the probe's reference orientation (rule /2).
+                var expectedFaces = kept.Where(NamesThreePoints).Select(t => new[] { t[0], t[1], t[2] }).ToArray();
                 var expectedLeftOut = kept.Where(t => !NamesThreePoints(t)).ToArray();
                 var actualFaces = entry.Entry["faces"]!.AsArray().Select(Ints).ToArray();
                 var actualLeftOut = entry.Entry["leftOut"]!.AsArray().Select(Ints).ToArray();

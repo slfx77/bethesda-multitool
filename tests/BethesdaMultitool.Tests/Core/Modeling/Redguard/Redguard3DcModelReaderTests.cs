@@ -19,8 +19,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Redguard;
 
 /// <summary>
 ///     The Redguard <c>.3DC</c> reader (cut-1c plan section 8, slice 6; section 4) on synthetic narrow, wide and 2-frame
-///     stacks whose every expected value is worked out by hand here: the keyframe mapped as a static <c>.3D</c>, the
-///     later frames as morph targets (narrow deltas exactly as stored, wide poses as absolute positions), Flat normals,
+///     stacks whose every expected value is worked out by hand here: the keyframe mapped as a static <c>.3D</c> (the half
+///     turn (x, -y, -z), faces in stored corner order), the later frames as morph targets under the same half turn (narrow
+///     deltas exactly as stored, wide poses as absolute positions), the chirality of every pose, Flat normals,
 ///     the Step clip with its derived final key and no authored duration, the pose-union corner rule, the coverage
 ///     census, the native rows, the game option and the declines. Each check that could pass vacuously is paired with
 ///     the plan's control, which must fail.
@@ -85,10 +86,10 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         return builder;
     }
 
-    /// <summary>A point's delta or pose as the document carries it: <c>(x, -y, z)</c>.</summary>
+    /// <summary>A point's delta or pose as the document carries it, the reader's half turn: <c>(x, -y, -z)</c>.</summary>
     private static Vector3 Flip((int X, int Y, int Z) value)
     {
-        return new Vector3(value.X, -(float)value.Y, value.Z);
+        return new Vector3(value.X, -(float)value.Y, -(float)value.Z);
     }
 
     // ---- Document shape, geometry and poses.
@@ -130,11 +131,12 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     The keyframe is mapped exactly as a static <c>.3D</c>: primitive 0 (plane 0, the quad) has face (c0, c3, c2, c1)
-    ///     = points (0, 3, 2, 1) and, all four corners kept in every pose, the fan (1, 2, 3), (1, 3, 0) from c1 written
-    ///     reversed as face-local (3, 1, 2), (3, 0, 1); primitive 1 (plane 1) has face (c0, c2, c1) = points (0, 4, 1) and
-    ///     the triangle (0, 1, 2). Positions are (x, -y, z) of the keyframe, and every primitive shares one point domain
-    ///     named by frame 0's point block (never by header +48, which holds frame 1's offset).
+    ///     The keyframe is mapped exactly as a static <c>.3D</c>: primitive 0 (plane 0, the quad) has its stored corner
+    ///     order (c0, c1, c2, c3) = points (0, 1, 2, 3) as its face and, all four corners kept in every pose, the fan
+    ///     (1, 2, 3), (1, 3, 0) from c1 written as it is; primitive 1 (plane 1) has face (c0, c1, c2) = points (0, 1, 4)
+    ///     and the triangle (0, 1, 2). Positions are (x, -y, -z) of the keyframe, bit for bit (a zero y or z is -0.0), and
+    ///     every primitive shares one point domain named by frame 0's point block (never by header +48, which holds frame
+    ///     1's offset). The quad's z pins fail on the former mirror image (x, -y, z).
     /// </summary>
     [Fact]
     public void Keyframe_FacesTrianglesPointsAndDomain_AreTheStaticMapping()
@@ -145,17 +147,26 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         var primitives = Redguard3DcModelTestSupport.Read(bytes).Document.Meshes[0].Primitives;
 
         var quad = primitives[0];
-        Assert.Equal(new[] { 0, 3, 2, 1 }, quad.PointIndices!.Values.ToArray());
+        Assert.Equal(new[] { 0, 1, 2, 3 }, quad.PointIndices!.Values.ToArray());
         Assert.Equal(5, quad.PointIndices.PointCount);
         Assert.Equal(new[] { 4 }, quad.Faces!.FaceSizes.ToArray());
-        Assert.Equal(new[] { 3, 1, 2, 3, 0, 1 }, quad.Indices.ToArray());
-        Assert.Equal(new[] { new Vector3(0, -0f, 0), new Vector3(0, -0f, 256), new Vector3(256, -0f, 256), new Vector3(256, -0f, 0) },
-            quad.Vertices.Select(v => v.Position).ToArray());
+        Assert.Equal(new[] { 1, 2, 3, 1, 3, 0 }, quad.Indices.ToArray());
+        const float negativeZero = float.NegativeZero;
+        Vector3[] corners =
+        [
+            new(0, negativeZero, negativeZero), new(256, negativeZero, negativeZero), new(256, negativeZero, -256),
+            new(0, negativeZero, -256)
+        ];
+        Assert.Equal(corners, quad.Vertices.Select(v => v.Position).ToArray());
+        Assert.All(corners.Zip(quad.Vertices), pair =>
+            Assert.True(XnGineModelTestSupport.SameBits(pair.First, pair.Second.Position),
+                $"expected {pair.First} bit for bit, got {pair.Second.Position}"));
         Assert.Equal(new[] { 0 }, XnGineModelTestSupport.PlaneOrdinals(quad));
 
         var triangle = primitives[1];
-        Assert.Equal(new[] { 0, 4, 1 }, triangle.PointIndices!.Values.ToArray());
+        Assert.Equal(new[] { 0, 1, 4 }, triangle.PointIndices!.Values.ToArray());
         Assert.Equal(new[] { 0, 1, 2 }, triangle.Indices.ToArray());
+        Assert.True(XnGineModelTestSupport.SameBits(new Vector3(128, -256, negativeZero), triangle.Vertices[2].Position));
         Assert.Equal(new[] { 1 }, XnGineModelTestSupport.PlaneOrdinals(triangle));
 
         var domain = $"xngine.points:memory:{Redguard3DcModelTestSupport.DefaultPath}@{builder.Layout.Points[0]}";
@@ -164,7 +175,7 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     A narrow stack's targets are the stored int16 deltas, (dx, -dy, dz) per vertex through its source point:
+    ///     A narrow stack's targets are the stored int16 deltas, (dx, -dy, -dz) per vertex through its source point:
     ///     target 1 (frame 2) is <see cref="DeltasTwo" /> exactly. Control: accumulating the deltas frame to frame (frame
     ///     1's plus frame 2's) fails that pin on every vertex whose point moves in both frames.
     /// </summary>
@@ -190,13 +201,14 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
             Assert.NotEqual(accumulated, two.PositionDeltas.ToArray());
         }
 
-        // Pinned by hand for p0: (10, -20, 30), not the accumulated (11, -22, 33).
-        Assert.Equal(new Vector3(10, -20, 30), primitives[0].MorphTargets[1].PositionDeltas[0]);
+        // Pinned by hand for p0: (10, -20, -30), not the accumulated (11, -22, -33) nor the mirror image (10, -20, 30).
+        Assert.Equal(new Vector3(10, -20, -30), primitives[0].MorphTargets[1].PositionDeltas[0]);
     }
 
     /// <summary>
-    ///     A wide stack's targets are the stored int32 poses as absolute positions (x, -y, z), with no position deltas; the
-    ///     poses equal the narrow stack's keyframe-plus-delta, so both widths describe the same shapes.
+    ///     A wide stack's targets are the stored int32 poses as absolute positions (x, -y, -z), with no position deltas; the
+    ///     poses equal the narrow stack's keyframe-plus-delta, so both widths describe the same shapes. Pinned by hand for
+    ///     p1 (vertex 1 of the quad) in frame 2: (256, 0, 0) + (1, 1, 1) = (257, 1, 1), carried as (257, -1, -1).
     /// </summary>
     [Fact]
     public void WideTargets_AreTheStoredPoses_AsAbsolutePositions()
@@ -216,7 +228,76 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
             }
         }
 
-        Assert.Equal(new Vector3(257, -1, 1), wide[0].MorphTargets[1].AbsolutePositions![3]);
+        Assert.Equal(new Vector3(257, -1, -1), wide[0].MorphTargets[1].AbsolutePositions![1]);
+    }
+
+    /// <summary>
+    ///     Chirality of every pose (owner ruling 2026-10-06, option B; RE-26, RE-27, RG-C1): points p0, p1, p3 and p4 span a
+    ///     tetrahedron whose native signed volume det[p1 - p0, p3 - p0, p4 - p0] is -16,777,216 in the keyframe
+    ///     (256 x (0 x 0 - 256 x 256)), -17,109,456 in frame 1 (keyframe plus <see cref="DeltasOne" />: (255, -6, -3),
+    ///     (-1, -2, 253), (134, 262, 6)) and -13,397,594 in frame 2 (plus <see cref="DeltasTwo" />: (247, -19, -29),
+    ///     (-12, -22, 224), (121, 236, -30)). The document's poses, rebuilt per source point from the keyframe positions plus
+    ///     the narrow position deltas or from the wide absolute positions, keep each volume exactly, because the half turn
+    ///     is proper and the deltas take it too. Control: the former mirror image (x, -y, z) of the same poses has the
+    ///     opposite volume in every frame, so it fails every pin.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Chirality_EveryPoseKeepsItsSignedVolume_AndTheMirrorImageDoesNot(bool wide)
+    {
+        var document = Redguard3DcModelTestSupport.Read(Stack(wide).Build()).Document;
+
+        double[] native = [-16_777_216d, -17_109_456d, -13_397_594d];
+        for (var frame = 0; frame < native.Length; frame++)
+        {
+            var pose = PoseByPoint(document, frame);
+            Assert.Equal(native[frame], XnGineModelTestSupport.SignedVolume(pose[0], pose[1], pose[3], pose[4]));
+
+            // Control: the mirror image of the same pose has the opposite volume and fails the pin.
+            var mirrored = XnGineModelTestSupport.SignedVolume(Mirrored(pose[0]), Mirrored(pose[1]), Mirrored(pose[3]),
+                Mirrored(pose[4]));
+            Assert.Equal(-native[frame], mirrored);
+            Assert.NotEqual(native[frame], mirrored);
+        }
+    }
+
+    /// <summary>
+    ///     Frame <paramref name="frame" />'s document pose per source point, read through <c>PointIndices</c> alone: the
+    ///     keyframe vertex position, plus the target's position delta (narrow) or the target's absolute position (wide);
+    ///     every vertex of one source point must agree.
+    /// </summary>
+    private static Dictionary<int, Vector3> PoseByPoint(ModelDocument document, int frame)
+    {
+        var pose = new Dictionary<int, Vector3>();
+        foreach (var primitive in document.Meshes[0].Primitives)
+        {
+            var points = primitive.PointIndices!.Values;
+            for (var i = 0; i < points.Count; i++)
+            {
+                var position = primitive.Vertices[i].Position;
+                if (frame > 0)
+                {
+                    var target = primitive.MorphTargets[frame - 1];
+                    position = target.AbsolutePositions is { } absolute
+                        ? absolute[i]
+                        : position + target.PositionDeltas[i];
+                }
+
+                if (!pose.TryAdd(points[i], position))
+                {
+                    Assert.Equal(pose[points[i]], position);
+                }
+            }
+        }
+
+        return pose;
+    }
+
+    /// <summary>The former reader's mirror image of a document position: z negated, so (x, -y, z) of the native point.</summary>
+    private static Vector3 Mirrored(Vector3 position)
+    {
+        return position with { Z = -position.Z };
     }
 
     /// <summary>
@@ -248,9 +329,9 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
 
     /// <summary>
     ///     <c>xngine.uv16</c> keeps the stored values (16384 at plane 1's c0, which the reference unfolds), and the portable
-    ///     UVs are the <c>.3D</c> rule without the unfold: the triangle accumulates c1 and c2, so in face order (c0, c2,
-    ///     c1) they are 16384/16/64 = 16, (16448/16/64, 64/16/64) = (16.0625, 0.0625) and (16.0625, 0). Control: the
-    ///     legacy keyframe parse unfolds that value.
+    ///     UVs are the <c>.3D</c> rule without the unfold: the triangle accumulates c1 and c2, so in face order (c0, c1,
+    ///     c2), the stored order, they are 16384/16/64 = 16, (16448/16/64, 0) = (16.0625, 0) and (16448/16/64, 64/16/64) =
+    ///     (16.0625, 0.0625). Control: the legacy keyframe parse unfolds that value.
     /// </summary>
     [Fact]
     public void Uvs_KeepTheStoredValues_AndThePortableRuleSkipsTheUnfold()
@@ -259,8 +340,8 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
 
         var triangle = Redguard3DcModelTestSupport.Read(bytes).Document.Meshes[0].Primitives[1];
 
-        Assert.Equal(new (short, short)[] { (16384, 0), (0, 64), (64, 0) }, XnGineModelTestSupport.StoredUv(triangle));
-        Assert.Equal(new[] { new Vector2(16, 0), new Vector2(16.0625f, 0.0625f), new Vector2(16.0625f, 0) },
+        Assert.Equal(new (short, short)[] { (16384, 0), (64, 0), (0, 64) }, XnGineModelTestSupport.StoredUv(triangle));
+        Assert.Equal(new[] { new Vector2(16, 0), new Vector2(16.0625f, 0), new Vector2(16.0625f, 0.0625f) },
             triangle.Vertices.Select(v => v.TexCoord).ToArray());
 
         var legacy = Redguard3DcFile.Parse(bytes, "ACTOR.3DC").KeyframeMesh;
@@ -271,8 +352,8 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     /// <summary>
     ///     A corner collinear only in the keyframe is kept because another pose keeps it (plan section 4): the quad (p0,
     ///     p1, p5, p2) has p5 on the edge p1-p2 in the keyframe and moved off it in frame 1, so all four corners are kept
-    ///     and fanned from c1 as (1, 2, 3), (1, 3, 0), written face-local (3, 1, 2), (3, 0, 1). Control: the keyframe-only
-    ///     corner test keeps c1, c3, c0 and gives the one triangle (3, 0, 1).
+    ///     and fanned from c1 as (1, 2, 3), (1, 3, 0), written face-local as they are (vertex j carries corner j). Control:
+    ///     the keyframe-only corner test keeps c1, c3, c0 and gives the one triangle (1, 3, 0).
     /// </summary>
     [Fact]
     public void KeyframeOnlyCornerTest_FailsOnACornerCollinearOnlyInTheKeyframe()
@@ -289,7 +370,7 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         var document = Redguard3DcModelTestSupport.Read(bytes).Document;
 
         var quad = Assert.Single(document.Meshes[0].Primitives);
-        Assert.Equal(new[] { 3, 1, 2, 3, 0, 1 }, quad.Indices.ToArray());
+        Assert.Equal(new[] { 1, 2, 3, 1, 3, 0 }, quad.Indices.ToArray());
         var rule = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.UvRuleKind);
         Assert.Equal(XnGineTriangulation.PoseUnionRuleId, rule["triangulationRule"]!.GetValue<string>());
         Assert.Equal(1, rule["poseDependentNgons"]!.GetValue<int>());
@@ -298,12 +379,8 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         var keyframe = Redguard3DcFile.Parse(bytes, "P.3DC").Keyframe;
         var keyframeOnly = XnGineTriangulation.Triangulate(0, keyframe.ToList(), new XnGineMeshPoint(0, -256, 0));
         Assert.Equal(new[] { 1, 3, 0 }, keyframeOnly.KeptCorners.ToArray());
-        var keyframeOnlyIndices = keyframeOnly.Triangles.SelectMany(t => new[]
-        {
-            XnGineModelGeometry.CornerOfVertex(4, t.A), XnGineModelGeometry.CornerOfVertex(4, t.C),
-            XnGineModelGeometry.CornerOfVertex(4, t.B)
-        }).ToArray();
-        Assert.Equal(new[] { 3, 0, 1 }, keyframeOnlyIndices);
+        var keyframeOnlyIndices = keyframeOnly.Triangles.SelectMany(t => new[] { t.A, t.B, t.C }).ToArray();
+        Assert.Equal(new[] { 1, 3, 0 }, keyframeOnlyIndices);
         Assert.NotEqual(keyframeOnlyIndices, quad.Indices.ToArray());
 
         // The stack without the pose-dependent corner reports none.

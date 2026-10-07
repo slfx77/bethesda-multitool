@@ -16,7 +16,8 @@ gate 1a). Hops per sample (cut-1c plan sections 8 and 9):
 * A3x: the triangles and UVs against the legacy decomposition restated (``hop_a3x``, ``legacy_uv``);
 * A4x: images, palettes and materials against the texture oracle, and every PNG both writers embed (``hop_a4x``);
 * B, C, E: gate 1a's hops with the image comparisons an inspection dump cannot feed (``hop_x``);
-* basis: the synthetic Y-down record through both writers (the ``basis`` sample only; ``hop_basis``);
+* basis: the synthetic Y-down chiral record through both writers, its orientation and its chirality (the map from the
+  record to the dump, the GLB and the package measured proper) (the ``basis`` sample only; ``hop_basis``);
 * G2: the Dropped-row enumeration against ``g2_scope.json`` with the reader evidence per reason, the point domains, the
   ``mesh info`` vertex count and the reader selection (``hop_g2``);
 * decline: a decline control is declined as the plan says (decline rows only; ``hop_decline``).

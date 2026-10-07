@@ -12,19 +12,35 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
 
 /// <summary>
 ///     Compares real C# scene documents against the retained independent Python source walker. Set
-///     BMT_BS6_SCENE_ORACLE to the reviewed oracle_all.json; it contains all matrices and wrong-reading controls,
-///     not C# output. The source fixture still resolves through the shared retail helpers.
+///     BMT_BS6_SCENE_ORACLE to the reviewed oracle_all.json of <c>tools/scripts/bs6_scene_oracle.py</c> (version 2); it
+///     contains all matrices and wrong-reading controls, not C# output. The source fixture still resolves through the
+///     shared retail helpers.
 /// </summary>
+/// <remarks>
+///     The oracle's truth is GAME.EXE's placement rule (RE-27) in the XnGine reader's half-turn frame, [Q R Q | 256 Q P]
+///     with R = Rz(Z) Rx(X) Ry(-Y) and Q = diag(1, -1, -1). Each control is a wrong reading the documents must NOT match,
+///     with the number of resolved placements it moves (what it rejects): "negated" (all three angles negated),
+///     "turn360" (360 units per turn), "orderXY" (X applied before Y), "yRotationUnnegated" (the raw Y sign, Rz Rx Ry(+Y):
+///     it moves exactly the placements whose Y is not a multiple of 1,024, which L8's 7volc ring, all ANGS (512, 0, 0),
+///     cannot see), "frameF" (the true rotation in the reader's former (X, -Y, Z) frame, [F R F | 256 F P] with
+///     F = diag(1, -1, 1): the mirror image; it coincides with the truth only where F R F = Q R Q and POSI z is 0, ten
+///     retail placements) and "placementMirror" ([Q R F | 256 Q P], determinant -1: a reflection in every placement; it
+///     moves every one). A flat's one control is "frameF", [I | 256 F P], equal to the truth only where POSI z is 0 (two
+///     retail flats). Every placed object's linear part must also have determinant +1.
+/// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
 public sealed class Bs6SceneRetailTests
 {
-    /// <summary>L8 and the complete 45-level set pin separate source, valid, resolved and flat counts.</summary>
+    /// <summary>
+    ///     L8 and the complete 45-level set pin separate source, valid, resolved and flat counts, and the number of
+    ///     resolved placements (and flats) each control reading moves.
+    /// </summary>
     [Theory]
-    [InlineData(true, 1, 248, 248, 248, 112, 142, 151, 16)]
-    [InlineData(false, 45, 7428, 7426, 7265, 2272, 4296, 4646, 1432)]
+    [InlineData(true, 1, 248, 248, 248, 112, new[] { 142, 151, 16, 34, 248, 248 }, 112)]
+    [InlineData(false, 45, 7428, 7426, 7265, 2272, new[] { 4296, 4646, 1432, 1704, 7255, 7265 }, 2270)]
     public async Task Documents_MatchIndependentPlacementOracle(bool onlyL8, int expectedLevels, int expectedObjects,
-        int expectedValid, int expectedResolved, int expectedFlats, int negated, int turn360, int swapped)
+        int expectedValid, int expectedResolved, int expectedFlats, int[] controls, int flatFrameControl)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Classics.Battlespire();
@@ -36,7 +52,7 @@ public sealed class Bs6SceneRetailTests
         Assert.SkipWhen(!File.Exists(archivePath), RealAssetPaths.SkipMessage("BS6.BSA"));
         using var oracle = JsonDocument.Parse(await File.ReadAllBytesAsync(oraclePath,
             TestContext.Current.CancellationToken));
-        Assert.Equal("bs6_scene_oracle/1", oracle.RootElement.GetProperty("oracle").GetString());
+        Assert.Equal("bs6_scene_oracle/2", oracle.RootElement.GetProperty("oracle").GetString());
         Assert.Equal(45, oracle.RootElement.GetProperty("levels").GetArrayLength());
         using var archive = ArchiveReader.Open(archivePath);
         await using var companions = ClassicModelCompanions.OpenDataRoots([root], Bs6SceneMemory.MeshCompanionAllowance);
@@ -45,8 +61,9 @@ public sealed class Bs6SceneRetailTests
         var valid = 0;
         var resolved = 0;
         var flats = 0;
-        string[] readings = ["negated", "turn360", "orderXY"];
-        int[] controlDifferences = [0, 0, 0];
+        string[] readings = ["negated", "turn360", "orderXY", "yRotationUnnegated", "frameF", "placementMirror"];
+        var controlDifferences = new int[readings.Length];
+        var flatControlDifferences = 0;
         var spy = new XnGineTextureTestSupport.SpyCodec();
         foreach (var expected in oracle.RootElement.GetProperty("levels").EnumerateArray())
         {
@@ -108,11 +125,12 @@ public sealed class Bs6SceneRetailTests
                 Assert.NotNull(node);
                 var matrices = row.GetProperty("matrix");
                 Bs6SceneTestSupport.MatrixMatches(node.LocalTransform, Numbers(matrices.GetProperty("true")));
-                var actual = Bs6SceneTestSupport.ColumnRows(node.LocalTransform);
+                var determinant = Bs6SceneTestSupport.LinearDeterminant(node.LocalTransform);
+                Assert.True(Math.Abs(determinant - 1) <= 0.00001, $"{name}: {identity} determinant {determinant:R}");
                 for (var control = 0; control < readings.Length; control++)
                 {
                     var wrong = Numbers(matrices.GetProperty(readings[control]));
-                    if (actual.Zip(wrong, static (a, b) => Math.Abs(a - b)).Max() > 0.0001)
+                    if (Bs6SceneTestSupport.MaxLaneDifference(node.LocalTransform, wrong) > 0.0001)
                     {
                         controlDifferences[control]++;
                     }
@@ -129,6 +147,12 @@ public sealed class Bs6SceneRetailTests
                 Assert.True(placed.TryGetValue(identity, out var node), name + ": " + identity);
                 Assert.NotNull(node);
                 Bs6SceneTestSupport.MatrixMatches(node.LocalTransform, Numbers(flat.GetProperty("matrix")));
+                var mirrored = Numbers(flat.GetProperty("controls").GetProperty("frameF"));
+                if (Bs6SceneTestSupport.MaxLaneDifference(node.LocalTransform, mirrored) > 0.0001)
+                {
+                    flatControlDifferences++;
+                }
+
                 Assert.NotNull(document.Nodes[Assert.Single(node.Children)].Billboard);
                 levelFlats++;
             }
@@ -143,7 +167,8 @@ public sealed class Bs6SceneRetailTests
 
         Assert.Equal((expectedLevels, expectedObjects, expectedValid, expectedResolved, expectedFlats),
             (levels, objects, valid, resolved, flats));
-        Assert.Equal(new[] { negated, turn360, swapped }, controlDifferences);
+        Assert.Equal(controls, controlDifferences);
+        Assert.Equal(flatFrameControl, flatControlDifferences);
         Assert.Equal(0, spy.Calls);
     }
 

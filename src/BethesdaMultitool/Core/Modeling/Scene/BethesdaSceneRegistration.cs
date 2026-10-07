@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.Redguard;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling.Scene;
@@ -11,10 +13,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 /// </summary>
 /// <remarks>
 ///     Registered readers, in order: since slice S1 the Battlespire level reader (<see cref="Bs6SceneModelReader" />,
-///     <c>bmt.battlespire.bs6</c>). Planned (plan section 5): Redguard RGM and WLD (S2), Daggerfall RDB blocks and
-///     dungeons (S3), Daggerfall RMB blocks (S4), Arena MIF and RMD (S5), and the Shadowkey zone moved here from
-///     <c>mesh</c> (S6). Every scene reader declares its dimension (<see cref="SceneDimension" />) and the five include
-///     layer sets (<see cref="SceneLayerKinds" />).
+///     <c>bmt.battlespire.bs6</c>); since slice S2 the Redguard map reader (<see cref="RedguardSceneModelReader" />,
+///     <c>bmt.redguard.rgm</c>, a map with its ROB meshes, flats and WLD terrain); since slice S3 the Daggerfall block and
+///     dungeon readers (<see cref="DaggerfallRdbSceneModelReader" />, <see cref="DaggerfallDungeonSceneModelReader" />).
+///     No input is recognized by two of the four probes, and the registry breaks no tie by order (two recognitions make
+///     a selection ambiguous), so the order is diagnostic only. Planned (plan section 5): Daggerfall RMB blocks (S4),
+///     Arena MIF and RMD (S5), and the Shadowkey zone moved here from <c>mesh</c> (S6). Every scene reader declares its
+///     dimension (<see cref="SceneDimension" />) and the five include layer sets (<see cref="SceneLayerKinds" />).
 /// </remarks>
 public static class BethesdaSceneRegistration
 {
@@ -22,7 +27,10 @@ public static class BethesdaSceneRegistration
     /// <returns>The registry.</returns>
     public static ModelSourceRegistry CreateReaders()
     {
-        return new ModelSourceRegistry([new Bs6SceneModelReader()]);
+        return new ModelSourceRegistry([
+            new Bs6SceneModelReader(), new RedguardSceneModelReader(), new DaggerfallRdbSceneModelReader(),
+            new DaggerfallDungeonSceneModelReader()
+        ]);
     }
 
     /// <summary>

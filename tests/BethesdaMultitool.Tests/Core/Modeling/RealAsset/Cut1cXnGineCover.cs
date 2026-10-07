@@ -72,8 +72,9 @@ internal static class Cut1cXnGineCover
     /// <param name="LegacyOnlyUnfoldedPlanes">The drawn planes whose UVs only the legacy route unfolds (the hop A3x UV exclusions), in plane order.</param>
     /// <param name="RepeatedPointPlanes">
     ///     The drawn planes whose corners repeat a source point, in plane order: slice 7 writes each as its kept triangles
-    ///     that name three distinct points (<c>bmt.xngine.repeated-point-faces-as-triangles/1</c>), because one face of all
-    ///     its corners is a face Blender omits.
+    ///     that name three distinct points (<c>bmt.xngine.repeated-point-faces-as-triangles/2</c> since 2026-10-06, which
+    ///     lists each face's corners in the reference orientation; the planes themselves do not depend on it), because one
+    ///     face of all its corners is a face Blender omits.
     /// </param>
     internal sealed record CoverPins(int UnfoldedValues, int[] LegacyOnlyUnfoldedPlanes, int[] RepeatedPointPlanes);
 

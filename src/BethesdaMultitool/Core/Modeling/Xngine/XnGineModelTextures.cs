@@ -244,7 +244,7 @@ internal sealed class XnGineModelTextures
         }
 
         return new XnGineTextureResolution(key, XnGineTextureResolutionKind.Image, name, Vector4.One, imageIndex, palette,
-            record.Width, record.Height, SceneValueProvenance.Authored, "image", null);
+            record.Width, record.Height, SceneValueProvenance.Authored, "image", null) { RecordScaleX = record.ScaleX };
     }
 
     private (int? Image, string? Reason) BuildRecordImage(XnGineTextureKey key, XnGineCompanionFile file,

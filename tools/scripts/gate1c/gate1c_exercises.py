@@ -7,7 +7,7 @@ The sets are built by ``gate1c_synthetic`` from hand-made records: a textured st
 triangle keyed to a solid swatch (a second primitive), a pentagon with a collinear corner, a zero-normal zero-area
 triangle whose key empties) with its own ``TEXTURE.003`` (one single-frame record) and ``ART_PAL.COL`` companions,
 its dump, fidelity and info JSON, and a GLB and package carrying the record's indexed PNG; a narrow three-frame
-``.3DC``; the basis pyramid. Each exercise runs the SAME hop function and the SAME control function the corpus run
+``.3DC``; the chiral basis pyramid. Each exercise runs the SAME hop function and the SAME control function the corpus run
 calls (``hop_a6.run``, ``hop_x.glb_index_control``, ``hop_g2.run`` and so on); nothing is reimplemented here. Gate
 1a's own hop-B and hop-C controls are delegated to gate 1a's ``synthetic_control_exercise``.
 """
@@ -121,9 +121,11 @@ def stack_set(work_dir):
     return built, common.SampleOracle(built)
 
 
-def basis_set(work_dir):
+def basis_set(work_dir, payload=None):
+    """The basis set (the chiral Y-down record, or ``payload`` for a self-check's variant): its dump, a GLB whose node
+    carries Daggerfall's 1/10240 unit scale, and a package; returns (sample, oracle)."""
     directory = os.path.join(work_dir or tempfile.mkdtemp(prefix='gate1c-synthetic-'), 'basis')
-    payload = synthetic.basis_record()
+    payload = synthetic.basis_record() if payload is None else payload
     record_path = os.path.join(directory, 'BASISY.3D')
     os.makedirs(directory, exist_ok=True)
     with open(record_path, 'wb') as handle:
@@ -222,7 +224,7 @@ def exercise(hop, control_name, work_dir=None):
         common.verdict(pristine.check(hop_x.CHECK_E_IMAGES), findings, 'images')
         pristine.controls.append(hop_x.packed_bytes_control(sample, xdump, findings, compared, os.path.join(work_dir, 'hop')))
         return from_hop(pristine.to_dict(), control_name, {'glb': sample['glb'], 'package': sample['package']})
-    if hop == 'basis' and control_name == hop_basis.CONTROL_NEGATION:
+    if hop == 'basis' and control_name in hop_basis.CONTROL_ORDER:
         sample, _ = basis_set(work_dir)
         entry = hop_basis.run(sample, os.path.join(work_dir, 'hop')).to_dict()
         return from_hop(entry, control_name, {k: sample.get(k) for k in ('dump', 'glb', 'package')})

@@ -19,7 +19,7 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     </para>
 ///     <para>
 ///         The arithmetic is the reference's, operation for operation in <see cref="Vector3" /> float32 and int
-///         truncation, in SOURCE coordinates (before the Y negation), so a corner's value agrees exactly with the legacy
+///         truncation, in SOURCE coordinates (before the reader's half turn), so a corner's value agrees exactly with the legacy
 ///         decomposer's on the same parse; the A3x oracle compares the two per plane. Measured (plan section 0.2): the
 ///         stored later corners agree with this rule's fit within 2 units on 92,554 of 116,785 Daggerfall values at ids
 ///         of 905 and above and 40,416 of 45,868 below; on polygons whose first corners lie in the fold range the stored

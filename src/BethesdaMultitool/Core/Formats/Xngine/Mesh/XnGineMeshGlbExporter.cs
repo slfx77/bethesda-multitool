@@ -22,8 +22,21 @@ internal sealed record XnGineMeshInstance(XnGineTriangleMesh Mesh, Matrix4x4 Tra
 /// <summary>
 ///     Writes a decomposed XnGine mesh as a GLB: one primitive per texture, materials named after
 ///     the texture archive/record, base-colour images attached when a provider supplies them.
-///     glTF is Y-up and the meshes are Y-down, so Y is negated and the winding reversed; texel
-///     UVs divide by the texture size (or the game's usual 64 when no texture is available).
+///     Texel UVs divide by the texture size (or the game's usual 64 when no texture is available).
+///     <para>
+///         ⚑ <b>The frame is the half turn about X</b> (<see cref="XnGineGlbFrame.HalfTurnAboutX" />). FALL.EXE,
+///         GAME.EXE and RG.EXE display their native frame (+X right, +Y down, +Z into the screen at zero camera
+///         angles) right-handed (RE-26, RE-27, RG-C1, 2026-10-06), so a vertex goes out as <c>(x, -y, -z)</c>, its
+///         normal likewise, and every triangle keeps the decomposer's index order, which follows the stored corner
+///         order the engines draw as the front. The map is proper, so a GLB is the game's model and not its mirror
+///         image.
+///     </para>
+///     <para>
+///         ⛔ Until 2026-10-06 this exporter negated Y alone and exchanged each triangle's second and third index.
+///         That wrote every standalone mesh, every Battlespire level and every Redguard map as the MIRROR IMAGE of
+///         the game's (the Daggerfall block assemblers carried a compensating reflection of their own, since removed).
+///         Arena's voxel levels, built for that map, keep it through <see cref="XnGineGlbFrame.ArenaYFlip" />.
+///     </para>
 /// </summary>
 internal static class XnGineMeshGlbExporter
 {
@@ -59,15 +72,21 @@ internal static class XnGineMeshGlbExporter
 
     /// <summary>
     ///     Writes a whole scene: many placed instances of (possibly shared) meshes, each with its
-    ///     own transform. The transform is expected in the meshes' own Y-down space; the flip to
-    ///     glTF's Y-up is applied here by conjugating it, so vertices go out unflipped and one mesh
-    ///     can be instanced many times.
+    ///     own transform. The transform is expected in the meshes' own Y-down space; the map to
+    ///     glTF's Y-up frame is applied here by conjugating it, so vertices go out mapped once and one
+    ///     mesh can be instanced many times.
     /// </summary>
+    /// <param name="sceneName">The glTF scene name.</param>
+    /// <param name="instances">The placed meshes.</param>
+    /// <param name="outputPath">The GLB to write.</param>
+    /// <param name="textureProvider">(archive, record) to an image, or null for untextured materials.</param>
+    /// <param name="frame">The source engine's frame: every XnGine scene takes the default; Arena states its own.</param>
     public static void WriteScene(
         string sceneName,
         IEnumerable<XnGineMeshInstance> instances,
         string outputPath,
-        Func<int, int, XnGineTexturePng?>? textureProvider = null)
+        Func<int, int, XnGineTexturePng?>? textureProvider = null,
+        XnGineGlbFrame frame = XnGineGlbFrame.HalfTurnAboutX)
     {
         ArgumentNullException.ThrowIfNull(sceneName);
         ArgumentNullException.ThrowIfNull(instances);
@@ -79,33 +98,41 @@ internal static class XnGineMeshGlbExporter
             Directory.CreateDirectory(directory);
         }
 
-        BuildScene(sceneName, instances, textureProvider).SaveGLB(outputPath);
+        BuildScene(sceneName, instances, textureProvider, frame).SaveGLB(outputPath);
     }
 
     /// <summary>The scene form of <see cref="WriteScene" />, as bytes.</summary>
+    /// <param name="sceneName">The glTF scene name.</param>
+    /// <param name="instances">The placed meshes.</param>
+    /// <param name="textureProvider">(archive, record) to an image, or null for untextured materials.</param>
+    /// <param name="frame">The source engine's frame: every XnGine scene takes the default; Arena states its own.</param>
     public static byte[] WriteSceneToBytes(
         string sceneName,
         IEnumerable<XnGineMeshInstance> instances,
-        Func<int, int, XnGineTexturePng?>? textureProvider = null)
+        Func<int, int, XnGineTexturePng?>? textureProvider = null,
+        XnGineGlbFrame frame = XnGineGlbFrame.HalfTurnAboutX)
     {
         ArgumentNullException.ThrowIfNull(sceneName);
         ArgumentNullException.ThrowIfNull(instances);
 
         using var stream = new MemoryStream();
-        BuildScene(sceneName, instances, textureProvider).WriteGLB(stream);
+        BuildScene(sceneName, instances, textureProvider, frame).WriteGLB(stream);
         return stream.ToArray();
     }
 
     private static ModelRoot BuildScene(
         string sceneName,
         IEnumerable<XnGineMeshInstance> instances,
-        Func<int, int, XnGineTexturePng?>? textureProvider)
+        Func<int, int, XnGineTexturePng?>? textureProvider,
+        XnGineGlbFrame frame)
     {
-        // The meshes are built Y-flipped, like the single-mesh path, so a vertex reaching the scene
-        // is already F*v. Placing it with F*M*F therefore lands it at F*(M*v) — the placement done
-        // in the game's Y-down space, then flipped once for glTF. F is its own inverse, and the
-        // conjugation keeps the determinant positive, so the reversed winding stays correct.
-        var flip = Matrix4x4.CreateScale(1, -1, 1);
+        // The meshes are built already mapped, like the single-mesh path, so a vertex reaching the
+        // scene is v*B (row vectors). Placing it with B*M*B lands it at (v*M)*B: the placement done in
+        // the game's own Y-down space, then mapped once. Both frames are their own inverse (B*B = I),
+        // and the conjugation keeps the placement's determinant, so a proper placement stays proper.
+        var basis = frame == XnGineGlbFrame.ArenaYFlip
+            ? Matrix4x4.CreateScale(1, -1, 1)
+            : Matrix4x4.CreateScale(1, -1, -1);
         var scene = new SceneBuilder(sceneName);
         var built =
             new Dictionary<XnGineTriangleMesh, MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>>();
@@ -114,11 +141,11 @@ internal static class XnGineMeshGlbExporter
         {
             if (!built.TryGetValue(instance.Mesh, out var meshBuilder))
             {
-                meshBuilder = BuildMesh(instance.Mesh, textureProvider);
+                meshBuilder = BuildMesh(instance.Mesh, textureProvider, frame);
                 built[instance.Mesh] = meshBuilder;
             }
 
-            scene.AddRigidMesh(meshBuilder, flip * instance.Transform * flip);
+            scene.AddRigidMesh(meshBuilder, basis * instance.Transform * basis);
         }
 
         return scene.ToGltf2();
@@ -127,13 +154,14 @@ internal static class XnGineMeshGlbExporter
     private static ModelRoot Build(XnGineTriangleMesh mesh, Func<int, int, XnGineTexturePng?>? textureProvider)
     {
         var scene = new SceneBuilder("mesh_" + mesh.ObjectId.ToString(CultureInfo.InvariantCulture));
-        scene.AddRigidMesh(BuildMesh(mesh, textureProvider), Matrix4x4.Identity);
+        scene.AddRigidMesh(BuildMesh(mesh, textureProvider, XnGineGlbFrame.HalfTurnAboutX), Matrix4x4.Identity);
         return scene.ToGltf2();
     }
 
     private static MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty> BuildMesh(
         XnGineTriangleMesh mesh,
-        Func<int, int, XnGineTexturePng?>? textureProvider)
+        Func<int, int, XnGineTexturePng?>? textureProvider,
+        XnGineGlbFrame frame)
     {
         var meshName = "mesh_" + mesh.ObjectId.ToString(CultureInfo.InvariantCulture);
         var meshBuilder = new MeshBuilder<VertexPositionNormal, VertexTexture1, VertexEmpty>(meshName);
@@ -153,11 +181,19 @@ internal static class XnGineMeshGlbExporter
 
             for (var i = 0; i + 2 < subMesh.Indices.Count; i += 3)
             {
-                // Reversed second/third so the winding survives the Y flip.
-                primitive.AddTriangle(
-                    Vertex(subMesh.Vertices[subMesh.Indices[i]], scaleU, scaleV),
-                    Vertex(subMesh.Vertices[subMesh.Indices[i + 2]], scaleU, scaleV),
-                    Vertex(subMesh.Vertices[subMesh.Indices[i + 1]], scaleU, scaleV));
+                var first = Vertex(subMesh.Vertices[subMesh.Indices[i]], scaleU, scaleV, frame);
+                var second = Vertex(subMesh.Vertices[subMesh.Indices[i + 1]], scaleU, scaleV, frame);
+                var third = Vertex(subMesh.Vertices[subMesh.Indices[i + 2]], scaleU, scaleV, frame);
+                if (frame == XnGineGlbFrame.ArenaYFlip)
+                {
+                    // A reflection reverses winding, so the second and third corner are exchanged to keep the front.
+                    primitive.AddTriangle(first, third, second);
+                }
+                else
+                {
+                    // The half turn is a rotation: the stored orientation is kept as it is.
+                    primitive.AddTriangle(first, second, third);
+                }
             }
         }
 
@@ -181,11 +217,25 @@ internal static class XnGineMeshGlbExporter
         return material;
     }
 
-    private static (VertexPositionNormal, VertexTexture1) Vertex(XnGineVertex vertex, float scaleU, float scaleV)
+    private static (VertexPositionNormal, VertexTexture1) Vertex(
+        XnGineVertex vertex, float scaleU, float scaleV, XnGineGlbFrame frame)
     {
-        var position = new Vector3(vertex.Position.X, -vertex.Position.Y, vertex.Position.Z);
+        // Exact negations, written out rather than multiplied, so a zero component keeps the sign the
+        // negation gives it and Arena's output stays bit for bit what it was.
+        Vector3 position;
+        Vector3 normal;
+        if (frame == XnGineGlbFrame.ArenaYFlip)
+        {
+            position = new Vector3(vertex.Position.X, -vertex.Position.Y, vertex.Position.Z);
+            normal = new Vector3(vertex.Normal.X, -vertex.Normal.Y, vertex.Normal.Z);
+        }
+        else
+        {
+            position = new Vector3(vertex.Position.X, -vertex.Position.Y, -vertex.Position.Z);
+            normal = new Vector3(vertex.Normal.X, -vertex.Normal.Y, -vertex.Normal.Z);
+        }
+
         // A squared length is never negative, so "not positive" is exactly "no normal authored".
-        var normal = new Vector3(vertex.Normal.X, -vertex.Normal.Y, vertex.Normal.Z);
         if (normal.LengthSquared() <= 0)
         {
             normal = Vector3.UnitY;

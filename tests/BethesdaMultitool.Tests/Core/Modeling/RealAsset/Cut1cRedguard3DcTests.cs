@@ -74,8 +74,10 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
     ///     Hop A7 on all 147 retail files: the payload digest, the frame table (fourth dwords included), the preamble, the
     ///     unaccounted region, every frame's normal and plane-data digests, the plane list, the stored-UV stream, the
     ///     pose-union triangles per plane, the n-gons whose union differs from the keyframe, and every pose rebuilt as
-    ///     integers through <c>PointIndices</c> (keyframe positions, plus narrow deltas or wide absolute positions)
-    ///     against the oracle's per-frame digests; the points no plane corner names, whose stored values in every frame
+    ///     integers through <c>PointIndices</c> (keyframe positions, plus narrow deltas or wide absolute positions, each
+    ///     with the reader's half turn (x, -y, -z) undone, so a mirror-image reading (x, -y, z) fails the digest of every
+    ///     pose that has a point off z = 0) against the oracle's per-frame digests; the points no plane corner names, whose
+    ///     stored values in every frame
     ///     the <c>bmt.redguard.3dc.unreferenced-points</c> row must carry (against the oracle's keyframe and rebuilt
     ///     poses; slice-6 review finding 2) and the point blocks' coverage must name; plus the census size, the clip's
     ///     end, and the probe (exactly one recognition, Confirmed on the 26 files inside the prefix). Control: a narrow
@@ -710,7 +712,7 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
 
     /// <summary>
     ///     Every pose rebuilt as integers per source point from the document alone: the keyframe from the vertex positions
-    ///     (x, -y, z) undone, a later frame from the wide absolute positions, or from the narrow position deltas added to
+    ///     (x, -y, -z) undone, a later frame from the wide absolute positions, or from the narrow position deltas added to
     ///     the keyframe (or, with <paramref name="accumulate" />, the control's wrong reading, added to the previous frame).
     ///     Vertices sharing a source point must agree in every pose.
     /// </summary>
@@ -780,15 +782,14 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
     }
 
     /// <summary>
-    ///     A reader plane's triangles back in the reference orientation and source corners: the document writes each
-    ///     reference triangle (A, B, C) as face-local (A, C, B), and face vertex j carries source corner
-    ///     <see cref="XnGineModelGeometry.CornerOfVertex" />.
+    ///     A reader plane's triangles as source corners in the reference orientation: the document writes each reference
+    ///     triangle (A, B, C) unreversed, and face vertex j carries source corner j
+    ///     (<see cref="XnGineModelBasis.WindingRuleId" />), so the face-local triangle IS the reference triangle. The oracle's triangles
+    ///     are independent of the reader, so a reversed (A, C, B) stream or a reversed vertex layout fails this pin.
     /// </summary>
     private static IEnumerable<(int, int, int)> ReferenceTriangles(XnGineLegacyComparison.ReaderPlane plane)
     {
-        var n = plane.Vertices.Count;
-        return plane.Triangles.Select(t => (XnGineModelGeometry.CornerOfVertex(n, t.A),
-            XnGineModelGeometry.CornerOfVertex(n, t.C), XnGineModelGeometry.CornerOfVertex(n, t.B)));
+        return plane.Triangles.Select(static t => (t.A, t.B, t.C));
     }
 
     /// <summary>

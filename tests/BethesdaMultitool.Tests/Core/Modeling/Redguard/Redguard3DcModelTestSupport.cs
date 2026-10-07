@@ -402,10 +402,14 @@ internal static class Redguard3DcModelTestSupport
         return Record(3, (132, 168, 172), 0, 184, (0, 0, 0), (256, 0, 0), (0, 0, 256));
     }
 
-    /// <summary>The integer point a document position carries: <c>(x, -y, z)</c> undone exactly.</summary>
+    /// <summary>
+    ///     The integer point a document position carries: the reader's half turn <c>(x, -y, -z)</c> undone exactly. A
+    ///     mirror-image reading <c>(x, -y, z)</c> comes back with z negated, so every digest over these integers rejects it
+    ///     wherever a point lies off z = 0.
+    /// </summary>
     public static (int X, int Y, int Z) Integer(Vector3 position)
     {
-        return ((int)position.X, (int)-position.Y, (int)position.Z);
+        return ((int)position.X, (int)-position.Y, (int)-position.Z);
     }
 
     private static ModelDocument Rebuild(ModelDocument document, IEnumerable<SceneMesh> meshes,

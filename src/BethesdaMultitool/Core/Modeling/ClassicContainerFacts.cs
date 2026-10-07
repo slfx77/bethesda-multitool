@@ -139,6 +139,44 @@ internal sealed class ClassicContainerFacts
     }
 
     /// <summary>
+    ///     The facts of one Redguard ROB segment whose directory a caller validated itself, outside the virtual file
+    ///     system (cut-2 SCENE-3D plan, slice S2: the Redguard scene reader reads the map's ROB through its companion
+    ///     source and serves the selected segments from memory). The fields are the ones <see cref="TryDescribe" /> reads
+    ///     from an opened ROB, so a reader sees the same container either way. A ROB segment is never compressed, and the
+    ///     readers read stored bytes only for a compressed entry (<c>XnGineModelNativeState.ContainerPayload</c>), so
+    ///     <paramref name="containerPath" /> only names the container: <see cref="ReadStoredBytes" /> is not meant for
+    ///     these facts, whose path need not be a file on disk.
+    /// </summary>
+    /// <param name="containerPath">The container as the caller's source spells it; its file name is <see cref="ContainerName" />.</param>
+    /// <param name="entryName">The segment's bare name.</param>
+    /// <param name="entryIndex">The segment's 0-based directory index.</param>
+    /// <param name="entryCount">The directory's segment count.</param>
+    /// <param name="storedOffset">The payload's offset in the container (the header's offset plus 80).</param>
+    /// <param name="storedSize">The payload's length.</param>
+    /// <param name="segmentType">The header's type word (the little-endian u32 at +12).</param>
+    /// <param name="segmentHeader">The segment's 80-byte header.</param>
+    /// <returns>The facts.</returns>
+    /// <exception cref="ArgumentException">A value is outside its domain or the header is not 80 bytes.</exception>
+    internal static ClassicContainerFacts ForRobSegment(string containerPath, string entryName, int entryIndex,
+        int entryCount, long storedOffset, int storedSize, uint segmentType, ReadOnlyMemory<byte> segmentHeader)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(containerPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryName);
+        ArgumentOutOfRangeException.ThrowIfNegative(entryIndex);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(entryCount, entryIndex);
+        ArgumentOutOfRangeException.ThrowIfNegative(storedOffset);
+        ArgumentOutOfRangeException.ThrowIfNegative(storedSize);
+        if (segmentHeader.Length != RobSegmentHeaderLength)
+        {
+            throw new ArgumentException("A ROB segment header is 80 bytes.", nameof(segmentHeader));
+        }
+
+        return new ClassicContainerFacts(ClassicContainerKind.RedguardRob, containerPath, entryName, entryIndex,
+            entryId: null, storedOffset, storedSize, isCompressed: false, entryCount, compressedEntryCount: 0,
+            segmentType, segmentHeader.ToArray());
+    }
+
+    /// <summary>
     ///     Describes the entry at <paramref name="path" /> of a virtual file system: the layer that wins the path is
     ///     unwrapped to its archive reader, and a classic format record yields the facts. Null when the winning layer is
     ///     not an archive, the archive is not a classic container, or the path is absent.

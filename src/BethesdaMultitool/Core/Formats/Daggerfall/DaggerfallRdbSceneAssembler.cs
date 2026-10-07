@@ -49,32 +49,31 @@ internal sealed record DaggerfallRdbAssembly(
 ///     <para>
 ///         ⚑ The angle scale IS shared: 2,048 units per turn, 96.0% of Y rotations being multiples
 ///         of the 512-unit right angle. That is the same constant the RMB assembler and
-///         <see cref="Battlespire.Bs6SceneAssembler" /> use, and the composition order follows the
-///         sibling engine's measured one — Y, then X, then Z, unnegated, translation last.
+///         <see cref="Battlespire.Bs6SceneAssembler" /> use. The composition is FALL.EXE's (RE-26,
+///         2026-10-06): <c>build_rotation_3x3</c> (0x137000) builds <c>Rz(Z) Rx(X) Ry(-Y)</c>, Y
+///         NEGATED, X and Z not, applied Y then X then Z, translation last. Emulated over all 22,961
+///         retail placements (550 distinct triples) it matches on every one; the unnegated Y
+///         matches 11,587, failing exactly the 11,374 whose Y is not a multiple of 1,024.
 ///     </para>
 ///     <para>
-///         ⚠ The vertical SIGN and the Z mirror are taken from the RMB path rather than measured
-///         here, so that a dungeon and a city block share one space; they are a frame convention,
-///         not a claim about the data. <see cref="DaggerfallBlockSceneAssembler.MirrorMatrix" />
-///         cannot be reused directly because it folds in the 4,096-unit RMB block side — a dungeon
-///         block is half that.
+///         ⚑ <b>The transform is the engine's own world, unreflected.</b> FALL.EXE places an RDB
+///         object with nothing negated (rdb_parse_objects 0x366B1..0x3670D): Y stays down and Z is
+///         not mirrored, and the engine displays that native frame right-handed. The GLB exporter
+///         maps it once by the proper half turn about X
+///         (<see cref="XnGineGlbFrame.HalfTurnAboutX" />), so the per-block mirror this class
+///         applied until 2026-10-06 (<c>z -> 2048 - z</c>, which only compensated the exporter's
+///         former reflection) is gone, and so is the determinant -1 it gave every placement.
+///     </para>
+///     <para>
+///         ⚠ FALL.EXE walks only the object lists <c>j * width + i</c> for i, j in {0, 1}
+///         (load_dungeon_block 0x35F4A..0x35FEE); 78 of the 22,961 retail models sit in other lists
+///         and are never loaded. This legacy assembler still places every list it is handed.
 ///     </para>
 /// </summary>
 internal static class DaggerfallRdbSceneAssembler
 {
     /// <summary>Y rotation units in a full turn, shared with the RMB and Battlespire assemblers.</summary>
     public const float AngleUnitsPerTurn = DaggerfallBlockSceneAssembler.AngleUnitsPerTurn;
-
-    /// <summary>
-    ///     Converts a dungeon-block position into the mirrored frame: <c>z → 2048 - z</c>.
-    ///     <para>
-    ///         ⚠ A MIRROR, not a rotation, so it reverses handedness and therefore triangle winding —
-    ///         the same caveat the RMB path carries. It is applied exactly ONCE, at the end of the
-    ///         product; mirroring a position before composing re-mirrors it.
-    ///     </para>
-    /// </summary>
-    public static Matrix4x4 MirrorMatrix { get; } =
-        Matrix4x4.CreateScale(1, 1, -1) * Matrix4x4.CreateTranslation(0, 0, DaggerfallRdbBlock.UnitsPerBlock);
 
     /// <summary>
     ///     Places every modelled object in the block, resolving meshes through
@@ -157,11 +156,12 @@ internal static class DaggerfallRdbSceneAssembler
     }
 
     /// <summary>
-    ///     One object's placement: its three rotations applied Y, then X, then Z, then its position,
-    ///     then the frame conversion.
+    ///     One object's placement in the engine's native frame: FALL.EXE's <c>Rz(Z) Rx(X) Ry(-Y)</c>,
+    ///     so the NEGATED Y rotation applies first, then X, then Z, then the object's position.
     ///     <para>
-    ///         ⚠ <c>System.Numerics</c> is ROW-vector, so <c>A * B</c> applies A THEN B — the
+    ///         ⚠ <c>System.Numerics</c> is ROW-vector, so <c>A * B</c> applies A THEN B: the
     ///         rotations must precede the translation in the product, not follow it.
+    ///         <c>CreateRotationY(a)</c> applied to a row vector is the standard Ry(a).
     ///     </para>
     /// </summary>
     public static Matrix4x4 TransformFor(DaggerfallRdbObject placement, DaggerfallRdbModelResource model)
@@ -171,10 +171,9 @@ internal static class DaggerfallRdbSceneAssembler
 
         const float scale = float.Tau / AngleUnitsPerTurn;
 
-        return Matrix4x4.CreateRotationY(model.YRotation * scale)
+        return Matrix4x4.CreateRotationY(-(model.YRotation * scale))
                * Matrix4x4.CreateRotationX(model.XRotation * scale)
                * Matrix4x4.CreateRotationZ(model.ZRotation * scale)
-               * Matrix4x4.CreateTranslation(placement.XPos, placement.YPos, placement.ZPos)
-               * MirrorMatrix;
+               * Matrix4x4.CreateTranslation(placement.XPos, placement.YPos, placement.ZPos);
     }
 }

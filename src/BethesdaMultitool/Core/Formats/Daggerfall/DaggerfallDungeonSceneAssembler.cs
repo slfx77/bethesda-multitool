@@ -22,14 +22,18 @@ internal sealed record DaggerfallDungeonAssembly(
 ///         on each side.
 ///     </para>
 ///     <para>
-///         ⚠⚠ <b>The block's Z index is NEGATED, its X index is not.</b> This is not a preference —
-///         it falls out of the per-block Z mirror. A block's own transform already maps a local
-///         <c>z</c> to <c>2048 − z</c>, so composing a block offset AFTER it must negate that offset
-///         to stay in the same mirrored frame: the dungeon-space point <c>(Z*2048 + z)</c> mirrors to
-///         <c>2048 − Z*2048 − z</c>, which is the per-block result <c>2048 − z</c> plus
-///         <c>−Z*2048</c>. Adding <c>+Z*2048</c> instead reflects the grid about the Z axis, and the
-///         result is a dungeon that is internally consistent block by block and laid out backwards
-///         as a whole — the same failure mode the RMB mirror has, and just as convincing to look at.
+///         ⚑ <b>The grid offset is FALL.EXE's own: +2,048 X and +2,048 Z, nothing negated</b>
+///         (rdb_parse_objects adds the MAPS.BSA slot's signed grid indices shifted left by 11 to an
+///         object's X and Z, 0x366BF..0x3670B; RE-26, 2026-10-06). Every block transform here is in
+///         that native frame (<see cref="DaggerfallRdbSceneAssembler.TransformFor" /> no longer
+///         mirrors), and the GLB exporter maps the whole dungeon once by the proper half turn about X,
+///         which is what turns the native <c>+Z * 2048</c> into the document's <c>-Z * 2048</c>.
+///     </para>
+///     <para>
+///         ⛔ Until 2026-10-06 each block was mirrored (<c>z -> 2048 - z</c>) and this offset was
+///         negated to match, <c>(2048 X, 0, -2048 Z)</c>: the same dungeon, written in the mirrored
+///         frame the former exporter needed. Adding a NEGATED offset to the native blocks now would
+///         reflect the grid and lay the dungeon out backwards, every block still internally correct.
 ///     </para>
 /// </summary>
 internal static class DaggerfallDungeonSceneAssembler
@@ -94,14 +98,12 @@ internal static class DaggerfallDungeonSceneAssembler
     }
 
     /// <summary>
-    ///     One block's offset on the dungeon grid.
-    ///     <para>
-    ///         ⚠⚠ Z is NEGATED and X is not — see the type remarks. This is applied AFTER the block's
-    ///         own transform, which has already mirrored Z.
-    ///     </para>
+    ///     One block's offset on the dungeon grid, in the engine's native frame: the block's signed
+    ///     X and Z indices times 2,048, neither negated (see the type remarks). It is applied AFTER
+    ///     the block's own transform.
     /// </summary>
     public static Matrix4x4 GridOffset(DaggerfallDungeonBlock block)
     {
-        return Matrix4x4.CreateTranslation(block.X * BlockGridUnits, 0, -block.Z * BlockGridUnits);
+        return Matrix4x4.CreateTranslation(block.X * BlockGridUnits, 0, block.Z * BlockGridUnits);
     }
 }
