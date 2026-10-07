@@ -28,6 +28,7 @@ public static class DialogueCommand
         command.Subcommands.Add(DialogueViewsCommand.Create());
         command.Subcommands.Add(DialogueAudioCommand.Create());
         command.Subcommands.Add(DialogueAudioCatalogCommand.Create());
+        command.Subcommands.Add(DialogueSpeakCommand.Create());
 
         return command;
     }

@@ -1,0 +1,51 @@
+using System.Numerics;
+
+namespace BethesdaMultitool.Core.Actors.Dialogue;
+
+/// <summary>One evaluated sample: the 33 input weights, every bound part's pre-skin pose, and what was not applied.</summary>
+public sealed class ActorSpeechFrame
+{
+    private readonly float[] _weights;
+    private readonly Dictionary<ActorSpeechPartKind, Vector3[]> _poses;
+
+    /// <summary>Takes ownership of the evaluated arrays.</summary>
+    internal ActorSpeechFrame(float[] weights, Dictionary<ActorSpeechPartKind, Vector3[]> poses,
+        IReadOnlyList<int> unappliedChannels)
+    {
+        _weights = weights;
+        _poses = poses;
+        UnappliedChannels = unappliedChannels;
+    }
+
+    /// <summary>The 33 input weights in LIP track order, copied.</summary>
+    public ReadOnlyMemory<float> Weights => _weights;
+
+    /// <summary>The bound parts this frame carries a pose for.</summary>
+    public IReadOnlyCollection<ActorSpeechPartKind> PosedParts => _poses.Keys;
+
+    /// <summary>
+    ///     Facial channels (0 to 29) with a nonzero weight that no bound part applied, because every part lacks the
+    ///     channel or finds it ambiguous. Head transform tracks are reported by <see cref="HeadTransformWeights" />.
+    /// </summary>
+    public IReadOnlyList<int> UnappliedChannels { get; }
+
+    /// <summary>The HeadPitch, HeadRoll and HeadYaw weights (tracks 30 to 32), which this rig never applies.</summary>
+    public ReadOnlyMemory<float> HeadTransformWeights => _weights.AsMemory(ActorSpeechRig.FacialChannelCount);
+
+    /// <summary>Returns a bound part's pose in its geometry block's local frame.</summary>
+    /// <exception cref="KeyNotFoundException">The part is not bound in this rig.</exception>
+    public ReadOnlyMemory<Vector3> GetPose(ActorSpeechPartKind kind) => _poses[kind];
+
+    /// <summary>Returns a bound part's pose when the rig carries one.</summary>
+    public bool TryGetPose(ActorSpeechPartKind kind, out ReadOnlyMemory<Vector3> pose)
+    {
+        if (_poses.TryGetValue(kind, out var vertices))
+        {
+            pose = vertices;
+            return true;
+        }
+
+        pose = ReadOnlyMemory<Vector3>.Empty;
+        return false;
+    }
+}
