@@ -23,13 +23,20 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         ⚑ Daggerfall joined it on 2026-09-06 and brings both halves of that game: the exterior
 ///         city blocks (<c>*.RMB</c>) and the dungeon blocks (<c>*.RDB</c>), assembled by
 ///         <see cref="DaggerfallBlockSceneAssembler" /> and <see cref="DaggerfallRdbSceneAssembler" />
-///         respectively. ⚑ Unlike Battlespire these come out TEXTURED, because Daggerfall's
-///         <c>TEXTURE.nnn</c> art is decoded and Battlespire's <c>BSI.BSA</c> is not.
+///         respectively. They are textured the way <c>classic block export</c> textures its GLB: each
+///         material is <c>TEXTURE.nnn</c> record r, first frame, through <c>ART_PAL.COL</c>, decoded by
+///         <see cref="DaggerfallMeshTextureSource" /> and handed to the viewer as RGBA. ⛔ Until 2026-10-07
+///         this comment said they came out textured while no texture lookup was wired for them, so the
+///         pane drew them bare. Battlespire is textured too (since 2026-09-08), through <c>BSI.BSA</c>.
 ///     </para>
 ///     <para>
-///         ⚠ Meshes resolve against the archives sitting BESIDE the opened file, so this works for
-///         a <c>.BS6</c> or <c>BLOCKS.BSA</c> opened from a real install and not for one copied
-///         somewhere on its own. That is the same rule <c>classic level export</c> follows.
+///         ⚠ Companion archives are found through <see cref="ClassicCompanionDirectory" />. Daggerfall's and
+///         Battlespire's are read from the directory holding the opened archive (<c>BLOCKS.BSA</c>,
+///         <c>BS6.BSA</c>) or, when Explore opened the INSTALL ROOT, from the profile's loose root
+///         (<c>ARENA2</c>, <c>GAMEDATA</c>), where they actually live; reading them from the root itself
+///         resolved nothing. Redguard and Arena are handed the opened directory, because each walks from
+///         there to its own data root (<c>WORLD.INI</c>, <c>GLOBAL.BSA</c>). A level copied somewhere on its
+///         own still resolves nothing, the same rule <c>classic level export</c> follows.
 ///     </para>
 /// </summary>
 internal static class ClassicLevelPreviewSource
@@ -96,6 +103,26 @@ internal static class ClassicLevelPreviewSource
     public static BethesdaViewerScene? TryLoad(
         AssetBrowseSession session, AssetNode node, CancellationToken cancellationToken = default)
     {
+        return TryLoadFrom(session, node, null, cancellationToken);
+    }
+
+    /// <summary>
+    ///     <see cref="TryLoad" /> with the Daggerfall and Battlespire archive directory stated instead of
+    ///     resolved. Internal for tests: a control hands over the directory the replaced rule read from (an
+    ///     opened install root itself) and must get nothing back, which is what lets the install-root tests
+    ///     fail.
+    /// </summary>
+    /// <param name="session">The browse session the node belongs to.</param>
+    /// <param name="node">The level to assemble.</param>
+    /// <param name="archiveDirectory">
+    ///     Where <c>ARCH3D.BSA</c>, <c>TEXTURE.nnn</c>, <c>3D.BSA</c> and <c>BSI.BSA</c> are read from, or null
+    ///     to resolve it through <see cref="ClassicCompanionDirectory.ArchiveDirectory" />.
+    /// </param>
+    /// <param name="cancellationToken">Observed before and after assembly.</param>
+    /// <returns>The scene, or null when the node is not a level or resolves no geometry.</returns>
+    internal static BethesdaViewerScene? TryLoadFrom(
+        AssetBrowseSession session, AssetNode node, string? archiveDirectory, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
 
@@ -114,21 +141,18 @@ internal static class ClassicLevelPreviewSource
                 return null;
             }
 
-            // A session opened on a game root has a DIRECTORY source path, and taking its parent
-            // walks above the install so 3dart is never found and nothing resolves. Only a
-            // file-backed source (an archive or a single map) needs its containing directory.
-            var fullSourcePath = Path.GetFullPath(session.SourcePath);
-            var meshDirectory = Directory.Exists(fullSourcePath)
-                ? fullSourcePath
-                : Path.GetDirectoryName(fullSourcePath);
-            if (meshDirectory is null)
+            var sourceDirectory = ClassicCompanionDirectory.SourceDirectory(session.SourcePath);
+            var archives = archiveDirectory
+                           ?? ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
+            if (sourceDirectory is null || archives is null)
             {
                 return null;
             }
 
             var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
             var notes = new List<string>();
-            var instances = Assemble(bytes, node.Name, meshDirectory, generated, notes, out var textureFor);
+            var instances = Assemble(
+                bytes, node.Name, sourceDirectory, archives, generated, notes, out var textureFor);
             if (instances.Count == 0)
             {
                 return null;
@@ -157,55 +181,62 @@ internal static class ClassicLevelPreviewSource
 
     /// <summary>
     ///     Routes the payload to its game's assembler by CONTENT and returns the placed instances,
-    ///     empty when nothing resolved. <paramref name="generated" /> collects the RGBA textures the
-    ///     scene must register (keyed by the lookup path <paramref name="textureFor" /> hands out),
-    ///     <paramref name="notes" /> collects the approximations the assembler states (the scene carries
-    ///     them as <see cref="BethesdaViewerScene.SourceNotes" />), and <paramref name="textureFor" /> is
-    ///     null for a game whose art is not resolved here.
+    ///     empty when nothing resolved. <paramref name="sourceDirectory" /> is the opened directory (or
+    ///     the opened file's), which Redguard and Arena walk from to their data roots;
+    ///     <paramref name="archiveDirectory" /> is where Daggerfall's and Battlespire's archives are read
+    ///     (<see cref="ClassicCompanionDirectory" />). <paramref name="generated" /> collects the RGBA
+    ///     textures the scene must register (keyed by the lookup path <paramref name="textureFor" /> hands
+    ///     out), <paramref name="notes" /> collects the approximations the assembler states (the scene
+    ///     carries them as <see cref="BethesdaViewerScene.SourceNotes" />), and
+    ///     <paramref name="textureFor" /> is null for a game whose art is not resolved here.
     /// </summary>
     private static IReadOnlyList<XnGineMeshInstance> Assemble(
-        byte[] bytes, string name, string meshDirectory,
+        byte[] bytes, string name, string sourceDirectory, string archiveDirectory,
         Dictionary<string, DecodedTexture> generated, List<string> notes,
         out Func<int, int, XnGineViewerTexture?>? textureFor)
     {
         textureFor = null;
         if (RedguardRgmFile.IsRgmFile(bytes))
         {
-            return AssembleRedguard(bytes, name, meshDirectory, generated, notes, out textureFor);
+            return AssembleRedguard(bytes, name, sourceDirectory, generated, notes, out textureFor);
         }
 
         // Arena .MIF: a voxel level, built (not placed) by ArenaSceneAssembler and textured through
         // the install's .INF + GLOBAL.BSA/PAL.COL, the route classic level export also takes.
         if (ArenaLevelPreview.IsMif(bytes))
         {
-            return ArenaLevelPreview.Assemble(bytes, name, meshDirectory, generated, out textureFor);
+            return ArenaLevelPreview.Assemble(bytes, name, sourceDirectory, generated, out textureFor);
         }
 
         if (DaggerfallRdbBlock.IsRdb(bytes))
         {
             var rdb = DaggerfallRdbBlock.Parse(bytes, name);
-            var library = DaggerfallMeshLibrary.Open(meshDirectory);
-            return DaggerfallRdbSceneAssembler
+            var library = DaggerfallMeshLibrary.Open(archiveDirectory);
+            var dungeon = DaggerfallRdbSceneAssembler
                 .Assemble(rdb.Name, rdb.ModelReferences, rdb.AllObjects, library.Resolve).Instances;
+            textureFor = ResolveDaggerfallTextures(dungeon, archiveDirectory, generated);
+            return dungeon;
         }
 
         if (DaggerfallRmbBlock.IsRmb(bytes))
         {
             var rmb = DaggerfallRmbBlock.Parse(bytes, name);
-            var library = DaggerfallMeshLibrary.Open(meshDirectory);
-            return DaggerfallBlockSceneAssembler
+            var library = DaggerfallMeshLibrary.Open(archiveDirectory);
+            var city = DaggerfallBlockSceneAssembler
                 .Assemble(rmb.Name, rmb.SubRecords, library.Resolve).Instances;
+            textureFor = ResolveDaggerfallTextures(city, archiveDirectory, generated);
+            return city;
         }
 
         var level = Bs6File.Parse(bytes, name);
-        using var meshes = BattlespireMeshLibrary.Open(meshDirectory);
+        using var meshes = BattlespireMeshLibrary.Open(archiveDirectory);
         var assembly = Bs6SceneAssembler.Assemble(level, meshes.Resolve);
 
         // ⚑ Textured since 2026-09-08, the same way `classic level export` is: a plane's 32-bit key
         // NAMES its BSI image (base-40, GAME.EXE FUN_00075154), and the flats name theirs in FILN.
         // The pixels are handed to the viewer as generated textures, so no file is written.
-        using var textures = BattlespireTextureResolver.Open(meshDirectory);
-        using var sprites = BattlespireFlatSpriteSource.Open(meshDirectory);
+        using var textures = BattlespireTextureResolver.Open(archiveDirectory);
+        using var sprites = BattlespireFlatSpriteSource.Open(archiveDirectory);
         var flats = Bs6SceneAssembler.AssembleFlats(level.Flats, sprites.SizeOf, sprites.Register);
         IReadOnlyList<XnGineMeshInstance> instances = [.. assembly.Instances, .. flats.Instances];
 
@@ -241,6 +272,39 @@ internal static class ClassicLevelPreviewSource
 
         textureFor = (archive, record) => lookup.GetValueOrDefault((archive, record));
         return instances;
+    }
+
+    /// <summary>
+    ///     Daggerfall's materials: <c>TEXTURE.nnn</c> record r, first frame, through <c>ART_PAL.COL</c>,
+    ///     read from <paramref name="dataRoot" /> (the directory <c>ARCH3D.BSA</c> came from) by
+    ///     <see cref="DaggerfallMeshTextureSource" />, the source <c>classic block export</c> writes its GLB
+    ///     through, so the pane and the GLB carry the same art. A material that does not resolve stays
+    ///     untextured, as it does in the GLB.
+    ///     <para>
+    ///         Resolved EAGERLY like the other games' lookups, so every texture is registered in
+    ///         <paramref name="generated" /> before the adapter asks for it.
+    ///     </para>
+    /// </summary>
+    private static Func<int, int, XnGineViewerTexture?> ResolveDaggerfallTextures(
+        IReadOnlyList<XnGineMeshInstance> instances, string dataRoot, Dictionary<string, DecodedTexture> generated)
+    {
+        var textures = new DaggerfallMeshTextureSource(dataRoot);
+        var lookup = new Dictionary<(int Archive, int Record), XnGineViewerTexture>();
+        foreach (var material in instances.SelectMany(i => i.Mesh.SubMeshes)
+                     .Select(s => (s.TextureArchive, s.TextureRecord)).Distinct())
+        {
+            var (archive, record) = material;
+            if (textures.ResolveDecoded(archive, record) is not { } texture)
+            {
+                continue;
+            }
+
+            var path = DaggerfallMeshTextureSource.TexturePathFor(archive, record);
+            generated[path] = texture;
+            lookup[material] = new XnGineViewerTexture(path, texture.Width, texture.Height);
+        }
+
+        return (archive, record) => lookup.GetValueOrDefault((archive, record));
     }
 
     /// <summary>

@@ -113,9 +113,11 @@ internal static class ClassicMeshPreviewSource
 
             // ⚑ Battlespire meshes are TEXTURED (2026-09-08): each plane's 32-bit key names its BSI
             // image in base 40 (GAME.EXE FUN_00075154), resolved out of the BSI.BSA beside the
-            // opened source and handed to the viewer as generated textures.
-            var meshDirectory = Path.GetDirectoryName(Path.GetFullPath(session.SourcePath));
-            using var textures = BattlespireTextureResolver.Open(meshDirectory ?? string.Empty);
+            // opened archive, or in GAMEDATA when Explore opened the install root, and handed to the
+            // viewer as generated textures. ⛔ This took the PARENT of every source path, which for an
+            // install root is the directory above the game, so a mesh opened from Explore came out bare.
+            var archiveDirectory = ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
+            using var textures = BattlespireTextureResolver.Open(archiveDirectory ?? string.Empty);
             var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
             var scene = XnGineViewerSceneAdapter.ToViewerScene(decomposed, node.Name, (archive, record) =>
             {

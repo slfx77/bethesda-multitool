@@ -23,6 +23,21 @@ internal static class ArenaLevelPreview
     }
 
     /// <summary>
+    ///     The level a map is previewed at: the one the player enters on
+    ///     (<see cref="ArenaMifFile.StartingLevelIndex" />), clamped into the levels the file carries, or 0
+    ///     for a map with none. The 3D level pane (<see cref="Assemble" />) and the 2D Maps pane
+    ///     (<c>AssetLevel2DSource</c>) both ask here, so the two show the same level.
+    /// </summary>
+    /// <param name="map">The parsed map.</param>
+    /// <returns>An index into <see cref="ArenaMifFile.Levels" />, or 0 when it is empty.</returns>
+    public static int PreviewLevelIndex(ArenaMifFile map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+
+        return map.Levels.Count == 0 ? 0 : Math.Clamp(map.StartingLevelIndex, 0, map.Levels.Count - 1);
+    }
+
+    /// <summary>
     ///     Assembles the map's starting level and resolves its textures, or returns an empty list
     ///     when the install cannot be found beside <paramref name="meshDirectory" />.
     /// </summary>
@@ -47,7 +62,7 @@ internal static class ArenaLevelPreview
             return [];
         }
 
-        var levelIndex = Math.Clamp(map.StartingLevelIndex, 0, map.Levels.Count - 1);
+        var levelIndex = PreviewLevelIndex(map);
         var level = map.Levels[levelIndex];
         var kind = ArenaLevelLibrary.KindOf(level);
         var stem = Path.GetFileNameWithoutExtension(name).ToUpperInvariant();
