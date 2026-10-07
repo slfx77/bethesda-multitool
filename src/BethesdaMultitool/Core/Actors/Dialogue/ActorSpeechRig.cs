@@ -1,0 +1,405 @@
+using System.Globalization;
+using System.Numerics;
+using System.Security.Cryptography;
+using BethesdaMultitool.Core.Formats.FaceGen.Tri;
+using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Media.Audio.Lip;
+
+namespace BethesdaMultitool.Core.Actors.Dialogue;
+
+/// <summary>
+///     Binds an actor's face parts to their speech morphs and evaluates per-part pre-skin poses from the 33 LIP
+///     channel weights (Shared docs/m5-lip-clock-binding.md:94-139).
+/// </summary>
+/// <remarks>
+///     <para>
+///         Each part's TRI is bound with <see cref="TriNifBinding.Bind" /> to the one geometry-data block whose exact
+///         indexed, oriented topology it matches; a block is never chosen by name, order or vertex count, and two
+///         matching blocks are reported ambiguous. Each of the 30 facial channels (tracks 0 to 29) resolves on each part
+///         under one explicit <see cref="FaceGenMorphNamePolicy" />; a missing channel on one part says nothing about the
+///         actor, and every candidate stays visible. The three head transform tracks (30 to 32) are never routed through
+///         the naming policy: they are reported unsupported and their weights are carried, unapplied, in every frame.
+///     </para>
+///     <para>
+///         Evaluation applies the mapped channels' weights through <see cref="TriGeometryBinding.Evaluate" />, which
+///         always starts from the part's own rest pose, so a frame never depends on an earlier frame. Poses are in each
+///         bound block's local frame, before skinning; normals, skinning and the head transforms are outside this
+///         component. The rig is immutable after creation and safe to evaluate from several threads.
+///     </para>
+/// </remarks>
+public sealed class ActorSpeechRig
+{
+    /// <summary>The facial channels (16 phonemes, then 14 modifiers) that can drive morphs.</summary>
+    public const int FacialChannelCount = 30;
+
+    /// <summary>The bound on geometry-data blocks tried when proving a unique topology match.</summary>
+    public const int MaximumGeometryCandidates = 64;
+
+    private readonly ActorSpeechPart[] _parts;
+    private readonly ActorSpeechPartKind[][] _carriers;
+
+    /// <summary>Takes ownership of the bound parts and precomputes which parts carry each channel.</summary>
+    private ActorSpeechRig(FaceGenMorphNamePolicy policy, ActorSpeechPart[] parts)
+    {
+        Policy = policy;
+        _parts = parts;
+        _carriers = new ActorSpeechPartKind[ChannelCount][];
+        for (var channel = 0; channel < ChannelCount; channel++)
+        {
+            var carriers = new List<ActorSpeechPartKind>();
+            foreach (var part in parts)
+            {
+                if (part.Status == ActorSpeechPartStatus.Bound &&
+                    part.Channels[channel].Status == ActorSpeechChannelStatus.Mapped)
+                {
+                    carriers.Add(part.Kind);
+                }
+            }
+
+            _carriers[channel] = carriers.ToArray();
+        }
+    }
+
+    /// <summary>The number of weights one sample carries: every LIP track, head transforms included.</summary>
+    public static int ChannelCount => LipTimeline.Tracks.Count;
+
+    /// <summary>The naming policy every part's channels were resolved under.</summary>
+    public FaceGenMorphNamePolicy Policy { get; }
+
+    /// <summary>Every supplied part in the caller's order, bound or not.</summary>
+    public IReadOnlyList<ActorSpeechPart> Parts => _parts;
+
+    /// <summary>Binds every supplied part; a part that cannot be bound is kept with its reason and contributes no pose.</summary>
+    /// <param name="sources">One source per part kind.</param>
+    /// <param name="policy">The explicit morph naming policy.</param>
+    /// <param name="cancellationToken">Cancels binding.</param>
+    /// <returns>The rig.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">A source is null or two sources name the same part kind.</exception>
+    public static ActorSpeechRig Create(IReadOnlyList<ActorSpeechPartSource> sources, FaceGenMorphNamePolicy policy,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        ArgumentNullException.ThrowIfNull(policy);
+        cancellationToken.ThrowIfCancellationRequested();
+        var kinds = new HashSet<ActorSpeechPartKind>();
+        var parts = new ActorSpeechPart[sources.Count];
+        for (var index = 0; index < sources.Count; index++)
+        {
+            var source = sources[index] ?? throw new ArgumentException("The part sources cannot contain null.", nameof(sources));
+            if (!kinds.Add(source.Kind))
+            {
+                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                    $"The part {source.Kind} is supplied more than once."), nameof(sources));
+            }
+
+            parts[index] = BindPart(source, policy, cancellationToken);
+        }
+
+        return new ActorSpeechRig(policy, parts);
+    }
+
+    /// <summary>Returns the bound parts on which a channel drives a morph, in the caller's part order.</summary>
+    /// <param name="channel">A LIP track index, 0 to 32.</param>
+    /// <returns>The carrying parts; empty for a head transform track or a channel no bound part maps.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The channel is outside the LIP tracks.</exception>
+    public IReadOnlyList<ActorSpeechPartKind> GetCarriers(int channel)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(channel);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(channel, ChannelCount);
+        return _carriers[channel];
+    }
+
+    /// <summary>Evaluates every bound part's pose for one sample of the 33 channel weights.</summary>
+    /// <param name="weights">The weights in LIP track order; at least <see cref="ChannelCount" /> long, all finite.</param>
+    /// <param name="cancellationToken">Cancels the evaluation.</param>
+    /// <returns>The poses, the copied weights and the channels that were not applied.</returns>
+    /// <exception cref="ArgumentException">The sample is too short or holds a non-finite weight.</exception>
+    public ActorSpeechFrame Evaluate(ReadOnlySpan<float> weights, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (weights.Length < ChannelCount)
+        {
+            throw new ArgumentException("A sample must hold one weight per LIP track.", nameof(weights));
+        }
+
+        var sample = weights[..ChannelCount].ToArray();
+        foreach (var weight in sample)
+        {
+            if (!float.IsFinite(weight))
+            {
+                throw new ArgumentException("Every channel weight must be finite.", nameof(weights));
+            }
+        }
+
+        var poses = new Dictionary<ActorSpeechPartKind, Vector3[]>();
+        var selected = new List<TriMorphWeight>(FacialChannelCount);
+        foreach (var part in _parts)
+        {
+            if (part.Status != ActorSpeechPartStatus.Bound)
+            {
+                continue;
+            }
+
+            selected.Clear();
+            for (var channel = 0; channel < FacialChannelCount; channel++)
+            {
+                var row = part.Channels[channel];
+                if (row.Status == ActorSpeechChannelStatus.Mapped && row.Morph is { } morph && sample[channel] != 0f)
+                {
+                    selected.Add(new TriMorphWeight(morph, sample[channel]));
+                }
+            }
+
+            poses[part.Kind] = part.Evaluate(selected.ToArray(), cancellationToken);
+        }
+
+        var unapplied = new List<int>();
+        for (var channel = 0; channel < FacialChannelCount; channel++)
+        {
+            if (sample[channel] != 0f && _carriers[channel].Length == 0)
+            {
+                unapplied.Add(channel);
+            }
+        }
+
+        return new ActorSpeechFrame(sample, poses, unapplied.ToArray());
+    }
+
+    /// <summary>Reads the TRI, resolves its channels, then proves the geometry block and fixes the rest pose.</summary>
+    private static ActorSpeechPart BindPart(ActorSpeechPartSource source, FaceGenMorphNamePolicy policy,
+        CancellationToken cancellationToken)
+    {
+        var nifSha = Convert.ToHexString(SHA256.HashData(source.NifBytes.Span));
+        var triSha = Convert.ToHexString(SHA256.HashData(source.TriBytes.Span));
+        TriDocument document;
+        try
+        {
+            document = TriReader.Read(source.TriBytes.Span, cancellationToken);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or NotSupportedException)
+        {
+            return Unbound(source, ActorSpeechPartStatus.Unreadable, "The TRI is unreadable: " + exception.Message,
+                nifSha, triSha, null, [], [], [], []);
+        }
+
+        var channels = ResolveChannels(document, policy);
+        var undriven = UndrivenMorphs(document, channels);
+        var domainLength = document.Header.VertexCount + document.Header.StatisticalVertexCount;
+        if (source.Shape is { } shape && shape.Displacements.Length != domainLength)
+        {
+            return Unbound(source, ActorSpeechPartStatus.ShapeMismatch, string.Create(CultureInfo.InvariantCulture,
+                    $"The shape supplies {shape.Displacements.Length} displacements but the TRI's V+K domain is {domainLength}; no shape is substituted."),
+                nifSha, triSha, document, [], [], channels, undriven);
+        }
+
+        var reference = ReferenceDomain(document, source.Shape);
+        NifInfo? nif;
+        try
+        {
+            nif = NifParser.Parse(source.NifArray);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return Unbound(source, ActorSpeechPartStatus.Unreadable, "The NIF is unreadable: " + exception.Message,
+                nifSha, triSha, document, [], [], channels, undriven);
+        }
+
+        if (nif is null || nif.IsBigEndian)
+        {
+            return Unbound(source, ActorSpeechPartStatus.Unreadable, nif is null
+                    ? "The NIF is not a supported NIF."
+                    : "The NIF is big-endian; the binding accepts only little-endian source geometry.",
+                nifSha, triSha, document, [], [], channels, undriven);
+        }
+
+        if (CollectCandidates(source, nif, out var tried, out var failure) is { } refusal)
+        {
+            return Unbound(source, refusal, failure!, nifSha, triSha, document, [], tried, channels, undriven);
+        }
+
+        var matches = new List<TriGeometryBinding>();
+        string? firstRejection = null;
+        foreach (var blockIndex in tried)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                matches.Add(TriNifBinding.Bind(source.NifArray, source.NifLocator, blockIndex, document, reference,
+                    cancellationToken));
+            }
+            catch (Exception exception) when (exception is InvalidDataException or NotSupportedException)
+            {
+                firstRejection ??= string.Create(CultureInfo.InvariantCulture, $"block {blockIndex}: {exception.Message}");
+            }
+        }
+
+        var matching = matches.Select(static match => match.GeometryBlockIndex).ToArray();
+        if (matches.Count == 0)
+        {
+            var reason = source.GeometryBlockIndex is not null
+                ? "The explicitly selected block does not carry the TRI's exact topology (" + firstRejection + ")."
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"None of the {tried.Length} geometry-data blocks carries the TRI's exact indexed topology (first rejection: {firstRejection ?? "none tried"}).");
+            return Unbound(source, ActorSpeechPartStatus.NoGeometryMatch, reason, nifSha, triSha, document, [], tried,
+                channels, undriven);
+        }
+
+        if (matches.Count > 1)
+        {
+            return Unbound(source, ActorSpeechPartStatus.AmbiguousGeometry, string.Create(CultureInfo.InvariantCulture,
+                    $"Geometry-data blocks {string.Join(", ", matching)} all carry the TRI's topology; none is chosen."),
+                nifSha, triSha, document, matching, tried, channels, undriven);
+        }
+
+        var binding = matches[0];
+        Vector3[]? offsets = null;
+        if (source.Shape is not null)
+        {
+            offsets = source.Shape.Displacements.Span[..document.Header.VertexCount].ToArray();
+        }
+
+        var rest = binding.Evaluate([], cancellationToken);
+        if (offsets is not null)
+        {
+            for (var vertex = 0; vertex < rest.Length; vertex++)
+            {
+                rest[vertex] += offsets[vertex];
+            }
+        }
+
+        var bound = string.Create(CultureInfo.InvariantCulture,
+            $"Block {binding.GeometryBlockIndex} is the only one of {tried.Length} tried that carries the TRI's exact topology.");
+        return new ActorSpeechPart(source.Kind, ActorSpeechPartStatus.Bound, bound, source.NifLocator, nifSha,
+            source.TriLocator, triSha, document, binding, matching, tried, channels, undriven,
+            source.Shape?.Provenance, rest, offsets);
+    }
+
+    /// <summary>
+    ///     Lists the geometry-data blocks to try: the explicit block alone, or every NiTriShapeData and NiTriStripsData
+    ///     block in source order, bounded by <see cref="MaximumGeometryCandidates" />.
+    /// </summary>
+    /// <returns>Null when the blocks can be tried, else the status that refuses the part, with its reason.</returns>
+    private static ActorSpeechPartStatus? CollectCandidates(ActorSpeechPartSource source, NifInfo nif, out int[] tried,
+        out string? failure)
+    {
+        if (source.GeometryBlockIndex is { } explicitIndex)
+        {
+            tried = [explicitIndex];
+            if (explicitIndex < nif.Blocks.Count)
+            {
+                failure = null;
+                return null;
+            }
+
+            failure = string.Create(CultureInfo.InvariantCulture,
+                $"The explicitly selected block {explicitIndex} is outside the NIF's {nif.Blocks.Count} blocks.");
+            return ActorSpeechPartStatus.NoGeometryMatch;
+        }
+
+        var candidates = new List<int>();
+        for (var index = 0; index < nif.Blocks.Count; index++)
+        {
+            if (nif.Blocks[index].TypeName is "NiTriShapeData" or "NiTriStripsData")
+            {
+                candidates.Add(index);
+            }
+        }
+
+        tried = candidates.ToArray();
+        if (tried.Length <= MaximumGeometryCandidates)
+        {
+            failure = null;
+            return null;
+        }
+
+        failure = string.Create(CultureInfo.InvariantCulture,
+            $"The NIF holds {tried.Length} geometry-data blocks, more than the {MaximumGeometryCandidates} this rig proves uniqueness over.");
+        return ActorSpeechPartStatus.Unreadable;
+    }
+
+    /// <summary>Concatenates the TRI's V base and K statistical coordinates, displaced by the actor shape when supplied.</summary>
+    private static Vector3[] ReferenceDomain(TriDocument document, ActorSpeechShape? shape)
+    {
+        Vector3[] reference = [.. document.Vertices.Span, .. document.StatisticalVertices.Span];
+        if (shape is not null)
+        {
+            var displacements = shape.Displacements.Span;
+            for (var index = 0; index < reference.Length; index++)
+            {
+                reference[index] += displacements[index];
+            }
+        }
+
+        return reference;
+    }
+
+    /// <summary>Resolves the 30 facial channels under the policy and marks the three head transform tracks unsupported.</summary>
+    private static ActorSpeechChannelBinding[] ResolveChannels(TriDocument document, FaceGenMorphNamePolicy policy)
+    {
+        var rows = new ActorSpeechChannelBinding[ChannelCount];
+        for (var channel = 0; channel < rows.Length; channel++)
+        {
+            var name = LipTimeline.Tracks[channel].Name;
+            if (channel >= FacialChannelCount)
+            {
+                rows[channel] = new ActorSpeechChannelBinding(channel, name,
+                    ActorSpeechChannelStatus.HeadTransformUnsupported, null, false, [], [],
+                    "A head transform track is not a morph channel; this rig carries its weight but does not apply it.");
+                continue;
+            }
+
+            var resolution = policy.Resolve(document, name);
+            var status = resolution.Status switch
+            {
+                FaceGenMorphNameStatus.Mapped => ActorSpeechChannelStatus.Mapped,
+                FaceGenMorphNameStatus.Ambiguous => ActorSpeechChannelStatus.Ambiguous,
+                _ => ActorSpeechChannelStatus.Missing
+            };
+            TriMorphReference[] candidates = [.. resolution.CanonicalCandidates, .. resolution.CompatibilityCandidates];
+            rows[channel] = new ActorSpeechChannelBinding(channel, name, status, resolution.Morph,
+                resolution.UsedEeCompatibility, candidates, resolution.Conflicts.ToArray(), resolution.Reason);
+        }
+
+        return rows;
+    }
+
+    /// <summary>Lists every source morph no channel selects, as family:label in source order.</summary>
+    private static string[] UndrivenMorphs(TriDocument document, ActorSpeechChannelBinding[] channels)
+    {
+        var driven = new HashSet<TriMorphReference>();
+        foreach (var row in channels)
+        {
+            if (row.Morph is { } morph)
+            {
+                driven.Add(morph);
+            }
+        }
+
+        var result = new List<string>();
+        for (var index = 0; index < document.DifferentialMorphs.Count; index++)
+        {
+            if (!driven.Contains(new TriMorphReference(TriMorphKind.Differential, index)))
+            {
+                result.Add("differential:" + document.DifferentialMorphs[index].Label.Text);
+            }
+        }
+
+        for (var index = 0; index < document.StatisticalMorphs.Count; index++)
+        {
+            if (!driven.Contains(new TriMorphReference(TriMorphKind.Statistical, index)))
+            {
+                result.Add("statistical:" + document.StatisticalMorphs[index].Label.Text);
+            }
+        }
+
+        return result.ToArray();
+    }
+
+    /// <summary>Builds a part row that contributes no pose.</summary>
+    private static ActorSpeechPart Unbound(ActorSpeechPartSource source, ActorSpeechPartStatus status, string reason,
+        string nifSha, string triSha, TriDocument? document, int[] matching, int[] tried,
+        ActorSpeechChannelBinding[] channels, string[] undriven) =>
+        new(source.Kind, status, reason, source.NifLocator, nifSha, source.TriLocator, triSha, document, null, matching,
+            tried, channels, undriven, source.Shape?.Provenance, [], null);
+}
