@@ -38,6 +38,37 @@ internal static class ClassicCompanionDirectory
     }
 
     /// <summary>
+    ///     Where <paramref name="node" />'s own file sits on disk, or null when it has none there: a folder, an entry
+    ///     read out of an archive, or an entry whose layer and path do not name an existing file.
+    ///     <para>
+    ///         Redguard walks from here to its <c>WORLD.INI</c>. The opened directory is not always above it: a Steam
+    ///         install opened at its wrapper folder keeps the game one level DOWN, in <c>Redguard</c>, and Explore opens
+    ///         that wrapper as a plain folder, so only the map's own location reaches the data root.
+    ///     </para>
+    /// </summary>
+    /// <param name="session">The session <paramref name="node" /> belongs to.</param>
+    /// <param name="node">The selected node.</param>
+    /// <returns>The host path of the copy the session reads, or null.</returns>
+    public static string? LooseFilePath(AssetBrowseSession session, AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(node);
+
+        if (node.Kind == AssetNodeKind.Folder || session.FileSystem.TryStat(node.VirtualPath) is not { } entry
+            || !Directory.Exists(entry.Source))
+        {
+            return null;
+        }
+
+        // A loose layer labels its entries with its root directory, and that root joined to the entry's path names
+        // the file. An archive's label is the archive file, and a prefixed layer's path carries its mount name, so
+        // neither joins to a file and both fall out here as null.
+        return HostPath.TryResolveExisting(entry.Source, entry.Path) is { } path && File.Exists(path)
+            ? Path.GetFullPath(path)
+            : null;
+    }
+
+    /// <summary>
     ///     The directory a game's archives are read from: for an opened install root whose profile names a
     ///     <see cref="GameProfile.ClassicLooseRoot" /> that exists, that directory; otherwise
     ///     <see cref="SourceDirectory" />. The loose root is resolved the way

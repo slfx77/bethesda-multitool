@@ -48,6 +48,27 @@ internal static class AssetLevel2DSource
         return Level2DViewPolicy.Supports(node.Name);
     }
 
+    /// <summary>
+    ///     What the Maps pane says while <paramref name="node" /> is selected, when the 3D level pane claimed it and this
+    ///     pane cannot draw it; null otherwise, which leaves the pane's own view or idle prompt in place.
+    ///     <para>
+    ///         ⛔ For a level that exists only in 3D (a Redguard map, a Daggerfall block, a Battlespire level) the pane
+    ///         kept asking to "Select a map file in Assets" while one was selected there, which the owner's review of
+    ///         9630ad44 reported as Redguard maps not displaying. Those levels are drawn in the Assets Preview panel.
+    ///     </para>
+    /// </summary>
+    /// <param name="node">The selected node.</param>
+    /// <param name="isThreeDimensionalLevel">Whether <see cref="ClassicLevelPreviewSource.CanPreview" /> claimed it.</param>
+    /// <returns>The line to show, or null.</returns>
+    public static string? ThreeDimensionalOnlyNote(AssetNode node, bool isThreeDimensionalLevel)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        return isThreeDimensionalLevel && node.Kind != AssetNodeKind.Folder && !CanOpen(node)
+            ? $"{node.Name} has no 2D map. Its 3D view is in the Assets Preview panel."
+            : null;
+    }
+
     /// <summary>Builds the source for a node, or returns null when it is not a level this can show.</summary>
     public static ILevel2DSource? TryOpen(
         AssetBrowseSession session, AssetNode node, CancellationToken cancellationToken = default)

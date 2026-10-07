@@ -585,6 +585,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     {
         var session = _session;
         var isLevel = session is not null && ClassicLevelPreviewSource.CanPreview(session, node);
+        if (AssetLevel2DSource.ThreeDimensionalOnlyNote(node, isLevel) is { } mapsNote)
+        {
+            // ShowLevel2D has just put up the idle prompt, which asks for a map file while one is selected; a level
+            // that exists only in 3D says where it is shown instead.
+            MapViewerPlaceholder.Text = mapsNote;
+        }
+
         if (session is null || (!isLevel && !ClassicMeshPreviewSource.CanPreview(session, node)))
         {
             HideMesh();
@@ -612,18 +619,18 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 }
 
                 // Realize the deferred control only now that there is something to show in it.
-                _meshViewer ??= FindName(nameof(MeshSceneViewer)) as BethesdaSceneViewerControl;
-                if (_meshViewer is null)
+                var viewer = RealizeMeshViewer();
+                if (viewer is null)
                 {
                     SetPreviewStatus("3D viewer unavailable.");
                     return;
                 }
 
                 // The viewer observes no ancestor visibility; a collapsed preview pane keeps it paused.
-                _meshViewer.SetPresentationActive(!_previewCollapsed);
+                viewer.SetPresentationActive(!_previewCollapsed);
                 AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
-                _meshViewer.Visibility = Visibility.Visible;
-                _meshViewer.SetScene(scene);
+                viewer.Visibility = Visibility.Visible;
+                viewer.SetScene(scene);
 
                 // A source note states an approximation the assembler made (a Redguard placeholder drawn in
                 // its keyframe pose, for one); it is shown, never dropped.
@@ -631,6 +638,26 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     ? $"{node.Name} - {scene.Nodes.Count:N0} node(s)"
                     : $"{node.Name} - {scene.Nodes.Count:N0} node(s) - {string.Join("; ", scene.SourceNotes)}");
             });
+    }
+
+    /// <summary>
+    ///     Realizes the deferred 3D viewer once and attaches the native render session it draws through: the same
+    ///     session the Mesh and NPC viewers attach in their tabs' constructors.
+    ///     <para>
+    ///         ⛔ The viewer was realized and handed scenes with no session attached. A viewer without one configures
+    ///         no native viewport, so it held every scene behind "Waiting for the native Bethesda renderer session."
+    ///         and drew nothing: no mesh or level opened in Assets (a Redguard map, an Arena .MIF, a Daggerfall block,
+    ///         a Battlespire level) ever displayed, while the status line reported the scene's node count.
+    ///     </para>
+    /// </summary>
+    /// <returns>The realized viewer, or null when the deferred element could not be realized.</returns>
+    private BethesdaSceneViewerControl? RealizeMeshViewer()
+    {
+        if (_meshViewer is not null) return _meshViewer;
+        if (FindName(nameof(MeshSceneViewer)) is not BethesdaSceneViewerControl viewer) return null;
+        viewer.AttachRenderSession(new BethesdaViewerRenderSession12());
+        _meshViewer = viewer;
+        return viewer;
     }
 
     /// <summary>Builds one node and its subtree, registering every instance so the type filter can reuse it.</summary>

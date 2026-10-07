@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
 using Xunit;
 
@@ -13,6 +15,12 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 ///         root under an opened install root, keep an opened archive's own directory, and never walk above an
 ///         opened directory. The Bucket-B tests in <c>ClassicLevelPreviewSourceTests</c> run the same rule
 ///         against the real installs.
+///     </para>
+///     <para>
+///         ⛔ Redguard's data root is found by walking UP to <c>WORLD.INI</c>, and from a Steam install opened at its
+///         wrapper folder the opened directory is one level ABOVE the game, so the walk met nothing and every map
+///         resolved no geometry. <see cref="ClassicCompanionDirectory.LooseFilePath" /> starts the walk at the map's
+///         own file instead; <c>ClassicLevelPreviewSourceRedguardTests</c> runs it against the real install.
 ///     </para>
 /// </summary>
 public sealed class ClassicCompanionDirectoryTests : IDisposable
@@ -85,5 +93,74 @@ public sealed class ClassicCompanionDirectoryTests : IDisposable
         var redguard = Directory.CreateDirectory(Path.Combine(_root, "Redguard")).FullName;
 
         Assert.Equal(redguard, ClassicCompanionDirectory.SourceDirectory(redguard));
+    }
+
+    private static AssetNode? FindLeaf(AssetNode node, string name)
+    {
+        if (node.Kind != AssetNodeKind.Folder && node.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        {
+            return node;
+        }
+
+        foreach (var child in node.Children)
+        {
+            if (FindLeaf(child, name) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    [Fact]
+    public void AMapUnderAnOpenedWrapperFolderNamesItsOwnFile_WhichReachesTheDataRoot()
+    {
+        // The Steam layout Explore opens as a plain folder: the wrapper holds the install one level DOWN.
+        var wrapper = Directory.CreateDirectory(Path.Combine(_root, "The Elder Scrolls Adventures Redguard")).FullName;
+        var install = Directory.CreateDirectory(Path.Combine(wrapper, "Redguard")).FullName;
+        var maps = Directory.CreateDirectory(Path.Combine(install, "maps")).FullName;
+        File.WriteAllBytes(Path.Combine(install, RedguardLevelLoader.RegistryFileName), [0]);
+        var map = Path.Combine(maps, "ISLAND.RGM");
+        File.WriteAllBytes(map, [1, 2, 3]);
+
+        using var session = AssetBrowseSession.OpenFolder(wrapper);
+        var node = FindLeaf(session.Root, "ISLAND.RGM");
+        Assert.NotNull(node);
+        Assert.Equal(@"Redguard\maps\ISLAND.RGM", node.VirtualPath);
+
+        var file = ClassicCompanionDirectory.LooseFilePath(session, node);
+        Assert.Equal(map, file);
+        Assert.Equal(install, RedguardLevelLoader.FindDataRoot(file!));
+
+        // ⛔ The control: the walk the preview made before, from the opened directory, never meets WORLD.INI here.
+        var opened = ClassicCompanionDirectory.SourceDirectory(session.SourcePath);
+        Assert.Equal(wrapper, opened);
+        Assert.Null(RedguardLevelLoader.FindDataRoot(opened!));
+
+        // A folder has no file of its own.
+        Assert.Null(ClassicCompanionDirectory.LooseFilePath(session, session.Root));
+    }
+
+    [Fact]
+    public void AnEntryReadOutOfAnArchiveHasNoFileOfItsOwn()
+    {
+        var archive = Path.Combine(_root, "maps.zip");
+        using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        using (var stream = zip.CreateEntry("maps/ISLAND.RGM").Open())
+        {
+            stream.Write("RGM"u8);
+        }
+
+        // A loose copy sits exactly where joining the archive's directory to the entry's path would point, so a rule
+        // that joined paths instead of asking which layer holds the entry would hand it back.
+        var decoy = Directory.CreateDirectory(Path.Combine(_root, "maps")).FullName;
+        File.WriteAllBytes(Path.Combine(decoy, "ISLAND.RGM"), [4]);
+
+        using var session = AssetBrowseSession.OpenArchive(archive);
+        var node = FindLeaf(session.Root, "ISLAND.RGM");
+        Assert.NotNull(node);
+
+        Assert.Null(ClassicCompanionDirectory.LooseFilePath(session, node));
     }
 }
