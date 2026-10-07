@@ -380,6 +380,7 @@ public sealed partial class SingleFileTab
 
     private async void EsmSearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        var workflowStatus = CaptureStatus();
         if (_suppressSearchTextChanged) return; // programmatic set — JumpToNodeViaFilter filters itself
 
         var query = EsmSearchBox.Text?.Trim() ?? "";
@@ -403,7 +404,7 @@ public sealed partial class SingleFileTab
         {
             // Restore full tree view immediately (no debounce for clearing)
             RebuildTreeViewFromSource();
-            StatusTextBlock.Text = "";
+            workflowStatus?.SetStatus("");
             return;
         }
 
@@ -420,7 +421,7 @@ public sealed partial class SingleFileTab
         // Ensure all children are loaded before filtering (lazy loading)
         if (!_flatListBuilt)
         {
-            MainWindow.Instance?.SetLocalizedStatus("Status_BuildingSearchIndex");
+            workflowStatus?.SetStatusResource("Status_BuildingSearchIndex");
             var resolver = _session.EffectiveResolver;
             var tree = _esmBrowserTree;
             var allRecords = _session.EffectiveRecords;
@@ -440,9 +441,9 @@ public sealed partial class SingleFileTab
 
         // Filter tree and rebuild with only matching records
         var matchCount = FilterAndRebuildTreeView(query);
-        StatusTextBlock.Text = matchCount > 0
+        workflowStatus?.SetStatus(matchCount > 0
             ? $"Found {matchCount:N0} matching records"
-            : "No matches found";
+            : "No matches found");
     }
 
     private void EsmSortComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

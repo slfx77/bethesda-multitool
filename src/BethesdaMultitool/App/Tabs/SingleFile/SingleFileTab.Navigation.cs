@@ -273,9 +273,10 @@ public sealed partial class SingleFileTab
         _isNavigating = false;
     }
 
-    private void UpdateUnifiedNavButtons()
+    /// <summary>Projects this document's history only when its owning pane has navigation authority.</summary>
+    internal void UpdateUnifiedNavButtons()
     {
-        MainWindow.Instance?.SetNavButtonStates(
+        MainWindow.Instance?.SetNavButtonStates(this,
             _unifiedBackStack.Count > 0,
             _unifiedForwardStack.Count > 0);
     }
@@ -298,6 +299,7 @@ public sealed partial class SingleFileTab
     private async void NavigateToFormId(uint formId)
 #pragma warning restore S3168
     {
+        var workflowStatus = CaptureStatus();
         // Push current location before navigating
         if (!_isNavigating)
         {
@@ -339,7 +341,7 @@ public sealed partial class SingleFileTab
                 ParseProgressBar.Visibility = Visibility.Visible;
                 ParseProgressBar.IsIndeterminate = true;
                 RuntimeLocalization.SetText(ParseStatusText, "Status_BuildingNavIndex");
-                MainWindow.Instance?.SetLocalizedStatus("Status_BuildingNavIndex");
+                workflowStatus?.SetStatusResource("Status_BuildingNavIndex");
                 try
                 {
                     await _formIdBuildTask;
@@ -349,7 +351,7 @@ public sealed partial class SingleFileTab
                     ParseProgressBar.Visibility = Visibility.Collapsed;
                     ParseProgressBar.IsIndeterminate = false;
                     RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "");
-                    StatusTextBlock.Text = "";
+                    workflowStatus?.SetStatus("");
                 }
             }
 

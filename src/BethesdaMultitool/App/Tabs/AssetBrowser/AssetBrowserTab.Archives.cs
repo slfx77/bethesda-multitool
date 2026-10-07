@@ -18,15 +18,14 @@ public sealed partial class AssetBrowserTab
             : null;
 
     /// <summary>Refreshes the explicit command without opening or copying an archive payload.</summary>
-    private void UpdateArchiveOpenCommand() => OpenSelectedArchiveButton.IsEnabled = CurrentArchiveOpenRequest() is not null;
+    private void UpdateArchiveOpenCommand() => OpenSelectedArchiveButton.IsEnabled = ArchiveOpenRequested is not null && CurrentArchiveOpenRequest() is not null;
 
     /// <summary>Revalidates the source at invocation and delegates replacement to its existing owner.</summary>
     /// <param name="sender">The explicit archive-open button.</param>
     /// <param name="args">The native invocation.</param>
-    private async void OpenSelectedArchive_Click(object sender, RoutedEventArgs args)
+    private void OpenSelectedArchive_Click(object sender, RoutedEventArgs args)
     {
         if (CurrentArchiveOpenRequest() is not { } request) return;
-        if (ArchiveOpenRequested is { } handler) handler(request);
-        else await OpenFromLaunchArgumentAsync(request.Path);
+        ArchiveOpenRequested?.Invoke(request);
     }
 }

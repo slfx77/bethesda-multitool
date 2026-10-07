@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Ui;
+using Slfx77.Multitool.Core.Workflows;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.WinUI.Localization;
 using Slfx77.Multitool.WinUI.Settings;
@@ -27,6 +29,11 @@ public sealed partial class MainWindow : Window
     private Task? _shutdownTask;
     private Direct3D12Graphics? _nativeGraphics;
     private bool _isClosing;
+    private WorkflowStatusController? _workflowStatus;
+    private FrameworkElement? _activeContent;
+    private string? _activeStatusPane;
+    private readonly Dictionary<object, (FrameworkElement Content, string? StatusPane, Action? Refresh)> _retainedPanes =
+        new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, SolidColorBrush> _captionShortcutBrushes = new(StringComparer.Ordinal);
     private bool _captionShortcutLayoutPending;
     private int _captionInputDiagnosticsRemaining = 8;
@@ -102,11 +109,14 @@ public sealed partial class MainWindow : Window
         ExploreNavigationItem.Tag = "Explore";
             Slfx77.Multitool.WinUI.Localization.Localization.SetContext((FrameworkElement)Content, Localization);
             RecoveryFileTabContent.ConfigureWorkspaceHost(recovery: true);
+            InitializeRetainedPanes();
+            var assetStatus = _workflowStatus!.CreateReporter(ExploreViewPolicy.AssetsPane, () => !_isClosing);
             var nativeWindow = new WindowWorkflowServices(this, Localization,
-                SetStatus, SetLocalizedStatus, ReportNativeWorkflowFailure);
+                assetStatus.SetStatus, assetStatus.SetStatusResource, ReportNativeWorkflowFailure);
             _nativeGraphics = new Direct3D12Graphics();
             ExploreTabContent.EnableShadowkeyPreview(_nativeGraphics, nativeWindow);
             InitializeExploreNavigation();
+            UpdatePresentedPane();
             Strings.Display.Changed += OnDisplayLanguageChanged;
             SettingsTabContent.InitializePreferences(Content as FrameworkElement);
             Closed += MainWindow_Closed;
@@ -180,7 +190,9 @@ public sealed partial class MainWindow : Window
         {
             // A failed scene or thumbnail drain retains the same terminal ownership boundary.
             // Keep its source/window prerequisites and disabled tree; do not imply a release retry.
-            SetLocalizedStatus("WindowResources_CloseBlocked.Text");
+            // This terminal notice belongs to the closing window itself. Ordinary queued pane reporters
+            // are already revoked; the failed retirement barrier deliberately retains these display owners.
+            PublishStatus(WorkflowStatusMessage.Resource("WindowResources_CloseBlocked.Text"));
             return;
         }
         try { Close(); }
@@ -258,16 +270,19 @@ public sealed partial class MainWindow : Window
     {
         Title = Strings.Get("AppTitle.Text");
         ApplicationFrame.Title = Title;
-        ExploreTabContent.RefreshLocalization();
-        RecoveryFileTabContent.RefreshLocalization();
-        NifConverterTabContent.RefreshLocalization();
+        // The Shared controller refreshes bindings in every retained tab, including hidden ones.
+        // Registrations also refresh dynamic viewer text that is not a dependency-property binding.
+        foreach (var pane in _retainedPanes.Values)
+        {
+            pane.Refresh?.Invoke();
+        }
     }
 
     /// <summary>Publishes a keyed global status that can be reformatted without rerunning its operation.</summary>
     /// <param name="key">The UI resource identifier.</param>
     /// <param name="arguments">Immutable status arguments.</param>
     internal void SetLocalizedStatus(string key, params object?[] arguments)
-        => RuntimeLocalization.SetText(GlobalStatusTextBlock, key, arguments);
+        => _workflowStatus?.SetWindowMessage(WorkflowStatusMessage.Resource(key, arguments));
 
     // ── Global keyboard shortcuts ──
 
@@ -615,7 +630,10 @@ public sealed partial class MainWindow : Window
         }
         var onShortcut = IsInsideCaptionShortcut(args.Point);
         LogCaptionInputEvent("tapped", NonClientRegionKind.Caption, args.Point, args.PointerDeviceType, onShortcut, true);
-        if (_isClosing) return;
+        if (_isClosing)
+        {
+            return;
+        }
         _captionShortcutPressed = false;
         if (args.PointerDeviceType != PointerDeviceType.Mouse) _captionShortcutHovered = false;
         ApplyCaptionShortcutVisualState();
@@ -882,115 +900,174 @@ public sealed partial class MainWindow : Window
 
     // ── Title bar navigation buttons ──
 
+    /// <summary>Routes title-bar history only to the currently presented record pane.</summary>
     private void NavBack_Click(object sender, RoutedEventArgs e)
     {
-        ExploreTabContent.Records.UnifiedBack_Click(sender, e);
+        if (ExploreViewPolicy.OwnsRecordNavigation(CurrentStatusPane))
+        {
+            ExploreTabContent.Records.UnifiedBack_Click(sender, e);
+        }
     }
 
+    /// <summary>Routes title-bar forward history only to the currently presented record pane.</summary>
     private void NavForward_Click(object sender, RoutedEventArgs e)
     {
-        ExploreTabContent.Records.UnifiedForward_Click(sender, e);
+        if (ExploreViewPolicy.OwnsRecordNavigation(CurrentStatusPane))
+        {
+            ExploreTabContent.Records.UnifiedForward_Click(sender, e);
+        }
     }
 
-    internal void SetNavButtonStates(bool backEnabled, bool forwardEnabled)
+    /// <summary>Accepts history state only from the retained Explore document while its pane is active.</summary>
+    /// <param name="owner">The document whose history changed.</param>
+    /// <param name="backEnabled">Whether that document can navigate back.</param>
+    /// <param name="forwardEnabled">Whether that document can navigate forward.</param>
+    internal void SetNavButtonStates(SingleFileTab owner, bool backEnabled, bool forwardEnabled)
     {
+        if (!ReferenceEquals(owner, ExploreTabContent.Records) ||
+            !ExploreViewPolicy.OwnsRecordNavigation(CurrentStatusPane))
+        {
+            return;
+        }
         NavBackButton.IsEnabled = backEnabled;
         NavForwardButton.IsEnabled = forwardEnabled;
     }
 
-    private void UpdateNavButtonVisibility(string? tag)
+    /// <summary>Reads the settled Explore pane or the retained global destination's status identity.</summary>
+    private string? CurrentStatusPane => ReferenceEquals(_activeContent, ExploreTabContent)
+        ? ExploreTabContent.EffectivePaneId : _activeStatusPane;
+
+    /// <summary>Registers global destinations once; navigation subsequently accepts only their exact item identities.</summary>
+    private void InitializeRetainedPanes()
     {
-        NavButtonPanel.Visibility = tag == "Explore" ? Visibility.Visible : Visibility.Collapsed;
+        _retainedPanes.Add(ExploreNavigationItem, (ExploreTabContent, null, ExploreTabContent.RefreshLocalization));
+        _retainedPanes.Add(ApplicationFrame.SettingsNavigationItem, (SettingsTabContent, null, null));
+        var tools = new Dictionary<string, (FrameworkElement Content, string? StatusPane, Action? Refresh)>(StringComparer.Ordinal)
+        {
+            ["RecoveryFile"] = (RecoveryFileTabContent, "RecoveryFile", RecoveryFileTabContent.RefreshLocalization),
+            ["BatchMode"] = (BatchModeTabContent, "BatchMode", null),
+            ["NifConverter"] = (NifConverterTabContent, "NifConverter", NifConverterTabContent.RefreshLocalization),
+            ["DdxConverter"] = (DdxConverterTabContent, "DdxConverter", null),
+            ["BsaExtractor"] = (BsaExtractorTabContent, "BsaExtractor", null),
+            ["Repacker"] = (RepackerTabContent, "Repacker", null),
+            ["DmpToEsmConverter"] = (DmpToEsmConverterTabContent, "DmpToEsmConverter", null),
+            ["Diagnostics"] = (DiagnosticsTabContent, "Diagnostics", null)
+        };
+        foreach (var item in ApplicationFrame.ToolItems.Concat(ApplicationFrame.FooterItems).OfType<NavigationViewItem>())
+        {
+            if (item.Tag is string id && tools.TryGetValue(id, out var pane))
+            {
+                _retainedPanes.Add(item, pane);
+            }
+        }
+        _workflowStatus = new WorkflowStatusController(
+            tools.Keys.Concat([ExploreViewPolicy.DataPane, ExploreViewPolicy.AssetsPane]),
+            DispatchStatus, PublishStatus, () => _isClosing);
+        ExploreTabContent.Records.ConfigureStatus(_workflowStatus, ExploreViewPolicy.DataPane);
+        RecoveryFileTabContent.ConfigureStatus(_workflowStatus, "RecoveryFile");
+        DiagnosticsTabContent.ConfigureStatus(_workflowStatus.CreateReporter("Diagnostics", () => !_isClosing));
+        // XAML shows Explore first; the initial NavigationView selection confirms or replaces this default.
+        _activeContent = ExploreTabContent;
     }
 
-    /// <summary>Mounts shared views once in the sidebar and follows view changes only while Explore is active.</summary>
+    /// <summary>Uses the existing window dispatcher to serialize status authority checks with source replacement.</summary>
+    /// <param name="callback">The Shared controller's queued mutation.</param>
+    private void DispatchStatus(Action callback)
+    {
+        if (DispatcherQueue.HasThreadAccess)
+        {
+            callback();
+        }
+        else
+        {
+            DispatcherQueue.TryEnqueue(() => callback());
+        }
+    }
+
+    /// <summary>Formats captured status resources through the existing live localization owner.</summary>
+    /// <param name="message">The active valid pane message, explicit window message, or clear.</param>
+    private void PublishStatus(WorkflowStatusMessage? message)
+    {
+        if (message?.ResourceKey is { } key)
+        {
+            RuntimeLocalization.SetText(GlobalStatusTextBlock, key, message.Arguments.ToArray());
+        }
+        else
+        {
+            RuntimeLocalization.SetRaw(GlobalStatusTextBlock, TextBlock.TextProperty, message?.Text ?? string.Empty);
+        }
+    }
+
+    /// <summary>Mounts shared routes once and observes requested navigation separately from settled presentation.</summary>
     private void InitializeExploreNavigation()
     {
-        foreach (var item in ExploreTabContent.NavigationItems) ExploreNavigationItem.MenuItems.Add(item);
-        ExploreTabContent.SelectedViewChanged += OnExploreViewChanged;
+        foreach (var item in ExploreTabContent.NavigationItems)
+        {
+            ExploreNavigationItem.MenuItems.Add(item);
+        }
+        ExploreTabContent.NavigationSelectionChanged += OnExploreNavigationChanged;
+        ExploreTabContent.EffectivePresentationChanged += OnExplorePresentationChanged;
         NavView.SelectedItem = ExploreTabContent.SelectedNavigationItem;
     }
 
-    /// <summary>Reflects record/map links and source-driven view changes without leaving an active recovery workflow.</summary>
-    private void OnExploreViewChanged(object? sender, string view)
+    /// <summary>Reflects record/map links without stealing navigation from an independent tool or Recovery operation.</summary>
+    private void OnExploreNavigationChanged(object? sender, EventArgs args)
     {
-        if (_isClosing)
+        if (_isClosing || !ReferenceEquals(_activeContent, ExploreTabContent))
         {
             return;
         }
-        if (ExploreTabContent.Visibility != Visibility.Visible) return;
         ExploreNavigationItem.IsExpanded = true;
         if (!ReferenceEquals(NavView.SelectedItem, ExploreTabContent.SelectedNavigationItem))
+        {
             NavView.SelectedItem = ExploreTabContent.SelectedNavigationItem;
+        }
     }
 
-    /// <summary>Selects a sidebar view while retaining all existing workspace and recovery instances.</summary>
-    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    /// <summary>Refreshes pane status and title-bar ownership after registered presentation succeeds or retires.</summary>
+    private void OnExplorePresentationChanged(object? sender, EventArgs args) => UpdatePresentedPane();
+
+    /// <summary>Projects successful presentation without clearing the inactive pane's retained valid status.</summary>
+    private void UpdatePresentedPane()
     {
         if (_isClosing)
         {
             return;
         }
-        if (args.SelectedItem is NavigationViewItem selectedItem)
+        var paneId = CurrentStatusPane;
+        _workflowStatus?.SetActivePane(paneId);
+        var ownsHistory = ExploreViewPolicy.OwnsRecordNavigation(paneId);
+        NavButtonPanel.Visibility = ownsHistory ? Visibility.Visible : Visibility.Collapsed;
+        NavBackButton.IsEnabled = false;
+        NavForwardButton.IsEnabled = false;
+        if (ownsHistory)
         {
-            var tag = ExploreTabContent.TrySelectNavigation(selectedItem) ? "Explore" : selectedItem.Tag?.ToString();
-
-            // Hide all content
-            ExploreTabContent.Visibility = Visibility.Collapsed;
-            RecoveryFileTabContent.Visibility = Visibility.Collapsed;
-            BatchModeTabContent.Visibility = Visibility.Collapsed;
-            NifConverterTabContent.Visibility = Visibility.Collapsed;
-            DdxConverterTabContent.Visibility = Visibility.Collapsed;
-            BsaExtractorTabContent.Visibility = Visibility.Collapsed;
-            RepackerTabContent.Visibility = Visibility.Collapsed;
-            DmpToEsmConverterTabContent.Visibility = Visibility.Collapsed;
-            DiagnosticsTabContent.Visibility = Visibility.Collapsed;
-            SettingsTabContent.Visibility = Visibility.Collapsed;
-
-            // Clear status bar when switching tabs
-            SetStatus("");
-
-            // Show/hide title bar nav buttons based on active tab
-            UpdateNavButtonVisibility(tag);
-
-            // Show selected content
-            switch (tag)
-            {
-                case "Explore":
-                    ExploreTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "RecoveryFile":
-                    RecoveryFileTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "BatchMode":
-                    BatchModeTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "NifConverter":
-                    NifConverterTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "DdxConverter":
-                    DdxConverterTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "BsaExtractor":
-                    BsaExtractorTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "Repacker":
-                    RepackerTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "DmpToEsmConverter":
-                    DmpToEsmConverterTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "Diagnostics":
-                    DiagnosticsTabContent.Visibility = Visibility.Visible;
-                    break;
-                case "Settings":
-                    SettingsTabContent.Visibility = Visibility.Visible;
-                    break;
-            }
-
-            ExploreTabContent.SetPresentationActive(tag == "Explore");
-            Console.WriteLine($"[MainWindow] Navigated to: {tag}");
+            ExploreTabContent.Records.UpdateUnifiedNavButtons();
         }
+    }
+
+    /// <summary>Selects only registered destinations while retaining all workspace and Recovery instances.</summary>
+    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (_isClosing || _workflowStatus is null || args.SelectedItem is not NavigationViewItem item)
+        {
+            return;
+        }
+        var key = ExploreTabContent.TrySelectNavigation(item) ? ExploreNavigationItem : item;
+        if (!_retainedPanes.TryGetValue(key, out var selected))
+        {
+            return;
+        }
+        _activeContent = selected.Content;
+        _activeStatusPane = selected.StatusPane;
+        foreach (var pane in _retainedPanes.Values)
+        {
+            pane.Content.Visibility = ReferenceEquals(pane.Content, _activeContent) ? Visibility.Visible : Visibility.Collapsed;
+        }
+        ExploreTabContent.SetPresentationActive(ReferenceEquals(_activeContent, ExploreTabContent));
+        _workflowStatus.SetWindowMessage(null);
+        UpdatePresentedPane();
+        Console.WriteLine($"[MainWindow] Navigated to: {item.Tag}");
     }
 
     /// <summary>
@@ -998,6 +1075,6 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public void SetStatus(string message)
     {
-        RuntimeLocalization.SetRaw(GlobalStatusTextBlock, TextBlock.TextProperty, message);
+        _workflowStatus?.SetWindowMessage(WorkflowStatusMessage.Raw(message));
     }
 }

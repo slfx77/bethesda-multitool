@@ -100,6 +100,7 @@ public sealed partial class SingleFileTab
     internal async Task ClearExploreSourceAsync(bool preserveLoadOrder = false)
     {
         if (IsBusy) throw new InvalidOperationException("Wait for the current analysis to finish.");
+        _statusOwner?.RenewSource();
         await DialogueAudioPanel.ClearAsync();
         await _tasks.CancelAllAndDrainAsync();
         await CancelNpcViewerLoadAndDrainAsync();

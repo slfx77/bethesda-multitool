@@ -7,6 +7,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Slfx77.Multitool.Core.Workflows;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace BethesdaMultitool;
@@ -32,6 +33,7 @@ public sealed partial class DiagnosticsTab : UserControl
 
     private readonly DispatcherQueueTimer _refreshTimer;
     private readonly Dictionary<string, ResourceStatRow> _rows = new(StringComparer.Ordinal);
+    private WorkflowStatusReporter? _workflowStatus;
 
     public DiagnosticsTab()
     {
@@ -49,6 +51,10 @@ public sealed partial class DiagnosticsTab : UserControl
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateTimerState());
         UpdateTimerState();
     }
+
+    /// <summary>Connects clipboard feedback to the retained Diagnostics pane.</summary>
+    /// <param name="reporter">A window-lifetime reporter for Diagnostics only.</param>
+    internal void ConfigureStatus(WorkflowStatusReporter reporter) => _workflowStatus = reporter;
 
     private void UpdateTimerState()
     {
@@ -193,7 +199,7 @@ public sealed partial class DiagnosticsTab : UserControl
         var package = new DataPackage();
         package.SetText(builder.ToString());
         Clipboard.SetContent(package);
-        MainWindow.Instance?.SetStatus($"Copied {snapshot.Count} resource rows to clipboard.");
+        _workflowStatus?.SetStatus($"Copied {snapshot.Count} resource rows to clipboard.");
     }
 }
 

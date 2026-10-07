@@ -68,6 +68,7 @@ public sealed partial class SingleFileTab
     /// <summary>Applies supplementary choices to the current primary without moving the selected pane.</summary>
     internal async Task ApplyExploreLoadOrderAsync(LoadOrderDialogResult dialogResult, CancellationToken cancellationToken = default)
     {
+        var workflowStatus = CaptureStatus();
         cancellationToken.ThrowIfCancellationRequested();
 
         switch (dialogResult.Action)
@@ -97,14 +98,14 @@ public sealed partial class SingleFileTab
         try
         {
             SetPipelinePhase(AnalysisPipelinePhase.Parsing);
-            StatusTextBlock.Text = "Loading load order data...";
+            workflowStatus?.SetStatus("Loading load order data...");
             AnalysisProgressBar.IsIndeterminate = true;
 
             await LoadOrderDialogService.ApplyAsync(
                 _session.LoadOrder,
                 dialogResult.Entries,
                 csvPath,
-                status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status),
+                status => DispatcherQueue.TryEnqueue(() => workflowStatus?.SetStatus(status)),
                 cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -121,7 +122,7 @@ public sealed partial class SingleFileTab
             AnalysisProgressBar.IsIndeterminate = false;
 
             await OnLoadOrderChanged();
-            StatusTextBlock.Text = "Load order data loaded.";
+            workflowStatus?.SetStatus("Load order data loaded.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -192,12 +193,13 @@ public sealed partial class SingleFileTab
     /// </summary>
     private async Task ApplyPendingLoadOrderAsync(string primaryFilePath, CancellationToken cancellationToken)
     {
+        var workflowStatus = CaptureStatus();
         if (_pendingLoadOrderEntries is not { Count: > 0 } && _pendingSubtitleCsvPath is null)
         {
             return;
         }
 
-        StatusTextBlock.Text = "Loading load order data...";
+        workflowStatus?.SetStatus("Loading load order data...");
         var entries = (_pendingLoadOrderEntries ?? [])
             .Where(entry => !string.Equals(entry.FilePath, primaryFilePath, StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -205,7 +207,7 @@ public sealed partial class SingleFileTab
             _session.LoadOrder,
             entries,
             _pendingSubtitleCsvPath,
-            status => DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = status),
+            status => DispatcherQueue.TryEnqueue(() => workflowStatus?.SetStatus(status)),
             cancellationToken);
         UpdateLoadOrderStatusText();
     }

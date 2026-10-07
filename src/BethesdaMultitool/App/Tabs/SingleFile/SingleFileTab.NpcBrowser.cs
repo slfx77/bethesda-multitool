@@ -964,6 +964,7 @@ public sealed partial class SingleFileTab
 
     private async void NpcExportGlb_Click(object sender, RoutedEventArgs e)
     {
+        var workflowStatus = CaptureStatus();
         var service = _npcBrowserService;
         if (NpcListView.SelectedItem is not NpcListItem npc ||
             service == null ||
@@ -993,16 +994,16 @@ public sealed partial class SingleFileTab
             if (glbBytes != null)
             {
                 await File.WriteAllBytesAsync(file.Path, glbBytes);
-                StatusTextBlock.Text = $"Exported: {file.Name}";
+                workflowStatus?.SetStatus($"Exported: {file.Name}");
             }
             else
             {
-                StatusTextBlock.Text = $"No geometry for this {(npc.IsCreature ? "creature" : "NPC")}";
+                workflowStatus?.SetStatus($"No geometry for this {(npc.IsCreature ? "creature" : "NPC")}");
             }
         }
         catch (Exception ex)
         {
-            StatusTextBlock.Text = $"Export failed: {ex.Message}";
+            workflowStatus?.SetStatus($"Export failed: {ex.Message}");
         }
         finally
         {
@@ -1012,6 +1013,7 @@ public sealed partial class SingleFileTab
 
     private async void NpcRenderPng_Click(object sender, RoutedEventArgs e)
     {
+        var workflowStatus = CaptureStatus();
         var service = _npcBrowserService;
         if (NpcListView.SelectedItem is not NpcListItem npc ||
             npc.IsCreature ||
@@ -1044,11 +1046,11 @@ public sealed partial class SingleFileTab
                 spriteSize,
                 camera);
 
-            StatusTextBlock.Text = NpcBrowserController.FormatRenderStatus(viewCount, file.Name);
+            workflowStatus?.SetStatus(NpcBrowserController.FormatRenderStatus(viewCount, file.Name));
         }
         catch (Exception ex)
         {
-            StatusTextBlock.Text = $"Render failed: {ex.Message}";
+            workflowStatus?.SetStatus($"Render failed: {ex.Message}");
         }
         finally
         {
@@ -1388,6 +1390,7 @@ public sealed partial class SingleFileTab
 
     private async void NpcCaptureNativePng_Click(object sender, RoutedEventArgs e)
     {
+        var workflowStatus = CaptureStatus();
         var npc = NpcListView.SelectedItem as NpcListItem;
         if (_npcViewerScene is null ||
             NpcSceneViewer.RenderState != BethesdaSceneViewerRenderState.Ready ||
@@ -1427,11 +1430,11 @@ public sealed partial class SingleFileTab
 
             var pngBytes = await NpcSceneViewer.CapturePngAsync();
             await File.WriteAllBytesAsync(outputPath, pngBytes);
-            StatusTextBlock.Text = $"Captured native viewport: {Path.GetFileName(outputPath)}";
+            workflowStatus?.SetStatus($"Captured native viewport: {Path.GetFileName(outputPath)}");
         }
         catch (Exception ex)
         {
-            StatusTextBlock.Text = $"Native capture failed: {ex.Message}";
+            workflowStatus?.SetStatus($"Native capture failed: {ex.Message}");
         }
         finally
         {

@@ -38,7 +38,6 @@ public static class KeyboardShortcutRegistry
         new("HexViewer", "Arrow keys", "Move hex cursor"),
         new("HexViewer", "Page Up / Page Down", "Scroll by one screen"),
 
-        new("Asset Browser", "Ctrl+O", "Open a folder, archive, or game install"),
         new("Asset Browser", "Ctrl+Shift+T", "Show or hide the asset tree panel"),
         new("Asset Browser", "Ctrl+Shift+P", "Show or hide the preview panel"),
 

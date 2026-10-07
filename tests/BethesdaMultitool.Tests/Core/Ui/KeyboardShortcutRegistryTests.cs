@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -155,7 +156,29 @@ public class KeyboardShortcutRegistryTests
         var row = Assert.Single(rows, s => s.Keys == chord);
         Assert.Contains(pane, row.Action, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("hide", row.Action, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(rows, s => s.Keys == "Ctrl+O");
+    }
+
+    /// <summary>
+    ///     The asset browser's chords are XAML accelerators, so its rows must name exactly the
+    ///     accelerators its markup declares. Explore owns source opening, so a leftover Ctrl+O row
+    ///     advertises a chord nothing handles, and an accelerator without a row stays undocumented.
+    /// </summary>
+    [Fact]
+    public void AssetBrowserGroup_MatchesItsMarkupAccelerators()
+    {
+        var markup = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+        var declared = markup.Descendants()
+            .Where(element => element.Name.LocalName == "KeyboardAccelerator")
+            .Select(element => FormatChord((string?)element.Attribute("Modifiers"), (string?)element.Attribute("Key")))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var documented = KeyboardShortcutRegistry.ForGroup("Asset Browser")
+            .Select(shortcut => shortcut.Keys)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(declared);
+        Assert.Equal(declared, documented);
     }
 
     [Fact]
@@ -163,5 +186,23 @@ public class KeyboardShortcutRegistryTests
     {
         Assert.Contains(KeyboardShortcutRegistry.All,
             s => s.Keys == "F1" && s.Action.Contains("shortcut", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Spells a XAML accelerator the way the registry writes chords, for example Ctrl+Shift+T.</summary>
+    /// <param name="modifiers">The accelerator's comma-separated VirtualKeyModifiers, if any.</param>
+    /// <param name="key">The accelerator's VirtualKey name.</param>
+    /// <returns>The chord in registry notation.</returns>
+    private static string FormatChord(string? modifiers, string? key)
+    {
+        var parts = (modifiers ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(modifier => modifier switch
+            {
+                "Control" => "Ctrl",
+                "Menu" => "Alt",
+                _ => modifier
+            })
+            .Append(key ?? string.Empty);
+        return string.Join('+', parts);
     }
 }
