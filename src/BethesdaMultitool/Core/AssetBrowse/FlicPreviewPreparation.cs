@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
-using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Media;
@@ -41,13 +40,16 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
     /// <summary>The borrowed decoded session while this preparation still owns it.</summary>
     internal IDecodedMediaSession? DecodedSession { get { lock (_gate) { return _decoded; } } }
 
-    /// <summary>Restricts new native admission to FLC/CEL leaves in Arena or an unclassified source.</summary>
+    /// <summary>Admits every FLC/CEL leaf of a Bethesda source, whatever its game profile; strict content admission
+    /// follows the single source read, and a strict decline keeps the detached legacy fallback.</summary>
+    /// <param name="snapshot">The source opening that owns the selected tree.</param>
+    /// <param name="node">The selected tree node.</param>
+    /// <returns>True for a non-folder FLC or CEL leaf of a Bethesda source, with the extension compared without case.</returns>
     internal static bool IsCandidate(BrowserSnapshot snapshot, AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(node);
-        if (snapshot.Source is not BethesdaBrowseSource source || node.Kind == AssetNodeKind.Folder ||
-            source.Session.Profile is { Game: not BethesdaGame.Arena })
+        if (snapshot.Source is not BethesdaBrowseSource || node.Kind == AssetNodeKind.Folder)
         {
             return false;
         }
@@ -68,7 +70,7 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(node);
         if (snapshot.Source is not BethesdaBrowseSource source || !IsCandidate(snapshot, node))
         {
-            throw new ArgumentException("The selected source is not an Arena-style FLC/CEL candidate.", nameof(node));
+            throw new ArgumentException("The selected node is not an FLC/CEL leaf of a Bethesda source.", nameof(node));
         }
         var root = node;
         while (root.Parent is not null) { root = root.Parent; }

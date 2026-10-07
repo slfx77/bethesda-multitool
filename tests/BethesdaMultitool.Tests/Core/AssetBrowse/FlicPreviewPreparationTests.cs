@@ -16,15 +16,21 @@ public sealed class FlicPreviewPreparationTests
     private const string VideoPath = "movies\\same.flc";
     private static readonly byte[] FirstPixels = [7, 248, 21, 255, 7, 248, 21, 255];
     private static readonly byte[] LastPixels = [98, 40, 10, 255, 99, 40, 10, 255];
+    private static readonly byte[] PalettePixels = [97, 40, 10, 255, 97, 40, 10, 255];
 
-    /// <summary>The actual readable layer supplies both identity and the only encoded byte read.</summary>
-    [Fact]
-    public async Task LayeredReadUsesActualWinningBytesAndProvenance()
+    /// <summary>The actual readable layer supplies both identity and the only encoded byte read, whatever the game.</summary>
+    /// <param name="game">The game the layered source declares; <see cref="BethesdaGame.Unknown" /> declares no profile.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Unknown)]
+    [InlineData(BethesdaGame.Arena)]
+    [InlineData(BethesdaGame.Daggerfall)]
+    [InlineData(BethesdaGame.Redguard)]
+    public async Task LayeredReadUsesActualWinningBytesAndProvenance(BethesdaGame game)
     {
         var upper = new MemoryFileSystem(FlicMediaFixture.Create(speed: 71), "unreadable-upper") { Unreadable = true };
         var bytes = FlicMediaFixture.Create(speed: 142);
         var lower = new MemoryFileSystem(bytes, "readable-lower");
-        await using var mounted = await MountAsync(new LayeredGameFileSystem([upper, lower]));
+        await using var mounted = await MountAsync(new LayeredGameFileSystem([upper, lower]), ProfileOf(game));
         Assert.Equal("unreadable-upper", mounted.FileSystem.TryStat(VideoPath)!.Source);
 
         await using var prepared = await OpenAsync(mounted);
@@ -75,14 +81,20 @@ public sealed class FlicPreviewPreparationTests
         Assert.Equal(LastPixels, clip.GetFrame(3).Pixels);
     }
 
-    /// <summary>A same-path node from another opening cannot borrow the current source's authority.</summary>
-    [Fact]
-    public async Task ForeignNodeIsRejectedBeforeSourceRead()
+    /// <summary>A same-path node from another opening cannot borrow the current source's authority, whatever the game.</summary>
+    /// <param name="game">The game both openings declare; <see cref="BethesdaGame.Unknown" /> declares no profile.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Unknown)]
+    [InlineData(BethesdaGame.Arena)]
+    [InlineData(BethesdaGame.Daggerfall)]
+    public async Task ForeignNodeIsRejectedBeforeSourceRead(BethesdaGame game)
     {
         var firstFs = new MemoryFileSystem(FlicMediaFixture.Create());
         var secondFs = new MemoryFileSystem(FlicMediaFixture.Create());
-        await using var first = await MountAsync(firstFs);
-        await using var second = await MountAsync(secondFs);
+        await using var first = await MountAsync(firstFs, ProfileOf(game));
+        await using var second = await MountAsync(secondFs, ProfileOf(game));
+        // The foreign leaf passes the candidate gate, so only the exact-tree ownership check can reject it.
+        Assert.True(FlicPreviewPreparation.IsCandidate(second.Snapshot, first.Node));
         await Assert.ThrowsAsync<ArgumentException>(() => FlicPreviewPreparation.OpenAsync(
             second.Snapshot, first.Node, TestContext.Current.CancellationToken));
         Assert.Equal(0, firstFs.ReadCount);
@@ -116,11 +128,14 @@ public sealed class FlicPreviewPreparationTests
     }
 
     /// <summary>Cancellation after the sole source read returns no decoded or fallback owner.</summary>
-    [Fact]
-    public async Task PostReadCancellationReleasesItsSourceLease()
+    /// <param name="classified">Whether the source declares a non-Arena (Daggerfall) profile rather than none.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PostReadCancellationReleasesItsSourceLease(bool classified)
     {
         var filesystem = new MemoryFileSystem(FlicMediaFixture.Create());
-        await using var mounted = await MountAsync(filesystem);
+        await using var mounted = await MountAsync(filesystem, classified ? GameProfiles.For(BethesdaGame.Daggerfall) : null);
         using var cancellation = new CancellationTokenSource();
         filesystem.AfterRead = cancellation.Cancel;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => FlicPreviewPreparation.OpenAsync(
@@ -184,29 +199,36 @@ public sealed class FlicPreviewPreparationTests
         var failure = await Assert.ThrowsAsync<AggregateException>(() => pending);
         Assert.Contains(failure.Flatten().InnerExceptions, error => ReferenceEquals(error, injected));
         var retained = Assert.IsType<FlicPreviewPreparation>(failure.Data["RetainedFlicPreparation"]);
-        var retirement = retained.DisposeAsync().AsTask();
+        var retirementRequest = retained.DisposeAsync();
+        var retirement = retirementRequest.AsTask();
         Assert.True(retirement.IsFaulted);
         await Assert.ThrowsAnyAsync<Exception>(() => retirement);
-        Assert.Same(retirement, retained.DisposeAsync().AsTask());
+        var repeatedRequest = retained.DisposeAsync();
+        Assert.Same(retirement, repeatedRequest.AsTask());
         Assert.Equal(1, filesystem.DisposalCount);
         Assert.Equal(1, filesystem.ReadCount);
     }
 
     /// <summary>Disposal waits for retained decoded pixels before releasing the retired source.</summary>
-    [Fact]
-    public async Task RetainedSampleDelaysPreparationRetirement()
+    /// <param name="classified">Whether the source declares a non-Arena (Daggerfall) profile rather than none.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetainedSampleDelaysPreparationRetirement(bool classified)
     {
         var filesystem = new MemoryFileSystem(FlicMediaFixture.Create());
-        await using var mounted = await MountAsync(filesystem);
+        await using var mounted = await MountAsync(filesystem, classified ? GameProfiles.For(BethesdaGame.Daggerfall) : null);
         var prepared = await OpenAsync(mounted);
         var session = Assert.IsAssignableFrom<IDecodedMediaSession>(prepared.DecodedSession);
         var sample = Assert.IsType<DecodedVideoSample>(await session.ReadVideoAsync(TestContext.Current.CancellationToken));
         try
         {
             await mounted.Browser.DisposeAsync();
-            var retirement = prepared.DisposeAsync().AsTask();
+            var retirementRequest = prepared.DisposeAsync();
+            var retirement = retirementRequest.AsTask();
             Assert.False(retirement.IsCompleted);
-            Assert.Same(retirement, prepared.DisposeAsync().AsTask());
+            var repeatedRequest = prepared.DisposeAsync();
+            Assert.Same(retirement, repeatedRequest.AsTask());
             Assert.Equal(0, filesystem.DisposalCount);
             Assert.Equal(FirstPixels, sample.Image.Pixels.ToArray());
         }
@@ -314,20 +336,92 @@ public sealed class FlicPreviewPreparationTests
             ((BethesdaBrowseSource)mounted.Snapshot.Source).Session.Root));
     }
 
-    /// <summary>A different game's profile does not accidentally enter Arena-native FLC preparation.</summary>
-    [Fact]
-    public async Task DifferentGameProfileDeclinesBeforeRead()
+    /// <summary>Non-Arena preparation preserves every hold, palette update, timestamp and indexed seek through Shared.</summary>
+    /// <param name="game">A non-Arena classic or plugin-era profile, which must not change how the file is read.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Daggerfall)]
+    [InlineData(BethesdaGame.Battlespire)]
+    [InlineData(BethesdaGame.Starfield)]
+    public async Task NonArenaPreparationPreservesExactFramesAndTimeline(BethesdaGame game)
     {
-        var filesystem = new MemoryFileSystem(FlicMediaFixture.Create());
+        // 71 ms differs from the fixture's 142 ms default, so a substituted or profile-derived delay cannot pass.
+        var bytes = FlicMediaFixture.Create(speed: 71, prefix: game == BethesdaGame.Battlespire);
+        var filesystem = new MemoryFileSystem(bytes, "non-Arena-source");
+        await using var mounted = await MountAsync(filesystem, GameProfiles.For(game));
+        Assert.True(FlicPreviewPreparation.IsCandidate(mounted.Snapshot, mounted.Node));
+        await using var prepared = await OpenAsync(mounted);
+        Assert.Null(prepared.LegacyClip);
+        Assert.Null(prepared.StrictDeclineReason);
+        Assert.Equal(Hash(bytes), prepared.EncodedSha256, ignoreCase: true);
+        Assert.Equal("non-Arena-source", prepared.Provenance.Source);
+        var session = Assert.IsAssignableFrom<IDecodedMediaSession>(prepared.DecodedSession);
+        var track = Assert.Single(session.Description.Tracks);
+        Assert.Equal(DecodedMediaKind.Video, track.Kind);
+        Assert.True(track.IsSupported);
+        Assert.Equal((1000, 71), track.Video!.NominalFrameRate);
+        Assert.Equal(TimeSpan.Zero, session.Description.TimelineOrigin);
+        Assert.Equal(TimeSpan.FromTicks(2_840_000), session.Description.Duration);
+        Assert.Equal(DecodedMediaSeekKind.Indexed, session.Description.SeekKind);
+        byte[][] expected = [FirstPixels, FirstPixels, PalettePixels, LastPixels];
+        for (var index = 0; index < expected.Length; index++)
+        {
+            await using var sample = Assert.IsType<DecodedVideoSample>(
+                await session.ReadVideoAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(expected[index], sample.Image.Pixels.ToArray());
+            Assert.Equal(index * 710_000L, sample.Timestamp.Ticks);
+            Assert.Equal(710_000L, sample.Duration.Ticks);
+        }
+        Assert.Null(await session.ReadVideoAsync(TestContext.Current.CancellationToken));
+        var generation = session.Generation;
+        // 180 ms is 38 ms into the 142..213 ms slot: flooring gives 142 ms, nearest-boundary rounding 213 ms.
+        var actual = await session.SeekAsync(new DecodedMediaSeekRequest(TimeSpan.FromMilliseconds(180), session.Selection),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(TimeSpan.FromMilliseconds(142), actual.Position);
+        Assert.True(session.Generation > generation);
+        await using var sought = Assert.IsType<DecodedVideoSample>(
+            await session.ReadVideoAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(TimeSpan.FromMilliseconds(142), sought.Timestamp);
+        Assert.Equal(PalettePixels, sought.Image.Pixels.ToArray());
+        Assert.Equal(1, filesystem.ReadCount);
+    }
+
+    /// <summary>Removing the game gate cannot turn unsupported FLC semantics into native success or cause a second read.</summary>
+    /// <param name="decline">One strict-only refusal over otherwise supported bytes that the permissive parser still plays.</param>
+    [Theory]
+    [InlineData("partial-palette")]
+    [InlineData("unknown-chunk")]
+    [InlineData("zero-speed")]
+    public async Task NonArenaStrictDeclineRetainsExactFallbackWithoutSecondRead(string decline)
+    {
+        var bytes = FlicMediaFixture.Create(partialPalette: decline == "partial-palette",
+            extraChunk: decline == "unknown-chunk" ? (ushort)99 : (ushort)18,
+            speed: decline == "zero-speed" ? 0u : 142u);
+        var filesystem = new MemoryFileSystem(bytes, "fallback-source");
         await using var mounted = await MountAsync(filesystem, GameProfiles.For(BethesdaGame.Daggerfall));
-        Assert.False(FlicPreviewPreparation.IsCandidate(mounted.Snapshot, mounted.Node));
-        await Assert.ThrowsAsync<ArgumentException>(() => OpenAsync(mounted));
-        Assert.Equal(0, filesystem.ReadCount);
+        await using var prepared = await OpenAsync(mounted);
+        Assert.Null(prepared.DecodedSession);
+        Assert.False(string.IsNullOrWhiteSpace(prepared.StrictDeclineReason));
+        Assert.Equal(Hash(bytes), prepared.EncodedSha256, ignoreCase: true);
+        Assert.Equal("fallback-source", prepared.Provenance.Source);
+        var clip = Assert.IsType<ClassicVideoClip>(prepared.LegacyClip);
+        Assert.Equal(4, clip.FrameCount);
+        Assert.Equal(FirstPixels, clip.GetFrame(0).Pixels);
+        Assert.Equal(PalettePixels, clip.GetFrame(2).Pixels);
+        Assert.Equal(LastPixels, clip.GetFrame(3).Pixels);
+        Assert.Equal(1, filesystem.ReadCount);
+        await mounted.Browser.DisposeAsync();
+        Assert.Equal(1, filesystem.DisposalCount);
+        Assert.Equal(LastPixels, clip.GetFrame(3).Pixels);
     }
 
     /// <summary>Uses the production asynchronous preparation entry point with the current test cancellation token.</summary>
     private static Task<FlicPreviewPreparation> OpenAsync(Mounted mounted) =>
         FlicPreviewPreparation.OpenAsync(mounted.Snapshot, mounted.Node, TestContext.Current.CancellationToken);
+
+    /// <summary>Maps a theory row's game to the profile its source declares.</summary>
+    /// <param name="game">The row's game; <see cref="BethesdaGame.Unknown" /> stands for an unclassified source.</param>
+    /// <returns>The registered profile, or null for an unclassified source, which declares none.</returns>
+    private static GameProfile? ProfileOf(BethesdaGame game) => game == BethesdaGame.Unknown ? null : GameProfiles.For(game);
 
     /// <summary>Opens one synthetic source through the real Shared source-retirement boundary.</summary>
     private static async Task<Mounted> MountAsync(IGameFileSystem filesystem, GameProfile? profile = null)
@@ -394,9 +488,13 @@ public sealed class FlicPreviewPreparationTests
             return result;
         }
         /// <inheritdoc />
-        public IEnumerable<GameFileEntry> EnumerateFiles(string? prefix = null) =>
-            VfsPath.MatchesPrefix(VideoPath, prefix is null ? null : VfsPath.Normalize(prefix))
-                ? [new GameFileEntry(VideoPath, bytes.Length, Label)] : [];
+        public IEnumerable<GameFileEntry> EnumerateFiles(string? prefix = null)
+        {
+            var normalizedPrefix = prefix is null ? null : VfsPath.Normalize(prefix);
+            return VfsPath.MatchesPrefix(VideoPath, normalizedPrefix)
+                ? [new GameFileEntry(VideoPath, bytes.Length, Label)]
+                : [];
+        }
         /// <inheritdoc />
         public GameFileEnumerationPage EnumerateFilesBounded(string? prefix, int maximumEntries)
         {
@@ -407,7 +505,12 @@ public sealed class FlicPreviewPreparationTests
         public void Dispose()
         {
             Interlocked.Increment(ref _disposals);
-            if (DisposalFailure is { } failure) { throw failure; }
+            if (DisposalFailure is { } failure)
+            {
+#pragma warning disable S3877 // Deliberately failing source retirement verifies that a canceled preparation retains its owner.
+                throw failure;
+#pragma warning restore S3877
+            }
         }
     }
 }

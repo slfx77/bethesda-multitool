@@ -65,14 +65,18 @@ public sealed class AssetPreviewRoutingTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>Another game's FLC is not an Arena candidate and stays on the legacy surface.</summary>
-    [Fact]
-    public async Task DaggerfallFlcRoutesLegacyVideo()
+    /// <summary>A Daggerfall source's FLC and CEL take the native surface like Arena's; its VID keeps the legacy surface.</summary>
+    /// <param name="path">The selected movie leaf in a Daggerfall-profiled source.</param>
+    /// <param name="expected">The surface the byte-free route must choose for that leaf.</param>
+    [Theory]
+    [InlineData("movies\\same.flc", AssetPreviewSurface.NativeVideo)]
+    [InlineData("movies\\same.CEL", AssetPreviewSurface.NativeVideo)]
+    [InlineData("movies\\DAG1.VID", AssetPreviewSurface.LegacyVideo)]
+    internal async Task DaggerfallFlcAndCelRouteNativeVideoWhileVidStaysLegacy(string path, AssetPreviewSurface expected)
     {
-        await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), "movies\\same.flc");
+        await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), path);
 
-        Assert.Equal(AssetPreviewSurface.LegacyVideo,
-            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("movies\\same.flc"), shadowkeyAvailable: false));
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf(path), shadowkeyAvailable: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
