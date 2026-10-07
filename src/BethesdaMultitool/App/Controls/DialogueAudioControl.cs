@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using BethesdaMultitool.Core.Diagnostics;
-using BethesdaMultitool.Core.Formats.Audio;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Playback;
 using DialoguePluginIdentity = BethesdaMultitool.Core.Formats.Esm.Parsing.DialoguePluginIdentity;
@@ -21,7 +20,7 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
     private readonly TextBox _voice = new() { MinWidth = 0 };
     private readonly ComboBox _matches = new() { MinWidth = 0, MaxWidth = 800, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button _resolve = new();
-    private readonly NativeMediaPreview _preview = new() { IsAudioOnly = true, Height = 72, Volume = 0.8 };
+    private readonly NativeMediaPreview _preview = new() { IsAudioOnly = true, ShowAudioWaveform = true, Volume = 0.8 };
     private readonly NativeMediaSession _nativeSession;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly HashSet<Task> _sourceWork = [];
@@ -303,10 +302,10 @@ public sealed class DialogueAudioControl : UserControl, IDisposable, IAsyncDispo
                         throw new InvalidDataException(Strings.Get("DialogueAudio_ProvenanceChanged"));
                     }
                     // Entry.Size can be the stored compressed BSA size, not the expanded payload length.
-                    var input = await PreparedMediaInput.FromBytesAsync(payload.Data,
-                        AudioContainerFormat.ExtensionFor(payload.Data), cancellationToken, lease);
+                    var retained = lease;
                     lease = null;
-                    return input;
+                    return await AudioPreviewInput.CreateAsync(payload.Data, Path.GetFileName(candidate.Audio.Path),
+                        convertedPcm: false, retained, cancellationToken);
                 }
                 finally
                 {

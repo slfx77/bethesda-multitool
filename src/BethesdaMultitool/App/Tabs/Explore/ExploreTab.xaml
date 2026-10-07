@@ -6,7 +6,7 @@
   xmlns:local="using:BethesdaMultitool"
   xmlns:shared="using:Slfx77.Multitool.WinUI.Controls"
   xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing">
-  <shared:ExploreShell x:Name="WorkspaceShell" Margin="12,8,12,8" SelectedViewChanged="View_SelectionChanged">
+  <shared:ExploreShell x:Name="WorkspaceShell" Margin="12,8,12,8">
     <shared:ExploreShell.SourceHeader>
       <browsing:SourceToolbar x:Name="WorkspaceSourceToolbar" Margin="0,0,0,8">
         <browsing:SourceToolbar.ContextContent>
@@ -19,10 +19,12 @@
     </shared:ExploreShell.SourceHeader>
     <shared:ExploreShell.WorkspaceContent>
     <Grid>
-      <local:SingleFileTab x:Name="DataBrowser" />
+      <Grid x:Name="DataPane">
+        <local:SingleFileTab x:Name="DataBrowser" />
+        <TextBlock x:Name="RecordPlaceholder" live:RuntimeLocalization.Uid="Explore_Empty"
+          HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="600" />
+      </Grid>
       <local:AssetBrowserTab x:Name="AssetsBrowser" Visibility="Collapsed" />
-      <TextBlock x:Name="RecordPlaceholder" live:RuntimeLocalization.Uid="Explore_Empty"
-        HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="600" />
     </Grid>
     </shared:ExploreShell.WorkspaceContent>
   </shared:ExploreShell>

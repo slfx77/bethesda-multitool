@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Ui;
+using Slfx77.Multitool.WinUI.Controls;
 using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
@@ -25,7 +27,6 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private ExploreSourcePlan? _plan;
     private bool _allowLoadNavigation;
     private bool _hasRecords;
-    private bool _presentationActive;
     private Task? _disposeTask;
     private bool _disposed;
 
@@ -55,11 +56,13 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _cancelWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Cancel.Content", "CancelWorkspaceButton", new SymbolIcon(Symbol.Cancel), Cancel_Click);
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
-        AssetsBrowser.ConfigureWorkspaceHost();
         AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
         DataBrowser.ExploreMapSelected += OnDataMapSelected;
         DataBrowser.BusyChanged += OnDataBusyChanged;
-        UpdateView();
+        RegisterPanes();
+        WorkspaceShell.NavigationSelectionChanged += OnNavigationSelectionChanged;
+        WorkspaceShell.EffectivePresentationChanged += OnEffectivePresentationChanged;
+        UpdateAvailability();
         Loaded += OnLoaded;
     }
 
@@ -72,7 +75,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         AssetsBrowser.EnableShadowkeyPreview(graphics, window);
-        AssetsBrowser.SetShadowkeyPresentationActive(_presentationActive && WorkspaceShell.SelectedView == "assets");
+        UpdateNativePresentation();
     }
 
     /// <summary>Publishes native retirement independently of unrelated data or source cleanup failures.</summary>
@@ -86,8 +89,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     internal void SetPresentationActive(bool active)
     {
         if (_disposed) return;
-        _presentationActive = active;
-        AssetsBrowser.SetShadowkeyPresentationActive(active && WorkspaceShell.SelectedView == "assets");
+        WorkspaceShell.SetHostActive(active);
     }
 
     /// <summary>The rich browser retains its record/world navigation history.</summary>
@@ -104,17 +106,28 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     internal IReadOnlyList<NavigationViewItem> NavigationItems => WorkspaceShell.NavigationItems;
 
     /// <summary>The sidebar item representing the current source view.</summary>
-    internal NavigationViewItem SelectedNavigationItem => WorkspaceShell.SelectedNavigationItem;
+    internal NavigationViewItem SelectedNavigationItem => WorkspaceShell.SelectedRouteNavigationItem;
 
     /// <summary>Notifies the window when source opening or cross-record navigation changes the view.</summary>
-    internal event EventHandler<string>? SelectedViewChanged;
+    internal event EventHandler? NavigationSelectionChanged;
+
+    /// <summary>Notifies the window only after the Shared shell settles a registered presentation.</summary>
+    internal event EventHandler? EffectivePresentationChanged;
+
+    /// <summary>The successfully active pane, independent of requested navigation tags.</summary>
+    internal string? EffectivePaneId => WorkspaceShell.EffectivePresentation?.PaneId;
 
     /// <summary>Routes only this workspace's available sidebar items through the shared view selection.</summary>
     /// <param name="item">The item selected in the window navigation.</param>
     /// <returns>Whether the selected item belongs to this Explore workspace.</returns>
-    internal bool TrySelectNavigation(object? item) => WorkspaceShell.TrySelectView(item);
+    internal bool TrySelectNavigation(object? item) => WorkspaceShell.TrySelectNavigationItem(item);
 
     /// <summary>Routes existing command-line source and view arguments through the same workspace.</summary>
+    /// <remarks>
+    ///     Scripted verification opens sources here (--file or --asset-source) or through the Assets pane's
+    ///     open-selected-archive command, never through a native picker: driving a picker means synthetic
+    ///     keystrokes into whatever window has focus.
+    /// </remarks>
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
@@ -179,14 +192,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             SetBusy(true);
             ShowLocalizedStatus("Explore_Opening", InfoBarSeverity.Informational);
             var plan = await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token);
-            var sameSource = string.Equals(_plan?.SourcePath, plan.SourcePath, StringComparison.OrdinalIgnoreCase);
-            var initialSource = _plan is null;
-            if (sameSource && _plan?.AnalysisPath is { } previousPrimary &&
-                plan.RecordCandidates.Contains(previousPrimary, StringComparer.OrdinalIgnoreCase))
-                plan = plan with { AnalysisPath = previousPrimary, AnalysisType = AnalysisFileType.EsmFile };
+            var transition = ExploreSourcePlanner.PlanReplacement(_plan, plan);
+            plan = transition.Plan;
             pendingSource = await Task.Run(() => BethesdaBrowseSource.Open(plan), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
-            await DataBrowser.ClearExploreSourceAsync(preserveLoadOrder: sameSource);
+            await DataBrowser.ClearExploreSourceAsync(preserveLoadOrder: transition.PreserveLoadOrder);
             _hasRecords = false;
             await AssetsBrowser.CloseSourceAsync();
             await _browser.ReplaceAsync(pendingSource, cancellation.Token);
@@ -205,7 +215,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             }
             else
             {
-                if (initialSource && WorkspaceShell.SelectedView != "maps") WorkspaceShell.SelectedView = "data";
+                if (transition.IsInitialSource && WorkspaceShell.SelectedView != "maps") WorkspaceShell.SelectedView = "data";
                 await LoadRecordsAsync(plan.AnalysisPath, autoOpen, cancellation.Token);
             }
             cancellation.Token.ThrowIfCancellationRequested();
@@ -229,7 +239,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             {
                 _openCancellation = null;
                 SetBusy(false);
-                UpdateView();
+                UpdateAvailability();
             }
             cancellation.Dispose();
         }
@@ -297,7 +307,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             if (entered) _sourceGate.Release();
             if (ReferenceEquals(_openCancellation, cancellation)) _openCancellation = null;
             SetBusy(false);
-            UpdateView();
+            UpdateAvailability();
         }
     }
 
@@ -313,7 +323,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         try { await DataBrowser.LoadExploreSourceAsync(path, cancellationToken, autoOpen); }
         finally { _allowLoadNavigation = false; }
         _hasRecords = DataBrowser.SourceType != AnalysisFileType.Unknown;
-        UpdateView();
+        UpdateAvailability();
     }
 
     /// <summary>Keeps source controls disabled while either native record work or workspace opening is active.</summary>
@@ -329,27 +339,58 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         WorkspaceShell.SelectedView = maps ? "maps" : "data";
     }
 
-    /// <summary>Updates mounted viewer visibility after the shell's selected view changes.</summary>
-    private void View_SelectionChanged(object? sender, string view)
+    /// <summary>Registers persistent controls once; Shared owns route, variant, and visibility projection.</summary>
+    private void RegisterPanes()
     {
-        UpdateView();
-        SelectedViewChanged?.Invoke(this, view);
+        WorkspaceShell.RegisterPane(new ExplorePaneRegistration(ExploreViewPolicy.DataPane, () => DataPane,
+            SelectVariant: variant => DataBrowser.ShowExploreMaps(variant == "maps")));
+        WorkspaceShell.RegisterPane(new ExplorePaneRegistration(ExploreViewPolicy.AssetsPane, () => AssetsBrowser,
+            SetPresentationActive: active =>
+            {
+                if (!active)
+                {
+                    AssetsBrowser.SetShadowkeyPresentationActive(false);
+                }
+            },
+            SelectVariant: variant => AssetsBrowser.ShowWorkspaceMaps(variant == "maps")));
+        WorkspaceShell.RegisterRoute(new ExploreRouteRegistration("data.records", "data",
+            new ExplorePresentation(ExploreViewPolicy.DataPane, "data"), IsDefault: true));
+        WorkspaceShell.RegisterRoute(new ExploreRouteRegistration("maps.records", "maps",
+            new ExplorePresentation(ExploreViewPolicy.DataPane, "maps"), IsDefault: true));
+        WorkspaceShell.RegisterRoute(new ExploreRouteRegistration("assets.browse", "assets",
+            new ExplorePresentation(ExploreViewPolicy.AssetsPane, "assets"), IsDefault: true));
     }
 
-    /// <summary>Switches presentation while keeping each expensive viewer instance mounted.</summary>
-    private void UpdateView()
+    /// <summary>Applies BMT source policy without replacing panes or changing remembered navigation.</summary>
+    private void UpdateAvailability()
     {
-        if (DataBrowser is null || AssetsBrowser is null) return;
-        var assets = WorkspaceShell.SelectedView == "assets";
-        var maps = WorkspaceShell.SelectedView == "maps";
-        var classicMap = maps && (!_hasRecords || DataBrowser.SourceType == AnalysisFileType.ClassicGameData);
-        AssetsBrowser.Visibility = assets || classicMap ? Visibility.Visible : Visibility.Collapsed;
-        DataBrowser.Visibility = assets || classicMap ? Visibility.Collapsed : Visibility.Visible;
-        if (assets || classicMap) AssetsBrowser.ShowWorkspaceMaps(classicMap);
-        else DataBrowser.ShowExploreMaps(maps);
-        AssetsBrowser.SetShadowkeyPresentationActive(_presentationActive && assets);
-        RecordPlaceholder.Visibility = !assets && !classicMap && !_hasRecords
-            ? Visibility.Visible : Visibility.Collapsed;
+        RecordPlaceholder.Visibility = _hasRecords ? Visibility.Collapsed : Visibility.Visible;
+        var overrides = new Dictionary<string, ExplorePresentation>(StringComparer.Ordinal);
+        if (ExploreViewPolicy.UsesClassicMaps(_hasRecords, DataBrowser.SourceType))
+        {
+            overrides.Add("maps", new ExplorePresentation(ExploreViewPolicy.AssetsPane, "maps"));
+        }
+        WorkspaceShell.ApplyAvailability(new ExploreAvailability([], [], overrides));
+    }
+
+    /// <summary>Forwards route selection so the owning window can synchronize its active sidebar.</summary>
+    private void OnNavigationSelectionChanged(object? sender, EventArgs args)
+    {
+        NavigationSelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Publishes status and navigation ownership only after successful presentation settlement.</summary>
+    private void OnEffectivePresentationChanged(object? sender, EventArgs args)
+    {
+        UpdateNativePresentation();
+        EffectivePresentationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Runs the retained native asset viewer only for the active Assets variant.</summary>
+    private void UpdateNativePresentation()
+    {
+        AssetsBrowser.SetShadowkeyPresentationActive(
+            WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "assets" });
     }
 
     /// <summary>Updates source-opening controls and exposes cancellation only while a cancellable operation exists.</summary>
@@ -407,8 +448,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     {
         _disposed = true;
         AssetsBrowser.ArchiveOpenRequested -= OnArchiveOpenRequested;
-        _presentationActive = false;
         List<Exception>? failures = null;
+        // A failed pane deactivation callback must not skip the viewer and source retirement below.
+        try { WorkspaceShell.SetHostActive(false); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
         try { AssetsBrowser.SetShadowkeyPresentationActive(false); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         if (_openCancellation is { } cancellation)

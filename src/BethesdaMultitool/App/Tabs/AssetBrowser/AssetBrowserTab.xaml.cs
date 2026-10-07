@@ -2,12 +2,8 @@ using System.Collections.ObjectModel;
 using System.Runtime.ExceptionServices;
 using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.AssetBrowse;
-using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
-using BethesdaMultitool.Core.Formats.Audio;
-using BethesdaMultitool.Core.Formats.Classic;
-using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
@@ -22,12 +18,10 @@ using WinRT.Interop;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Browses one opened source — a loose folder, a single archive, or a whole classic game
-///     install — as a tree, with panes for records, maps and raw assets.
+///     Presents classic maps and raw assets from Explore's retained source snapshot.
 ///     <para>
-///         The tab retains a shared source snapshot. Independent opening creates a private browser
-///         session with the same lease policy, so replaced sources remain readable until outstanding
-///         preparation completes. Opening parses archive tables and walks entries off the UI thread.
+///         Explore owns the only browser session. This pane borrows a lease, so replaced sources remain
+///         readable until outstanding preparation completes. All source replacement returns to Explore.
 ///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDisposable
@@ -48,11 +42,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private long _audioSelectionVersion;
     private long _audioFailureVersion = -1;
     private Task? _disposeTask;
-    private BrowserSession? _standaloneSourceOwner;
     private bool _disposed;
     private AssetThumbnailLoader? _loader;
     private BethesdaSceneViewerControl? _meshViewer;
-    private UnifiedAnalysisResult? _records;
     private AssetBrowseSession? _session;
     private int _sourceGeneration;
     private bool _suppressSeek;
@@ -72,7 +64,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // than waiting for the inherited context so they localize before the first load.
         ImagePreview.SetLocalization(localization);
         AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
-        RecordTreeView.SelectionChanged += RecordTreeView_SelectionChanged;
 
         _audioSession = new NativeMediaSession(NativeAudioPreview);
         _audioSession.Failed += AudioSession_Failed;
@@ -88,56 +79,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _video?.Stop();
     }
 
-    private async void OpenFolder_Click(object sender, RoutedEventArgs e)
-    {
-        if (await PickFolderAsync() is { } path)
-        {
-            await OpenSourceAsync(path, () => AssetBrowseSession.OpenFolder(path));
-        }
-    }
-
-    private async void OpenArchive_Click(object sender, RoutedEventArgs e)
-    {
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        // ⚠ A WinUI FileOpenPicker cannot select an extension that is not listed here, so this
-        // array is a hard gate on what the browser can open, not a convenience filter. .jar is how
-        // all three TES Travels J2ME titles ship (the jar IS the install), .lmp is Dawnstar lump
-        // storage, .arc the Oblivion PSP pack. Every one already parsed through ArchiveProbe; only
-        // this list stood between them and the GUI.
-        foreach (var extension in
-                 new[] { ".bsa", ".ba2", ".bs6", ".bos", ".dat", ".pck", ".jar", ".lmp", ".arc" })
-        {
-            picker.FileTypeFilter.Add(extension);
-        }
-
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-
-        var file = await picker.PickSingleFileAsync();
-        if (file is not null)
-        {
-            // Claim it as a game first so the session carries an identity; an unrecognised
-            // archive still opens exactly as before.
-            await OpenSourceAsync(
-                file.Path,
-                () => AssetBrowseSession.TryOpenGameArchive(file.Path)
-                      ?? AssetBrowseSession.OpenArchive(file.Path));
-        }
-    }
-
-    private async void OpenGame_Click(object sender, RoutedEventArgs e)
-    {
-        if (await PickFolderAsync() is not { } path)
-        {
-            return;
-        }
-
-        // A game install mounts loose files and every archive its profile declares. When the
-        // directory is not an install root the browser still opens it as a plain folder rather
-        // than failing — the user asked to see what is there either way.
-        await OpenSourceAsync(path,
-            () => AssetBrowseSession.TryOpenGameRoot(path) ?? AssetBrowseSession.OpenFolder(path));
-    }
-
+    /// <summary>Shows the folder picker that chooses the output directory for selected-asset export.</summary>
+    /// <returns>The selected folder path, or null when the picker is dismissed.</returns>
     private static async Task<string?> PickFolderAsync()
     {
         var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
@@ -146,89 +89,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         var folder = await picker.PickSingleFolderAsync();
         return folder?.Path;
-    }
-
-    /// <summary>
-    ///     Opens <paramref name="path" /> exactly as the Open flyout would — a recognised game root
-    ///     or plain folder for a directory, a recognised game archive or plain archive for a file —
-    ///     but without a picker. Backs the <c>--asset-source</c> launch argument.
-    ///     <para>
-    ///         ⛔ Scripted verification must reach this surface through this method, never through
-    ///         the native picker. Driving that picker means synthetic keystrokes into whatever
-    ///         window has focus, and an earlier attempt typed a path into the user's browser.
-    ///     </para>
-    /// </summary>
-    public Task OpenFromLaunchArgumentAsync(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-
-        if (Directory.Exists(path))
-        {
-            return OpenSourceAsync(path,
-                () => AssetBrowseSession.TryOpenGameRoot(path) ?? AssetBrowseSession.OpenFolder(path));
-        }
-
-        if (File.Exists(path))
-        {
-            return OpenSourceAsync(path,
-                () => AssetBrowseSession.TryOpenGameArchive(path) ?? AssetBrowseSession.OpenArchive(path));
-        }
-
-        RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, $"Could not open: not found: {path}");
-        Logger.Instance.Warn("[AssetBrowser] --asset-source not found: {0}", path);
-        return Task.CompletedTask;
-    }
-
-    private async Task OpenSourceAsync(string path, Func<AssetBrowseSession> open)
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        var generation = ++_sourceGeneration;
-        SourcePathTextBox.Text = path;
-        OpenSourceButton.IsEnabled = false;
-        RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, "Opening...");
-        try
-        {
-            var session = await Task.Run(open);
-            if (_disposed || generation != _sourceGeneration)
-            {
-                session.Dispose();
-                return;
-            }
-
-            var owner = new BrowserSession();
-            try
-            {
-                await owner.ReplaceAsync(new BethesdaBrowseSource(session));
-                await AttachWorkspaceSourceAsync(owner.Current!);
-                _standaloneSourceOwner = owner;
-            }
-            catch
-            {
-                await owner.DisposeAsync();
-                throw;
-            }
-            generation = _sourceGeneration;
-            _ = LoadRecordsAsync(path, session);
-        }
-        catch (Exception ex)
-        {
-            if (!_disposed && generation == _sourceGeneration)
-            {
-                AssetTreeView.RootNodes.Clear();
-                RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, $"Could not open: {ex.Message}");
-            }
-        }
-        finally
-        {
-            if (!_disposed && generation == _sourceGeneration)
-            {
-                OpenSourceButton.IsEnabled = true;
-            }
-        }
     }
 
     /// <summary>
@@ -590,10 +450,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     }
                     sampleRate = playable.SampleRate;
                     bitsPerSample = playable.BitsPerSample;
-                    var input = await PreparedMediaInput.FromBytesAsync(playable.Riff,
-                        AudioContainerFormat.ExtensionFor(playable.Riff), cancellationToken, lease);
+                    var retained = lease;
                     lease = null;
-                    return input;
+                    return await AudioPreviewInput.CreateAsync(playable.Riff, node.Name, playable.SampleRate > 0,
+                        retained, cancellationToken);
                 }
                 finally
                 {
@@ -762,99 +622,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             });
     }
 
-    /// <summary>
-    ///     Loads the synthesized record set for a classic install into the Data Explorer.
-    ///     <para>
-    ///         Classic games have no plugin file, so the records come from
-    ///         <see cref="ClassicGameAnalyzer" /> walking the whole install — which is slow enough
-    ///         to belong off the UI thread, and expected to fail for a plain folder or a lone
-    ///         archive. A failure here must not disturb the asset panes, which work regardless.
-    ///     </para>
-    /// </summary>
-    private async Task LoadRecordsAsync(string path, AssetBrowseSession session)
-    {
-        RecordTreeView.RootNodes.Clear();
-        RecordFieldsList.ItemsSource = null;
-        RecordTreeView.Visibility = Visibility.Collapsed;
-        RecordFieldsList.Visibility = Visibility.Collapsed;
-        DataExplorerPlaceholder.Visibility = Visibility.Visible;
-        DataExplorerPlaceholder.Text = "Reading records...";
-
-        UnifiedAnalysisResult? result = null;
-        try
-        {
-            result = await ClassicGameAnalyzer.LoadAsync(path);
-        }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException
-                                      or IOException or ArgumentException or UnauthorizedAccessException)
-        {
-            // Not a classic install, or one this build cannot synthesize records for.
-        }
-
-        if (_disposed || !ReferenceEquals(_session, session))
-        {
-            result?.Dispose();
-            return;
-        }
-
-        _records?.Dispose();
-        _records = result;
-
-        var groups = result is null ? [] : RecordBrowserModel.Build(result.Records);
-        if (groups.Count == 0)
-        {
-            DataExplorerPlaceholder.Text = "This source has no synthesized records.";
-            return;
-        }
-
-        foreach (var group in groups)
-        {
-            var typeNode = new TreeViewNode { Content = group };
-            foreach (var record in group.Records)
-            {
-                typeNode.Children.Add(new TreeViewNode { Content = new RecordBrowserItem(record) });
-            }
-
-            RecordTreeView.RootNodes.Add(typeNode);
-        }
-
-        DataExplorerPlaceholder.Visibility = Visibility.Collapsed;
-        RecordTreeView.Visibility = Visibility.Visible;
-        RecordFieldsList.Visibility = Visibility.Visible;
-        RecordStatusText.Text = $"{groups.Sum(g => g.Records.Count):N0} record(s) across {groups.Count} type(s)";
-    }
-
-    private void RecordTreeView_SelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs args)
-    {
-        if (sender.SelectedNode?.Content is not RecordBrowserItem { Record: var record })
-        {
-            RecordFieldsList.ItemsSource = null;
-            return;
-        }
-
-        var rows = new List<RecordFieldRow>
-        {
-            new("Record type", record.RecordType),
-            new("FormID", $"0x{record.FormId:X8}")
-        };
-
-        if (!string.IsNullOrWhiteSpace(record.EditorId))
-        {
-            rows.Add(new RecordFieldRow("Editor ID", record.EditorId));
-        }
-
-        if (!string.IsNullOrWhiteSpace(record.FullName))
-        {
-            rows.Add(new RecordFieldRow("Name", record.FullName));
-        }
-
-        rows.AddRange(record.Fields.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(f => RecordFieldRow.From(f.Key, f.Value)));
-
-        RecordFieldsList.ItemsSource = rows;
-        RecordStatusText.Text = RecordBrowserModel.DescribeRecord(record);
-    }
-
     /// <summary>Builds one node and its subtree, registering every instance so the type filter can reuse it.</summary>
     private TreeViewNode BuildTreeNode(AssetNode node)
     {
@@ -910,13 +677,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         await RetireGalleryLoaderAsync();
         ClearGallerySource();
         var lease = _sourceLease;
-        var session = _session;
-        var standaloneOwner = _standaloneSourceOwner;
         _sourceLease = null;
         _sourceSnapshot = null;
         _selection = null;
         _session = null;
-        _standaloneSourceOwner = null;
         _videoLoad.Cancel();
         _levelLoad.Cancel();
         _skyLoad.Cancel();
@@ -934,20 +698,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         HideMesh();
         ClearPreview();
         ClearTypeFilterSource();
-        _records?.Dispose();
-        _records = null;
-        RecordTreeView.RootNodes.Clear();
-        RecordFieldsList.ItemsSource = null;
-        RecordTreeView.Visibility = Visibility.Collapsed;
-        RecordFieldsList.Visibility = Visibility.Collapsed;
-        DataExplorerPlaceholder.Visibility = Visibility.Visible;
-        RecordStatusText.Text = string.Empty;
-
         AssetTreeView.RootNodes.Clear();
         OpenSelectedArchiveButton.IsEnabled = false;
         RuntimeLocalization.SetRaw(AssetTreeStatusText, TextBlock.TextProperty, "No source opened.");
         AssetGalleryStatusText.Text = string.Empty;
-        SourcePathTextBox.Text = string.Empty;
         try
         {
             // The decoded movie session owns the FLC's source lease, so it retires before that lease below.
@@ -961,23 +715,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
         finally
         {
-            try
+            // Explore owns the filesystem. This pane releases only its retained snapshot lease.
+            if (lease is not null)
             {
-                if (lease is not null)
-                {
-                    await lease.DisposeAsync();
-                }
-                else
-                {
-                    session?.Dispose();
-                }
-            }
-            finally
-            {
-                if (standaloneOwner is not null)
-                {
-                    await standaloneOwner.DisposeAsync();
-                }
+                await lease.DisposeAsync();
             }
         }
         if (generation == _sourceGeneration) _shadowkeySourceClosing = false;

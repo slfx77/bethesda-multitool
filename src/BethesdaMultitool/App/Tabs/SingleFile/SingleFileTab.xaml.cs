@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Workflows;
 using System.Collections.ObjectModel;
 using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.Analysis;
@@ -35,13 +36,19 @@ namespace BethesdaMultitool;
 public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisposable
 {
     private Task? _disposeTask;
-    #region Properties
+    private PaneStatusOwner? _statusOwner;
 
-#pragma warning disable CA1822, S2325
-    private StatusTextHelper StatusTextBlock => new();
-#pragma warning restore CA1822, S2325
+    /// <summary>Connects this retained document to its own registered status slot.</summary>
+    /// <param name="controller">The borrowed window controller.</param>
+    /// <param name="paneId">Explore Data or the independent Recovery identity.</param>
+    internal void ConfigureStatus(WorkflowStatusController controller, string paneId)
+    {
+        _statusOwner = new PaneStatusOwner(controller, paneId);
+    }
 
-    #endregion
+    /// <summary>Captures the current source before an operation schedules asynchronous work.</summary>
+    /// <returns>A reporter retaining this document and source generation.</returns>
+    private WorkflowStatusReporter? CaptureStatus() => _statusOwner?.Capture();
 
     #region IDisposable
 
@@ -86,6 +93,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// <summary>Attempts every owner even if another source, preview or worker fails during cleanup.</summary>
     private async Task DisposeCoreAsync()
     {
+        _statusOwner?.Retire();
         List<Exception>? failures = null;
         try { await DialogueAudioPanel.DisposeAsync(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
@@ -779,6 +787,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         var filePath = MinidumpPathTextBox.Text;
         if (string.IsNullOrEmpty(filePath)) return;
         cancellationToken.ThrowIfCancellationRequested();
+        _statusOwner?.RenewSource();
+        var workflowStatus = CaptureStatus();
         try
         {
             // Save selected tab before disabling — SelectedItem may not be readable while disabled
@@ -815,7 +825,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 return;
             }
 
-            MainWindow.Instance?.SetLocalizedStatus(fileType switch
+            workflowStatus?.SetStatusResource(fileType switch
             {
                 AnalysisFileType.EsmFile => "Status_StartingEsmAnalysis",
                 AnalysisFileType.SaveFile => "Status_ParsingSave",
@@ -830,7 +840,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                     ? p.PercentComplete * 0.8
                     : p.PercentComplete);
                 var message = SingleFileAnalysisHelper.ResolvePhaseMessage(p, fileType);
-                MainWindow.Instance?.SetLocalizedStatus(message.Key, message.Arguments);
+                workflowStatus?.SetStatusResource(message.Key, message.Arguments);
             }));
 
             var profile = fileType == AnalysisFileType.EsmFile ? new EsmLoadProfile() : null;
@@ -887,7 +897,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 // list immediately; otherwise the waiter still sees Scanning and needlessly waits
                 // for the unrelated semantic parse to start.
                 SetPipelinePhase(AnalysisPipelinePhase.Parsing);
-                StatusTextBlock.Text = "Preparing actors from analyzed record index...";
+                workflowStatus?.SetStatus("Preparing actors from analyzed record index...");
                 if (profile == null)
                 {
                     await _tasks.RunExclusiveAsync("populate-npcs", PopulateNpcBrowserAsync);
@@ -952,7 +962,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             if (_session.HasAccessor)
             {
                 SetPipelinePhase(AnalysisPipelinePhase.LoadingMap);
-                StatusTextBlock.Text = "Preparing raw view...";
+                workflowStatus?.SetStatus("Preparing raw view...");
                 if (profile == null)
                 {
                     await HexViewer.LoadDataAsync(filePath, _analysisResult, _session.Accessor!);
@@ -964,7 +974,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 }
             }
 
-            StatusTextBlock.Text = "Preparing selected tab...";
+            workflowStatus?.SetStatus("Preparing selected tab...");
             if (profile == null)
             {
                 await AutoPopulateCurrentTabAsync(selectedTabForAutoPopulate);
@@ -985,7 +995,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             }
 
             var completionMessage = SingleFileAnalysisHelper.BuildCompletionMessage(_session, _allCarvedFiles);
-            MainWindow.Instance?.SetLocalizedStatus(completionMessage.Key, completionMessage.Arguments);
+            workflowStatus?.SetStatusResource(completionMessage.Key, completionMessage.Arguments);
             profile?.Log(filePath);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

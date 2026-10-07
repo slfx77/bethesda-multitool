@@ -15,165 +15,8 @@
   xmlns:local="using:BethesdaMultitool"
   xmlns:native="using:Slfx77.Multitool.WinUI.Direct3D12.Scenes">
 
-  <Grid x:Name="BrowserLayout" Padding="16" VerticalAlignment="Stretch">
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
-
-    <!--  Header  -->
-    <StackPanel x:Name="BrowserHeader" Grid.Row="0" Margin="0,0,0,8"
-                Style="{StaticResource TabHeaderStackPanelStyle}">
-      <TextBlock
-        live:RuntimeLocalization.Uid="Header_AssetBrowser"
-        AutomationProperties.HeadingLevel="Level1"
-        Style="{StaticResource SubtitleTextBlockStyle}" />
-      <TextBlock
-        live:RuntimeLocalization.Uid="Subtitle_AssetBrowser"
-        Style="{StaticResource TabSubtitleStyle}" />
-    </StackPanel>
-
-    <!--  Source bar: path + open menu  -->
-    <Grid x:Name="BrowserSourceBar" Grid.Row="1" Margin="0,0,0,8">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <TextBox
-        x:Name="SourcePathTextBox"
-        Grid.Column="0"
-        AutomationProperties.Name="Asset source path"
-        AutomationProperties.HelpText="Folder, archive, or classic game install root"
-        FontSize="12"
-        IsReadOnly="True"
-        PlaceholderText="No source opened" />
-      <DropDownButton
-        x:Name="OpenSourceButton"
-        Grid.Column="1"
-        Margin="4,0,0,0"
-        AutomationProperties.Name="Open folder, archive, or game"
-        ToolTipService.ToolTip="Open a folder, an archive, or a classic game install (Ctrl+O)">
-        <DropDownButton.KeyboardAccelerators>
-          <KeyboardAccelerator Key="O" Modifiers="Control" />
-        </DropDownButton.KeyboardAccelerators>
-        <FontIcon Glyph="&#xE838;" FontSize="14" />
-        <DropDownButton.Flyout>
-          <MenuFlyout Placement="BottomEdgeAlignedRight">
-            <MenuFlyoutItem Text="Open Folder..." Click="OpenFolder_Click">
-              <MenuFlyoutItem.Icon>
-                <FontIcon Glyph="&#xE8B7;" />
-              </MenuFlyoutItem.Icon>
-            </MenuFlyoutItem>
-            <MenuFlyoutItem Text="Open Archive..." Click="OpenArchive_Click">
-              <MenuFlyoutItem.Icon>
-                <FontIcon Glyph="&#xE8E5;" />
-              </MenuFlyoutItem.Icon>
-            </MenuFlyoutItem>
-            <MenuFlyoutItem Text="Open Game Install..." Click="OpenGame_Click">
-              <MenuFlyoutItem.Icon>
-                <FontIcon Glyph="&#xE7FC;" />
-              </MenuFlyoutItem.Icon>
-            </MenuFlyoutItem>
-          </MenuFlyout>
-        </DropDownButton.Flyout>
-      </DropDownButton>
-    </Grid>
-
-    <Grid x:Name="WorkspacePanes" Grid.Row="2" Visibility="Collapsed" />
-
-    <!--  Panes  -->
-    <controls:TabView
-      x:Name="PaneTabView"
-      Grid.Row="2"
-      AutomationProperties.Name="Asset browser panes"
-      CanDragTabs="False"
-      CanReorderTabs="False"
-      IsAddTabButtonVisible="False"
-      VerticalAlignment="Stretch">
-      <controls:TabView.TabItems>
-
-        <controls:TabViewItem x:Name="BrowserDataPane" live:RuntimeLocalization.Uid="Pane_DataExplorer" IsClosable="False">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="300" MinWidth="180" />
-              <ColumnDefinition Width="8" />
-              <ColumnDefinition Width="*" MinWidth="240" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="*" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <TextBlock
-              x:Name="DataExplorerPlaceholder"
-              Grid.Row="0"
-              Grid.ColumnSpan="3"
-              HorizontalAlignment="Center"
-              VerticalAlignment="Center"
-              Style="{StaticResource EmptyTabPlaceholderStyle}"
-              Text="Open a classic game install to browse its synthesized records." />
-
-            <Border Grid.Column="0" Style="{StaticResource MultitoolCardBorderStyle}"
-                    Visibility="{Binding Visibility, ElementName=RecordTreeView}">
-              <TreeView
-                x:Name="RecordTreeView"
-                Grid.Row="0"
-                Grid.Column="0"
-                AutomationProperties.Name="Record types"
-                SelectionMode="Single"
-                Visibility="Collapsed"
-                VerticalAlignment="Stretch">
-                <!--  Group and record nodes both carry a DisplayName (RecordTypeGroup / RecordBrowserItem);
-                      without a template the node shows its content's ToString().  -->
-                <TreeView.ItemTemplate>
-                  <DataTemplate>
-                    <TextBlock FontSize="12" Text="{Binding Content.DisplayName}" TextTrimming="CharacterEllipsis" />
-                  </DataTemplate>
-                </TreeView.ItemTemplate>
-              </TreeView>
-            </Border>
-
-            <ctk:GridSplitter Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}"
-                              Visibility="{Binding Visibility, ElementName=RecordTreeView}"
-                              AutomationProperties.AutomationId="Data.PaneSplitter"
-                              live:RuntimeLocalization.Uid="Data_ResizePanes" />
-
-            <Border Grid.Column="2" Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                    Visibility="{Binding Visibility, ElementName=RecordFieldsList}">
-              <ListView
-                x:Name="RecordFieldsList"
-                Grid.Row="0"
-                AutomationProperties.Name="Record fields"
-                SelectionMode="None"
-                Visibility="Collapsed">
-                <ListView.ItemTemplate>
-                  <DataTemplate x:DataType="local:RecordFieldRow">
-                    <Grid Padding="0,2">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="200" />
-                        <ColumnDefinition Width="*" />
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="0" FontSize="12" Opacity="0.7" Text="{x:Bind Name}" />
-                      <TextBlock Grid.Column="1" FontSize="12" Text="{x:Bind Value}" TextWrapping="Wrap" />
-                    </Grid>
-                  </DataTemplate>
-                </ListView.ItemTemplate>
-              </ListView>
-            </Border>
-
-            <TextBlock
-              x:Name="RecordStatusText"
-              Grid.Row="1"
-              Grid.ColumnSpan="3"
-              Margin="0,8,0,0"
-              Style="{StaticResource TabSubtitleStyle}"
-              Text="" />
-          </Grid>
-        </controls:TabViewItem>
-
-        <controls:TabViewItem x:Name="BrowserMapPane" live:RuntimeLocalization.Uid="Pane_MapViewer" IsClosable="False">
-          <Border Style="{StaticResource MultitoolCardBorderStyle}">
+  <Grid x:Name="BrowserLayout" VerticalAlignment="Stretch">
+          <Border x:Name="WorkspaceMapPane" Visibility="Collapsed" Style="{StaticResource MultitoolCardBorderStyle}">
             <Grid>
               <TextBlock
                 x:Name="MapViewerPlaceholder"
@@ -184,9 +27,6 @@
               <local:Level2dMapControl x:Name="Level2dMap" Visibility="Collapsed" />
             </Grid>
           </Border>
-        </controls:TabViewItem>
-
-        <controls:TabViewItem x:Name="BrowserAssetsPane" live:RuntimeLocalization.Uid="Pane_AssetExplorer" IsClosable="False">
           <!--  Three columns: the asset tree, the gallery and the preview pane. The side columns are
                 Shared CollapsiblePanels (card, title, accessible collapse strip); PanelWidthClamp
                 shrinks them toward their minima on a narrow window. Minima sum to 756 DIPs
@@ -405,7 +245,7 @@
                   <StackPanel x:Name="NativeAudioPanel" Grid.Row="1" Margin="0,8,0,0"
                               Spacing="4" Visibility="Collapsed">
                     <playback:NativeMediaPreview x:Name="NativeAudioPreview" IsAudioOnly="True"
-                                                 Height="72" Volume="0.8"
+                                                 ShowAudioWaveform="True" Volume="0.8"
                                                  AutomationProperties.AutomationId="Assets.Audio.Playback" />
                     <TextBlock x:Name="NativeAudioStatus" TextWrapping="Wrap"
                                AutomationProperties.AutomationId="Assets.Audio.Status"
@@ -494,9 +334,5 @@
               <TextBox x:Name="AssetExportStatus" live:RuntimeLocalization.Uid="AssetExport_Status" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="110" BorderThickness="0" />
             </StackPanel>
           </Grid>
-        </controls:TabViewItem>
-
-      </controls:TabView.TabItems>
-    </controls:TabView>
   </Grid>
 </UserControl>

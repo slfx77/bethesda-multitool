@@ -175,6 +175,7 @@ public sealed partial class SingleFileTab
 
     private async Task PopulateSaveBrowserAsync()
     {
+        var workflowStatus = CaptureStatus();
         if (_session.SaveData == null || _session.DecodedForms == null) return;
 
         // Prevent double-population
@@ -183,7 +184,7 @@ public sealed partial class SingleFileTab
         ParseProgressBar.Visibility = Visibility.Visible;
         ParseProgressBar.IsIndeterminate = true;
         RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "Building save records tree...");
-        StatusTextBlock.Text = "Building save records tree...";
+        workflowStatus?.SetStatus("Building save records tree...");
 
         try
         {
@@ -202,7 +203,7 @@ public sealed partial class SingleFileTab
             _usageIndex = null;
             _flatListBuilt = false;
 
-            StatusTextBlock.Text = "Loading tree view...";
+            workflowStatus?.SetStatus("Loading tree view...");
 
             // Add nodes to tree (must be on UI thread)
             // Only show chevrons for nodes that actually have children
@@ -226,7 +227,7 @@ public sealed partial class SingleFileTab
                 BuildFormIdNodeIndex(tree, navRecords, resolver,
                     placementIndex: null, usageIndex: null, raceLookup: null,
                     factionMembersIndex: null, navGeneration);
-                DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = "");
+                DispatcherQueue.TryEnqueue(() => workflowStatus?.SetStatus(""));
             });
         }
         finally
@@ -234,7 +235,7 @@ public sealed partial class SingleFileTab
             ParseProgressBar.Visibility = Visibility.Collapsed;
             ParseProgressBar.IsIndeterminate = false;
             RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, "");
-            StatusTextBlock.Text = "";
+            workflowStatus?.SetStatus("");
         }
     }
 
@@ -341,8 +342,9 @@ public sealed partial class SingleFileTab
         EsmLoadProfile? profile = null,
         bool refreshCarvedFiles = true)
     {
+        var workflowStatus = CaptureStatus();
         SetPipelinePhase(AnalysisPipelinePhase.Parsing);
-        MainWindow.Instance?.SetLocalizedStatus(_session.IsEsmFile
+        workflowStatus?.SetStatusResource(_session.IsEsmFile
             ? "Status_ParsingEsmRecords"
             : "Status_ParsingRecords");
 
@@ -350,9 +352,9 @@ public sealed partial class SingleFileTab
             DispatcherQueue.TryEnqueue(() =>
             {
                 SetAnalysisProgress(80 + p.percent * 0.15);
-                StatusTextBlock.Text = p.phase is "Complete" or "Analysis Complete"
+                workflowStatus?.SetStatus(p.phase is "Complete" or "Analysis Complete"
                     ? "Finalizing semantic data..."
-                    : p.phase;
+                    : p.phase);
             }));
 
         _semanticLoadTask = profile == null
@@ -408,10 +410,11 @@ public sealed partial class SingleFileTab
 
     private async Task RunCoverageAnalysisAsync()
     {
+        var workflowStatus = CaptureStatus();
         try
         {
             SetPipelinePhase(AnalysisPipelinePhase.Coverage);
-            MainWindow.Instance?.SetLocalizedStatus("Status_RunningCoverageAnalysis");
+            workflowStatus?.SetStatusResource("Status_RunningCoverageAnalysis");
             SetAnalysisProgress(96);
             _session.CoverageResult = await Task.Run(() =>
                 CoverageAnalyzer.Analyze(_session.AnalysisResult!, _session.Accessor!));
@@ -425,7 +428,7 @@ public sealed partial class SingleFileTab
         }
         catch (Exception coverageEx)
         {
-            MainWindow.Instance?.SetLocalizedStatus("Status_CoverageAnalysisFailed", coverageEx.Message);
+            workflowStatus?.SetStatusResource("Status_CoverageAnalysisFailed", coverageEx.Message);
         }
     }
 
@@ -440,6 +443,7 @@ public sealed partial class SingleFileTab
     /// </summary>
     private async Task EnsureSemanticParseAsync()
     {
+        var workflowStatus = CaptureStatus();
         if (_session.SemanticResult != null) return;
         if (_semanticLoadTask == null) return;
 
@@ -453,7 +457,7 @@ public sealed partial class SingleFileTab
 
             if (_session.SemanticResult != null)
             {
-                MainWindow.Instance?.SetLocalizedStatus("Status_ParsedRecords", _session.SemanticResult.TotalRecordsParsed);
+                workflowStatus?.SetStatusResource("Status_ParsedRecords", _session.SemanticResult.TotalRecordsParsed);
             }
         }
         catch (Exception ex)
@@ -488,12 +492,13 @@ public sealed partial class SingleFileTab
 
     private async Task PopulateDataBrowserCoreAsync()
     {
+        var workflowStatus = CaptureStatus();
         if (_session.SemanticResult == null) return;
 
         ParseProgressBar.Visibility = Visibility.Visible;
         ParseProgressBar.IsIndeterminate = true;
         RuntimeLocalization.SetText(ParseStatusText, "Status_BuildingDataBrowserTree");
-        MainWindow.Instance?.SetLocalizedStatus("Status_BuildingDataBrowserTree");
+        workflowStatus?.SetStatusResource("Status_BuildingDataBrowserTree");
 
         string? populateError = null;
 
@@ -534,7 +539,7 @@ public sealed partial class SingleFileTab
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     RuntimeLocalization.SetText(ParseStatusText, status);
-                    MainWindow.Instance?.SetLocalizedStatus(status);
+                    workflowStatus?.SetStatusResource(status);
                 }));
 
             // Build the merged view + tree + lookup indexes on a background thread. The load-order
@@ -593,7 +598,7 @@ public sealed partial class SingleFileTab
             _raceLookup = raceLookup;
             _flatListBuilt = false;
 
-            MainWindow.Instance?.SetLocalizedStatus("Status_BuildingTreeView");
+            workflowStatus?.SetStatusResource("Status_BuildingTreeView");
 
             // Add category nodes to tree with chevrons (must be on UI thread)
             EsmTreeView.RootNodes.Clear();
@@ -607,7 +612,7 @@ public sealed partial class SingleFileTab
             Core.Diagnostics.Logger.Instance.Debug("[Records] populate COMPLETE");
             DataBrowserPlaceholder.Visibility = Visibility.Collapsed;
             DataBrowserContent.Visibility = Visibility.Visible;
-            MainWindow.Instance?.SetLocalizedStatus("Status_BuildingNavIndex");
+            workflowStatus?.SetStatusResource("Status_BuildingNavIndex");
 
             // Pre-build FormID navigation index in the background (avoids delay on first link click)
             // Tracked via _formIdBuildTask so NavigateToFormId can await it if needed.
@@ -622,7 +627,7 @@ public sealed partial class SingleFileTab
                     tree, semanticResult, resolver,
                     placements, usageIndex, raceLookup, factionMembers,
                     navGeneration);
-                DispatcherQueue.TryEnqueue(() => StatusTextBlock.Text = "");
+                DispatcherQueue.TryEnqueue(() => workflowStatus?.SetStatus(""));
             });
         }
         catch (Exception ex)
@@ -641,12 +646,12 @@ public sealed partial class SingleFileTab
             ParseProgressBar.Visibility = Visibility.Collapsed;
             ParseProgressBar.IsIndeterminate = false;
             RuntimeLocalization.SetRaw(ParseStatusText, TextBlock.TextProperty, populateError ?? "");
-            // The background nav-index build owns StatusTextBlock past this method's end (it sets
+            // The background nav-index build owns its captured status reporter past this method's end (it sets
             // "Building navigation indexâ€¦" above and clears it itself when done) â€” blanket-clearing
             // here erased that status instantly, leaving the long index wait with no feedback.
             if (_formIdBuildTask is null or { IsCompleted: true })
             {
-                StatusTextBlock.Text = "";
+                workflowStatus?.SetStatus("");
             }
         }
     }

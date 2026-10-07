@@ -22,6 +22,7 @@ public sealed partial class SingleFileTab
 
     private async Task GenerateReportsAsync(CancellationToken cancellationToken)
     {
+        var workflowStatus = CaptureStatus();
         ReportsProgressBar.Visibility = Visibility.Visible;
         ReportsProgressBar.IsIndeterminate = true;
 
@@ -30,7 +31,7 @@ public sealed partial class SingleFileTab
             // Save file reports path
             if (_session.IsSaveFile && _session.SaveData != null)
             {
-                StatusTextBlock.Text = "Generating save reports...";
+                workflowStatus?.SetStatus("Generating save reports...");
                 var resolver = _session.EffectiveResolver;
                 var decodedForms = _session.DecodedForms;
                 var saveData = _session.SaveData;
@@ -51,7 +52,7 @@ public sealed partial class SingleFileTab
                 }
 
                 ExportAllReportsButton.IsEnabled = _reportEntries.Count > 0;
-                StatusTextBlock.Text = $"Generated {_reportEntries.Count} save reports.";
+                workflowStatus?.SetStatus($"Generated {_reportEntries.Count} save reports.");
                 if (_reportEntries.Count > 0)
                 {
                     ReportsPlaceholder.Visibility = Visibility.Collapsed;
@@ -66,7 +67,7 @@ public sealed partial class SingleFileTab
             cancellationToken.ThrowIfCancellationRequested();
             if (_session.SemanticResult == null) return;
 
-            MainWindow.Instance?.SetLocalizedStatus("Status_GeneratingReports");
+            workflowStatus?.SetStatusResource("Status_GeneratingReports");
 
             // Extract string pool data for minidump files (requires coverage + accessor)
             if ((_session.StringPool == null || _session.StringOwnership == null) && !_session.IsEsmFile
@@ -117,7 +118,7 @@ public sealed partial class SingleFileTab
             }
 
             ExportAllReportsButton.IsEnabled = _reportEntries.Count > 0;
-            StatusTextBlock.Text = $"Generated {_reportEntries.Count} reports.";
+            workflowStatus?.SetStatus($"Generated {_reportEntries.Count} reports.");
             if (_reportEntries.Count > 0)
             {
                 ReportsPlaceholder.Visibility = Visibility.Collapsed;
@@ -166,6 +167,7 @@ public sealed partial class SingleFileTab
 
     private async void ExportAllReports_Click(object sender, RoutedEventArgs e)
     {
+        var workflowStatus = CaptureStatus();
         var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         picker.FileTypeFilter.Add("*");
         InitializeWithWindow.Initialize(picker,
@@ -182,11 +184,12 @@ public sealed partial class SingleFileTab
             count++;
         }
 
-        StatusTextBlock.Text = $"Exported {count} reports to {folder.Path}";
+        workflowStatus?.SetStatus($"Exported {count} reports to {folder.Path}");
     }
 
     private async void ExportSelectedReport_Click(object sender, RoutedEventArgs e)
     {
+        var workflowStatus = CaptureStatus();
         if (ReportListView.SelectedItem is not ReportEntry report) return;
 
         var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
@@ -199,7 +202,7 @@ public sealed partial class SingleFileTab
         if (file != null)
         {
             await File.WriteAllTextAsync(file.Path, report.Content);
-            StatusTextBlock.Text = $"Saved: {file.Path}";
+            workflowStatus?.SetStatus($"Saved: {file.Path}");
         }
     }
 

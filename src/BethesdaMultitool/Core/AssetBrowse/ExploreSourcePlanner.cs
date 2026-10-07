@@ -7,6 +7,25 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>Resolves an Explore selection without opening archive payloads or choosing among plugins.</summary>
 internal static class ExploreSourcePlanner
 {
+    /// <summary>Retains current choices only for a reload of the same normalized physical source.</summary>
+    /// <param name="previous">The current in-session source, or null before the first opening.</param>
+    /// <param name="candidate">The independently discovered replacement source.</param>
+    /// <returns>The primary-selection and load-order decision; no filesystem or ordering state is mutated.</returns>
+    internal static ExploreSourceTransition PlanReplacement(ExploreSourcePlan? previous, ExploreSourcePlan candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var sameSource = previous is not null && comparer.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(previous.SourcePath)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate.SourcePath)));
+        if (sameSource && previous?.AnalysisPath is { } primary && candidate.RecordCandidates.Contains(primary, comparer))
+        {
+            candidate = candidate with { AnalysisPath = primary, AnalysisType = AnalysisFileType.EsmFile };
+        }
+
+        return new ExploreSourceTransition(candidate, sameSource, previous is null);
+    }
+
     /// <summary>Finds the asset root and the sole record candidate, if one can be selected unambiguously.</summary>
     internal static ExploreSourcePlan Create(string path, CancellationToken cancellationToken = default)
     {

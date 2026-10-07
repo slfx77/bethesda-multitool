@@ -40,6 +40,55 @@ public sealed class BethesdaBrowseSourceTests
             await source.OpenReadAsync(new AssetReference("another-source", "test.bin"), TestContext.Current.CancellationToken));
     }
 
+    /// <summary>Releasing Assets does not dispose the source still owned by the Explore workspace.</summary>
+    [Fact]
+    public async Task PaneDetach_LeavesWorkspaceSourceReadable()
+    {
+        var filesystem = new TrackingFilesystem();
+        var source = Wrap(filesystem);
+        await using var workspace = new BrowserSession();
+        await workspace.ReplaceAsync(source, TestContext.Current.CancellationToken);
+        var snapshot = workspace.Current!;
+        var pane = snapshot.AcquireLease();
+        await pane.DisposeAsync();
+        Assert.True(workspace.IsCurrent(snapshot));
+        Assert.False(snapshot.CancellationToken.IsCancellationRequested);
+        Assert.Equal(0, filesystem.DisposalCount);
+        await using var stream = await source.OpenReadAsync(new AssetReference(source.Id, "test.bin"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(7, stream.ReadByte());
+    }
+
+    /// <summary>Replacement retains the old filesystem until both pane and decoder release it, exactly once.</summary>
+    [Fact]
+    public async Task Replacement_RetiresOldSourceOnlyAfterItsFinalLease()
+    {
+        var oldFilesystem = new TrackingFilesystem();
+        var oldSource = Wrap(oldFilesystem);
+        var newFilesystem = new TrackingFilesystem();
+        await using var workspace = new BrowserSession();
+        await workspace.ReplaceAsync(oldSource, TestContext.Current.CancellationToken);
+        var old = workspace.Current!;
+        var pane = old.AcquireLease();
+        var decoder = old.AcquireLease();
+        await workspace.ReplaceAsync(Wrap(newFilesystem), TestContext.Current.CancellationToken);
+        Assert.False(workspace.IsCurrent(old));
+        Assert.True(old.CancellationToken.IsCancellationRequested);
+        await pane.DisposeAsync();
+        Assert.Equal(0, oldFilesystem.DisposalCount);
+        await using (var stream = await oldSource.OpenReadAsync(new AssetReference(oldSource.Id, "test.bin"),
+                         TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(7, stream.ReadByte());
+        }
+        await decoder.DisposeAsync();
+        Assert.Equal(1, oldFilesystem.DisposalCount);
+        Assert.Equal(0, newFilesystem.DisposalCount);
+        await pane.DisposeAsync();
+        await decoder.DisposeAsync();
+        Assert.Equal(1, oldFilesystem.DisposalCount);
+    }
+
     private static BethesdaBrowseSource Wrap(TrackingFilesystem filesystem) =>
         new(new AssetBrowseSession(filesystem, "test", "test", AssetTreeBuilder.Build(filesystem, "test")));
 

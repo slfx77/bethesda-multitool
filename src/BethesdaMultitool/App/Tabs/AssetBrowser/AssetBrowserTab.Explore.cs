@@ -12,38 +12,17 @@ public sealed partial class AssetBrowserTab
     private BrowserSnapshot? _sourceSnapshot;
     private BrowserLease? _sourceLease;
     private AssetTreeSelection? _selection;
-    private FrameworkElement? _workspaceMap;
-    private FrameworkElement? _workspaceAssets;
 
-    /// <summary>Mounts the existing map and gallery once, without a duplicate source bar or tab strip.</summary>
-    internal void ConfigureWorkspaceHost()
-    {
-        if (_workspaceAssets is not null) return;
-        BrowserHeader.Visibility = Visibility.Collapsed;
-        BrowserSourceBar.Visibility = Visibility.Collapsed;
-        BrowserLayout.Padding = new Thickness(0);
-        _workspaceMap = (FrameworkElement)BrowserMapPane.Content;
-        _workspaceAssets = (FrameworkElement)BrowserAssetsPane.Content;
-        BrowserMapPane.Content = null;
-        BrowserAssetsPane.Content = null;
-        WorkspacePanes.Children.Add(_workspaceMap);
-        WorkspacePanes.Children.Add(_workspaceAssets);
-        PaneTabView.Visibility = Visibility.Collapsed;
-        WorkspacePanes.Visibility = Visibility.Visible;
-        ShowWorkspaceMaps(false);
-    }
-
-    /// <summary>Shows the classic map or gallery while retaining both surfaces in the visual tree.</summary>
-    /// <param name="maps">True to show the map; false to show the gallery.</param>
+    /// <summary>Shows one of the two retained surfaces without moving controls or acquiring a source owner.</summary>
+    /// <param name="maps">True to show classic maps; false to show assets.</param>
     internal void ShowWorkspaceMaps(bool maps)
     {
-        if (_workspaceMap is null || _workspaceAssets is null) return;
-        _workspaceMap.Visibility = maps ? Visibility.Visible : Visibility.Collapsed;
-        _workspaceAssets.Visibility = maps ? Visibility.Collapsed : Visibility.Visible;
+        WorkspaceMapPane.Visibility = maps ? Visibility.Visible : Visibility.Collapsed;
+        AssetColumns.Visibility = maps ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Attaches the workspace's leased source without transferring filesystem ownership.</summary>
-    /// <param name="snapshot">The exact shared or independently opened source to retain.</param>
+    /// <param name="snapshot">The exact Explore-owned source to retain.</param>
     /// <returns>Completion after the prior audio input is retired and this source is attached.</returns>
     internal async Task AttachWorkspaceSourceAsync(BrowserSnapshot snapshot)
     {
@@ -64,7 +43,6 @@ public sealed partial class AssetBrowserTab
             _sourceLease = lease;
             _session = source.Session;
             _selection = new AssetTreeSelection(snapshot);
-            SourcePathTextBox.Text = source.Session.SourcePath;
             _loader = new AssetThumbnailLoader(DispatcherQueue, ThumbnailCellPixels,
                 XamlRoot?.RasterizationScale ?? 1.0, _thumbnailObservation);
             _loader.BeginSession(_session, snapshot.CancellationToken);
