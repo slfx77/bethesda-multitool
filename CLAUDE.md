@@ -465,10 +465,18 @@ classic mesh info <archive|.3D|dir> [-e X] # Mesh archive summary, or one mesh's
 #   Redguard .ROB: -e is a SEGMENT NAME (with or without the .3D the archive views append). A ROB
 #   is one location's objects — 41 retail archives, 5,870 segments (1,203 empty placeholders),
 #   4,667 uncompressed .3D meshes. Read with Redguard's 8-byte plane header.
-classic mesh export <archive|.3D|dir> -e X -o <dir>  # One mesh -> GLB (Y flipped to glTF Y-up;
+classic mesh export <archive|.3D|dir> -e X -o <dir>  # One mesh -> GLB (half turn to glTF Y-up;
 #   one primitive per texture). Daggerfall ARCH3D.BSA: -e is an OBJECT ID; textured when ARENA2's
 #   TEXTURE.nnn + ART_PAL.COL sit beside the archive. Retail: 10,251 records (10,109 v2.7 / 134
 #   v2.6 / 8 v2.5), 10 ids repeat.
+#   ⚑⚑ CHIRALITY IS READ FROM ALL THREE ENGINES (RE-26 FALL.EXE, RE-27 GAME.EXE, RG-C1 RG.EXE, 2026-10-06;
+#   docs/formats/xngine-display-chirality-20261006.md): each displays its native frame (+X right, +Y DOWN,
+#   +Z into the screen) RIGHT-HANDED. ⛔ So the old Y flip alone, (X, -Y, Z) with each triangle's corners
+#   swapped, wrote every Daggerfall, Battlespire and Redguard mesh as the MIRROR IMAGE of the game's, and
+#   so did the cut-1c reader. Since 2026-10-06 one rule serves every XnGine game, in the reader and in this
+#   export: the half turn about X, (X, -Y, -Z), normals likewise, faces in STORED corner order, no swap.
+#   ⛔ A symmetric fixture, the outward-winding check, Battlespire's 7volc ring and per-object fits cannot
+#   see chirality; a chiral synthetic through the writers and Hop F's legible text can.
 #   Battlespire 3D.BSA / 3D.BS6 / loose .3D: -e is an ENTRY NAME (omit for a loose file). Those
 #   meshes use a 10-BYTE plane header though they also say "v2.7" — the layout follows the game,
 #   not the tag. Untextured for now (Battlespire textures live in the undecoded BSI.BSA).
@@ -506,10 +514,26 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   ⚑ Settled by each block's own 64x64 AUTOMAP, which is independent of the placement fields: on
 #   the population rotation actually MOVES, 2,048/turn puts 32/32 models on a built cell while
 #   63.28/turn manages 5/30 — WORSE than no rotation at all (17/32). ⚠ On the whole corpus the gap
-#   collapses to 0.86 vs 0.80, so only the affected population discriminates. ⛔ The SIGN is NOT
-#   settled by that oracle (both score 32/32) — it follows Battlespire's measured raw-angle
-#   convention. ⛔ A block-containment control was tried first and CANNOT discriminate: 0.9997 for
-#   both signs, and "no rotation at all" scores 0.9971 against the wrong scale's 0.9946.
+#   collapses to 0.86 vs 0.80, so only the affected population discriminates. ⚠ That oracle cannot see
+#   the SIGN (both score 32/32), and neither can a block-containment check of rotation alone (0.9997 for
+#   both signs; "no rotation at all" 0.9971, the wrong scale 0.9946).
+# ⚑⚑ SIGN AND FRAME ARE READ FROM FALL.EXE (RE-26, 2026-10-06; 1.07 + the 1.0 CD, capstone + unicorn;
+#   docs/formats/daggerfall-fall-exe-scene-placement-20261006.md): build_rotation_3x3 (0x137000) builds
+#   Rz(Z) Rx(X) Ry(-Y) on the native frame (+X right, +Y DOWN, +Z forward): Y NEGATED, X and Z not,
+#   applied Y then X then Z. Emulated over all 22,961 retail RDB placements: Ry(-Y) 22,961, the unnegated
+#   Y 11,587 (failing exactly the 11,374 with Y % 1024 != 0). ⛔ The sign used to "follow Battlespire's
+#   measured raw-angle convention", which was wrong too (GAME.EXE negates Y the same way, RE-27).
+#   ⛔ Per-object and symmetric-model checks are blind to it: fitted alone, each wrong placement is a
+#   rigid map, only turned by 2Y. RDB positions are placed with nothing negated (0x366B1..0x3670D). RMB:
+#   the sub-block POSITION is the engine's one reflection (Z = Z0 - slot.z about the block's FAR edge,
+#   sub_1E854 0x1E88E..0x1E8C1); model offsets turn by Ry(-yaw) (sub_8302D) and are never reflected.
+#   The engine shows its native frame right-handed (the mode 13h top-left raster is the one inferred
+#   link), so BMT maps it by the half turn Q = diag(1, -1, -1): the reader writes (X, -Y, -Z) in stored
+#   corner order and every scene places a model by Q R Q (det +1). ⛔ Until 2026-10-06 the reader's
+#   (X, -Y, Z) made every standalone mesh the game's MIRROR IMAGE and the scene carried one reflection per
+#   placement to compensate; both are retired. The legacy assemblers took FALL.EXE's rules the same day:
+#   Ry(-Y), and the RMB composition above, which keeps 9,982/9,982 retail exterior sub-block models
+#   inside their block square where the old "mirror once after composing" kept 9,954.
 # ⚑ Both block families route into the GUI 3D level pane and both are probed by CONTENT, not name:
 #   an RDB states its object-root offset as EXACTLY 9,532 at +12; an RMB's sub-block sizes must tile
 #   inside the payload AND its own name must read as text. 920/920 and 187/187, with zero claims on
@@ -527,9 +551,16 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   same-sized). ⚑ The S family settles it: its three non-contiguous strays 204/205/999 appear on
 #   both sides, which chance cannot reproduce. ⚠ Index 2 ('L') is UNUSED by retail and must stay in
 #   the table - dropping it shifts S/B/M down one and mis-resolves three families at once.
-# ⚠⚠ A block's Z GRID INDEX IS NEGATED, its X index is not. The per-block transform already mirrors
-#   z to 2048-z, so an offset composed after it must be negated to stay in that frame. Adding
-#   +Z*2048 reflects the whole grid: every block internally correct, the dungeon laid out backwards.
+# ⚠⚠ A block's Z GRID INDEX IS NEGATED in a BMT document, its X index is not. FALL.EXE ADDS both
+#   natively (+2048 gx, +2048 gz; 0x366BF..0x3670B, RE-26) and BMT's frame conversion negates Z, so
+#   compose the offset in the SAME frame as the block transform: added natively, negated after a
+#   z-negating conversion. Mixing the two (adding +Z*2048 after the conversion) reflects the whole grid:
+#   every block internally correct, the dungeon laid out backwards. (The legacy per-block transform
+#   mirrored z to 2048-z itself until the 2026-10-06 chirality fix; it now places natively.)
+#   ⚠ load_dungeon_block walks only object lists j*width + i for i, j in {0, 1} (0x35F4A..0x35FEE), so
+#   the game never loads 78 of the 22,961 RDB models (lists 2, 6, 8 and 9 of 4x4 blocks); the cut-2
+#   scene keeps them as native rows with a diagnostic and does not draw them (owner ruling 2026-10-06;
+#   possible cut content, listed on the game-daggerfall board).
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
@@ -589,18 +620,35 @@ classic level info <BS6.BSA|.BS6|dir> [-e NAME]  # Battlespire level census, or 
 classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level into a single GLB,
 #   each listed mesh placed at its POSI/ANGS (meshes resolve through 3D.BSA, 3D.BS6, then loose .3D).
 #   POSI is in WORLD units (mesh native / 256), SECOND component vertical. ANGS is 2048-per-turn,
-#   components = X/Y/Z, UNNEGATED, applied Y then X then Z. Component 0 is the pitch that stands
-#   flat-authored geometry up (51% of flat-in-Y placements carry +/-90 deg, 72% of already-tall ones
-#   carry none); component 1 is the yaw (dominant on upright meshes 1,286 vs 657); component 2 the
-#   rare roll. Sign fixed by L8's 7volc ring: raw = 14/14 panels face inward, negated = 8/14.
+#   components = X/Y/Z, applied Y then X then Z, and GAME.EXE builds Rz(Z) Rx(X) Ry(-Y): Y NEGATED, X
+#   and Z not (RE-27, 2026-10-06: sub_89004 0x89004; the ANGS words obj+1/+3/+5 sign-extended into it at
+#   0x3D8B0..0x3D8F7; 7,426/7,426 placements emulated). ⛔ Recorded UNNEGATED until then: Ry(+Y) fails
+#   exactly the 1,718 placements with Y % 1024 != 0, leaving 38 of 45 levels with no rigid map. Component
+#   0 is the pitch that stands flat-authored geometry up (51% of flat-in-Y placements carry +/-90 deg,
+#   72% of already-tall ones carry none); component 1 is the yaw (dominant on upright meshes 1,286 vs
+#   657); component 2 the rare roll. ⛔ L8's 7volc ring fixes only the X SIGN (raw = 14/14 panels face
+#   inward, negated = 8/14): all 14 panels carry ANGS (512, 0, 0), so it cannot see the Y sign, and
+#   inward facing survives every isometry of the whole scene, so it cannot see chirality; the L8 extents
+#   (18,432 x 5,410 x 16,898) are identical under both Y signs. The level exports as a proper image (the
+#   half turn of `classic mesh export`); before 2026-10-06 it was the game's mirror image.
 #   ⚑ FLATS ARE PLACED AND TEXTURED (2026-09-06): a level's billboards (monsters, items, flames)
 #   resolve their FILN sprite name through BSI.BSA, which decodes — 2,272 of 2,272 on retail, L8
 #   placing 112/112. ⛔ They were recorded as blocked on the mesh-texture item; that was ASSUMED and
 #   is refuted — a mesh carries an unnamed u16, a flat NAMES its sprite.
 #   ⚠⚠ A raw regex scan for FILN over the file is WRONG (FILN occurs outside FLAT chunks too) and
 #   reported a false 27/28 with a bogus `structs` miss; go through the PARSER.
-#   ⚠ SCAL is NOT the size — 0 on 2,262 of 2,272; the quad is sized from the sprite's pixels, at a
-#   STATED-ASSUMPTION 1 world unit per pixel. Built Y-DOWN (y in [-h, 0]) and double-sided.
+#   ⚠ SCAL is NOT the size: 0 on 2,262 of 2,272, and GAME.EXE adds a constant 0 for a FLAT (0x3DBBE).
+#   The quad is sized from the sprite's pixels at a STATED-ASSUMPTION 1 world unit per pixel: GAME.EXE
+#   draws a texel s16[record +0x16] / 256 across and which BSI field feeds +0x16 is NOT traced (BHDR +22,
+#   the same offset, is 256 on 2,244 of 2,272 retail flats and 66..125 on the 28 flats of the 15 character
+#   sprites, 14 of the 24 with a surface below standing on it at that size against 2 of 24 at one unit:
+#   measured, a follow-up).
+#   ⚑ CENTERED on POSI (RE-28 B1, 2026-10-07, read + emulated + verified: a FLAT is submitted with flags 1
+#   at 0x3DBC0, which select the centered handler sub_8B840; retail: the fire sprites stand on the fire
+#   pits, torches and fireplaces below them for 55 of 62 placements centered, 0 of 62 on their base).
+#   ⛔ Built Y-DOWN on its BASE (y in [-h, 0]) until then. Double-sided; u runs along the camera's right,
+#   v down, and no FLAT is ever mirrored (RE-28). The cut-2 `scene` reader declares the engine's
+#   camera-plane billboard locked about +Y (all flats parallel, never aimed at the camera position).
 #   The MESHES remain untextured — their u16 texture reference into BSI.BSA is undecoded.
 #   Battlespire SAVEn (install root, beside GAMEDATA): SAVETREE.DAT + SAVEVARS.DAT + SAVENAME.DAT +
 #     IMAGE.RAW, ALL LITTLE-ENDIAN, read by `Core/Formats/Battlespire/BattlespireSave*`. SAVETREE is a
@@ -661,15 +709,23 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   Arena .MIF (LZHUF layers) and .RMD (word-RLE wilderness chunks); -e reads from GLOBAL.BSA.
 #   Daggerfall WOODS.WLD (1000x500 heightmap -> greyscale PNG; 5x5 sub-grid per pixel read on
 #   demand) and CLIMATE/POLITIC.PAK (1001x500 RLE overlays -> hue-per-value PNG).
-#   Redguard maps\*.WLD (4 outdoor worlds, all exactly 263,432 B): 32-byte header + EIGHT layers of
-#   128x256 bytes (row stride 128 by autocorrelation; the top ~192 rows carry the world) + zeros +
-#   a 16-byte "TULO" trailer. Exported as <stem>_layerN.png; layers 1, 5 and 7 are smooth (height-like),
-#   the rest categorical, layers 0-3 and 4-7 pair up by appearance — semantics NOT established.
-#   ⚑ Measured 2026-09-06: the 32-byte header AND the 16-byte TULO trailer are BYTE-IDENTICAL
-#   across all four worlds, so neither carries per-world data; header word 7 (+28) = 263,416 =
-#   filesize − 16 (the payload length before TULO). ⚠ ISLAND.WLD and EXTPALAC.WLD differ by
-#   exactly TWO BYTES, both in LAYER 7 at adjacent cells — four files, three worlds.
-#   ⚠ The "top ~192 rows" figure above looks wrong: measured non-empty rows are 106-131.
+#   Redguard maps\*.WLD (4 outdoor worlds, all exactly 263,432 B; RedguardWldFile, read off RG.EXE's scape
+#   loader 2026-09-08): a 144-byte header (dword 7 = 263,416, the length before the trailer), the tile table,
+#   a 1,024-byte level table, then FOUR tile records (22-byte header + four 16,384-byte quarters) assembled
+#   into four 256 x 256 layers (0 height index + bit 7 split flag, 1 scatter, 2 surface record + quarter
+#   turn, 3 unused) and the 16-byte "TULO" trailer. ⛔ The older "32-byte header + EIGHT 128 x 256 layers"
+#   reading is SUPERSEDED (nine rows and 22 bytes off). Exported as <stem>_height.png, <stem>_surface.png
+#   (<stem>_surface_index.png without the install) and, only when layer 1 holds anything (never on
+#   retail), <stem>_scatter.png. ⚑ RG-F2 (2026-10-06, capstone + unicorn): every quad is drawn and walked
+#   on its (cx, cz)-(cx+1, cz+1) diagonal (renderer FUN_003600E5, ground FUN_00351128: 28,680/28,680
+#   emulated ISLAND samples); the loader ORs bit 7 into every nonplanar cell and never clears it
+#   (0x34FD63), so the stored bit is NOT stale; each cell shows texels 1..63 of its 64 x 64 record; scatter
+#   flats draw only when the tile header's u16 at +4 exceeds 1 (0 on all 16 retail tiles).
+#   ⚑ Re-measured 2026-10-07 under this layout: the whole 144-byte header (the old note's 32 bytes plus 112
+#   zeros), the level table, the four tile headers and the TULO trailer are byte-identical in all four files,
+#   so the worlds differ only in their layers. ISLAND.WLD and EXTPALAC.WLD differ by exactly two bytes (four
+#   files, three worlds), both in the SURFACE layer at diagonally adjacent cells (cellX 144, cellZ 135) and
+#   (cellX 143, cellZ 136); ⛔ the old reading put them in "layer 7".
 #   Layer colours are DIAGNOSTIC (stable hue per voxel id, 0 = black), not the game's textures:
 #   resolving real textures needs the level .INF plus tables still inside the packed A.EXE.
 #   Fallout .MAP (72 in FO1's MASTER.DAT at version 19, 155 in FO2's at version 20 — the layout is
