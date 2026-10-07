@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
 
 namespace EsmAnalyzer.Commands.Terrain;
@@ -57,8 +58,8 @@ public static class MapStatsCommands
                    MemoryMappedFileAccess.Read))
         using (var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read))
         {
-            var parser = new RecordParser(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
-            records = parser.ParseAll(cancellationToken: cancellationToken);
+            var recordContext = new RecordParserContext(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
+            records = SemanticFileLoader.ParseRecords(recordContext, cancellationToken: cancellationToken);
         }
 
         var (_, categoryIndex) = ObjectBoundsIndex.BuildCombined(records);

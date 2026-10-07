@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
 
 namespace EsmAnalyzer.Commands;
@@ -73,8 +74,8 @@ public static class FaceGenCommands
                    MemoryMappedFileAccess.Read))
         using (var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read))
         {
-            var parser = new RecordParser(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
-            semanticResult = parser.ParseAll(cancellationToken: cancellationToken);
+            var recordContext = new RecordParserContext(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
+            semanticResult = SemanticFileLoader.ParseRecords(recordContext, cancellationToken: cancellationToken);
         }
 
         // Phase 3: Find NPC

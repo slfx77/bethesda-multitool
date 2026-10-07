@@ -1,6 +1,7 @@
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.SpeedTree;
+using BethesdaMultitool.Core.Semantic;
 
 namespace EsmAnalyzer.Commands.SpeedTree;
 
@@ -44,7 +45,8 @@ internal static class SpeedTreeMetadata
 
         using var mmf = MemoryMappedFile.CreateFromFile(esmPath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
         using var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
-        var records = new RecordParser(result.EsmRecords, result.FormIdMap, accessor, result.FileSize).ParseAll();
+        var recordContext = new RecordParserContext(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
+        var records = SemanticFileLoader.ParseRecords(recordContext);
 
         // SpeedTreeRecordSource walks BOTH the typed Trees list (production loads) and generic TREEs
         // (bare schema-driven collections/fixtures). A GenericRecords-only scan silently resolved no

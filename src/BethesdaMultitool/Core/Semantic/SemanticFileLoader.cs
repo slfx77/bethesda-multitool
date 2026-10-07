@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Coverage;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
@@ -10,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Minidump;
 using BethesdaMultitool.Core.Recovery;
 
@@ -191,8 +194,8 @@ internal static class SemanticFileLoader
             fileSize,
             analysisResult.MinidumpInfo,
             localizedStrings);
-        var parser = new RecordParser(context);
-        var records = parser.ParseAll(options.ParseProgress, options.ResidentRecoveryMasterFormIds, cancellationToken);
+        var records = ParseRecords(context, options.ParseProgress, options.ResidentRecoveryMasterFormIds,
+            cancellationToken);
         ApplyCellWorldspaceAuthorityIfNeeded(records, analysisResult.EsmRecords, fileType, options);
 
         // Fallout 76 and Starfield store terrain heights in external .btd files, not in-record VHGT
@@ -229,6 +232,43 @@ internal static class SemanticFileLoader
             terrain?.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    ///     Dispatches an existing scan to its semantic parser by its framing marker,
+    ///     <see cref="EsmRecordScanResult.IsTes3" />, without taking ownership of its source. The marker, not the game
+    ///     label, decides: the file analyzer resolves the game from a TES4 header only, so a TES3 file it scans
+    ///     arrives with an Unknown game.
+    /// </summary>
+    /// <param name="context">The caller's exact scan, game resolution, correlations and borrowed accessor.</param>
+    /// <param name="progress">The existing semantic progress sink.</param>
+    /// <param name="residentRecoveryMasterFormIds">The existing TES4/runtime recovery policy; unused for TES3.</param>
+    /// <param name="cancellationToken">Cancels record reads and prevents publication of a canceled TES3 result.</param>
+    /// <returns>The parsed record collection, without loader enrichment or release of scan intermediates.</returns>
+    internal static RecordCollection ParseRecords(
+        RecordParserContext context,
+        IProgress<(int percent, string phase)>? progress = null,
+        IReadOnlySet<uint>? residentRecoveryMasterFormIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!context.ScanResult.IsTes3)
+        {
+            return new RecordParser(context).ParseAll(progress, residentRecoveryMasterFormIds, cancellationToken);
+        }
+
+        // TES3 framing belongs to its own format parser. Keep cancellation on the same context
+        // so its central record reads remain cancellable and restore the prior token on every exit.
+        using var cancellationScope = context.UseCancellation(cancellationToken);
+        var totalSw = Stopwatch.StartNew();
+        progress?.Report((0, "Parsing TES3 records..."));
+        var records = new Tes3RecordParser(context).ParseAll();
+        cancellationToken.ThrowIfCancellationRequested();
+        totalSw.Stop();
+        Logger.Instance.Info(
+            $"[Semantic Parse] Complete (TES3). Time: {totalSw.Elapsed}, Records: {records.TotalRecordsProcessed}");
+        progress?.Report((100, "Complete"));
+        return records;
     }
 
     /// <summary>

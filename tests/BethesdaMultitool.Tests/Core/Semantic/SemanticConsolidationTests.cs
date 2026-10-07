@@ -1921,12 +1921,15 @@ public sealed class SemanticConsolidationTests(SampleFileFixture samples) : IDis
             Path.Combine("src", "BethesdaMultitool", "Core", "Minidump", "MinidumpExtractionReporter.cs")
         };
 
+        // A manual parse site opens its own mapping and parses the scan itself, either through the TES4 record
+        // parser or through the format-aware dispatcher that also routes TES3.
         var offenders = Directory.GetFiles(sourceRoot, "*.cs", SearchOption.AllDirectories)
             .Where(path =>
             {
                 var text = File.ReadAllText(path);
                 return text.Contains("MemoryMappedFile.CreateFromFile", StringComparison.Ordinal) &&
-                       text.Contains("new RecordParser(", StringComparison.Ordinal);
+                       (text.Contains("new RecordParser(", StringComparison.Ordinal) ||
+                        text.Contains("SemanticFileLoader.ParseRecords(", StringComparison.Ordinal));
             })
             .Select(path => Path.GetRelativePath(repoRoot, path))
             .Where(path => !allowedFiles.Contains(path))
