@@ -48,17 +48,28 @@ F-curve points, FREE handles and modes restate ``_animation_coordinates`` / ``_a
   frame ranges [0, frame end], extrapolation NOTHING, blend REPLACE); each owner's active action and slot are the first
   packaged clip's, on that owner, with Blender's default AnimData settings (influence 1, REPLACE, HOLD, NLA on, no
   tweak mode); no other ID carries an action, NLA track or driver;
-* with animated visibility: every node object carries ``mt_visibility`` and ``mt_effective_visibility`` and drives the
-  latter as ``own`` or ``own*parent``; every primitive object drives ``hide_render`` and ``hide_viewport`` as
+* the visibility construction (``VisibilityPlan``; import_model._animation_visibility_owners), built when a clip animates
+  visibility OR, from package version 9, when a node is authored hidden at rest (then without any clip): every node
+  object carries ``mt_visibility`` equal to its authored rest (``import_rules.visibility_rest``: 0 for ``visible``
+  false) and ``mt_effective_visibility``, drives the latter as ``own`` or ``own*parent``, and is never hidden itself;
+  every primitive object carries ``mt_visibility_node_index`` and drives ``hide_render`` and ``hide_viewport`` as
   ``visible<0.5`` (``1`` exactly when the package says it is never drawn); every driver is a valid SCRIPTED driver whose
-  variables are valid SINGLE_PROP variables on OBJECT targets;
+  variables are valid SINGLE_PROP variables on OBJECT targets. The STORED driven values (``mt_effective_visibility``,
+  the primitive hide flags) and an animated ``mt_visibility`` depend on whether Blender evaluated and flushed the
+  dependency graph before the importer saved, so each must be one of the two package-derived values: the importer's
+  static value or the evaluated one (the product of the first clip's frame-0 own values along the ancestry; which one
+  matched is counted), and one saved file holds ONE of the two states: a file where some value matched only the static
+  candidate and another only the evaluated one fails at ``visibility/stored``. Only a real Blender run shows which
+  state Blender saves (collapsing the comparison to that one candidate waits for that run); the fake has no
+  dependency graph and stores the static one;
 * the scene: 32 frames per second, frame range [0, max(1, ceil(longest duration x 32))], ``mt_animation_fps``,
-  ``mt_active_animation_index``, ``mt_animation_sources``;
-* the construction drivers, animated or not (``construction_drivers``; Shared 0152179, package versions 6 and 7): every
+  ``mt_active_animation_index``, and before package version 12 the per-executable-clip ``mt_animation_sources``
+  (version 12 stores every original clip record instead, compared by ``compare_d.compare_animation_sources``);
+* the construction drivers, animated or not (``construction_drivers``; package versions 6 to 12): every
   gate and handedness driver of a typed-facing construction (``import_rules.typed_facing_drivers``) and the winding
   driver on every drawn-winding primitive object (``import_rules.reflected_face_driver``), each a valid SCRIPTED driver
-  with exactly the importer's expression and variables; they are the only drivers a presentation child or a helper may
-  carry, and no other driver is allowed where the package declares no animation.
+  with exactly the importer's expression and variables; with the visibility drivers they are the only drivers allowed
+  (accounted by owner, data path and array index), and a presentation child or a helper carries no other.
 
 ``PackageModel`` also hands hop D's static checks (``compare_d``) what the animation changes there: the Euler-animated
 nodes (rotation mode XYZ), whether visibility splits geometry from its controller, the first clip's frame-0 pose that
@@ -66,8 +77,9 @@ the saved objects and shape keys hold, and the shape-key slider range widened to
 
 NOT compared, stated rather than implied: which material socket a material component drives (the binding table is
 the importer's material graph; the component is matched by content inside its material's own action), the rest value
-of a material component and of an Euler rotation, and handles of non-cubic keys (Blender's auto handles, unused by
-CONSTANT and LINEAR spans).
+of a material component and of an Euler rotation, handles of non-cubic keys (Blender's auto handles, unused by
+CONSTANT and LINEAR spans), and the EVALUATED visibility a viewer sees (readback.py dumps stored values, never a
+dependency-graph evaluation; the stored driven values are held to the two package-derived candidates above).
 """
 
 import json
@@ -185,8 +197,11 @@ class PackageModel:
         self.clips = animations.clips
         channels = [c for clip in self.clips for c in clip['channels']]
         self.euler_nodes = {int(c.node) for c in channels if c.property == 'EulerRotation'}
+        # The nodes a clip animates visibility on (import_model._animation_visibility_owners' ``targeted``): only these
+        # get ["mt_visibility"] F-curves and rests. The construction itself is also built for an authored hidden rest
+        # (package version 9 on) without any clip (``visibility_enabled``).
         self.visibility_nodes = {int(c.node) for c in channels if c.property == 'NodeVisibility'}
-        self.visibility_enabled = bool(self.visibility_nodes)
+        self.visibility_enabled = bool(self.visibility_nodes) or rules.hidden_rest(self.manifest)
         self.object_groups = {(int(c.node), c.property == 'MorphWeights') for c in channels if _is_object_channel(c)}
         self.trs_rest_nodes = {int(c.node) for c in channels if c.target is None and c.property != 'MorphWeights'}
         self.material_targets = {}
@@ -269,7 +284,8 @@ class PackageModel:
             for i, v in enumerate(matrix):
                 rests[('matrix_parent_inverse', i)] = _f32(v)
         if node_index in self.visibility_nodes:
-            rests[('["mt_visibility"]', 0)] = 1.0
+            # The authored rest (import_model lines 7204-7205), 0 for a node written hidden (package version 9 on).
+            rests[('["mt_visibility"]', 0)] = rules.visibility_rest(node)
         return rests
 
     @staticmethod
@@ -345,6 +361,66 @@ def package_model(package):
     if not animations.clips:
         return None
     return PackageModel(package, animations)
+
+
+class VisibilityPlan:
+    """The visibility construction import_model._animation_visibility_owners builds (lines 7097-7127 at Shared
+    6183627c), restated from the package: built (``enabled``) when a clip animates visibility or a node is authored
+    hidden at rest. Per node: the authored rest (``rest``); the value its ``mt_visibility`` takes once the first clip is
+    evaluated at frame 0 (``own_frame0``: the frame-0 value of that clip's visibility curve, else the rest, since the
+    first clip's action keys every visibility-animated node it does not animate at its rest and leaves the others
+    unkeyed); and the evaluated effective visibility (``effective``, the ``own*parent`` chain over ``own_frame0``).
+    Per primitive object (``hide_values``) the stored hide flag before any evaluation (the never-drawn hiding
+    ``_apply_reflected_faces`` stores when a reflected-face rule is declared) and after one (the driver ``1`` for a
+    never-drawn primitive, else ``visible<0.5``). Which of the two a saved file holds is Blender's (whether the dependency
+    graph was evaluated and flushed before the save), so the comparison accepts either and counts which matched."""
+
+    def __init__(self, manifest, model=None):
+        self.manifest = manifest
+        self.nodes = manifest.get('nodes') or []
+        self.meshes = manifest.get('meshes') or []
+        self.rest = [rules.visibility_rest(node) for node in self.nodes]
+        self.animated = set(model.visibility_nodes) if model is not None else set()
+        self.enabled = bool(self.animated) or rules.hidden_rest(manifest)
+        own = list(self.rest)
+        if model is not None and model.clips:
+            for channel in model.clips[0]['channels']:
+                if channel.property == 'NodeVisibility' and _is_object_channel(channel):
+                    own[int(channel.node)] = _f32(blender_fcurve.evaluate(anim_package.fcurve(channel, 0), 0.0)[0])
+        self.own_frame0 = own
+        self.effective = rules.effective_visibility(self.nodes, own)
+        self.rule_declared = rules.reflection_rule(manifest) is not None
+
+    def hide_values(self, node_index, primitive):
+        """(stored hide flag before any evaluation, the driven value after one) of a primitive object."""
+        never = rules.never_drawn(self.manifest, self.nodes[node_index], primitive)
+        effective = self.effective[node_index]
+        evaluated = True if never else (None if effective is None else bool(effective < 0.5))
+        return bool(never and self.rule_declared), evaluated
+
+
+def visibility_tallies(stats):
+    """Which package-derived candidate each stored driven visibility value matched, for the check detail."""
+    return ('stored values static/evaluated/indistinct: own %d/%d/%d, effective %d/%d/%d, hide %d/%d/%d' % tuple(
+        stats['visibility%sStored%s' % (kind, which)] for kind in ('Own', 'Effective', 'Hide')
+        for which in ('Static', 'Evaluated', 'Indistinct')))
+
+
+def _stored_number(value):
+    """A stored custom property read as a number, or None (a bool or anything else is not one)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _tally(stats, prefix, stored, static, evaluated):
+    """Count which package-derived candidate a stored driven value matched (both, when they coincide)."""
+    if static == evaluated:
+        stats[prefix + 'Indistinct'] += 1
+    elif stored == static:
+        stats[prefix + 'Static'] += 1
+    else:
+        stats[prefix + 'Evaluated'] += 1
 
 
 class ReadbackAnimation:
@@ -427,8 +503,9 @@ def _owner_label(owner_key):
 
 
 def construction_drivers(manifest, readback):
-    """The drivers import_model adds outside the clips (Shared 0152179, package versions 6 and 7), as
-    {(owner object name, data path, array index): (expression, {variable: (type, [target object names])}, prefix)}:
+    """The drivers import_model adds outside the clips (Shared 0152179, unchanged at 6183627c; package versions 6 to
+    12), as {(owner object name, data path, array index): (expression, {variable: (type, [target object names])},
+    prefix)}:
     the gates and handedness of every typed-facing construction (``import_rules.typed_facing_drivers``) and the winding
     driver of every drawn-winding primitive object (``import_rules.reflected_face_driver``). ``prefix`` marks the winding
     driver, whose data path ends in the Flip input's Blender socket identifier and is matched by its
@@ -532,11 +609,16 @@ def _unaccounted_drivers(owner, accounted):
             (owner.get('owner'), driver.get('data_path'), driver.get('array_index')) not in accounted]
 
 
+VISIBILITY_STATIC_CHECK = ('visibility construction without a clip: authored rest, effective-visibility and hide drivers '
+                           '(package version 9 on, a node hidden at rest)')
+
+
 def compare_animation(result, recorder_class, package, readback, stats):
     """Adds hop D's animation checks to ``result`` (a gate1a HopResult). A package without animations must read back
-    with no action, NLA track or driver but the construction drivers the package declares."""
+    with no action or NLA track, and with no driver but the construction drivers the package declares and, when a node
+    is authored hidden at rest (package version 9 on), the visibility construction."""
     construction = result.check('construction drivers: typed-facing gates and handedness, reflected-face winding '
-                                '(package versions 6 and 7)')
+                                '(package versions 6 to 12)')
     crec = recorder_class(construction)
     accounted, expected_construction = _compare_construction_drivers(crec, package.manifest, readback, stats)
     if expected_construction:
@@ -551,20 +633,40 @@ def compare_animation(result, recorder_class, package, readback, stats):
         rec.fail('animations', 'package', str(failure))
         rec.finish()
         return
+    try:
+        plan = VisibilityPlan(package.manifest, model)
+    except (ValueError, TypeError, KeyError, IndexError, OracleError) as failure:
+        # A non-boolean ``visible`` or a parent naming no node (import_rules.node_parent) fails the sample here instead
+        # of raising out of compare_d.compare and aborting the hop.
+        check = result.check('visibility construction: package node visibility readable')
+        rec = recorder_class(check)
+        rec.fail('nodes/visible', 'package', 'the package node visibility cannot be restated (the importer refuses it): %s' % failure)
+        rec.finish()
+        return
+    view = ReadbackAnimation(readback)
+    accounted = set(accounted)
     if model is None:
-        check = result.check('animation: no actions, NLA tracks or drivers (the package has no animations)')
+        if plan.enabled:
+            check = result.check(VISIBILITY_STATIC_CHECK)
+            vrec = recorder_class(check)
+            accounted |= _compare_visibility_drivers(vrec, view, plan, stats)
+            vrec.finish('%d node(s) hidden at rest, %d visibility drivers; %s' % (
+                sum(1 for value in plan.rest if value == 0.0), stats['visibilityDrivers'], visibility_tallies(stats)))
+        check = result.check('animation: no actions or NLA tracks, and no driver but the construction and visibility drivers '
+                             '(the package has no numeric clip)')
         rec = recorder_class(check)
         actions = readback.get('actions') or []
         if actions:
             rec.fail('actions', 'presence', '%d action(s): %s' % (len(actions), [a.get('name') for a in actions][:5]))
-        stray = [o for o in readback.get('animation_data') or []
-                 if o.get('action') or o.get('nla_tracks') or _unaccounted_drivers(o, accounted)]
-        if stray:
-            rec.fail('animation_data', 'presence', '%d owner(s) carry an action, NLA track or driver: %s'
-                     % (len(stray), [o.get('owner') for o in stray][:5]))
+        for owner in readback.get('animation_data') or []:
+            drivers = _unaccounted_drivers(owner, accounted)
+            if owner.get('action') or owner.get('nla_tracks') or drivers:
+                rec.fail('animation_data/%s %s' % (owner.get('kind'), owner.get('owner')), 'presence',
+                         'action %r, %d NLA track(s), driver(s) the importer does not create: %s'
+                         % (owner.get('action'), len(owner.get('nla_tracks') or []),
+                            [(d.get('data_path'), d.get('array_index')) for d in drivers][:4]))
         rec.finish()
         return
-    view = ReadbackAnimation(readback)
     first_clip = model.clips[0]['sourceIndex']
 
     structure = result.check('animation: actions, slots, F-curve keys, handles, modes and rests equal the package (exact)')
@@ -636,10 +738,9 @@ def compare_animation(result, recorder_class, package, readback, stats):
         srec.fail('actions/mt_animation_index %d' % source, 'presence',
                   '%d action(s) name clip %d, which the package does not carry' % (len(actions), source))
     _compare_active(orec, view, active_by_owner, stats)
-    driver_owners = set()
-    if model.visibility_enabled:
-        driver_owners = _compare_visibility_drivers(orec, view, model, stats)
-    _compare_strays(orec, view, importer_owners, driver_owners, accounted)
+    if plan.enabled:
+        accounted |= _compare_visibility_drivers(orec, view, plan, stats)
+    _compare_strays(orec, view, importer_owners, accounted)
     _compare_scene(screc, readback, model, first_clip)
     evaluation.data['worstRatioToResidualBound'] = worst['ratio']
     evaluation.data['blenderVersusIdeal'] = dict(sorted(ideal.items()))
@@ -650,8 +751,9 @@ def compare_animation(result, recorder_class, package, readback, stats):
                 'bound; Blender versus the ideal curve: %s'
                 % (stats['animationFramesCompared'], stats['animationFramesFlat'], stats['animationFramesKeySearch'],
                    worst['ratio'], ', '.join('%s %.3g' % (k, v) for k, v in sorted(ideal.items())) or 'none'))
-    orec.finish('%d NLA tracks, %d active owners, %d drivers' % (stats['animationTracks'], stats['animationActiveOwners'],
-                                                               stats['animationDrivers']))
+    orec.finish('%d NLA tracks, %d active owners, %d visibility drivers%s' % (
+        stats['animationTracks'], stats['animationActiveOwners'], stats['visibilityDrivers'],
+        ('; ' + visibility_tallies(stats)) if plan.enabled else ''))
     screc.finish()
 
 
@@ -954,26 +1056,57 @@ def _variables(driver):
             for v in driver.get('variables') or []}
 
 
-def _compare_visibility_drivers(orec, view, model, stats):
-    """The importer's visibility drivers; returns the (kind, owner) pairs that legitimately carry drivers."""
-    nodes = model.nodes
+def _compare_visibility_drivers(orec, view, plan, stats):
+    """The visibility construction (``VisibilityPlan``; import_model._animation_visibility_owners, lines 7097-7127):
+    on every node object ``mt_visibility`` (the authored rest, or the first clip's frame-0 value when it animates the
+    node), ``mt_effective_visibility`` (1, or the evaluated product), its ``own`` / ``own*parent`` driver and no hiding of
+    the controller itself; on every primitive object ``mt_visibility_node_index``, the ``hide_render`` and
+    ``hide_viewport`` drivers (``1`` exactly for a never-drawn primitive, else ``visible<0.5``) and stored flags that
+    are the static or the evaluated value; and one saved file holds one state, so a file where some stored value matched
+    only the static candidate and another only the evaluated one fails at ``visibility/stored`` (``_stored_state``).
+    Returns the (owner name, data path, array index) of every driver it compared, which are then the only visibility
+    drivers allowed."""
+    before = _stored_state_counts(stats)
+    nodes = plan.nodes
     object_by_node = {index: objs[0]['name'] for index, objs in view.node_objects.items() if len(objs) == 1}
     drivers = {owner.get('owner'): {(d['data_path'], d['array_index']): d for d in owner.get('drivers') or []}
                for owner in view.owners if owner.get('kind') == 'OBJECT'}
-    allowed = set()
+    accounted = set()
     for index, node in enumerate(nodes):
         name = object_by_node.get(index)
         where = 'nodes/%d/visibility driver' % index
+        values = 'nodes/%d/visibility' % index
         obj = view.objects.get(name) or {}
+        props = _props(obj)
         for prop in ('mt_visibility', 'mt_effective_visibility'):
-            if prop not in _props(obj):
+            if prop not in props:
                 orec.fail(where, 'presence', 'node %d (%r) lacks the %s property' % (index, name, prop))
+        if 'mt_visibility' in props:
+            stored = _stored_number(props['mt_visibility'])
+            static, evaluated = plan.rest[index], plan.own_frame0[index]
+            if stored not in (static, evaluated):
+                orec.fail(values + '/mt_visibility', 'value', 'readback %r, expected the authored rest %r%s (package visible %r)'
+                          % (props['mt_visibility'], static, '' if evaluated == static else ' or the first clip\'s frame-0 value %r' % evaluated,
+                             node.get('visible', True)))
+            else:
+                _tally(stats, 'visibilityOwnStored', stored, static, evaluated)
+        if 'mt_effective_visibility' in props and plan.effective[index] is not None:
+            stored = _stored_number(props['mt_effective_visibility'])
+            if stored not in (1.0, plan.effective[index]):
+                orec.fail(values + '/mt_effective_visibility', 'value', 'readback %r, expected 1 (the importer\'s stored value) '
+                          'or the evaluated %r' % (props['mt_effective_visibility'], plan.effective[index]))
+            else:
+                _tally(stats, 'visibilityEffectiveStored', stored, 1.0, plan.effective[index])
+        if name is not None and (obj.get('hide_render') is not False or obj.get('hide_viewport') is not False):
+            orec.fail(values + '/hide', 'value', 'the controller is hidden (hide_render %r, hide_viewport %r); the importer '
+                      'never hides a node object, visibility reaches geometry only through its drivers'
+                      % (obj.get('hide_render'), obj.get('hide_viewport')))
         driver = (drivers.get(name) or {}).get(('["mt_effective_visibility"]', 0))
         if driver is None:
             orec.fail(where, 'presence', 'node %d (%r) has no mt_effective_visibility driver' % (index, name))
             continue
-        allowed.add(('OBJECT', name))
-        stats['animationDrivers'] += 1
+        accounted.add((name, '["mt_effective_visibility"]', 0))
+        stats['visibilityDrivers'] += 1
         parent = node.get('parent')
         want = {'own': (name, '["mt_visibility"]')}
         if parent is not None:
@@ -981,38 +1114,68 @@ def _compare_visibility_drivers(orec, view, model, stats):
         problems = _driver_problems(driver, ('own*parent' if parent is not None else 'own',))
         if problems or _variables(driver) != want:
             orec.fail(where, 'driver', '%s; variables %r, expected %r' % ('; '.join(problems) or 'variables differ', _variables(driver), want))
-    materials = model.manifest.get('materials') or []
     for obj in view.primitive_objects:
         props = _props(obj)
         node_index = int(props.get('mt_node_index', -1))
         try:
-            primitive = model.meshes[int(props.get('mt_mesh_index', -1))]['primitives'][int(props.get('mt_primitive_index', -1))]
-            node = nodes[node_index]
+            mesh_index, primitive_index = int(props.get('mt_mesh_index', -1)), int(props.get('mt_primitive_index', -1))
+            if not (0 <= node_index < len(nodes) and 0 <= mesh_index < len(plan.meshes) and primitive_index >= 0):
+                raise IndexError('a negative or out-of-range index')  # a negative index would wrap around silently
+            primitive = plan.meshes[mesh_index]['primitives'][primitive_index]
         except (IndexError, KeyError, TypeError):
             orec.fail('objects/%s' % obj.get('name'), 'presence', 'a primitive object names no package primitive')
             continue
-        material_index = primitive.get('material')
-        material = {} if material_index is None else materials[int(material_index)]
-        never_drawn = (primitive.get('purpose') == 'NoDraw' or node.get('role') == 'NoDraw'
-                       or (material.get('renderState') or {}).get('cull') == 'FrontAndBack')
-        allowed.add(('OBJECT', obj.get('name')))
+        if props.get('mt_visibility_node_index') != node_index or isinstance(props.get('mt_visibility_node_index'), bool):
+            orec.fail('objects/%s/properties/mt_visibility_node_index' % obj.get('name'), 'value', 'readback %r, expected %d'
+                      % (props.get('mt_visibility_node_index'), node_index))
+        never_drawn = rules.never_drawn(plan.manifest, nodes[node_index], primitive)
+        static, evaluated = plan.hide_values(node_index, primitive)
         for path in ('hide_render', 'hide_viewport'):
             where = 'objects/%s/%s driver' % (obj.get('name'), path)
+            stored = obj.get(path)
+            if evaluated is not None and (not isinstance(stored, bool) or stored not in (static, evaluated)):
+                orec.fail('objects/%s/%s' % (obj.get('name'), path), 'value', 'stored %r, expected %r (the importer\'s value) or %r '
+                          '(its driver evaluated)' % (stored, static, evaluated))
+            elif evaluated is not None:
+                _tally(stats, 'visibilityHideStored', stored, static, evaluated)
             driver = (drivers.get(obj.get('name')) or {}).get((path, 0))
             if driver is None:
                 orec.fail(where, 'presence', 'no %s driver' % path)
                 continue
-            stats['animationDrivers'] += 1
+            accounted.add((obj.get('name'), path, 0))
+            stats['visibilityDrivers'] += 1
             want = {'visible': (object_by_node.get(node_index), '["mt_effective_visibility"]')}
             problems = _driver_problems(driver, ('1',) if never_drawn else ('visible<0.5',))
             if problems or _variables(driver) != want:
                 orec.fail(where, 'driver', '%s; variables %r, expected %r' % ('; '.join(problems) or 'variables differ', _variables(driver), want))
-    return allowed
+    _stored_state(orec, before, _stored_state_counts(stats))
+    return accounted
 
 
-def _compare_strays(orec, view, importer_owners, driver_owners, accounted=frozenset()):
-    """No action, NLA track or driver the importer does not create; the construction drivers (``accounted``, compared
-    by _compare_construction_drivers) are the only drivers a presentation child or a typed-facing helper carries."""
+def _stored_state_counts(stats):
+    """(static, evaluated): how many stored driven visibility values matched only the importer's static candidate, and
+    how many only the evaluated one, so far."""
+    return (sum(stats['visibility%sStoredStatic' % kind] for kind in ('Own', 'Effective', 'Hide')),
+            sum(stats['visibility%sStoredEvaluated' % kind] for kind in ('Own', 'Effective', 'Hide')))
+
+
+def _stored_state(orec, before, after):
+    """One save holds one state: Blender either evaluated and flushed the dependency graph before the importer saved,
+    so every driven value is the evaluated one, or it did not, so every one keeps the importer's static value (values
+    whose two candidates coincide decide nothing). A file holding both fails; which state a real save holds is what the
+    first real Blender run settles, and the comparison then collapses to that candidate."""
+    static, evaluated = after[0] - before[0], after[1] - before[1]
+    if static and evaluated:
+        orec.fail('visibility/stored', 'consistency', '%d stored driven visibility value(s) hold the importer\'s static value and %d '
+                  'the evaluated one; one saved file holds one state (the dependency graph flushed before the save, or not)'
+                  % (static, evaluated))
+
+
+def _compare_strays(orec, view, importer_owners, accounted=frozenset()):
+    """No action, NLA track or driver the importer does not create. ``accounted`` holds every driver the construction
+    (_compare_construction_drivers) and visibility (_compare_visibility_drivers) comparisons matched, by owner, data path
+    and array index; any other driver is a stray, and a presentation child or a typed-facing helper carries no action,
+    NLA track or other driver."""
     for owner in view.owners:
         key = (owner.get('kind'), owner.get('owner'))
         where = 'animation_data/%s %s' % key
@@ -1022,8 +1185,9 @@ def _compare_strays(orec, view, importer_owners, driver_owners, accounted=frozen
             # Actions stay on the controller, whose evaluated world is the camera-free source pose.
             orec.fail(where, 'presence', 'the %s carries an action, NLA track or driver; actions stay on the controller' % presented)
             continue
-        if drivers and key not in driver_owners:
-            orec.fail(where, 'presence', '%d driver(s) on an ID the importer does not drive' % len(drivers))
+        if drivers:
+            orec.fail(where, 'presence', '%d driver(s) the importer does not create: %s'
+                      % (len(drivers), [(d.get('data_path'), d.get('array_index')) for d in drivers][:4]))
         if (owner.get('action') is not None or owner.get('nla_tracks')) and key not in importer_owners:
             orec.fail(where, 'presence', 'an action or NLA track on an ID the importer does not animate')
 
@@ -1044,6 +1208,11 @@ def _compare_scene(screc, readback, model, first_clip):
         screc.fail('scene/mt_animation_fps', 'value', '%r, expected %r' % (props.get('mt_animation_fps'), FPS))
     if props.get('mt_active_animation_index') != first_clip:
         screc.fail('scene/mt_active_animation_index', 'value', '%r, expected %r' % (props.get('mt_active_animation_index'), first_clip))
+    if rules.animation_sources_record(model.manifest) is not None:
+        # Version 12: _make_animations writes no per-executable-clip record (import_model line 7267); the scene holds
+        # every original clip record instead, compared by compare_d.compare_animation_sources for static and animated
+        # packages alike.
+        return
     sources = _json_prop(props.get('mt_animation_sources'))
     if not isinstance(sources, list) or len(sources) != len(model.clips):
         screc.fail('scene/mt_animation_sources', 'value', 'expected %d clip records, found %r' % (len(model.clips), type(sources).__name__))

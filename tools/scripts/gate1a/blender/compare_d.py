@@ -27,7 +27,7 @@ TRS decomposes its matrix, scale within a declared 1e-5 relative bound), the rot
 root (compared as the stored value, or as the JSON text ``import_model._set_prop`` writes), the lighting model, the blend
 record and the surface render method it implies, the per-owner ``mt_native`` rows, polygon material indices, and that no
 vertex group, modifier, armature or constraint appears where the package declares no skin, depth bias, billboard or
-(version 7) drawn-winding reflected-face rule.
+(versions 7 to 12) drawn-winding reflected-face rule.
 
 Camera-facing nodes (``import_rules.camera_facing``: a typed billboard, or a legacy presentation billboard other than
 None; the Shared billboards gap, phase 1) are a controller plus a presentation child, and hop D expects exactly that:
@@ -48,7 +48,8 @@ None; the Shared billboards gap, phase 1) are a controller plus a presentation c
   ``matrix_parent_inverse``. The import summary counts the three kinds (``presentationObjects``, ``pivotObjects``,
   ``anchorObjects``).
 
-Package versions 6 and 7 (canonical Shared 0152179): a typed billboard whose ``import_rules.typed_facing`` kind is not
+Package versions 6 to 12 (canonical Shared 0152179, unchanged in these rules at 6183627c but for the version sets): a
+typed billboard whose ``import_rules.typed_facing`` kind is not
 'None' is built by import_model._typed_facing_constraints instead, and hop D expects exactly that construction:
 * the presentation child's facing constraints are ``import_rules.typed_facing_constraints`` (``mt_billboard_00``,
   ``mt_billboard_01``... toward mt_billboard_target or a helper), after any anchor constraint;
@@ -62,7 +63,7 @@ Package versions 6 and 7 (canonical Shared 0152179): a typed billboard whose ``i
   reflection's, which then holds the first) hold the node's children, primitives and pivot empty;
 * their drivers are ``compare_d_anim``'s construction drivers.
 A typed billboard whose kind is 'None', and every extended declaration in a version-5 package, gets no facing
-constraint (``import_rules.extended_declaration``). Package version 7 (reflected faces,
+constraint (``import_rules.extended_declaration``). Package versions 7 to 12 (reflected faces,
 ``compare_reflected_faces``): every primitive object carries ``mt_reflected_face_policy``
 (``import_rules.reflected_face_policy``), exactly the 'drawnWinding' ones carry the ``mt_reflected_face_winding`` NODES
 modifier (its determinant driver is a construction driver), 'notDrawn' objects are hidden in render and viewport, and a
@@ -72,7 +73,40 @@ Package version 8 retains its Palette native-state rows on the scene, exactly in
 rows remain on the root. This is metadata only (``paletteNativeRowsMetadataOnly``): native rows contain payload JSON
 and retained-byte presence/length, not original palette values or raw blocks. Their exact retention requires the
 separate external same-read source-carrier oracle and is not qualified here. Typed-facing and reflected-face rules
-also apply in version 8. Package versions 9 to 17 remain refused (``import_rules.package_for_hop_d``).
+apply in versions 6 to 12 and 7 to 12 (``import_rules.TYPED_FACING_VERSIONS``, ``REFLECTED_FACE_VERSIONS``).
+
+Package versions 9 to 12 (canonical Shared 6183627c; every expectation from the package, never from Blender's output):
+* 9, authored hidden rest visibility: a node written ``visible`` false makes the importer build the visibility
+  construction without any clip and split every node's geometry from its controller (``compare_nodes``' object type);
+  ``compare_d_anim`` compares the construction (``VisibilityPlan``: authored rests, the ``own`` / ``own*parent`` and
+  ``visible<0.5`` drivers, the controllers never hidden, every stored driven value one of its two package-derived
+  candidates) and allows no other driver;
+* 10, cameras (``compare_cameras``): the scene ``mt_cameras`` record verbatim (exact JSON types and member order), the
+  node controllers' ``mt_camera_index`` / ``mt_camera`` exactly where a node names a camera, one CAMERA object per node
+  whose camera declares a native lens (``import_rules.camera_objects``: mt_node_index, mt_camera_index, the node's attach
+  object as parent, the node's child inverse, zero location, unit scale, never hidden) and none elsewhere, one shared
+  camera datablock per camera index (the objects of one index name one datablock, different indices different ones), and
+  that datablock's NAME: the camera's package name (``import_rules.camera_data_names``), with Blender's numeric suffix
+  allowed only where two native cameras share a name stem, so two cameras exchanging datablocks fail. The camera
+  DATABLOCK's fields (projection type, sensor fit and height, lens or orthographic scale, clip planes, fake user, its mt_*
+  properties and its Camera native-state rows) and the scene's active camera are NOT in the pinned readback.py dump, so
+  they are counted (``cameraDatablocksNotCompared``, ``cameraNativeRowsNotCompared``), never passed. A malformed camera
+  list or entry fails the sample at ``cameras/...``, never raises;
+* 11, source transmission (``compare_transmission``): on every variant of a material whose source declares transmission,
+  the one Principled BSDF's 'Transmission Weight' is the Float32 source factor, unlinked, when no Transmission layer
+  samples a stored image, else it is linked from a SeparateXYZ X output (the red channel) whose upstream graph samples
+  exactly the applied layers' images (``import_rules.transmission_expectation``; a sampler group counts its one image
+  once, however many taps it holds), reads each through the UV set its binding names (``import_rules.binding_uv_set``),
+  and computes the value the package's own layer projection gives (``import_rules.transmission_weight``: the factor,
+  each layer's multiplier, replacement or modulation, the red channel, the sRGB re-encoding) at two probe sets of
+  per-image texture values. ``_ShaderChain`` evaluates the dumped graph with Blender's shader-node arithmetic RESTATED (a
+  rendered transmission stays hop F's; only a real Blender run shows the restatement agrees with Blender on the
+  importer's real graph);
+* 12, original animation sources (``compare_animation_sources``): the scene ``mt_animation_sources`` is the package
+  ``animationSources`` list verbatim, record by record (exact JSON types, member order and float bits), and no action
+  carries the source index of a clip without numeric playback; executable clips are compared by ``compare_d_anim`` as in
+  version 4, without its older per-clip scene record.
+Package versions 13 to 17 remain refused (``import_rules.package_for_hop_d``).
 
 NOT compared, stated rather than implied: node ROTATION (readback.py dumps neither ``rotation_quaternion`` nor
 ``matrix_basis``, and the importer sets location, rotation and scale without updating the view layer before it saves,
@@ -80,12 +114,16 @@ so the saved ``matrix_world`` / ``matrix_local`` are not guaranteed to reflect t
 ``mt_local_matrix``), the parent inverse under a sheared parent (it depends on Blender's own decomposition; the corpus has
 0, and every skip is counted in ``stats``), a locked-track constraint on a singular rest world (the importer's float32
 ``inverted_safe`` decides; counted as ``billboardConstraintsNotCompared``), the material node graphs and their texture
-bindings (hop F's renders judge the drawn result), the armature bones and vertex-group weights, and the derived
+bindings (hop F's renders judge the drawn result; version 11's transmission weight, its image and UV-set occurrences and
+its evaluated value are the one graph element compared), the armature bones and vertex-group weights, the derived
 ``mt_billboard_constraint`` / ``mt_morph_targets`` JSON beyond their listed members (the constraints themselves are
-compared).
+compared), the camera datablock fields (above), and any EVALUATED state (readback.py dumps stored values; the fake Blender
+stores without evaluating, so every evaluated-state statement here is established only by a real Blender run; the stored
+visibility values are held to one of two package-derived candidates per file, ``compare_d_anim``).
 
 Controls (each must be detected, ``control_verdict``): one shape-key vertex moved in a package copy; a DDS image
-re-encoded through ``save()`` and packed again. A control counts only when its mismatch appears at the mutated element
+re-encoded through ``save()`` and packed again; one animation key moved; and one planted change per package version 9 to
+12 feature (``controls.write_version_control``). A control counts only when its mismatch appears at the mutated element
 and the pristine comparison did not already fail there (a masked control reads not applicable, never detected).
 """
 
@@ -798,7 +836,7 @@ def compare_objects_and_properties(rec, package, readback, stats):
         if extra:
             rec.fail('objects', 'presence', '%s objects name absent nodes %s' % (label, extra))
         stats[stat] = sum(len(objs) for objs in found.values())
-    # Typed facing (package versions 6 and 7): the helper empties import_model._typed_facing_constraints creates.
+    # Typed facing (package versions 6 to 12): the helper empties import_model._typed_facing_constraints creates.
     helpers_found = {}
     for obj in objects:
         props = obj.get('properties') or {}
@@ -942,7 +980,9 @@ def compare_nodes(rec, package, readback, stats, model=None):
     Euler-animated nodes, geometry split from every controller when visibility is animated, and the first clip's
     frame-0 location and scale on its OBJECT owners."""
     euler_nodes = model.euler_nodes if model is not None else set()
-    visibility_split = model is not None and model.visibility_enabled
+    # import_model._build line 7362: an authored hidden rest (package version 9 on) enables the visibility construction,
+    # and the geometry split, without any clip.
+    visibility_split = (model is not None and model.visibility_enabled) or rules.hidden_rest(package.manifest)
     pose = model.first_clip_pose()[0] if model is not None else {}
     manifest = package.manifest
     nodes = manifest.get('nodes') or []
@@ -1199,8 +1239,8 @@ def _compare_typed_helpers(rec, index, node, kind, names, helper_objects, lever,
 def _compare_presentation(rec, index, node, controller, facing, pivot, anchor, world, names, manifest, inserted, stats):
     """A camera-facing node's presentation child (and pivot and anchor empties): parentage, identity parent inverse,
     identity location and unit scale, the mt_* identity properties, the billboard properties that moved from the
-    controller, and exactly the anchor and facing constraints import_rules restates (typed in a version-6 or version-7
-    package). ``inserted`` names the helper a typed construction placed above the pivot empty, or is None."""
+    controller, and exactly the anchor and facing constraints import_rules restates (typed in a package of version 6 to
+    12). ``inserted`` names the helper a typed construction placed above the pivot empty, or is None."""
     root_name, target_name = names['root'], names['billboard']
     controller_props = controller.get('properties') or {}
     for moved in ('mt_billboard_constraint', 'mt_billboard_raw_mode'):
@@ -1448,11 +1488,15 @@ def compare_properties(rec, package, readback, stats):
             expect_property(rec, 'mt_root/properties/mt_fidelity', props, 'mt_fidelity', manifest.get('fidelity'))
 
 
-ELEMENT_KINDS = ('Document', 'Scene', 'Node', 'Mesh', 'Primitive', 'Material', 'Image', 'Sampler', 'Skin', 'Animation', 'MorphTarget', 'Palette')
+ELEMENT_KINDS = ('Document', 'Scene', 'Node', 'Mesh', 'Primitive', 'Material', 'Image', 'Sampler', 'Skin', 'Animation', 'MorphTarget',
+                 'Palette', 'Camera')
+
+
+PALETTE_VERSIONS = (8, 9, 10, 11, 12)  # the hop-D versions whose native rows may target a Palette, compared strictly
 
 
 def _native_rows_equal(actual, expected):
-    """Version-8 opaque JSON values: no integer-to-float rounding, bool coercion or lost floating signed zero.
+    """Version-8-to-12 opaque JSON values: no integer-to-float rounding, bool coercion or lost floating signed zero.
 
     This checks parsed payload values, not their original JSON spelling or omitted raw block bytes.
     """
@@ -1505,13 +1549,30 @@ def compare_native_states(rec, package, readback, stats):
         elif kind == 'Palette':
             # The package carries no palette table: this proves only row retention, never palette values/raw bytes.
             # Do not coerce bool, float or string indices, or allow a sub-element target on a palette.
-            if (manifest.get('packageVersion') != 8 or type(index) is not int or index < 0
-                    or primitive is not None or target.get('morphTargetIndex') is not None):
-                rec.fail('nativeStates/%d/target' % number, 'value', 'invalid version-8 Palette target %s' % _brief(target))
+            # import_model._native_owners lines 5149-5156: Palette targets from package version 8 on.
+            if (isinstance(manifest.get('packageVersion'), bool) or manifest.get('packageVersion') not in PALETTE_VERSIONS
+                    or type(index) is not int or index < 0 or primitive is not None or target.get('morphTargetIndex') is not None):
+                rec.fail('nativeStates/%d/target' % number, 'value', 'invalid version-8-to-12 Palette target %s' % _brief(target))
                 continue
             owners = [scene_key]
             stats['paletteNativeRowsMetadataOnly'] += 1
         elif kind in ('Scene', 'Sampler', 'Animation'):
+            owners = [scene_key]
+        elif kind == 'Camera':
+            # import_model._native_owners lines 5162-5165: the camera datablock of a camera with a native lens (not in
+            # readback.py's dump: counted, not compared), else the scene. A malformed camera entry (the importer refuses
+            # the package, _check_manifest lines 7309-7311) fails the row; it never raises here.
+            cameras, _problems = rules.camera_entries(manifest)
+            if type(index) is not int or not 0 <= index < len(cameras) or primitive is not None:
+                rec.fail('nativeStates/%d/target' % number, 'value', 'a Camera target names no package camera: %s' % _brief(target))
+                continue
+            if not isinstance(cameras[index], dict):
+                rec.fail('nativeStates/%d/target' % number, 'package', 'a Camera target names camera %d, which is %s, not an '
+                         'object' % (index, type(cameras[index]).__name__))
+                continue
+            if rules.camera_native(cameras, index) is not None:
+                stats['cameraNativeRowsNotCompared'] += 1
+                continue
             owners = [scene_key]
         elif kind == 'Node' and index is not None and int(index) in node_objects:
             owners = [('object', node_objects[int(index)]['name'])]
@@ -1555,7 +1616,7 @@ def compare_native_states(rec, package, readback, stats):
             rec.fail(where, 'presence', 'present, but no package row targets this owner')
         else:
             value = actual[owner]
-            if manifest.get('packageVersion') == 8:
+            if manifest.get('packageVersion') in PALETTE_VERSIONS:
                 if isinstance(value, str):
                     try:
                         value = json_loads(value)
@@ -1625,7 +1686,7 @@ def compare_absences(rec, package, readback, stats):
 
 
 def compare_reflected_faces(rec, package, readback, stats):
-    """Package versions 7 and 8 (import_model._apply_reflected_faces): each primitive object's ``mt_reflected_face_policy``
+    """Package versions 7 to 12 (import_model._apply_reflected_faces): each primitive object's ``mt_reflected_face_policy``
     (``import_rules.reflected_face_policy``), and every 'notDrawn' object hidden in render and viewport. The modifier is
     compare_absences' check and its driver compare_d_anim's."""
     manifest = package.manifest
@@ -1650,6 +1711,688 @@ def compare_reflected_faces(rec, package, readback, stats):
         if policy is not None:
             stats['reflectedFacePolicies'] += 1
             stats['reflectedFaceWindingModifiers'] += policy == 'drawnWinding'
+
+
+def _strict_json_equal(actual, expected):
+    """JSON values equal in type, member order and value: a float equals only a float with the same bits (the sign of
+    zero kept), an integer only an integer, a bool only a bool. Both sides are parsed with ``gate1a_common.json_loads``."""
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return list(actual) == list(expected) and all(_strict_json_equal(actual[key], expected[key]) for key in expected)
+    if isinstance(expected, list):
+        return len(actual) == len(expected) and all(_strict_json_equal(a, e) for a, e in zip(actual, expected))
+    if isinstance(expected, float):
+        return math.isfinite(actual) and math.isfinite(expected) and actual.hex() == expected.hex()
+    return actual == expected
+
+
+def _stored_json(rec, where, props, key):
+    """A custom property the importer stored as JSON text (``_set_prop``), parsed, or None after a recorded mismatch."""
+    if key not in props:
+        rec.fail(where, 'presence', 'absent')
+        return None
+    value = props[key]
+    if not isinstance(value, str):
+        rec.fail(where, 'value', 'stored as %s, expected the JSON text the importer writes' % type(value).__name__)
+        return None
+    try:
+        return json_loads(value)
+    except ValueError:
+        rec.fail(where, 'value', 'not JSON text: %s' % _brief(value))
+        return None
+
+
+def compare_animation_sources(rec, package, readback, stats):
+    """Package version 12 (import_model._apply_document_metadata line 5216): the scene's ``mt_animation_sources`` is the
+    package ``animationSources`` verbatim, compared record by record with exact JSON types, member order and float bits
+    (metadata keep their original text, extras their raw text), so a reordered, remapped, duplicated or dropped record,
+    or one retained clock or duration bit changed, fails at its record. A clip without numeric playback
+    (``outputAnimationIndex`` null) creates no action: no action may carry its source index."""
+    expected = rules.animation_sources_record(package.manifest)
+    scenes = readback.get('scenes') or []
+    props = (scenes[0].get('properties') or {}) if scenes else {}
+    where = 'scene/properties/mt_animation_sources'
+    if not isinstance(expected, list):
+        rec.fail('animationSources', 'package', 'a version-12 package carries animationSources as a list; found %s' % _brief(expected))
+        return
+    actual = _stored_json(rec, where, props, 'mt_animation_sources')
+    if actual is not None:
+        if not isinstance(actual, list) or len(actual) != len(expected):
+            rec.fail(where, 'count', 'readback %s, expected %d original clip record(s)'
+                     % ('%d record(s)' % len(actual) if isinstance(actual, list) else type(actual).__name__, len(expected)))
+        else:
+            for position, (record, want) in enumerate(zip(actual, expected)):
+                if not _strict_json_equal(record, want):
+                    rec.fail('%s/%d' % (where, position), 'value', 'readback %s, expected the package record %s (exact types, '
+                             'member order and float bits)' % (_brief(record), _brief(want)))
+    actions = {}
+    for action in readback.get('actions') or []:
+        index = (action.get('properties') or {}).get('mt_animation_index')
+        if type(index) is int:
+            actions.setdefault(index, []).append(action.get('name'))
+    for position, record in enumerate(expected):
+        if isinstance(record, dict) and record.get('outputAnimationIndex') is None:
+            stats['animationSourcesMetadataOnly'] += 1
+            named = actions.get(record.get('sourceIndex'))
+            if named:
+                rec.fail('animationSources/%d/action' % position, 'presence', 'source %r has no numeric playback, yet action(s) %s '
+                         'carry its index' % (record.get('sourceIndex'), named[:3]))
+    stats['animationSourceRecords'] = len(expected)
+
+
+def _attach_lookup(manifest, readback):
+    """node index -> the name of the object a node's children, primitives and camera objects hang from, as
+    ``compare_nodes`` resolves it: the pivot empty, else the helper a typed construction inserted, else the presentation
+    child of a camera-facing node, else the controller (import_model's record.attach after _facing_insert)."""
+    nodes = manifest.get('nodes') or []
+    objects = _node_objects(readback)
+    facing_objects = _indexed_objects(readback, 'mt_facing_node_index')
+    pivot_objects = _indexed_objects(readback, 'mt_pivot_node_index')
+
+    def attach(index):
+        node = nodes[index]
+        if rules.camera_facing(node):
+            if rules.pivot_empty(node):
+                return (pivot_objects.get(index) or {}).get('name')
+            kind = rules.typed_facing(manifest, node)
+            role = rules.typed_facing_attach(node['billboard'], kind) if kind is not None else None
+            controller = objects.get(index)
+            if role is not None and controller is not None:
+                return rules.clip_name(str(controller.get('name')) + rules.FACING_HELPER_SUFFIXES[role])
+            return (facing_objects.get(index) or {}).get('name')
+        return (objects.get(index) or {}).get('name')
+    return attach
+
+
+def compare_cameras(rec, package, readback, stats):
+    """Package version 10 on (import_model._make_cameras, lines 4555-4607): the scene ``mt_cameras``, the node controllers'
+    camera properties, the CAMERA objects, their shared datablocks and the datablock names (each CAMERA object's data is
+    its camera's package name, ``import_rules.camera_data_names``, with Blender's numeric suffix allowed only where two
+    native cameras share a name stem, so exchanging two cameras' datablocks fails although the sharing pattern holds);
+    and, in every version, no CAMERA object or camera property the package does not declare. The camera datablock's own
+    fields are not in readback.py's dump (counted). A malformed camera list or entry (the importer refuses the package)
+    fails the sample at ``cameras/...``; it never raises."""
+    manifest = package.manifest
+    nodes = manifest.get('nodes') or []
+    cameras, problems = rules.camera_entries(manifest)
+    for index, problem in problems:
+        rec.fail('cameras/%s' % ('list' if index is None else index), 'package', problem + ' (the importer refuses the package)')
+    data_names = rules.camera_data_names(manifest)
+    objects = readback.get('objects') or []
+    scenes = readback.get('scenes') or []
+    scene_props = (scenes[0].get('properties') or {}) if scenes else {}
+    if cameras:
+        actual = _stored_json(rec, 'scene/properties/mt_cameras', scene_props, 'mt_cameras')
+        if actual is not None and not _strict_json_equal(actual, cameras):
+            rec.fail('scene/properties/mt_cameras', 'value', 'readback %s, expected the package cameras %s (exact types, member '
+                     'order and float bits)' % (_brief(actual), _brief(cameras)))
+    elif 'mt_cameras' in scene_props:
+        rec.fail('scene/properties/mt_cameras', 'presence', 'present, but the package declares no camera')
+    controllers = _node_objects(readback)
+    expected_objects = rules.camera_objects(manifest)
+    for index, node in enumerate(nodes):
+        controller = controllers.get(index)
+        if controller is None:
+            continue  # presence is compare_objects_and_properties' check
+        props = controller.get('properties') or {}
+        where = 'cameras/nodes/%d' % index
+        camera = node.get('camera')
+        if camera is None:
+            for key in ('mt_camera_index', 'mt_camera'):
+                if key in props:
+                    rec.fail('%s/properties/%s' % (where, key), 'presence', 'present, but the package node names no camera')
+            continue
+        if type(camera) is not int or not 0 <= camera < len(cameras):
+            rec.fail(where, 'package', 'the package node names camera %r of %d' % (camera, len(cameras)))
+            continue
+        stats['cameraNodes'] += 1
+        if type(props.get('mt_camera_index')) is not int or props.get('mt_camera_index') != camera:
+            rec.fail(where + '/properties/mt_camera_index', 'value', 'readback %r, expected %d' % (props.get('mt_camera_index'), camera))
+        stored = _stored_json(rec, where + '/properties/mt_camera', props, 'mt_camera')
+        if stored is not None and not _strict_json_equal(stored, cameras[camera]):
+            rec.fail(where + '/properties/mt_camera', 'value', 'readback %s, expected camera %d %s' % (_brief(stored), camera, _brief(cameras[camera])))
+    attach = _attach_lookup(manifest, readback)
+    found = {}
+    for obj in objects:
+        props = obj.get('properties') or {}
+        if obj.get('type') == 'CAMERA' or ('mt_camera_index' in props and 'mt_local_matrix' not in props):
+            key = props.get('mt_node_index')
+            found.setdefault(key if type(key) is int else None, []).append(obj)
+    data_by_camera = {}
+    for index, camera in sorted(expected_objects.items()):
+        where = 'cameras/nodes/%d' % index
+        candidates = found.pop(index, [])
+        if len(candidates) != 1:
+            rec.fail(where + '/object', 'presence', 'expected one CAMERA object for camera %d, found %d' % (camera, len(candidates)))
+            continue
+        obj = candidates[0]
+        props = obj.get('properties') or {}
+        owhere = where + '/object'
+        if obj.get('type') != 'CAMERA':
+            rec.fail(owhere + '/type', 'value', 'readback %r, expected CAMERA' % obj.get('type'))
+        if type(props.get('mt_camera_index')) is not int or props.get('mt_camera_index') != camera:
+            rec.fail(owhere + '/properties/mt_camera_index', 'value', 'readback %r, expected %d' % (props.get('mt_camera_index'), camera))
+        expected_parent = attach(index)
+        if expected_parent is None or obj.get('parent') != expected_parent:
+            rec.fail(owhere + '/parent', 'value', 'readback %r, expected the attach object %r of node %d' % (obj.get('parent'), expected_parent, index))
+        inverse = _children_inverse(nodes[index])
+        if inverse is None:
+            stats['shearedParentInversesNotCompared'] += 1
+        elif not _matrix_equal(obj.get('matrix_parent_inverse'), inverse):
+            rec.fail(owhere + '/matrix_parent_inverse', 'value', 'readback %s, expected %s' % (_brief(obj.get('matrix_parent_inverse')), inverse))
+        if [float(v) for v in obj.get('location') or []] != [0.0, 0.0, 0.0] or [float(v) for v in obj.get('scale') or []] != [1.0, 1.0, 1.0]:
+            rec.fail(owhere + '/transform', 'value', 'a camera object keeps the identity transform below its node; readback location '
+                     '%r scale %r' % (obj.get('location'), obj.get('scale')))
+        if obj.get('hide_render') is not False or obj.get('hide_viewport') is not False:
+            rec.fail(owhere + '/hide', 'value', 'the importer never hides a camera object (hide_render %r, hide_viewport %r)'
+                     % (obj.get('hide_render'), obj.get('hide_viewport')))
+        if not obj.get('data'):
+            rec.fail(owhere + '/data', 'presence', 'the CAMERA object names no camera datablock')
+        else:
+            data_by_camera.setdefault(camera, set()).add(obj['data'])
+            expected_name = data_names.get(camera)
+            if expected_name is None or not rules.camera_data_name_matches(obj['data'], expected_name):
+                rec.fail(owhere + '/data', 'value', 'the CAMERA object names datablock %r, expected camera %d\'s package name %r%s'
+                         % (obj['data'], camera, (expected_name or ('?',))[0],
+                            (' (or %r with a numeric suffix: native cameras share that stem)' % expected_name[1])
+                            if expected_name and expected_name[2] else ' (no other native camera shares its stem, so Blender '
+                                                                         'keeps it exactly)'))
+            stats['cameraDataNamesCompared'] += 1
+        stats['cameraObjects'] += 1
+    for index, extras in sorted(found.items(), key=lambda item: str(item[0])):
+        for obj in extras:
+            rec.fail('cameras/objects/%s' % obj.get('name'), 'presence', 'a CAMERA object or camera property the package does not '
+                     'declare (node %r)' % index)
+    for camera, names in sorted(data_by_camera.items()):
+        if len(names) != 1:
+            rec.fail('cameras/%d/data' % camera, 'value', 'the objects of camera %d name %d datablocks %s; the importer shares one'
+                     % (camera, len(names), sorted(names)))
+    owners = {}
+    for camera, names in data_by_camera.items():
+        for name in names:
+            owners.setdefault(name, set()).add(camera)
+    for name, shared in sorted(owners.items()):
+        if len(shared) > 1:
+            rec.fail('cameras/%d/data' % min(shared), 'value', 'cameras %s share the datablock %r; the importer gives each camera its own'
+                     % (sorted(shared), name))
+    stats['cameraDatablocksNotCompared'] = sum(1 for index in range(len(cameras)) if rules.camera_native(cameras, index) is not None)
+
+
+def _occurrence_images(node, groups, images_by_name):
+    """The document image indices (mt_image_index of the readback image named) one node of a material tree samples:
+    an Image Texture node its own image; a ShaderNodeGroup each DISTINCT image of the Image Texture nodes in its group
+    tree, once, because import_model._sample_binding samples a mixed-wrap binding through _wrap_sampler_group (lines
+    1415-1508, 1621-1636), which holds ONE image in four taps for a bilinear sampler or one tap for nearest; [] for any
+    other node and for a group without image taps (the sRGB curve groups). None when a texture names no readback image
+    carrying mt_image_index."""
+    if node.get('type') == 'ShaderNodeTexImage':
+        texture_nodes = [node]
+    elif node.get('type') == 'ShaderNodeGroup':
+        group_texture_nodes = [inner for inner in (groups.get(node.get('node_tree')) or {}).get('nodes') or []
+                               if inner.get('type') == 'ShaderNodeTexImage']
+        texture_nodes = list({inner.get('image'): inner for inner in group_texture_nodes}.values())
+    else:
+        return []
+    found = []
+    for texture in texture_nodes:
+        image = images_by_name.get(texture.get('image'))
+        index = ((image or {}).get('properties') or {}).get('mt_image_index')
+        if type(index) is not int:
+            return None
+        found.append(index)
+    return found
+
+
+def _upstream_nodes(tree, start, limit=256):
+    """The names of every node of ``tree`` upstream of node ``start`` (``start`` included), following links backwards
+    within the tree, or None when the walk exceeds ``limit`` nodes."""
+    incoming = {}
+    for link in tree.get('links') or []:
+        incoming.setdefault(link.get('to_node'), []).append(link.get('from_node'))
+    order, seen, stack = [], set(), [start]
+    while stack:
+        name = stack.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        if len(seen) > limit:
+            return None
+        order.append(name)
+        stack.extend(incoming.get(name) or [])
+    return order
+
+
+def _upstream_images(tree, groups, start, images_by_name, limit=256):
+    """The document image indices (mt_image_index of the readback image a node names) the graph upstream of node
+    ``start`` in ``tree`` samples, following links backwards: one entry per image occurrence (``_occurrence_images``),
+    an Image Texture node in ``tree`` or a ShaderNodeGroup whose group tree holds image taps, each distinct image of a
+    group's tree counted ONCE (the importer's sampler group samples one image through four bilinear taps), so a layer
+    sampled twice (two occurrences) counts twice while one group never counts its taps. None when the walk exceeds
+    ``limit`` nodes or a texture names an unknown image."""
+    names = _upstream_nodes(tree, start, limit)
+    if names is None:
+        return None
+    nodes = {node.get('name'): node for node in tree.get('nodes') or []}
+    found = []
+    for name in names:
+        images = _occurrence_images(nodes.get(name) or {}, groups, images_by_name)
+        if images is None:
+            return None
+        found.extend(images)
+    return found
+
+
+def _chain_occurrences(tree, groups, start, images_by_name, limit=256):
+    """[(occurrence node name, its distinct image indices, the UV sets upstream of it)] for every image occurrence
+    upstream of node ``start`` (see ``_upstream_images``); the UV sets are the ``uv<set>`` names of the UV Map nodes
+    (``uv_map``) and GEOMETRY Attribute nodes (``attribute_name``) that feed the occurrence, through any Mapping nodes,
+    as import_model._uv_socket builds them (lines 1538-1587). None when a walk exceeds ``limit`` nodes or a texture names
+    an unknown image."""
+    names = _upstream_nodes(tree, start, limit)
+    if names is None:
+        return None
+    nodes = {node.get('name'): node for node in tree.get('nodes') or []}
+    out = []
+    for name in names:
+        images = _occurrence_images(nodes.get(name) or {}, groups, images_by_name)
+        if images is None:
+            return None
+        if not images:
+            continue
+        feeding = _upstream_nodes(tree, name, limit)
+        if feeding is None:
+            return None
+        sets = []
+        for source in feeding[1:]:
+            node = nodes.get(source) or {}
+            if node.get('type') == 'ShaderNodeUVMap':
+                sets.append(node.get('uv_map'))
+            elif node.get('type') == 'ShaderNodeAttribute':
+                sets.append(node.get('attribute_name'))
+        out.append((name, images, sets))
+    return out
+
+
+def _uv_set_name(value):
+    """The coordinate set of a ``uv<k>`` map or attribute name, or the name itself when it is not one."""
+    if isinstance(value, str) and value.startswith('uv') and value[2:].isdigit():
+        return int(value[2:])
+    return value
+
+
+# Blender's shader-node arithmetic, restated for the transmission chain hop D evaluates (``_ShaderChain``).
+TRANSMISSION_VALUE_TOLERANCE = 1e-5  # Blender evaluates the chain in Float32; this restatement in double; weights in [0, 1]
+TRANSMISSION_PROBE_SETS = 2
+_SOCKET_KINDS = {'VALUE': 'VALUE', 'INT': 'VALUE', 'BOOLEAN': 'VALUE', 'VECTOR': 'VECTOR', 'RGBA': 'RGBA'}
+_LUMINANCE = (0.2126, 0.7152, 0.0722)  # Rec. 709 scene-linear luminance: Blender's color-to-float socket conversion
+
+
+def transmission_probe(image, probe):
+    """The (r, g, b, a) every occurrence of document image ``image`` returns in probe set ``probe``: inside (0.1, 0.9),
+    the four channels always different (fixed offsets along a golden-ratio sequence), and red different between images,
+    so reading the wrong channel, the wrong image or a changed constant moves the evaluated weight."""
+    def channel(offset):
+        return 0.1 + 0.8 * ((0.6180339887 * (int(image) + 1) + 0.2421 * probe + offset) % 1.0)
+    return channel(0.0), channel(0.31), channel(0.57), channel(0.83)
+
+
+class _ChainUnsupported(Exception):
+    """The chain holds something ``_ShaderChain`` cannot evaluate; reported as a mismatch, never passed."""
+
+
+class _ChainFrame:
+    """One node tree being evaluated: the material tree, or a group's tree entered from a group node of the frame
+    above (``parent`` and ``group_node``)."""
+
+    def __init__(self, tree, parent=None, group_node=None):
+        self.parent = parent
+        self.group_node = group_node
+        self.nodes = {node.get('name'): node for node in tree.get('nodes') or []}
+        self.links = {}
+        for link in tree.get('links') or []:
+            self.links.setdefault((link.get('to_node'), link.get('to_socket')), []).append(link)
+
+
+def _convert(kind, value, want):
+    """Blender's implicit socket conversion of a (kind, value) to ``want``: a float broadcasts to a vector or a color
+    (alpha 1), a vector averages to a float, a color drops alpha to a vector and gives its luminance as a float."""
+    if kind == want:
+        return value
+    if kind == 'VALUE':
+        return (value, value, value) if want == 'VECTOR' else (value, value, value, 1.0)
+    if kind == 'VECTOR':
+        return sum(value) / 3.0 if want == 'VALUE' else tuple(value) + (1.0,)
+    if kind == 'RGBA':
+        return tuple(value[:3]) if want == 'VECTOR' else sum(c * w for c, w in zip(value[:3], _LUMINANCE))
+    raise _ChainUnsupported('a %s value converted to %s' % (kind, want))
+
+
+def _default(socket):
+    """(kind, value) of an unlinked input's stored default, from readback.py's dump."""
+    kind = _SOCKET_KINDS.get(socket.get('type'))
+    value = socket.get('default_value')
+    if kind == 'VALUE' and isinstance(value, (int, float)) and not isinstance(value, bool):
+        return kind, float(value)
+    if kind == 'VALUE' and isinstance(value, bool):
+        return kind, float(value)
+    if kind in ('VECTOR', 'RGBA') and isinstance(value, list) and len(value) in (3, 4):
+        values = tuple(float(v) for v in value)
+        return kind, (values[:3] if kind == 'VECTOR' else (values + (1.0,))[:4])
+    raise _ChainUnsupported('the %s input %r has no readable default %r' % (socket.get('type'), socket.get('identifier'), value))
+
+
+def _math(operation, a, b, c=0.0):
+    """Blender's Math node (``svm_math`` / GPU ``math_*``) for the operations a chain can hold; safe divide and power."""
+    if operation == 'ADD':
+        return a + b
+    if operation == 'SUBTRACT':
+        return a - b
+    if operation == 'MULTIPLY':
+        return a * b
+    if operation == 'DIVIDE':
+        return a / b if b != 0.0 else 0.0
+    if operation == 'MULTIPLY_ADD':
+        return a * b + c
+    if operation == 'POWER':
+        if a < 0.0 and b != math.floor(b):
+            return 0.0
+        try:
+            return math.pow(a, b)
+        except (OverflowError, ValueError, ZeroDivisionError):
+            return 0.0
+    if operation == 'MINIMUM':
+        return min(a, b)
+    if operation == 'MAXIMUM':
+        return max(a, b)
+    if operation == 'LESS_THAN':
+        return 1.0 if a < b else 0.0
+    if operation == 'GREATER_THAN':
+        return 1.0 if a > b else 0.0
+    if operation == 'ABSOLUTE':
+        return abs(a)
+    if operation == 'SQRT':
+        return math.sqrt(a) if a > 0.0 else 0.0
+    if operation == 'FLOOR':
+        return float(math.floor(a))
+    if operation == 'CEIL':
+        return float(math.ceil(a))
+    if operation == 'FRACT':
+        return a - math.floor(a)
+    raise _ChainUnsupported('the Math operation %r' % (operation,))
+
+
+MATH_BINARY = ('ADD', 'SUBTRACT', 'MULTIPLY', 'DIVIDE', 'MULTIPLY_ADD', 'POWER', 'MINIMUM', 'MAXIMUM', 'LESS_THAN',
+               'GREATER_THAN')
+VECTOR_MATH = {'ADD': 'ADD', 'SUBTRACT': 'SUBTRACT', 'MULTIPLY': 'MULTIPLY', 'DIVIDE': 'DIVIDE', 'MINIMUM': 'MINIMUM',
+               'MAXIMUM': 'MAXIMUM', 'ABSOLUTE': 'ABSOLUTE', 'FLOOR': 'FLOOR', 'CEIL': 'CEIL', 'FRACTION': 'FRACT'}
+
+
+class _ShaderChain:
+    """Evaluates one output socket of a material's dumped node tree (readback.py's ``node_tree`` and ``node_groups``) as
+    Blender's shader nodes compute it, RESTATED here for the node types the importer's transmission chain builds (Image
+    Texture and sampler-group occurrences, the sRGB curve groups, Separate and Combine XYZ, Math, Vector Math, Clamp,
+    the RGBA, float and vector Mix, Reroute) with Blender's implicit socket conversions (``_convert``). Every image
+    occurrence (an Image Texture node, or a group whose tree holds image taps, ``_occurrence_images``) returns the probe
+    of its image: Color (r, g, b, 1), Alpha a. A node type outside that list, a muted node, an invalid or doubled link, a
+    cycle, a sampler group of more than one image, or more than ``LIMIT`` evaluations raises ``_ChainUnsupported``,
+    which the comparison reports as a mismatch. Blender's own arithmetic is the arbiter: only a real Blender run shows
+    that this restatement matches it on the importer's real graph."""
+
+    LIMIT = 4096
+
+    def __init__(self, tree, groups, images_by_name, probe):
+        self.groups = groups
+        self.images_by_name = images_by_name
+        self.probe = probe
+        self.root = _ChainFrame(tree)
+        self.visits = 0
+
+    def value(self, node_name, socket):
+        """The float the material tree's ``node_name`` output ``socket`` carries."""
+        self.visits = 0
+        kind, value = self._output(self.root, node_name, socket, ())
+        return _convert(kind, value, 'VALUE')
+
+    def _image(self, node):
+        image = self.images_by_name.get(node.get('image'))
+        index = ((image or {}).get('properties') or {}).get('mt_image_index')
+        if type(index) is not int:
+            raise _ChainUnsupported('the texture %r names no document image' % node.get('name'))
+        return index
+
+    def _sample(self, index, output_name):
+        r, g, b, a = self.probe(index)
+        if output_name == 'Color':
+            return 'RGBA', (r, g, b, 1.0)
+        if output_name == 'Alpha':
+            return 'VALUE', a
+        raise _ChainUnsupported('the image output %r' % (output_name,))
+
+    def _input(self, frame, node, identifier, want, path):
+        links = frame.links.get((node.get('name'), identifier)) or []
+        if len(links) > 1:
+            raise _ChainUnsupported('%d links into %r input %r' % (len(links), node.get('name'), identifier))
+        if links:
+            link = links[0]
+            if link.get('is_valid') is False:
+                raise _ChainUnsupported('an invalid link into %r input %r' % (node.get('name'), identifier))
+            kind, value = self._output(frame, link.get('from_node'), link.get('from_socket'), path)
+            return _convert(kind, value, want)
+        socket = next((entry for entry in node.get('inputs') or [] if entry.get('identifier') == identifier), None)
+        if socket is None:
+            raise _ChainUnsupported('the node %r (%s) has no input %r' % (node.get('name'), node.get('type'), identifier))
+        kind, value = _default(socket)
+        return _convert(kind, value, want)
+
+    def _output(self, frame, name, socket, path):
+        self.visits += 1
+        if self.visits > self.LIMIT:
+            raise _ChainUnsupported('more than %d node evaluations' % self.LIMIT)
+        key = (id(frame), name, socket)
+        if key in path:
+            raise _ChainUnsupported('a cycle through %r' % (name,))
+        path = path + (key,)
+        node = frame.nodes.get(name)
+        if node is None:
+            raise _ChainUnsupported('a link from the absent node %r' % (name,))
+        if node.get('mute'):
+            raise _ChainUnsupported('the muted node %r' % (name,))
+        kind = node.get('type')
+
+        def get(identifier, want):
+            return self._input(frame, node, identifier, want, path)
+
+        if kind == 'ShaderNodeTexImage':
+            return self._sample(self._image(node), socket)
+        if kind == 'ShaderNodeGroup':
+            tree = self.groups.get(node.get('node_tree'))
+            if tree is None:
+                raise _ChainUnsupported('the group %r names no dumped node tree %r' % (name, node.get('node_tree')))
+            output = next((entry for entry in tree.get('nodes') or [] if entry.get('type') == 'NodeGroupOutput'), None)
+            target = next((entry for entry in (output or {}).get('inputs') or [] if entry.get('identifier') == socket), None)
+            if target is None:
+                raise _ChainUnsupported('the group %r has no output %r' % (name, socket))
+            images = _occurrence_images(node, self.groups, self.images_by_name)
+            if images:
+                if len(images) != 1:
+                    raise _ChainUnsupported('the sampler group %r samples the images %s' % (name, images))
+                return self._sample(images[0], target.get('name'))
+            if images is None:
+                raise _ChainUnsupported('the sampler group %r names an unknown image' % (name,))
+            want = _SOCKET_KINDS.get(target.get('type'))
+            if want is None:
+                raise _ChainUnsupported('the group output %r of type %r' % (socket, target.get('type')))
+            return want, self._input(_ChainFrame(tree, frame, name), output, socket, want, path)
+        if kind == 'NodeGroupInput':
+            if frame.parent is None:
+                raise _ChainUnsupported('a group input %r outside a group' % (name,))
+            group = frame.parent.nodes.get(frame.group_node) or {}
+            entry = next((item for item in group.get('inputs') or [] if item.get('identifier') == socket), None)
+            want = _SOCKET_KINDS.get((entry or {}).get('type'))
+            if want is None:
+                raise _ChainUnsupported('the group input %r has no %r input' % (frame.group_node, socket))
+            return want, self._input(frame.parent, group, socket, want, path)
+        if kind == 'ShaderNodeSeparateXYZ':
+            if socket not in ('X', 'Y', 'Z'):
+                raise _ChainUnsupported('the Separate XYZ output %r' % (socket,))
+            return 'VALUE', get('Vector', 'VECTOR')['XYZ'.index(socket)]
+        if kind == 'ShaderNodeCombineXYZ' and socket == 'Vector':
+            return 'VECTOR', (get('X', 'VALUE'), get('Y', 'VALUE'), get('Z', 'VALUE'))
+        if kind == 'ShaderNodeMath' and socket == 'Value':
+            operation = node.get('operation')
+            a = get('Value', 'VALUE')
+            b = get('Value_001', 'VALUE') if operation in MATH_BINARY else 0.0
+            c = get('Value_002', 'VALUE') if operation == 'MULTIPLY_ADD' else 0.0
+            result = _math(operation, a, b, c)
+            return 'VALUE', (min(1.0, max(0.0, result)) if node.get('use_clamp') else result)
+        if kind == 'ShaderNodeVectorMath' and socket == 'Vector':
+            operation = node.get('operation')
+            a = get('Vector', 'VECTOR')
+            if operation == 'SCALE':
+                scale = get('Scale', 'VALUE')
+                return 'VECTOR', tuple(component * scale for component in a)
+            if operation not in VECTOR_MATH:
+                raise _ChainUnsupported('the Vector Math operation %r' % (operation,))
+            b = get('Vector_001', 'VECTOR') if operation in MATH_BINARY else (0.0, 0.0, 0.0)
+            return 'VECTOR', tuple(_math(VECTOR_MATH[operation], x, y) for x, y in zip(a, b))
+        if kind == 'ShaderNodeClamp' and socket == 'Result':
+            # readback.py dumps no clamp_type; the importer only builds MINMAX clamps (_clamp_f line 1329).
+            return 'VALUE', min(get('Max', 'VALUE'), max(get('Min', 'VALUE'), get('Value', 'VALUE')))
+        if kind == 'ShaderNodeMix':
+            if node.get('blend_type') != 'MIX':
+                raise _ChainUnsupported('the Mix blend %r' % (node.get('blend_type'),))
+            suffix = {'FLOAT': 'Float', 'VECTOR': 'Vector', 'RGBA': 'Color'}.get(node.get('data_type'))
+            want = {'Float': 'VALUE', 'Vector': 'VECTOR', 'Color': 'RGBA'}.get(suffix)
+            if suffix is None or socket != 'Result_' + suffix:
+                raise _ChainUnsupported('the Mix output %r of data type %r' % (socket, node.get('data_type')))
+            factor = get('Factor_Float', 'VALUE')
+            if node.get('clamp_factor', True):
+                factor = min(1.0, max(0.0, factor))
+            a, b = get('A_' + suffix, want), get('B_' + suffix, want)
+            if want == 'VALUE':
+                result = a + (b - a) * factor
+                return want, (min(1.0, max(0.0, result)) if node.get('clamp_result') else result)
+            result = tuple(x + (y - x) * factor for x, y in zip(a, b))
+            if node.get('clamp_result') and want == 'RGBA':
+                result = tuple(min(1.0, max(0.0, component)) for component in result)
+            return want, result
+        if kind == 'NodeReroute' and socket == 'Output':
+            links = frame.links.get((name, 'Input')) or []
+            if len(links) != 1:
+                raise _ChainUnsupported('the reroute %r has %d input links' % (name, len(links)))
+            return self._output(frame, links[0].get('from_node'), links[0].get('from_socket'), path)
+        raise _ChainUnsupported('the %s node %r output %r' % (kind, name, socket))
+
+
+def compare_transmission(rec, package, readback, stats):
+    """Package versions 11 and 12 (import_model lines 2283-2285 and 2452-2468): the 'Transmission Weight' of the one
+    Principled BSDF on every variant of a material whose source declares transmission
+    (``import_rules.transmission_expectation``): the Float32 source factor on an unlinked input when no Transmission
+    layer samples a stored image; else a link from a SeparateXYZ X output (the red channel, ``_component``) whose
+    upstream graph
+    * samples exactly the applied layers' images (``/images``, as a multiset: a layer sampled twice counts twice, one
+      sampler group counts its image once),
+    * reads each occurrence through the UV set its binding names (``/uv``, the (image, set) multiset against
+      ``import_rules.binding_uv_set``), and
+    * computes, at ``TRANSMISSION_PROBE_SETS`` probe sets of per-image texture values (``transmission_probe``), the value
+      the package's own layer projection gives (``/value``, ``import_rules.transmission_weight``: the source factor, each
+      layer's multiplier, replacement or modulation, the red channel and the sRGB re-encoding), evaluated by
+      ``_ShaderChain`` (Blender's node arithmetic restated) within ``TRANSMISSION_VALUE_TOLERANCE``; so the chain read
+      through another channel (red read as alpha), a changed factor or layer constant, a swapped or dropped occurrence
+      each move it, while the graph's own shape is not prescribed."""
+    manifest = package.manifest
+    materials = manifest.get('materials') or []
+    images = manifest.get('images') or []
+    images_by_name = {image.get('name'): image for image in readback.get('images') or []}
+    groups = {tree.get('name'): tree for tree in readback.get('node_groups') or [] if tree}
+    declared = [index for index, entry in enumerate(materials) if rules.source_transmission_declared(entry)]
+    seen = Counter()
+    for material in readback.get('materials') or []:
+        props = material.get('properties') or {}
+        index = props.get('mt_material_index')
+        if type(index) is not int or index not in declared:
+            continue
+        seen[index] += 1
+        where = 'transmission/materials/%d/%s' % (index, material.get('name'))
+        try:
+            kind, value = rules.transmission_expectation(materials[index], images)
+            layers = rules.transmission_layers(materials[index], images) if kind == 'chain' else []
+        except ValueError as failure:
+            rec.fail(where, 'package', str(failure))
+            continue
+        tree = material.get('node_tree') or {}
+        principled = [node for node in tree.get('nodes') or [] if node.get('type') == 'ShaderNodeBsdfPrincipled']
+        if len(principled) != 1:
+            rec.fail(where, 'presence', 'expected the one Principled BSDF of the lit closure transmission requires, found %d'
+                     % len(principled))
+            continue
+        node = principled[0]
+        socket = next((entry for entry in node.get('inputs') or [] if entry.get('name') == rules.PRINCIPLED_TRANSMISSION_INPUT), None)
+        swhere = '%s/%s' % (where, rules.PRINCIPLED_TRANSMISSION_INPUT)
+        if socket is None:
+            rec.fail(swhere, 'presence', 'the Principled BSDF has no %r input' % rules.PRINCIPLED_TRANSMISSION_INPUT)
+            continue
+        links = [link for link in tree.get('links') or []
+                 if link.get('to_node') == node.get('name') and link.get('to_socket') == socket.get('identifier')]
+        stats['transmissionWeightsCompared'] += 1
+        if kind == 'constant':
+            default = socket.get('default_value')
+            if links or socket.get('is_linked'):
+                rec.fail(swhere, 'link', 'linked from %s, expected the constant source factor %r (no Transmission layer samples a '
+                         'stored image)' % ([(link.get('from_node'), link.get('from_socket')) for link in links], value))
+            elif (isinstance(default, bool) or not isinstance(default, (int, float))
+                  or np.float32(default).view(np.uint32) != np.float32(value).view(np.uint32)):
+                rec.fail(swhere, 'value', 'readback %r, expected the Float32 source factor %r' % (default, value))
+            continue
+        if len(links) != 1 or not socket.get('is_linked'):
+            rec.fail(swhere, 'link', '%d link(s) (is_linked %r), expected one from the Transmission chain of image(s) %s'
+                     % (len(links), socket.get('is_linked'), value))
+            continue
+        link = links[0]
+        source = next((entry for entry in tree.get('nodes') or [] if entry.get('name') == link.get('from_node')), {})
+        if source.get('type') != 'ShaderNodeSeparateXYZ' or link.get('from_socket') != 'X':
+            rec.fail(swhere + '/channel', 'value', 'fed from %s %r output %r, expected the X (red) output of a SeparateXYZ node'
+                     % (source.get('type'), link.get('from_node'), link.get('from_socket')))
+            continue
+        upstream = _upstream_images(tree, groups, source.get('name'), images_by_name)
+        if upstream is None or sorted(upstream) != sorted(value):
+            rec.fail(swhere + '/images', 'value', 'the chain samples image(s) %s, expected the applied Transmission layers\' %s'
+                     % (None if upstream is None else sorted(upstream), sorted(value)))
+        occurrences = _chain_occurrences(tree, groups, source.get('name'), images_by_name)
+        expected_pairs = sorted((layer['image'], layer['uvSet']) for layer in layers)
+        actual_pairs = None if occurrences is None else sorted(
+            ((image, _uv_set_name(sets[0]) if len(sets) == 1 else tuple(sets)) for _name, found, sets in occurrences
+             for image in found), key=repr)
+        if actual_pairs != sorted(expected_pairs, key=repr):
+            rec.fail(swhere + '/uv', 'value', 'the chain reads (image, UV set) %s, expected the applied layers\' bindings %s'
+                     % (actual_pairs, expected_pairs))
+        stats['transmissionUvSetsCompared'] += len(expected_pairs)
+        stats['transmissionSamplerGroupOccurrences'] += sum(
+            1 for name, _found, _sets in occurrences or []
+            if next((node for node in tree.get('nodes') or [] if node.get('name') == name), {}).get('type') == 'ShaderNodeGroup')
+        chain = _ShaderChain(tree, groups, images_by_name, None)
+        try:
+            for probe in range(TRANSMISSION_PROBE_SETS):
+                chain.probe = lambda image, probe=probe: transmission_probe(image, probe)
+                actual = chain.value(link.get('from_node'), link.get('from_socket'))
+                expected = rules.transmission_weight(materials[index], images, lambda image, probe=probe: transmission_probe(image, probe)[0])
+                if not abs(actual - expected) <= TRANSMISSION_VALUE_TOLERANCE:
+                    rec.fail(swhere + '/value', 'value', 'probe set %d: the chain computes %.9g, the package\'s layer projection '
+                             '%.9g (factor %r, layers %s; tolerance %g)' % (probe, actual, expected,
+                                                                          (materials[index].get('source') or {}).get('transmissionFactor'),
+                                                                          [(layer['image'], layer['multiplier'], 'modulate' if layer['usesSource']
+                                                                            else 'replace') for layer in layers],
+                                                                          TRANSMISSION_VALUE_TOLERANCE))
+                    break
+            else:
+                stats['transmissionChainsEvaluated'] += 1
+        except _ChainUnsupported as failure:
+            rec.fail(swhere + '/value', 'unsupported', 'the chain cannot be evaluated: %s' % failure)
+    for index in declared:
+        if not seen[index]:
+            rec.fail('transmission/materials/%d' % index, 'presence', 'no Blender material variant of material %d' % index)
+    stats['transmissionMaterials'] = len(declared)
 
 
 def compare_import_summary(rec, package, summary):
@@ -1750,7 +2493,9 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
     morph_sliders = model.slider_ranges() if model is not None else {}
     users = {}
     for obj in readback.get('objects') or []:
-        if obj.get('data') is not None and 'mt_node_index' in (obj.get('properties') or {}):
+        # Only MESH objects use mesh datablocks: a CAMERA object also carries mt_node_index, and a camera datablock that
+        # shares a mesh datablock's name must not merge into that mesh's users.
+        if obj.get('type') == 'MESH' and obj.get('data') is not None and 'mt_node_index' in (obj.get('properties') or {}):
             users.setdefault(obj['data'], set()).add(int(obj['properties']['mt_node_index']))
     readback_meshes = {}
     for mesh in readback.get('meshes') or []:
@@ -1821,7 +2566,7 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
     compare_absences(rec, package, readback, stats)
     rec.finish()
 
-    reflected = result.check('reflected faces: per-primitive policy and hidden never-drawn objects (package versions 7 and 8)')
+    reflected = result.check('reflected faces: per-primitive policy and hidden never-drawn objects (package versions 7 to 12)')
     rule = rules.reflection_rule(package.manifest)
     if rule is None:
         reflected.skip('the package declares no reflected-face rule (package version %s)' % package.manifest.get('packageVersion'))
@@ -1830,6 +2575,38 @@ def compare(sample_id, package_path, dump_path, readback_path, import_receipt=No
         compare_reflected_faces(rec, package, readback, stats)
         rec.finish('%s: %d primitive policies, %d winding modifiers' % (rule, stats['reflectedFacePolicies'],
                                                                          stats['reflectedFaceWindingModifiers']))
+
+    cameras = result.check('cameras: scene mt_cameras, node attachments, CAMERA objects, shared camera data and datablock '
+                           'names (package versions 10 to 12; the camera datablock fields are not in readback.py\'s dump)')
+    rec = Recorder(cameras)
+    compare_cameras(rec, package, readback, stats)
+    rec.finish('%d camera node(s), %d CAMERA object(s), %d datablock name(s); camera datablocks NOT compared: %d (readback.py '
+               'dumps none)' % (stats['cameraNodes'], stats['cameraObjects'], stats['cameraDataNamesCompared'],
+                                stats['cameraDatablocksNotCompared'])
+               if package.manifest.get('cameras') else 'no camera declared and none read back')
+
+    transmission = result.check('source transmission: the Principled transmission weight, the image and UV-set occurrences '
+                                'its chain samples and its value against the package layer projection (package versions 11 '
+                                'and 12)')
+    if not any(rules.source_transmission_declared(entry) for entry in package.manifest.get('materials') or []):
+        transmission.skip('no material source declares transmission (package version %s)' % package.manifest.get('packageVersion'))
+    else:
+        rec = Recorder(transmission)
+        compare_transmission(rec, package, readback, stats)
+        rec.finish('%d material(s), %d weight(s) compared, %d chain(s) evaluated at %d probe sets (Blender\'s node '
+                   'arithmetic restated), %d (image, UV set) occurrence(s), %d through a sampler group'
+                   % (stats['transmissionMaterials'], stats['transmissionWeightsCompared'], stats['transmissionChainsEvaluated'],
+                      TRANSMISSION_PROBE_SETS, stats['transmissionUvSetsCompared'], stats['transmissionSamplerGroupOccurrences']))
+
+    sources = result.check('original animation sources: scene mt_animation_sources verbatim, no action for a clip without '
+                           'numeric playback (package version 12)')
+    if rules.animation_sources_record(package.manifest) is None:
+        sources.skip('package version %s keeps no original-clip record' % package.manifest.get('packageVersion'))
+    else:
+        rec = Recorder(sources)
+        compare_animation_sources(rec, package, readback, stats)
+        rec.finish('%d original clip record(s), %d without numeric playback' % (stats['animationSourceRecords'],
+                                                                              stats['animationSourcesMetadataOnly']))
 
     compare_d_anim.compare_animation(result, Recorder, package, readback, stats)
     package.close()

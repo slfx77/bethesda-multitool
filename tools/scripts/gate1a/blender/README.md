@@ -172,31 +172,72 @@ cannot shrink the gate silently.
   remain on the root. Original nonnegative integer target indices and absence of primitive/morph sub-indices are
   checked. `paletteNativeRowsMetadataOnly` counts these metadata rows. This **does not qualify palette values or raw
   bytes**, which are absent from those rows and require the external same-read source-carrier check. Typed-facing,
-  reflected-face and never-drawn rules are inherited from versions 6/7, including a version-8 package without a
-  reflected-face declaration. Source-authored controls cover wrong owner/index/order/payload/provenance/retained-length
-  metadata and inherited construction; actual pristine save/fresh-reopen and mutation validation remains required;
-- package versions 9 to 17: refused, not compared (`import_rules.package_for_hop_d`; the sample reads `package
-  unreadable`, and the hop D control builders refuse them too), as before the package reader admitted them for hops C
-  and C-anim. The version-gated rules above end at version 8, while the importer at canonical Shared 78c4ef42 applies
-  typed facing and reflected faces through version 17 and builds the records versions 8 to 17 add (palette native
-  states (metadata rows only compared for version 8), hidden rest visibility, cameras, source transmission, animation source metadata, the explicit native layout,
-  static armature bounds, normal transport, the measured root, rest channels), none of which the readback model
-  qualifies for version 9 or later (`import_rules.HOP_D_LAST_VERSION`);
+  reflected-face and never-drawn rules are inherited from versions 6/7 through version 12 (the importer applies them
+  through 17), including a package without a reflected-face declaration; Palette rows keep the same exact comparison
+  through version 12;
+- package versions 9 to 12 (canonical Shared 6183627c, `import_rules.HOP_D_LAST_VERSION` 12), every expectation from
+  the package, never from Blender's output:
+  - 9, authored hidden rest: a node written `visible` false makes the importer build the visibility construction without
+    any clip and split every node's geometry from its controller. Compared (`compare_d_anim.VisibilityPlan`): every node
+    object's `mt_visibility` (the authored rest, or the first clip's frame-0 value), `mt_effective_visibility` and its
+    `own` / `own*parent` driver, the controllers never hidden, every primitive object's `mt_visibility_node_index` and
+    `hide_render` / `hide_viewport` drivers (`1` exactly for a never-drawn primitive, else `visible<0.5`), and no other
+    driver (accounted by owner, data path and index). A stored DRIVEN value (effective visibility, the hide flags, an
+    animated `mt_visibility`) depends on whether Blender evaluated and flushed the dependency graph before the importer
+    saved, so it must be one of its two package-derived candidates, the importer's static value or the evaluated one,
+    and the result counts which matched (`visibility*Stored{Static,Evaluated,Indistinct}`); one saved file holds one
+    state, so a file with values matching only the static candidate AND values matching only the evaluated one fails at
+    `visibility/stored`. Only a real Blender run shows which state Blender saves (collapsing the comparison to that
+    candidate waits for it); the fake (no dependency graph) always stores the static one;
+  - 10, cameras (`compare_cameras`): the scene `mt_cameras` verbatim (exact JSON types, member order and float bits),
+    the controllers' `mt_camera_index` / `mt_camera` exactly where a node names a camera, one CAMERA object per node
+    whose camera declares a native lens (`import_rules.camera_objects`: its node's attach object as parent, the node's
+    child inverse, zero location, unit scale, never hidden) and no other CAMERA object or camera property, one shared
+    camera datablock per camera index (two indices never share one), and each CAMERA object's datablock NAME: its
+    camera's package name (`import_rules.camera_data_names`: `str(name)` or `camera_%04d`), Blender's numeric suffix
+    allowed only where two native cameras share a name stem, so two cameras exchanging datablocks fail although the
+    sharing pattern holds. A malformed camera list or entry fails the sample at `cameras/...` instead of raising. **The
+    camera datablock's fields are not in the pinned readback.py dump**: its projection type, sensor fit and height, lens
+    or orthographic scale, clip planes, fake user, mt_* properties, the Camera native rows it owns and the scene's active
+    camera are counted (`cameraDatablocksNotCompared`, `cameraNativeRowsNotCompared`), never passed; a Shared readback
+    dump of `bpy.data.cameras` and `scene.camera` is what would let hop D compare them;
+  - 11, source transmission (`compare_transmission`): on every variant of a material whose source declares
+    transmission, the one Principled BSDF's 'Transmission Weight' is the Float32 source factor, unlinked, when no
+    Transmission layer samples a stored image, else a link from a SeparateXYZ X output (the red channel) whose upstream
+    graph samples exactly the applied layers' images, as a multiset (`import_rules.transmission_expectation`; a
+    mixed-wrap sampler group counts its one image once, however many taps it holds), reads each through the UV set its
+    binding names (`import_rules.binding_uv_set`), and computes, at two probe sets of per-image texture values, the
+    value the package's own layer projection gives (`import_rules.transmission_weight`: the factor, each layer's
+    multiplier, replacement or modulation, the red channel, the sRGB re-encoding), the dumped graph evaluated by
+    `compare_d._ShaderChain` (Blender's shader-node arithmetic RESTATED; a rendered transmission stays hop F's). In the
+    fake, the importer's own `_build_material` builds these materials, so the comparison reads the importer's graph;
+  - 12, original clip records (`compare_animation_sources`): the scene `mt_animation_sources` is the package
+    `animationSources` verbatim, record by record (exact JSON types, member order and float bits), so a reordered,
+    remapped, duplicated or dropped record, or one retained clock or duration bit, fails at its record; no action carries
+    the source index of a clip without numeric playback; executable clips are compared as in version 4, without the
+    older per-clip scene record version 12 no longer writes;
+- package versions 13 to 17: refused, not compared (`import_rules.package_for_hop_d`; the sample reads `package
+  unreadable`, the message naming what the version adds, and the hop D control builders refuse them too): the explicit
+  per-node native layout, static armature bounds, normal transport, the measured evaluated root and the true-rest
+  channels need evaluated-pose, root and normal observers the pinned readback.py does not dump;
 - every `mt_*` property the importer copies from the package, on nodes, primitive children, materials, images, meshes,
   shape keys, the scene and the root (the stored value, or the JSON text `_set_prop` writes), with the lighting model,
   the blend record's E and T terms and the surface render method they imply, and `mt_attributes` naming attributes
   that exist with their declared type and domain;
 - `mt_native`: every owner a native-state row targets holds exactly its rows, in order, and no other owner holds any;
 - polygon material indices, and no vertex group, modifier, armature or constraint where the package declares no skin,
-  depth bias, billboard or (version 7) drawn-winding reflected-face rule.
+  depth bias, billboard or (versions 7 to 12) drawn-winding reflected-face rule.
 
-What D does NOT compare, stated rather than implied: node ROTATION (readback.py dumps neither `rotation_quaternion` nor
-`matrix_basis`, and the importer sets location, rotation and scale without updating the view layer before it saves, so
-the saved `matrix_world` / `matrix_local` are not guaranteed to reflect them; rotation is covered only through
-`mt_local_matrix`); the parent inverse under a sheared parent (it depends on Blender's own decomposition; the corpus has 0
-and every skip is counted in the result's `stats`); a locked-track constraint on a singular rest world
-(`billboardConstraintsNotCompared`); the material node graphs and their texture bindings (hop F's renders judge the
-drawn result); armature bones and vertex-group weights; the derived `mt_billboard_constraint` JSON beyond its listed
+What D does NOT compare, stated rather than implied (beyond the version-10 camera datablock fields and every EVALUATED
+state, above; the fake stores without evaluating, so each evaluated-state statement, and the agreement of the
+version-11 chain restatement with Blender's own node arithmetic, is established only by a real Blender run): node
+ROTATION (readback.py dumps neither `rotation_quaternion` nor `matrix_basis`, and the importer sets location, rotation
+and scale without updating the view layer before it saves, so the saved `matrix_world` / `matrix_local` are not
+guaranteed to reflect them; rotation is covered only through `mt_local_matrix`); the parent inverse under a sheared
+parent (it depends on Blender's own decomposition; the corpus has 0 and every skip is counted in the result's `stats`);
+a locked-track constraint on a singular rest world (`billboardConstraintsNotCompared`); the material node graphs and
+their texture bindings (hop F's renders judge the drawn result; version 11's transmission weight chain is the one graph
+compared); armature bones and vertex-group weights; the derived `mt_billboard_constraint` JSON beyond its listed
 constraint types (the constraints themselves are compared); a typed-facing helper's lever location when a node's
 extent lies within 1e-6 of a power of two (`typedFacingHelperLocationsNotCompared`), and the driven scale of a
 lock-handedness helper (`typedFacingDrivenScalesNotCompared`).
@@ -275,6 +316,10 @@ control once per engine; the engine-independent transmission route has its own d
 | D | One shape-key vertex moved by +1 source unit in a package copy (every primitive vertex welded to it moves together) | The comparison of the control's readback against the PRISTINE expectation reports a mismatch AT `mesh M prim P/shape_keys/1` (an element boundary: `shape_keys/10` does not count). |
 | D | One packed DDS re-encoded through `save()` and packed again inside Blender (`inside_blender/repack_dds_control.py`) | The comparison reports `images/<index>/packed_sha256`. |
 | D | One animation key moved: +0.5 on key 1 of component 0 of the first Translation, Scale or MorphWeights channel with two keys or more, in a package copy (`controls.move_animation_key`) | The comparison against the PRISTINE package reports `animations/<clip>/channels/<channel>/0`. |
+| D (version 9) | One more node written `visible` false (the first visible node the first clip does not animate, since a node that clip animates would hold its frame-0 value once Blender evaluates) in a package copy whose pristine import already has the visibility construction (`controls.write_version_control('hidden-rest')`) | The comparison against the PRISTINE package reports `nodes/<node>/visibility/mt_visibility`. |
+| D (version 10) | The first node's native camera moved to the first node without a camera (`'camera-attachment'`) | ... reports `cameras/nodes/<node>`. |
+| D (version 11) | The first constant source transmission factor changed (0.25 to 0.5), else one applied Transmission layer bound to another stored image (`'transmission'`) | ... reports `transmission/materials/<material>`. |
+| D (version 12) | The first integer (else string) leaf of an original clip record's metadata changed, a record without numeric playback first, else mirrored into its executable clip as the importer requires (`'animation-source'`; the self-check drives the mirror path on a package whose only clip is executable, and builds the metadata-only path exactly) | ... reports `scene/properties/mt_animation_sources/<record>`. |
 | F (each engine) | Every pair's source and destination factors exchanged in a package copy (E and T swapped; each swapped equation carries the display record the writer would give it, since the importer refuses an enabled affine blend without one) | Every pair whose pristine cells passed the `drawn` model and whose `drawn` expectation the swap changes misses the unswapped expectation by more than 1/255 (or, when `drawn` is masked on every such pair, the same under the `linear` diagnostic; the detail says which). |
 | F (each engine) | C2, planted display nodes (`controls.plant_display_nodes`): every declared two-node or anchored fit's nodes at (0, 1), every one-node fit's node at 0, in a package copy | Every pair whose pristine cells passed and whose `drawn` expectation the planted fit moves by more than 1/255 misses the PRISTINE expectation by more than 1/255 (separations 4.1 to 14.6/255 on the probe): the importer draws the record's constants, not a hard-coded rule. |
 | F (each engine) | C4, planted lit exponent (`controls.plant_lit_exponent`): every power lit curve (lit over, p 1.5) and every generic linear lit curve whose exponent is not 1 (SRC_ALPHA/ZERO, p 2.07) at p 1 in a package copy | The over and SRC_ALPHA/ZERO lit cells miss the PRISTINE lit expectation by more than 1/255 where the pristine lit pair passed (premultiplied over is already at exponent 1: not applicable). |
@@ -376,7 +421,18 @@ environment scrub; serial launches and the cross-process Global run mutex; the v
 relaunched, one launch after a deleted receipt, two after a changed input, a failed launch kept until
 `--retry-failed`); `--limit`, `--filter`, `--dry-run`; a missing declared file failing its sample; hop D on a
 hand-typed readback and every mutation (hierarchy, transforms, parent inverses, copied properties, native states, stray
-skin data included); `import_rules` against the design's hand vectors and against the importer, the importer's display
+skin data included); hop D package versions 9 to 12 (section 2c: the restated rules on literal vectors, the parent
+and camera crash guards, the sampler-group readback vectors and the chain evaluator included, four source-authored
+version packages, a version-12 package whose only clip is executable and a version-12 package over numeric clips
+imported and saved by the fake (the real `_make_animations`, and the real `_build_material` for every transmission
+material, included) and read back by the real readback.py, all passing, the four version controls (the
+animation-source control on its mirror path) and the animation-key control detected through the driver,
+readback-level mutations of each saved readback failing at their elements (a mixed stored visibility state, exchanged
+camera datablocks, a UV-set swap, red read as alpha and the factor in the chain case included), malformed packages
+failing their samples without raising, the inherited typed facing and DrawnWinding reflected faces at version 12; the
+fake evaluates no driver, F-curve or shader node, so no evaluated-state claim is established there); versions 13 to 17
+refused with the feature they add named;
+`import_rules` against the design's hand vectors and against the importer, the importer's display
 graph against `import_rules.display_blend` and its refusal of a record-less blend; the untabulated candidate choice and
 the generic linear lit curve (its searched exponent included) against the numpy mirror of the C# routine; the
 importer's lit factors against `display_blend_math` for every lit form; hop D's display-record checks each failing at

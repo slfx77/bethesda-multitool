@@ -12,9 +12,19 @@ What each script does here:
   fake .blend written by the fake import, ``--import-glb`` goes through ``fake_gltf_import``.
 * ``import_model.py`` (the REAL script's functions): ``fake_import`` runs its manifest parser and checks, its root,
   image loader, mesh builder, object hierarchy (the camera-facing controller, presentation child, pivot and anchor
-  empties and the anchor constraint included), billboard constraints and their records (``_apply_billboards``), shape
-  keys, native states and document metadata against ``fake_bpy`` (with its float32 mathutils; constraints are recorded,
-  never evaluated); the material node graphs, armatures (no bones) and skin weights are emulated.
+  empties and the anchor constraint included), cameras (``_make_cameras``: camera datablocks and CAMERA objects),
+  billboard constraints and their records (``_apply_billboards``), reflected faces (``_apply_reflected_faces``: the
+  policy, the never-drawn hiding, the NODES modifier and its determinant driver; the geometry node group is recorded,
+  never evaluated), shape keys, native states, document metadata and
+  ``_make_animations`` (the visibility construction, and per numeric clip and owner a slotted action with its
+  F-curves, rest curves and muted NLA track, the first clip active; ``_animation_prepare`` runs as _build runs it) against
+  ``fake_bpy`` (with its float32 mathutils; constraints and drivers are recorded, never evaluated, so every driven or
+  animated value stays as the importer stored it, and ``FCurve.evaluate`` is the harness's own restatement, so hop D's
+  evaluation check passes in the fake by construction; a material property channel fails here, since the fake builds
+  no material binding), and ``_build_material`` itself for every material whose source declares transmission (the
+  importer's own graph on fake_bpy's shader node model, recorded, never evaluated; hop D's version-11 comparison reads
+  it, so its pristine pass is not a shape written for the comparison); the other material node graphs, armatures (no
+  bones) and skin weights are emulated, those graphs only as far as the source-binding texture nodes.
 * ``inside_blender/repack_dds_control.py``: the fake re-encodes the target image as PNG and packs it again.
 * ``inside_blender/probe_render.py``: the fake computes the probe samples analytically (``render_model``).
 
@@ -148,12 +158,34 @@ def fake_import(script_path, script_args, config):
         import tempfile
         with tempfile.TemporaryDirectory(prefix='fake-import-') as directory:
             ctx = module._BuildContext(manifest, package, directory)
+            # The importer's _build (lines 7358-7371), restated because the fake cannot run _build itself (it emulates
+            # the material graphs of materials without source transmission, _fake_materials): the numeric clips are
+            # prepared before any scene data, an authored hidden rest or a
+            # NodeVisibility channel enables the visibility construction and the geometry split, and every material
+            # property target is collected. A material property channel then needs the bindings _build_material
+            # records, which the fake does not build: such a package fails in the fake (no material is animated here).
+            ctx.animations = module._animation_prepare(manifest, package)
+            ctx.direct_matrix_nodes = module._animation_native_layout(manifest)
+            ctx.native_hierarchy = (module._evaluation_version(manifest) == 4
+                                    and module._animation_native_hierarchy(manifest))
+            ctx.visibility_enabled = any(module._animation_visibility_rest(node) == 0 for node in manifest.get('nodes') or [])
+            for clip in ctx.animations:
+                for channel in clip['channels']:
+                    target = channel['target']
+                    if target is not None:
+                        kind, index, layer = target
+                        if kind == 'NodeVisibility':
+                            ctx.visibility_enabled = True
+                        else:
+                            ctx.property_targets.setdefault(index, set()).add((kind, layer))
             module._apply_scene_settings(manifest)
             ctx.root = module._make_root(manifest)
             ctx.images = module._load_images(ctx)
             _fake_materials(bpy, module, ctx)
             module._make_meshes(ctx)
             module._make_objects(ctx)
+            if ctx.manifest.get('cameras'):
+                module._make_cameras(ctx)  # the importer's order: after the objects, before the armatures
             _fake_armatures(bpy, module, ctx)
             for node_index, mesh_index, primitive_index, obj in ctx.primitive_objects:
                 geometry = ctx.geometry[(mesh_index, primitive_index)]
@@ -161,10 +193,15 @@ def fake_import(script_path, script_args, config):
                 if corrupt and geometry.mesh.shape_keys is not None:
                     for block in geometry.mesh.shape_keys.key_blocks[1:]:
                         block.data.fields['co'] = block.data.fields['co'] + np.float32(0.5)
-            # The real importer's order: billboards after the objects, skins and shape keys, before the native states.
+            # The real importer's order: billboards after the objects, skins and shape keys, then reflected faces,
+            # before the native states.
             module._apply_billboards(ctx)
+            module._apply_reflected_faces(ctx)
             module._attach_native_states(ctx)
             module._apply_document_metadata(ctx)
+            # The importer's last builder: the visibility construction, then one slotted action per clip and owner
+            # with its F-curves and muted NLA track, the first clip active. scene.frame_set(0) evaluates nothing here.
+            module._make_animations(ctx)
             # Actual importer carrier encoding and actual readback decoding execute on persistent fake Texts.
             # No successful expectation flags are synthesized by this fake process.
             module._retain_source_carrier(ctx)
@@ -198,14 +235,22 @@ def _fake_armatures(bpy, module, ctx):
 
 
 def _fake_materials(bpy, module, ctx):
-    """Material datablocks with the properties _build_material sets, decided by the importer's pure functions; the node
-    graph itself is not built (fake_bpy has no node trees)."""
+    """Every material variant in the importer's order (``_make_materials``). A material whose source declares
+    transmission is built by the importer's OWN ``_build_material`` against fake_bpy's shader node model (its surface
+    chains, the sampler group a mixed-wrap binding takes, the sRGB groups, the Principled closure and the output), so
+    hop D's version-11 comparison reads the importer's graph, not a shape written for the comparison. Every other
+    material gets the properties _build_material sets, decided by the importer's pure functions, and only its
+    source-binding texture nodes (no surface graph)."""
     ctx.material_keys = module._material_variant_keys(ctx.manifest)
     for index, entry in enumerate(ctx.manifest.get('materials') or []):
         culling = module._culling(entry)
         ctx.reverse_winding.append(culling[1])
         ctx.depth_bias.append(module._has_depth_bias(entry))
         for key in ctx.material_keys[index]:
+            if module._source_transmission_declared(entry):
+                ctx.materials[(index, key)] = module._build_material(ctx, index, key, culling)
+                ctx.materials[(index, key)].use_fake_user = True
+                continue
             limitation = module._ordinary_transmission_limitation(entry)
             if limitation is not None:
                 raise module.PackageError('Material %d: %s' % (index, limitation))

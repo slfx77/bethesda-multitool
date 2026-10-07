@@ -324,10 +324,12 @@ compared with the dump (`compared`), what it only shape-checked because the dump
 (`checkedNotCompared`: the hierarchy rows, the bound values, the measured root, the rest channels) and what the
 version cannot carry (`notCarried`), so the receipt states what was and was not compared.
 
-Hop D (owner-run in Blender, `blender/`) keeps refusing versions 8 to 17 (`blender/import_rules.package_for_hop_d`: the
-sample reads `package unreadable`, and its control builders refuse them too), as it did before the reader admitted
-them: its version-gated rules end at version 7, while the importer at 78c4ef42 applies typed facing and reflected
-faces through version 17 and builds the version-8-to-17 records, which its readback model does not cover yet.
+Hop D (owner-run in Blender, `blender/`) compares versions 2 to 12 natively (version 8's Palette rows, 9's hidden rest
+visibility, 10's cameras, 11's source transmission, 12's original clip records; see `blender/README.md` for what each
+compares and what the pinned readback.py cannot show) and keeps refusing versions 13 to 17
+(`blender/import_rules.package_for_hop_d`: the sample reads `package unreadable`, naming what the version adds, and its
+control builders refuse them too): the importer at Shared 6183627c builds those records (explicit native layout, static
+armature bounds, normal transport, the measured root, rest channels), which need observers the readback does not dump.
 
 **Hop E (writer versus writer).** GLB positions and UVs equal the package streams; GLB indices
 equal the package indices after the reversal the package manifest's material front face implies; GLB

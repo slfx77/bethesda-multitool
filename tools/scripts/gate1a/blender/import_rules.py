@@ -21,6 +21,7 @@ against the design (either side may be wrong), never presumed an oracle bug.
 """
 
 import math
+from collections import Counter
 
 import numpy as np
 
@@ -34,10 +35,22 @@ BLEND_SIGNS = {'Add': (1.0, 1.0), 'Subtract': (1.0, -1.0), 'ReverseSubtract': (-
 COLOR_ENCODINGS = ('UnsignedByteNormalized', 'UnsignedShortNormalized', 'FloatingPoint')  # line 1525
 # The newest Blender package version hop D restates. Version 8 adds only scene-owned Palette native rows; this
 # metadata comparison cannot qualify original palette values/raw bytes. Those require the external same-read source
-# carrier. Typed facing extends through 8 and reflected-face/never-drawn construction through 8. Versions 9 to 17
-# stay refused: authored rest visibility, cameras, source transmission, original clip metadata, native layouts and
-# static skin/normal/root/rest observations need independent native controls before their ceiling can advance.
-HOP_D_LAST_VERSION = 8
+# carrier. Versions 9 to 12 add records whose native construction the pinned readback.py can observe and hop D compares
+# (canonical Shared 6183627c; import_model.py and readback.py are unchanged between the old pin deaa9e95 and 6183627c;
+# the version 9 to 12 features date from 70c8f6f4, 23ca78e2, 7c307436 and 219a01fd): 9 authored hidden rest visibility
+# (the visibility drivers without a clip), 10 cameras (camera objects, attachments, shared data pointers and the
+# datablock names; the camera DATABLOCK's lens, sensor, clip planes and fake user are not in readback.py's dump and are
+# counted, not compared), 11 source transmission (the Principled transmission weight, its image and UV-set occurrences
+# and its value against the package's layer projection) and 12 the original clip records (scene mt_animation_sources
+# verbatim, and no action for a clip without numeric playback). Typed facing, reflected faces and never-drawn
+# construction extend through 12, as the importer applies them through 17. Versions 13 to 17 stay refused: the explicit
+# per-node native layout, static armature bounds, normal transport, the measured evaluated root and the true-rest
+# channels need evaluated-pose, root and normal observers that readback.py does not dump.
+HOP_D_LAST_VERSION = 12
+# What versions 13 to 17 add, named in the refusal (import_rules restates none of them).
+REFUSED_VERSION_FEATURES = {13: 'explicit per-node native matrix layout', 14: 'static armature rest/helper bounds',
+                            15: 'original normal-influence transport', 16: 'the measured evaluated output root',
+                            17: 'the measured true-rest channels'}
 
 
 def package_for_hop_d(package_path):
@@ -49,9 +62,11 @@ def package_for_hop_d(package_path):
     if package.version > HOP_D_LAST_VERSION:
         version = package.version
         package.close()
-        raise OracleError('package version %d; hop D restates the importer through package version %d (its typed-facing, '
-                          'reflected-face, never-drawn and Palette native-row rules end there), so it refuses the '
-                          'package rather than compare it with those rules' % (version, HOP_D_LAST_VERSION))
+        raise OracleError('package version %d; hop D restates the importer through package version %d (typed facing, '
+                          'reflected faces, Palette native rows, hidden rest visibility, cameras, source transmission and '
+                          'the original animation source records); version %d adds %s, which needs native observers the '
+                          'pinned readback.py does not dump, so hop D refuses the package rather than compare it without them'
+                          % (version, HOP_D_LAST_VERSION, version, REFUSED_VERSION_FEATURES.get(version, 'records hop D does not know')))
     return package
 
 
@@ -205,9 +220,28 @@ def matrix_keys_location(node):
     return node.get('trs') is None and camera_facing(node)
 
 
+def node_parent(nodes, index):
+    """Node ``index``'s package parent as a node index, read as the importer reads it (``int(parent)``,
+    import_model._make_objects line 4522), or None for a root. ValueError when ``int()`` cannot read it or it names no
+    node of ``nodes`` (negative or past the end): the importer then fails (an IndexError) or, for a negative index,
+    silently parents to a node counted from the end, so hop D fails the sample instead of indexing past the node list
+    or wrapping around."""
+    parent = nodes[index].get('parent')
+    if parent is None:
+        return None
+    try:
+        value = int(parent)
+    except (TypeError, ValueError):
+        raise ValueError('node %d names the parent %r, which is not a node index' % (index, parent)) from None
+    if not 0 <= value < len(nodes):
+        raise ValueError('node %d names the parent %r, not one of the %d package nodes' % (index, parent, len(nodes)))
+    return value
+
+
 def document_worlds(nodes):
     """Rest document worlds W_i = W_parent @ L_i (column-vector, float64, no root) from the package's row-major local
-    matrices, as import_model._node_worlds composes them (there in float32)."""
+    matrices, as import_model._node_worlds composes them (there in float32). ValueError for a parent cycle or a parent
+    ``node_parent`` refuses."""
     worlds = [None] * len(nodes)
     for start in range(len(nodes)):
         chain, index = [], start
@@ -215,13 +249,12 @@ def document_worlds(nodes):
             if index in chain:
                 raise ValueError('node %d is its own ancestor' % index)
             chain.append(index)
-            parent = nodes[index].get('parent')
-            index = None if parent is None else int(parent)
+            index = node_parent(nodes, index)
         for index in reversed(chain):
             local = np.asarray([float(v) for v in nodes[index].get('localMatrix') or [0.0] * 16],
                                dtype=np.float64).reshape(4, 4).T
-            parent = nodes[index].get('parent')
-            worlds[index] = local if parent is None else worlds[int(parent)] @ local
+            parent = node_parent(nodes, index)
+            worlds[index] = local if parent is None else worlds[parent] @ local
     return worlds
 
 
@@ -266,7 +299,7 @@ def _track_axis(axis):
 def billboard_constraints(node, world, manifest=None):
     """import_model._typed_billboard_constraints / _legacy_billboard_constraints: the constraints the presentation child
     carries, as [(name, type, target, settings)] with target 'billboard' (the mt_billboard_target empty) or 'root'
-    (mt_root), or, for a typed construction in a version-6 or version-7 ``manifest`` (``typed_facing``), a helper role
+    (mt_root), or, for a typed construction in a version-6-to-12 ``manifest`` (``typed_facing``), a helper role
     of ``FACING_HELPER_SUFFIXES`` ('plane', 'camera_up', 'document_up'; ``typed_facing_constraints``). None for a locked
     axis on a singular rest world, where the importer's float32 ``inverted_safe`` decides and this float64 restatement
     cannot (not compared, counted). An extended declaration without a typed construction gets no constraint (lines
@@ -317,7 +350,8 @@ def billboard_constraints(node, world, manifest=None):
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# Typed facing (package versions 6 and 7) and reflected faces (version 7): Shared 0152179's import_model.py
+# Typed facing (package versions 6 to 12) and reflected faces (7 to 12): Shared 0152179's import_model.py, unchanged in
+# these functions at Shared 6183627c apart from the version sets (TYPED_FACING_VERSIONS, REFLECTED_FACE_VERSIONS)
 # --------------------------------------------------------------------------------------------------------------------
 # Line numbers below are import_model.py at canonical Shared 0152179. These restate the importer (read, never run); the
 # 0152179 importer's own pure functions are what TestOutput/billboards-reader-20260928's review-fix check compared them
@@ -381,12 +415,20 @@ def typed_facing_kind(billboard):
     return 'None'
 
 
+# The package versions whose typed facing (6 on) and reflected faces (7 on) hop D restates; the importer applies both
+# through 17 (import_model._typed_billboard_constraints line 4947, _reflection_rule lines 1912-1922), and hop D refuses
+# every version above HOP_D_LAST_VERSION before these rules are asked.
+TYPED_FACING_VERSIONS = (6, 7, 8, 9, 10, 11, 12)
+REFLECTED_FACE_VERSIONS = (7, 8, 9, 10, 11, 12)
+
+
 def typed_facing(manifest, node):
-    """The typed construction import_model._typed_billboard_constraints builds for a node (lines 4648-4651): the kind of
-    its typed billboard in a version-6, version-7 or version-8 package, or None (no typed billboard, an earlier package, or kind
-    'None', which falls back to the phase-1 rules)."""
+    """The typed construction import_model._typed_billboard_constraints builds for a node (lines 4942-4950 at Shared
+    6183627c): the kind of its typed billboard in a package of version 6 to 12, or None (no typed billboard, an earlier
+    package, or kind 'None', which falls back to the phase-1 rules)."""
     billboard = node.get('billboard')
-    if billboard is None or manifest is None or manifest.get('packageVersion') not in (6, 7, 8):
+    version = None if manifest is None else manifest.get('packageVersion')
+    if billboard is None or isinstance(version, bool) or version not in TYPED_FACING_VERSIONS:
         return None
     kind = typed_facing_kind(billboard)
     return None if kind == 'None' else kind
@@ -539,14 +581,15 @@ def typed_facing_reflection_scale(billboard):
 
 
 # --------------------------------------------------------------------------------------------------------------------
-# Reflected faces (package version 7)
+# Reflected faces (package versions 7 to 12)
 # --------------------------------------------------------------------------------------------------------------------
 
 
 def reflection_rule(manifest):
-    """The declared face rule at package versions 7 and 8; None without a declaration. Version 7 requires the rule,
-    but version 8 may have Palette rows without any reflected-face declaration."""
-    if manifest.get('packageVersion') not in (7, 8):
+    """The declared face rule at package versions 7 to 12 (import_model._reflection_rule, lines 1912-1922 at Shared
+    6183627c); None without a declaration. Version 7 requires the rule; versions 8 to 12 may omit it."""
+    version = manifest.get('packageVersion')
+    if isinstance(version, bool) or version not in REFLECTED_FACE_VERSIONS:
         return None
     declaration = manifest.get('reflectedFaces')
     if isinstance(declaration, dict) and declaration.get('rule') in REFLECTED_FACE_RULES:
@@ -565,7 +608,7 @@ def never_drawn(manifest, node, primitive):
 
 def reflected_face_policy(manifest, node, primitive):
     """import_model._apply_reflected_faces (lines 1850-1880): the ``mt_reflected_face_policy`` of a primitive object in a
-    version-7 package, or None without a rule. 'notDrawn' also hides the object (render and viewport), and only
+    package of version 7 to 12, or None without a rule. 'notDrawn' also hides the object (render and viewport), and only
     'drawnWinding' adds the ``mt_reflected_face_winding`` NODES modifier with its determinant driver
     (``reflected_face_driver``)."""
     rule = reflection_rule(manifest)
@@ -590,6 +633,281 @@ def reflected_face_driver():
     and the input's socket identifier (Blender's) is not restated."""
     variables = {'m%d%d' % (r, c): ('SINGLE_PROP', ['self']) for r in range(3) for c in range(3)}
     return 'modifiers["%s"]' % REFLECTED_FACE_MODIFIER, '(%s) < 0.0' % DETERMINANT_EXPRESSION, variables
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Authored rest visibility (package version 9 on), restated from import_model at Shared 6183627c
+# --------------------------------------------------------------------------------------------------------------------
+
+
+def visibility_rest(node):
+    """import_model._animation_visibility_rest (lines 7089-7094): a node's authored local rest visibility, 1.0 for an
+    omitted or true ``visible`` and 0.0 for false. The importer refuses a non-boolean value (its sample then fails at
+    import), so one raises ValueError here."""
+    visible = node.get('visible', True)
+    if not isinstance(visible, bool):
+        raise ValueError('node rest visibility %r is not a boolean' % (visible,))
+    return 1.0 if visible else 0.0
+
+
+def hidden_rest(manifest):
+    """Whether some node is authored hidden at rest (import_model._check_manifest line 7320, _build line 7362). The
+    importer then builds the visibility construction (``_animation_visibility_owners``, lines 7097-7127) whether or not a
+    clip animates visibility, and splits every node's geometry from its controller (``_create_node_object`` line 4390)."""
+    return any(node.get('visible') is False for node in manifest.get('nodes') or [])
+
+
+def effective_visibility(nodes, own):
+    """The value each node's ``mt_effective_visibility`` driver evaluates to (``own`` for a root node, ``own*parent``
+    otherwise; import_model lines 7106-7112), given every node's ``own`` value (its rest, or the first clip's frame-0
+    value), in double precision as a simple-expression driver multiplies. A node inside a parent cycle reads None.
+    ValueError for a parent ``node_parent`` refuses (the visibility check then fails the sample; it never indexes past
+    the node list)."""
+    result = [None] * len(nodes)
+    for start in range(len(nodes)):
+        chain, index = [], start
+        while index is not None and result[index] is None:
+            if index in chain:
+                return [None] * len(nodes)
+            chain.append(index)
+            index = node_parent(nodes, index)
+        for index in reversed(chain):
+            parent = node_parent(nodes, index)
+            result[index] = float(own[index]) if parent is None else float(own[index]) * result[parent]
+    return result
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Cameras (package version 10 on): import_model._make_cameras, lines 4555-4607 at Shared 6183627c
+# --------------------------------------------------------------------------------------------------------------------
+
+CAMERA_OBJECT_SUFFIX = '.mt_camera'
+
+
+def camera_entries(manifest):
+    """(the package camera list, [(camera index or None, problem)]): the ``cameras`` member as a list, every entry kept
+    in place, and what makes it malformed for the importer (``_check_manifest`` lines 7309-7311 refuses a camera list
+    that is not a list of objects): a non-list member reads as no cameras with one problem, a non-object entry is kept
+    (so later camera indices keep their meaning) and named. Every camera helper reads the cameras through this, so a
+    malformed package fails its sample instead of raising inside the comparison."""
+    cameras = manifest.get('cameras')
+    if cameras is None:
+        return [], []
+    if not isinstance(cameras, list):
+        return [], [(None, 'the package cameras member is %s, not a list' % type(cameras).__name__)]
+    return cameras, [(index, 'camera %d is %s, not an object' % (index, type(entry).__name__))
+                     for index, entry in enumerate(cameras) if not isinstance(entry, dict)]
+
+
+def camera_native(cameras, index):
+    """Camera ``index``'s native lens record, or None for a metadata-only camera and for a malformed entry (reported by
+    ``camera_entries``)."""
+    entry = cameras[index] if 0 <= index < len(cameras) else None
+    return entry.get('native') if isinstance(entry, dict) else None
+
+
+def camera_objects(manifest):
+    """{node index: camera index} of the nodes the importer gives a CAMERA object: a node naming a camera whose entry
+    declares a native lens. The object is ``clip_name(<controller name> + '.mt_camera')`` (lines 4592-4607), carries
+    mt_node_index and mt_camera_index, hangs under the node's attach object with the node's child inverse, and shares
+    one camera datablock per camera index (``ctx.camera_data``). A metadata-only camera (no ``native``) leaves only the
+    node's mt_camera_index and mt_camera properties."""
+    cameras, _problems = camera_entries(manifest)
+    out = {}
+    for index, node in enumerate(manifest.get('nodes') or []):
+        camera = node.get('camera')
+        if camera is None or isinstance(camera, bool) or not isinstance(camera, int) or not 0 <= camera < len(cameras):
+            continue
+        if camera_native(cameras, camera) is not None:
+            out[index] = camera
+    return out
+
+
+def camera_data_names(manifest):
+    """{camera index: (name, stem, shared)} for every camera with a native lens: ``name`` is the datablock name
+    ``_make_cameras`` asks for (line 4575, ``str(name)`` or ``camera_%04d``), ``stem`` that name without a trailing
+    ``.NNN`` suffix, and ``shared`` whether another native camera has the same stem. The importer creates the
+    datablocks in camera index order into a file that holds no other camera (factory settings, empty), so Blender keeps
+    each ``name`` exactly unless two of them share a stem; only then may it give one the stem plus a numeric suffix
+    (``.001``, ...), and which camera takes which suffix is Blender's naming, not restated here."""
+    cameras, _problems = camera_entries(manifest)
+    names = {}
+    for index, entry in enumerate(cameras):
+        if camera_native(cameras, index) is None:
+            continue
+        name = str(entry.get('name') or ('camera_%04d' % index))
+        stem = name
+        head, dot, tail = name.rpartition('.')
+        if dot and head and len(tail) >= 3 and tail.isdigit():
+            stem = head
+        names[index] = name, stem
+    stems = Counter(stem for _name, stem in names.values())
+    return {index: (name, stem, stems[stem] > 1) for index, (name, stem) in names.items()}
+
+
+def camera_data_name_matches(actual, expected):
+    """Whether a CAMERA object's datablock name ``actual`` is the one ``camera_data_names`` allows (``expected`` is its
+    (name, stem, shared) entry): the requested name exactly; when the stem is shared, the stem itself or the stem plus a
+    numeric suffix of three digits or more; and, for a name longer than 63 UTF-8 bytes, also its ``clip_name``
+    truncation (Blender keeps a datablock name within its length limit)."""
+    name, stem, shared = expected
+    if not isinstance(actual, str):
+        return False
+    if actual == name or (len(name.encode('utf-8')) > 63 and actual == clip_name(name)):
+        return True
+    if not shared:
+        return False
+    head, dot, tail = actual.rpartition('.')
+    return actual == stem or (dot == '.' and head == stem and len(tail) >= 3 and tail.isdigit())
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Source transmission (package version 11 on): import_model lines 2283-2285, 2452-2468 and 2989-2994 at Shared 6183627c
+# --------------------------------------------------------------------------------------------------------------------
+
+PRINCIPLED_TRANSMISSION_INPUT = 'Transmission Weight'  # the Principled BSDF input _principled_closure plugs (line 2458)
+
+
+def source_transmission_declared(entry):
+    """import_model._source_transmission_declared (lines 2989-2994): a material source that names a transmissionFactor
+    (zero included) or a Transmission layer. Such a material is drawn by the lit Principled closure
+    (``_ordinary_transmission_limitation`` refuses every other route)."""
+    source = entry.get('source')
+    return isinstance(source, dict) and (source.get('transmissionFactor') is not None or any(
+        enum(layer.get('role'), ('Transmission',)) == 'Transmission' for layer in source.get('layers') or []))
+
+
+def transmission_expectation(entry, images):
+    """What ``_principled_closure`` plugs into 'Transmission Weight' for a material whose source declares transmission:
+    ('constant', the Float32 source factor, 0 when absent) when no Transmission layer samples a stored image (the chain
+    folds to that constant, ``_run_chain`` skipping a layer whose image is missing), else ('chain', [the image indices of
+    the applied Transmission layers, in source order]): the weight is then linked from the X output of a SeparateXYZ node
+    (``_component``) whose upstream graph samples exactly those images. ValueError for a layer naming an absent image (the
+    importer refuses the package)."""
+    source = entry.get('source') or {}
+    weight = source.get('transmissionFactor')
+    applied = []
+    for layer in source.get('layers') or []:
+        if enum(layer.get('role'), ('Transmission',)) != 'Transmission':
+            continue
+        index = (layer.get('binding') or {}).get('image')
+        if isinstance(index, bool) or not isinstance(index, (int, float)) or not 0 <= int(index) < len(images):
+            raise ValueError('a Transmission layer names the absent image %r' % (index,))
+        image = images[int(index)]
+        if image.get('missing') is not None or not image.get('path'):
+            continue  # _sample_binding records the missing image and samples nothing
+        applied.append(int(index))
+    if applied:
+        return 'chain', applied
+    return 'constant', float(np.float32(0.0 if weight is None else float(weight)))
+
+
+def binding_uv_set(binding):
+    """import_model._binding_uv_set (lines 1527-1535): the coordinate set a binding samples, the effective set first,
+    then a transform's override, then the declared set (0 when absent). ``_uv_map_socket`` (lines 1538-1548) reads it
+    from a UV Map node ``uv<set>`` below the layer limit, else from a GEOMETRY Attribute node of that name."""
+    effective = binding.get('effectiveTextureCoordinateSet')
+    if effective is not None:
+        return int(effective)
+    transform = binding.get('transform') or {}
+    if transform.get('textureCoordinateOverride') is not None:
+        return int(transform['textureCoordinateOverride'])
+    declared = binding.get('textureCoordinateSet')
+    return 0 if declared is None else int(declared)
+
+
+def transmission_layer_projection(layer):
+    """import_model._transmission_layer_projection (lines 3032-3056), the only Transmission layer algebra the importer
+    admits (``_ordinary_transmission_limitation`` refuses every other): (uses the accumulated value, multiplier) for an
+    unclamped red-channel replacement (source factor constant 1, destination 0) or modulation (source scale 1 on the
+    destination color, or destination scale 1 on the source color), with multiplier = constant[0] x resultScale[0];
+    None for any other layer. Only channel 0 of each term is read, as the importer reads it."""
+    equation = layer.get('colorOp') or {}
+    swizzle = layer.get('swizzle') or ('Red', 'Green', 'Blue', 'Alpha')
+    if (bool(layer.get('clampResult', False)) or bool(equation.get('clamp', True)) or len(swizzle) != 4
+            or enum(swizzle[0], ('Red', 'Green', 'Blue', 'Alpha', 'Zero', 'One')) != 'Red'
+            or enum(equation.get('operation'), ('Add', 'Subtract', 'ReverseSubtract', 'Min', 'Max'), 'Add') != 'Add'):
+        return None
+
+    def matches(term, constant, scale, selector):
+        term = term or {}
+        return (vector(term.get('constant'), 4, (0, 0, 0, 0))[0] == constant
+                and vector(term.get('scale'), 4, (0, 0, 0, 0))[0] == scale
+                and (scale == 0 or enum(term.get('input'), BLEND_INPUTS, 'Zero') == selector))
+
+    source, destination = equation.get('sourceFactor'), equation.get('destinationFactor')
+    replacement = matches(source, 1, 0, 'Zero') and matches(destination, 0, 0, 'Zero')
+    modulates = (matches(source, 0, 1, 'DestinationColor') and matches(destination, 0, 0, 'Zero')
+                 or matches(source, 0, 0, 'Zero') and matches(destination, 0, 1, 'SourceColor'))
+    if not replacement and not modulates:
+        return None
+    multiplier = vector(layer.get('constant'), 4, (1, 1, 1, 1))[0] * vector(layer.get('resultScale'), 4, (1, 1, 1, 1))[0]
+    return not replacement, multiplier
+
+
+BLEND_INPUTS = ('Zero', 'SourceColor', 'DestinationColor', 'SourceAlpha', 'DestinationAlpha', 'SourceAlphaSaturate')
+
+
+def transmission_layers(entry, images):
+    """The Transmission layers ``_run_chain`` applies for a material whose source declares transmission, in source
+    order (a layer on a missing image is skipped: ``_sample_binding`` samples nothing), each as {image, uvSet,
+    usesSource, multiplier, colorSpace}: the document image, the coordinate set (``binding_uv_set``), the layer's
+    ``transmission_layer_projection`` and the image's Blender color space (a data role re-encodes an sRGB sample,
+    ``_sample`` lines 2160-2167). ValueError for a layer naming an absent image or one whose algebra the importer refuses."""
+    applied = []
+    for position, layer in enumerate((entry.get('source') or {}).get('layers') or []):
+        if enum(layer.get('role'), ('Transmission',)) != 'Transmission':
+            continue
+        binding = layer.get('binding') or {}
+        index = binding.get('image')
+        if isinstance(index, bool) or not isinstance(index, (int, float)) or not 0 <= int(index) < len(images):
+            raise ValueError('a Transmission layer names the absent image %r' % (index,))
+        image = images[int(index)]
+        if image.get('missing') is not None or not image.get('path'):
+            continue
+        projection = transmission_layer_projection(layer)
+        if projection is None:
+            raise ValueError('Transmission layer %d is not an unclamped red-channel replacement or modulation (the importer '
+                             'refuses it)' % position)
+        applied.append({'layer': position, 'image': int(index), 'uvSet': binding_uv_set(binding),
+                        'usesSource': projection[0], 'multiplier': float(projection[1]),
+                        'colorSpace': image_color_space(image)})
+    return applied
+
+
+def transmission_weight(entry, images, sample_red):
+    """The value the importer's 'Transmission Weight' chain computes, restated from the package (``_layered_surface``
+    lines 2283-2285, ``_run_chain``, ``_apply_layer`` and the projection above) for ``sample_red(image index)``, the red
+    output of that image's Image Texture node: start from the source factor (0 when absent); per applied layer the
+    sample's red (re-encoded with ``srgb_encode`` when the image is sRGB, as a data role reads it) times the layer
+    multiplier, times the value so far for a modulation, alone for a replacement."""
+    source = entry.get('source') or {}
+    weight = float(source.get('transmissionFactor') or 0.0)
+    for layer in transmission_layers(entry, images):
+        red = float(sample_red(layer['image']))
+        if layer['colorSpace'] == 'sRGB':
+            red = srgb_encode(red)
+        weight = (weight if layer['usesSource'] else 1.0) * red * layer['multiplier']
+    return weight
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Original animation sources (package version 12): import_model._apply_document_metadata, lines 5203-5216
+# --------------------------------------------------------------------------------------------------------------------
+
+ANIMATION_SOURCE_VERSIONS = (12,)
+
+
+def animation_sources_record(manifest):
+    """The scene's ``mt_animation_sources`` a version-12 package must read back: the package's ``animationSources`` list
+    verbatim (one record per original clip in source order, with sourceIndex, name, the nullable outputAnimationIndex,
+    metadata in its original JSON text and raw extras), stored by ``_apply_document_metadata`` for every version-12
+    package, static or animated. None for an earlier version, whose animated packages keep the older per-executable-clip
+    record ``_make_animations`` writes (compare_d_anim._compare_scene)."""
+    version = manifest.get('packageVersion')
+    if isinstance(version, bool) or version not in ANIMATION_SOURCE_VERSIONS:
+        return None
+    return manifest.get('animationSources')
 
 
 def vector(value, count, default):
