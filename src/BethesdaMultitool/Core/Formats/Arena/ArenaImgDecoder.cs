@@ -15,7 +15,7 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 /// </summary>
 internal sealed class ArenaImgDecodeResult
 {
-    public ArenaImgDecodeResult(IReadOnlyList<IndexedBitmap> images, Palette? embeddedPalette)
+    public ArenaImgDecodeResult(IReadOnlyList<IndexedBitmap> images, Palette? embeddedPalette, bool hasHeader = false)
     {
         ArgumentNullException.ThrowIfNull(images);
         if (images.Count == 0)
@@ -25,6 +25,7 @@ internal sealed class ArenaImgDecodeResult
 
         Images = images;
         EmbeddedPalette = embeddedPalette;
+        HasHeader = hasHeader;
     }
 
     /// <summary>
@@ -42,6 +43,17 @@ internal sealed class ArenaImgDecodeResult
     ///     set, promoted to 8-bit with index 0 transparent; null when the file has none.
     /// </summary>
     public Palette? EmbeddedPalette { get; }
+
+    /// <summary>
+    ///     True when the file carried the 12-byte positioned header: every flat, sprite and UI
+    ///     overlay. False for the headerless forms: a 64x64 wall/floor texture (any 4096-byte
+    ///     file), a .SET tile pack, and the raw-dimension table entries. The split matters for
+    ///     transparency: index 0 is the cut-out background of headered art (all 218 headered images
+    ///     the retail .INF @FLATS sections name contain it, on 85.6% of their border pixels on
+    ///     average; 71.2% over all 423 headered images without an embedded palette) but not of
+    ///     surface textures (8.8% of the border of the 456 4096-byte textures on average).
+    /// </summary>
+    public bool HasHeader { get; }
 }
 
 /// <summary>
@@ -136,7 +148,7 @@ internal static class ArenaImgDecoder
         }
 
         return new ArenaImgDecodeResult(
-            [new IndexedBitmap(width, height, indices, xOffset, yOffset)], palette);
+            [new IndexedBitmap(width, height, indices, xOffset, yOffset)], palette, hasHeader: true);
     }
 
     /// <summary>

@@ -171,6 +171,28 @@ internal sealed class Palette
     }
 
     /// <summary>
+    ///     Returns a copy with entry <paramref name="index" /> replaced by the given colour and
+    ///     alpha. For effects no single colour table expresses, such as Arena's light-level texels,
+    ///     which darken what is behind them (see <c>ArenaLightLevelTexels</c>). This palette is not
+    ///     modified.
+    /// </summary>
+    public Palette WithEntry(int index, byte red, byte green, byte blue, byte alpha)
+    {
+        if (index is < 0 or >= EntryCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        var rgba = (byte[])_rgba.Clone();
+        var offset = index * 4;
+        rgba[offset] = red;
+        rgba[offset + 1] = green;
+        rgba[offset + 2] = blue;
+        rgba[offset + 3] = alpha;
+        return new Palette(rgba);
+    }
+
+    /// <summary>
     ///     Returns a copy whose entry <c>i</c> takes its colour from entry <c>map[i]</c> — the
     ///     substitution an index-remap table performs (Arena's <c>.LGT</c> light levels are the
     ///     first user). Alpha follows the ORIGINAL index, because transparency is a property of

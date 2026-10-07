@@ -67,6 +67,11 @@ internal enum ClassicSpriteGame
 /// </summary>
 internal static class SpriteRenderPipeline
 {
+    /// <summary>Arena ghosts and wraiths: light-level texels drawn as a translucent shade.</summary>
+    private static readonly PaletteAdjustment ArenaLightLevelShading = new(
+        ArenaLightLevelTexels.Shade,
+        " (texels 1-13 drawn as a translucent shade approximating NORMAL.LGT rows 0-12; 14/15 as entries 158/159)");
+
     /// <summary>
     ///     Decodes <paramref name="input" /> (or <paramref name="entryName" /> inside it when the
     ///     input is an archive) to RGBA <b>in memory</b>, writing nothing.
@@ -195,6 +200,14 @@ internal static class SpriteRenderPipeline
         if (palette is not null && decoded.TransparentZero)
         {
             palette = palette.WithTransparentIndex(0);
+        }
+
+        // A format whose texels are not all colours (Arena's ghosts shade what is behind them)
+        // rewrites the affected entries last, and says so in the reported source.
+        if (palette is not null && decoded.Adjustment is { } adjustment)
+        {
+            palette = adjustment.Apply(palette);
+            paletteSource += adjustment.Note;
         }
 
         // Daggerfall texture sets are all named TEXTURE.nnn — the digits ARE the identity, so
@@ -980,22 +993,48 @@ internal static class SpriteRenderPipeline
             images, images.Count == 1 ? null : labels, null, FalloutPalette.CandidatesFor(logicalName), true);
     }
 
+    /// <summary>
+    ///     Arena IMG/MNU/SET/CIF/DFA/CFA. Beyond the raw decode, three rules measured on the retail
+    ///     install (2026-10-07):
+    ///     <list type="bullet">
+    ///         <item>
+    ///             An image without an embedded palette is lit by the palette its SCREEN loads,
+    ///             which is not always PAL.COL: the character sheet loads CHARSHT.COL, the
+    ///             spellmaker SPELLMKR.IMG's palette, the opening scroll SCROLL03.IMG's
+    ///             (<see cref="ArenaPaletteRouting" />).
+    ///         </item>
+    ///         <item>
+    ///             Index 0 is transparent in every headered image and every CIF/DFA/CFA frame (the
+    ///             cut-out background of flats, creatures and overlays) but stays opaque in the
+    ///             headerless 64x64 surface textures and .SET tiles, which do not use it as a
+    ///             background (<see cref="ArenaImgDecodeResult.HasHeader" />).
+    ///         </item>
+    ///         <item>
+    ///             A ghost or wraith CFA's texels 1..15 are light levels, not colours
+    ///             (<see cref="ArenaLightLevelTexels" />).
+    ///         </item>
+    ///     </list>
+    /// </summary>
     private static Decoded DecodeArena(byte[] bytes, string logicalName)
     {
         var extension = Path.GetExtension(logicalName).ToLowerInvariant();
+        var routed = ArenaPaletteRouting.GetPaletteCandidates(logicalName);
+        var preferred = routed.Count == 0 ? null : routed;
         switch (extension)
         {
             case ".img":
             case ".mnu":
             case ".set":
                 var result = ArenaImgDecoder.Decode(bytes, logicalName);
-                return new Decoded(result.Images, null, result.EmbeddedPalette, null, false);
+                return new Decoded(result.Images, null, result.EmbeddedPalette, preferred, result.HasHeader);
             case ".cif":
-                return new Decoded(ArenaCifDecoder.Decode(bytes, logicalName), null, null, null, true);
+                return new Decoded(ArenaCifDecoder.Decode(bytes, logicalName), null, null, preferred, true);
             case ".dfa":
-                return new Decoded(ArenaDfaDecoder.Decode(bytes), null, null, null, true);
+                return new Decoded(ArenaDfaDecoder.Decode(bytes), null, null, preferred, true);
             case ".cfa":
-                return new Decoded(ArenaCfaDecoder.Decode(bytes, logicalName), null, null, null, true);
+                var frames = ArenaCfaDecoder.Decode(bytes, logicalName);
+                var shading = ArenaLightLevelTexels.UsesOnlyLightLevelTexels(frames) ? ArenaLightLevelShading : null;
+                return new Decoded(frames, null, null, preferred, true, null, shading);
             default:
                 throw new NotSupportedException(
                     $"'{extension}' is not a supported Arena sprite format. Supported: " +
@@ -1072,9 +1111,9 @@ internal static class SpriteRenderPipeline
     {
         foreach (var candidate in candidates)
         {
-            if (lookup(candidate) is { } bytes)
+            if (lookup(candidate) is { } bytes && TryLoadPaletteBytes(candidate, bytes) is { } palette)
             {
-                return (LoadPaletteBytes(candidate, bytes), candidate);
+                return (palette, candidate);
             }
         }
 
@@ -1105,9 +1144,9 @@ internal static class SpriteRenderPipeline
         foreach (var candidate in candidates)
         {
             var probe = Path.Combine(sourceDir, candidate);
-            if (File.Exists(probe))
+            if (File.Exists(probe) && TryLoadPaletteBytes(probe, File.ReadAllBytes(probe)) is { } beside)
             {
-                return (LoadPaletteFile(probe), probe);
+                return (beside, probe);
             }
         }
 
@@ -1139,10 +1178,10 @@ internal static class SpriteRenderPipeline
         {
             foreach (var entry in entries)
             {
-                if (entry.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase))
+                if (entry.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase) &&
+                    TryLoadPaletteBytes(entry.Name, reader.Extract(entry)) is { } palette)
                 {
-                    return (LoadPaletteBytes(entry.Name, reader.Extract(entry)),
-                        $"{Path.GetFileName(archivePath)}:{entry.FullPath}");
+                    return (palette, $"{Path.GetFileName(archivePath)}:{entry.FullPath}");
                 }
             }
         }
@@ -1188,7 +1227,26 @@ internal static class SpriteRenderPipeline
 
     private static Palette LoadPaletteFile(string path)
     {
-        return LoadPaletteBytes(path, File.ReadAllBytes(path));
+        return TryLoadPaletteBytes(path, File.ReadAllBytes(path)) ??
+               throw new InvalidDataException(
+                   $"Palette source '{Path.GetFileName(path)}' is an Arena .IMG without an embedded palette.");
+    }
+
+    /// <summary>
+    ///     Decodes a palette candidate, or returns null when the candidate turns out to carry no
+    ///     palette. Only one kind of candidate can: an Arena <c>.IMG</c> named as a palette SOURCE
+    ///     (<see cref="ArenaPaletteRouting" />) whose copy here lacks the embedded palette. The
+    ///     archive copy of SCROLL03.IMG is one; the loose, patched copy beside GLOBAL.BSA is not.
+    ///     The resolver then moves on to the next candidate instead of failing.
+    /// </summary>
+    private static Palette? TryLoadPaletteBytes(string name, byte[] bytes)
+    {
+        if (Path.GetExtension(name).Equals(".img", StringComparison.OrdinalIgnoreCase))
+        {
+            return ArenaImgDecoder.Decode(bytes, Path.GetFileName(name)).EmbeddedPalette;
+        }
+
+        return LoadPaletteBytes(name, bytes);
     }
 
     /// <summary>
@@ -1249,7 +1307,14 @@ internal static class SpriteRenderPipeline
         Palette? EmbeddedPalette,
         IReadOnlyList<string>? PreferredPaletteFiles,
         bool TransparentZero,
-        IReadOnlyList<Palette>? PalettePerFrame = null);
+        IReadOnlyList<Palette>? PalettePerFrame = null,
+        PaletteAdjustment? Adjustment = null);
+
+    /// <summary>
+    ///     A last rewrite of the resolved palette for texels that are not plain colours, and the
+    ///     note appended to the reported palette source so the approximation is never silent.
+    /// </summary>
+    private sealed record PaletteAdjustment(Func<Palette, Palette> Apply, string Note);
 
     /// <summary>
     ///     Resolves a palette FILE NAME to its bytes, wherever the caller's world keeps it — a
