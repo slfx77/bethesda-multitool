@@ -14,7 +14,7 @@
         mesh dump     <input> --native --output <dir>/dump.json --overwrite [--entry e] [--game g]
         mesh fidelity <input> --format glb --layers default --json (stdout is <dir>/fidelity.json) [--entry e] [--game g]
         mesh fidelity <input> --format glb --layers all --json (stdout is <dir>/fidelity-all.json) [--entry e] [--game g]
-    Before each command it WAITS (up to MemoryWaitSeconds) for MinFreeGB of free physical memory; no memory or gate option
+    Before each command it WAITS (up to MemoryWaitSeconds) for MinFreeGB of commit headroom; no memory or gate option
     is ever passed, so the exe's own admission gate decides. A refusal by that gate ("Memory admission timed out",
     "Memory policy stopped") is recorded under memoryRefused and is NEVER a partial reason: the sample stays incomplete
     and the oracle runner fails the gate on it. A producing command that exits nonzero because the writer refused the item
@@ -29,21 +29,28 @@
 
 Set-StrictMode -Version Latest
 
-function Get-Gate2FreeGB { (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB }
+function Get-Gate2FreeGB {
+    <# Current capacity in GiB as the exe's Windows admission measures it: commit headroom (CommitLimit minus
+       CommitTotal) and available physical memory. #>
+    $os = Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory, FreeVirtualMemory
+    [pscustomobject]@{ Headroom = [double]$os.FreeVirtualMemory / 1MB; Physical = [double]$os.FreePhysicalMemory / 1MB }
+}
 
 function Wait-Gate2Memory {
-    <# Waits until at least $MinFreeGB of physical memory is free, polling every 15 s for at most $MemoryWaitSeconds, and
-       returns the seconds waited. The exe's own admission gate is untouched. #>
+    <# Waits until commit headroom reaches $MinFreeGB and available physical memory reaches min(1, $MinFreeGB) GiB (the
+       exe's own Windows admission measure), polling every 15 s for at most $MemoryWaitSeconds, and returns the seconds
+       waited. The exe's own admission gate is untouched. #>
     param([string]$Label, [double]$MinFreeGB, [int]$MemoryWaitSeconds)
+    $floor = [Math]::Min(1, $MinFreeGB)
     $waited = 0
     $free = Get-Gate2FreeGB
-    while ($free -lt $MinFreeGB -and $waited -lt $MemoryWaitSeconds) {
-        if ($waited -eq 0) { Write-Host ("    {0}: waiting for memory ({1:N2} GB free, want {2} GB)" -f $Label, $free, $MinFreeGB) }
+    while (($free.Headroom -lt $MinFreeGB -or $free.Physical -lt $floor) -and $waited -lt $MemoryWaitSeconds) {
+        if ($waited -eq 0) { Write-Host ("    {0}: waiting for memory ({1:N2} GB commit headroom, {2:N2} GB physical; want {3} and {4})" -f $Label, $free.Headroom, $free.Physical, $MinFreeGB, $floor) }
         Start-Sleep -Seconds 15
         $waited += 15
         $free = Get-Gate2FreeGB
     }
-    if ($waited -gt 0) { Write-Host ("    {0}: waited {1} s, {2:N2} GB free" -f $Label, $waited, $free) }
+    if ($waited -gt 0) { Write-Host ("    {0}: waited {1} s, {2:N2} GB commit headroom, {3:N2} GB physical" -f $Label, $waited, $free.Headroom, $free.Physical) }
     return $waited
 }
 

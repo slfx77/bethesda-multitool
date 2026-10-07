@@ -16,7 +16,7 @@
        --game is fnv or fo3 from the manifest's game; --platform is x360 or ps3 for a big-endian key, read off the
        primary source as Cut1aCoverFile.ConsolePlatform does. Nothing overrides the exe's own memory gate: no
        memory or gate option is ever passed, and a gate refusal is recorded as that command's exit code. Before
-       each command the script WAITS (up to MemoryWaitSeconds) for MinFreeGB of free physical memory, so a
+       each command the script WAITS (up to MemoryWaitSeconds) for MinFreeGB of commit headroom, so a
        production beside a memory-hungry neighbor stalls instead of launching into a refusal; a refusal that
        happens anyway ("Memory admission timed out", "Memory policy stopped") is recorded under memoryRefused
        and is NEVER a partial reason: the sample stays incomplete and run_gate1a.py fails the gate on it.
@@ -41,8 +41,10 @@
 .PARAMETER TimeoutSeconds
     Per-command timeout; a timed-out process is killed and recorded as exit code -1 with "timeout".
 .PARAMETER MinFreeGB
-    Free physical memory each command waits for before it is launched (default 5). The exe's own 4 GiB admission
-    gate stays the authority and is never bypassed; this only avoids launching into a refusal.
+    Commit headroom each command waits for before it is launched (default 5), with a physical floor of
+    min(1, MinFreeGB) GiB: the capacity the exe's own admission measures on Windows (current commit headroom plus
+    a 1 GiB resident floor, Shared 5e4a9b5b). 0 disables the wait. The exe's own gate stays the authority and is
+    never bypassed; this only avoids launching into a refusal.
 .PARAMETER MemoryWaitSeconds
     Longest wait for MinFreeGB before a command is launched anyway and left to the exe's gate (default 1800).
 .PARAMETER RunOracles
@@ -72,22 +74,29 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Get-FreeGB { (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB }
+function Get-FreeGB {
+    <# Current capacity in GiB as the exe's Windows admission measures it: commit headroom (CommitLimit minus
+       CommitTotal) and available physical memory. #>
+    $os = Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory, FreeVirtualMemory
+    [pscustomobject]@{ Headroom = [double]$os.FreeVirtualMemory / 1MB; Physical = [double]$os.FreePhysicalMemory / 1MB }
+}
 
 function Wait-ForMemory {
-    <# Waits until at least $MinFreeGB of physical memory is free, polling every 15 s for at most $MemoryWaitSeconds,
-       and returns the seconds waited. The exe's own admission gate is untouched: this only avoids launching a
-       command into the refusal that gate would record (exit 1 after its 60 s admission timeout). #>
+    <# Waits until commit headroom reaches $MinFreeGB and available physical memory reaches min(1, $MinFreeGB) GiB,
+       polling every 15 s for at most $MemoryWaitSeconds, and returns the seconds waited. The exe's own admission gate
+       is untouched: this only avoids launching a command into the refusal that gate would record (exit 1 after its
+       60 s admission timeout). #>
     param([string]$Label)
+    $floor = [Math]::Min(1, $MinFreeGB)
     $waited = 0
     $free = Get-FreeGB
-    while ($free -lt $MinFreeGB -and $waited -lt $MemoryWaitSeconds) {
-        if ($waited -eq 0) { Write-Host ("    {0}: waiting for memory ({1:N2} GB free, want {2} GB)" -f $Label, $free, $MinFreeGB) }
+    while (($free.Headroom -lt $MinFreeGB -or $free.Physical -lt $floor) -and $waited -lt $MemoryWaitSeconds) {
+        if ($waited -eq 0) { Write-Host ("    {0}: waiting for memory ({1:N2} GB commit headroom, {2:N2} GB physical; want {3} and {4})" -f $Label, $free.Headroom, $free.Physical, $MinFreeGB, $floor) }
         Start-Sleep -Seconds 15
         $waited += 15
         $free = Get-FreeGB
     }
-    if ($waited -gt 0) { Write-Host ("    {0}: waited {1} s, {2:N2} GB free" -f $Label, $waited, $free) }
+    if ($waited -gt 0) { Write-Host ("    {0}: waited {1} s, {2:N2} GB commit headroom, {3:N2} GB physical" -f $Label, $waited, $free.Headroom, $free.Physical) }
     return $waited
 }
 
