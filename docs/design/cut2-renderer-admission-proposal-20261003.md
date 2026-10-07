@@ -168,8 +168,9 @@ gate-2 sample).
   `Frame0` derivation for multi-frame records (`XnGineModelTextures.cs:293-295, 447-449`; rule text
   `XnGineModelFormatMetadata.cs:175-192`).
 - Primitives: n-gon `Faces`, `PointIndices`, attributes `xngine.uv16` (face corner) and the plane ordinal (face),
-  normal provenance Authored, normals `(Nx, -Ny, Nz) / 256` "exact and NOT normalized" (`XnGineModelGeometry.cs:19,
-  352-369`).
+  normal provenance Authored, normals `(Nx, -Ny, -Nz) / 256` "exact and NOT normalized" (`XnGineModelGeometry.cs`;
+  `(Nx, -Ny, Nz) / 256` with reversed faces until the 2026-10-06 chirality fix,
+  `docs/formats/xngine-display-chirality-20261006.md`).
 - First refusal: **S3.units** for an identified game. With the game unknown (units 1) no texture resolves, so it is
   **S3.source-geometry**. Behind it: source images (identified games), normals (assumed: the /256 fixed point rarely
   lands within 1e-4 of unit length).
