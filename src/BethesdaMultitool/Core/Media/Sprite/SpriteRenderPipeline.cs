@@ -103,20 +103,30 @@ internal static class SpriteRenderPipeline
     ///         This is the browser's route. It exists because a merged game filesystem has no
     ///         "directory beside the source" and no single owning archive, and because re-opening a
     ///         339 MB DAT once per gallery cell is not viable. The decoding and palette-precedence
-    ///         rules are the same ones <see cref="Decode" /> uses — only the lookup differs.
+    ///         rules are the same ones <see cref="Decode" /> uses; only the lookup differs.
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="sourceGame" /> is the game the caller recognised the SOURCE as (the
+    ///         browser's session profile), or <see cref="ClassicSpriteGame.Auto" /> when it does
+    ///         not know. It plays exactly the part the palette files beside the source play for
+    ///         <see cref="Decode" />: it settles only the Arena/Daggerfall ambiguity of the names
+    ///         no single game owns (.IMG/.CIF/.RCI, SKYnn.DAT, .CFA), and never overrides a name
+    ///         that decides its game by itself. <paramref name="game" />, like the CLI's
+    ///         <c>--game</c>, still overrides everything.
     ///     </para>
     /// </summary>
     public static DecodedFrames DecodeBytes(
         byte[] bytes,
         string logicalName,
         PaletteLookup lookup,
-        ClassicSpriteGame game = ClassicSpriteGame.Auto)
+        ClassicSpriteGame game = ClassicSpriteGame.Auto,
+        ClassicSpriteGame sourceGame = ClassicSpriteGame.Auto)
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(logicalName);
         ArgumentNullException.ThrowIfNull(lookup);
 
-        var resolvedGame = game == ClassicSpriteGame.Auto ? ResolveGameByName(logicalName) : game;
+        var resolvedGame = ResolveGame(game, logicalName, () => sourceGame == ClassicSpriteGame.Daggerfall);
         return DecodeCore(bytes, logicalName, resolvedGame, candidates => ResolveViaLookup(lookup, candidates));
     }
 
@@ -383,6 +393,27 @@ internal static class SpriteRenderPipeline
     /// </summary>
     private static ClassicSpriteGame ResolveGame(ClassicSpriteGame requested, string sourceDir, string logicalName)
     {
+        // Only Arena and Daggerfall are still ambiguous by name, and on disk only the palette
+        // file beside the source separates them.
+        return ResolveGame(
+            requested,
+            logicalName,
+            () => File.Exists(Path.Combine(sourceDir, "ART_PAL.COL")) && !File.Exists(Path.Combine(sourceDir, "PAL.COL")));
+    }
+
+    /// <summary>
+    ///     The ONE game-resolution rule, shared by <see cref="Decode" /> (the CLI) and
+    ///     <see cref="DecodeBytes" /> (the browser): an explicit choice wins; otherwise a name that
+    ///     belongs to one game decides; otherwise the source decides between Arena and Daggerfall,
+    ///     with Arena the historical default. Only the evidence for "the source is Daggerfall"
+    ///     differs between the routes: the palette files beside the source for the CLI, the session
+    ///     profile for the browser. <paramref name="sourceIsDaggerfall" /> is consulted only when
+    ///     the name leaves the game open.
+    /// </summary>
+    internal static ClassicSpriteGame ResolveGame(
+        ClassicSpriteGame requested, string logicalName, Func<bool> sourceIsDaggerfall)
+    {
+        ArgumentNullException.ThrowIfNull(sourceIsDaggerfall);
         if (requested != ClassicSpriteGame.Auto)
         {
             return requested;
@@ -393,14 +424,7 @@ internal static class SpriteRenderPipeline
             return byName;
         }
 
-        // Only Arena and Daggerfall are still ambiguous by name, and only the palette file beside
-        // the source separates them.
-        if (File.Exists(Path.Combine(sourceDir, "ART_PAL.COL")) && !File.Exists(Path.Combine(sourceDir, "PAL.COL")))
-        {
-            return ClassicSpriteGame.Daggerfall;
-        }
-
-        return ClassicSpriteGame.Arena;
+        return sourceIsDaggerfall() ? ClassicSpriteGame.Daggerfall : ClassicSpriteGame.Arena;
     }
 
     /// <summary>
@@ -1081,10 +1105,20 @@ internal static class SpriteRenderPipeline
             return new Decoded(images, labels, null, [DaggerfallCifRciFile.PaletteName], true);
         }
 
+        // XnGine's .CFA animation format is shared. Daggerfall ships four (MOON00I0/MOON01I0, the
+        // moons, and MRED00I0/MRED01I0, the horse head of the riding view), all 8-bit, and every
+        // one decodes under the Arena reader with its RLE stream ending exactly at end of file;
+        // they are lit by ART_PAL.COL like the rest of ARENA2.
+        if (Path.GetExtension(logicalName).Equals(".cfa", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Decoded(
+                ArenaCfaDecoder.Decode(bytes, logicalName), null, null, [DaggerfallCifRciFile.PaletteName], true);
+        }
+
         var extension = Path.GetExtension(logicalName).ToLowerInvariant();
         throw new NotSupportedException(
             $"'{extension}' is not a supported Daggerfall sprite format. Supported: " +
-            "TEXTURE.nnn, .IMG, .CIF, .RCI, SKYnn.DAT.");
+            "TEXTURE.nnn, .IMG, .CIF, .RCI, .CFA, SKYnn.DAT.");
     }
 
     /// <summary>Record-major flattening with <c>rNN</c> / <c>rNN_fMM</c> labels.</summary>

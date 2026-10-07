@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Sprite;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -57,7 +58,11 @@ internal static class AssetImageDecoding
                     : Array.AsReadOnly(new[] { new AssetImageFrame(node.Name, texture.Width, texture.Height, texture.Pixels) });
             }
 
-            var decoded = SpriteRenderPipeline.DecodeBytes(bytes, node.Name, name => FindPalette(session, name));
+            // The session's game settles the Arena/Daggerfall ambiguity of .IMG/.CIF/.RCI the way the
+            // palette files beside the source settle it for `sprite render`. Without it a
+            // Daggerfall install decoded every such file with Arena's codecs.
+            var decoded = SpriteRenderPipeline.DecodeBytes(
+                bytes, node.Name, name => FindPalette(session, name), sourceGame: SpriteSourceGame(session.Profile));
             if (decoded.Frames.Count == 0)
             {
                 return null;
@@ -89,6 +94,24 @@ internal static class AssetImageDecoding
         var extension = Path.GetExtension(name);
         return extension.Equals(".dds", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".ddx", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     The game a browse source belongs to, in the terms the sprite pipeline's ambiguity rule
+    ///     understands: Daggerfall or Arena when the session was recognised as one of them, and
+    ///     <see cref="ClassicSpriteGame.Auto" /> otherwise, including a plain folder or archive with
+    ///     no profile. Every other game's sprite formats are decided by their names alone
+    ///     (Battlespire's .BSI, Redguard's .GXA, Fallout's .FRM, ...), so they need no hint.
+    /// </summary>
+    /// <param name="profile">The session's profile, or null when the source was not recognised.</param>
+    internal static ClassicSpriteGame SpriteSourceGame(GameProfile? profile)
+    {
+        return profile?.Game switch
+        {
+            BethesdaGame.Daggerfall => ClassicSpriteGame.Daggerfall,
+            BethesdaGame.Arena => ClassicSpriteGame.Arena,
+            _ => ClassicSpriteGame.Auto
+        };
     }
 
     /// <summary>
