@@ -18,7 +18,10 @@ public sealed class EgmCorpusTests
     /// <summary>Requires the existing explicit real-asset test opt-in.</summary>
     public EgmCorpusTests() => BucketBTestGuard.SkipUnlessEnabled();
 
-    /// <summary>Checks every source/mode hash, complete statistical suffix and ordinary-coefficient pre-skin displacement.</summary>
+    /// <summary>
+    ///     Checks every source/mode hash, the complete statistical suffix, ordinary-coefficient pre-skin displacement and the
+    ///     strict-document compatibility adapter's bit identity with the legacy evaluator.
+    /// </summary>
     /// <returns>A task completing after all explicitly configured fixture pairs and arithmetic controls have been checked.</returns>
     [Fact]
     public async Task MatchesIndependentPairsAndExistingFullDomainArithmetic()
@@ -68,6 +71,9 @@ public sealed class EgmCorpusTests
                 TestContext.Current.CancellationToken);
             var legacy = Assert.IsType<EgmParser>(EgmParser.Parse(bytes));
             var old = FaceGenMeshMorpher.ComputeAccumulatedDeltas(legacy, symmetric, asymmetric, legacy.VertexCount);
+            var compatible = EgmLegacyRenderAdapter.ComputeAccumulatedDeltas(egm, symmetric, asymmetric, egm.VertexCount,
+                TestContext.Current.CancellationToken);
+            Assert.Equal(Bits(old), Bits(compatible));
             for (var vertex = 0; vertex < egm.VertexCount; vertex++)
             {
                 var actual = domain.Displacements.Span[vertex];
@@ -84,6 +90,11 @@ public sealed class EgmCorpusTests
             }
         }
     }
+
+    /// <summary>The IEEE bit patterns of a displacement array, so the parity check also sees the sign of zero.</summary>
+    /// <param name="values">A displacement array, or null for no displacement.</param>
+    /// <returns>One bit pattern per component, or null.</returns>
+    private static uint[]? Bits(float[]? values) => values?.Select(BitConverter.SingleToUInt32Bits).ToArray();
 
     /// <summary>Hashes canonical little-endian packed shorts independently of the host's native byte order.</summary>
     /// <param name="mode">The parsed complete source mode to encode without changing it.</param>
