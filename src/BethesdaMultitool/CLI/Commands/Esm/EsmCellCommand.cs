@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using Spectre.Console;
 
@@ -396,8 +397,8 @@ public static class EsmCellCommand
                    MemoryMappedFileAccess.Read))
         using (var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read))
         {
-            var parser = new RecordParser(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
-            records = parser.ParseAll(cancellationToken: cancellationToken);
+            var recordContext = new RecordParserContext(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
+            records = SemanticFileLoader.ParseRecords(recordContext, cancellationToken: cancellationToken);
         }
 
         AnsiConsole.MarkupLine(

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Plugin;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Semantic;
 using EsmAnalyzer.Commands.Dmp;
 using Spectre.Console;
 
@@ -652,11 +653,9 @@ internal static partial class CorpusSuppressionReportCommand
         using var mmf = MemoryMappedFile.CreateFromFile(
             path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
         using var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
-        return new RecordParser(
-            result.EsmRecords,
-            result.FormIdMap,
-            accessor,
-            result.FileSize).ParseAll(cancellationToken: cancellationToken);
+        var recordContext = new RecordParserContext(
+            result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
+        return SemanticFileLoader.ParseRecords(recordContext, cancellationToken: cancellationToken);
     }
 
     private static Dictionary<(string CsvPath, int RowOrder), CsvMetadata> LoadCsvMetadata(

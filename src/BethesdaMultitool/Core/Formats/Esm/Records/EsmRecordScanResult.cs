@@ -17,8 +17,9 @@ public record EsmRecordScanResult
     /// <summary>
     ///     True when the source is a Morrowind (TES3) plugin. TES3 uses a flat record stream with
     ///     4-byte subrecord sizes and wholly different record/subrecord layouts, so the TES4 typed
-    ///     parsers don't apply — <see cref="Parsing.RecordParser" /> routes these to the dedicated
-    ///     <see cref="Tes3.Tes3RecordParser" /> instead.
+    ///     parsers do not apply. This framing marker, not <see cref="Game" />, selects the TES3 parser in
+    ///     the semantic dispatch tier: the file analyzer resolves <see cref="Game" /> from a TES4 header
+    ///     only, so a TES3 file it scans reports <see cref="BethesdaGame.Unknown" />.
     /// </summary>
     public bool IsTes3 { get; set; }
 

@@ -16,7 +16,6 @@ using BethesdaMultitool.Core.Formats.Esm.RecordModel;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Runtime.Readers;
-using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Minidump;
 
@@ -105,33 +104,28 @@ public sealed class RecordParser
     }
 
     /// <summary>
-    ///     Perform full semantic parse of all supported record types.
+    ///     Performs a full semantic parse of supported TES4-family and runtime record types.
     /// </summary>
+    /// <exception cref="NotSupportedException">
+    ///     The scan is a Morrowind (TES3) plugin. Only the format-aware semantic dispatcher
+    ///     (<c>SemanticFileLoader.ParseRecords</c>) routes TES3 framing to its own parser.
+    /// </exception>
     public RecordCollection ParseAll(
         IProgress<(int percent, string phase)>? progress = null,
         IReadOnlySet<uint>? residentRecoveryMasterFormIds = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (_context.ScanResult.IsTes3)
+        {
+            throw new NotSupportedException(
+                "A TES3 (Morrowind) scan must be parsed through SemanticFileLoader.ParseRecords; " +
+                "RecordParser reads TES4-family framing only.");
+        }
+
         using var cancellationScope = _context.UseCancellation(cancellationToken);
         var totalSw = Stopwatch.StartNew();
         var phaseSw = Stopwatch.StartNew();
-
-        // Morrowind (TES3) plugins use a flat record stream with 4-byte subrecord sizes and entirely
-        // different record/subrecord layouts — the TES4 typed handlers below would misread every byte.
-        // Route them to the dedicated TES3 parser, which decodes each record into a GenericEsmRecord
-        // with typed Fields that the same show / list / stats surface consumes.
-        if (_context.ScanResult.IsTes3)
-        {
-            progress?.Report((0, "Parsing TES3 records..."));
-            var tes3Result = new Tes3RecordParser(_context).ParseAll();
-            cancellationToken.ThrowIfCancellationRequested();
-            totalSw.Stop();
-            Logger.Instance.Info(
-                $"[Semantic Parse] Complete (TES3). Time: {totalSw.Elapsed}, Records: {tes3Result.TotalRecordsProcessed}");
-            progress?.Report((100, "Complete"));
-            return tes3Result;
-        }
 
         var schemaPrimary = EsmSchemas.IsSchemaPrimary(_context.Game);
         var progressReporter = progress == null

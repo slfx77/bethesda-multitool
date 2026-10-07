@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Semantic;
 using Spectre.Console;
 
 namespace EsmAnalyzer.Commands.OpenMwParity;
@@ -74,8 +75,8 @@ internal static class VerifyOpenMwFields
 
         using var mmf = MemoryMappedFile.CreateFromFile(file, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
         using var accessor = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read);
-        var parser = new RecordParser(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
-        return parser.ParseAll();
+        var recordContext = new RecordParserContext(result.EsmRecords, result.FormIdMap, accessor, result.FileSize);
+        return SemanticFileLoader.ParseRecords(recordContext);
     }
 
     // ---- esmtool side: run one type-filtered dump and parse its record blocks ------------------------

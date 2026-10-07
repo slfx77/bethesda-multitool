@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
@@ -132,8 +133,10 @@ public class Tes3ParsingTests
             Game = BethesdaGame.Morrowind,
             MainRecords = [descriptor]
         };
-        var records = new RecordParser(
-            scan, null, new ByteArrayMemoryAccessor(file), file.LongLength, null).ParseAll();
+        var context = new RecordParserContext(
+            scan, null, new ByteArrayMemoryAccessor(file), file.LongLength, null);
+        var records = SemanticFileLoader.ParseRecords(context,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         var script = Assert.Single(records.GenericRecords);
         Assert.Equal(source, script.Fields["SCTX.Script Source"]);
