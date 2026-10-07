@@ -467,6 +467,16 @@ Boost 1.0, every notice reproduced in the ported files).
 - [UESP](https://en.uesp.net) - Daggerfall, Battlespire and Redguard format articles
 - Creative Voice File (`.VOC`) specification - the published block-type table and time-constant
   formula; the decoder here is clean-roomed from it
+- [bigianb/bgda-explorer](https://github.com/bigianb/bgda-explorer) by Ian Brown, including its Fallout:
+  Brotherhood of Steel support (commit abb93ea) - read as a format reference for Brotherhood of Steel level
+  worlds, world textures, VIF meshes and the Xbox world layout. It has no top-level license: `bgtools/COPYING`
+  is GPL-3.0, several WorldExplorer files are GPL-3.0-or-later (Copyright (C) 2012-2018 Ian Brown), and its
+  newer Brotherhood of Steel files carry no license, so no code from it is present here. A separate dirty-room
+  team read it only to write prose specifications; every fact BMT's level readers rely on was then
+  independently re-derived and verified against the game's own data and executables (`SLUS_205.39`,
+  `default.xbe`) by people who never opened it, and the readers are written from those verified
+  specifications alone. Where it and the game disagree (for example the world scale, the Xbox palette order
+  and the DDF slot roles), the game wins. See [docs/formats/bos-level-worlds.md](docs/formats/bos-level-worlds.md).
 
 Fallout Tactics support is clean-roomed from prose format specifications: every
 public Tactics tool is GPL-licensed and therefore incompatible with this project's
@@ -488,7 +498,8 @@ were measured directly from the shipped data and every reader here is original w
   record store, the `.CLP` clump container, the VAG sound banks and the PS2 GS texture layout,
   decoded from the retail discs and our own decompilation of the game's executables
   (`SLUS_205.39`, `default.xbe`) with no reference of any kind. The sibling Snowblind engine
-  tools do not describe this container family.
+  tools do not describe this container family. The level worlds, world textures and meshes are the
+  exception: their specification used bgda-explorer as a documentation reference (see above).
 - **Bink video** (`.bik`, RAD Game Tools; Fallout Tactics and the Xbox Brotherhood of Steel disc) - an original clean-room
   decoder written from our own disassembly of the shipped `binkw32.dll` and verified byte-exact
   against ffmpeg's output frames; no FFmpeg code was read or ported.
