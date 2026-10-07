@@ -34,9 +34,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         Battlespire's are read from the directory holding the opened archive (<c>BLOCKS.BSA</c>,
 ///         <c>BS6.BSA</c>) or, when Explore opened the INSTALL ROOT, from the profile's loose root
 ///         (<c>ARENA2</c>, <c>GAMEDATA</c>), where they actually live; reading them from the root itself
-///         resolved nothing. Redguard and Arena are handed the opened directory, because each walks from
-///         there to its own data root (<c>WORLD.INI</c>, <c>GLOBAL.BSA</c>). A level copied somewhere on its
-///         own still resolves nothing, the same rule <c>classic level export</c> follows.
+///         resolved nothing. Arena is handed the opened directory and walks from there to <c>GLOBAL.BSA</c>.
+///         Redguard walks to <c>WORLD.INI</c> from the map's own file when it sits loose
+///         (<see cref="ClassicCompanionDirectory.LooseFilePath" />), and from the opened directory otherwise. A
+///         level copied somewhere on its own still resolves nothing, the same rule <c>classic level export</c>
+///         follows.
 ///     </para>
 /// </summary>
 internal static class ClassicLevelPreviewSource
@@ -151,8 +153,9 @@ internal static class ClassicLevelPreviewSource
 
             var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
             var notes = new List<string>();
+            var mapFile = ClassicCompanionDirectory.LooseFilePath(session, node);
             var instances = Assemble(
-                bytes, node.Name, sourceDirectory, archives, generated, notes, out var textureFor);
+                bytes, node.Name, sourceDirectory, mapFile, archives, generated, notes, out var textureFor);
             if (instances.Count == 0)
             {
                 return null;
@@ -182,7 +185,8 @@ internal static class ClassicLevelPreviewSource
     /// <summary>
     ///     Routes the payload to its game's assembler by CONTENT and returns the placed instances,
     ///     empty when nothing resolved. <paramref name="sourceDirectory" /> is the opened directory (or
-    ///     the opened file's), which Redguard and Arena walk from to their data roots;
+    ///     the opened file's), which Arena walks from to its data root, and Redguard too when
+    ///     <paramref name="mapFile" /> (the level's own file on disk; null for an archive entry) is null;
     ///     <paramref name="archiveDirectory" /> is where Daggerfall's and Battlespire's archives are read
     ///     (<see cref="ClassicCompanionDirectory" />). <paramref name="generated" /> collects the RGBA
     ///     textures the scene must register (keyed by the lookup path <paramref name="textureFor" /> hands
@@ -191,14 +195,14 @@ internal static class ClassicLevelPreviewSource
     ///     <paramref name="textureFor" /> is null for a game whose art is not resolved here.
     /// </summary>
     private static IReadOnlyList<XnGineMeshInstance> Assemble(
-        byte[] bytes, string name, string sourceDirectory, string archiveDirectory,
+        byte[] bytes, string name, string sourceDirectory, string? mapFile, string archiveDirectory,
         Dictionary<string, DecodedTexture> generated, List<string> notes,
         out Func<int, int, XnGineViewerTexture?>? textureFor)
     {
         textureFor = null;
         if (RedguardRgmFile.IsRgmFile(bytes))
         {
-            return AssembleRedguard(bytes, name, sourceDirectory, generated, notes, out textureFor);
+            return AssembleRedguard(bytes, name, mapFile, sourceDirectory, generated, notes, out textureFor);
         }
 
         // Arena .MIF: a voxel level, built (not placed) by ArenaSceneAssembler and textured through
@@ -311,22 +315,30 @@ internal static class ClassicLevelPreviewSource
     ///     Redguard: a <c>maps\*.RGM</c> resolves its meshes, palette and terrain through its
     ///     INSTALL, not through the directory beside it — the ROB lives in <c>3dart</c>, the palette
     ///     and terrain are named by <c>WORLD.INI</c> at the data root — so the root is found by
-    ///     walking up from the opened source to the directory holding <c>WORLD.INI</c>. Placed by
+    ///     walking up to the directory holding <c>WORLD.INI</c>, from the map's own file
+    ///     (<paramref name="mapFile" />) when it sits loose and from the opened directory otherwise. Placed by
     ///     <see cref="RedguardSceneAssembler" />, textured through <c>3dart\TEXTURE.nnn</c> (or the
     ///     3dfx <c>fxart</c> when the install is Disc 1's), the same route <c>classic level export</c>
     ///     takes. What the CLI reports about an approximated mesh (an empty ROB placeholder drawn from its
     ///     loose <c>.3DC</c> in keyframe pose, <see cref="RedguardLevelAssembly.LooseKeyframeNote" />) and
     ///     about a flat drawn with RG.EXE's 16-bit size wrap (<see cref="RedguardFlatAssembly.WrappedScaleNote" />)
     ///     goes into <paramref name="notes" />, so the pane shows the same line.
+    ///     <para>
+    ///         ⛔ The walk started only at the opened directory. A Steam install opened at its wrapper folder
+    ///         (<c>The Elder Scrolls Adventures Redguard</c>) holds <c>WORLD.INI</c> one level DOWN, in
+    ///         <c>Redguard</c>; Explore opens that wrapper as a plain folder (it is not an install root), so every map
+    ///         in it reported "resolved no geometry". From the map's own directory (<c>Redguard\maps</c>) the root is
+    ///         the first step up.
+    ///     </para>
     /// </summary>
     private static IReadOnlyList<XnGineMeshInstance> AssembleRedguard(
-        byte[] bytes, string name, string meshDirectory,
+        byte[] bytes, string name, string? mapFile, string sourceDirectory,
         Dictionary<string, DecodedTexture> generated, List<string> notes,
         out Func<int, int, XnGineViewerTexture?>? textureFor)
     {
         textureFor = null;
-        var dataRoot = RedguardLevelLoader.FindDataRoot(meshDirectory)
-                       ?? RedguardLevelLoader.FindDataRoot(Path.Combine(meshDirectory, name));
+        var dataRoot = (mapFile is null ? null : RedguardLevelLoader.FindDataRoot(mapFile))
+                       ?? RedguardLevelLoader.FindDataRoot(sourceDirectory);
         if (dataRoot is null)
         {
             return [];
