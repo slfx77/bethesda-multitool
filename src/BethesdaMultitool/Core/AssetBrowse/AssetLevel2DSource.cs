@@ -73,7 +73,11 @@ internal static class AssetLevel2DSource
             var extension = Path.GetExtension(node.Name);
             if (extension.Equals(".mif", StringComparison.OrdinalIgnoreCase))
             {
-                return ArenaMapLevel2DSource.ForMifLevel(ArenaMifFile.Parse(bytes, node.Name), 0);
+                // The level the 3D pane shows, the one the player enters on: a hard-coded level 0 drew a
+                // different level from the 3D view for a map that starts elsewhere. ⚠ There is no level
+                // picker yet, so the other levels of a multi-level map are not reachable from this pane.
+                var map = ArenaMifFile.Parse(bytes, node.Name);
+                return ArenaMapLevel2DSource.ForMifLevel(map, ArenaLevelPreview.PreviewLevelIndex(map));
             }
 
             if (extension.Equals(".rmd", StringComparison.OrdinalIgnoreCase))

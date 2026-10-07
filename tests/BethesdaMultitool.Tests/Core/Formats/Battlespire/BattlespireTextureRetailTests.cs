@@ -289,4 +289,51 @@ public sealed class BattlespireTextureRetailTests
         var viewerMaxU = wall.Submesh.UVs!.Where((_, i) => i % 2 == 0).Max(MathF.Abs);
         Assert.Equal(texelMaxU / wallTexture!.Width, viewerMaxU, 4);
     }
+
+    [Fact]
+    public void TheMeshPane_FromTheInstallRootExploreOpens_HandsTheViewerTheSameArchTextured()
+    {
+        // ⛔ Explore opens the directory holding GAMEDATA, and the mesh pane read BSI.BSA from the PARENT of
+        // every source path, which for an install root is the directory above the game, so a mesh opened from
+        // Explore came out bare. It now reads GAMEDATA, the directory the archive route above reads.
+        var gameData = RequireGameData();
+        var installRoot = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(gameData));
+        Assert.SkipWhen(installRoot is null, RealAssetPaths.SkipMessage("Battlespire (install root)"));
+
+        using var session = AssetBrowseSession.TryOpenGameRoot(installRoot);
+        Assert.NotNull(session);
+        var node = FindNode(session.Root, "7ARCH.3D");
+        Assert.NotNull(node);
+        var scene = ClassicMeshPreviewSource.TryLoad(session, node, CancellationToken.None);
+
+        Assert.NotNull(scene);
+        Assert.Equal(6, scene.GeneratedTextures.Count);
+        Assert.Equal(
+            ["battlespire/bsi/alcv02", "battlespire/bsi/cell02", "battlespire/bsi/flor01", "battlespire/bsi/pilr06",
+                "battlespire/bsi/wall35", "battlespire/bsi/wall87"],
+            scene.MeshParts.Select(p => p.Submesh.DiffuseTexturePath!).Order(StringComparer.Ordinal));
+
+        // The control: the directory the replaced rule read from holds no BSI.BSA.
+        var above = Path.GetDirectoryName(installRoot);
+        Assert.True(above is null || !File.Exists(Path.Combine(above, "BSI.BSA")),
+            "the directory above the install holds a BSI.BSA, so this test no longer discriminates");
+    }
+
+    private static AssetNode? FindNode(AssetNode node, string name)
+    {
+        if (node.Kind != AssetNodeKind.Folder && node.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        {
+            return node;
+        }
+
+        foreach (var child in node.Children)
+        {
+            if (FindNode(child, name) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
 }

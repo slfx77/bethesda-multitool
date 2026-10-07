@@ -175,6 +175,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     }
 
     /// <summary>
+    ///     The Maps pane's idle prompt. <c>AssetBrowserTab.xaml</c> authors the same text as the
+    ///     placeholder's initial value; it is restored here because a level that fails to open replaces
+    ///     it with its own message, which otherwise stayed on screen for every later selection.
+    /// </summary>
+    private const string MapViewerPrompt = "Select a map file in Assets to view it.";
+
+    /// <summary>
     ///     Renders a grid-authored classic level into the Map Viewer pane.
     ///     <para>
     ///         Decoding runs off the UI thread because these are large: Daggerfall's WOODS heightmap
@@ -190,6 +197,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             Level2dMap.SetSource(null);
             Level2dMap.Visibility = Visibility.Collapsed;
             MapViewerPlaceholder.Visibility = Visibility.Visible;
+            MapViewerPlaceholder.Text = MapViewerPrompt;
             return;
         }
 
@@ -593,6 +601,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             {
                 if (scene is null)
                 {
+                    // Retire the previous scene first: the viewer stays visible otherwise, so a level that
+                    // resolved nothing left the last one on screen beside this node's failure message.
+                    HideMesh();
                     ShowNoPreview(node);
                     SetPreviewStatus(isLevel
                         ? $"{node.Name} - resolved no geometry against the meshes beside it"
@@ -689,6 +700,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         Level2dMap.SetSource(null);
         Level2dMap.Visibility = Visibility.Collapsed;
         MapViewerPlaceholder.Visibility = Visibility.Visible;
+        MapViewerPlaceholder.Text = MapViewerPrompt;
         DisposeVideo();
         NativeVideoPreview.Visibility = Visibility.Collapsed;
         _nativeVideoShown = false;
