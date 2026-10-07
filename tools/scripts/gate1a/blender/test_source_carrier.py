@@ -4,7 +4,8 @@
 The fake process writes predeclared observations, not importer-derived expectations. The external
 original is independently authored before the ZIP, including an unchanged-count numeric field,
 an opaque native string and a source-reference identity. Carrier success is asserted separately
-from the deliberately unsupported native-v9 result.
+from the deliberately unsupported native-v13 result (hop D compares versions 2 to 12 natively since the version 9 to 12
+admission; the first refused version keeps the carrier check apart from any native verdict).
 """
 
 import copy
@@ -99,7 +100,7 @@ class SourceCarrierTests(unittest.TestCase):
             'vertices': [[1, 2, 3], [4, 5, 6]], 'native': 'opaque\\n-0',
             'assetReference': {'sourceId': '00000000-0000-0000-0000-000000000002', 'entry': 'a.dds'}}})
         self.write(self.source, self.original)
-        self.manifest = {'packageVersion': 9, 'evaluationVersion': 4, 'sourceIdentity': self.identity,
+        self.manifest = {'packageVersion': 13, 'evaluationVersion': 4, 'sourceIdentity': self.identity,
                          'sourceFormat': 'literal-fixture', 'nodes': [], 'meshes': [],
                          'reflectedFaces': {'rule': 'AuthoredFront'},
                          'sourceSnapshotSchemaVersion': 1, 'sourceSnapshotPath': 'source/model-document.json'}
@@ -185,13 +186,13 @@ class SourceCarrierTests(unittest.TestCase):
     def refresh_fingerprint(receipt):
         receipt['fingerprint'] = hashlib.sha256(json.dumps(receipt['fingerprintDocument'], sort_keys=True).encode('utf-8')).hexdigest()
 
-    def test_actual_harness_passes_both_external_files_and_hashes_but_native_v9_stays_refused(self):
+    def test_actual_harness_passes_both_external_files_and_hashes_but_native_v13_stays_refused(self):
         result, check = self.judge()
         self.assertEqual('pass', check['status'])
         self.assertTrue(check['data']['sourceQualified'])
         self.assertEqual(3, check['data']['packageMembers'])
         self.assertFalse(result['passed'])
-        self.assertIn('package version 9', result['error'])
+        self.assertIn('package version 13', result['error'])
         args = self.commands[-1][self.commands[-1].index('--') + 1:]
         self.assertEqual(['--expect-source-package', self.package, '--expect-source-dump', self.source], args[-4:])
 
@@ -306,7 +307,7 @@ class SourceCarrierTests(unittest.TestCase):
         self.assertEqual('not-applicable', check['status'])
         self.assertFalse(check['data']['sourceQualified'])
         self.assertFalse(result['passed'])
-        self.assertIn('package version 9', result['error'])
+        self.assertIn('package version 13', result['error'])
 
     def test_null_partial_unknown_schema_and_noncanonical_source_paths_fail(self):
         baseline = copy.deepcopy(self.manifest)

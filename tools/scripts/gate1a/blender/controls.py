@@ -10,6 +10,12 @@
   (``inside_blender/repack_dds_control.py``: the image re-encoded through ``save()`` and packed again).
 * hop D, Palette rows: ``mutate_palette_native_rows`` changes target indices, source order, payload JSON,
   retained-length metadata or ownership in a fresh version-8 package. Original palette/raw bytes stay unqualified.
+* hop D, versions 9 to 12 (``plan_version_control`` / ``write_version_control``): one more node hidden at rest (9), one
+  camera attachment moved to a node without one (10), the constant source transmission factor changed or one applied
+  Transmission layer bound to another stored image (11), one retained value of an original clip record changed (12,
+  mirrored into its executable clip when the record has one, as the importer requires the two to agree). Each keeps the
+  package admissible at its version, so the importer builds it, and is judged against the PRISTINE package at the
+  element ``expectedWhere`` names.
 * hop F, blend: ``swap_blend_factors`` exchanges every material's source and destination factors (E and T swapped),
   each swapped equation carrying the display record the writer would give it; ``plant_display_nodes`` (design 6.4
   control C2) moves every declared two-node or anchored fit's nodes to (0, 1) and every one-node fit's node to 0, so a
@@ -25,7 +31,7 @@
 * hop B': the custom-attribute GLB is built from scratch (``probe_builders.build_custom_attribute_glb``).
 
 Every function returns a dict describing the change, which the receipt records beside the mutated file's SHA-256. The
-hop D builders open a package through ``import_rules.package_for_hop_d``, which refuses package versions 9 to 17 as hop D
+hop D builders open a package through ``import_rules.package_for_hop_d``, which refuses package versions 13 to 17 as hop D
 does.
 """
 
@@ -412,3 +418,162 @@ def move_animation_key(source_path, target_path, offset=0.5):
     _rewrite_package(source_path, target_path, entry_edit=lambda name, raw: data if name == stream else raw)
     return {'clip': clip_index, 'channel': channel_index, 'key': 1, 'stream': stream, 'before': before,
             'after': float(values[1, part, 0]), 'expectedWhere': animation_key_where(clip_index, channel_index)}
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Hop D, package versions 9 to 12: one planted change per version feature, judged against the PRISTINE package
+# --------------------------------------------------------------------------------------------------------------------
+
+VERSION_CONTROL_KINDS = ('hidden-rest', 'camera-attachment', 'transmission', 'animation-source')
+VERSION_CONTROL_NAMES = {
+    'hidden-rest': 'D (version 9): one more node hidden at rest in a package copy',
+    'camera-attachment': 'D (version 10): one camera attachment moved to a node without a camera in a package copy',
+    'transmission': 'D (version 11): the source transmission factor, or one applied layer\'s image, changed in a package copy',
+    'animation-source': 'D (version 12): one retained value of an original clip record changed in a package copy',
+}
+
+
+def _first_leaf(value, path=()):
+    """(path, value) of the first integer (not boolean) leaf of a JSON tree in member order, else of the first string
+    leaf, else None."""
+    integers, strings = [], []
+
+    def visit(node, at):
+        if isinstance(node, dict):
+            for key, item in node.items():
+                visit(item, at + (key,))
+        elif isinstance(node, list):
+            for position, item in enumerate(node):
+                visit(item, at + (position,))
+        elif type(node) is int:
+            integers.append((at, node))
+        elif isinstance(node, str):
+            strings.append((at, node))
+    visit(value, path)
+    return (integers or strings or [None])[0]
+
+
+def _set_leaf(tree, path, value):
+    for key in path[:-1]:
+        tree = tree[key]
+    tree[path[-1]] = value
+
+
+def plan_version_control(kind, package_path):
+    """The planned change of version control ``kind`` on a package, or None when the package does not carry the feature
+    (the control is then not applicable to it). Every plan names ``expectedWhere``, the element compare_d must report;
+    the package stays admissible at its version (``_check_manifest``), so the importer builds the control."""
+    if kind not in VERSION_CONTROL_KINDS:
+        raise ValueError('unknown version control %r' % (kind,))
+    package = rules.package_for_hop_d(package_path)
+    try:
+        manifest = package.manifest
+        version = manifest.get('packageVersion')
+        nodes = manifest.get('nodes') or []
+        if kind == 'hidden-rest':
+            # The construction must already exist in the pristine import (a hidden rest, or a visibility clip), so the
+            # control changes exactly one compared value; versions below 9 refuse a hidden rest.
+            channels = any(channel.get('property') == 'NodeVisibility' for clip in manifest.get('animations') or []
+                           for channel in clip.get('channels') or [])
+            if version not in (9, 10, 11, 12) or not (rules.hidden_rest(manifest) or channels):
+                return None
+            # A node the first clip animates would hold that clip's frame-0 value once Blender evaluates the active
+            # action, hiding the planted rest; every other node keeps (or rest-keys) its authored rest.
+            first = (manifest.get('animations') or [{}])[0]
+            animated = {node for channel in first.get('channels') or [] if channel.get('property') == 'NodeVisibility'
+                        for node in (channel.get('node'), (channel.get('target') or {}).get('index'))}
+            node = next((index for index, entry in enumerate(nodes) if entry.get('visible', True) is True and index not in animated), None)
+            if node is None:
+                return None
+            return {'kind': kind, 'node': node, 'change': 'node %d written visible false' % node,
+                    'expectedWhere': 'nodes/%d/visibility/mt_visibility' % node}
+        if kind == 'camera-attachment':
+            # import_rules.camera_entries / camera_native read a malformed camera list or entry as no native lens (the
+            # comparison fails such a package), so planning never raises on it.
+            cameras, _problems = rules.camera_entries(manifest)
+            source = next((index for index, entry in enumerate(nodes) if type(entry.get('camera')) is int
+                           and 0 <= entry['camera'] < len(cameras) and rules.camera_native(cameras, entry['camera']) is not None), None)
+            target = next((index for index, entry in enumerate(nodes) if entry.get('camera') is None), None)
+            if source is None or target is None:
+                return None
+            return {'kind': kind, 'from': source, 'to': target, 'camera': nodes[source]['camera'],
+                    'change': 'camera %d moved from node %d to node %d' % (nodes[source]['camera'], source, target),
+                    'expectedWhere': 'cameras/nodes/%d' % source}
+        if kind == 'transmission':
+            images = manifest.get('images') or []
+            stored = [index for index, image in enumerate(images) if image.get('path') and image.get('missing') is None]
+            for index, entry in enumerate(manifest.get('materials') or []):
+                if not rules.source_transmission_declared(entry):
+                    continue
+                expectation, value = rules.transmission_expectation(entry, images)
+                if expectation == 'constant':
+                    factor = (entry.get('source') or {}).get('transmissionFactor')
+                    if factor is None:
+                        continue  # no factor member to change: one more member would be two changes
+                    changed = 0.5 if float(factor) != 0.5 else 0.25
+                    return {'kind': kind, 'material': index, 'member': 'transmissionFactor', 'before': factor, 'after': changed,
+                            'change': 'material %d source transmissionFactor %r -> %r' % (index, factor, changed),
+                            'expectedWhere': 'transmission/materials/%d' % index}
+                others = [candidate for candidate in stored if candidate != value[0]]
+                if not others:
+                    continue
+                layer = next(position for position, item in enumerate((entry.get('source') or {}).get('layers') or [])
+                             if rules.enum(item.get('role'), ('Transmission',)) == 'Transmission'
+                             and int((item.get('binding') or {}).get('image')) == value[0])
+                return {'kind': kind, 'material': index, 'member': 'layers/%d/binding/image' % layer, 'before': value[0],
+                        'after': others[0], 'change': 'material %d Transmission layer %d image %d -> %d' % (index, layer, value[0], others[0]),
+                        'expectedWhere': 'transmission/materials/%d' % index}
+            return None
+        records = rules.animation_sources_record(manifest)
+        if not isinstance(records, list) or not records:
+            return None
+        ordered = sorted(range(len(records)), key=lambda position: records[position].get('outputAnimationIndex') is not None)
+        for position in ordered:
+            record = records[position]
+            leaf = _first_leaf(record.get('metadata'))
+            if leaf is None:
+                continue
+            path, before = leaf
+            after = before + 1 if type(before) is int else before + ' (control)'
+            output = record.get('outputAnimationIndex')
+            return {'kind': kind, 'record': position, 'output': output, 'path': list(path), 'before': before, 'after': after,
+                    'change': 'animationSources[%d].metadata%s %r -> %r%s' % (position, ''.join('[%r]' % key for key in path),
+                                                                           before, after,
+                                                                           '' if output is None else ', mirrored into animations[%d]' % output),
+                    'expectedWhere': 'scene/properties/mt_animation_sources/%d' % position}
+        return None
+    finally:
+        package.close()
+
+
+def write_version_control(kind, source_path, target_path):
+    """Write version control ``kind`` to a fresh ``target_path`` (an existing path is refused) and return its plan, or
+    None when the package does not carry the feature. The manifest is re-serialized with negative zeros kept; every
+    other entry is copied unchanged."""
+    plan = plan_version_control(kind, source_path)
+    if plan is None:
+        return None
+    if os.path.normcase(os.path.abspath(source_path)) == os.path.normcase(os.path.abspath(target_path)) or os.path.exists(target_path):
+        raise ValueError('a version control requires a fresh distinct output path')
+
+    def edit(manifest):
+        if kind == 'hidden-rest':
+            manifest['nodes'][plan['node']]['visible'] = False
+        elif kind == 'camera-attachment':
+            del manifest['nodes'][plan['from']]['camera']
+            manifest['nodes'][plan['to']]['camera'] = plan['camera']
+        elif kind == 'transmission':
+            source = manifest['materials'][plan['material']]['source']
+            if plan['member'] == 'transmissionFactor':
+                source['transmissionFactor'] = plan['after']
+            else:
+                layer = int(plan['member'].split('/')[1])
+                source['layers'][layer]['binding']['image'] = plan['after']
+        else:
+            record = manifest['animationSources'][plan['record']]
+            _set_leaf(record['metadata'], plan['path'], plan['after'])
+            if plan['output'] is not None:
+                _set_leaf(manifest['animations'][plan['output']]['metadata'], plan['path'], plan['after'])
+
+    _rewrite_package(source_path, target_path, manifest_edit=edit, exclusive=True, preserve_negative_zero=True)
+    return plan

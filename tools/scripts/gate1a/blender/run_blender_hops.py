@@ -42,6 +42,11 @@ not complete production or final export acceptance; absent outputs never become 
 Retail Hop D requires a complete same-call package/sourceSnapshot pair and verifies exact saved carrier retention
 against both external files. Legacy synthetic native coverage is explicitly source-unqualified. This orthogonal
 check neither raises the native package-version ceiling nor waives geometry, resource or animation checks.
+
+Hop D compares package versions 2 to 12 (``import_rules.HOP_D_LAST_VERSION``) and adds one package control per version 9
+to 12 feature (``d_version_control``: hidden rest, camera attachment, source transmission, original clip record), each
+not applicable when no selected package carries its feature and NEVER EXERCISED when one does but none imported cleanly
+at the control element.
 """
 
 import argparse
@@ -346,7 +351,7 @@ def d_import_and_readback(runner, unit, package, blend_input=None, label='', sou
 
 def run_d(runner, samples, missing=()):
     runner.log('hop D: %d package sample(s) plus the synthetic set; controls: shape-key vertex moved, DDS repacked, '
-               'animation key moved' % len(samples))
+               'animation key moved, and one per package version 9 to 12 feature' % len(samples))
     units = [{'unit': s['_unit'], 'sample': s.get('id'), 'package': s['package'], 'dump': s.get('dump'), 'synthetic': False,
               'sourceSnapshot': s.get('sourceSnapshot'), 'producer': s['_manifestSample']}
              for s in samples]
@@ -382,6 +387,8 @@ def run_d(runner, samples, missing=()):
         control_results.append(d_shape_key_control(runner, units, pristine))
         control_results.append(d_repack_control(runner, units, pristine))
         control_results.append(d_animation_key_control(runner, units, pristine))
+        for kind in controls.VERSION_CONTROL_KINDS:
+            control_results.append(d_version_control(runner, units, pristine, kind))
     return {'hop': 'd', 'samples': results, 'controls': control_results}
 
 
@@ -485,6 +492,62 @@ def d_animation_key_control(runner, units, pristine):
     return {'name': name, 'detected': None, 'maskedCandidatesSkipped': masked,
             'detail': 'NEVER EXERCISED: no unit with a Translation, Scale or MorphWeights channel imported cleanly at the '
                       'control element' + _masked_note(masked)}
+
+
+def d_version_control(runner, units, pristine, kind):
+    """One package-version-9-to-12 control (``controls.plan_version_control``): the first unit whose package carries the
+    feature, imported cleanly and is clean at the control element gets the planted change; the saved readback is
+    compared with the PRISTINE package and must fail at ``expectedWhere``. Not applicable when no package in this run
+    carries the feature (the corpus may carry none: hidden rest and source transmission are rare); NEVER EXERCISED when
+    some do but none imported cleanly or every one is masked there."""
+    name = controls.VERSION_CONTROL_NAMES[kind]
+    planned = []
+    for unit, synthetic in _control_candidates(units, pristine):
+        try:
+            plan = controls.plan_version_control(kind, unit['package'])
+        except (compare_d.OracleError, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as failure:
+            # A malformed package (which its own sample fails) is no candidate; it never aborts the hop.
+            runner.log('  control %s: %s cannot be planned: %s' % (name, unit['unit'], failure))
+            continue
+        if plan is not None:
+            planned.append((unit, synthetic, plan))
+    if not planned:
+        return {'name': name, 'detected': None, 'notApplicable': True,
+                'detail': 'not applicable: no package in this run carries the feature this control mutates'}
+    masked = []
+    for unit, synthetic, plan in planned:
+        entry = pristine.get(unit['unit'])
+        if not _import_ok(entry):
+            continue
+        hits = compare_d.mismatches_at(entry[1], plan['expectedWhere'])
+        if hits:
+            masked.append('%s at %s (%s)' % (unit['unit'], hits[0]['where'], hits[0].get('detail')))
+            continue
+        control_unit = unit['unit'] + '__control-' + kind
+        mutated = os.path.join(runner.work('d', control_unit), 'control-%s.zip' % kind)
+        if os.path.exists(mutated):
+            os.remove(mutated)  # the builder refuses an existing target; a rerun rebuilds the same bytes
+        change = controls.write_version_control(kind, unit['package'], mutated)
+        import_receipt, readback_receipt, _blend, dump = d_import_and_readback(
+            runner, control_unit, mutated, label=name, source_snapshot=unit.get('sourceSnapshot'), expected_package=unit['package'])
+        result = compare_d.compare(unit['sample'] + ' (%s control)' % kind, unit['package'], unit['dump'],
+                                   dump if readback_receipt else None, import_receipt, readback_receipt,
+                                   source_snapshot_path=unit.get('sourceSnapshot'), source_snapshot_required=not synthetic,
+                                   producer_sample=unit.get('producer'), source_blend_path=_blend,
+                                   source_readback_script=runner.scripts['readback'])
+        detected, detail = compare_d.control_verdict(entry[1], result, change['expectedWhere'])
+        if (import_receipt or {}).get('run', {}).get('outcome') != 'ok':
+            detected, detail = None, 'NEVER EXERCISED: the control package\'s import failed (%s); %s' % (
+                (import_receipt or {}).get('run', {}).get('outcome'), detail)
+        document = {'name': name, 'detected': detected, 'detail': detail + _masked_note(masked), 'onUnit': unit['unit'],
+                    'synthetic': synthetic, 'change': change, 'mutatedPackage': mutated, 'mutatedSha256': bl.sha256_file(mutated),
+                    'maskedCandidatesSkipped': masked, 'result': result}
+        runner.write_result('d', control_unit, document)
+        runner.log('  control %s on %s: %s' % (name, unit['unit'], document['detail']))
+        return document
+    return {'name': name, 'detected': None, 'maskedCandidatesSkipped': masked,
+            'detail': 'NEVER EXERCISED: %d package(s) carry the feature, none imported cleanly at the control element%s'
+                      % (len(planned), _masked_note(masked))}
 
 
 def d_repack_control(runner, units, pristine):

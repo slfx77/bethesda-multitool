@@ -627,7 +627,7 @@ def check_hop_d_boundary(work, sets):
     manifest['reflectedFaces'] = {'rule': 'DrawnWinding', 'provenance': 'Authored', 'evidence': 'synthetic'}
     legacy = gate1a_synthetic.write_package_entries(os.path.join(directory, 'v7.zip'), manifest, entries)
     legacy_dump = gate1a_synthetic.write_json(os.path.join(directory, 'v7-dump.json'), envelope)
-    expect(import_rules.HOP_D_LAST_VERSION == 7, 'hop D restates the importer through package version 7')
+    expect(import_rules.HOP_D_LAST_VERSION == 12, 'hop D restates the importer through package version 12')
     opened = import_rules.package_for_hop_d(legacy)
     direct = Package(legacy)
     try:
@@ -643,22 +643,30 @@ def check_hop_d_boundary(work, sets):
             refused[version] = None
         except OracleError as failure:
             refused[version] = str(failure)
-    expect(all(text is not None and text.startswith('package version %d; hop D' % version) for version, text in refused.items()),
-           'hop D refuses every version-8-to-17 set with an OracleError naming its version (%s)'
-           % ', '.join('%d: %s' % (v, 'refused' if t else 'OPENED') for v, t in sorted(refused.items())))
+    expect(all((text is None) == (version <= 12) for version, text in refused.items())
+           and all(text.startswith('package version %d; hop D' % version) and import_rules.REFUSED_VERSION_FEATURES[version] in text
+                   for version, text in refused.items() if text is not None),
+           'hop D opens every version-8-to-12 set and refuses every version-13-to-17 set with an OracleError naming its version '
+           'and what it adds (%s)' % ', '.join('%d: %s' % (v, 'refused' if t else 'opened') for v, t in sorted(refused.items())))
     builders = {}
-    for name in ('first_morph_primitive', 'package_has_animations', 'first_animation_key', 'repack_target_image'):
-        try:
-            getattr(controls, name)(sets[12]['package'])
-            builders[name] = 'opened'
-        except OracleError as failure:
-            builders[name] = 'refused' if str(failure).startswith('package version 12; hop D') else 'other: %s' % failure
-    expect(set(builders.values()) == {'refused'}, 'the hop D control builders refuse a version-12 package (%r)' % (builders,))
+    for version in (12, 13):
+        for name in ('first_morph_primitive', 'package_has_animations', 'first_animation_key', 'repack_target_image'):
+            try:
+                getattr(controls, name)(sets[version]['package'])
+                builders[version, name] = 'opened'
+            except OracleError as failure:
+                builders[version, name] = 'refused' if str(failure).startswith('package version %d; hop D' % version) else 'other: %s' % failure
+    expect({value for (version, _), value in builders.items() if version == 12} == {'opened'}
+           and {value for (version, _), value in builders.items() if version == 13} == {'refused'},
+           'the hop D control builders read a version-12 package and refuse a version-13 one (%r)' % (builders,))
     expect(controls.first_morph_primitive(legacy) is None and controls.package_has_animations(legacy) is False,
            'the hop D control builders still read a version-7 package (no morph target, no animation)')
     result = compare_d.compare('selfcheck', sets[12]['package'], sets[12]['dump'], None)
-    expect(str(result.get('error') or '').startswith('package unreadable: package version 12; hop D'),
-           'hop D reports a version-12 package as unreadable (%r)' % (result.get('error'),))
+    expect(not str(result.get('error') or '').startswith('package unreadable'),
+           'hop D reads a version-12 package past the opener (its error, with no readback: %r)' % (result.get('error'),))
+    result = compare_d.compare('selfcheck', sets[13]['package'], sets[13]['dump'], None)
+    expect(str(result.get('error') or '').startswith('package unreadable: package version 13; hop D'),
+           'hop D reports a version-13 package as unreadable (%r)' % (result.get('error'),))
     result = compare_d.compare('selfcheck', legacy, legacy_dump, None)
     expect(not str(result.get('error') or '').startswith('package unreadable'),
            'hop D reads a version-7 package past the opener (its error, with no readback: %r)' % (result.get('error'),))

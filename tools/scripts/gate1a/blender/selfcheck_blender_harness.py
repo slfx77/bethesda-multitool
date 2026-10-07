@@ -19,6 +19,22 @@ Sections:
     (resume), a deleted receipt relaunches one process, a changed input relaunches its two, a failed launch is reused
     until --retry-failed, --limit and --filter select, --dry-run launches nothing, and a sample whose declared package
     is missing on disk FAILS instead of vanishing from the gate.
+ 2c. Hop D package versions 9 to 12 (``section_versions``): the restated rules on literal vectors (the parent and camera
+    crash guards, the camera datablock names, the UV sets, layer projections and weights, the sampler-group readback
+    vectors and the chain evaluator); four source-authored version packages (9 hidden rest, 10 cameras with one
+    repeated name, 11 source transmission built by the importer's REAL ``_build_material`` with a mixed-wrap sampler
+    group, an sRGB image on UV set 1 and a replacing layer, 12 original clip records with the inherited typed facing and
+    DrawnWinding reflected faces), a version-12 package whose only clip is executable (the animation-source control's
+    mirror path) and a version-12 package over numeric clips (two executable clips and one without playback, a node
+    hidden at rest that the first clip animates) imported and saved by the fake (the REAL importer builders,
+    ``_make_animations`` included) and read back by the REAL readback.py, all passing; the four version controls and
+    the animation-key control detected through the driver against the PRISTINE packages; readback-level mutations of
+    each saved readback failing at their elements (a mixed stored visibility state, exchanged camera datablocks, a
+    UV-set swap, red read as alpha and the factor in the chain case included); malformed packages failing their samples
+    without raising; the version-12 scene record and the visibility rests on the gate1b version-12 set element by
+    element; the control builders' one-change exactness. Versions 13 to 17 are refused, the message naming what each
+    adds. The fake evaluates no driver, F-curve or shader node (``FCurve.evaluate`` is the harness's own restatement), so
+    no evaluated-state claim is established here.
  3. The comparators on hand vectors: hop D on a hand-typed readback (and every mutation failing at its element,
     the node hierarchy, transforms, parent inverses, copied mt_* properties, native states and stray skin data
     included), import_rules against the DESIGN's declared conversions (hand vectors typed from sections 6.2 to 6.4,
@@ -1093,11 +1109,17 @@ def palette_v8_checks(report, out):
         invalid['nativeStates'][0]['target'][field] = 0
         actual, _ = check(invalid, stored)
         report.expect('v8 Palette target refuses ' + field, 'nativeStates/0/target' in actual, actual)
-    for version in (7, 9):
+    for version in (7, 13):
         invalid = copy.deepcopy(manifest)
         invalid['packageVersion'] = version
         report.expect('Palette owner comparator does not silently admit version %d' % version,
                       'nativeStates/0/target' in check(invalid, stored)[0])
+    for version in (9, 12):
+        admitted = copy.deepcopy(manifest)
+        admitted['packageVersion'] = version
+        wheres, _stats = check(admitted, stored)
+        report.expect('Palette rows keep their exact scene ownership at version %d (the importer targets palettes 8 to 17)' % version,
+                      not wheres, wheres)
 
     def exact_numeric_witness(payload):
         # Independent literal domains: do not call the comparator or the mutation parser under test.
@@ -1194,30 +1216,37 @@ def palette_v8_checks(report, out):
         try:
             package = rules.package_for_hop_d(target)
         except compare_d.OracleError as failure:
-            refused = 'hop D restates the importer through package version 8' in str(failure)
+            refused = ('hop D restates the importer through package version 12' in str(failure)
+                       and rules.REFUSED_VERSION_FEATURES[version] in str(failure))
         else:
             package.close()
-            refused = False
-        report.expect('Hop D still refuses version %d' % version, refused)
+            refused = None
+        if version <= 12:
+            report.expect('Hop D admits version %d' % version, refused is None)
+        else:
+            report.expect('Hop D still refuses version %d, naming %s' % (version, rules.REFUSED_VERSION_FEATURES[version]), refused is True)
 
     # Inherited version gates, with literal expected constructions, not an importer cross-check.
     billboard = {'aim': 'CameraPlane', 'rigid': False, 'front': [0, 0, 1]}
-    for version in (6, 7, 8):
-        combined = dict(manifest, packageVersion=version, nativeStates=rows if version == 8 else [])
+    for version in (6, 7, 8, 9, 10, 11, 12):
+        combined = dict(manifest, packageVersion=version, nativeStates=rows if version >= 8 else [])
         kind = rules.typed_facing(combined, {'billboard': billboard})
         expected = [('mt_billboard_00', 'DAMPED_TRACK', 'plane', {'track_axis': 'TRACK_Z'}, 'live')]
-        report.expect('v%d literal typed minimum-arc construction (v8 includes Palette rows)' % version,
+        report.expect('v%d literal typed minimum-arc construction (v8 on includes Palette rows)' % version,
                       kind == 'PlaneMinimumArc' and rules.typed_facing_constraints(billboard, kind) == expected)
-    for version in (7, 8):
+    for version in (5, 13):
+        report.expect('v%d: no typed construction is restated (below 6, or above the hop D ceiling)' % version,
+                      rules.typed_facing(dict(manifest, packageVersion=version), {'billboard': billboard}) is None)
+    for version in (7, 8, 9, 10, 11, 12):
         for rule in ('AuthoredFront', 'DrawnWinding'):
             for hidden in ('none', 'node', 'primitive', 'material'):
                 material = {'renderState': {'cull': 'FrontAndBack' if hidden == 'material' else 'Back'}}
                 node = {'role': 'NoDraw' if hidden == 'node' else 'Transform'}
                 primitive = {'material': 0, 'purpose': 'NoDraw' if hidden == 'primitive' else 'Render'}
-                combined = dict(manifest, packageVersion=version, nativeStates=rows if version == 8 else [],
+                combined = dict(manifest, packageVersion=version, nativeStates=rows if version >= 8 else [],
                                 materials=[material], reflectedFaces={'rule': rule})
                 expected = 'notDrawn' if hidden != 'none' else ('nativeAuthoredFront' if rule == 'AuthoredFront' else 'drawnWinding')
-                report.expect('v%d %s policy with %s hiding (v8 includes Palette rows)' % (version, rule, hidden),
+                report.expect('v%d %s policy with %s hiding (v8 on includes Palette rows)' % (version, rule, hidden),
                               rules.reflected_face_policy(combined, node, primitive) == expected)
     report.expect('v8 without a reflected declaration does not invent reflection policy',
                   rules.reflection_rule(manifest) is None)
@@ -1247,6 +1276,1225 @@ def palette_v8_checks(report, out):
         compare_d.compare_reflected_faces(rec, types.SimpleNamespace(manifest=combined), native, collections.Counter())
         report.expect('v8 inherited permanent hiding render=%s' % hidden,
                       rec.wheres == ([] if hidden else ['objects/prim/hide']), rec.wheres)
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Section 2c: hop D package versions 9 to 12 (hidden rest, cameras, source transmission, original clip records)
+# --------------------------------------------------------------------------------------------------------------------
+
+VERSION_PACKAGE_NAMES = {9: 'gate1a_d_v9_hidden_rest', 10: 'gate1a_d_v10_cameras', 11: 'gate1a_d_v11_transmission',
+                         12: 'gate1a_d_v12_sources'}
+# The literal camera vectors of gate1a_synthetic (perspective yfov 0.8 over a 24 mm sensor: lens 12 / tan(0.4); an
+# orthographic 2 x 1 extent), here at 1 meter per unit; camera 2 is metadata-only (no native lens), camera 3 a native
+# lens no node instances (its datablock persists by fake user, with no CAMERA object), and camera 4 a native lens that
+# repeats camera 0's name, so its datablock takes Blender's numeric suffix (cam0.001), the one place a suffix is allowed.
+VERSION_CAMERAS = [
+    {'name': 'cam0', 'perspective': {'verticalFieldOfViewRadians': 0.8, 'nearPlane': 0.1, 'farPlane': 100.0, 'aspectRatio': 1.5,
+                                     'extras': {'lens': 'wide'}},
+     'native': {'type': 'PERSP', 'lensMillimeters': 12.0 / math.tan(0.4), 'nearPlane': 0.1, 'farPlane': 100.0, 'aspectRatio': 1.5},
+     'extras': {'id': 7}},
+    {'name': 'cam1', 'orthographic': {'xMagnitude': 2.0, 'yMagnitude': 1.0, 'nearPlane': 0.5, 'farPlane': 50.0},
+     'native': {'type': 'ORTHO', 'orthographicScale': 2.0, 'nearPlane': 0.5, 'farPlane': 50.0, 'aspectRatio': 2.0}},
+    {'name': 'cam2', 'perspective': {'verticalFieldOfViewRadians': 0.5, 'nearPlane': 1.0, 'farPlane': 10.0}},
+    {'name': 'cam3', 'perspective': {'verticalFieldOfViewRadians': 1.0, 'nearPlane': 0.25, 'farPlane': 20.0},
+     'native': {'type': 'PERSP', 'lensMillimeters': 12.0 / math.tan(0.5), 'nearPlane': 0.25, 'farPlane': 20.0}},
+    {'name': 'cam0', 'perspective': {'verticalFieldOfViewRadians': 0.6, 'nearPlane': 0.2, 'farPlane': 40.0},
+     'native': {'type': 'PERSP', 'lensMillimeters': 12.0 / math.tan(0.3), 'nearPlane': 0.2, 'farPlane': 40.0}}]
+# Three original clips with one display name and different duration, clock and native metadata (2.0f is 0x40000000,
+# 2.5f 0x40200000, 1.0f 0x3f800000), none with numeric playback; record 0 also keeps a negative zero and raw extras.
+VERSION_SOURCES = [
+    {'sourceIndex': 0, 'name': 'Idle', 'outputAnimationIndex': None,
+     'metadata': {'sourceName': 'Idle', 'nativeFramesPerSecond': 30, 'authoredDurationSeconds': 2.0,
+                  'authoredDurationBits': 1073741824, 'clock': {'frequency': 1.0, 'frequencyBits': 1065353216, 'cycle': 'Loop'},
+                  'signedZero': -0.0},
+     'extras': {'clip': 0}},
+    {'sourceIndex': 1, 'name': 'Idle', 'outputAnimationIndex': None,
+     'metadata': {'sourceName': 'Idle', 'nativeFramesPerSecond': 30, 'authoredDurationSeconds': 2.5,
+                  'authoredDurationBits': 1075838976, 'clock': {'frequency': 1.0, 'frequencyBits': 1065353216, 'cycle': 'Clamp'}}},
+    {'sourceIndex': 2, 'name': 'Idle', 'outputAnimationIndex': None,
+     'metadata': {'sourceName': 'Idle', 'nativeFramesPerSecond': 15, 'authoredDurationSeconds': 2.0,
+                  'authoredDurationBits': 1073741824, 'clock': {'frequency': 2.0, 'frequencyBits': 1073741824, 'cycle': 'Loop'}}}]
+
+
+REPLACE = {'sourceFactor': {'constant': [1, 1, 1, 1], 'scale': [0, 0, 0, 0], 'input': 'Zero'},
+           'destinationFactor': {'constant': [0, 0, 0, 0], 'scale': [0, 0, 0, 0], 'input': 'Zero'},
+           'operation': 'Add', 'clamp': False}
+
+
+def _transmission_layer(image, sampler=0, uv_set=0, swizzle=('Red', 'Green', 'Blue', 'Alpha'), constant=(1, 1, 1, 1),
+                        replace=False):
+    """A Transmission layer the importer admits (``_transmission_layer_projection``): the red channel first, the
+    modulating equation (or, ``replace``, the replacing one), no clamp, multiplier ``constant[0]``."""
+    return {'role': 'Transmission', 'binding': builders.binding(image, sampler, uv_set), 'swizzle': list(swizzle),
+            'colorOp': REPLACE if replace else builders.MODULATE, 'alphaOp': builders.MODULATE, 'resultScale': [1, 1, 1, 1],
+            'constant': list(constant), 'clampResult': False}
+
+
+def _glass_material(name, layers):
+    """A lit metallic-roughness material whose source declares transmission 0.25 (the route the importer admits)."""
+    return {'name': name, 'baseColor': [1, 1, 1, 1], 'alphaMode': 'Opaque', 'alphaCutoff': 0.5, 'doubleSided': True,
+            'unlit': False, 'lightingModel': 'MetallicRoughness', 'transmissionFactor': 0,
+            'source': {'baseColor': [1, 1, 1, 1], 'unlit': False, 'lightingModel': 'MetallicRoughness', 'transmissionFactor': 0.25,
+                       'layers': layers},
+            'renderState': {'frontFace': 'CounterClockwise'}}
+
+
+def version_package(path, version):
+    """A source-authored package of ``version`` (9 to 12) the real importer admits, every value typed here (never derived
+    from the oracle). 9: node 1 hidden at rest with a visible child (2) and a visible sibling (3), no clip. 10: five
+    cameras (a PERSP and an ORTHO native lens, one metadata-only, one native lens no node instances and one native lens
+    repeating camera 0's name), camera 0 shared by nodes 1 and 2, camera 1 on the camera-facing node 3 (a typed
+    minimum-arc billboard, so its CAMERA object hangs under the presentation child), the metadata-only camera 2 on node 4,
+    camera 4 on node 5 (its datablock cam0.001), and Camera native rows on camera 0 (its datablock) and camera 2 (the
+    scene). 11 (every material the importer's own _build_material builds in the fake): material 1 a constant source
+    transmission 0.25; material 2 the same factor with a Transmission layer on stored image 0 and one on the missing
+    image 2; material 3 two layers, image 0 and the sRGB image 1 read through UV set 1 with the swizzle (Red, Alpha,
+    Blue, Alpha) and a layer constant 0.5 (two occurrences in one chain); material 4 image 0 through a mixed-wrap
+    bilinear sampler (one sampler group of four taps); material 5 image 1 twice through that sampler (two group nodes
+    sharing one group tree); material 6 a replacing layer on image 0 (the factor discarded). 12: three original clips
+    named alike, none with numeric playback, and the inherited constructions at version 12: a typed CameraPlane
+    minimum-arc billboard on node 2 (version 6) and a DrawnWinding reflected-face declaration (version 7) over a
+    double-sided, a single-sided and a never-drawn (NoDraw node 4) primitive."""
+    name = VERSION_PACKAGE_NAMES[version]
+    builder = builders.PackageBuilder(name)
+    texel = np.zeros((2, 2, 4), dtype=np.uint8)
+    texel[..., 0], texel[..., 3] = 200, 255
+    other = texel.copy()
+    other[..., 0], other[..., 1] = 40, 90
+    image0 = builder.image('textures\\v%d\\t0.png' % version, builders.png_bytes(texel), 'png', 'Non-Color', 2, 2)
+    image1 = builder.image('textures\\v%d\\t1.png' % version, builders.png_bytes(other), 'png',
+                           'sRGB' if version == 11 else 'Non-Color', 2, 2)
+    flat = builder.material(builders.plain_material('flat'))
+    triangle = ([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 0, 1]] * 3, [[1, 1, 1, 1]] * 3, [[[0, 0], [1, 0], [0, 1]]])
+    builder.mesh_name(0, 'tri')
+    builder.primitive(0, 0, 'tri', *triangle, indices=[0, 1, 2], material=flat)
+    root = builder.node('Root')
+    extra = {}
+    if version == 9:
+        hidden = builder.node('Hidden', mesh=0, parent=root, translation=(1, 0, 0))
+        builder.node('Child', mesh=0, parent=hidden, translation=(0, 1, 0))
+        builder.node('Sibling', mesh=0, parent=root, translation=(0, 0, 1))
+        extra = {'hidden': hidden}
+    elif version == 10:
+        for label, mesh in (('Body', 0), ('Eye', None), ('Ortho', None), ('Meta', None), ('Plain', 0)):
+            builder.node(label, mesh=mesh, parent=root)
+    elif version == 11:
+        missing = len(builder.images)
+        builder.images.append({'name': 'textures\\v11\\missing.png', 'missing': {'reason': 'synthetic: not in the source'},
+                               'colorSpace': 'Non-Color'})
+        # Sampler 1 wraps U and V differently with a linear filter, so _sample_binding samples through _wrap_sampler_group
+        # (four taps of one image), the case a per-tap image count would read four times.
+        builder.samplers.append({'wrapU': 'Repeat', 'wrapV': 'ClampToEdge', 'minFilter': 'Linear', 'magFilter': 'Linear',
+                                 'usesMipmaps': False})
+        constant = builder.material(_glass_material('glass_constant', []))
+        chain = builder.material(_glass_material('glass_chain', [_transmission_layer(image0), _transmission_layer(missing)]))
+        pair = builder.material(_glass_material('glass_pair', [
+            _transmission_layer(image0), _transmission_layer(image1, uv_set=1, swizzle=('Red', 'Alpha', 'Blue', 'Alpha'),
+                                                             constant=(0.5, 1, 1, 1))]))
+        group = builder.material(_glass_material('glass_group', [_transmission_layer(image0, sampler=1)]))
+        group_pair = builder.material(_glass_material('glass_group_pair', [_transmission_layer(image1, sampler=1),
+                                                                           _transmission_layer(image1, sampler=1)]))
+        replace = builder.material(_glass_material('glass_replace', [_transmission_layer(image0, replace=True)]))
+        two_sets = triangle[:3] + ([[[0, 0], [1, 0], [0, 1]], [[0.5, 0.5], [1, 0.5], [0.5, 1]]],)
+        for mesh, material, label in ((1, constant, 'Constant'), (2, chain, 'Chain'), (3, pair, 'Pair'), (4, group, 'Group'),
+                                      (5, group_pair, 'GroupPair'), (6, replace, 'Replace')):
+            builder.mesh_name(mesh, 'glass%d' % mesh)
+            builder.primitive(mesh, 0, 'glass', *(two_sets if mesh == 3 else triangle), indices=[0, 1, 2], material=material)
+            builder.node(label, mesh=mesh, parent=root)
+        extra = {'image1': image1}
+    else:
+        solid = builder.material(builders.plain_material('solid', double_sided=False))
+        builder.mesh_name(1, 'solid')
+        builder.primitive(1, 0, 'solid', *triangle, indices=[0, 1, 2], material=solid)
+        builder.node('Body', mesh=0, parent=root)
+        builder.node('Board', mesh=0, parent=root, translation=(0, 0, 2))
+        builder.node('Solid', mesh=1, parent=root, translation=(2, 0, 0))
+        builder.node('Never', mesh=1, parent=root, translation=(3, 0, 0))
+    manifest = builder.manifest()
+    manifest.update(packageVersion=version, evaluationVersion=2)
+    if version == 9:
+        manifest['nodes'][extra['hidden']]['visible'] = False
+    elif version == 10:
+        manifest['cameras'] = copy.deepcopy(VERSION_CAMERAS)
+        for node, camera in ((1, 0), (2, 0), (3, 1), (4, 2), (5, 4)):
+            manifest['nodes'][node]['camera'] = camera
+        manifest['nodes'][3]['billboard'] = {'aim': 'CameraPlane', 'rigid': False, 'front': [0, 0, 1], 'up': [0, 1, 0]}
+        manifest['nativeStates'] = [
+            {'target': {'kind': 'Camera', 'index': 0}, 'kind': 'synthetic.camera', 'version': 1, 'payload': {'lens': 'native'},
+             'hasRawContent': False, 'rawByteLength': 0},
+            {'target': {'kind': 'Camera', 'index': 2}, 'kind': 'synthetic.camera', 'version': 1, 'payload': {'lens': 'metadata-only'},
+             'hasRawContent': False, 'rawByteLength': 0}]
+    elif version == 12:
+        manifest['animationCount'] = len(VERSION_SOURCES)
+        manifest['animationSources'] = copy.deepcopy(VERSION_SOURCES)
+        manifest['nodes'][2]['billboard'] = {'aim': 'CameraPlane', 'rigid': False, 'front': [0, 0, 1], 'up': [0, 1, 0]}
+        manifest['nodes'][4]['role'] = 'NoDraw'
+        manifest['reflectedFaces'] = {'rule': 'DrawnWinding', 'provenance': 'Declared', 'evidence': 'synthetic version-12 set'}
+    return builder.write(path, manifest)
+
+
+ANIMATED_PACKAGE_NAME = 'gate1a_d_v12_clips'
+# Two executable clips named alike over the source indices 0 and 2 (outputs [0, null, 1]); the source without numeric
+# playback between them. Every value typed here.
+ANIMATED_SOURCES = [
+    {'sourceIndex': 0, 'name': 'Walk', 'outputAnimationIndex': 0, 'metadata': {'sourceName': 'Walk', 'nativeFramesPerSecond': 32,
+                                                                                'authoredDurationBits': 1065353216}},
+    {'sourceIndex': 1, 'name': 'Walk', 'outputAnimationIndex': None, 'metadata': {'sourceName': 'Walk', 'nativeFramesPerSecond': 30,
+                                                                                   'authoredDurationBits': 1073741824},
+     'extras': {'clip': 'idle'}},
+    {'sourceIndex': 2, 'name': 'Walk', 'outputAnimationIndex': 1, 'metadata': {'sourceName': 'Walk', 'nativeFramesPerSecond': 32,
+                                                                                'authoredDurationBits': 1056964608}}]
+
+
+def _channel(builder, clip, number, node, prop, width, interpolation, times, values, target=None):
+    """One package channel record with its Float32 times and values streams."""
+    path = 'streams/anim_%04d_channel_%04d' % (clip, number)
+    channel = {'sourceDomain': 'property-tracks' if target is not None else 'transform-tracks', 'sourceTrack': number,
+               'node': node, 'property': prop, 'componentOffset': 0, 'width': width, 'interpolation': interpolation}
+    for key, data in (('times', times), ('values', values)):
+        array = np.asarray(data, dtype='<f4')
+        builder.entries.append(('%s.%s.bin' % (path, key), array.tobytes()))
+        channel[key] = {'path': '%s.%s.bin' % (path, key), 'componentType': 'Float32', 'components': 1,
+                        'count': int(array.size), 'byteStride': 4, 'byteLength': int(array.nbytes)}
+    if target is not None:
+        channel['target'] = target
+    return channel
+
+
+def animated_version_package(path):
+    """A version-12 package over numeric clips the real importer admits (evaluationVersion 4), every value typed here:
+    node 1 'Mover' Translation LINEAR in clip 0 (its first key the authored rest, so the fake's unevaluated save and the
+    first clip's frame-0 pose coincide) and Scale STEP in clip 2; node 2 'Blinker' written hidden at rest AND visibility
+    STEP in clip 0 (keys 1 then 0 at 0.25 s and 0.75 s, so its rest 0 and the first clip's frame-0 value 1 differ); node 3
+    'Hidden' hidden at rest and never animated; node 4 'Morpher' MorphWeights LINEAR in clip 2 over one relative target.
+    animationSources maps the outputs [0, null, 1]."""
+    builder = builders.PackageBuilder(ANIMATED_PACKAGE_NAME)
+    flat = builder.material(builders.plain_material('flat'))
+    triangle = ([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 0, 1]] * 3, [[1, 1, 1, 1]] * 3, [[[0, 0], [1, 0], [0, 1]]])
+    builder.mesh_name(0, 'tri')
+    builder.primitive(0, 0, 'tri', *triangle, indices=[0, 1, 2], material=flat)
+    builder.mesh_name(1, 'bend')
+    builder.primitive(1, 0, 'bend', *triangle, indices=[0, 1, 2], material=flat, morphs=[('up', 'relative', [[0, 0, 0.5]] * 3)])
+    root = builder.node('Root')
+    builder.node('Mover', mesh=0, parent=root, translation=(1, 0, 0))
+    builder.node('Blinker', mesh=0, parent=root, translation=(0, 1, 0))
+    builder.node('Hidden', mesh=0, parent=root, translation=(0, 0, 1))
+    builder.node('Morpher', mesh=1, parent=root, translation=(2, 0, 0))
+    walk = [_channel(builder, 0, 0, 1, 'Translation', 3, 'Linear', [0.0, 0.5, 1.0], [1, 0, 0, 1, 1, 0, 1, 2, 0]),
+            _channel(builder, 0, 1, 2, 'NodeVisibility', 1, 'Step', [0.25, 0.75], [1, 0],
+                     target={'kind': 'NodeVisibility', 'index': 2, 'layerIndex': -1})]
+    hop = [_channel(builder, 1, 0, 1, 'Scale', 3, 'Step', [0.0, 0.5], [1, 1, 1, 2, 2, 2]),
+           _channel(builder, 1, 1, 4, 'MorphWeights', 1, 'Linear', [0.0, 0.5], [0.25, 0.75])]
+    manifest = builder.manifest()
+    manifest['nodes'][2]['visible'] = False
+    manifest['nodes'][3]['visible'] = False
+    manifest.update(packageVersion=12, evaluationVersion=4, animationCount=3, animationSources=copy.deepcopy(ANIMATED_SOURCES),
+                    animations=[{'sourceIndex': 0, 'name': 'Walk', 'durationSeconds': 1.0, 'channels': walk,
+                                 'metadata': copy.deepcopy(ANIMATED_SOURCES[0]['metadata'])},
+                                {'sourceIndex': 2, 'name': 'Walk', 'durationSeconds': 0.5, 'channels': hop,
+                                 'metadata': copy.deepcopy(ANIMATED_SOURCES[2]['metadata'])}])
+    return builder.write(path, manifest)
+
+
+MIRROR_PACKAGE_NAME = 'gate1a_d_v12_mirror'
+# One original clip WITH numeric playback and no other: the animation-source control finds no record without playback,
+# so it edits this executable clip's record and mirrors the edit into its executable clip's metadata. 0.5f is 0x3f000000.
+MIRROR_SOURCES = [
+    {'sourceIndex': 0, 'name': 'Run', 'outputAnimationIndex': 0,
+     'metadata': {'sourceName': 'Run', 'nativeFramesPerSecond': 24, 'authoredDurationBits': 1056964608}}]
+
+
+def mirror_version_package(path):
+    """A version-12 package whose only original clip is executable (output 0), every value typed here, for the
+    animation-source control's mirror path (``controls.write_version_control`` edits ``animationSources[0].metadata`` and
+    ``animations[0].metadata`` alike, as ``_animation_sources_validate`` requires them equal): node 1 'Runner' keyed by
+    ONE Translation STEP key at its rest (one key, so the animation-key control, which needs two, stays on the clips
+    package, and the fake's unevaluated save holds the first clip's frame-0 pose)."""
+    builder = builders.PackageBuilder(MIRROR_PACKAGE_NAME)
+    flat = builder.material(builders.plain_material('flat'))
+    triangle = ([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [[0, 0, 1]] * 3, [[1, 1, 1, 1]] * 3, [[[0, 0], [1, 0], [0, 1]]])
+    builder.mesh_name(0, 'tri')
+    builder.primitive(0, 0, 'tri', *triangle, indices=[0, 1, 2], material=flat)
+    root = builder.node('Root')
+    builder.node('Runner', mesh=0, parent=root, translation=(1, 0, 0))
+    run = [_channel(builder, 0, 0, 1, 'Translation', 3, 'Step', [0.0], [1, 0, 0])]
+    manifest = builder.manifest()
+    manifest.update(packageVersion=12, evaluationVersion=4, animationCount=1, animationSources=copy.deepcopy(MIRROR_SOURCES),
+                    animations=[{'sourceIndex': 0, 'name': 'Run', 'durationSeconds': 0.5, 'channels': run,
+                                 'metadata': copy.deepcopy(MIRROR_SOURCES[0]['metadata'])}])
+    return builder.write(path, manifest)
+
+
+# The order the drive sees the packages in: each version control runs on the FIRST package carrying its feature, so the
+# mirror package comes before the version-12 and clips packages (its executable record takes the animation-source
+# control) while the clips package stays the first with a morph target and with a two-key channel.
+VERSION_SAMPLE_ORDER = (9, 10, 11, 'mirror', 12, 'clips')
+
+
+def version_manifest(out):
+    """The artifacts manifest of the four version packages, the version-12 mirror package and the version-12 package
+    over numeric clips (each with its exact dump and an independently authored source snapshot, as small_manifest
+    attaches them); returns its path."""
+    inputs = fresh(out, 'version-inputs')
+    samples = []
+    for version in VERSION_SAMPLE_ORDER:
+        name = {'clips': ANIMATED_PACKAGE_NAME, 'mirror': MIRROR_PACKAGE_NAME}.get(version) or VERSION_PACKAGE_NAMES[version]
+        source = os.path.join(inputs, 'v%s.source.json' % version)
+        with open(source, 'wb') as stream:
+            stream.write(source_fixture_bytes(name))
+        if version == 'clips':
+            package = animated_version_package(os.path.join(inputs, 'v12-clips.zip'))
+        elif version == 'mirror':
+            package = mirror_version_package(os.path.join(inputs, 'v12-mirror.zip'))
+        else:
+            package = version_package(os.path.join(inputs, 'v%d.zip' % version), version)
+        attach_source_fixture(package, source)
+        dump = builders.write_synthetic_dump(package, os.path.join(inputs, 'v%s.dump.json' % version))
+        label = version if isinstance(version, str) else 'v%d' % version
+        samples.append({'id': 'selfcheck-%s :: %s' % (label, name), 'key': 'selfcheck', 'package': package, 'dump': dump,
+                        **fixture_pair_record(package, source)})
+    path = os.path.join(inputs, 'artifacts.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump({'schema': 'gate1a-artifacts/1', 'samples': samples}, f, indent=1)
+    return path
+
+
+def _verdict(pristine, document, where, compare):
+    """control_verdict of a readback-level mutation: the mutated dump is compared with the PRISTINE package."""
+    return compare_d.control_verdict(pristine, compare(document), where)
+
+
+def version_rule_vectors(report):
+    """import_rules' version 9 to 12 restatements on literal vectors typed from the importer's contract (Shared
+    6183627c), never from the oracle's own output."""
+    nodes = [{'name': 'root'}, {'name': 'hidden', 'parent': 0, 'visible': False}, {'name': 'child', 'parent': 1},
+             {'name': 'sibling', 'parent': 0, 'visible': True}]
+    rests = [rules.visibility_rest(node) for node in nodes]
+    report.expect('v9 literal rests: omitted and true visible are 1, false is 0; the effective chain multiplies the ancestry '
+                  '(1, 0, 0, 1) and a hidden rest enables the construction',
+                  rests == [1.0, 0.0, 1.0, 1.0] and rules.effective_visibility(nodes, rests) == [1.0, 0.0, 0.0, 1.0]
+                  and rules.hidden_rest({'nodes': nodes}) and not rules.hidden_rest({'nodes': nodes[:1] + nodes[3:]}),
+                  (rests, rules.effective_visibility(nodes, rests)))
+    try:
+        rules.visibility_rest({'visible': 0})
+        refused = False
+    except ValueError:
+        refused = True
+    report.expect('v9: a non-boolean visible is refused, as the importer refuses it (0 is not False)', refused)
+    manifest = {'cameras': VERSION_CAMERAS, 'nodes': [{}, {'camera': 0}, {'camera': 0}, {'camera': 1}, {'camera': 2}, {}]}
+    report.expect('v10 literal camera objects: nodes 1 and 2 share camera 0, node 3 has camera 1, the metadata-only camera 2 '
+                  'on node 4 gets no CAMERA object', rules.camera_objects(manifest) == {1: 0, 2: 0, 3: 1})
+    images = [{'path': 'a'}, {'path': 'b'}, {'missing': {'reason': 'x'}}]
+    cases = {'constant': _glass_material('m', []), 'missing only': _glass_material('m', [_transmission_layer(2)]),
+             'chain': _glass_material('m', [_transmission_layer(0), _transmission_layer(2)]),
+             'duplicate': _glass_material('m', [_transmission_layer(1), _transmission_layer(1)])}
+    zero = _glass_material('m', [])
+    zero['source'].pop('transmissionFactor')
+    zero['source']['layers'] = [_transmission_layer(2)]
+    got = {label: rules.transmission_expectation(entry, images) for label, entry in cases.items()}
+    report.expect('v11 literal transmission: the 0.25 factor alone (or with only a missing image) is the constant; a stored image '
+                  'makes the chain [0]; a duplicated occurrence counts twice; a declaration by layer alone folds to 0',
+                  got == {'constant': ('constant', 0.25), 'missing only': ('constant', 0.25), 'chain': ('chain', [0]),
+                          'duplicate': ('chain', [1, 1])}
+                  and rules.transmission_expectation(zero, images) == ('constant', 0.0)
+                  and rules.source_transmission_declared(zero) and not rules.source_transmission_declared(builders.plain_material('p')),
+                  got)
+    try:
+        rules.transmission_expectation(_glass_material('m', [_transmission_layer(5)]), images)
+        refused = False
+    except ValueError:
+        refused = True
+    report.expect('v11: a Transmission layer naming an absent image is refused, as the importer refuses it', refused)
+    report.expect('v12: the original clip records are the scene record only at version 12 (11 keeps the per-clip record)',
+                  rules.animation_sources_record({'packageVersion': 12, 'animationSources': VERSION_SOURCES}) is VERSION_SOURCES
+                  and rules.animation_sources_record({'packageVersion': 11, 'animationSources': VERSION_SOURCES}) is None)
+    version_rule_vectors_v2(report, nodes, rests)
+
+
+def version_rule_vectors_v2(report, nodes, rests):
+    """The v2 literal vectors: the crash guards, the camera datablock names, the UV sets, layer projections and weights
+    of version 11, and the sampler-group readback vectors with the chain evaluator, every expected value typed here."""
+    for parent in (4, 99, -1, 'x'):
+        broken = copy.deepcopy(nodes)
+        broken[2]['parent'] = parent
+        outcomes = []
+        for function in (lambda: rules.effective_visibility(broken, rests), lambda: rules.document_worlds(broken)):
+            try:
+                function()
+                outcomes.append('returned')
+            except ValueError:
+                outcomes.append('ValueError')
+            except Exception as failure:  # noqa: BLE001 - the guard is what is under test
+                outcomes.append(type(failure).__name__)
+        report.expect('a parent %r naming no node of 4 makes effective_visibility and document_worlds raise ValueError (the '
+                      'sample then fails; never an IndexError, never a wrapped negative index)' % (parent,),
+                      outcomes == ['ValueError', 'ValueError'], outcomes)
+    names = rules.camera_data_names({'cameras': VERSION_CAMERAS})
+    report.expect('v10 literal camera datablock names: cameras 0 and 4 share the name cam0 (a numeric suffix allowed on '
+                  'either), cameras 1 and 3 keep their names exactly, the metadata-only camera 2 has no datablock',
+                  names == {0: ('cam0', 'cam0', True), 1: ('cam1', 'cam1', False), 3: ('cam3', 'cam3', False),
+                            4: ('cam0', 'cam0', True)}
+                  and rules.camera_data_name_matches('cam0.001', names[4]) and rules.camera_data_name_matches('cam0', names[0])
+                  and not rules.camera_data_name_matches('cam1.001', names[1]) and not rules.camera_data_name_matches('cam1', names[0])
+                  and not rules.camera_data_name_matches('cam0.x01', names[4]) and not rules.camera_data_name_matches(None, names[0]),
+                  names)
+    lens = {'perspective': {'verticalFieldOfViewRadians': 0.5}, 'native': {'type': 'PERSP'}}
+    unnamed = rules.camera_data_names({'cameras': [dict(lens), dict(lens, name='camera_0000'), dict(lens, name='cam.001'),
+                                                   dict(lens, name='cam')]})
+    report.expect('an unnamed native camera asks for camera_%04d (_make_cameras line 4575), which shares its stem with a camera '
+                  'named so; a name with a numeric suffix shares the stem of its base name',
+                  unnamed == {0: ('camera_0000', 'camera_0000', True), 1: ('camera_0000', 'camera_0000', True),
+                              2: ('cam.001', 'cam', True), 3: ('cam', 'cam', True)}, unnamed)
+    entries, problems = rules.camera_entries({'cameras': [VERSION_CAMERAS[0], 'not a camera', None]})
+    report.expect('a camera entry that is not an object is named as a problem and read as no native lens (camera_objects and '
+                  'camera_data_names skip it; nothing raises); a cameras member that is not a list is one problem',
+                  [index for index, _problem in problems] == [1, 2]
+                  and rules.camera_objects({'cameras': entries, 'nodes': [{'camera': 1}, {'camera': 0}, {'camera': 2}]}) == {1: 0}
+                  and sorted(rules.camera_data_names({'cameras': entries})) == [0]
+                  and rules.camera_entries({'cameras': {'0': {}}}) == ([], [(None, 'the package cameras member is dict, not a list')]),
+                  problems)
+    uv_sets = [rules.binding_uv_set(binding) for binding in (
+        {'effectiveTextureCoordinateSet': 2, 'transform': {'textureCoordinateOverride': 3}, 'textureCoordinateSet': 1},
+        {'transform': {'textureCoordinateOverride': 3}, 'textureCoordinateSet': 1}, {'textureCoordinateSet': 1}, {})]
+    report.expect('v11 literal UV sets (_binding_uv_set): the effective set first, then a transform override, then the '
+                  'declared set, 0 when absent', uv_sets == [2, 3, 1, 0], uv_sets)
+    projections = [rules.transmission_layer_projection(layer) for layer in (
+        _transmission_layer(0), _transmission_layer(0, replace=True), _transmission_layer(0, constant=(0.5, 1, 1, 1)),
+        dict(_transmission_layer(0), clampResult=True), _transmission_layer(0, swizzle=('Green', 'Red', 'Blue', 'Alpha')),
+        dict(_transmission_layer(0), colorOp=dict(builders.MODULATE, clamp=True)),
+        dict(_transmission_layer(0), colorOp=dict(builders.MODULATE, operation='Max')))]
+    report.expect('v11 literal layer projections (_transmission_layer_projection): modulation (True, 1), replacement '
+                  '(False, 1), a 0.5 constant (True, 0.5); a clamped result, a first channel other than red, a clamped '
+                  'equation and a Max operation refused', projections == [(True, 1.0), (False, 1.0), (True, 0.5), None, None, None, None],
+                  projections)
+    colored = [{'path': 'a', 'colorSpace': 'Non-Color'}, {'path': 'b', 'colorSpace': 'sRGB'}, {'missing': {'reason': 'x'}}]
+    reds = {0: 0.6, 1: 0.3}
+    weights = [rules.transmission_weight(_glass_material('m', layers), colored, reds.get) for layers in (
+        [_transmission_layer(0), _transmission_layer(2)],
+        [_transmission_layer(0), _transmission_layer(1, uv_set=1, constant=(0.5, 1, 1, 1))],
+        [_transmission_layer(0, replace=True)], [_transmission_layer(1), _transmission_layer(1)], [],
+        [_transmission_layer(0), _transmission_layer(1, replace=True)])]
+    encoded = rules.srgb_encode(0.3)
+    expected = [0.25 * 0.6, 0.25 * 0.6 * encoded * 0.5, 0.6, 0.25 * encoded * encoded, 0.25, encoded]
+    report.expect('v11 literal weights (the package layer projection): the factor times red for a modulation, a missing '
+                  'image skipped, an sRGB image re-encoded, a layer constant multiplied in, a replacement discarding what came '
+                  'before it, the factor alone without a sampled layer',
+                  all(abs(a - b) < 1e-12 for a, b in zip(weights, expected)) and len(weights) == len(expected), (weights, expected))
+    # The section-2c readback vectors of the review's blocker: one sampler group of four taps of one image, and two such
+    # group nodes, read through the walk hop D runs (compare_d._upstream_images) and through the chain evaluator.
+    taps = [{'name': 'mt_sampler_TEXTURE_%d%d' % (x, y), 'type': 'ShaderNodeTexImage', 'image': 'img'} for y in (0, 1) for x in (0, 1)]
+    group_output = {'name': 'mt_sampler_OUTPUT', 'type': 'NodeGroupOutput', 'outputs': [],
+                    'inputs': [{'identifier': 'Socket_1', 'name': 'Color', 'type': 'RGBA', 'default_value': [0, 0, 0, 1]},
+                               {'identifier': 'Socket_2', 'name': 'Alpha', 'type': 'VALUE', 'default_value': 0.0}]}
+    sampler = 'mt_sampler img Repeat/ClampToEdge bilinear'
+    groups = {sampler: {'name': sampler, 'nodes': taps + [group_output], 'links': []},
+              'mt_srgb_encode': {'name': 'mt_srgb_encode', 'nodes': [{'name': 'm', 'type': 'ShaderNodeMath'}], 'links': []}}
+    images_by_name = {'img': {'name': 'img', 'properties': {'mt_image_index': 3}}}
+
+    def chain(group_nodes, extra=()):
+        tree = {'nodes': [{'name': 'sep', 'type': 'ShaderNodeSeparateXYZ', 'outputs': ['X', 'Y', 'Z'],
+                           'inputs': [{'identifier': 'Vector', 'name': 'Vector', 'type': 'VECTOR', 'default_value': [0, 0, 0]}]},
+                          {'name': 'mul', 'type': 'ShaderNodeVectorMath', 'operation': 'MULTIPLY', 'outputs': ['Vector', 'Value'],
+                           'inputs': [{'identifier': identifier, 'name': 'Vector', 'type': 'VECTOR', 'default_value': [0.5, 0.5, 0.5]}
+                                      for identifier in ('Vector', 'Vector_001', 'Vector_002')]}]
+                         + [{'name': name, 'type': 'ShaderNodeGroup', 'node_tree': tree_name, 'outputs': ['Socket_1', 'Socket_2'],
+                             'inputs': []} for name, tree_name in group_nodes],
+                 'links': [{'from_node': 'mul', 'from_socket': 'Vector', 'to_node': 'sep', 'to_socket': 'Vector'}]}
+        for (name, _tree_name), identifier in zip(group_nodes, ('Vector', 'Vector_001')):
+            tree['links'].append({'from_node': name, 'from_socket': 'Socket_1', 'to_node': 'mul', 'to_socket': identifier})
+        tree['links'].extend(extra)
+        return tree
+
+    one, two = chain([('g', sampler)]), chain([('g1', sampler), ('g2', sampler)])
+    plain = chain([('s', 'mt_srgb_encode')])
+    found = (compare_d._upstream_images(one, groups, 'sep', images_by_name), compare_d._upstream_images(two, groups, 'sep', images_by_name),
+             compare_d._upstream_images(plain, groups, 'sep', images_by_name))
+    report.expect('section-2c readback vectors (blocker 1): a chain sampling through ONE sampler group of four taps of image 3 '
+                  'gives [3] (the group samples its image once), two such group nodes give [3, 3], a group without taps (an '
+                  'sRGB curve group) gives nothing', len(taps) == 4 and found == ([3], [3, 3], []), found)
+
+    def probe(image):
+        return {3: (0.7, 0.2, 0.4, 0.9)}[image]
+
+    def value(tree):
+        return compare_d._ShaderChain(tree, groups, images_by_name, probe).value('sep', 'X')
+
+    alpha = chain([('g', sampler)])
+    alpha['links'][-1]['from_socket'] = 'Socket_2'
+    evaluated = (value(one), value(two), value(alpha))
+    report.expect('the chain evaluator reads a sampler group as one sample of its image: one group times the 0.5 constant gives '
+                  '0.5 x red (0.35), two groups multiplied give red x red (0.49), the group\'s Alpha output broadcast to the '
+                  'vector gives 0.5 x alpha (0.45)', all(abs(a - b) < 1e-12 for a, b in zip(evaluated, (0.35, 0.49, 0.45))), evaluated)
+    refused = []
+    for label, tree, edit in (('a group of two images', one, lambda: groups[sampler]['nodes'][0].update(image='other')),
+                              ('a muted node', one, lambda: one['nodes'][1].update(mute=True))):
+        snapshot = copy.deepcopy((groups, one))
+        images_by_name['other'] = {'name': 'other', 'properties': {'mt_image_index': 4}}
+        edit()
+        try:
+            value(tree)
+            refused.append((label, 'evaluated'))
+        except compare_d._ChainUnsupported as failure:
+            refused.append((label, 'refused'))
+        groups.clear()
+        groups.update(snapshot[0])
+        one.clear()
+        one.update(snapshot[1])
+    report.expect('the chain evaluator refuses (a mismatch, never a pass) a sampler group holding two images and a muted node',
+                  [state for _label, state in refused] == ['refused', 'refused'], refused)
+
+
+def version_animated_checks(report, out):
+    """Version 12 over numeric clips, element by element, on the gate1b version-12 set (one executable clip, one without
+    numeric playback): the scene record, the source records, the visibility plan and the hidden-rest control's choice of
+    node. The package over numeric clips imported end to end is section_versions' gate1a_d_v12_clips."""
+    import gate1b_synthetic
+    import compare_d_anim
+    work = fresh(out, 'v12-animated')
+    artifacts = gate1b_synthetic.write_version12_set(work)
+    from package_reader import Package
+    package = Package(artifacts['package'])
+    try:
+        manifest = package.manifest
+        model = compare_d_anim.package_model(package)
+        first = model.clips[0]['sourceIndex']
+        frame_end = max(1, math.ceil(max(float(clip['duration']) for clip in model.clips) * 32))
+        scene = {'name': 'Scene', 'fps': 32, 'fps_base': 1.0, 'frame_start': 0, 'frame_end': frame_end,
+                 'properties': {'mt_animation_fps': 32, 'mt_active_animation_index': first,
+                                'mt_animation_sources': json.dumps(manifest['animationSources'])}}
+
+        def scene_wheres(document_manifest):
+            check = HopResult('D', 'v12-scene').check('scene')
+            rec = compare_d.Recorder(check)
+            compare_d_anim._compare_scene(rec, {'scenes': [scene]}, types.SimpleNamespace(**{**vars(model), 'manifest': document_manifest}), first)
+            rec.finish()
+            return rec.wheres
+
+        v4_like = dict(manifest, packageVersion=4)
+        v4_like.pop('animationSources')
+        report.expect('v12 animated scene: the per-executable-clip record is not demanded at version 12 (its scene holds the '
+                      'original records) while a version-4 package lacking it fails at scene/mt_animation_sources',
+                      scene_wheres(manifest) == [] and 'scene/mt_animation_sources' in scene_wheres(v4_like),
+                      (scene_wheres(manifest), scene_wheres(v4_like)))
+
+        def sources_wheres(readback):
+            check = HopResult('D', 'v12-sources').check('sources')
+            rec = compare_d.Recorder(check)
+            compare_d.compare_animation_sources(rec, package, readback, collections.Counter())
+            rec.finish()
+            return rec.wheres
+
+        clean = {'scenes': [scene], 'actions': [{'name': 'clip0', 'properties': {'mt_animation_index': 0}}]}
+        stray = copy.deepcopy(clean)
+        stray['actions'].append({'name': 'stray', 'properties': {'mt_animation_index': 1}})
+        report.expect('v12 animated: an action for the executable clip is allowed, one carrying the source index of the clip '
+                      'without numeric playback fails at animationSources/1/action',
+                      sources_wheres(clean) == [] and sources_wheres(stray) == ['animationSources/1/action'],
+                      (sources_wheres(clean), sources_wheres(stray)))
+        visibility = compare_d_anim.VisibilityPlan(manifest, model)
+        channel = next(c for c in model.clips[0]['channels'] if c.property == 'NodeVisibility')
+        key0 = float(np.float32(channel.values[0, 0, 0]))
+        report.expect('v12 animated visibility: the first clip animates node %d, whose frame-0 own value is its first key (%r) '
+                      'at a time >= 0, the other nodes keep their rest' % (int(channel.node), key0),
+                      visibility.enabled and visibility.own_frame0[int(channel.node)] == key0
+                      and all(visibility.own_frame0[i] == 1.0 for i in range(len(visibility.nodes)) if i != int(channel.node)),
+                      visibility.own_frame0)
+        hidden = copy.deepcopy(manifest)
+        hidden['nodes'][int(channel.node)]['visible'] = False
+        hidden_model = compare_d_anim.PackageModel(types.SimpleNamespace(manifest=hidden), model.animations)
+        rests = hidden_model.object_rests(int(channel.node), [])
+        report.expect('v9 rules inside an animated package: a visibility-animated node written hidden rests its ["mt_visibility"] '
+                      'curve at 0, not at the 1 a hard-coded rest would give', rests.get(('["mt_visibility"]', 0)) == 0.0, rests)
+        moved = os.path.join(work, 'v12-visibility-on-root.zip')
+
+        def onto_root(m):
+            for channel in m['animations'][0]['channels']:
+                if channel.get('property') == 'NodeVisibility':
+                    channel['node'] = 0
+                    channel['target']['index'] = 0
+        controls._rewrite_package(artifacts['package'], moved, manifest_edit=onto_root, exclusive=True, preserve_negative_zero=True)
+        planned = (controls.plan_version_control('hidden-rest', artifacts['package']), controls.plan_version_control('hidden-rest', moved))
+        report.expect('the hidden-rest control never plants on a node the first clip animates (its frame-0 value would hide the '
+                      'planted rest): node 0 on the set, node 1 once the first clip animates node 0',
+                      planned[0]['node'] == 0 and planned[1]['node'] == 1, planned)
+    finally:
+        package.close()
+
+
+def _readback_of(sample):
+    with open(sample['readback'], encoding='utf-8') as stream:
+        return json_loads(stream.read())
+
+
+def version_readback_mutations(report, out, receipt):
+    """Readback-level mutations of the fake's saved-and-reopened readbacks, each compared with the PRISTINE package and
+    judged at its element with compare_d.control_verdict (a mismatch elsewhere never counts). The comparisons reuse the
+    run's own import and readback launch receipts; the source-carrier check is not repeated here."""
+    samples = {sample['sample']: sample for sample in receipt['hops']['d']['samples'] if not sample['synthetic']}
+    launches = {(row['unit'], row['name']): row['receipt'] for row in receipt['launches'] if row['hop'] == 'd'}
+    work = fresh(out, 'version-mutations')
+    saved = {}
+    for version in VERSION_SAMPLE_ORDER:
+        prefix = 'selfcheck-%s ' % version if isinstance(version, str) else 'selfcheck-v%d ' % version
+        sample = next(sample for sample in samples.values() if sample['sample'].startswith(prefix))
+        readback = _readback_of(sample)
+        receipts = []
+        for name in ('import', 'readback'):
+            with open(launches[(sample['unit'], name)], encoding='utf-8') as stream:
+                receipts.append(json.load(stream))
+        saved[version] = sample, readback, receipts
+
+        def compare(document, sample=sample, version=version, receipts=receipts):
+            path = os.path.join(work, 'v%s-readback.json' % version)
+            with open(path, 'w', encoding='utf-8') as stream:
+                json.dump(document, stream)
+            return compare_d.compare(sample['sample'], sample['package'], sample['dump'], path, *receipts)
+
+        pristine = compare(readback)
+        report.expect('%s: the readback recompared from the saved dump passes (the launch receipts reused)' % prefix.strip(),
+                      pristine['passed'], [m['where'] for m in compare_d.all_mismatches(pristine)][:4])
+        mutations = VERSION_READBACK_MUTATIONS[version](readback)
+        for label, document, where in mutations:
+            if where is None:
+                result = compare(document)
+                report.expect('%s: %s is accepted (every compared element passes)' % (prefix.strip(), label), result['passed'],
+                              [m['where'] for m in compare_d.all_mismatches(result)][:4])
+                continue
+            detected, detail = _verdict(pristine, document, where, compare)
+            report.expect('%s readback mutation detected at its element: %s (%s)' % (prefix.strip(), label, where), detected is True, detail)
+    version_crash_guards(report, work, saved)
+
+
+def version_crash_guards(report, work, saved):
+    """A malformed package fails its sample instead of aborting the hop (the review's two crash paths): the saved
+    version-9 readback compared with a copy of its package whose node 2 names the parent 99, and the saved version-10
+    readback with a copy whose camera 1 is not an object, each return failing checks at the element and never raise;
+    the camera-attachment planner reads the malformed camera as no native lens."""
+    for version, label, edit, wheres in (
+            (9, 'node 2 names the parent 99 (of 4)', lambda m: m['nodes'][2].update(parent=99), ('nodes', 'nodes/visible')),
+            (10, 'camera 1 is the string "not a camera"', lambda m: m['cameras'].__setitem__(1, 'not a camera'), ('cameras/1',))):
+        sample, readback, receipts = saved[version]
+        package = os.path.join(work, 'v%d-malformed.zip' % version)
+        if os.path.exists(package):
+            os.remove(package)
+        controls._rewrite_package(sample['package'], package, manifest_edit=edit, exclusive=True, preserve_negative_zero=True)
+        path = os.path.join(work, 'v%d-malformed-readback.json' % version)
+        with open(path, 'w', encoding='utf-8') as stream:
+            json.dump(readback, stream)
+        try:
+            result = compare_d.compare(sample['sample'] + ' (malformed)', package, sample['dump'], path, *receipts)
+            found = [mismatch['where'] for mismatch in compare_d.all_mismatches(result)]
+            outcome = (not result['passed'] and all(any(compare_d.at_element(where, want) for where in found) for want in wheres),
+                       found[:6])
+        except Exception:  # noqa: BLE001 - an escaping exception is exactly the failure under test
+            outcome = (False, traceback.format_exc()[-600:])
+        report.expect('a malformed version-%d package (%s) fails its sample at %s and never raises out of compare_d.compare'
+                      % (version, label, ', '.join(wheres)), outcome[0], outcome[1])
+        if version == 10:
+            try:
+                plan = controls.plan_version_control('camera-attachment', package)
+                planned = ('planned' if plan is not None else 'not applicable', plan)
+            except Exception:  # noqa: BLE001
+                planned = ('raised', traceback.format_exc()[-400:])
+            report.expect('the camera-attachment planner reads a malformed camera entry as no native lens and never raises '
+                          '(it still plans on camera 0)', planned[0] == 'planned' and planned[1]['camera'] == 0, planned)
+
+
+def _objects(document, **match):
+    return [obj for obj in document['objects'] if all((obj.get('properties') or {}).get(k) == v for k, v in match.items())]
+
+
+def _owner(document, name):
+    return next(owner for owner in document['animation_data'] if owner['kind'] == 'OBJECT' and owner['owner'] == name)
+
+
+def _v9_mutations(readback):
+    out = []
+
+    def mutated(edit):
+        document = copy.deepcopy(readback)
+        edit(document)
+        return document
+
+    controller = lambda d, i: next(o for o in d['objects'] if (o.get('properties') or {}).get('mt_node_index') == i  # noqa: E731
+                                   and 'mt_local_matrix' in (o.get('properties') or {}))
+    primitive = lambda d, i: next(o for o in d['objects'] if (o.get('properties') or {}).get('mt_node_index') == i  # noqa: E731
+                                  and 'mt_primitive_index' in (o.get('properties') or {}) and 'mt_local_matrix' not in (o.get('properties') or {}))
+
+    def rest_back_to_one(d):
+        controller(d, 1)['properties']['mt_visibility'] = 1.0
+
+    def parent_target(d):
+        name = controller(d, 2)['name']
+        driver = next(x for x in _owner(d, name)['drivers'] if x['data_path'] == '["mt_effective_visibility"]')
+        for variable in driver['variables']:
+            if variable['name'] == 'parent':
+                variable['targets'][0]['id'] = controller(d, 0)['name']
+
+    def render_only(d):
+        primitive(d, 3)['hide_render'] = True
+
+    def permanent(d):
+        primitive(d, 3)['hide_viewport'] = True
+
+    def controller_hidden(d):
+        controller(d, 3)['hide_render'] = True
+
+    def effective_half(d):
+        controller(d, 0)['properties']['mt_effective_visibility'] = 0.5
+
+    def stray_driver(d):
+        owner = _owner(d, controller(d, 3)['name'])
+        owner['drivers'].append(copy.deepcopy(owner['drivers'][0]) | {'data_path': '["mt_visibility"]'})
+
+    def dropped_hide_driver(d):
+        owner = _owner(d, primitive(d, 2)['name'])
+        owner['drivers'] = [x for x in owner['drivers'] if x['data_path'] != 'hide_viewport']
+
+    def expression(d):
+        owner = _owner(d, primitive(d, 3)['name'])
+        next(x for x in owner['drivers'] if x['data_path'] == 'hide_render')['expression'] = 'visible<=0.5'
+
+    def mixed(d):
+        # Only the hidden node's effective visibility at its evaluated 0; its child keeps the importer's static 1.
+        controller(d, 1)['properties']['mt_effective_visibility'] = 0.0
+
+    def evaluated(d):
+        # What Blender stores if it flushes the evaluated drivers before saving: the hidden node and its child at an
+        # effective 0 and their geometry hidden (the sibling's values coincide in both states).
+        for index in (1, 2):
+            controller(d, index)['properties']['mt_effective_visibility'] = 0.0
+            for path in ('hide_render', 'hide_viewport'):
+                primitive(d, index)[path] = True
+
+    readback_names = {i: controller(readback, i)['name'] for i in range(4)}
+    out.append(('own rest 0 -> 1 on the hidden node', mutated(rest_back_to_one), 'nodes/1/visibility/mt_visibility'))
+    out.append(('the parent variable of node 2 retargeted to the root', mutated(parent_target), 'nodes/2/visibility driver'))
+    out.append(('a render-only hide on a visible primitive', mutated(render_only), 'objects/%s/hide_render' % primitive(readback, 3)['name']))
+    out.append(('a permanent viewport hide on a visible primitive', mutated(permanent), 'objects/%s/hide_viewport' % primitive(readback, 3)['name']))
+    out.append(('a hidden controller', mutated(controller_hidden), 'nodes/3/visibility/hide'))
+    out.append(('a stored effective visibility of 0.5', mutated(effective_half), 'nodes/0/visibility/mt_effective_visibility'))
+    out.append(('a stray driver on a visible controller', mutated(stray_driver), 'animation_data/OBJECT %s' % readback_names[3]))
+    out.append(('a dropped hide_viewport driver', mutated(dropped_hide_driver), 'objects/%s/hide_viewport driver' % primitive(readback, 2)['name']))
+    out.append(('a changed hide expression', mutated(expression), 'objects/%s/hide_render driver' % primitive(readback, 3)['name']))
+    out.append(('one stored value at its evaluated candidate while the others keep the static one (a mixed save)',
+                mutated(mixed), 'visibility/stored'))
+    out.append(('Blender\'s evaluated visibility state without a clip (every driven value at its evaluated candidate)',
+                mutated(evaluated), None))
+    return out
+
+
+def _v10_mutations(readback):
+    out = []
+
+    def mutated(edit):
+        document = copy.deepcopy(readback)
+        edit(document)
+        return document
+
+    cameras = lambda d, node: [o for o in d['objects'] if o.get('type') == 'CAMERA'  # noqa: E731
+                               and (o.get('properties') or {}).get('mt_node_index') == node]
+    controller = lambda d, i: next(o for o in d['objects'] if (o.get('properties') or {}).get('mt_node_index') == i  # noqa: E731
+                                   and 'mt_local_matrix' in (o.get('properties') or {}))
+
+    def reparent(d):
+        cameras(d, 1)[0]['parent'] = controller(d, 0)['name']
+
+    def unshare(d):
+        cameras(d, 2)[0]['data'] = cameras(d, 2)[0]['data'] + '.unshared'
+
+    def cross_share(d):
+        cameras(d, 3)[0]['data'] = cameras(d, 1)[0]['data']
+
+    def lens_bit(d):
+        stored = json_loads(d['scenes'][0]['properties']['mt_cameras'])
+        stored[0]['native']['lensMillimeters'] = float(np.nextafter(stored[0]['native']['lensMillimeters'], 1e9))
+        d['scenes'][0]['properties']['mt_cameras'] = json.dumps(stored)
+
+    def index_changed(d):
+        controller(d, 3)['properties']['mt_camera_index'] = 0
+
+    def extra_camera(d):
+        twin = copy.deepcopy(cameras(d, 3)[0])
+        twin['name'] += '.twin'
+        twin['properties']['mt_node_index'] = 0  # the root names no camera (node 5 holds camera 4)
+        d['objects'].append(twin)
+
+    def swapped_data(d):
+        # Cameras 0 and 1 exchange datablocks: each index still names one datablock and no two indices share one, so
+        # only the datablock names tell (the review's weak test).
+        first, second = cameras(d, 1)[0]['data'], cameras(d, 3)[0]['data']
+        for node in (1, 2):
+            cameras(d, node)[0]['data'] = second
+        cameras(d, 3)[0]['data'] = first
+
+    def suffixed(d):
+        cameras(d, 3)[0]['data'] += '.001'  # camera 1's name is unique, so Blender keeps it exactly
+
+    def moved(d):
+        cameras(d, 3)[0]['location'] = [0.0, 0.0, 1.0]
+
+    def facing_parent(d):
+        cameras(d, 3)[0]['parent'] = controller(d, 3)['name']
+
+    def dropped(d):
+        d['objects'].remove(cameras(d, 2)[0])
+
+    def metadata_instanced(d):
+        twin = copy.deepcopy(cameras(d, 3)[0])
+        twin['name'] = controller(d, 4)['name'] + '.mt_camera'
+        twin['properties'].update(mt_node_index=4, mt_camera_index=2)
+        d['objects'].append(twin)
+
+    out.append(('a camera object attached to the root instead of its node', mutated(reparent), 'cameras/nodes/1/object/parent'))
+    out.append(('the second user of camera 0 naming its own datablock', mutated(unshare), 'cameras/0/data'))
+    out.append(('camera 1 sharing camera 0\'s datablock', mutated(cross_share), 'cameras/0/data'))
+    out.append(('one lens bit changed in the scene mt_cameras record', mutated(lens_bit), 'scene/properties/mt_cameras'))
+    out.append(('a node controller naming another camera', mutated(index_changed), 'cameras/nodes/3/properties/mt_camera_index'))
+    out.append(('an extra CAMERA object on the node without a camera', mutated(extra_camera), 'cameras/objects'))
+    out.append(('a moved camera object', mutated(moved), 'cameras/nodes/3/object/transform'))
+    out.append(('a CAMERA object for the metadata-only camera', mutated(metadata_instanced), 'cameras/objects'))
+    out.append(('the camera of a camera-facing node under its controller instead of its presentation child', mutated(facing_parent),
+                'cameras/nodes/3/object/parent'))
+    out.append(('the second user of camera 0 left without its CAMERA object', mutated(dropped), 'cameras/nodes/2/object'))
+    out.append(('cameras 0 and 1 exchanging their datablocks (the sharing pattern kept)', mutated(swapped_data),
+                'cameras/nodes/1/object/data'))
+    out.append(('a numeric suffix on a camera whose name no other camera shares', mutated(suffixed), 'cameras/nodes/3/object/data'))
+    return out
+
+
+def _v11_mutations(readback):
+    """Readback-level mutations of the version-11 save. The fake ran the importer's own _build_material for these
+    materials, so every edit lands on the importer's graph (its node names, socket identifiers and constants), never on
+    a shape written for the comparison; each moves one element compare_transmission reads."""
+    out = []
+
+    def mutated(edit):
+        document = copy.deepcopy(readback)
+        edit(document)
+        return document
+
+    def material(d, index):
+        return next(m for m in d['materials'] if (m.get('properties') or {}).get('mt_material_index') == index)
+
+    def tree(d, index):
+        return material(d, index)['node_tree']
+
+    def principled(d, index):
+        return next(n for n in tree(d, index)['nodes'] if n['type'] == 'ShaderNodeBsdfPrincipled')
+
+    def weight(d, index):
+        return next(i for i in principled(d, index)['inputs'] if i['name'] == 'Transmission Weight')
+
+    def weight_link(d, index):
+        return next(l for l in tree(d, index)['links'] if l['to_node'] == principled(d, index)['name']
+                    and l['to_socket'] == weight(d, index)['identifier'])
+
+    def image_name(d, image):
+        return next(i['name'] for i in d['images'] if (i.get('properties') or {}).get('mt_image_index') == image)
+
+    def texture(d, index, image):
+        return next(n for n in tree(d, index)['nodes'] if n['type'] == 'ShaderNodeTexImage' and n.get('image') == image_name(d, image))
+
+    def node(d, index, name):
+        return next(n for n in tree(d, index)['nodes'] if n['name'] == name)
+
+    def constant_input(d, index, default):
+        """The unlinked second operand of the Vector Math MULTIPLY holding ``default`` (a factor or layer constant)."""
+        for candidate in tree(d, index)['nodes']:
+            if candidate['type'] != 'ShaderNodeVectorMath' or candidate.get('operation') != 'MULTIPLY':
+                continue
+            for socket in candidate['inputs']:
+                if socket['identifier'] == 'Vector_001' and not socket['is_linked'] and socket['default_value'] == default:
+                    return socket
+        raise KeyError('no Vector Math MULTIPLY holds %r' % (default,))
+
+    def factor(d):
+        weight(d, 1)['default_value'] = 0.5
+
+    def green(d):
+        weight_link(d, 2)['from_socket'] = 'Y'
+
+    def swapped(d):
+        texture(d, 2, 0)['image'] = image_name(d, 1)
+
+    def unlinked(d):
+        link = weight_link(d, 2)
+        tree(d, 2)['links'] = [l for l in tree(d, 2)['links'] if l is not link]
+        weight(d, 2)['is_linked'] = False
+
+    def linked(d):
+        tree(d, 1)['links'].append({'from_node': 'stray', 'from_socket': 'Value', 'to_node': principled(d, 1)['name'],
+                                    'to_socket': weight(d, 1)['identifier'], 'is_valid': True})
+        weight(d, 1)['is_linked'] = True
+
+    def dropped_occurrence(d):
+        second = texture(d, 3, 1)['name']
+        tree(d, 3)['links'] = [l for l in tree(d, 3)['links'] if l['from_node'] != second]
+
+    def uv_swap(d):
+        # The importer's _uv_socket: without a transform, a UV Map node straight into the texture's Vector input.
+        feeding = [l['from_node'] for l in tree(d, 3)['links'] if l['to_node'] == texture(d, 3, 1)['name']]
+        uv = node(d, 3, feeding[0])
+        if uv['type'] != 'ShaderNodeUVMap' or uv['uv_map'] != 'uv1':
+            raise KeyError('image 1 is not read through a uv1 UV Map node: %r' % (uv,))
+        uv['uv_map'] = 'uv0'
+
+    def alpha_read(d):
+        link = next(l for l in tree(d, 2)['links'] if l['from_node'] == texture(d, 2, 0)['name'] and l['from_socket'] == 'Color')
+        link['from_socket'] = 'Alpha'
+
+    def chain_factor(d):
+        constant_input(d, 2, [0.25, 0.25, 0.25])['default_value'] = [0.5, 0.5, 0.5]
+
+    def layer_constant(d):
+        constant_input(d, 3, [0.5, 1.0, 1.0])['default_value'] = [1.0, 1.0, 1.0]
+
+    def group_tap(d):
+        group = next(n for n in tree(d, 4)['nodes'] if n['type'] == 'ShaderNodeGroup' and n['node_tree'].startswith('mt_sampler'))
+        taps = [n for n in next(g for g in d['node_groups'] if g['name'] == group['node_tree'])['nodes']
+                if n['type'] == 'ShaderNodeTexImage']
+        taps[0]['image'] = image_name(d, 1)
+
+    # Each must be detected AT the sub-element that check owns (the weight itself, /channel, /images, /uv or /value),
+    # so every element of compare_transmission shows it can fail.
+    for label, edit, index, element in (
+            ('the constant factor 0.25 stored as 0.5', factor, 1, ''), ('the chain read through the green output', green, 2, '/channel'),
+            ('the chain sampling the other stored image', swapped, 2, '/images'), ('the chain unlinked', unlinked, 2, ''),
+            ('a link into the constant weight', linked, 1, ''),
+            ('one of two occurrences dropped from the chain', dropped_occurrence, 3, '/images'),
+            ('a UV-set swap: the second occurrence read through uv0 instead of its binding\'s uv1', uv_swap, 3, '/uv'),
+            ('red read as alpha upstream of the chain (the texture\'s Alpha output instead of its Color)', alpha_read, 2, '/value'),
+            ('the factor in the chain case changed (0.25 to 0.5 on the multiply after the texture)', chain_factor, 2, '/value'),
+            ('a layer constant lost (0.5 to 1 on the second occurrence)', layer_constant, 3, '/value'),
+            ('one tap of the bilinear sampler group naming the other image', group_tap, 4, '/images')):
+        name = material(readback, index)['name']
+        out.append((label, mutated(edit), 'transmission/materials/%d/%s/Transmission Weight%s' % (index, name, element)))
+    return out
+
+
+def _v12_mutations(readback):
+    out = []
+
+    def records(d):
+        return json_loads(d['scenes'][0]['properties']['mt_animation_sources'])
+
+    def store(d, value):
+        d['scenes'][0]['properties']['mt_animation_sources'] = json.dumps(value)
+
+    def mutated(edit):
+        document = copy.deepcopy(readback)
+        value = records(document)
+        edit(document, value)
+        store(document, value)
+        return document
+
+    def reorder(d, value):
+        value[0], value[1] = value[1], value[0]
+
+    def remap(d, value):
+        value[2]['outputAnimationIndex'] = 0
+
+    def duplicate(d, value):
+        value[2] = copy.deepcopy(value[1])
+
+    def dropped(d, value):
+        value.pop()
+
+    def duration_bit(d, value):
+        value[1]['metadata']['authoredDurationBits'] += 1
+
+    def signed_zero(d, value):
+        value[0]['metadata']['signedZero'] = 0.0
+
+    def int_to_float(d, value):
+        value[2]['metadata']['nativeFramesPerSecond'] = 15.0
+
+    def action(d, value):
+        d['actions'] = (d.get('actions') or []) + [{'name': 'mt_clip_0001', 'properties': {'mt_animation_index': 1}}]
+
+    def absent(d):
+        del d['scenes'][0]['properties']['mt_animation_sources']
+
+    def primitive_object(d, index):
+        return next(o for o in d['objects'] if (o.get('properties') or {}).get('mt_node_index') == index
+                    and 'mt_primitive_index' in (o.get('properties') or {}))
+
+    def no_winding(d, value):
+        primitive_object(d, 3)['modifiers'] = []
+
+    def drawn(d, value):
+        primitive_object(d, 4)['hide_render'] = False
+
+    base = 'scene/properties/mt_animation_sources'
+    out.append(('two records exchanged (identical totals)', mutated(reorder), base + '/0'))
+    out.append(('a clip without playback mapped to an output', mutated(remap), base + '/2'))
+    out.append(('a duplicated record', mutated(duplicate), base + '/2'))
+    out.append(('a dropped record', mutated(dropped), base))
+    out.append(('one retained duration bit', mutated(duration_bit), base + '/1'))
+    out.append(('a negative zero lost', mutated(signed_zero), base + '/0'))
+    out.append(('an integer turned float', mutated(int_to_float), base + '/2'))
+    out.append(('an action for a clip without numeric playback', mutated(action), 'animationSources/1/action'))
+    without = copy.deepcopy(readback)
+    absent(without)
+    out.append(('the scene record absent', without, base))
+    solid = next(o['name'] for o in readback['objects'] if (o.get('properties') or {}).get('mt_node_index') == 3
+                 and 'mt_primitive_index' in (o.get('properties') or {}))
+    never = next(o['name'] for o in readback['objects'] if (o.get('properties') or {}).get('mt_node_index') == 4
+                 and 'mt_primitive_index' in (o.get('properties') or {}) and 'mt_local_matrix' not in (o.get('properties') or {}))
+    out.append(('the inherited DrawnWinding modifier dropped at version 12', mutated(no_winding), 'objects/%s/modifiers' % solid))
+    out.append(('the inherited never-drawn hiding undone at version 12', mutated(drawn), 'objects/%s/hide' % never))
+    return out
+
+
+def _clips_mutations(readback):
+    """The version-12 package over numeric clips: stored animation, its visibility rests and the evaluated state."""
+    out = []
+
+    def mutated(edit):
+        document = copy.deepcopy(readback)
+        edit(document)
+        return document
+
+    def action(d, name):
+        return next(a for a in d['actions'] if a['name'] == name)
+
+    def curve(d, name, path, index):
+        return next(fc for fc in action(d, name)['layers'][0]['strips'][0]['channelbags'][0]['fcurves']
+                    if fc['data_path'] == path and fc['array_index'] == index)
+
+    def by_node(d, index, primitive):
+        return next(o for o in d['objects'] if (o.get('properties') or {}).get('mt_node_index') == index
+                    and ('mt_primitive_index' in (o.get('properties') or {})) == primitive
+                    and (primitive or 'mt_local_matrix' in (o.get('properties') or {})))
+
+    def key_moved(d):
+        curve(d, 'mt_clip_0000_node_0001:Walk', 'location', 0)['keyframes'][3] += 0.5
+
+    def rest_lost(d):
+        curve(d, 'mt_clip_0002_node_0002:Walk', '["mt_visibility"]', 0)['keyframes'][1] = 1.0
+
+    def stray_action(d):
+        twin = copy.deepcopy(action(d, 'mt_clip_0000_node_0001:Walk'))
+        twin['name'] = 'mt_clip_0001_node_0001:Walk'
+        twin['properties']['mt_animation_index'] = 1
+        d['actions'].append(twin)
+
+    def untracked(d):
+        owner = next(o for o in d['animation_data'] if o['kind'] == 'OBJECT' and o['owner'] == by_node(d, 1, False)['name'])
+        owner['nla_tracks'] = [t for t in owner['nla_tracks'] if t['name'] != 'mt_clip_0002_node_0001:Walk']
+
+    def evaluated(d):
+        # What Blender stores if it evaluates and flushes at frame_set(0): the first clip's frame-0 visibility of
+        # node 2 (1), the never-animated hidden node 3's effective 0 and its geometry hidden.
+        by_node(d, 2, False)['properties']['mt_visibility'] = 1.0
+        by_node(d, 3, False)['properties']['mt_effective_visibility'] = 0.0
+        for path in ('hide_render', 'hide_viewport'):
+            by_node(d, 3, True)[path] = True
+
+    def mixed(d):
+        # Only the animated node's own visibility at its evaluated frame-0 value; the never-animated hidden node keeps
+        # the importer's static effective visibility and hide flags.
+        by_node(d, 2, False)['properties']['mt_visibility'] = 1.0
+
+    out.append(('a stored key moved on clip 0\'s Translation', mutated(key_moved), 'animations/0/channels/0/0'))
+    out.append(('clip 2 resting the hidden node\'s visibility at 1 (the hard-coded rest) instead of its authored 0', mutated(rest_lost),
+                'animations/1/actions/mt_clip_0002_node_0002:Walk/rest/["mt_visibility"][0]'))
+    out.append(('an action for the source without numeric playback', mutated(stray_action), 'animationSources/1/action'))
+    out.append(('an action on no NLA track', mutated(untracked), 'animations/1/actions/mt_clip_0002_node_0001:Walk/nla'))
+    out.append(('Blender\'s evaluated visibility state (the alternative stored candidate)', mutated(evaluated), None))
+    out.append(('one stored value at its evaluated candidate while the others keep the static one (a mixed save)',
+                mutated(mixed), 'visibility/stored'))
+    return out
+
+
+def _mirror_mutations(readback):
+    """The version-12 package whose only original clip is executable: its record's metadata leaf changed in the scene
+    record alone (the executable clip's action untouched) fails at that record."""
+    document = copy.deepcopy(readback)
+    records = json_loads(document['scenes'][0]['properties']['mt_animation_sources'])
+    records[0]['metadata']['nativeFramesPerSecond'] += 1
+    document['scenes'][0]['properties']['mt_animation_sources'] = json.dumps(records)
+    return [('the executable clip\'s retained record changed in the scene record only', document,
+             'scene/properties/mt_animation_sources/0')]
+
+
+VERSION_READBACK_MUTATIONS = {9: _v9_mutations, 10: _v10_mutations, 11: _v11_mutations, 12: _v12_mutations, 'clips': _clips_mutations,
+                              'mirror': _mirror_mutations}
+
+
+def version_control_builders(report, out, manifest_path):
+    """controls.write_version_control changes exactly its declared element (the rest of the manifest and every other entry
+    byte-identical), keeps the version, refuses an existing target, and is not applicable without the feature."""
+    work = fresh(out, 'version-controls')
+    with open(manifest_path, encoding='utf-8') as stream:
+        samples = json.load(stream)['samples']
+    expected_edits = {
+        9: lambda m: m['nodes'][0].update(visible=False),
+        10: lambda m: (m['nodes'][1].pop('camera'), m['nodes'][0].update(camera=0)),
+        11: lambda m: m['materials'][1]['source'].update(transmissionFactor=0.5),
+        12: lambda m: m['animationSources'][0]['metadata'].update(nativeFramesPerSecond=31),
+    }
+    for kind, version in zip(controls.VERSION_CONTROL_KINDS, (9, 10, 11, 12)):
+        source = next(sample['package'] for sample in samples if sample['id'].startswith('selfcheck-v%d ' % version))
+        target = os.path.join(work, '%s.zip' % kind)
+        plan = controls.write_version_control(kind, source, target)
+        before, after = json_loads(zip_read(source, 'manifest.json').decode('utf-8')), json_loads(zip_read(target, 'manifest.json').decode('utf-8'))
+        wanted = copy.deepcopy(before)
+        expected_edits[version](wanted)
+        with zipfile.ZipFile(source) as original, zipfile.ZipFile(target) as changed:
+            same_entries = (original.namelist() == changed.namelist()
+                            and all(original.read(name) == changed.read(name) for name in original.namelist() if name != 'manifest.json'))
+        report.expect('version control %s: exactly its one planted change (%s), the version kept, every other entry unchanged'
+                      % (kind, plan['change']), after == wanted and after['packageVersion'] == version and same_entries,
+                      (plan, after == wanted, same_entries))
+        try:
+            controls.write_version_control(kind, source, target)
+            refused = False
+        except ValueError:
+            refused = True
+        applicable = sorted(sample['id'].split(' ::')[0] for sample in samples
+                            if controls.plan_version_control(kind, sample['package']) is not None)
+        wanted = {'hidden-rest': ['selfcheck-clips', 'selfcheck-v9'], 'camera-attachment': ['selfcheck-v10'],
+                  'transmission': ['selfcheck-v11'],
+                  'animation-source': ['selfcheck-clips', 'selfcheck-mirror', 'selfcheck-v12']}[kind]
+        report.expect('version control %s refuses an existing target and applies exactly to the packages carrying its feature '
+                      '(%s)' % (kind, ', '.join(wanted)), refused and applicable == wanted, applicable)
+    # The mirror path: a record WITH numeric playback, edited in animationSources and in its executable clip alike.
+    source = next(sample['package'] for sample in samples if sample['id'].startswith('selfcheck-mirror '))
+    target = os.path.join(work, 'animation-source-mirror.zip')
+    plan = controls.write_version_control('animation-source', source, target)
+    before, after = json_loads(zip_read(source, 'manifest.json').decode('utf-8')), json_loads(zip_read(target, 'manifest.json').decode('utf-8'))
+    wanted = copy.deepcopy(before)
+    for owner in (wanted['animationSources'][0], wanted['animations'][0]):
+        owner['metadata']['nativeFramesPerSecond'] = 25
+    with zipfile.ZipFile(source) as original, zipfile.ZipFile(target) as changed:
+        same_entries = all(original.read(name) == changed.read(name) for name in original.namelist() if name != 'manifest.json')
+    report.expect('version control animation-source on a record with numeric playback (the mirror path): the record\'s '
+                  'nativeFramesPerSecond 24 -> 25 in animationSources[0] AND in its executable clip animations[0], nothing else '
+                  '(%s)' % (plan or {}).get('change'),
+                  plan is not None and plan['output'] == 0 and plan['record'] == 0 and after == wanted and same_entries
+                  and 'mirrored into animations[0]' in plan['change'], (plan, after == wanted, same_entries))
+    chain_only = os.path.join(work, 'chain-only.zip')
+    v11 = next(sample['package'] for sample in samples if sample['id'].startswith('selfcheck-v11 '))
+    controls._rewrite_package(v11, chain_only, manifest_edit=lambda m: m['materials'][1]['source'].pop('transmissionFactor'), exclusive=True)
+    plan = controls.plan_version_control('transmission', chain_only)
+    report.expect('the transmission control falls back to the applied layer\'s image when no material has a constant factor member',
+                  plan is not None and plan['member'] == 'layers/0/binding/image' and plan['material'] == 2 and plan['after'] == 1, plan)
+
+
+def version_sampler_groups(report, samples):
+    """Blocker 1 end to end: in the fake's version-11 save (the importer's own _sample_binding and _wrap_sampler_group
+    built the graph), material 4 samples image 0 through ONE group node whose tree holds four Image Texture taps of it
+    (the bilinear mixed-wrap sampler) and material 5 samples image 1 through TWO group nodes sharing one such tree; hop
+    D's walk reads [0] and [1, 1], where counting every tap would read four and eight images."""
+    sample = next(sample for sample in samples if sample['sample'].startswith('selfcheck-v11 '))
+    readback = _readback_of(sample)
+    groups = {tree['name']: tree for tree in readback.get('node_groups') or []}
+    images_by_name = {image['name']: image for image in readback.get('images') or []}
+    found = {}
+    for index in (4, 5):
+        material = next(m for m in readback['materials'] if (m.get('properties') or {}).get('mt_material_index') == index)
+        tree = material['node_tree']
+        group_nodes = [n for n in tree['nodes'] if n['type'] == 'ShaderNodeGroup' and n.get('node_tree') in groups
+                       and any(inner['type'] == 'ShaderNodeTexImage' for inner in groups[n['node_tree']]['nodes'])]
+        taps = [sum(1 for inner in groups[n['node_tree']]['nodes'] if inner['type'] == 'ShaderNodeTexImage') for n in group_nodes]
+        principled = next(n for n in tree['nodes'] if n['type'] == 'ShaderNodeBsdfPrincipled')
+        weight = next(i for i in principled['inputs'] if i['name'] == 'Transmission Weight')
+        link = next(l for l in tree['links'] if l['to_node'] == principled['name'] and l['to_socket'] == weight['identifier'])
+        found[index] = (len(group_nodes), len({n['node_tree'] for n in group_nodes}), taps,
+                        compare_d._upstream_images(tree, groups, link['from_node'], images_by_name))
+    report.expect('blocker 1 end to end: the importer\'s mixed-wrap bilinear sampler is one group of four taps of one image; '
+                  'material 4 reads [0] through one group node, material 5 [1, 1] through two group nodes sharing one tree',
+                  found == {4: (1, 1, [4], [0]), 5: (2, 1, [4, 4], [1, 1])}, found)
+
+
+def section_versions(report, out):
+    """Hop D package versions 9 to 12: the restated rules on literal vectors, every version package, the version-12 mirror
+    package and the version-12 package over numeric clips imported and saved by the fake (the REAL importer builders,
+    _build_material for the transmission materials included) and read back by the REAL readback.py, passing; one
+    package control per version detected at its element through the driver (the animation-source control on its mirror
+    path); readback-level mutations failing at their elements; malformed packages failing their samples without
+    raising; the gate1b version-12 set element by element. What only a real Blender run establishes is stated in
+    compare_d."""
+    report.section('2c. hop D package versions 9 to 12 through the fake save/reopen path')
+    root = fresh(out, 'versions')
+    version_rule_vectors(report)
+    version_animated_checks(report, root)
+    manifest = version_manifest(root)
+    version_control_builders(report, root, manifest)
+    base = fresh(root, 'drive')
+    write_scenario(base)
+    code, receipt = drive(os.path.join(base, 'run'), manifest, command='d')
+    d = receipt['summary']['hops']['d']
+    samples = [sample for sample in receipt['hops']['d']['samples'] if not sample['synthetic']]
+    failed = {sample['sample']: [(c['name'], (c.get('firstMismatch') or {}).get('where'), (c.get('firstMismatch') or {}).get('detail'))
+                                 for c in sample['result']['checks'] if c['status'] == 'fail'] for sample in samples if not sample['passed']}
+    report.expect('the four version packages (9, 10, 11, 12), the version-12 mirror package, the version-12 package over '
+                  'numeric clips and the synthetic set pass hop D through the fake import (the REAL _make_animations, and the '
+                  'REAL _build_material for every transmission material, included), save, reopen and the real readback',
+                  code == 0 and len(samples) == 6 and not failed and d['samplesPassed'] == 7, failed or (code, d))
+    controls_by_name = {control['name']: control for control in receipt['hops']['d']['controls']}
+    version_controls = [controls_by_name.get(controls.VERSION_CONTROL_NAMES[kind]) for kind in controls.VERSION_CONTROL_KINDS]
+    report.expect('one package control per version (hidden rest, camera attachment, transmission, original clip record) is '
+                  'detected at its element, each judged against the PRISTINE package',
+                  all(control is not None and control.get('detected') is True for control in version_controls),
+                  [(c or {}).get('name', '')[:40] + ': ' + str((c or {}).get('detail'))[:160] for c in version_controls])
+    source_control = controls_by_name.get(controls.VERSION_CONTROL_NAMES['animation-source']) or {}
+    report.expect('the animation-source control runs its MIRROR path through the drive: on the mirror package (the first '
+                  'carrying original clip records, all executable) it edits record 0 and its executable clip alike, the '
+                  'importer admits the mirrored package, and the change is detected at the scene record',
+                  source_control.get('detected') is True and source_control.get('onUnit', '').endswith('gate1a_d_v12_mirror')
+                  and (source_control.get('change') or {}).get('output') == 0
+                  and 'mirrored into animations[0]' in ((source_control.get('change') or {}).get('change') or ''),
+                  (source_control.get('onUnit'), source_control.get('change'), source_control.get('detail')))
+    animation_control = controls_by_name.get('D: one animation key moved in a package copy') or {}
+    units = {name: (controls_by_name.get(name) or {}).get('onUnit', '') for name in (
+        'D: one shape-key vertex moved in a package copy', 'D: a DDS repacked through save()')}
+    report.expect('the hop passes with all 7 controls detected: the shape key on the clips package (the first package with a '
+                  'morph target), the DDS on the synthetic set, the animation key on the clips package (its evaluation check '
+                  'reporting it too; the mirror package\'s one-key channel is no candidate) and the four version controls',
+                  d['passed'] and d['controlsDetected'] == 7 and d['controlsNotApplicable'] == 0
+                  and units['D: one shape-key vertex moved in a package copy'].endswith('gate1a_d_v12_clips')
+                  and units['D: a DDS repacked through save()'] == 'synthetic-d-set'
+                  and animation_control.get('onUnit', '').endswith('gate1a_d_v12_clips')
+                  and 'the evaluation check reports it too' in (animation_control.get('detail') or ''),
+                  (d, units, animation_control.get('detail')))
+    stats = {sample['sample'].split(' ::')[0]: sample['result'].get('stats') or {} for sample in samples}
+    v9, v10, v11, v12 = (stats['selfcheck-v%d' % version] for version in (9, 10, 11, 12))
+    clips, mirror = stats['selfcheck-clips'], stats['selfcheck-mirror']
+    report.expect('the fake stores every driven visibility value statically (no dependency graph): own, effective and hide '
+                  'values match their static candidate wherever it differs from the evaluated one, never the evaluated one',
+                  v9.get('visibilityHideStoredStatic', 0) > 0 and v9.get('visibilityHideStoredEvaluated', 0) == 0
+                  and v9.get('visibilityEffectiveStoredEvaluated', 0) == 0 and v9.get('visibilityDrivers') == 3 * 2 + 4 * 1, v9)
+    report.expect('v10 compared 5 camera nodes and 4 CAMERA objects (one under the camera-facing node 3\'s presentation child, '
+                  'none for the metadata-only or the unattached camera) with their 4 datablock names (camera 4\'s cam0.001 '
+                  'accepted because cameras 0 and 4 share a name), and counted 4 camera datablocks and 1 Camera native row as '
+                  'NOT compared (readback.py dumps no camera datablock)',
+                  v10.get('cameraNodes') == 5 and v10.get('cameraObjects') == 4 and v10.get('cameraDataNamesCompared') == 4
+                  and v10.get('cameraDatablocksNotCompared') == 4 and v10.get('cameraNativeRowsNotCompared') == 1
+                  and v10.get('typedFacingHelpersCompared') == 4, v10)
+    report.expect('v11 compared the transmission weight of the six declared materials (constant, chain with a missing image, '
+                  'two occurrences with an sRGB image on uv1, one sampler group, two sampler groups, a replacement): five chains '
+                  'evaluated against the package projection, seven (image, UV set) occurrences, three through a sampler group',
+                  v11.get('transmissionMaterials') == 6 and v11.get('transmissionWeightsCompared') == 6
+                  and v11.get('transmissionChainsEvaluated') == 5 and v11.get('transmissionUvSetsCompared') == 7
+                  and v11.get('transmissionSamplerGroupOccurrences') == 3, v11)
+    version_sampler_groups(report, samples)
+    report.expect('the mirror package: 1 action (one clip, one owner), 1 original record with numeric playback, no driver',
+                  mirror.get('animationActions') == 1 and mirror.get('animationSourceRecords') == 1
+                  and mirror.get('animationSourcesMetadataOnly', 0) == 0 and mirror.get('visibilityDrivers', 0) == 0, mirror)
+    report.expect('v12 compared 3 original clip records, all without numeric playback, and the inherited constructions at '
+                  'version 12: 4 typed-facing helpers, 4 reflected-face policies with 1 winding modifier and its driver',
+                  v12.get('animationSourceRecords') == 3 and v12.get('animationSourcesMetadataOnly') == 3
+                  and v12.get('typedFacingHelpersCompared', 0) == 4 and v12.get('reflectedFacePolicies') == 4
+                  and v12.get('reflectedFaceWindingModifiers') == 1 and v12.get('constructionDrivers') == 1, v12)
+    report.expect('the clips package: 6 actions (two clips, three owners each, none for the source without playback), 13 '
+                  'visibility drivers over a node hidden at rest that clip 0 animates and one never animated, 3 original records, '
+                  '1 without playback',
+                  clips.get('animationActions') == 6 and clips.get('visibilityDrivers') == 13 and clips.get('animationSourceRecords') == 3
+                  and clips.get('animationSourcesMetadataOnly') == 1 and clips.get('visibilityOwnStoredStatic') == 1, clips)
+    version_readback_mutations(report, root, receipt)
 
 
 def section_comparators(report, out, real_packages):
@@ -2303,6 +3551,7 @@ def main(argv=None):
         manifest = small_manifest(args.out)
         section_driver(report, args.out, manifest)
         section_source_carrier(report, args.out, manifest)
+        section_versions(report, args.out)
         section_long_paths(report, args.out)
         section_comparators(report, args.out, args.real_packages)
         if not args.skip_end_to_end:
