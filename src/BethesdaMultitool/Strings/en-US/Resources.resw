@@ -1180,4 +1180,11 @@ Type: {2}
   <data name="AssetGallery_Counts" xml:space="preserve"><value>{0:N0} of {1:N0} file(s) shown; {2:N0} excluded by the type filter</value></data>
   <data name="Assets_OpenArchive.Content" xml:space="preserve"><value>Open archive</value></data>
   <data name="AssetKind_Video" xml:space="preserve"><value>Video</value></data>
+  <data name="AssetTypeFilter_Scope.Text" xml:space="preserve"><value>Counts are for the files in the open folder. Hiding a type also hides it in the tree.</value></data>
+  <data name="AssetGallery_CopyName" xml:space="preserve"><value>Copy file name</value></data>
+  <data name="AssetGallery_CopyPath" xml:space="preserve"><value>Copy relative path</value></data>
+  <data name="AssetPreview_SpriteSheet.Content" xml:space="preserve"><value>Sprite sheet</value></data>
+  <data name="AssetPreview_SpriteSheet.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show every frame at once in a grid of equal cells, each the size of the largest frame</value></data>
+  <data name="AssetPreview_Sheet" xml:space="preserve"><value>{0:N0} frames in {1:N0} columns and {2:N0} rows; each cell is {3:N0} × {4:N0} pixels</value></data>
+  <data name="AssetPreview_SheetTooLarge" xml:space="preserve"><value>These {0:N0} frames are too large to show together; showing one frame at a time.</value></data>
 </root>

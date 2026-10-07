@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.WinUI.Localization;
 
 namespace BethesdaMultitool;
@@ -20,9 +21,13 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
+    /// <summary>Transparent source pixels between sprite-sheet cells.</summary>
+    private const int ImageSheetGutter = 1;
+
     private readonly LatestOnlyJob _imageLoad = new();
     private AssetImagePreview? _imagePreview;
     private byte[][]? _imageFramesBgra;
+    private SpriteSheetLayout? _imageSheetLayout;
     private int _imageFrameIndex;
     private bool _updatingImageFrame;
     private bool _mirroringTreeSelection;
@@ -134,6 +139,7 @@ public sealed partial class AssetBrowserTab
 
         _imagePreview = preview;
         _imageFramesBgra = frames;
+        _imageSheetLayout = null;
         _updatingImageFrame = true;
         try
         {
@@ -142,7 +148,9 @@ public sealed partial class AssetBrowserTab
         }
         finally { _updatingImageFrame = false; }
         ImageFramePanel.Visibility = frames.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-        ShowImageFrame(0);
+        // The sheet choice persists across selections: the next multi-frame picture opens the way the last one was left.
+        if (frames.Length > 1 && ImageSheetToggle.IsChecked == true) ShowImageSheet();
+        else ShowImageFrame(0);
     }
 
     /// <summary>Builds the bitmap for one retained frame and describes it in the status line.</summary>
@@ -154,6 +162,8 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
+        _imageSheetLayout = null;
+        ImageFrame.IsEnabled = true;
         _imageFrameIndex = index;
         var frame = preview.Frames[index];
         ImagePreview.SetSource(AssetBitmapFactory.FromPremultipliedBgra(frame.Width, frame.Height, frames[index]));
@@ -188,12 +198,94 @@ public sealed partial class AssetBrowserTab
         if (index != _imageFrameIndex) ShowImageFrame(index);
     }
 
+    /// <summary>
+    ///     Shows every retained frame at once in equal cells laid out for the current pane, or keeps the single
+    ///     frame and says why when the sheet would exceed <see cref="SpriteSheetLayout.MaximumPixels" />.
+    /// </summary>
+    /// <remarks>
+    ///     A layout equal to the one on screen is not rebuilt, so a resize that keeps the arrangement keeps the
+    ///     bitmap and the user's zoom and pan. The frames are already premultiplied BGRA; the composer copies whole
+    ///     pixels, so no conversion runs here.
+    /// </remarks>
+    private void ShowImageSheet()
+    {
+        if (_imagePreview is not { } preview || _imageFramesBgra is not { } frames || frames.Length < 2) return;
+        var (viewportWidth, viewportHeight) = ImageSheetViewport();
+        var scale = XamlRoot?.RasterizationScale ?? 1.0;
+        var sizes = preview.Frames.Select(frame => (frame.Width, frame.Height)).ToArray();
+        var layout = SpriteSheetLayout.ForViewport(sizes, viewportWidth * scale, viewportHeight * scale,
+            ImageSheetGutter);
+        if (layout is null)
+        {
+            ShowImageFrame(_imageFrameIndex);
+            RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_SheetTooLarge", frames.Length);
+            return;
+        }
+
+        if (layout.Equals(_imageSheetLayout)) return;
+        var sheet = SpriteSheetComposer.Compose(layout,
+            preview.Frames.Select((frame, index) => (frame.Width, frame.Height, frames[index])).ToArray());
+        _imageSheetLayout = layout;
+        ImageFrame.IsEnabled = false;
+        ImagePreview.SetSource(AssetBitmapFactory.FromPremultipliedBgra(layout.Width, layout.Height, sheet));
+        ImagePreview.Visibility = Visibility.Visible;
+        RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_Sheet", frames.Length, layout.Columns,
+            layout.Rows, layout.CellWidth, layout.CellHeight);
+    }
+
+    /// <summary>Switches between one frame at a time and the sprite sheet for the picture on screen.</summary>
+    /// <param name="sender">The sprite-sheet toggle.</param>
+    /// <param name="args">The checked-state change.</param>
+    private void ImageSheetToggle_Changed(object sender, RoutedEventArgs args)
+    {
+        if (_disposed || _imageFramesBgra is null) return;
+        if (ImageSheetToggle.IsChecked == true) ShowImageSheet();
+        else ShowImageFrame(_imageFrameIndex);
+    }
+
+    /// <summary>Lays the sheet out again when the pane is resized; an unchanged arrangement is kept as it is.</summary>
+    /// <param name="sender">The image surface.</param>
+    /// <param name="args">The size change.</param>
+    private void ImagePreview_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (_disposed || _imageSheetLayout is null) return;
+        ShowImageSheet();
+    }
+
+    /// <summary>
+    ///     The area the image surface fits pictures into, in DIPs: its named scrolling viewport, which excludes the
+    ///     surface's own zoom toolbar, or the whole surface if that part is not found.
+    /// </summary>
+    /// <returns>The viewport's width and height.</returns>
+    /// <remarks>Interim lookup by the Shared template's part name until the control exposes its viewport size.</remarks>
+    private (double Width, double Height) ImageSheetViewport()
+    {
+        FrameworkElement viewport = ImagePreview;
+        var pending = new Stack<DependencyObject>();
+        pending.Push(ImagePreview);
+        while (pending.TryPop(out var current))
+        {
+            if (current is FrameworkElement { Name: "Scroller" } named && !ReferenceEquals(named, ImagePreview))
+            {
+                viewport = named;
+                break;
+            }
+
+            for (var child = VisualTreeHelper.GetChildrenCount(current) - 1; child >= 0; child--)
+                pending.Push(VisualTreeHelper.GetChild(current, child));
+        }
+
+        return (viewport.ActualWidth, viewport.ActualHeight);
+    }
+
     /// <summary>Cancels a pending decode and drops the retained frames and the image surface.</summary>
     private void HideImage()
     {
         _imageLoad.Cancel();
         _imagePreview = null;
         _imageFramesBgra = null;
+        _imageSheetLayout = null;
+        ImageFrame.IsEnabled = true;
         _imageFrameIndex = 0;
         ImagePreview.Clear();
         ImagePreview.Visibility = Visibility.Collapsed;

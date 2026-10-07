@@ -12,6 +12,7 @@ namespace BethesdaMultitool;
 public sealed partial class AssetBrowserTab
 {
     private readonly Dictionary<AssetNode, AssetGalleryItem> _galleryTiles = new(ReferenceEqualityComparer.Instance);
+    private AssetGalleryContextMenu? _galleryContextMenu;
     private AssetGalleryProjection? _galleryProjection;
     private DisplayLanguage? _galleryLanguage;
     private Task _galleryInitialization = Task.CompletedTask;
@@ -35,6 +36,8 @@ public sealed partial class AssetBrowserTab
         AssetGalleryView.ThumbnailRequested += GalleryThumbnailRequested;
         AssetGalleryFilter.SearchChanged += GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed += GallerySettingsFailed;
+        _galleryContextMenu = new AssetGalleryContextMenu(AssetGalleryView.ItemsView, IsCurrentGalleryTile,
+            () => _galleryLanguage?.Catalog);
         _galleryInitialization = InitializeGallerySettingsAsync(localization);
     }
 
@@ -61,7 +64,10 @@ public sealed partial class AssetBrowserTab
         _galleryProjection = new AssetGalleryProjection(_selection!, AssetGalleryFilter.Query, _kindFilter);
     }
 
-    /// <summary>Reuses tiles within one folder and changes scope only to original current-source direct children.</summary>
+    /// <summary>
+    ///     Reuses tiles within one folder and changes scope only to original current-source direct children; a new
+    ///     folder also re-counts the type filter, whose counts describe the open folder.
+    /// </summary>
     /// <param name="folder">The exact selected source folder.</param>
     private void ShowGallery(AssetNode folder)
     {
@@ -71,6 +77,7 @@ public sealed partial class AssetBrowserTab
             ReleaseGalleryTiles();
             foreach (var node in projection.Items)
                 _galleryTiles.Add(node, new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked));
+            RefreshKindCounts();
         }
         SynchronizeGallery();
         UpdateGalleryStatus();
@@ -141,9 +148,15 @@ public sealed partial class AssetBrowserTab
     /// <param name="tile">The realized adapter supplied by Shared.</param>
     private void GalleryThumbnailRequested(object? sender, ThumbnailTile tile)
     {
-        if (tile is AssetGalleryItem item && IsCurrentAssetNode(item.Node) &&
-            _galleryTiles.TryGetValue(item.Node, out var current) && ReferenceEquals(item, current)) _loader?.Request(item);
+        if (tile is AssetGalleryItem item && IsCurrentGalleryTile(item)) _loader?.Request(item);
     }
+
+    /// <summary>Whether a tile is the exact current-source tile for its node, so a recycled or stale tile is ignored.</summary>
+    /// <param name="item">A tile supplied by a native gallery event.</param>
+    /// <returns>True only for the tile this source's current folder created for that node.</returns>
+    private bool IsCurrentGalleryTile(AssetGalleryItem item) =>
+        IsCurrentAssetNode(item.Node) && _galleryTiles.TryGetValue(item.Node, out var current) &&
+        ReferenceEquals(item, current);
 
     /// <summary>Refreshes row metadata in place after a live language change without recreating artwork or selection.</summary>
     /// <param name="sender">The borrowed display language.</param>
@@ -213,6 +226,8 @@ public sealed partial class AssetBrowserTab
     private async Task DisposeGalleryAsync()
     {
         if (_galleryLanguage is not null) _galleryLanguage.Changed -= GalleryLanguageChanged;
+        _galleryContextMenu?.Dispose();
+        _galleryContextMenu = null;
         AssetGalleryView.ThumbnailRequested -= GalleryThumbnailRequested;
         AssetGalleryView.ItemsView.SelectionChanged -= GallerySelectionChanged;
         AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
