@@ -18,6 +18,7 @@ public sealed class CliJsonOutputModeTests
     [InlineData("esm", "packages", "a.esm", "-f:JSON")]
     [InlineData("lip", "inspect", "a.lip", "--json")]
     [InlineData("lip", "inspect", "a.lip", "--samples")]
+    [InlineData("tri", "inspect", "a.tri", "--data")]
     [InlineData("esm", "actor-details", "a.esm", "0x00000100")]
     [InlineData("esm", "terminal-graph", "a.esm", "0x00000100")]
     [InlineData("esm", "terminal-graph", "a.esm", "0x00000100", "--format", "dot")]
@@ -36,6 +37,7 @@ public sealed class CliJsonOutputModeTests
     [InlineData("esm", "semdiff", "a.esm", "b.esm", "-f", "json")]
     [InlineData("dmp", "probe-shifts", "a.dmp", "--json", "report.json")]
     [InlineData("lip", "inspect", "a.lip", "--json:false")]
+    [InlineData("tri", "inspect", "a.tri", "--data:false")]
     public void Other_arguments_do_not_request_json(params string[] args)
     {
         Assert.False(Program.RequestsJsonOutput(args));

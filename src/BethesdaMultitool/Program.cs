@@ -53,6 +53,7 @@ public static class Program
         "audio",
         "lip",
         "tri",
+        "egm",
         "video",
         "export",
         "mesh",
@@ -274,6 +275,7 @@ public static class Program
         rootCommand.Subcommands.Add(AudioCommand.Create());
         rootCommand.Subcommands.Add(LipCommand.Create());
         rootCommand.Subcommands.Add(BethesdaMultitool.CLI.Commands.FaceGen.TriCommand.Create());
+        rootCommand.Subcommands.Add(BethesdaMultitool.CLI.Commands.FaceGen.EgmCommand.Create());
         rootCommand.Subcommands.Add(VideoCommand.Create());
         rootCommand.Subcommands.Add(ExportCommand.Create());
         rootCommand.Subcommands.Add(CLI.Commands.Mesh.MeshCommand.Create());
@@ -313,9 +315,10 @@ public static class Program
                 return true;
             }
 
+            // An inspect command's complete-data switch (lip --samples, tri and egm --data) also writes one document.
             if (result.Option is Option<bool> json &&
                 (json.Name == "--json" || json.Aliases.Contains("--json") ||
-                 json.Name == "--samples" && parseResult.CommandResult.Command.Name == "inspect") &&
+                 (json.Name is "--samples" or "--data") && parseResult.CommandResult.Command.Name == "inspect") &&
                 result.GetValueOrDefault<bool>())
             {
                 return true;

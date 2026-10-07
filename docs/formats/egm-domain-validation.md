@@ -15,6 +15,26 @@ validated with wide arithmetic before mode allocation; non-finite scales and
 scaled packed displacements fail explicitly. Unknown basis values remain
 inspectable identities rather than being silently assigned a game profile.
 
+## Command-line inspection
+
+```text
+btool egm inspect <file.egm>
+btool egm inspect <file.egm> --json
+btool egm inspect <file.egm> --data > <inspection.json>
+```
+
+The text form prints the vertex and mode counts, the geometry basis key,
+the source SHA-256 and the encoded size. `--json` writes one
+`bethesda-multitool/egm-inspection` document (`schemaVersion` 1) with every
+header field and the reserved bytes, then each family's modes in source
+order with index, scale, exact float32 scale bits and packed component
+count. `--data` implies `--json` and adds every packed XYZ value in source
+order, so the document rebuilds the accepted file byte for byte. The basis
+key stays an opaque identity: the command assigns no game, actor profile,
+coordinate frame or TRI/NIF binding. A file that cannot be read or is not
+an accepted EGM writes one diagnostic to stderr and exits 1 before anything
+reaches stdout.
+
 ## Explicit source and shape domain
 
 `EgmShapeDomain.Create` requires the selected TRI and EGM documents, an
@@ -85,6 +105,23 @@ That is a future integration seam. It still requires source/basis validation,
 explicit part binding and preservation of morph-before-skin behavior. No LIP
 alias, audio origin, face-animation renderer hook or Xbox-endian format support
 is introduced here.
+
+## Legacy render compatibility adapter
+
+`EgmLegacyRenderAdapter.ComputeAccumulatedDeltas` evaluates a strict
+`EgmDocument` with the ordinary pre-skin policy of
+`FaceGenMeshMorpher.ComputeAccumulatedDeltas`: the destination is the
+smaller of the requested and source vertex counts, each family uses the
+shorter of its modes and its coefficients, coefficients below `1e-7` in
+magnitude are skipped, and the result is null unless a component exceeds
+`1e-9` in magnitude. For finite inputs whose sums stay finite it is
+bit-identical to the legacy evaluator, which remains unchanged as its
+oracle. Where the legacy evaluator would pass a non-finite displacement to
+the mesh, or return none at all because a NaN coefficient poisoned every
+component, the adapter fails instead. It is neither the packed-head policy
+of `FaceGenPackedHeadMorpher` nor the diagnostic shape domain above, and it
+establishes no coefficient provenance. No renderer or export path calls it
+yet: production still reads EGM through `EgmParser`.
 
 ## Authored method costs
 
