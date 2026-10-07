@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     stripped and any cell that references them falls back to the engine default — a
 ///     render-mismatch crash on cell entry for proto-only worldspaces.
 /// </summary>
-public record ImageSpaceRecord
+public record ImageSpaceRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
 
@@ -58,7 +58,7 @@ public record ImageSpaceRecord
 ///     152-byte layout; old 132/148-byte layouts normalize the omitted SkinDimmer to 1.
 ///     A split 36-byte compatibility HNAM supplies only the first nine values.
 /// </summary>
-public record ImageSpaceHdr
+public record ImageSpaceHdr : IReflectedEsmModel
 {
     public float EyeAdaptSpeed { get; init; }
     public float BlurRadius { get; init; }
@@ -82,7 +82,7 @@ public record ImageSpaceHdr
 ///     positions 1/4/5/8 change meaning between the two families. Nullable fields were not present in
 ///     the legacy packed ENAM layout and therefore remain absent instead of receiving invented defaults.
 /// </summary>
-public sealed record ImageSpaceModernHdr
+public sealed record ImageSpaceModernHdr : IReflectedEsmModel
 {
     public ImageSpaceModernFamily Family { get; init; }
     public bool IsLegacyPackedEnam { get; init; }
@@ -109,14 +109,14 @@ public sealed record ImageSpaceModernHdr
 public sealed record ImageSpacePackedData(
     ImageSpaceModernHdr Hdr,
     ImageSpaceCinematic Cinematic,
-    ImageSpaceTint Tint);
+    ImageSpaceTint Tint) : IReflectedEsmModel;
 
 /// <summary>
 ///     Modern IMGS DNAM. Bytes 12..13 are authored padding and bytes 14..15 are a U16 sky/blur
 ///     radius, so treating this payload as a float array loses data. FO4-family records append two
 ///     vignette floats. RawData preserves any future trailing bytes.
 /// </summary>
-public sealed record ImageSpaceDepthOfField
+public sealed record ImageSpaceDepthOfField : IReflectedEsmModel
 {
     public float Strength { get; init; }
     public float Distance { get; init; }
@@ -134,7 +134,7 @@ public sealed record ImageSpaceDepthOfField
 ///     the FO3/FNV DNAM cinematic block additionally authors the contrast pivot ("Avg Lum Value",
 ///     applied as <c>Contrast·(Brightness·c − pivot) + pivot</c> in the engine's HDR blend-in shader).
 /// </summary>
-public record ImageSpaceCinematic
+public record ImageSpaceCinematic : IReflectedEsmModel
 {
     /// <summary>
     ///     Whether the source layout contains the FO3/FNV terminal flag-bearing dword.
@@ -173,7 +173,7 @@ public enum ImageSpaceCinematicFlags : byte
 }
 
 /// <summary>IMGS TNAM payload (16 bytes, 4 LE floats: Amount, Red, Green, Blue).</summary>
-public record ImageSpaceTint
+public record ImageSpaceTint : IReflectedEsmModel
 {
     public float Amount { get; init; }
     public float Red { get; init; }
@@ -195,7 +195,7 @@ public record ImageSpaceTint
 ///         148/152-byte source.
 ///     </para>
 /// </summary>
-public sealed record ImageSpaceClassicData
+public sealed record ImageSpaceClassicData : IReflectedEsmModel
 {
     public required ImageSpaceClassicDnamLayout SourceLayout { get; init; }
 
@@ -232,17 +232,17 @@ public enum ImageSpaceClassicDnamLayout
 public sealed record ImageSpaceClassicBloom(
     float BlurRadius,
     float AlphaAddInterior,
-    float AlphaAddExterior);
+    float AlphaAddExterior) : IReflectedEsmModel;
 
 /// <summary>Classic packed-DNAM Get Hit block (three floats).</summary>
 public sealed record ImageSpaceClassicGetHit(
     float BlurRadius,
     float BlurDampingConstant,
-    float DampingConstant);
+    float DampingConstant) : IReflectedEsmModel;
 
 /// <summary>Classic packed-DNAM Night Eye block (RGB plus brightness).</summary>
 public sealed record ImageSpaceClassicNightEye(
     float Red,
     float Green,
     float Blue,
-    float Brightness);
+    float Brightness) : IReflectedEsmModel;

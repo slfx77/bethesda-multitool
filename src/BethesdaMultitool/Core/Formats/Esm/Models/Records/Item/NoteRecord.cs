@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Parsed Note record.
 ///     Aggregates data from NOTE main record header, EDID, FULL, and text content.
 /// </summary>
-public record NoteRecord
+public record NoteRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the NOTE record.</summary>
     public uint FormId { get; init; }

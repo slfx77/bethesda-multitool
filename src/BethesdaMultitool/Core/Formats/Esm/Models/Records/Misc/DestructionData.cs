@@ -21,7 +21,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 public sealed record DestructionData(
     int Health,
     byte Flags,
-    IReadOnlyList<DestructionStage> Stages);
+    IReadOnlyList<DestructionStage> Stages) : IReflectedEsmModel;
 
 /// <summary>
 ///     One destruction stage. Field order follows the runtime
@@ -37,4 +37,4 @@ public sealed record DestructionStage(
     uint ExplosionFormId,
     uint DebrisFormId,
     int DebrisCount,
-    string? ReplacementModel);
+    string? ReplacementModel) : IReflectedEsmModel;

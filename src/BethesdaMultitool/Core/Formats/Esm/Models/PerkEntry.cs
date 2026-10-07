@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 /// <summary>
 ///     Perk entry data from PRKE/PRKC/EPFT chains.
 /// </summary>
-public record PerkEntry
+public record PerkEntry : IReflectedEsmModel
 {
     /// <summary>Entry type (0=Quest Stage, 1=Ability, 2=Entry Point).</summary>
     public byte Type { get; init; }

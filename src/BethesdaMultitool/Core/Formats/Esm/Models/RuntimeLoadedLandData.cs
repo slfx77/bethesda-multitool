@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Runtime LoadedLandData structure containing cell coordinates for heightmap stitching.
 ///     Read from TESObjectLAND.pLoadedData pointer at runtime offset +56.
 /// </summary>
-public record RuntimeLoadedLandData
+public record RuntimeLoadedLandData : IReflectedEsmModel
 {
     /// <summary>FormID of the parent LAND record.</summary>
     public uint FormId { get; init; }
@@ -56,7 +56,7 @@ public record RuntimeLoadedLandData
 ///     Diagnostic snapshot of TESObjectLAND::LoadedLandData pointer fields.
 ///     These values are intentionally observational; terrain reconstruction does not depend on them.
 /// </summary>
-public record RuntimeLoadedLandDiagnostics
+public record RuntimeLoadedLandDiagnostics : IReflectedEsmModel
 {
     public RuntimePointerDiagnostic Mesh { get; init; } = RuntimePointerDiagnostic.Empty;
 
@@ -93,7 +93,7 @@ public record RuntimeLoadedLandDiagnostics
 ///     Diagnostic state of a runtime pointer read from a DMP: its value plus whether it (and its target) map to a
 ///     file offset.
 /// </summary>
-public record RuntimePointerDiagnostic
+public record RuntimePointerDiagnostic : IReflectedEsmModel
 {
     public static RuntimePointerDiagnostic Empty { get; } = new();
 
@@ -113,7 +113,7 @@ public record RuntimePointerDiagnostic
 }
 
 /// <summary>Diagnostic for one runtime per-quadrant landscape-texture pointer and its resolved LTEX FormID.</summary>
-public record RuntimeLandTexturePointerDiagnostic
+public record RuntimeLandTexturePointerDiagnostic : IReflectedEsmModel
 {
     public int Quadrant { get; init; }
 
@@ -123,7 +123,7 @@ public record RuntimeLandTexturePointerDiagnostic
 }
 
 /// <summary>Diagnostic for a runtime per-quadrant array of landscape-texture pointers (sampled vs. resolved counts).</summary>
-public record RuntimeLandTextureArrayDiagnostic
+public record RuntimeLandTextureArrayDiagnostic : IReflectedEsmModel
 {
     public int Quadrant { get; init; }
 
@@ -140,7 +140,7 @@ public record RuntimeLandTextureArrayDiagnostic
 ///     Diagnostic for a runtime per-quadrant texture-blend percentage array (how many samples fall in normal/unit
 ///     range).
 /// </summary>
-public record RuntimePercentArrayDiagnostic
+public record RuntimePercentArrayDiagnostic : IReflectedEsmModel
 {
     public int Quadrant { get; init; }
 

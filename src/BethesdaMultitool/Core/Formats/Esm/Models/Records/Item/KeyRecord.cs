@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 /// <summary>
 ///     Parsed Key record.
 /// </summary>
-public record KeyRecord
+public record KeyRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the key record.</summary>
     public uint FormId { get; init; }

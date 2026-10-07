@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///     VHGT heightmap data from a LAND record.
 ///     Contains 33×33 = 1089 height values.
 /// </summary>
-public record LandHeightmap
+public record LandHeightmap : IReflectedEsmModel
 {
     private readonly float[,]? _exactHeights;
 

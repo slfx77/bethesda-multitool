@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 ///     Package target from PTDT/PTD2 subrecord (16 bytes).
 ///     Defines what the AI package targets.
 /// </summary>
-public record PackageTarget
+public record PackageTarget : IReflectedEsmModel
 {
     /// <summary>Target type: 0=Specific Reference, 1=Object ID, 2=Object Type, 3=Linked Reference.</summary>
     public byte Type { get; init; }

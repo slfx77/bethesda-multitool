@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 ///     Data extracted from a runtime TESTopicInfo C++ struct in the crash dump.
 ///     Intermediate record used during dialogue parsing before merging with ESM data.
 /// </summary>
-public record RuntimeDialogueInfo
+public record RuntimeDialogueInfo : IReflectedEsmModel
 {
     /// <summary>FormID from the runtime struct (validated against hash table).</summary>
     public uint FormId { get; init; }

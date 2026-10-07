@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 ///     Package location from PLDT/PLD2 subrecord (12 bytes): a one-byte type plus three pad bytes, a
 ///     four-byte union whose meaning the type selects, and a signed radius.
 /// </summary>
-public record PackageLocation
+public record PackageLocation : IReflectedEsmModel
 {
     /// <summary>
     ///     Location type, from xEdit's FNV PLDT enum (<c>wbDefinitionsFNV.pas</c>): 0=Near Reference,

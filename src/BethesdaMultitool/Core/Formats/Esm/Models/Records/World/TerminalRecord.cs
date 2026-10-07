@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 /// <summary>
 ///     Parsed Terminal record.
 /// </summary>
-public record TerminalRecord
+public record TerminalRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the terminal record.</summary>
     public uint FormId { get; init; }

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///     Runtime worldspace data extracted from a TESWorldSpace struct in an Xbox 360 memory dump.
 ///     Contains the cell map (grid → cell FormID mapping) and persistent cell identification.
 /// </summary>
-public record RuntimeWorldspaceData
+public record RuntimeWorldspaceData : IReflectedEsmModel
 {
     /// <summary>FormID of the TESWorldSpace.</summary>
     public uint FormId { get; init; }

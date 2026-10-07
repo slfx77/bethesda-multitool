@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Aggregates data from ARMO main record header, DATA (12 bytes), DNAM (12 bytes),
 ///     BMDT (8 bytes), ETYP (4 bytes).
 /// </summary>
-public record ArmorRecord
+public record ArmorRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the armor record.</summary>
     public uint FormId { get; init; }

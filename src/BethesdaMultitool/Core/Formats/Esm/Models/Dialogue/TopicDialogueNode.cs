@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 /// <summary>
 ///     A dialogue topic containing an ordered chain of INFO responses.
 /// </summary>
-public record TopicDialogueNode
+public record TopicDialogueNode : IReflectedEsmModel
 {
     /// <summary>The parsed topic record (may be null for runtime-only topics).</summary>
     public DialogTopicRecord? Topic { get; init; }

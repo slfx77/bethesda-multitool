@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models;
@@ -25,9 +26,28 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///         they know, per field, which zeros are real. Where such a merger exists it still runs and
 ///         still wins; this is the general fallback for the many types that never got one.
 ///     </para>
+///     <para>
+///         <b>Why it is generic.</b> The union reads each model type's public properties and its copy
+///         constructor through reflection. It takes the type from <c>typeof(T)</c> of a type parameter
+///         annotated with <see cref="ModelMembers" />, never from <c>GetType()</c> on an untyped value, so
+///         the trimmer can prove those members survive in the published executable; and it refuses an
+///         instance of a type derived from <c>T</c>, which it would otherwise score, fill and copy as a
+///         <c>T</c>, dropping the members only the derived type declares.
+///     </para>
 /// </summary>
 internal static class RecordModelUnion
 {
+    /// <summary>
+    ///     The members the union reads on a model type: its public properties, which it scores and
+    ///     fills, and its constructors, among them the protected copy constructor every record
+    ///     declares. Every type parameter that reaches <see cref="Score{T}(T)" /> or
+    ///     <see cref="Fill{T}(T, T)" /> carries this annotation.
+    /// </summary>
+    internal const DynamicallyAccessedMemberTypes ModelMembers =
+        DynamicallyAccessedMemberTypes.PublicProperties
+        | DynamicallyAccessedMemberTypes.PublicConstructors
+        | DynamicallyAccessedMemberTypes.NonPublicConstructors;
+
     private static readonly ConcurrentDictionary<Type, TypePlan> Plans = new();
 
     /// <summary>
@@ -49,11 +69,19 @@ internal static class RecordModelUnion
     ///     a resolved EditorID counts double because a record without one cannot be named, matched
     ///     to a master, or meaningfully reviewed.
     /// </summary>
-    public static int Score(object model)
+    /// <typeparam name="T">The model type; <paramref name="model" /> must be exactly this type.</typeparam>
+    /// <param name="model">The capture to score.</param>
+    /// <returns>One point per populated fillable member, two for a populated EditorID.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     <paramref name="model" /> is an instance of a type derived from <typeparamref name="T" />.
+    /// </exception>
+    public static int Score<[DynamicallyAccessedMembers(ModelMembers)] T>(T model)
+        where T : class, IReflectedEsmModel
     {
         ArgumentNullException.ThrowIfNull(model);
+        RequireExactType(model, typeof(T));
 
-        var plan = Plans.GetOrAdd(model.GetType(), BuildPlan);
+        var plan = PlanFor<T>();
         var score = 0;
         foreach (var property in plan.Fillable)
         {
@@ -72,18 +100,26 @@ internal static class RecordModelUnion
     ///     are not the same type, when the type is not a copyable record, or when nothing was
     ///     missing — so a caller can use reference equality to tell whether a merge happened.
     /// </summary>
-    public static object Fill(object primary, object secondary)
+    /// <typeparam name="T">The model type; two captures of the same type must be exactly this type.</typeparam>
+    /// <param name="primary">The capture that leads: none of its set members is overwritten.</param>
+    /// <param name="secondary">The capture that fills what <paramref name="primary" /> left unset.</param>
+    /// <returns>The merged copy, or <paramref name="primary" /> itself when nothing was merged.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     The two captures share a runtime type derived from <typeparamref name="T" />.
+    /// </exception>
+    public static T Fill<[DynamicallyAccessedMembers(ModelMembers)] T>(T primary, T secondary)
+        where T : class, IReflectedEsmModel
     {
         ArgumentNullException.ThrowIfNull(primary);
         ArgumentNullException.ThrowIfNull(secondary);
 
-        var type = primary.GetType();
-        if (type != secondary.GetType())
+        if (primary.GetType() != secondary.GetType())
         {
             return primary;
         }
 
-        var plan = Plans.GetOrAdd(type, BuildPlan);
+        RequireExactType(primary, typeof(T));
+        var plan = PlanFor<T>();
         if (plan.CopyConstructor == null)
         {
             return primary;
@@ -119,7 +155,7 @@ internal static class RecordModelUnion
         // The record copy constructor shallow-copies, so reference members are shared with the
         // original. That is safe here because members are only ever replaced wholesale, never
         // mutated in place — but it is why nothing below reaches into a copied collection.
-        var merged = plan.CopyConstructor.Invoke([primary]);
+        var merged = (T)plan.CopyConstructor.Invoke([primary]);
         if (pending != null)
         {
             foreach (var (property, value) in pending)
@@ -139,6 +175,36 @@ internal static class RecordModelUnion
         }
 
         return merged;
+    }
+
+    /// <summary>
+    ///     Refuses an instance whose runtime type is not exactly <paramref name="expected" />. The plan
+    ///     of <paramref name="expected" /> lists only its own members, so an instance of a derived type
+    ///     would be scored without, and copied without, the members only the derived type declares.
+    ///     No union model type has a derived type today; this keeps one from being sliced silently.
+    /// </summary>
+    private static void RequireExactType(object model, Type expected)
+    {
+        var actual = model.GetType();
+        if (actual != expected)
+        {
+            throw new InvalidOperationException(
+                $"RecordModelUnion reads the members of {expected.FullName}, so it cannot score or fill an " +
+                $"instance of the derived type {actual.FullName}.");
+        }
+    }
+
+    /// <summary>
+    ///     The cached plan of <typeparamref name="T" />. It is built from <c>typeof(T)</c>, whose
+    ///     annotation is what proves to the trimmer that <see cref="BuildPlan" /> reflects only over
+    ///     members it keeps, and it is added by value: a <see cref="BuildPlan" /> delegate would hide
+    ///     that annotation. A racing first use may build a plan twice; both are identical.
+    /// </summary>
+    private static TypePlan PlanFor<[DynamicallyAccessedMembers(ModelMembers)] T>()
+        where T : class, IReflectedEsmModel
+    {
+        var type = typeof(T);
+        return Plans.TryGetValue(type, out var plan) ? plan : Plans.GetOrAdd(type, BuildPlan(type));
     }
 
     /// <summary>
@@ -185,7 +251,7 @@ internal static class RecordModelUnion
         };
     }
 
-    private static TypePlan BuildPlan(Type type)
+    private static TypePlan BuildPlan([DynamicallyAccessedMembers(ModelMembers)] Type type)
     {
         var fillable = new List<PropertyInfo>();
         PropertyInfo? offset = null;

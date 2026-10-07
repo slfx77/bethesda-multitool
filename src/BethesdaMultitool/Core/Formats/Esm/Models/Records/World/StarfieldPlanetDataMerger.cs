@@ -22,7 +22,7 @@ internal sealed record StarfieldPlanetDataMergeResult(
     IReadOnlyList<StarfieldPlanetWorldspaceEntry>? EffectiveWorldspaces,
     int? FailureRecordIndex = null,
     int? FailureDeltaIndex = null,
-    string? FailureDetail = null)
+    string? FailureDetail = null) : IReflectedEsmModel
 {
     internal bool IsResolved =>
         Status == StarfieldPlanetDataMergeStatus.Resolved && EffectiveWorldspaces is not null;

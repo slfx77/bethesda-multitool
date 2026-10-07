@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     subrecord's water FormID; the engine treats PWAT placements as instances of the
 ///     referenced water type with the embedded flags as per-placement overrides.
 /// </summary>
-public record PlaceableWaterRecord
+public record PlaceableWaterRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
 

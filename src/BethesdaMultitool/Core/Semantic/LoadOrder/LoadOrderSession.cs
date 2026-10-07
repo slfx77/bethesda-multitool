@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Text.Json;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
@@ -29,7 +28,7 @@ internal sealed class LoadOrderSession
         {
             throw new NotSupportedException("Typed load-order inspection supports at most 128 loaded/reserved slots: the current script model reserves the high bit for SCRV local-variable indexes. Raw refs supports up to 255 slots.");
         }
-        var selected = await LoadOrderSelectionView.LoadAsync(order, cancellationToken);
+        var selected = await LoadOrderSelectionView.LoadAsync(order, cancellationToken: cancellationToken);
         return new(order, selected.Index, selected.Records);
     }
 
@@ -40,22 +39,11 @@ internal sealed class LoadOrderSession
         var excluded = index.Records.Values.Where(r => r.DeletedByWinner || r.TypeConflict || r.HasAmbiguousWinningRecords)
             .Select(r => r.LoadOrderFormId).ToHashSet();
         if (excluded.Count == 0) { return records; }
-        // This mirrors the existing collection rebaser's model reflection. Only top-level record
-        // lists are filtered; references retain their IDs so missing/deleted targets remain visible.
-        foreach (var property in typeof(RecordCollection).GetProperties())
+        // Only top-level record lists are filtered, through the generated RecordCollectionRecordLists table (no
+        // reflection); references retain their IDs so missing/deleted targets remain visible.
+        foreach (var recordList in RecordCollectionRecordLists.All)
         {
-            if (!property.PropertyType.IsGenericType ||
-                property.PropertyType.GetGenericTypeDefinition() != typeof(List<>) ||
-                property.GetValue(records) is not IList list)
-            {
-                continue;
-            }
-            var idProperty = property.PropertyType.GetGenericArguments()[0].GetProperty("FormId");
-            if (idProperty?.PropertyType != typeof(uint)) { continue; }
-            for (var i = list.Count - 1; i >= 0; i--)
-            {
-                if (idProperty.GetValue(list[i]) is uint id && excluded.Contains(id)) { list.RemoveAt(i); }
-            }
+            recordList.RemoveWhere(records, excluded.Contains);
         }
         foreach (var cell in records.Cells) { cell.PlacedObjects.RemoveAll(r => excluded.Contains(r.FormId)); }
         foreach (var id in excluded)

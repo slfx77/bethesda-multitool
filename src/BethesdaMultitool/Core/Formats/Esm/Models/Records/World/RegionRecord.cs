@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     content (sounds, weather, spawns) when the player is inside. PDB struct:
 ///     TESRegion (72 bytes, FormType 0x37).
 /// </summary>
-public record RegionRecord
+public record RegionRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }
@@ -75,7 +75,7 @@ public record RegionRecord
 ///     One RDWT weather-type entry: a candidate weather for this region with a
 ///     selection chance and an optional GLOB FormID that gates it.
 /// </summary>
-public readonly record struct RegionWeatherType(uint WeatherFormId, uint Chance, uint GlobalFormId);
+public readonly record struct RegionWeatherType(uint WeatherFormId, uint Chance, uint GlobalFormId) : IReflectedEsmModel;
 
 /// <summary>
 ///     One authored REGN area. RPLI stores the edge-falloff distance and RPLD stores the
@@ -83,10 +83,10 @@ public readonly record struct RegionWeatherType(uint WeatherFormId, uint Chance,
 /// </summary>
 public readonly record struct RegionArea(
     uint EdgeFalloff,
-    IReadOnlyList<RegionPoint> Points);
+    IReadOnlyList<RegionPoint> Points) : IReflectedEsmModel;
 
 /// <summary>One world-space XY vertex from a REGN RPLD point list.</summary>
-public readonly record struct RegionPoint(float X, float Y);
+public readonly record struct RegionPoint(float X, float Y) : IReflectedEsmModel;
 
 /// <summary>
 ///     One RDAT region-data tuple. Header is 8 bytes: uint32 Type + uint32 Flags
@@ -96,10 +96,10 @@ public readonly record struct RegionPoint(float X, float Y);
 public readonly record struct RegionDataBlock(
     uint Type,
     uint Flags,
-    List<RegionSubrecord> Payload);
+    List<RegionSubrecord> Payload) : IReflectedEsmModel;
 
 /// <summary>
 ///     A single typed subrecord that follows an RDAT header (RDOT/RDMP/RDGS/RDMD/RDSD/RDWT).
 ///     Captured verbatim — neither the parser nor the encoder interprets the bytes.
 /// </summary>
-public readonly record struct RegionSubrecord(string Signature, byte[] Bytes);
+public readonly record struct RegionSubrecord(string Signature, byte[] Bytes) : IReflectedEsmModel;

@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     RNAM is result text, INAM links a display NOTE, TNAM links a sub-terminal, and the
 ///     result script is embedded inline. Conditions (CTDA) filter when the item is visible.
 /// </summary>
-public record TerminalMenuItem
+public record TerminalMenuItem : IReflectedEsmModel
 {
     /// <summary>Menu item text.</summary>
     public string? Text { get; init; }

@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 /// <summary>
 ///     Caravan Money (CMNY) record.
 /// </summary>
-public record CaravanMoneyRecord
+public record CaravanMoneyRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

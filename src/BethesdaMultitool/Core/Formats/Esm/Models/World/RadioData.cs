@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///     and the runtime <c>RADIO_DATA</c> carried by an <c>ExtraRadioData</c> node, which are the
 ///     same four fields in the same order and widths (16 bytes total).
 /// </summary>
-public sealed record RadioData
+public sealed record RadioData : IReflectedEsmModel
 {
     /// <summary>Broadcast radius in world units. Only meaningful when <see cref="RangeType" /> is Radius.</summary>
     public float Radius { get; init; }

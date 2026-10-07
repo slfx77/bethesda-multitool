@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     trigger conditions and loop behavior. PDB struct: TESIdleForm
 ///     (92 bytes, FormType 0x48).
 /// </summary>
-public record IdleAnimationRecord
+public record IdleAnimationRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

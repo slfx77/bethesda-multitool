@@ -8,7 +8,7 @@ public sealed record ScriptExternalVariableBinding(
     uint? ScriptFormId,
     string? Name,
     IReadOnlyList<uint> CandidateScripts,
-    IReadOnlyList<uint> OwnerChain)
+    IReadOnlyList<uint> OwnerChain) : IReflectedEsmModel
 {
     public string Summary => Status == "resolved"
         ? $"0x{OwnerFormId:X8}.var{VariableIndex} = {Name} (SCPT 0x{ScriptFormId:X8})"

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Runtime Editor ID entry extracted from the game's EditorID hash table.
 ///     Includes FormID association obtained by following TESForm pointers.
 /// </summary>
-public record RuntimeEditorIdEntry
+public record RuntimeEditorIdEntry : IReflectedEsmModel
 {
     /// <summary>The Editor ID string.</summary>
     public required string EditorId { get; init; }

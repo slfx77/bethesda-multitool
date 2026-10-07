@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Parsed Race record.
 ///     Aggregates data from RACE main record header, DATA (36 bytes), and related subrecords.
 /// </summary>
-public record RaceRecord
+public record RaceRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the race record.</summary>
     public uint FormId { get; init; }

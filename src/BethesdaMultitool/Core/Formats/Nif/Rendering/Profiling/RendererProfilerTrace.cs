@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.WorldData;
 
@@ -9,11 +8,6 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 internal static class RendererProfilerTrace
 {
     private static readonly Lock Sync = new();
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = false
-    };
 
     private static TextWriter? _writer;
     private static bool _ownsWriter;
@@ -91,6 +85,13 @@ internal static class RendererProfilerTrace
         }
     }
 
+    /// <summary>
+    ///     Writes one trace line: the event name, a round-trip timestamp and the session id, then
+    ///     <paramref name="fields" /> in order, through <see cref="RendererProfilerTraceJson" />, which
+    ///     reflects over nothing and so also writes in the trimmed CLI. No-op when no writer is configured.
+    /// </summary>
+    /// <param name="eventType">The event name, written as the <c>event</c> field.</param>
+    /// <param name="fields">The event's fields; a field named like a header field replaces it.</param>
     internal static void Event(string eventType, IReadOnlyDictionary<string, object?>? fields = null)
     {
         EnsureInitialized();
@@ -118,7 +119,7 @@ internal static class RendererProfilerTrace
                 }
             }
 
-            writer.WriteLine(JsonSerializer.Serialize(payload, JsonOptions));
+            writer.WriteLine(RendererProfilerTraceJson.Serialize(payload));
         }
     }
 

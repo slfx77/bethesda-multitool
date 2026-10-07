@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     this encoder strips trees from converted ESPs, leaving exterior worldspaces visually
 ///     deforested.
 /// </summary>
-public record TreeRecord
+public record TreeRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
 
@@ -71,7 +71,7 @@ public record TreeRecord
 ///         </item>
 ///     </list>
 /// </summary>
-public record TreeData
+public record TreeData : IReflectedEsmModel
 {
     public float LeafCurvature { get; init; }
     public float MinLeafAngle { get; init; }
@@ -96,7 +96,7 @@ public record TreeData
 ///     (PDB LF_CLASS 0x000116bc, Size = 8, members <c>x</c>@0 and <c>y</c>@4), which xEdit
 ///     names 'Billboard Dimensions' (Width, Height).
 /// </summary>
-public record TreeBillboardSize
+public record TreeBillboardSize : IReflectedEsmModel
 {
     public float Width { get; init; }
     public float Height { get; init; }

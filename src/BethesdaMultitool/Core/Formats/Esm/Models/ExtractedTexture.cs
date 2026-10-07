@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     A texture extracted from runtime NiPixelData in a memory dump.
 ///     Contains raw pixel data (typically DXT-compressed blocks) ready for DDS export.
 /// </summary>
-public record ExtractedTexture
+public record ExtractedTexture : IReflectedEsmModel
 {
     /// <summary>File offset of the NiPixelData struct in the dump.</summary>
     public long SourceOffset { get; init; }

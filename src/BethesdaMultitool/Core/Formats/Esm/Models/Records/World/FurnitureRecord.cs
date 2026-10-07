@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Furniture (FURN) record.
 ///     A sittable/sleepable world object with marker flags for available positions.
 /// </summary>
-public record FurnitureRecord
+public record FurnitureRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the furniture record.</summary>
     public uint FormId { get; init; }

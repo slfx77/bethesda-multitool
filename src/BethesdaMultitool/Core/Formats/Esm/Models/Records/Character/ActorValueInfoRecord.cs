@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Actor Value Info (AVIF) record.
 ///     Defines a stat, skill, or attribute (Strength, Guns, Action Points, etc.).
 /// </summary>
-public record ActorValueInfoRecord
+public record ActorValueInfoRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the actor value info record.</summary>
     public uint FormId { get; init; }

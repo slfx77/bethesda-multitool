@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///     Extracted LAND record with heightmap and texture data.
 ///     Enables terrain visualization from memory dumps.
 /// </summary>
-public record ExtractedLandRecord
+public record ExtractedLandRecord : IReflectedEsmModel
 {
     /// <summary>Parent main record information.</summary>
     public required DetectedMainRecord Header { get; init; }

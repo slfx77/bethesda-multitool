@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 ///     Parsed Message (MESG) record.
 ///     In-game popup messages, tutorials, and notifications.
 /// </summary>
-public record MessageRecord
+public record MessageRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }
@@ -69,7 +69,7 @@ public enum MessageFieldSource
 }
 
 /// <summary>Text and conditions from one runtime object; never joined to stored buttons by index.</summary>
-public sealed record RuntimeMessageButtons
+public sealed record RuntimeMessageButtons : IReflectedEsmModel
 {
     public long ObjectFileOffset { get; init; }
     public RuntimeMessageEvidence? Evidence { get; init; }

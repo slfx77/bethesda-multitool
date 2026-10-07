@@ -26,7 +26,7 @@ internal sealed record StarfieldSunPresetResolution(
     StarfieldSunPresetPatch? EffectivePatch,
     IReadOnlyList<uint> InheritanceChain,
     uint? FailureFormId = null,
-    string? FailureDetail = null)
+    string? FailureDetail = null) : IReflectedEsmModel
 {
     internal bool IsResolved =>
         Status == StarfieldSunPresetResolutionStatus.Resolved && EffectivePatch is not null;

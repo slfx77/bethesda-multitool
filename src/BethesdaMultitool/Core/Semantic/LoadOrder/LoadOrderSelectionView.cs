@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Reflection;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
@@ -17,13 +15,6 @@ namespace BethesdaMultitool.Core.Semantic.LoadOrder;
 /// </summary>
 internal sealed class LoadOrderSelectionView
 {
-    private static readonly (PropertyInfo List, PropertyInfo Id)[] RecordLists = typeof(RecordCollection)
-        .GetProperties()
-        .Where(p => p.PropertyType.IsGenericType && p.PropertyType.GetGenericTypeDefinition() == typeof(List<>))
-        .Select(p => (List: p, Id: p.PropertyType.GetGenericArguments()[0].GetProperty("FormId")))
-        .Where(p => p.Id?.PropertyType == typeof(uint))
-        .Select(p => (p.List, p.Id!)).ToArray();
-
     private readonly Dictionary<uint, Dictionary<uint, PlacedReference>> _placements = [];
     private readonly List<SelectedLandComponent> _terrain = [];
     private readonly Lazy<FormIdResolver> _resolver;
@@ -76,7 +67,7 @@ internal sealed class LoadOrderSelectionView
     }
 
     internal static async Task<LoadOrderSelectionView> LoadAsync(PluginLoadOrder order,
-        CancellationToken cancellationToken = default, bool retainPhysicalPlacements = false)
+        bool retainPhysicalPlacements = false, CancellationToken cancellationToken = default)
     {
         if (order.Entries.Count + order.MissingMasters.Count > 128)
         {
@@ -148,16 +139,9 @@ internal sealed class LoadOrderSelectionView
             }
             children[reference.FormId] = reference;
         }
-        foreach (var (property, idProperty) in RecordLists)
+        foreach (var recordList in RecordCollectionRecordLists.All)
         {
-            if (property.GetValue(rebased) is not IList list) { continue; }
-            for (var i = list.Count - 1; i >= 0; i--)
-            {
-                if (idProperty.GetValue(list[i]) is not uint id || !IsWinner(id, entry.Name))
-                {
-                    list.RemoveAt(i);
-                }
-            }
+            recordList.RemoveWhere(rebased, recordFormId => !IsWinner(recordFormId, entry.Name));
         }
 
         // Name/model lookups must obey the same winner boundary; a missing EDID/FULL in the
@@ -251,13 +235,9 @@ internal sealed class LoadOrderSelectionView
             };
         }
         Records.RelinkWorldspaceCells();
-        foreach (var (property, idProperty) in RecordLists)
+        foreach (var recordList in RecordCollectionRecordLists.All)
         {
-            if (property.GetValue(Records) is not IList list) { continue; }
-            foreach (var item in list)
-            {
-                if (idProperty.GetValue(item) is uint id) { IncludedFormIds.Add(id); }
-            }
+            recordList.ForEachFormId(Records, recordFormId => IncludedFormIds.Add(recordFormId));
         }
         foreach (var (_, reference) in PlacementComponents)
         {

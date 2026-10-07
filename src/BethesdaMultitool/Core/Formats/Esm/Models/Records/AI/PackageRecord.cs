@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 ///     AI Package (PACK) record controlling NPC behavior — where they sleep, eat, patrol,
 ///     wander, and what they do throughout the day.
 /// </summary>
-public record PackageRecord
+public record PackageRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the PACK record.</summary>
     public uint FormId { get; init; }

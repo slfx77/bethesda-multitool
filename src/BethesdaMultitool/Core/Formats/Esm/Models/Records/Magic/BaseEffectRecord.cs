@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 ///     Parsed Base Effect (MGEF) record.
 ///     Foundation for resolving effect names on enchantments and spells.
 /// </summary>
-public record BaseEffectRecord
+public record BaseEffectRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

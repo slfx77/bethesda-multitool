@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     For Phase 10 we capture identity, base object, and position only;
 ///     the per-frame physics state is intentionally skipped.
 /// </summary>
-public record PlacedGrenadeRecord
+public record PlacedGrenadeRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

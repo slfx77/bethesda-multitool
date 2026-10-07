@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     48-byte PDB struct with an 8-byte DATA tuple holding (threshold, actor
 ///     value modifier). One record per stage (typically 5 stages per category).
 /// </summary>
-public record SurvivalStageRecord
+public record SurvivalStageRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Parsed Weapon Mod (IMOD) record.
 ///     FNV-specific record type for weapon modifications.
 /// </summary>
-public record WeaponModRecord
+public record WeaponModRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

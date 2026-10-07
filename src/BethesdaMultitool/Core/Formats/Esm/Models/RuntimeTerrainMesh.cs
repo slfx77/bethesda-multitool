@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Runtime terrain mesh data extracted from TESObjectLAND::LoadedLandData heap pointers.
 ///     Contains up to 33x33 = 1089 vertices per cell (standard Gamebryo terrain grid).
 /// </summary>
-public record RuntimeTerrainMesh
+public record RuntimeTerrainMesh : IReflectedEsmModel
 {
     /// <summary>Terrain grid dimension (33 vertices per side).</summary>
     public const int GridSize = TerrainConstants.LandGridSize;
@@ -762,7 +762,7 @@ public record RuntimeTerrainMesh
         return !float.IsNaN(value) && !float.IsInfinity(value);
     }
 
-    internal sealed record TerrainGridReconstruction
+    internal sealed record TerrainGridReconstruction : IReflectedEsmModel
     {
         public required float[,] Heights { get; init; }
         public int SourceGridSize { get; init; }

@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     A utility record containing an ordered list of FormIDs, used for
 ///     leveled lists, quest targets, faction relations, and other groupings.
 /// </summary>
-public record FormListRecord
+public record FormListRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the form list record.</summary>
     public uint FormId { get; init; }

@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 /// <summary>
 ///     Parsed INFO result-script block.
 /// </summary>
-public record DialogueResultScript
+public record DialogueResultScript : IReflectedEsmModel
 {
     /// <summary>Source text from SCTX, when present.</summary>
     public string? SourceText { get; init; }

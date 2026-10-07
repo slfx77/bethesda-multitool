@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Parsed Ammo record.
 ///     Aggregates data from AMMO main record header, DATA (13 bytes).
 /// </summary>
-public record AmmoRecord
+public record AmmoRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the ammo record.</summary>
     public uint FormId { get; init; }

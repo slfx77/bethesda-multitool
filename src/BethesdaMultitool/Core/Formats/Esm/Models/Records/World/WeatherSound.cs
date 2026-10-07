@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 /// <summary>
 ///     A sound associated with a weather type.
 /// </summary>
-public record WeatherSound
+public record WeatherSound : IReflectedEsmModel
 {
     /// <summary>Sound FormID.</summary>
     public uint SoundFormId { get; init; }

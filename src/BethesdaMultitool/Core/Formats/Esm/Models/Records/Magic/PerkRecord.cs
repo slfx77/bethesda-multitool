@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 ///     Parsed Perk record.
 ///     Aggregates data from PERK main record header, DATA, DESC, PRKE chains.
 /// </summary>
-public record PerkRecord
+public record PerkRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the perk record.</summary>
     public uint FormId { get; init; }

@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 ///     Aggregates data from INFO main record header, NAM1 (response text), TRDT (emotion),
 ///     runtime TESTopicInfo struct (speaker, quest, flags, conversation links), and linking subrecords.
 /// </summary>
-public record DialogueRecord
+public record DialogueRecord : IReflectedEsmModel
 {
     // Computed properties
 
@@ -288,7 +288,7 @@ public record DialogueRecord
 ///     block), in record order. Kept beside <see cref="DialogueRecord.ResultScripts" /> so a presenter can name
 ///     the Begin/End slot of every block, including one that holds no compiled code.
 /// </summary>
-public sealed record InfoResultScriptBlock
+public sealed record InfoResultScriptBlock : IReflectedEsmModel
 {
     /// <summary>0-based position among the record's result-script blocks (0 = Begin, 1 = End).</summary>
     public required int Slot { get; init; }

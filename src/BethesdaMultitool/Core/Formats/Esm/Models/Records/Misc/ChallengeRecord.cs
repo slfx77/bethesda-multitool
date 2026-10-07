@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     Parsed Challenge (CHAL) record.
 ///     FNV-specific achievement-like goals.
 /// </summary>
-public record ChallengeRecord
+public record ChallengeRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

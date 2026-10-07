@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     PDB struct: BGSMenuIcon (52 bytes, FormType 0x05). Only own-class field is
 ///     TextureName at +44.
 /// </summary>
-public record MenuIconRecord
+public record MenuIconRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

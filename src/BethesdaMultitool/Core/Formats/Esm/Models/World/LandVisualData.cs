@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 /// <summary>
 ///     Structured LAND visual subrecords: vertex colors and landscape texture layer data.
 /// </summary>
-public record LandVisualData
+public record LandVisualData : IReflectedEsmModel
 {
     // Always a real list, never null: `TextureLayers = { … }` collection-initializer syntax compiles
     // to Add() calls on whatever the GETTER returns, so a null backing field would silently swallow

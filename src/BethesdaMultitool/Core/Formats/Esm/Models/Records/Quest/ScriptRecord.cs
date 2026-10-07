@@ -29,7 +29,7 @@ public enum ScriptSourceTextOrigin
 ///     Parsed Script (SCPT) record.
 ///     Fields informed by PDB SCRIPT_HEADER struct (20 bytes) and ESM subrecord structure.
 /// </summary>
-public record ScriptRecord
+public record ScriptRecord : IReflectedEsmModel
 {
     private readonly bool? _isBigEndianBytecode;
 

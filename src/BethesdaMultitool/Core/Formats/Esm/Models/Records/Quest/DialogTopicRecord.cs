@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 ///     Parsed Dialog Topic record.
 ///     Aggregates data from ESM DIAL record and runtime TESTopic struct.
 /// </summary>
-public record DialogTopicRecord
+public record DialogTopicRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the dialog topic record.</summary>
     public uint FormId { get; init; }

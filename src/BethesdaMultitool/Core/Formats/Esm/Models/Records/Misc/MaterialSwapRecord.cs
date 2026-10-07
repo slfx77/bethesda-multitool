@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     the engine "wherever this mesh references BNAM, load SNAM instead" (colorway skins, per-vendor
 ///     billboard ads). Referenced from a placement via the REFR <c>XMSP</c> FormID.
 /// </summary>
-public record MaterialSwapRecord
+public record MaterialSwapRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the material swap record.</summary>
     public uint FormId { get; init; }

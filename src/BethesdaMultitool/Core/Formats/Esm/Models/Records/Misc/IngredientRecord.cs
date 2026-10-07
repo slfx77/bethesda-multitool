@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     group are not represented, so new INGR emission is intentionally disabled.
 ///     PDB struct: IngredientItem (180 bytes, FormType 0x1D).
 /// </summary>
-public record IngredientRecord
+public record IngredientRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

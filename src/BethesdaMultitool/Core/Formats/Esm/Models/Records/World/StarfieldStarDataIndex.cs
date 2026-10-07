@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     candidates: a scalar system ID is not globally guaranteed to be unique, and a caller that
 ///     accidentally supplies unmerged duplicate FormIDs must not receive a silent last-wins route.
 /// </summary>
-internal sealed class StarfieldStarDataIndex
+internal sealed class StarfieldStarDataIndex : IReflectedEsmModel
 {
     private StarfieldStarDataIndex(
         IReadOnlyList<StarfieldStarDataRecord> records,

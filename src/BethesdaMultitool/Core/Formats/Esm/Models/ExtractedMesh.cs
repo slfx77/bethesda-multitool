@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Contains vertex positions, normals, UVs, vertex colors, and triangle indices
 ///     in PC-compatible format (already unpacked from Xbox 360 BSPackedAdditionalGeometryData).
 /// </summary>
-public record ExtractedMesh
+public record ExtractedMesh : IReflectedEsmModel
 {
     /// <summary>Type of mesh source (NiTriShapeData or NiTriStripsData).</summary>
     public MeshType Type { get; init; }

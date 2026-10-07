@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Voice Type (VTYP) record. Identifies a voice asset bucket used by NPC dialogue.
 ///     PDB struct: BGSVoiceType (44 bytes, FormType 0x5D).
 /// </summary>
-public record VoiceTypeRecord
+public record VoiceTypeRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

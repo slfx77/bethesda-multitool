@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     bases under a single record; each part references one STAT and carries a packed
 ///     list of per-instance placements (position + rotation + scale).
 /// </summary>
-public record StaticCollectionRecord
+public record StaticCollectionRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the SCOL record.</summary>
     public uint FormId { get; init; }
@@ -35,7 +35,7 @@ public record StaticCollectionRecord
 /// <summary>
 ///     One part of a Static Collection — a single base STAT plus its packed placement list.
 /// </summary>
-public record StaticCollectionPart
+public record StaticCollectionPart : IReflectedEsmModel
 {
     /// <summary>FormID of the base STAT this part instantiates (ONAM subrecord).</summary>
     public uint OnamFormId { get; init; }
@@ -63,4 +63,4 @@ public readonly record struct StaticCollectionPlacement(
     float RotX,
     float RotY,
     float RotZ,
-    float Scale);
+    float Scale) : IReflectedEsmModel;

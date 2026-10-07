@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 ///     Parsed Quest record.
 ///     Aggregates data from QUST main record header, stages, objectives, etc.
 /// </summary>
-public record QuestRecord
+public record QuestRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the quest record.</summary>
     public uint FormId { get; init; }

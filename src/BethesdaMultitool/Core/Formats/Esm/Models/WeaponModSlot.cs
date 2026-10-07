@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     A weapon's mod slot — defines what IMOD can be attached and what effect it has.
 ///     Each weapon has up to 3 mod slots defined in its DNAM data.
 /// </summary>
-public record WeaponModSlot
+public record WeaponModSlot : IReflectedEsmModel
 {
     /// <summary>Slot index (1, 2, or 3).</summary>
     public int SlotIndex { get; init; }

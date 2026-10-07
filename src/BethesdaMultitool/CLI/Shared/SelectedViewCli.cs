@@ -16,7 +16,7 @@ internal static class SelectedViewCli
         }
         Logger.SetOutput(Console.Error);
         var order = PluginLoadOrder.Open(LoadOrderOptions.ResolvePaths(input, specifications), allowMissing);
-        var view = await LoadOrderSelectionView.LoadAsync(order, cancellationToken);
+        var view = await LoadOrderSelectionView.LoadAsync(order, cancellationToken: cancellationToken);
         Console.Error.WriteLine("Explicit load order: " + string.Join(" -> ", order.Entries.Select(e => e.Name)));
         Console.Error.WriteLine("FormIDs: load-order slots. View: selected static records. Runtime state: Unavailable.");
         if (order.MissingMasters.Count > 0)

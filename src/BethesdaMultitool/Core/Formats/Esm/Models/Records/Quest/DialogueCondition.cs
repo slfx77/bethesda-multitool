@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 /// <summary>
 ///     Parsed CTDA condition shared by dialogue, quests, packages, terminals, recipes, and effects.
 /// </summary>
-public record DialogueCondition
+public record DialogueCondition : IReflectedEsmModel
 {
     /// <summary>Raw CTDA type byte (comparison/operator flags).</summary>
     public byte Type { get; init; }

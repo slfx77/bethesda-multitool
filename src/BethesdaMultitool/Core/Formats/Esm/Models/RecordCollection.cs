@@ -17,7 +17,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 /// <summary>
 ///     Aggregated semantic parsing result from a plugin, load order, or memory dump.
 /// </summary>
-public record RecordCollection
+public record RecordCollection : IReflectedEsmModel
 {
     // Characters
     /// <summary>Parsed NPC records.</summary>
@@ -797,7 +797,7 @@ public record RecordCollection
                 }
 
                 byEditorId ??= BuildGenericEditorIdModelMap();
-                if (byEditorId.TryGetValue(p.BaseEditorId!, out var found))
+                if (byEditorId.TryGetValue(p.BaseEditorId, out var found))
                 {
                     refs[i] = p with
                     {
@@ -820,7 +820,7 @@ public record RecordCollection
         {
             if (!string.IsNullOrEmpty(rec.EditorId) && !string.IsNullOrEmpty(rec.ModelPath))
             {
-                map[rec.EditorId!] = (rec.FormId, rec.ModelPath!);
+                map[rec.EditorId] = (rec.FormId, rec.ModelPath);
             }
         }
 

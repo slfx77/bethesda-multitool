@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 /// <param name="Index">Variable index from SLSD (SCRIPT_LOCAL.uiID).</param>
 /// <param name="Name">Variable name from SCVR subrecord.</param>
 /// <param name="Type">Variable type byte from SLSD offset 16 (0 = float, non-zero = integer).</param>
-public record ScriptVariableInfo(uint Index, string? Name, byte Type)
+public record ScriptVariableInfo(uint Index, string? Name, byte Type) : IReflectedEsmModel
 {
     /// <summary>
     ///     Storage type from SLSD alone. Reference locals also use non-integer storage;

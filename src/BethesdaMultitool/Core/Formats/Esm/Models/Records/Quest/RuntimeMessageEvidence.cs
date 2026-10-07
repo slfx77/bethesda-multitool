@@ -5,7 +5,7 @@ public sealed record RuntimeMessageEvidence(
     uint? DescriptionFileOffset,
     string DescriptionStatus,
     string ButtonListStatus,
-    IReadOnlyList<RuntimeMessageButtonEvidence> Buttons)
+    IReadOnlyList<RuntimeMessageButtonEvidence> Buttons) : IReflectedEsmModel
 {
     public IReadOnlyList<RuntimeMessageDescriptionMapping> DescriptionMappings { get; init; } = [];
 }
@@ -14,9 +14,9 @@ public sealed record RuntimeMessageEvidence(
 public sealed record RuntimeMessageDescriptionMapping(
     long SegmentBaseVirtualAddress, int CalibrationMatches, uint CalibrationExampleFormId,
     long RecordVirtualAddress, long? RecordDumpOffset, string Status,
-    long? DescriptionVirtualAddress = null, long? DescriptionDumpOffset = null, string? Text = null);
+    long? DescriptionVirtualAddress = null, long? DescriptionDumpOffset = null, string? Text = null) : IReflectedEsmModel;
 
 public sealed record RuntimeMessageButtonEvidence(
     int Index, uint ItemVirtualAddress, long? ItemFileOffset,
     uint? TextVirtualAddress, long? TextFileOffset, string TextStatus,
-    string ConditionStatus);
+    string ConditionStatus) : IReflectedEsmModel;

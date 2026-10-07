@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///     local endpoints (<c>Start=-HalfExtents</c>, <c>End=+HalfExtents</c>); the procedural renderer
 ///     owns the recovered sag/tessellation math rather than baking derived values into this transport.
 /// </summary>
-public sealed record BendableSplinePlacementData
+public sealed record BendableSplinePlacementData : IReflectedEsmModel
 {
     public float Slack { get; init; }
 

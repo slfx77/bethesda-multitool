@@ -295,5 +295,5 @@ internal static class ImageSpaceModifierCaptureValidator
             : signature;
     }
 
-    internal sealed record FrameTableLayout(string Signature, int CountIndex, int ElementSize);
+    internal sealed record FrameTableLayout(string Signature, int CountIndex, int ElementSize) : IReflectedEsmModel;
 }

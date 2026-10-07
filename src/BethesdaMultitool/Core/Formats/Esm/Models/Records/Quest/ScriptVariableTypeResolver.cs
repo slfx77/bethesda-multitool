@@ -38,4 +38,4 @@ internal static class ScriptVariableTypeResolver
     }
 }
 
-internal readonly record struct ScriptVariableTypeDescription(string Name, string Evidence);
+internal readonly record struct ScriptVariableTypeDescription(string Name, string Evidence) : IReflectedEsmModel;

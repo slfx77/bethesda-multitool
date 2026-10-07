@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Detected asset path string from runtime string pools.
 ///     These are found in contiguous string regions (not ESM subrecords).
 /// </summary>
-public record DetectedAssetString
+public record DetectedAssetString : IReflectedEsmModel
 {
     /// <summary>The asset path string (e.g., "meshes\weapons\pistol10mm.nif").</summary>
     public required string Path { get; init; }

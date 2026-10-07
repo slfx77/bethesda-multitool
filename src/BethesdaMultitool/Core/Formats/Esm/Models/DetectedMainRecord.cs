@@ -12,7 +12,7 @@ public record DetectedMainRecord(
     uint Flags,
     uint FormId,
     long Offset,
-    bool IsBigEndian)
+    bool IsBigEndian) : IReflectedEsmModel
 {
     /// <summary>
     ///     Size in bytes of this record's header (where its subrecord data begins, relative to

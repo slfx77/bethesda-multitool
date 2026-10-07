@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 /// <summary>
 ///     Parsed Explosion (EXPL) record.
 /// </summary>
-public record ExplosionRecord
+public record ExplosionRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

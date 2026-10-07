@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Body Part Data (BPTD) record.
 ///     Defines body part hit zones for dismemberment/VATS targeting.
 /// </summary>
-public record BodyPartDataRecord
+public record BodyPartDataRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the body part data record.</summary>
     public uint FormId { get; init; }

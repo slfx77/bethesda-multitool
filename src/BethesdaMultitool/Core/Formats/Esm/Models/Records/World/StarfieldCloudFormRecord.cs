@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     complete REFL object only: the record has no RFDP/RDIF alternative and
 ///     <c>BGSCloudForm</c> has no reflected parent member.
 /// </summary>
-public sealed record StarfieldCloudFormRecord
+public sealed record StarfieldCloudFormRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }
@@ -26,7 +26,7 @@ public sealed record StarfieldCloudFormDefinition(
     StarfieldCloudShadowParams Shadows,
     IReadOnlyList<StarfieldCloudLayer> Layers,
     IReadOnlyList<StarfieldCloudPlane> Planes,
-    uint CloudCardSequenceFormId);
+    uint CloudCardSequenceFormId) : IReflectedEsmModel;
 
 /// <summary>The complete proven <c>BGSCloudForm::ShadowParams</c> shape.</summary>
 public sealed record StarfieldCloudShadowParams(
@@ -35,7 +35,7 @@ public sealed record StarfieldCloudShadowParams(
     float TilingPerKm,
     float ElevationKm,
     float Strength,
-    float WindScale);
+    float WindScale) : IReflectedEsmModel;
 
 /// <summary>The complete proven <c>BGSCloudForm::CloudLayer</c> shape.</summary>
 public sealed record StarfieldCloudLayer(
@@ -62,7 +62,7 @@ public sealed record StarfieldCloudLayer(
     float Coverage,
     float AlphaAdd,
     float AlphaMultiply,
-    StarfieldCloudTint Tint);
+    StarfieldCloudTint Tint) : IReflectedEsmModel;
 
 /// <summary>The complete proven <c>BGSCloudForm::CloudPlane</c> shape.</summary>
 public sealed record StarfieldCloudPlane(
@@ -84,7 +84,7 @@ public sealed record StarfieldCloudPlane(
     float Coverage,
     float AlphaAdd,
     float AlphaMultiply,
-    StarfieldCloudTint Tint);
+    StarfieldCloudTint Tint) : IReflectedEsmModel;
 
 /// <summary>Retail <c>XMCOLOR</c> in its exact UInt8 channel order: r, g, b, a.</summary>
-public sealed record StarfieldCloudTint(byte R, byte G, byte B, byte A);
+public sealed record StarfieldCloudTint(byte R, byte G, byte B, byte A) : IReflectedEsmModel;

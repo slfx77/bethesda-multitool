@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     Caravan Deck (CDCK) record. A pre-built deck of caravan cards.
 ///     PDB struct: TESCaravanDeck (60 bytes, FormType 0x75).
 /// </summary>
-public record CaravanDeckRecord
+public record CaravanDeckRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

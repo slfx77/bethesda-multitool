@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     A parsed condition from a perk's TESCondition linked list.
 ///     Captures skill/stat requirements (GetActorValue) and perk prerequisites (HasPerk).
 /// </summary>
-public record PerkCondition
+public record PerkCondition : IReflectedEsmModel
 {
     /// <summary>Condition function index (e.g., 0x0E = GetActorValue, 0x1C1 = HasPerk).</summary>
     public ushort FunctionIndex { get; init; }

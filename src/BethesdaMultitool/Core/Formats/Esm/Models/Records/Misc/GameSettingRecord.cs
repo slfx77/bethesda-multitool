@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     The setting type is determined by the first letter of the Editor ID:
 ///     'f' = float, 'i' = integer, 's' = string, 'b' = boolean.
 /// </summary>
-public record GameSettingRecord
+public record GameSettingRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the GMST record.</summary>
     public uint FormId { get; init; }

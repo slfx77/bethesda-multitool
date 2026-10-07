@@ -27,7 +27,7 @@ internal sealed record StarfieldStarDataResolution(
     StarfieldStarDataRecord? BinaryStar,
     IReadOnlyList<uint> ConflictingFormIds,
     uint? FailureFormId = null,
-    string? FailureDetail = null)
+    string? FailureDetail = null) : IReflectedEsmModel
 {
     internal bool IsResolved =>
         Status == StarfieldStarDataResolutionStatus.Resolved && Primary is not null;

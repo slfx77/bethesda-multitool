@@ -18,7 +18,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///         them regardless of source platform), so this parser is endian-agnostic.
 ///     </para>
 /// </summary>
-public sealed class NavMeshGeometry
+public sealed class NavMeshGeometry : IReflectedEsmModel
 {
     private NavMeshGeometry(Vector3[] vertices, (ushort A, ushort B, ushort C)[] triangles)
     {

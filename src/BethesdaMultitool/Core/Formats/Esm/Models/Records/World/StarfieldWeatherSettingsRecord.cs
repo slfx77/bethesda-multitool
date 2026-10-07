@@ -20,7 +20,7 @@ public enum StarfieldWeatherSettingsPayloadKind
 ///     a nullable patch: malformed streams remain observable through <see cref="DecodeFailure" />
 ///     and can never masquerade as an authored all-zero weather.
 /// </summary>
-public sealed record StarfieldWeatherSettingsRecord
+public sealed record StarfieldWeatherSettingsRecord : IReflectedEsmModel
 {
     /// <summary>WTHS FormID.</summary>
     public uint FormId { get; init; }
@@ -61,7 +61,7 @@ public sealed record StarfieldWeatherSettingsRecord
 ///     Every nullable scalar distinguishes an absent DIFF member (null) from an explicitly authored
 ///     zero/false value. A non-null nested patch can itself contain only the changed components.
 /// </summary>
-public sealed record StarfieldWeatherSettingsPatch
+public sealed record StarfieldWeatherSettingsPatch : IReflectedEsmModel
 {
     public uint? ParentFormId { get; init; }
     public uint? DisplayNameKeywordFormId { get; init; }
@@ -86,13 +86,13 @@ public sealed record StarfieldWeatherSettingsPatch
 }
 
 /// <summary>Known scalar portion of the reflected WeatherChoice class.</summary>
-public sealed record StarfieldWeatherChoicePatch
+public sealed record StarfieldWeatherChoicePatch : IReflectedEsmModel
 {
     public uint? Weight { get; init; }
 }
 
 /// <summary>The ten reflected weather color channels authored by BGSWeatherSettingsForm.</summary>
-public sealed record StarfieldWeatherColorSettingsPatch
+public sealed record StarfieldWeatherColorSettingsPatch : IReflectedEsmModel
 {
     public StarfieldBlendableColorPatch? EffectLighting { get; init; }
     public StarfieldBlendableColorPatch? FogFar { get; init; }
@@ -107,7 +107,7 @@ public sealed record StarfieldWeatherColorSettingsPatch
 }
 
 /// <summary>A partial BSBlendable::ColorValue reflected object.</summary>
-public sealed record StarfieldBlendableColorPatch
+public sealed record StarfieldBlendableColorPatch : IReflectedEsmModel
 {
     public string? Operation { get; init; }
     public StarfieldFloat4Patch? Value { get; init; }
@@ -115,7 +115,7 @@ public sealed record StarfieldBlendableColorPatch
 }
 
 /// <summary>A partial BSBlendable::FloatValue reflected object.</summary>
-public sealed record StarfieldBlendableFloatPatch
+public sealed record StarfieldBlendableFloatPatch : IReflectedEsmModel
 {
     public string? Operation { get; init; }
     public float? Value { get; init; }
@@ -126,7 +126,7 @@ public sealed record StarfieldBlendableFloatPatch
 ///     A partial XMFLOAT4. Nullable components are required because a nested DIFF may replace only one
 ///     color channel; zero is an authored value and must not be used as the absence sentinel.
 /// </summary>
-public sealed record StarfieldFloat4Patch
+public sealed record StarfieldFloat4Patch : IReflectedEsmModel
 {
     public float? X { get; init; }
     public float? Y { get; init; }

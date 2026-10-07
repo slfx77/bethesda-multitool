@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     a BNDS has no MODL/NIF: the engine generates its visible tube from this definition and
 ///     the placed REFR's <c>XBSD</c> parameters.
 /// </summary>
-public sealed record BendableSplineRecord
+public sealed record BendableSplineRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the BNDS base object.</summary>
     public uint FormId { get; init; }
@@ -36,7 +36,7 @@ public sealed record BendableSplineRecord
 ///     The raw U16 tile-mode value is retained rather than collapsed to a bool so malformed or
 ///     future authored values are not silently rewritten by the parser.
 /// </summary>
-public sealed record BendableSplineDefinitionData
+public sealed record BendableSplineDefinitionData : IReflectedEsmModel
 {
     public float DefaultTileCount { get; init; }
 

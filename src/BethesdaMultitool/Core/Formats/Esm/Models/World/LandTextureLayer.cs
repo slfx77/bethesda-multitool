@@ -27,12 +27,12 @@ public readonly record struct LandTextureBlendEntry(
     ushort Position,
     byte Unused0,
     byte Unused1,
-    float Opacity);
+    float Opacity) : IReflectedEsmModel;
 
 /// <summary>
 ///     Texture layer information from ATXT/BTXT subrecords.
 /// </summary>
-public record LandTextureLayer
+public record LandTextureLayer : IReflectedEsmModel
 {
     /// <summary>
     ///     Classic VTXT quadrant grid edge: positions are <c>qy*17 + qx</c> on a 17×17 vertex grid.

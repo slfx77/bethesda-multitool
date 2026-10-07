@@ -1,21 +1,21 @@
 namespace BethesdaMultitool.Core.Formats.Esm.Models;
 
 /// <summary>A single valid runtime terrain vertex sample (buffer index plus XYZ position).</summary>
-internal sealed record TerrainVertexSample(int Index, float X, float Y, float Z);
+internal sealed record TerrainVertexSample(int Index, float X, float Y, float Z) : IReflectedEsmModel;
 
 /// <summary>A reconstructed-grid height cell with the fit error of the sample that filled it.</summary>
-internal sealed record TerrainGridCell(float Z, float FitError);
+internal sealed record TerrainGridCell(float Z, float FitError) : IReflectedEsmModel;
 
 /// <summary>A reconstructed-grid vertex color cell with the fit error of the sample that filled it.</summary>
-internal sealed record TerrainColorCell(float R, float G, float B, float FitError);
+internal sealed record TerrainColorCell(float R, float G, float B, float FitError) : IReflectedEsmModel;
 
 /// <summary>A reconstructed-grid vertex normal cell with the fit error of the sample that filled it.</summary>
-internal sealed record TerrainNormalCell(float Nx, float Ny, float Nz, float FitError);
+internal sealed record TerrainNormalCell(float Nx, float Ny, float Nz, float FitError) : IReflectedEsmModel;
 
 /// <summary>
 ///     A scored candidate source grid produced while fitting runtime terrain samples to a square grid.
 /// </summary>
-internal sealed record TerrainGridCandidate
+internal sealed record TerrainGridCandidate : IReflectedEsmModel
 {
     public int SourceGridSize { get; init; }
     public required TerrainGridCell?[,] Cells { get; init; }
@@ -32,7 +32,7 @@ internal sealed record TerrainGridCandidate
 ///     The XY bounds of a runtime terrain sample set, derived via repeated-bucket detection with a
 ///     min/max fallback. Used to decide whether the capture is plausible terrain and to space the grid.
 /// </summary>
-internal readonly record struct TerrainBounds(float MinX, float MaxX, float MinY, float MaxY)
+internal readonly record struct TerrainBounds(float MinX, float MaxX, float MinY, float MaxY) : IReflectedEsmModel
 {
     public float RangeX => MaxX - MinX;
     public float RangeY => MaxY - MinY;

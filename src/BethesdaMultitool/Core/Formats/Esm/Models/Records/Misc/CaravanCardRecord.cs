@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     Caravan Card (CCRD) record. A single playing card in the New Vegas
 ///     caravan minigame. PDB struct: TESCaravanCard (204 bytes, FormType 0x73).
 /// </summary>
-public record CaravanCardRecord
+public record CaravanCardRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Directly detected VHGT heightmap subrecord from memory dump.
 ///     Unlike ExtractedLandRecord, this doesn't require a valid LAND main record header.
 /// </summary>
-public record DetectedVhgtHeightmap
+public record DetectedVhgtHeightmap : IReflectedEsmModel
 {
     /// <summary>Offset in the dump where VHGT signature was found.</summary>
     public long Offset { get; init; }

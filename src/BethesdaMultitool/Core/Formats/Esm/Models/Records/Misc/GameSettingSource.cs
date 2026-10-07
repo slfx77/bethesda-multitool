@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     type neither discovers omitted records nor infers load order. The records are copied, so later changes to
 ///     the caller's list do not reach a resolution.
 /// </remarks>
-public sealed class GameSettingSource
+public sealed class GameSettingSource : IReflectedEsmModel
 {
     /// <summary>Copies one source's GMST records in their original order.</summary>
     /// <param name="name">The source identity shown in reports, for example a plugin file name.</param>

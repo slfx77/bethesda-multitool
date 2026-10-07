@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Object bounds from the OBND subrecord (12 bytes).
 ///     Defines the 3D bounding box for a placeable object.
 /// </summary>
-public record ObjectBounds
+public record ObjectBounds : IReflectedEsmModel
 {
     /// <summary>Minimum X bound.</summary>
     public short X1 { get; init; }

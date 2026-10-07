@@ -29,7 +29,7 @@ public enum CellDataFlagSemantics : byte
 ///     Parsed Cell record with placed objects.
 ///     Aggregates data from CELL main record header and associated REFR/ACHR/ACRE records.
 /// </summary>
-public record CellRecord
+public record CellRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the CELL record.</summary>
     public uint FormId { get; init; }

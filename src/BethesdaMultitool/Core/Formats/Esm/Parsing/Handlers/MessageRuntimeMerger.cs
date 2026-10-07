@@ -18,7 +18,7 @@ internal static class MessageRuntimeMerger
                 return stored;
             return stored with { AdditionalRuntimeButtons = [.. stored.AdditionalRuntimeButtons, additional] };
         }
-        var filled = (MessageRecord)RecordModelUnion.Fill(stored, runtime);
+        var filled = RecordModelUnion.Fill(stored, runtime);
         var useRuntimeButtons = stored.Buttons.Count == 0 && runtime.Buttons.Count > 0;
         return filled with
         {

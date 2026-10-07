@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 /// <summary>
 ///     Package Use Weapon data from PKW3.
 /// </summary>
-public record PackageUseWeaponData
+public record PackageUseWeaponData : IReflectedEsmModel
 {
     public bool AlwaysHit { get; init; }
     public bool DoNoDamage { get; init; }

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Water (WATR) record.
 ///     Defines water properties including visuals, sounds, and damage.
 /// </summary>
-public record WaterRecord
+public record WaterRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the water record.</summary>
     public uint FormId { get; init; }

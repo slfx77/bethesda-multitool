@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     <see cref="StarfieldVolumetricLightingRecord" /> representation: the two games reuse the signature
 ///     for unrelated binary schemas.
 /// </summary>
-public sealed record Fallout76VolumetricLightingRecord
+public sealed record Fallout76VolumetricLightingRecord : IReflectedEsmModel
 {
     /// <summary>VOLI FormID.</summary>
     public uint FormId { get; init; }
@@ -35,7 +35,7 @@ public sealed record Fallout76VolumetricLightingRecord
 ///     follow xEdit's FO76 definition. Values are retained exactly when finite; no renderer equation or
 ///     guessed range clamp is imposed here.
 /// </summary>
-public sealed record Fallout76VolumetricLightingSettings
+public sealed record Fallout76VolumetricLightingSettings : IReflectedEsmModel
 {
     /// <summary>CNAM — intensity.</summary>
     public float Intensity { get; init; }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 
 namespace BethesdaRendererProfiler;
 
@@ -58,20 +59,22 @@ internal static class RendererProfilerScenarioAssertions
                     applied.ImagespaceEnabled == requestedPostProcess.ImagespaceEnabled &&
                     applied.FogEnabled == requestedPostProcess.FogEnabled &&
                     applied.ShadowsEnabled == requestedPostProcess.ShadowsEnabled,
-                    requestedPostProcess, applied);
+                    RendererProfilerTraceObject.From(requestedPostProcess),
+                    RendererProfilerTraceObject.From(applied));
                 StepAdd("state.post-process-effective",
                     applied is not null &&
                     applied.EffectiveHdrEnabled == requestedPostProcess.HdrEnabled &&
                     applied.EffectiveBloomEnabled ==
                     (requestedPostProcess.HdrEnabled && requestedPostProcess.BloomEnabled),
-                    new
+                    RendererProfilerTraceObject.From(new
                     {
                         Hdr = requestedPostProcess.HdrEnabled,
                         Bloom = requestedPostProcess.HdrEnabled && requestedPostProcess.BloomEnabled
-                    },
+                    }),
                     applied is null
                         ? null
-                        : new { Hdr = applied.EffectiveHdrEnabled, Bloom = applied.EffectiveBloomEnabled });
+                        : RendererProfilerTraceObject.From(
+                            new { Hdr = applied.EffectiveHdrEnabled, Bloom = applied.EffectiveBloomEnabled }));
             }
 
             StepAdd("image.byte-count",
@@ -87,12 +90,12 @@ internal static class RendererProfilerScenarioAssertions
                 result.ImageStatistics.LuminanceP95 <= result.ImageStatistics.LuminanceP99 &&
                 result.ImageStatistics.LuminanceP99 <= result.ImageStatistics.MaximumLuminance,
                 "p95 <= p99 <= maximum",
-                new
+                RendererProfilerTraceObject.From(new
                 {
                     result.ImageStatistics.LuminanceP95,
                     result.ImageStatistics.LuminanceP99,
                     result.ImageStatistics.MaximumLuminance
-                });
+                }));
 
             void StepAdd(string id, bool passed, object? expected, object? actual)
             {
@@ -206,7 +209,7 @@ internal static class RendererProfilerScenarioAssertions
             var waterBand = result.ImageRegions?.FirstOrDefault(static region =>
                 string.Equals(region.RegionId, "water-band", StringComparison.Ordinal));
             add("water.band-telemetry", waterBand is not null, i, result.Step.Id,
-                "water-band region statistics", waterBand,
+                "water-band region statistics", RendererProfilerTraceObject.From(waterBand),
                 "The fixed camera's unobstructed water band produced direct pixel telemetry.");
             if (waterBand is not null && string.Equals(result.Step.Id, "night", StringComparison.Ordinal))
             {
@@ -236,7 +239,8 @@ internal static class RendererProfilerScenarioAssertions
             {
                 add("water.band-day-night-order", nightBand.MedianLuminance < noonBand.MedianLuminance,
                     null, null, "night median luminance < noon median luminance",
-                    new { Noon = noonBand.MedianLuminance, Night = nightBand.MedianLuminance },
+                    RendererProfilerTraceObject.From(
+                        new { Noon = noonBand.MedianLuminance, Night = nightBand.MedianLuminance }),
                     "Removing the erroneous RT multiplier must not flatten authored time-of-day contrast.");
             }
         }
@@ -455,7 +459,8 @@ internal static class RendererProfilerScenarioAssertions
                                     partialSignal.Value > newSignal.Value;
                 add("celestial.phase-moon-signal-order", authoredOrder,
                     null, null, "full > partial > new",
-                    new { Full = fullSignal, Partial = partialSignal, New = newSignal },
+                    RendererProfilerTraceObject.From(
+                        new { Full = fullSignal, Partial = partialSignal, New = newSignal }),
                     "The moon-window signal follows the authored full, partial, and new-moon ordering.");
             }
         }
@@ -502,13 +507,13 @@ internal static class RendererProfilerScenarioAssertions
             snapshot.FnvActiveAdtBaseDraws > 0 &&
             snapshot.FnvActiveAdtBaseInstances > 0,
             0, result.Step.Id,
-            new { Enabled = true, Draws = "> 0", Instances = "> 0" },
-            new
+            RendererProfilerTraceObject.From(new { Enabled = true, Draws = "> 0", Instances = "> 0" }),
+            RendererProfilerTraceObject.From(new
             {
                 Enabled = snapshot.FnvActiveAdtBaseEnabled,
                 Draws = snapshot.FnvActiveAdtBaseDraws,
                 Instances = snapshot.FnvActiveAdtBaseInstances
-            },
+            }),
             "The visible fixture must submit the recovered active ID193/BSSM_ADT/SLS2000 route.");
         add("fnv-active-adt.vertex-color-route-submitted",
             snapshot.FnvActiveAdtBaseVertexColorDraws > 0 &&
@@ -516,27 +521,29 @@ internal static class RendererProfilerScenarioAssertions
             snapshot.FnvActiveAdtBaseVertexColorDraws <= snapshot.FnvActiveAdtBaseDraws &&
             snapshot.FnvActiveAdtBaseVertexColorInstances <= snapshot.FnvActiveAdtBaseInstances,
             0, result.Step.Id,
-            new { Draws = "> 0 and <= active draws", Instances = "> 0 and <= active instances" },
-            new
+            RendererProfilerTraceObject.From(
+                new { Draws = "> 0 and <= active draws", Instances = "> 0 and <= active instances" }),
+            RendererProfilerTraceObject.From(new
             {
                 Draws = snapshot.FnvActiveAdtBaseVertexColorDraws,
                 Instances = snapshot.FnvActiveAdtBaseVertexColorInstances,
                 ActiveDraws = snapshot.FnvActiveAdtBaseDraws,
                 ActiveInstances = snapshot.FnvActiveAdtBaseInstances
-            },
+            }),
             "The pinned opaque block 21 must exercise SLS2000 Toggles.x vertex-RGB modulation.");
         add("fnv-active-adt.mixed-subset-fallback-bounded",
             snapshot.FnvActiveAdtBaseFallbackDraws > 0 &&
             snapshot.FnvActiveAdtBaseFallbackInstances > 0 &&
             snapshot.FnvActiveAdtBaseFallbackReason == "outside-active-adt-base-subset",
             0, result.Step.Id,
-            new { Draws = "> 0", Instances = "> 0", Reason = "outside-active-adt-base-subset" },
-            new
+            RendererProfilerTraceObject.From(
+                new { Draws = "> 0", Instances = "> 0", Reason = "outside-active-adt-base-subset" }),
+            RendererProfilerTraceObject.From(new
             {
                 snapshot.FnvActiveAdtBaseFallbackDraws,
                 snapshot.FnvActiveAdtBaseFallbackInstances,
                 snapshot.FnvActiveAdtBaseFallbackReason
-            },
+            }),
             "The mixed fixture includes classified alpha-tested neighbors; they must remain on the combined fallback while opaque type-1 geometry submits ID193.");
         add("fnv-active-adt.legacy-routes-dormant",
             snapshot.FnvSls1009Draws == 0 &&
@@ -544,13 +551,13 @@ internal static class RendererProfilerScenarioAssertions
             snapshot.FnvSls1013Draws == 0 &&
             snapshot.FnvSls1013Instances == 0,
             0, result.Step.Id, "all legacy PS1 route counters are zero",
-            new
+            RendererProfilerTraceObject.From(new
             {
                 snapshot.FnvSls1009Draws,
                 snapshot.FnvSls1009Instances,
                 snapshot.FnvSls1013Draws,
                 snapshot.FnvSls1013Instances
-            },
+            }),
             "No shipped-tier parity claim may be inferred from the dormant SLS1009/SLS1013 bytecode oracle.");
 
         var postProcess = result.AppliedPostProcessSettings;
@@ -567,7 +574,7 @@ internal static class RendererProfilerScenarioAssertions
             },
             0, result.Step.Id,
             "HDR/Bloom/imagespace/fog/shadows disabled",
-            postProcess,
+            RendererProfilerTraceObject.From(postProcess),
             "The retail fixture is captured without post-process, fog, or the unrecovered projected-shadow permutation.");
 
         var facade = result.ImageRegions?.FirstOrDefault(static region =>
@@ -576,7 +583,7 @@ internal static class RendererProfilerScenarioAssertions
             facade is { PixelCount: > 0, SignalPixelCount: > 0 },
             0, result.Step.Id,
             "a non-empty centered facade window with luminance signal",
-            facade,
+            RendererProfilerTraceObject.From(facade),
             "The deterministic camera keeps the mixed-route facade in the analyzed center window.");
     }
 
@@ -595,15 +602,15 @@ internal static class RendererProfilerScenarioAssertions
                         SameCamera(bloomOff.CameraPose, bloomOn.CameraPose);
         add("bloom.scene-state-stable", sameScene, null, null,
             "identical camera/weather/hour/day/animation/atmosphere/scene structure",
-            new
+            RendererProfilerTraceObject.From(new
             {
-                OffCamera = bloomOff.CameraPose,
-                OnCamera = bloomOn.CameraPose,
+                OffCamera = RendererProfilerTraceObject.From(bloomOff.CameraPose),
+                OnCamera = RendererProfilerTraceObject.From(bloomOn.CameraPose),
                 OffWeather = bloomOff.Snapshot.WeatherEditorId,
                 OnWeather = bloomOn.Snapshot.WeatherEditorId,
                 OffHour = bloomOff.Snapshot.GameHour,
                 OnHour = bloomOn.Snapshot.GameHour
-            },
+            }),
             "The A/B must reuse one authored scene state; Bloom is the only intended difference.");
 
         var offSettings = bloomOff.AppliedPostProcessSettings;
@@ -623,7 +630,11 @@ internal static class RendererProfilerScenarioAssertions
                                  onSettings.BaseImageSpaceSource, StringComparison.Ordinal);
         add("bloom.toggle-isolated", isolatedToggle, null, null,
             "HDR/imagespace/fog and imagespace identity stable; only Bloom false→true",
-            new { Off = offSettings, On = onSettings },
+            RendererProfilerTraceObject.From(new
+            {
+                Off = RendererProfilerTraceObject.From(offSettings),
+                On = RendererProfilerTraceObject.From(onSettings)
+            }),
             "The host read back the existing private switches and effective tonemap before each capture.");
 
         add("bloom.pixel-hash-differs", bloomOff.PixelSha256 != bloomOn.PixelSha256,
@@ -679,23 +690,23 @@ internal static class RendererProfilerScenarioAssertions
                       brightFraction <= maximumBrightPixelFraction &&
                       difference.AbsoluteLuminanceDeltaP99 <= maximumP99Delta;
         add("bloom.contribution-bounded", bounded, 1, bloomOn.Step.Id,
-            new
+            RendererProfilerTraceObject.From(new
             {
                 ChangedPixelFraction = $"<= {maximumChangedPixelFraction:0.###}",
                 MeanAbsoluteLuminanceDelta = $"<= {maximumMeanAbsoluteContribution:0.###}",
                 BrightPixelFraction = $"<= {maximumBrightPixelFraction:0.###}",
                 AbsoluteLuminanceDeltaP99 = $"<= {maximumP99Delta}"
-            },
+            }),
             BloomMetrics(bloomOff, bloomOn, difference),
             "The centered sign occupies a small part of this fixed frame; bloom must not wash the scene " +
             "or spread a high-amplitude response over the surrounding saloon and sky.");
 
-        static object BloomMetrics(
+        static Dictionary<string, object?> BloomMetrics(
             RendererProfilerScenarioStepResult off,
             RendererProfilerScenarioStepResult on,
             RendererProfilerScenarioImageDifferenceStatistics delta)
         {
-            return new
+            return RendererProfilerTraceObject.From(new
             {
                 delta.ChangedPixelCount,
                 delta.BrightenedPixelCount,
@@ -717,7 +728,7 @@ internal static class RendererProfilerScenarioAssertions
                 BloomOnBrightPixelMean = on.ImageStatistics.BrightPixelMeanLuminance,
                 BloomOffP99 = off.ImageStatistics.LuminanceP99,
                 BloomOnP99 = on.ImageStatistics.LuminanceP99
-            };
+            });
         }
     }
 
@@ -739,12 +750,12 @@ internal static class RendererProfilerScenarioAssertions
                           SameCamera(enabled.CameraPose, hdrOff.CameraPose);
         add("sunlight-dimmer.scene-state-stable", stableScene, null, null,
             "identical camera/weather/hour/day/animation/atmosphere/scene structure",
-            new
+            RendererProfilerTraceObject.From(new
             {
-                Enabled = enabled.CameraPose,
-                ImagespaceOff = imagespaceOff.CameraPose,
-                HdrOff = hdrOff.CameraPose
-            },
+                Enabled = RendererProfilerTraceObject.From(enabled.CameraPose),
+                ImagespaceOff = RendererProfilerTraceObject.From(imagespaceOff.CameraPose),
+                HdrOff = RendererProfilerTraceObject.From(hdrOff.CameraPose)
+            }),
             "Only the declared post-process gates may change across this retail Wasteland matrix.");
 
         AddScaleAssertion(enabled, 0, 1.21f, 1.21f);
@@ -763,16 +774,16 @@ internal static class RendererProfilerScenarioAssertions
                           Near(settings.SceneSunlightScale, expectedScene);
             add("sunlight-dimmer.effective-scale", matches,
                 stepIndex, result.Step.Id,
-                new { Resolved = expectedResolved, Scene = expectedScene },
+                RendererProfilerTraceObject.From(new { Resolved = expectedResolved, Scene = expectedScene }),
                 settings is null
                     ? null
-                    : new
+                    : RendererProfilerTraceObject.From(new
                     {
                         Resolved = settings.ResolvedSunlightScale,
                         Scene = settings.SceneSunlightScale,
                         settings.BaseImageSpaceEditorId,
                         settings.BaseImageSpaceSource
-                    },
+                    }),
                 "Retail NVDefaultExterior and NVWastelandIS resolve scene SunlightDimmer only for exterior HDR.");
         }
     }
@@ -795,12 +806,12 @@ internal static class RendererProfilerScenarioAssertions
             string.Equals(east.AppliedPostProcessSettings?.BaseImageSpaceSource,
                 "cell-xcim", StringComparison.Ordinal),
             null, null,
-            new { West = "worldspace-inam", East = "cell-xcim" },
-            new
+            RendererProfilerTraceObject.From(new { West = "worldspace-inam", East = "cell-xcim" }),
+            RendererProfilerTraceObject.From(new
             {
                 West = west.AppliedPostProcessSettings?.BaseImageSpaceSource,
                 East = east.AppliedPostProcessSettings?.BaseImageSpaceSource
-            },
+            }),
             "The retail one-unit boundary crossing must exercise WRLD INAM then CELL XCIM selection.");
 
         add("adaptation-history.routine-key-stable",
@@ -810,8 +821,9 @@ internal static class RendererProfilerScenarioAssertions
             "Routine CELL/image-space source changes must preserve the recovered adapted-light history.");
         add("adaptation-history.routine-no-reset",
             !east.Snapshot.TonemapHistoryReset && east.Snapshot.TonemapHistoryResetReason is null,
-            1, east.Step.Id, new { Reset = false, Reason = (string?)null },
-            new { Reset = east.Snapshot.TonemapHistoryReset, Reason = east.Snapshot.TonemapHistoryResetReason },
+            1, east.Step.Id, RendererProfilerTraceObject.From(new { Reset = false, Reason = (string?)null }),
+            RendererProfilerTraceObject.From(
+                new { Reset = east.Snapshot.TonemapHistoryReset, Reason = east.Snapshot.TonemapHistoryResetReason }),
             "The reused offscreen target must not reset when only the camera CELL/source changes.");
 
         add("adaptation-history.explicit-key-changes",
@@ -823,12 +835,12 @@ internal static class RendererProfilerScenarioAssertions
             cleared.Snapshot.TonemapHistoryReset &&
             string.Equals(cleared.Snapshot.TonemapHistoryResetReason, "history-key",
                 StringComparison.Ordinal),
-            2, cleared.Step.Id, new { Reset = true, Reason = "history-key" },
-            new
+            2, cleared.Step.Id, RendererProfilerTraceObject.From(new { Reset = true, Reason = "history-key" }),
+            RendererProfilerTraceObject.From(new
             {
                 Reset = cleared.Snapshot.TonemapHistoryReset,
                 Reason = cleared.Snapshot.TonemapHistoryResetReason
-            },
+            }),
             "With a stable target and adaptive mode, explicit clear must be the sole reset reason.");
     }
 
@@ -884,8 +896,9 @@ internal static class RendererProfilerScenarioAssertions
                 Near(timing.SunsetBeginHour, 18f) &&
                 Near(timing.SunsetEndHour, 20f),
                 stepIndex, result.Step.Id,
-                new { SunriseBegin = 6f, SunriseEnd = 8f, SunsetBegin = 18f, SunsetEnd = 20f },
-                timing,
+                RendererProfilerTraceObject.From(
+                    new { SunriseBegin = 6f, SunriseEnd = 8f, SunsetBegin = 18f, SunsetEnd = 20f }),
+                RendererProfilerTraceObject.From(timing),
                 "The exact band weights require retail NVDefaultClimate timing 6/8/18/20.");
 
             var atmosphericBand = result.Snapshot.AtmosphericColorBand;
@@ -896,8 +909,8 @@ internal static class RendererProfilerScenarioAssertions
                     StringComparison.Ordinal) &&
                 Near(atmosphericBand.ToWeight, expectedAtmosphericColorBand.ToWeight),
                 stepIndex, result.Step.Id,
-                expectedAtmosphericColorBand,
-                atmosphericBand,
+                RendererProfilerTraceObject.From(expectedAtmosphericColorBand),
+                RendererProfilerTraceObject.From(atmosphericBand),
                 "PNAM/NAM0 uses Day→HighNoon→Day and must remain distinct from the inverse IMAD clock.");
 
             var postProcess = result.AppliedPostProcessSettings;
@@ -908,14 +921,14 @@ internal static class RendererProfilerScenarioAssertions
                 string.Equals(postProcess.BaseImageSpaceSource, "worldspace-inam",
                     StringComparison.Ordinal),
                 stepIndex, result.Step.Id,
-                new { EditorId = "NVDefaultExterior", Source = "worldspace-inam" },
+                RendererProfilerTraceObject.From(new { EditorId = "NVDefaultExterior", Source = "worldspace-inam" }),
                 postProcess is null
                     ? null
-                    : new
+                    : RendererProfilerTraceObject.From(new
                     {
                         EditorId = postProcess.BaseImageSpaceEditorId,
                         Source = postProcess.BaseImageSpaceSource
-                    },
+                    }),
                 "WastelandNV INAM must provide the base grade for the forced weather fixture.");
 
             var actualContributions = result.Snapshot.WeatherImageSpaceContributions;
@@ -931,8 +944,8 @@ internal static class RendererProfilerScenarioAssertions
                                              actual.TimelineTime is { } timeline && Near(timeline, 0f)));
             add("weather-imagespace.imad-contributions", contributionsMatch,
                 stepIndex, result.Step.Id,
-                expectedContributions,
-                actualContributions,
+                expectedContributions.Select(static item => RendererProfilerTraceObject.From(item)).ToArray(),
+                actualContributions.Select(static item => RendererProfilerTraceObject.From(item)).ToArray(),
                 "Retail Sky::UpdateHDRValues must select the semantic Day/HighNoon adapters and exact weights.");
 
             var tonemap = result.Snapshot.Tonemap;
@@ -943,16 +956,16 @@ internal static class RendererProfilerScenarioAssertions
                                  Near(tonemap.TintAmount, expectedTint.Amount);
             add("weather-imagespace.resolved-tonemap", tonemapMatches,
                 stepIndex, result.Step.Id,
-                new
+                RendererProfilerTraceObject.From(new
                 {
                     TargetLum = expectedTargetLum,
                     Tint = new[] { expectedTint.R, expectedTint.G, expectedTint.B, expectedTint.Amount }
-                },
-                new
+                }),
+                RendererProfilerTraceObject.From(new
                 {
                     tonemap.TargetLum,
                     Tint = new[] { tonemap.TintR, tonemap.TintG, tonemap.TintB, tonemap.TintAmount }
-                },
+                }),
                 "Weather tint is accumulated as raw weighted RGBA, then premultiplied once as a manager aggregate.");
 
             add("weather-imagespace.sunlight-scale",
@@ -960,14 +973,15 @@ internal static class RendererProfilerScenarioAssertions
                 Near(postProcess.ResolvedSunlightScale, expectedSunlightScale) &&
                 Near(postProcess.SceneSunlightScale, expectedSunlightScale),
                 stepIndex, result.Step.Id,
-                new { Resolved = expectedSunlightScale, Scene = expectedSunlightScale },
+                RendererProfilerTraceObject.From(
+                    new { Resolved = expectedSunlightScale, Scene = expectedSunlightScale }),
                 postProcess is null
                     ? null
-                    : new
+                    : RendererProfilerTraceObject.From(new
                     {
                         Resolved = postProcess.ResolvedSunlightScale,
                         Scene = postProcess.SceneSunlightScale
-                    },
+                    }),
                 "The same adapter weights must reach the recovered exterior-HDR SunlightDimmer consumer.");
         }
     }
