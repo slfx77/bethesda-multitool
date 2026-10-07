@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// </summary>
 internal static class AssetPreviewRouting
 {
-    /// <summary>Routes a node by its kind, name and source profile; first match wins.</summary>
+    /// <summary>Routes a node by its kind, name and source opening; first match wins.</summary>
     /// <param name="snapshot">The current source opening, or null when no source is attached.</param>
     /// <param name="node">The selected tree node.</param>
     /// <param name="shadowkeyAvailable">Whether a Shadowkey pack presenter is attached to the pane.</param>

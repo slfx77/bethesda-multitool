@@ -44,12 +44,35 @@ public sealed class ClassicVideoRouteTests
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
-    /// <summary>Another game's FLC is not an Arena candidate and stays on the legacy route.</summary>
-    [Fact]
-    public async Task NonArenaProfileFlcRoutesLegacy()
+    /// <summary>Game identity cannot keep an FLC or CEL leaf on the timer before its content is examined.</summary>
+    /// <param name="game">A non-Arena classic or plugin-era source profile.</param>
+    /// <param name="path">A case-varied FLC or CEL leaf.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Daggerfall, "movies\\same.flc")]
+    [InlineData(BethesdaGame.Daggerfall, "movies\\same.CeL")]
+    [InlineData(BethesdaGame.Battlespire, "movies\\same.FlC")]
+    [InlineData(BethesdaGame.Redguard, "movies\\same.CEL")]
+    [InlineData(BethesdaGame.Fallout1, "movies\\same.flc")]
+    [InlineData(BethesdaGame.Starfield, "movies\\same.CEL")]
+    public async Task NonArenaProfileFlcAndCelRouteNativeWithoutRead(BethesdaGame game, string path)
     {
-        await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Daggerfall), "movies\\same.flc");
-        Assert.Equal(ClassicVideoRoute.Legacy, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf("movies\\same.flc")));
+        await using var mounted = await MountAsync(GameProfiles.For(game), path);
+        Assert.Equal(ClassicVideoRoute.Native, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf(path)));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>Only FLC/CEL lost the game gate: a non-Arena source's other movies keep the frame-timer preview.</summary>
+    /// <param name="game">A non-Arena classic source profile.</param>
+    /// <param name="path">A VID, Smacker, Interplay MVE or Bink leaf, none of which has a decoded-media adapter yet.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Daggerfall, "movies\\DAG1.VID")]
+    [InlineData(BethesdaGame.Redguard, "movies\\intro.smk")]
+    [InlineData(BethesdaGame.Fallout1, "movies\\iplogo.mve")]
+    [InlineData(BethesdaGame.FalloutTactics, "movies\\intro.bik")]
+    public async Task NonArenaProfileOtherMoviesRouteLegacy(BethesdaGame game, string path)
+    {
+        await using var mounted = await MountAsync(GameProfiles.For(game), path);
+        Assert.Equal(ClassicVideoRoute.Legacy, ClassicVideoRouting.Select(mounted.Snapshot, mounted.Leaf(path)));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
