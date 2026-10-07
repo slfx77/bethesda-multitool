@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Ddx;
 using BethesdaMultitool.Core.Orchestration;
 using Spectre.Console;
 using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
+using FormatRegistry = BethesdaMultitool.Core.Formats.FormatRegistry;
 
 namespace BethesdaMultitool.CLI.Commands.Bsa;
 
@@ -159,7 +160,7 @@ internal static class BsaExtractCommand
         {
             ddxBatchAvailable = true; // DDXConv is compiled-in
             var xmaAvailable = extractor.EnableXmaConversion(true);
-            var nifAvailable = extractor.EnableNifConversion(true, verbose);
+            var nifAvailable = extractor.EnableNifConversion(true, FormatRegistry.ConverterResolver, verbose);
 
             AnsiConsole.MarkupLine("[cyan]Conversion:[/] DDX->DDS: {0}, XMA->WAV: {1}, NIF: {2}",
                 "[green]Yes (batch)[/]",

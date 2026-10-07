@@ -28,12 +28,6 @@ internal static class MeshRenameMapService
 {
     private const int FormatVersion = 1;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
-    };
-
     /// <summary>Sidecar path for a dump: the dump's own path plus this suffix.</summary>
     public static string SidecarPathFor(string sourceFilePath)
     {
@@ -142,7 +136,17 @@ internal static class MeshRenameMapService
             Renames = renames.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(kv => kv.Key, kv => kv.Value)
         };
-        File.WriteAllText(sidecarPath, JsonSerializer.Serialize(file, JsonOptions));
+        File.WriteAllText(sidecarPath, Serialize(file));
+    }
+
+    /// <summary>
+    ///     The sidecar document: indented, snake_case names, the file the reflection serializer used to write.
+    ///     Serialized through source-generated metadata (<see cref="MeshRenameMapJsonContext" />), so no caller
+    ///     needs reflection-based serialization.
+    /// </summary>
+    internal static string Serialize(SidecarFile file)
+    {
+        return JsonSerializer.Serialize(file, MeshRenameMapJsonContext.Default.SidecarFile);
     }
 
     /// <summary>Loads a sidecar's rename map, or null when absent/unreadable/empty.</summary>
@@ -151,7 +155,8 @@ internal static class MeshRenameMapService
         try
         {
             if (!File.Exists(sidecarPath)) return null;
-            var file = JsonSerializer.Deserialize<SidecarFile>(File.ReadAllText(sidecarPath), JsonOptions);
+            var file = JsonSerializer.Deserialize(File.ReadAllText(sidecarPath),
+                MeshRenameMapJsonContext.Default.SidecarFile);
             if (file?.Renames is not { Count: > 0 } renames) return null;
             return new Dictionary<string, string>(renames, StringComparer.OrdinalIgnoreCase);
         }
@@ -169,14 +174,20 @@ internal static class MeshRenameMapService
         int Missing,
         int CrossRootDeclined);
 
-    private sealed class SidecarFile
+    /// <summary>The sidecar's on-disk shape, named snake_case by <see cref="MeshRenameMapJsonContext" />.</summary>
+    internal sealed class SidecarFile
     {
+        /// <summary>The sidecar format version (<c>version</c>); this writer emits 1.</summary>
         public int Version { get; set; }
+
+        /// <summary>When the map was built, in UTC (<c>created_utc</c>).</summary>
         public DateTime CreatedUtc { get; set; }
 
+        /// <summary>The donor Data folders the map was resolved against, highest priority first.</summary>
         [JsonPropertyName("donor_data_directories")]
         public List<string> DonorDataDirectories { get; set; } = [];
 
+        /// <summary>Requested mesh path to the path the asset survives under, sorted when written.</summary>
         public Dictionary<string, string> Renames { get; set; } = [];
     }
 }

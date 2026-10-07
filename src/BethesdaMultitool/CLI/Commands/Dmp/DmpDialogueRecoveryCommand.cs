@@ -54,7 +54,7 @@ internal static class DmpDialogueRecoveryCommand
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
             throw new IOException("Output directory contains existing evidence; choose a new or empty directory.");
         Directory.CreateDirectory(output);
-        var toolPath = typeof(DmpDialogueRecoveryCommand).Assembly.Location;
+        var toolPath = ResolveToolAssemblyPath();
         var toolSha = await HashAsync(toolPath, cancellationToken);
         var started = DateTimeOffset.UtcNow;
         var reports = new List<SourceReport>();
@@ -139,6 +139,41 @@ internal static class DmpDialogueRecoveryCommand
             throw;
         }
         finally { await SaveManifest(); }
+    }
+
+    /// <summary>
+    ///     The file the corpus manifest names and hashes as this tool build, for the running process: the layout
+    ///     overload applied to <see cref="AppContext.BaseDirectory" />, this assembly's file name and
+    ///     <see cref="Environment.ProcessPath" />. <c>Assembly.Location</c> is an empty string inside a single-file
+    ///     bundle, so hashing it threw before the first capture was read.
+    /// </summary>
+    /// <returns>The tool file to name and hash.</returns>
+    internal static string ResolveToolAssemblyPath()
+    {
+        return ResolveToolAssemblyPath(AppContext.BaseDirectory,
+            typeof(DmpDialogueRecoveryCommand).Assembly.GetName().Name + ".dll", Environment.ProcessPath);
+    }
+
+    /// <summary>
+    ///     The tool file for one host layout: the application assembly when it is on disk beside the host (an
+    ///     ordinary build or the test host), else the host executable, which in a single-file publish is the bundle
+    ///     that carries the assembly.
+    /// </summary>
+    /// <param name="baseDirectory">The directory the host loads the application from.</param>
+    /// <param name="assemblyFileName">The application assembly's file name (<c>BethesdaMultitool.dll</c>).</param>
+    /// <param name="processPath">The host executable's path, or null when the runtime does not know it.</param>
+    /// <returns>The tool file to name and hash.</returns>
+    /// <exception cref="InvalidOperationException">Neither file has a path.</exception>
+    internal static string ResolveToolAssemblyPath(string baseDirectory, string assemblyFileName, string? processPath)
+    {
+        var assemblyFile = Path.Combine(baseDirectory, assemblyFileName);
+        if (File.Exists(assemblyFile))
+        {
+            return assemblyFile;
+        }
+
+        return processPath
+               ?? throw new InvalidOperationException("Neither the tool assembly nor the host executable has a file path.");
     }
 
     private static async Task<string> HashAsync(string path, CancellationToken cancellationToken)

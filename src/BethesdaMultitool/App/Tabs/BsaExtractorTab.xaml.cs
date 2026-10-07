@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using WinRT.Interop;
+using FormatRegistry = BethesdaMultitool.Core.Formats.FormatRegistry;
 
 namespace BethesdaMultitool;
 
@@ -460,7 +461,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         {
             ddxConversionAvailable = true; // DDXConv is compiled-in, always available
             xmaConversionAvailable = bsaExtractor.EnableXmaConversion(true);
-            nifConversionAvailable = bsaExtractor.EnableNifConversion(true);
+            nifConversionAvailable = bsaExtractor.EnableNifConversion(true, FormatRegistry.ConverterResolver);
 
             var unavailable = BsaExtractionEngine.CheckConversionAvailability(xmaConversionAvailable);
             await ShowConversionWarningsAsync(unavailable);

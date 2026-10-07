@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Vfs;
 using Xunit;
@@ -278,9 +279,14 @@ public sealed class ArchiveHandleRegistryTests : IDisposable
         using var lease = registry.Acquire(bsa);
         var extractor = lease.Reader.AsBsaExtractor;
         Assert.NotNull(extractor);
-        Assert.Throws<InvalidOperationException>(() => extractor.EnableNifConversion(true));
-        Assert.Throws<InvalidOperationException>(() => extractor.EnableDdxConversion(true));
+        var converters = new CountingConverterResolver();
+        Assert.Throws<InvalidOperationException>(() => extractor.EnableNifConversion(true, converters));
+        Assert.Throws<InvalidOperationException>(() => extractor.EnableDdxConversion(true, converters));
         Assert.Throws<InvalidOperationException>(() => extractor.EnableXmaConversion(true));
+
+        // The shared-handle guard runs before the caller's resolver is consulted: a toggle that resolved first
+        // and threw afterwards would already have initialized a converter on a registry-owned instance.
+        Assert.Equal(0, converters.Calls);
     }
 
     /// <summary>
@@ -303,5 +309,23 @@ public sealed class ArchiveHandleRegistryTests : IDisposable
         });
 
         Assert.Equal(0, registry.OpenHandleCount);
+    }
+
+    /// <summary>Counts every lookup and resolves nothing, so a test can tell whether a toggle consulted it.</summary>
+    private sealed class CountingConverterResolver : IFileConverterResolver
+    {
+        public int Calls { get; private set; }
+
+        public IFileFormat? ResolveFormat(string extension)
+        {
+            Calls++;
+            return null;
+        }
+
+        public IFileConverter? ResolveConverter(string extension)
+        {
+            Calls++;
+            return null;
+        }
     }
 }
