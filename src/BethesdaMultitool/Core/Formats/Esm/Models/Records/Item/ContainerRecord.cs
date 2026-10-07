@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 /// <summary>
 ///     Parsed Container record.
 /// </summary>
-public record ContainerRecord
+public record ContainerRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the container record.</summary>
     public uint FormId { get; init; }

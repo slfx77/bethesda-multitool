@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///     A cell entry extracted from a TESWorldSpace's runtime pCellMap hash table.
 ///     Maps grid coordinates to a real TESObjectCELL FormID.
 /// </summary>
-public record RuntimeCellMapEntry
+public record RuntimeCellMapEntry : IReflectedEsmModel
 {
     /// <summary>FormID of the TESObjectCELL.</summary>
     public uint CellFormId { get; init; }

@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     player enters a region/cell matching the controller's conditions.
 ///     PDB struct: MediaLocationController (200 bytes, FormType 0x70).
 /// </summary>
-public record AudioLocationControllerRecord
+public record AudioLocationControllerRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

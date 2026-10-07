@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Parsed Encounter Zone (ECZN) record. Defines the difficulty / ownership /
 ///     reset behavior for a region of placed actors and items.
 /// </summary>
-public record EncounterZoneRecord
+public record EncounterZoneRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the encounter zone.</summary>
     public uint FormId { get; init; }

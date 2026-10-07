@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///     Extracted REFR (placed object) with full placement data.
 ///     Links base object to position for visualization.
 /// </summary>
-public record ExtractedRefrRecord
+public record ExtractedRefrRecord : IReflectedEsmModel
 {
     /// <summary>Parent main record information.</summary>
     public required DetectedMainRecord Header { get; init; }

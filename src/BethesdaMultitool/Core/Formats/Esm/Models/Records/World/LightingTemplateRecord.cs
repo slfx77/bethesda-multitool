@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Lighting Template (LGTM) record.
 ///     Defines interior cell lighting properties (ambient, directional, fog colors/distances).
 /// </summary>
-public record LightingTemplateRecord
+public record LightingTemplateRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the lighting template record.</summary>
     public uint FormId { get; init; }

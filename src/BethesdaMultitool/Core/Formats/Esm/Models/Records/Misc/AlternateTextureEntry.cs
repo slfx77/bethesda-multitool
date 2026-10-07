@@ -12,4 +12,4 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///         "3D Name", a TXST FormID ("New Texture"), and a signed "3D Index".
 ///     </para>
 /// </summary>
-public readonly record struct AlternateTextureEntry(string ShapeName, uint TextureSetFormId, int Index);
+public readonly record struct AlternateTextureEntry(string ShapeName, uint TextureSetFormId, int Index) : IReflectedEsmModel;

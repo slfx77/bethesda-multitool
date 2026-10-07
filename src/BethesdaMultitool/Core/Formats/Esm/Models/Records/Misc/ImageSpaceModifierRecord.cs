@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     multiply/add channels used by the classic imagespace manager. Scalar/color tables not
 ///     consumed by the current tonemap pass remain available losslessly for later effects work.
 /// </summary>
-public record ImageSpaceModifierRecord
+public record ImageSpaceModifierRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
 
@@ -59,7 +59,7 @@ public record ImageSpaceModifierRecord
 ///     big-endian, while all packed byte fields at 0..3, 200..203, and 224..227 remain in
 ///     byte order. The PC-output encoder writes the canonical LE form.
 /// </summary>
-public record ImageSpaceModifierData
+public record ImageSpaceModifierData : IReflectedEsmModel
 {
     /// <summary>Canonical uint projection of bAnimatable (DNAM byte 0; bytes 1..3 are padding).</summary>
     public uint AnimatableFlag { get; init; }
@@ -110,18 +110,18 @@ public enum ImageSpaceModifierOperation
     Add = 1
 }
 
-public readonly record struct ImageSpaceModifierFloatKey(float Time, float Value);
+public readonly record struct ImageSpaceModifierFloatKey(float Time, float Value) : IReflectedEsmModel;
 
 public readonly record struct ImageSpaceModifierColorKey(
     float Time,
     float Red,
     float Green,
     float Blue,
-    float Alpha);
+    float Alpha) : IReflectedEsmModel;
 
 public sealed record ImageSpaceModifierParameterTimeline(
     ImageSpaceModifierParameter Parameter,
     IReadOnlyList<ImageSpaceModifierFloatKey> Multiply,
-    IReadOnlyList<ImageSpaceModifierFloatKey> Add);
+    IReadOnlyList<ImageSpaceModifierFloatKey> Add) : IReflectedEsmModel;
 
-public sealed record ImageSpaceModifierRawSubrecord(string Signature, byte[] Data);
+public sealed record ImageSpaceModifierRawSubrecord(string Signature, byte[] Data) : IReflectedEsmModel;

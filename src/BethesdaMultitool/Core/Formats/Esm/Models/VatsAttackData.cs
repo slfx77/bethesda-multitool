@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     +18 cFlags (uint8 — additional flags)
 ///     +19 padding
 /// </summary>
-public record VatsAttackData
+public record VatsAttackData : IReflectedEsmModel
 {
     /// <summary>FormID of the magic effect applied during a successful VATS attack.</summary>
     public uint EffectFormId { get; init; }

@@ -19,7 +19,7 @@ public record NpcAiData(
     byte Responsibility, // 0-100 scale: 0=Any Crime, 50=Property Crime, 100=No Crime
     byte Mood, // 0=Neutral, 1=Afraid, 2=Annoyed, 3=Cocky, 4=Drugged, 5=Pleasant, 6=Angry, 7=Sad
     uint Flags,
-    byte Assistance) // 0=Nobody, 1=Allies, 2=Friends and Allies
+    byte Assistance) : IReflectedEsmModel // 0=Nobody, 1=Allies, 2=Friends and Allies
 {
     public string AggressionName => Aggression switch
     {

@@ -8,4 +8,4 @@ public record RuntimePackageStartLocation(
     float X,
     float Y,
     float Z,
-    float RotZ);
+    float RotZ) : IReflectedEsmModel;

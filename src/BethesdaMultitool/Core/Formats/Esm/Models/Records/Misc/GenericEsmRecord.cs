@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     because their runtime data contains embedded pointers/arrays the generic reader does
 ///     not reconstruct.
 /// </summary>
-public record GenericEsmRecord
+public record GenericEsmRecord : IReflectedEsmModel
 {
     private readonly IReadOnlyList<DecodedNode>? _decodedTree;
 

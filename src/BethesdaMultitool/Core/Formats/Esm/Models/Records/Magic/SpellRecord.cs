@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 ///     Aggregates data from SPEL main record header, SPIT (16 bytes), and repeated
 ///     EFID/EFIT/CTDA effect groups.
 /// </summary>
-public record SpellRecord
+public record SpellRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the spell record.</summary>
     public uint FormId { get; init; }

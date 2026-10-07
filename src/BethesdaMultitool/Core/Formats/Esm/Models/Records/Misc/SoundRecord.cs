@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     Sound (SOUN) record.
 ///     Defines a sound effect with file path and playback properties.
 /// </summary>
-public record SoundRecord
+public record SoundRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the sound record.</summary>
     public uint FormId { get; init; }

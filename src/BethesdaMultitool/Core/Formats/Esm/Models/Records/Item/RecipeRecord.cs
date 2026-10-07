@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Parsed Recipe (RCPE) record.
 ///     Links crafting ingredients to output items.
 /// </summary>
-public record RecipeRecord
+public record RecipeRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

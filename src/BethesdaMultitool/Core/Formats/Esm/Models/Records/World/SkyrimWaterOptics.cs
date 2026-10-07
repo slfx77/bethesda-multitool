@@ -12,7 +12,7 @@ public sealed record SkyrimWaterOptics(
     float AboveWaterFogNear,
     float AboveWaterFogFar,
     float AboveWaterFogAmount,
-    (float Reflections, float Refraction, float Normals, float Specular) DepthControl)
+    (float Reflections, float Refraction, float Normals, float Specular) DepthControl) : IReflectedEsmModel
 {
     public bool IsFinite =>
         float.IsFinite(AboveWaterFogNear) && float.IsFinite(AboveWaterFogFar) &&

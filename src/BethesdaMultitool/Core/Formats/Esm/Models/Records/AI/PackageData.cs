@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 ///     Package data from PKDT subrecord (12 bytes).
 ///     Contains package type, general flags, Fallout behavior flags, and type-specific flags.
 /// </summary>
-public record PackageData
+public record PackageData : IReflectedEsmModel
 {
     /// <summary>Package type (ePROCEDURE_TYPE enum value).</summary>
     public byte Type { get; init; }

@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     full object; no inheritance or DIFF representation has been observed. A failed strict
 ///     decode remains explicit instead of being replaced with a zero or identity curve.
 /// </summary>
-public sealed record StarfieldCurve3DRecord
+public sealed record StarfieldCurve3DRecord : IReflectedEsmModel
 {
     /// <summary>CUR3 FormID.</summary>
     public uint FormId { get; init; }
@@ -34,7 +34,7 @@ public sealed record StarfieldCurve3DRecord
 public sealed record StarfieldCurve3DDefinition(
     StarfieldFloatCurve XCurve,
     StarfieldFloatCurve YCurve,
-    StarfieldFloatCurve ZCurve);
+    StarfieldFloatCurve ZCurve) : IReflectedEsmModel;
 
 /// <summary>
 ///     Lossless typed preservation of one reflected <c>BSFloatCurve</c> USER/LIST pair. The six
@@ -42,7 +42,7 @@ public sealed record StarfieldCurve3DDefinition(
 ///     word, and ordered controls are retained exactly. Raw bodies remain available so future
 ///     format work does not have to reconstruct unknown serializer metadata from interpreted data.
 /// </summary>
-public sealed record StarfieldFloatCurve
+public sealed record StarfieldFloatCurve : IReflectedEsmModel
 {
     public float MaxInput { get; init; }
     public float MinInput { get; init; }
@@ -79,4 +79,4 @@ public sealed record StarfieldFloatCurve
 }
 
 /// <summary>One source-authored <c>BSFloatCurve::Control</c>, retained in serialized order.</summary>
-public sealed record StarfieldFloatCurveControl(float Input, float Value);
+public sealed record StarfieldFloatCurveControl(float Input, float Value) : IReflectedEsmModel;

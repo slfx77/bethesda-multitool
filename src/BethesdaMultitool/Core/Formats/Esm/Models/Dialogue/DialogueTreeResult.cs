@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 ///     Result of building the full dialogue tree hierarchy from parsed data.
 ///     Organizes all dialogue into Quest → Topic → INFO chains.
 /// </summary>
-public record DialogueTreeResult
+public record DialogueTreeResult : IReflectedEsmModel
 {
     /// <summary>Quest-level dialogue trees, keyed by quest FormID.</summary>
     public Dictionary<uint, QuestDialogueNode> QuestTrees { get; init; } = new();
@@ -20,10 +20,10 @@ public record DialogueTreeResult
 }
 
 public sealed record DialogueGraphEdge(uint SourceInfoFormId, uint TargetFormId, string Kind,
-    string Evidence, string Status)
+    string Evidence, string Status) : IReflectedEsmModel
 {
     /// <summary>Other INFO owners supplying this inferred edge, in selected-record order.</summary>
     public IReadOnlyList<uint> EvidenceInfoFormIds { get; init; } = [];
 }
 
-public sealed record DialogueOrderingIssue(uint TopicFormId, string Code, IReadOnlyList<uint> InfoFormIds);
+public sealed record DialogueOrderingIssue(uint TopicFormId, string Code, IReadOnlyList<uint> InfoFormIds) : IReflectedEsmModel;

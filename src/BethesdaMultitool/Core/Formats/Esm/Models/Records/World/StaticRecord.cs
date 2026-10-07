@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Static (STAT) record.
 ///     A non-interactive world object with just a model and bounds.
 /// </summary>
-public record StaticRecord
+public record StaticRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the static record.</summary>
     public uint FormId { get; init; }

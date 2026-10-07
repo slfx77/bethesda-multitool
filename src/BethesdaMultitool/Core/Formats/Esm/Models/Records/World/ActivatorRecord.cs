@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Activator (ACTI) record.
 ///     A world object the player can interact with (switches, levers, crafting stations, etc.).
 /// </summary>
-public record ActivatorRecord
+public record ActivatorRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the activator record.</summary>
     public uint FormId { get; init; }

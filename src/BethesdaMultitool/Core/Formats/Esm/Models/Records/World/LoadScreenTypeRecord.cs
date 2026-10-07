@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     (position, fonts, stats panel orientation). PDB struct: TESLoadScreenType
 ///     (128 bytes, FormType 0x6E). Single 88-byte LoadScreenType_Data block at +40.
 /// </summary>
-public record LoadScreenTypeRecord
+public record LoadScreenTypeRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

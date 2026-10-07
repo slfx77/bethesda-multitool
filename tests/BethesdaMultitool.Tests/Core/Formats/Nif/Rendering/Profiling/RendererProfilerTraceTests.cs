@@ -13,6 +13,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Profiling;
 
 public sealed class RendererProfilerTraceTests
 {
+    /// <summary>The options the trace serialized with before <see cref="RendererProfilerTraceJson" />.</summary>
+    private static readonly JsonSerializerOptions ReflectionSerializerOptions = new() { WriteIndented = false };
+
     [Fact]
     public void Event_WritesOneJsonObjectPerLineWithoutLoggerPrefix()
     {
@@ -42,6 +45,67 @@ public sealed class RendererProfilerTraceTests
             Assert.Equal(42, root.GetProperty("frame").GetInt32());
             Assert.Equal(51.25, root.GetProperty("cpuMs").GetDouble(), 3);
             Assert.Equal("sweep", root.GetProperty("cameraMotion").GetString());
+        }
+        finally
+        {
+            RendererProfilerTrace.ResetForTesting();
+        }
+    }
+
+    /// <summary>
+    ///     The trace writes through <see cref="RendererProfilerTraceJson" /> now, and the line it writes must be the
+    ///     one the reflection serializer wrote for the same payload: the three header fields in front, then the fields
+    ///     in order. The timestamp is the one thing the test cannot choose, so it is read back from the line (both
+    ///     writers escape the plus sign of a positive offset the same way) and the payload is rebuilt around it. Kept
+    ///     here, not with the writer's own tests, because the trace writer is static.
+    /// </summary>
+    [Fact]
+    public void Event_WritesTheLineTheReflectionSerializerWrote()
+    {
+        using var writer = new StringWriter();
+        try
+        {
+            RendererProfilerTrace.SetWriterForTesting(writer);
+            var fields = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["frame"] = 42,
+                ["cpuMs"] = 51.25f,
+                ["budgetMs"] = 16.666666666666668,
+                ["game"] = BethesdaGame.FalloutNewVegas,
+                ["fallbackReason"] = null,
+                ["stalled"] = true,
+                ["cascades"] = new[] { 3, 0, 12 },
+                ["position"] = Vector3.UnitZ,
+                ["cell"] = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["editorId"] = "Goodsprings <\"Doc\">",
+                    ["formId"] = 0x000DA726u,
+                    ["paths"] = new List<string> { @"meshes\a.nif", "textures/b.dds" }
+                }
+            };
+
+            RendererProfilerTrace.Event("frame-stall", fields);
+
+            var line = Assert.Single(writer.ToString().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+            string? timestamp;
+            using (var document = JsonDocument.Parse(line))
+            {
+                timestamp = document.RootElement.GetProperty("timestamp").GetString();
+            }
+
+            Assert.False(string.IsNullOrEmpty(timestamp));
+            var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["event"] = "frame-stall",
+                ["timestamp"] = timestamp,
+                ["sessionId"] = RendererProfilerTrace.SessionId
+            };
+            foreach (var field in fields)
+            {
+                payload[field.Key] = field.Value;
+            }
+
+            Assert.Equal(JsonSerializer.Serialize(payload, ReflectionSerializerOptions), line);
         }
         finally
         {

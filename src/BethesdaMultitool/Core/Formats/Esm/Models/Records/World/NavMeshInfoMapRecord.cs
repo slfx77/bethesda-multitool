@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     cross-cell pathfinding metadata. PDB struct: NavMeshInfoMap (80 bytes,
 ///     FormType 0x38).
 /// </summary>
-public record NavMeshInfoMapRecord
+public record NavMeshInfoMapRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

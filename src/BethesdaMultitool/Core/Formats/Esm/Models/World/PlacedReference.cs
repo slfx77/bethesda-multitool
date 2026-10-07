@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///         about 244 bytes of mostly-null padding on every one of Fallout 76's 5.1M references.
 ///     </para>
 /// </summary>
-public record PlacedReference
+public record PlacedReference : IReflectedEsmModel
 {
     /// <summary>
     ///     Seed for the first extra assigned. Never mutated — every accessor below produces a new

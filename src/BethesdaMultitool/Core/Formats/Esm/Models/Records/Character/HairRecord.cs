@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Parsed Hair (HAIR) record.
 ///     Hair styles available for NPC character generation.
 /// </summary>
-public record HairRecord
+public record HairRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

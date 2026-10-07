@@ -30,7 +30,7 @@ public enum StarfieldPlanetWorldspaceOperation : byte
 public readonly record struct StarfieldPlanetWorldspaceEntry(
     long LatitudeRawBits,
     long LongitudeRawBits,
-    uint WorldspaceFormId)
+    uint WorldspaceFormId) : IReflectedEsmModel
 {
     public StarfieldPlanetWorldspaceEntry(
         double latitude,
@@ -50,7 +50,7 @@ public readonly record struct StarfieldPlanetWorldspaceEntry(
 /// <summary>One authored EOVR operation, retained in source order.</summary>
 public readonly record struct StarfieldPlanetWorldspaceDelta(
     StarfieldPlanetWorldspaceEntry Entry,
-    StarfieldPlanetWorldspaceOperation Operation);
+    StarfieldPlanetWorldspaceOperation Operation) : IReflectedEsmModel;
 
 /// <summary>
 ///     Proven 16-byte body INAM. Only <see cref="AtmosphereFormId" /> is a FormID. The meanings of
@@ -60,7 +60,7 @@ public sealed record StarfieldPlanetAtmosphereData(
     uint AtmosphereFormId,
     float UnknownFloat0,
     float UnknownFloat1,
-    float UnknownFloat2);
+    float UnknownFloat2) : IReflectedEsmModel;
 
 /// <summary>
 ///     Proven marker-delimited PNDT body subset. <see cref="SystemId" />,
@@ -72,13 +72,13 @@ public sealed record StarfieldPlanetBodyData(
     uint SystemId,
     uint ParentPlanetId,
     uint PlanetId,
-    StarfieldPlanetAtmosphereData Atmosphere);
+    StarfieldPlanetAtmosphereData Atmosphere) : IReflectedEsmModel;
 
 /// <summary>
 ///     Bounded decoded PNDT data. This represents authored plugin structure only; it does not claim
 ///     a Creation Engine 2 runtime planet-selection or atmosphere-selection algorithm.
 /// </summary>
-public sealed record StarfieldPlanetDataRecord
+public sealed record StarfieldPlanetDataRecord : IReflectedEsmModel
 {
     /// <summary>PNDT FormID. Production load-order grouping and inverse WRLD lookup use this identity.</summary>
     public uint FormId { get; init; }

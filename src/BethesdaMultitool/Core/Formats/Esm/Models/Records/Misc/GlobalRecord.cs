@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     Parsed Global Variable (GLOB) record.
 ///     Type determined by DATA subrecord: 's' = short, 'l' = long, 'f' = float.
 /// </summary>
-public record GlobalRecord
+public record GlobalRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

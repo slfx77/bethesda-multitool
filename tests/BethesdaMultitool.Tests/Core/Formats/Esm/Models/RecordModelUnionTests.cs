@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Planner.Catalog;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.Models;
@@ -105,12 +106,14 @@ public sealed class RecordModelUnionTests
     }
 
     [Fact]
-    public void Fill_RefusesMismatchedTypes()
+    public void RowFill_ReturnsThePrimaryForAModelOfAnotherType()
     {
+        // The generic union cannot be called with two model types at all. The catalog reaches it through
+        // the record type's row, which hands back the primary unless both captures are of the row's type.
         var primary = new GlobalRecord { FormId = 7 };
         var secondary = new GenericEsmRecord { FormId = 7, RecordType = "MSTT" };
 
-        Assert.Same(primary, RecordModelUnion.Fill(primary, secondary));
+        Assert.Same(primary, DmpRecordSource.RowFor("GLOB").Fill(primary, secondary));
     }
 
     [Fact]

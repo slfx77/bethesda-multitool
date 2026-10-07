@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     choices in WSLT; those references are retained separately from legacy WTHR choices so callers
 ///     cannot accidentally treat a WTHS FormID as a WTHR FormID.
 /// </summary>
-public record ClimateRecord
+public record ClimateRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the climate record.</summary>
     public uint FormId { get; init; }
@@ -45,10 +45,10 @@ public record ClimateRecord
 }
 
 /// <summary>One CLMT WLST entry: a candidate weather, its selection chance, and an optional gating global.</summary>
-public sealed record ClimateWeatherEntry(uint WeatherFormId, int Chance, uint GlobalFormId);
+public sealed record ClimateWeatherEntry(uint WeatherFormId, int Chance, uint GlobalFormId) : IReflectedEsmModel;
 
 /// <summary>One Starfield CLMT WSLT entry: a candidate WTHS record, its chance, and an optional gating global.</summary>
-public sealed record ClimateWeatherSettingsEntry(uint WeatherSettingsFormId, int Chance, uint GlobalFormId);
+public sealed record ClimateWeatherSettingsEntry(uint WeatherSettingsFormId, int Chance, uint GlobalFormId) : IReflectedEsmModel;
 
 /// <summary>
 ///     CLMT TNAM timing block (five bytes in Starfield, six in legacy games). The four time fields are
@@ -64,7 +64,7 @@ public sealed record ClimateTimingData(
     byte SunsetBegin,
     byte SunsetEnd,
     byte Volatility,
-    byte MoonPhaseLength)
+    byte MoonPhaseLength) : IReflectedEsmModel
 {
     /// <summary>
     ///     Whether TNAM actually carried the sixth moon/phase byte. Starfield's xEdit definition passes

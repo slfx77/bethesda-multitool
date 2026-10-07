@@ -15,7 +15,7 @@ public readonly record struct WaterNoiseLayer(
     // FO4 DNAM's per-layer Noise Falloff. Classic WATR layouts do not carry it, so zero is
     // the lossless compatibility default and the modern prepass leaves it uninterpreted until
     // TESWaterNormals' exact falloff equation is recovered.
-    float Falloff = 0f);
+    float Falloff = 0f) : IReflectedEsmModel;
 
 /// <summary>
 ///     FO76's distinct 148-byte WATR optical/normal model. Unlike FO4, it authors one float RGB
@@ -46,7 +46,7 @@ public readonly record struct Fallout76WaterVisualData(
     WaterNoiseLayer Layer1,
     WaterNoiseLayer Layer2,
     WaterNoiseLayer Layer3,
-    float Unknown144);
+    float Unknown144) : IReflectedEsmModel;
 
 /// <summary>
 ///     The non-color WATR DNAM shading parameters that drive the water surface shader, parsed
@@ -151,7 +151,7 @@ public sealed record WaterSurfaceParams(
     float ModernUnknown2 = 0f,
     float ModernUnknown3 = 0f,
     float ModernUnknown4 = 0f,
-    float ModernUnknown5 = 0f)
+    float ModernUnknown5 = 0f) : IReflectedEsmModel
 {
     /// <summary>
     ///     Fallback when a record has no full 196-byte DNAM (proto/test water, or a worldspace whose
@@ -229,7 +229,7 @@ public sealed record WaterAppearance(
     // never manufactures colors or changes the current flat-fallback rendering policy.
     StarfieldWaterVisualData? StarfieldVisualData = null,
     // Skyrim LE optical controls retain their own units; never project them into FNV feathering.
-    SkyrimWaterOptics? SkyrimOptics = null)
+    SkyrimWaterOptics? SkyrimOptics = null) : IReflectedEsmModel
 {
     // Fallback molten palette for lava records whose DATA carries no colors — bright orange crust grading
     // to dark red by depth (the shader's lava branch boosts + pulses these).

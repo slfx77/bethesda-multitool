@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 /// <summary>
 ///     Parsed Faction record.
 /// </summary>
-public record FactionRecord
+public record FactionRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the faction record.</summary>
     public uint FormId { get; init; }

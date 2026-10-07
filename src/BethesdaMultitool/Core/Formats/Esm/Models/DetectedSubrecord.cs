@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Generic detected subrecord from memory dump.
 ///     Used for any subrecord type defined in the schema.
 /// </summary>
-public record DetectedSubrecord
+public record DetectedSubrecord : IReflectedEsmModel
 {
     /// <summary>4-character subrecord signature (e.g., "DATA", "EDID").</summary>
     public required string Signature { get; init; }

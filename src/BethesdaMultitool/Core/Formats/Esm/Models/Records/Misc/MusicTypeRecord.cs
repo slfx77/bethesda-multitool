@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     Music Type (MUSC) record.
 ///     Defines a music type with file path and attenuation.
 /// </summary>
-public record MusicTypeRecord
+public record MusicTypeRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the music type record.</summary>
     public uint FormId { get; init; }

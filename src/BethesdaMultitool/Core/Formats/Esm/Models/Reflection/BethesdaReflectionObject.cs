@@ -6,14 +6,14 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Reflection;
 /// </summary>
 internal sealed record BethesdaReflectionObject(
     string TypeName,
-    IReadOnlyDictionary<string, BethesdaReflectionValue> Fields);
+    IReadOnlyDictionary<string, BethesdaReflectionValue> Fields) : IReflectedEsmModel;
 
 /// <summary>
 ///     Closed union of the value shapes a BETH reflection stream can carry. The constructor is
 ///     <c>private protected</c> so the case list stays exactly the records declared below — a
 ///     consumer switching over them does not have to handle an unknown outside case.
 /// </summary>
-internal abstract record BethesdaReflectionValue
+internal abstract record BethesdaReflectionValue : IReflectedEsmModel
 {
     private protected BethesdaReflectionValue()
     {

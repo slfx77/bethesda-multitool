@@ -27,7 +27,7 @@ internal sealed record StarfieldAtmosphereResolution(
     StarfieldAtmospherePatch? EffectivePatch,
     IReadOnlyList<uint> InheritanceChain,
     uint? FailureFormId = null,
-    string? FailureDetail = null)
+    string? FailureDetail = null) : IReflectedEsmModel
 {
     internal bool IsResolved =>
         Status == StarfieldAtmosphereResolutionStatus.Resolved && EffectivePatch is not null;

@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Parsed NPC record.
 ///     Aggregates data from NPC_ main record header, EDID, FULL, ACBS, faction refs, etc.
 /// </summary>
-public record NpcRecord
+public record NpcRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the NPC record.</summary>
     public uint FormId { get; init; }

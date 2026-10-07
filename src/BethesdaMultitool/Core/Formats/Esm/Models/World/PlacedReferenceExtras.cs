@@ -37,7 +37,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.World;
 ///         costs nothing on any hot path.
 ///     </para>
 /// </summary>
-public sealed record PlacedReferenceExtras
+public sealed record PlacedReferenceExtras : IReflectedEsmModel
 {
     /// <summary>Signed radius adjustment from XRDS/ExtraRadius.</summary>
     public float? Radius { get; init; }

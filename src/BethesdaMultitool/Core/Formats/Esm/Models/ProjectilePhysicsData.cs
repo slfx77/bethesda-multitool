@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Cross-referenced into weapons via Weapon → ProjectileFormId lookup.
 ///     Fields map to BGSProjectileData (84 bytes at BGSProjectile+112 in Final PDB).
 /// </summary>
-public record ProjectilePhysicsData
+public record ProjectilePhysicsData : IReflectedEsmModel
 {
     /// <summary>Projectile flags (BGSProjectileData.iFlags uint32).</summary>
     public uint Flags { get; init; }

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Parsed Eyes (EYES) record.
 ///     Eye types available for NPC character generation.
 /// </summary>
-public record EyesRecord
+public record EyesRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

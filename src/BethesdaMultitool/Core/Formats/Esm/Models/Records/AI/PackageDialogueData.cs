@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 /// <summary>
 ///     Dialogue package data from PKDD. Layout matches the PDB PACK_DIALOGUE_DATA struct.
 /// </summary>
-public record PackageDialogueData
+public record PackageDialogueData : IReflectedEsmModel
 {
     public float Fov { get; init; }
     public uint TopicFormId { get; init; }

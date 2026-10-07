@@ -19,7 +19,7 @@ public enum StarfieldWaterFlags : byte
 ///     classic <see cref="WaterNoiseLayer" /> contract: ingestion preserves CE2 field semantics
 ///     without implying that Starfield uses the recovered FNV scrolling-normal equation.
 /// </summary>
-public sealed record StarfieldWaterNoiseLayer
+public sealed record StarfieldWaterNoiseLayer : IReflectedEsmModel
 {
     public float WindDirection { get; init; }
 
@@ -37,7 +37,7 @@ public sealed record StarfieldWaterNoiseLayer
 ///     unused, not as a vector; retaining the raw little-endian words avoids assigning float
 ///     semantics or rejecting otherwise valid opaque bit patterns.
 /// </summary>
-public sealed record StarfieldWaterUnusedGnam
+public sealed record StarfieldWaterUnusedGnam : IReflectedEsmModel
 {
     public uint Word0 { get; init; }
 
@@ -51,7 +51,7 @@ public sealed record StarfieldWaterUnusedGnam
 ///     ingestion-only: it preserves CE2's authored optical, displacement, and noise parameters but
 ///     deliberately does not project them onto the older shallow/deep-color water contract.
 /// </summary>
-public sealed record StarfieldWaterDnam
+public sealed record StarfieldWaterDnam : IReflectedEsmModel
 {
     public float DepthAmount { get; init; }
 
@@ -108,7 +108,7 @@ public sealed record StarfieldWaterDnam
 ///     plugin records may omit optional fields. A present malformed field invalidates the entire
 ///     envelope instead of leaving a mixture of trusted and untrusted values.
 /// </summary>
-public sealed record StarfieldWaterVisualData
+public sealed record StarfieldWaterVisualData : IReflectedEsmModel
 {
     public StarfieldWaterDnam Dnam { get; init; } = new();
 

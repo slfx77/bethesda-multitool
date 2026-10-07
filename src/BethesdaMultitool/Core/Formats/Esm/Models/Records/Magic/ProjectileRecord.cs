@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 /// <summary>
 ///     Parsed Projectile (PROJ) record.
 /// </summary>
-public record ProjectileRecord
+public record ProjectileRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 ///     (structs/arrays), and a FormID when the node is a reference. It is a read/display model, not a
 ///     serialization contract; raw nodes retain bytes only so unmodeled coverage remains inspectable.
 /// </summary>
-public sealed record DecodedNode
+public sealed record DecodedNode : IReflectedEsmModel
 {
     /// <summary>Human-readable field label (the schema member's descriptive name, or its signature).</summary>
     public required string Label { get; init; }

@@ -27,7 +27,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///         render every hole as an empty string with nothing to warn the reader.
 ///     </para>
 /// </summary>
-public sealed record RuntimeTextureHashList(IReadOnlyList<string?> Slots)
+public sealed record RuntimeTextureHashList(IReadOnlyList<string?> Slots) : IReflectedEsmModel
 {
     /// <summary>The model's own <c>cTextureCount</c> — the number of slots the engine allocated.</summary>
     public int DeclaredCount => Slots.Count;

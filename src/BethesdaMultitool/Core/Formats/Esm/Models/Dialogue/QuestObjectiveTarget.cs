@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 ///     completion paths); the engine evaluates conditions per target.
 ///     QSTA layout (8 bytes): FormID Target(0) + uint8 Flags(4) + 3 padding.
 /// </summary>
-public record QuestObjectiveTarget
+public record QuestObjectiveTarget : IReflectedEsmModel
 {
     /// <summary>FormID of the target reference (REFR, NPC_, etc.) from QSTA.</summary>
     public uint TargetFormId { get; init; }

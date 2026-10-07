@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Inventory item information from CNTO subrecord, optionally extended with COED
 ///     ownership data (Owner FormID + Global-or-Rank + ItemCondition).
 /// </summary>
-public record InventoryItem(uint ItemFormId, int Count)
+public record InventoryItem(uint ItemFormId, int Count) : IReflectedEsmModel
 {
     /// <summary>Owner FormID from COED subrecord (NPC, faction, or 0 if unowned).</summary>
     public uint? OwnerFormId { get; init; }

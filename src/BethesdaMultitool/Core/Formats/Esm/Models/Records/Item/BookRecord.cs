@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Parsed Book record.
 ///     Contains text content similar to notes.
 /// </summary>
-public record BookRecord
+public record BookRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the book record.</summary>
     public uint FormId { get; init; }

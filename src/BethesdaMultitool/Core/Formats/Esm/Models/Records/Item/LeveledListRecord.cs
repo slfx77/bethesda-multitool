@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 /// <summary>
 ///     Parsed Leveled List record (LVLI/LVLN/LVLC).
 /// </summary>
-public record LeveledListRecord
+public record LeveledListRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the leveled list.</summary>
     public uint FormId { get; init; }

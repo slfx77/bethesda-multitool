@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Armor Addon (ARMA) record.
 ///     Defines the visual model for an armor piece, with separate male/female body part models.
 /// </summary>
-public record ArmaRecord
+public record ArmaRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the armor addon record.</summary>
     public uint FormId { get; init; }

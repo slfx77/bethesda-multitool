@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Parsed Misc Item record.
 ///     Aggregates data from MISC main record header, DATA (8 bytes).
 /// </summary>
-public record MiscItemRecord
+public record MiscItemRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the misc item record.</summary>
     public uint FormId { get; init; }

@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using BethesdaMultitool.Core.Formats.Esm;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
@@ -247,30 +249,58 @@ internal static class RecordCollectionFormIdRebaser
             return CloneList(list, propertyName, mapFormId, game);
         }
 
+        // The namespace still decides what is a model, so a decoded-tree node (outside the model namespace) and every
+        // other non-model object are shared exactly as before. The marker only carries the trimming annotation the
+        // reflective clone needs. EsmModelTrimmingMarkerTests requires it on every model type, so a model-namespace
+        // value without it is a compiler-generated iterator or closure (or a private helper), never a stored model:
+        // it is refused instead of being silently shared or cloned.
         if (!IsEsmModelType(type))
         {
             return value;
         }
 
+        return value is IReflectedEsmModel model
+            ? CloneModel(model, mapFormId, game)
+            : throw new InvalidOperationException(
+                $"Cannot rebase {propertyName}: {type.FullName} is in the ESM model namespace but does not implement "
+                + $"{nameof(IReflectedEsmModel)}. Mark it (EsmModelTrimmingMarkerTests lists unmarked types); "
+                + "compiler-generated iterators and closures are not model values, so materialize them before "
+                + "storing them in a model.");
+    }
+
+    /// <summary>
+    ///     Clones one model through its public parameterless constructor and its writable public properties,
+    ///     rebasing every property value on the way. A model without such a constructor (a positional record) is
+    ///     shared, as it always was.
+    ///     <para>
+    ///         The <see cref="Type" /> comes from <c>GetType()</c> on the <see cref="IReflectedEsmModel" /> parameter:
+    ///         that is what carries the interface's trimming annotation (public parameterless constructor and public
+    ///         properties) to <c>Activator.CreateInstance</c> and <see cref="GetWritableProperties" />. The same call
+    ///         on a local, cast or pattern variable would not carry it.
+    ///     </para>
+    /// </summary>
+    private static object CloneModel(IReflectedEsmModel model, Func<uint, uint> mapFormId, BethesdaGame game)
+    {
+        var modelType = model.GetType();
         object clone;
         try
         {
-            clone = Activator.CreateInstance(type)!;
+            clone = Activator.CreateInstance(modelType)!;
         }
         catch (MissingMethodException)
         {
-            return value;
+            return model;
         }
 
-        foreach (var property in GetWritableProperties(type))
+        foreach (var property in GetWritableProperties(modelType))
         {
-            if (type == typeof(RecordCollection) && property.Name == nameof(RecordCollection.DialogueTree))
+            if (modelType == typeof(RecordCollection) && property.Name == nameof(RecordCollection.DialogueTree))
             {
                 property.SetValue(clone, null);
                 continue;
             }
 
-            var originalPropertyValue = property.GetValue(value);
+            var originalPropertyValue = property.GetValue(model);
             var clonedPropertyValue = CloneValue(originalPropertyValue, property.Name, mapFormId, game);
             property.SetValue(clone, clonedPropertyValue);
         }
@@ -452,7 +482,7 @@ internal static class RecordCollectionFormIdRebaser
         {
             if (elementType == typeof(uint) && EsmFormIdPropertyRegistry.IsFormIdProperty(propertyName))
             {
-                var id = (uint)item!;
+                var id = (uint)item;
                 // SCRV shares this ordered table with SCRO, but its high-bit-tagged local index is not a FormID.
                 target.Add(propertyName == nameof(ScriptRecord.ReferencedObjects) && (id & 0x80000000) != 0
                     ? id : MapNonZeroFormId(id, mapFormId));
@@ -498,11 +528,22 @@ internal static class RecordCollectionFormIdRebaser
                type.Namespace.StartsWith("BethesdaMultitool.Core.Formats.Esm.Models", StringComparison.Ordinal);
     }
 
-    private static PropertyInfo[] GetWritableProperties(Type type)
+    /// <summary>
+    ///     The public instance properties a clone copies (readable, with a public setter or init accessor), in
+    ///     reflection order and cached per type. The array is computed on the annotated parameter and handed to the
+    ///     cache as a value, so no <see cref="Type" /> passes through a delegate the trimmer cannot follow.
+    /// </summary>
+    private static PropertyInfo[] GetWritableProperties(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type)
     {
-        return WritablePropertyCache.GetOrAdd(type, static t => t
-            .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+        if (WritablePropertyCache.TryGetValue(type, out var cached))
+        {
+            return cached;
+        }
+
+        var properties = type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(property => property.CanRead && property.SetMethod != null && property.SetMethod.IsPublic)
-            .ToArray());
+            .ToArray();
+        return WritablePropertyCache.GetOrAdd(type, properties);
     }
 }

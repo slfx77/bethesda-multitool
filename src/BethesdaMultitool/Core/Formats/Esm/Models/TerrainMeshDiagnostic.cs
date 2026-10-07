@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     Quality diagnostic for a single RuntimeTerrainMesh's vertex data.
 ///     Used to determine whether terrain data is complete, partial, or corrupt.
 /// </summary>
-public record TerrainMeshDiagnostic
+public record TerrainMeshDiagnostic : IReflectedEsmModel
 {
     public int CellX { get; init; }
     public int CellY { get; init; }

@@ -14,7 +14,7 @@ internal sealed class LoadOrderReportView(LoadOrderSelectionView selection)
 
     internal static async Task<LoadOrderReportView> LoadAsync(PluginLoadOrder order,
         CancellationToken cancellationToken = default) =>
-        new(await LoadOrderSelectionView.LoadAsync(order, cancellationToken));
+        new(await LoadOrderSelectionView.LoadAsync(order, cancellationToken: cancellationToken));
 
     internal static LoadOrderReportView FromSources(PluginLoadOrder order, LoadOrderRecordIndex index,
         IEnumerable<(PluginLoadOrderEntry Entry, RecordCollection Records)> sources) =>

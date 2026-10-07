@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 /// <summary>
 ///     Landscape Texture (LTEX) record used by LAND texture layers.
 /// </summary>
-public record LandscapeTextureRecord
+public record LandscapeTextureRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
 

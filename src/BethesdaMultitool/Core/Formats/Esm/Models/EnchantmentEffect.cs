@@ -3,7 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 namespace BethesdaMultitool.Core.Formats.Esm.Models;
 
 /// <summary>One magic effect on a consumable, enchantment, or spell.</summary>
-public record EnchantmentEffect
+public record EnchantmentEffect : IReflectedEsmModel
 {
     /// <summary>Base effect FormID (MGEF) from EFID subrecord.</summary>
     public uint EffectFormId { get; init; }

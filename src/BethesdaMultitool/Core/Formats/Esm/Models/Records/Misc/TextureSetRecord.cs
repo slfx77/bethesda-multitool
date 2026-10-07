@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     Texture Set (TXST) record.
 ///     Defines a set of textures (diffuse, normal, glow, etc.) used by objects and terrain.
 /// </summary>
-public record TextureSetRecord
+public record TextureSetRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the texture set record.</summary>
     public uint FormId { get; init; }
@@ -56,7 +56,7 @@ public record TextureSetRecord
 ///     ARGB tint. Components match the field order in
 ///     <see cref="BethesdaMultitool.Core.Formats.Esm.Conversion.Schema.SubrecordCellAndMiscSchemas" />.
 /// </summary>
-public record TxstDecalData
+public record TxstDecalData : IReflectedEsmModel
 {
     public float MinWidth { get; init; }
     public float MaxWidth { get; init; }

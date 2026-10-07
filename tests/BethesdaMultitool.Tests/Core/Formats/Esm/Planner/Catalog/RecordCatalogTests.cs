@@ -249,6 +249,9 @@ public sealed class RecordCatalogTests
 
         var model = Assert.IsType<GenericEsmRecord>(Assert.Single(entries).Model);
         Assert.Equal("ProtoMovableStatic", model.EditorId);
+        // The richer capture led, so its own offset survives. A union that scored both captures alike
+        // would have let the anonymous capture lead and kept its 0x1000.
+        Assert.Equal(0x2000, model.Offset);
         Assert.Equal("true", Assert.Single(diagnostics).Metadata!["merged"]);
     }
 

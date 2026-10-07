@@ -1,7 +1,7 @@
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 
 /// <summary>Record-local fields before topic, sibling or quest enrichment. Retained only for FO3/FNV plugins.</summary>
-public sealed record DialogueLocalAttribution
+public sealed record DialogueLocalAttribution : IReflectedEsmModel
 {
     public string? FullName { get; init; }
     public string? DummyPrompt { get; init; }

@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 /// <summary>
 ///     Parsed Worldspace record.
 /// </summary>
-public record WorldspaceRecord
+public record WorldspaceRecord : IReflectedEsmModel
 {
     /// <summary>
     ///     Synthetic FormID shared by every Morrowind (TES3) plugin's exterior worldspace. TES3 has no

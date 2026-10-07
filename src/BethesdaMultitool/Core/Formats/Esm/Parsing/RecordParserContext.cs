@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
@@ -315,16 +316,16 @@ public sealed class RecordParserContext
     ///         places — a struck ESM copy can be missing an EditorID, a model path or a reference
     ///         the runtime object still holds — so discarding one unread threw away the only
     ///         evidence that could repair the other. ESM precedence is unchanged:
-    ///         <see cref="RecordModelUnion.Fill" /> never overwrites a value the ESM copy actually
+    ///         <see cref="RecordModelUnion.Fill{T}(T, T)" /> never overwrites a value the ESM copy actually
     ///         had, and never touches a non-nullable scalar, where zero cannot be told from unset.
     ///     </para>
     /// </summary>
-    public void MergeRuntimeRecords<T>(
+    public void MergeRuntimeRecords<[DynamicallyAccessedMembers(RecordModelUnion.ModelMembers)] T>(
         List<T> records,
         byte formType,
         Func<T, uint> formIdSelector,
         Func<RuntimeStructReader, RuntimeEditorIdEntry, T?> factory,
-        string typeName) where T : class
+        string typeName) where T : class, IReflectedEsmModel
     {
         if (RuntimeReader == null)
         {
@@ -354,8 +355,8 @@ public sealed class RecordParserContext
 
             if (indexByFormId.TryGetValue(entry.FormId, out var existingIndex))
             {
-                if (RecordModelUnion.Fill(records[existingIndex], item) is T filled &&
-                    !ReferenceEquals(filled, records[existingIndex]))
+                var filled = RecordModelUnion.Fill(records[existingIndex], item);
+                if (!ReferenceEquals(filled, records[existingIndex]))
                 {
                     records[existingIndex] = filled;
                     repairedCount++;

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Light (LIGH) record.
 ///     Defines a light source with radius, color, duration, and flags.
 /// </summary>
-public record LightRecord
+public record LightRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the light record.</summary>
     public uint FormId { get; init; }

@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 /// <summary>
 ///     A quest node containing all its dialogue topics.
 /// </summary>
-public record QuestDialogueNode
+public record QuestDialogueNode : IReflectedEsmModel
 {
     /// <summary>Quest FormID.</summary>
     public uint QuestFormId { get; init; }

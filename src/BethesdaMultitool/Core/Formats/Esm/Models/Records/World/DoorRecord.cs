@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Door (DOOR) record.
 ///     Defines a door with open/close sounds and flags.
 /// </summary>
-public record DoorRecord
+public record DoorRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the door record.</summary>
     public uint FormId { get; init; }

@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Camera Path (CPTH) record. Sequences of camera shots played by quest
 ///     scripts. PDB struct: BGSCameraPath (72 bytes, FormType 0x5C).
 /// </summary>
-public record CameraPathRecord
+public record CameraPathRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     A weapon model variant — the world (3rd-person) model and 1st-person STAT pointer
 ///     used when a specific combination of weapon mods is installed.
 /// </summary>
-public record WeaponModelVariant
+public record WeaponModelVariant : IReflectedEsmModel
 {
     /// <summary>Which mod combination this variant represents.</summary>
     public WeaponModCombination Combination { get; init; }

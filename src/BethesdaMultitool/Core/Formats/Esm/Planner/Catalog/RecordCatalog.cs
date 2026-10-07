@@ -1,4 +1,3 @@
-using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Planner.Catalog;
@@ -97,10 +96,11 @@ public static class RecordCatalog
                 // resolved could beat one that named the record, purely because it came first. The
                 // richer capture leads, the other fills whatever it left unset, and the entry the
                 // pipeline sees is the union.
-                var (primary, secondary) = RecordModelUnion.Score(model) > RecordModelUnion.Score(kept)
+                var row = DmpRecordSource.RowFor(type);
+                var (primary, secondary) = row.Score(model) > row.Score(kept)
                     ? (model, kept)
                     : (kept, model);
-                var merged = RecordModelUnion.Fill(primary, secondary);
+                var merged = row.Fill(primary, secondary);
                 keptDmpModels[(type, formId)] = merged;
                 ReplaceKeptModel(entries, type, formId, kept, merged);
 

@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     projectile hits a surface. PDB struct: BGSImpactData (136 bytes,
 ///     FormType 0x5E).
 /// </summary>
-public record ImpactDataRecord
+public record ImpactDataRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

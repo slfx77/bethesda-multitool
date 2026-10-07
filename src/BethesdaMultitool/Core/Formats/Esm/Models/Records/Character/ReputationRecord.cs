@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Parsed Reputation (REPU) record.
 ///     FNV-specific faction reputation threshold definitions.
 /// </summary>
-public record ReputationRecord
+public record ReputationRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

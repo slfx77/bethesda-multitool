@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 ///     Combat Style (CSTY) record.
 ///     Defines AI combat behavior parameters (attack chances, dodge, blocking, etc.).
 /// </summary>
-public record CombatStyleRecord
+public record CombatStyleRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the combat style record.</summary>
     public uint FormId { get; init; }

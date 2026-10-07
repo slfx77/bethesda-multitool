@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 /// <summary>
 ///     Individual dialogue response from NAM1 + TRDT subrecords.
 /// </summary>
-public record DialogueResponse
+public record DialogueResponse : IReflectedEsmModel
 {
     /// <summary>Response text (NAM1 subrecord).</summary>
     public string? Text { get; init; }

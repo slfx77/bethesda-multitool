@@ -150,7 +150,7 @@ public static class EsmCellCommand
             {
                 if (offset.HasValue) throw new ArgumentException("--offset selects a single-file occurrence; omit --load-order for physical occurrence inspection.");
                 var order = PluginLoadOrder.Open(LoadOrderOptions.ResolvePaths(filePath, loadOrderSpecifications), allowMissingMasters);
-                var view = await LoadOrderSelectionView.LoadAsync(order, cancellationToken, retainPhysicalPlacements: true);
+                var view = await LoadOrderSelectionView.LoadAsync(order, retainPhysicalPlacements: true, cancellationToken: cancellationToken);
                 var cells = PlacementQuery.CollectCells(view.Records);
                 var qualifier = cellQuery.IndexOf(':');
                 var qualified = qualifier > 0 && (cellQuery[..qualifier].EndsWith(".esm", StringComparison.OrdinalIgnoreCase) ||

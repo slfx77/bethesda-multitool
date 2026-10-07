@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 /// <summary>
 ///     Quest objective information from QOBJ + NNAM subrecords.
 /// </summary>
-public record QuestObjective
+public record QuestObjective : IReflectedEsmModel
 {
     /// <summary>Objective index value.</summary>
     public int Index { get; init; }

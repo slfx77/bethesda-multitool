@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     object is destroyed. PDB struct: BGSDebris (52 bytes, FormType 0x52)
 ///     — single own-class field is a BSSimpleList of debris variants.
 /// </summary>
-public record DebrisRecord
+public record DebrisRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }
@@ -26,4 +26,4 @@ public record DebrisRecord
 /// <summary>
 ///     One DEBR DATA payload: 1-byte percentage, null-terminated model path, then 1-byte flags.
 /// </summary>
-public sealed record DebrisVariantData(byte Percentage, string ModelPath, byte Flags);
+public sealed record DebrisVariantData(byte Percentage, string ModelPath, byte Flags) : IReflectedEsmModel;

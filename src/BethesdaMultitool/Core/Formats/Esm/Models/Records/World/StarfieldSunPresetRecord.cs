@@ -18,7 +18,7 @@ public enum StarfieldSunPresetPayloadKind
 ///     records: seven complete roots and 45 one-edge diffs. This envelope preserves the source and
 ///     failure state without treating an invalid reflection stream as an authored zero preset.
 /// </summary>
-public sealed record StarfieldSunPresetRecord
+public sealed record StarfieldSunPresetRecord : IReflectedEsmModel
 {
     /// <summary>SUNP FormID.</summary>
     public uint FormId { get; init; }
@@ -60,7 +60,7 @@ public sealed record StarfieldSunPresetRecord
 ///     replacements. Only <see cref="ParentFormId" /> is a FormID. Every other numeric member is a
 ///     scalar and must never participate in load-order rebasing.
 /// </summary>
-public sealed record StarfieldSunPresetPatch
+public sealed record StarfieldSunPresetPatch : IReflectedEsmModel
 {
     /// <summary>Reflected <c>pParent: Ref&lt;UInt32&gt;</c>; this is the sole FormID in the patch.</summary>
     public uint? ParentFormId { get; init; }
@@ -76,7 +76,7 @@ public sealed record StarfieldSunPresetPatch
 }
 
 /// <summary>A partial reflected <c>XMFLOAT4</c>; nullable channels retain nested DIFF semantics.</summary>
-public sealed record StarfieldSunPresetFloat4Patch
+public sealed record StarfieldSunPresetFloat4Patch : IReflectedEsmModel
 {
     public float? X { get; init; }
     public float? Y { get; init; }
@@ -85,7 +85,7 @@ public sealed record StarfieldSunPresetFloat4Patch
 }
 
 /// <summary>Nullable projection of the exact reflected dawn/dusk transition settings.</summary>
-public sealed record StarfieldSunPresetDawnDuskPatch
+public sealed record StarfieldSunPresetDawnDuskPatch : IReflectedEsmModel
 {
     public StarfieldSunPresetFloat4Patch? DirectionalColor { get; init; }
     public float? TransitionStartAngle { get; init; }
@@ -93,7 +93,7 @@ public sealed record StarfieldSunPresetDawnDuskPatch
 }
 
 /// <summary>Nullable projection of the exact reflected night directional and glare settings.</summary>
-public sealed record StarfieldSunPresetNightPatch
+public sealed record StarfieldSunPresetNightPatch : IReflectedEsmModel
 {
     public StarfieldSunPresetFloat4Patch? DirectionalColor { get; init; }
     public float? DirectionalIlluminance { get; init; }

@@ -16,7 +16,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 ///         Flags 2 bits, New Vegas six).
 ///     </para>
 /// </summary>
-public sealed record InfoSerializedData
+public sealed record InfoSerializedData : IReflectedEsmModel
 {
     /// <summary>Offset of the Type byte (the schema's first DATA field).</summary>
     public const int TypeOffset = 0;

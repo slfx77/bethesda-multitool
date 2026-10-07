@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Navigation Mesh (NAVM) record.
 ///     Defines AI pathfinding mesh for a cell — vertices, triangles, and door portals.
 /// </summary>
-public record NavMeshRecord
+public record NavMeshRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the navigation mesh record.</summary>
     public uint FormId { get; init; }
@@ -58,4 +58,4 @@ public record NavMeshRecord
 ///     The cell pipeline patches DATA (Cell field) and NVEX (Navmesh field) entries
 ///     before re-emission.
 /// </summary>
-public readonly record struct NavMeshSubrecord(string Signature, byte[] Bytes);
+public readonly record struct NavMeshSubrecord(string Signature, byte[] Bytes) : IReflectedEsmModel;

@@ -227,7 +227,7 @@ internal static class DialogueVerifier
     /// <summary>
     ///     Summary statistics from comparing two dialogue trees.
     /// </summary>
-    public record VerificationResult
+    public record VerificationResult : IReflectedEsmModel
     {
         public int TopicsMatched { get; init; }
         public int TopicsMissing { get; init; }
@@ -249,5 +249,5 @@ internal static class DialogueVerifier
     /// <summary>
     ///     A single difference found between DMP and ESM dialogue trees.
     /// </summary>
-    public record TopicDiff(uint TopicFormId, string? TopicName, string DiffType, string Detail);
+    public record TopicDiff(uint TopicFormId, string? TopicName, string DiffType, string Detail) : IReflectedEsmModel;
 }

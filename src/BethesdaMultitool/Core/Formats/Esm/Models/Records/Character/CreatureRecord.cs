@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Parsed Creature record.
 ///     Similar to NPC but for non-human entities.
 /// </summary>
-public record CreatureRecord
+public record CreatureRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the creature record.</summary>
     public uint FormId { get; init; }

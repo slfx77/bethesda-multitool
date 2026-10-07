@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     via LTEX <c>GNAM</c> subrecords — each LTEX may list grass meshes the engine scatters
 ///     across terrain quadrants painted with that texture.
 /// </summary>
-public record GrassRecord
+public record GrassRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
 
@@ -35,7 +35,7 @@ public record GrassRecord
 ///     <see cref="BethesdaMultitool.Core.Formats.Esm.Conversion.Schema.SubrecordCellAndMiscSchemas" />
 ///     DATA/GRAS schema and fopdoc.
 /// </summary>
-public record GrassData
+public record GrassData : IReflectedEsmModel
 {
     /// <summary>Maximum density per cell quadrant.</summary>
     public byte Density { get; init; }

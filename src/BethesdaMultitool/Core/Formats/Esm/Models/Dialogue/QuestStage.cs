@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 /// <summary>
 ///     Quest stage information from INDX + CNAM/QSDT subrecords.
 /// </summary>
-public record QuestStage
+public record QuestStage : IReflectedEsmModel
 {
     /// <summary>Stage index value.</summary>
     public int Index { get; init; }

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 ///     Package schedule from PSDT subrecord (8 bytes).
 ///     Defines when the AI package is active.
 /// </summary>
-public record PackageSchedule
+public record PackageSchedule : IReflectedEsmModel
 {
     /// <summary>Month: -1=Any, 0=January..11=December.</summary>
     public sbyte Month { get; init; }

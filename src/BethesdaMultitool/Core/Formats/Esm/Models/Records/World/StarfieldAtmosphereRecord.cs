@@ -19,7 +19,7 @@ public enum StarfieldAtmospherePayloadKind
 ///     rendering equations from the reflection schema. The bounded retail inventory contains 594
 ///     records: two EDID+REFL roots and 592 EDID+RFDP+RDIF overlays.
 /// </summary>
-public sealed record StarfieldAtmosphereRecord
+public sealed record StarfieldAtmosphereRecord : IReflectedEsmModel
 {
     /// <summary>ATMO FormID.</summary>
     public uint FormId { get; init; }
@@ -60,7 +60,7 @@ public sealed record StarfieldAtmosphereRecord
 ///     DIFF omitted that member and therefore inherits it; zero is an explicitly authored null
 ///     reference and must replace an inherited nonzero value.
 /// </summary>
-public sealed record StarfieldAtmospherePatch
+public sealed record StarfieldAtmospherePatch : IReflectedEsmModel
 {
     /// <summary><c>Settings.pParent</c>.</summary>
     public uint? ParentFormId { get; init; }

@@ -14,7 +14,7 @@ public enum PackageEventActionKind
 ///     Serialized package event action block: POBA/POEA/POCA marker, INAM idle,
 ///     inline script block, and TNAM topic.
 /// </summary>
-public record PackageEventAction
+public record PackageEventAction : IReflectedEsmModel
 {
     public PackageEventActionKind Kind { get; init; }
     public uint IdleFormId { get; init; }

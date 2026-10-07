@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 ///     Parsed Class (CLAS) record.
 ///     Determines NPC skill growth and tag skills.
 /// </summary>
-public record ClassRecord
+public record ClassRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

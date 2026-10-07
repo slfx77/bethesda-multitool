@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Recipe-shaped fields below are retained for existing probes and synthetic fixtures;
 ///     this hybrid is deliberately not registered for production FNV emission.
 /// </summary>
-public record ConstructibleObjectRecord
+public record ConstructibleObjectRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

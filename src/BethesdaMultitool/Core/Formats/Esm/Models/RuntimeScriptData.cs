@@ -20,7 +20,7 @@ public enum ScriptSourceCorrespondenceStatus
 ///     Runtime script data read from a Script C++ struct in Xbox 360 memory.
 ///     Fields informed by PDB Script class layout (84 bytes PDB, 100 bytes runtime).
 /// </summary>
-public record RuntimeScriptData
+public record RuntimeScriptData : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models;
 ///     One ordered PERK entry condition group: an optional signed PRKC selector followed by
 ///     zero or more CTDA conditions.
 /// </summary>
-public record PerkConditionGroup
+public record PerkConditionGroup : IReflectedEsmModel
 {
     /// <summary>
     ///     Signed PRKC "Run On" selector. Null preserves a malformed CTDA sequence that had no

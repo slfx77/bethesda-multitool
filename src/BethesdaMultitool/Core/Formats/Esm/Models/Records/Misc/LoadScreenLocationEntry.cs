@@ -18,4 +18,4 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 public readonly record struct LoadScreenLocationEntry(
     uint DirectFormId,
     uint IndirectWorldspaceFormId,
-    uint GridKey);
+    uint GridKey) : IReflectedEsmModel;

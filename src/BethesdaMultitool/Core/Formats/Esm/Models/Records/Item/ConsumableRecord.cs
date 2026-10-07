@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 ///     Aggregates data from ALCH main record header, DATA, ENIT, and repeated
 ///     EFID/EFIT/CTDA effect groups.
 /// </summary>
-public record ConsumableRecord
+public record ConsumableRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the consumable record.</summary>
     public uint FormId { get; init; }

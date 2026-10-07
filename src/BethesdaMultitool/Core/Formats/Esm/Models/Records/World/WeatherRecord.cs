@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     Weather (WTHR) record.
 ///     Defines weather conditions including sky colors, fog, sounds, and image space modifiers.
 /// </summary>
-public record WeatherRecord
+public record WeatherRecord : IReflectedEsmModel
 {
     /// <summary>FormID of the weather record.</summary>
     public uint FormId { get; init; }
@@ -208,14 +208,14 @@ public record WeatherRecord
 }
 
 /// <summary>An 8-bit RGBA color as stored in a WTHR NAM0 entry.</summary>
-public readonly record struct WeatherRgba(byte R, byte G, byte B, byte A);
+public readonly record struct WeatherRgba(byte R, byte G, byte B, byte A) : IReflectedEsmModel;
 
 /// <summary>
 ///     Semantic weather time bands shared by colors, opacity, ambient cubes, and image-space references.
 ///     The base four bands always exist. Fallout New Vegas may add HighNoon/Midnight; Creation form
 ///     version 111+ may instead add the four explicit early/late transition bands.
 /// </summary>
-public sealed record WeatherTimeBands<T>(T Sunrise, T Day, T Sunset, T Night) where T : struct
+public sealed record WeatherTimeBands<T>(T Sunrise, T Day, T Sunset, T Night) : IReflectedEsmModel where T : struct
 {
     public T? HighNoon { get; init; }
     public T? Midnight { get; init; }
@@ -229,7 +229,7 @@ public sealed record WeatherTimeBands<T>(T Sunrise, T Day, T Sunset, T Night) wh
 }
 
 /// <summary>One authored WTHR cloud slot with all parallel-array data joined by source index.</summary>
-public sealed record WeatherCloudLayer
+public sealed record WeatherCloudLayer : IReflectedEsmModel
 {
     public int SourceIndex { get; init; }
     public string? Texture { get; init; }
@@ -245,7 +245,7 @@ public sealed record WeatherCloudLayer
 ///     Early/Late Sunrise/Sunset transition bands; all eight are retained semantically. Default 1.0
 ///     (fully opaque) per xEdit's wbWeatherCloudAlphas.
 /// </summary>
-public sealed record WeatherCloudAlpha
+public sealed record WeatherCloudAlpha : IReflectedEsmModel
 {
     public WeatherCloudAlpha(float sunrise, float day, float sunset, float night)
         : this(new WeatherTimeBands<float>(sunrise, day, sunset, night))
@@ -274,7 +274,7 @@ public sealed record WeatherCloudAlpha
 ///     Sunrise/Sunset for modern form version 111+ records. HighNoon is a genuine FNV daytime color;
 ///     Midnight is retained losslessly but is not a color interpolation band.
 /// </summary>
-public sealed record WeatherColor
+public sealed record WeatherColor : IReflectedEsmModel
 {
     public WeatherColor(WeatherRgba sunrise, WeatherRgba day, WeatherRgba sunset, WeatherRgba night)
         : this(new WeatherTimeBands<WeatherRgba>(sunrise, day, sunset, night))
@@ -348,7 +348,7 @@ public enum WeatherColorType
 }
 
 /// <summary>One lossless DALC directional ambient cube.</summary>
-public readonly record struct WeatherAmbientCube
+public readonly record struct WeatherAmbientCube : IReflectedEsmModel
 {
     public WeatherRgba PositiveX { get; init; }
     public WeatherRgba NegativeX { get; init; }
@@ -367,7 +367,7 @@ public readonly record struct WeatherAmbientCube
 }
 
 /// <summary>Oblivion WTHR HNAM HDR data (14 floats, disk/runtime order).</summary>
-public sealed record WeatherHdr
+public sealed record WeatherHdr : IReflectedEsmModel
 {
     public float EyeAdaptSpeed { get; init; }
     public float BlurRadius { get; init; }
@@ -389,7 +389,7 @@ public sealed record WeatherHdr
 ///     WTHR DATA's shared 15-byte prefix plus nullable Fallout 4 wind-tail fields. Null keeps the
 ///     legacy layout distinguishable from an authored zero byte.
 /// </summary>
-public sealed record WeatherData
+public sealed record WeatherData : IReflectedEsmModel
 {
     public byte WindSpeed { get; init; }
 

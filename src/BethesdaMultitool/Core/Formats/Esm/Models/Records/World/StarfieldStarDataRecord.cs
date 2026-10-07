@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 ///     the four routing fields whose types have been established. Large presentation payloads such
 ///     as <c>PCCC</c> remain opaque and no stellar-rendering equations are inferred from them.
 /// </summary>
-public sealed record StarfieldStarDataRecord
+public sealed record StarfieldStarDataRecord : IReflectedEsmModel
 {
     /// <summary>STDT FormID.</summary>
     public uint FormId { get; init; }
@@ -34,7 +34,7 @@ public sealed record StarfieldStarDataRecord
 ///     was omitted; zero means an explicit zero was authored. <see cref="SystemId" /> is a scalar
 ///     identifier and must never be load-order rebased. The other three values are FormIDs.
 /// </summary>
-public sealed record StarfieldStarDataRouting
+public sealed record StarfieldStarDataRouting : IReflectedEsmModel
 {
     /// <summary><c>DNAM</c>: scalar star-system identifier. Authored zero is valid (Sol).</summary>
     public uint? SystemId { get; init; }

@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 ///     referenced from RecipeRecord.CategoryFormId / SubcategoryFormId.
 ///     PDB struct: TESRecipeCategory (56 bytes). Subrecord layout: EDID + FULL? + DATA(1B flags).
 /// </summary>
-public record RecipeCategoryRecord
+public record RecipeCategoryRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

@@ -3,7 +3,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 /// <summary>
 ///     Parsed Enchantment / Object Effect (ENCH) record.
 /// </summary>
-public record EnchantmentRecord
+public record EnchantmentRecord : IReflectedEsmModel
 {
     public uint FormId { get; init; }
     public string? EditorId { get; init; }

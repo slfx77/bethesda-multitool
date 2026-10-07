@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 /// <summary>
 ///     An individual INFO response that may link to other topics.
 /// </summary>
-public record InfoDialogueNode
+public record InfoDialogueNode : IReflectedEsmModel
 {
     /// <summary>The parsed dialogue (INFO) record.</summary>
     public DialogueRecord Info { get; init; } = null!;

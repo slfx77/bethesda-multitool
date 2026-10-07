@@ -17,41 +17,29 @@ namespace BethesdaMultitool.Tests.Architecture;
 ///         A <see cref="System.Text.Json.JsonSerializer" /> call that resolves its type metadata by reflection
 ///         (any overload taking neither a <c>JsonTypeInfo</c> nor a <c>JsonSerializerContext</c>) therefore
 ///         passes every in-process test and throws <c>InvalidOperationException: Reflection-based
-///         serialization has been disabled</c> in the shipped tool — <c>esm packages -f json</c> did exactly
+///         serialization has been disabled</c> in the shipped tool: <c>esm packages -f json</c> did exactly
 ///         that. This scan walks the IL of the net10.0 build of the app assembly (so <c>App/**</c> is excluded
-///         by construction) and fails on any such call, and on any <c>new DefaultJsonTypeInfoResolver()</c>,
-///         outside a reasoned allowlist.
+///         by construction) and fails on any such call, and on any <c>new DefaultJsonTypeInfoResolver()</c>.
+///     </para>
+///     <para>
+///         There are no exemptions. The last one, the renderer-profiler trace, now writes through
+///         <c>RendererProfilerTraceJson</c> on <c>Utf8JsonWriter</c>, so the allowlist went with it: a list that
+///         can only be empty would pin nothing.
 ///     </para>
 /// </summary>
 public sealed class CliJsonReflectionGuardTests
 {
     private const string JsonSerializerType = "System.Text.Json.JsonSerializer";
     private const string DefaultResolverType = "System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver";
-    private const string RendererProfilerTraceType = "BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling.RendererProfilerTrace";
-
-    /// <summary>
-    ///     Known reflection-only sites, pinned to one member and an exact count. Adding another call to
-    ///     an exempt member must fail too: default options and resolver-backed options use the same overload.
-    /// </summary>
-    private static readonly AllowedSite[] Allowlist =
-    [
-        new(RendererProfilerTraceType, "Event",
-            "Environment-gated (FALLOUT_VIEWER_PROFILE_JSONL) trace of a Dictionary<string, object?> payload; " +
-            "moving it to Utf8JsonWriter needs a primitive switch that keeps RendererProfilerTraceTests' payload " +
-            "byte-identical. Deferred within P76 (WORK-PACKAGES P76 lists this file) to the typed-fix plan " +
-            "for the remaining trim sites. Until that port lands, the CLI process, whose runtimeconfig disables " +
-            "reflection-based serialization, throws here whenever FALLOUT_VIEWER_PROFILE_JSONL configures a " +
-            "trace writer.")
-    ];
 
     private static readonly Lazy<IReadOnlyList<JsonCallSite>> AppAssemblySites =
         new(() => JsonCallScanner.Scan(AppAssemblyPath()));
 
     [Fact]
-    public void NoReflectionOnlyJsonSerializerCalls_OutsideAllowlist()
+    public void NoReflectionOnlyJsonSerializerCalls_InTheAppAssembly()
     {
         var offenders = AppAssemblySites.Value
-            .Where(site => site.IsReflectionOnly && !IsAllowed(site))
+            .Where(site => site.IsReflectionOnly)
             .Select(site => site.Describe())
             .Distinct(StringComparer.Ordinal)
             .OrderBy(text => text, StringComparer.Ordinal)
@@ -114,39 +102,6 @@ public sealed class CliJsonReflectionGuardTests
         Assert.All(carveSites, site => Assert.False(site.IsReflectionOnly, site.Describe()));
     }
 
-    [Fact]
-    public void Allowlist_EveryEntryNamesATypeAndCarriesAReason()
-    {
-        Assert.All(Allowlist, entry =>
-        {
-            Assert.False(string.IsNullOrWhiteSpace(entry.OwnerType));
-            Assert.False(string.IsNullOrWhiteSpace(entry.Member));
-            Assert.True(entry.Reason.Length >= 40, $"{entry.OwnerType}::{entry.Member}: the reason is too short to explain the exemption.");
-        });
-    }
-
-    [Fact]
-    public void Allowlist_ExactSiteCountsRejectNewCallsAndStaleEntries()
-    {
-        foreach (var entry in Allowlist)
-        {
-            var sites = AppAssemblySites.Value.Where(site => site.IsReflectionOnly && Matches(entry, site)).ToList();
-            Assert.True(sites.Count == entry.ExpectedCount,
-                $"{entry.OwnerType}::{entry.Member}: expected {entry.ExpectedCount} reflection call(s), found " +
-                $"{sites.Count}. Remove stale exemptions or review newly introduced sites.\n" +
-                string.Join("\n", sites.Select(site => site.Describe())));
-        }
-    }
-
-    private static bool IsAllowed(JsonCallSite site)
-    {
-        return Allowlist.Any(entry => Matches(entry, site));
-    }
-
-    private static bool Matches(AllowedSite entry, JsonCallSite site) =>
-        string.Equals(entry.OwnerType, site.OwnerType, StringComparison.Ordinal) &&
-        string.Equals(entry.Member, site.Member, StringComparison.Ordinal);
-
     private static string AppAssemblyPath()
     {
         var path = typeof(PackagesCommand).Assembly.Location;
@@ -154,12 +109,11 @@ public sealed class CliJsonReflectionGuardTests
         return path;
     }
 
-    /// <summary>A tolerated member with an exact number of reflection-only call sites.</summary>
-    private sealed record AllowedSite(string OwnerType, string Member, string Reason, int ExpectedCount = 1);
-
     // Deliberately unsafe metadata-only fixtures: never called, and independent of production exceptions.
     private static class ReflectionScannerControls
     {
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1144",
+            Justification = "Scanned as IL, never called: Scanner_FlagsDefaultResolverConstruction needs this .cctor site.")]
         internal static readonly System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver Resolver = new();
 
         internal static string SerializeWithDefaultOptions(object value) =>
@@ -209,7 +163,7 @@ public sealed class CliJsonReflectionGuardTests
             unchecked((ushort)OpCodes.Ldvirtftn.Value)
         ];
 
-        internal static IReadOnlyList<JsonCallSite> Scan(string assemblyPath)
+        internal static List<JsonCallSite> Scan(string assemblyPath)
         {
             using var stream = new FileStream(
                 assemblyPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
