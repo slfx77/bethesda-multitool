@@ -21,10 +21,12 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 /// </summary>
 /// <remarks>
 ///     A6 compares, per row: the payload digest; every header field; every plane's count, unknown byte, key and header
-///     tail; per drawn plane every corner's position (Y negated), normal (/256, Y negated) and source point index in the
-///     reader's reversed face order, its faces (one face of every corner, or, for a plane whose corners repeat a source
-///     point, the probe's kept triangles that name three distinct points, each listed (A, C, B); slice 7), the stored u
-///     and v of every face corner, and the triangle stream (the probe's reference triangles, reversed); the omitted
+///     tail; per drawn plane every corner's position under the reader's half turn, (x, -y, -z), and normal
+///     ((nx, -ny, -nz) / 256), both BIT FOR BIT (the float negation leaves -0.0 where a coordinate is 0, and a mirror-image
+///     reading (x, -y, z) fails every corner off z = 0), and its source point index, in the stored corner order (vertex j
+///     carries corner j), its faces (one face of every corner, or, for a plane whose corners repeat a source point, the
+///     probe's kept triangles that name three distinct points, each listed (A, B, C); slice 7, rule version 2), the stored
+///     u and v of every face corner, and the triangle stream (the probe's reference triangles, unreversed); the omitted
 ///     planes and emptied keys and the primitive order; the plane-data digest; the drawn planes whose corners repeat a
 ///     source point (slice-5 review finding 1: the <c>bmt.xngine.uv-rule</c> count, ordinals and, since slice 7, every
 ///     such plane's stored corners, faces and left-out triangles against the probe's corners and triangles); the whole
@@ -296,24 +298,26 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
                 Check(plane.Vertices.Count == count, $"plane {k} vertex count differs");
                 var normal = normals[k]!.AsArray();
                 var expectedNormal = new Vector3(normal[0]!.GetValue<int>() / 256f, -(float)normal[1]!.GetValue<int>() / 256f,
-                    normal[2]!.GetValue<int>() / 256f);
-                for (var j = 0; j < Math.Min(count, plane.Vertices.Count); j++)
+                    -(float)normal[2]!.GetValue<int>() / 256f);
+                for (var q = 0; q < Math.Min(count, plane.Vertices.Count); q++)
                 {
-                    var q = Corner(count, j);
+                    // Vertex q carries source corner q (the stored order).
                     var corner = corners[q]!.AsArray();
                     var point = points[corner[0]!.GetValue<int>()]!.AsArray();
                     var expected = new Vector3(point[0]!.GetValue<int>(), -(float)point[1]!.GetValue<int>(),
-                        point[2]!.GetValue<int>());
-                    Check(plane.Vertices[j].Position == expected, $"plane {k} corner {q} position differs");
-                    Check(plane.Vertices[j].Normal == expectedNormal, $"plane {k} corner {q} normal differs");
-                    Check(plane.Points![j] == corner[0]!.GetValue<int>(), $"plane {k} corner {q} point index differs");
+                        -(float)point[2]!.GetValue<int>());
+                    Check(XnGineModelTestSupport.SameBits(plane.Vertices[q].Position, expected),
+                        $"plane {k} corner {q} position differs");
+                    Check(XnGineModelTestSupport.SameBits(plane.Vertices[q].Normal, expectedNormal),
+                        $"plane {k} corner {q} normal differs");
+                    Check(plane.Points![q] == corner[0]!.GetValue<int>(), $"plane {k} corner {q} point index differs");
                     stored[q] = storedCorners.GetValueOrDefault((k, q), (-1, 0, 0));
                 }
 
-                // Faces: one face of every corner, or the kept triangles naming three points, each listed (A, C, B).
+                // Faces: one face of every corner, or the kept triangles naming three points, each listed (A, B, C).
                 var expectedFaces = RepeatsPoint(corners)
                     ? ProbeTriangles(theirs).Where(t => DistinctPoints(corners, t))
-                        .Select(t => new[] { Corner(count, t.A), Corner(count, t.C), Corner(count, t.B) }).ToList()
+                        .Select(t => new[] { t.A, t.B, t.C }).ToList()
                     : new List<int[]> { Enumerable.Range(0, count).ToArray() };
                 Check(expectedFaces.Count == plane.Faces!.Count &&
                       expectedFaces.Zip(plane.Faces).All(pair => pair.First.SequenceEqual(pair.Second)),
@@ -321,16 +325,14 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
                 var faceCorner = 0;
                 foreach (var vertex in plane.Faces.SelectMany(static face => face))
                 {
-                    var q = Corner(count, vertex);
-                    var corner = corners[q]!.AsArray();
+                    var corner = corners[vertex]!.AsArray();
                     Check(plane.FaceUv![faceCorner++] == (corner[1]!.GetValue<int>(), corner[2]!.GetValue<int>()),
-                        $"plane {k} corner {q} uv16 differs");
+                        $"plane {k} corner {vertex} uv16 differs");
                 }
 
-                var expectedTriangles = theirs["triangles"]!.AsArray()
-                    .Select(t => (t![0]!.GetValue<int>(), t[2]!.GetValue<int>(), t[1]!.GetValue<int>())).ToList();
-                var actualTriangles = plane.Triangles.Select(t =>
-                    (Corner(count, t.A), Corner(count, t.B), Corner(count, t.C))).ToList();
+                // The probe's reference triangles, as the reader writes them: unreversed, vertex = corner.
+                var expectedTriangles = ProbeTriangles(theirs);
+                var actualTriangles = plane.Triangles.Select(static t => (t.A, t.B, t.C)).ToList();
                 Check(expectedTriangles.SequenceEqual(actualTriangles), $"plane {k} triangle stream differs");
             }
             else if (omittedByPlane.TryGetValue(k, out var omitted))
@@ -396,7 +398,7 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
                   Ints(mine["u"]).SequenceEqual(corners.Select(c => c![1]!.GetValue<int>())) &&
                   Ints(mine["v"]).SequenceEqual(corners.Select(c => c![2]!.GetValue<int>())),
                 $"plane {k} repeated-point corner list differs");
-            var faces = triangles.Where(t => DistinctPoints(corners, t)).Select(t => new[] { t.A, t.C, t.B });
+            var faces = triangles.Where(t => DistinctPoints(corners, t)).Select(t => new[] { t.A, t.B, t.C });
             var leftOut = triangles.Where(t => !DistinctPoints(corners, t)).Select(t => new[] { t.A, t.B, t.C });
             Check(Triples(mine["faces"]).SequenceEqual(faces, IntArrayComparer.Instance) &&
                   Triples(mine["leftOut"]).SequenceEqual(leftOut, IntArrayComparer.Instance),
@@ -490,12 +492,6 @@ public sealed class Cut1cXnGineOracleTests : IAsyncDisposable
     {
         var points = corners.Select(c => c![0]!.GetValue<int>()).ToList();
         return points.Distinct().Count() < points.Count;
-    }
-
-    /// <summary>The source corner of a face-local vertex (the reader's reversed order), restated from the plan.</summary>
-    private static int Corner(int count, int vertex)
-    {
-        return vertex == 0 ? 0 : count - vertex;
     }
 
     /// <summary>The legacy material name of a probe key, restated: (key &gt;&gt; 7, key &amp; 0x7F) or the u32's words.</summary>

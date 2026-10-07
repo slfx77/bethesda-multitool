@@ -63,12 +63,6 @@ def sha256_hex(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def corner_of_vertex(count, vertex):
-    """The source corner a plane-local vertex carries (XnGineModelGeometry.CornerOfVertex, restated): 0 for vertex 0,
-    else ``count - vertex``; the mapping is its own inverse."""
-    return 0 if vertex == 0 else count - vertex
-
-
 def material_name(key, plane_header):
     """The legacy material name of a texture key: ``TEXTURE.aaa#r`` with (key >> 7, key & 0x7F) for the 8-byte plane
     header (Daggerfall, Redguard) and the u32's high and low words for the 10-byte one (Battlespire)."""
@@ -244,7 +238,9 @@ def reader_planes(xdump):
 
 def stored_corners(planes, layout):
     """{(plane, source corner): (point, u, v)} from the reader's planes: a one-face plane's corners from its face and
-    stored-UV tuples, a repeated-point plane's from its uv-rule entry (StoredCorners, restated)."""
+    stored-UV tuples, a repeated-point plane's from its uv-rule entry (StoredCorners, restated). Plane-local vertex j
+    carries stored corner j: the reader keeps the STORED corner order (the half turn about X, Q = diag(1, -1, -1), is
+    proper, so it reverses no face)."""
     out = {}
     for ordinal, plane in planes.items():
         n = plane['count']
@@ -258,7 +254,7 @@ def stored_corners(planes, layout):
         face = plane['faces'][0]
         for i, vertex in enumerate(face):
             u, v = plane['faceUv'][i]
-            out[(ordinal, corner_of_vertex(n, vertex))] = (plane['points'][vertex], u, v)
+            out[(ordinal, vertex)] = (plane['points'][vertex], u, v)
     return out
 
 

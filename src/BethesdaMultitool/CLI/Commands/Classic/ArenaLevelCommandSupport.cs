@@ -135,6 +135,7 @@ internal static class ArenaLevelCommandSupport
             var outputPath = Path.Combine(outputDir, levels.Count == 1 ? stem + ".glb" : $"{stem}_L{level.Index:D2}.glb");
             var textured = 0;
             var provider = library is not null && textures is not null ? library.TextureProviderFor(textures) : null;
+            // Arena's voxel levels are built for the Y flip, not the XnGine half turn (XnGineGlbFrame.ArenaYFlip).
             XnGineMeshGlbExporter.WriteScene(level.Label, assembly.Instances, outputPath, (archive, record) =>
             {
                 var png = provider?.Invoke(archive, record);
@@ -144,7 +145,7 @@ internal static class ArenaLevelCommandSupport
                 }
 
                 return png;
-            });
+            }, XnGineGlbFrame.ArenaYFlip);
 
             var census = assembly.Census;
             AnsiConsole.MarkupLine(

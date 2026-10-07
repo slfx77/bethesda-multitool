@@ -95,6 +95,20 @@ public sealed class RedguardSceneAssemblerTests
     }
 
     [Fact]
+    public void PlacementTransform_TruncatesThePositionAsRgExeDoes()
+    {
+        // RG.EXE places an MPOB at 256 (pos >> 8) native units (0x91F2E..0x91F5F), an arithmetic shift. By hand:
+        // (257, -513, 769) >> 8 = (1, -3, 3) world units, -513 / 256 = -2.004 rounding DOWN. Dividing by 256 gives
+        // (1.004, -2.004, 3.004). Every retail row has a zero low byte (0 of 3,147 differ), where the two agree.
+        var placement = new RedguardRgmPlacement(
+            0, 1, "DOOR", "DOOR.3D", true,
+            new RedguardRgmVector(257, -513, 769),
+            new RedguardRgmVector(0, 0, 0), 0, 0, 0);
+
+        AssertVector(new Vector3(1f, -3f, 3f), RedguardSceneAssembler.PlacementTransform(placement).Translation);
+    }
+
+    [Fact]
     public void StaticTransform_AppliesTheStoredMatrixToColumnVectors_ThenAddsWorldUnitPosition()
     {
         // Row-major [[0,0,1],[0,1,0],[-1,0,0]] in 4.28: world = M·p sends (100,20,3) to (3,20,-100).
@@ -205,8 +219,12 @@ public sealed class RedguardSceneAssemblerTests
     }
 
     [Fact]
-    public void AssembleFlats_StandsAnUprightQuadOfTheTextureSizeAtTheWorldUnitPosition()
+    public void AssembleFlats_CentersAnUprightQuadOfTheEngineSizeOnTheWorldUnitPosition()
     {
+        // RG.EXE (RG-F1): (256 + s) native units per texel, half extents (w u) >> 1, centered on the position. By
+        // hand for a 32 x 48 record with scale word 0: u = 256, half extents 4,096 and 6,144 native units, 16 and 24
+        // world units, so the quad spans x 484..516 and y -34..14 about (500, -10, 700). The former reading (one
+        // world unit per texel, standing on its base) spanned y -58..-10.
         var flats = new List<RedguardRgmFlat>
         {
             new(0, new RedguardRgmVector(500, -10, 700), 352, 1),
@@ -214,10 +232,12 @@ public sealed class RedguardSceneAssemblerTests
         };
 
         var assembly = RedguardSceneAssembler.AssembleFlats(flats,
-            (archive, record) => archive == 352 && record == 1 ? (32, 48) : null);
+            (archive, record) => archive == 352 && record == 1 ? new RedguardFlatTexture(32, 48, 0, 32, 48) : null);
 
         Assert.Equal(2, assembly.Placed);
         Assert.Equal(["TEXTURE.999#5"], assembly.MissingTextures);
+        Assert.Empty(assembly.WrappedScaleTextures);
+        Assert.Null(assembly.WrappedScaleNote);
         var instance = Assert.Single(assembly.Instances);
         var subMesh = Assert.Single(instance.Mesh.SubMeshes);
         Assert.Equal((352, 1), (subMesh.TextureArchive, subMesh.TextureRecord));
@@ -225,9 +245,87 @@ public sealed class RedguardSceneAssemblerTests
         var placed = subMesh.Vertices.Select(v => Vector3.Transform(v.Position, instance.Transform)).ToList();
         Assert.Equal(484f, placed.Min(p => p.X), Tolerance);
         Assert.Equal(516f, placed.Max(p => p.X), Tolerance);
-        Assert.Equal(-58f, placed.Min(p => p.Y), Tolerance);
-        Assert.Equal(-10f, placed.Max(p => p.Y), Tolerance);
+        Assert.Equal(-34f, placed.Min(p => p.Y), Tolerance);
+        Assert.Equal(14f, placed.Max(p => p.Y), Tolerance);
         Assert.All(placed, p => Assert.Equal(700f, p.Z, Tolerance));
+
+        // The texel UVs span the resolved image, its origin at the top-left corner (-16, -24) in Y-down space.
+        Assert.Contains(subMesh.Vertices, v => v.Position == new Vector3(-16, -24, 0) && v.TexelUv == Vector2.Zero);
+        Assert.Contains(subMesh.Vertices, v => v.Position == new Vector3(16, 24, 0) && v.TexelUv == new Vector2(32, 48));
+    }
+
+    [Theory]
+    [InlineData((short)-128, 41, 89, 10.25f, 22.25f)]
+    [InlineData((short)-93, 33, 75, 10.50390625f, 23.875f)]
+    [InlineData((short)-75, 15, 33, 5.30078125f, 11.6640625f)]
+    [InlineData((short)0, 51, 39, 25.5f, 19.5f)]
+    public void AssembleFlats_SizesByTheRecordScaleWordAsRgExeDoes(
+        short scale, int width, int height, float halfWidth, float halfHeight)
+    {
+        // By hand, ((w u) >> 1) / 256 with u = 256 + s: 41 x 89 at -128 (the retail fires, 352#0) gives 2,624 and
+        // 5,696 native units, 10.25 x 22.25; 33 x 75 at -93 (351#7, u = 163) gives 5,379 >> 1 = 2,689 and
+        // 12,225 >> 1 = 6,112, 10.50390625 x 23.875; 15 x 33 at -75 (u = 181) gives 2,715 >> 1 = 1,357, one native
+        // unit under half the odd product, and 5,973 >> 1 = 2,986. The image size (here 64 x 64) only sets the UVs.
+        var flats = new List<RedguardRgmFlat> { new(0, new RedguardRgmVector(0, 0, 0), 352, 0) };
+
+        var assembly = RedguardSceneAssembler.AssembleFlats(flats,
+            (_, _) => new RedguardFlatTexture(width, height, scale, 64, 64));
+
+        var vertices = Assert.Single(Assert.Single(assembly.Instances).Mesh.SubMeshes).Vertices;
+        Assert.Equal(halfWidth, vertices.Max(v => v.Position.X), 1e-6f);
+        Assert.Equal(-halfWidth, vertices.Min(v => v.Position.X), 1e-6f);
+        Assert.Equal(halfHeight, vertices.Max(v => v.Position.Y), 1e-6f);
+        Assert.Equal(-halfHeight, vertices.Min(v => v.Position.Y), 1e-6f);
+        Assert.Contains(vertices, v => v.TexelUv == new Vector2(64, 64));
+    }
+
+    [Theory]
+    [InlineData((short)-256, 0, 0f, 0f)]
+    [InlineData((short)-300, 2, 255.828125f, 511.65625f)]
+    public void AssembleFlats_WrapsANonPositiveScaleAsTheEngineDoes_AndSaysSo(
+        short scale, int drawn, float halfWidth, float halfHeight)
+    {
+        // RG.EXE forms (256 + s) & 0xFFFF in 16 bits. By hand for a 2 x 4 record: s = -256 gives 0, which the engine
+        // draws as nothing, so neither flat places a quad (a zero-size quad, the former output, is degenerate);
+        // s = -300 gives 65,492, so 2 x 65,492 >> 1 = 65,492 and 4 x 65,492 >> 1 = 130,984 native units,
+        // 255.828125 x 511.65625 world units, both flats drawn. Both are reported, once per key; retail has none.
+        var flats = new List<RedguardRgmFlat>
+        {
+            new(0, new RedguardRgmVector(0, 0, 0), 352, 1),
+            new(1, new RedguardRgmVector(9, 9, 9), 352, 1)
+        };
+
+        var assembly = RedguardSceneAssembler.AssembleFlats(flats, (_, _) => new RedguardFlatTexture(2, 4, scale, 2, 4));
+
+        Assert.Equal(2, assembly.Placed);
+        Assert.Equal(drawn, assembly.Instances.Count);
+        Assert.Equal(["TEXTURE.352#1"], assembly.WrappedScaleTextures);
+        Assert.Contains("TEXTURE.352#1", assembly.WrappedScaleNote, StringComparison.Ordinal);
+        foreach (var instance in assembly.Instances)
+        {
+            var vertices = instance.Mesh.SubMeshes[0].Vertices;
+            Assert.Equal(halfWidth, vertices.Max(v => v.Position.X), 1e-6f);
+            Assert.Equal(halfHeight, vertices.Max(v => v.Position.Y), 1e-6f);
+        }
+    }
+
+    [Fact]
+    public void AssembleFlats_WindsEachCopyCounterClockwiseAboutItsOwnNormal()
+    {
+        // RG.EXE displays the native frame right-handed and the exporter keeps the winding, so each triangle's
+        // right-hand cross product must point along its normal. The former order wound every triangle against it.
+        var flats = new List<RedguardRgmFlat> { new(0, new RedguardRgmVector(0, 0, 0), 352, 1) };
+        var assembly = RedguardSceneAssembler.AssembleFlats(flats, (_, _) => new RedguardFlatTexture(32, 48, 0, 32, 48));
+        var sub = Assert.Single(Assert.Single(assembly.Instances).Mesh.SubMeshes);
+
+        for (var i = 0; i + 2 < sub.Indices.Count; i += 3)
+        {
+            var a = sub.Vertices[sub.Indices[i]];
+            var b = sub.Vertices[sub.Indices[i + 1]];
+            var c = sub.Vertices[sub.Indices[i + 2]];
+            var facing = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
+            Assert.True(Vector3.Dot(facing, a.Normal) > 0, $"triangle {i / 3} winds against its normal");
+        }
     }
 
     /// <summary>

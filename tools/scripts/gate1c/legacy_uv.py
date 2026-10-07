@@ -7,7 +7,10 @@ segment index) and decomposes it the way Daggerfall Unity's ``Arch3dFile`` / ``F
 ``XnGineMeshDecomposer`` ports): a three-corner plane accumulates its second and third UV as deltas; a larger plane keeps
 the corners the 0.001 rad test keeps (in the order c1 .. c(n-1), c0) and takes its UVs from a linear map fitted through
 its first three accumulated UVs in the polygon's own plane (int truncation; the raw values when the fit is singular);
-then every polygon is fanned (0, i, i+1) and the legacy exporter writes each triangle (0, i+1, i).
+then every polygon is fanned (0, i, i+1). The fan is kept in that orientation here: hop A3x compares it with the
+reader's triangles in the reader's frame (the proper half turn about X, which reverses no face), so whatever frame and
+corner order the legacy EXPORTER writes (it swapped each triangle to (0, i+1, i) under its Y-only flip) is not part of
+the comparison.
 
 PRECISION IS PART OF THE RULE: the fit runs in System.Numerics.Vector3 float32 (int-to-float conversions, the edge
 subtractions, the dot products associated (x*x + y*y) + z*z, Normalize as a division by the square root of the dot,
@@ -136,8 +139,8 @@ def legacy_plane(points, corners, unfold):
     """One plane as the legacy decomposer emits it. ``points`` are the corner positions (stored order), ``corners`` the
     stored (u, v) per corner, ``unfold`` the legacy parse's unfold flag. Returns None for a plane the legacy drops
     (fewer than 3 corners, or an n-gon keeping fewer than 3), else a dict: ``polygon`` (source corner per polygon
-    vertex), ``uv`` (the legacy (u, v) per polygon vertex), ``triangles`` (polygon-vertex triples (0, i+1, i), the
-    exporter's swapped fan) and ``unfolded`` (how many stored values the legacy unfold changed)."""
+    vertex), ``uv`` (the legacy (u, v) per polygon vertex), ``triangles`` (polygon-vertex triples (0, i, i+1), the
+    decomposer's fan, unswapped) and ``unfolded`` (how many stored values the legacy unfold changed)."""
     n = len(points)
     if n < 3:
         return None
@@ -159,7 +162,7 @@ def legacy_plane(points, corners, unfold):
         fitted = fit_uvs(points, raw)
         source = fitted if fitted is not None else raw
         uv = [source[c] for c in polygon]
-    triangles = [(0, i + 1, i) for i in range(1, len(polygon) - 1)]
+    triangles = [(0, i, i + 1) for i in range(1, len(polygon) - 1)]
     return {'polygon': polygon, 'uv': uv, 'triangles': triangles, 'unfolded': unfolded}
 
 

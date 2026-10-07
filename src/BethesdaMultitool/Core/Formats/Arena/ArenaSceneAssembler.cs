@@ -773,8 +773,9 @@ internal static class ArenaSceneAssembler
         /// <summary>
         ///     Appends a quad given in the glTF Y-up frame. Converted into XnGine Y-down space by
         ///     negating Y with the vertex order kept: the mirror flips the right-hand normal, and
-        ///     the GLB exporter's own Y flip plus winding reversal undoes exactly that — the same
-        ///     convention <c>Bs6FlatBillboard</c> follows.
+        ///     the GLB exporter's own Y flip plus winding reversal undoes exactly that (the frame
+        ///     Arena keeps, <c>XnGineGlbFrame.ArenaYFlip</c>; the other XnGine games now take the
+        ///     proper half turn about X).
         /// </summary>
         private void Emit(int slot, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
         {

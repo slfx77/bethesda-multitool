@@ -18,14 +18,40 @@ internal sealed record RedguardSceneAssembly(
 }
 
 /// <summary>What a flat assembly produced, and which texture references could not be sized.</summary>
+/// <param name="Instances">The placed billboards.</param>
+/// <param name="Placed">Every flat the map lists.</param>
+/// <param name="MissingTextures">Texture keys whose TEXTURE.nnn record or image could not be read, once each.</param>
+/// <param name="WrappedScaleTextures">
+///     Texture keys whose <c>256 + scale</c> is not positive, drawn with RG.EXE's 16-bit wrap
+///     (<see cref="RedguardFlatTexture.NativeUnitsPerTexel" />), once each; none on retail.
+/// </param>
 internal sealed record RedguardFlatAssembly(
     IReadOnlyList<XnGineMeshInstance> Instances,
     int Placed,
-    IReadOnlyList<string> MissingTextures);
+    IReadOnlyList<string> MissingTextures,
+    IReadOnlyList<string> WrappedScaleTextures)
+{
+    /// <summary>
+    ///     One line stating the wrapped flat sizes, or null when there are none. The CLI prints it and the GUI's 3D
+    ///     level pane shows it as a source note.
+    /// </summary>
+    public string? WrappedScaleNote => WrappedScaleTextures.Count == 0
+        ? null
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{WrappedScaleTextures.Count} flat texture(s) whose 256 + scale word is not positive, drawn with RG.EXE's 16-bit wrap (0 draws nothing, a negative sum a very large quad): {string.Join(", ", WrappedScaleTextures.Take(8))}");
+}
 
 /// <summary>
 ///     Places a Redguard map's geometry — the <c>MPSO</c> static meshes and the <c>MPOB</c> object
 ///     placements of one <c>maps\*.RGM</c> — into one scene, in the meshes' own Y-down world units.
+///     <para>
+///         ⚑ RG.EXE displays that native frame (+X right, +Y down, +Z into the screen) right-handed
+///         (RG-C1, 2026-10-06: positive view and projector scales at every caller, and its own face
+///         path draws 60 of 60 front faces through the true projector and 0 of 60 through a mirrored
+///         one). The transforms here stay native and the GLB exporter maps them once by the proper
+///         half turn about X (<see cref="XnGineGlbFrame.HalfTurnAboutX" />); until then its Y flip
+///         wrote every map as the game's mirror image.
+///     </para>
 ///     <para>
 ///         <b>Every unit and convention here is measured, and each measurement names the control
 ///         that could have refuted it</b> (2026-09-08; scripts under the session scratch,
@@ -34,7 +60,11 @@ internal sealed record RedguardFlatAssembly(
 ///     <list type="bullet">
 ///         <item>
 ///             <b>Position scale.</b> <c>MPOB</c> positions are world units × 256 (the low byte is
-///             zero on 3,147 of 3,147); <c>MPSO</c>, <c>MPSF</c>, <c>MPSL</c>, <c>MPMK</c> and the
+///             zero on 3,147 of 3,147), and RG.EXE truncates them: an object sits at
+///             <c>256 (pos &gt;&gt; 8)</c> native units (read at load, 0x91F2E..0x91F5F, and again per
+///             frame, 0xAFFD2..0xB0064), so <see cref="PlacementTransform" /> takes <c>pos &gt;&gt; 8</c>
+///             world units, which equals <c>pos / 256</c> on every retail row (⚠ a per-frame alternative
+///             for Y at 0xB006C was not characterized); <c>MPSO</c>, <c>MPSF</c>, <c>MPSL</c>, <c>MPMK</c> and the
 ///             <c>WDNM</c> nav nodes are PLAIN world units — on every one of the 26 maps holding
 ///             both, the <c>MPSO</c> range equals the <c>MPOB/256</c> range and never the raw one
 ///             (ISLAND: statics x 16,403..54,400 against placements/256 2,858..57,774). The engine
@@ -123,13 +153,6 @@ internal static class RedguardSceneAssembler
     public const float MatrixOne = 268_435_456f;
 
     /// <summary>
-    ///     Texture archive number reserved for the <c>MPSF</c> flats' billboards is NOT needed —
-    ///     a Redguard flat names a real <c>3dart\TEXTURE.nnn</c> record, so its material is the same
-    ///     (archive, record) pair a mesh plane carries and resolves through the same source.
-    /// </summary>
-    public const float FlatWorldUnitsPerPixel = 1f;
-
-    /// <summary>
     ///     The rotation part of an <c>MPOB</c> placement, in the meshes' own Y-down space, built
     ///     exactly as <c>FUN_00082fc2</c> builds the object's matrix: each component masked to 11
     ///     bits and negated, applied about Y (component 1) first, then X (component 0), then Z
@@ -155,15 +178,18 @@ internal static class RedguardSceneAssembler
                * Matrix4x4.CreateRotationY(-y);
     }
 
-    /// <summary>The full transform of an <c>MPOB</c> placement: its rotation, then its position in world units.</summary>
+    /// <summary>
+    ///     The full transform of an <c>MPOB</c> placement: its rotation, then its position in world units,
+    ///     truncated as RG.EXE truncates it (<c>pos &gt;&gt; 8</c>, an arithmetic shift, so a negative
+    ///     coordinate rounds toward negative infinity).
+    /// </summary>
     public static Matrix4x4 PlacementTransform(RedguardRgmPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
 
-        const float scale = 1f / RedguardRgmFile.UnitsPerWorldUnit;
         return PlacementRotation(placement.Rotation)
                * Matrix4x4.CreateTranslation(
-                   placement.Position.X * scale, placement.Position.Y * scale, placement.Position.Z * scale);
+                   placement.Position.X >> 8, placement.Position.Y >> 8, placement.Position.Z >> 8);
     }
 
     /// <summary>
@@ -256,45 +282,77 @@ internal static class RedguardSceneAssembler
 
     /// <summary>
     ///     Places the map's <c>MPSF</c> flats — the fires, plants and splashes — as upright
-    ///     billboards sized from their texture, at their world-unit position.
+    ///     billboards sized and anchored as RG.EXE draws them, at their world-unit position.
     ///     <para>
-    ///         ⚠ One world unit per texel is a STATED ASSUMPTION carried over from the Battlespire
-    ///         flats (<c>Bs6FlatBillboard</c>); nothing in the record or the texture declares the
-    ///         scale, and a flat carries no size field at all.
+    ///         ⚑ <b>Size</b> (RG-F1, 2026-10-06, read from code and emulated 400 of 400): a flat carries no
+    ///         size field; RG.EXE sizes it from its TEXTURE.nnn record, <c>(256 + s) &amp; 0xFFFF</c>
+    ///         native units (1/256 world unit) per texel on both axes with s the descriptor's i16 at +0x18
+    ///         (<see cref="RedguardFlatTexture" />). Retail: 386 of the 956 flats use a non-zero word, the
+    ///         364 fires of 352#0 at -128 (half size). ⚑ <b>Anchor</b>: the type-1 handler (0x34D8DC)
+    ///         centers the quad on the position, half extents <c>(w u) &gt;&gt; 1</c> and
+    ///         <c>(h u) &gt;&gt; 1</c>. Controls: centered at the engine size, 280 of the 364 fires rest
+    ///         within 4 units of the meshes below them; one world unit per texel (this class's former
+    ///         stated assumption) puts 0 there, and so does a base anchor.
+    ///     </para>
+    ///     <para>
+    ///         ⚠ RG.EXE draws a flat as a camera-plane billboard locked about the vertical. A GLB is
+    ///         static, so this quad stands upright facing the zero-angle camera (-Z), emitted twice
+    ///         with opposite windings so it shows from both sides; that is a presentation choice for a
+    ///         static export, not a claim about the engine. The texture's u runs along +X, the camera's
+    ///         right, as RG.EXE draws it (0x34D891..0x34D8B6).
     ///     </para>
     /// </summary>
     /// <param name="flats">The map's flats.</param>
-    /// <param name="sizeOf">(archive, record) → pixel size, or null when the texture cannot be resolved.</param>
+    /// <param name="textureOf">
+    ///     (archive, record) → the record descriptor's size and scale word and the resolved image's size, or null
+    ///     when either cannot be read (<see cref="RedguardTextureResolver.FlatTextureOf" />).
+    /// </param>
     public static RedguardFlatAssembly AssembleFlats(
-        IReadOnlyList<RedguardRgmFlat> flats, Func<int, int, (int Width, int Height)?> sizeOf)
+        IReadOnlyList<RedguardRgmFlat> flats, Func<int, int, RedguardFlatTexture?> textureOf)
     {
         ArgumentNullException.ThrowIfNull(flats);
-        ArgumentNullException.ThrowIfNull(sizeOf);
+        ArgumentNullException.ThrowIfNull(textureOf);
 
         var instances = new List<XnGineMeshInstance>(flats.Count);
         var missing = new List<string>();
+        var wrapped = new List<string>();
         var seen = new HashSet<(int, int)>();
-        var quads = new Dictionary<(int, int), XnGineTriangleMesh>();
+        var quads = new Dictionary<(int, int), XnGineTriangleMesh?>();
 
         foreach (var flat in flats)
         {
             var key = (flat.TextureArchive, flat.TextureRecord);
             if (!quads.TryGetValue(key, out var quad))
             {
-                var size = sizeOf(flat.TextureArchive, flat.TextureRecord);
-                if (size is null || size.Value.Width <= 0 || size.Value.Height <= 0)
+                var name = string.Create(CultureInfo.InvariantCulture,
+                    $"TEXTURE.{flat.TextureArchive:D3}#{flat.TextureRecord}");
+                var texture = textureOf(flat.TextureArchive, flat.TextureRecord);
+                if (texture is not { Width: > 0, Height: > 0, ImageWidth: > 0, ImageHeight: > 0 } resolved)
                 {
                     if (seen.Add(key))
                     {
-                        missing.Add(string.Create(CultureInfo.InvariantCulture,
-                            $"TEXTURE.{flat.TextureArchive:D3}#{flat.TextureRecord}"));
+                        missing.Add(name);
                     }
 
                     continue;
                 }
 
-                quad = Billboard(flat.TextureArchive, flat.TextureRecord, size.Value.Width, size.Value.Height);
+                if (resolved.ScaleWraps)
+                {
+                    wrapped.Add(name);
+                }
+
+                // RG.EXE's 16-bit factor 0 draws nothing, so no quad is placed (one of no size would be a degenerate
+                // mesh); the key is still listed in WrappedScaleTextures, which the CLI and the GUI pane report.
+                quad = resolved.NativeUnitsPerTexel == 0
+                    ? null
+                    : Billboard(flat.TextureArchive, flat.TextureRecord, resolved);
                 quads[key] = quad;
+            }
+
+            if (quad is null)
+            {
+                continue;
             }
 
             instances.Add(new XnGineMeshInstance(
@@ -304,35 +362,38 @@ internal static class RedguardSceneAssembler
                     $"flat_{flat.Index}_{flat.TextureArchive:D3}_{flat.TextureRecord}")));
         }
 
-        return new RedguardFlatAssembly(instances, flats.Count, missing);
+        return new RedguardFlatAssembly(instances, flats.Count, missing, wrapped);
     }
 
     /// <summary>
-    ///     An upright, double-sided quad standing on its base, textured by a real
-    ///     <c>(archive, record)</c> pair. Same shape as the Battlespire billboard; the material key
-    ///     differs because a Redguard flat's texture IS a mesh-style reference.
+    ///     An upright, double-sided quad CENTERED on its position at RG.EXE's size (see
+    ///     <see cref="AssembleFlats" />), textured by a real <c>(archive, record)</c> pair. In the
+    ///     Y-down frame its top edge is at <c>-halfHeight</c>. Each copy is wound counter-clockwise about
+    ///     its own normal by the right-hand rule, the front about -Z (toward the zero-angle camera).
     /// </summary>
-    private static XnGineTriangleMesh Billboard(int archive, int record, int pixelWidth, int pixelHeight)
+    private static XnGineTriangleMesh Billboard(int archive, int record, RedguardFlatTexture texture)
     {
-        var halfWidth = pixelWidth * FlatWorldUnitsPerPixel / 2f;
-        var height = pixelHeight * FlatWorldUnitsPerPixel;
+        var halfWidth = texture.HalfWidthNative / (float)RedguardRgmFile.UnitsPerWorldUnit;
+        var halfHeight = texture.HalfHeightNative / (float)RedguardRgmFile.UnitsPerWorldUnit;
+        float imageWidth = texture.ImageWidth;
+        float imageHeight = texture.ImageHeight;
 
         var vertices = new List<XnGineVertex>(8)
         {
-            new(new Vector3(-halfWidth, -height, 0), -Vector3.UnitZ, new Vector2(0, 0)),
-            new(new Vector3(halfWidth, -height, 0), -Vector3.UnitZ, new Vector2(pixelWidth, 0)),
-            new(new Vector3(halfWidth, 0, 0), -Vector3.UnitZ, new Vector2(pixelWidth, pixelHeight)),
-            new(new Vector3(-halfWidth, 0, 0), -Vector3.UnitZ, new Vector2(0, pixelHeight))
+            new(new Vector3(-halfWidth, -halfHeight, 0), -Vector3.UnitZ, new Vector2(0, 0)),
+            new(new Vector3(halfWidth, -halfHeight, 0), -Vector3.UnitZ, new Vector2(imageWidth, 0)),
+            new(new Vector3(halfWidth, halfHeight, 0), -Vector3.UnitZ, new Vector2(imageWidth, imageHeight)),
+            new(new Vector3(-halfWidth, halfHeight, 0), -Vector3.UnitZ, new Vector2(0, imageHeight))
         };
         for (var i = 0; i < 4; i++)
         {
             vertices.Add(new XnGineVertex(vertices[i].Position, Vector3.UnitZ, vertices[i].TexelUv));
         }
 
-        int[] indices = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6];
-        var radius = MathF.Sqrt(halfWidth * halfWidth + height * height);
+        int[] indices = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7];
+        var radius = MathF.Sqrt(halfWidth * halfWidth + halfHeight * halfHeight);
         return new XnGineTriangleMesh(
-            0, radius, new Vector3(pixelWidth * FlatWorldUnitsPerPixel, height, 0),
+            0, radius, new Vector3(2 * halfWidth, 2 * halfHeight, 0),
             [new XnGineSubMesh(archive, record, vertices, indices)]);
     }
 }

@@ -188,7 +188,7 @@ internal static class RedguardLevelLoader
                 Directory.Exists(fxArt) ? fxArt : null);
 
             var scene = RedguardSceneAssembler.Assemble(map, meshes.Resolve);
-            var flats = RedguardSceneAssembler.AssembleFlats(map.Flats, textures.SizeOf);
+            var flats = RedguardSceneAssembler.AssembleFlats(map.Flats, textures.FlatTextureOf);
 
             XnGineMeshInstance? terrain = null;
             var terrainPath = ResolveTerrain(dataRoot, stem, world);

@@ -10,13 +10,15 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Xngine;
 /// <summary>
 ///     The A3x comparison (cut-1c plan section 9): the reader's document against the legacy extractor
 ///     (<see cref="XnGineMesh.Parse" /> plus <see cref="XnGineMeshDecomposer.Decompose" />, as <c>classic mesh export</c>
-///     runs them) PER PLANE, TRIANGLE FOR TRIANGLE, against the legacy exporter's swapped stream: each legacy polygon
-///     triangle <c>(0, i, i+1)</c> is written <c>(0, i+1, i)</c> by <c>XnGineMeshGlbExporter</c>, and the reader's
-///     i-th triangle of the same plane must carry the same three corners in the same order: position <c>(x, -y, z)</c>
-///     at native scale (the legacy /256 undone exactly), the legacy's normalized normal with Y negated (the reader's
-///     authored normal normalized), and the legacy texel UV divided by the plane's primitive texel size: the 64-texel
-///     fallback both sides use without textures, or (slice 7) the size the reader resolved for the primitive's key, the
-///     size the legacy exporter divides by too once a texture provider supplies the image.
+///     runs them) PER PLANE, TRIANGLE FOR TRIANGLE, against the legacy DECOMPOSER's triangle stream in its own
+///     orientation: each legacy polygon triangle <c>(0, i, i+1)</c> (never the exporter's swapped form, which belonged to
+///     the former mirrored frame), and the reader's i-th triangle of the same plane must carry the same three corners in
+///     the same order: the native position (the legacy /256 undone exactly) under the reader's half turn,
+///     <c>(x, -y, -z)</c>, the legacy's normalized native normal under the same half turn (the reader's authored normal
+///     normalized), and the legacy texel UV divided by the plane's primitive texel size: the 64-texel fallback both sides
+///     use without textures, or (slice 7) the size the reader resolved for the primitive's key, the size the legacy
+///     exporter divides by too once a texture provider supplies the image. The decomposer works in the native frame, so
+///     this comparison does not depend on how the legacy exporter maps that frame.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -38,9 +40,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Xngine;
 internal static class XnGineLegacyComparison
 {
     /// <summary>
-    ///     One plane as the reader drew it: its vertices in face order (vertex j carries source corner
-    ///     <see cref="XnGineModelGeometry.CornerOfVertex" />), its triangles, its source points and its faces, all as
-    ///     plane-local vertex ordinals.
+    ///     One plane as the reader drew it: its vertices in stored corner order (vertex j carries source corner j), its
+    ///     triangles, its source points and its faces, all as plane-local vertex ordinals.
     /// </summary>
     /// <param name="Plane">The source plane ordinal.</param>
     /// <param name="Vertices">The plane's vertices in face order.</param>
@@ -229,7 +230,8 @@ internal static class XnGineLegacyComparison
 
     /// <summary>
     ///     A control's reader planes: the same kept corners (the vertices the triangles reference), but fanned from the
-    ///     lowest SOURCE corner (c0 when kept) as the withdrawn draft did, in the reader's reversed orientation.
+    ///     lowest SOURCE corner (c0 when kept) as the withdrawn draft did, in the reader's orientation (vertex j carries
+    ///     source corner j, triangles unreversed).
     /// </summary>
     public static Dictionary<int, ReaderPlane> FanFromCornerZero(Dictionary<int, ReaderPlane> planes)
     {
@@ -238,14 +240,12 @@ internal static class XnGineLegacyComparison
         {
             var n = plane.Vertices.Count;
             var kept = plane.Triangles.SelectMany(static t => new[] { t.A, t.B, t.C }).Distinct()
-                .Select(vertex => (Vertex: vertex, Corner: vertex == 0 ? 0 : n - vertex))
-                .OrderBy(static pair => pair.Corner)
-                .Select(static pair => pair.Vertex)
+                .Order()
                 .ToList();
             var fan = new List<(int, int, int)>();
             for (var i = 1; i + 1 < kept.Count && n > 3; i++)
             {
-                fan.Add((kept[0], kept[i + 1], kept[i]));
+                fan.Add((kept[0], kept[i], kept[i + 1]));
             }
 
             result[ordinal] = n > 3 ? plane with { Triangles = fan } : plane;
@@ -312,7 +312,7 @@ internal static class XnGineLegacyComparison
             var legacyTriangles = new List<(int, int, int)>();
             for (var i = 1; i + 1 < kept; i++)
             {
-                legacyTriangles.Add((0, i + 1, i));
+                legacyTriangles.Add((0, i, i + 1));
             }
 
             if (legacyTriangles.Count != drawn.Triangles.Count)
@@ -368,8 +368,8 @@ internal static class XnGineLegacyComparison
         (int Width, int Height) size, int plane, int triangle, int corner, List<string> mismatches)
     {
         var position = new Vector3(legacy.Position.X * XnGineMesh.PointDivisor, -(legacy.Position.Y * XnGineMesh.PointDivisor),
-            legacy.Position.Z * XnGineMesh.PointDivisor);
-        var normal = new Vector3(legacy.Normal.X, -legacy.Normal.Y, legacy.Normal.Z);
+            -(legacy.Position.Z * XnGineMesh.PointDivisor));
+        var normal = new Vector3(legacy.Normal.X, -legacy.Normal.Y, -legacy.Normal.Z);
         var readerNormal = reader.Normal.LengthSquared() > 0 ? Vector3.Normalize(reader.Normal) : reader.Normal;
         var uv = new Vector2(legacy.TexelUv.X * (1f / size.Width), legacy.TexelUv.Y * (1f / size.Height));
         if (position != reader.Position)

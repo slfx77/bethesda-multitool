@@ -1,5 +1,9 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.Redguard;
+using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
@@ -27,17 +31,24 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         <c>.bsa</c>, <c>.ba2</c>, an XnGine <c>.bs6</c> or a Redguard <c>.rob</c> by content) with <c>--entry</c> or,
 ///         for conversion, <c>--all</c> (design section 3.3: "A container input requires -e or --all, as scene does"),
 ///         or for conversion a directory batch. Misusing <c>--entry</c> or <c>--all</c> is a
-///         <see cref="SceneUsageException" /> (exit 2).
+///         <see cref="SceneUsageException" /> (exit 2). Since slice S3 a Daggerfall MAPS.BSA (recognized by its directory)
+///         opens as a container of whole dungeons (<see cref="DaggerfallDungeonSource" />, entries
+///         <c>&lt;region&gt;/&lt;dungeon&gt;</c>) instead of its own region tables (<see cref="OpenContainer" />).
 ///     </para>
 ///     <para>
 ///         Companions: always the classic ones (<see cref="ClassicModelCompanions" />) over the given data roots, else the
 ///         classic install the input sits in and the input's own folder: every scene reader planned in cut 2 is a classic
 ///         one (S1 to S5) or resolves its own siblings (S6). Since S1 they serve mesh records by name too (3D.BSA, 3D.BS6,
-///         loose <c>.3D</c>).
+///         loose <c>.3D</c>), since S2 a Redguard map's ROB, loose <c>.3DC</c> and <c>.WLD</c>, and since S3 Daggerfall's
+///         ARCH3D records by object id and its dungeon blocks by name (ARCH3D.BSA, BLOCKS.BSA); each companion is bounded
+///         per input (<see cref="CompanionEntryBytes" />).
 ///     </para>
 ///     <para>
-///         Memory: a Battlespire level is estimated by its pre-pass (<see cref="Bs6SceneMemory" />), any other scene item
-///         by its length (the level bound when unknown), the classic companion allowance and the writer workspace.
+///         Memory: a Battlespire level is estimated by its pre-pass (<see cref="Bs6SceneMemory" />), a Redguard map by
+///         its own (<see cref="RedguardSceneMemory" />), a Daggerfall block or dungeon by its own
+///         (<see cref="DaggerfallSceneMemory" />, which reads a dungeon's blocks through the operation's companions), any
+///         other scene item by its length (the level bound when unknown), the classic companion allowance and the writer
+///         workspace.
 ///     </para>
 /// </remarks>
 public static class BethesdaSceneWorkflow
@@ -65,19 +76,49 @@ public static class BethesdaSceneWorkflow
         $"companion allowance and {BethesdaModelWorkflow.WriterWorkspaceBytes / (1024 * 1024)} MiB of writer workspace.");
 
     /// <summary>
-    ///     Estimates one scene item's memory: the Battlespire pre-pass when the item is a level
-    ///     (<see cref="Bs6SceneMemory.TryEstimate" />), else its length, the classic companion allowance and the writer
-    ///     workspace.
+    ///     Estimates one scene item's memory without a companion resolver (a Daggerfall dungeon is then estimated at every
+    ///     enforced maximum); see <see cref="EstimateMemory(ModelInputItem, ModelCompanionResolver, CancellationToken)" />.
     /// </summary>
     /// <param name="item">The planned input.</param>
     /// <param name="cancellationToken">Cancels the bounded pre-admission read and estimate.</param>
     /// <returns>The estimate the Shared memory gate admits against.</returns>
     public static ModelMemoryEstimate EstimateMemory(ModelInputItem item, CancellationToken cancellationToken = default)
     {
+        return EstimateMemory(item, null, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Estimates one scene item's memory: the Battlespire pre-pass when the item is a level
+    ///     (<see cref="Bs6SceneMemory.TryEstimate" />), the Redguard pre-pass when it is a map
+    ///     (<see cref="RedguardSceneMemory.TryEstimate" />), the Daggerfall pre-pass when it is an RDB block or a dungeon
+    ///     record (<see cref="DaggerfallSceneMemory.TryEstimate" />, which fails closed), else its length, the classic
+    ///     companion allowance and the writer workspace.
+    /// </summary>
+    /// <param name="item">The planned input.</param>
+    /// <param name="companions">
+    ///     The operation's companion resolver, through which a dungeon's blocks are counted; null estimates a dungeon at
+    ///     every enforced maximum.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the bounded pre-admission read and estimate.</param>
+    /// <returns>The estimate the Shared memory gate admits against.</returns>
+    public static ModelMemoryEstimate EstimateMemory(ModelInputItem item, ModelCompanionResolver? companions,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(item);
         if (Bs6SceneMemory.TryEstimate(item, out var estimate, cancellationToken) && estimate is not null)
         {
             return estimate;
+        }
+
+        if (RedguardSceneMemory.TryEstimate(item, out var map, cancellationToken) && map is not null)
+        {
+            return map;
+        }
+
+        if (DaggerfallSceneMemory.TryEstimate(item, out var daggerfall, companions, cancellationToken) &&
+            daggerfall is not null)
+        {
+            return daggerfall;
         }
 
         return new ModelMemoryEstimate(item.Source.Entry.Length ?? Bs6SceneFormat.MaximumSourceBytes,
@@ -121,9 +162,9 @@ public static class BethesdaSceneWorkflow
         await using var opened = await OpenSingleAsync(full, entry, cancellationToken)
             .ConfigureAwait(false);
         var install = ClassicModelInstall.Detect(full);
-        await using var companions = OpenCompanions(full, dataRoots, install);
+        await using var companions = OpenCompanions(full, dataRoots, install, game);
         var request = new ModelInfoRequest(opened.Item, _ => BethesdaSceneRegistration.CreateCache(),
-            item => EstimateMemory(item, cancellationToken),
+            item => EstimateMemory(item, companions.ResolveAsync, cancellationToken),
             appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
             companionResolver: new ModelCompanionResolver(companions.ResolveAsync));
         var result = await new ModelInfoOperation(readers ?? BethesdaSceneRegistration.CreateReaders(),
@@ -185,7 +226,7 @@ public static class BethesdaSceneWorkflow
             }
 
             var wanted = entry is null ? null : AssetPath.Normalize(entry.Replace('\\', '/'));
-            var archive = new SceneArchiveSource(full);
+            var archive = OpenContainer(full);
             source = archive;
             inputs = ModelInputExpansion.ContainerAsync(archive, full,
                 wanted is null ? null : candidate => archive.PathComparer.Equals(candidate.Reference.Path, wanted),
@@ -206,11 +247,12 @@ public static class BethesdaSceneWorkflow
         await using (source.ConfigureAwait(false))
         {
             var install = ClassicModelInstall.Detect(full);
-            await using var companions = OpenCompanions(full, dataRoots, install);
+            await using var companions = OpenCompanions(full, dataRoots, install, game);
             var request = new ModelConvertRequest(
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false),
-                _ => BethesdaSceneRegistration.CreateCache(), item => EstimateMemory(item, cancellationToken),
+                _ => BethesdaSceneRegistration.CreateCache(),
+                item => EstimateMemory(item, companions.ResolveAsync, cancellationToken),
                 appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
                 companionResolver: new ModelCompanionResolver(companions.ResolveAsync));
             var writers = BethesdaModelWorkflow.CreateWriters(toolSettings);
@@ -251,21 +293,24 @@ public static class BethesdaSceneWorkflow
 
     /// <summary>
     ///     Opens the classic companions for a scene input: over the explicit data roots, else the detected install root
-    ///     followed by the input's own folder (a directory input is its own folder).
+    ///     followed by the input's own folder (a directory input is its own folder), each companion bounded by
+    ///     <see cref="CompanionEntryBytes" />.
     /// </summary>
     /// <param name="fullPath">The input's full path.</param>
     /// <param name="dataRoots">Explicit data roots, or null or empty to infer.</param>
     /// <param name="install">The classic install the input sits in, or null.</param>
+    /// <param name="game">The <c>--game</c> value, or null.</param>
     /// <returns>The companion source the caller owns and disposes.</returns>
     /// <exception cref="DirectoryNotFoundException">An explicit data root does not exist.</exception>
     internal static ClassicModelCompanions OpenCompanions(string fullPath, IReadOnlyList<string>? dataRoots,
-        ClassicModelInstall? install)
+        ClassicModelInstall? install, string? game = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        var allowance = CompanionEntryBytes(fullPath, install, game);
         if (dataRoots is { Count: > 0 })
         {
             return ClassicModelCompanions.OpenDataRoots(ClassicModelCompanions.ChooseDataRoots(fullPath, dataRoots),
-                Bs6SceneMemory.MeshCompanionAllowance);
+                allowance);
         }
 
         var roots = new List<string>(2);
@@ -280,7 +325,46 @@ public static class BethesdaSceneWorkflow
             roots.Add(own);
         }
 
-        return ClassicModelCompanions.OpenDataRoots(roots, Bs6SceneMemory.MeshCompanionAllowance);
+        return ClassicModelCompanions.OpenDataRoots(roots, allowance);
+    }
+
+    /// <summary>
+    ///     The per-companion bound of a scene input's companion source: Redguard's
+    ///     (<see cref="RedguardSceneMemory.CompanionEntryBytes" />; a map's ROB reaches 3,738,798 bytes and a TEXTURE file
+    ///     1,097,216) for a file that opens with the map's <c>RAHD</c> tag (<see cref="RedguardSceneFormat.IsMapFile" />,
+    ///     the content the reader's probe admits, never the extension), an input inside a Redguard install, or
+    ///     <c>--game redguard</c>; else the Battlespire level's 1 MiB (<see cref="Bs6SceneMemory.MeshCompanionAllowance" />),
+    ///     which S1's admission charges and which also bounds every Daggerfall companion (the largest retail one,
+    ///     TEXTURE.186, is 983,853 bytes). A directory of maps outside any install keeps the Battlespire bound unless
+    ///     <c>--game redguard</c> names the game: one bound serves the whole batch, and raising it for every file of a mixed
+    ///     directory would also lift the bound S1 charges a Battlespire level at.
+    /// </summary>
+    /// <param name="fullPath">The input's full path.</param>
+    /// <param name="install">The classic install the input sits in, or null.</param>
+    /// <param name="game">The <c>--game</c> value, or null.</param>
+    /// <returns>The bound in bytes.</returns>
+    internal static long CompanionEntryBytes(string fullPath, ClassicModelInstall? install, string? game)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        var redguard = install is { Game: BethesdaGame.Redguard } ||
+                       (File.Exists(fullPath) && RedguardSceneFormat.IsMapFile(fullPath)) ||
+                       (game is not null && XnGineGameIdentity.TryParseXnGineGame(game, out var named) &&
+                        named == BethesdaGame.Redguard);
+        return redguard ? RedguardSceneMemory.CompanionEntryBytes : Bs6SceneMemory.MeshCompanionAllowance;
+    }
+
+    /// <summary>
+    ///     Opens a container input: a Daggerfall MAPS.BSA as its dungeons (<see cref="DaggerfallDungeonSource.TryOpen" />,
+    ///     recognized by its directory, never by its name), anything else as the bounded archive source
+    ///     (<see cref="SceneArchiveSource" />).
+    /// </summary>
+    /// <param name="fullPath">The container's full path.</param>
+    /// <returns>The source the caller owns and disposes.</returns>
+    /// <exception cref="InvalidDataException">The archive is MAPS.BSA but a dungeon table or record is malformed.</exception>
+    internal static IAssetSource OpenContainer(string fullPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        return (IAssetSource?)DaggerfallDungeonSource.TryOpen(fullPath) ?? new SceneArchiveSource(fullPath);
     }
 
     /// <summary>Yields one already planned item.</summary>
@@ -301,7 +385,7 @@ public static class BethesdaSceneWorkflow
         }
 
         var wanted = AssetPath.Normalize(entry.Replace('\\', '/'));
-        var archive = new SceneArchiveSource(full);
+        var archive = OpenContainer(full);
         try
         {
             var directory = wanted.Contains('/', StringComparison.Ordinal) ? wanted[..wanted.LastIndexOf('/')] : null;

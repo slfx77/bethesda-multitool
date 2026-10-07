@@ -17,8 +17,8 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///         tile table (four LE u32 file offsets at 144), the level table (1,024 bytes at 160,
 ///         only its first four bytes 25/30/80/127 non-zero), then <b>four tile records</b> of a
 ///         22-byte header + 65,536 bytes, and the 16-byte <c>"TULO"</c> trailer. Every tile
-///         record header reads <c>u16 textureSet = 302</c> at +6, after an uninterpreted word at
-///         +4, a level index at +8 and a flag
+///         record header reads <c>u16 textureSet = 302</c> at +6, after the scatter flats' texture set at
+///         +4 (0 on every retail tile, which disables scatter), a level index at +8 and a flag
 ///         byte at +9 whose low five bits, when non-zero, mean the 65,536-byte stored payload
 ///         (zero would mean a 25-byte procedural seed the game expands itself; retail never
 ///         uses it, and this reader refuses it rather than guessing).
@@ -40,10 +40,13 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///                 heights (<see cref="HeightTable" />, read off RG.EXE at linear 0x1286A8 /
 ///                 file 0x180EA8); the renderer looks the vertex height up through it and
 ///                 negates it (world Y is negative-up). Bit 7 is the quad-split flag: the loader
-///                 recomputes it after every tile load (a quad whose diagonals disagree in table
-///                 height is flagged), so the stored bit is stale editor state — on ISLAND the
-///                 rule predicts 7,195 flagged quads, all stored, but 3,006 more are stored that
-///                 the rule does not set. Oracle: the AI nav-graph nodes in the sibling
+///                 ORs the computed flag into every nonplanar quad after each tile load and never
+///                 clears it (FUN_0034FCD7, 0x34FD63), so the runtime flag is the stored bit OR the
+///                 computed one; the renderer splits a flagged quad on the (cx, cz)-(cx+1, cz+1)
+///                 diagonal and draws an unflagged one planar, so the surface is the fixed-diagonal
+///                 triangulation either way (RG-F2, 2026-10-06). On ISLAND the rule computes 7,195
+///                 flagged quads, all stored, and 3,006 more are stored that the rule does not set.
+///                 Oracle: the AI nav-graph nodes in the sibling
 ///                 <c>.RGM</c>, which stand on the ground: on ISLAND 1,337 of 1,424 lie within
 ///                 64 units of the bilinear height (median 2.0, r = 0.996) against 89 for a
 ///                 shuffled height layer; NECRISLE 529/561; EXTPALAC's 95 nodes over
@@ -61,7 +64,9 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///             </item>
 ///             <item>
 ///                 <b>Layer 1 — scatter flats.</b> Bits 2-7 (1..33) name a billboard the renderer
-///                 draws at the cell from the same texture set; bits 0-1 are masked separately.
+///                 draws at the cell from the texture set named by the tile header's u16 at +4, and
+///                 only when that word exceeds 1 (FUN_0035F7AA; 0 on all 16 retail tile headers);
+///                 bits 0-1 are masked separately.
 ///                 <b>All four retail files leave it entirely zero.</b>
 ///             </item>
 ///             <item>
@@ -389,7 +394,7 @@ internal sealed class RedguardWldFile
         return -HeightTable[HeightIndexAt(cellX, cellZ)];
     }
 
-    /// <summary>The stored quad-split flag (bit 7 of layer 0) — stale editor state the loader overwrites.</summary>
+    /// <summary>The stored quad-split flag (bit 7 of layer 0); RG.EXE ORs the computed rule into it at load and never clears it.</summary>
     public bool StoredQuadSplitAt(int cellX, int cellZ)
     {
         return (HeightLayer.Indices[cellZ * MapSize + cellX] & 0x80) != 0;
@@ -399,7 +404,8 @@ internal sealed class RedguardWldFile
     ///     The loader's own quad-split rule, recomputed after every tile load: the quad whose
     ///     top-left corner is this cell is flagged when its two diagonals disagree in table height,
     ///     i.e. <c>h(x,z) − h(x+1,z) ≠ h(x,z+1) − h(x+1,z+1)</c>. Defined for interior cells only
-    ///     (the game reads past its buffer on the last row and column).
+    ///     (the game reads past its buffer on the last row and column). The engine's runtime flag is
+    ///     this OR the stored bit.
     /// </summary>
     public bool ComputedQuadSplitAt(int cellX, int cellZ)
     {
@@ -419,6 +425,9 @@ internal sealed class RedguardWldFile
     /// <summary>
     ///     Bilinear world height at a world position, negative-up, or <see cref="double.NaN" />
     ///     when the point is off the map. Corners are cell origins, as the renderer places them.
+    ///     ⚠ Not the engine's ground: RG.EXE's <c>FUN_00351128</c> evaluates the plane of triangle
+    ///     (00, 01, 11) when frac(65536 - z) &gt; frac(x), else (00, 11, 10), and returns
+    ///     <c>-((h + 0x80) &gt;&gt; 8)</c>; on nonplanar quads the two differ by up to 344 units (emulated).
     /// </summary>
     public double SampleWorldHeight(int worldX, int worldZ)
     {
@@ -477,8 +486,9 @@ internal sealed class RedguardWldFile
 /// <summary>
 ///     One tile record: its table index, grid position, file offset and decoded 22-byte header.
 ///     <see cref="Word0" /> varies per record (2152, 568, 1308, 10 on retail) and is read only by the
-///     procedural expander; <see cref="TextureSet" /> is the set the renderer's scatter flats and the
-///     surface sampler use; <see cref="LevelIndex" /> selects a level-table band; <see cref="Flags" />
+///     procedural expander; <see cref="TextureSet" /> is the surface set (read only by the scape
+///     renderer <c>FUN_003600E5</c>), while the scatter flats' set is the u16 at +4 (in
+///     <see cref="RawHeader" />); <see cref="LevelIndex" /> selects a level-table band; <see cref="Flags" />
 ///     low five bits non-zero marks a stored payload.
 /// </summary>
 internal sealed record RedguardWldTile(

@@ -30,20 +30,24 @@ public sealed class DaggerfallBlocksRetailTests
     }
 
     [Fact]
-    public void BlockAssembly_KeepsEveryPlacementInsideItsOwnBlockSquare()
+    public void BlockAssembly_KeepsEveryExteriorModelInsideItsOwnBlockSquare()
     {
         var blocks = OpenArchive();
 
-        // ⚠ This is the check that discriminates the Z-mirror reading. A block is 4096 units
-        // square. Applying the mirror ONCE, as a frame conversion on the summed position, keeps
-        // every placement inside that square. Mirroring the model AND the sub-block position
-        // separately re-mirrors and pushes placements out past 4096 — while still producing a
-        // building that looks entirely plausible on its own.
-        var inspected = 0;
-        var placements = 0;
+        // ⚑ The check that discriminates the composition, over EVERY RMB with sub-blocks and against the block's
+        // own [0, 4096] square on both X and Z. FALL.EXE's composition (RE-26: the sub-block's position reflected
+        // about the far edge, offsets turned by Ry(-yaw) and added unreflected) keeps all 9,982 exterior sub-block
+        // models of the 807 such blocks inside (natively X 8..4,032 and Z 64..4,088). Measured by an independent
+        // Python walk of BLOCKS.BSA (TestOutput/xngine-chirality-legacy-20261006/receipts/
+        // rmb_containment_variants.json; positions only, the vertical rule not modeled), the readings it rejects
+        // leave models outside: the former Ry(+yaw) mirrored after composing 28 in 12 blocks, Ry(-yaw) mirrored
+        // after composing 20 in 8, and the slot reflection with Ry(+yaw) 16 in 7. ⚠ The former bound here,
+        // -4,096..8,192 on Z over the first 40 blocks, passed every one of those readings.
+        var withSubBlocks = 0;
+        var models = 0;
         var outside = new List<string>();
 
-        for (var i = 0; i < blocks.Count && inspected < 40; i++)
+        for (var i = 0; i < blocks.Count; i++)
         {
             if (blocks.TypeAt(i) != DaggerfallBlockType.Rmb)
             {
@@ -56,26 +60,24 @@ public sealed class DaggerfallBlocksRetailTests
                 continue;
             }
 
-            inspected++;
-            var assembly = DaggerfallBlockSceneAssembler.Assemble(block.Name, block.SubRecords, _ => null);
-            placements += assembly.Placed;
-
+            withSubBlocks++;
             foreach (var sub in block.SubRecords)
             {
                 foreach (var model in sub.Exterior.Models)
                 {
+                    models++;
                     var at = DaggerfallBlockSceneAssembler.TransformFor(sub, model).Translation;
-                    if (at.Z is < -DaggerfallBlockSceneAssembler.BlockSideUnits
-                        or > 2 * DaggerfallBlockSceneAssembler.BlockSideUnits)
+                    if (at.X is < 0 or > DaggerfallBlockSceneAssembler.BlockSideUnits ||
+                        at.Z is < 0 or > DaggerfallBlockSceneAssembler.BlockSideUnits)
                     {
-                        outside.Add($"{block.Name}: z={at.Z:F0}");
+                        outside.Add($"{block.Name}: ({at.X:F0}, {at.Z:F0})");
                     }
                 }
             }
         }
 
-        Assert.True(inspected >= 20, $"only {inspected} RMB blocks inspected");
-        Assert.True(placements > 0, "no models placed at all");
+        Assert.Equal(807, withSubBlocks);
+        Assert.Equal(9_982, models);
         Assert.Empty(outside);
     }
 

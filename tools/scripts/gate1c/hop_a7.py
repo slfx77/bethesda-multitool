@@ -9,12 +9,13 @@ the test project's ``Cut1cRedguard3DcTests.Compare`` compares the in-process doc
 1. payload, header, preamble and frames rows: the digest, every header field, the width and record dwords, the six
    preamble dwords, every frame record (the fourth dword included) and every normal and plane-data block digest, the
    unaccounted region;
-2. planes, triangles and stored UVs: the planes row, the keyframe geometry per drawn plane (positions ``(x, -y, z)``,
-   zero Flat normals, points, faces, stored UVs, the pose-union triangles), the n-gons whose union differs from the
-   keyframe's own list, and the stored-UV stream digest;
+2. planes, triangles and stored UVs: the planes row, the keyframe geometry per drawn plane (positions ``(x, -y, -z)``,
+   the half turn about X the static reader applies, zero Flat normals, points, faces in stored corner order, stored UVs,
+   the pose-union triangles written as is), the n-gons whose union differs from the keyframe's own list, and the
+   stored-UV stream digest;
 3. poses: every frame rebuilt as integers from the dump alone through PointIndices (the vertex positions undone, wide
-   absolute targets, narrow deltas added to the keyframe) against the probe's per-frame digests over the referenced
-   points; vertices sharing a source point must agree in every pose;
+   absolute targets and narrow deltas alike through ``(x, -y, -z)``, the deltas added to the keyframe) against the
+   probe's per-frame digests over the referenced points; vertices sharing a source point must agree in every pose;
 4. unreferenced points: the points no plane corner names, keyframe and every later value, against the row;
 5. the clip: one Step curve per pose target, keys 0, t/15, (t+1)/15 with the last target held to N/15, no authored
    duration, 15 frames per second (Assumed);
@@ -142,9 +143,9 @@ def compare_geometry(xdump, probe):
 
 
 def integer_position(row):
-    """A float32 position row (x, -y, z) back to the stored integers (exact below 2^24)."""
+    """A float32 position row (x, -y, -z) back to the stored integers (exact below 2^24)."""
     x, y, z = (float(v) for v in row)
-    values = (x, -y, z)
+    values = (x, -y, -z)
     if any(v != int(v) for v in values):
         raise OracleError('a position is not an integer: %r' % (row,))
     return tuple(int(v) for v in values)

@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
+using SharpGLTF.Schema2;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Xngine;
@@ -9,10 +10,16 @@ namespace BethesdaMultitool.Tests.Core.Formats.Xngine;
 ///     Pins the classic-mesh → viewer-scene adaptation, above all its BASIS CHANGE.
 ///     <para>
 ///         ⚠ This is the assertion that matters. Classic geometry is Y-down; the GLB file exporter
-///         reaches glTF's Y-up by NEGATING Y, but the viewer uses the Z-up NIF basis
-///         (its camera passes <c>Vector3.UnitZ</c> as up). Applying the exporter's flip here, or
+///         reaches glTF's Y-up by the half turn about X, but the viewer uses the Z-up NIF basis
+///         (its camera passes <c>Vector3.UnitZ</c> as up). Applying the exporter's map here, or
 ///         this rotation before an export, lays every mesh on its side — and a mesh on its side
 ///         still renders, so nothing but an explicit test catches it.
+///     </para>
+///     <para>
+///         ⚑ The pane and the GLB must show the SAME model, not mirror images: FALL.EXE, GAME.EXE and RG.EXE display
+///         the native frame right-handed (RE-26, RE-27, RG-C1, 2026-10-06), and both paths are rotations of it.
+///         <see cref="ToViewerScene_ShowsTheSameModelAsTheGlbExport_NotItsMirrorImage" /> checks that on a chiral
+///         fixture through both writers.
 ///     </para>
 /// </summary>
 public sealed class XnGineViewerSceneAdapterTests
@@ -43,14 +50,47 @@ public sealed class XnGineViewerSceneAdapterTests
     [Fact]
     public void ToViewerSpace_IsAProperRotationSoWindingIsPreserved()
     {
-        // A rotation preserves handedness; a mirror does not. The exporter uses a mirror and must
-        // therefore reverse its triangles — this path must NOT, and that difference is only safe
-        // while the determinant stays +1.
+        // A rotation preserves handedness; a mirror does not. Both this path and the GLB exporter's
+        // half turn are rotations, so neither reverses its triangles, which is only safe while the
+        // determinant stays +1.
         var x = XnGineViewerSceneAdapter.ToViewerSpace(Vector3.UnitX);
         var y = XnGineViewerSceneAdapter.ToViewerSpace(Vector3.UnitY);
         var z = XnGineViewerSceneAdapter.ToViewerSpace(Vector3.UnitZ);
 
         Assert.Equal(1f, Vector3.Dot(Vector3.Cross(x, y), z), 5);
+    }
+
+    [Fact]
+    public void ToViewerScene_ShowsTheSameModelAsTheGlbExport_NotItsMirrorImage()
+    {
+        // A chiral point set in native world units: origin, +X, two units UP (native -Y) and three along native +Z.
+        // By hand, the viewer writes (x, z, -y): (0, 0, 0), (1, 0, 0), (0, 0, 2), (0, 3, 0). Carried into glTF's
+        // Y-up frame by the NIF export's own -90 degree turn about X ((x, y, z) -> (x, z, -y)) that is
+        // (0, 0, 0), (1, 0, 0), (0, 2, 0), (0, 0, -3): the GLB exporter's half turn (x, -y, -z), point for point.
+        // The former exporter (Y negated alone) wrote (0, 0, 3) for the last point, the mirror image of the pane.
+        Vector3[] native = [new(0, 0, 0), new(1, 0, 0), new(0, -2, 0), new(0, 0, 3)];
+        Vector3[] expectedGlb = [new(0, 0, 0), new(1, 0, 0), new(0, 2, 0), new(0, 0, -3)];
+        var mesh = new XnGineTriangleMesh(1, 1f, Vector3.One, [
+            new XnGineSubMesh(7, 3, [.. native.Select(p => new XnGineVertex(p, Vector3.UnitZ, Vector2.Zero))],
+                [0, 1, 2, 0, 2, 3])
+        ]);
+
+        var viewer = Assert.Single(XnGineViewerSceneAdapter.ToViewerScene(mesh, "CHIRAL").MeshParts).Submesh.Positions;
+        var model = ModelRoot.ParseGLB(XnGineMeshGlbExporter.WriteToBytes(mesh));
+        var glb = Assert.Single(Assert.Single(model.LogicalMeshes).Primitives).GetVertexAccessor("POSITION")
+            .AsVector3Array();
+
+        for (var i = 0; i < native.Length; i++)
+        {
+            var shown = GltfCoordinateAdapter.ConvertPosition(
+                new Vector3(viewer[i * 3], viewer[i * 3 + 1], viewer[i * 3 + 2]));
+            Assert.Equal(expectedGlb[i].X, shown.X, 5);
+            Assert.Equal(expectedGlb[i].Y, shown.Y, 5);
+            Assert.Equal(expectedGlb[i].Z, shown.Z, 5);
+            Assert.Contains(glb, p => p == expectedGlb[i]);
+        }
+
+        Assert.DoesNotContain(glb, p => p == new Vector3(0, 0, 3));
     }
 
     [Fact]

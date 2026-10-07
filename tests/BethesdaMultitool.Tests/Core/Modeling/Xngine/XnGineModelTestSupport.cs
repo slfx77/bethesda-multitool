@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Xngine;
@@ -180,9 +181,9 @@ internal static class XnGineModelTestSupport
 
     /// <summary>
     ///     Every stored corner of every drawn plane, by (plane, source corner): its source point and stored u and v. A
-    ///     corner of a plane written as one face comes from that face (<c>PointIndices</c> and <c>xngine.uv16</c>); a
-    ///     corner of a plane whose corners repeat a source point comes from the <c>bmt.xngine.uv-rule</c> row, the only
-    ///     carrier of a corner no face reaches.
+    ///     corner of a plane written as one face comes from that face (<c>PointIndices</c> and <c>xngine.uv16</c>; face
+    ///     vertex j carries source corner j); a corner of a plane whose corners repeat a source point comes from the
+    ///     <c>bmt.xngine.uv-rule</c> row, the only carrier of a corner no face reaches.
     /// </summary>
     public static SortedDictionary<(int Plane, int Corner), (int Point, int U, int V)> StoredCorners(ModelDocument document)
     {
@@ -207,8 +208,7 @@ internal static class XnGineModelTestSupport
             var face = Assert.Single(plane.Faces!);
             for (var i = 0; i < face.Length; i++)
             {
-                result.Add((ordinal, XnGineModelGeometry.CornerOfVertex(n, face[i])),
-                    (plane.Points![face[i]], plane.FaceUv![i].U, plane.FaceUv[i].V));
+                result.Add((ordinal, face[i]), (plane.Points![face[i]], plane.FaceUv![i].U, plane.FaceUv[i].V));
             }
         }
 
@@ -217,7 +217,7 @@ internal static class XnGineModelTestSupport
 
     /// <summary>
     ///     The document written the slice-5 way, for a control: every drawn plane is one face of all its corners (the
-    ///     vertices in face order), even when its corners repeat a source point, with <c>xngine.uv16</c> and
+    ///     vertices in stored corner order), even when its corners repeat a source point, with <c>xngine.uv16</c> and
     ///     <c>xngine.plane</c> rebuilt for those faces from <see cref="StoredCorners" />; vertices, points, triangles and
     ///     every other field are the document's own. Planned for Blender, a plane whose corners repeat a point then
     ///     reports the Dropped <c>faces-repeat-vertex</c> row the triangle faces avoid.
@@ -244,7 +244,7 @@ internal static class XnGineModelTestSupport
                 for (var j = 0; j < n; j++)
                 {
                     corners.Add(planes[ordinal].FirstVertex + j);
-                    var corner = stored[(ordinal, XnGineModelGeometry.CornerOfVertex(n, j))];
+                    var corner = stored[(ordinal, j)];
                     BinaryPrimitives.WriteInt16LittleEndian(tuple, (short)corner.U);
                     BinaryPrimitives.WriteInt16LittleEndian(tuple.AsSpan(2), (short)corner.V);
                     uv.AddRange(tuple);
@@ -282,6 +282,51 @@ internal static class XnGineModelTestSupport
         {
             SourceProvenance = document.SourceProvenance
         };
+    }
+
+    /// <summary>
+    ///     The document position of every source point the mesh's vertices name, by point index, read through
+    ///     <c>PointIndices</c> alone; every vertex of one source point must carry the same position bit for bit.
+    /// </summary>
+    public static SortedDictionary<int, Vector3> PositionsByPoint(ModelDocument document)
+    {
+        var result = new SortedDictionary<int, Vector3>();
+        foreach (var primitive in Assert.Single(document.Meshes).Primitives)
+        {
+            var points = primitive.PointIndices!.Values;
+            for (var i = 0; i < points.Count; i++)
+            {
+                var position = primitive.Vertices[i].Position;
+                if (!result.TryAdd(points[i], position))
+                {
+                    Assert.True(SameBits(result[points[i]], position),
+                        $"point {points[i]} carries {result[points[i]]} and {position}");
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>True when two vectors are equal bit for bit, so -0.0 and +0.0 differ (the comparison hop A6 makes).</summary>
+    public static bool SameBits(Vector3 a, Vector3 b)
+    {
+        return BitConverter.SingleToInt32Bits(a.X) == BitConverter.SingleToInt32Bits(b.X) &&
+               BitConverter.SingleToInt32Bits(a.Y) == BitConverter.SingleToInt32Bits(b.Y) &&
+               BitConverter.SingleToInt32Bits(a.Z) == BitConverter.SingleToInt32Bits(b.Z);
+    }
+
+    /// <summary>
+    ///     The signed volume det[p1 - p0, p2 - p0, p3 - p0] in double precision (exact for the integer coordinates the
+    ///     fixtures use): a proper map keeps it, a mirror image negates it, so it tells the two apart where a winding check
+    ///     cannot.
+    /// </summary>
+    public static double SignedVolume(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3)
+    {
+        double ax = (double)p1.X - p0.X, ay = (double)p1.Y - p0.Y, az = (double)p1.Z - p0.Z;
+        double bx = (double)p2.X - p0.X, by = (double)p2.Y - p0.Y, bz = (double)p2.Z - p0.Z;
+        double cx = (double)p3.X - p0.X, cy = (double)p3.Y - p0.Y, cz = (double)p3.Z - p0.Z;
+        return ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
     }
 
     /// <summary>A JSON array of integers as an array.</summary>

@@ -251,8 +251,9 @@ internal static class ClassicLevelPreviewSource
     ///     <see cref="RedguardSceneAssembler" />, textured through <c>3dart\TEXTURE.nnn</c> (or the
     ///     3dfx <c>fxart</c> when the install is Disc 1's), the same route <c>classic level export</c>
     ///     takes. What the CLI reports about an approximated mesh (an empty ROB placeholder drawn from its
-    ///     loose <c>.3DC</c> in keyframe pose, <see cref="RedguardLevelAssembly.LooseKeyframeNote" />) goes
-    ///     into <paramref name="notes" />, so the pane shows the same line.
+    ///     loose <c>.3DC</c> in keyframe pose, <see cref="RedguardLevelAssembly.LooseKeyframeNote" />) and
+    ///     about a flat drawn with RG.EXE's 16-bit size wrap (<see cref="RedguardFlatAssembly.WrappedScaleNote" />)
+    ///     goes into <paramref name="notes" />, so the pane shows the same line.
     /// </summary>
     private static IReadOnlyList<XnGineMeshInstance> AssembleRedguard(
         byte[] bytes, string name, string meshDirectory,
@@ -276,6 +277,11 @@ internal static class ClassicLevelPreviewSource
         if (level.LooseKeyframeNote is { } looseNote)
         {
             notes.Add(looseNote);
+        }
+
+        if (level.Flats.WrappedScaleNote is { } wrappedNote)
+        {
+            notes.Add(wrappedNote);
         }
 
         // Resolved EAGERLY for the same reason as Battlespire's: the level (and its ROB) is disposed

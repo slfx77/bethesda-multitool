@@ -16,7 +16,8 @@ internal interface IXnGinePoseStack
     /// <summary>
     ///     The morph targets of one primitive, one per later pose in pose order, in that primitive's vertex domain: vertex
     ///     <c>i</c> carries source point <c>vertexPoints[i]</c>, and its base position is that point's keyframe position
-    ///     <c>(X, -Y, Z)</c>.
+    ///     <c>(X, -Y, -Z)</c>, the reader's half turn (<see cref="XnGineModelBasis" />). Every target value takes the same
+    ///     half turn, an absolute pose and a position delta alike (the map is linear).
     /// </summary>
     IReadOnlyList<SceneMorphTarget> TargetsFor(IReadOnlyList<int> vertexPoints, CancellationToken cancellationToken);
 }

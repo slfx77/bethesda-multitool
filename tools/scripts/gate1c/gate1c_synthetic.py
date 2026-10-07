@@ -11,18 +11,23 @@ Records (written from the on-disk layouts the gate-1c probes restate, never from
 * ``stack_record``: a Redguard ``.3DC`` frame stack, narrow (int16 deltas from the keyframe, 4-byte normals, 12-byte
   plane data) or wide (int32 poses, 12-byte normals, 24-byte plane data), tiling exactly with an optional declared
   unaccounted region.
-* ``basis_record``: the basis hop's synthetic Y-DOWN record (``python gate1c_synthetic.py basis-record <file>`` writes
-  it for ``produce_gate1c.ps1``): a square pyramid whose apex lies at native Y = -2048 (UP in the game, which stores Y
-  down) and is pushed toward +X, so the reader's output must put the apex highest and keep it at +X; every face is
+* ``basis_record``: the basis hop's synthetic Y-DOWN, CHIRAL record (``python gate1c_synthetic.py basis-record <file>``
+  writes it for ``produce_gate1c.ps1``): a square pyramid whose apex lies at native (512, -2048, 256), at Y = -2048 (UP
+  in the game, which stores Y down), pushed toward +X and toward +Z (into the screen), so it lies off BOTH symmetry
+  planes of the base and no reflection maps the pyramid onto itself. The reader's proper output must put the apex
+  highest, at +X and at -Z (the half turn about X takes native +Z to -Z); a mirror image puts it at +Z. Every face is
   stored with its native Newell normal pointing outward, as retail planes are.
 
 The reader transliteration (``reader_document``) writes the exact dump the XnGine readers document for a record, rule
 for rule from their C# (``XnGineModelGeometry.BuildPrimitive``, ``XnGineModelNativeState``, ``XnGineModelCoverage``,
-``Redguard3DcModelPoses`` / ``Animation``): positions ``(x, -y, z)``, normals ``(nx, -ny, nz) / 256`` (zero and Flat on a
-stack), face corners ``(c0, c(n-1), .., c1)``, triangles ``(A, C, B)``, the stored-UV and plane streams, the point domain,
-the native rows and the coverage. The probes supply the parsed facts (points, corners, triangulation); the LAYOUT is
-the reader's. A pristine set built here passes every gate-1c comparison, and each control's mutation of it must be
-detected; that is what the self-checks and the synthetic exercises prove (the corpus run proves the reader).
+``Redguard3DcModelPoses`` / ``Animation``): the proper half turn about X, ``Q = diag(1, -1, -1)`` (FALL.EXE, GAME.EXE and
+RG.EXE display the native frame right-handed, 2026-10-06): positions ``(x, -y, -z)`` (later poses and deltas too),
+normals ``(nx, -ny, -nz) / 256`` (zero and Flat on a stack), each negation applied to the float so a zero is -0.0;
+face corners in STORED order ``(c0, c1, .., c(n-1))`` with vertex j carrying stored corner j, triangles ``(A, B, C)``
+as the triangulation emits them (a repeated-point plane's faces too); the stored-UV and plane streams, the point
+domain, the native rows and the coverage. The probes supply the parsed facts (points, corners, triangulation); the
+LAYOUT is the reader's. A pristine set built here passes every gate-1c comparison, and each control's mutation of it
+must be detected; that is what the self-checks and the synthetic exercises prove (the corpus run proves the reader).
 """
 
 import base64
@@ -140,21 +145,26 @@ def outward_normal(points, centroid):
     return tuple(int(round(v)) for v in n)
 
 
-BASIS_POINTS = [(-1024, 0, -1024), (1024, 0, -1024), (1024, 0, 1024), (-1024, 0, 1024), (512, -2048, 0)]
+# The apex sits off both symmetry planes of the base (x = 0 and z = 0) and off its diagonals, so the pyramid is chiral:
+# its five points have five distinct distance signatures, which is what lets hop basis register an artifact against them.
+BASIS_POINTS = [(-1024, 0, -1024), (1024, 0, -1024), (1024, 0, 1024), (-1024, 0, 1024), (512, -2048, 256)]
 BASIS_APEX = 4
 # Each face stored so its native Newell normal points outward (base: +Y native, away from the apex at -Y).
 BASIS_FACES = [[3, 2, 1, 0], [1, 4, 0], [2, 4, 1], [3, 4, 2], [0, 4, 3]]
 
 
-def basis_record():
-    """The basis hop's Y-down pyramid (see the module docstring): one key (set 1, record 2: a solid swatch key)."""
-    centroid = np.mean(np.array(BASIS_POINTS, dtype=np.float64), axis=0)
+def basis_record(points=None):
+    """The basis hop's Y-down chiral pyramid (see the module docstring): one key (set 1, record 2: a solid swatch key).
+    ``points`` replaces ``BASIS_POINTS`` for a self-check's variant (the retired z-symmetric apex); the faces must still
+    face outward."""
+    points = list(BASIS_POINTS if points is None else points)
+    centroid = np.mean(np.array(points, dtype=np.float64), axis=0)
     planes, normals = [], []
     for face in BASIS_FACES:
-        corners = [BASIS_POINTS[i] for i in face]
+        corners = [points[i] for i in face]
         normals.append(outward_normal(corners, centroid))
         planes.append({'corners': [(i, 0, 0) for i in face], 'key': (1 << 7) | 2})
-    return static_record(BASIS_POINTS, normals, planes)
+    return static_record(points, normals, planes)
 
 
 # --------------------------------------------------------------------------- the reader transliteration
@@ -207,7 +217,8 @@ def build_primitives(points, normals, planes, triangulations, keys, sizes, domai
                      rules=None):
     """XnGineModelGeometry.BuildPrimitive for every key (see the module docstring). ``planes`` are probe-shaped dicts
     (index, count, key, corners), ``triangulations`` per plane {'triangles', 'omitted'}, ``poses`` the later poses of a
-    stack (None for a static mesh). Returns (primitives, repeated-point entries)."""
+    stack (None for a static mesh). Vertex j of a plane carries its stored corner j. Returns (primitives, repeated-point
+    entries)."""
     primitives, repeated = [], []
     for material, key in enumerate(keys):
         width, height = sizes[material]
@@ -223,13 +234,12 @@ def build_primitives(points, normals, planes, triangulations, keys, sizes, domai
                 normal = [0.0, 0.0, 0.0]
             else:
                 n = normals[k]
-                normal = [float(F(n[0]) / F(256)), float(-F(n[1]) / F(256)), float(F(n[2]) / F(256))]
+                normal = [float(F(n[0]) / F(256)), float(-F(n[1]) / F(256)), float(-F(n[2]) / F(256))]
             rule = rules[k]
-            for j in range(count):
-                q = common.corner_of_vertex(count, j)
+            for q in range(count):
                 point = points[corners[q][0]]
                 u, v = rule[q]
-                vertices.append({'position': [f32(point[0]), neg(point[1]), f32(point[2])], 'normal': normal,
+                vertices.append({'position': [f32(point[0]), neg(point[1]), neg(point[2])], 'normal': normal,
                                  'color': [1.0, 1.0, 1.0, 1.0],
                                  'texCoord': [float(F(F(u) / F(16)) * scale_u), float(F(F(v) / F(16)) * scale_v)]})
                 point_values.append(corners[q][0])
@@ -239,24 +249,22 @@ def build_primitives(points, normals, planes, triangulations, keys, sizes, domai
                 written = [t for t in triangles if len({point_list[t[0]], point_list[t[1]], point_list[t[2]]}) == 3]
                 left = [t for t in triangles if len({point_list[t[0]], point_list[t[1]], point_list[t[2]]}) < 3]
                 for t in written:
-                    for corner in (t[0], t[2], t[1]):
-                        face_corners.append(first + common.corner_of_vertex(count, corner))
+                    for corner in t:
+                        face_corners.append(first + corner)
                         stored_uv += [corners[corner][1], corners[corner][2]]
                     face_sizes.append(3)
                     ordinals.append(k)
                 repeated.append({'ordinal': k, 'primitive': material, 'firstVertex': first, 'points': point_list,
                                  'u': [c[1] for c in corners], 'v': [c[2] for c in corners],
-                                 'faces': [[t[0], t[2], t[1]] for t in written], 'leftOut': [list(t) for t in left]})
+                                 'faces': [list(t) for t in written], 'leftOut': [list(t) for t in left]})
             else:
-                for j in range(count):
-                    corner = common.corner_of_vertex(count, j)
-                    face_corners.append(first + j)
-                    stored_uv += [corners[corner][1], corners[corner][2]]
+                for q in range(count):
+                    face_corners.append(first + q)
+                    stored_uv += [corners[q][1], corners[q][2]]
                 face_sizes.append(count)
                 ordinals.append(k)
             for t in triangles:
-                indices += [first + common.corner_of_vertex(count, t[0]), first + common.corner_of_vertex(count, t[2]),
-                            first + common.corner_of_vertex(count, t[1])]
+                indices += [first + t[0], first + t[1], first + t[2]]
         targets = []
         if poses is not None:
             keyframe = points
@@ -267,7 +275,7 @@ def build_primitives(points, normals, planes, triangulations, keys, sizes, domai
                         p = pose[point]
                     else:
                         p = (pose[point][0] - keyframe[point][0], pose[point][1] - keyframe[point][1], pose[point][2] - keyframe[point][2])
-                    values.append([f32(p[0]), neg(p[1]), f32(p[2])])
+                    values.append([f32(p[0]), neg(p[1]), neg(p[2])])
                 name = 'pose %03d' % f
                 targets.append({'name': name, 'positionDeltas': [] if wide else values, 'absolutePositions': values if wide else None,
                                 'normalDeltas': None, 'tangentDeltas': None})
@@ -301,8 +309,11 @@ def unit_row(game):
     return {'metersPerUnit': common.METERS_PER_UNIT.get(game, 1.0), 'provenance': 'Assumed', 'evidence': 'synthetic'}
 
 
-BASIS = {'up': [0, 1, 0], 'forward': [0, 0, 1], 'right': None, 'handedness': 'RightHanded', 'normalizedByReader': True,
-         'provenance': 'Assumed', 'evidence': 'synthetic'}
+# The reader's declaration under the half turn about X (owner defaults of 2026-10-06): up +Y, forward +Z (Shared's
+# billboard derivation needs it), right +X, right-handed, normalized by the reader, ReverseEngineered (FALL.EXE, GAME.EXE
+# and RG.EXE). The hops check up, forward, handedness and the normalization; the chirality itself only the geometry shows.
+BASIS = {'up': [0, 1, 0], 'forward': [0, 0, 1], 'right': [1, 0, 0], 'handedness': 'RightHanded', 'normalizedByReader': True,
+         'provenance': 'ReverseEngineered', 'evidence': 'synthetic'}
 
 
 def domain_id(sample, offset):
@@ -323,7 +334,8 @@ def texture_view(texture_rows, keys, game, stack):
         base = [1.0, 1.0, 1.0, 1.0]
         texture = None
         if resolution['kind'] == 'image':
-            texture = {'imageIndex': resolution['image'], 'texCoord': 0}
+            # XnGineModelMaterials.Build binds SceneTextureBinding(image, 0): the document's one sampler (Repeat).
+            texture = {'imageIndex': resolution['image'], 'texCoord': 0, 'samplerIndex': 0}
         elif resolution['kind'] == 'solid':
             base = [common.srgb_to_linear(v) for v in resolution['rgb8']] + [1.0]
         materials.append({'name': resolution.get('material'), 'baseColor': base, 'texture': texture, 'alphaMode': 'Opaque',

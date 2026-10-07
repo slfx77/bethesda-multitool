@@ -22,8 +22,11 @@ internal static class Bs6SceneDiagnostics
     /// <summary>A flat sprite whose image could not be bound, so its quad is placed untextured.</summary>
     public const string SpriteUntextured = "bmt.battlespire.bs6.sprite-untextured";
 
-    /// <summary>The flats' size and facing are assumed (1 world unit per pixel, AxialY billboard).</summary>
-    public const string FlatsAssumed = "bmt.battlespire.bs6.flats-assumed";
+    /// <summary>
+    ///     The flats' anchor and facing as GAME.EXE draws them (RE-28), and what stays approximate (the assumed size per
+    ///     texel, the GLB rest pose, frame 0 of animated sprites).
+    /// </summary>
+    public const string FlatPresentation = "bmt.battlespire.bs6.flat-presentation";
 
     /// <summary>Flats carry a non-zero SCAL, which is kept and not applied.</summary>
     public const string FlatScaleUnapplied = "bmt.battlespire.bs6.flat-scal-unapplied";

@@ -4,15 +4,22 @@
 Every comparison must be able to pass and to fail: each hop runs on a pristine set built in the readers' documented
 layout (``gate1c_synthetic``, ``gate1c_exercises``) and must pass with every control detected, then on copies mutated
 one way at a time and must fail AT THE CHECK that owns the mutation (a failure elsewhere would prove nothing about that
-comparison). Covered: A6 (a vertex position, a plane key, a triangle stream, the omitted planes, the unfold flag, the
-unit row, a stored UV, the payload digest, the face corner order), A7 (deltas accumulated, a Linear clip, the derived
-final key dropped, Vertex instead of Flat, a target name), A2 (an extra element, a NativeOnly element typed, a Dropped
-element, the point reason), A3x (a UV one unit in the last place off, a texel size), A4x (a palette entry, an Original
-digest, a solid color two units off, a tRNS chunk, a material row), G2 (every scope rule and the evidence rule on
-hand-built rows, the point domains, the vertex count), basis (an X mirror, a left-handed declaration), decline, the
-legacy UV rule on hand vectors, the resolver on hand-built archives (D6 names, a name at the wrong index, a stored digest,
-a ROB segment type, a shadowed name), and, when the Sample corpus is on this machine, pristine passes on retail payloads
-(ARCH3D 44005, DOGA001.3DC, NECRISLE.ROB NCGATE01).
+comparison). The readers' rule is the proper half turn about X, Q = diag(1, -1, -1), with faces in stored corner order;
+every mutation named "v1" restores a piece of the retired mirroring rule ((x, -y, z), faces reversed). Covered: A6 (a
+vertex position, a plane key, a triangle stream, the omitted planes, the unfold flag, the unit row, a stored UV, the
+payload digest, the retired reversed face order, the v1 position z and normal z), A7 (deltas accumulated, a Linear
+clip, the derived final key dropped, Vertex instead of Flat, a target name, the v1 z on the keyframe and deltas, on the
+deltas alone), A2 (an extra element, a NativeOnly element typed, a Dropped element, the point reason), A3x (a UV one unit
+in the last place off, a texel size, the v1 position z, the retired (A, C, B) triangles), A4x (a palette entry, an
+Original digest, a solid color two units off, a tRNS chunk, a material row), G2 (every scope rule and the evidence rule
+on hand-built rows, the point domains, the vertex count), basis (the record's native points against the hand-written
+list, the measured map proper on all three artifacts, the dump and GLB apex against hand arithmetic, today's mirrored
+reader in the dump (measured triple +1), the GLB and the package failing only the chirality check, the mirror control's
+GLB copy equal to that reader written through the writer, a point inversion through the node, a left-handed
+declaration, the retired z-symmetric pyramid refused), decline, the legacy UV rule on hand vectors, the resolver on
+hand-built archives (D6 names, a name at the
+wrong index, a stored digest, a ROB segment type, a shadowed name), and, when the Sample corpus is on this machine,
+pristine passes on retail payloads (ARCH3D 44005, DOGA001.3DC, NECRISLE.ROB NCGATE01).
 
 Usage: python selfcheck_gate1c_hops.py [--json <out.json>] [--repo <repository root>]
 """
@@ -75,6 +82,32 @@ def statuses(entry):
 def fails_at(entry, check):
     state = statuses(entry)
     return state.get(check) == 'fail'
+
+
+def passes_at(entry, check):
+    return statuses(entry).get(check) == 'pass'
+
+
+def each_vertex(envelope):
+    for mesh in envelope['document']['meshes']:
+        for primitive in mesh['primitives']:
+            for vertex in primitive['vertices']:
+                yield vertex
+
+
+def unnegate_z(envelope):
+    """The v1 position rule restored: every vertex z negated back, (x, -y, -z) to (x, -y, z)."""
+    for vertex in each_vertex(envelope):
+        vertex['position'][2] = -vertex['position'][2]
+
+
+def reverse_triangles(envelope):
+    """The retired (A, C, B) orientation restored: every triangle's second and third index exchanged."""
+    for mesh in envelope['document']['meshes']:
+        for primitive in mesh['primitives']:
+            indices = primitive['indices']
+            for t in range(0, len(indices) - 2, 3):
+                indices[t + 1], indices[t + 2] = indices[t + 2], indices[t + 1]
 
 
 def pristine(entry):
@@ -143,17 +176,24 @@ def check_a6(work):
         envelope['document']['sourceProvenance']['sha256'] = '0' * 64
     expect(fails_at(run(mutated(sample, work, 'a6-sha', digest)), header), 'A6: a wrong source digest fails the header check')
 
-    def unreversed(envelope):
+    def reversed_face(envelope):
         primitive = first_primitive(envelope)
         count = 4
         vertices = primitive['vertices']
         points = primitive['pointIndices']['values']
-        order = [0, 1, 2, 3]
         reversed_order = [0, 3, 2, 1]
         vertices[0:count] = [vertices[i] for i in reversed_order]
         points[0:count] = [points[i] for i in reversed_order]
-    expect(fails_at(run(mutated(sample, work, 'a6-winding', unreversed)), geometry),
-           'A6: a face written in stored corner order (the winding rule not applied) fails the geometry check')
+    expect(fails_at(run(mutated(sample, work, 'a6-winding', reversed_face)), geometry),
+           'A6: a face written in the retired reversed corner order (c0, c(n-1), .., c1) fails the geometry check')
+    expect(fails_at(run(mutated(sample, work, 'a6-v1-z', unnegate_z)), geometry),
+           'A6: the v1 position rule (x, -y, z) (every vertex z left unnegated, the mirror image) fails the geometry check')
+
+    def unnegate_normal_z(envelope):
+        for vertex in each_vertex(envelope):
+            vertex['normal'][2] = -vertex['normal'][2]
+    expect(fails_at(run(mutated(sample, work, 'a6-v1-nz', unnegate_normal_z)), geometry),
+           'A6: the v1 normal rule (nx, -ny, nz) / 256 (every normal z left unnegated; a zero nz differs in its sign bit) fails the geometry check')
 
 
 def check_a7(work):
@@ -188,6 +228,22 @@ def check_a7(work):
     def rename(envelope):
         first_primitive(envelope)['morphTargets'][0]['name'] = 'pose 1'
     expect(fails_at(run(mutated(sample, work, 'a7-name', rename)), poses), "A7: a target not named 'pose NNN' fails the pose check")
+
+    def unnegate_delta_z(envelope):
+        for mesh in envelope['document']['meshes']:
+            for primitive in mesh['primitives']:
+                for target in primitive['morphTargets']:
+                    for delta in target['positionDeltas']:
+                        delta[2] = -delta[2]
+    expect(fails_at(run(mutated(sample, work, 'a7-v1-delta-z', unnegate_delta_z)), poses),
+           'A7: narrow deltas written by the v1 rule (z left unnegated) fail the pose check')
+
+    def unnegate_stack_z(envelope):
+        unnegate_z(envelope)
+        unnegate_delta_z(envelope)
+    doctored = run(mutated(sample, work, 'a7-v1-z', unnegate_stack_z))
+    expect(fails_at(doctored, geometry) and fails_at(doctored, poses),
+           'A7: the keyframe and its deltas written by the v1 rule (x, -y, z) fail the geometry and the pose checks')
 
 
 def check_a2(work):
@@ -235,6 +291,10 @@ def check_a3x(work):
         payload['textureSizes'][0]['width'] = 64
         row['payloadJson'] = json.dumps(payload)
     expect(fails_at(run(mutated(sample, work, 'a3x-size', size)), hop_a3x.CHECK_SIZES), 'A3x: a declared texel size other than the image width fails the size check')
+    expect(fails_at(run(mutated(sample, work, 'a3x-v1-z', unnegate_z)), hop_a3x.CHECK_TRIANGLES),
+           'A3x: positions written by the v1 rule (x, -y, z) fail the triangle check against the legacy decomposition')
+    expect(fails_at(run(mutated(sample, work, 'a3x-acb', reverse_triangles)), hop_a3x.CHECK_TRIANGLES),
+           'A3x: triangles written in the retired (A, C, B) order fail the triangle check against the legacy fan (0, i, i+1)')
 
 
 def check_a4x(work):
@@ -345,21 +405,125 @@ def check_g2(work):
            'G2: the vertex check passes the point count and fails the per-primitive sum')
 
 
+BASIS_ORIENTATION = (hop_basis.CHECK_DUMP, hop_basis.CHECK_GLB, hop_basis.CHECK_PACKAGE)
+BASIS_CHIRALITY = (hop_basis.CHECK_DUMP_CHIRALITY, hop_basis.CHECK_GLB_CHIRALITY, hop_basis.CHECK_PACKAGE_CHIRALITY)
+# The record's native points, written by hand (the four base corners at native Y 0 and the apex at Y -2048, up in the
+# game, pushed toward +X and +Z), in record order.
+BASIS_NATIVE_POINTS = [(-1024, 0, -1024), (1024, 0, -1024), (1024, 0, 1024), (-1024, 0, 1024), (512, -2048, 256)]
+# The same points under the half turn about X, worked by hand from (x, y, z) -> (x, -y, -z); a zero Y negated as a
+# float is -0.0.
+BASIS_EXPECTED_DUMP = {0: (-1024.0, -0.0, 1024.0), 1: (1024.0, -0.0, 1024.0), 2: (1024.0, -0.0, -1024.0),
+                       3: (-1024.0, -0.0, -1024.0), 4: (512.0, 2048.0, -256.0)}
+# The same apex in GLB world space under the writer's 1/10240 node scale: (512, 2048, -256) / 10240.
+BASIS_EXPECTED_GLB_APEX = (0.05, 0.2, -0.025)
+
+
+def check_data(entry, name):
+    return next((c.get('data') or {}) for c in entry['checks'] if c['name'] == name)
+
+
+def mirrored_geometry(geometry):
+    """Today's mirrored reader relative to the proper output, as writer inputs: z negated on every position and
+    normal, every triangle's index order reversed."""
+    out = []
+    for primitive in geometry:
+        indices = list(primitive['indices'])
+        for t in range(0, len(indices) - 2, 3):
+            indices[t + 1], indices[t + 2] = indices[t + 2], indices[t + 1]
+        out.append(dict(primitive, positions=[[x, y, -z] for x, y, z in primitive['positions']],
+                        normals=[[x, y, -z] for x, y, z in primitive['normals']], indices=indices))
+    return out
+
+
+def world_geometry(glb_bytes):
+    """Every GLB primitive's world positions and its index list, through the hop's own scene walk."""
+    import glb_reader
+    return hop_basis.glb_world_meshes(glb_reader.Glb(glb_bytes))
+
+
 def check_basis(work):
+    import xngine_probe_json
+    symmetric_points = list(synthetic.BASIS_POINTS)
+    symmetric_points[synthetic.BASIS_APEX] = (512, -2048, 0)
+    probe = xngine_probe_json.extract(synthetic.basis_record(), 8)
+    expect(sorted(tuple(p) for p in probe['points']) == sorted(BASIS_NATIVE_POINTS),
+           'basis: the independent probe reads the record\'s five native points as written by hand, the apex at '
+           '(512, -2048, 256), off both symmetry planes of the base: %r' % (probe['points'],))
+    separation = hop_basis.signature_separation(synthetic.BASIS_POINTS)
+    expect(separation > hop_basis.SIGNATURE_SEPARATION and hop_basis.signature_separation(symmetric_points) == 0.0,
+           'basis: the record is chiral (its five distance signatures differ by %.4f at least) and the retired z-symmetric '
+           'pyramid is not (two corners share a signature)' % separation)
     sample, _ = exercises.basis_set(os.path.join(work, 'basis'))
     entry = hop_basis.run(sample, os.path.join(work, 'basis-hop')).to_dict()
-    expect(pristine(entry), 'basis passes the pristine set (dump, GLB with a 1/10240 node scale, package) with its control detected')
+    expect(pristine(entry) and [c['detected'] for c in entry['controls']] == [True, True],
+           'basis passes the pristine set (dump, GLB with a 1/10240 node scale, package) with both controls detected: %s' % [
+               (c['name'], (c['firstMismatch'] or {}).get('detail')) for c in entry['checks'] if c['status'] != 'pass'])
+    triples = [check_data(entry, name).get('triple') for name in BASIS_CHIRALITY]
+    expect(all(t is not None and abs(t + 1.0) < 1e-9 for t in triples),
+           'basis: the measured reader-plus-writer map is proper on the dump, the GLB and the package '
+           '(det[G e_x, G(-e_y), G e_z] = -1): %r' % triples)
+    xdump = common.XDump(sample['dump'])
+    written = {}
+    for primitive in xdump.primitives():
+        for point, row in zip(primitive.point_indices['values'], primitive.positions):
+            written.setdefault(int(point), set()).add(tuple(int(b) for b in common.bits(row)))
+    wanted = {point: {tuple(int(b) for b in common.bits(value))} for point, value in BASIS_EXPECTED_DUMP.items()}
+    expect(written == wanted, 'basis: the dump writes every record point as its hand-computed half turn, bit for bit '
+                              '(apex (512, 2048, -256), base y -0.0): %r' % sorted(written.items()))
+    with open(sample['glb'], 'rb') as handle:
+        glb_bytes = handle.read()
+    world = np.concatenate([m[0] for m in world_geometry(glb_bytes)])
+    top = world[np.argmax(world[:, 1])]
+    expect(np.allclose(top, BASIS_EXPECTED_GLB_APEX, rtol=1e-6, atol=0),
+           'basis: the GLB world apex is (512, 2048, -256) / 10240 = (0.05, 0.2, -0.025), +X, highest, -Z: %r' % top.tolist())
+
+    def mirror_dump(envelope):
+        unnegate_z(envelope)
+        for vertex in each_vertex(envelope):
+            vertex['normal'][2] = -vertex['normal'][2]
+        reverse_triangles(envelope)
+    entry = hop_basis.run(mutated(sample, work, 'basis-v1', mirror_dump)).to_dict()
+    triple = check_data(entry, hop_basis.CHECK_DUMP_CHIRALITY).get('triple')
+    expect(fails_at(entry, hop_basis.CHECK_DUMP_CHIRALITY) and passes_at(entry, hop_basis.CHECK_DUMP)
+           and triple is not None and abs(triple - 1.0) < 1e-9,
+           "basis: today's mirrored reader in the dump (z negated, every triangle reversed) fails the dump's chirality "
+           "check with the measured triple +1, the mirror, while its orientation check, blind to a mirror, passes: %r" % triple)
     envelope = common.load_json(sample['dump'])
+    name = envelope['document']['meshes'][0]['name']
     geometry = synthetic.document_geometry(envelope)
-    mirrored = os.path.join(work, 'basis-mirrored.glb')
-    synthetic.write_glb(mirrored, envelope['document']['meshes'][0]['name'], geometry, [{'name': None, 'image': None}], [], scale=-1.0)
-    entry = hop_basis.run(dict(sample, glb=mirrored)).to_dict()
-    expect(fails_at(entry, hop_basis.CHECK_GLB), 'basis: a GLB mirrored through its node (scale -1) fails the GLB check')
+    # Today's mirrored reader through the writer, built from the mirrored writer inputs (independent of the hop's own
+    # control mutation, which must then reproduce it exactly).
+    path = os.path.join(work, 'basis-v1.glb')
+    v1_glb = synthetic.write_glb(path, name, mirrored_geometry(geometry), [{'name': None, 'image': None}], [], scale=1.0 / 10240)
+    entry = hop_basis.run(dict(sample, glb=path)).to_dict()
+    expect(fails_at(entry, hop_basis.CHECK_GLB_CHIRALITY) and passes_at(entry, hop_basis.CHECK_GLB),
+           "basis: today's mirrored reader in the GLB fails the GLB's chirality check while its orientation check passes")
+    mine = world_geometry(hop_basis.mirror_glb(glb_bytes))
+    theirs = world_geometry(v1_glb)
+    expect(len(mine) == len(theirs) and all(np.array_equal(a[0], b[0]) and a[1] == b[1] for a, b in zip(mine, theirs)),
+           "basis: the mirror control's GLB copy equals today's mirrored reader written through the writer, position for "
+           "position and index for index (the control mutation IS the retired rule)")
+    path = os.path.join(work, 'basis-v1.zip')
+    synthetic.write_package(path, name, mirrored_geometry(geometry), [{'name': None}], [])
+    entry = hop_basis.run(dict(sample, package=path)).to_dict()
+    expect(fails_at(entry, hop_basis.CHECK_PACKAGE_CHIRALITY) and passes_at(entry, hop_basis.CHECK_PACKAGE),
+           "basis: today's mirrored reader in the package fails the package's chirality check while its orientation check passes")
+    inverted = os.path.join(work, 'basis-inverted.glb')
+    synthetic.write_glb(inverted, name, geometry, [{'name': None, 'image': None}], [], scale=-1.0)
+    entry = hop_basis.run(dict(sample, glb=inverted)).to_dict()
+    expect(fails_at(entry, hop_basis.CHECK_GLB) and fails_at(entry, hop_basis.CHECK_GLB_CHIRALITY),
+           'basis: a GLB inverted through its node (scale -1, a point reflection) fails the GLB orientation and chirality checks')
     left = os.path.join(work, 'basis-left.zip')
-    synthetic.write_package(left, envelope['document']['meshes'][0]['name'], geometry, [{'name': None}], [],
-                            basis=dict(synthetic.BASIS, handedness='LeftHanded'))
+    synthetic.write_package(left, name, geometry, [{'name': None}], [], basis=dict(synthetic.BASIS, handedness='LeftHanded'))
     entry = hop_basis.run(dict(sample, package=left)).to_dict()
     expect(fails_at(entry, hop_basis.CHECK_PACKAGE), 'basis: a package declaring a left-handed basis fails the package check')
+    symmetric, _ = exercises.basis_set(os.path.join(work, 'basis-symmetric'), payload=synthetic.basis_record(symmetric_points))
+    entry = hop_basis.run(symmetric).to_dict()
+    findings = check_data(entry, hop_basis.CHECK_GLB_CHIRALITY).get('findings') or []
+    expect(all(passes_at(entry, n) for n in BASIS_ORIENTATION) and all(fails_at(entry, n) for n in BASIS_CHIRALITY)
+           and any('distance signature' in f for f in findings),
+           'basis: the retired z-symmetric pyramid (apex (512, -2048, 0)) passes every orientation check and fails every '
+           'chirality check, since it cannot be registered (no chirality to show)')
 
 
 def check_decline(work):
@@ -387,8 +551,9 @@ def check_legacy_uv():
     expect(fitted == [(0, 0), (1024, 0), (1024, 1024), (0, 1024)], 'legacy UV: the plane fit maps the fourth corner of a square exactly: %r' % (fitted,))
     expect(legacy_uv.fit_uvs([(0, 0, 0), (0, 0, 0), (1, 0, 0), (2, 0, 0)], [(0, 0)] * 4) is None, 'legacy UV: a zero first edge is a degenerate fit')
     plane = legacy_uv.legacy_plane([(0, 0, 0), (1, 0, 0), (2, 0, 0), (2, 0, 2), (0, 0, 2)], [(0, 0)] * 5, False)
-    expect(plane is not None and plane['polygon'] == [2, 3, 4, 0] and plane['triangles'] == [(0, 2, 1), (0, 3, 2)],
-           'legacy UV: a pentagon drops its collinear corner c1 and fans (0, i+1, i) from c2: %r' % (plane and plane['polygon'],))
+    expect(plane is not None and plane['polygon'] == [2, 3, 4, 0] and plane['triangles'] == [(0, 1, 2), (0, 2, 3)],
+           'legacy UV: a pentagon drops its collinear corner c1 and fans (0, i, i+1) from c2: %r' % (
+               plane and (plane['polygon'], plane['triangles']),))
 
 
 def write_numbered_bsa(path, records):

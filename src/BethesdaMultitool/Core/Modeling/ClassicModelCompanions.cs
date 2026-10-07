@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models.Sources;
 
@@ -15,7 +16,8 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     <see cref="ModelCompanionResolver" /> a model read uses to find a mesh's textures and palettes by their source-native
 ///     names: <c>TEXTURE.042</c>, <c>ART_PAL.COL</c>, <c>WALL35.BSI</c> inside <c>BSI.BSA</c>, <c>WORLD.INI</c>, a map
 ///     palette such as <c>island.COL</c>, and <c>TEXBSI.042</c>; and, since cut-2 slice S1, the mesh records a scene
-///     reader places, such as <c>7ARCH.3D</c> inside Battlespire's <c>3D.BSA</c>.
+///     reader places, such as <c>7ARCH.3D</c> inside Battlespire's <c>3D.BSA</c>, and since slice S3 Daggerfall's ARCH3D
+///     records by object id (<c>5090</c>) and its dungeon blocks by name (<c>N0000002.RDB</c>).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -33,6 +35,18 @@ namespace BethesdaMultitool.Core.Modeling;
 ///             legacy <c>BattlespireMeshLibrary</c>'s order (3D.BSA's 2,400 records, 3D.BS6's 2,115, then the 245 loose
 ///             meshes; no name repeats inside either archive, measured 2026-10-04). Entries are served decompressed. No
 ///             model reader asked for a <c>.3D</c> before, so no earlier lookup changes.</item>
+///         <item><c>*.ROB</c> and <c>*.3DC</c> (cut-2 slice S2, the Redguard map scene): <c>R/3dart</c>, then R: a map's
+///             own ROB and the loose <c>.3DC</c> an empty ROB segment stands for live beside the TEXTURE files, where the
+///             legacy <c>RedguardMeshLibrary</c> looks for both. No reader asked for either name before.</item>
+///         <item><c>*.WLD</c> (slice S2): <c>R/maps</c>, then R, where WORLD.INI's <c>world_world</c> entries and an
+///             unregistered map's same-stem terrain point. No reader asked for a <c>.WLD</c> before.</item>
+///         <item>A decimal object id, optionally <c>~k</c> (cut-2 slice S3, the Daggerfall dungeon scenes): an entry of
+///             <c>R/ARCH3D.BSA</c>, then of <c>R/ARENA2/ARCH3D.BSA</c>, then a loose record in R (BMT's <c>archive extract</c>
+///             writes ARCH3D records named by id). The archive lists its first record of an id under the bare id, the
+///             record the game's lookup takes, and a later repeat as <c>id~k</c>. No reader asked for a digits-only name
+///             before.</item>
+///         <item><c>*.RDB</c> (slice S3): an entry of <c>R/BLOCKS.BSA</c>, then of <c>R/ARENA2/BLOCKS.BSA</c>, then a loose
+///             file in R.</item>
 ///         <item>Any other basename: R.</item>
 ///     </list>
 ///     <para>
@@ -56,7 +70,14 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         <see cref="MaximumCompanionBytes" /> (the model workflow's 64 MiB companion allowance by default; the largest
 ///         measured companion is a 1,097,216-byte Redguard TEXTURE file, and the most one retail mesh loads is 2,502,121
 ///         bytes, slice-7 receipt <c>measure_slice7_textures.json</c>). <c>BSI.BSA</c>, <c>3D.BSA</c> and <c>3D.BS6</c> are
-///         each opened once, on first use, and released with this source.
+///         each opened once, on first use, and released with this source; so are ARCH3D.BSA and BLOCKS.BSA.
+///     </para>
+///     <para>
+///         Container facts (<see cref="IClassicContainerFactsSource" />, since slice S3): an ARCH3D.BSA entry answers its
+///         facts (<see cref="ClassicContainerFacts.TryDescribe(IGameFileSystem, string)" /> over the archive), so the XnGine
+///         reader learns the record's object id (its packed-UV unfold gate and its name) exactly as it does for
+///         <c>mesh info ARCH3D.BSA -e &lt;id&gt;</c>. Every other companion answers none, as before, so the Battlespire and
+///         Redguard readers' documents are unchanged.
 ///     </para>
 ///     <para>
 ///         Ownership: the caller owns this source and keeps it alive until the operation and every returned handle are
@@ -65,7 +86,7 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         the classic XnGine readers take, as an <see cref="IModelCompanionSource" />.
 ///     </para>
 /// </remarks>
-public sealed class ClassicModelCompanions : IModelCompanionSource
+public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicContainerFactsSource
 {
     /// <summary>The companion allowance of one model read: the largest companion this source reads by default.</summary>
     public const long CompanionAllowanceBytes = 64L * 1024 * 1024;
@@ -79,9 +100,16 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
     /// <summary>Battlespire's second mesh archive (a BSA despite the extension), the second place a <c>*.3D</c> name resolves.</summary>
     public const string SecondMeshArchiveName = "3D.BS6";
 
+    /// <summary>Daggerfall's mesh archive, where an object id resolves (cut-2 slice S3).</summary>
+    public const string Arch3DArchiveName = "ARCH3D.BSA";
+
+    /// <summary>Daggerfall's block archive, where a <c>*.RDB</c> name resolves (cut-2 slice S3).</summary>
+    public const string BlocksArchiveName = "BLOCKS.BSA";
+
     private const string RootLocation = "root";
     private const string Arena2Location = "arena2";
     private const string ArtLocation = "3dart";
+    private const string MapsLocation = "maps";
     private const string FxArtLocation = "fxart";
     private const string ParentLocation = "parent";
     private const string ParentFxArtLocation = "parent-fxart";
@@ -91,6 +119,10 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
     private const string SecondMeshArchiveLocation = "3d-bs6";
     private const string GameDataMeshArchiveLocation = "gamedata-3d-bsa";
     private const string GameDataSecondMeshArchiveLocation = "gamedata-3d-bs6";
+    private const string Arch3DArchiveLocation = "arch3d-bsa";
+    private const string Arena2Arch3DArchiveLocation = "arena2-arch3d-bsa";
+    private const string BlocksArchiveLocation = "blocks-bsa";
+    private const string Arena2BlocksArchiveLocation = "arena2-blocks-bsa";
 
     private static readonly string[] TextureLocations = [RootLocation, Arena2Location, ArtLocation];
     private static readonly string[] WorldIniLocations = [RootLocation, ParentLocation];
@@ -103,16 +135,25 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
         RootLocation
     ];
 
+    private static readonly string[] Arch3DLocations = [Arch3DArchiveLocation, Arena2Arch3DArchiveLocation, RootLocation];
+    private static readonly string[] BlockLocations = [BlocksArchiveLocation, Arena2BlocksArchiveLocation, RootLocation];
+    private static readonly string[] FactLocations = [Arch3DArchiveLocation, Arena2Arch3DArchiveLocation];
     private static readonly string[] OtherLocations = [RootLocation];
+
+    private static readonly string[] ArtLocations = [ArtLocation, RootLocation];
+
+    private static readonly string[] MapsLocations = [MapsLocation, RootLocation];
 
     private static readonly string[] AllLocations =
     [
         RootLocation, Arena2Location, ArtLocation, FxArtLocation, ParentLocation, ParentFxArtLocation, BsiLocation,
         GameDataBsiLocation, MeshArchiveLocation, SecondMeshArchiveLocation, GameDataMeshArchiveLocation,
-        GameDataSecondMeshArchiveLocation
+        GameDataSecondMeshArchiveLocation, MapsLocation, Arch3DArchiveLocation, Arena2Arch3DArchiveLocation,
+        BlocksArchiveLocation, Arena2BlocksArchiveLocation
     ];
 
     private readonly ConcurrentDictionary<string, Lazy<ArchiveIndex>> _archives = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Lazy<ArchiveFileSystem?>> _factSystems = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _issued = new(StringComparer.Ordinal);
     private long _nextOccurrence;
@@ -250,8 +291,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
 
     /// <inheritdoc />
     /// <remarks>
-    ///     Every file each location holds, and every entry of each <c>BSI.BSA</c>, <c>3D.BSA</c> and <c>3D.BS6</c>, under the
-    ///     virtual paths resolution issues.
+    ///     Every file each location holds, and every entry of each <c>BSI.BSA</c>, <c>3D.BSA</c>, <c>3D.BS6</c>,
+    ///     <c>ARCH3D.BSA</c> and <c>BLOCKS.BSA</c>, under the virtual paths resolution issues.
     /// </remarks>
     public async IAsyncEnumerable<AssetEntry> EnumerateAsync(string? prefix = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -313,6 +354,45 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
         return ValueTask.FromResult<Stream>(new MemoryStream(bytes, false));
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    ///     Answers only for an entry of ARCH3D.BSA (see the type remarks), through a file system over the archive opened
+    ///     once on first use; every other companion, and a path that names no single archive entry, answers null.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The reference belongs to another source, or names an occurrence this source did not issue.</exception>
+    ClassicContainerFacts? IClassicContainerFactsSource.TryGetContainerFacts(AssetReference reference)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        if (!string.Equals(reference.SourceId, Id, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The asset belongs to a different source.", nameof(reference));
+        }
+
+        if (reference.OccurrenceId is { } occurrence &&
+            (!_issued.TryGetValue(occurrence, out var issued) || !PathComparer.Equals(issued, reference.Path)))
+        {
+            throw new ArgumentException("The occurrence was not issued by this source.", nameof(reference));
+        }
+
+        var segments = reference.Path.Split('/');
+        if (segments.Length != 3 || !int.TryParse(segments[0], NumberStyles.None, CultureInfo.InvariantCulture, out var root) ||
+            root >= DataRoots.Count || !FactLocations.Contains(segments[1], StringComparer.Ordinal))
+        {
+            return null;
+        }
+
+        var found = Find(root, segments[1], segments[2]).Where(file =>
+            string.Equals(file.Name, segments[2], StringComparison.Ordinal)).ToList();
+        if (found.Count != 1 || found[0].Entry is not { } entry)
+        {
+            return null;
+        }
+
+        var system = _factSystems.GetOrAdd(found[0].Container, static path => new Lazy<ArchiveFileSystem?>(
+            () => OpenFactSystem(path), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        return system is null ? null : ClassicContainerFacts.TryDescribe(system, entry.FullPath);
+    }
+
     /// <summary>Releases every archive this source opened and forgets the issued occurrences.</summary>
     public ValueTask DisposeAsync()
     {
@@ -324,6 +404,15 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
             }
         }
 
+        foreach (var system in _factSystems.Values)
+        {
+            if (system.IsValueCreated)
+            {
+                system.Value?.Dispose();
+            }
+        }
+
+        _factSystems.Clear();
         _archives.Clear();
         _issued.Clear();
         _byPath.Clear();
@@ -354,7 +443,53 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
             return MeshLocations;
         }
 
+        if (upper.EndsWith(".ROB", StringComparison.Ordinal) || upper.EndsWith(".3DC", StringComparison.Ordinal))
+        {
+            return ArtLocations;
+        }
+
+        if (upper.EndsWith(".WLD", StringComparison.Ordinal))
+        {
+            return MapsLocations;
+        }
+
+        if (upper.EndsWith(".RDB", StringComparison.Ordinal))
+        {
+            return BlockLocations;
+        }
+
+        if (IsObjectId(upper))
+        {
+            return Arch3DLocations;
+        }
+
         return upper.EndsWith(".BSI", StringComparison.Ordinal) ? BsiLocations : OtherLocations;
+    }
+
+    /// <summary>
+    ///     Whether a name is a decimal ARCH3D object id (1 to 10 digits), optionally followed by <c>~</c> and the 1 to 10
+    ///     digit ordinal of a repeated id (the listing's form, <c>XnGineBsaBackend</c>).
+    /// </summary>
+    private static bool IsObjectId(string name)
+    {
+        var separator = name.IndexOf('~', StringComparison.Ordinal);
+        var id = separator < 0 ? name : name[..separator];
+        var repeat = separator < 0 ? "1" : name[(separator + 1)..];
+        return id.Length is >= 1 and <= 10 && id.All(char.IsAsciiDigit) && repeat.Length is >= 1 and <= 10 &&
+               repeat.All(char.IsAsciiDigit);
+    }
+
+    /// <summary>A file system over one ARCH3D.BSA for its container facts, or null when the archive does not open.</summary>
+    private static ArchiveFileSystem? OpenFactSystem(string path)
+    {
+        try
+        {
+            return new ArchiveFileSystem(path);
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or IOException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Whether an upper-case name is <paramref name="prefix" /> followed by three digits.</summary>
@@ -397,6 +532,14 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
                 return Child(directory, "GAMEDATA") is { } secondMeshData
                     ? ArchiveEntries(secondMeshData, SecondMeshArchiveName)
                     : [];
+            case Arch3DArchiveLocation:
+                return ArchiveEntries(directory, Arch3DArchiveName);
+            case Arena2Arch3DArchiveLocation:
+                return Child(directory, "ARENA2") is { } arch3DData ? ArchiveEntries(arch3DData, Arch3DArchiveName) : [];
+            case BlocksArchiveLocation:
+                return ArchiveEntries(directory, BlocksArchiveName);
+            case Arena2BlocksArchiveLocation:
+                return Child(directory, "ARENA2") is { } blocksData ? ArchiveEntries(blocksData, BlocksArchiveName) : [];
             default:
                 return Folder(location, directory) is { } folder ? Files(folder) : [];
         }
@@ -412,6 +555,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource
             RootLocation => root,
             Arena2Location => Child(root, "ARENA2"),
             ArtLocation => Child(root, "3dart"),
+            MapsLocation => Child(root, "maps"),
             FxArtLocation => Child(root, "fxart"),
             ParentLocation => isArt ? parent : null,
             ParentFxArtLocation => isArt && parent is not null ? Child(parent, "fxart") : null,

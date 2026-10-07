@@ -17,24 +17,28 @@ internal sealed record XnGineViewerTexture(string Path, int Width, int Height);
 ///     not merely exported to a file.
 ///     <para>
 ///         ⚠ <b>This is NOT the same target space as the GLB file exporter.</b>
-///         <see cref="XnGineMeshGlbExporter" /> writes glTF, which is Y-up, and gets there by
-///         negating Y. The viewer is not glTF: its camera builds its view matrix with
-///         <c>Vector3.UnitZ</c> as the up vector, i.e. the Z-up NIF basis, and
+///         <see cref="XnGineMeshGlbExporter" /> writes glTF, which is Y-up, and gets there by the
+///         half turn about X, <c>(x, -y, -z)</c>. The viewer is not glTF: its camera builds its view
+///         matrix with <c>Vector3.UnitZ</c> as the up vector, i.e. the Z-up NIF basis, and
 ///         <c>GltfCoordinateAdapter</c> applies the Y-up rotation only when a NIF scene is written
-///         out. Feeding this adapter's output through the exporter's flip, or vice versa, lays
+///         out. Feeding this adapter's output through the exporter's map, or vice versa, lays
 ///         every classic mesh on its side.
 ///     </para>
 ///     <para>
-///         The mapping, derived rather than guessed: classic geometry is <b>Y-down</b> (that is why
-///         the exporter negates Y for glTF and reverses winding to compensate). The viewer wants
-///         X right, Y forward, Z up. So <c>(x, y, z)</c> becomes <c>(x, z, -y)</c> — a -90° rotation
-///         about X. Its determinant is +1, a proper rotation, so
-///         <b>
-///             winding is preserved and the
-///             triangle indices are NOT reversed
-///         </b>
-///         ; that is the difference from the exporter's path,
-///         where a mirror forces the reversal.
+///         The mapping: XnGine geometry is <b>Y-down</b>, +X right and +Z into the screen, the frame
+///         FALL.EXE, GAME.EXE and RG.EXE display right-handed (RE-26, RE-27, RG-C1, 2026-10-06). The
+///         viewer wants X right, Y forward, Z up. So <c>(x, y, z)</c> becomes <c>(x, z, -y)</c>, a
+///         -90 degree rotation about X. Its determinant is +1, a proper rotation, so
+///         <b>winding is preserved and the triangle indices are NOT reversed</b>.
+///     </para>
+///     <para>
+///         ⚑ <b>The pane and the GLB show the same model.</b> Carried into glTF's Y-up frame by
+///         <c>GltfCoordinateAdapter</c>'s own -90 degree turn about X, this adapter's
+///         <c>(x, z, -y)</c> becomes <c>(x, -y, -z)</c>, exactly the exporter's half turn. Until
+///         2026-10-06 the exporter negated Y alone, so the two disagreed by a reflection.
+///         ⚠ Arena's voxel levels share this adapter but are exported with the Y flip they were built
+///         for (<see cref="XnGineGlbFrame.ArenaYFlip" />), so for Arena the pane still shows the
+///         mirror image of the GLB; which of the two is Arena's own chirality has not been read.
 ///     </para>
 /// </summary>
 internal static class XnGineViewerSceneAdapter
@@ -120,8 +124,8 @@ internal static class XnGineViewerSceneAdapter
     ///         writing the textbook form compiles, runs, and places every object wrongly. It is
     ///         chosen so that a viewer-space vertex <c>v*R</c> lands at <c>(v*M)*R</c>: the
     ///         placement done in the game's space, converted once. The GLB exporter does the same
-    ///         with its mirror (<c>F*M*F</c>), where F being its own inverse hides the ordering
-    ///         question; here R is a rotation, so the inverse is a genuine inverse and the order is
+    ///         with its half turn (<c>Q*M*Q</c>), where Q being its own inverse hides the ordering
+    ///         question; here R is a quarter turn, so the inverse is a genuine inverse and the order is
     ///         visible.
     ///     </para>
     /// </summary>

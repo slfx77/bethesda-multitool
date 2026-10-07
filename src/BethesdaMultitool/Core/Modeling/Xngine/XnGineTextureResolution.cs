@@ -30,4 +30,12 @@ internal sealed record XnGineTextureResolution(
     int Height,
     SceneValueProvenance SizeProvenance,
     string SizeSource,
-    string? Reason);
+    string? Reason)
+{
+    /// <summary>
+    ///     The TEXTURE record header's i16 at +0x18 (<c>DaggerfallTextureRecordHeader.ScaleX</c>) of an
+    ///     <see cref="XnGineTextureResolutionKind.Image" /> resolution of a Daggerfall or Redguard archive key, or null
+    ///     (a solid swatch, a Battlespire key, an unresolved key). RG.EXE sizes a flat by it (0x34D84F).
+    /// </summary>
+    public short? RecordScaleX { get; init; }
+}

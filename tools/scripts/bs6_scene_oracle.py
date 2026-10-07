@@ -31,14 +31,28 @@ The matrices (all column-vector, world = M . [x, y, z, 1]^T, emitted as 16 numbe
 
   - The game frame is the BS6 frame: POSI in world units, Y DOWN (the second component is vertical), a mesh
     point in native units = 256 world units. ANGS is 2,048 units per turn, component k a rotation about axis k,
-    UNNEGATED, applied Y first, then X, then Z: R = Rz(az) Rx(ax) Ry(ay), each the standard right-handed
-    rotation of a column vector (Rx: y' = c y - s z, z' = s y + c z; Ry: x' = c x + s z, z' = -s x + c z;
-    Rz: x' = c x - s y, y' = s x + c y).
-  - The DOCUMENT frame is the XnGine reader's: native units with Y negated (F = diag(1, -1, 1)). A mesh vertex
-    d = F n of native point n lands at F (R (n / 256) + P) 256 = (F R F) d + 256 F P, so the document matrix is
-    [F R F | 256 F P]. A flat is [I | 256 F P] (a flat carries no ANGS).
-  - Controls, each of which the document must NOT match: "negated" (ANGS negated), "turn360" (ANGS read at 360
-    units per turn) and "orderXY" (X applied before Y: R = Rz Ry Rx).
+    X and Z unnegated, Y NEGATED, applied Y first, then X, then Z: R = Rz(az) Rx(ax) Ry(-ay), each the standard
+    right-handed rotation of a column vector (Rx: y' = c y - s z, z' = s y + c z; Ry: x' = c x + s z,
+    z' = -s x + c z; Rz: x' = c x - s y, y' = s x + c y). Read from Battlespire GAME.EXE V1.5 (RE-27,
+    2026-10-06, capstone and unicorn on the shipped bytes, verified independently): the OBJD parser stores ANGS
+    as the words obj+1/+3/+5 (0x243AF..0x243DC), sub_3d724 passes them sign-extended (0x3D8B0..0x3D8F7) to the
+    rotation builder sub_89004 (0x89004..0x89126), and sub_89004 builds Rz(C) Rx(A) Ry(-B) (emulated: 208 triples
+    within 7.8e-7, and all 7,426 retail placements). L8's 7volc ring fixes only the X sign: all 14 panels carry
+    ANGS (512, 0, 0), so it cannot see the Y sign, and inward facing survives every isometry, so it cannot see
+    chirality either.
+  - The DOCUMENT frame is the XnGine reader's. GAME.EXE shows its native frame (+X right, +Y down, +Z into the
+    screen at zero camera angles) RIGHT-HANDED (RE-27: positive projector scales at every caller, rows presented
+    in order, the composite determinant positive in every emulated trial; the VBE top-left raster origin is the
+    one inferred link), so the reader writes a native point n as d = Q n with Q = diag(1, -1, -1), the half turn
+    about X, a proper map. A mesh vertex d = Q n lands at Q (R (n / 256) + P) 256 = (Q R Q) d + 256 Q P, so the
+    document matrix is [Q R Q | 256 Q P], determinant +1. A flat is [I | 256 Q P] (a flat carries no ANGS).
+  - Controls, each of which the document must NOT match: "negated" (all three ANGS negated), "turn360" (ANGS
+    read at 360 units per turn), "orderXY" (X applied before Y: R = Rz Ry Rx), "yRotationUnnegated" (the Y
+    rotation with the raw sign, Rz Rx Ry(+ay): the reading GAME.EXE refutes, which the 7volc ring cannot see),
+    "frameF" (the true rotation in the reader's former (X, -Y, Z) frame, [F R F | 256 F P] with
+    F = diag(1, -1, 1): the MIRROR IMAGE of the level) and "placementMirror" ([Q R F | 256 Q P], determinant -1:
+    a reflection in every placement, the representation that keeps (X, -Y, Z) meshes and mirrors each one back).
+    A flat's one control is "frameF", [I | 256 F P].
 """
 
 import argparse
@@ -48,13 +62,27 @@ import os
 import struct
 import sys
 
+ORACLE = "bs6_scene_oracle/2"
 GROUP_TAGS = frozenset(["GNRL", "TEXI", "STRU", "SNAP", "VIEW", "CTRL", "LINK", "OBJS", "OBJD", "LITS", "LITD",
                         "FLAS", "FLAD"])
 NAME_SLOT = 260
 NATIVE_PER_WORLD = 256
 ANGLE_UNITS_PER_TURN = 2048
-READINGS = ("true", "negated", "turn360", "orderXY")
 MESH_ARCHIVES = ("3D.BSA", "3D.BS6")
+HALF_TURN = (1.0, -1.0, -1.0)  # Q = diag(1, -1, -1): the reader's document frame, a half turn about X
+Y_FLIP = (1.0, -1.0, 1.0)  # F = diag(1, -1, 1): the reader's former frame, a reflection
+# reading: (rotation reading, left frame factor, right frame factor); the translation takes the left factor.
+READINGS = {
+    "true": ("true", HALF_TURN, HALF_TURN),
+    "negated": ("negated", HALF_TURN, HALF_TURN),
+    "turn360": ("turn360", HALF_TURN, HALF_TURN),
+    "orderXY": ("orderXY", HALF_TURN, HALF_TURN),
+    "yRotationUnnegated": ("yRotationUnnegated", HALF_TURN, HALF_TURN),
+    "frameF": ("true", Y_FLIP, Y_FLIP),
+    "placementMirror": ("true", HALF_TURN, Y_FLIP),
+}
+CONTROLS = tuple(reading for reading in READINGS if reading != "true")
+FLAT_READINGS = {"true": HALF_TURN, "frameF": Y_FLIP}
 
 
 class NotALevel(Exception):
@@ -201,26 +229,33 @@ def multiply(a, b):
 
 
 def game_rotation(angs, reading):
-    """The game-frame rotation of one ANGS under a reading (see the module notes)."""
+    """The game-frame rotation of one ANGS under a rotation reading (see the module notes)."""
     units = 360.0 if reading == "turn360" else float(ANGLE_UNITS_PER_TURN)
     sign = -1.0 if reading == "negated" else 1.0
     ax, ay, az = (sign * 2.0 * math.pi * value / units for value in angs)
+    if reading != "yRotationUnnegated":
+        ay = -ay  # GAME.EXE sub_89004: Rz(C) Rx(A) Ry(-B)
     rx, ry, rz = rotation(0, ax), rotation(1, ay), rotation(2, az)
     if reading == "orderXY":
         return multiply(rz, multiply(ry, rx))
     return multiply(rz, multiply(rx, ry))
 
 
-def document_matrix(rotation3, posi):
-    """[F R F | 256 F P] as 16 numbers, row-major, of the column-vector 4x4 matrix."""
-    flip = (1.0, -1.0, 1.0)
+def document_matrix(rotation3, posi, left, right):
+    """[left R right | 256 left P] as 16 numbers, row-major, of the column-vector 4x4 matrix."""
     rows = []
     for r in range(3):
-        row = [flip[r] * rotation3[r][c] * flip[c] for c in range(3)]
-        row.append(float(NATIVE_PER_WORLD * flip[r] * posi[r]))
+        row = [left[r] * rotation3[r][c] * right[c] for c in range(3)]
+        row.append(float(NATIVE_PER_WORLD * left[r] * posi[r]))
         rows.extend(row)
     rows.extend([0.0, 0.0, 0.0, 1.0])
     return rows
+
+
+def determinant(matrix16):
+    m = [matrix16[0:3], matrix16[4:7], matrix16[8:11]]
+    return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
 
 
 def identity3():
@@ -276,20 +311,24 @@ def walk_level(name, buf, sources, sprites):
                "angs": obj["angs"]}
         if in_range:
             placed += 1
-            matrices = {reading: document_matrix(game_rotation(obj["angs"], reading), obj["posi"])
-                        for reading in READINGS}
+            matrices = {reading: document_matrix(game_rotation(obj["angs"], rotation_reading), obj["posi"], left,
+                                                 right)
+                        for reading, (rotation_reading, left, right) in READINGS.items()}
             row["matrix"] = matrices
             row["controlDifference"] = {reading: max_difference(matrices["true"], matrices[reading])
-                                        for reading in READINGS[1:]}
+                                        for reading in CONTROLS}
         if source is not None:
             resolved += 1
         placements.append(row)
     flats = []
     for flat in level["flats"]:
         has_sprite = flat["sprite"] != "" and (flat["sprite"].upper() + ".BSI") in sprites
+        matrices = {reading: document_matrix(identity3(), flat["posi"], frame, frame)
+                    for reading, frame in FLAT_READINGS.items()}
         flats.append({"ordinal": flat["ordinal"], "idnb": flat["idnb"], "sprite": flat["sprite"],
                       "spriteResolves": has_sprite, "posi": flat["posi"], "scal": flat["scal"],
-                      "matrix": document_matrix(identity3(), flat["posi"])})
+                      "matrix": matrices["true"], "controls": {"frameF": matrices["frameF"]},
+                      "controlDifference": {"frameF": max_difference(matrices["true"], matrices["frameF"])}})
     return {"name": name, "length": len(buf), "gnrlLength": level["gnrlLength"],
             "topLevelChunks": level["topLevelChunks"], "trailingBytes": level["trailingBytes"],
             "meshNames": len(level["meshNames"]), "objects": len(level["objects"]), "placed": placed,
@@ -300,10 +339,21 @@ def walk_level(name, buf, sources, sprites):
 
 def control_counts(levels, threshold):
     counts = {}
-    for reading in READINGS[1:]:
+    for reading in CONTROLS:
         counts[reading] = sum(1 for level in levels for row in level["placements"]
                               if row["resolved"] and row["controlDifference"][reading] > threshold)
     return counts
+
+
+def flat_control_counts(levels, threshold):
+    return {"frameF": sum(1 for level in levels for flat in level["flats"]
+                          if flat["spriteResolves"] and flat["controlDifference"]["frameF"] > threshold)}
+
+
+def determinant_range(levels, reading):
+    values = [determinant(row["matrix"][reading]) for level in levels for row in level["placements"]
+              if row["resolved"]]
+    return {"min": min(values), "max": max(values)} if values else None
 
 
 def main(argv):
@@ -352,9 +402,12 @@ def main(argv):
         "duplicateMeshNames": duplicates,
         "controlThreshold": arguments.threshold,
         "controlDisagreements": control_counts(levels, arguments.threshold),
+        "flatControlDisagreements": flat_control_counts(levels, arguments.threshold),
+        "trueDeterminant": determinant_range(levels, "true"),
+        "placementMirrorDeterminant": determinant_range(levels, "placementMirror"),
     }
     with open(arguments.output, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump({"oracle": "bs6_scene_oracle/1", "summary": summary, "levels": levels}, handle)
+        json.dump({"oracle": ORACLE, "summary": summary, "levels": levels}, handle)
     print(json.dumps(summary, indent=1))
     return 0
 

@@ -82,6 +82,30 @@ internal sealed class RedguardTextureResolver
         return texture is null ? null : (texture.Width, texture.Height);
     }
 
+    /// <summary>
+    ///     What RG.EXE sizes an <c>MPSF</c> flat from (<see cref="RedguardFlatTexture" />), or null when the
+    ///     material's TEXTURE.nnn record or its image cannot be read, or the record is a generated solid swatch whose
+    ///     descriptor holds no geometry.
+    ///     <para>
+    ///         ⚠ The descriptor is read from the software <c>TEXTURE.nnn</c> even when TEXBSI sets are preferred for
+    ///         the pixels, because RG.EXE's flat path looks the record up there (0x35D100); the image size is the
+    ///         resolved image's, whichever art served it, since that is what the quad's texel UVs span.
+    ///     </para>
+    /// </summary>
+    public RedguardFlatTexture? FlatTextureOf(int archive, int record)
+    {
+        var header = SoftwareRecord(archive, record)?.Header;
+        if (header is null || header.Form == DaggerfallTextureRecordForm.Solid)
+        {
+            return null;
+        }
+
+        var image = ResolveDecoded(archive, record);
+        return image is null
+            ? null
+            : new RedguardFlatTexture(header.Width, header.Height, header.ScaleX, image.Width, image.Height);
+    }
+
     /// <summary>The material's PNG, or null when it cannot be resolved.</summary>
     public XnGineTexturePng? Resolve(int archive, int record)
     {
@@ -175,6 +199,18 @@ internal sealed class RedguardTextureResolver
 
     private DecodedTexture? DecodeSoftware(int archive, int record)
     {
+        var textureRecord = SoftwareRecord(archive, record);
+        if (textureRecord is null || textureRecord.Frames.Count == 0)
+        {
+            return null;
+        }
+
+        return textureRecord.Frames[0].ToDecodedTexture(_palette);
+    }
+
+    /// <summary>The software art's record, from the cached <c>TEXTURE.nnn</c>, or null when it cannot be read.</summary>
+    private DaggerfallTextureRecord? SoftwareRecord(int archive, int record)
+    {
         if (!_archives.TryGetValue(archive, out var file))
         {
             file = null;
@@ -200,22 +236,15 @@ internal sealed class RedguardTextureResolver
             return null;
         }
 
-        DaggerfallTextureRecord? textureRecord = null;
         foreach (var candidate in file.Records)
         {
             if (candidate.Index == record)
             {
-                textureRecord = candidate;
-                break;
+                return candidate;
             }
         }
 
-        if (textureRecord is null || textureRecord.Frames.Count == 0)
-        {
-            return null;
-        }
-
-        return textureRecord.Frames[0].ToDecodedTexture(_palette);
+        return null;
     }
 
     /// <summary>A file by name, matched without regard to case (retail mixes <c>TEXTURE.302</c> and <c>texture.005</c>).</summary>
