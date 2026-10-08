@@ -39,6 +39,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private readonly ThumbnailCacheObservation _thumbnailObservation = new(ResourceRegistry.Instance);
     private readonly LatestOnlyJob _videoLoad = new();
     private readonly AssetFlicPreview _flic;
+    private readonly ClassicWorldMapPane _worldMaps;
     private long _audioSelectionVersion;
     private long _audioFailureVersion = -1;
     private Task? _disposeTask;
@@ -56,6 +57,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     public AssetBrowserTab()
     {
         InitializeComponent();
+        _worldMaps = new ClassicWorldMapPane(WorldViewerSlot);
         var localization = MainWindow.Instance!.Localization;
         InitializeGallery(localization);
         InitializeTypeFilter(localization);
@@ -190,6 +192,15 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     /// </summary>
     private void ShowLevel2D(AssetNode node)
     {
+        if (_worldMaps.IsActive)
+        {
+            // Maps shows this source in the world viewer (slice S5), so the classic 2D pane stays retired: a map file
+            // selected here opens its catalog entry there the next time Maps shows.
+            _levelLoad.Cancel();
+            _worldMaps.ShowAsset(node);
+            return;
+        }
+
         var session = _session;
         if (session is null || !AssetLevel2DSource.CanOpen(node))
         {
@@ -728,6 +739,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         Level2dMap.Visibility = Visibility.Collapsed;
         MapViewerPlaceholder.Visibility = Visibility.Visible;
         MapViewerPlaceholder.Text = MapViewerPrompt;
+        // The world viewer retires with the source: its loads are cancelled and its files released before another
+        // source attaches; Maps falls back to the classic pane until one with a world adapter does.
+        await _worldMaps.CloseSourceAsync();
+        UpdateMapSurfaces();
         DisposeVideo();
         NativeVideoPreview.Visibility = Visibility.Collapsed;
         _nativeVideoShown = false;
@@ -835,6 +850,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { await _sourceCloseWork; }
         catch (Exception failure) { failures.Add(failure); }
         try { await DisposeShadowkeyAsync(); }
+        catch (Exception failure) { failures.Add(failure); }
+        // The world viewer awaits its 3D presenter's native retirement before the window's graphics may retire.
+        try { await _worldMaps.DisposeAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         if (NativeResourcesRetired)
         {

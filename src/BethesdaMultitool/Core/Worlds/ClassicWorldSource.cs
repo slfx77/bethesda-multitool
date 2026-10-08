@@ -1,0 +1,148 @@
+using BethesdaMultitool.Core.Games;
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.Core.Worlds;
+
+/// <summary>
+///     The world source Explore &gt; Maps hands the Shared <c>WorldViewerHost</c> for a classic install: the registered
+///     adapter of the install's game (<see cref="ClassicWorldAdapters" />), opened on first use, with the game's
+///     <see cref="GameProfile.WorldDimensions" /> enforced.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Opened on first use.</b> Creating the source reads nothing; the adapter opens on the first load (normally the
+///         catalog, which the host runs on the thread pool), so a missing directory or an unreadable install surfaces as a
+///         failed load in the host's status line instead of an exception in the pane, and a load after such a failure tries
+///         again.
+///     </para>
+///     <para>
+///         <b>Generation.</b> Fixed for the source's lifetime; the adapter is opened with it, so every catalog, entry and
+///         document carries it. A host that reopens the install creates a new source with a new generation, which turns every
+///         entry and document of the old one stale (Shared <see cref="IWorldCatalogSource" /> rules).
+///     </para>
+///     <para>
+///         <b>Dimensions.</b> A two-dimensional game's catalog may not offer a 3D view: a catalog that does is refused with
+///         <see cref="InvalidDataException" /> naming the first such entry, so an adapter bug shows in the status line instead
+///         of a 2D/3D switch that leads nowhere. <see cref="OffersScenes" /> tells the host whether to create a 3D presenter.
+///     </para>
+///     <para>
+///         <b>Disposal.</b> Disposes the adapter once, waiting for a load in progress to observe its cancellation; later
+///         loads throw <see cref="ObjectDisposedException" />, which the host reports as a stale load.
+///     </para>
+/// </remarks>
+internal sealed class ClassicWorldSource : IWorldDocumentSource, IAsyncDisposable
+{
+    private readonly ClassicWorldAdapter _adapter;
+    private readonly Lock _sync = new();
+    private bool _disposed;
+    private IClassicWorldDocumentSource? _inner;
+
+    /// <summary>Pairs an install with its game's adapter; reads nothing.</summary>
+    /// <param name="profile">The install's game profile.</param>
+    /// <param name="adapter">The adapter registered for that game.</param>
+    /// <param name="installRoot">The install root the classic locator detected.</param>
+    /// <param name="generation">The nonnegative source generation.</param>
+    /// <exception cref="ArgumentNullException">The profile or adapter is null.</exception>
+    /// <exception cref="ArgumentException">The install root is blank, or the adapter serves another game.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The generation is negative.</exception>
+    internal ClassicWorldSource(GameProfile profile, ClassicWorldAdapter adapter, string installRoot, long generation)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(adapter);
+        ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
+        ArgumentOutOfRangeException.ThrowIfNegative(generation);
+        if (adapter.Game != profile.Game)
+        {
+            throw new ArgumentException("The world adapter serves " + adapter.Game + ", not " + profile.Game + ".",
+                nameof(adapter));
+        }
+
+        Profile = profile;
+        _adapter = adapter;
+        InstallRoot = installRoot;
+        CurrentGeneration = generation;
+    }
+
+    /// <summary>The install's game profile.</summary>
+    public GameProfile Profile { get; }
+
+    /// <summary>The install root the adapter opens.</summary>
+    public string InstallRoot { get; }
+
+    /// <inheritdoc />
+    public long CurrentGeneration { get; }
+
+    /// <summary>Whether the game's worlds may offer 3D views, so the host needs a 3D presenter.</summary>
+    public bool OffersScenes => Profile.WorldDimensions == WorldDimensions.ThreeDimensional;
+
+    /// <inheritdoc />
+    /// <exception cref="InvalidDataException">A two-dimensional game's catalog offers a 3D view.</exception>
+    public async ValueTask<WorldCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        var catalog = await Inner().LoadCatalogAsync(cancellationToken).ConfigureAwait(false);
+        if (!OffersScenes && catalog.Entries.FirstOrDefault(static candidate => candidate.HasScene3D) is { } entry)
+        {
+            throw new InvalidDataException("The " + Profile.Game + " world adapter offers a 3D view of '" + entry.Id +
+                                           "', but " + Profile.Game +
+                                           " is a two-dimensional game (GameProfile.WorldDimensions).");
+        }
+
+        return catalog;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<WorldMapPresentation?> LoadMapAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return Inner().LoadMapAsync(entry, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return Inner().LoadSceneAsync(entry, cancellationToken);
+    }
+
+    /// <summary>The catalog entry a browsed asset opens (an Arena .MIF or .RMD opens its map), or null.</summary>
+    /// <param name="assetPath">The asset's virtual path.</param>
+    /// <returns>The entry identity, which the loaded catalog may or may not hold.</returns>
+    public string? EntryForAsset(string assetPath)
+    {
+        return _adapter.EntryForAsset(assetPath);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        IClassicWorldDocumentSource? inner;
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            inner = _inner;
+            _inner = null;
+        }
+
+        if (inner is not null)
+        {
+            await inner.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The opened adapter, opening it on first use; a failed open is tried again by the next load.</summary>
+    private IClassicWorldDocumentSource Inner()
+    {
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _inner ??= _adapter.Open(InstallRoot, CurrentGeneration);
+        }
+    }
+}

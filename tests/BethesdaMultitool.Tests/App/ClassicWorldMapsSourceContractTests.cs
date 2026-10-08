@@ -1,0 +1,88 @@
+using System.Xml.Linq;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.App;
+
+/// <summary>
+///     Pins how Explore &gt; Maps hosts the Shared world viewer for a classic source with a registered world adapter (slice
+///     S5): the markup slot and the WinUI lifecycle wiring around <c>ClassicWorldMapPane</c>.
+/// </summary>
+/// <remarks>
+///     A source contract because none of it runs headless: <c>App/**</c> is excluded from the portable target, and the host
+///     is a WinUI control with a Direct3D 12 presenter. The decisions themselves are Core and tested for real:
+///     which games get the viewer (<c>ClassicWorldAdaptersTests</c>), the source's open, dimension and disposal rules, and
+///     the Arena presentations (<c>ArenaWorldDocumentSourceTests</c>).
+/// </remarks>
+public sealed class ClassicWorldMapsSourceContractTests
+{
+    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    /// <summary>
+    ///     The world viewer's slot is a collapsed content slot beside the classic map card, not inside it (the viewer brings
+    ///     its own cards, as the asset columns do), with an automation identity for probes.
+    /// </summary>
+    [Fact]
+    public void MapsSurface_HasAWorldViewerSlotBesideTheClassicMapCard()
+    {
+        var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+
+        var slot = Assert.Single(document.Descendants(), static element => Name(element) == "WorldViewerSlot");
+        var card = Assert.Single(document.Descendants(), static element => Name(element) == "WorkspaceMapPane");
+
+        Assert.Equal("ContentControl", slot.Name.LocalName);
+        Assert.Equal("Collapsed", (string?)slot.Attribute("Visibility"));
+        Assert.Equal("Explore.Maps.World", (string?)slot.Attribute("AutomationProperties.AutomationId"));
+        Assert.Equal("BrowserLayout", Name(slot.Parent!));
+        Assert.Same(card.Parent, slot.Parent);
+    }
+
+    /// <summary>
+    ///     The pane's lifecycle: a source attaches to the world viewer before its tree is shown; a map file selected in Assets
+    ///     goes to the viewer before anything touches the classic 2D pane; closing a source retires the viewer's source and
+    ///     re-chooses the surface; disposal awaits the viewer after the Shadowkey preview, and the window's graphics wait
+    ///     for both (WindowResourcesRetired); the window lends its graphics after creating them; Explore runs the viewer only
+    ///     for the Maps variant of the Assets pane; and the 3D presenter exists only for a three-dimensional game, on the
+    ///     window's graphics, reused across entries.
+    /// </summary>
+    [Fact]
+    public void WorldViewer_IsWiredIntoTheMapsLifecycle()
+    {
+        var explore = SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs");
+        SourceContract.AssertOrder(explore, "_session = source.Session;", "_worldMaps.Attach(_session);",
+            "UpdateMapSurfaces();", "ShowTree(_session);");
+        var surfaces = SourceContract.Extract(explore, "private void UpdateMapSurfaces()", "\n    }\n");
+        SourceContract.AssertOrder(surfaces, "WorkspaceMapPane.Visibility = _mapsShown && !world",
+            "WorldViewerSlot.Visibility = _mapsShown && world", "_worldMaps.SetShown(_mapsShown && world);");
+
+        var tab = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
+        var showLevel = SourceContract.Extract(tab, "private void ShowLevel2D(AssetNode node)", "\n    }\n");
+        SourceContract.AssertOrder(showLevel, "if (_worldMaps.IsActive)", "_worldMaps.ShowAsset(node);", "return;",
+            "AssetLevel2DSource.CanOpen(node)", "Level2dMap.SetSource(");
+        var close = SourceContract.Extract(tab, "private async Task CloseSourceCoreAsync(int generation)", "\n    }\n");
+        SourceContract.AssertOrder(close, "await _worldMaps.CloseSourceAsync();", "UpdateMapSurfaces();");
+        var dispose = SourceContract.Extract(tab, "private async Task DisposeCoreAsync()", "\n    }\n");
+        SourceContract.AssertOrder(dispose, "await DisposeShadowkeyAsync();", "await _worldMaps.DisposeAsync();");
+        SourceContract.AssertContainsIgnoringWhitespace("_flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired;",
+            SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"));
+
+        SourceContract.AssertOrder(SourceContract.ReadAppSource("MainWindow.xaml.cs"),
+            "_nativeGraphics = new Direct3D12Graphics();", "ExploreTabContent.EnableWorldScenes(_nativeGraphics);");
+        var update = SourceContract.Extract(SourceContract.ReadAppSource("ExploreTab.xaml.cs"),
+            "private void UpdateNativePresentation()", "\n    }\n");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "AssetsBrowser.SetWorldPresentationActive(WorkspaceShell.EffectivePresentation is " +
+            "{ PaneId: ExploreViewPolicy.AssetsPane, Variant: \"maps\" });", update);
+
+        var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
+        SourceContract.AssertOrderIgnoringWhitespace(pane, "source.OffersScenes && _graphics is { } graphics",
+            "_ => host.Scene ?? new NativeWorldScenePresenter(graphics)");
+        Assert.Equal(1, SourceContract.CountOccurrences(pane, "new NativeWorldScenePresenter("));
+        Assert.Equal(1, SourceContract.CountOccurrences(pane, "new WorldViewerHost()"));
+    }
+
+    private static string? Name(XElement element)
+    {
+        return (string?)element.Attribute(Xaml + "Name");
+    }
+}

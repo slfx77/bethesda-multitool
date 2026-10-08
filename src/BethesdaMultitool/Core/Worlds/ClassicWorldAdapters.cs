@@ -1,0 +1,62 @@
+using System.Collections.Frozen;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds.Arena;
+
+namespace BethesdaMultitool.Core.Worlds;
+
+/// <summary>
+///     The world adapters of the classic games, keyed by the game a <see cref="GameProfile" /> names (slice S5 of the one
+///     world viewer, <c>docs/design/one-world-viewer-design-20261007.md</c>): Explore &gt; Maps shows the Shared world viewer
+///     for a source whose game is registered here, and the classic 2D map pane for every other source.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />). Every other classic game keeps the classic pane until
+///         its adapter lands (slice S6: Battlespire, Daggerfall, Redguard and Shadowkey in 3D; Fallout 1 and 2, Fallout
+///         Tactics and Oblivion mobile in 2D). The plugin-era games keep the World tab until slice S7.
+///     </para>
+///     <para>
+///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
+///         adapter serves. A profile's <see cref="GameProfile.WorldDimensions" /> decides whether its sources may offer 3D
+///         views at all (<see cref="ClassicWorldSource.OffersScenes" />).
+///     </para>
+/// </remarks>
+internal static class ClassicWorldAdapters
+{
+    private static readonly FrozenDictionary<BethesdaGame, ClassicWorldAdapter> Registry =
+        new ClassicWorldAdapter[]
+        {
+            new(BethesdaGame.Arena, ArenaWorldDocumentSource.Open, ArenaWorldDocumentSource.EntryForAsset)
+        }.ToFrozenDictionary(static adapter => adapter.Game);
+
+    /// <summary>The games with a registered adapter.</summary>
+    public static IReadOnlyCollection<BethesdaGame> Games => Registry.Keys;
+
+    /// <summary>The adapter of a profile's game, or null when the game has none (or there is no profile).</summary>
+    /// <param name="profile">The session's game profile, or null for an unrecognized source.</param>
+    /// <returns>The adapter, or null.</returns>
+    public static ClassicWorldAdapter? Find(GameProfile? profile)
+    {
+        return profile is not null && Registry.TryGetValue(profile.Game, out var adapter) ? adapter : null;
+    }
+
+    /// <summary>
+    ///     A world source over an install when its game has an adapter. Nothing is read until the catalog loads, so a failure
+    ///     to open (a missing directory, an unreadable archive) surfaces in the host's status line.
+    /// </summary>
+    /// <param name="profile">The session's game profile, or null.</param>
+    /// <param name="installRoot">The install root the classic locator detected, or null.</param>
+    /// <param name="generation">The nonnegative source generation.</param>
+    /// <returns>The source, which the caller disposes; null without an adapter or an install root.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The generation is negative.</exception>
+    public static ClassicWorldSource? TryOpen(GameProfile? profile, string? installRoot, long generation)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(generation);
+        if (profile is null || Find(profile) is not { } adapter || string.IsNullOrWhiteSpace(installRoot))
+        {
+            return null;
+        }
+
+        return new ClassicWorldSource(profile, adapter, installRoot, generation);
+    }
+}

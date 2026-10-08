@@ -456,6 +456,7 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
+                WorldDimensions = WorldDimensions.TwoDimensional,
                 // MASTER.DAT + CRITTER.DAT also exist in Fallout 2, so the third marker entry pins the
                 // FO1 executable/config (Steam ships FALLOUTW.EXE; classic CDs used FALLOUT.EXE).
                 // ClassicGameLocator probes Fallout 2 first, so its FALLOUT2.EXE install can never
@@ -474,6 +475,7 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
+                WorldDimensions = WorldDimensions.TwoDimensional,
                 InstallMarkers = ["master.dat", "critter.dat", "FALLOUT2.EXE|fallout2.cfg"],
                 // fallout2.cfg precedence: loose data\ (master_patches/critter_patches) shadows the
                 // archives; among archives the Hi-Res f2_res.dat overlays patch*.dat overlays
@@ -490,6 +492,7 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
+                WorldDimensions = WorldDimensions.TwoDimensional,
                 // Root = the install dir (BOS.exe + core\). BOS archives are plain PKZIP; the 1.27
                 // patch ships loose core\ overrides that shadow same-path archive entries. game.pck
                 // holds the pen-and-paper PDF supplements — real data, but not game content to mount.
@@ -512,6 +515,7 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
+                WorldDimensions = WorldDimensions.TwoDimensional,
                 // Every data file sits loose at the JAR root: 9 big-endian .dat tables, 37 .cus
                 // sprites, 16 PNGs. ESGame.class is the MIDlet both Stormhold and Dawnstar share;
                 // the loose charin.dat + monsterfilenamesin.dat pair is what Dawnstar (which packs
@@ -526,6 +530,7 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
+                WorldDimensions = WorldDimensions.TwoDimensional,
                 // The tables (except the loose npcstrings.dat) live in datfiles.lmp and the PNGs in
                 // imgfiles.lmp — text-delimited lumps ("-name-" + BE u32 offset + BE u16 length)
                 // that mount as archive layers UNDER the loose files, so a reader asks the mounted
@@ -559,6 +564,7 @@ public static class GameProfiles
                 RecordHeaderSize = 0,
                 GroupHeaderSize = 0,
                 HasRecordVersionTrailer = false,
+                WorldDimensions = WorldDimensions.TwoDimensional,
                 // Everything is loose at the JAR root: level stems l01..l14 across .scr/.cml/.jtm,
                 // 13 lang_N.txt string tables, PNG tilesets. eso.ver carries the build ("2.424").
                 InstallMarkers = ["eso.ver", "startup.scr", "lang_0.txt"],
