@@ -43,6 +43,15 @@ public sealed class ArenaSceneRetailTests
     private const int RetailLocks = 512;
     private const int RetailTriggers = 1436;
 
+    /// <summary>START.MIF's start point in the document frame: (128 x 50 - 192, 0, 3392).</summary>
+    private static readonly float[] StartMifStartPosition = [6208f, 0f, 3392f];
+
+    /// <summary>MAGE6.MIF's two level scenes, the first the default.</summary>
+    private static readonly string[] Mage6SceneNames = ["MAGE6_L00", "MAGE6_L01"];
+
+    /// <summary>The .INF each MAGE6.MIF level names, in level order.</summary>
+    private static readonly string[] Mage6InfNames = ["MAGE.INF", "INT.INF"];
+
     /// <summary>
     ///     START.MIF reads as one textured scene (every slot of START.INF resolved through GLOBAL.BSA and PAL.COL, every
     ///     image decoded) whose start point sits at (128 x 50 - 192, 0, 3392) = (6208, 0, 3392), column 1 and row 26, an
@@ -65,7 +74,7 @@ public sealed class ArenaSceneRetailTests
         var start = Assert.Single(Markers(document), static marker => marker["kind"]!.GetValue<string>() == "start");
         Assert.Equal(1, start["column"]!.GetValue<int>());
         Assert.Equal(26, start["row"]!.GetValue<int>());
-        Assert.Equal(new[] { 6208f, 0f, 3392f },
+        Assert.Equal(StartMifStartPosition,
             start["documentPosition"]!.AsArray().Select(static value => value!.GetValue<float>()));
         var map = ArenaMifFile.Parse(bytes, "START.MIF");
         Assert.Equal(ArenaVoxelKind.Air, ArenaSceneAssembler.Classify(map.Levels[0].Map1[1 + 26 * map.Width]));
@@ -90,12 +99,12 @@ public sealed class ArenaSceneRetailTests
         var document = ArenaSceneTestData.Read(bytes, "MAGE6.MIF", purpose: ModelReadPurpose.Conversion,
             resolver: companions.ResolveAsync).Document;
 
-        Assert.Equal(new[] { "MAGE6_L00", "MAGE6_L01" }, document.Scenes.Select(static scene => scene.Name));
+        Assert.Equal(Mage6SceneNames, document.Scenes.Select(static scene => scene.Name));
         Assert.Equal(0, document.DefaultSceneIndex);
         AssertTextured(document);
         var infs = document.NativeStates.Where(static state => state.Kind == ArenaSceneNativeState.InfKind)
             .Select(static state => System.Text.Json.Nodes.JsonNode.Parse(state.PayloadJson)!.AsObject()).ToList();
-        Assert.Equal(new[] { "MAGE.INF", "INT.INF" }, infs.Select(static inf => inf["requested"]!.GetValue<string>()));
+        Assert.Equal(Mage6InfNames, infs.Select(static inf => inf["requested"]!.GetValue<string>()));
         Assert.All(infs, static inf => Assert.True(inf["encrypted"]!.GetValue<bool>()));
         var start = Assert.Single(Markers(document), static marker => marker["kind"]!.GetValue<string>() == "start");
         Assert.Equal(11, start["column"]!.GetValue<int>());
@@ -149,7 +158,7 @@ public sealed class ArenaSceneRetailTests
                 ? ArenaSceneFormat.MifFormatId
                 : ArenaSceneFormat.RmdFormatId;
             var selection = registry.Probe(new ModelSourceCandidate(
-                new AssetEntry(new AssetReference("retail", name), bytes.Length), bytes, true));
+                new AssetEntry(new AssetReference("retail", name), bytes.Length), bytes, true), cancellationToken);
             if (selection.Kind != ModelSourceSelectionKind.Supported || selection.Matches.Count != 1 ||
                 selection.Matches[0].FormatId != expected)
             {

@@ -57,7 +57,18 @@ public sealed class ArenaRmdWordEncoderTests
         var words = new ushort[3 * 64 * 64];
         for (var i = 0; i < words.Length; i++)
         {
-            words[i] = (ushort)(i % 7 < 3 ? 0x3030 : i % 5 == 0 ? 0 : i * 31 % 4096);
+            if (i % 7 < 3)
+            {
+                words[i] = 0x3030;
+            }
+            else if (i % 5 == 0)
+            {
+                words[i] = 0;
+            }
+            else
+            {
+                words[i] = (ushort)(i * 31 % 4096);
+            }
         }
 
         var encoded = ArenaRmdWordEncoder.Encode(words);

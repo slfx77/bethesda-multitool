@@ -99,7 +99,7 @@ public sealed class ArenaMemoryPlanesTests
     public void StitchBlock_CopiesTwentyByTwentyAndRemapsFloors()
     {
         var planes = new ArenaMemoryPlanes(128, 128, Frame);
-        var floor = Filled(420, i => (ushort)(i == 21 ? 0x0C00 : i == 22 ? 0x0E00 : 0x0100 + i));
+        var floor = Filled(420, StitchFloorWord);
         var map1 = Filled(420, i => (ushort)(0x0C00 + i));
         var map2 = Filled(400, i => (ushort)(0x5000 + i));
 
@@ -117,6 +117,22 @@ public sealed class ArenaMemoryPlanesTests
         // Nothing past the 20th row or column is written: the 21st source row is ignored.
         Assert.Equal(0, planes.Floor[30 * 128 + 30]);
         Assert.Equal(0, planes.Map1[10 * 128 + 50]);
+
+        // Source words 21 and 22 hold the two floors the copy remaps; every other word is 0x0100 + its index.
+        static ushort StitchFloorWord(int index)
+        {
+            if (index == 21)
+            {
+                return 0x0C00;
+            }
+
+            if (index == 22)
+            {
+                return 0x0E00;
+            }
+
+            return (ushort)(0x0100 + index);
+        }
     }
 
     [Fact]

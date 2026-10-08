@@ -45,11 +45,11 @@ public sealed class ArenaSceneFixtureTests
     {
         var map = new ArenaSceneTestData.Map(4, 3) { StartingLevel = 1 };
         map.StartPoints.Add((320, 160));
-        map.AddLevel().Wall(0, 0, 0x0202);
+        map.AddLevel().SetMap1Voxel(0, 0, 0x0202);
         var second = map.AddLevel(null);
         second.Name = "Level two";
         second.Floor = Enumerable.Range(0, 12).Select(static i => (ushort)(i << 8)).ToArray();
-        second.Wall(3, 2, 0xB001);
+        second.SetMap1Voxel(3, 2, 0xB001);
         second.Locks.Add((1, 2, 7));
         second.Triggers.Add((2, 0, 0, -1));
         second.Targets.Add((3, 1));
