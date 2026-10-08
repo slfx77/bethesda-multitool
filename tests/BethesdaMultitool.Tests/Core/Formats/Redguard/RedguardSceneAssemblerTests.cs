@@ -27,6 +27,9 @@ public sealed class RedguardSceneAssemblerTests
 
     private static readonly Vector3 Probe = new(100f, 20f, 3f);
 
+    /// <summary>One cell's indices in RG.EXE's drawing order: (a, c, b) then (a, d, c).</summary>
+    private static readonly int[] RgExeCellIndices = [0, 2, 1, 0, 3, 2];
+
     private static Vector3 Rotate(int x, int y, int z)
     {
         return Vector3.Transform(Probe, RedguardSceneAssembler.PlacementRotation(new RedguardRgmVector(x, y, z)));
@@ -407,7 +410,7 @@ public sealed class RedguardSceneAssemblerTests
 
         // Cell (0,0) alone on record 3: (a, c, b) then (a, d, c).
         var textured = Assert.Single(mesh.SubMeshes, s => s.TextureRecord == 3);
-        Assert.Equal(new[] { 0, 2, 1, 0, 3, 2 }, textured.Indices);
+        Assert.Equal(RgExeCellIndices, textured.Indices);
 
         foreach (var sub in mesh.SubMeshes)
         {
