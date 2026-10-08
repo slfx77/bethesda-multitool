@@ -134,8 +134,9 @@ internal sealed class TacticsWorldEntity
 
     /// <summary>
     ///     The 48-byte <c>frame</c> property as twelve floats: a 3x3 rotation (rows) followed by
-    ///     the translation, in the file's own quarter units. The rotation is the identity or a
-    ///     quarter turn about y on every retail entity measured.
+    ///     the translation, in the file's own quarter units. Every retail rotation turns about y only
+    ///     (14,452 placed entities over the 128 shipped missions, measured 2026-10-08): the identity on
+    ///     11,439, a quarter turn on 2,321, an odd multiple of 45 degrees on 677 and another angle on 15.
     /// </summary>
     public bool TryGetFrame(out Matrix4x4 frame)
     {
