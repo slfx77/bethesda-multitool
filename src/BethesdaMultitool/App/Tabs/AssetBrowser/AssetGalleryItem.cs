@@ -11,9 +11,24 @@ namespace BethesdaMultitool;
 ///     Adapts an original Bethesda leaf node of any kind to the shared tile without owning checks,
 ///     artwork or source lifetime. Picture kinds request a decoded thumbnail and playable movies a
 ///     poster frame; every other kind shows its kind glyph and never asks the worker for artwork.
+///     <para>
+///         The Details view's row template binds one cell per <see cref="AssetGalleryColumn" /> to the <c>*Text</c>
+///         properties and sorts by <see cref="RowValues" />; both read only the node and what the loader already
+///         published for this tile.
+///     </para>
 /// </summary>
 internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 {
+    /// <summary>The Details cells whose text depends on the display catalog or its culture.</summary>
+    private static readonly string[] CatalogColumns =
+    [
+        nameof(ModifiedText), nameof(TypeText), nameof(SizeText), nameof(DimensionsText), nameof(FramesText),
+        nameof(DurationText)
+    ];
+
+    /// <summary>The Details cells whose text follows what the loader has published for this tile.</summary>
+    private static readonly string[] LoaderColumns = [nameof(DimensionsText), nameof(FramesText), nameof(DurationText)];
+
     private IStringCatalog _catalog;
     private Action<AssetNode, bool>? _setChecked;
     private AssetImageInfo? _imageInfo;
@@ -89,6 +104,33 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     }
     /// <summary>Full untruncated row metadata exposed by Shared tooltips and accessibility help in both modes.</summary>
     public override string Metadata => _catalog.Format("AssetGallery_Metadata", DisplayName, Node.VirtualPath, KindLabel, Caption);
+    /// <summary>The Details date cell: the source-stated last write time in local time, or empty for an archive entry.</summary>
+    public string ModifiedText => AssetGalleryCells.Modified(Node.LastWriteTimeUtc, _catalog.Culture, TimeZoneInfo.Local);
+    /// <summary>The Details type cell: the same kind caption the tile shows.</summary>
+    public string TypeText => KindLabel;
+    /// <summary>The Details size cell, in binary units.</summary>
+    public string SizeText => AssetGalleryCells.Size(Node.Size, _catalog);
+    /// <summary>The Details dimensions cell: the decoded first frame's stored size, or empty until the loader publishes it.</summary>
+    public string DimensionsText => AssetGalleryCells.Dimensions(ColumnImageInfo, _catalog);
+    /// <summary>The Details frame-count cell, or empty until the loader publishes it.</summary>
+    public string FramesText => AssetGalleryCells.Frames(ColumnImageInfo, _catalog.Culture);
+    /// <summary>The Details duration cell: a movie's running time from its inspected metadata, or empty.</summary>
+    public string DurationText => AssetGalleryCells.Duration(MediaMetadata?.Duration, _catalog.Culture);
+    /// <summary>The Details source cell: the name of the archive or loose folder that supplies the file.</summary>
+    public string SourceText => AssetGalleryCells.Source(Node.Source);
+    /// <summary>The full source label behind <see cref="SourceText" />, for its tooltip.</summary>
+    public string SourcePath => Node.Source;
+    /// <summary>
+    ///     The values the Details sort orders this row by: the node's own facts and whatever this tile has received from
+    ///     the loader so far, unknown until then.
+    /// </summary>
+    internal AssetGalleryRowValues RowValues => new(Node.Name, TypeText, Node.Size, Node.LastWriteTimeUtc,
+        ColumnImageInfo, MediaMetadata?.Duration, SourceText);
+    /// <summary>
+    ///     What the dimensions and frame cells describe: the size the caption uses once artwork arrived, or, for a movie
+    ///     whose metadata arrived without a poster, what the worker published beside that metadata.
+    /// </summary>
+    private AssetImageInfo? ColumnImageInfo => _imageInfo ?? (MediaMetadata is null ? null : Node.ImageInfo);
 
     /// <summary>Refreshes only display strings, retaining artwork, original identity, checks and focus.</summary>
     /// <param name="catalog">The replacement current-language catalog.</param>
@@ -96,6 +138,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     {
         _catalog = catalog;
         RefreshMetadata(catalog);
+        NotifyColumns(CatalogColumns);
     }
 
     /// <summary>Forwards the source-wide check owner's committed mirror change to both shared native templates.</summary>
@@ -106,14 +149,34 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
         if (args.PropertyName == nameof(AssetNode.IsChecked)) NotifyCheckStateChanged();
     }
 
-    /// <summary>Retains what the worker decoded (full size, frames) after recycling without retaining a native bitmap.</summary>
+    /// <summary>
+    ///     Retains what the worker decoded (full size, frames) after recycling without retaining a native bitmap, and
+    ///     refreshes the Details cells when artwork or a movie's metadata arrives.
+    /// </summary>
     /// <param name="sender">This adapter's shared visual state.</param>
     /// <param name="args">The changed visual property.</param>
     private void TilePropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MediaMetadata))
+        {
+            NotifyColumns(LoaderColumns);
+            return;
+        }
+
         if (args.PropertyName != nameof(Thumbnail) || Thumbnail is not WriteableBitmap || Node.ImageInfo is not { } info) return;
         _imageInfo = info;
         RefreshMetadata();
+        NotifyColumns(LoaderColumns);
+    }
+
+    /// <summary>Raises one change per named Details cell so realized rows read it again.</summary>
+    /// <param name="columns">The cell properties to refresh.</param>
+    private void NotifyColumns(string[] columns)
+    {
+        foreach (var column in columns)
+        {
+            OnPropertyChanged(column);
+        }
     }
 
     /// <summary>Detaches the source mirror and command owner before dropping the realized bitmap.</summary>

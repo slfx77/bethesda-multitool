@@ -12,6 +12,7 @@
   xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   xmlns:playback="using:Slfx77.Multitool.WinUI.Playback"
   xmlns:shared="using:Slfx77.Multitool.WinUI.Controls"
+  xmlns:tables="using:Slfx77.Multitool.WinUI.Tables"
   xmlns:local="using:BethesdaMultitool"
   xmlns:native="using:Slfx77.Multitool.WinUI.Direct3D12.Scenes">
 
@@ -100,7 +101,7 @@
 
             <!--  Column 2: the gallery. Shared retains the native layouts, search and per-mode scrolling.  -->
             <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource MultitoolCardBorderStyle}" Padding="8">
-              <Grid RowSpacing="4">
+              <Grid x:Name="AssetGalleryHost" RowSpacing="4">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="*" />
@@ -129,9 +130,146 @@
                     </StackPanel>
                   </browsing:BrowserFilterToolbar.Filters>
                 </browsing:BrowserFilterToolbar>
+                <!--  Details: the List mode is an Explorer-style table. The header and the row template hold one cell
+                      per AssetGalleryColumn, each tagged with its column id. AssetGalleryTable places them for the
+                      columns the source can fill, mounts Shared's FileTableBehavior for resizing, fitting and the
+                      cell Copy, and owns the sort, so the buttons carry no SortProperty. RequestsThumbnailsInList
+                      lets List rows load what the Dimensions, Frames and Duration cells show. The header's side
+                      margins equal the item view's padding plus a row container's margin, so header and cells
+                      share their column edges.  -->
                 <browsing:ThumbnailGallery x:Name="AssetGalleryView" Grid.Row="1"
+                    RequestsThumbnailsInList="True"
                     live:RuntimeLocalization.Uid="AssetGallery_View"
-                    AutomationProperties.AutomationId="Assets.Images.Gallery" />
+                    AutomationProperties.AutomationId="Assets.Images.Gallery">
+                  <browsing:ThumbnailGallery.ListHeader>
+                    <Grid x:Name="AssetDetailsHeader" Style="{StaticResource ColumnHeaderGridStyle}" Margin="10,0,10,4"
+                          AutomationProperties.AutomationId="Assets.Details.Header">
+                      <Button Tag="name" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortName"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Name">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Name" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="modified" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortModified"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Modified">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Modified" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="type" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortType"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Type">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Type" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="size" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Right" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortSize"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Size">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Size" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="dimensions" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortDimensions"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Dimensions">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Dimensions" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="frames" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Right" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortFrames"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Frames">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Frames" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="duration" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Right" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortDuration"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Duration">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Duration" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="source" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,0,8,0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortSource"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Source">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Source" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </browsing:ThumbnailGallery.ListHeader>
+                  <browsing:ThumbnailGallery.ListItemTemplate>
+                    <DataTemplate x:DataType="local:AssetGalleryItem">
+                      <!--  The cells are this grid's direct children in AssetGalleryColumn order. The name cell comes
+                            first, and the name is its first child, because the table's cell Copy reads the first
+                            text among the children spanning the pointer's column.  -->
+                      <Grid Padding="8,4" MinHeight="32" tables:FileTableBehavior.IsRow="True">
+                        <Grid Tag="name" ColumnSpacing="6" Margin="0,0,8,0">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                     Text="{x:Bind DisplayName, Mode=OneWay}" />
+                          <CheckBox Grid.Column="0" Width="32" MinWidth="0" Padding="0" VerticalAlignment="Center"
+                                    shared:CheckBoxState.Value="{x:Bind ExportCheckState, Mode=OneWay}"
+                                    Visibility="{x:Bind CheckVisibility, Mode=OneWay}"
+                                    Loaded="DetailsCheck_Loaded" Click="DetailsCheck_Click"
+                                    AutomationProperties.AutomationId="Assets.Details.Check"
+                                    AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}" />
+                          <FontIcon Grid.Column="1" FontSize="14" Glyph="{x:Bind PlaceholderGlyph, Mode=OneWay}"
+                                    Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                          <Image Grid.Column="1" Width="20" Height="20" Stretch="Uniform"
+                                 Source="{x:Bind Thumbnail, Mode=OneWay}" />
+                        </Grid>
+                        <TextBlock Tag="modified" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind ModifiedText, Mode=OneWay}" />
+                        <TextBlock Tag="type" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind TypeText, Mode=OneWay}" />
+                        <TextBlock Tag="size" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind SizeText, Mode=OneWay}" />
+                        <TextBlock Tag="dimensions" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind DimensionsText, Mode=OneWay}" />
+                        <TextBlock Tag="frames" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind FramesText, Mode=OneWay}" />
+                        <TextBlock Tag="duration" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind DurationText, Mode=OneWay}" />
+                        <TextBlock Tag="source" VerticalAlignment="Center" Margin="0,0,8,0"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="{x:Bind SourceText, Mode=OneWay}"
+                                   ToolTipService.ToolTip="{x:Bind SourcePath, Mode=OneWay}" />
+                      </Grid>
+                    </DataTemplate>
+                  </browsing:ThumbnailGallery.ListItemTemplate>
+                </browsing:ThumbnailGallery>
                 <TextBlock
                   x:Name="AssetGalleryStatusText"
                   Grid.Row="2"

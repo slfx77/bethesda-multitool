@@ -1,77 +1,69 @@
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.WinUI.Browsing;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Opens the gallery's per-asset menu (copy the file name, copy the source-relative path) in both the List and
-///     Thumbnail views, for a right-click, press and hold, Shift+F10 or the Menu key.
+///     Supplies the gallery's per-asset menu commands (copy the file name, copy the source-relative path) in both the
+///     Details (List) and Thumbnail views, for a right-click, press and hold, Shift+F10 or the Menu key.
 ///     <para>
-///         The menu hangs off the Shared gallery's public native item view through the routed
-///         <see cref="UIElement.ContextRequested" /> event, so it needs no change to the Shared templates. What it
-///         offers is decided in Core by <see cref="AssetCopyCommands" />; this class only finds the asset under the
-///         gesture, builds the flyout and writes the clipboard. Opening the menu does not select or preview the
-///         asset and never changes an export check.
-///     </para>
-///     <para>
-///         When the List view becomes a sortable table through the Shared <c>FileTableBehavior</c>, that behavior
-///         opens its own cell Copy menu from <c>RightTapped</c>; the two must then be merged in Shared (see the
-///         asset browser UX plan) rather than both opening.
+///         The commands are added to the Shared gallery's <see cref="ThumbnailGallery.ItemContextRequested" />, which
+///         validates the gesture's tile, shows the one menu and never selects, previews or checks the tile. In the
+///         Details view the Shared table mounted by <see cref="AssetGalleryTable" /> appends its own Copy for the cell
+///         under the pointer after a separator. What the menu offers is decided in Core by
+///         <see cref="AssetCopyCommands" />; this class only adds the items and writes the clipboard.
 ///     </para>
 /// </summary>
 internal sealed class AssetGalleryContextMenu : IDisposable
 {
     private readonly Func<IStringCatalog?> _catalog;
+    private readonly ThumbnailGallery _gallery;
     private readonly Func<AssetGalleryItem, bool> _isCurrent;
-    private readonly ListViewBase _view;
     private bool _disposed;
 
-    /// <summary>Starts listening for context gestures on the gallery's item view.</summary>
-    /// <param name="view">The Shared gallery's retained native item view.</param>
-    /// <param name="isCurrent">The browser's current-source gate for a realized tile.</param>
+    /// <summary>Starts supplying commands for the gallery's item menu.</summary>
+    /// <param name="gallery">The Shared gallery whose tiles the menu describes.</param>
+    /// <param name="isCurrent">The browser's current-source gate for a tile.</param>
     /// <param name="catalog">Reads the window's current display catalog when a menu opens, so captions follow the language.</param>
-    internal AssetGalleryContextMenu(ListViewBase view, Func<AssetGalleryItem, bool> isCurrent,
+    internal AssetGalleryContextMenu(ThumbnailGallery gallery, Func<AssetGalleryItem, bool> isCurrent,
         Func<IStringCatalog?> catalog)
     {
-        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(gallery);
         ArgumentNullException.ThrowIfNull(isCurrent);
         ArgumentNullException.ThrowIfNull(catalog);
-        _view = view;
+        _gallery = gallery;
         _isCurrent = isCurrent;
         _catalog = catalog;
-        _view.ContextRequested += View_ContextRequested;
+        _gallery.ItemContextRequested += Gallery_ItemContextRequested;
     }
 
-    /// <summary>Stops listening; a menu already open stays usable until it closes.</summary>
+    /// <summary>Stops supplying commands; a menu already open stays usable until it closes.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
-        _view.ContextRequested -= View_ContextRequested;
+        _gallery.ItemContextRequested -= Gallery_ItemContextRequested;
     }
 
-    /// <summary>Shows the copy menu for the tile under the pointer, or for the focused tile from the keyboard.</summary>
-    /// <param name="sender">The gallery's item view.</param>
-    /// <param name="args">The context gesture; it carries a position only for pointer and touch input.</param>
-    private void View_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    /// <summary>Adds the copy commands for the gesture's tile when it belongs to the current source.</summary>
+    /// <param name="sender">The gallery.</param>
+    /// <param name="args">The validated gesture; its items are shown once this handler returns.</param>
+    private void Gallery_ItemContextRequested(object? sender, ThumbnailContextRequestedEventArgs args)
     {
-        if (_disposed || args.Handled || _catalog() is not { } catalog) return;
-        var container = FindContainer(args.OriginalSource as DependencyObject);
-        // From the keyboard with focus on the view itself there is no container: use the selected tile.
-        var item = (container is null ? _view.SelectedItem : _view.ItemFromContainer(container)) as AssetGalleryItem;
-        if (item is null || !_isCurrent(item)) return;
-        container ??= _view.ContainerFromItem(item) as SelectorItem;
-        if (container is null) return;
+        if (_disposed || args.Tile is not AssetGalleryItem item || !_isCurrent(item) || _catalog() is not { } catalog)
+        {
+            return;
+        }
 
-        var flyout = new MenuFlyout();
         foreach (var command in AssetCopyCommands.For(item.Node))
         {
             var text = command.Text;
@@ -81,27 +73,8 @@ internal sealed class AssetGalleryContextMenu : IDisposable
                 Icon = new SymbolIcon(Symbol.Copy)
             };
             menuItem.Click += (_, _) => CopyText(text);
-            flyout.Items.Add(menuItem);
+            args.Items.Add(menuItem);
         }
-
-        var options = new FlyoutShowOptions();
-        if (args.TryGetPosition(container, out var position)) options.Position = position;
-        flyout.ShowAt(container, options);
-        args.Handled = true;
-    }
-
-    /// <summary>Walks up from the gesture's source to the gallery item container that holds it.</summary>
-    /// <param name="source">The element the gesture started on.</param>
-    /// <returns>The container, or null when the gesture did not start inside one of this view's items.</returns>
-    private SelectorItem? FindContainer(DependencyObject? source)
-    {
-        for (var current = source; current is not null && !ReferenceEquals(current, _view);
-             current = VisualTreeHelper.GetParent(current))
-        {
-            if (current is SelectorItem container) return container;
-        }
-
-        return null;
     }
 
     /// <summary>Places text on the clipboard, logging rather than throwing when another process holds it open.</summary>

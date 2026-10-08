@@ -33,7 +33,9 @@ public sealed class LooseFileSystem : IGameFileSystem
         }
 
         var info = new FileInfo(full);
-        return info.Exists ? new GameFileEntry(VfsPath.Normalize(path), info.Length, Label) : null;
+        return info.Exists
+            ? new GameFileEntry(VfsPath.Normalize(path), info.Length, Label) { LastWriteTimeUtc = info.LastWriteTimeUtc }
+            : null;
     }
 
     public byte[]? TryReadAllBytes(string path)
@@ -110,7 +112,9 @@ public sealed class LooseFileSystem : IGameFileSystem
             var relative = VfsPath.Normalize(Path.GetRelativePath(_root, file));
             if (VfsPath.MatchesPrefix(relative, normalizedPrefix))
             {
-                yield return new GameFileEntry(relative, new FileInfo(file).Length, Label);
+                // One FileInfo answers both: its first property read fills every attribute at once.
+                var info = new FileInfo(file);
+                yield return new GameFileEntry(relative, info.Length, Label) { LastWriteTimeUtc = info.LastWriteTimeUtc };
             }
         }
     }

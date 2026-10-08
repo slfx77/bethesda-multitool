@@ -1190,4 +1190,36 @@ Type: {2}
   <data name="AssetGallery_KindFramesDurationAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:g}; {5:N0} bytes</value></data>
   <data name="AssetGallery_KindSizeDurationAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:g}; {4:N0} bytes</value></data>
   <data name="AssetGallery_VideoPosterTooLarge" xml:space="preserve"><value>No poster frame: thumbnails decode movies of up to {0:N0} MiB, and this one is larger.</value></data>
+  <data name="AssetDetails_Name.Text" xml:space="preserve"><value>Name</value></data>
+  <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="AssetDetails_SortName.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by name</value></data>
+  <data name="AssetDetails_Modified.Text" xml:space="preserve"><value>Date modified</value></data>
+  <data name="AssetDetails_SortModified.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Date modified</value></data>
+  <data name="AssetDetails_SortModified.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by date modified</value></data>
+  <data name="AssetDetails_Type.Text" xml:space="preserve"><value>Type</value></data>
+  <data name="AssetDetails_SortType.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Type</value></data>
+  <data name="AssetDetails_SortType.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by type</value></data>
+  <data name="AssetDetails_Size.Text" xml:space="preserve"><value>Size</value></data>
+  <data name="AssetDetails_SortSize.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Size</value></data>
+  <data name="AssetDetails_SortSize.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by size</value></data>
+  <data name="AssetDetails_Dimensions.Text" xml:space="preserve"><value>Dimensions</value></data>
+  <data name="AssetDetails_SortDimensions.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Dimensions</value></data>
+  <data name="AssetDetails_SortDimensions.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by dimensions</value></data>
+  <data name="AssetDetails_Frames.Text" xml:space="preserve"><value>Frames</value></data>
+  <data name="AssetDetails_SortFrames.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Frames</value></data>
+  <data name="AssetDetails_SortFrames.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by frame count</value></data>
+  <data name="AssetDetails_Duration.Text" xml:space="preserve"><value>Duration</value></data>
+  <data name="AssetDetails_SortDuration.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Duration</value></data>
+  <data name="AssetDetails_SortDuration.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by duration</value></data>
+  <data name="AssetDetails_Source.Text" xml:space="preserve"><value>Source</value></data>
+  <data name="AssetDetails_SortSource.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Source</value></data>
+  <data name="AssetDetails_SortSource.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort by source</value></data>
+  <data name="AssetDetails_SortedAscending" xml:space="preserve"><value>Sorted ascending. Activate to sort descending.</value></data>
+  <data name="AssetDetails_SortedDescending" xml:space="preserve"><value>Sorted descending. Activate to sort ascending.</value></data>
+  <data name="AssetDetails_NotSorted" xml:space="preserve"><value>Activate to sort by this column.</value></data>
+  <data name="AssetDetails_SizeBytes" xml:space="preserve"><value>{0:N0} B</value></data>
+  <data name="AssetDetails_SizeKilobytes" xml:space="preserve"><value>{0:N1} KB</value></data>
+  <data name="AssetDetails_SizeMegabytes" xml:space="preserve"><value>{0:N1} MB</value></data>
+  <data name="AssetDetails_SizeGigabytes" xml:space="preserve"><value>{0:N1} GB</value></data>
+  <data name="AssetDetails_DimensionsValue" xml:space="preserve"><value>{0:N0} × {1:N0}</value></data>
 </root>
