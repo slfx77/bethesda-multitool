@@ -21,6 +21,24 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
 /// </summary>
 public sealed class Bs6SceneModelReaderTests
 {
+    /// <summary>The sprite companions of the marker fixture, one per FLAD.</summary>
+    private static readonly string[] MarkerFixtureSprites = ["MONSTER1.BSI", "TORCH.BSI", "STUFF.BSI", "USER.BSI", "JACIEL.BSI"];
+
+    /// <summary>The only sprites the marker fixture may request: the two FLADs GAME.EXE draws.</summary>
+    private static readonly string[] MarkerFixtureDrawnSprites = ["TORCH.BSI", "JACIEL.BSI"];
+
+    /// <summary>The marker fixture's billboard nodes.</summary>
+    private static readonly string[] MarkerFixtureFlatNodes = ["flat:1", "flat:4"];
+
+    /// <summary>The marker fixture's marker kinds, in FLAD order.</summary>
+    private static readonly string?[] MarkerFixtureKinds = ["monster1", "stuff", "user"];
+
+    /// <summary>The FLAD ordinals of the marker fixture's markers.</summary>
+    private static readonly int[] MarkerFixtureOrdinals = [0, 2, 3];
+
+    /// <summary>The first marker's POSI.</summary>
+    private static readonly int[] MarkerFixtureFirstPosition = [1, 2, 3];
+
     /// <summary>
     ///     ANGS (512, 512, 0) under the readings the mixed-axes fixture must reject, each worked out on its own as
     ///     column-vector rows; the truth is [0,0,1; 1,0,0; 0,1,0].
@@ -246,7 +264,7 @@ public sealed class Bs6SceneModelReaderTests
         var builder = new Bs6TestLevelBuilder();
         builder.AddFlat(1, "monster1", (1, 2, 3)).AddFlat(2, "torch", (0, 0, 0)).AddFlat(3, "STUFF", (4, 5, 6))
             .AddFlat(4, "user", (7, 8, 9)).AddFlat(5, "jaciel", (0, 0, 0));
-        var companions = new[] { "MONSTER1.BSI", "TORCH.BSI", "STUFF.BSI", "USER.BSI", "JACIEL.BSI" }
+        var companions = MarkerFixtureSprites
             .ToDictionary(static name => name, static _ => Bs6SceneTestSupport.Sprite());
         var asked = new List<string>();
         ModelCompanionResolver resolver = async (owner, name, token) =>
@@ -258,16 +276,16 @@ public sealed class Bs6SceneModelReaderTests
 
         var document = Bs6SceneTestSupport.Read(builder.Build(), companions, resolver: resolver);
 
-        Assert.Equal(new[] { "TORCH.BSI", "JACIEL.BSI" }, asked);
-        Assert.Equal(new[] { "flat:1", "flat:4" }, document.Nodes.Select(static node => node.Name)
+        Assert.Equal(MarkerFixtureDrawnSprites, asked);
+        Assert.Equal(MarkerFixtureFlatNodes, document.Nodes.Select(static node => node.Name)
             .Where(static name => name.StartsWith(Bs6SceneComposition.FlatPrefix, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal));
         using var markers = JsonDocument.Parse(Assert.Single(document.NativeStates,
             static state => state.Kind == Bs6SceneNativeState.MarkersKind).PayloadJson);
         var rows = markers.RootElement.GetProperty("markers").EnumerateArray().ToList();
-        Assert.Equal(new string?[] { "monster1", "stuff", "user" }, rows.Select(static row => row.GetProperty("kind").GetString()));
-        Assert.Equal(new[] { 0, 2, 3 }, rows.Select(static row => row.GetProperty("flat").GetInt32()));
-        Assert.Equal(new[] { 1, 2, 3 }, rows[0].GetProperty("posi").EnumerateArray().Select(static value => value.GetInt32()));
+        Assert.Equal(MarkerFixtureKinds, rows.Select(static row => row.GetProperty("kind").GetString()));
+        Assert.Equal(MarkerFixtureOrdinals, rows.Select(static row => row.GetProperty("flat").GetInt32()));
+        Assert.Equal(MarkerFixtureFirstPosition, rows[0].GetProperty("posi").EnumerateArray().Select(static value => value.GetInt32()));
         using var flats = JsonDocument.Parse(Assert.Single(document.NativeStates,
             static state => state.Kind == Bs6SceneNativeState.FlatsKind).PayloadJson);
         var flatRows = flats.RootElement.GetProperty("flats");

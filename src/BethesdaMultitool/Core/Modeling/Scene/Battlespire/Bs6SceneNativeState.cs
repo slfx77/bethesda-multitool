@@ -153,13 +153,7 @@ internal static class Bs6SceneNativeState
                 ["marker"] = marker?.Name,
                 ["stateNote"] = marker is null ? Bs6FlatRules.StateNoteOf(flat.FileName) : null,
                 ["identity"] = sprite is { IsResolved: true } ? Bs6SceneComposition.FlatIdentity(k) : null,
-                ["reason"] = marker is not null
-                    ? Bs6FlatRules.MarkerReason
-                    : sprite is null
-                        ? "the flat names no sprite"
-                        : sprite.IsResolved
-                            ? null
-                            : sprite.Reason
+                ["reason"] = FlatReason(marker, sprite)
             });
         }
 
@@ -169,6 +163,25 @@ internal static class Bs6SceneNativeState
             ["sizeRule"] = Bs6SceneSprites.SizeRule,
             ["flats"] = rows
         });
+    }
+
+    /// <summary>Why a FLAD carries no drawn sprite: a marker, no sprite name, or an unresolved sprite.</summary>
+    /// <param name="marker">The marker test the FLAD matched, or null for a FLAD GAME.EXE draws.</param>
+    /// <param name="sprite">The FLAD's sprite resolution, or null when it names no sprite or is a marker.</param>
+    /// <returns>The reason, or null for a drawn, resolved sprite.</returns>
+    private static string? FlatReason(Bs6FlatMarkerRule? marker, Bs6SceneSprite? sprite)
+    {
+        if (marker is not null)
+        {
+            return Bs6FlatRules.MarkerReason;
+        }
+
+        if (sprite is null)
+        {
+            return "the flat names no sprite";
+        }
+
+        return sprite.IsResolved ? null : sprite.Reason;
     }
 
     /// <summary>The markers row (see <see cref="MarkersKind" />).</summary>

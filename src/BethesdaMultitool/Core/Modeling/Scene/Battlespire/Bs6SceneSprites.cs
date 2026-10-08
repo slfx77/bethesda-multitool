@@ -341,7 +341,7 @@ internal sealed class Bs6SceneSprites
     }
 
     private static ModelDocument BuildDocument(string name, int width, int height, int drawScale,
-        IReadOnlyList<SceneImage> images, IReadOnlyList<ScenePalette> palettes, IReadOnlyList<SceneDiagnostic> diagnostics,
+        List<SceneImage> images, IReadOnlyList<ScenePalette> palettes, IReadOnlyList<SceneDiagnostic> diagnostics,
         JsonObject row)
     {
         var textured = images.Count > 0;

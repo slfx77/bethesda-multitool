@@ -15,6 +15,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Battlespire;
 /// </summary>
 public sealed class BsiFileHeaderTests
 {
+    /// <summary>The two images' BHDR +22 words in the draw-scale fixture.</summary>
+    private static readonly int[] FixtureDrawScales = [97, -5];
+
+    /// <summary>The fixture's compression words: both images uncompressed.</summary>
+    private static readonly int[] FixtureCompressions = [0, 0];
+
     /// <summary>A chunk: 4-byte tag, BIG-endian u32 length, payload.</summary>
     private static byte[] Chunk(string tag, params byte[] payload)
     {
@@ -233,8 +239,8 @@ public sealed class BsiFileHeaderTests
             .. Chunk("BHDR", second), .. Chunk("DATA", 2), .. Chunk("END ")
         ];
 
-        Assert.Equal(new[] { 97, -5 }, BsiFile.ReadHeaders(bytes, "X.BSI").Images.Select(static image => image.DrawScale));
-        Assert.Equal(new[] { 97, -5 }, BsiFile.Parse(bytes, "X.BSI").Images.Select(static image => image.DrawScale));
-        Assert.Equal(new[] { 0, 0 }, BsiFile.ReadHeaders(bytes, "X.BSI").Images.Select(static image => image.Compression));
+        Assert.Equal(FixtureDrawScales, BsiFile.ReadHeaders(bytes, "X.BSI").Images.Select(static image => image.DrawScale));
+        Assert.Equal(FixtureDrawScales, BsiFile.Parse(bytes, "X.BSI").Images.Select(static image => image.DrawScale));
+        Assert.Equal(FixtureCompressions, BsiFile.ReadHeaders(bytes, "X.BSI").Images.Select(static image => image.Compression));
     }
 }
