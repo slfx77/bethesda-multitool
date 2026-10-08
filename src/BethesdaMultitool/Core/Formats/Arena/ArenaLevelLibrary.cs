@@ -181,17 +181,28 @@ internal sealed class ArenaLevelLibrary : IDisposable
     /// <returns>Null when no candidate .INF exists in the install.</returns>
     public ArenaInfVoxelTextures? ResolveTextures(string? infoName, ArenaMapKind kind, string? overrideInf, out string resolvedName)
     {
+        resolvedName = InfFileName(infoName, kind, overrideInf);
+        var inf = ResolveInf(resolvedName);
+        return inf is null ? null : ArenaInfVoxelTextures.FromInf(inf);
+    }
+
+    /// <summary>
+    ///     The .INF file name a level resolves its textures through: <paramref name="overrideInf" />, else the level's own
+    ///     INFO name, else the world's default (<see cref="DefaultWildernessInf" /> for the wilderness,
+    ///     <see cref="DefaultCityInf" /> otherwise), upper-cased with <c>.INF</c> appended when it lacks it. The one rule
+    ///     <see cref="ResolveTextures" /> and the Arena scene readers apply.
+    /// </summary>
+    /// <param name="infoName">The level's INFO name, or null.</param>
+    /// <param name="kind">The level's world kind.</param>
+    /// <param name="overrideInf">An .INF the caller names instead, or null.</param>
+    /// <returns>The file name.</returns>
+    public static string InfFileName(string? infoName, ArenaMapKind kind, string? overrideInf)
+    {
         var candidate = overrideInf
                         ?? (string.IsNullOrWhiteSpace(infoName) ? null : infoName)
                         ?? (kind == ArenaMapKind.Wilderness ? DefaultWildernessInf : DefaultCityInf);
-        resolvedName = candidate.ToUpperInvariant();
-        if (!resolvedName.EndsWith(".INF", StringComparison.Ordinal))
-        {
-            resolvedName += ".INF";
-        }
-
-        var inf = ResolveInf(resolvedName);
-        return inf is null ? null : ArenaInfVoxelTextures.FromInf(inf);
+        var name = candidate.ToUpperInvariant();
+        return name.EndsWith(".INF", StringComparison.Ordinal) ? name : name + ".INF";
     }
 
     /// <summary>The world kind a .MIF level is: interior when it names its own .INF, city otherwise.</summary>

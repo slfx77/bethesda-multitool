@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
@@ -15,11 +16,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///     Registered readers, in order: since slice S1 the Battlespire level reader (<see cref="Bs6SceneModelReader" />,
 ///     <c>bmt.battlespire.bs6</c>); since slice S2 the Redguard map reader (<see cref="RedguardSceneModelReader" />,
 ///     <c>bmt.redguard.rgm</c>, a map with its ROB meshes, flats and WLD terrain); since slice S3 the Daggerfall block and
-///     dungeon readers (<see cref="DaggerfallRdbSceneModelReader" />, <see cref="DaggerfallDungeonSceneModelReader" />).
-///     No input is recognized by two of the four probes, and the registry breaks no tie by order (two recognitions make
-///     a selection ambiguous), so the order is diagnostic only. Planned (plan section 5): Daggerfall RMB blocks (S4),
-///     Arena MIF and RMD (S5), and the Shadowkey zone moved here from <c>mesh</c> (S6). Every scene reader declares its
-///     dimension (<see cref="SceneDimension" />) and the five include layer sets (<see cref="SceneLayerKinds" />).
+///     dungeon readers (<see cref="DaggerfallRdbSceneModelReader" />, <see cref="DaggerfallDungeonSceneModelReader" />);
+///     since slice S5 the Arena map and wilderness chunk readers (<see cref="ArenaMifSceneModelReader" />,
+///     <c>bmt.arena.mif</c>, a MIF with a scene per level, and <see cref="ArenaRmdSceneModelReader" />,
+///     <c>bmt.arena.rmd</c>, recognized only under a <c>.RMD</c> name because an RMD has no magic). No input is recognized
+///     by two of the six probes, and the registry breaks no tie by order (two recognitions make a selection ambiguous),
+///     so the order is diagnostic only. Planned (plan section 5): Daggerfall RMB blocks (S4) and the Shadowkey zone moved
+///     here from <c>mesh</c> (S6). Every scene reader declares its dimension (<see cref="SceneDimension" />) and the five
+///     include layer sets (<see cref="SceneLayerKinds" />).
 /// </remarks>
 public static class BethesdaSceneRegistration
 {
@@ -29,7 +33,7 @@ public static class BethesdaSceneRegistration
     {
         return new ModelSourceRegistry([
             new Bs6SceneModelReader(), new RedguardSceneModelReader(), new DaggerfallRdbSceneModelReader(),
-            new DaggerfallDungeonSceneModelReader()
+            new DaggerfallDungeonSceneModelReader(), new ArenaMifSceneModelReader(), new ArenaRmdSceneModelReader()
         ]);
     }
 

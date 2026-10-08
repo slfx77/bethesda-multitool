@@ -16,8 +16,9 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     <see cref="ModelCompanionResolver" /> a model read uses to find a mesh's textures and palettes by their source-native
 ///     names: <c>TEXTURE.042</c>, <c>ART_PAL.COL</c>, <c>WALL35.BSI</c> inside <c>BSI.BSA</c>, <c>WORLD.INI</c>, a map
 ///     palette such as <c>island.COL</c>, and <c>TEXBSI.042</c>; and, since cut-2 slice S1, the mesh records a scene
-///     reader places, such as <c>7ARCH.3D</c> inside Battlespire's <c>3D.BSA</c>, and since slice S3 Daggerfall's ARCH3D
-///     records by object id (<c>5090</c>) and its dungeon blocks by name (<c>N0000002.RDB</c>).
+///     reader places, such as <c>7ARCH.3D</c> inside Battlespire's <c>3D.BSA</c>, since slice S3 Daggerfall's ARCH3D
+///     records by object id (<c>5090</c>) and its dungeon blocks by name (<c>N0000002.RDB</c>), and since slice S5 an Arena
+///     level's <c>.INF</c>, <c>.IMG</c> and <c>.SET</c> files (<c>HALLS1.INF</c>, <c>TBS2.SET</c>) and <c>PAL.COL</c>.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -47,6 +48,11 @@ namespace BethesdaMultitool.Core.Modeling;
 ///             before.</item>
 ///         <item><c>*.RDB</c> (slice S3): an entry of <c>R/BLOCKS.BSA</c>, then of <c>R/ARENA2/BLOCKS.BSA</c>, then a loose
 ///             file in R.</item>
+///         <item><c>*.INF</c>, <c>*.IMG</c> and <c>*.SET</c> (cut-2 slice S5, the Arena scenes): a loose file in R, then an
+///             entry of <c>R/GLOBAL.BSA</c>, the game's own precedence and the order the 3D pane's
+///             <c>ArenaLevelLibrary.ReadFile</c> reads them in (three of the five loose retail .INF files differ from their
+///             archived namesakes). No reader asked for one of these names before, so a name the root holds resolves exactly
+///             as it did. <c>PAL.COL</c> takes the <c>*.COL</c> rule above (it is loose in the Arena data folder).</item>
 ///         <item>Any other basename: R.</item>
 ///     </list>
 ///     <para>
@@ -106,6 +112,9 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     /// <summary>Daggerfall's block archive, where a <c>*.RDB</c> name resolves (cut-2 slice S3).</summary>
     public const string BlocksArchiveName = "BLOCKS.BSA";
 
+    /// <summary>Arena's archive, where an <c>*.INF</c>, <c>*.IMG</c> or <c>*.SET</c> name resolves after the root (cut-2 slice S5).</summary>
+    public const string ArenaArchiveName = "GLOBAL.BSA";
+
     private const string RootLocation = "root";
     private const string Arena2Location = "arena2";
     private const string ArtLocation = "3dart";
@@ -123,6 +132,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     private const string Arena2Arch3DArchiveLocation = "arena2-arch3d-bsa";
     private const string BlocksArchiveLocation = "blocks-bsa";
     private const string Arena2BlocksArchiveLocation = "arena2-blocks-bsa";
+    private const string GlobalArchiveLocation = "global-bsa";
 
     private static readonly string[] TextureLocations = [RootLocation, Arena2Location, ArtLocation];
     private static readonly string[] WorldIniLocations = [RootLocation, ParentLocation];
@@ -137,6 +147,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
 
     private static readonly string[] Arch3DLocations = [Arch3DArchiveLocation, Arena2Arch3DArchiveLocation, RootLocation];
     private static readonly string[] BlockLocations = [BlocksArchiveLocation, Arena2BlocksArchiveLocation, RootLocation];
+    private static readonly string[] ArenaLocations = [RootLocation, GlobalArchiveLocation];
     private static readonly string[] FactLocations = [Arch3DArchiveLocation, Arena2Arch3DArchiveLocation];
     private static readonly string[] OtherLocations = [RootLocation];
 
@@ -149,7 +160,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         RootLocation, Arena2Location, ArtLocation, FxArtLocation, ParentLocation, ParentFxArtLocation, BsiLocation,
         GameDataBsiLocation, MeshArchiveLocation, SecondMeshArchiveLocation, GameDataMeshArchiveLocation,
         GameDataSecondMeshArchiveLocation, MapsLocation, Arch3DArchiveLocation, Arena2Arch3DArchiveLocation,
-        BlocksArchiveLocation, Arena2BlocksArchiveLocation
+        BlocksArchiveLocation, Arena2BlocksArchiveLocation, GlobalArchiveLocation
     ];
 
     private readonly ConcurrentDictionary<string, Lazy<ArchiveIndex>> _archives = new(StringComparer.Ordinal);
@@ -292,7 +303,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     /// <inheritdoc />
     /// <remarks>
     ///     Every file each location holds, and every entry of each <c>BSI.BSA</c>, <c>3D.BSA</c>, <c>3D.BS6</c>,
-    ///     <c>ARCH3D.BSA</c> and <c>BLOCKS.BSA</c>, under the virtual paths resolution issues.
+    ///     <c>ARCH3D.BSA</c>, <c>BLOCKS.BSA</c> and <c>GLOBAL.BSA</c>, under the virtual paths resolution issues.
     /// </remarks>
     public async IAsyncEnumerable<AssetEntry> EnumerateAsync(string? prefix = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -463,6 +474,12 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
             return Arch3DLocations;
         }
 
+        if (upper.EndsWith(".INF", StringComparison.Ordinal) || upper.EndsWith(".IMG", StringComparison.Ordinal) ||
+            upper.EndsWith(".SET", StringComparison.Ordinal))
+        {
+            return ArenaLocations;
+        }
+
         return upper.EndsWith(".BSI", StringComparison.Ordinal) ? BsiLocations : OtherLocations;
     }
 
@@ -540,6 +557,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
                 return ArchiveEntries(directory, BlocksArchiveName);
             case Arena2BlocksArchiveLocation:
                 return Child(directory, "ARENA2") is { } blocksData ? ArchiveEntries(blocksData, BlocksArchiveName) : [];
+            case GlobalArchiveLocation:
+                return ArchiveEntries(directory, ArenaArchiveName);
             default:
                 return Folder(location, directory) is { } folder ? Files(folder) : [];
         }

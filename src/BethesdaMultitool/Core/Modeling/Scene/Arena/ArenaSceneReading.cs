@@ -1,0 +1,275 @@
+using System.Globalization;
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Xngine;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Sources;
+
+namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
+
+/// <summary>
+///     The read both Arena scene readers share once their levels are known (cut-2 SCENE-3D plan, slice S5): every level's
+///     .INF resolved once per name, each level assembled by <see cref="ArenaSceneAssembler" /> (the one voxel mesher) and
+///     adapted into the document frame (<see cref="ArenaSceneGeometry" />), its slots textured through PAL.COL
+///     (<see cref="ArenaSceneTextures" />), and the document stated with the scene's native rows, diagnostics and include
+///     layer sets.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The document: one scene per level, each holding one node at identity with the level's mesh (one primitive per
+///         texture slot and sub-mesh); the default scene is the reader's default level. Its units and basis are
+///         <see cref="ArenaSceneUnits" />'s, its provenance the source's path and SHA-256. The five include layer sets
+///         (<see cref="SceneLayerKinds" />) are all empty: an Arena level has no light, collision, editor or terrain node,
+///         and its markers stay native rows until Shared's SceneMarker (SA-L2). Nothing is reflected, so no reflected-face
+///         rule is declared.
+///     </para>
+///     <para>
+///         Companions: one store per scene (<see cref="ArenaSceneMemory.SceneCompanionAllowance" />) serves the .INF
+///         files, the images and PAL.COL, each asked for once by its source-native basename.
+///     </para>
+///     <para>
+///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the images are described from their
+///         layout alone and never reach the codec.
+///     </para>
+/// </remarks>
+internal static class ArenaSceneReading
+{
+    /// <summary>The geometry statement every document carries once.</summary>
+    public const string GeometryStatement =
+        "voxel faces as ArenaSceneAssembler builds them (OpenTESArena's MapGeneration bit fields, MIT, ported): walls " +
+        "*CEILING / 128 voxels tall (100 / 128 without one), MAP2 storeys 2, 3 or 4 high by the 0x80 and 0x8000 bits " +
+        "(0x8080 read as 4, a recorded choice), a door's plate along the wall run it closes (a neighbor heuristic), " +
+        "raised platforms from A.EXE's retail tables, and an interior's ceiling only when it carries no MAP2; normals " +
+        "Flat; textures opaque through PAL.COL as the 3D pane draws them; light levels, fog, the sky, animated chasm " +
+        "surfaces and door motion are not modeled";
+
+    /// <summary>
+    ///     Refuses a <c>bmt.game</c> option that names another game than Arena (absent and <c>auto</c> pass): MIF maps and
+    ///     RMD chunks are Arena's, so the user asserted a game the file cannot belong to.
+    /// </summary>
+    /// <param name="options">The read's app options.</param>
+    /// <exception cref="ArgumentException">The option names another game.</exception>
+    public static void RequireArena(IReadOnlyDictionary<string, string> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!options.TryGetValue(BethesdaModelRegistration.GameOption, out var value) ||
+            string.Equals(value.Trim(), "auto", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(value.Trim(), nameof(BethesdaGame.Arena), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        throw new ArgumentException(
+            $"An Arena map or wilderness chunk is Arena's; the {BethesdaModelRegistration.GameOption} option '{value}' names another game.",
+            nameof(options));
+    }
+
+    /// <summary>Retains the borrowed dependencies and checks cancellation even when a resolver returns no candidates.</summary>
+    /// <param name="context">The operation's context.</param>
+    /// <returns>The same context with a cancellation-aware resolver.</returns>
+    public static ModelReadContext WithCancellationAwareResolver(ModelReadContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return new ModelReadContext(context.Item, context.Input, context.CacheScope, context.NativeDetail,
+            context.AppOptions, async (owner, name, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                var result = await context.CompanionResolver(owner, name, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                return result;
+            }, context.Purpose);
+    }
+
+    /// <summary>Builds the document (see the type remarks).</summary>
+    /// <param name="item">The source occurrence.</param>
+    /// <param name="context">The read context.</param>
+    /// <param name="codec">The pixel codec.</param>
+    /// <param name="inputs">The levels and the reader's own rows.</param>
+    /// <param name="cancellationToken">Cancels resolution, assembly and the rows.</param>
+    /// <returns>The document and what each level built.</returns>
+    /// <exception cref="NotSupportedException">No level builds a face.</exception>
+    public static (ModelDocument Document, IReadOnlyList<ArenaSceneLevelResult> Levels) Read(ModelSourceItem item,
+        ModelReadContext context, IArenaSceneTextureCodec codec, ArenaSceneInputs inputs,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(codec);
+        ArgumentNullException.ThrowIfNull(inputs);
+        var store = new XnGineCompanionFiles(item, context, ArenaSceneMemory.SceneCompanionAllowance, cancellationToken);
+        var infs = new ArenaSceneInfs(store);
+        var textures = new ArenaSceneTextures(context, store, codec, cancellationToken);
+        var scenes = new List<SceneDefinition>(inputs.Levels.Count);
+        var nodes = new List<SceneNode>(inputs.Levels.Count);
+        var meshes = new List<SceneMesh>(inputs.Levels.Count);
+        var results = new List<ArenaSceneLevelResult>(inputs.Levels.Count);
+        foreach (var level in inputs.Levels)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var inf = infs.Resolve(level);
+            var assembly = ArenaSceneAssembler.Assemble(level.Planes, inf.Textures, level.Kind, level.Label);
+            var primitives = ArenaSceneGeometry.Primitives(assembly, level.Label,
+                record => textures.MaterialFor(inf, record), cancellationToken);
+            int? meshIndex = null;
+            if (primitives.Count > 0)
+            {
+                meshes.Add(new SceneMesh(level.Label, primitives));
+                meshIndex = meshes.Count - 1;
+            }
+
+            nodes.Add(new SceneNode(level.Label, Matrix4x4.Identity, meshIndex: meshIndex)
+            {
+                Role = SceneNodeRole.Transform
+            });
+            scenes.Add(new SceneDefinition(level.Label, [nodes.Count - 1]));
+            results.Add(new ArenaSceneLevelResult(level, inf, string.IsNullOrWhiteSpace(level.InfoName),
+                assembly.Census, inf.Textures.Ceiling.Scale, scenes.Count - 1, nodes.Count - 1, meshIndex,
+                primitives.Sum(static primitive => primitive.Indices.Count / 3)));
+        }
+
+        if (meshes.Count == 0)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"'{inputs.Name}' builds no voxel face in any of its {inputs.Levels.Count} level(s)."));
+        }
+
+        var native = new List<SceneNativeState> { inputs.SourceRow };
+        native.AddRange(results.Select(ArenaSceneNativeState.Level));
+        native.AddRange(infs.Resolved.Select(inf => ArenaSceneNativeState.Inf(inf, context.NativeDetail)));
+        native.Add(ArenaSceneNativeState.Flats(results, inputs.Width, out var flats, cancellationToken));
+        IReadOnlyDictionary<string, int>? markers = null;
+        if (inputs.Map is { } map)
+        {
+            native.Add(ArenaSceneNativeState.Markers(map, results, out var counts, cancellationToken));
+            markers = counts;
+        }
+
+        native.AddRange(textures.Rows());
+        var diagnostics = new List<SceneDiagnostic>(inputs.SourceDiagnostics);
+        diagnostics.AddRange(Diagnostics(inputs, results, textures, flats, markers));
+        var document = new ModelDocument(inputs.FormatId, inputs.Name, scenes, nodes, meshes,
+            materials: textures.Materials, images: textures.Images, samplers: textures.Samplers,
+            defaultSceneIndex: Math.Clamp(inputs.DefaultLevel, 0, scenes.Count - 1),
+            sourceIdentity: item.Reference.ToString(), diagnostics: diagnostics, units: ArenaSceneUnits.Units,
+            sourceBasis: ArenaSceneUnits.Basis, nativeStates: native,
+            layerSets: SceneLayerKinds.CreateLayerSets(static _ => []), palettes: textures.Palettes)
+        {
+            SourceProvenance = new SceneSourceProvenance(item.Reference.Path, inputs.Sha256)
+        };
+        return (document, results);
+    }
+
+    private static List<SceneDiagnostic> Diagnostics(ArenaSceneInputs inputs,
+        IReadOnlyList<ArenaSceneLevelResult> results, ArenaSceneTextures textures, int flats,
+        IReadOnlyDictionary<string, int>? markers)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var diagnostics = new List<SceneDiagnostic>
+        {
+            ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.GeometryAssumed, GeometryStatement)
+        };
+        var unavailable = results.Where(static result => !result.Inf.IsResolved)
+            .Select(static result => result.Inf).Distinct().ToList();
+        if (unavailable.Count > 0)
+        {
+            var levels = results.Count(static result => !result.Inf.IsResolved);
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.InfUnavailable, string.Create(culture,
+                $"{levels} level(s) draw untextured (white): their .INF is unavailable: " +
+                $"{string.Join("; ", unavailable.Take(16).Select(static inf => inf.RequestedName + " (" + inf.Reason + ")"))}")));
+        }
+
+        var defaults = results.Where(static result => result.DefaultInf).ToList();
+        if (defaults.Count > 0)
+        {
+            var names = defaults.Select(static result => result.Inf.RequestedName).Distinct(StringComparer.Ordinal);
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.DefaultInf, string.Create(culture,
+                $"{defaults.Count} level(s) name no .INF (a city block, a whole city or a wilderness chunk), which the " +
+                $"game picks at run time from the location's climate and the weather; they are textured through " +
+                $"{string.Join(", ", names)}, the presentation default the 3D pane and classic level export use " +
+                $"(temperate, clear)")));
+        }
+
+        if (textures.PaletteReason is { } paletteReason)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.PaletteUnavailable, string.Create(culture,
+                $"{paletteReason}; no slot that uses it carries an image")));
+        }
+
+        if (textures.Unresolved.Count > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.TextureUnresolved, string.Create(culture,
+                $"{textures.Unresolved.Count} texture slot(s) resolve to no image and keep a white material: " +
+                $"{string.Join("; ", textures.Unresolved.Take(16).Select(static slot => slot.Label + " (" + slot.Reason + ")"))}" +
+                $"{(textures.Unresolved.Count > 16 ? "; ..." : string.Empty)}")));
+        }
+
+        var clamped = results.Sum(static result => result.Census.ClampedTextureIds);
+        if (clamped > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.TextureClamped, string.Create(culture,
+                $"{clamped} voxel texture id(s) wrap modulo 64 or fall back to slot 0, as the game resolves them " +
+                $"(ArenaInfVoxelTextures.ResolveIndex); each level row counts its own")));
+        }
+
+        var chasms = results.Sum(static result => result.Census.MissingChasmTextures);
+        var platforms = results.Sum(static result => result.Census.MissingPlatformTextures);
+        if (chasms + platforms > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.DirectiveTextureMissing,
+                string.Create(culture,
+                    $"{chasms} chasm(s) and {platforms} raised platform(s) name a *CHASM, *BOXCAP or *BOXSIDE texture " +
+                    $"their .INF never declares; those faces draw with {ArenaSceneTextures.MissingMaterialName}")));
+        }
+
+        if (flats > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.FlatsNative, string.Create(culture,
+                $"{flats} MAP1 flat(s) (sprites: creatures, items, scenery) are kept as native rows " +
+                $"({ArenaSceneNativeState.FlatsKind}) with the @FLATS entry each names; none is drawn")));
+        }
+
+        var unknown = results.Sum(static result => result.Census.UnknownVoxels);
+        if (unknown > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.UnknownVoxels, string.Create(culture,
+                $"{unknown} MAP1 voxel(s) carry the undocumented high nibble 0xC, 0xE or 0xF, which the reference leaves " +
+                $"unrendered; they are counted in each level row and not drawn")));
+        }
+
+        var zero = results.Sum(static result => result.Census.Map2ZeroTexture);
+        if (zero > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.Map2ZeroTexture, string.Create(culture,
+                $"{zero} MAP2 voxel(s) carry a zero texture byte (their meaning is not established) and build no storey")));
+        }
+
+        if (markers is not null && markers.Values.Sum() > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.MarkersNative, string.Create(culture,
+                $"{markers.Values.Sum()} marker(s) " +
+                $"({string.Join(", ", markers.Where(static pair => pair.Value > 0).Select(static pair => pair.Key + " " + pair.Value))}) " +
+                $"are kept as native rows ({ArenaSceneNativeState.MarkersKind}) with their voxel and document position " +
+                $"until Shared's SceneMarker (SA-L2); scene.markers is empty")));
+        }
+
+        var undecoded = results.Where(static result => result.Level.MifLevel is not null)
+            .SelectMany(static result => result.Level.MifLevel!.UndecodedChunks.Keys).ToList();
+        if (undecoded.Count > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.UndecodedChunks, string.Create(culture,
+                $"{undecoded.Count} undecoded chunk(s) ({string.Join(", ", undecoded.Distinct(StringComparer.Ordinal))}) " +
+                $"are kept raw in the map row and listed in their level rows")));
+        }
+
+        var empty = results.Where(static result => result.MeshIndex is null).Select(static result => result.Level.Label)
+            .ToList();
+        if (empty.Count > 0)
+        {
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.LevelEmpty, string.Create(culture,
+                $"{empty.Count} level(s) build no voxel face and hold a node without a mesh: {string.Join(", ", empty)}")));
+        }
+
+        return diagnostics;
+    }
+}

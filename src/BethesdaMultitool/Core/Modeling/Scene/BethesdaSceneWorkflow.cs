@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
@@ -40,15 +41,17 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         classic install the input sits in and the input's own folder: every scene reader planned in cut 2 is a classic
 ///         one (S1 to S5) or resolves its own siblings (S6). Since S1 they serve mesh records by name too (3D.BSA, 3D.BS6,
 ///         loose <c>.3D</c>), since S2 a Redguard map's ROB, loose <c>.3DC</c> and <c>.WLD</c>, and since S3 Daggerfall's
-///         ARCH3D records by object id and its dungeon blocks by name (ARCH3D.BSA, BLOCKS.BSA); each companion is bounded
-///         per input (<see cref="CompanionEntryBytes" />).
+///         ARCH3D records by object id and its dungeon blocks by name (ARCH3D.BSA, BLOCKS.BSA), and since S5 an Arena
+///         level's .INF, .IMG and .SET files loose and then in GLOBAL.BSA, with PAL.COL; each companion is bounded per input
+///         (<see cref="CompanionEntryBytes" />).
 ///     </para>
 ///     <para>
 ///         Memory: a Battlespire level is estimated by its pre-pass (<see cref="Bs6SceneMemory" />), a Redguard map by
 ///         its own (<see cref="RedguardSceneMemory" />), a Daggerfall block or dungeon by its own
-///         (<see cref="DaggerfallSceneMemory" />, which reads a dungeon's blocks through the operation's companions), any
-///         other scene item by its length (the level bound when unknown), the classic companion allowance and the writer
-///         workspace.
+///         (<see cref="DaggerfallSceneMemory" />, which reads a dungeon's blocks through the operation's companions), an
+///         Arena map or wilderness chunk by its own (<see cref="ArenaSceneMemory" />, a bound of the voxel faces its planes
+///         can build), any other scene item by its length (the level bound when unknown), the classic companion allowance
+///         and the writer workspace.
 ///     </para>
 /// </remarks>
 public static class BethesdaSceneWorkflow
@@ -91,8 +94,9 @@ public static class BethesdaSceneWorkflow
     ///     Estimates one scene item's memory: the Battlespire pre-pass when the item is a level
     ///     (<see cref="Bs6SceneMemory.TryEstimate" />), the Redguard pre-pass when it is a map
     ///     (<see cref="RedguardSceneMemory.TryEstimate" />), the Daggerfall pre-pass when it is an RDB block or a dungeon
-    ///     record (<see cref="DaggerfallSceneMemory.TryEstimate" />, which fails closed), else its length, the classic
-    ///     companion allowance and the writer workspace.
+    ///     record (<see cref="DaggerfallSceneMemory.TryEstimate" />, which fails closed), the Arena pre-pass when it is a
+    ///     map or a wilderness chunk (<see cref="ArenaSceneMemory.TryEstimate" />), else its length, the classic companion
+    ///     allowance and the writer workspace.
     /// </summary>
     /// <param name="item">The planned input.</param>
     /// <param name="companions">
@@ -119,6 +123,11 @@ public static class BethesdaSceneWorkflow
             daggerfall is not null)
         {
             return daggerfall;
+        }
+
+        if (ArenaSceneMemory.TryEstimate(item, out var arena, cancellationToken) && arena is not null)
+        {
+            return arena;
         }
 
         return new ModelMemoryEstimate(item.Source.Entry.Length ?? Bs6SceneFormat.MaximumSourceBytes,
@@ -335,7 +344,8 @@ public static class BethesdaSceneWorkflow
     ///     the content the reader's probe admits, never the extension), an input inside a Redguard install, or
     ///     <c>--game redguard</c>; else the Battlespire level's 1 MiB (<see cref="Bs6SceneMemory.MeshCompanionAllowance" />),
     ///     which S1's admission charges and which also bounds every Daggerfall companion (the largest retail one,
-    ///     TEXTURE.186, is 983,853 bytes). A directory of maps outside any install keeps the Battlespire bound unless
+    ///     TEXTURE.186, is 983,853 bytes) and every Arena one (since S5: the largest retail .INF is 5,581 bytes, voxel
+    ///     texture 24,576 and PAL.COL 776). A directory of maps outside any install keeps the Battlespire bound unless
     ///     <c>--game redguard</c> names the game: one bound serves the whole batch, and raising it for every file of a mixed
     ///     directory would also lift the bound S1 charges a Battlespire level at.
     /// </summary>

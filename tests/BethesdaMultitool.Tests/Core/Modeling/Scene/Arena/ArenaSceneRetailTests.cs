@@ -1,0 +1,235 @@
+using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.Scene;
+using BethesdaMultitool.Core.Modeling.Scene.Arena;
+using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Sources;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
+
+/// <summary>
+///     Opt-in checks of the Arena scene readers against the retail install (<c>RUN_BUCKET_B=1</c>): START.MIF (loose only)
+///     and MAGE6.MIF (GLOBAL.BSA only) read textured with their start points where A.EXE puts them, and every retail map
+///     and wilderness chunk is claimed by its own reader and reads.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The pinned figures were measured on 2026-10-07 by an independent Python walk of GLOBAL.BSA and the data folder
+///         (loose files shadowing archived ones, the game's precedence): 550 distinct maps (533 archived, 21 loose, 4 in
+///         both) holding 726 levels, 140 set start points, 512 LOCK and 1,436 TRIG entries; 70 distinct RMD chunks; every
+///         INFO-named .INF, TCN.INF and TWN.INF present; every voxel texture the 98 .INF files name present, 64 x 64, and
+///         every .SET holding the tiles its line declares. START.MIF: 50 x 50, one level (START.INF), its start point
+///         (192, 3392) on voxel (1, 26), MAP1 0. MAGE6.MIF: 25 x 25, two levels (MAGE.INF, INT.INF), its start point
+///         (1472, 2880) on voxel (11, 22), MAP1 0.
+///     </para>
+///     <para>
+///         The Arena install is not moddable the way the Fallout ones are, so these counts are pinned deliberately: a change
+///         means the data changed (the convention <c>ArenaRetailInstallTests</c> states).
+///     </para>
+/// </remarks>
+[Collection(SequentialIntegrationGroup.Name)]
+[Trait("Category", TestCategories.BucketB)]
+public sealed class ArenaSceneRetailTests
+{
+    private const int RetailMaps = 550;
+    private const int RetailLevels = 726;
+    private const int RetailChunks = 70;
+    private const int RetailStarts = 140;
+    private const int RetailLocks = 512;
+    private const int RetailTriggers = 1436;
+
+    /// <summary>
+    ///     START.MIF reads as one textured scene (every slot of START.INF resolved through GLOBAL.BSA and PAL.COL, every
+    ///     image decoded) whose start point sits at (128 x 50 - 192, 0, 3392) = (6208, 0, 3392), column 1 and row 26, an
+    ///     open voxel.
+    /// </summary>
+    [Fact]
+    public async Task StartMif_ReadsTexturedWithItsStartPointWhereTheGameDrawsIt()
+    {
+        var root = RequireArenaRoot();
+        var path = Path.Combine(root, "START.MIF");
+        Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage("START.MIF"));
+        await using var companions = ClassicModelCompanions.OpenDataRoots([root], Bs6SceneMemory.MeshCompanionAllowance);
+        var bytes = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+
+        var document = ArenaSceneTestData.Read(bytes, "START.MIF", purpose: ModelReadPurpose.Conversion,
+            resolver: companions.ResolveAsync).Document;
+
+        Assert.Equal("START", Assert.Single(document.Scenes).Name);
+        AssertTextured(document);
+        var start = Assert.Single(Markers(document), static marker => marker["kind"]!.GetValue<string>() == "start");
+        Assert.Equal(1, start["column"]!.GetValue<int>());
+        Assert.Equal(26, start["row"]!.GetValue<int>());
+        Assert.Equal(new[] { 6208f, 0f, 3392f },
+            start["documentPosition"]!.AsArray().Select(static value => value!.GetValue<float>()));
+        var map = ArenaMifFile.Parse(bytes, "START.MIF");
+        Assert.Equal(ArenaVoxelKind.Air, ArenaSceneAssembler.Classify(map.Levels[0].Map1[1 + 26 * map.Width]));
+    }
+
+    /// <summary>
+    ///     MAGE6.MIF, read out of GLOBAL.BSA, is two scenes (MAGE6_L00 the default, MAGE6_L01), each level textured through
+    ///     its own enciphered .INF (MAGE.INF, INT.INF), with its start point on voxel (11, 22).
+    /// </summary>
+    [Fact]
+    public async Task Mage6Mif_FromGlobalBsa_ReadsEveryLevelTextured()
+    {
+        var root = RequireArenaRoot();
+        var archivePath = Path.Combine(root, ArenaLevelLibrary.GlobalArchiveName);
+        Assert.SkipWhen(!File.Exists(archivePath), RealAssetPaths.SkipMessage("GLOBAL.BSA"));
+        using var archive = ArchiveReader.Open(archivePath);
+        var entry = Assert.Single(archive.ListFiles(),
+            static candidate => string.Equals(candidate.Name, "MAGE6.MIF", StringComparison.OrdinalIgnoreCase));
+        var bytes = archive.ExtractBounded(entry, ArenaSceneFormat.MaximumSourceBytes);
+        await using var companions = ClassicModelCompanions.OpenDataRoots([root], Bs6SceneMemory.MeshCompanionAllowance);
+
+        var document = ArenaSceneTestData.Read(bytes, "MAGE6.MIF", purpose: ModelReadPurpose.Conversion,
+            resolver: companions.ResolveAsync).Document;
+
+        Assert.Equal(new[] { "MAGE6_L00", "MAGE6_L01" }, document.Scenes.Select(static scene => scene.Name));
+        Assert.Equal(0, document.DefaultSceneIndex);
+        AssertTextured(document);
+        var infs = document.NativeStates.Where(static state => state.Kind == ArenaSceneNativeState.InfKind)
+            .Select(static state => System.Text.Json.Nodes.JsonNode.Parse(state.PayloadJson)!.AsObject()).ToList();
+        Assert.Equal(new[] { "MAGE.INF", "INT.INF" }, infs.Select(static inf => inf["requested"]!.GetValue<string>()));
+        Assert.All(infs, static inf => Assert.True(inf["encrypted"]!.GetValue<bool>()));
+        var start = Assert.Single(Markers(document), static marker => marker["kind"]!.GetValue<string>() == "start");
+        Assert.Equal(11, start["column"]!.GetValue<int>());
+        Assert.Equal(22, start["row"]!.GetValue<int>());
+    }
+
+    /// <summary>
+    ///     Every retail map (loose shadowing archived) and wilderness chunk is claimed by its own reader alone and reads:
+    ///     550 maps of 726 levels with 140 start points, 512 locks and 1,436 triggers in their markers rows, and 70 chunks;
+    ///     no read fails, no .INF, palette or image is unresolved, and the inspection reads decode no pixel.
+    /// </summary>
+    [Fact]
+    public async Task Census_EveryRetailMapAndChunkIsClaimedAndReads()
+    {
+        var root = RequireArenaRoot();
+        var archivePath = Path.Combine(root, ArenaLevelLibrary.GlobalArchiveName);
+        Assert.SkipWhen(!File.Exists(archivePath), RealAssetPaths.SkipMessage("GLOBAL.BSA"));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var files = new SortedDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        using (var archive = ArchiveReader.Open(archivePath))
+        {
+            foreach (var entry in archive.ListFiles())
+            {
+                if (IsScene(entry.Name))
+                {
+                    files.TryAdd(entry.Name, archive.ExtractBounded(entry, ArenaSceneFormat.MaximumSourceBytes));
+                }
+            }
+        }
+
+        foreach (var loose in Directory.EnumerateFiles(root))
+        {
+            if (IsScene(Path.GetFileName(loose)))
+            {
+                files[Path.GetFileName(loose)] = await File.ReadAllBytesAsync(loose, cancellationToken);
+            }
+        }
+
+        var registry = BethesdaSceneRegistration.CreateReaders();
+        await using var companions = ClassicModelCompanions.OpenDataRoots([root], Bs6SceneMemory.MeshCompanionAllowance);
+        var spy = new ArenaSceneTestData.SpyCodec();
+        var failures = new List<string>();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var maps = 0;
+        var chunks = 0;
+        var levels = 0;
+        foreach (var (name, bytes) in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var expected = name.EndsWith(".MIF", StringComparison.OrdinalIgnoreCase)
+                ? ArenaSceneFormat.MifFormatId
+                : ArenaSceneFormat.RmdFormatId;
+            var selection = registry.Probe(new ModelSourceCandidate(
+                new AssetEntry(new AssetReference("retail", name), bytes.Length), bytes, true));
+            if (selection.Kind != ModelSourceSelectionKind.Supported || selection.Matches.Count != 1 ||
+                selection.Matches[0].FormatId != expected)
+            {
+                failures.Add(name + ": selection " + selection.Kind);
+                continue;
+            }
+
+            ModelDocument document;
+            try
+            {
+                document = ArenaSceneTestData.Read(bytes, name, codec: spy, resolver: companions.ResolveAsync).Document;
+            }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
+            {
+                failures.Add(name + ": " + error.Message);
+                continue;
+            }
+
+            var unresolved = document.Diagnostics.Where(static d => d.Code is ArenaSceneDiagnostics.InfUnavailable
+                or ArenaSceneDiagnostics.PaletteUnavailable or ArenaSceneDiagnostics.TextureUnresolved).ToList();
+            if (unresolved.Count > 0)
+            {
+                failures.Add(name + ": " + string.Join(", ", unresolved.Select(static d => d.Code)));
+            }
+
+            levels += document.Scenes.Count;
+            if (expected == ArenaSceneFormat.MifFormatId)
+            {
+                maps++;
+                foreach (var marker in Markers(document))
+                {
+                    var kind = marker["kind"]!.GetValue<string>();
+                    counts[kind] = counts.GetValueOrDefault(kind) + 1;
+                }
+            }
+            else
+            {
+                chunks++;
+            }
+        }
+
+        Assert.Empty(failures);
+        Assert.Equal(RetailMaps, maps);
+        Assert.Equal(RetailChunks, chunks);
+        Assert.Equal(RetailLevels + RetailChunks, levels);
+        Assert.Equal(RetailStarts, counts.GetValueOrDefault("start"));
+        Assert.Equal(RetailLocks, counts.GetValueOrDefault("lock"));
+        Assert.Equal(RetailTriggers, counts.GetValueOrDefault("trigger"));
+        Assert.Equal(0, spy.Decodes);
+    }
+
+    private static string RequireArenaRoot()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Classics.Arena();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("The Elder Scrolls: Arena"));
+        return root;
+    }
+
+    private static bool IsScene(string name)
+    {
+        return name.EndsWith(".MIF", StringComparison.OrdinalIgnoreCase) ||
+               name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Every slot material but the shared missing one binds an image, and every image carries its PNG.</summary>
+    private static void AssertTextured(ModelDocument document)
+    {
+        Assert.DoesNotContain(document.Diagnostics, static d => d.Code is ArenaSceneDiagnostics.InfUnavailable
+            or ArenaSceneDiagnostics.PaletteUnavailable or ArenaSceneDiagnostics.TextureUnresolved);
+        Assert.NotEmpty(document.Images);
+        Assert.All(document.Images, static image => Assert.NotNull(image.Source!.StandardPayload));
+        Assert.All(document.Materials.Where(static m => m.Name != ArenaSceneTextures.MissingMaterialName),
+            static material => Assert.NotNull(material.Texture));
+        Assert.All(document.Scenes, scene => Assert.NotNull(document.Nodes[Assert.Single(scene.RootNodeIndices)].MeshIndex));
+    }
+
+    private static List<System.Text.Json.Nodes.JsonObject> Markers(ModelDocument document)
+    {
+        return ArenaMifSceneModelReaderTests.Row(document, ArenaSceneNativeState.MarkersKind)["markers"]!.AsArray()
+            .Select(static node => node!.AsObject()).ToList();
+    }
+}
