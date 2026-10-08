@@ -12,6 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Arena.Generation;
 /// </summary>
 public sealed class ArenaLocationRecordTests
 {
+    /// <summary>Reserved list 6 of the synthetic executable (the coastal town's, 1 + 5): the single plan cell 7.</summary>
+    private static readonly int[] TownReservedCells = [7];
+
     private static ArenaLocationRecord Build(int province, int local)
     {
         var tables = ArenaGenerationTables.Read(ArenaSyntheticExecutable.CreateLoadImage());
@@ -34,7 +37,7 @@ public sealed class ArenaLocationRecordTests
         Assert.Equal(13 * 2 + (14 << 8), town.StartWord);
         Assert.Equal((13, 14), (town.StartColumn, town.StartRow));
         Assert.Equal(6, town.ReservedListIndex);
-        Assert.Equal(new[] { 7 }, town.ReservedCells);
+        Assert.Equal(TownReservedCells, town.ReservedCells);
         Assert.Equal(5, town.Dimension);
 
         // Id 0x52 = province 2, local 18: a village, even, inland; 82 % 5 = 2 -> "vil3.mif", list 2.

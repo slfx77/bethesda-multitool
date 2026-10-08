@@ -19,6 +19,24 @@ public sealed class ArenaMifSceneModelReaderTests
     /// <summary>The fixture wall: high byte equal to low byte, texture id 2 - 1 = slot 1 (WALL.IMG).</summary>
     private const ushort WallVoxel = 0x0202;
 
+    /// <summary>The images the fixture .INF names: the floor (slot 0) and the wall (slot 1).</summary>
+    private static readonly string[] FixtureImageNames = ["FLOOR.IMG", "WALL.IMG"];
+
+    /// <summary>The marker kinds in row order: the header's start, LOCK, TRIG and TARG, then the MAP1 scan.</summary>
+    private static readonly string[] ExpectedMarkerKinds = ["start", "lock", "trigger", "target", "levelUp", "door"];
+
+    /// <summary>The start point (x 320, z 160) in the document frame.</summary>
+    private static readonly float[] ExpectedStartPosition = [192f, 0f, 160f];
+
+    /// <summary>The lock's voxel center (column 1, row 2) in the document frame.</summary>
+    private static readonly float[] ExpectedLockPosition = [320f, 0f, 320f];
+
+    /// <summary>The door's voxel center (column 3, row 2) in the document frame.</summary>
+    private static readonly float[] ExpectedDoorPosition = [64f, 0f, 320f];
+
+    /// <summary>The scenes of a two-level TEST.MIF, labeled as the 3D pane labels its levels.</summary>
+    private static readonly string[] TwoLevelSceneNames = ["TEST_L00", "TEST_L01"];
+
     /// <summary>
     ///     A single wall at column 0, row 0 of a 4 x 3 map stands at the north-east corner: X from 128 (4 - 1 - 0) = 384 to
     ///     512 and Z from 0 to 128, 100 native units tall (no *CEILING). The map is asymmetric, so a mirrored reading
@@ -29,7 +47,7 @@ public sealed class ArenaMifSceneModelReaderTests
     public void Frame_PutsColumn0OnTheEastEdgeAndRow0OnTheNorthEdge()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, WallVoxel);
+        map.AddLevel().SetMap1Voxel(0, 0, WallVoxel);
 
         var document = ArenaSceneTestData.Read(map.Build(), companions: ArenaSceneTestData.Companions()).Document;
 
@@ -64,7 +82,7 @@ public sealed class ArenaMifSceneModelReaderTests
             {
                 if (column != 1 || row != 1)
                 {
-                    level.Wall(column, row, WallVoxel);
+                    level.SetMap1Voxel(column, row, WallVoxel);
                 }
             }
         }
@@ -109,13 +127,13 @@ public sealed class ArenaMifSceneModelReaderTests
     public void Textures_ResolveThroughTheInfAndPalCol_OnAConversionRead()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, WallVoxel);
+        map.AddLevel().SetMap1Voxel(0, 0, WallVoxel);
         var spy = new ArenaSceneTestData.SpyCodec();
 
         var document = ArenaSceneTestData.Read(map.Build(), companions: ArenaSceneTestData.Companions(),
             purpose: ModelReadPurpose.Conversion, codec: spy).Document;
 
-        Assert.Equal(new[] { "FLOOR.IMG", "WALL.IMG" }, document.Images.Select(static image => image.Name).Order());
+        Assert.Equal(FixtureImageNames, document.Images.Select(static image => image.Name).Order());
         Assert.All(document.Images, static image =>
         {
             Assert.NotNull(image.Source!.StandardPayload);
@@ -130,7 +148,7 @@ public sealed class ArenaMifSceneModelReaderTests
         {
             var material = document.Materials[primitive.MaterialIndex!.Value];
             Assert.NotNull(material.Texture);
-            Assert.Contains(material.Name, new[] { "FLOOR.IMG", "WALL.IMG" });
+            Assert.Contains(material.Name, FixtureImageNames);
             Assert.Equal(material.Name, document.Images[material.Texture.Value.ImageIndex].Name);
         }
     }
@@ -140,7 +158,7 @@ public sealed class ArenaMifSceneModelReaderTests
     public void Textures_InspectionDecodesNoPixel()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, WallVoxel);
+        map.AddLevel().SetMap1Voxel(0, 0, WallVoxel);
         var spy = new ArenaSceneTestData.SpyCodec();
 
         var document = ArenaSceneTestData.Read(map.Build(), companions: ArenaSceneTestData.Companions(),
@@ -161,7 +179,7 @@ public sealed class ArenaMifSceneModelReaderTests
     public void Textures_AnEncipheredInfReadsLikeAPlainOne()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, WallVoxel);
+        map.AddLevel().SetMap1Voxel(0, 0, WallVoxel);
 
         var plain = ArenaSceneTestData.Read(map.Build(), companions: ArenaSceneTestData.Companions()).Document;
         var enciphered = ArenaSceneTestData.Read(map.Build(),
@@ -185,7 +203,7 @@ public sealed class ArenaMifSceneModelReaderTests
         var map = new ArenaSceneTestData.Map(4, 3);
         map.StartPoints.Add((320, 160));
         var level = map.AddLevel();
-        level.Wall(1, 0, 0x0303).Wall(3, 2, 0xB001);
+        level.SetMap1Voxel(1, 0, 0x0303).SetMap1Voxel(3, 2, 0xB001);
         level.Locks.Add((1, 2, 7));
         level.Triggers.Add((2, 0, 0, -1));
         level.Targets.Add((3, 1));
@@ -194,12 +212,11 @@ public sealed class ArenaMifSceneModelReaderTests
 
         var row = Row(document, ArenaSceneNativeState.MarkersKind);
         var markers = row["markers"]!.AsArray().Select(static node => node!.AsObject()).ToList();
-        Assert.Equal(new[] { "start", "lock", "trigger", "target", "levelUp", "door" },
-            markers.Select(static marker => marker["kind"]!.GetValue<string>()));
-        Assert.Equal(new[] { 192f, 0f, 160f }, Position(markers[0]));
+        Assert.Equal(ExpectedMarkerKinds, markers.Select(static marker => marker["kind"]!.GetValue<string>()));
+        Assert.Equal(ExpectedStartPosition, Position(markers[0]));
         Assert.Equal(2, markers[0]["column"]!.GetValue<int>());
         Assert.Equal(1, markers[0]["row"]!.GetValue<int>());
-        Assert.Equal(new[] { 320f, 0f, 320f }, Position(markers[1]));
+        Assert.Equal(ExpectedLockPosition, Position(markers[1]));
         Assert.Equal(7, markers[1]["lockLevel"]!.GetValue<int>());
         Assert.True(markers[2]["text"]!["hasText"]!.GetValue<bool>());
         Assert.Equal(-1, markers[2]["soundIndex"]!.GetValue<int>());
@@ -207,7 +224,7 @@ public sealed class ArenaMifSceneModelReaderTests
         Assert.Equal(1, markers[4]["column"]!.GetValue<int>());
         Assert.Equal(0, markers[4]["row"]!.GetValue<int>());
         Assert.Equal(2, markers[4]["textureId"]!.GetValue<int>());
-        Assert.Equal(new[] { 64f, 0f, 320f }, Position(markers[5]));
+        Assert.Equal(ExpectedDoorPosition, Position(markers[5]));
         Assert.Contains(document.Diagnostics, static d => d.Code == ArenaSceneDiagnostics.MarkersNative);
         var markerLayer = Assert.Single(document.LayerSets,
             static layer => layer.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Markers));
@@ -225,12 +242,12 @@ public sealed class ArenaMifSceneModelReaderTests
     public void Levels_EachIsASceneAndTheStartingLevelIsTheDefault(int startingLevel, int expected)
     {
         var map = new ArenaSceneTestData.Map(2, 2) { StartingLevel = startingLevel };
-        map.AddLevel().Wall(0, 0, WallVoxel);
-        map.AddLevel().Wall(1, 1, WallVoxel);
+        map.AddLevel().SetMap1Voxel(0, 0, WallVoxel);
+        map.AddLevel().SetMap1Voxel(1, 1, WallVoxel);
 
         var document = ArenaSceneTestData.Read(map.Build(), companions: ArenaSceneTestData.Companions()).Document;
 
-        Assert.Equal(new[] { "TEST_L00", "TEST_L01" }, document.Scenes.Select(static scene => scene.Name));
+        Assert.Equal(TwoLevelSceneNames, document.Scenes.Select(static scene => scene.Name));
         Assert.Equal(expected, document.DefaultSceneIndex);
         Assert.Equal(2, document.Meshes.Count);
         Assert.Equal(2, document.NativeStates.Count(static state => state.Kind == ArenaSceneNativeState.LevelKind));
@@ -245,9 +262,9 @@ public sealed class ArenaMifSceneModelReaderTests
     public void Inf_AMissingInfLeavesTheLevelUntexturedAndADefaultIsStated()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, WallVoxel);
+        map.AddLevel().SetMap1Voxel(0, 0, WallVoxel);
         var city = new ArenaSceneTestData.Map(4, 3);
-        city.AddLevel(null).Wall(0, 0, WallVoxel);
+        city.AddLevel(null).SetMap1Voxel(0, 0, WallVoxel);
 
         var missing = ArenaSceneTestData.Read(map.Build()).Document;
         var defaulted = ArenaSceneTestData.Read(city.Build()).Document;
@@ -312,7 +329,7 @@ public sealed class ArenaMifSceneModelReaderTests
     {
         var map = new ArenaSceneTestData.Map(4, 3);
         var level = map.AddLevel();
-        level.Wall(0, 0, WallVoxel).Wall(2, 1, 0x8003);
+        level.SetMap1Voxel(0, 0, WallVoxel).SetMap1Voxel(2, 1, 0x8003);
         level.Locks.Add((0, 0, 1));
         level.Extra.Add(("FLAT", [1, 2, 3]));
 
@@ -339,7 +356,7 @@ public sealed class ArenaMifSceneModelReaderTests
     private static byte[] MapWithOneWall()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, WallVoxel);
+        map.AddLevel().SetMap1Voxel(0, 0, WallVoxel);
         return map.Build();
     }
 

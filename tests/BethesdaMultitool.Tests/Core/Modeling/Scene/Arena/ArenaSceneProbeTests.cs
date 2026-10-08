@@ -114,14 +114,15 @@ public sealed class ArenaSceneProbeTests
     [Fact]
     public void Registry_ClaimsArenaFilesOnlyThroughTheArenaReaders()
     {
+        var cancellationToken = TestContext.Current.CancellationToken;
         var registry = BethesdaSceneRegistration.CreateReaders();
         Assert.Single(registry.Registrations, static r => r.FormatId == ArenaSceneFormat.MifFormatId);
         Assert.Single(registry.Registrations, static r => r.FormatId == ArenaSceneFormat.RmdFormatId);
         var map = OneLevelMap();
         var rmd = ArenaSceneTestData.RawRmd(5);
 
-        var mapSelection = registry.Probe(Candidate(map, "maps/TEST.MIF", map.Length, true));
-        var rmdSelection = registry.Probe(Candidate(rmd, "WILD001.RMD", rmd.Length, true));
+        var mapSelection = registry.Probe(Candidate(map, "maps/TEST.MIF", map.Length, true), cancellationToken);
+        var rmdSelection = registry.Probe(Candidate(rmd, "WILD001.RMD", rmd.Length, true), cancellationToken);
 
         Assert.Equal(ModelSourceSelectionKind.Supported, mapSelection.Kind);
         Assert.Equal(ArenaSceneFormat.MifFormatId, Assert.Single(mapSelection.Matches).FormatId);
@@ -129,9 +130,9 @@ public sealed class ArenaSceneProbeTests
         Assert.Equal(ModelSourceSelectionKind.Supported, rmdSelection.Kind);
         Assert.Equal(ArenaSceneFormat.RmdFormatId, Assert.Single(rmdSelection.Matches).FormatId);
         Assert.Equal(ModelSourceSelectionKind.NotAModel,
-            registry.Probe(Candidate(rmd, "probe/candidate.bin", rmd.Length, true)).Kind);
+            registry.Probe(Candidate(rmd, "probe/candidate.bin", rmd.Length, true), cancellationToken).Kind);
         Assert.Equal(ModelSourceSelectionKind.NotAModel,
-            registry.Probe(Candidate(new byte[512], "probe/WILD009.RMD", 512, true)).Kind);
+            registry.Probe(Candidate(new byte[512], "probe/WILD009.RMD", 512, true), cancellationToken).Kind);
 
         var level = new Bs6TestLevelBuilder().Build();
         var rgm = RedguardSceneTestInstall.Map();
@@ -151,7 +152,7 @@ public sealed class ArenaSceneProbeTests
     private static byte[] OneLevelMap()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, 0x0202);
+        map.AddLevel().SetMap1Voxel(0, 0, 0x0202);
         return map.Build();
     }
 

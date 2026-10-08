@@ -325,7 +325,7 @@ internal static class ArenaSceneTestData
         public List<(string Tag, byte[] Payload)> Extra { get; } = [];
 
         /// <summary>Sets one MAP1 voxel, creating the plane.</summary>
-        public Level Wall(int column, int row, ushort value)
+        public Level SetMap1Voxel(int column, int row, ushort value)
         {
             Map1 ??= new ushort[Width * Depth];
             Map1[column + row * Width] = value;

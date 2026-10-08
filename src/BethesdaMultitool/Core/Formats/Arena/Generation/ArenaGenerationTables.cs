@@ -543,7 +543,7 @@ internal sealed class ArenaGenerationTables
             return (variations, codes, twoDigit, oneDigit, thresholds);
         }
 
-        public IReadOnlyList<string> ReadInfNames(int offset, int count, string what)
+        public string[] ReadInfNames(int offset, int count, string what)
         {
             var names = new string[count];
             for (var i = 0; i < count; i++)
@@ -562,7 +562,7 @@ internal sealed class ArenaGenerationTables
             return names;
         }
 
-        public IReadOnlyList<byte> ReadClimateValues()
+        public byte[] ReadClimateValues()
         {
             var values = _image.AsSpan(_data + _build.ClimateValues, ClimateCount).ToArray();
             if (values.Distinct().Count() != ClimateCount)
@@ -573,7 +573,7 @@ internal sealed class ArenaGenerationTables
             return values;
         }
 
-        public IReadOnlyList<ArenaWildernessBlockList> ReadWildernessLists()
+        public List<ArenaWildernessBlockList> ReadWildernessLists()
         {
             // The entries run until the first list begins: 217B:0506 walks (weight, pointer)
             // pairs and the lists follow the pairs (v1.07 0x3900 + 5 x 4 = 0x3914).
@@ -622,7 +622,7 @@ internal sealed class ArenaGenerationTables
             return name;
         }
 
-        public IReadOnlyList<ushort> ReadQuarterOffsets()
+        public ushort[] ReadQuarterOffsets()
         {
             var offsets = new ushort[QuarterCount];
             for (var i = 0; i < QuarterCount; i++)

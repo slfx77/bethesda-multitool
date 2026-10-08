@@ -147,7 +147,7 @@ internal static class ArenaSceneReading
 
         native.AddRange(textures.Rows());
         var diagnostics = new List<SceneDiagnostic>(inputs.SourceDiagnostics);
-        diagnostics.AddRange(Diagnostics(inputs, results, textures, flats, markers));
+        diagnostics.AddRange(Diagnostics(results, textures, flats, markers));
         var document = new ModelDocument(inputs.FormatId, inputs.Name, scenes, nodes, meshes,
             materials: textures.Materials, images: textures.Images, samplers: textures.Samplers,
             defaultSceneIndex: Math.Clamp(inputs.DefaultLevel, 0, scenes.Count - 1),
@@ -160,9 +160,8 @@ internal static class ArenaSceneReading
         return (document, results);
     }
 
-    private static List<SceneDiagnostic> Diagnostics(ArenaSceneInputs inputs,
-        IReadOnlyList<ArenaSceneLevelResult> results, ArenaSceneTextures textures, int flats,
-        IReadOnlyDictionary<string, int>? markers)
+    private static List<SceneDiagnostic> Diagnostics(IReadOnlyList<ArenaSceneLevelResult> results,
+        ArenaSceneTextures textures, int flats, IReadOnlyDictionary<string, int>? markers)
     {
         var culture = CultureInfo.InvariantCulture;
         var diagnostics = new List<SceneDiagnostic>

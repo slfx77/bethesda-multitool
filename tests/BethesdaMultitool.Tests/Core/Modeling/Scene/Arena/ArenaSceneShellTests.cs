@@ -132,7 +132,7 @@ public sealed class ArenaSceneShellTests : IDisposable
     private string Install()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
-        map.AddLevel().Wall(0, 0, 0x0202);
+        map.AddLevel().SetMap1Voxel(0, 0, 0x0202);
         var bytes = map.Build();
         File.WriteAllBytes(Path.Combine(_directory, "GLOBAL.BSA"), ArenaSceneTestData.GlobalBsa(
             ("TEST.INF", ArenaSceneTestData.EncipheredInf()), ("FLOOR.IMG", ArenaSceneTestData.Wall(1)),
