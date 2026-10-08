@@ -42,16 +42,29 @@ What the oracle compares, and with which bound:
 * Skin palettes: joint world times inverse bind against the bone's engine world times its NiSkinData skin-to-bone
   transform, the inverse bind compared bit for bit with ``float32(s * R)`` and the stored translation. The
   deformation-space factor ``C = ShapeWorld * O * inverse(RootParentWorld)`` (O the NiSkinData overall transform) is
-  measured: the GLB and the package omit it, and whether the engine applies it is not read (RE-29 answer 10 only
-  locates NiSkinInstance::GetWorldToSkinTransform), so a palette is proved only when C is the identity within its
-  float32 storage bound, where both readings agree.
+  measured; the GLB and the package omit it. The skinned draw is read (``docs/formats/fnv-skinned-draw-20261008.md``,
+  investigator and independent verifier 2026-10-08, X360 MemDebug, FNV PC 1.4.0.525 and FO3 PC): a skinned shape drawn
+  with a Bethesda shader is positioned as ``sum_i w_i (BoneWorld_i SkinToBone_i) v``; CalculateBoneMatrices is called
+  with bWorldSpaceBones = 1 at all 12 Bethesda call sites, which skips ``kWorld * WorldToSkin``, and the vertex shader's
+  SkinWorld is the identity, so neither C nor the shape's world enters (``SKINNED_RULE_VERIFIED``). C is therefore
+  proved irrelevant where that draw is established (the FO3/FNV engine, a Bethesda shader property, an NiSkinPartition:
+  ``native_rigid_nif.NifScene.bethesda_skinned_draw``); elsewhere a palette is proved only when C is the identity within
+  its float32 storage bound, where every read path agrees. ``SKINNED_RULE_APPLIES_C`` is the refuted near miss (the
+  Gamebryo default and CPU Deform paths, ``C sum_i w_i (...) v``), kept so the self-check can show that a shape with
+  C != I fails under it and passes under the verified rule.
+* Skinned normals, where that draw is established: the vertex shader computes ``normalize(sum_i w_i (s_i R_i) n)``
+  with ``s_i R_i`` the 3x3 of ``BoneWorld_i SkinToBone_i`` (scale included, no inverse transpose; FNV PC
+  ``shaderpackage019.sdp SLS2003.vso``), so the output's skinned normal is evaluated under that rule from its own
+  palette, joints, weights and stored normal, and compared with the engine's from the walked bone worlds, NiSkinData and
+  the stored source normal (``compare_skinned_normals``). The vertex weights are the output's own on both sides (hops B
+  and C compare them with the dump; this oracle does not read the source lanes).
 * NiCamera nodes: the output carries the stored local times the camera presentation basis P (an exact column
   permutation, ``hop_r.nif_camera_basis``), restated from the reverse-engineered camera axes, not from the reader.
 * Positions: output world times output position against reference world times the stored source vertex (read from
-  the NiGeometryData arrays by this oracle), bounded by the propagated world bound applied to |p|. Normals: the output
-  direction ``normalize(inverse(M)^T n)`` (glTF) against BOTH candidate engine rules, ``normalize(M n)`` and
-  ``normalize(inverse(M)^T n)``; the engine's normal rule is not read, so a direction is proved only where the two
-  candidates agree within the allowance. A chain of TRS-lowered nodes qualifies (each carries 8 E in its rotation
+  the NiGeometryData arrays by this oracle), bounded by the propagated world bound applied to |p|. Unskinned normals:
+  the output direction ``normalize(inverse(M)^T n)`` (glTF) against BOTH candidate engine rules, ``normalize(M n)`` and
+  ``normalize(inverse(M)^T n)``; the engine's unskinned normal rule is not read, so a direction is proved only where
+  the two candidates agree within the allowance. A chain of TRS-lowered nodes qualifies (each carries 8 E in its rotation
   allowance, more than the roughly 2 E the candidates differ by); a chain through a linear-slot node (E above the TRS
   rule's 1e-5, stored bit for bit, so no allowance) generally does not, and stays unproved.
 
@@ -70,6 +83,12 @@ U64 = 2.0 ** -53
 TRS_ORTHONORMAL_TOLERANCE = 1e-5  # the cut-1a TRS rule (docs/design/cut1a-nif-reader-plan-20260924.md, "TRS rule")
 IDENTITY16 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 UNSUPPORTED = 'unsupported-verification'
+# The skinned-draw rules hop R can evaluate (module notes). The verified one is the default everywhere; the other is
+# the refuted near miss, selected only by the self-check to prove a shape with C != I can fail.
+SKINNED_RULE_VERIFIED = 'overall-excluded'
+SKINNED_RULE_APPLIES_C = 'overall-applied'
+SKINNED_RULES = (SKINNED_RULE_VERIFIED, SKINNED_RULE_APPLIES_C)
+DEFORMATION_FACTOR = 'deformation-factor'  # mismatch kind: the rule under test applies C and the output omits it
 
 
 def gamma(n, u=U64):
@@ -479,12 +498,131 @@ def compare_normals(G, D, N, chain_E, normals):
 # Skin palettes
 # ---------------------------------------------------------------------------------------------------------------
 
+def deformation_factor_matrix(shape_world, overall, root_world):
+    """C = ShapeWorld * O * inverse(RootParentWorld) in float64 (O the NiSkinData overall transform). The CPU Deform
+    path and the Gamebryo default path draw C K v; the Bethesda skinned draw draws K v (module notes)."""
+    return shape_world @ overall.column4() @ np.linalg.inv(root_world)
+
+
+def factor_magnitude(C):
+    """(translation length, rotation angle in degrees, uniform scale) of C's affine part: the scale as the cube root of
+    the linear determinant, the angle of the linear part divided by it (arccos((trace - 1) / 2), clamped)."""
+    linear = np.asarray(C, dtype=np.float64)[:3, :3]
+    det = float(np.linalg.det(linear))
+    scale = math.copysign(abs(det) ** (1.0 / 3.0), det) if det else 0.0
+    rotation = linear / scale if scale else linear
+    cosine = max(-1.0, min(1.0, (float(np.trace(rotation)) - 1.0) / 2.0))
+    return float(np.linalg.norm(np.asarray(C, dtype=np.float64)[:3, 3])), math.degrees(math.acos(cosine)), scale
+
+
+def skinned_positions(palettes, joints, weights, positions):
+    """Per vertex sum_l w_l (P[j_l] (p, 1)), the skinned world position under the verified rule (float64)."""
+    p = np.asarray(positions, dtype=np.float64).reshape(-1, 3)
+    count = len(p)
+    joints = np.asarray(joints, dtype=np.int64).reshape(count, -1)
+    weights = np.asarray(weights, dtype=np.float64).reshape(count, -1)
+    safe = np.where((weights != 0) & (joints >= 0) & (joints < len(palettes)), joints, 0)
+    hom = np.concatenate([p, np.ones((count, 1))], axis=1)
+    blended = np.einsum('vl,vlij->vij', weights, np.asarray(palettes, dtype=np.float64)[safe])
+    return np.einsum('vij,vj->vi', blended, hom)[:, :3]
+
+
+def compare_skinned_normals(ref_palettes, out_palettes, bounds, joints, weights, n_src, n_out, C=None):
+    """(status, data): the skinned normal under the engine's read rule ``normalize(sum_i w_i (s_i R_i) n)``.
+
+    ``ref_palettes`` (J, 4, 4) are the engine palettes ``BoneWorld_k SkinToBone_k`` (exact algebra), ``out_palettes``
+    the output's ``JointWorld_k InverseBind_k`` and ``bounds`` the per-joint bound of ``|out - ref|`` the palette check
+    proved; ``joints`` and ``weights`` (V, L) are the output's influences (palette slots), ``n_src`` the stored source
+    normals (None when the source arrays were not read; the output's are used) and ``n_out`` the output's. ``C`` (4x4,
+    the refuted 'C applied' rule only) multiplies the engine side.
+
+    Per vertex the engine direction is ``normalize(C3 M_ref n_src)`` and the output's ``normalize(M_out n_out)``, both
+    M = sum_l w_l P[j_l][:3, :3]. Allowance: ``2 (|dM|_F + |M_ref|_F |n_src - n_out|) / |M_ref n_src| + 8 u`` plus the
+    float64 evaluation, dM = sum_l |w_l| bound[j_l]: a direction moves by at most twice the perturbation of the vector over
+    its length. status 'pass', 'fail' (a vertex misses the engine direction, or a weighted joint lies outside the palette)
+    or 'unproved' (a vertex whose allowance would exceed 2e-3: its blend sends the normal to nearly zero).
+    ``maximumInverseTransposeSpread`` records, not gated, how far ``normalize(inverse(M_out)^T n_out)`` (the rule some
+    glTF consumers apply to skinned normals) lies from the output's engine-rule direction."""
+    n_out = np.asarray(n_out, dtype=np.float64).reshape(-1, 3)
+    count = len(n_out)
+    joints = np.asarray(joints, dtype=np.int64).reshape(count, -1)
+    weights = np.asarray(weights, dtype=np.float64).reshape(count, -1)
+    palette_count = len(ref_palettes)
+    used = weights != 0
+    outside = used & ((joints < 0) | (joints >= palette_count))
+    data = {'normals': int(count)}
+    if outside.any():
+        vertex = int(np.argwhere(outside)[0][0])
+        data.update({'offender': vertex, 'reason': 'vertex %d weights joint %d outside the %d-joint palette'
+                     % (vertex, int(joints[vertex][outside[vertex]][0]), palette_count)})
+        return 'fail', data
+    safe = np.where(used, joints, 0)
+    R3 = np.asarray(ref_palettes, dtype=np.float64)[:, :3, :3]
+    O3 = np.asarray(out_palettes, dtype=np.float64)[:, :3, :3]
+    B3 = np.asarray(bounds, dtype=np.float64)[:, :3, :3]
+    M_ref = np.einsum('vl,vlij->vij', weights, R3[safe])
+    M_out = np.einsum('vl,vlij->vij', weights, O3[safe])
+    dM = np.einsum('vl,vlij->vij', np.abs(weights), B3[safe])
+    magnitude = (np.einsum('vl,vlij->vij', np.abs(weights), np.abs(R3[safe]))
+                 + np.einsum('vl,vlij->vij', np.abs(weights), np.abs(O3[safe])))
+    M_eng = M_ref if C is None else np.einsum('ij,vjk->vik', np.asarray(C, dtype=np.float64)[:3, :3], M_ref)
+    n_ref = n_out if n_src is None else np.asarray(n_src, dtype=np.float64).reshape(-1, 3)
+    unit_out, keep_out = unit_rows(n_out)
+    unit_ref, keep_ref = unit_rows(n_ref)
+    keep = keep_out & keep_ref
+    data['zeroNormalsSkipped'] = int((~keep).sum())
+    if not keep.any():
+        return 'pass', data
+    eng = np.einsum('vij,vj->vi', M_eng, unit_ref)
+    out = np.einsum('vij,vj->vi', M_out, unit_out)
+    eng_length = np.linalg.norm(eng, axis=1)
+    out_length = np.linalg.norm(out, axis=1)
+    frob = lambda m: np.sqrt(np.sum(m * m, axis=(1, 2)))  # noqa: E731
+    retention = np.linalg.norm(unit_ref - unit_out, axis=1)
+    numerator = frob(dM) + frob(M_eng) * retention + gamma(8) * frob(magnitude)
+    # A vertex whose allowance would exceed 2e-3 (its blend sends the normal to nearly zero, or the bound is too loose
+    # to fix a direction) cannot be judged.
+    singular = keep & ((eng_length <= 1e3 * numerator) | (out_length == 0))
+    data['singularVertices'] = int(singular.sum())
+    judged = keep & ~singular
+    if not judged.any():
+        data['reason'] = 'no vertex has a defined direction within a 2e-3 allowance'
+        return 'unproved', data
+    dir_eng = eng[judged] / eng_length[judged, None]
+    dir_out = out[judged] / out_length[judged, None]
+    deviation = np.linalg.norm(dir_out - dir_eng, axis=1)
+    allowance = 2.0 * numerator[judged] / eng_length[judged] + 8.0 * U32 + 1e-12
+    ratio = deviation / allowance
+    data.update({'judged': int(judged.sum()), 'maximumDirectionDeviation': float(deviation.max()),
+                 'maximumAllowanceRatio': float(ratio.max())})
+    spread = 0.0
+    determinants = np.linalg.det(M_out[judged])
+    regular = np.abs(determinants) > 1e-12
+    if regular.any():
+        inverse_t = np.transpose(np.linalg.inv(M_out[judged][regular]), (0, 2, 1))
+        it_dir, it_keep = unit_rows(np.einsum('vij,vj->vi', inverse_t, unit_out[judged][regular]))
+        if it_keep.any():
+            spread = float(np.max(np.linalg.norm(it_dir[it_keep] - dir_out[regular][it_keep], axis=1)))
+    data['maximumInverseTransposeSpread'] = spread
+    if np.any(deviation > allowance):
+        worst = int(np.argmax(deviation - allowance))
+        data['offender'] = int(np.nonzero(judged)[0][worst])
+        data['allowance'] = float(allowance[worst])
+        data['deviation'] = float(deviation[worst])
+        return 'fail', data
+    if singular.any():
+        data['reason'] = ('%d vertices have no direction defined within a 2e-3 allowance (the blend sends the normal to '
+                          'nearly zero)' % int(singular.sum()))
+        return 'unproved', data
+    return 'pass', data
+
+
 def deformation_factor(shape_world, overall, root_world):
     """(max |C - I| linear, max |C - I| translation, allowance) for C = ShapeWorld * O * inverse(RootParentWorld), the
     factor the GLB and the package omit. The allowance is the float32 storage error of three stored transforms whose
     product should cancel: 64 u per linear entry and 64 u (1 + |t| magnitudes) per translation entry."""
     O = overall.column4()
-    C = shape_world @ O @ np.linalg.inv(root_world)
+    C = deformation_factor_matrix(shape_world, overall, root_world)
     residual = C - np.eye(4)
     scale_t = 1.0 + float(np.max(np.abs(shape_world[:3, 3]))) + float(np.max(np.abs(O[:3, 3]))) + float(np.max(np.abs(root_world[:3, 3])))
     allowance_linear = 64.0 * U32

@@ -12,6 +12,14 @@ For any other format no engine composition rule is recorded, so a retained node 
 absent: every ancestor's local is the identity in the document AND in the output, so the world is the node's own
 local in any arithmetic. Everything else is ``unsupported-verification``.
 
+Skinned shapes (NIF): the palettes are proved per joint, and the deformation factor C = ShapeWorld O inverse(RootParent)
+is classified per shape binding. C = I passes under every read path; C != I passes when the verified Bethesda skinned
+draw is established for the shape (FO3/FNV file, a Bethesda shader property, an NiSkinPartition), because that draw
+excludes C (``docs/formats/fnv-skinned-draw-20261008.md``), and is unproved otherwise. Where that draw is established,
+the skinned normals are compared under its read rule normalize(sum w (s R) n) (``native_rigid.compare_skinned_normals``).
+``run(..., skinned_rule=native_rigid.SKINNED_RULE_APPLIES_C)`` evaluates the refuted near miss instead (C applied), under
+which a shape with C != I FAILS (kind ``deformation-factor``): the self-check's proof that the factor check can fail.
+
 Rigid skin bindings (``rigidSkinBinding``, the literal scope of hop B's guard) are checked in every format: the output
 must keep the node as the immediate child of its palette joint with the selected inverse bind (or the identity for
 JointLocalIdentity) stored bit for bit, so the output world is exactly the palette composite the document declares;
@@ -93,9 +101,15 @@ def nif_camera_basis(local):
 
 
 class Native:
-    """The native side of one document."""
+    """The native side of one document. ``skinned_rule`` is the skinned-draw rule the skin checks evaluate
+    (``native_rigid.SKINNED_RULE_VERIFIED`` everywhere but the self-check, which also runs the refuted
+    ``SKINNED_RULE_APPLIES_C``)."""
 
-    def __init__(self, sample, dump):
+    def __init__(self, sample, dump, skinned_rule=nr.SKINNED_RULE_VERIFIED):
+        if skinned_rule not in nr.SKINNED_RULES:
+            raise OracleError('unknown skinned-draw rule %r' % (skinned_rule,))
+        self.skinned_rule = skinned_rule
+        self.platform = sample.get('platform')
         self.dump = dump
         self.nodes = dump.nodes
         self.parents = document_parents(self.nodes)
@@ -255,23 +269,40 @@ class OutputView:
         return None if binds is None else np.asarray([[np.float32(v) for v in m] for m in binds], dtype=np.float32)
 
     def primitives(self, mesh_index):
-        """[(positions, normals or None)] of one mesh."""
+        """[(positions, normals or None, joints or None, weights or None)] of one mesh; joints and weights are (V, L)
+        palette slots and weights (glTF: every JOINTS_n / WEIGHTS_n set side by side, normalized integers converted;
+        package: the ``influences`` streams)."""
         out = []
         mesh = self.meshes[mesh_index]
         for primitive in mesh.get('primitives') or []:
+            joints = weights = None
             if self.kind == 'glb':
                 attributes = primitive.get('attributes') or {}
                 positions = self.accessor(attributes['POSITION']) if 'POSITION' in attributes else None
                 normals = self.accessor(attributes['NORMAL']) if 'NORMAL' in attributes else None
+                sets = 0
+                while 'JOINTS_%d' % sets in attributes and 'WEIGHTS_%d' % sets in attributes:
+                    sets += 1
+                if sets:
+                    joints = np.concatenate([np.asarray(self.accessor(attributes['JOINTS_%d' % k]), dtype=np.int64)
+                                             for k in range(sets)], axis=1)
+                    weights = np.concatenate([np.asarray(self.accessor(attributes['WEIGHTS_%d' % k], normalize=True),
+                                                         dtype=np.float64) for k in range(sets)], axis=1)
             else:
                 positions = self.stream(primitive['position']) if primitive.get('position') else None
                 normals = self.stream(primitive['normal']) if primitive.get('normal') else None
-            out.append((positions, normals))
+                influences = primitive.get('influences') or primitive.get('skin')
+                if influences and influences.get('joints') and influences.get('weights'):
+                    lanes = int(influences.get('influencesPerVertex') or 0)
+                    if lanes > 0:
+                        joints = np.asarray(self.stream(influences['joints']), dtype=np.int64).reshape(-1, lanes)
+                        weights = np.asarray(self.stream(influences['weights']), dtype=np.float64).reshape(-1, lanes)
+            out.append((positions, normals, joints, weights))
         return out
 
 
 def glb_view(label, glb, glb_json, count):
-    return OutputView.from_glb(label, glb_json, count, lambda index: glb.accessor(index))
+    return OutputView.from_glb(label, glb_json, count, lambda index, normalize=False: glb.accessor(index, normalize))
 
 
 def retained_glb(dump, selection):
@@ -411,8 +442,8 @@ def evaluate(result, native, view, retained, source_skins):
         else:
             worlds.skip('no retained node has a proved chain')
 
-    skin_checks(result, checks, native, view, source_skins, out_chain)
-    geometry_check(result, checks, native, view, retained, out_chain)
+    skin_state = skin_checks(result, checks, native, view, source_skins, out_chain)
+    geometry_check(result, checks, native, view, retained, out_chain, skin_state)
     return checks
 
 
@@ -521,19 +552,27 @@ def composition_free_check(result, checks, native, view, retained):
              'arithmetic' % composed)
 
 
+FACTOR_CHECK = ('[%s] skin deformation-space factor C = ShapeWorld O inverse(RootParent): the identity, or excluded by the '
+                'verified skinned draw')
+
+
 def skin_checks(result, checks, native, view, source_skins, out_chain):
+    """The palette and deformation-factor checks of one output. Returns the skin state the skinned-normal check reads:
+    {output skin index: {'ref', 'out', 'bound' (J, 4, 4) arrays, 'rows': {shape node: factor row}}} for every skin whose
+    palette was proved."""
     palettes = result.check('[%s] skin palettes against NiSkinData and the walked bone worlds' % view.label)
-    factor = result.check('[%s] skin deformation-space factor ShapeWorld O inverse(RootParent) is the identity' % view.label)
+    factor = result.check(FACTOR_CHECK % view.label)
     checks['palettes'] = palettes
     checks['factor'] = factor
+    state_out = {}
     if not view.skins:
         palettes.skip('no skins')
         factor.skip('no skins')
-        return
+        return state_out
     if len(view.skins) != len(source_skins):
         palettes.fail(Mismatch('skins', 'count', '%s has %d skins, the selection %d' % (view.label, len(view.skins), len(source_skins))))
         factor.skip('skin count differs')
-        return
+        return state_out
     worst, worst_ratio, joints, factor_rows = 0.0, 0.0, 0, []
     for output_index, source in enumerate(source_skins):
         skin_json = view.skins[output_index]
@@ -543,36 +582,37 @@ def skin_checks(result, checks, native, view, source_skins, out_chain):
         where = 'skins/%d' % output_index
         if out_joints != joint_nodes:
             palettes.fail(Mismatch(where, 'joints', 'output joints %r, document %r' % (out_joints[:8], joint_nodes[:8])))
-            return
+            return state_out
         claim = native.skin_claims.get(source)
         if claim is None:
             palettes.fail(Mismatch(where, nr.UNSUPPORTED, 'the document names no NiSkinInstance for skin %d' % source))
-            return
+            return state_out
         walked = native.scene.skin(claim.get('skinInstance'))
         if walked is None or walked['data'] != claim.get('skinData'):
             palettes.fail(Mismatch(where, nr.UNSUPPORTED, 'the walked file has no skin instance %r with data %r'
                                    % (claim.get('skinInstance'), claim.get('skinData'))))
-            return
+            return state_out
         bone_blocks = [native.correspondence.block.get(j) for j in joint_nodes]
         if bone_blocks != walked['bones']:
             palettes.fail(Mismatch(where, 'joints', 'document joints walk to blocks %r, the skin instance lists %r'
                                    % (bone_blocks[:8], walked['bones'][:8])))
-            return
+            return state_out
         binds = view.inverse_binds(skin_json)
         if binds is None or len(binds) != len(joint_nodes):
             palettes.fail(Mismatch(where, 'inverseBinds', 'missing or miscounted inverse binds'))
-            return
+            return state_out
+        refs, outs, bounds = [], [], []
         for k, joint in enumerate(joint_nodes):
             bone = walked['boneTransforms'][k]
             expected = nr.expected_inverse_bind_bits(bone)
             if binds[k].view(np.uint32).tolist() != expected.view(np.uint32).tolist():
                 palettes.fail(Mismatch('%s/inverseBinds/%d' % (where, k), 'bits', 'stored %r, NiSkinData gives %r'
                                        % ([float(v) for v in binds[k][:4]], [float(v) for v in expected[:4]])))
-                return
+                return state_out
             state = out_chain.get(joint)
             if state is None:
                 palettes.fail(Mismatch('%s/joints/%d' % (where, k), nr.UNSUPPORTED, 'joint node %d has no proved world' % joint))
-                return
+                return state_out
             ibm4 = binds[k].astype(np.float64).reshape(4, 4).T
             stb4 = bone.column4()
             allowance = np.abs(ibm4 - stb4)
@@ -586,45 +626,143 @@ def skin_checks(result, checks, native, view, source_skins, out_chain):
             joints += 1
             if not np.all(diff <= bound[:3, :]):
                 palettes.fail(Mismatch('%s/joints/%d' % (where, k), 'palette', 'palette differs by %.3g beyond its bound' % float(diff.max())))
-                return
+                return state_out
+            refs.append(ref_palette)
+            outs.append(out_palette)
+            bounds.append(bound)
+        skin_state = {'ref': np.asarray(refs).reshape(-1, 4, 4), 'out': np.asarray(outs).reshape(-1, 4, 4),
+                      'bound': np.asarray(bounds).reshape(-1, 4, 4), 'rows': {}}
+        state_out[output_index] = skin_state
         # Deformation-space factor, per shape that binds this skin.
         root_block = walked['skeletonRoot']
         root_nodes = [n for n, b in native.correspondence.block.items() if b == root_block and n in native.chain]
         shapes = [n for n, node in enumerate(native.nodes) if node.get('skinIndex') == source and n in native.chain]
         for shape in shapes:
-            if not root_nodes:
-                factor_rows.append({'skin': source, 'shape': shape, 'status': 'unproved', 'reason': 'skeleton root has no proved world'})
-                continue
-            linear, translation, allow_linear, allow_t = nr.deformation_factor(native.chain[shape].N, walked['overall'],
-                                                                                native.chain[root_nodes[0]].N)
-            factor_rows.append({'skin': source, 'shape': shape, 'linearResidual': linear, 'translationResidual': translation,
-                                'linearAllowance': allow_linear, 'translationAllowance': allow_t,
-                                'status': 'identity' if linear <= allow_linear and translation <= allow_t else 'unproved'})
+            row = factor_row(native, source, shape, walked, root_nodes)
+            factor_rows.append(row)
+            skin_state['rows'][shape] = row
     palettes.data.update({'joints': joints, 'maximumDeviation': worst, 'maximumBoundRatio': worst_ratio})
     palettes.ok('%d joints: inverse binds bit for bit from NiSkinData, palettes within their bound (worst %.3g, %.2f of it)'
                 % (joints, worst, worst_ratio))
-    factor.data['rows'] = factor_rows
-    bad = [row for row in factor_rows if row['status'] != 'identity']
-    if bad:
-        row = bad[0]
-        factor.fail(Mismatch('skins/%d' % row['skin'], nr.UNSUPPORTED,
-                             'shape node %d: C differs from the identity by %s; the output omits C and whether the engine applies '
-                             'it is not read' % (row['shape'], row.get('reason') or '%.3g linear, %.3g translation (allowance %.3g, %.3g)'
-                                                 % (row['linearResidual'], row['translationResidual'], row['linearAllowance'],
-                                                    row['translationAllowance']))))
-    elif factor_rows:
-        factor.ok('%d shape bindings: C is the identity within its float32 storage bound, so applying or ignoring it agree'
-                  % len(factor_rows))
+    factor_verdict(factor, native, factor_rows)
+    return state_out
+
+
+def factor_row(native, source, shape, walked, root_nodes):
+    """One shape binding's deformation factor C, its draw classification and its status under ``native.skinned_rule``:
+    'identity' (C = I within its float32 storage bound: every read path agrees), 'excluded' (C != I, the verified
+    Bethesda skinned draw is established for the shape, so C is not part of the engine draw), 'unproved' (C != I and
+    that draw is not established) or 'applied-omitted' (the refuted rule under test applies C, which the output omits)."""
+    block = native.correspondence.block.get(shape)
+    draw = native.scene.bethesda_skinned_draw(block, walked, native.platform)
+    row = {'skin': source, 'shape': shape, 'bethesdaDraw': draw}
+    if not root_nodes:
+        row.update(status='unproved', category='skeleton root has no proved world', reason='skeleton root has no proved world')
+        return row
+    shape_world, root_world = native.chain[shape].N, native.chain[root_nodes[0]].N
+    linear, translation, allow_linear, allow_t = nr.deformation_factor(shape_world, walked['overall'], root_world)
+    C = nr.deformation_factor_matrix(shape_world, walked['overall'], root_world)
+    length, degrees, scale = nr.factor_magnitude(C)
+    row.update({'linearResidual': linear, 'translationResidual': translation, 'linearAllowance': allow_linear,
+                'translationAllowance': allow_t, 'translationLength': length, 'rotationDegrees': degrees, 'scale': scale,
+                'C': C})
+    if linear <= allow_linear and translation <= allow_t:
+        row['status'] = 'identity'
+    elif native.skinned_rule == nr.SKINNED_RULE_APPLIES_C:
+        row['status'] = 'applied-omitted'
+    elif draw['established']:
+        row['status'] = 'excluded'
     else:
+        row.update(status='unproved', category=draw['category'], reason=draw['reason'])
+    return row
+
+
+def factor_verdict(factor, native, rows):
+    factor.data['rule'] = native.skinned_rule
+    factor.data['rows'] = [{k: v for k, v in row.items() if k != 'C'} for row in rows]
+    counts = {}
+    for row in rows:
+        counts[row['status']] = counts.get(row['status'], 0) + 1
+    factor.data['statusCounts'] = counts
+    if not rows:
         factor.skip('no skinned shape with a proved chain')
+        return
+    applied = [row for row in rows if row['status'] == 'applied-omitted']
+    if applied:
+        row = applied[0]
+        factor.fail(Mismatch('skins/%d' % row['skin'], nr.DEFORMATION_FACTOR,
+                             'shape node %d: the rule under test (%s) draws C sum w K v and the output omits C, which is not '
+                             'the identity (translation %.3g, rotation %.3g degrees, scale %.6g; %.3g linear, %.3g translation '
+                             'residual)' % (row['shape'], native.skinned_rule, row['translationLength'], row['rotationDegrees'],
+                                            row['scale'], row['linearResidual'], row['translationResidual'])))
+        return
+    unproved = [row for row in rows if row['status'] == 'unproved']
+    if unproved:
+        row = unproved[0]
+        size = ('%.3g linear, %.3g translation' % (row['linearResidual'], row['translationResidual'])
+                if 'linearResidual' in row else 'unmeasured')
+        factor.fail(Mismatch('skins/%d' % row['skin'], nr.UNSUPPORTED,
+                             '%d of %d shape bindings unproved; first: %s: shape node %d, C differs from the identity by %s; '
+                             '%s' % (len(unproved), len(rows), row['category'], row['shape'], size, row['reason'])))
+        return
+    excluded = [row for row in rows if row['status'] == 'excluded']
+    detail = '%d shape bindings: %d with C the identity within its float32 storage bound (every read path agrees)' % (
+        len(rows), counts.get('identity', 0))
+    if excluded:
+        worst = max(excluded, key=lambda r: r['translationLength'] + r['rotationDegrees'])
+        bases = sorted({row['bethesdaDraw']['basis'] for row in excluded})
+        detail += ('; %d with C != I excluded by the verified skinned draw sum w BoneWorld SkinToBone v (largest: shape node '
+                   '%d, C translation %.3g, rotation %.3g degrees), on %s' % (len(excluded), worst['shape'],
+                                                                             worst['translationLength'], worst['rotationDegrees'],
+                                                                             ' / '.join(bases)))
+    factor.ok(detail)
 
 
-def geometry_check(result, checks, native, view, retained, out_chain):
+def skinned_normals(native, view, skin_state, index, normals, source_normals, joints, weights, positions=None):
+    """(status, data) of one skinned primitive's normals under the read rule, or (None, reason) when they are not
+    judged: the shape's palette or factor is not proved, or the Bethesda skinned draw is not established for it (the
+    normal rule of every other path is unread), or the output carries no influences."""
+    if normals is None:
+        return None, 'no output normals'
+    skin = view.skin.get(index)
+    state = skin_state.get(skin)
+    if state is None:
+        return None, 'the palette of output skin %r is not proved' % (skin,)
+    row = state['rows'].get(index)
+    if row is None:
+        return None, 'the shape binding has no factor row'
+    if row['status'] == 'unproved':
+        return None, 'the factor is unproved (%s)' % row.get('category')
+    if not row['bethesdaDraw']['established'] and native.skinned_rule == nr.SKINNED_RULE_VERIFIED:
+        return None, 'the Bethesda skinned draw is not established (%s), and the normal rule of every other path is unread' % (
+            row['bethesdaDraw']['category'],)
+    if joints is None or weights is None:
+        return None, 'the output primitive carries no joints and weights'
+    if len(joints) != len(normals) or len(weights) != len(normals):
+        return 'fail', {'reason': 'influences for %d / %d vertices, %d normals' % (len(joints), len(weights), len(normals))}
+    C = row['C'] if native.skinned_rule == nr.SKINNED_RULE_APPLIES_C and 'C' in row else None
+    status, data = nr.compare_skinned_normals(state['ref'], state['out'], state['bound'], joints, weights, source_normals,
+                                              normals, C)
+    if row['status'] in ('excluded', 'applied-omitted') and positions is not None and 'reason' not in data:
+        # What applying C would do to this primitive: |(C - I) P| over the engine's skinned rest positions P (recorded,
+        # not gated; under the verified rule C is not applied).
+        world = nr.skinned_positions(state['ref'], joints, weights, positions)
+        moved = np.linalg.norm(world @ (row['C'][:3, :3] - np.eye(3)).T + row['C'][:3, 3], axis=1)
+        data['offsetIfCApplied'] = float(moved.max()) if len(moved) else 0.0
+        data['meanOffsetIfCApplied'] = float(moved.mean()) if len(moved) else 0.0
+    return status, data
+
+
+def geometry_check(result, checks, native, view, retained, out_chain, skin_state=None):
     check = result.check('[%s] retained positions and normals' % view.label)
     checks['geometry'] = check
+    skin_state = skin_state or {}
     stats = {'primitives': 0, 'independentPositions': 0, 'transformOnly': 0, 'skinnedBindSpace': 0, 'vertices': 0,
              'maximumDeviation': 0.0, 'maximumBoundRatio': 0.0, 'normals': 0, 'normalsUnproved': 0,
-             'maximumNormalRetention': 0.0, 'maximumNormalDeviation': 0.0}
+             'maximumNormalRetention': 0.0, 'maximumNormalDeviation': 0.0, 'skinnedNormalPrimitives': 0,
+             'skinnedNormals': 0, 'skinnedNormalsNotJudged': 0, 'skinnedNotJudgedReasons': {},
+             'maximumSkinnedNormalDeviation': 0.0, 'maximumSkinnedNormalRatio': 0.0, 'maximumInverseTransposeSpread': 0.0,
+             'maximumOffsetIfCApplied': 0.0}
     unproved = None
     for index in retained:
         if index not in view.mesh or index not in native.chain:
@@ -635,7 +773,7 @@ def geometry_check(result, checks, native, view, retained, out_chain):
         arrays = native.scene.geometry_arrays(data_block) if data_block is not None and data_block >= 0 else None
         primitives = view.primitives(view.mesh[index])
         skinned = index in view.skin
-        for ordinal, (positions, normals) in enumerate(primitives):
+        for ordinal, (positions, normals, joints, weights) in enumerate(primitives):
             if positions is None:
                 continue
             stats['primitives'] += 1
@@ -660,6 +798,30 @@ def geometry_check(result, checks, native, view, retained, out_chain):
                     return
             if skinned:
                 stats['skinnedBindSpace'] += 1
+                status, data = skinned_normals(native, view, skin_state, index, normals, source_normals, joints, weights,
+                                               positions)
+                if status is None:
+                    stats['skinnedNormalsNotJudged'] += 1
+                    key = data.split(' (')[0]
+                    stats['skinnedNotJudgedReasons'][key] = stats['skinnedNotJudgedReasons'].get(key, 0) + 1
+                    continue
+                stats['skinnedNormalPrimitives'] += 1
+                stats['skinnedNormals'] += data.get('judged', 0)
+                stats['maximumSkinnedNormalDeviation'] = max(stats['maximumSkinnedNormalDeviation'],
+                                                             data.get('maximumDirectionDeviation', 0.0))
+                stats['maximumSkinnedNormalRatio'] = max(stats['maximumSkinnedNormalRatio'], data.get('maximumAllowanceRatio', 0.0))
+                stats['maximumInverseTransposeSpread'] = max(stats['maximumInverseTransposeSpread'],
+                                                             data.get('maximumInverseTransposeSpread', 0.0))
+                stats['maximumOffsetIfCApplied'] = max(stats['maximumOffsetIfCApplied'], data.get('offsetIfCApplied', 0.0))
+                if status == 'fail':
+                    detail = data.get('reason') or ('skinned normal %r misses the engine direction normalize(sum w (s R) n) by '
+                                                    '%.3g (allowance %.3g)' % (data.get('offender'), data.get('deviation', 0.0),
+                                                                               data.get('allowance', 0.0)))
+                    check.fail(Mismatch(where, 'skinned-normal', detail))
+                    return
+                if status == 'unproved':
+                    stats['normalsUnproved'] += 1
+                    unproved = unproved or (where, data.get('reason'))
                 continue
             state = out_chain.get(index)
             if state is None:
@@ -689,9 +851,11 @@ def geometry_check(result, checks, native, view, retained, out_chain):
         check.skip('no retained drawn primitive with a proved chain')
         return
     check.ok('%d primitives (%d source arrays read independently, %d transform-only, %d skinned in bind space), %d vertices within '
-             'their bound (worst %.3g, %.2f of it)' % (stats['primitives'], stats['independentPositions'], stats['transformOnly'],
-                                                     stats['skinnedBindSpace'], stats['vertices'], stats['maximumDeviation'],
-                                                     stats['maximumBoundRatio']))
+             'their bound (worst %.3g, %.2f of it); %d skinned normals under normalize(sum w (s R) n) (worst %.3g, %.2f of the '
+             'allowance), %d skinned primitives not judged'
+             % (stats['primitives'], stats['independentPositions'], stats['transformOnly'], stats['skinnedBindSpace'],
+                stats['vertices'], stats['maximumDeviation'], stats['maximumBoundRatio'], stats['skinnedNormals'],
+                stats['maximumSkinnedNormalDeviation'], stats['maximumSkinnedNormalRatio'], stats['skinnedNormalsNotJudged']))
 
 
 # -----------------------------------------------------------------------------------------------------------------
@@ -879,8 +1043,10 @@ def sha256_of(path):
 # Hop entry
 # -----------------------------------------------------------------------------------------------------------------
 
-def run(sample, work_dir=None, controls=True):
-    """Hop R over one sample dict (keys glb, glbAll, package, dump, source, entry, sha256, layerSelection)."""
+def run(sample, work_dir=None, controls=True, skinned_rule=nr.SKINNED_RULE_VERIFIED):
+    """Hop R over one sample dict (keys glb, glbAll, package, dump, source, entry, sha256, layerSelection, platform).
+    ``skinned_rule`` selects the skinned-draw rule (``native_rigid.SKINNED_RULES``); only the self-check passes the
+    refuted ``SKINNED_RULE_APPLIES_C``."""
     result = HopResult('R', sample.get('id'))
     try:
         if not sample.get('dump'):
@@ -899,7 +1065,7 @@ def run(sample, work_dir=None, controls=True):
             result.check('native rigid proof').skip('no GLB or package artifact')
             return result
         source = result.check('source bytes, independent walk and verified node correspondence')
-        native = Native(sample, dump)
+        native = Native(sample, dump, skinned_rule)
         if native.is_nif:
             corr = native.correspondence
             source.data.update({'source': native.source_label, 'key': native.scene.key, 'blocks': len(native.scene.blocks),

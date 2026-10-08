@@ -5,9 +5,9 @@ document's node identities verified against that walk.
 
 What is taken from the probe: every block's type, offset and size (from the header's Block Size array at 20.2.0.7;
 measured at 20.0.0.4), and per NiAVObject its name, flags, translation, Matrix33 and scale exactly as stored (raw
-float32 values, file order ``R[r][c] = file[3r + c]``), its children, collision object and, for geometry, its data and
-skin-instance links; per NiSkinInstance its data, skeleton root and bone list; per NiSkinData its overall transform
-and every bone's transform. The vertex and normal arrays are read by this module from the NiGeometryData prefix
+float32 values, file order ``R[r][c] = file[3r + c]``), its children, collision object, property list and, for
+geometry, its data and skin-instance links; per NiSkinInstance its data, skin partition, skeleton root and bone list;
+per NiSkinPartition its partition count; per NiSkinData its overall transform and every bone's transform. The vertex and normal arrays are read by this module from the NiGeometryData prefix
 (nif.xml NiGeometryData at 20.2.0.7: Group ID i32, Num Vertices u16, Keep Flags u8, Compress Flags u8, Has Vertices
 u8, Vertices, BS Data Flags u16, Has Normals u8, Normals), at the offset the probe's size-table walk found, and the
 counts are cross-checked against the probe's own parse of the same block.
@@ -40,9 +40,28 @@ SCOPE = 'cut2'
 NULL_REF = probe.NULL_REF
 GEOMETRY_DATA_TYPES = ('NiTriShapeData', 'NiTriStripsData')
 SKIN_INSTANCE_TYPES = ('NiSkinInstance', 'BSDismemberSkinInstance')
+SKIN_PARTITION_TYPE = 'NiSkinPartition'
 BLEND_COLLISION_TYPES = ('bhkBlendCollisionObject',)
 FLAG_WORLD_IS_PARENT = 0x200  # RE-29 answer 3: FNV and FO3 copy the parent's world and ignore the local
 FO3_FNV_VERSION = 0x14020007  # 20.2.0.7; Oblivion's 20.0.0.4/20.0.0.5 UpdateWorldData has no 0x200 branch (RE-29 Q2b)
+
+# The skinned draw (docs/formats/fnv-skinned-draw-20261008.md, investigator and verifier 2026-10-08) is read for the
+# FO3 and FNV engine only: (NIF version, user version) -> the engine it names. Oblivion and Skyrim are not read.
+SKINNED_DRAW_READ = {(FO3_FNV_VERSION, 11): 'FO3/FNV'}
+# Shader properties whose runtime shader computes the bone palette through a read slot-25 SetupBoneMatrices override
+# (bWorldSpaceBones = 1 at all 12 call sites): BSShaderPPLightingProperty (ShadowLightShader and the classes that share
+# its override: SkinShader, HairShader, ParallaxShader), Lighting30ShaderProperty (Lighting30Shader),
+# BSShaderNoLightingProperty (BSShaderNoLighting) and HairShaderProperty (HairShader). The property-to-shader-class
+# mapping is by name, not read; the other shader classes carry the NiShader slot-25 stub (no bone palette at all).
+BETHESDA_SKINNED_SHADER_PROPERTIES = ('BSShaderPPLightingProperty', 'Lighting30ShaderProperty', 'BSShaderNoLightingProperty',
+                                      'HairShaderProperty')
+# The skinned draw's per-platform basis: what was read where (the rule itself is the same on every read binary).
+SKINNED_DRAW_BASIS = {
+    'pc': 'PC: read on FNV 1.4.0.525 (batch loop 0xB99110, CalculateBoneMatrices 0xE6FE30) and FO3 (0xBCFB60, 0xD44E40)',
+    'x360': 'X360: read on the MemDebug build (RenderPassImmediately_Skinned 0x82A78BB0, CalculateBoneMatrices 0x828623B0)',
+    'ps3': 'PS3: not read; carried over from X360, FNV PC and FO3 PC, which agree (as hop R carries RE-29\'s PC '
+           'composition rule to both consoles)',
+    'console': 'big-endian console of unknown platform: X360 read, PS3 not read'}
 
 
 def read_source_bytes(sample):
@@ -128,6 +147,10 @@ class NifScene:
             return None
         return self.blocks[ref]['type']
 
+    def property_types(self, index):
+        """The block types of an NiAVObject's property list, in stored order (null links skipped)."""
+        return [self.blocks[ref]['type'] for ref in self.av[index].get('properties') or [] if ref is not None and ref >= 0]
+
     def geometry_arrays(self, data_index):
         """(vertices float32 (n, 3) or None, normals float32 (n, 3) or None, n) read from a NiTriShapeData or
         NiTriStripsData block's prefix, cross-checked against the probe's parse. None when the block is not one."""
@@ -158,7 +181,8 @@ class NifScene:
         return vertices, normals, count
 
     def skin(self, instance_index):
-        """The skin instance's data link, skeleton root, bones and NiSkinData transforms, or None."""
+        """The skin instance's data link, skeleton root, bones, NiSkinData transforms and its NiSkinPartition (block
+        index and partition count; None and 0 when the link is null or not a parsed NiSkinPartition), or None."""
         instance = self.blocks[instance_index]
         if instance['type'] not in SKIN_INSTANCE_TYPES or not instance.get('parsed'):
             return None
@@ -169,10 +193,51 @@ class NifScene:
         overall = skin_data['skinTransform']
         bones = [Xf(np.asarray(b['rotation'], dtype=np.float32).reshape(3, 3), b['translation'], b['scale'])
                  for b in skin_data['bones']]
+        partition = instance.get('skinPartition')
+        partition_block = self.blocks[partition] if partition is not None and 0 <= partition < len(self.blocks) else None
+        if partition_block is None or partition_block['type'] != SKIN_PARTITION_TYPE or not partition_block.get('parsed'):
+            partition, partition_count = None, 0
+        else:
+            partition_count = len(partition_block.get('partitions') or [])
         return {'instance': instance_index, 'data': data_index, 'skeletonRoot': instance.get('skeletonRoot'),
                 'bones': list(instance.get('bones') or []),
                 'overall': Xf(np.asarray(overall['rotation'], dtype=np.float32).reshape(3, 3), overall['translation'], overall['scale']),
-                'boneTransforms': bones}
+                'boneTransforms': bones, 'partition': partition, 'partitionCount': partition_count}
+
+    def bethesda_skinned_draw(self, shape_block, walked_skin, platform=None):
+        """Whether the verified Bethesda skinned draw (``docs/formats/fnv-skinned-draw-20261008.md``) is established for
+        one skinned shape, from the file alone: the engine (``SKINNED_DRAW_READ``), a Bethesda shader property on the
+        shape (``BETHESDA_SKINNED_SHADER_PROPERTIES``) and an NiSkinPartition with at least one partition on its skin
+        instance. Without a partition the PC hardware-skinning predicate (0xE72C20) fails and the shape takes the
+        untraced Standard path, and X360 refuses the draw ("Render Error : Skin partition is NULL"). The predicate's
+        other conditions are runtime and hardware state, not file properties (see the format document).
+
+        Returns {'established', 'category', 'reason', 'engine', 'shaderProperties', 'partitions', 'basis'}; ``category``
+        names the first unmet condition (None when established)."""
+        engine = SKINNED_DRAW_READ.get((self.header['version'], self.header['userVersion']))
+        shaders = [t for t in self.property_types(shape_block) if t.endswith('ShaderProperty') or t.startswith('BSShader')]
+        partitions = walked_skin.get('partitionCount', 0) if walked_skin else 0
+        if self.big_endian:
+            basis = SKINNED_DRAW_BASIS.get(platform if platform in ('x360', 'ps3') else 'console')
+        else:
+            basis = SKINNED_DRAW_BASIS['pc']
+        out = {'established': False, 'category': None, 'reason': None, 'engine': engine, 'shaderProperties': shaders,
+               'partitions': partitions, 'basis': basis}
+        if engine is None:
+            out['category'] = 'not an FO3/FNV file'
+            out['reason'] = ('NIF %s: the skinned draw is read for FO3 and FNV (20.2.0.7, user version 11) only'
+                             % self.key)
+        elif not any(t in BETHESDA_SKINNED_SHADER_PROPERTIES for t in shaders):
+            out['category'] = 'no Bethesda shader property'
+            out['reason'] = ('shader properties %r: none is drawn through a read slot-25 SetupBoneMatrices override'
+                             % (shaders,))
+        elif partitions < 1:
+            out['category'] = 'no NiSkinPartition'
+            out['reason'] = ('the skin instance has no NiSkinPartition: PC takes the untraced Standard (software) path '
+                             '(predicate 0xE72C20) and X360 refuses the draw ("Skin partition is NULL")')
+        else:
+            out['established'] = True
+        return out
 
 
 def native_payloads(document, kind):

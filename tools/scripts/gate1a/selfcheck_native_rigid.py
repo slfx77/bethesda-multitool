@@ -5,9 +5,15 @@ Exit 1 on any failed expectation. Nothing here invokes an exporter or reads a co
 fail: the engine model's own RE-29 controls disagree with it, its rounding bounds hold on random chains and are not
 vacuous, a wrong quaternion exceeds the TRS allowance, and on the hand-built NIF / dump / GLB / package set of
 ``native_rigid_synthetic`` every planted fault (one ulp on an ancestor, a transposed rotation, a missing ancestor, a
-scale applied twice, one ulp on an inverse bind or a vertex, a shape the skin transform does not cancel, flag 0x200, an
-unread collision object, a wrong correspondence claim, a non-orthonormal chain under a normal) fails at its own place
-with its own kind, while the pristine set passes every check.
+scale applied twice, one ulp on an inverse bind or a vertex, flag 0x200, an unread collision object, a wrong
+correspondence claim, a non-orthonormal chain under a normal) fails at its own place with its own kind, while the
+pristine set passes every check.
+
+The skinned draw (docs/formats/fnv-skinned-draw-20261008.md): on a Bethesda-drawn synthetic shape whose deformation
+factor C is not the identity, the verified rule (C excluded) passes and the refuted near miss (C applied) FAILS, both on
+the factor check and on the skinned normals; the pristine set (C = I) passes under both rules; and the same C != I shape
+stays unproved when the draw is not established (no partition, no Bethesda shader property, not an FO3/FNV header). The
+skinned-normal comparison itself is pinned on hand-built palettes.
 """
 
 import copy
@@ -265,6 +271,56 @@ class NormalAndFactorTests(unittest.TestCase):
         status, data = nr.compare_normals(sheared, np.zeros((4, 4)), sheared, 1e-2, normals)
         self.assertEqual('unproved', status, data)
 
+    def test_skinned_normals_follow_the_read_rule(self):
+        """normalize(sum w (s R) n) on hand palettes: equal palettes pass, a 1-degree turn of one output palette fails at
+        a vertex it weights, a rotated C under the refuted rule fails, a weighted joint outside the palette fails, and a
+        blend that sends the normal to zero is unproved."""
+        a = np.eye(4)
+        b = np.eye(4)
+        b[:3, :3] = 2.0 * syn.rot_z(40)
+        b[:3, 3] = (5, -3, 2)
+        palettes = np.stack([a, b])
+        bounds = np.full((2, 4, 4), 1e-9)
+        joints = np.array([[0, 1], [0, 1], [1, 0]])
+        weights = np.array([[1.0, 0.0], [0.5, 0.5], [1.0, 0.0]])
+        normals = np.array([[0, 1, 0], [0.6, 0, 0.8], [0, 0, 1]], dtype=np.float32)
+        status, data = nr.compare_skinned_normals(palettes, palettes, bounds, joints, weights, normals, normals)
+        self.assertEqual('pass', status, data)
+        self.assertEqual(3, data['judged'])
+        # The blended vertex is not a similarity (identity + 2 Rz(40)), so the inverse-transpose rule differs there.
+        self.assertGreater(data['maximumInverseTransposeSpread'], 1e-2)
+        turned = palettes.copy()
+        turned[1, :3, :3] = turned[1, :3, :3] @ syn.rot_x(1.0)
+        status, data = nr.compare_skinned_normals(palettes, turned, bounds, joints, weights, normals, normals)
+        self.assertEqual('fail', status, data)
+        self.assertIn(data['offender'], (1, 2))
+        C = np.eye(4)
+        C[:3, :3] = syn.rot_y(2.5)
+        C[:3, 3] = (0, -4.18, 0.09)
+        status, data = nr.compare_skinned_normals(palettes, palettes, bounds, joints, weights, normals, normals, C)
+        self.assertEqual('fail', status, data)
+        translation_only = np.eye(4)
+        translation_only[:3, 3] = (1.49, 0, 0)
+        status, data = nr.compare_skinned_normals(palettes, palettes, bounds, joints, weights, normals, normals, translation_only)
+        self.assertEqual('pass', status, 'a pure translation C cannot move a normal')
+        status, data = nr.compare_skinned_normals(palettes, palettes, bounds, np.array([[0, 2], [0, 1], [1, 0]]),
+                                                  np.array([[0.5, 0.5], [0.5, 0.5], [1.0, 0.0]]), normals, normals)
+        self.assertEqual('fail', status)
+        self.assertIn('outside', data['reason'])
+        opposite = np.stack([a, -a])
+        status, data = nr.compare_skinned_normals(opposite, opposite, bounds, np.array([[0, 1]]), np.array([[0.5, 0.5]]),
+                                                  normals[:1], normals[:1])
+        self.assertEqual('unproved', status, data)
+
+    def test_factor_magnitude(self):
+        C = np.eye(4)
+        C[:3, :3] = 1.25 * syn.rot_x(2.5)
+        C[:3, 3] = (0, -4.1773, 0.0911)
+        length, degrees, scale = nr.factor_magnitude(C)
+        self.assertAlmostEqual(math.hypot(4.1773, 0.0911), length, places=9)
+        self.assertAlmostEqual(2.5, degrees, places=6)
+        self.assertAlmostEqual(1.25, scale, places=12)
+
     def test_deformation_factor(self):
         root = nr.Xf(syn.rot_z(30), (1, 2, 3), 1.0).column4()
         linear, translation, allow_linear, allow_t = nr.deformation_factor(root, nr.Xf.identity(), root)
@@ -280,11 +336,18 @@ class NormalAndFactorTests(unittest.TestCase):
 class SyntheticSetTests(unittest.TestCase):
     """End to end through NIF bytes the independent probe walks."""
 
-    def run_set(self, **options):
+    def run_set(self, skinned_rule=nr.SKINNED_RULE_VERIFIED, controls=True, **options):
         with tempfile.TemporaryDirectory(prefix='native-rigid-') as work:
             sample = syn.write_set(work, **options)
             sample['glbAll'] = sample['glb']
-            return hop_r.run(sample, work)
+            return hop_r.run(sample, work, controls=controls, skinned_rule=skinned_rule)
+
+    def factor_rows(self, result, label):
+        check = next(c for c in result.checks if c.name.startswith('[%s] ' % label) and 'deformation-space' in c.name)
+        return check, check.data.get('rows') or []
+
+    def geometry(self, result, label):
+        return next(c for c in result.checks if c.name.startswith('[%s] ' % label) and 'retained positions' in c.name)
 
     def assertPristine(self, result):
         self.assertIsNone(result.error, result.traceback or result.error)
@@ -304,13 +367,84 @@ class SyntheticSetTests(unittest.TestCase):
         for label in ('GLB Default', 'GLB All', 'package'):
             for fragment in ('worlds against', 'skin palettes', 'deformation-space', 'retained positions'):
                 self.assertTrue(any(name.startswith('[%s] ' % label) and fragment in name for name in passed), (label, fragment))
+            check, rows = self.factor_rows(result, label)
+            self.assertEqual(['identity'], [row['status'] for row in rows], label)
+            self.assertTrue(rows[0]['bethesdaDraw']['established'], rows[0])
+            geometry = self.geometry(result, label)
+            self.assertEqual(1, geometry.data['skinnedNormalPrimitives'], label)
+            self.assertEqual(3, geometry.data['skinnedNormals'], label)
 
-    def test_shape_the_skin_transform_does_not_cancel_is_unproved(self):
-        result = self.run_set(locals_override={6: nr.Xf(np.eye(3), (0.5, 0, 0), 1.0)})
-        for label in ('GLB Default', 'package'):
+    # A shape node moved after binding: C = Root X inverse(Root) carries a 10-degree turn and a translation.
+    MOVED_SHAPE = {6: nr.Xf(syn.rot_z(10), (0.5, 0, 0), 1.0)}
+
+    def test_overall_transform_is_excluded_by_the_verified_skinned_draw(self):
+        result = self.run_set(locals_override=self.MOVED_SHAPE)
+        self.assertPristine(result)
+        for label in ('GLB Default', 'GLB All', 'package'):
+            check, rows = self.factor_rows(result, label)
+            self.assertTrue(check.passed, label)
+            self.assertEqual(['excluded'], [row['status'] for row in rows], label)
+            self.assertAlmostEqual(10.0, rows[0]['rotationDegrees'], places=4)
+            self.assertIn('PC: read', rows[0]['bethesdaDraw']['basis'])
+            geometry = self.geometry(result, label)
+            self.assertEqual(3, geometry.data['skinnedNormals'], label)
+            self.assertGreater(geometry.data['maximumOffsetIfCApplied'], 0.5, label)
+
+    def test_overall_transform_applied_variant_fails(self):
+        result = self.run_set(locals_override=self.MOVED_SHAPE, skinned_rule=nr.SKINNED_RULE_APPLIES_C, controls=False)
+        self.assertIsNone(result.error, result.traceback or result.error)
+        for label in ('GLB Default', 'GLB All', 'package'):
             mismatch = failing(result, '[%s] skin deformation-space' % label)
             self.assertIsNotNone(mismatch, label)
-            self.assertEqual(nr.UNSUPPORTED, mismatch.kind)
+            self.assertEqual(('skins/0', nr.DEFORMATION_FACTOR), (mismatch.where, mismatch.kind), label)
+            mismatch = failing(result, '[%s] retained positions' % label)
+            self.assertIsNotNone(mismatch, label)
+            self.assertEqual(('nodes/5/primitives/0', 'skinned-normal'), (mismatch.where, mismatch.kind), label)
+
+    def test_identity_factor_passes_under_both_rules(self):
+        for rule in nr.SKINNED_RULES:
+            result = self.run_set(skinned_rule=rule, controls=False)
+            self.assertIsNone(result.error, result.traceback or result.error)
+            self.assertEqual([], [(c.name, c.mismatches[0]) for c in result.checks if c.passed is False], rule)
+            self.assertEqual(['identity'], [row['status'] for row in self.factor_rows(result, 'package')[1]], rule)
+
+    def test_overall_transform_unproved_where_the_draw_is_not_established(self):
+        original = dict(nif.SKINNED_DRAW_READ)
+        cases = (('no NiSkinPartition', {'skin_partition_link': False}),
+                 ('no Bethesda shader property', {'skin_shader': False}),
+                 ('not an FO3/FNV file', {}))
+        try:
+            for category, options in cases:
+                if category == 'not an FO3/FNV file':
+                    nif.SKINNED_DRAW_READ.clear()
+                result = self.run_set(locals_override=self.MOVED_SHAPE, controls=False, **options)
+                for label in ('GLB Default', 'package'):
+                    mismatch = failing(result, '[%s] skin deformation-space' % label)
+                    self.assertIsNotNone(mismatch, (category, label))
+                    self.assertEqual(nr.UNSUPPORTED, mismatch.kind, category)
+                    self.assertIn('first: %s:' % category, mismatch.detail)
+                    geometry = self.geometry(result, label)
+                    self.assertEqual(0, geometry.data['skinnedNormals'], category)
+                    self.assertEqual(1, geometry.data['skinnedNormalsNotJudged'], category)
+                # The same shape with C = I needs no draw rule: every read path agrees.
+                result = self.run_set(controls=False, **options)
+                self.assertEqual([], [(c.name, c.mismatches[0]) for c in result.checks if c.passed is False], category)
+        finally:
+            nif.SKINNED_DRAW_READ.clear()
+            nif.SKINNED_DRAW_READ.update(original)
+
+    def test_ps3_basis_is_recorded_as_carried_over(self):
+        result = self.run_set(locals_override=self.MOVED_SHAPE, controls=False, platform='ps3')
+        rows = self.factor_rows(result, 'package')[1]
+        # The synthetic file is little-endian, so its basis is PC whatever the manifest says; a big-endian PS3 file
+        # takes the carried-over basis (checked through NifScene directly).
+        self.assertIn('PC: read', rows[0]['bethesdaDraw']['basis'])
+        scene = nif.NifScene(syn.build_nif()[0])
+        scene.big_endian = True
+        walked = scene.skin(8)
+        self.assertIn('PS3: not read', scene.bethesda_skinned_draw(6, walked, 'ps3')['basis'])
+        self.assertIn('X360: read', scene.bethesda_skinned_draw(6, walked, 'x360')['basis'])
+        self.assertTrue(scene.bethesda_skinned_draw(6, walked, 'ps3')['established'])
 
     def test_flag_0x200_makes_the_chain_unproved(self):
         result = self.run_set(flags={1: 14 | nif.FLAG_WORLD_IS_PARENT})
