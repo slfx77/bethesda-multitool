@@ -5,8 +5,9 @@ the PNG payloads both writers embed against a decode of the source record.
 The oracle resolves every primitive key on its own (``texture_probe.a4x_rows`` for a static ``.3D``; for a ``.3DC`` the
 plan-D3 rule: sets 000 and 001 solid through the Redguard palette rule, every other key untextured): the companion and
 the record or BSI image, the exact Original byte range and its SHA-256, the frame-0 indices decoded from the record, the
-palette rule and the expansion of the palette's ORIGINAL bytes (a 776-byte .COL copied as 8-bit RGB, a CMAP widened
-by bit replication), the solid colors. Compared, as ``Cut1cXnGineTextureOracleTests.Compare`` compares the in-process
+palette rule and the expansion of the palette's ORIGINAL bytes (a 776-byte .COL copied as 8-bit RGB, a Battlespire HICL
+entry t = word t >> 1 shifted right one bit, read x555 and bit-replicated, a CMAP without an HICL widened by bit
+replication), the solid colors. Compared, as ``Cut1cXnGineTextureOracleTests.Compare`` compares the in-process
 document, against the exact dump (an inspection read: plan decision D9 keeps every Original and descriptor and builds
 no payload, so the dump carries no PNG):
 
@@ -58,7 +59,7 @@ def compare_palettes(xdump, rows):
     for i, (palette, theirs) in enumerate(zip(xdump.palettes, expected)):
         if palette.get('originalSha256') != theirs['sha256']:
             diffs.append('palette %d original digest: dump %r, oracle %r' % (i, palette.get('originalSha256'), theirs['sha256']))
-        encoding = 'Rgb8' if theirs['encoding'] == 'rgb8' else 'Vga6'
+        encoding = {'rgb8': 'Rgb8', 'x555': 'X555', 'vga6': 'Vga6'}[theirs['encoding']]
         if palette.get('encoding') != encoding:
             diffs.append('palette %d encoding: dump %r, oracle %r' % (i, palette.get('encoding'), encoding))
         if common.sha256_hex(palette_rgb(palette)) != theirs['plte_sha256']:

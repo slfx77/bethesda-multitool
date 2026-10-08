@@ -362,7 +362,7 @@ def texture_view(texture_rows, keys, game, stack):
                                   'origin': 'SourceReference', 'missingReason': None, 'paletteIndex': row['palette']}})
     for row in (texture_rows or {}).get('palettes') or []:
         plte = row['plte']
-        palettes.append({'name': row['file'], 'encoding': 'Rgb8' if row['encoding'] == 'rgb8' else 'Vga6', 'container': row['container'],
+        palettes.append({'name': row['file'], 'encoding': {'rgb8': 'Rgb8', 'x555': 'X555', 'vga6': 'Vga6'}[row['encoding']], 'container': row['container'],
                          'entries': [{'r': plte[i * 3], 'g': plte[i * 3 + 1], 'b': plte[i * 3 + 2], 'a': 255} for i in range(len(plte) // 3)],
                          'transparentIndices': [], 'auxiliaryTables': [{'name': t['name'], 'sha256': t['sha256']} for t in row['tables']],
                          'hasOriginalContent': True, 'originalSha256': row['sha256']})

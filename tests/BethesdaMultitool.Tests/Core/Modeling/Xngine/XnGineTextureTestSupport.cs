@@ -17,8 +17,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Xngine;
 /// <summary>
 ///     Plumbing for the cut-1c slice-7 texture tests: read a record with companions beside it in one in-memory source (so
 ///     Shared's own sibling resolver serves them), with a spy codec, and read the results back independently of BMT's
-///     encoder and palette code: the PNG's PLTE and indices straight from its chunks, the 6-bit bit replication, the sRGB
-///     transfer function.
+///     encoder and palette code: the PNG's PLTE and indices straight from its chunks, the 6-bit and 5-bit bit replication,
+///     the Battlespire HICL display palette, the sRGB transfer function.
 /// </summary>
 internal static class XnGineTextureTestSupport
 {
@@ -118,6 +118,32 @@ internal static class XnGineTextureTestSupport
     public static byte Expand6(byte value)
     {
         return (byte)((value << 2) | (value >> 4));
+    }
+
+    /// <summary>A 5-bit x555 channel widened by bit replication, restated: (v &lt;&lt; 3) | (v &gt;&gt; 2).</summary>
+    public static byte Expand5(int value)
+    {
+        return (byte)((value << 3) | (value >> 2));
+    }
+
+    /// <summary>
+    ///     The 768 RGB bytes a Battlespire HICL's display palette must hold, restated from the rule (not from BMT's code):
+    ///     entry t is little-endian word t &gt;&gt; 1 shifted right one bit, red in bits 10-14, green 5-9, blue 0-4, each
+    ///     channel <see cref="Expand5" />.
+    /// </summary>
+    public static byte[] HiclRgb(byte[] hicl)
+    {
+        Assert.Equal(256, hicl.Length);
+        var rgb = new byte[768];
+        for (var t = 0; t < 256; t++)
+        {
+            var word = (hicl[2 * (t >> 1)] | (hicl[2 * (t >> 1) + 1] << 8)) >> 1;
+            rgb[t * 3] = Expand5((word >> 10) & 31);
+            rgb[t * 3 + 1] = Expand5((word >> 5) & 31);
+            rgb[t * 3 + 2] = Expand5(word & 31);
+        }
+
+        return rgb;
     }
 
     /// <summary>The sRGB transfer function removed from an 8-bit component, restated from IEC 61966-2-1.</summary>

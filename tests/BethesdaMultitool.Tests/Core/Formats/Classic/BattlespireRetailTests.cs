@@ -219,6 +219,7 @@ public sealed class BattlespireRetailTests
         var compression = new Dictionary<int, int>();
         var strays = new List<string>();
         var withColorMap = 0;
+        var bySource = new Dictionary<BsiDisplayPaletteSource, List<string>>();
         var empty = 0;
         foreach (var entry in entries)
         {
@@ -251,6 +252,14 @@ public sealed class BattlespireRetailTests
                     withColorMap++;
                 }
 
+                var source = BsiDisplayPalette.SourceOf(image);
+                if (!bySource.TryGetValue(source, out var names))
+                {
+                    bySource[source] = names = [];
+                }
+
+                names.Add(entry.Name);
+
                 Assert.Equal(image.FrameCount, image.Frames.Count);
                 Assert.All(image.Frames, f => Assert.Equal(image.Width * image.Height, f.Indices.Length));
             }
@@ -266,6 +275,12 @@ public sealed class BattlespireRetailTests
         Assert.Equal(1, empty);
         Assert.Equal(2_621, images);
         Assert.Equal(2_621, withColorMap);
+
+        // Every image but one is shown in its HICL, the table GAME.EXE draws it through; WHITE.BSI carries no HICL and
+        // falls back to its CMAP (TestOutput/battlespire-hicl-palette-20261008, receipt h04_census.json).
+        Assert.Equal(2_620, bySource[BsiDisplayPaletteSource.HighColor].Count);
+        Assert.Equal<string[]>(["WHITE.BSI"], [.. bySource[BsiDisplayPaletteSource.ColorMap]]);
+        Assert.False(bySource.ContainsKey(BsiDisplayPaletteSource.None));
         Assert.Equal(2_085, compression[0]);
         Assert.Equal(521, compression[6]);
         Assert.Equal(15, compression[4]);
@@ -283,11 +298,25 @@ public sealed class BattlespireRetailTests
         var image = Assert.Single(terrain.Images);
         Assert.Equal((128, 128, 1, 0), (image.Width, image.Height, image.FrameCount, image.Compression));
 
-        // A terrain texture uses the whole palette range, which is why CMAP rather than HICL is
-        // the palette this reader renders with — HICL only defines the 128 even slots.
+        // A terrain texture uses texels above 127, and each reads HICL word texel / 2: the 128 words cover every texel
+        // because every retail texel is even. ⛔ The old note here ("CMAP rather than HICL, which only defines the 128
+        // even slots") took the slot for the texel.
         Assert.Contains(image.Frames[0].Indices, index => index > 127);
         Assert.NotNull(image.ColorMap);
         Assert.NotNull(image.HighColor);
+
+        // The display palette is the HICL. Three pixels pinned by an independent decode written from the rule (receipt
+        // h07_expected.json): pixel 0 is texel 32, pixel 4,025 texel 130, pixel 16,383 texel 8. Control: the CMAP reading
+        // BMT drew until 2026-10-08 gives other colours, black on texel 130.
+        var display = image.DisplayPalette;
+        Assert.Same(image.HighColor, display);
+        var frame = image.Frames[0].Indices;
+        Assert.Equal(((byte)32, (byte)130, (byte)8), (frame[0], frame[4_025], frame[16_383]));
+        Assert.Equal(((byte)16, (byte)99, (byte)33, (byte)255), display!.GetEntry(32));
+        Assert.Equal(((byte)123, (byte)107, (byte)74, (byte)255), display.GetEntry(130));
+        Assert.Equal(((byte)165, (byte)140, (byte)90, (byte)255), display.GetEntry(8));
+        Assert.Equal(((byte)158, (byte)134, (byte)73, (byte)255), image.ColorMap.GetEntry(32));
+        Assert.Equal(((byte)0, (byte)0, (byte)0, (byte)255), image.ColorMap.GetEntry(130));
 
         // A compressed animation: twelve 32x64 frames behind the line table.
         var fire = BsiFile.Parse(archive.ReadFile("FIRE10.BSI")!, "FIRE10.BSI");
@@ -636,19 +665,25 @@ public sealed class BattlespireRetailTests
 
 
     [Fact]
-    public void TheHtblChunkIsASixteenStepLinearLightRamp()
+    public void TheHtblChunkIs32RowsOf128X555Words_EndingInTheHicl()
     {
-        // ⚑ Settles "believed to be lighting ramps" (2026-09-06). Every BSI entry carrying an HTBL
-        // holds exactly 16 tables of 256 colours whose mean luminance INCREASES monotonically, and
-        // the step brightnesses track i/15 to within a percent — a linear ramp from near-black to
-        // full. ⛔ The old note said 32 tables; it is 16.
+        // ⚑ Corrects the 2026-09-06 reading, "16 tables of 256 colours, a linear ramp" (GAME.EXE reverse engineering and
+        // an independent verification, 2026-10-08; docs/formats/battlespire-bsi-lighting-20261008.md). Every HTBL is 32
+        // rows of 128 x555 words: row 31 is the image's HICL shifted right one bit, and row r channel c is
+        // floor(H_c * (r + 1) / 32). Two controls on the same bytes: row 30 matches the HICL exactly where the HICL is
+        // all zero (the verifier's 3 of 2,517) and nowhere else, and the old 16 x 256 reading rises in luminance on
+        // every entry too, which is why monotonicity never told the two readings apart.
         var gameData = RequireGameData();
         var path = Path.Combine(gameData, "BSI.BSA");
         Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage("BSI.BSA"));
 
         using var archive = ArchiveReader.Open(path);
         var withRamp = 0;
-        var monotonic = 0;
+        var row31IsHighColor = 0;
+        var rampRuleHolds = 0;
+        var row30IsHighColor = 0;
+        var zeroHighColor = 0;
+        var sixteenTablesRise = 0;
 
         foreach (var entry in archive.ListFiles())
         {
@@ -659,59 +694,92 @@ public sealed class BattlespireRetailTests
             }
 
             BsiFile file;
+            BsiFileHeaders headers;
             try
             {
                 file = BsiFile.Parse(bytes, entry.Name);
+                headers = BsiFile.ReadHeaders(bytes, entry.Name);
             }
             catch (InvalidDataException)
             {
                 continue;
             }
 
-            var table = file.Images.Count > 0 ? file.Images[0].HighColorTable : default;
-            if (table.Length == 0)
+            if (file.Images.Count == 0 || file.Images[0].HighColorTable.Length == 0 ||
+                headers.Images[0].HighColor is not { } highColorArea)
             {
                 continue;
             }
 
             withRamp++;
+            Assert.Equal(BsiLightRamp.Length, file.Images[0].HighColorTable.Length);
+            var ramp = file.Images[0].ReadLightRamp();
+            Assert.NotNull(ramp);
 
-            // 16 steps x 256 colours x 2 bytes.
-            Assert.Equal(BsiImage.LightRampSteps * BsiImage.LightRampColors * 2, table.Length);
-
-            var span = table.Span;
-            var means = new double[BsiImage.LightRampSteps];
-            for (var step = 0; step < BsiImage.LightRampSteps; step++)
+            var highColor = new ushort[BsiLightRamp.RowWords];
+            for (var k = 0; k < highColor.Length; k++)
             {
-                double sum = 0;
-                for (var c = 0; c < BsiImage.LightRampColors; c++)
-                {
-                    var v = BinaryPrimitives.ReadUInt16LittleEndian(
-                        span.Slice((step * BsiImage.LightRampColors + c) * 2, 2));
-                    sum += 0.299 * ((v >> 10) & 0x1F) + 0.587 * ((v >> 5) & 0x1F) + 0.114 * (v & 0x1F);
-                }
-
-                means[step] = sum / BsiImage.LightRampColors;
+                highColor[k] = (ushort)(BinaryPrimitives.ReadUInt16LittleEndian(
+                    bytes.AsSpan(highColorArea.Start + k * 2, 2)) >> 1);
             }
 
-            var rising = true;
-            for (var step = 1; step < means.Length; step++)
+            var rule = true;
+            for (var row = 0; row < BsiLightRamp.Rows && rule; row++)
             {
-                if (means[step] < means[step - 1])
+                for (var k = 0; k < BsiLightRamp.RowWords; k++)
                 {
-                    rising = false;
-                    break;
+                    if (ramp.Word(row, k) != RampOf(highColor[k], row))
+                    {
+                        rule = false;
+                        break;
+                    }
                 }
             }
 
-            if (rising)
-            {
-                monotonic++;
-            }
+            rampRuleHolds += rule ? 1 : 0;
+            row31IsHighColor += ramp.Row(31).SequenceEqual(highColor) ? 1 : 0;
+            row30IsHighColor += ramp.Row(30).SequenceEqual(highColor) ? 1 : 0;
+            zeroHighColor += Array.TrueForAll(highColor, static word => word == 0) ? 1 : 0;
+            sixteenTablesRise += SixteenTablesRise(file.Images[0].HighColorTable.Span) ? 1 : 0;
         }
 
-        Assert.True(withRamp > 1_900, $"expected ~1,937 entries with an HTBL, saw {withRamp}");
-        Assert.Equal(withRamp, monotonic);
+        Assert.True(withRamp > 1_900, $"expected ~1,937 entries whose first image carries an HTBL, saw {withRamp}");
+        Assert.Equal(withRamp, row31IsHighColor);
+        Assert.Equal(withRamp, rampRuleHolds);
+        Assert.Equal(zeroHighColor, row30IsHighColor);
+        Assert.Equal(withRamp, sixteenTablesRise);
+    }
+
+    /// <summary>Row <paramref name="row" /> of an x555 colour: each channel times (row + 1), divided by 32, floored.</summary>
+    private static ushort RampOf(ushort colour, int row)
+    {
+        var scale = row + 1;
+        return (ushort)(((((colour >> 10) & 31) * scale / 32) << 10) | ((((colour >> 5) & 31) * scale / 32) << 5) |
+                        ((colour & 31) * scale / 32));
+    }
+
+    /// <summary>The 2026-09-06 reading's own test: 16 tables of 256 words whose luminance never falls.</summary>
+    private static bool SixteenTablesRise(ReadOnlySpan<byte> table)
+    {
+        var previous = double.MinValue;
+        for (var step = 0; step < 16; step++)
+        {
+            double sum = 0;
+            for (var c = 0; c < 256; c++)
+            {
+                var v = BinaryPrimitives.ReadUInt16LittleEndian(table.Slice((step * 256 + c) * 2, 2));
+                sum += 0.299 * ((v >> 10) & 0x1F) + 0.587 * ((v >> 5) & 0x1F) + 0.114 * (v & 0x1F);
+            }
+
+            if (sum < previous)
+            {
+                return false;
+            }
+
+            previous = sum;
+        }
+
+        return true;
     }
 
 

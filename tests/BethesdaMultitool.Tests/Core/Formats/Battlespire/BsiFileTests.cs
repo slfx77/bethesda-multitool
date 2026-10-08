@@ -94,10 +94,15 @@ public class BsiFileTests
         Assert.NotNull(image.ColorMap);
         Assert.Equal((byte)203, image.ColorMap.GetEntry(200).R);
 
-        // HICL fills only the even slots; entry 3 of the chunk lands at palette index 6.
+        // HICL word k is palette slots 2k and 2k + 1 (texel t reads word t >> 1), shifted right one bit and read x555,
+        // each channel widened by bit replication: word 3 is pure red at full intensity, 31 -> 255 (x 8 would give 248).
         Assert.NotNull(image.HighColor);
-        Assert.Equal((byte)248, image.HighColor.GetEntry(6).R);
-        Assert.Equal((byte)0, image.HighColor.GetEntry(7).R);
+        Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), image.HighColor.GetEntry(6));
+        Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), image.HighColor.GetEntry(7));
+        Assert.Equal(((byte)0, (byte)0, (byte)0, (byte)255), image.HighColor.GetEntry(5));
+
+        // The image carries both palettes, and it is shown in the HICL, the table GAME.EXE draws it through.
+        Assert.Same(image.HighColor, image.DisplayPalette);
     }
 
     [Fact]

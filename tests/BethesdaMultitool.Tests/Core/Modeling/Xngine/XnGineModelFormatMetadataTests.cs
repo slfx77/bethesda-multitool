@@ -88,6 +88,7 @@ public class XnGineModelFormatMetadataTests
         var palettes = Assert.Single(rules, r => r.Id == "palettes");
         Assert.Contains(XnGineModelPalettes.ColRuleId, palettes.Handling, StringComparison.Ordinal);
         Assert.Contains(XnGineModelPalettes.Vga6RuleId, palettes.Handling, StringComparison.Ordinal);
+        Assert.Contains("bmt.xngine.palette.hicl-x555-bit-replication/1", palettes.Handling, StringComparison.Ordinal);
         Assert.Contains(XnGineModelPalettes.OpaqueRuleId, palettes.Handling, StringComparison.Ordinal);
         Assert.Contains("source.palette-provenance-omitted", palettes.Handling, StringComparison.Ordinal);
 

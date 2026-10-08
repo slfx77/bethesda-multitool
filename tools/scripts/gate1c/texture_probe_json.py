@@ -19,7 +19,8 @@ or ``missing``), the material name the reader gives the key, the image and palet
 for a solid key its palette index and 8-bit colour; ``images`` (one per distinct companion record or BSI
 image, in first-use order: the Original range and its SHA-256, the frame-0 indices' SHA-256, the frame and
 image counts, whether frame 0 alone is a derivation) and ``palettes`` (one per distinct palette or
-CMAP+HICL+HTBL triple: the original bytes' SHA-256, the expanded PLTE's SHA-256, the encoding, the tables).
+CMAP+HICL+HTBL triple: the original bytes' SHA-256 (a Battlespire image's HICL, its CMAP only without one), the
+expanded PLTE's SHA-256, the encoding (``rgb8``, ``x555`` or ``vga6``), the tables).
 
 ``png``: the IHDR fields, the PLTE bytes' SHA-256, whether a tRNS chunk exists, and the SHA-256 of the
 row-major indices after dropping each row's filter byte.

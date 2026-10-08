@@ -20,8 +20,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     the independent Python oracle <c>tools/scripts/gate1c/texture_probe_json.py</c> (<c>texture_probe.py</c>), which
 ///     resolves each texture key on its own: the companion file and where it is looked for, the Original byte range of a
 ///     TEXTURE record (the descriptor to the end its headers imply) or the whole BSI entry and its SHA-256, the decoded
-///     frame-0 indices, the palette rule (ART_PAL.COL; WORLD.INI, then the stem, then art_pal.col; the image's own CMAP)
-///     and the palette expansion (8-bit RGB copied; 6-bit VGA bit-replicated), and the solid colors (sets 000/001 as
+///     frame-0 indices, the palette rule (ART_PAL.COL; WORLD.INI, then the stem, then art_pal.col; the image's own HICL,
+///     its CMAP only without one) and the palette expansion (8-bit RGB copied; an HICL entry t = word t &gt;&gt; 1 shifted
+///     right one bit, read x555 and bit-replicated; 6-bit VGA bit-replicated), and the solid colors (sets 000/001 as
 ///     palette index r or 128 + r; Battlespire keys at or above 0xFFF00000 as x555). The reader's PNG payload is judged
 ///     twice without its encoder: its chunks are read back here, and the oracle decodes it with zlib alone.
 /// </summary>
@@ -246,7 +247,13 @@ public sealed class Cut1cXnGineTextureOracleTests : IAsyncDisposable
             var palette = document.Palettes[i];
             var expected = palettes[i]!;
             Check(failures, palette.OriginalSha256 == expected["sha256"]!.GetValue<string>(), $"palette {i}: original digest");
-            var encoding = expected["encoding"]!.GetValue<string>() == "rgb8" ? ScenePaletteEncoding.Rgb8 : ScenePaletteEncoding.Vga6;
+            var encoding = expected["encoding"]!.GetValue<string>() switch
+            {
+                "rgb8" => ScenePaletteEncoding.Rgb8,
+                "x555" => ScenePaletteEncoding.X555,
+                "vga6" => ScenePaletteEncoding.Vga6,
+                var other => throw new InvalidDataException("The probe declared an unknown palette encoding " + other + ".")
+            };
             Check(failures, palette.Encoding == encoding, $"palette {i}: encoding {palette.Encoding} vs {encoding}");
             Check(failures, Sha256(XnGineTextureTestSupport.Rgb(palette)) == expected["plte_sha256"]!.GetValue<string>(),
                 $"palette {i}: expanded entries differ from the oracle's expansion");

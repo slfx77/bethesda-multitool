@@ -30,6 +30,9 @@ public sealed class XnGineModelTexturesTests : IDisposable
 {
     private static readonly byte[] ArtPalette = XnGineTestTextureBuilder.Rgb768(static i => ((byte)i, (byte)(255 - i), (byte)(i * 7)));
 
+    /// <summary>The tables a BSI palette keeps beside its HICL entries: the CMAP and the HTBL light ramp.</summary>
+    private static readonly string[] BsiAuxiliaryTables = ["CMAP", "HTBL"];
+
     private static readonly byte[] SingleFrame = [0, 1, 2, 3, 250, 251, 252, 253];
 
     private static readonly byte[] FrameA = [5, 6, 7, 8, 9, 10];
@@ -180,7 +183,7 @@ public sealed class XnGineModelTexturesTests : IDisposable
     }
 
     [Fact]
-    public void Battlespire_ImagesBindTheirOwnCmapPalettes_AndSwappingThePalettesIsDetected()
+    public void Battlespire_ImagesBindTheirOwnHiclPalettes_AndSwappingThePalettesIsDetected()
     {
         var (wall, floor) = (BsiA(), BsiB());
         var mesh = Mesh(10, 0, XnGineTestTextureBuilder.BattlespireKey("wall35"),
@@ -196,13 +199,14 @@ public sealed class XnGineModelTexturesTests : IDisposable
         Assert.Equal(2, document.Palettes.Count);
         foreach (var (palette, fixture) in document.Palettes.Zip(new[] { wall, floor }))
         {
-            Assert.Equal((ScenePaletteEncoding.Vga6, XnGineModelPalettes.BsiContainer), (palette.Encoding, palette.Container));
-            Assert.Equal(fixture.ColorMap, palette.OriginalContent.ToArray());
-            Assert.True(EntriesAreTheVga6Expansion(palette));
-            Assert.Equal((XnGineModelPalettes.Vga6RuleId, SceneValueProvenance.Assumed),
+            // The image's own HICL, the table GAME.EXE draws it through (2026-10-08); its CMAP is kept as a table only.
+            Assert.Equal((ScenePaletteEncoding.X555, XnGineModelPalettes.BsiContainer), (palette.Encoding, palette.Container));
+            Assert.Equal(fixture.HighColor, palette.OriginalContent.ToArray());
+            Assert.True(EntriesAreTheHiclExpansion(palette));
+            Assert.Equal(("bmt.xngine.palette.hicl-x555-bit-replication/1", SceneValueProvenance.Assumed),
                 (palette.ExpansionRule.Id, palette.ExpansionRule.Provenance));
-            Assert.Equal(new[] { "HICL", "HTBL" }, palette.AuxiliaryTables.Select(static t => t.Name).ToArray());
-            Assert.Equal(fixture.HighColor, palette.AuxiliaryTables[0].Content.ToArray());
+            Assert.Equal(BsiAuxiliaryTables, palette.AuxiliaryTables.Select(static t => t.Name).ToArray());
+            Assert.Equal(fixture.ColorMap, palette.AuxiliaryTables[0].Content.ToArray());
             Assert.Equal(fixture.LightRamp, palette.AuxiliaryTables[1].Content.ToArray());
         }
 
@@ -231,24 +235,31 @@ public sealed class XnGineModelTexturesTests : IDisposable
         var df = Read(Mesh(8, 0, XnGineTestTextureBuilder.Key(0, 1)), new Dictionary<string, byte[]> { ["ART_PAL.COL"] = col },
             XnGineModelTestSupport.Game("daggerfall")).Document;
 
-        var cmap = Assert.Single(bs.Palettes);
+        var hicl = Assert.Single(bs.Palettes);
         var colPalette = Assert.Single(df.Palettes);
-        Assert.True(EntriesAreTheVga6Expansion(cmap));
+        Assert.True(EntriesAreTheHiclExpansion(hicl));
         Assert.True(EntriesAreTheRgb8Reading(colPalette));
 
-        // Controls: one entry changed breaks each comparison; so does a plain << 2 in place of bit replication.
-        Assert.False(EntriesAreTheVga6Expansion(WithEntry(cmap, 17, new ScenePaletteEntry(1, 2, 3, 255))));
+        // Controls: one entry changed breaks each comparison; a plain << 3 in place of bit replication would change some
+        // channel of this HICL; and the same image's CMAP read in its place is another palette.
+        Assert.False(EntriesAreTheHiclExpansion(WithEntry(hicl, 17, new ScenePaletteEntry(1, 2, 3, 255))));
         Assert.False(EntriesAreTheRgb8Reading(WithEntry(colPalette, 200, new ScenePaletteEntry(0, 0, 0, 255))));
-        var shifted = cmap.OriginalContent.ToArray().Select(static v => (byte)(v << 2)).ToArray();
-        Assert.Contains(Enumerable.Range(0, 768), i => shifted[i] != Expand6(cmap.OriginalContent[i]));
+        var original = hicl.CopyOriginalContent();
+        var channels = Enumerable.Range(0, 128).SelectMany(k =>
+        {
+            var word = (original[2 * k] | (original[2 * k + 1] << 8)) >> 1;
+            return new[] { (word >> 10) & 31, (word >> 5) & 31, word & 31 };
+        });
+        Assert.Contains(channels, static v => (byte)(v << 3) != Expand5(v));
+        Assert.NotEqual(wall.ColorMap.Select(Expand6).ToArray(), Rgb(hicl));
     }
 
     [Fact]
-    public void Palettes_AreOnePerDistinctCmapAndTables()
+    public void Palettes_AreOnePerDistinctHiclCmapAndHtbl()
     {
         var wall = BsiA();
-        // The twin draws other pixels through the same CMAP, HICL and HTBL, so only identity by those bytes (not by the
-        // whole entry) gives the two images one palette.
+        // The twin draws other pixels through the same HICL, CMAP and HTBL, so only identity by those bytes (not by the
+        // whole entry) gives the two images one palette; another HTBL beside the same HICL makes a second palette.
         var twin = XnGineTestTextureBuilder.Bsi(false, new XnGineTestTextureBuilder.BsiImage(4, 4,
             [Enumerable.Reverse(wall.Frame).ToArray()], wall.ColorMap, wall.HighColor, wall.LightRamp));
         var otherRamp = XnGineTestTextureBuilder.Bsi(false, new XnGineTestTextureBuilder.BsiImage(4, 4, [wall.Frame],
@@ -576,14 +587,21 @@ public sealed class XnGineModelTexturesTests : IDisposable
         }
     }
 
-    /// <summary>Whether a palette's entries are the 6-bit bit replication of its original bytes, alpha 255.</summary>
-    private static bool EntriesAreTheVga6Expansion(ScenePalette palette)
+    /// <summary>
+    ///     Whether a palette's entries are the Battlespire HICL display expansion of its original bytes, restated in
+    ///     <see cref="XnGineTextureTestSupport.HiclRgb" />, alpha 255.
+    /// </summary>
+    private static bool EntriesAreTheHiclExpansion(ScenePalette palette)
     {
-        var original = palette.OriginalContent;
-        return palette.Entries.Count == 256 && Enumerable.Range(0, 256).All(i =>
-            palette.Entries[i] == new ScenePaletteEntry(Expand6(palette.OriginalContent[i * 3]),
-                Expand6(palette.OriginalContent[i * 3 + 1]), Expand6(palette.OriginalContent[i * 3 + 2]), 255)) &&
-               original.Length == 768;
+        var original = palette.CopyOriginalContent();
+        if (original.Length != 256 || palette.Entries.Count != 256)
+        {
+            return false;
+        }
+
+        var rgb = HiclRgb(original);
+        return Enumerable.Range(0, 256).All(i =>
+            palette.Entries[i] == new ScenePaletteEntry(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2], 255));
     }
 
     /// <summary>Whether a COL palette's entries are bytes 8 to 776 of its original, as they are, alpha 255.</summary>

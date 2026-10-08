@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Battlespire;
+using BethesdaMultitool.Core.Formats.Xngine;
 using BethesdaMultitool.Core.Imaging;
 using Slfx77.Multitool.Core.Models;
 
@@ -11,8 +12,8 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     The typed palettes of one XnGine document (cut-1c plan section 5, "Palette record"; Shared SA1): one
 ///     <see cref="ScenePalette" /> per distinct palette the document's textures and solid colors use, identified by its
 ///     document ordinal, each keeping the original bytes with their container and location, the reader-expanded RGBA
-///     entries, the expansion rule with its provenance, the transparency rule, and (a BSI CMAP) the HICL and HTBL tables
-///     as auxiliary tables.
+///     entries, the expansion rule with its provenance, the transparency rule, and (a BSI image) the image's other
+///     palette chunks as auxiliary tables.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -20,18 +21,30 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         of 776, a u16 magic 0xB123, a u16 version, then 768 full-range 8-bit RGB bytes; encoding
 ///         <see cref="ScenePaletteEncoding.Rgb8" />, the whole file as the original, entries copied as they are with alpha
 ///         255 (<see cref="ColRuleId" />; every one of the 22 retail .COL files in both games is laid out so and reaches
-///         255 in some component, so a 6-bit reading is refuted). A Battlespire BSI image's 768-byte <c>CMAP</c> chunk:
-///         encoding <see cref="ScenePaletteEncoding.Vga6" />, the chunk payload as the original, each component expanded
-///         by bit replication <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c> (<see cref="Vga6RuleId" />, Assumed per RE-10; every
-///         component of the 689 referenced retail CMAPs is at most 63), and the image's <c>HICL</c> (128 15-bit colors)
-///         and <c>HTBL</c> (the measured 16-step light ramp) retained as tables, never applied.
+///         255 in some component, so a 6-bit reading is refuted). A Battlespire BSI image: the chunk
+///         <see cref="BsiDisplayPalette" /> decides, which is its 256-byte <c>HICL</c> on 2,620 of the 2,621 retail
+///         images: encoding <see cref="ScenePaletteEncoding.X555" />, the chunk payload as the original, entry <c>t</c>
+///         word <c>t &gt;&gt; 1</c> shifted right one bit, read x555 and widened by bit replication
+///         <c>(v &lt;&lt; 3) | (v &gt;&gt; 2)</c> (<see cref="BsiDisplayPalette.HighColorRuleId" />, Assumed for the
+///         widening; the order and the shift are GAME.EXE's), with the image's <c>CMAP</c> (<see cref="ColorMapEncoding" />)
+///         and <c>HTBL</c> (GAME.EXE's light ramp: 32 rows of 128 x555 words whose row 31 is <c>HICL &gt;&gt; 1</c>, see
+///         <see cref="BsiLightRamp" />) retained as tables, never applied. An image without an HICL (retail: WHITE.BSI)
+///         takes its 768-byte <c>CMAP</c> instead: encoding <see cref="ScenePaletteEncoding.Vga6" />, each component
+///         expanded by bit replication <c>(v &lt;&lt; 2) | (v &gt;&gt; 4)</c> (<see cref="Vga6RuleId" />, Assumed per
+///         RE-10), its HTBL, if any, retained as a table.
+///     </para>
+///     <para>
+///         ⛔ Until 2026-10-08 every BSI palette was the CMAP, with the HICL as a table. The CMAP holds the HICL's colors
+///         in another order and neither of GAME.EXE's draw paths reads it (its 3D renderer reads the HTBL, whose row 31
+///         is the HICL, and its 2D picture blitter the HICL itself; see <see cref="BsiDisplayPalette" />), so every
+///         Battlespire PNG was a permutation of its picture.
 ///     </para>
 ///     <para>
 ///         Identity and deduplication: one palette per distinct original within one container kind, where "distinct" is
-///         the SHA-256 of the original bytes AND of every auxiliary table in order, so two BSI images whose CMAPs agree
-///         but whose light ramps differ stay two palettes (retail: 689 referenced BSI entries carry 561 distinct CMAPs
-///         but 664 distinct CMAP, HICL and HTBL triples; one mesh uses at most 26). The palette's location is the first
-///         occurrence's; each image's own native row names the chunk its palette came from.
+///         the SHA-256 of the original bytes AND of every auxiliary table in order, so two BSI images whose HICLs agree
+///         but whose CMAPs or light ramps differ stay two palettes (retail: 689 referenced BSI entries carry 561 distinct
+///         CMAPs but 664 distinct CMAP, HICL and HTBL triples; one mesh uses at most 26). The palette's location is the
+///         first occurrence's; each image's own native row names the chunk its palette came from.
 ///     </para>
 ///     <para>
 ///         Transparency: no index is transparent (<see cref="OpaqueRuleId" />, Assumed): index 0 stays opaque, as BMT's
@@ -45,23 +58,52 @@ internal sealed class XnGineModelPalettes
     /// <summary>The container kind of a <c>.COL</c> palette file.</summary>
     public const string ColContainer = "COL";
 
-    /// <summary>The container kind of a Battlespire BSI image's <c>CMAP</c>.</summary>
+    /// <summary>The container kind of a Battlespire BSI image's palette chunk.</summary>
     public const string BsiContainer = "BSI";
 
     /// <summary>The expansion rule of a <c>.COL</c> file.</summary>
     public const string ColRuleId = "bmt.xngine.palette.col-rgb8/1";
 
-    /// <summary>The expansion rule of a BSI <c>CMAP</c>.</summary>
+    /// <summary>The expansion rule of a BSI <c>CMAP</c>, the palette of a BSI image that carries no <c>HICL</c>.</summary>
     public const string Vga6RuleId = "bmt.xngine.palette.vga6-bit-replication/1";
 
     /// <summary>The transparency rule every XnGine palette declares.</summary>
     public const string OpaqueRuleId = "bmt.xngine.palette.index0-opaque/1";
 
-    /// <summary>The <c>HICL</c> table's declared encoding.</summary>
-    public const string HighColorEncoding = "bmt.bsi.hicl/128xu16le-15bit";
+    /// <summary>The declared encoding of a <c>CMAP</c> retained as a table beside an HICL palette.</summary>
+    public const string ColorMapEncoding = "bmt.bsi.cmap/256xrgb6";
 
-    /// <summary>The <c>HTBL</c> table's declared encoding.</summary>
-    public const string LightRampEncoding = "bmt.bsi.htbl/16x256xu16le-15bit";
+    /// <summary>The interpretation rule a retained <c>CMAP</c> table declares.</summary>
+    public const string ColorMapTableRuleId = "bmt.bsi.cmap-unread/1";
+
+    /// <summary>The evidence of <see cref="ColorMapTableRuleId" />.</summary>
+    public const string ColorMapTableEvidence =
+        "256 6-bit VGA RGB triplets holding the HICL's colours in another order (all 128 HICL colours occur in it as " +
+        "CMAP >> 1 on 2,618 of 2,620 retail images, at entry 2k on only 12,000 of 335,360 slots); GAME.EXE's 2D picture " +
+        "loader copies it to +0x2A of its picture object and nothing draws through it (the 2D blitter sub_14E1C takes the " +
+        "HICL on all 101 call sites, the 3D renderer the HTBL; reverse engineering, 2026-10-08); retained, never applied";
+
+    /// <summary>
+    ///     The declared encoding of an 8,192-byte <c>HTBL</c>: 32 rows of 128 little-endian x555 words, row-major
+    ///     (<see cref="BsiLightRamp" />). Declared <c>bmt.bsi.htbl/16x256xu16le-15bit</c> until 2026-10-08, the
+    ///     near-miss reading of the same bytes.
+    /// </summary>
+    public const string LightRampEncoding = "bmt.bsi.htbl/32x128xu16le-x555";
+
+    /// <summary>The declared encoding of an <c>HTBL</c> of any other length: its bytes, with no shape claimed.</summary>
+    public const string LightRampBytesEncoding = "bmt.bsi.htbl/bytes";
+
+    /// <summary>The interpretation rule an 8,192-byte <c>HTBL</c> declares.</summary>
+    public const string LightRampRuleId = "bmt.bsi.htbl-light-ramp/2";
+
+    /// <summary>The evidence of <see cref="LightRampRuleId" />.</summary>
+    public const string LightRampEvidence =
+        "32 rows of 128 x555 words, 8,192 bytes on all 2,517 retail images that carry one; row r channel c is " +
+        "floor(H_c (r + 1) / 32) with H = HICL >> 1, so row 31 equals HICL >> 1 (2,517 of 2,517); GAME.EXE's 3D " +
+        "renderer (video mode 0x10) draws texel t at light L (1/512-row units, clamped to 0..0x3F00) as the u16 at " +
+        "HTBL + 256 (L >> 9) + t, word t / 2 of row L >> 9 since every retail texel is even (GAME.EXE reverse " +
+        "engineering and independent verification, 2026-10-08); the 16 x 256 reading of the same bytes is a near " +
+        "miss; retained, never applied (a static export has no light level to pick a row)";
 
     /// <summary>The evidence of <see cref="ColRuleId" />.</summary>
     public const string ColEvidence =
@@ -73,7 +115,8 @@ internal sealed class XnGineModelPalettes
     public const string Vga6Evidence =
         "768-byte BSI CMAP of 6-bit VGA components (every component of the 689 mesh-referenced retail CMAPs is at most " +
         "63), each expanded by bit replication (v << 2) | (v >> 4) so 0 maps to 0 and 63 to 255; the replication, as " +
-        "opposed to a plain << 2, is Assumed pending RE-10; alpha 255 for every entry";
+        "opposed to a plain << 2, is Assumed pending RE-10; alpha 255 for every entry; the palette of a BSI image only " +
+        "when it carries no HICL (retail: WHITE.BSI alone)";
 
     /// <summary>The evidence of <see cref="OpaqueRuleId" />.</summary>
     public const string OpaqueEvidence =
@@ -183,63 +226,69 @@ internal sealed class XnGineModelPalettes
     }
 
     /// <summary>
-    ///     The palette of a BSI image's <c>CMAP</c> with its <c>HICL</c> and <c>HTBL</c> tables (see the type remarks),
-    ///     added once per distinct byte triple.
+    ///     The palette of a BSI image from the chunk <see cref="BsiDisplayPalette" /> decides (its <c>HICL</c>, else its
+    ///     <c>CMAP</c>), with the image's other palette chunks as tables (see the type remarks), added once per distinct
+    ///     CMAP, HICL and HTBL.
     /// </summary>
     /// <param name="entry">The loaded (decompressed) BSI entry.</param>
     /// <param name="image">The image's header-only view, whose chunk ranges are used.</param>
-    /// <param name="reason">Why the image carries no usable CMAP, or null.</param>
+    /// <param name="reason">Why the image carries no usable palette chunk, or null.</param>
     /// <returns>The palette ordinal, or null with <paramref name="reason" />.</returns>
-    public int? AddCmap(XnGineCompanionFile entry, BsiImageHeader image, out string? reason)
+    public int? AddBsi(XnGineCompanionFile entry, BsiImageHeader image, out string? reason)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(image);
-        if (image.ColorMap is not { } colorMap)
+        var source = BsiDisplayPalette.SourceOf(image);
+        if (source == BsiDisplayPaletteSource.None)
         {
             reason = string.Create(CultureInfo.InvariantCulture,
-                $"{entry.FileName} image {image.Index} carries no 768-byte CMAP");
+                $"{entry.FileName} image {image.Index} carries neither a 256-byte HICL nor a 768-byte CMAP");
             return null;
         }
 
         reason = null;
         var bytes = entry.Bytes;
-        var cmap = bytes.AsSpan(colorMap.Start, colorMap.End - colorMap.Start);
-        var tables = new List<ScenePaletteTable>(2);
-        var identity = BsiContainer + ":" + Sha(cmap);
-        if (image.HighColor is { } highColor)
-        {
-            var content = bytes.AsSpan(highColor.Start, highColor.End - highColor.Start);
-            identity += ":HICL=" + Sha(content);
-            tables.Add(new ScenePaletteTable("HICL", HighColorEncoding, BsiContainer, content,
-                new SceneSourceLocation(entry.Identity, "HICL", highColor.Start, content.Length, entry.Item.Reference),
-                new ScenePaletteRule("bmt.bsi.hicl-even-slots/1", SceneValueProvenance.ReverseEngineered,
-                    "128 15-bit colors the reference (ariscop/battlespire-tools) expands into the even slots of a " +
-                    "256-entry palette; retained, never applied (retail images index all 256 entries)")));
-        }
-
-        if (image.HighColorTable is { } ramp)
-        {
-            var content = bytes.AsSpan(ramp.Start, ramp.End - ramp.Start);
-            identity += ":HTBL=" + Sha(content);
-            tables.Add(new ScenePaletteTable("HTBL", LightRampEncoding, BsiContainer, content,
-                new SceneSourceLocation(entry.Identity, "HTBL", ramp.Start, content.Length, entry.Item.Reference),
-                new ScenePaletteRule("bmt.bsi.htbl-light-ramp/1", SceneValueProvenance.ReverseEngineered,
-                    "a 16-step linear light ramp of the palette, 256 15-bit colors per step (measured on all 1,937 " +
-                    "retail BSI entries that carry one: step i is i/15 of full brightness to within a percent); " +
-                    "retained, never applied (a static export has no light level to pick a step)")));
-        }
-
+        var identity = BsiContainer + ":" + source + ":CMAP=" + Sha(bytes, image.ColorMap) + ":HICL=" +
+                       Sha(bytes, image.HighColor) + ":HTBL=" + Sha(bytes, image.HighColorTable);
         if (_byIdentity.TryGetValue(identity, out var known))
         {
             return known;
         }
 
-        var palette = new ScenePalette(entry.FileName, ScenePaletteEncoding.Vga6, BsiContainer,
-            new ReadOnlyMemory<byte>(cmap.ToArray()),
-            ExpandVga6(cmap), new ScenePaletteRule(Vga6RuleId, SceneValueProvenance.Assumed, Vga6Evidence),
-            new SceneSourceLocation(entry.Identity, string.Create(CultureInfo.InvariantCulture, $"image:{image.Index}:CMAP"),
-                colorMap.Start, cmap.Length, entry.Item.Reference),
-            transparentIndices: [], transparencyRule: TransparencyRule, auxiliaryTables: tables);
+        var tables = new List<ScenePaletteTable>(2);
+        if (source == BsiDisplayPaletteSource.HighColor && image.ColorMap is { } colorMap)
+        {
+            var content = bytes.AsSpan(colorMap.Start, colorMap.Length);
+            tables.Add(new ScenePaletteTable("CMAP", ColorMapEncoding, BsiContainer, content,
+                new SceneSourceLocation(entry.Identity, "CMAP", colorMap.Start, content.Length, entry.Item.Reference),
+                new ScenePaletteRule(ColorMapTableRuleId, SceneValueProvenance.ReverseEngineered, ColorMapTableEvidence)));
+        }
+
+        if (image.HighColorTable is { } ramp)
+        {
+            var content = bytes.AsSpan(ramp.Start, ramp.Length);
+            var location = new SceneSourceLocation(entry.Identity, "HTBL", ramp.Start, content.Length, entry.Item.Reference);
+            tables.Add(content.Length == BsiLightRamp.Length
+                ? new ScenePaletteTable("HTBL", LightRampEncoding, BsiContainer, content, location,
+                    new ScenePaletteRule(LightRampRuleId, SceneValueProvenance.ReverseEngineered, LightRampEvidence))
+                : new ScenePaletteTable("HTBL", LightRampBytesEncoding, BsiContainer, content, location));
+        }
+
+        var chunk = source == BsiDisplayPaletteSource.HighColor ? image.HighColor!.Value : image.ColorMap!.Value;
+        var original = bytes.AsSpan(chunk.Start, chunk.Length);
+        var chunkLocation = new SceneSourceLocation(entry.Identity,
+            string.Create(CultureInfo.InvariantCulture, $"image:{image.Index}:{chunk.Name}"), chunk.Start, original.Length,
+            entry.Item.Reference);
+        var palette = source == BsiDisplayPaletteSource.HighColor
+            ? new ScenePalette(entry.FileName, ScenePaletteEncoding.X555, BsiContainer,
+                new ReadOnlyMemory<byte>(original.ToArray()), Entries(BsiDisplayPalette.FromHighColor(original)),
+                new ScenePaletteRule(BsiDisplayPalette.HighColorRuleId, SceneValueProvenance.Assumed,
+                    BsiDisplayPalette.HighColorEvidence),
+                chunkLocation, transparentIndices: [], transparencyRule: TransparencyRule, auxiliaryTables: tables)
+            : new ScenePalette(entry.FileName, ScenePaletteEncoding.Vga6, BsiContainer,
+                new ReadOnlyMemory<byte>(original.ToArray()), ExpandVga6(original),
+                new ScenePaletteRule(Vga6RuleId, SceneValueProvenance.Assumed, Vga6Evidence),
+                chunkLocation, transparentIndices: [], transparencyRule: TransparencyRule, auxiliaryTables: tables);
         return Add(identity, palette);
     }
 
@@ -271,5 +320,11 @@ internal sealed class XnGineModelPalettes
     private static string Sha(ReadOnlySpan<byte> bytes)
     {
         return Convert.ToHexStringLower(SHA256.HashData(bytes));
+    }
+
+    /// <summary>The SHA-256 of a chunk's payload, or <c>-</c> when the image carries no such chunk.</summary>
+    private static string Sha(byte[] bytes, ByteArea? area)
+    {
+        return area is { } chunk ? Sha(bytes.AsSpan(chunk.Start, chunk.Length)) : "-";
     }
 }

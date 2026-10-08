@@ -181,20 +181,11 @@ internal static class BattlespireTextureName
     ///     <c>DAT_00419E60[low &gt;&gt; 1]</c>, and bit 0 is clear on 1,639 of 1,639 retail colour
     ///     planes. ⚠ The channel ORDER (red in bits 10-14) is a stated assumption carried over from
     ///     the same engine's IMAGE.RAW, which was measured x555; ten of the twelve retail colours
-    ///     are greys or near-greys, on which the order cannot be told apart.
+    ///     are greys or near-greys, on which the order cannot be told apart. Each channel widens by the
+    ///     bit replication every Battlespire x555 colour takes (<see cref="BsiDisplayPalette.ExpandX555" />).
     /// </summary>
     public static (byte R, byte G, byte B) SolidColor(uint key)
     {
-        var color15 = (key & 0xFFFF) >> 1;
-        var r = (int)(color15 >> 10) & 0x1F;
-        var g = (int)(color15 >> 5) & 0x1F;
-        var b = (int)color15 & 0x1F;
-        return (Expand5(r), Expand5(g), Expand5(b));
-    }
-
-    /// <summary>Widens a 5-bit channel to 8 bits by replicating its top bits (31 → 255).</summary>
-    private static byte Expand5(int value)
-    {
-        return (byte)((value << 3) | (value >> 2));
+        return BsiDisplayPalette.ExpandX555((int)((key & 0xFFFF) >> 1));
     }
 }

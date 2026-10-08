@@ -14,6 +14,14 @@ namespace BethesdaMultitool.Tests.CLI.Commands.Mesh;
 public sealed class MeshDumpPurposeTests : IDisposable
 {
     private const long MiB = 1024L * 1024;
+
+    /// <summary>
+    ///     The fixture texture's HICL, a non-trivial pattern: since 2026-10-08 the PNG's PLTE is this HICL's display
+    ///     palette (each word shifted right one bit, read x555, bit-replicated), not the CMAP's.
+    /// </summary>
+    private static readonly byte[] HighColor =
+        Enumerable.Range(0, 256).Select(static value => (byte)((value * 37) & 0xFE)).ToArray();
+
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "bmt-dump-purpose-" + Guid.NewGuid().ToString("N"));
     private readonly ClassicContainerFixture _archives = new();
 
@@ -224,7 +232,7 @@ public sealed class MeshDumpPurposeTests : IDisposable
         File.WriteAllBytes(model, mesh.Build());
         var palette = Enumerable.Range(0, 768).Select(static value => (byte)(value % 64)).ToArray();
         var texture = XnGineTestTextureBuilder.Bsi(false,
-            new XnGineTestTextureBuilder.BsiImage(2, 2, [[0, 1, 2, 3]], palette, new byte[256], null));
+            new XnGineTestTextureBuilder.BsiImage(2, 2, [[0, 1, 2, 3]], palette, HighColor, null));
         File.Copy(_archives.WriteNamedBsa(("WALL35.BSI", texture, false)), Path.Combine(_directory, "BSI.BSA"));
         return (model, texture);
     }
@@ -252,12 +260,7 @@ public sealed class MeshDumpPurposeTests : IDisposable
         }
         var png = standard.GetProperty("payload").GetProperty("content").GetBytesFromBase64();
         Assert.Equal(new byte[] { 0, 1, 2, 3 }, XnGineTextureTestSupport.Indices(png));
-        var expectedPalette = Enumerable.Range(0, 768).Select(static value =>
-        {
-            var component = value % 64;
-            return (byte)((component << 2) | (component >> 4));
-        }).ToArray();
-        Assert.Equal(expectedPalette, XnGineTextureTestSupport.Plte(png));
+        Assert.Equal(XnGineTextureTestSupport.HiclRgb(HighColor), XnGineTextureTestSupport.Plte(png));
     }
 
     private static RootCommand CreateRoot()

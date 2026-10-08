@@ -26,9 +26,10 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 ///         every retail flat sprite), and its BHDR +22 sizes the billboard (<see cref="SizeOf" />).
 ///     </para>
 ///     <para>
-///         ⚠ Rendered through the 256-colour <c>CMAP</c>, not <c>HICL</c> — HICL fills only the 128
-///         even slots and retail art indexes the whole range, the same rule
-///         <c>sprite render</c> follows for BSI.
+///         Rendered through the image's display palette (<see cref="BsiImage.DisplayPalette" />, decided by
+///         <see cref="BsiDisplayPalette" />): the <c>HICL</c>, as GAME.EXE draws a FLAT at full light (its <c>HTBL</c>
+///         row 31 is <c>HICL &gt;&gt; 1</c>). ⛔ Until 2026-10-08 this drew the <c>CMAP</c>, which holds the HICL's
+///         colours in another order and which GAME.EXE never reads, so every flat was a permutation of its picture.
 ///     </para>
 /// </summary>
 internal sealed class BattlespireFlatSpriteSource : IDisposable
@@ -126,9 +127,9 @@ internal sealed class BattlespireFlatSpriteSource : IDisposable
         }
 
         var image = LoadImage(_byRecord[record]);
-        return image is null || image.Frames.Count == 0 || image.ColorMap is null
+        return image is null || image.Frames.Count == 0 || image.DisplayPalette is not { } palette
             ? null
-            : image.Frames[0].ToDecodedTexture(image.ColorMap);
+            : image.Frames[0].ToDecodedTexture(palette);
     }
 
     /// <summary>The lookup path a viewer scene registers a registered flat's pixels under, or null for an unknown record.</summary>
@@ -140,12 +141,12 @@ internal sealed class BattlespireFlatSpriteSource : IDisposable
     private XnGineTexturePng? Decode(string spriteName)
     {
         var image = LoadImage(spriteName);
-        if (image is null || image.Frames.Count == 0 || image.ColorMap is null)
+        if (image is null || image.Frames.Count == 0 || image.DisplayPalette is not { } palette)
         {
             return null;
         }
 
-        var decoded = image.Frames[0].ToDecodedTexture(image.ColorMap);
+        var decoded = image.Frames[0].ToDecodedTexture(palette);
         return new XnGineTexturePng(
             PngWriter.EncodeRgba(decoded.Pixels, decoded.Width, decoded.Height), decoded.Width, decoded.Height,
             spriteName.ToLowerInvariant());

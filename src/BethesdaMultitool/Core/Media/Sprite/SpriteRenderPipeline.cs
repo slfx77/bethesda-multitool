@@ -856,8 +856,11 @@ internal static class SpriteRenderPipeline
 
     /// <summary>
     ///     Battlespire images: every frame of every image in the file, labelled <c>iNN_fMM</c> when
-    ///     the file holds more than one image. The palette comes from the image's own CMAP chunk;
-    ///     HICL only fills the even slots and cannot render the retail art, which indexes all 256.
+    ///     the file holds more than one image. Each image draws through its own display palette
+    ///     (<see cref="BsiImage.DisplayPalette" />, decided by <see cref="BsiDisplayPalette" />): the
+    ///     HICL, as both of GAME.EXE's draw paths show it, and the CMAP only for an image without an
+    ///     HICL; an image with neither renders black. Until 2026-10-08 this drew the CMAP, which holds
+    ///     the HICL's colours in another order (docs/formats/battlespire-bsi-lighting-20261008.md).
     /// </summary>
     private static Decoded DecodeBsi(byte[] bytes, string logicalName)
     {
@@ -870,7 +873,7 @@ internal static class SpriteRenderPipeline
         for (var i = 0; i < file.Images.Count; i++)
         {
             var image = file.Images[i];
-            var palette = image.ColorMap ?? image.HighColor ?? fallback;
+            var palette = image.DisplayPalette ?? fallback;
             for (var f = 0; f < image.Frames.Count; f++)
             {
                 images.Add(image.Frames[f]);
