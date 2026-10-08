@@ -14,6 +14,10 @@ namespace BethesdaMultitool.CLI.Rendering.Map;
 ///         well-separated hue and id 0 — empty space — stays black. That makes layout, rooms and
 ///         corridors legible, which is what a map view is for at this stage.
 ///     </para>
+///     <para>
+///         Each image is the game's automap orientation, north up and east right, through the same
+///         <see cref="ArenaMapLevel2DSource.RasterizeAutomap" /> the Explore map pane draws with.
+///     </para>
 /// </summary>
 internal static class ArenaMapRenderer
 {
@@ -126,8 +130,8 @@ internal static class ArenaMapRenderer
         int depth,
         int scale)
     {
-        var (pixels, outWidth, outHeight, distinct) = VoxelLayerRasterizer.Rasterize(
-            width, depth, scale, (x, z) => ArenaMifLevel.VoxelAt(voxels, width, x, z));
+        var (pixels, outWidth, outHeight, distinct) =
+            ArenaMapLevel2DSource.RasterizeAutomap(voxels, width, depth, scale);
 
         PngWriter.SaveRgba(pixels, outWidth, outHeight, path);
         return new RenderedLayer(path, layerName, outWidth, outHeight, distinct);
