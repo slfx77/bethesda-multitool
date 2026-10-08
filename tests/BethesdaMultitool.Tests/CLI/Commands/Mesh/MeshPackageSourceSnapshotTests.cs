@@ -15,6 +15,13 @@ namespace BethesdaMultitool.Tests.CLI.Commands.Mesh;
 /// <summary>Same-read source sidecars use the actual package action and independent literal source geometry.</summary>
 public sealed class MeshPackageSourceSnapshotTests : IDisposable
 {
+    /// <summary>
+    ///     The fixture texture's HICL, a non-trivial pattern: since 2026-10-08 the PNG's PLTE is this HICL's display
+    ///     palette (each word shifted right one bit, read x555, bit-replicated), not the CMAP's.
+    /// </summary>
+    private static readonly byte[] HighColor =
+        Enumerable.Range(0, 256).Select(static value => (byte)((value * 37) & 0xFE)).ToArray();
+
     private readonly string _directory = Directory.CreateTempSubdirectory("bmt-package-source-").FullName;
     private readonly ClassicContainerFixture _archives = new();
 
@@ -57,7 +64,7 @@ public sealed class MeshPackageSourceSnapshotTests : IDisposable
         await File.WriteAllBytesAsync(model, mesh.Build(), TestContext.Current.CancellationToken);
         var palette = Enumerable.Range(0, 768).Select(static value => (byte)(value % 64)).ToArray();
         var original = XnGineTestTextureBuilder.Bsi(false,
-            new XnGineTestTextureBuilder.BsiImage(2, 2, [[0, 1, 2, 3]], palette, new byte[256], null));
+            new XnGineTestTextureBuilder.BsiImage(2, 2, [[0, 1, 2, 3]], palette, HighColor, null));
         File.Copy(_archives.WriteNamedBsa(("WALL35.BSI", original, false)), Path.Combine(_directory, "BSI.BSA"));
         var zip = Path.Combine(_directory, "result.zip");
         var snapshot = Path.Combine(_directory, "original.json");
@@ -71,11 +78,7 @@ public sealed class MeshPackageSourceSnapshotTests : IDisposable
         Assert.Equal(original, source.GetProperty("original").GetProperty("content").GetBytesFromBase64());
         var png = source.GetProperty("standardPayload").GetProperty("payload").GetProperty("content").GetBytesFromBase64();
         Assert.Equal(new byte[] { 0, 1, 2, 3 }, XnGineTextureTestSupport.Indices(png));
-        Assert.Equal(Enumerable.Range(0, 768).Select(static value =>
-        {
-            var component = value % 64;
-            return (byte)((component << 2) | (component >> 4));
-        }).ToArray(), XnGineTextureTestSupport.Plte(png));
+        Assert.Equal(XnGineTextureTestSupport.HiclRgb(HighColor), XnGineTextureTestSupport.Plte(png));
         var reference = source.GetProperty("location").GetProperty("assetReference");
         Assert.Equal("0/bsi/WALL35.BSI", reference.GetProperty("path").GetString());
         Assert.Equal("1", reference.GetProperty("occurrenceId").GetString());

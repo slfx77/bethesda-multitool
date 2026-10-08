@@ -192,14 +192,31 @@ sprite info <file> [-e <entry>]            # Frame count/sizes/offsets without w
 #     codecs. auto sniffs the palette beside the source (ART_PAL.COL = Daggerfall, else Arena).
 #   Palette resolution: embedded > --palette <file> > the format's own routing (DF IMG names
 #     FMAP_PAL/NIGHTSKY/DANKBMAP/MAP.PAL for special screens) > PAL.COL > ART_PAL.COL beside the source.
-#   Battlespire .BSI: chunked images (BIG-endian chunk lengths) that carry their OWN palettes —
-#     rendered through the 256-colour CMAP, since HICL fills only the 128 even slots and retail art
-#     indexes the whole range. Multi-image files are labelled iNN_fMM.
-#     ⚑ The HTBL chunk is a 16-STEP LINEAR LIGHT RAMP (measured 2026-09-06): 1,937 of 1,937 retail
-#     entries carry exactly 16 tables of 256 15-bit colours, every one monotonic in luminance, with
-#     step i at i/15 of full brightness to within a percent. ⛔ NOT 32 tables as once recorded, and
-#     no longer "believed" — measured. Not used by `sprite render` (a static export has no light
-#     level to pick a step); it is what a LIT renderer would index.
+#   Battlespire .BSI: chunked images (BIG-endian chunk lengths) that carry their OWN palettes. Every
+#     path (sprite render, browser, flats, mesh textures, model and scene documents) draws through the
+#     HICL, decided in ONE place (Core/Formats/Battlespire/BsiDisplayPalette): texel t = HICL word
+#     t>>1, shifted right one, x555, each channel bit-replicated (v<<3)|(v>>2) (Assumed: the game has no
+#     8-bit value); the CMAP only for an image with no HICL (WHITE.BSI alone). Multi-image files are
+#     labelled iNN_fMM.
+#     ⚑⚑ EVERY TEXEL IS EVEN (0 odd values in 130,605,835 pixels, all 2,621 images): texel t reads
+#     HICL word t/2, so HICL's 128 even slots cover every texel. ⛔ "HICL cannot render indices above
+#     127" was wrong: slot k IS texel 2k.
+#     ⚑⚑ HTBL = 32 ROWS x 128 x555 u16 (8,192 B; GAME.EXE RE + verifier, 2026-10-08): row 31 ==
+#     HICL >> 1 on 2,517/2,517 (row 30: 3, the all-zero palettes); row r channel c = floor(H_c *
+#     (r+1) / 32), H = HICL >> 1, on every sample (floor(c*r/31): 6 images). ⛔ The 2026-09-06 "16
+#     tables x 256" reading is the NEAR MISS over the same bytes: each "table" is rows 2T and 2T+1 side
+#     by side, and it is monotonic in luminance too, so monotonicity never discriminated.
+#     GAME.EXE's 3D renderer (mode 0x10, x555, the only retail mode) draws u16 at HTBL + 256*(L>>9) + t,
+#     L clamped 0..0x3F00, from the entry's LAST HTBL. ⚑ The 2D picture blitter sub_14E1C draws the
+#     HICL too: all 101 call sites pass the picture's 256-aligned HICL, texel t reads the word at byte
+#     t, shifted right one in the default `mode` (3). The CMAP the UI loader copies to +0x2A is never
+#     drawn (read 2026-10-08).
+#     ⚠⚠ CMAP IS HICL's COLOUR SET IN ANOTHER ORDER: all 128 HICL colours occur in CMAP (>> 1) on
+#     2,618/2,620 images, at entry 2k on only 12,000/335,360 slots, so a CMAP render is a PERMUTED
+#     picture. ⛔ The 74 images a coherence metric scored "CMAP more coherent" are metric artifacts
+#     (their CMAP renders are washed out, flat or scrambled: WALL12, CONTROLS, L6SKY, HYES00); no class
+#     of image (UI or other) uses the CMAP.
+#     Lighting, haze, x87 truncation: docs/formats/battlespire-bsi-lighting-20261008.md.
 #   Redguard fxart\TEXBSI.###: the 3dfx texture sets (Disc 1 only — extract DATA1.CAB first).
 #     Images run to a nine-NUL terminator; each is a 9-byte name + LE u32 body + BE-length
 #     subrecords BSIF/BHDR/DATA/"END " (a still, DATA == width*height) or IFHD/BHDR/CMAP/DATA/"END "

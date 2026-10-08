@@ -23,9 +23,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         <see cref="Bs6SceneMemory.SpriteAllowance" />, its headers read without decoding. GAME.EXE keys the name by its
 ///         first six characters and loads the first BSI.BSA entry matching <c>key*.BSI</c>, which for every FLAD it draws
 ///         is the entry of the name itself. The image GAME.EXE binds is the entry's LAST
-///         (<see cref="Bs6FlatRules.BoundImage" />; the only one on every retail flat sprite); its CMAP is kept as a typed
-///         palette (<see cref="XnGineModelPalettes.AddCmap" />, 6-bit, index 0 opaque as BMT has always drawn Battlespire
-///         flats); the image keeps the whole BSI entry as Original, and a conversion read adds an indexed PNG of frame 0
+///         (<see cref="Bs6FlatRules.BoundImage" />; the only one on every retail flat sprite); its display palette is kept
+///         as a typed palette (<see cref="XnGineModelPalettes.AddBsi" />: the HICL GAME.EXE draws a FLAT through at full
+///         light, the CMAP only for an image without one; index 0 opaque as BMT has always drawn Battlespire flats); the
+///         image keeps the whole BSI entry as Original, and a conversion read adds an indexed PNG of frame 0
 ///         through the codec (a standard payload, or a frame-0 derivation when the entry holds more, which both writers
 ///         report Degraded). An inspection read decodes nothing.
 ///     </para>
@@ -244,7 +245,7 @@ internal sealed class Bs6SceneSprites
         }
 
         var palettes = new XnGineModelPalettes();
-        var paletteIndex = palettes.AddCmap(file, image, out var paletteReason);
+        var paletteIndex = palettes.AddBsi(file, image, out var paletteReason);
         var frame0 = headers.Images.Count > 1 || image.FrameCount > 1
             ? string.Create(culture,
                 $"{headers.Images.Count} images, {image.FrameCount} frames; image {imageIndex} (the bound one) " +

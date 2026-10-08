@@ -19,7 +19,8 @@ from BMT's C# readers:
   4-byte ASCII tag + BIG-endian u32 length; BSIF's length counts its own header so only 8 bytes
   are skipped; BHDR (26 bytes: xoff i16, yoff i16, width i16 at +4, height i16 at +6, frames i16
   at +14, compression i16 at +24) opens an image and DATA closes it; NAME, CMAP (768-byte 6-bit
-  VGA), HICL (256-byte 15-bit), HTBL (light ramp) ride along. Compression 0 is raw; 4 and 6 are a
+  VGA), HICL (128 little-endian words, each an x555 colour shifted left one bit), HTBL (light ramp)
+  ride along. Compression 0 is raw; 4 and 6 are a
   line table: one u32 per line (height x frames), top bit = run-length coded line, low 31 bits =
   offset in the data block; a control byte with bit 7 repeats the next byte (count = low 7 bits),
   otherwise it counts literal bytes.
@@ -34,7 +35,9 @@ exact Original byte range of a TEXTURE record (the 28-byte descriptor to the end
 imply: a single-frame record spans its 256-byte-stride rows, any other record ends at
 descriptor + declared size), the decoded frame-0 indices, the palette rule (Daggerfall
 ART_PAL.COL; a Redguard ROB's WORLD.INI world palette, then <stem>.COL, then art_pal.col; a
-Battlespire image's own CMAP) and the palette expansion (a 776-byte .COL copied as 8-bit RGB; a
+Battlespire image's own HICL, the table GAME.EXE draws it through, else its own CMAP) and the
+palette expansion (a 776-byte .COL copied as 8-bit RGB; an HICL entry t = little-endian word
+t >> 1 shifted right one bit, read x555 and widened by bit replication (v << 3) | (v >> 2); a
 CMAP widened by bit replication (v << 2) | (v >> 4)), plus the solid colours (sets 000/001 as
 palette index r or 128 + r; Battlespire keys at or above 0xFFF00000 as x555). An 8-bit indexed
 PNG is decoded here with zlib alone, so the reader's payload is judged without its encoder.
@@ -429,6 +432,18 @@ def expand_x555(color15):
     def widen(v):
         return ((v << 3) | (v >> 2)) & 0xFF
     return widen((color15 >> 10) & 0x1F), widen((color15 >> 5) & 0x1F), widen(color15 & 0x1F)
+
+
+def expand_hicl(hicl256):
+    """A Battlespire HICL as GAME.EXE draws it (2026-10-08 reverse engineering: the 3D renderer reads HTBL row 31 =
+    HICL >> 1 at word t / 2, the 2D blitter the HICL at byte offset t shifted right one): entry t is little-endian
+    word t >> 1, shifted right one bit and read x555, each channel widened by bit replication (Assumed). Entry 2k + 1
+    repeats entry 2k; no retail texel is odd."""
+    out = bytearray()
+    for t in range(256):
+        word = hicl256[2 * (t >> 1)] | (hicl256[2 * (t >> 1) + 1] << 8)
+        out += bytes(expand_x555(word >> 1))
+    return bytes(out)
 
 
 def battlespire_solid_rgb(key):
@@ -831,20 +846,24 @@ def a4x_rows(payload, plane_header, game, roots, rob_stem=None):
             continue
         image0 = parsed["images"][0]
         chunks = bsi_palette_chunks(entry_bytes)
-        if chunks["CMAP"] is None:
-            missing(row, f"{entry_name} image 0 carries no 768-byte CMAP")
+        if chunks["HICL"] is not None:
+            source, original, encoding, table_tags = "HICL", chunks["HICL"], "x555", ("CMAP", "HTBL")
+            expanded = expand_hicl(original)
+            rule = "the image's own HICL"
+        elif chunks["CMAP"] is not None:
+            source, original, encoding, table_tags = "CMAP", chunks["CMAP"], "vga6", ("HTBL",)
+            expanded = expand_vga6(original)
+            rule = "the image's own CMAP (it carries no HICL)"
+        else:
+            missing(row, f"{entry_name} image 0 carries neither a 256-byte HICL nor a 768-byte CMAP")
             continue
-        cmap = chunks["CMAP"]
-        identity = "BSI:" + sha256_hex(cmap)
-        tables = []
-        for tag in ("HICL", "HTBL"):
-            if chunks[tag] is not None:
-                identity += f":{tag}=" + sha256_hex(chunks[tag])
-                tables.append({"name": tag, "sha256": sha256_hex(chunks[tag]), "length": len(chunks[tag])})
-        expanded = expand_vga6(cmap)
+        identity = "BSI:" + source + "".join(
+            f":{tag}=" + (sha256_hex(chunks[tag]) if chunks[tag] is not None else "-") for tag in ("CMAP", "HICL", "HTBL"))
+        tables = [{"name": tag, "sha256": sha256_hex(chunks[tag]), "length": len(chunks[tag])}
+                  for tag in table_tags if chunks[tag] is not None]
         palette = add_palette(identity, {
-            "container": "BSI", "file": entry_name, "path": archive_path, "rule": "the image's own CMAP",
-            "sha256": sha256_hex(cmap), "plte_sha256": sha256_hex(expanded), "plte": expanded, "encoding": "vga6",
+            "container": "BSI", "file": entry_name, "path": archive_path, "rule": rule, "source": source,
+            "sha256": sha256_hex(original), "plte_sha256": sha256_hex(expanded), "plte": expanded, "encoding": encoding,
             "entries": 256, "tables": tables})
         image = add_image(f"{archive_path}|{entry_name}#image:0", {
             "container": "BSI", "companion": entry_name, "path": archive_path, "image_index": 0,

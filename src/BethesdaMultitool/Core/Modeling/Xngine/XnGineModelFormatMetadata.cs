@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Units;
 using Slfx77.Multitool.Core.Models;
@@ -198,8 +199,11 @@ internal static class XnGineModelFormatMetadata
                     $"a ROB segment takes the world palette WORLD.INI names for the ROB's map, then <stem>.COL, then " +
                     $"art_pal.col; a loose mesh art_pal.col (Assumed, {XnGineModelDiagnostics.PaletteAssumed}). A .COL " +
                     $"is Rgb8, the whole 776-byte file kept as the original ({XnGineModelPalettes.ColRuleId}). Battlespire: " +
-                    $"the image's own CMAP, Vga6, expanded by bit replication ({XnGineModelPalettes.Vga6RuleId}, Assumed " +
-                    $"per RE-10), with HICL and HTBL kept as auxiliary tables. No index is transparent " +
+                    $"the image's own HICL, the table GAME.EXE draws it through, X555, entry t = word t >> 1 shifted right " +
+                    $"one bit, each channel widened by bit replication ({BsiDisplayPalette.HighColorRuleId}, Assumed for the " +
+                    $"widening), with CMAP and HTBL kept as auxiliary tables; an image without an HICL takes its CMAP, " +
+                    $"Vga6, expanded by bit replication ({XnGineModelPalettes.Vga6RuleId}, Assumed per RE-10), with its " +
+                    $"HTBL kept as a table. No index is transparent " +
                     $"({XnGineModelPalettes.OpaqueRuleId}, Assumed). No native row targets a palette, so the Blender " +
                     $"package revision does not move. The GLB writer reports the typed palette Dropped " +
                     $"(source.palette-provenance-omitted); the Blender writer reports it as Metadata " +

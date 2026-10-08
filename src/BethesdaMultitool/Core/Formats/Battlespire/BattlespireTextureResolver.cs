@@ -13,10 +13,13 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 ///     <para>
 ///         The key decodes through <see cref="BattlespireTextureName" /> into a stem
 ///         (<c>wall35</c>), the archive entry <c>WALL35.BSI</c> is parsed with <see cref="BsiFile" />
-///         and its first image's first frame is rendered through the 256-colour <c>CMAP</c> — the
-///         same palette rule <c>sprite render</c> and the flat billboards follow. A colour plane
-///         (key ≥ <see cref="BattlespireTextureName.SolidColorThreshold" />) becomes a small solid
-///         texture so the GLB and the viewer treat every material alike.
+///         and its first image's first frame is rendered through its display palette
+///         (<see cref="BsiImage.DisplayPalette" />, decided by <see cref="BsiDisplayPalette" />: the
+///         <c>HICL</c>, as GAME.EXE draws the texture at full light), the same rule <c>sprite render</c>
+///         and the flat billboards follow. ⛔ Until 2026-10-08 it was the <c>CMAP</c>, a permutation of
+///         the HICL's colours that GAME.EXE never reads. A colour plane (key at or above
+///         <see cref="BattlespireTextureName.SolidColorThreshold" />) becomes a small solid texture so the
+///         GLB and the viewer treat every material alike.
 ///     </para>
 ///     <para>
 ///         Two outputs for the two consumers: <see cref="Resolve" /> hands the GLB exporter a PNG,
@@ -198,13 +201,13 @@ internal sealed class BattlespireTextureResolver : IDisposable
 
             var file = BsiFile.Parse(bytes, name);
             var image = file.Images.Count > 0 ? file.Images[0] : null;
-            if (image is null || image.Frames.Count == 0 || image.ColorMap is null)
+            if (image is null || image.Frames.Count == 0 || image.DisplayPalette is not { } palette)
             {
                 RecordMissing(name);
                 return null;
             }
 
-            return image.Frames[0].ToDecodedTexture(image.ColorMap);
+            return image.Frames[0].ToDecodedTexture(palette);
         }
         catch (InvalidDataException)
         {

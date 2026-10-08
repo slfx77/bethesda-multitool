@@ -35,10 +35,11 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         The document: one scene, one Transform node at the identity holding mesh 0, one primitive per surviving
 ///         texture key (<see cref="XnGineModelGeometry" />) with one material each (<see cref="XnGineModelMaterials" />),
 ///         the images, palettes and sampler the keys resolve to (<see cref="XnGineModelTextures" />, slice 7: TEXTURE.nnn
-///         records through ART_PAL.COL or the Redguard world palette, BSI images through their own CMAP, solid colors as
-///         base color factors; the portable UVs divide by each primitive's resolved texel size), units from the game's row
-///         with the identity evidence in front, the Y-up basis the reader normalized to (<see cref="XnGineModelBasis" />),
-///         the source provenance (the entry path and the parsed payload's SHA-256), the native rows
+///         records through ART_PAL.COL or the Redguard world palette, BSI images through their own HICL (the CMAP only
+///         without one), solid colors as base color factors; the portable UVs divide by each primitive's resolved texel
+///         size), units from the game's row with the identity evidence in front, the Y-up basis the reader normalized
+///         to (<see cref="XnGineModelBasis" />), the source provenance (the entry path and the parsed payload's SHA-256),
+///         the native rows
 ///         (<see cref="XnGineModelNativeState" /> and the texture rows) and the coverage (<see cref="XnGineModelCoverage" />).
 ///     </para>
 ///     <para>

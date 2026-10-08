@@ -13,12 +13,6 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 /// <summary>One image in a <c>.BSI</c>: its header fields, frames and the palettes that shipped with it.</summary>
 internal sealed class BsiImage
 {
-    /// <summary>Steps in an <c>HTBL</c> light ramp — 16 on all 1,937 retail entries that carry one.</summary>
-    public const int LightRampSteps = 16;
-
-    /// <summary>Colours per ramp step.</summary>
-    public const int LightRampColors = 256;
-
     /// <summary>Optional <c>NAME</c> chunk value that preceded this image.</summary>
     public required string? Name { get; init; }
 
@@ -52,41 +46,73 @@ internal sealed class BsiImage
     public required IReadOnlyList<IndexedBitmap> Frames { get; init; }
 
     /// <summary>
-    ///     The 256-colour <c>CMAP</c> palette (6-bit VGA), or null when the image carried none. This
-    ///     is the palette that renders correctly: retail images index the whole 0-255 range.
+    ///     The 256-colour <c>CMAP</c> palette (6-bit VGA, <see cref="BsiDisplayPalette.FromColorMap" />), or null when no
+    ///     768-byte CMAP is in force. BMT draws through it only when the image carries no <see cref="HighColor" />
+    ///     (<see cref="BsiDisplayPaletteSource.ColorMap" />; retail: WHITE.BSI alone).
+    ///     <para>
+    ///         ⚠ Measured 2026-10-08 over the 2,620 retail images that carry a CMAP and an HICL: the CMAP holds the
+    ///         HICL's colours in ANOTHER ORDER. All 128 HICL colours occur in the CMAP (as <c>CMAP &gt;&gt; 1</c>) on
+    ///         2,618 images (the 640-pixel UI panels PANEL1 and PANEL2, which GAME.EXE never names, are the exceptions),
+    ///         but at entry <c>2k</c> for only 12,000 of the 335,360 HICL slots. Neither of GAME.EXE's draw paths reads
+    ///         it: the 3D renderer draws from the <c>HTBL</c>, whose row 31 is the HICL, and the 2D picture blitter
+    ///         draws from the HICL itself (docs/formats/battlespire-bsi-lighting-20261008.md, section 14).
+    ///     </para>
     /// </summary>
     public required Palette? ColorMap { get; init; }
 
     /// <summary>
-    ///     The <c>HICL</c> palette: 128 15-bit colours which the reference expands into the EVEN
-    ///     palette slots, leaving the odd ones undefined. Kept for completeness; it cannot render an
-    ///     image that uses indices above 127, which nearly every retail image does.
+    ///     The <c>HICL</c> palette, as BMT shows the image (<see cref="BsiDisplayPalette.FromHighColor" />): 128
+    ///     little-endian words, each an x555 colour shifted left one bit; slot <c>t</c> is word <c>t &gt;&gt; 1</c> shifted
+    ///     right one bit, each 5-bit channel widened by bit replication, so slot <c>2k + 1</c> repeats slot <c>2k</c>.
+    ///     Null when no 256-byte HICL is in force.
+    ///     <para>
+    ///         ⚑ Every retail texel is even (0 odd values in 130,605,835 pixels over all 2,621 images): texel <c>t</c>
+    ///         is word <c>t / 2</c>, as both of GAME.EXE's draw paths read it. ⛔ The old remark that the HICL "cannot
+    ///         render an image that uses indices above 127" took the slot for the texel: 2,543 of the 2,621 images use
+    ///         a texel above 127, and each such texel reads a word below 128. ⛔ Until 2026-10-08 this palette put word
+    ///         <c>k</c> in slot <c>2k</c> only, each channel times 8 (31 to 248), the odd slots black.
+    ///     </para>
     /// </summary>
     public required Palette? HighColor { get; init; }
 
     /// <summary>
-    ///     The raw <c>HTBL</c> chunk: a <b>16-step LIGHT RAMP</b> of the palette, 256 15-bit colours
-    ///     per step.
+    ///     The palette BMT draws this image through, decided in one place (<see cref="BsiDisplayPalette" />): the
+    ///     <see cref="HighColor" /> palette, else the <see cref="ColorMap" />, else null.
+    /// </summary>
+    public Palette? DisplayPalette => BsiDisplayPalette.For(this);
+
+    /// <summary>
+    ///     The raw <c>HTBL</c> chunk: GAME.EXE's light ramp, <see cref="BsiLightRamp.Rows" /> rows of
+    ///     <see cref="BsiLightRamp.RowWords" /> little-endian x555 colours (8,192 bytes on all 2,517 retail images that
+    ///     carry one), read as rows by <see cref="ReadLightRamp" />.
     ///     <para>
-    ///         ⚑ <b>Measured 2026-09-06, and it was previously recorded wrong twice over.</b> The
-    ///         chunk holds <b>16</b> tables, never the 32 this comment used to claim, and they are
-    ///         lighting ramps in fact rather than "believed": across all <b>1,937</b> retail BSI
-    ///         entries that carry an HTBL, every one has exactly 16 tables and every one increases
-    ///         monotonically in mean luminance.
+    ///         ⚑ GAME.EXE reverse engineering and an independent verification (2026-10-08): row 31 equals the
+    ///         image's <c>HICL &gt;&gt; 1</c> on 2,517 of 2,517 images, and row <c>r</c> channel <c>c</c> is
+    ///         <c>floor(H_c x (r + 1) / 32)</c> with <c>H = HICL &gt;&gt; 1</c> on every sample. The 3D renderer (video
+    ///         mode 0x10, the only one retail runs) draws texel <c>t</c> at light <c>L</c> as the u16 at
+    ///         <c>HTBL + 256 x (L &gt;&gt; 9) + t</c>, from the entry's last HTBL chunk (see <see cref="BsiLightRamp" />).
     ///     </para>
     ///     <para>
-    ///         ⚑ The ramp is LINEAR. Averaged over those 1,937 files, table <c>i</c>'s brightness
-    ///         relative to the brightest is 0.011, 0.066, 0.127, 0.197, 0.256, 0.327, 0.390, 0.465,
-    ///         0.522, 0.586, 0.650, 0.724, 0.784, 0.851, 0.911, 0.998 — which is <c>i / 15</c> to
-    ///         within a percent at every step. Table 15 is full brightness, table 0 near black.
+    ///         ⛔ The 2026-09-06 reading recorded here, "16 tables of 256 15-bit colours, step i at i/15 of full
+    ///         brightness", is the near miss over the same bytes: each such table is rows <c>2T</c> and <c>2T + 1</c>
+    ///         side by side, and that pairing rises in luminance as well, so monotonicity never discriminated. Its
+    ///         full-brightness table matches the HICL only on the 3 all-zero palettes.
     ///     </para>
     ///     <para>
-    ///         ⚠ Not used for rendering here: <c>sprite render</c> draws through the 256-colour
-    ///         <c>CMAP</c>, since a static export has no light level to pick a step with. The ramp
-    ///         is what a LIT renderer would index.
+    ///         ⚠ Not used for rendering here: a static export has no light level to pick a row with. It shows the image at
+    ///         full light, row 31, which is the <see cref="HighColor" /> palette's words.
     ///     </para>
     /// </summary>
     public required ReadOnlyMemory<byte> HighColorTable { get; init; }
+
+    /// <summary>
+    ///     The <see cref="HighColorTable" /> read as <see cref="BsiLightRamp" /> rows, or null when the image carries no
+    ///     <c>HTBL</c> or its chunk is not the 8,192 bytes every retail one is.
+    /// </summary>
+    public BsiLightRamp? ReadLightRamp()
+    {
+        return BsiLightRamp.TryRead(HighColorTable.Span);
+    }
 }
 
 /// <summary>
@@ -202,13 +228,13 @@ internal sealed class BsiFile
                     header = BsiHeader.Read(payload.Span, name);
                     break;
                 case "HICL":
-                    highColor = payload.Length == HighColorLength ? FromHighColor(payload.Span) : null;
+                    highColor = payload.Length == HighColorLength ? BsiDisplayPalette.FromHighColor(payload.Span) : null;
                     break;
                 case "HTBL":
                     highColorTable = payload;
                     break;
                 case "CMAP":
-                    colorMap = payload.Length == ColorMapLength ? Palette.FromVga6Bit(payload.Span) : null;
+                    colorMap = payload.Length == ColorMapLength ? BsiDisplayPalette.FromColorMap(payload.Span) : null;
                     break;
                 case "DATA":
                     if (header is null)
@@ -507,26 +533,6 @@ internal sealed class BsiFile
         }
 
         return output;
-    }
-
-    /// <summary>
-    ///     Expands a HICL chunk the way the reference does: 128 15-bit colours land in the EVEN
-    ///     palette slots (<c>index &lt;&lt; 1</c>), each channel scaled by 8. The odd slots stay
-    ///     black — the format notes call values above 127 unknown.
-    /// </summary>
-    private static Palette FromHighColor(ReadOnlySpan<byte> chunk)
-    {
-        var rgb = new byte[768];
-        for (var i = 0; i < 128; i++)
-        {
-            var colour = BinaryPrimitives.ReadUInt16LittleEndian(chunk[(i * 2)..]);
-            var slot = (i << 1) * 3;
-            rgb[slot] = (byte)(((colour >> 11) & 0x1F) * 8);
-            rgb[slot + 1] = (byte)(((colour >> 6) & 0x1F) * 8);
-            rgb[slot + 2] = (byte)(((colour >> 1) & 0x1F) * 8);
-        }
-
-        return Palette.FromRgb8(rgb);
     }
 
     private static string ReadCString(ReadOnlySpan<byte> bytes)

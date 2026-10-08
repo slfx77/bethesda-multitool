@@ -30,7 +30,8 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         Palettes (<see cref="XnGineModelPalettes" />): Daggerfall ART_PAL.COL; Redguard, for a ROB segment, the world
 ///         palette WORLD.INI names for the map the ROB's stem names, then <c>&lt;stem&gt;.COL</c>, then <c>art_pal.col</c>
 ///         (the rule of BMT's Redguard level loader), and for a loose mesh <c>art_pal.col</c> (Assumed: a loose mesh names
-///         no map); Battlespire, each BSI image's own CMAP. Every image binds its palette by ordinal and its PNG's PLTE holds
+///         no map); Battlespire, each BSI image's own HICL, the table GAME.EXE draws it through, or its CMAP when it carries
+///         no HICL (<see cref="BsiDisplayPalette" />). Every image binds its palette by ordinal and its PNG's PLTE holds
 ///         exactly that palette's entries.
 ///     </para>
 ///     <para>
@@ -383,7 +384,7 @@ internal sealed class XnGineModelTextures
         }
 
         var image = headers.Images[0];
-        var palette = _palettes.AddCmap(file, image, out var paletteReason);
+        var palette = _palettes.AddBsi(file, image, out var paletteReason);
         if (palette is not { } paletteIndex)
         {
             return Missing(key, key.MaterialName, paletteReason!);
@@ -447,7 +448,8 @@ internal sealed class XnGineModelTextures
         var source = new SceneImageSource(BsiContainer, descriptor, original, location, standard,
             derivation: derivation, origin: SceneImageOrigin.SourceReference, paletteIndex: paletteIndex);
         var index = AddImage(new SceneImage(stem, source), frame0 is not null);
-        var cmap = image.ColorMap!.Value;
+        var highColor = BsiDisplayPalette.SourceOf(image) == BsiDisplayPaletteSource.HighColor;
+        var chunk = highColor ? image.HighColor!.Value : image.ColorMap!.Value;
         var payload = new JsonObject
         {
             ["textureKey"] = key.Key,
@@ -475,11 +477,16 @@ internal sealed class XnGineModelTextures
             ["original"] = Range(0, file.Bytes.Length, original.Sha256),
             ["originalRule"] = "the whole BSI entry as BSI.BSA serves it (an LZSS entry decompressed)",
             ["palette"] = paletteIndex,
-            ["paletteChunk"] = Range(cmap.Start, cmap.End - cmap.Start, palette.OriginalSha256),
+            ["paletteSource"] = chunk.Name,
+            ["paletteChunk"] = Range(chunk.Start, chunk.Length, palette.OriginalSha256),
             ["paletteSelection"] = new JsonObject
             {
-                ["rule"] = "the image's own CMAP",
-                ["provenance"] = SceneValueProvenance.Authored.ToString()
+                ["rule"] = highColor ? "the image's own HICL" : "the image's own CMAP (it carries no HICL)",
+                ["provenance"] = (highColor ? SceneValueProvenance.ReverseEngineered : SceneValueProvenance.Assumed)
+                    .ToString(),
+                ["evidence"] = highColor
+                    ? BsiDisplayPalette.HighColorSelectionEvidence
+                    : BsiDisplayPalette.ColorMapSelectionEvidence
             }
         };
         AddPayloadFields(payload, standard, derivation);
