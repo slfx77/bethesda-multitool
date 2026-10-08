@@ -20,6 +20,10 @@ namespace BethesdaMultitool.CLI.Rendering.Map;
 ///         way (RG.EXE per-cell tables 0x334E38/0x334E58, read 2026-10-06), though it shows texels
 ///         1..63 of each 64-texel record where this map composite samples all 64.
 ///     </para>
+///     <para>
+///         The pixels come from <see cref="RedguardWldRasterizer" />, which the world viewer's Redguard map draws with
+///         too, so an exported layer and the viewer's layer are the same image.
+///     </para>
 /// </summary>
 internal static class RedguardMapRenderer
 {
@@ -92,7 +96,7 @@ internal static class RedguardMapRenderer
             ? RenderSurfaceIndex(wld, Path.Combine(outputDir, $"{stem}_surface_index.png"), scale)
             : RenderSurfaceTextured(wld, art, Path.Combine(outputDir, $"{stem}_surface.png"), scale));
 
-        if (wld.ScatterLayer.Indices.Any(b => b != 0))
+        if (RedguardWldRasterizer.HasScatter(wld))
         {
             results.Add(RenderScatter(wld, Path.Combine(outputDir, $"{stem}_scatter.png"), scale));
         }
@@ -103,102 +107,37 @@ internal static class RedguardMapRenderer
     /// <summary>Height index doubled to luminance: 128 distinct levels, monotonic in world height.</summary>
     private static ArenaMapRenderer.RenderedLayer RenderHeight(RedguardWldFile wld, string path, int scale)
     {
-        var distinct = new HashSet<int>();
-        var (pixels, width, height) = VoxelLayerRasterizer.RasterizeColored(
-            RedguardWldFile.MapSize, RedguardWldFile.MapSize, scale,
-            (x, z) =>
-            {
-                var index = wld.HeightIndexAt(x, z);
-                distinct.Add(index);
-                var v = (byte)(index * 2);
-                return (v, v, v);
-            });
-        PngWriter.SaveRgba(pixels, width, height, path);
-        return new ArenaMapRenderer.RenderedLayer(path, "height (index x2; world Y = -table[index])", width, height,
-            distinct.Count);
+        var raster = RedguardWldRasterizer.Height(wld, scale);
+        PngWriter.SaveRgba(raster.Pixels, raster.Width, raster.Height, path);
+        return new ArenaMapRenderer.RenderedLayer(path, "height (index x2; world Y = -table[index])", raster.Width,
+            raster.Height, raster.DistinctValues);
     }
 
     private static ArenaMapRenderer.RenderedLayer RenderSurfaceIndex(RedguardWldFile wld, string path, int scale)
     {
-        var distinct = new HashSet<int>();
-        var (pixels, width, height) = VoxelLayerRasterizer.RasterizeColored(
-            RedguardWldFile.MapSize, RedguardWldFile.MapSize, scale,
-            (x, z) =>
-            {
-                var index = wld.SurfaceTextureAt(x, z);
-                distinct.Add(index);
-                return VoxelLayerRasterizer.ColorFor((ushort)index);
-            });
-        PngWriter.SaveRgba(pixels, width, height, path);
+        var raster = RedguardWldRasterizer.SurfaceIndex(wld, scale);
+        PngWriter.SaveRgba(raster.Pixels, raster.Width, raster.Height, path);
         return new ArenaMapRenderer.RenderedLayer(path, "surface texture index (DIAGNOSTIC hues, no install found)",
-            width, height, distinct.Count);
+            raster.Width, raster.Height, raster.DistinctValues);
     }
 
     private static ArenaMapRenderer.RenderedLayer RenderSurfaceTextured(RedguardWldFile wld, TerrainArt art,
         string path, int scale)
     {
-        var size = RedguardWldFile.MapSize * scale;
-        var pixels = new byte[size * size * 4];
-        var rgba = art.Palette.Rgba.ToArray();
-        var distinct = new HashSet<int>();
-        var records = art.Textures.Records;
-
-        for (var cz = 0; cz < RedguardWldFile.MapSize; cz++)
-        {
-            for (var cx = 0; cx < RedguardWldFile.MapSize; cx++)
-            {
-                var index = wld.SurfaceTextureAt(cx, cz);
-                var rotation = wld.SurfaceRotationAt(cx, cz);
-                distinct.Add(index);
-                var frame = index < records.Count && records[index].Frames.Count > 0 ? records[index].Frames[0] : null;
-
-                for (var py = 0; py < scale; py++)
-                {
-                    var row = (cz * scale + py) * size;
-                    for (var px = 0; px < scale; px++)
-                    {
-                        var dst = (row + cx * scale + px) * 4;
-                        if (frame is null || frame.Width == 0 || frame.Height == 0)
-                        {
-                            pixels[dst] = 255;
-                            pixels[dst + 3] = 255;
-                            continue;
-                        }
-
-                        var u = px * frame.Width / scale;
-                        var v = py * frame.Height / scale;
-                        var (ru, rv) = RedguardWldFile.RotateTexel(u, v, rotation, frame.Width);
-                        var colour = frame.Indices[rv * frame.Width + ru] * 4;
-                        pixels[dst] = rgba[colour];
-                        pixels[dst + 1] = rgba[colour + 1];
-                        pixels[dst + 2] = rgba[colour + 2];
-                        pixels[dst + 3] = 255;
-                    }
-                }
-            }
-        }
-
-        PngWriter.SaveRgba(pixels, size, size, path);
+        var raster = RedguardWldRasterizer.SurfaceTextured(wld, art.Textures, art.Palette, scale);
+        PngWriter.SaveRgba(raster.Pixels, raster.Width, raster.Height, path);
         return new ArenaMapRenderer.RenderedLayer(
             path,
             $"surface ({Path.GetFileName(art.TexturePath)} through {Path.GetFileName(art.PalettePath)}, rotation as the surface sampler applies it)",
-            size, size, distinct.Count);
+            raster.Width, raster.Height, raster.DistinctValues);
     }
 
     private static ArenaMapRenderer.RenderedLayer RenderScatter(RedguardWldFile wld, string path, int scale)
     {
-        var distinct = new HashSet<int>();
-        var (pixels, width, height) = VoxelLayerRasterizer.RasterizeColored(
-            RedguardWldFile.MapSize, RedguardWldFile.MapSize, scale,
-            (x, z) =>
-            {
-                var kind = wld.ScatterKindAt(x, z);
-                distinct.Add(kind);
-                return VoxelLayerRasterizer.ColorFor((ushort)kind);
-            });
-        PngWriter.SaveRgba(pixels, width, height, path);
-        return new ArenaMapRenderer.RenderedLayer(path, "scatter flat kind (DIAGNOSTIC hues)", width, height,
-            distinct.Count);
+        var raster = RedguardWldRasterizer.Scatter(wld, scale);
+        PngWriter.SaveRgba(raster.Pixels, raster.Width, raster.Height, path);
+        return new ArenaMapRenderer.RenderedLayer(path, "scatter flat kind (DIAGNOSTIC hues)", raster.Width,
+            raster.Height, raster.DistinctValues);
     }
 
     /// <summary>The install-side art a textured surface render needs.</summary>
