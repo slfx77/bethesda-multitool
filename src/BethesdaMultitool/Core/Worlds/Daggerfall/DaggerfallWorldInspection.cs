@@ -1,0 +1,306 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.Core.Worlds.Daggerfall;
+
+/// <summary>
+///     What the world viewer's Inspection panel shows for a Daggerfall map marker or scene element, and the presentations
+///     that carry it (slice S6).
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>World map markers.</b> Read back from MAPS.BSA through the marker's DLOC FormID: the location's type, region,
+///         map pixel and world pixel id, MAPTABLE longitude and latitude, its exterior (block grid and buildings, and why it is
+///         not drawn), its dungeon, the discovered flag, the DLOC FormID and the element identity.
+///     </para>
+///     <para>
+///         <b>Dungeon map markers.</b> Read back from the loaded level through the marker's slot and object ordinal: the
+///         block (name, slot, grid cell, start flag, resolution), the object's stored position and map position, its object
+///         list (and whether FALL.EXE loads it), and what the object names (model id, reference, rotation, action; flat
+///         texture; light radius).
+///     </para>
+///     <para>
+///         <b>Scene.</b> A dungeon scene places one element, the dungeon's composed geometry
+///         (<see cref="DaggerfallDungeonLegend.GeometryElement" />), described by its record, blocks and start; any other
+///         identity has no scene element and no description. Property names are English, as the World tab's are.
+///     </para>
+/// </remarks>
+internal static class DaggerfallWorldInspection
+{
+    /// <summary>The category the composed geometry is described under.</summary>
+    public const string GeometryCategory = "Dungeon geometry";
+
+    /// <summary>The world map presentation of an entry, over the map's shared marker bridge.</summary>
+    /// <param name="entry">The entry, which offers a map (the world, a region or a location).</param>
+    /// <param name="map">The world map.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldMapPresentation MapPresentation(WorldEntry entry, DaggerfallWorldMapResult map)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(map);
+        return new WorldMapPresentation(entry, map.Document)
+        {
+            Elements = map.Index.Elements,
+            Describe = target => DescribeLocation(map, map.Index.Marker(target))
+        };
+    }
+
+    /// <summary>The dungeon map presentation of an entry.</summary>
+    /// <param name="entry">The entry, which offers a map.</param>
+    /// <param name="map">The dungeon map.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldMapPresentation MapPresentation(WorldEntry entry, DaggerfallDungeonMapResult map)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(map);
+        return new WorldMapPresentation(entry, map.Document)
+        {
+            Elements = map.Index.Elements,
+            Describe = target => DescribeDungeonMarker(map.Level, map.Document, map.Index.Marker(target))
+        };
+    }
+
+    /// <summary>The scene presentation of a dungeon entry, describing its one geometry element.</summary>
+    /// <param name="entry">The entry, which offers a scene.</param>
+    /// <param name="scene">The entry's scene.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, DaggerfallDungeonSceneResult scene)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        return new WorldScenePresentation(entry, scene.Document)
+        {
+            DescribeElement = element => DescribeSceneElement(entry, scene, element)
+        };
+    }
+
+    /// <summary>A world map marker's details (see the type remarks).</summary>
+    /// <param name="map">The world map.</param>
+    /// <param name="marker">The marker.</param>
+    /// <returns>The details.</returns>
+    public static MapInspectionDetails DescribeLocation(DaggerfallWorldMapResult map, MapMarker marker)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var properties = new List<KeyValuePair<string, string>>(12);
+        var category = CategoryLabel(map.Document, marker);
+        if (category is not null)
+        {
+            properties.Add(Property("Category", category));
+        }
+
+        if (DaggerfallWorldLegend.TryDecode(marker.Id, out var regionIndex, out var index) &&
+            regionIndex < map.Maps.Regions.Count && index < map.Maps.Regions[regionIndex].Locations.Count)
+        {
+            var region = map.Maps.Regions[regionIndex];
+            var location = region.Locations[index];
+            properties.Add(Property("Type", DaggerfallWorldLegend.TypeLabel(location.LocationType)));
+            properties.Add(Property("Region", string.Create(CultureInfo.InvariantCulture,
+                $"{region.Name} (region {region.Index}, DREG {DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.RegionFormId(region.Index))})")));
+            properties.Add(Property("Map pixel (x, y)", string.Create(CultureInfo.InvariantCulture,
+                $"{location.MapPixelX}, {location.MapPixelY}")));
+            properties.Add(Property("World pixel id", location.WorldPixelId.ToString(CultureInfo.InvariantCulture)));
+            properties.Add(Property("Longitude, latitude", string.Create(CultureInfo.InvariantCulture,
+                $"{location.Longitude}, {location.Latitude} (128 a map pixel; latitude counts up from the bottom row)")));
+            properties.Add(Property("Exterior", string.Create(CultureInfo.InvariantCulture,
+                $"{location.BlocksWide} x {location.BlocksHigh} RMB blocks, not drawn: {DaggerfallWorldCatalogBuilder.ExteriorReason}")));
+            properties.Add(Property("Buildings", Buildings(location)));
+            properties.Add(Property("Dungeon", Dungeon(location)));
+            properties.Add(Property("Discovered from the start", location.Discovered ? "yes" : "no"));
+            properties.Add(Property("Record", "DLOC " + DaggerfallWorldLegend.Hex(
+                DaggerfallWorldLegend.FormId(region.Index, location.Index))));
+        }
+
+        properties.Add(Property("Element ID", ElementId(marker.Id)));
+        return new MapInspectionDetails(marker.Label.Length > 0 ? marker.Label : category ?? "Location", properties);
+    }
+
+    /// <summary>A dungeon map marker's details (see the type remarks).</summary>
+    /// <param name="level">The level the map was built from.</param>
+    /// <param name="document">The map document holding the marker.</param>
+    /// <param name="marker">The marker.</param>
+    /// <returns>The details.</returns>
+    public static MapInspectionDetails DescribeDungeonMarker(DaggerfallDungeonLevel level, MapDocument document,
+        MapMarker marker)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(document);
+        var properties = new List<KeyValuePair<string, string>>(12);
+        var category = CategoryLabel(document, marker);
+        if (category is not null)
+        {
+            properties.Add(Property("Category", category));
+        }
+
+        if (DaggerfallDungeonLegend.TryDecode(marker.Id, out var kind, out var slotIndex, out var ordinal) &&
+            slotIndex < level.Blocks.Slots.Count)
+        {
+            var slot = level.Blocks.Slots[slotIndex];
+            if (kind is DaggerfallDungeonLegend.StartBlock or DaggerfallDungeonLegend.Block)
+            {
+                AddBlock(properties, slot);
+            }
+            else if (DaggerfallDungeonLevel.BlockOf(slot) is { } block && ordinal < block.Objects.Count)
+            {
+                AddObject(properties, slot, block, block.Objects[ordinal]);
+            }
+        }
+
+        properties.Add(Property("Map position (x, y)", Number(marker.Position.X) + ", " + Number(marker.Position.Y)));
+        properties.Add(Property("Element ID", ElementId(marker.Id)));
+        return new MapInspectionDetails(marker.Label.Length > 0 ? marker.Label : category ?? "Marker", properties);
+    }
+
+    /// <summary>A scene element's details, or null for an identity the scene does not place.</summary>
+    /// <param name="entry">The entry the scene belongs to.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="elementId">The element identity.</param>
+    /// <returns>The geometry's details, or null.</returns>
+    public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, DaggerfallDungeonSceneResult scene,
+        ulong elementId)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        if (elementId != DaggerfallDungeonLegend.GeometryElement)
+        {
+            return null;
+        }
+
+        var level = scene.Level;
+        var resolved = level.Blocks.Slots.Count(static slot => slot.Resolution is { IsResolved: true });
+        var properties = new List<KeyValuePair<string, string>>(6)
+        {
+            Property("Category", GeometryCategory),
+            Property("Dungeon record", DaggerfallWorldInstall.MapsArchiveName + " " + level.RecordPath),
+            Property("Blocks", string.Create(CultureInfo.InvariantCulture,
+                $"{resolved} of {level.Blocks.Slots.Count} slots resolve in BLOCKS.BSA")),
+            Property("Scene reader", DaggerfallDungeonSceneFormat.FormatId),
+            Property("Opens at", scene.Start.Describe()),
+            Property("Element ID", ElementId(elementId))
+        };
+        return new MapInspectionDetails(entry.Label + ": " + level.Location.Name, properties);
+    }
+
+    private static void AddBlock(List<KeyValuePair<string, string>> properties, DaggerfallSceneDungeonSlot slot)
+    {
+        var cell = slot.Cell;
+        properties.Add(Property("Block", slot.Name ?? "(no block family)"));
+        properties.Add(Property("Slot", string.Create(CultureInfo.InvariantCulture,
+            $"{slot.Slot}, grid ({cell.X}, {cell.Z}), family {cell.BlockIndex}, number {cell.BlockNumber}")));
+        properties.Add(Property("Start flag", cell.IsStartingBlock ? "set (the dungeon's start block)" : "clear"));
+        if (DaggerfallDungeonLevel.BlockOf(slot) is { } block)
+        {
+            properties.Add(Property("Objects", string.Create(CultureInfo.InvariantCulture,
+                $"{block.Objects.Count} in {block.Block.Width} x {block.Block.Height} object lists; FALL.EXE loads lists {string.Join(", ", block.LoadedLists)}")));
+        }
+        else
+        {
+            properties.Add(Property("Resolution", slot.Resolution?.Reason ?? "the family index names no letter"));
+        }
+    }
+
+    private static void AddObject(List<KeyValuePair<string, string>> properties, DaggerfallSceneDungeonSlot slot,
+        DaggerfallSceneBlock block, DaggerfallSceneObject entry)
+    {
+        var value = entry.Object;
+        properties.Add(Property("Block", string.Create(CultureInfo.InvariantCulture,
+            $"{block.Name} (slot {slot.Slot}, grid ({slot.Cell.X}, {slot.Cell.Z}))")));
+        properties.Add(Property("Object", string.Create(CultureInfo.InvariantCulture,
+            $"{entry.Ordinal} in the block, list {entry.List}")));
+        if (block.UnloadedReason(entry) is { } unloaded)
+        {
+            properties.Add(Property("Loaded by FALL.EXE", "no: " + unloaded));
+        }
+
+        properties.Add(Property("Position in block (x, y, z)", string.Create(CultureInfo.InvariantCulture,
+            $"{value.XPos}, {value.YPos}, {value.ZPos} (block units, Y down)")));
+        if (value.Model is { } model)
+        {
+            var id = block.ModelId(model, out var reason);
+            properties.Add(Property("Model", id is { } number
+                ? "ARCH3D " + number.ToString(CultureInfo.InvariantCulture)
+                : reason ?? "no ARCH3D id"));
+            if (model.ModelIndex < block.Block.ModelReferences.Count)
+            {
+                var reference = block.Block.ModelReferences[model.ModelIndex];
+                properties.Add(Property("Reference", string.Create(CultureInfo.InvariantCulture,
+                    $"slot {model.ModelIndex}, '{reference.ModelId}' {reference.Description}")));
+            }
+
+            properties.Add(Property("Rotation (x, y, z)", string.Create(CultureInfo.InvariantCulture,
+                $"{model.XRotation}, {model.YRotation}, {model.ZRotation} (2,048 a turn)")));
+            if (model.Action is { } action)
+            {
+                properties.Add(Property("Action", string.Create(CultureInfo.InvariantCulture,
+                    $"axis {action.Axis}, duration {action.Duration}, magnitude {action.Magnitude}")));
+            }
+        }
+        else if (value.Flat is { } flat)
+        {
+            properties.Add(Property("Texture",
+                DaggerfallDungeonMarkers.TextureLabel(flat.TextureArchive, flat.TextureRecord)));
+            if (flat.TextureArchive == DaggerfallSceneFlats.EditorArchive)
+            {
+                properties.Add(Property("Editor flat",
+                    "drawn by FALL.EXE only under its marker option; record 10 is the start marker, created only in the start block"));
+            }
+        }
+        else if (value.Light is { } light)
+        {
+            properties.Add(Property("Light radius", light.Radius.ToString(CultureInfo.InvariantCulture)));
+        }
+    }
+
+    private static string Buildings(DaggerfallLocation location)
+    {
+        if (location.Buildings.Count == 0)
+        {
+            return "none";
+        }
+
+        var census = location.Buildings.GroupBy(static building => building.BuildingType)
+            .OrderByDescending(static group => group.Count())
+            .ThenBy(static group => group.Key.ToString(), StringComparer.Ordinal)
+            .Select(static group => string.Create(CultureInfo.InvariantCulture, $"{group.Key} x{group.Count()}"));
+        return string.Create(CultureInfo.InvariantCulture, $"{location.Buildings.Count}: ") +
+               string.Join(", ", census);
+    }
+
+    private static string Dungeon(DaggerfallLocation location)
+    {
+        if (location.Dungeon is not { } dungeon)
+        {
+            return "none";
+        }
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{dungeon.Name}: {DaggerfallWorldLegend.DungeonTypeLabel(location.DungeonType)}, {dungeon.Blocks.Count} RDB blocks");
+    }
+
+    private static string? CategoryLabel(MapDocument document, MapMarker marker)
+    {
+        var categories = document.Legend.Categories;
+        return marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count
+            ? categories[marker.CategoryIndex].Label
+            : null;
+    }
+
+    private static KeyValuePair<string, string> Property(string name, string value)
+    {
+        return new KeyValuePair<string, string>(name, value);
+    }
+
+    /// <summary>A map coordinate, without trailing zeros.</summary>
+    private static string Number(double value)
+    {
+        return value.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>An element identity as the World tab prints a FormID: hexadecimal, all digits.</summary>
+    private static string ElementId(ulong id)
+    {
+        return "0x" + id.ToString("X16", CultureInfo.InvariantCulture);
+    }
+}

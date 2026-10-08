@@ -1,0 +1,166 @@
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
+using Slfx77.Multitool.Core.Maps;
+
+namespace BethesdaMultitool.Core.Worlds.Shadowkey;
+
+/// <summary>
+///     The one frame a Shadowkey zone's map document and scene document share, so a focus moves between the 2D and 3D
+///     views (<c>WorldFocus</c>, <c>MapCoordinateSpace.HasSameFrame</c>).
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Scene.</b> The scene document is the zone reader's frame (<see cref="ShadowkeyModelUnits" />,
+///         <c>bmt.shadowkey.zone</c>): mesh units, 256 a tile, +Z up. Tile corner (x, y) is the document point
+///         (256 x, 256 y, height) with the <c>.zcp</c> height raw (8.8 tiles, so already mesh units), and an <c>.ent</c>
+///         placement stands at its raw 24.8 position (RawX, RawY, RawZ). Both are exact integers, so the one composed
+///         instance is placed with the identity transform.
+///     </para>
+///     <para>
+///         <b>Map.</b> Map units are the same mesh units, and a map point (x, y) is the document point (x, -y, 0):
+///         <c>MapCoordinateSpace(zone, null, Units, (0, 0, 0), (1, 0, 0), (0, -1, 0))</c>, whose plane normal,
+///         cross(vertical, horizontal), is +Z, world up. Grid column c spans map x from 256 c to 256 (c + 1) and grid row r
+///         map y from -256 (r + 1) to -256 r, so row 0 lies along the map's bottom edge and the zone covers the map rectangle
+///         (0, -256 H, 256 W, 256 H). The cell grid is laid with inverted rows (<see cref="MapGrid.InvertRows" />), so its
+///         labels and the cursor readout print the zone's own (column, row). This is the World tab's canvas convention for a
+///         +Z-up world, (X, -Y).
+///     </para>
+///     <para>
+///         <b>Orientation.</b> The map is the view from above of the scene as the shared renderer draws the zone reader's
+///         document, right-handed: map +X is document +X and the map's top is document +Y. Whether the game shows a zone
+///         this way round or mirrored is NOT established: the zone reader's basis is right-handed by assumption
+///         (<see cref="ShadowkeyModelUnits.ZoneBasisEvidence" />), its mesh-to-zone x mirror is not settled (248 against
+///         251 placements), and no display code of <c>6r51.app</c> has been read (RE-6). Compass north is not established
+///         either. The classic 2D pane draws grid row 0 at the top of its picture, so this map is that picture turned
+///         upside down, which is what keeps it the top view of the 3D scene.
+///     </para>
+/// </remarks>
+internal static class ShadowkeyWorldFrame
+{
+    /// <summary>The map-unit identifier: Shadowkey's mesh unit, 1/256 of a tile (1/512 m, Assumed).</summary>
+    public const string Units = "shadowkey.mesh-unit";
+
+    /// <summary>Mesh units per tile (<see cref="ShadowkeyModelUnits.UnitsPerTile" />).</summary>
+    public const int UnitsPerTile = ShadowkeyModelUnits.UnitsPerTile;
+
+    /// <summary>World up: document +Z.</summary>
+    public static Vector3 WorldUp => Vector3.UnitZ;
+
+    /// <summary>The ground-plane direction toward the map's top: document +Y.</summary>
+    public static Vector3 MapUp => Vector3.UnitY;
+
+    /// <summary>The map's vertical axis in the document: one map unit down the map is one unit along document -Y.</summary>
+    public static Vector3 VerticalAxis { get; } = new(0, -1, 0);
+
+    /// <summary>The coordinate space of a zone's documents (see the type remarks).</summary>
+    /// <param name="stem">The zone's file stem.</param>
+    /// <returns>The coordinate space.</returns>
+    public static MapCoordinateSpace Coordinates(string stem)
+    {
+        return new MapCoordinateSpace(ShadowkeyWorldIds.Zone(stem), null, Units, Vector3.Zero, Vector3.UnitX,
+            VerticalAxis);
+    }
+
+    /// <summary>The map point of a raw 24.8 position (an <c>.ent</c> placement or a <c>.pth</c> point).</summary>
+    /// <param name="rawX">The raw x, in mesh units.</param>
+    /// <param name="rawY">The raw y, in mesh units.</param>
+    /// <returns>The point (rawX, -rawY).</returns>
+    public static MapPoint FromRaw(double rawX, double rawY)
+    {
+        return new MapPoint(rawX, -rawY);
+    }
+
+    /// <summary>The map point of a tile position.</summary>
+    /// <param name="tileX">The x in tiles.</param>
+    /// <param name="tileY">The y in tiles.</param>
+    /// <returns>The point (256 x, -256 y).</returns>
+    public static MapPoint FromTile(double tileX, double tileY)
+    {
+        return new MapPoint(tileX * UnitsPerTile, -tileY * UnitsPerTile);
+    }
+
+    /// <summary>The document point of a map point at a height.</summary>
+    /// <param name="point">The map point.</param>
+    /// <param name="height">The height in mesh units, positive up.</param>
+    /// <returns>(x, -y, height).</returns>
+    public static Vector3 ToDocument(MapPoint point, double height)
+    {
+        return new Vector3((float)point.X, (float)-point.Y, (float)height);
+    }
+
+    /// <summary>The map rectangle a zone's grid covers.</summary>
+    /// <param name="width">The grid width in tiles.</param>
+    /// <param name="height">The grid height in tiles.</param>
+    /// <returns>The rectangle (0, -256 H, 256 W, 256 H).</returns>
+    public static MapRectangle ZoneBounds(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        return new MapRectangle(0, -(double)UnitsPerTile * height, (double)UnitsPerTile * width,
+            (double)UnitsPerTile * height);
+    }
+
+    /// <summary>The map rectangle of one grid cell.</summary>
+    /// <param name="column">The cell column.</param>
+    /// <param name="row">The cell row.</param>
+    /// <returns>The square (256 c, -256 (r + 1), 256, 256).</returns>
+    public static MapRectangle CellBounds(int column, int row)
+    {
+        return new MapRectangle((double)UnitsPerTile * column, -(double)UnitsPerTile * (row + 1), UnitsPerTile,
+            UnitsPerTile);
+    }
+
+    /// <summary>
+    ///     The map rectangle a trigger covers: whole tiles X0 to X1 and Y0 to Y1, both inclusive; null for a degenerate
+    ///     rectangle (X0 past X1 or Y0 past Y1), which the reader keeps as data.
+    /// </summary>
+    /// <param name="trigger">The trigger.</param>
+    /// <returns>The rectangle (256 X0, -256 (Y1 + 1), 256 width, 256 height), or null.</returns>
+    public static MapRectangle? TriggerBounds(ShadowkeyTriggerZone trigger)
+    {
+        ArgumentNullException.ThrowIfNull(trigger);
+        if (trigger.Width <= 0 || trigger.Height <= 0)
+        {
+            return null;
+        }
+
+        return new MapRectangle((double)UnitsPerTile * trigger.X0, -(double)UnitsPerTile * (trigger.Y1 + 1),
+            (double)UnitsPerTile * trigger.Width, (double)UnitsPerTile * trigger.Height);
+    }
+
+    /// <summary>The cell grid: one cell per tile, numbered as the zone numbers its columns and rows.</summary>
+    /// <returns>The grid.</returns>
+    public static MapGrid Grid()
+    {
+        return new MapGrid(new MapPoint(0, 0), UnitsPerTile, UnitsPerTile, invertRows: true);
+    }
+
+    /// <summary>The grid cell under a map point, or false off a grid of the given size.</summary>
+    /// <param name="point">The map point.</param>
+    /// <param name="width">The grid width in tiles.</param>
+    /// <param name="height">The grid height in tiles.</param>
+    /// <param name="column">The cell column on success.</param>
+    /// <param name="row">The cell row on success.</param>
+    /// <returns>True when the point lies on the grid.</returns>
+    public static bool TryGetCell(MapPoint point, int width, int height, out int column, out int row)
+    {
+        column = -1;
+        row = -1;
+        if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
+        {
+            return false;
+        }
+
+        var x = Math.Floor(point.X / UnitsPerTile);
+        var y = Math.Floor(-point.Y / UnitsPerTile);
+        if (x < 0 || y < 0 || x >= width || y >= height)
+        {
+            return false;
+        }
+
+        column = (int)x;
+        row = (int)y;
+        return true;
+    }
+}

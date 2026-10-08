@@ -1,0 +1,177 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Rendering.Level2D;
+using Slfx77.Multitool.Core.Inspection;
+using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Media;
+
+namespace BethesdaMultitool.Core.Worlds.Daggerfall;
+
+/// <summary>The inputs of the world map: MAPS.BSA and the three world rasters, or why each raster is missing.</summary>
+/// <param name="Maps">The install's MAPS.BSA.</param>
+/// <param name="Woods">WOODS.WLD, or null.</param>
+/// <param name="WoodsReason">Why WOODS.WLD is not drawn, or null.</param>
+/// <param name="Climate">CLIMATE.PAK, or null.</param>
+/// <param name="ClimateReason">Why CLIMATE.PAK is not drawn, or null.</param>
+/// <param name="Politic">POLITIC.PAK, or null.</param>
+/// <param name="PoliticReason">Why POLITIC.PAK is not drawn, or null.</param>
+internal sealed record DaggerfallWorldMapInputs(
+    DaggerfallMapsFile Maps,
+    DaggerfallWoodsFile? Woods,
+    string? WoodsReason,
+    DaggerfallPakFile? Climate,
+    string? ClimateReason,
+    DaggerfallPakFile? Politic,
+    string? PoliticReason);
+
+/// <summary>The world map, the MAPS.BSA its inspection reads the locations from, and its marker index.</summary>
+/// <param name="Document">The map document.</param>
+/// <param name="Maps">The install's MAPS.BSA.</param>
+internal sealed record DaggerfallWorldMapResult(MapDocument Document, DaggerfallMapsFile Maps)
+{
+    /// <summary>The document's marker bridge and lookup, shared by every entry that opens the world map.</summary>
+    public DaggerfallMapIndex Index { get; } = new(Document);
+}
+
+/// <summary>
+///     Builds the Daggerfall world map, the one document the world, region and location entries open: WOODS.WLD's heightmap
+///     and the CLIMATE and POLITIC overlays as one exclusive group of rasters, one structured marker per location, the legend
+///     (<see cref="DaggerfallWorldLegend" />) and the map-pixel grid, in the world map frame
+///     (<see cref="DaggerfallWorldFrame" />).
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Rasters.</b> The pixels the classic map pane and <c>classic map export</c> draw (<see cref="DaggerfallMapLevel2DSource" />,
+///         through the same <c>VoxelLayerRasterizer</c> loops as the CLI's <c>DaggerfallMapRenderer</c>): the heightmap as
+///         grey (elevation byte to luminance), placed over (0, 0, 1,000, 500); each overlay in stable diagnostic hues per
+///         value (the values index engine tables, they are not colors), placed over (0, 0, 1,001, 500). One pixel per map
+///         pixel, pixel (x, y) over map pixel (x, y). The elevation shows first; a missing or unreadable file keeps an empty
+///         layer whose label says why.
+///     </para>
+///     <para>
+///         <b>Markers.</b> One per location at the center of its map pixel, in its type's category, labeled with its name;
+///         the element identity is the location's DLOC FormID. The inspection (<see cref="DaggerfallWorldInspection" />)
+///         reads the location back from MAPS.BSA: its region, pixel, coordinates, exterior, buildings and dungeon.
+///     </para>
+///     <para>
+///         <b>Inspection domain.</b> Source: the world source; generation: the source's; catalog identity: the document
+///         identity; provider and granularity: this builder's; target count: the markers.
+///     </para>
+/// </remarks>
+internal static class DaggerfallWorldMapBuilder
+{
+    /// <summary>The elevation layer.</summary>
+    public const string ElevationLayerId = "daggerfall.world.elevation";
+
+    /// <summary>The climate layer.</summary>
+    public const string ClimateLayerId = "daggerfall.world.climate";
+
+    /// <summary>The political layer.</summary>
+    public const string PoliticLayerId = "daggerfall.world.politic";
+
+    /// <summary>The exclusive group of the three rasters.</summary>
+    public const string BackgroundGroupId = "daggerfall.world.background";
+
+    /// <summary>The locations layer.</summary>
+    public const string LocationsLayerId = "daggerfall.world.locations";
+
+    /// <summary>The inspection granularity: one target per location marker.</summary>
+    public const string MarkerGranularity = "daggerfall.location";
+
+    /// <summary>Location markers: 6-DIP dots, labeled above 6 DIPs per map pixel.</summary>
+    public static MapMarkerStyle LocationStyle { get; } = new()
+    {
+        Diameter = 6,
+        HitRadius = 9,
+        MinimumHitRadius = 7,
+        LabelMinimumScale = 6,
+        HitPriority = 1
+    };
+
+    /// <summary>Builds the world map.</summary>
+    /// <param name="inputs">MAPS.BSA and the rasters.</param>
+    /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
+    /// <param name="generation">The source generation.</param>
+    /// <param name="cancellationToken">Cancels between layers and regions.</param>
+    /// <returns>The map.</returns>
+    public static DaggerfallWorldMapResult Build(DaggerfallWorldMapInputs inputs, object sourceIdentity,
+        long generation, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentNullException.ThrowIfNull(sourceIdentity);
+        Level2DRender? elevation = inputs.Woods is { } woods
+            ? new DaggerfallMapLevel2DSource(woods, null).Render(Level2DLayer.Floor)
+            : null;
+        var rasters = new (string Id, string Label, string FileName, Level2DRender? Render, MapRectangle Bounds,
+            string? Reason)[]
+            {
+                (ElevationLayerId, "Elevation (WOODS.WLD, grey)", DaggerfallWorldInstall.WoodsFileName, elevation,
+                    new MapRectangle(0, 0, DaggerfallWoodsFile.Width, DaggerfallWoodsFile.Height), inputs.WoodsReason),
+                (ClimateLayerId, "Climate (CLIMATE.PAK, diagnostic hues)", DaggerfallWorldInstall.ClimateFileName,
+                    Overlay(inputs.Climate), DaggerfallWorldFrame.WorldBounds, inputs.ClimateReason),
+                (PoliticLayerId, "Political regions (POLITIC.PAK, diagnostic hues)",
+                    DaggerfallWorldInstall.PoliticFileName, Overlay(inputs.Politic), DaggerfallWorldFrame.WorldBounds,
+                    inputs.PoliticReason)
+            };
+        var layers = new List<MapLayer>(rasters.Length + 1);
+        var shown = false;
+        foreach (var raster in rasters)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var visible = !shown && raster.Render is not null;
+            shown |= visible;
+            layers.Add(RasterLayer(raster.Id, raster.Label, raster.FileName, raster.Render, raster.Bounds,
+                raster.Reason, visible));
+        }
+
+        var markers = new List<MapMarker>(inputs.Maps.LocationCount);
+        foreach (var region in inputs.Maps.Regions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var location in region.Locations)
+            {
+                markers.Add(new MapMarker(DaggerfallWorldLegend.Element(region.Index, location.Index),
+                    DaggerfallWorldFrame.LocationPoint(location), location.Name,
+                    DaggerfallWorldLegend.Category(location.LocationType)));
+            }
+        }
+
+        layers.Add(new MapLayer(LocationsLayerId, "Locations", [], [])
+        {
+            Markers = markers,
+            MarkerStyle = LocationStyle
+        });
+        var domain = new InspectionDomain(sourceIdentity, generation, DaggerfallWorldIds.World,
+            typeof(DaggerfallWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
+        var document = new MapDocument(domain, DaggerfallWorldFrame.WorldCoordinates, DaggerfallWorldFrame.WorldBounds,
+            layers, DaggerfallWorldLegend.Legend, DaggerfallWorldFrame.WorldGrid());
+        return new DaggerfallWorldMapResult(document, inputs.Maps);
+    }
+
+    private static Level2DRender? Overlay(DaggerfallPakFile? pak)
+    {
+        return pak is null ? null : new DaggerfallMapLevel2DSource(null, pak).Render(Level2DLayer.Overlay);
+    }
+
+    /// <summary>
+    ///     One raster of the exclusive group: the image over its rectangle; or an empty layer whose label names the file and
+    ///     why it is not drawn.
+    /// </summary>
+    private static MapLayer RasterLayer(string id, string label, string fileName, Level2DRender? render,
+        MapRectangle bounds, string? reason, bool visible)
+    {
+        if (render is not { } image)
+        {
+            return new MapLayer(id, fileName + ": not shown, " + (reason ?? "the install holds no " + fileName), [],
+                [], false)
+            {
+                ExclusiveGroupId = BackgroundGroupId
+            };
+        }
+
+        return new MapLayer(id, label,
+            [new MapRaster(new DecodedImage(image.Width, image.Height, image.Rgba), bounds)], [], visible)
+        {
+            ExclusiveGroupId = BackgroundGroupId
+        };
+    }
+}

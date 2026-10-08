@@ -1,7 +1,10 @@
 using System.Collections.Frozen;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Arena;
+using BethesdaMultitool.Core.Worlds.Battlespire;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Redguard;
+using BethesdaMultitool.Core.Worlds.Shadowkey;
 
 namespace BethesdaMultitool.Core.Worlds;
 
@@ -12,10 +15,11 @@ namespace BethesdaMultitool.Core.Worlds;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />, slice S5) and Redguard
-///         (<see cref="RedguardWorldDocumentSource" />, the first of slice S6). Every other classic game keeps the classic
-///         pane until its adapter lands (the rest of slice S6: Battlespire, Daggerfall and Shadowkey in 3D; Fallout 1 and
-///         2, Fallout Tactics and Oblivion mobile in 2D). The plugin-era games keep the World tab until slice S7.
+///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />, slice S5) and, in slice S6, Daggerfall
+///         (<see cref="DaggerfallWorldDocumentSource" />), Battlespire (<see cref="BattlespireWorldDocumentSource" />),
+///         Redguard (<see cref="RedguardWorldDocumentSource" />) and Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />).
+///         Every other classic game keeps the classic pane until its adapter lands (the rest of slice S6: Fallout 1 and 2,
+///         Fallout Tactics and Oblivion mobile, in 2D). The plugin-era games keep the World tab until slice S7.
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -29,7 +33,12 @@ internal static class ClassicWorldAdapters
         new ClassicWorldAdapter[]
         {
             new(BethesdaGame.Arena, ArenaWorldDocumentSource.Open, ArenaWorldDocumentSource.EntryForAsset),
-            new(BethesdaGame.Redguard, RedguardWorldDocumentSource.Open, RedguardWorldDocumentSource.EntryForAsset)
+            new(BethesdaGame.Daggerfall, DaggerfallWorldDocumentSource.Open,
+                DaggerfallWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Battlespire, BattlespireWorldDocumentSource.Open,
+                BattlespireWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Redguard, RedguardWorldDocumentSource.Open, RedguardWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset)
         }.ToFrozenDictionary(static adapter => adapter.Game);
 
     /// <summary>The games with a registered adapter.</summary>

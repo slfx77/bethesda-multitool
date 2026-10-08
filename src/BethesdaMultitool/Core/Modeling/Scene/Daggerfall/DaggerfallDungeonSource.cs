@@ -37,6 +37,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         The records (1.2 MB in all on retail) are copied at open and served from memory; references carry no
 ///         occurrence token, like <see cref="SceneArchiveSource" />, and a reference from another source is refused.
 ///     </para>
+///     <para>
+///         <see cref="FindEntry" /> (the Daggerfall world adapter, slice S6 of the one world viewer) finds the record a
+///         location's dungeon is, by its region and exterior location id, the way <see cref="DaggerfallMapsFile" /> attaches
+///         a dungeon to a location: the first record of the region's table whose entry names that id.
+///     </para>
 /// </remarks>
 internal sealed class DaggerfallDungeonSource : IAssetSource
 {
@@ -48,6 +53,7 @@ internal sealed class DaggerfallDungeonSource : IAssetSource
 
     private static readonly string[] RegionTablePrefixes = ["MAPNAMES.", "MAPTABLE.", "MAPPITEM.", DungeonTablePrefix];
 
+    private readonly Dictionary<(int Region, ushort Exterior), Dungeon> _byExterior = [];
     private readonly Dictionary<string, Dungeon> _byPath;
     private readonly IReadOnlyList<Dungeon> _order;
     private bool _disposed;
@@ -61,6 +67,7 @@ internal sealed class DaggerfallDungeonSource : IAssetSource
         foreach (var dungeon in order)
         {
             _byPath.Add(dungeon.Path, dungeon);
+            _byExterior.TryAdd((dungeon.Region, dungeon.Exterior), dungeon);
         }
     }
 
@@ -202,11 +209,27 @@ internal sealed class DaggerfallDungeonSource : IAssetSource
                 var exterior = BinaryPrimitives.ReadUInt16LittleEndian(table.AsSpan(4 + 8 * ordinal + 6));
                 order.Add(new Dungeon(path, bytes, string.Create(culture,
                     $"{displayName}|{entry}|dungeon {ordinal} at {start}+{length}" +
-                    $"|table entry word 0x{word:X4}, exterior location {exterior}")));
+                    $"|table entry word 0x{word:X4}, exterior location {exterior}"), region, exterior));
             }
         }
 
         return new DaggerfallDungeonSource(displayName, order.AsReadOnly());
+    }
+
+    /// <summary>
+    ///     The entry of the dungeon a region's MAPDITEM table keys by an exterior location id: the first such record in table
+    ///     order, the one <see cref="DaggerfallMapsFile" /> attaches to the location whose exterior header carries that id
+    ///     (it keeps the first of a repeated id), as <see cref="EnumerateAsync" /> lists it.
+    /// </summary>
+    /// <param name="region">The region index, 0 to 61.</param>
+    /// <param name="exteriorLocationId">The exterior location id (the location header's u16 at +33).</param>
+    /// <returns>The entry, or null when the region's table keys no record by that id.</returns>
+    internal AssetEntry? FindEntry(int region, ushort exteriorLocationId)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _byExterior.TryGetValue((region, exteriorLocationId), out var dungeon)
+            ? new AssetEntry(new AssetReference(Id, dungeon.Path), dungeon.Bytes.Length, Provenance: dungeon.Provenance)
+            : null;
     }
 
     /// <inheritdoc />
@@ -298,5 +321,7 @@ internal sealed class DaggerfallDungeonSource : IAssetSource
     /// <param name="Path">Its virtual path.</param>
     /// <param name="Bytes">Its record bytes.</param>
     /// <param name="Provenance">Where in MAPS.BSA the record lies.</param>
-    private sealed record Dungeon(string Path, byte[] Bytes, string Provenance);
+    /// <param name="Region">Its region index.</param>
+    /// <param name="Exterior">The exterior location id its table entry names.</param>
+    private sealed record Dungeon(string Path, byte[] Bytes, string Provenance, int Region, ushort Exterior);
 }
