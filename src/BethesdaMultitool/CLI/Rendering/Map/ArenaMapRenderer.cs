@@ -73,6 +73,44 @@ internal static class ArenaMapRenderer
         ];
     }
 
+    /// <summary>
+    ///     Renders the three layers of planes in the parsed-level layout, a generated city or
+    ///     wilderness window among them (<c>ArenaGeneratedLevel.Planes</c>).
+    /// </summary>
+    public static IReadOnlyList<RenderedLayer> RenderPlanes(ArenaLevelPlanes planes, string baseName, string outputDir, int scale)
+    {
+        ArgumentNullException.ThrowIfNull(planes);
+        ArgumentNullException.ThrowIfNull(baseName);
+
+        Directory.CreateDirectory(outputDir);
+        var layers = new (string Name, ushort[] Voxels)[]
+        {
+            ("FLOR", planes.Floor),
+            ("MAP1", planes.Map1),
+            ("MAP2", planes.Map2)
+        };
+
+        return
+        [
+            .. layers.Where(l => l.Voxels.Length > 0).Select(l => WriteLayer(
+                Path.Combine(outputDir, $"{baseName}_{l.Name}.png"),
+                l.Name,
+                l.Voxels,
+                planes.Width,
+                planes.Depth,
+                scale))
+        ];
+    }
+
+    /// <summary>Renders one grid of ids (a wilderness block grid, say) as a single image.</summary>
+    public static RenderedLayer RenderGrid(ushort[] cells, int width, int depth, string name, string layerName,
+        string outputDir, int scale)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        Directory.CreateDirectory(outputDir);
+        return WriteLayer(Path.Combine(outputDir, $"{name}_{layerName}.png"), layerName, cells, width, depth, scale);
+    }
+
     private static IEnumerable<(string Name, ushort[] Voxels)> EnumerateLayers(ArenaMifLevel level)
     {
         yield return ("FLOR", level.Floor);

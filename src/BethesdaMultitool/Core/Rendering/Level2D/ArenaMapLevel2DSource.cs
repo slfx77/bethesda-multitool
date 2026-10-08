@@ -80,6 +80,24 @@ internal sealed class ArenaMapLevel2DSource : ILevel2DSource
         return source;
     }
 
+    /// <summary>
+    ///     Wraps planes in the row-major layout a parsed level uses (<see cref="ArenaLevelPlanes" />):
+    ///     the adapter a generated city or wilderness window
+    ///     (<c>Generation.ArenaGeneratedLevel.Planes</c>) reaches this view through, the same planes
+    ///     <see cref="ArenaSceneAssembler" /> builds its mesh from.
+    /// </summary>
+    public static ArenaMapLevel2DSource ForPlanes(ArenaLevelPlanes planes, string name, int scale = 1)
+    {
+        ArgumentNullException.ThrowIfNull(planes);
+        ArgumentNullException.ThrowIfNull(name);
+
+        var source = new ArenaMapLevel2DSource(name, planes.Width, planes.Depth, scale);
+        source.Add(Level2DLayer.Floor, planes.Floor);
+        source.Add(Level2DLayer.Walls, planes.Map1);
+        source.Add(Level2DLayer.Ceiling, planes.Map2);
+        return source;
+    }
+
     private void Add(Level2DLayer layer, ushort[] voxels)
     {
         _planes[layer] = voxels;

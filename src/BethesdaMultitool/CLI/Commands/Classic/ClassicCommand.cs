@@ -2147,7 +2147,7 @@ public static class ClassicCommand
     {
         var command = new Command("export", "Render a map's voxel layers to PNG (one image per layer)");
         var inputArg = new Argument<string>("input")
-            { Description = "A .MIF or .RMD file, or an archive with --entry" };
+            { Description = "A .MIF or .RMD file, or an archive with --entry (the ARENA directory with --location)" };
         var entryOption = new Option<string?>("--entry", "-e")
         {
             Description = "Virtual path of the map inside an archive input"
@@ -2162,15 +2162,29 @@ public static class ClassicCommand
             Description = "Pixels per voxel (default 4)",
             DefaultValueFactory = _ => 4
         };
+        var locationOption = new Option<string?>("--location")
+        {
+            Description = "Arena: generate a city from the executable's tables instead of reading a map file "
+                          + "(a CITYDATA name, or province:local); the input is the ARENA directory"
+        };
+        var weatherOption = new Option<int>("--weather")
+        {
+            Description = "Arena --location only: region weather 0-7 (0 clear), which picks the .INF",
+            DefaultValueFactory = _ => 0
+        };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
         command.Options.Add(scaleOption);
+        command.Options.Add(locationOption);
+        command.Options.Add(weatherOption);
         command.SetAction((parseResult, _) => Guarded(() => RunMapExport(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(entryOption),
             parseResult.GetValue(outputOption)!,
-            parseResult.GetValue(scaleOption))));
+            parseResult.GetValue(scaleOption),
+            parseResult.GetValue(locationOption),
+            parseResult.GetValue(weatherOption))));
         return command;
     }
 
@@ -2532,8 +2546,15 @@ public static class ClassicCommand
         }
     }
 
-    private static void RunMapExport(string input, string? entryName, string outputDir, int scale)
+    private static void RunMapExport(string input, string? entryName, string outputDir, int scale, string? location,
+        int weather)
     {
+        if (location is not null)
+        {
+            ArenaGeneratedMapCommandSupport.Export(input, location, weather, outputDir, scale);
+            return;
+        }
+
         var (bytes, name) = LoadMapSource(input, entryName);
 
         IReadOnlyList<ArenaMapRenderer.RenderedLayer> layers;
