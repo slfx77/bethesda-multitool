@@ -3,11 +3,19 @@ using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 
 namespace BethesdaMultitool.Core.Formats.Battlespire;
 
-/// <summary>What a flat assembly produced, and which sprite names the archive lacks.</summary>
+/// <summary>What a flat assembly produced, which sprite names the archive lacks, and which FLADs are markers.</summary>
+/// <param name="Instances">One billboard per drawn flat.</param>
+/// <param name="Placed">Every flat handed in, markers included.</param>
+/// <param name="MissingSprites">Each FILN of a drawn flat that resolved to no drawable image, once, in first-seen order.</param>
+/// <param name="Markers">
+///     The FLADs GAME.EXE makes markers (object type 0x22) and never draws, with their kind, in level order: kept,
+///     never billboarded (<see cref="Bs6FlatRules.MarkerReason" />).
+/// </param>
 internal sealed record Bs6FlatAssembly(
     IReadOnlyList<XnGineMeshInstance> Instances,
     int Placed,
-    IReadOnlyList<string> MissingSprites);
+    IReadOnlyList<string> MissingSprites,
+    IReadOnlyList<Bs6FlatMarker> Markers);
 
 /// <summary>What an assembly run resolved, and what it could not.</summary>
 internal sealed record Bs6SceneAssembly(
@@ -117,16 +125,26 @@ internal static class Bs6SceneAssembler
     }
 
     /// <summary>
-    ///     Places the level's FLATS — the billboards a level uses for monsters, items and flames.
+    ///     Places the level's FLATS that GAME.EXE draws: the character sprites and the fires.
     ///     <para>
     ///         ⚑ Separate from <see cref="Assemble" /> deliberately: a flat resolves by NAME through
     ///         <c>BSI.BSA</c> while a mesh resolves by number through the mesh archives, and the two
     ///         had been wrongly coupled — the board recorded flats as blocked on the undecoded mesh
     ///         textures, which they never were. See <see cref="Bs6FlatBillboard" />.
     ///     </para>
+    ///     <para>
+    ///         ⚑ A FLAD whose FILN matches one of GAME.EXE's nine marker tests (start, rstart, bstart, restart,
+    ///         trigger, stuff, monster1, monster2, user; <see cref="Bs6FlatRules.MarkerRules" />) is a marker the game
+    ///         never draws: it is kept in <see cref="Bs6FlatAssembly.Markers" /> with its kind and never asked of
+    ///         <paramref name="sizeOf" />. Retail: 2,182 markers, 90 drawn flats. Until 2026-10-07 every FLAD got a
+    ///         billboard, and the markers' 64 x 64 placeholder art filled the levels.
+    ///     </para>
     /// </summary>
     /// <param name="flats">The level's flats.</param>
-    /// <param name="sizeOf">Sprite name → pixel size, or null when the archive has no such image.</param>
+    /// <param name="sizeOf">
+    ///     Sprite name to the bound image's pixel size and BHDR +22 draw scale, or null when the archive has no drawable
+    ///     image of that name (<see cref="BattlespireFlatSpriteSource.SizeOf" />).
+    /// </param>
     /// <param name="register">Sprite name → the texture record index the billboard is keyed by.</param>
     /// <remarks>
     ///     Takes the flat list rather than the whole <see cref="Bs6File" /> for the same reason the
@@ -134,7 +152,7 @@ internal static class Bs6SceneAssembler
     ///     parser, and placement needs nothing else from it.
     /// </remarks>
     public static Bs6FlatAssembly AssembleFlats(
-        IReadOnlyList<Bs6Flat> flats, Func<string, (int Width, int Height)?> sizeOf, Func<string, int> register)
+        IReadOnlyList<Bs6Flat> flats, Func<string, Bs6FlatSpriteSize?> sizeOf, Func<string, int> register)
     {
         ArgumentNullException.ThrowIfNull(flats);
         ArgumentNullException.ThrowIfNull(sizeOf);
@@ -142,12 +160,19 @@ internal static class Bs6SceneAssembler
 
         var instances = new List<XnGineMeshInstance>();
         var missing = new List<string>();
+        var markers = new List<Bs6FlatMarker>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var flat in flats)
         {
             if (string.IsNullOrEmpty(flat.FileName))
             {
+                continue;
+            }
+
+            if (Bs6FlatRules.MarkerRuleOf(flat.FileName) is { } rule)
+            {
+                markers.Add(new Bs6FlatMarker(flat, rule));
                 continue;
             }
 
@@ -162,17 +187,18 @@ internal static class Bs6SceneAssembler
                 continue;
             }
 
-            var mesh = Bs6FlatBillboard.Build(register(flat.FileName), size.Value.Width, size.Value.Height);
+            var mesh = Bs6FlatBillboard.Build(
+                register(flat.FileName), size.Value.Width, size.Value.Height, size.Value.DrawScale);
 
             // ⚠ Position only. A flat carries no ANGS, and SCAL is 0 on 2,262 of the 2,272 retail
-            // flats, so there is nothing to rotate or scale by.
+            // flats (GAME.EXE adds 0 for a FLAT), so the size is the sprite's own and nothing rotates.
             instances.Add(new XnGineMeshInstance(
                 mesh,
                 Matrix4x4.CreateTranslation(flat.Position.X, flat.Position.Y, flat.Position.Z),
                 $"flat_{flat.Id}_{flat.FileName}"));
         }
 
-        return new Bs6FlatAssembly(instances, flats.Count, missing);
+        return new Bs6FlatAssembly(instances, flats.Count, missing, markers);
     }
 
     /// <summary>

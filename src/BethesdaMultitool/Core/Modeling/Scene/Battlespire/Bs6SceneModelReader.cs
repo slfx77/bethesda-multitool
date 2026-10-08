@@ -22,9 +22,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         <see cref="Bs6SceneFormat.MaximumSourceBytes" />, parsed by BMT's <c>Bs6File</c> and located chunk by chunk
 ///         (<see cref="Bs6SceneLevel" />; a GNRL chunk that does not span the level is refused). Each distinct LFIL name an
 ///         in-range OBJD uses is read once as its cut-1c XnGine document (<see cref="Bs6SceneMeshes" />, through the
-///         context's companion resolver: 3D.BSA, 3D.BS6, loose), each distinct FLAD sprite becomes one billboard quad
-///         document (<see cref="Bs6SceneSprites" />, BSI.BSA), and the placements are composed through Shared's
-///         <c>ModelSceneComposer</c> (<see cref="Bs6SceneComposition" />) with the transforms of
+///         context's companion resolver: 3D.BSA, 3D.BS6, loose), each distinct sprite of a FLAD GAME.EXE draws becomes one
+///         billboard quad document (<see cref="Bs6SceneSprites" />, BSI.BSA), a FLAD it turns into a marker (object type
+///         0x22, <see cref="Bs6FlatRules" />; 2,182 of the 2,272 retail FLADs) stays a native row
+///         (<see cref="Bs6SceneNativeState.MarkersKind" />) and is never drawn, and the placements are composed through
+///         Shared's <c>ModelSceneComposer</c> (<see cref="Bs6SceneComposition" />) with the transforms of
 ///         <see cref="Bs6SceneUnits" />. A level that places nothing at all is declined (NotSupported).
 ///     </para>
 ///     <para>
@@ -116,12 +118,22 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             }
         }
 
+        // GAME.EXE makes a FLAD whose FILN matches one of its nine marker tests object type 0x22, which it never draws:
+        // such a FLAD stays a native row (a marker, with its kind) and its sprite is never asked for (Bs6FlatRules).
         var flatSprites = new Bs6SceneSprite?[file.Flats.Count];
+        var flatMarkers = new Bs6FlatMarkerRule?[file.Flats.Count];
         for (var k = 0; k < flatSprites.Length; k++)
         {
-            if (!string.IsNullOrEmpty(file.Flats[k].FileName))
+            var spriteName = file.Flats[k].FileName;
+            if (string.IsNullOrEmpty(spriteName))
             {
-                flatSprites[k] = sprites.Resolve(file.Flats[k].FileName);
+                continue;
+            }
+
+            flatMarkers[k] = Bs6FlatRules.MarkerRuleOf(spriteName);
+            if (flatMarkers[k] is null)
+            {
+                flatSprites[k] = sprites.Resolve(spriteName);
             }
         }
 
@@ -135,13 +147,13 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
         var name = Path.GetFileNameWithoutExtension(fileName);
         var composed = Bs6SceneComposition.Compose(name, placements, item.Reference.ToString(), cancellationToken);
-        var document = Restate(item, context, level, composed, objectMeshes, flatSprites, meshes.Resolved,
+        var document = Restate(item, context, level, composed, objectMeshes, flatSprites, flatMarkers, meshes.Resolved,
             sprites.Resolved, cancellationToken);
         var coverage = Bs6SceneCoverage.Build(item.Reference, level,
             objectMeshes.Select(static mesh => mesh is { IsResolved: true }).ToList(),
             objectMeshes.Select((mesh, k) => mesh is { IsResolved: true } ? null : ObjectReason(file, k, mesh)).ToList(),
             flatSprites.Select(static sprite => sprite is { IsResolved: true }).ToList(),
-            flatSprites.Select(static sprite => sprite is { IsResolved: true } ? null : sprite?.Reason ?? "the flat names no sprite")
+            flatSprites.Select((sprite, k) => sprite is { IsResolved: true } ? null : FlatReason(flatMarkers[k], sprite))
                 .ToList(),
             cancellationToken);
         return new ModelReadResult(document, coverage);
@@ -222,6 +234,15 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             nameof(options));
     }
 
+    /// <summary>Why a FLAD is not placed: a marker GAME.EXE never draws, or its sprite's reason.</summary>
+    private static string FlatReason(Bs6FlatMarkerRule? marker, Bs6SceneSprite? sprite)
+    {
+        return marker is not null
+            ? "a marker ('" + marker.Name + "'): " + Bs6FlatRules.MarkerReason + "; kept in " +
+              Bs6SceneNativeState.MarkersKind
+            : sprite?.Reason ?? "the flat names no sprite";
+    }
+
     private static string ObjectReason(Bs6File file, int k, Bs6SceneMesh? mesh)
     {
         var index = file.Objects[k].MeshIndex;
@@ -233,8 +254,8 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
     private static ModelDocument Restate(ModelSourceItem item, ModelReadContext context, Bs6SceneLevel level,
         ModelCompositionResult composed, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
-        IReadOnlyList<Bs6SceneSprite?> flatSprites, IReadOnlyList<Bs6SceneMesh> meshes,
-        IReadOnlyList<Bs6SceneSprite> sprites, CancellationToken cancellationToken)
+        IReadOnlyList<Bs6SceneSprite?> flatSprites, IReadOnlyList<Bs6FlatMarkerRule?> flatMarkers,
+        IReadOnlyList<Bs6SceneMesh> meshes, IReadOnlyList<Bs6SceneSprite> sprites, CancellationToken cancellationToken)
     {
         var culture = CultureInfo.InvariantCulture;
         var scene = composed.Document;
@@ -297,11 +318,12 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
         native.Add(Bs6SceneNativeState.Level(level, item.Reference, context.NativeDetail));
         native.Add(Bs6SceneNativeState.Placements(level, objectMeshes));
-        native.Add(Bs6SceneNativeState.Flats(level, flatSprites));
+        native.Add(Bs6SceneNativeState.Flats(level, flatSprites, flatMarkers));
+        native.Add(Bs6SceneNativeState.Markers(level, flatMarkers));
         native.Add(Bs6SceneNativeState.Lights(level));
         native.Add(Bs6SceneNativeState.Meshes(meshRows));
 
-        var sceneDiagnostics = SceneDiagnostics(level, objectMeshes, flatSprites, sprites, scene, culture);
+        var sceneDiagnostics = SceneDiagnostics(level, objectMeshes, flatSprites, flatMarkers, sprites, scene, culture);
         var diagnostics = new List<SceneDiagnostic>(scene.Diagnostics);
         if (diagnostics.Count + placedDiagnostics.Count + sceneDiagnostics.Count + 1 <= ModelDocument.MaximumDiagnostics)
         {
@@ -337,8 +359,8 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
     }
 
     private static List<SceneDiagnostic> SceneDiagnostics(Bs6SceneLevel level, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
-        IReadOnlyList<Bs6SceneSprite?> flatSprites, IReadOnlyList<Bs6SceneSprite> sprites, ModelDocument scene,
-        CultureInfo culture)
+        IReadOnlyList<Bs6SceneSprite?> flatSprites, IReadOnlyList<Bs6FlatMarkerRule?> flatMarkers,
+        IReadOnlyList<Bs6SceneSprite> sprites, ModelDocument scene, CultureInfo culture)
     {
         var file = level.File;
         var diagnostics = new List<SceneDiagnostic>();
@@ -371,14 +393,26 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
                 $"{string.Join("; ", names.Take(16).Select(static sprite => sprite.Name + " (" + sprite.Reason + ")"))}")));
         }
 
+        var markers = flatMarkers.OfType<Bs6FlatMarkerRule>().ToList();
+        if (markers.Count > 0)
+        {
+            var census = markers.GroupBy(static rule => rule.Name, StringComparer.Ordinal)
+                .OrderByDescending(static group => group.Count()).ThenBy(static group => group.Key, StringComparer.Ordinal)
+                .Select(group => string.Create(culture, $"{group.Key} x{group.Count()}"));
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatMarkers, string.Create(culture,
+                $"{markers.Count} FLAD(s) are markers, kept in {Bs6SceneNativeState.MarkersKind} with their kind and " +
+                $"position and not drawn ({string.Join(", ", census)}): {Bs6FlatRules.MarkerReason}")));
+        }
+
         var placedFlats = flatSprites.Count(static sprite => sprite is { IsResolved: true });
         if (placedFlats > 0)
         {
             diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.FlatPresentation, string.Create(culture,
-                $"{placedFlats} flat(s) are billboard quads drawn as GAME.EXE draws them: anchor " +
-                $"{Bs6SceneSprites.AnchorRule}; facing {Bs6SceneSprites.FacingEvidence}; still approximate: the size, " +
-                $"{Bs6SceneSprites.SizeRule}; the GLB writer keeps the rest pose (Degraded), and the engine cycles " +
-                $"multi-frame sprites where the quad shows frame 0")));
+                $"{placedFlats} flat(s) are billboard quads drawn as GAME.EXE draws them in its default state: anchor " +
+                $"{Bs6SceneSprites.AnchorRule}; facing {Bs6SceneSprites.FacingEvidence}; size " +
+                $"{Bs6SceneSprites.SizeRuleId}, {Bs6SceneSprites.SizeRule}; other game states are recorded per flat " +
+                $"(stateNote in {Bs6SceneNativeState.FlatsKind}), not applied; still approximate: the GLB writer keeps " +
+                $"the rest pose (Degraded), and the engine cycles multi-frame sprites where the quad shows frame 0")));
         }
 
         var scaled = file.Flats.Where((flat, k) => flatSprites[k] is { IsResolved: true } && flat.Scale != 0).Count();

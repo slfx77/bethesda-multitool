@@ -26,6 +26,14 @@ What it reads, and from where:
     A field is the FIRST child with its tag; a missing or short field reads 0.
   - A placement is PLACED when its IDFI indexes LFIL, and RESOLVED when the named mesh (NAME + ".3D", case
     folded) is an entry of 3D.BSA, an entry of 3D.BS6 or a loose .3D file beside them, in that order.
+  - A flat is a MARKER when its FILN passes one of the nine tests GAME.EXE V1.5's BS6 loader makes after creating
+    the FLAD as object type 0x21 (read 2026-10-07, verified independently; 0x256A0..0x2596F): sub_870A9, which
+    compares at most n characters with ASCII A-Z folded to lower case and matches as soon as both strings end
+    together, against "start" (n 5), "rstart" (6), "bstart" (6), "restart" (6), "trigger" (7), "stuff" (5),
+    "monster1" (8), "monster2" (8) and "user" (4), in that order. A match stores object type 0x22, which the
+    submit dispatcher skips (0x3D780 -> 0x3D79F -> 0x3DDAE), so a marker is never drawn. A flat is DRAWN when it
+    is not a marker and its sprite (FILN + ".BSI", case folded) is an entry of BSI.BSA. Retail: 2,182 markers and
+    90 drawn flats.
 
 The matrices (all column-vector, world = M . [x, y, z, 1]^T, emitted as 16 numbers row-major):
 
@@ -52,7 +60,7 @@ The matrices (all column-vector, world = M . [x, y, z, 1]^T, emitted as 16 numbe
     "frameF" (the true rotation in the reader's former (X, -Y, Z) frame, [F R F | 256 F P] with
     F = diag(1, -1, 1): the MIRROR IMAGE of the level) and "placementMirror" ([Q R F | 256 Q P], determinant -1:
     a reflection in every placement, the representation that keeps (X, -Y, Z) meshes and mirrors each one back).
-    A flat's one control is "frameF", [I | 256 F P].
+    A flat's one control is "frameF", [I | 256 F P], counted over the DRAWN flats only (a marker has no node).
 """
 
 import argparse
@@ -62,7 +70,10 @@ import os
 import struct
 import sys
 
-ORACLE = "bs6_scene_oracle/2"
+ORACLE = "bs6_scene_oracle/3"
+# GAME.EXE's marker tests, in the loader's order: (name, characters compared).
+MARKER_TESTS = (("start", 5), ("rstart", 6), ("bstart", 6), ("restart", 6), ("trigger", 7), ("stuff", 5),
+                ("monster1", 8), ("monster2", 8), ("user", 4))
 GROUP_TAGS = frozenset(["GNRL", "TEXI", "STRU", "SNAP", "VIEW", "CTRL", "LINK", "OBJS", "OBJD", "LITS", "LITD",
                         "FLAS", "FLAD"])
 NAME_SLOT = 260
@@ -214,6 +225,33 @@ def parse_level(buf):
     return level
 
 
+def folded(text, index):
+    """The character sub_870A9 compares at index: ASCII A-Z lower-cased, "" past the end (the C string's NUL)."""
+    if index >= len(text):
+        return ""
+    char = text[index]
+    return chr(ord(char) + 32) if "A" <= char <= "Z" else char
+
+
+def loader_compare(filn, name, count):
+    """GAME.EXE sub_870A9: True when at most count characters agree, or both strings end together first."""
+    for index in range(count):
+        left = folded(filn, index)
+        if left != folded(name, index):
+            return False
+        if left == "":
+            return True
+    return True
+
+
+def marker_kind(filn):
+    """The marker test a FILN passes (its kind), or None for a flat GAME.EXE draws."""
+    for name, count in MARKER_TESTS:
+        if loader_compare(filn, name, count):
+            return name
+    return None
+
+
 def rotation(axis, theta):
     c = math.cos(theta)
     s = math.sin(theta)
@@ -323,17 +361,21 @@ def walk_level(name, buf, sources, sprites):
     flats = []
     for flat in level["flats"]:
         has_sprite = flat["sprite"] != "" and (flat["sprite"].upper() + ".BSI") in sprites
+        kind = marker_kind(flat["sprite"]) if flat["sprite"] != "" else None
         matrices = {reading: document_matrix(identity3(), flat["posi"], frame, frame)
                     for reading, frame in FLAT_READINGS.items()}
         flats.append({"ordinal": flat["ordinal"], "idnb": flat["idnb"], "sprite": flat["sprite"],
-                      "spriteResolves": has_sprite, "posi": flat["posi"], "scal": flat["scal"],
+                      "spriteResolves": has_sprite, "marker": kind, "drawn": kind is None and has_sprite,
+                      "posi": flat["posi"], "scal": flat["scal"],
                       "matrix": matrices["true"], "controls": {"frameF": matrices["frameF"]},
                       "controlDifference": {"frameF": max_difference(matrices["true"], matrices["frameF"])}})
     return {"name": name, "length": len(buf), "gnrlLength": level["gnrlLength"],
             "topLevelChunks": level["topLevelChunks"], "trailingBytes": level["trailingBytes"],
             "meshNames": len(level["meshNames"]), "objects": len(level["objects"]), "placed": placed,
             "resolved": resolved, "lights": level["lights"], "flatCount": len(level["flats"]),
-            "flatsWithSprite": sum(1 for f in flats if f["spriteResolves"]), "placements": placements,
+            "flatsWithSprite": sum(1 for f in flats if f["spriteResolves"]),
+            "flatsDrawn": sum(1 for f in flats if f["drawn"]),
+            "flatMarkers": sum(1 for f in flats if f["marker"] is not None), "placements": placements,
             "flats": flats}
 
 
@@ -347,7 +389,16 @@ def control_counts(levels, threshold):
 
 def flat_control_counts(levels, threshold):
     return {"frameF": sum(1 for level in levels for flat in level["flats"]
-                          if flat["spriteResolves"] and flat["controlDifference"]["frameF"] > threshold)}
+                          if flat["drawn"] and flat["controlDifference"]["frameF"] > threshold)}
+
+
+def marker_kinds(levels):
+    counts = {}
+    for level in levels:
+        for flat in level["flats"]:
+            if flat["marker"] is not None:
+                counts[flat["marker"]] = counts.get(flat["marker"], 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def determinant_range(levels, reading):
@@ -397,6 +448,9 @@ def main(argv):
         "lights": sum(level["lights"] for level in levels),
         "flats": sum(level["flatCount"] for level in levels),
         "flatsWithSprite": sum(level["flatsWithSprite"] for level in levels),
+        "flatsDrawn": sum(level["flatsDrawn"] for level in levels),
+        "flatMarkers": sum(level["flatMarkers"] for level in levels),
+        "markerKinds": marker_kinds(levels),
         "unresolvedNames": sorted(set(row["mesh"].lower() for level in levels for row in level["placements"]
                                       if row["placed"] and not row["resolved"])),
         "duplicateMeshNames": duplicates,

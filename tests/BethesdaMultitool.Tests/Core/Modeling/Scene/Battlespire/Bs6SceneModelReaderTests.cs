@@ -3,6 +3,8 @@ using System.Numerics;
 using System.Text.Json;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Tests.Core.Modeling.Xngine;
+using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
@@ -148,9 +150,9 @@ public sealed class Bs6SceneModelReaderTests
     /// <summary>
     ///     Flat images stay header-only during info; conversion exercises the codec and retains the same billboard. The
     ///     flat at POSI (2, -3, 4) sits at 256 Q P = (512, 768, -1024), not at the former frame's (512, 768, 1024). Each
-    ///     flat is drawn as GAME.EXE draws a BS6 FLAT (RE-28, verified): the 2 x 2 sprite at one world unit per texel is
-    ///     centered on its position, (-256, 256) to (256, -256), where the former base anchor put it at (-256, 512) to
-    ///     (256, 0); its billboard is the camera-plane aim locked about +Y (document frame, rigid, no roll,
+    ///     flat is drawn as GAME.EXE draws a BS6 FLAT (RE-28, verified): the 2 x 2 sprite at BHDR +22 = 256 (one world
+    ///     unit, 256 native units, per texel) is centered on its position, (-256, 256) to (256, -256), where the former
+    ///     base anchor put it at (-256, 512) to (256, 0); its billboard is the camera-plane aim locked about +Y (document frame, rigid, no roll,
     ///     ReverseEngineered) with no legacy presentation, where the former reading declared an Assumed CameraPosition aim
     ///     with an AxialY presentation; and its texture layout is GAME.EXE's
     ///     (<see cref="Bs6SceneTestSupport.FlatQuadLayout" />): u along +X, v down, both triangles counter-clockwise seen
@@ -195,6 +197,91 @@ public sealed class Bs6SceneModelReaderTests
         Assert.NotNull(converted.Images[0].Source!.StandardPayload);
     }
 
+    /// <summary>
+    ///     A flat's quad is W x H texels at BHDR +22 native units each (BHDR +22 / 256 world units, 256 native units per
+    ///     world unit; GAME.EXE 0x8B747 and 0x89DCA, traced and verified 2026-10-07), from the entry's LAST image, the one
+    ///     GAME.EXE binds. By hand: 2 x 2 at 128 spans (-128, 128) to (128, -128); an entry of a 2 x 2 image at 256 then a
+    ///     4 x 2 image at 64 spans (-128, 64) to (128, -64). The former rule (one world unit per texel, image 0) gives
+    ///     (-256, 256) to (256, -256) for both and fails each.
+    /// </summary>
+    [Fact]
+    public void Flats_AreSizedByTheBoundImagesBhdrDrawScale()
+    {
+        var builder = new Bs6TestLevelBuilder();
+        builder.AddFlat(1, "jaciel", (0, 0, 0));
+        var half = Bs6SceneTestSupport.Read(builder.Build(), new Dictionary<string, byte[]>
+        {
+            ["JACIEL.BSI"] = XnGineTestTextureBuilder.Bsi(false, SpriteImage(2, 2, 128))
+        });
+        var quad = Assert.Single(Assert.Single(half.Meshes).Primitives);
+        Assert.Equal(new Vector3(-128, 128, 0), quad.Vertices[0].Position);
+        Assert.Equal(new Vector3(128, -128, 0), quad.Vertices[2].Position);
+        var row = Assert.Single(half.NativeStates, static state => state.Kind == Bs6SceneSprites.SpriteKind);
+        Assert.Equal(Bs6SceneSprites.SpritePayloadVersion, row.Version);
+        using (var payload = JsonDocument.Parse(row.PayloadJson))
+        {
+            Assert.Equal(128, payload.RootElement.GetProperty("drawScale").GetInt32());
+            Assert.Equal(Bs6SceneSprites.SizeRuleId, payload.RootElement.GetProperty("sizeRuleId").GetString());
+        }
+
+        var last = Bs6SceneTestSupport.Read(builder.Build(), new Dictionary<string, byte[]>
+        {
+            ["JACIEL.BSI"] = XnGineTestTextureBuilder.Bsi(true, SpriteImage(2, 2, 256), SpriteImage(4, 2, 64))
+        });
+        var bound = Assert.Single(Assert.Single(last.Meshes).Primitives);
+        Assert.Equal(new Vector3(-128, 64, 0), bound.Vertices[0].Position);
+        Assert.Equal(new Vector3(128, -64, 0), bound.Vertices[2].Position);
+    }
+
+    /// <summary>
+    ///     A FLAD whose FILN matches one of GAME.EXE's nine marker tests (here monster1, STUFF and user; the compare folds
+    ///     case) is object type 0x22, which the game never draws (0x256A0..0x2596F, 0x3D780 -> 0x3D79F; verified
+    ///     2026-10-07). It stays a native row with its kind and position, gets no node, and its sprite is never asked for,
+    ///     although the companions hold one; the drawn flats keep their ordinal identities and a child-sprite flat records
+    ///     its game-state alternate. The former reader drew all five (and asked for all five sprites).
+    /// </summary>
+    [Fact]
+    public void MarkerFlats_StayNativeRows_NeverDrawnOrAskedFor()
+    {
+        var builder = new Bs6TestLevelBuilder();
+        builder.AddFlat(1, "monster1", (1, 2, 3)).AddFlat(2, "torch", (0, 0, 0)).AddFlat(3, "STUFF", (4, 5, 6))
+            .AddFlat(4, "user", (7, 8, 9)).AddFlat(5, "jaciel", (0, 0, 0));
+        var companions = new[] { "MONSTER1.BSI", "TORCH.BSI", "STUFF.BSI", "USER.BSI", "JACIEL.BSI" }
+            .ToDictionary(static name => name, static _ => Bs6SceneTestSupport.Sprite());
+        var asked = new List<string>();
+        ModelCompanionResolver resolver = async (owner, name, token) =>
+        {
+            asked.Add(name);
+            var entries = await CompanionResolver.FindAsync(owner.Source, owner.Reference, name, token);
+            return entries.Select(entry => new ModelSourceItem(owner.Source, entry)).ToArray();
+        };
+
+        var document = Bs6SceneTestSupport.Read(builder.Build(), companions, resolver: resolver);
+
+        Assert.Equal(new[] { "TORCH.BSI", "JACIEL.BSI" }, asked);
+        Assert.Equal(new[] { "flat:1", "flat:4" }, document.Nodes.Select(static node => node.Name)
+            .Where(static name => name.StartsWith(Bs6SceneComposition.FlatPrefix, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal));
+        using var markers = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static state => state.Kind == Bs6SceneNativeState.MarkersKind).PayloadJson);
+        var rows = markers.RootElement.GetProperty("markers").EnumerateArray().ToList();
+        Assert.Equal(new string?[] { "monster1", "stuff", "user" }, rows.Select(static row => row.GetProperty("kind").GetString()));
+        Assert.Equal(new[] { 0, 2, 3 }, rows.Select(static row => row.GetProperty("flat").GetInt32()));
+        Assert.Equal(new[] { 1, 2, 3 }, rows[0].GetProperty("posi").EnumerateArray().Select(static value => value.GetInt32()));
+        using var flats = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static state => state.Kind == Bs6SceneNativeState.FlatsKind).PayloadJson);
+        var flatRows = flats.RootElement.GetProperty("flats");
+        Assert.Equal(0x22, flatRows[0].GetProperty("objectType").GetInt32());
+        Assert.Equal("monster1", flatRows[0].GetProperty("marker").GetString());
+        Assert.Equal(JsonValueKind.Null, flatRows[0].GetProperty("identity").ValueKind);
+        Assert.Equal(0x21, flatRows[1].GetProperty("objectType").GetInt32());
+        Assert.Equal("flat:1", flatRows[1].GetProperty("identity").GetString());
+        Assert.Contains("CHILDJAC.BSI", flatRows[4].GetProperty("stateNote").GetString(), StringComparison.Ordinal);
+        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == Bs6SceneDiagnostics.FlatMarkers);
+        Assert.DoesNotContain(document.Diagnostics,
+            static diagnostic => diagnostic.Code == Bs6SceneDiagnostics.FlatUnresolved);
+    }
+
     /// <summary>An out-of-range placement and native-only light survive with exact source values beside good geometry.</summary>
     [Fact]
     public void UnplacedObjectsAndLights_RemainNative_WithoutInventedGeometry()
@@ -219,5 +306,13 @@ public sealed class Bs6SceneModelReaderTests
         Assert.Equal(42, light.GetProperty("brightness").GetInt32());
         Assert.Equal(100, light.GetProperty("radius").GetInt32());
         Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == Bs6SceneDiagnostics.PlacementOutOfRange);
+    }
+
+    /// <summary>A raw W x H image with one frame, an authored six-bit palette and BHDR +22 = <paramref name="drawScale" />.</summary>
+    private static XnGineTestTextureBuilder.BsiImage SpriteImage(int width, int height, short drawScale)
+    {
+        return new XnGineTestTextureBuilder.BsiImage(width, height,
+            [Enumerable.Range(0, width * height).Select(static n => (byte)n).ToArray()],
+            Enumerable.Range(0, 768).Select(static n => (byte)(n % 64)).ToArray(), new byte[256], null, drawScale);
     }
 }

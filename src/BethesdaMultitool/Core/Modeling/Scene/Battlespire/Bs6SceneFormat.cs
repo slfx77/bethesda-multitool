@@ -47,12 +47,18 @@ internal static class Bs6SceneFormat
                 "composer), transformed by " + Bs6SceneUnits.PlacementRuleId + "; an unresolved mesh or an out-of-range " +
                 "IDFI stays a native row"),
             new ModelStaticAdmissionRule("bmt.battlespire.bs6.flats",
-                "a FLAD whose FILN names an image of BSI.BSA",
-                "a double-sided quad of the image's frame 0 as GAME.EXE draws a BS6 FLAT: centered on POSI (the centered " +
-                "handler sub_8B840, RE-28), with a camera-plane billboard locked about +Y (all flats parallel, never " +
-                "toward the camera position), u along the camera's right and never mirrored; 1 world unit per texel " +
-                "(Assumed: the BSI field GAME.EXE sizes a texel by is not traced); SCAL is kept, not applied (GAME.EXE " +
-                "adds a constant 0)"),
+                "a FLAD GAME.EXE draws (its FILN matches none of the loader's nine marker tests) whose FILN names an " +
+                "image of BSI.BSA",
+                "a double-sided quad of the bound image's frame 0 as GAME.EXE draws a BS6 FLAT in its default state: " +
+                "centered on POSI (the centered handler sub_8B840, RE-28), with a camera-plane billboard locked about +Y " +
+                "(all flats parallel, never toward the camera position), u along the camera's right and never mirrored; " +
+                "W x H texels at BHDR +22 / 256 world units each (" + Bs6SceneSprites.SizeRuleId + ", traced); SCAL is " +
+                "kept, not applied (GAME.EXE adds a constant 0)"),
+            new ModelStaticAdmissionRule("bmt.battlespire.bs6.markers",
+                "a FLAD whose FILN matches one of the loader's marker tests (start, rstart, bstart, restart, trigger, " +
+                "stuff, monster1, monster2, user; ASCII case folded, 5, 6, 6, 6, 7, 5, 8, 8 and 4 characters compared)",
+                "kept as a native row with its kind and position (" + Bs6SceneNativeState.MarkersKind + "), never " +
+                "drawn: GAME.EXE makes it object type 0x22, which its submit dispatcher skips"),
             new ModelStaticAdmissionRule("bmt.battlespire.bs6.lights",
                 "a LITD light",
                 "kept as a native row (position, brightness, radius) until Shared's SceneLight (SA-L1) exists"),

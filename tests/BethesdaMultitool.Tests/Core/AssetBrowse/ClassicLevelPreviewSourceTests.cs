@@ -299,10 +299,11 @@ public sealed class ClassicLevelPreviewSourceTests
         var scene = ClassicLevelPreviewSource.TryLoad(session, node, CancellationToken.None);
         Assert.NotNull(scene);
 
-        // L8's figures through the archive route (BattlespireTextureRetailTests): 65 mesh textures plus 7
-        // flat sprites, and 112 flats. The install root reads the same GAMEDATA archives, so it must match.
-        Assert.Equal(72, scene.GeneratedTextures.Count);
-        Assert.Equal(112, scene.MeshParts.Count(p => p.Name.StartsWith("flat_", StringComparison.Ordinal)));
+        // L8's figures through the archive route (BattlespireTextureRetailTests): 65 mesh textures plus 1
+        // flat sprite, and 17 drawn flats (its other 95 FLADs are markers GAME.EXE never draws). The install root
+        // reads the same GAMEDATA archives, so it must match.
+        Assert.Equal(66, scene.GeneratedTextures.Count);
+        Assert.Equal(17, scene.MeshParts.Count(p => p.Name.StartsWith("flat_", StringComparison.Ordinal)));
 
         using var archive = AssetBrowseSession.OpenArchive(RequireArchive("BS6.BSA"));
         var archiveNode = FindNode(archive.Root, "L8.BS6");
