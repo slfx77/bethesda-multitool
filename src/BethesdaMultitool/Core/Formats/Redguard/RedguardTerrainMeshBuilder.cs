@@ -133,17 +133,6 @@ internal static class RedguardTerrainMeshBuilder
             RedguardWldFile.WorldExtent - cz * RedguardWldFile.WorldUnitsPerCell);
     }
 
-    /// <summary>
-    ///     RG.EXE's texel coordinate for a cell corner on one axis: one texel in, then 62 of the
-    ///     record's 64 (0x360532/0x360564, 0x3604A1/0x3604BC), scaled to the texture's size. Exact in
-    ///     float32: <c>1 + 62 t</c> is 1 or 63, the product an integer below 2^24 for any texture size
-    ///     under 2^18, and the divisor a power of two.
-    /// </summary>
-    /// <param name="textureSize">The texture's size on this axis, in texels.</param>
-    /// <param name="corner">The corner's parameter on this axis, 0 or 1.</param>
-    /// <returns>The texel coordinate, <c>textureSize (1 + 62 corner) / 64</c>.</returns>
-    private static float InsetTexel(int textureSize, int corner) => textureSize * (1f + 62f * corner) / 64f;
-
     private sealed class Chunk
     {
         private readonly int _archive;
@@ -154,6 +143,17 @@ internal static class RedguardTerrainMeshBuilder
         private readonly float _vEnd;
         private readonly List<XnGineVertex> _vertices = [];
         private readonly float _vStart;
+
+        /// <summary>
+        ///     RG.EXE's texel coordinate for a cell corner on one axis: one texel in, then 62 of the
+        ///     record's 64 (0x360532/0x360564, 0x3604A1/0x3604BC), scaled to the texture's size. Exact in
+        ///     float32: <c>1 + 62 t</c> is 1 or 63, the product an integer below 2^24 for any texture size
+        ///     under 2^18, and the divisor a power of two.
+        /// </summary>
+        /// <param name="textureSize">The texture's size on this axis, in texels.</param>
+        /// <param name="corner">The corner's parameter on this axis, 0 or 1.</param>
+        /// <returns>The texel coordinate, <c>textureSize (1 + 62 corner) / 64</c>.</returns>
+        private static float InsetTexel(int textureSize, int corner) => textureSize * (1f + 62f * corner) / 64f;
 
         public Chunk(int archive, int record, int texelWidth, int texelHeight)
         {
