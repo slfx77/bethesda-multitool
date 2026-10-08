@@ -150,11 +150,12 @@ internal sealed class DaggerfallSceneFlats
     private readonly XnGineCompanionFiles _companions;
     private readonly ModelReadContext _context;
     private readonly List<DaggerfallSceneFlat> _order = [];
+    private readonly DaggerfallSceneFlatStyle _style;
     private ScenePalette? _palette;
     private bool _paletteLoaded;
     private string? _paletteReason;
 
-    /// <summary>Creates the builder for one scene read.</summary>
+    /// <summary>Creates the builder for one RDB block or dungeon scene read (<see cref="DaggerfallSceneFlatStyle.Rdb" />).</summary>
     /// <param name="owner">The scene occurrence whose companions are resolved.</param>
     /// <param name="context">The scene's read context (resolver and purpose).</param>
     /// <param name="codec">The pixel codec (a spy in tests; a conversion read only).</param>
@@ -162,12 +163,30 @@ internal sealed class DaggerfallSceneFlats
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
     public DaggerfallSceneFlats(ModelSourceItem owner, ModelReadContext context, IXnGineTextureCodec codec,
         long allowanceBytes, CancellationToken cancellationToken)
+        : this(owner, context, codec, allowanceBytes, DaggerfallSceneFlatStyle.Rdb, cancellationToken)
+    {
+    }
+
+    /// <summary>
+    ///     Creates the builder for one scene read whose quads follow a given style (since slice S4, the RMB exterior scene's
+    ///     block-level flats: not lifted, never full bright).
+    /// </summary>
+    /// <param name="owner">The scene occurrence whose companions are resolved.</param>
+    /// <param name="context">The scene's read context (resolver and purpose).</param>
+    /// <param name="codec">The pixel codec (a spy in tests; a conversion read only).</param>
+    /// <param name="allowanceBytes">The most companion bytes all flats load together (TEXTURE files and the palette).</param>
+    /// <param name="style">The lift, brightness and sprite ids the quads take.</param>
+    /// <param name="cancellationToken">Cancels resolution and reads.</param>
+    public DaggerfallSceneFlats(ModelSourceItem owner, ModelReadContext context, IXnGineTextureCodec codec,
+        long allowanceBytes, DaggerfallSceneFlatStyle style, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(codec);
+        ArgumentNullException.ThrowIfNull(style);
         _context = context;
         _codec = codec;
+        _style = style;
         _cancellationToken = cancellationToken;
         _companions = new XnGineCompanionFiles(owner, context, allowanceBytes, cancellationToken);
     }
@@ -333,6 +352,12 @@ internal sealed class DaggerfallSceneFlats
                     $"retail record does this)"));
         }
 
+        if (!_style.Lifted)
+        {
+            // RMB flats are not lifted (DaggerfallSceneFlatStyle.RmbAnchorRule): the quad's bottom is the stored position.
+            quad = (quad.HalfWidth, quad.Height, 0L, quad.Factor);
+        }
+
         var frame0 = header.FrameCount > 1
             ? string.Create(culture, $"1 images, {header.FrameCount} frames; image 0 frame 0 only")
             : null;
@@ -365,7 +390,7 @@ internal sealed class DaggerfallSceneFlats
 
         var row = SpriteRow(archive, record, name, file, headers, header, frame0, images.Count > 0, imageReason, quad);
         var palettes = images.Count > 0 ? new[] { palette! } : Array.Empty<ScenePalette>();
-        var document = BuildDocument(name, quad, archive == FullBrightArchive, images, palettes, diagnostics, row);
+        var document = BuildDocument(name, quad, _style.IsFullBright(archive), images, palettes, diagnostics, row);
         return new DaggerfallSceneFlat(archive, record, name, document, Bs6SceneMeshes.PlacementShape(document),
             header.Width, header.Height, header.ScaleX, header.ScaleY, frame0 is not null && images.Count > 0, null);
     }
@@ -469,7 +494,7 @@ internal sealed class DaggerfallSceneFlats
         return (new SceneImage(name, source), null);
     }
 
-    private static ModelDocument BuildDocument(string name, (long HalfWidth, long Height, long Lift, int Factor) quad,
+    private ModelDocument BuildDocument(string name, (long HalfWidth, long Height, long Lift, int Factor) quad,
         bool fullBright, IReadOnlyList<SceneImage> images, IReadOnlyList<ScenePalette> palettes,
         IReadOnlyList<SceneDiagnostic> diagnostics, JsonObject row)
     {
@@ -505,15 +530,15 @@ internal sealed class DaggerfallSceneFlats
         var target = textured
             ? new SceneElementRef(SceneElementKind.Image, 0)
             : new SceneElementRef(SceneElementKind.Document);
-        return new ModelDocument(SpriteFormat, name, [new SceneDefinition(name, [0])], [node],
+        return new ModelDocument(_style.SpriteFormat, name, [new SceneDefinition(name, [0])], [node],
             [new SceneMesh(name, [primitive])], materials: [material], images: images, samplers: samplers,
             diagnostics: diagnostics, units: DaggerfallSceneUnits.Units, sourceBasis: DaggerfallSceneUnits.Basis,
-            nativeStates: [new SceneNativeState(target, SpriteKind, DaggerfallSceneNativeState.PayloadVersion,
+            nativeStates: [new SceneNativeState(target, _style.SpriteKind, DaggerfallSceneNativeState.PayloadVersion,
                 row.ToJsonString())],
             palettes: palettes);
     }
 
-    private static JsonObject SpriteRow(int archive, int record, string name, XnGineCompanionFile file,
+    private JsonObject SpriteRow(int archive, int record, string name, XnGineCompanionFile file,
         DaggerfallTextureFileHeaders headers, DaggerfallTextureRecordHeader header, string? frame0, bool textured,
         string? reason, (long HalfWidth, long Height, long Lift, int Factor) quad)
     {
@@ -554,13 +579,13 @@ internal sealed class DaggerfallSceneFlats
             ["quadHeight"] = quad.Height,
             ["lift"] = quad.Lift,
             ["scaleApplied"] = header.ScaleX != 0,
-            ["fullBright"] = archive == FullBrightArchive,
+            ["fullBright"] = _style.IsFullBright(archive),
             ["textured"] = textured,
             ["untexturedReason"] = reason,
             ["frame0"] = frame0,
             ["editor"] = archive == EditorArchive,
             ["sizeRule"] = SizeRule,
-            ["anchorRule"] = AnchorRule,
+            ["anchorRule"] = _style.AnchorRule,
             ["transparencyRule"] = TransparencyRuleId,
             ["billboard"] =
                 "CameraPlane aim locked about document +Y (axis frame Document, rigid, no roll): FALL.EXE's facing " +

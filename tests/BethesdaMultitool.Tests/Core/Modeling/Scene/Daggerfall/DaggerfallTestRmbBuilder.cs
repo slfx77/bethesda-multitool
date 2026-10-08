@@ -1,0 +1,200 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
+
+/// <summary>
+///     An independent writer of Daggerfall RMB exterior-block records for the S4 scene tests, restated from the layout the
+///     slice's own census walks (TestOutput/daggerfall-rmb-scene-reader-20261008/scripts/rmb_census.py), sharing no code
+///     with <c>DaggerfallRmbBlock</c>: a 6,776-byte FLD header (byte 0 sub-blocks, 1 misc models, 2 misc flats; 32 x 20-byte
+///     sub-block positions from +3 with x at +8, z at +12 and yaw at +16; 32 x 26-byte buildings; 32 unknown words; 32
+///     declared sizes at +1,603; an 8-byte ground header; 256 tile and 256 scenery bytes; the 64 x 64 automap; the block's
+///     13-byte name at +6,347 and 32 more names), then per sub-block an exterior and an interior set (a 17-byte header of
+///     model, flat, section-3, people and door counts, then 66-byte models and 17-byte flats), then the misc models and
+///     misc flats. A model writes its id as i16 id / 100 at +0 and u8 id % 100 at +2, both position triples (+24 and
+///     +36), and its yaw as i16 at +52; a flat writes x, y, z, then u16 archive &lt;&lt; 7 | record at +12.
+/// </summary>
+internal sealed class DaggerfallTestRmbBuilder
+{
+    /// <summary>The FLD header's length.</summary>
+    public const int FldLength = 6776;
+
+    /// <summary>The offset of the 32 declared sub-block sizes.</summary>
+    public const int SizesOffset = 1603;
+
+    /// <summary>The offset of the block's own name.</summary>
+    public const int NameOffset = 6347;
+
+    private const int ModelLength = 66;
+    private const int FlatLength = 17;
+    private const int SetHeaderLength = 17;
+
+    private readonly List<TestModel> _miscModels = [];
+    private readonly List<TestFlat> _miscFlats = [];
+    private readonly List<TestSubBlock> _subBlocks = [];
+
+    /// <summary>The block's own name (at most 12 characters).</summary>
+    public string Name { get; init; } = "TESTAA00.RMB";
+
+    /// <summary>Adds a sub-block at a slot position and yaw; returns its index.</summary>
+    /// <param name="x">The slot's x in block units.</param>
+    /// <param name="z">The slot's z in block units.</param>
+    /// <param name="yaw">The slot's yaw at 2,048 units per turn.</param>
+    /// <returns>The sub-block's index.</returns>
+    public int AddSubBlock(int x, int z, int yaw)
+    {
+        _subBlocks.Add(new TestSubBlock(x, z, yaw));
+        return _subBlocks.Count - 1;
+    }
+
+    /// <summary>Adds a model to a sub-block's exterior set.</summary>
+    public DaggerfallTestRmbBuilder AddExteriorModel(int sub, uint id, (int X, int Y, int Z) position, short yaw = 0)
+    {
+        _subBlocks[sub].Exterior.Add(new TestModel(id, position, yaw));
+        return this;
+    }
+
+    /// <summary>Adds a flat to a sub-block's exterior set.</summary>
+    public DaggerfallTestRmbBuilder AddExteriorFlat(int sub, (int X, int Y, int Z) position, int archive, int record)
+    {
+        _subBlocks[sub].ExteriorFlats.Add(new TestFlat(position, archive, record));
+        return this;
+    }
+
+    /// <summary>Adds a model to a sub-block's interior set.</summary>
+    public DaggerfallTestRmbBuilder AddInteriorModel(int sub, uint id, (int X, int Y, int Z) position)
+    {
+        _subBlocks[sub].Interior.Add(new TestModel(id, position, 0));
+        return this;
+    }
+
+    /// <summary>Adds one of the block's own (misc) models.</summary>
+    public DaggerfallTestRmbBuilder AddMiscModel(uint id, (int X, int Y, int Z) position, short yaw = 0)
+    {
+        _miscModels.Add(new TestModel(id, position, yaw));
+        return this;
+    }
+
+    /// <summary>Adds one of the block's own (misc) flats.</summary>
+    public DaggerfallTestRmbBuilder AddMiscFlat((int X, int Y, int Z) position, int archive, int record)
+    {
+        _miscFlats.Add(new TestFlat(position, archive, record));
+        return this;
+    }
+
+    /// <summary>Writes the record.</summary>
+    /// <returns>The bytes.</returns>
+    public byte[] Build()
+    {
+        using var output = new MemoryStream();
+        var header = new byte[FldLength];
+        header[0] = (byte)_subBlocks.Count;
+        header[1] = (byte)_miscModels.Count;
+        header[2] = (byte)_miscFlats.Count;
+        var bodies = new List<byte[]>();
+        for (var i = 0; i < _subBlocks.Count; i++)
+        {
+            var sub = _subBlocks[i];
+            var slot = header.AsSpan(3 + 20 * i, 20);
+            BinaryPrimitives.WriteInt32LittleEndian(slot[8..], sub.X);
+            BinaryPrimitives.WriteInt32LittleEndian(slot[12..], sub.Z);
+            BinaryPrimitives.WriteInt32LittleEndian(slot[16..], sub.Yaw);
+            using var body = new MemoryStream();
+            WriteSet(body, sub.Exterior, sub.ExteriorFlats);
+            WriteSet(body, sub.Interior, []);
+            bodies.Add(body.ToArray());
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(SizesOffset + 4 * i), bodies[i].Length);
+        }
+
+        header.AsSpan(SizesOffset + 32 * 4 + 8 + 256, 256).Fill(0xFF);
+        var name = Encoding.ASCII.GetBytes(Name);
+        name.CopyTo(header.AsSpan(NameOffset, 12));
+        output.Write(header);
+        foreach (var body in bodies)
+        {
+            output.Write(body);
+        }
+
+        foreach (var model in _miscModels)
+        {
+            output.Write(Model(model));
+        }
+
+        foreach (var flat in _miscFlats)
+        {
+            output.Write(Flat(flat));
+        }
+
+        return output.ToArray();
+    }
+
+    private static void WriteSet(MemoryStream output, List<TestModel> models, List<TestFlat> flats)
+    {
+        var header = new byte[SetHeaderLength];
+        header[0] = (byte)models.Count;
+        header[1] = (byte)flats.Count;
+        output.Write(header);
+        foreach (var model in models)
+        {
+            output.Write(Model(model));
+        }
+
+        foreach (var flat in flats)
+        {
+            output.Write(Flat(flat));
+        }
+    }
+
+    private static byte[] Model(TestModel model)
+    {
+        var record = new byte[ModelLength];
+        BinaryPrimitives.WriteInt16LittleEndian(record, (short)(model.Id / 100));
+        record[2] = (byte)(model.Id % 100);
+        for (var copy = 0; copy < 2; copy++)
+        {
+            var at = 24 + 12 * copy;
+            BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(at), model.Position.X);
+            BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(at + 4), model.Position.Y);
+            BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(at + 8), model.Position.Z);
+        }
+
+        BinaryPrimitives.WriteInt16LittleEndian(record.AsSpan(52), model.Yaw);
+        return record;
+    }
+
+    private static byte[] Flat(TestFlat flat)
+    {
+        var record = new byte[FlatLength];
+        BinaryPrimitives.WriteInt32LittleEndian(record, flat.Position.X);
+        BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(4), flat.Position.Y);
+        BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(8), flat.Position.Z);
+        BinaryPrimitives.WriteUInt16LittleEndian(record.AsSpan(12), (ushort)((flat.Archive << 7) | flat.Record));
+        return record;
+    }
+
+    private sealed record TestModel(uint Id, (int X, int Y, int Z) Position, short Yaw);
+
+    private sealed record TestFlat((int X, int Y, int Z) Position, int Archive, int Record);
+
+    private sealed class TestSubBlock
+    {
+        public TestSubBlock(int x, int z, int yaw)
+        {
+            X = x;
+            Z = z;
+            Yaw = yaw;
+        }
+
+        public int X { get; }
+
+        public int Z { get; }
+
+        public int Yaw { get; }
+
+        public List<TestModel> Exterior { get; } = [];
+
+        public List<TestFlat> ExteriorFlats { get; } = [];
+
+        public List<TestModel> Interior { get; } = [];
+    }
+}

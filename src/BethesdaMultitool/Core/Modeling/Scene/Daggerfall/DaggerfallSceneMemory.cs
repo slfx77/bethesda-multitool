@@ -157,16 +157,17 @@ internal static class DaggerfallSceneMemory
     }
 
     /// <summary>
-    ///     Runs the pre-pass on an item when it is a Daggerfall RDB block or dungeon record: reads at most
-    ///     <see cref="DaggerfallRdbSceneFormat.MaximumSourceBytes" /> bytes, parses, and for a dungeon reads its blocks
-    ///     through <paramref name="resolver" /> (the worst case without one). Anything else answers false, and the caller's
-    ///     generic estimate applies (the read then fails or declines on its own).
+    ///     Runs the pre-pass on an item when it is a Daggerfall RDB block, RMB block (since slice S4,
+    ///     <see cref="DaggerfallRmbSceneMemory" />) or dungeon record: reads at most
+    ///     <see cref="DaggerfallRdbSceneFormat.MaximumSourceBytes" /> bytes (the RMB bound is the same 256 KiB), parses, and
+    ///     for a dungeon reads its blocks through <paramref name="resolver" /> (the worst case without one). Anything else
+    ///     answers false, and the caller's generic estimate applies (the read then fails or declines on its own).
     /// </summary>
     /// <param name="item">The planned item.</param>
     /// <param name="estimate">The estimate, or null.</param>
     /// <param name="resolver">The companion resolver a dungeon's blocks resolve through, or null.</param>
     /// <param name="cancellationToken">Cancels before opening and between bounded reads.</param>
-    /// <returns>True for a parseable block or dungeon record.</returns>
+    /// <returns>True for a parseable RDB or RMB block or dungeon record.</returns>
     /// <exception cref="NotSupportedException">The scene exceeds an enforced count (it fails closed).</exception>
     public static bool TryEstimate(ModelInputItem item, out ModelMemoryEstimate? estimate,
         ModelCompanionResolver? resolver, CancellationToken cancellationToken = default)
@@ -206,6 +207,19 @@ internal static class DaggerfallSceneMemory
 
             estimate = Estimate(bytes.Length,
                 Measure([new DaggerfallScenePlacedBlock(null, block, 0, 0)], true, cancellationToken));
+            return true;
+        }
+
+        if (DaggerfallRmbSceneModelProbe.Matches(bytes, bytes.Length))
+        {
+            if (!DaggerfallRmbSceneBlock.TryParse(bytes, Path.GetFileName(item.RelativePath), out var rmb))
+            {
+                return false;
+            }
+
+            estimate = Estimate(bytes.Length,
+                DaggerfallRmbSceneMemory.Measure([new DaggerfallRmbScenePlacedBlock(null, rmb, 0, 0)], true,
+                    cancellationToken));
             return true;
         }
 

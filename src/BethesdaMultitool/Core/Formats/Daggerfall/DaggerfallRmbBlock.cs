@@ -137,7 +137,20 @@ internal sealed class DaggerfallRmbBlock
     /// </summary>
     public static bool IsRmb(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < FldHeaderLength || bytes[0] > SlotCount)
+        return IsRmb(bytes, bytes.Length);
+    }
+
+    /// <summary>
+    ///     <see cref="IsRmb(ReadOnlySpan{byte})" /> on a bounded prefix of a payload whose length is known from elsewhere
+    ///     (a scene probe sees at most 64 KiB of a record that may be longer; the largest retail RMB is 95,708 bytes): the
+    ///     same three conditions, with the sub-block sizes tiling inside <paramref name="payloadLength" />.
+    /// </summary>
+    /// <param name="bytes">At least the FLD header.</param>
+    /// <param name="payloadLength">The whole payload's length.</param>
+    /// <returns>True when the header reads as an RMB block that fits the payload.</returns>
+    public static bool IsRmb(ReadOnlySpan<byte> bytes, long payloadLength)
+    {
+        if (bytes.Length < FldHeaderLength || payloadLength < FldHeaderLength || bytes[0] > SlotCount)
         {
             return false;
         }
@@ -167,13 +180,40 @@ internal sealed class DaggerfallRmbBlock
             }
 
             total += declared;
-            if (total > bytes.Length)
+            if (total > payloadLength)
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>
+    ///     The record length an FLD header declares: the header, every used sub-block's declared size, then the block's own
+    ///     66-byte models and 17-byte flats, exactly what <see cref="Parse" /> walks (sub-blocks advance by their declared
+    ///     size). Measured: it equals the record length on all 920 retail blocks; of the 2,441 Arena GLOBAL.BSA entries,
+    ///     two images (FORM13.IMG, INTRO06.IMG) pass <see cref="IsRmb(ReadOnlySpan{byte})" /> and neither matches it
+    ///     (receipt <c>TestOutput/daggerfall-rmb-scene-reader-20261008/receipts/probe_controls.json</c>).
+    /// </summary>
+    /// <param name="header">At least the FLD header of a block <see cref="IsRmb(ReadOnlySpan{byte}, long)" /> accepts.</param>
+    /// <returns>The declared length in bytes.</returns>
+    /// <exception cref="ArgumentException">The span is shorter than the FLD header.</exception>
+    public static long DeclaredLength(ReadOnlySpan<byte> header)
+    {
+        if (header.Length < FldHeaderLength)
+        {
+            throw new ArgumentException(
+                $"An FLD header is {FldHeaderLength} bytes; the span holds {header.Length}.", nameof(header));
+        }
+
+        long total = FldHeaderLength;
+        for (var i = 0; i < header[0] && i < SlotCount; i++)
+        {
+            total += BinaryPrimitives.ReadInt32LittleEndian(header[(BlockDataSizesOffset + i * 4)..]);
+        }
+
+        return total + (long)header[1] * ModelLength + (long)header[2] * FlatLength;
     }
 
     /// <summary>Parses one RMB record.</summary>

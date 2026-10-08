@@ -19,11 +19,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///     dungeon readers (<see cref="DaggerfallRdbSceneModelReader" />, <see cref="DaggerfallDungeonSceneModelReader" />);
 ///     since slice S5 the Arena map and wilderness chunk readers (<see cref="ArenaMifSceneModelReader" />,
 ///     <c>bmt.arena.mif</c>, a MIF with a scene per level, and <see cref="ArenaRmdSceneModelReader" />,
-///     <c>bmt.arena.rmd</c>, recognized only under a <c>.RMD</c> name because an RMD has no magic). No input is recognized
-///     by two of the six probes, and the registry breaks no tie by order (two recognitions make a selection ambiguous),
-///     so the order is diagnostic only. Planned (plan section 5): Daggerfall RMB blocks (S4) and the Shadowkey zone moved
-///     here from <c>mesh</c> (S6). Every scene reader declares its dimension (<see cref="SceneDimension" />) and the five
-///     include layer sets (<see cref="SceneLayerKinds" />).
+///     <c>bmt.arena.rmd</c>, recognized only under a <c>.RMD</c> name because an RMD has no magic); and since slice S4 the
+///     Daggerfall RMB exterior block reader (<see cref="DaggerfallRmbSceneModelReader" />, <c>bmt.daggerfall.rmb</c>,
+///     recognized by exact header arithmetic: its own name reads as text and its declared lengths tile the record to its
+///     last byte). No input is recognized by two of the seven probes, and the registry breaks no tie by order (two
+///     recognitions make a selection ambiguous), so the order is diagnostic only. Planned (plan section 5): the Shadowkey
+///     zone moved here from <c>mesh</c> (S6). Every scene reader declares its dimension (<see cref="SceneDimension" />)
+///     and the five include layer sets (<see cref="SceneLayerKinds" />).
 /// </remarks>
 public static class BethesdaSceneRegistration
 {
@@ -33,7 +35,8 @@ public static class BethesdaSceneRegistration
     {
         return new ModelSourceRegistry([
             new Bs6SceneModelReader(), new RedguardSceneModelReader(), new DaggerfallRdbSceneModelReader(),
-            new DaggerfallDungeonSceneModelReader(), new ArenaMifSceneModelReader(), new ArenaRmdSceneModelReader()
+            new DaggerfallDungeonSceneModelReader(), new ArenaMifSceneModelReader(), new ArenaRmdSceneModelReader(),
+            new DaggerfallRmbSceneModelReader()
         ]);
     }
 

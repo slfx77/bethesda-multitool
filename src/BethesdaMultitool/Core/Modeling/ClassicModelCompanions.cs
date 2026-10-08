@@ -17,7 +17,8 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     names: <c>TEXTURE.042</c>, <c>ART_PAL.COL</c>, <c>WALL35.BSI</c> inside <c>BSI.BSA</c>, <c>WORLD.INI</c>, a map
 ///     palette such as <c>island.COL</c>, and <c>TEXBSI.042</c>; and, since cut-2 slice S1, the mesh records a scene
 ///     reader places, such as <c>7ARCH.3D</c> inside Battlespire's <c>3D.BSA</c>, since slice S3 Daggerfall's ARCH3D
-///     records by object id (<c>5090</c>) and its dungeon blocks by name (<c>N0000002.RDB</c>), and since slice S5 an Arena
+///     records by object id (<c>5090</c>) and its dungeon blocks by name (<c>N0000002.RDB</c>), since slice S4 its exterior
+///     blocks by name (<c>RESIAL07.RMB</c>), and since slice S5 an Arena
 ///     level's <c>.INF</c>, <c>.IMG</c> and <c>.SET</c> files (<c>HALLS1.INF</c>, <c>TBS2.SET</c>) and <c>PAL.COL</c>.
 /// </summary>
 /// <remarks>
@@ -46,8 +47,9 @@ namespace BethesdaMultitool.Core.Modeling;
 ///             writes ARCH3D records named by id). The archive lists its first record of an id under the bare id, the
 ///             record the game's lookup takes, and a later repeat as <c>id~k</c>. No reader asked for a digits-only name
 ///             before.</item>
-///         <item><c>*.RDB</c> (slice S3): an entry of <c>R/BLOCKS.BSA</c>, then of <c>R/ARENA2/BLOCKS.BSA</c>, then a loose
-///             file in R.</item>
+///         <item><c>*.RDB</c> (slice S3) and <c>*.RMB</c> (slice S4, the RMB exterior scene's location composition): an
+///             entry of <c>R/BLOCKS.BSA</c>, then of <c>R/ARENA2/BLOCKS.BSA</c>, then a loose file in R. Before S4 an
+///             <c>*.RMB</c> name took the last rule (R alone), which no reader asked for.</item>
 ///         <item><c>*.INF</c>, <c>*.IMG</c> and <c>*.SET</c> (cut-2 slice S5, the Arena scenes): a loose file in R, then an
 ///             entry of <c>R/GLOBAL.BSA</c>, the game's own precedence and the order the 3D pane's
 ///             <c>ArenaLevelLibrary.ReadFile</c> reads them in (three of the five loose retail .INF files differ from their
@@ -109,7 +111,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     /// <summary>Daggerfall's mesh archive, where an object id resolves (cut-2 slice S3).</summary>
     public const string Arch3DArchiveName = "ARCH3D.BSA";
 
-    /// <summary>Daggerfall's block archive, where a <c>*.RDB</c> name resolves (cut-2 slice S3).</summary>
+    /// <summary>Daggerfall's block archive, where a <c>*.RDB</c> (cut-2 slice S3) or <c>*.RMB</c> (slice S4) name resolves.</summary>
     public const string BlocksArchiveName = "BLOCKS.BSA";
 
     /// <summary>Arena's archive, where an <c>*.INF</c>, <c>*.IMG</c> or <c>*.SET</c> name resolves after the root (cut-2 slice S5).</summary>
@@ -464,7 +466,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
             return MapsLocations;
         }
 
-        if (upper.EndsWith(".RDB", StringComparison.Ordinal))
+        if (upper.EndsWith(".RDB", StringComparison.Ordinal) || upper.EndsWith(".RMB", StringComparison.Ordinal))
         {
             return BlockLocations;
         }
