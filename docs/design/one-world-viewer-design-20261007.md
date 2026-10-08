@@ -114,15 +114,15 @@ J2ME (OMAP .JTM; Stormhold/Dawnstar tables only).
 
 ## 5. Slices
 
-| # | Slice | Owner | Size | State (2026-10-07) |
+| # | Slice | Owner | Size | State (2026-10-08) |
 |---|---|---|---|---|
 | S0 | Explore Assets render-session fix | BMT | S | Landed `c5a2bdcd` |
-| S1 | Shared Core contracts: catalog, MapMarker / MapLegend, world scene document + coordinate link | Shared (claim) | M | Verified on `bethesda/world-viewer-contracts-v1`; integration pending |
-| S2 | Arena adapter in Core: catalog, map document (rasters + markers), scene source + voxel collision | BMT | M | Open; orientation waits for the Arena executable RE |
-| S3 | Shared WinUI WorldViewerHost (catalog, 2D/3D switch, markers / legend / inspection, panel slots) | Shared (claim) | M-L | Open |
-| S4 | Generic 3D input on CameraMotion driving a consumer renderer; BMT classic renderer plug-in | Shared + BMT | M-L | Open |
-| S5 | Explore Maps hosts the viewer for classic sources via an adapter registry keyed by GameProfile | BMT | M | Open |
-| S6 | Adapters with data ready: Battlespire, Daggerfall, Redguard, Shadowkey (3D); Fallout 1/2, Tactics, Oblivion mobile (2D) | BMT | M each | Open |
+| S1 | Shared Core contracts: catalog, MapMarker / MapLegend, world scene document + coordinate link | Shared (claim) | M | Integrated (`bb441a46`) |
+| S2 | Arena adapter in Core: catalog, map document (rasters + markers), scene source + voxel collision | BMT | M | Landed (`5808d671`, `b47c5cbe`; orientation read from ACD/A.EXE) |
+| S3 | Shared WinUI WorldViewerHost (catalog, 2D/3D switch, markers / legend / inspection, panel slots) | Shared (claim) | M-L | S3.1-S3.5 integrated (`43c51374`, `fba93754`); S3.6-S3.15 open |
+| S4 | Generic 3D input on CameraMotion driving a consumer renderer; BMT classic renderer plug-in | Shared + BMT | M-L | S4.1 and S4.2 integrated (`fba93754`, `4fc018a7`); S4.3-S4.8 open |
+| S5 | Explore Maps hosts the viewer for classic sources via an adapter registry keyed by GameProfile | BMT | M | Landed (`21a196b0`) |
+| S6 | Adapters with data ready: Battlespire, Daggerfall, Redguard, Shadowkey (3D); Fallout 1/2, Tactics, Oblivion mobile (2D) | BMT | M each | All seven landed (Redguard `d0f34b51`; Battlespire, Daggerfall, Shadowkey `20948251`; Fallout 1/2, Tactics, Oblivion mobile `0616250f`); Daggerfall exteriors open |
 | S7 | World tab onto the host: ESM adapter, Bethesda renderer and ESM 2D layers as plug-ins | Shared + BMT | XL, multi-cut | Open; gated by section 8 |
 | S8 | RE-gated content: Arena flats and cities, BoS meshes, Oblivion PSP, Van Buren 3D | BMT | L each | Open |
 
