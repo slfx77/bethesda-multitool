@@ -39,9 +39,10 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         source with a new generation.
 ///     </para>
 ///     <para>
-///         <b>Shared host.</b> The methods mirror Shared's planned <c>IWorldDocumentSource</c> (S3.1, not yet on Shared
-///         main): <see cref="LoadMapAsync" /> returns the map document a <c>WorldMapPresentation</c> wraps, and
-///         <see cref="LoadSceneAsync" /> the scene document a <c>WorldScenePresentation</c> wraps.
+///         <b>Shared host.</b> <see cref="ArenaWorldDocumentSource" /> presents this source to Shared's
+///         <c>WorldViewerHost</c> as an <c>IWorldDocumentSource</c>: <see cref="LoadMapAsync" /> returns the map document a
+///         <c>WorldMapPresentation</c> wraps, and <see cref="LoadSceneAsync" /> the scene document a
+///         <c>WorldScenePresentation</c> wraps.
 ///     </para>
 /// </remarks>
 internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable

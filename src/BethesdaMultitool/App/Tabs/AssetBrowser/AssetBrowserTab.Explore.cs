@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
 using Microsoft.UI.Xaml;
 using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.WinUI.Direct3D12;
 
 namespace BethesdaMultitool;
 
@@ -12,13 +13,42 @@ public sealed partial class AssetBrowserTab
     private BrowserSnapshot? _sourceSnapshot;
     private BrowserLease? _sourceLease;
     private AssetTreeSelection? _selection;
+    private bool _mapsShown;
 
     /// <summary>Shows one of the two retained surfaces without moving controls or acquiring a source owner.</summary>
     /// <param name="maps">True to show classic maps; false to show assets.</param>
     internal void ShowWorkspaceMaps(bool maps)
     {
-        WorkspaceMapPane.Visibility = maps ? Visibility.Visible : Visibility.Collapsed;
+        _mapsShown = maps;
         AssetColumns.Visibility = maps ? Visibility.Collapsed : Visibility.Visible;
+        UpdateMapSurfaces();
+    }
+
+    /// <summary>Borrows the window's graphics for the Maps world viewer's 3D scenes (slice S5).</summary>
+    /// <param name="graphics">Window-owned graphics, kept until <see cref="WindowResourcesRetired" /> is true.</param>
+    internal void EnableWorldScenes(Direct3D12Graphics graphics)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _worldMaps.EnableScenes(graphics);
+    }
+
+    /// <summary>Runs the Maps world viewer only while Explore presents the Maps surface.</summary>
+    /// <param name="active">Whether the Assets pane's Maps variant is the presented Explore surface.</param>
+    internal void SetWorldPresentationActive(bool active)
+    {
+        _worldMaps.SetPresentationActive(active);
+    }
+
+    /// <summary>
+    ///     Shows the Maps surface the attached source uses: the world viewer when its game has a registered world
+    ///     adapter (slice S5; Arena today), else the classic 2D map pane, and neither while Assets is shown.
+    /// </summary>
+    private void UpdateMapSurfaces()
+    {
+        var world = _worldMaps.IsActive;
+        WorkspaceMapPane.Visibility = _mapsShown && !world ? Visibility.Visible : Visibility.Collapsed;
+        WorldViewerSlot.Visibility = _mapsShown && world ? Visibility.Visible : Visibility.Collapsed;
+        _worldMaps.SetShown(_mapsShown && world);
     }
 
     /// <summary>Attaches the workspace's leased source without transferring filesystem ownership.</summary>
@@ -42,6 +72,9 @@ public sealed partial class AssetBrowserTab
             _sourceSnapshot = snapshot;
             _sourceLease = lease;
             _session = source.Session;
+            // Maps shows this source in the world viewer when its game has a world adapter (slice S5).
+            _worldMaps.Attach(_session);
+            UpdateMapSurfaces();
             _selection = new AssetTreeSelection(snapshot);
             _loader = new AssetThumbnailLoader(DispatcherQueue, ThumbnailCellPixels,
                 XamlRoot?.RasterizationScale ?? 1.0, _thumbnailObservation);

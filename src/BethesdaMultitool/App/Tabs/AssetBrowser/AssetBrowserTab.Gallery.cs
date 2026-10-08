@@ -28,8 +28,10 @@ public sealed partial class AssetBrowserTab
     /// <summary>Preserves source and window prerequisites until both scene and thumbnail owners have drained.</summary>
     /// <remarks>A failed loader retains its source, gallery and observation. Native scene proof alone cannot release them.
     /// The native movie preview's flag is false until its own DisposeAsync succeeds (unlike the Shadowkey flag, which
-    /// defaults to true), so this must only ever be read after the tab's DisposeAsync.</remarks>
-    internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _flic.NativeResourcesRetired;
+    /// defaults to true), so this must only ever be read after the tab's DisposeAsync. The Maps world viewer's flag is
+    /// false from its host's creation until the host and its 3D presenter have retired.</remarks>
+    internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _flic.NativeResourcesRetired &&
+                                            _worldMaps.NativeResourcesRetired;
 
     /// <summary>Connects retained native controls once using the window's existing localization owner.</summary>
     /// <param name="localization">The borrowed window controller, retained through gallery shutdown.</param>

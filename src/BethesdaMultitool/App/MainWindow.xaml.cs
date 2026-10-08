@@ -115,6 +115,7 @@ public sealed partial class MainWindow : Window
                 assetStatus.SetStatus, assetStatus.SetStatusResource, ReportNativeWorkflowFailure);
             _nativeGraphics = new Direct3D12Graphics();
             ExploreTabContent.EnableShadowkeyPreview(_nativeGraphics, nativeWindow);
+            ExploreTabContent.EnableWorldScenes(_nativeGraphics);
             InitializeExploreNavigation();
             UpdatePresentedPane();
             Strings.Display.Changed += OnDisplayLanguageChanged;

@@ -78,6 +78,14 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         UpdateNativePresentation();
     }
 
+    /// <summary>Borrows the containing window's native graphics for the Maps world viewer's 3D scenes (slice S5).</summary>
+    /// <param name="graphics">Window-owned graphics retained until WindowResourcesRetired is true.</param>
+    internal void EnableWorldScenes(Direct3D12Graphics graphics)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        AssetsBrowser.EnableWorldScenes(graphics);
+    }
+
     /// <summary>Publishes native retirement independently of unrelated data or source cleanup failures.</summary>
     internal bool NativeResourcesRetired => AssetsBrowser.NativeResourcesRetired;
 
@@ -350,6 +358,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 if (!active)
                 {
                     AssetsBrowser.SetShadowkeyPresentationActive(false);
+                    AssetsBrowser.SetWorldPresentationActive(false);
                 }
             },
             SelectVariant: variant => AssetsBrowser.ShowWorkspaceMaps(variant == "maps")));
@@ -386,11 +395,16 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         EffectivePresentationChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Runs the retained native asset viewer only for the active Assets variant.</summary>
+    /// <summary>
+    ///     Runs each retained native viewer only for its own presented variant: the asset preview for Assets, the world
+    ///     viewer for a classic source's Maps.
+    /// </summary>
     private void UpdateNativePresentation()
     {
         AssetsBrowser.SetShadowkeyPresentationActive(
             WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "assets" });
+        AssetsBrowser.SetWorldPresentationActive(
+            WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "maps" });
     }
 
     /// <summary>Updates source-opening controls and exposes cancellation only while a cancellable operation exists.</summary>
