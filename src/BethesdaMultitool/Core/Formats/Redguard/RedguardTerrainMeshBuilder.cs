@@ -27,19 +27,31 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///         reader's nav-node oracle agrees (1,337 of 1,424 within 64).
 ///     </para>
 ///     <para>
-///         ⚑ The <c>(cx, cz)-(cx+1, cz+1)</c> diagonal is RG.EXE's own for every quad (RG-F2,
-///         2026-10-06): the renderer <c>FUN_003600E5</c> draws a flagged quad as two triangles on it
-///         and an unflagged one as a planar quad, the loader ORs the flag into every nonplanar quad and
-///         never clears it (0x34FD63), and the ground height <c>FUN_00351128</c> walks the same
-///         diagonal (28,680 of 28,680 emulated ISLAND samples).
+///         ⚑ The <c>(cx, cz)-(cx+1, cz+1)</c> diagonal and the corner order of its two triangles are
+///         RG.EXE's own for every quad (RG-F2, 2026-10-06; re-checked 2026-10-07). The renderer
+///         <c>FUN_003600E5</c> draws a flagged quad as the triangles <c>(i, i+0x180, i+0x18C)</c> and
+///         <c>(i, i+0x18C, i+0xC)</c> of its 32-vertex window, where 0xC is one column (cx + 1) and
+///         0x180 one row (cz + 1) (<c>FUN_0035F9D6</c>: 0x35FBEE..0x35FBF1, 0x35FC1D..0x35FC1F). With
+///         a = (cx, cz), b = (cx+1, cz), c = (cx+1, cz+1) and d = (cx, cz+1) those are (a, d, c) and
+///         (a, c, b), and an unflagged quad is the planar polygon (a, d, c, b). The loader ORs the flag
+///         into every nonplanar quad and never clears it (0x34FD63), and the ground height
+///         <c>FUN_00351128</c> walks the same diagonal (28,680 of 28,680 emulated ISLAND samples).
 ///     </para>
 ///     <para>
-///         ⚠ UVs: each cell here spans its whole texture, while RG.EXE starts one texel in and steps
-///         62 texels (0x360532, 0x360564; step 0x3E00 at 0x3604A1, 0x3604BC), so the engine shows
-///         texels 1..63 of each 64-texel record and never its outer ring: the legacy GLB is off by at
-///         most one texel at each cell edge. The builder is shared with the cut-2 scene reader
-///         (<c>RedguardSceneTerrain</c>), so an inset made here moves both. The per-cell quarter turn
-///         already equals RG.EXE's tables (0x334E38, 0x334E58).
+///         ⚑ UVs: RG.EXE starts each cell one texel in and steps 62 texels (start +0x100 at 0x360532
+///         and 0x360564, step 0x3E00 at 0x3604A1 and 0x3604BC, in 8.8 fixed point; a reversed axis
+///         starts at 0x4000 minus the origin, 0x360653), so a cell shows texels 1..63 of its 64-texel
+///         record and never its outer ring. The builder applies that span at the texture's size,
+///         <c>size (1 + 62 t) / 64</c> for a corner parameter t of 0 or 1. The span is symmetric, so
+///         the per-cell quarter turn, which already equals RG.EXE's tables (0x334E38, 0x334E58), turns
+///         it unchanged.
+///     </para>
+///     <para>
+///         ⚑ Both rules live here since the owner's 2026-10-07 ruling, so <c>classic level export</c>,
+///         the GUI's 3D pane and the cut-2 scene reader (<c>RedguardSceneTerrain</c>, which passes the
+///         size (1, 1) and takes the texel UVs as its UVs, 1/64 and 63/64) draw one terrain. Until then
+///         the builder spanned texels 0..64 and wound each triangle facing native +Y (down), and only
+///         the scene reader corrected both (docs/formats/redguard-rg-exe-flats-and-scape-20261006.md).
 ///     </para>
 ///     <para>
 ///         ⚠ The mesh is chunked into sub-meshes of at most <see cref="MaxQuadsPerSubMesh" /> quads
@@ -59,8 +71,8 @@ internal static class RedguardTerrainMeshBuilder
 
     /// <summary>
     ///     Builds the terrain mesh. <paramref name="textureSizeOf" /> maps (archive, record) to the
-    ///     texture's pixel size so each cell shows its whole texture once; null falls back to
-    ///     <see cref="DefaultTexelSize" />.
+    ///     texture's pixel size, so each cell spans texels 1..63 of a 64-texel record scaled to that
+    ///     size, as RG.EXE draws it; null falls back to <see cref="DefaultTexelSize" />.
     /// </summary>
     public static XnGineTriangleMesh Build(
         RedguardWldFile world, Func<int, int, (int Width, int Height)?>? textureSizeOf = null)
@@ -121,21 +133,36 @@ internal static class RedguardTerrainMeshBuilder
             RedguardWldFile.WorldExtent - cz * RedguardWldFile.WorldUnitsPerCell);
     }
 
+    /// <summary>
+    ///     RG.EXE's texel coordinate for a cell corner on one axis: one texel in, then 62 of the
+    ///     record's 64 (0x360532/0x360564, 0x3604A1/0x3604BC), scaled to the texture's size. Exact in
+    ///     float32: <c>1 + 62 t</c> is 1 or 63, the product an integer below 2^24 for any texture size
+    ///     under 2^18, and the divisor a power of two.
+    /// </summary>
+    /// <param name="textureSize">The texture's size on this axis, in texels.</param>
+    /// <param name="corner">The corner's parameter on this axis, 0 or 1.</param>
+    /// <returns>The texel coordinate, <c>textureSize (1 + 62 corner) / 64</c>.</returns>
+    private static float InsetTexel(int textureSize, int corner) => textureSize * (1f + 62f * corner) / 64f;
+
     private sealed class Chunk
     {
         private readonly int _archive;
         private readonly List<int> _indices = [];
         private readonly int _record;
-        private readonly int _texelHeight;
-        private readonly int _texelWidth;
+        private readonly float _uEnd;
+        private readonly float _uStart;
+        private readonly float _vEnd;
         private readonly List<XnGineVertex> _vertices = [];
+        private readonly float _vStart;
 
         public Chunk(int archive, int record, int texelWidth, int texelHeight)
         {
             _archive = archive;
             _record = record;
-            _texelWidth = texelWidth;
-            _texelHeight = texelHeight;
+            _uStart = InsetTexel(texelWidth, 0);
+            _uEnd = InsetTexel(texelWidth, 1);
+            _vStart = InsetTexel(texelHeight, 0);
+            _vEnd = InsetTexel(texelHeight, 1);
         }
 
         public int Quads { get; private set; }
@@ -149,14 +176,15 @@ internal static class RedguardTerrainMeshBuilder
             var c = CornerOf(world, cx + 1, cz + 1);
             var d = CornerOf(world, cx, cz + 1);
 
-            // Texel UVs: the whole texture over the cell, turned by the stored quarter turns. The
-            // four corner UVs are rotated as an assignment, which is what a quarter-turn of the
-            // sampled image amounts to on a square cell.
+            // Texel UVs: RG.EXE's span (texels 1..63 of 64, at the texture's size), turned by the
+            // stored quarter turns. The four corner UVs are rotated as an assignment, which is what a
+            // quarter-turn of the sampled image amounts to on a square cell; the span is symmetric,
+            // so the turn keeps it.
             var rotation = world.SurfaceRotationAt(cx, cz);
             Span<Vector2> uv =
             [
-                new Vector2(0, 0), new Vector2(_texelWidth, 0),
-                new Vector2(_texelWidth, _texelHeight), new Vector2(0, _texelHeight)
+                new Vector2(_uStart, _vStart), new Vector2(_uEnd, _vStart),
+                new Vector2(_uEnd, _vEnd), new Vector2(_uStart, _vEnd)
             ];
 
             var first = _vertices.Count;
@@ -169,18 +197,17 @@ internal static class RedguardTerrainMeshBuilder
             _vertices.Add(new XnGineVertex(c, normal, uv[(rotation + 2) & 3]));
             _vertices.Add(new XnGineVertex(d, normal, uv[(rotation + 3) & 3]));
 
-            // Wound so the triangle's cross product points +Y while the declared normal points -Y (up).
-            // RG.EXE displays this Y-down frame right-handed (RG-C1, 2026-10-06), so by the right-hand
-            // rule this order faces DOWN, against the normal; the decoded meshes run the other way
-            // (counter-clockwise about their normals). Kept because the cut-2 scene reader
-            // (RedguardSceneTerrain) consumes these indices too, so turning them must land with that
-            // reader's own orientation rule; the legacy GLB draws the terrain double-sided.
+            // Wound as RG.EXE draws the quad (FUN_003600E5): (a, c, b) and (a, d, c), its window
+            // triangles (i, i+0x18C, i+0xC) and (i, i+0x180, i+0x18C). Each right-hand cross product
+            // points -Y, along the declared normal (up): the counter-clockwise order the decoded meshes
+            // use. RG.EXE displays this Y-down frame right-handed (RG-C1), so every consumer that keeps
+            // the winding, back-face culled or not, shows the terrain's front from above.
             _indices.Add(first);
+            _indices.Add(first + 2);
             _indices.Add(first + 1);
-            _indices.Add(first + 2);
             _indices.Add(first);
-            _indices.Add(first + 2);
             _indices.Add(first + 3);
+            _indices.Add(first + 2);
             Quads++;
         }
 

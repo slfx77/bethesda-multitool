@@ -4,7 +4,7 @@
 
 **Labels.** read-from-code (with an address), emulated, measured, inferred.
 
-**Scope and companions.** This note was merged from that report (`TestOutput/re-docs-merge-20261006/`, `TestOutput/classic-placement-re-20261006/`) and updated for the owner's 2026-10-06 rulings on chirality, flats and terrain UVs. RG.EXE's display chirality and its MPOB and MPSO placement (RG-C1) are in `docs/formats/xngine-display-chirality-20261006.md`.
+**Scope and companions.** This note was merged from that report (`TestOutput/re-docs-merge-20261006/`, `TestOutput/classic-placement-re-20261006/`) and updated for the owner's 2026-10-06 rulings on chirality, flats and terrain UVs, and for the 2026-10-07 ruling that moved the terrain's winding and texel span into the shared builder. RG.EXE's display chirality and its MPOB and MPSO placement (RG-C1) are in `docs/formats/xngine-display-chirality-20261006.md`.
 
 ## 1. MPSF flats (settled)
 
@@ -47,6 +47,11 @@
   - a quad whose flag bit 7 is set is two triangles, (i, i+0x180, i+0x18C) and (i, i+0x18C, i+0xC), always sharing the **(cx, cz)-(cx+1, cz+1)** diagonal;
   - an unflagged quad is one planar polygon;
   - no height test picks the diagonal.
+- **Winding** [read-from-code, re-checked 2026-10-07, `TestOutput/redguard-terrain-builder-20261007/RE-CHECK.md`].
+  - In the window, 0xC is one column and 0x180 one row. FUN_0035F9D6 steps `add edi,0xC; inc bl` (cx + 1, at 0x35FBEE..0x35FBF1) and `inc bh; sub bl,0x20` (cz + 1, at 0x35FC1D..0x35FC1F). The renderer adds 0xC per quad and 0xC more per row (0x36049E, 0x3604B9).
+  - So, with a = (cx, cz), b = (cx+1, cz), c = (cx+1, cz+1) and d = (cx, cz+1), the triangles are (a, d, c) and (a, c, b), and the planar quad is (a, d, c, b).
+  - FUN_0035FC2F and FUN_0035FD30 draw a triangle when its right-hand normal (P1 - P0) x (P2 - P1) faces the camera.
+  - In the native Y-down frame the y component of both normals is -65,536 whatever the heights, so both face up. This holds on 65,025 of 65,025 quads in each of the four WLDs [measured].
 - **The flag** [read-from-code, measured].
   - After every tile load, FUN_0034FCD7 ORs bit 7 into each cell whose diagonals disagree in table height (or byte [esi],0x80 at 0x34FD63), and never clears it. The runtime flag is therefore the stored bit OR nonplanar.
   - ISLAND: 7,195 cells computed, 10,201 stored and 3,006 stored but planar. Cells computed but not stored: 0 on all four maps.
@@ -82,11 +87,11 @@
 
 - **Agrees with RG.EXE:** the cell-to-world mapping, the row direction, the height table and the UV rotation (section 2), and the MPOB rotation Ry(-b) Rx(-a) Rz(-c) and the MPSO matrix, world = M n + 256 P (RG-C1).
 - **Fixed by the owner's 2026-10-06 rulings:**
-  - **Frame.** S2 mapped the world to the document by F = diag(1, -1, 1) alone, the MPSF translation being (x*256, -y*256, z*256), so every S2 scene was the game's mirror image on all 27 maps (RG-C1). It now maps by Q = diag(1, -1, -1), as the reader does: model placements Q M Q; the MPSO, MPSF and MPOB translations (X, -Y, -Z); the terrain (256 x, -256 y, -256 z) with each triangle's index order reversed, because the builder's native order faces native +Y (down) and faced up only under F.
+  - **Frame.** S2 mapped the world to the document by F = diag(1, -1, 1) alone, the MPSF translation being (x*256, -y*256, z*256), so every S2 scene was the game's mirror image on all 27 maps (RG-C1). It now maps by Q = diag(1, -1, -1), as the reader does: model placements Q M Q; the MPSO, MPSF and MPOB translations (X, -Y, -Z); the terrain (256 x, -256 y, -256 z) with every triangle facing up. At first S2 reversed each triangle's index order, because the builder's native order faced native +Y (down) and faced up only under F. Since the owner's 2026-10-07 ruling the builder winds each triangle as RG.EXE draws it (section 2), and S2 keeps that order; its output is unchanged.
   - **MPOB translation.** RG.EXE places an MPOB at 256 (pos >> 8), at load (0x91F2E..0x91F5F) and every frame (0xAFFD2..0xB0064); S2 now does the same. Retail output is unchanged: 0 of the 3,147 MPOB rows has a non-zero low byte in any position component [measured].
   - **Flats** were wrong on size, anchor and facing. They now take section 1's size, centered anchor and camera-plane facing, declared as the exact typed SceneBillboard (camera-plane aim locked about +Y, up held fixed) with no legacy presentation. A record whose 256 + s is not positive reproduces the engine's (256 + s) & 0xFFFF with a diagnostic; no retail record has one.
   - **Legacy flats** (`RedguardSceneAssembler.AssembleFlats`, used by `classic level export` and the GUI pane) take the same size and centered anchor; since 2026-10-07 a key whose 16-bit factor is 0 places no quad, as RG.EXE draws nothing (they emitted a zero-size, degenerate quad), and every wrapped key is still reported.
-  - **Terrain UVs** are exact: each cell samples texels 1..63 of its 64 x 64 record (UV 1/64..63/64), turned by the cell's quarter turn (section 2). The old 0..1 span showed all 64 texels where the engine shows the inner 62: the same center, but drawn at 62/64 of the engine's texel size (about 3% smaller) and one texel off at each edge.
+  - **Terrain UVs** are exact: each cell samples texels 1..63 of its 64 x 64 record (UV 1/64..63/64), turned by the cell's quarter turn (section 2). The old 0..1 span showed all 64 texels where the engine shows the inner 62: the same center, but drawn at 62/64 of the engine's texel size (about 3% smaller) and one texel off at each edge. Since the owner's 2026-10-07 ruling `RedguardTerrainMeshBuilder` applies the span itself, so `classic level export` and the GUI pane draw the same UVs; S2's output is unchanged.
 
 ## 4. Inferred or open (said plainly)
 
@@ -99,7 +104,11 @@
 7. Settled since (RG-C1, 2026-10-06): RG.EXE's projection and raster were read. It displays its native frame right-handed, as FALL.EXE does, so S2's F was the game's mirror image; section 3's Q fixes it (`docs/formats/xngine-display-chirality-20261006.md`).
 8. Shared has no legacy presentation mode for camera-plane aim locked about +Y. The exact typed declaration needs none, and S2 declares only that.
 9. Without a legacy presentation, Shared's typed evaluation is degenerate for a camera looking exactly along +Y or -Y (a top-down viewer preset): it throws ("locked aim projection") where the legacy axial form degrades gracefully. Check the viewer's top-down camera over Redguard, Daggerfall and Battlespire flats.
-10. The legacy terrain (`RedguardTerrainMeshBuilder`, which `classic level export` and the GUI pane use) still spans texels 0..64 of each cell and winds each triangle facing native +Y (down) under its upward normals; S2 corrects both on top of the shared builder. Moving the inset and the reversal into the builder, and dropping S2's copies in the same landing, waits on an owner decision.
+10. Settled by the owner's 2026-10-07 ruling. The legacy terrain (`RedguardTerrainMeshBuilder`, which `classic level export` and the GUI pane use) spanned texels 0..64 of each cell and wound each triangle facing native +Y (down) under its upward normals, while S2 corrected both on top of it.
+    - The builder now applies the 1..63 span and RG.EXE's winding (section 2) for every consumer, and S2's copies were dropped in the same change.
+    - S2's terrain geometry is byte-identical: every UV bit and every index matches (16 of 16 rotation and corner cases, `TestOutput/redguard-terrain-builder-20261007/RE-CHECK.md`).
+    - The legacy GLB, whose materials are double-sided, gains the inset and the upward winding.
+    - The two back-face-culled viewers now show the terrain from above: the GUI pane and the `--png` software preview. Before the change they culled the terrain's upper side, so it showed only from below.
 
 ## 5. Controls
 

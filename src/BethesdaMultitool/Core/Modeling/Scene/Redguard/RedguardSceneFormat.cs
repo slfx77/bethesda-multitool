@@ -72,7 +72,7 @@ internal static class RedguardSceneFormat
             new ModelStaticAdmissionRule("bmt.redguard.rgm.terrain",
                 "a WLD terrain WORLD.INI registers for the map (or, for an unregistered map, the same-stem WLD)",
                 "one mesh at identity in the default-off scene.terrain layer set, positions under the scene frame Q with each " +
-                "triangle's corner order reversed so it faces up, its cells textured from the tile's surface set (302 on " +
+                "triangle wound up as RG.EXE draws it, its cells textured from the tile's surface set (302 on " +
                 "retail) as RG.EXE steps them (texels 1 to 63 of each 64 x 64 record), every quad split on the (cx, cz)-" +
                 "(cx+1, cz+1) diagonal RG.EXE draws and walks; scatter flats (WLD layer 1, zero on every retail file; RG.EXE " +
                 "draws them only when the tile header's +4 word exceeds 1, 0 on every retail tile) are not placed, and a WLD " +
