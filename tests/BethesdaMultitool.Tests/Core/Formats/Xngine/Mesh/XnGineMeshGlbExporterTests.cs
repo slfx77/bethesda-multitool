@@ -185,11 +185,15 @@ public class XnGineMeshGlbExporterTests
     [Fact]
     public void WriteScene_ArenaFrameKeepsTheYFlipItWasBuiltFor()
     {
-        // Arena's voxel levels are not XnGine meshes and were built for the Y flip (+X east, +Z south, +Y up);
-        // the XnGine readings do not cover Arena, so its export is unchanged. By hand: the quad corner
-        // (256, 0, 256) native goes out at (1, 0, 1) and the translation (3, -5, 7) at (3, 5, 7). The decomposer's
-        // corner test starts the quad at its second point, so its first triangle is (256, 0, 0), (256, 0, 256),
-        // (0, 0, 256); it goes out Y-flipped with its second and third corner exchanged.
+        // Arena's voxel levels are not XnGine meshes: ArenaSceneAssembler builds each face in its compass frame (+X
+        // east, +Z south, +Y up) and stores it with Y negated and its corner order kept, so the export negates Y again
+        // and keeps the order. By hand: the quad corner (256, 0, 256) native goes out at (1, 0, 1) and the translation
+        // (3, -5, 7) at (3, 5, 7). The decomposer's corner test starts the quad at its second point, so its first
+        // triangle is (256, 0, 0), (256, 0, 256), (0, 0, 256), and it goes out Y-flipped in that order.
+        // UPDATED 2026-10-07: this test pinned the second and third corner exchanged ((1, 0, 0), (0, 0, 1), (1, 0, 1)),
+        // which on a real Arena assembly fronted every exported triangle away from its own normal
+        // (ArenaDisplayFrameTests.GlbExport_PutsColumn0EastAndFrontsEveryFaceTowardTheOpenSide). Positions and the
+        // translation are unchanged.
         var mesh = XnGineMeshDecomposer.Decompose(XnGineMesh.Parse(XnGineMeshFixture.Quad(), 5000));
         var glb = XnGineMeshGlbExporter.WriteSceneToBytes(
             "ARENA", [new XnGineMeshInstance(mesh, Matrix4x4.CreateTranslation(3, -5, 7), "level")], null,
@@ -202,7 +206,7 @@ public class XnGineMeshGlbExporterTests
         Assert.Contains(positions, p => p == new Vector3(1, 0, 1));
         Assert.DoesNotContain(positions, p => p == new Vector3(1, 0, -1));
         Assert.Equal(new Vector3(3, 5, 7), node.WorldMatrix.Translation);
-        Assert.Equal((new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(1, 0, 1)), Triangles(primitive)[0]);
+        Assert.Equal((new Vector3(1, 0, 0), new Vector3(1, 0, 1), new Vector3(0, 0, 1)), Triangles(primitive)[0]);
     }
 
     [Fact]

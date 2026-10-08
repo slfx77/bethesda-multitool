@@ -155,7 +155,8 @@ internal static class ClassicLevelPreviewSource
             var notes = new List<string>();
             var mapFile = ClassicCompanionDirectory.LooseFilePath(session, node);
             var instances = Assemble(
-                bytes, node.Name, sourceDirectory, mapFile, archives, generated, notes, out var textureFor);
+                bytes, node.Name, sourceDirectory, mapFile, archives, generated, notes, out var textureFor,
+                out var frame);
             if (instances.Count == 0)
             {
                 return null;
@@ -164,7 +165,7 @@ internal static class ClassicLevelPreviewSource
             cancellationToken.ThrowIfCancellationRequested();
 
             var stem = Path.GetFileNameWithoutExtension(node.Name).ToUpperInvariant();
-            var scene = XnGineViewerSceneAdapter.ToViewerScene(stem, instances, textureFor);
+            var scene = XnGineViewerSceneAdapter.ToViewerScene(stem, instances, textureFor, frame);
             var viewerScene = BethesdaViewerSceneGlbAdapter.FromGlbScene(
                 scene, stem, BethesdaViewerScenePurpose.ClassicMesh);
             foreach (var (path, texture) in generated)
@@ -191,24 +192,31 @@ internal static class ClassicLevelPreviewSource
     ///     (<see cref="ClassicCompanionDirectory" />). <paramref name="generated" /> collects the RGBA
     ///     textures the scene must register (keyed by the lookup path <paramref name="textureFor" /> hands
     ///     out), <paramref name="notes" /> collects the approximations the assembler states (the scene
-    ///     carries them as <see cref="BethesdaViewerScene.SourceNotes" />), and
-    ///     <paramref name="textureFor" /> is null for a game whose art is not resolved here.
+    ///     carries them as <see cref="BethesdaViewerScene.SourceNotes" />),
+    ///     <paramref name="textureFor" /> is null for a game whose art is not resolved here, and
+    ///     <paramref name="frame" /> is the frame the instances are stored in, which the viewer adapter
+    ///     needs as the GLB exporter does: the XnGine half turn for every game but Arena.
     /// </summary>
     private static IReadOnlyList<XnGineMeshInstance> Assemble(
         byte[] bytes, string name, string sourceDirectory, string? mapFile, string archiveDirectory,
         Dictionary<string, DecodedTexture> generated, List<string> notes,
-        out Func<int, int, XnGineViewerTexture?>? textureFor)
+        out Func<int, int, XnGineViewerTexture?>? textureFor, out XnGineGlbFrame frame)
     {
         textureFor = null;
+        frame = XnGineGlbFrame.HalfTurnAboutX;
         if (RedguardRgmFile.IsRgmFile(bytes))
         {
             return AssembleRedguard(bytes, name, mapFile, sourceDirectory, generated, notes, out textureFor);
         }
 
         // Arena .MIF: a voxel level, built (not placed) by ArenaSceneAssembler and textured through
-        // the install's .INF + GLOBAL.BSA/PAL.COL, the route classic level export also takes.
+        // the install's .INF + GLOBAL.BSA/PAL.COL, the route classic level export also takes. Its faces are
+        // stored in Arena's own frame, the one classic level export writes the GLB through
+        // (ArenaLevelCommandSupport.Export); read through the XnGine half turn the pane showed every Arena
+        // level as the game's mirror image with every face turned away from the walkable side (until 2026-10-07).
         if (ArenaLevelPreview.IsMif(bytes))
         {
+            frame = XnGineGlbFrame.ArenaYFlip;
             return ArenaLevelPreview.Assemble(bytes, name, sourceDirectory, generated, out textureFor);
         }
 

@@ -35,7 +35,9 @@ internal sealed record XnGineMeshInstance(XnGineTriangleMesh Mesh, Matrix4x4 Tra
 ///         ⛔ Until 2026-10-06 this exporter negated Y alone and exchanged each triangle's second and third index.
 ///         That wrote every standalone mesh, every Battlespire level and every Redguard map as the MIRROR IMAGE of
 ///         the game's (the Daggerfall block assemblers carried a compensating reflection of their own, since removed).
-///         Arena's voxel levels, built for that map, keep it through <see cref="XnGineGlbFrame.ArenaYFlip" />.
+///         Arena's voxel levels keep the Y flip through <see cref="XnGineGlbFrame.ArenaYFlip" />, which since 2026-10-07
+///         keeps the stored corner order as well: the Arena assembly stores its faces reflected with their built order,
+///         so the exchange it used to inherit from this rule fronted every Arena triangle away from its normal.
 ///     </para>
 /// </summary>
 internal static class XnGineMeshGlbExporter
@@ -184,16 +186,11 @@ internal static class XnGineMeshGlbExporter
                 var first = Vertex(subMesh.Vertices[subMesh.Indices[i]], scaleU, scaleV, frame);
                 var second = Vertex(subMesh.Vertices[subMesh.Indices[i + 1]], scaleU, scaleV, frame);
                 var third = Vertex(subMesh.Vertices[subMesh.Indices[i + 2]], scaleU, scaleV, frame);
-                if (frame == XnGineGlbFrame.ArenaYFlip)
-                {
-                    // A reflection reverses winding, so the second and third corner are exchanged to keep the front.
-                    primitive.AddTriangle(first, third, second);
-                }
-                else
-                {
-                    // The half turn is a rotation: the stored orientation is kept as it is.
-                    primitive.AddTriangle(first, second, third);
-                }
+
+                // Both frames keep the stored corner order. The half turn is a rotation, so the stored orientation is
+                // kept as it is; the Arena Y flip undoes the reflection the assembly stored its built faces through,
+                // which restores the order they were built in (see XnGineGlbFrame.ArenaYFlip).
+                primitive.AddTriangle(first, second, third);
             }
         }
 
