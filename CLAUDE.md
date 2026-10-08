@@ -759,14 +759,20 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   Fallout .MAP (72 in FO1's MASTER.DAT at version 19, 155 in FO2's at version 20 — the layout is
 #     otherwise IDENTICAL between the games; BIG-endian): `classic map info` prints the header
 #     and a per-elevation tile census; `classic map export` writes <stem>_elevN_{floor,roof}.png.
-#     ⚠ Those colours are DIAGNOSTIC (hue per tile id, ids 0-1 = empty = black), NOT the game's art —
-#     real terrain needs each id resolved through TILES.LST to a prototype and its ART\TILES frame,
-#     composited on the isometric grid. A floor authored as two alternating tile variants therefore
-#     reads as a checkerboard here; that is the palette, not a decode fault. Header is 236 B — 60 named + 44 UNUSED DWORDS — then 100x100
-#     cells per present elevation, two u16 each (roof, floor), 40,000 B apiece. ⚠⚠ Those unused
+#     ⚠ The CLI export's colours are DIAGNOSTIC (hue per tile id, ids 0-1 = empty = black), NOT the
+#     game's art; a floor authored as two alternating variants reads as a checkerboard there. ⚑ The GUI
+#     (FalloutMapLevel2DSource, the Fallout world adapter in Explore > Maps) draws the GAME'S OWN ART on
+#     the lattice read off FALLOUTW.EXE (square_coord FUN_0049e8b4: floor tile x increases to the LEFT,
+#     y right and down; tile_coord/obj_bound for hexes and sprites); the retail control (walls and
+#     scenery over empty floor: FO1 127 of 77,195 under this frame vs 962/569/1,548/1,199 mirrored or
+#     transposed) fixes the hex-to-square relation, NOT the handedness of the whole picture.
+#     Layout (FalloutMapFile's own doc is authoritative; read off map_load_file FUN_0047471c, verified by
+#     EXACT TILING on 72/72 and 155/155): a 236-byte header (60 named + 44 UNUSED DWORDS), then the
+#     GLOBAL and LOCAL int32 variables, so the first grid starts at 236 + 4 * (globals + locals); ⛔ NOT
+#     at 236 (the old reader was off by whole cells on every map with variables). ⚠⚠ Those unused
 #     dwords are ZEROS and zero passes a "valid tile id" range test, so scanning for the first
-#     plausible grid finds 56 and is wrong by exactly 180 bytes; the grid then ends 180 B early
-#     leaving 45 orphaned empty-tile pairs. ⚑ Elevation flags @+40: a SET bit means the elevation is
+#     plausible grid is wrong. Then 100x100 cells per present elevation, two u16 each (roof, floor),
+#     40,000 B apiece. ⚑ Elevation flags @+40: a SET bit means the elevation is
 #     ABSENT, and the CLEAR bits say WHICH elevations the consecutive grids are — FO2 ships 2 maps
 #     with flags 0x2, where elevation 0 is missing and the first stored grid is elevation 1, so
 #     numbering grids by position mislabels them (FO1 uses only 0x0=3, 0x8=2, 0xC=1, which all
@@ -776,9 +782,13 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     ⚠⚠ A fixed-width string field is NUL-PADDED or NUL-TERMINATED and you must measure WHICH —
 #     the two want opposite code and both fail invisibly on a console. Redguard's MAIN.SFX banner is
 #     the padded case (TrimEnd() does NOT strip NULs, so it needs TrimEnd('\0')); this is the
-#     terminated case, where TrimEnd('\0') is exactly wrong. Both bugs were found on 2026-09-06. Tile ids index PROTO\TILES\TILES.LST 1-based; 70 of 72 maps
-#     71 of 72 maps are fully in range; LAGUNRUN has 257 stray roof words (data, not decode). Grid ORIENTATION is not established. The script/object sections after the grids
-#     are NOT decoded — their bytes are handed back, not dropped.
+#     terminated case, where TrimEnd('\0') is exactly wrong. Both bugs were found on 2026-09-06.
+#     ⚑ A tile word's LOW 12 BITS index ART\TILES\TILES.LST 0-BASED (the renderer builds the art id
+#     from tile & 0xFFF, never through a prototype; ⛔ NOT PROTO\TILES\TILES.LST 1-based, which draws a
+#     third of the floors with the wrong tile); bit 12 is a flag (cleared on roofs by the loader, a
+#     floor cell carrying it is skipped). ⛔ The old "LAGUNRUN has 257 stray roof words" was that flag:
+#     2,120,150 of 2,120,150 non-empty words resolve to a shipped FRM. The five script lists and the
+#     OBJECT section (three per-elevation counts, present or not; FalloutMapObject) ARE decoded.
 #   Daggerfall SKYnn.DAT (32 sets, 64 frames each, one palette PER FRAME) render via `sprite render`;
 #   SKYPAL.DAT beside them is a palette pair, not a sky set.
 # ⚑ A J2ME title IS its JAR: `stats <file>.jar` works on Stormhold/Dawnstar/Oblivion mobile because
