@@ -201,8 +201,9 @@ internal static class XnGineModelFormatMetadata
                     $"the image's own CMAP, Vga6, expanded by bit replication ({XnGineModelPalettes.Vga6RuleId}, Assumed " +
                     $"per RE-10), with HICL and HTBL kept as auxiliary tables. No index is transparent " +
                     $"({XnGineModelPalettes.OpaqueRuleId}, Assumed). No native row targets a palette, so the Blender " +
-                    $"package revision does not move; both writers report the typed palette Dropped " +
-                    $"(source.palette-provenance-omitted).")),
+                    $"package revision does not move. The GLB writer reports the typed palette Dropped " +
+                    $"(source.palette-provenance-omitted); the Blender writer reports it as Metadata " +
+                    $"(palette-source-carrier-v1), retained in the package's source snapshot.")),
             new ModelStaticAdmissionRule("budgets",
                 string.Create(culture, $"More than {MaximumSourceBytes} source bytes"),
                 "Not supported: refused before the allocation it would need (the largest measured record is 3D.BSA " +

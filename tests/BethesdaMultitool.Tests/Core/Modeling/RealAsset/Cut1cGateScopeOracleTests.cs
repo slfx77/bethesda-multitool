@@ -34,8 +34,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///         <c>xngine.uv16</c> or <c>xngine.plane</c> and not the primary color; the document carries native rows; the
 ///         palette index is in range). Nothing is exempted wholesale: every loss the document implies must still be
 ///         reported (the GLB writer's Faces, point-domain and per-attribute rows on every primitive, its opaque-payload
-///         row and one palette row per palette; the Blender writer's palette rows), so a row cannot pass on an empty
-///         report.
+///         row and one palette row per palette), so a row cannot pass on an empty report. The Blender writer reports no
+///         Dropped row: its version 1 source carrier retains every palette, which it reports as one carrier Metadata row
+///         per palette (Shared, since 2026-10-08), and that row set is pinned the same way.
 ///     </para>
 ///     <para>
 ///         The reader evidence each allowed reason names (A6 or A7, A3x, A2, A4x) is judged by <c>run_gate1c.py</c> on
@@ -65,6 +66,7 @@ public sealed class Cut1cGateScopeOracleTests : IAsyncDisposable
     private const string AttributeReason = "geometry.source-attribute-storage-omitted";
     private const string OpaqueReason = "source.opaque-payloads-omitted";
     private const string PaletteReason = "source.palette-provenance-omitted";
+    private const string PaletteCarrierReason = "palette-source-carrier-v1";
     private const string ForeignReason = "geometry.source-purpose-omitted";
 
     /// <summary>Byte offset of the header's point count (the same 64-byte header in a <c>.3D</c> and a <c>.3DC</c>).</summary>
@@ -175,7 +177,8 @@ public sealed class Cut1cGateScopeOracleTests : IAsyncDisposable
         Assert.True(refused.Count == 0,
             $"{file}: {refused.Count} Dropped row(s) outside the G2 scope: {string.Join("; ", refused.Take(20))}");
         Assert.Equal(ExpectedGlbDropped(document), DroppedKeys(glb));
-        Assert.Equal(PaletteKeys(document), DroppedKeys(blend));
+        Assert.Empty(DroppedKeys(blend));
+        Assert.Equal(PaletteKeys(document, PaletteCarrierReason), PaletteMetadataKeys(blend));
     }
 
     /// <summary>
@@ -531,16 +534,19 @@ public sealed class Cut1cGateScopeOracleTests : IAsyncDisposable
         }
 
         expected.Add(Key(new SceneElementRef(SceneElementKind.Document), "source/opaque-metadata", OpaqueReason));
-        expected.AddRange(PaletteKeys(document));
+        expected.AddRange(PaletteKeys(document, PaletteReason));
         expected.Sort(StringComparer.Ordinal);
         return expected;
     }
 
-    /// <summary>The palette rows both writers report: one per declared palette, in key order.</summary>
-    private static List<string> PaletteKeys(ModelDocument document)
+    /// <summary>
+    ///     The palette rows a writer reports with <paramref name="reasonCode" />: one per declared palette, in key order
+    ///     (the GLB writer's omission reason, or the Blender writer's carrier reason).
+    /// </summary>
+    private static List<string> PaletteKeys(ModelDocument document, string reasonCode)
     {
         return Enumerable.Range(0, document.Palettes.Count)
-            .Select(static index => Key(new SceneElementRef(SceneElementKind.Palette, index), "source/palette", PaletteReason))
+            .Select(index => Key(new SceneElementRef(SceneElementKind.Palette, index), "source/palette", reasonCode))
             .Order(StringComparer.Ordinal)
             .ToList();
     }
@@ -549,6 +555,16 @@ public sealed class Cut1cGateScopeOracleTests : IAsyncDisposable
     private static List<string> DroppedKeys(IEnumerable<ModelFidelityRow> rows)
     {
         return rows.Where(static row => row.Outcome == ModelFidelityOutcome.Dropped)
+            .Select(static row => Key(row.Target, row.FeatureId, row.ReasonCode))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>The Metadata rows a report carries on palette targets, as sorted keys.</summary>
+    private static List<string> PaletteMetadataKeys(IEnumerable<ModelFidelityRow> rows)
+    {
+        return rows.Where(static row => row.Outcome == ModelFidelityOutcome.Metadata &&
+                                        row.Target.Kind == SceneElementKind.Palette)
             .Select(static row => Key(row.Target, row.FeatureId, row.ReasonCode))
             .Order(StringComparer.Ordinal)
             .ToList();
