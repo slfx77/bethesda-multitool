@@ -30,6 +30,12 @@ textures and on synthetic files; `dds_decode.py` records which decoder handled e
 | `hop_c.py` | Hop C: package streams and images versus the dump; one control. On a version-8-to-17 package also the records check and nine record controls; `synthetic_control_exercise` runs a record control on `gate1a_synthetic.write_version_set` when no corpus sample reaches it (the face flip has none). |
 | `hop_e.py` | Hop E: GLB versus package; one control. |
 | `run_gate1a.py` | Driver over a `gate1a-artifacts/1` manifest; writes `receipt.json`, `receipt.md`, one `samples/NNNN_<id>/result.json` per sample as soon as it completes, and for every control the corpus never reached the artifacts of its synthetic exercise under `synthetic/hop-<hop>/<control>/` (`model.glb`, `dump.json`, `fidelity.json` and the mutated copy, e.g. `control-placeholder-normal.glb`). |
+| `native_rigid.py` | The native rigid proof's arithmetic, independent of every writer: the engine's NiTransform composition (RE-29 answer 4) as a binary32 sequence with RE-29's own controls (`compose32` variants `LP`, `transposeV`, `assoc`, `scaleFirst`) and a gamma bound against the exact algebra; output locals (glTF matrix or TRS, package TRS or `localMatrix`) against a stored transform (bits where the output stores the engine's own values, the TRS rotation allowance `8 E + 16 u + 2 abs(q.q - 1)` otherwise); world composition along the output's own parent links with a propagated allowance; world positions; normals against both candidate engine rules; the skin deformation-space factor. |
+| `native_rigid_nif.py` | The NIF side: the source entry read again and SHA-256 checked (`gate1a_resolve`'s BSA reader), walked by `../nif_feature_probe.py` (scope `cut2`), the NiGeometryData vertex and normal arrays read at the walked offsets; the document's `bmt.nif.block` node claims verified against the walk (type, offset, name, every parent edge a walked child edge, every root a footer root), or, for a `.kf` whose nodes come from its resolved skeleton (`bmt.nif.animation.skeleton`), a structural walk of the skeleton (names and child counts, depth first). |
+| `native_rigid_synthetic.py` | The hand-built native-rigid set: a 20.2.0.7 / user 11 / BS 34 NIF written byte by byte (six NiAVObjects, a TRS chain with scales 1.5 and 0.75, a linear-slot node, a skinned shape over two bones), its dump, the GLB and the version-3 package a correct writer emits; hooks change the source (`locals_override`, `flags`) or plant an output fault. |
+| `hop_r.py` | Hop R, the native rigid proof, per sample and per output (Default GLB, All-layer GLB, package): correspondence, applicability of the engine rule, locals, `localMatrix` (package), worlds, skin palettes, the deformation-space factor, positions and normals, rigid skin bindings, and for non-NIF formats the composition-free rule; four controls per output and `synthetic_control_exercise`. |
+| `run_native_rigid.py` | Driver: hop R over any gate artifacts manifest (gate 1a, 1c or 2); `receipt.json` (`native-rigid-receipt/1`), `receipt.md` with the unproved derivations counted by reason, per-sample `result.json`; synthetic exercise of a control no sample reaches. |
+| `selfcheck_native_rigid.py` | Self-check (28 tests, exit 1 on any failure): the RE-29 controls disagree with the engine sequence, the binary32 bound holds on random chains and catches L*P and the transposed translation while the rounding-only alternatives stay inside, the float64 reference stays within its bound of exact rational arithmetic, the TRS allowance holds over a sweep of every quaternion branch with a margin of two and a wrong quaternion exceeds it, and on the synthetic set every planted fault fails at its own place and kind. |
 | `gate1a_resolve.py` | Cover-manifest resolution (source, alsoIn, Steam Final Data folder, Steam install), SHA-256 checked, with its own v103/v104 BSA reader. |
 | `produce_gate1a.ps1` | The production driver (PowerShell 7): runs the BMT exe four times per cover file, one process at a time at BelowNormal priority, records exit codes and per-command `timing` (elapsed seconds; peak working set sampled once per second while the process runs, the OS peak up to the last sample) into `artifacts.json`. Two rules learned on the first corpus run (2026-09-24): `mesh convert` treats its output argument as a directory for an archive entry and writes `<output>/<archive name>/<entry path>.glb` under it, so the driver locates the produced `*.glb` rather than expecting a file at the output path; and a producing command that exits nonzero because the writer refused the item (`Unsupported:`), skipped it (`Skipped:`, no drawable geometry), reported a `"failure"` in its fidelity JSON or declined the input (`reason: later-cut(...)`) marks the sample `partial` with `partialReasons`, so `run_gate1a.py` reports the missing hop as not applicable; any other nonzero exit stays a producing failure. |
 | `smoke-artifacts.json` | The self-check manifest over the artifacts that already exist under `TestOutput/` (both samples are marked `partial`). |
@@ -457,6 +463,65 @@ synthetic set passes its own pristine accessor, fidelity and material checks, an
 `selfcheck_runner_controls.py` section 8), and on the 220-sample manifests the corpus reaches MASK (39 detected), so
 nothing changes there. Keep it only with the owner's approval; without it, a one-sample run that reaches no MASK
 material reads FAIL overall whatever its hops say.
+
+## Hop R: the native rigid proof (standalone driver)
+
+`docs/design/model-export-targets-v2.md` leaves "the independent native rigid arithmetic and retained position/normal
+proof" open: hops B and C compare output locals with the dump bit for bit, which says nothing about whether the
+document's transforms compose the way the engine does. Hop R recomputes that from the source bytes. It is a separate
+driver (`run_native_rigid.py`), not a hop of `run_gate1a.py` or the gate-2 runners, so adopting it is a gate-policy
+decision: it fails, as `unsupported-verification`, every derivation the engine reads do not settle.
+
+**Engine rule.** RE-29 answer 4 (`docs/formats/nif-animation-engine-behavior-20260925.md`, confirmed by the verifier
+as Q2a to Q2d): `world.s = P.s L.s`, `world.R = P.R L.R` and `world.t = P.t + P.s (P.R L.t)`, each product and sum one
+binary32 rounding in the order listed (FNV PC at x87 precision 24, FO3 SSE; 320/320 emulated; L*P and the transposed
+translation 0/320). Without a parent the world is the local. FNV and FO3 copy the parent's world when flag 0x200 is set,
+and a node with a collision object hands the update to the collision object (read only for bhkBlendCollisionObject,
+which composes the same way, RE-29 Q2e). The Xbox 360 VMX128 rounding is not established, so outputs are compared with
+the exact algebra; the binary32 sequence is evaluated too and must stay inside its own gamma bound (an oracle check).
+
+**What is proved, per output (Default GLB, All-layer GLB, package).**
+1. Correspondence: every document node is a walked NiAVObject (block type, offset and name agree with the probe's
+   walk, every parent edge is a walked child edge, every root a footer root); a `.kf`'s nodes are matched against its
+   resolved skeleton by a structural walk.
+2. Locals: a matrix node stores `float32(s R[r][c])` and the stored translation bit for bit; a TRS node stores the
+   stored translation and uniform scale bit for bit (negated with the rotation when det R < 0) and a quaternion within
+   `8 E + 16 u + 2 abs(q.q - 1)` per entry (E = the stored matrix's max|R R^T - I|, u = 2^-24); a TRS stand-in for a
+   matrix above the 1e-5 TRS rule fails as `form`. An NiCamera's output local is the stored local times the camera
+   presentation basis (columns c2, c1, -c0), restated from the RE'd camera axes.
+3. Worlds: the output's world along its OWN parent links (float64, with its rounding bound) against the exact engine
+   algebra along the walked chain, within the allowance propagated from each local's own allowance.
+4. Skin palettes: inverse binds bit for bit from NiSkinData's per-bone transforms; joint world times inverse bind
+   against bone world times skin-to-bone within the propagated bound. The factor `ShapeWorld O inverse(RootParent)`
+   (O = NiSkinData's overall transform) must be the identity within its float32 storage bound: the outputs omit it and
+   whether the engine applies it is not read, so only then do both readings agree.
+5. Positions and normals: the stored positions equal the walked NiGeometryData vertices bit for bit (when the arrays
+   are plain floats and one primitive covers the shape; otherwise the positions are transform-only), world points within
+   the world bound; normals as directions against both candidate engine rules (M n and inverse(M)^T n), unproved where
+   the two differ by more than the allowance.
+6. Rigid skin bindings (any format; hop B's guard scope): the node stays the immediate child of its palette joint and
+   stores the selected inverse bind (identity for JointLocalIdentity) bit for bit; Granny 2 frames or a native world
+   composition on the joint chain stay unproved.
+7. Formats with no recorded engine rule (XnGine, Redguard, Starfield, Shadowkey): proved only when composition is
+   absent, every ancestor's local being the identity in the document and in the output.
+
+**Controls**, per output, each on a copy of the output's JSON or manifest rebuilt through the same view: one ulp added
+to a retained ancestor's translation (locals, `translation` or `matrix`), a retained rotation transposed (`rotation`,
+`matrix` or `form`), a retained node reparented to its grandparent (structure `parent`, and the world check as well
+when the skipped parent moves it by more than 1e-2), a retained scale applied twice (`scale` or `matrix`; never
+scale 0 or 1). A control no sample reaches is exercised on `native_rigid_synthetic`'s set through the same code.
+`selfcheck_native_rigid.py` adds the fault classes the corpus cannot plant (inverse bind and vertex ulps, an
+uncancelled skin transform, flag 0x200, an unread collision object, wrong correspondence claims, a normal under a
+linear-slot chain, a missing identity ancestor that only the structure check can see).
+
+```
+python tools/scripts/gate1a/selfcheck_native_rigid.py
+python tools/scripts/gate1a/run_native_rigid.py <OutRoot>/artifacts.json --out <OutRoot>/native-rigid
+```
+
+The driver reads only the artifacts a producing run wrote and the source entry its manifest pins (SHA-256 checked);
+it never launches the exe, Blender or a validator. Exit 0 only when every check passed and every control was
+detected.
 
 ## Independence argument
 
