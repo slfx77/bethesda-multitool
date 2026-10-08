@@ -152,6 +152,103 @@ internal static class ArenaImgDecoder
     }
 
     /// <summary>
+    ///     Reads how <see cref="Decode" /> lays a file out without decoding a pixel (<see cref="ArenaImgLayout" />): the
+    ///     same dispatch in the same order (a <c>.SET</c> by name, the raw-dimension table, any 4,096-byte file, then the
+    ///     12-byte header), the same sizes, and the checks <see cref="Decode" /> makes before it decodes (the header's
+    ///     extent, the extent of uncompressed, type-04 and type-08 data, the compression type and the embedded palette's
+    ///     extent). A type-02 (RLE) stream's extent is known only by decoding it, so it is not checked here. The Arena scene
+    ///     readers describe an image from this on an inspection read, which must decode nothing.
+    /// </summary>
+    /// <param name="file">The whole file.</param>
+    /// <param name="fileName">Its name (any path prefix is stripped; compared without regard to case).</param>
+    /// <returns>The layout.</returns>
+    /// <exception cref="InvalidDataException">The file is truncated or names an unknown compression.</exception>
+    public static ArenaImgLayout ReadLayout(ReadOnlySpan<byte> file, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        var name = Path.GetFileName(fileName);
+
+        if (name.EndsWith(".SET", StringComparison.OrdinalIgnoreCase))
+        {
+            // TBS2.SET ships one byte short of a tile boundary and is padded by one byte, as DecodeSet does.
+            var padded = string.Equals(name, "TBS2.SET", StringComparison.OrdinalIgnoreCase)
+                ? file.Length + 1
+                : file.Length;
+            var tiles = padded / WallByteCount;
+            if (tiles == 0)
+            {
+                throw new InvalidDataException(
+                    $"SET \"{name}\" is smaller than one {WallByteCount}-byte tile ({padded} bytes).");
+            }
+
+            return new ArenaImgLayout(ArenaImgForm.SetTiles, WallDimension, WallDimension, tiles, 0, 0, file.Length,
+                null);
+        }
+
+        if (RawImgOverride.TryGetValue(name, out var dims))
+        {
+            var pixelCount = dims.Width * dims.Height;
+            if (file.Length < pixelCount)
+            {
+                throw new InvalidDataException(
+                    $"Headerless IMG \"{name}\" is truncated: {pixelCount} bytes needed for {dims.Width}x{dims.Height}, got {file.Length}.");
+            }
+
+            // DZTTAV.IMG is drawn onto a 64x64 canvas (DecodeHeaderless).
+            return string.Equals(name, "DZTTAV.IMG", StringComparison.OrdinalIgnoreCase)
+                ? new ArenaImgLayout(ArenaImgForm.HeaderlessTable, WallDimension, WallDimension, 1, 0, 0, pixelCount, null)
+                : new ArenaImgLayout(ArenaImgForm.HeaderlessTable, dims.Width, dims.Height, 1, 0, 0, pixelCount, null);
+        }
+
+        if (file.Length == WallByteCount)
+        {
+            return new ArenaImgLayout(ArenaImgForm.RawWall, WallDimension, WallDimension, 1, 0, 0, WallByteCount, null);
+        }
+
+        if (file.Length < HeaderSize)
+        {
+            throw new InvalidDataException(
+                $"IMG \"{name}\" is too small for its {HeaderSize}-byte header ({file.Length} bytes).");
+        }
+
+        var width = BinaryPrimitives.ReadUInt16LittleEndian(file[4..]);
+        var height = BinaryPrimitives.ReadUInt16LittleEndian(file[6..]);
+        var flags = BinaryPrimitives.ReadUInt16LittleEndian(file[8..]);
+        var dataLength = BinaryPrimitives.ReadUInt16LittleEndian(file[10..]);
+        var compression = flags & 0x00FF;
+        var extent = compression switch
+        {
+            0x00 => HeaderSize + width * height,
+            0x02 => HeaderSize,
+            0x04 or 0x08 => HeaderSize + dataLength,
+            _ => throw new InvalidDataException($"\"{name}\": unrecognized compression type 0x{compression:X2}.")
+        };
+        if (extent > file.Length || (compression == 0x08 && dataLength < 2))
+        {
+            throw new InvalidDataException(
+                $"\"{name}\": type-{compression:X2} pixel data at offset {HeaderSize} is truncated " +
+                $"({extent - HeaderSize} bytes needed, {file.Length - HeaderSize} remain).");
+        }
+
+        int? paletteOffset = null;
+        if ((flags & 0x0100) != 0)
+        {
+            var offset = HeaderSize + dataLength;
+            if (offset + Palette.RgbByteCount > file.Length)
+            {
+                throw new InvalidDataException(
+                    $"\"{name}\": embedded palette at offset {offset} is truncated " +
+                    $"({Palette.RgbByteCount} bytes needed, {file.Length - offset} remain).");
+            }
+
+            paletteOffset = offset;
+        }
+
+        return new ArenaImgLayout(ArenaImgForm.Headered, width, height, 1, compression, HeaderSize, dataLength,
+            paletteOffset);
+    }
+
+    /// <summary>
     ///     Decode one IMG/CIF-style pixel payload at <paramref name="dataOffset" /> (just past
     ///     a 12-byte header) per the compression type in the header flags' low byte. Shared
     ///     with <see cref="ArenaCifDecoder" />, whose frames use the identical layout.
