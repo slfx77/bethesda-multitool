@@ -12,18 +12,31 @@ namespace BethesdaMultitool.Tests.Core.Worlds;
 /// </summary>
 public sealed class ClassicWorldAdaptersTests
 {
+    /// <summary>The registered games, in enum order.</summary>
+    private static readonly BethesdaGame[] RegisteredGames =
+    [
+        BethesdaGame.Arena, BethesdaGame.Daggerfall, BethesdaGame.Battlespire, BethesdaGame.Redguard,
+        BethesdaGame.Shadowkey
+    ];
+
     /// <summary>
-    ///     Arena and Redguard are the registered games, each finding its own adapter, and every registered game is a classic
-    ///     one (no plugin stream).
+    ///     Arena, Daggerfall, Battlespire, Redguard and Shadowkey are the registered games, each finding its own adapter, and
+    ///     every registered game is a classic one (no plugin stream).
     /// </summary>
     [Fact]
-    public void Registry_HoldsArenaAndRedguard()
+    public void Registry_HoldsTheFiveClassicWorldGames()
     {
-        Assert.Equal(new[] { BethesdaGame.Arena, BethesdaGame.Redguard }, ClassicWorldAdapters.Games.Order());
+        Assert.Equal(RegisteredGames, ClassicWorldAdapters.Games.Order());
         Assert.All(ClassicWorldAdapters.Games,
             static game => Assert.False(GameProfiles.For(game).HasPluginRecordStream));
         Assert.Equal(BethesdaGame.Arena, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Arena))?.Game);
         Assert.Equal(BethesdaGame.Redguard, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Redguard))?.Game);
+        Assert.Equal(BethesdaGame.Daggerfall,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Daggerfall))?.Game);
+        Assert.Equal(BethesdaGame.Battlespire,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Battlespire))?.Game);
+        Assert.Equal(BethesdaGame.Shadowkey,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Shadowkey))?.Game);
         Assert.Null(ClassicWorldAdapters.Find(null));
     }
 
@@ -32,9 +45,6 @@ public sealed class ClassicWorldAdaptersTests
     ///     whatever the install root.
     /// </summary>
     [Theory]
-    [InlineData(BethesdaGame.Daggerfall)]
-    [InlineData(BethesdaGame.Battlespire)]
-    [InlineData(BethesdaGame.Shadowkey)]
     [InlineData(BethesdaGame.Fallout2)]
     [InlineData(BethesdaGame.FalloutTactics)]
     [InlineData(BethesdaGame.OblivionMobile)]
@@ -94,6 +104,83 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Equal("redguard/map/ISLAND", source.EntryForAsset(@"maps\island.rgm"));
         Assert.Null(source.EntryForAsset(@"maps\ISLAND.WLD"));
         Assert.Null(source.EntryForAsset(@"3dart\ISLAND.ROB"));
+    }
+
+    /// <summary>
+    ///     Daggerfall's source reads nothing when opened either: a missing directory yields a source (with 3D views,
+    ///     Daggerfall being a three-dimensional game) whose catalog load reports it; MAPS.BSA and the world rasters open the
+    ///     world map and a MAPS.BSA region entry its region, whatever the case or separator, while a block or a region index
+    ///     past 61 opens nothing.
+    /// </summary>
+    [Fact]
+    public async Task Daggerfall_OpensLazily_AndMapsItsBrowsedFiles()
+    {
+        var daggerfall = GameProfiles.For(BethesdaGame.Daggerfall);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-daggerfall-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(daggerfall, missing, 3);
+
+        Assert.NotNull(source);
+        Assert.Same(daggerfall, source.Profile);
+        Assert.True(source.OffersScenes);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("daggerfall/world", source.EntryForAsset(@"ARENA2\MAPS.BSA"));
+        Assert.Equal("daggerfall/world", source.EntryForAsset("arena2/woods.wld"));
+        Assert.Equal("daggerfall/region/17", source.EntryForAsset(@"ARENA2\MAPS.BSA\MAPPITEM.017"));
+        Assert.Null(source.EntryForAsset(@"ARENA2\BLOCKS.BSA\N0000002.RDB"));
+        Assert.Null(source.EntryForAsset(@"ARENA2\MAPS.BSA\MAPNAMES.062"));
+    }
+
+    /// <summary>
+    ///     Battlespire's source reads nothing when opened either: a missing directory yields a source (with 3D views,
+    ///     Battlespire being a three-dimensional game) whose catalog load reports it; a browsed level, a BS6.BSA entry or a
+    ///     loose file, opens its level entry by name whatever its case, while the mesh archive 3D.BS6 (a BSA despite its
+    ///     extension), BS6.BSA itself and LEVELS.TXT open nothing.
+    /// </summary>
+    [Fact]
+    public async Task Battlespire_OpensLazily_AndMapsItsBrowsedFiles()
+    {
+        var battlespire = GameProfiles.For(BethesdaGame.Battlespire);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-battlespire-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(battlespire, missing, 3);
+
+        Assert.NotNull(source);
+        Assert.Same(battlespire, source.Profile);
+        Assert.True(source.OffersScenes);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("battlespire/level/L1", source.EntryForAsset(@"GAMEDATA\BS6.BSA\l1.bs6"));
+        Assert.Equal("battlespire/level/DMKA", source.EntryForAsset("GAMEDATA/DMKA.BS6"));
+        Assert.Null(source.EntryForAsset(@"GAMEDATA\3D.BS6"));
+        Assert.Null(source.EntryForAsset(@"GAMEDATA\BS6.BSA"));
+        Assert.Null(source.EntryForAsset(@"GAMEDATA\LEVELS.TXT"));
+    }
+
+    /// <summary>
+    ///     Shadowkey's source reads nothing when opened either: a missing application directory yields a source (with 3D
+    ///     views, Shadowkey being a three-dimensional game) whose catalog load reports it; a browsed zone file opens its
+    ///     zone entry by stem, whatever its case, and a zone's model list, a script or a pack opens nothing.
+    /// </summary>
+    [Fact]
+    public async Task Shadowkey_OpensLazily_AndMapsItsBrowsedFiles()
+    {
+        var shadowkey = GameProfiles.For(BethesdaGame.Shadowkey);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-shadowkey-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(shadowkey, missing, 5);
+
+        Assert.NotNull(source);
+        Assert.Same(shadowkey, source.Profile);
+        Assert.True(source.OffersScenes);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("shadowkey/zone/azra", source.EntryForAsset("AZRA.ZMP"));
+        Assert.Equal("shadowkey/zone/ghstpass", source.EntryForAsset(@"6R51\ghstpass.ent"));
+        Assert.Null(source.EntryForAsset("azra_models.txt"));
+        Assert.Null(source.EntryForAsset("azra.s"));
+        Assert.Null(source.EntryForAsset("models.huge"));
     }
 
     /// <summary>

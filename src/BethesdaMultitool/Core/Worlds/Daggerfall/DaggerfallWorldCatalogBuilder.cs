@@ -1,0 +1,246 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.Core.Worlds.Daggerfall;
+
+/// <summary>
+///     Builds the Daggerfall world catalog from MAPS.BSA alone (<see cref="DaggerfallMapsFile" />): the Iliac Bay world map,
+///     the 62 regions, each region's locations as its children and each location's dungeon as the location's child.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>Groups and entries.</b> "World map" holds <c>daggerfall/world</c>, the world map (WOODS.WLD, CLIMATE.PAK and
+///         POLITIC.PAK rasters, one marker per location). "Regions" holds the 62 regions in index order (the 17 the archive
+///         authors empty included), each opening the world map framed on its locations (the whole map when it has none);
+///         each region's locations follow as its children in MAPNAMES order, each opening the world map framed on its map
+///         pixel, kind exterior, its detail naming its type and DLOC FormID; and a location with a dungeon (MAPDITEM's record
+///         whose exterior id is the location's, the first of a repeated id, as <see cref="DaggerfallMapsFile" /> attaches
+///         it) has that dungeon as its child, kind interior, with both views.
+///     </para>
+///     <para>
+///         <b>Exteriors.</b> A location's exterior (its <c>BlocksWide</c> x <c>BlocksHigh</c> RMB blocks; every retail
+///         location has at least one) is not offered as a view of its own: MAPS.BSA stores each RMB block as an index, a
+///         number and a character byte, and the rule that names the BLOCKS.BSA record from them (it takes the location's
+///         climate) is not resolved (<c>docs/backlog/game-daggerfall.md</c>), and no RMB exterior scene reader exists. The
+///         location's entry and its world-map marker say so; the location entry opens the world map instead.
+///     </para>
+///     <para>
+///         <b>Availability.</b> Decided from the dungeon record alone, never by reading a block: a dungeon whose record uses
+///         no slot is listed with no view (<see cref="DaggerfallDungeonSceneModelProbe.EmptyReason" />), and one whose slot
+///         names a block family outside <see cref="DaggerfallDungeonBlockName.Letters" /> is listed with no view (the scene
+///         reader refuses such a record). A block that BLOCKS.BSA does not hold surfaces when the dungeon loads: its slot is
+///         drawn and described as unresolved, and the scene reader declines a dungeon that places nothing.
+///     </para>
+/// </remarks>
+internal static class DaggerfallWorldCatalogBuilder
+{
+    /// <summary>The label of the world map group.</summary>
+    public const string WorldGroupLabel = "World map";
+
+    /// <summary>The label of the regions group.</summary>
+    public const string RegionsGroupLabel = "Regions";
+
+    /// <summary>The world map entry's label.</summary>
+    public const string WorldLabel = "Iliac Bay";
+
+    /// <summary>A dungeon entry's label.</summary>
+    public const string DungeonLabel = "Dungeon";
+
+    /// <summary>Why a location's exterior is not offered as a view (see the type remarks).</summary>
+    public const string ExteriorReason =
+        "the exterior's RMB block names are not resolved (MAPS.BSA stores an index, a number and a character per block, " +
+        "and the naming rule, which takes the location's climate, is open), and there is no RMB exterior scene reader";
+
+    /// <summary>Block units a dungeon entry's default frame extends beyond its blocks (the CLI plan render's margin).</summary>
+    public const double DungeonFramePadding = 128;
+
+    /// <summary>Builds the catalog.</summary>
+    /// <param name="maps">The install's MAPS.BSA.</param>
+    /// <param name="generation">The source generation every entry carries.</param>
+    /// <param name="cancellationToken">Cancels between regions.</param>
+    /// <returns>The catalog and its targets.</returns>
+    public static DaggerfallWorldCatalogResult Build(DaggerfallMapsFile maps, long generation,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(maps);
+        var builder = new Builder(generation);
+        builder.AddWorld(maps);
+        foreach (var region in maps.Regions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            builder.AddRegion(region);
+        }
+
+        return new DaggerfallWorldCatalogResult(new WorldCatalog(generation, builder.Groups, builder.Entries),
+            builder.Targets, builder.Documents, maps);
+    }
+
+    /// <summary>
+    ///     Why a dungeon record opens nothing, or null when it offers both views (see the type remarks).
+    /// </summary>
+    /// <param name="dungeon">The dungeon record.</param>
+    /// <returns>The reason, or null.</returns>
+    public static string? DungeonReason(DaggerfallDungeon dungeon)
+    {
+        ArgumentNullException.ThrowIfNull(dungeon);
+        if (dungeon.Blocks.Count == 0)
+        {
+            return DaggerfallDungeonSceneModelProbe.EmptyReason;
+        }
+
+        for (var slot = 0; slot < dungeon.Blocks.Count; slot++)
+        {
+            var family = dungeon.Blocks[slot].BlockIndex;
+            if (family >= DaggerfallDungeonBlockName.Letters.Length)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"slot {slot} names block family {family}, outside the {DaggerfallDungeonBlockName.Letters.Length} letters {DaggerfallDungeonBlockName.Letters}, so the scene reader refuses the record");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The name of the block a dungeon's start slot uses, or null when no slot carries the start flag.</summary>
+    /// <param name="dungeon">The dungeon record.</param>
+    /// <returns>The block name, or null.</returns>
+    public static string? StartBlockName(DaggerfallDungeon dungeon)
+    {
+        ArgumentNullException.ThrowIfNull(dungeon);
+        foreach (var block in dungeon.Blocks)
+        {
+            if (block.IsStartingBlock)
+            {
+                return DaggerfallDungeonBlockName.Resolve(block);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The catalog under construction.</summary>
+    private sealed class Builder(long generation)
+    {
+        public List<WorldCatalogGroup> Groups { get; } = [];
+
+        public List<WorldEntry> Entries { get; } = [];
+
+        public Dictionary<string, DaggerfallWorldTarget> Targets { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, DaggerfallWorldDocument> Documents { get; } = new(StringComparer.Ordinal);
+
+        public void AddWorld(DaggerfallMapsFile maps)
+        {
+            Groups.Add(new WorldCatalogGroup(DaggerfallWorldIds.WorldGroup, WorldGroupLabel));
+            Groups.Add(new WorldCatalogGroup(DaggerfallWorldIds.RegionsGroup, RegionsGroupLabel));
+            var world = DaggerfallWorldDocument.World;
+            Documents.Add(world.Id, world);
+            var locations = maps.LocationCount;
+            var dungeons = maps.Locations.Count(static location => location.Dungeon is not null);
+            Add(new WorldEntry(DaggerfallWorldIds.World, WorldLabel, WorldEntryKind.Wilderness,
+                DaggerfallWorldIds.WorldGroup, WorldCapabilities.Map2D, generation)
+            {
+                Detail = string.Create(CultureInfo.InvariantCulture,
+                    $"MAPS.BSA, WOODS.WLD, CLIMATE.PAK, POLITIC.PAK: {maps.Regions.Count} regions, {locations} locations, {dungeons} with a dungeon"),
+                ContentCount = locations,
+                Coordinates = DaggerfallWorldFrame.WorldCoordinates
+            }, world, null);
+        }
+
+        public void AddRegion(DaggerfallRegion region)
+        {
+            var regionId = DaggerfallWorldIds.Region(region.Index);
+            var world = DaggerfallWorldDocument.World;
+            var dungeons = region.Locations.Count(static location => location.Dungeon is not null);
+            var detail = region.Locations.Count == 0
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"region {region.Index}, authored empty in MAPS.BSA, DREG {DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.RegionFormId(region.Index))}")
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"region {region.Index}, {region.Locations.Count} locations, {dungeons} with a dungeon, DREG {DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.RegionFormId(region.Index))}");
+            Add(new WorldEntry(regionId, region.Name, WorldEntryKind.Zone, DaggerfallWorldIds.RegionsGroup,
+                WorldCapabilities.Map2D, generation)
+            {
+                Detail = detail,
+                ContentCount = region.Locations.Count,
+                Coordinates = DaggerfallWorldFrame.WorldCoordinates,
+                DefaultFrame = DaggerfallWorldFrame.RegionFrame(region)
+            }, world, null);
+            foreach (var location in region.Locations)
+            {
+                AddLocation(region, location, regionId);
+            }
+        }
+
+        private void AddLocation(DaggerfallRegion region, DaggerfallLocation location, string regionId)
+        {
+            var locationId = DaggerfallWorldIds.Location(region.Index, location.Index);
+            Add(new WorldEntry(locationId, location.Name, WorldEntryKind.Exterior, DaggerfallWorldIds.RegionsGroup,
+                WorldCapabilities.Map2D, generation)
+            {
+                ParentId = regionId,
+                Detail = string.Create(CultureInfo.InvariantCulture,
+                    $"{DaggerfallWorldLegend.TypeLabel(location.LocationType)}, DLOC {DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.FormId(region.Index, location.Index))}"),
+                GridCell = new MapGridCell(location.MapPixelX, location.MapPixelY),
+                Coordinates = DaggerfallWorldFrame.WorldCoordinates,
+                DefaultFrame = DaggerfallWorldFrame.LocationFrame(location)
+            }, DaggerfallWorldDocument.World, null);
+            if (location.Dungeon is { } dungeon)
+            {
+                AddDungeon(region, location, dungeon, locationId);
+            }
+        }
+
+        private void AddDungeon(DaggerfallRegion region, DaggerfallLocation location, DaggerfallDungeon dungeon,
+            string locationId)
+        {
+            var document = DaggerfallWorldDocument.ForDungeon(region, location);
+            var detail = DungeonDetail(location, dungeon);
+            if (DungeonReason(dungeon) is { } reason)
+            {
+                Add(new WorldEntry(document.Id, DungeonLabel, WorldEntryKind.Interior, DaggerfallWorldIds.RegionsGroup,
+                    WorldCapabilities.None, generation)
+                {
+                    ParentId = locationId,
+                    Detail = detail,
+                    UnavailableReason = reason
+                }, null, reason);
+                return;
+            }
+
+            Documents.Add(document.Id, document);
+            var blocks = DaggerfallWorldFrame.BlocksBounds(dungeon.Blocks.Select(static block => ((int)block.X,
+                (int)block.Z)));
+            MapRectangle? frame = blocks is { } box
+                ? new MapRectangle(box.X - DungeonFramePadding, box.Y - DungeonFramePadding,
+                    box.Width + 2 * DungeonFramePadding, box.Height + 2 * DungeonFramePadding)
+                : null;
+            Add(new WorldEntry(document.Id, DungeonLabel, WorldEntryKind.Interior, DaggerfallWorldIds.RegionsGroup,
+                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            {
+                ParentId = locationId,
+                Detail = detail,
+                ContentCount = dungeon.Blocks.Count,
+                Coordinates = DaggerfallWorldFrame.DungeonCoordinates(document.Id),
+                DefaultFrame = frame
+            }, document, null);
+        }
+
+        /// <summary>The dungeon's own name, its type, its block count and its start block.</summary>
+        private static string DungeonDetail(DaggerfallLocation location, DaggerfallDungeon dungeon)
+        {
+            var name = dungeon.Name.Length > 0 ? dungeon.Name : location.Name;
+            var start = StartBlockName(dungeon) is { } block ? ", start " + block : string.Empty;
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{name}: {DaggerfallWorldLegend.DungeonTypeLabel(location.DungeonType)}, {dungeon.Blocks.Count} RDB blocks{start}");
+        }
+
+        private void Add(WorldEntry entry, DaggerfallWorldDocument? document, string? reason)
+        {
+            Entries.Add(entry);
+            Targets.Add(entry.Id, new DaggerfallWorldTarget(entry.Id, document, reason));
+        }
+    }
+}

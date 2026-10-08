@@ -1,0 +1,262 @@
+using BethesdaMultitool.Core.Worlds.Daggerfall;
+using Slfx77.Multitool.Core.Maps;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
+
+/// <summary>
+///     The map documents of the synthetic install (<see cref="DaggerfallWorldTestData" />): the world map's rasters and
+///     location markers, and a dungeon's block grid and object markers, each pinned against the fixture's literal values.
+/// </summary>
+public sealed class DaggerfallWorldMapDocumentTests
+{
+    private const string HoldDungeon = "daggerfall/location/17/0/dungeon";
+
+    /// <summary>The world map's layers, in drawing order.</summary>
+    private static readonly string[] WorldLayers =
+    [
+        DaggerfallWorldMapBuilder.ElevationLayerId, DaggerfallWorldMapBuilder.ClimateLayerId,
+        DaggerfallWorldMapBuilder.PoliticLayerId, DaggerfallWorldMapBuilder.LocationsLayerId
+    ];
+
+    /// <summary>The world map layers' default visibility: elevation shown, the overlays hidden, the locations shown.</summary>
+    private static readonly bool[] WorldVisibility = [true, false, false, true];
+
+    /// <summary>The dungeon map's layers, in drawing order.</summary>
+    private static readonly string[] DungeonLayers =
+    [
+        DaggerfallDungeonMapBuilder.BlocksLayerId, DaggerfallDungeonMapBuilder.ObjectsLayerId,
+        DaggerfallDungeonMapBuilder.StartLayerId
+    ];
+
+    /// <summary>The block markers' labels, in slot order.</summary>
+    private static readonly string[] BlockLabels =
+        ["N0000000.RDB (start)", "W0000001.RDB", "N0000099.RDB (not found)"];
+
+    /// <summary>
+    ///     With the rasters: elevation (shown), climate and political (hidden) form one exclusive group over the map pixels,
+    ///     elevation grey with pixel (613, 382) at 200 and (613, 381) at 0, the political overlay one color at (109, 158) and
+    ///     another, the sea's, at (108, 158) and (0, 0); four location markers, Test Manor's at the center of pixel (613,
+    ///     382), its identity the DLOC FormID 0x11000000, in the wealthy-home category; the map-pixel grid.
+    /// </summary>
+    [Fact]
+    public async Task WorldMap_DrawsTheRastersAndOneMarkerPerLocation()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall(rasters: true);
+        await using var source = DaggerfallWorldSource.Open(install.Root, 3);
+        var token = TestContext.Current.CancellationToken;
+        await source.LoadCatalogAsync(token);
+
+        var map = await source.LoadWorldMapAsync(token);
+
+        var document = map.Document;
+        Assert.Equal(WorldLayers, document.Layers.Select(static layer => layer.Id));
+        Assert.Equal(WorldVisibility, document.Layers.Select(static layer => layer.Visible));
+        Assert.All(document.Layers.Take(3), static layer =>
+            Assert.Equal(DaggerfallWorldMapBuilder.BackgroundGroupId, layer.ExclusiveGroupId));
+        var elevation = Assert.Single(document.Layers[0].Rasters);
+        Assert.Equal(new MapRectangle(0, 0, 1000, 500), elevation.Bounds);
+        Assert.Equal((200, 200, 200, 255), Pixel(elevation, 613, 382));
+        Assert.Equal((0, 0, 0, 255), Pixel(elevation, 613, 381));
+        var politic = Assert.Single(document.Layers[2].Rasters);
+        Assert.Equal(new MapRectangle(0, 0, 1001, 500), politic.Bounds);
+        Assert.Equal(1001, politic.Image.Width);
+        Assert.NotEqual(Pixel(politic, 108, 158), Pixel(politic, 109, 158));
+        Assert.Equal(Pixel(politic, 0, 0), Pixel(politic, 108, 158));
+        Assert.NotNull(document.Grid);
+        Assert.Equal(DaggerfallWorldFrame.MapPixelUnits, document.Coordinates.Units);
+
+        var markers = document.Layers[3].Markers;
+        Assert.Equal(4, markers.Count);
+        var manor = Assert.Single(markers, static marker => marker.Label == "Test Manor");
+        Assert.Equal(0x1100_0000UL, manor.Id);
+        Assert.Equal(new MapPoint(613.5, 382.5), manor.Position);
+        Assert.Equal(8, manor.CategoryIndex);
+        Assert.Equal("Wealthy homes", document.Legend.Categories[manor.CategoryIndex].Label);
+        Assert.False(document.Legend.Categories[manor.CategoryIndex].VisibleByDefault);
+        var hold = Assert.Single(markers, static marker => marker.Label == "Test Hold");
+        Assert.Equal(0x1111_0000UL, hold.Id);
+        Assert.Equal(new MapPoint(109.5, 158.5), hold.Position);
+        Assert.Equal("Keeps", document.Legend.Categories[hold.CategoryIndex].Label);
+    }
+
+    /// <summary>
+    ///     Without the rasters, each raster layer stays in the group, empty and hidden, its label naming the missing file; the
+    ///     markers are drawn all the same.
+    /// </summary>
+    [Fact]
+    public async Task WorldMap_WithoutRasters_SaysWhy()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall();
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        await source.LoadCatalogAsync(token);
+
+        var map = await source.LoadWorldMapAsync(token);
+
+        Assert.All(map.Document.Layers.Take(3), static layer =>
+        {
+            Assert.Empty(layer.Rasters);
+            Assert.False(layer.Visible);
+        });
+        Assert.Equal("WOODS.WLD: not shown, the install holds no WOODS.WLD", map.Document.Layers[0].Label);
+        Assert.Equal(4, map.Document.Layers[3].Markers.Count);
+    }
+
+    /// <summary>
+    ///     A location marker's inspection reads MAPS.BSA back: Test Manor's type, region, pixel, coordinates, exterior (and
+    ///     why it is not drawn), buildings, dungeon, flag and record.
+    /// </summary>
+    [Fact]
+    public async Task WorldMap_DescribesALocationFromMapsBsa()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall();
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry("daggerfall/location/0/0", out var entry));
+
+        var map = await source.LoadMapAsync(entry, token);
+
+        Assert.NotNull(map);
+        Assert.True(map.ResolveElements()!.TryGetTarget(0x1100_0000UL, out var target));
+        var details = map.Describe!(target);
+        Assert.Equal("Test Manor", details.DisplayName);
+        Assert.Contains(Property("Type", "Wealthy home"), details.Properties);
+        Assert.Contains(Property("Region", "Alik'r Desert (region 0, DREG 0x10000001)"), details.Properties);
+        Assert.Contains(Property("Map pixel (x, y)", "613, 382"), details.Properties);
+        Assert.Contains(Property("World pixel id", "382613"), details.Properties);
+        Assert.Contains(Property("Longitude, latitude",
+            "78528, 15040 (128 a map pixel; latitude counts up from the bottom row)"), details.Properties);
+        Assert.Contains(details.Properties, static property =>
+            property.Key == "Exterior" && property.Value.StartsWith("1 x 1 RMB blocks, not drawn: ", StringComparison.Ordinal));
+        Assert.Contains(Property("Buildings", "2: House1 x1, Tavern x1"), details.Properties);
+        Assert.Contains(Property("Dungeon", "none"), details.Properties);
+        Assert.Contains(Property("Discovered from the start", "yes"), details.Properties);
+        Assert.Contains(Property("Record", "DLOC 0x11000000"), details.Properties);
+        Assert.Contains(Property("Element ID", "0x0000000011000000"), details.Properties);
+    }
+
+    /// <summary>
+    ///     Test Hold's dungeon: blocks, objects and start layers; three block squares and markers (the start block, the
+    ///     other, the absent one) at the centers (1,024, 1,024), (3,072, 3,072) and (1,024, -1,024); the start block's
+    ///     objects at (100, 1,948) model, (50, 1,998) flat, (1,000, 1,448) the start marker, (300, 1,748) light; the other
+    ///     block's action model at (2,248, 2,196), its record-10 flat an editor flat at (2,748, 3,396), and its list-2 model,
+    ///     which FALL.EXE never loads, at (2,548, 3,596); the block grid.
+    /// </summary>
+    [Fact]
+    public async Task DungeonMap_PlacesBlocksAndObjectsInTheirCategories()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall();
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(HoldDungeon, out var entry));
+
+        var map = await source.LoadMapAsync(entry, token);
+
+        Assert.NotNull(map);
+        var document = map.Document;
+        Assert.Equal(DungeonLayers, document.Layers.Select(static layer => layer.Id));
+        Assert.Equal(DaggerfallWorldFrame.BlockUnits, document.Coordinates.Units);
+        Assert.NotNull(document.Grid);
+        var blocks = document.Layers[0];
+        Assert.Equal(3, blocks.Shapes.Count);
+        Assert.Equal(BlockLabels, blocks.Markers.Select(static marker => marker.Label));
+        Assert.Equal(new MapPoint(1024, 1024), blocks.Markers[0].Position);
+        Assert.Equal(new MapPoint(3072, 3072), blocks.Markers[1].Position);
+        Assert.Equal(new MapPoint(1024, -1024), blocks.Markers[2].Position);
+        Assert.Equal(DaggerfallDungeonLegend.StartBlock, blocks.Markers[0].CategoryIndex);
+        Assert.Equal(DaggerfallDungeonLegend.Block, blocks.Markers[1].CategoryIndex);
+
+        var start = Assert.Single(document.Layers[2].Markers);
+        Assert.Equal(DaggerfallDungeonLegend.Element(DaggerfallDungeonLegend.StartMarker, 0, 2), start.Id);
+        Assert.Equal(new MapPoint(1000, 1448), start.Position);
+        Assert.Equal("Start marker", start.Label);
+
+        var objects = document.Layers[1].Markers;
+        Assert.Equal(6, objects.Count);
+        AssertObject(objects, DaggerfallDungeonLegend.Model, 0, 0, new MapPoint(100, 1948), "Model 5090 (DOR)");
+        AssertObject(objects, DaggerfallDungeonLegend.Flat, 0, 1, new MapPoint(50, 1998), "TEXTURE.210 record 0");
+        AssertObject(objects, DaggerfallDungeonLegend.Light, 0, 3, new MapPoint(300, 1748), "Light, radius 50");
+        AssertObject(objects, DaggerfallDungeonLegend.ActionModel, 1, 0, new MapPoint(2248, 2196), "Model 5090 (LEV)");
+        AssertObject(objects, DaggerfallDungeonLegend.EditorFlat, 1, 1, new MapPoint(2748, 3396),
+            "TEXTURE.199 record 10");
+        AssertObject(objects, DaggerfallDungeonLegend.Unloaded, 1, 2, new MapPoint(2548, 3596),
+            "Not loaded: Model 5090 (LEV)");
+        Assert.False(document.Legend.Categories[DaggerfallDungeonLegend.Unloaded].VisibleByDefault);
+        Assert.False(document.Legend.Categories[DaggerfallDungeonLegend.EditorFlat].VisibleByDefault);
+        Assert.True(document.Bounds.Contains(new MapPoint(2548, 3596)));
+    }
+
+    /// <summary>
+    ///     Inspection reads the dungeon back: the start block (slot, grid, family and number, flag, object lists), the
+    ///     action model (block, object and list, stored position, model id, reference, rotation, action), the model FALL.EXE
+    ///     never loads (why), and the absent block (the resolver's reason).
+    /// </summary>
+    [Fact]
+    public async Task DungeonMap_DescribesBlocksAndObjects()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall();
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(HoldDungeon, out var entry));
+        var map = await source.LoadMapAsync(entry, token);
+        Assert.NotNull(map);
+        var elements = map.ResolveElements()!;
+
+        Assert.True(elements.TryGetTarget(DaggerfallDungeonLegend.Element(DaggerfallDungeonLegend.StartBlock, 0, 0),
+            out var startBlock));
+        var block = map.Describe!(startBlock).Properties;
+        Assert.Contains(Property("Block", "N0000000.RDB"), block);
+        Assert.Contains(Property("Slot", "0, grid (0, 0), family 0, number 0"), block);
+        Assert.Contains(Property("Start flag", "set (the dungeon's start block)"), block);
+        Assert.Contains(Property("Objects", "4 in 1 x 1 object lists; FALL.EXE loads lists 0"), block);
+
+        Assert.True(elements.TryGetTarget(DaggerfallDungeonLegend.Element(DaggerfallDungeonLegend.ActionModel, 1, 0),
+            out var actionTarget));
+        var action = map.Describe(actionTarget).Properties;
+        Assert.Contains(Property("Block", "W0000001.RDB (slot 1, grid (1, -1))"), action);
+        Assert.Contains(Property("Object", "0 in the block, list 0"), action);
+        Assert.Contains(Property("Position in block (x, y, z)", "200, 0, 1900 (block units, Y down)"), action);
+        Assert.Contains(Property("Model", "ARCH3D 5090"), action);
+        Assert.Contains(Property("Reference", "slot 0, '05090' LEV"), action);
+        Assert.Contains(Property("Rotation (x, y, z)", "0, 0, 0 (2,048 a turn)"), action);
+        Assert.Contains(Property("Action", "axis 2, duration 10, magnitude 512"), action);
+        Assert.Contains(Property("Map position (x, y)", "2248, 2196"), action);
+
+        Assert.True(elements.TryGetTarget(DaggerfallDungeonLegend.Element(DaggerfallDungeonLegend.Unloaded, 1, 2),
+            out var unloadedTarget));
+        Assert.Contains(map.Describe(unloadedTarget).Properties, static property =>
+            property.Key == "Loaded by FALL.EXE" && property.Value.Contains("object list 2", StringComparison.Ordinal));
+
+        Assert.True(elements.TryGetTarget(DaggerfallDungeonLegend.Element(DaggerfallDungeonLegend.Block, 2, 0),
+            out var absentTarget));
+        Assert.Contains(map.Describe(absentTarget).Properties, static property =>
+            property.Key == "Resolution" && property.Value.StartsWith("N0000099.RDB is in no block source",
+                StringComparison.Ordinal));
+    }
+
+    private static void AssertObject(IReadOnlyList<MapMarker> markers, int category, int slot, int ordinal,
+        MapPoint position, string label)
+    {
+        var marker = Assert.Single(markers,
+            candidate => candidate.Id == DaggerfallDungeonLegend.Element(category, slot, ordinal));
+        Assert.Equal(category, marker.CategoryIndex);
+        Assert.Equal(position, marker.Position);
+        Assert.Equal(label, marker.Label);
+    }
+
+    private static (int R, int G, int B, int A) Pixel(MapRaster raster, int x, int y)
+    {
+        var offset = (y * raster.Image.Width + x) * 4;
+        var pixels = raster.Image.Pixels.Span;
+        return (pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]);
+    }
+
+    private static KeyValuePair<string, string> Property(string name, string value)
+    {
+        return new KeyValuePair<string, string>(name, value);
+    }
+}

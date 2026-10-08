@@ -1,0 +1,210 @@
+using BethesdaMultitool.Core.Worlds.Shadowkey;
+using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Worlds;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Worlds.Shadowkey;
+
+/// <summary>
+///     The map documents of the synthetic application directory (<see cref="ShadowkeyWorldTestData" />): layers, rasters
+///     with grid row 0 along the bottom, structured markers at hand-computed positions, trigger footprints, path lines and
+///     the inspection text, each pinned against the fixture's literal values.
+/// </summary>
+public sealed class ShadowkeyWorldMapDocumentTests
+{
+    private static readonly string[] LayerOrder =
+    [
+        ShadowkeyWorldMapBuilder.FloorLayerId, ShadowkeyWorldMapBuilder.SolidLayerId,
+        ShadowkeyWorldMapBuilder.CeilingLayerId, ShadowkeyWorldMapBuilder.TriggersLayerId,
+        ShadowkeyWorldMapBuilder.PathsLayerId, ShadowkeyWorldMapBuilder.PlacementsLayerId
+    ];
+
+    /// <summary>alpha's placement labels, by row: script, script, entity name, instance name, script, entity name.</summary>
+    private static readonly string[] PlacementLabels = ["Goblin", "door", "rock", "ghost", "merchant", "coin"];
+
+    /// <summary>alpha's placement categories, by row: kinds 2, 11, 1, none, 7 and 3.</summary>
+    private static readonly int[] PlacementCategories =
+    [
+        ShadowkeyWorldLegend.Creature, ShadowkeyWorldLegend.Door, ShadowkeyWorldLegend.Prop,
+        ShadowkeyWorldLegend.Unresolved, ShadowkeyWorldLegend.Merchant, ShadowkeyWorldLegend.Item
+    ];
+
+    /// <summary>The labels of alpha's path points.</summary>
+    private static readonly string[] PathLabels = ["Patrol 0", "Patrol 1", "Patrol 2"];
+
+    /// <summary>
+    ///     alpha: the three diagnostic rasters (floor shown) over the grid's rectangle, then triggers, paths and placements;
+    ///     the inverted-row grid; six placements in their kind's category at their raw positions (row 4 outside the grid),
+    ///     three triggers (two with their rectangles as footprints and filled areas, the degenerate one a dot), and the three
+    ///     points of the one non-empty path joined by one line; bounds wide enough for row 4.
+    /// </summary>
+    [Fact]
+    public async Task Alpha_PlacesEveryRowInItsCategory()
+    {
+        var (map, _) = await AlphaMapAsync();
+        var document = map.Document;
+
+        Assert.Equal(LayerOrder, document.Layers.Select(static layer => layer.Id));
+        Assert.True(document.Layers[0].Visible);
+        Assert.False(document.Layers[1].Visible);
+        Assert.False(document.Layers[2].Visible);
+        Assert.All(document.Layers.Take(3), static layer =>
+        {
+            Assert.Equal(ShadowkeyWorldMapBuilder.TerrainGroupId, layer.ExclusiveGroupId);
+            var raster = Assert.Single(layer.Rasters);
+            Assert.Equal(new MapRectangle(0, -768, 1024, 768), raster.Bounds);
+            Assert.Equal((32, 24), (raster.Image.Width, raster.Image.Height));
+        });
+        Assert.Contains("diagnostic", document.Layers[0].Label, StringComparison.Ordinal);
+        Assert.Contains("tile textures unresolved", document.Layers[0].Label, StringComparison.Ordinal);
+        Assert.NotNull(document.Grid);
+        Assert.True(document.Grid.InvertRows);
+
+        var placements = document.Layers[5].Markers;
+        Assert.Equal(PlacementLabels, placements.Select(static marker => marker.Label));
+        Assert.Equal(PlacementCategories, placements.Select(static marker => marker.CategoryIndex));
+        Assert.Equal(new MapPoint(384, -640), placements[0].Position);
+        Assert.Equal(new MapPoint(640, -128), placements[1].Position);
+        Assert.Equal(new MapPoint(-512, -2000), placements[4].Position);
+        Assert.Equal(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 5), placements[5].Id);
+        Assert.All(placements, static marker => Assert.Null(marker.Footprint));
+
+        var triggers = document.Layers[3].Markers;
+        Assert.Equal(3, triggers.Count);
+        Assert.Equal(new MapPoint(256, -128), triggers[0].Position);
+        Assert.Equal(new MapMarkerFootprint(-256, -128, 256, 128), triggers[0].Footprint);
+        Assert.Equal("start", triggers[1].Label);
+        Assert.Equal(new MapPoint(768, -512), triggers[1].Position);
+        Assert.Equal(new MapMarkerFootprint(-256, -256, 256, 256), triggers[1].Footprint);
+        Assert.Equal("Trigger 2", triggers[2].Label);
+        Assert.Null(triggers[2].Footprint);
+        Assert.Equal(2, document.Layers[3].Shapes.Count);
+        Assert.All(document.Layers[3].Shapes, static shape => Assert.Equal(MapShapeKind.Polygon, shape.Kind));
+
+        var points = document.Layers[4].Markers;
+        Assert.Equal(PathLabels, points.Select(static marker => marker.Label));
+        Assert.Equal(new MapPoint(512, -512), points[2].Position);
+        Assert.Equal(ShadowkeyWorldLegend.PathElement(0, 2), points[2].Id);
+        var line = Assert.Single(document.Layers[4].Shapes);
+        Assert.Equal(MapShapeKind.Polyline, line.Kind);
+        Assert.Equal(3, line.Points.Count);
+
+        Assert.Equal(12, document.Domain.TargetCount);
+        Assert.Equal(new MapRectangle(-512, -2000, 1536, 2000), document.Bounds);
+        Assert.Equal("shadowkey/zone/alpha", document.Domain.CatalogIdentity);
+    }
+
+    /// <summary>
+    ///     The rasters put grid row 0 along the map's bottom: at 8 pixels a tile, the raised cell (1, 0) is the bright floor
+    ///     (236, 232, 214) at pixel (12, 20), the bottom row band, and the flat cell (1, 2) above it is the dark floor
+    ///     (46, 52, 44) at pixel (12, 4); the classic pane's unflipped picture has them the other way round. The solid cell
+    ///     (3, 0) is dark at (28, 20) in the solid-cell layer, the open cell (0, 0) light at (4, 20), and the open cell
+    ///     (3, 2) light at (28, 4), where the unflipped picture draws the solid cell.
+    /// </summary>
+    [Fact]
+    public async Task TheRasters_PutGridRowZeroAlongTheBottom()
+    {
+        var (map, _) = await AlphaMapAsync();
+        var floor = Assert.Single(map.Document.Layers[0].Rasters).Image;
+        var solid = Assert.Single(map.Document.Layers[1].Rasters).Image;
+
+        Assert.Equal((236, 232, 214), Pixel(floor.Pixels.Span, floor.Width, 12, 20));
+        Assert.Equal((46, 52, 44), Pixel(floor.Pixels.Span, floor.Width, 12, 4));
+        Assert.Equal((32, 34, 46), Pixel(solid.Pixels.Span, solid.Width, 28, 20));
+        Assert.Equal((214, 212, 205), Pixel(solid.Pixels.Span, solid.Width, 4, 20));
+        // Control: where the unflipped picture has the solid cell, this map has the open cell (3, 2).
+        Assert.Equal((214, 212, 205), Pixel(solid.Pixels.Span, solid.Width, 28, 4));
+    }
+
+    /// <summary>
+    ///     Inspection reads each row back: the door (row 1) with its tile and raw positions, open cell, row, SENT FormID
+    ///     (0x49849001, from Python), entity, model, yaw, scale and its <c>.stn</c> lock; row 3's id that entities.txt lacks;
+    ///     row 4 outside the grid with its unapplied Angle0; row 5 on the solid cell; trigger 1 with its tiles and STRG
+    ///     FormID (0x4A849001); and path point (0, 2).
+    /// </summary>
+    [Fact]
+    public async Task Describe_ReadsTheRowsBack()
+    {
+        var (map, entry) = await AlphaMapAsync();
+        var presentation = ShadowkeyWorldInspection.MapPresentation(entry, map);
+        var elements = presentation.ResolveElements();
+        Assert.NotNull(elements);
+
+        var door = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 1));
+        Assert.Equal("door", door.DisplayName);
+        Assert.Contains(Property("Category", "Doors"), door.Properties);
+        Assert.Contains(Property("Tile position (x, y, height)", "2.5, 0.5, 0.25"), door.Properties);
+        Assert.Contains(Property("Raw position (24.8)", "640, 128, 64"), door.Properties);
+        Assert.Contains(Property("Grid cell (column, row)", "2, 0 (open)"), door.Properties);
+        Assert.Contains(Property("Source", "alpha.ent row 1"), door.Properties);
+        Assert.Contains(Property("Record", "SENT 0x49849001"), door.Properties);
+        Assert.Contains(Property("Instance name", "door12"), door.Properties);
+        Assert.Contains(Property("Script", "door.s"), door.Properties);
+        Assert.Contains(Property("Entity", "id 200: door.s (kind 11, door)"), door.Properties);
+        Assert.Contains(Property("Model", "slot 1, slot1.bin (loaded by the zone)"), door.Properties);
+        Assert.Contains(Property("Yaw (Angle2)", "16384 (90 degrees at 65,536 a turn)"), door.Properties);
+        Assert.Contains(Property("Scale", "1 (raw 256)"), door.Properties);
+        Assert.Contains(Property("Lock (.stn)", "resistDisarm[15]"), door.Properties);
+        Assert.Contains(Property("Element ID", "0x0100000000000001"), door.Properties);
+
+        var ghost = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 3));
+        Assert.Contains(Property("Category", "Unresolved placements"), ghost.Properties);
+        Assert.Contains(Property("Entity", "id 999, which entities.txt does not hold"), ghost.Properties);
+        Assert.DoesNotContain(ghost.Properties, static property => property.Key == "Model");
+
+        var trader = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 4));
+        Assert.Contains(Property("Grid cell (column, row)", "outside the grid"), trader.Properties);
+        Assert.Contains(Property("Angle0, Angle1", "5, 0 (not applied: their axis and unit are not established)"),
+            trader.Properties);
+
+        var coin = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 5));
+        Assert.Equal("coin", coin.DisplayName);
+        Assert.Contains(Property("Grid cell (column, row)", "3, 0 (solid)"), coin.Properties);
+        Assert.Contains(Property("Scale", "1 (raw 256)"), coin.Properties);
+        Assert.DoesNotContain(coin.Properties, static property => property.Key == "Instance name");
+
+        var start = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.TriggerFamily, 1));
+        Assert.Equal("start", start.DisplayName);
+        Assert.Contains(Property("Category", "Trigger zones (.zon)"), start.Properties);
+        Assert.Contains(Property("Tiles (x, y)", "2 to 3, 1 to 2 (2 x 2 tiles)"), start.Properties);
+        Assert.Contains(Property("Source", "alpha.zon row 1"), start.Properties);
+        Assert.Contains(Property("Record", "STRG 0x4A849001"), start.Properties);
+
+        var point = Describe(presentation, elements, ShadowkeyWorldLegend.PathElement(0, 2));
+        Assert.Contains(Property("Path", "Patrol (3 points)"), point.Properties);
+        Assert.Contains(Property("Raw position (24.8)", "512, 512"), point.Properties);
+        Assert.Contains(Property("Grid cell (column, row)", "2, 2 (open)"), point.Properties);
+        Assert.Contains(Property("Source", "alpha.pth path 0, point 2"), point.Properties);
+        Assert.Contains(Property("Element ID", "0x0300000000000002"), point.Properties);
+    }
+
+    private static async Task<(ShadowkeyWorldMapResult Map, WorldEntry Entry)> AlphaMapAsync()
+    {
+        using var install = ShadowkeyWorldTestData.CreateInstall();
+        await using var source = ShadowkeyWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry("shadowkey/zone/alpha", out var entry));
+        var map = await source.LoadMapAsync(entry, token);
+        Assert.NotNull(map);
+        return (map, entry);
+    }
+
+    private static MapInspectionDetails Describe(WorldMapPresentation presentation,
+        IWorldElementTargets elements, ulong element)
+    {
+        Assert.True(elements.TryGetTarget(element, out var target));
+        return presentation.Describe!(target);
+    }
+
+    private static KeyValuePair<string, string> Property(string name, string value)
+    {
+        return new KeyValuePair<string, string>(name, value);
+    }
+
+    private static (int R, int G, int B) Pixel(ReadOnlySpan<byte> rgba, int width, int x, int y)
+    {
+        var offset = (y * width + x) * 4;
+        return (rgba[offset], rgba[offset + 1], rgba[offset + 2]);
+    }
+}

@@ -137,6 +137,48 @@ internal static class ShadowkeyRecordSource
     private const string ZoneExtension = ".zon";
 
     /// <summary>
+    ///     The FormID of a zone's <c>SZON</c> record: the 24-bit name hash of its stem in <see cref="ZoneDomain" />. The
+    ///     Shadowkey world viewer names it beside each zone, so the record is found from the zone.
+    /// </summary>
+    /// <param name="stem">The zone's stem (the hash ignores case).</param>
+    /// <returns>The FormID.</returns>
+    public static uint ZoneFormId(string stem)
+    {
+        ArgumentNullException.ThrowIfNull(stem);
+        return ClassicFormIdScheme.Compose(ZoneDomain, ClassicNameHash.Of(stem, ZoneHashBits));
+    }
+
+    /// <summary>
+    ///     The FormID of a placement's <c>SENT</c> record: <c>hash12(stem) &lt;&lt; 12 | row</c> in
+    ///     <see cref="EntityDomain" />. The Shadowkey world viewer names it in a placement's inspection.
+    /// </summary>
+    /// <param name="stem">The zone's stem.</param>
+    /// <param name="index">The row's index in the <c>.ent</c>.</param>
+    /// <returns>The FormID.</returns>
+    /// <exception cref="InvalidDataException">The row is past the 4,096-row FormID budget.</exception>
+    public static uint EntityFormId(string stem, int index)
+    {
+        ArgumentNullException.ThrowIfNull(stem);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return ClassicFormIdScheme.Compose(EntityDomain, EntityIndex(stem, index));
+    }
+
+    /// <summary>
+    ///     The FormID of a trigger rectangle's <c>STRG</c> record: <c>hash12(stem) &lt;&lt; 12 | 0 &lt;&lt; 11 | row</c>
+    ///     in <see cref="ZoneTableDomain" />. The Shadowkey world viewer names it in a trigger's inspection.
+    /// </summary>
+    /// <param name="stem">The zone's stem.</param>
+    /// <param name="index">The row's index in the <c>.zon</c>.</param>
+    /// <returns>The FormID.</returns>
+    /// <exception cref="InvalidDataException">The row is past the 2,048-row FormID budget.</exception>
+    public static uint TriggerFormId(string stem, int index)
+    {
+        ArgumentNullException.ThrowIfNull(stem);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return ClassicFormIdScheme.Compose(ZoneTableDomain, ZoneTableIndex(stem, index, false, "trigger rectangle"));
+    }
+
+    /// <summary>
     ///     Reads the mounted install and appends every synthesized record. Zones are visited in
     ///     stem order so the emitted sequence is deterministic; the ids themselves do not depend on
     ///     that order.
@@ -362,7 +404,7 @@ internal static class ShadowkeyRecordSource
 
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(ZoneDomain, ClassicNameHash.Of(stem, ZoneHashBits)),
+            FormId = ZoneFormId(stem),
             RecordType = ZoneRecordType,
             EditorId = ClassicRecordNaming.ToEditorId(stem),
             FullName = map is not null && map.ZoneName.Length > 0 ? map.ZoneName : null,
@@ -419,8 +461,7 @@ internal static class ShadowkeyRecordSource
 
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(
-                ZoneTableDomain, ZoneTableIndex(stem, index, false, "trigger rectangle")),
+            FormId = TriggerFormId(stem, index),
             RecordType = TriggerRecordType,
             EditorId = ClassicRecordNaming.ToEditorId($"{stem}_trg{index:D3}_{trigger.Name}"),
             FullName = trigger.Name.Length > 0 ? trigger.Name : null,
@@ -508,7 +549,7 @@ internal static class ShadowkeyRecordSource
 
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(EntityDomain, EntityIndex(stem, index)),
+            FormId = EntityFormId(stem, index),
             RecordType = EntityRecordType,
             EditorId = ClassicRecordNaming.ToEditorId($"{stem}_{index:D4}_{entity.Name}"),
             FullName = entity.Script.Length > 0 ? entity.Script : null,
@@ -785,6 +826,18 @@ internal static class ShadowkeyRecordSource
             return null;
         }
 
+        return ParseSpriteList(bytes);
+    }
+
+    /// <summary>
+    ///     Parses a <c>&lt;zone&gt;_sprites.txt</c>: one <c>global.spr</c> slot per line; a line that is not a number is
+    ///     skipped (see <see cref="ReadSpriteList" />). The Shadowkey world viewer counts a zone's sprites with it.
+    /// </summary>
+    /// <param name="bytes">The file's bytes.</param>
+    /// <returns>The slots, in file order.</returns>
+    internal static List<int> ParseSpriteList(byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
         var slots = new List<int>();
         foreach (var line in Encoding.Latin1.GetString(bytes).Split('\n'))
         {
