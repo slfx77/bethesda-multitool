@@ -350,13 +350,17 @@ public sealed class XnGineModelTexturesTests : IDisposable
         Assert.DoesNotContain(document.NativeStates, static s => s.Target.Kind == SceneElementKind.Palette);
         Assert.Equal(2, await Redguard3DcModelTestSupport.PackageVersionAsync(document, _directory, "static"));
 
-        // Both writers report the typed palette Dropped with the SA1 reason (the reason gate 1c allows on XnGine items).
+        // The GLB writer reports the typed palette Dropped with the SA1 reason (the reason gate 1c allows on XnGine items).
+        // Blender's version 1 source carrier retains the declaration, so its row is carrier Metadata, never Dropped.
         var palette = new SceneElementRef(SceneElementKind.Palette, 0);
         Assert.Contains(await GlbRowsAsync(document), r => r.Target == palette &&
                                                            r.ReasonCode == "source.palette-provenance-omitted" &&
                                                            r.Outcome == ModelFidelityOutcome.Dropped);
-        Assert.Contains(XnGineModelTestSupport.BlenderRows(document), r => r.Target == palette &&
-            r.ReasonCode == "source.palette-provenance-omitted" && r.Outcome == ModelFidelityOutcome.Dropped);
+        var blender = XnGineModelTestSupport.BlenderRows(document);
+        Assert.Contains(blender, r => r.Target == palette && r.FeatureId == "source/palette" &&
+            r.ReasonCode == "palette-source-carrier-v1" && r.Outcome == ModelFidelityOutcome.Metadata);
+        Assert.DoesNotContain(blender, r => r.Target.Kind == SceneElementKind.Palette &&
+                                            r.Outcome == ModelFidelityOutcome.Dropped);
 
         // Control: one palette-targeted native row moves the package to revision 8.
         var targeted = WithNativeStates(document,
