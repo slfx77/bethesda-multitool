@@ -131,15 +131,38 @@ internal static class Cut1bAnimationStage
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(clips);
-        // Shared's evaluator refuses source roles and source billboards until they are explicitly lowered, and they do not
-        // change a node's local matrix, which is all the samplers read, so the nodes are carried without them.
-        var nodes = read.Graph.Nodes.Select(static node => node.LocalTrs is { } trs
-            ? new SceneNode(node.Name, trs, node.Children, node.MeshIndex, node.ExtrasJson, node.SkinIndex, node.Presentation,
-                node.MorphWeights)
-            : new SceneNode(node.Name, node.LocalTransform, node.Children, node.MeshIndex, node.ExtrasJson, node.SkinIndex,
-                node.Presentation, node.MorphWeights)).ToArray();
+        var nodes = read.Graph.Nodes.Select(Carry).ToArray();
         return new ModelDocument("nif", read.File.Entry, [new SceneDefinition("scene", read.Graph.RootNodeIndices)],
             nodes, [], animations: clips);
+    }
+
+    /// <summary>
+    ///     One reader node as a hop evaluates it: the same declared transform form (TRS components, the stored linear-slot
+    ///     components of a node whose stored rotation is not orthonormal, or the matrix), children, mesh, skin,
+    ///     presentation and morph weights.
+    /// </summary>
+    /// <param name="node">The reader's node.</param>
+    /// <returns>The carried node.</returns>
+    /// <remarks>
+    ///     Shared's evaluator refuses source roles and source billboards until they are explicitly lowered, and they do not
+    ///     change a node's local matrix, which is all the samplers read, so the nodes are carried without them. The
+    ///     linear-slot branch keeps the explicit channel bases: rebuilt matrix-only, a node a clip drives would be refused
+    ///     by validation with the standard message, and a slot-retaining clip would lose its stored slot.
+    /// </remarks>
+    public static SceneNode Carry(SceneNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (node.LocalTrs is { } trs)
+        {
+            return new SceneNode(node.Name, trs, node.Children, node.MeshIndex, node.ExtrasJson, node.SkinIndex,
+                node.Presentation, node.MorphWeights);
+        }
+
+        return node.LocalLinearTrs is { } linear
+            ? new SceneNode(node.Name, linear, node.Children, node.MeshIndex, node.ExtrasJson, node.SkinIndex,
+                node.Presentation, node.MorphWeights)
+            : new SceneNode(node.Name, node.LocalTransform, node.Children, node.MeshIndex, node.ExtrasJson,
+                node.SkinIndex, node.Presentation, node.MorphWeights);
     }
 
     /// <summary>

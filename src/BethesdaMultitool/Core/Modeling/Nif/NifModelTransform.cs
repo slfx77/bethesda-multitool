@@ -16,10 +16,22 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     <para>
 ///         Let E = max |R R^T - I|, computed in double. When E &lt;= 1e-5 and det R &gt; 0 the result is TRS with the
 ///         quaternion of R^T and scale (s, s, s). When E &lt;= 1e-5 and det R &lt; 0 it is TRS with the quaternion of
-///         (-R)^T and scale (-s, -s, -s); that is exact because (-s)(-R) = sR. Otherwise the result is a matrix node:
-///         S R^T T composed in double and rounded to Float32 once per element, so every element is a bit-exact copy of
-///         the stored float when s = 1 and within half an ulp of the exact product otherwise. The quaternion is
-///         computed and normalized in double, so its Float32 squared length is within Shared's 1e-4 unit check.
+///         (-R)^T and scale (-s, -s, -s); that is exact because (-s)(-R) = sR. Otherwise the result is a linear-slot
+///         node: <see cref="SceneLinearTrs" /> keeps the stored translation, the transposed stored rotation as the
+///         rotation slot (a copy of the nine stored floats, no arithmetic) and the stored scale on every axis, sign
+///         included. Its composite S R^T T has each linear element the single Float32 product s * R, so every element is
+///         a bit-exact copy of the stored float when s = 1 and the correctly rounded product otherwise, bit for bit
+///         what <see cref="ComposeMatrix" /> builds. The quaternion is computed and normalized in double, so its Float32
+///         squared length is within Shared's 1e-4 unit check.
+///     </para>
+///     <para>
+///         The linear-slot form is the engine's own storage (RE-29 in
+///         docs/formats/nif-animation-engine-behavior-20260925.md): NiAVObject::LoadBinary keeps the translation, the
+///         NiMatrix3 and the uniform scale as stored and nothing orthonormalizes them; NiTransformController::Update
+///         replaces the whole matrix when it writes a rotation and leaves it untouched when it writes only a translation
+///         or a scale. The document therefore never decomposes or normalizes the stored matrix: a driven rotation
+///         replaces the slot, and every undriven component keeps its stored value (owner ruling 2026-10-06,
+///         docs/design/exact-rest-channel-bases-20261006.md).
 ///     </para>
 /// </remarks>
 internal static class NifModelTransform
@@ -35,7 +47,8 @@ internal static class NifModelTransform
     /// <exception cref="ArgumentException">The rotation does not have nine elements.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A translation, rotation or scale value is not finite.</exception>
     /// <remarks>
-    ///     A matrix node whose product overflows Float32 is returned as computed; callers check
+    ///     A linear-slot node whose composite overflows Float32 is returned as computed (the
+    ///     <see cref="SceneLinearTrs" /> constructor checks the components, not their product); callers check
     ///     <see cref="SceneAffineTransform.IsFiniteAffine" /> and report the source location.
     /// </remarks>
     public static NifModelTransformResult Resolve(Vector3 translation, ReadOnlySpan<float> rowMajorRotation, float scale)
@@ -97,8 +110,26 @@ internal static class NifModelTransform
                 ReconstructionError(quaternion, rotation));
         }
 
-        var matrix = ComposeMatrix(translation, rowMajorRotation, scale);
-        return new NifModelTransformResult(NifModelTransformKind.Matrix, null, matrix, error, determinant, null);
+        // The stored components, never decomposed: the slot is R^T copied word for word, and the uniform scale keeps its
+        // sign on every axis even when det R < 0, because the engine keeps s and R apart (RE-29 Q1e).
+        var linear = new SceneLinearTrs(translation, RowVectorSlot(rowMajorRotation), new Vector3(scale, scale, scale));
+        return new NifModelTransformResult(NifModelTransformKind.Matrix, null, linear.ToMatrix(), error, determinant,
+            null, linear);
+    }
+
+    /// <summary>
+    ///     The row-vector rotation slot of a stored Matrix33: R^T, element (r, c) the stored float of file position
+    ///     3c + r, with a zero translation row and the fourth column (0, 0, 0, 1). No arithmetic touches a stored float.
+    /// </summary>
+    /// <param name="rowMajorRotation">The nine stored Matrix33 floats in file order (row-major R).</param>
+    /// <returns>The slot <see cref="SceneLinearTrs" /> retains.</returns>
+    internal static Matrix4x4 RowVectorSlot(ReadOnlySpan<float> rowMajorRotation)
+    {
+        return new Matrix4x4(
+            rowMajorRotation[0], rowMajorRotation[3], rowMajorRotation[6], 0f,
+            rowMajorRotation[1], rowMajorRotation[4], rowMajorRotation[7], 0f,
+            rowMajorRotation[2], rowMajorRotation[5], rowMajorRotation[8], 0f,
+            0f, 0f, 0f, 1f);
     }
 
     /// <summary>
@@ -106,8 +137,12 @@ internal static class NifModelTransform
     ///     is the scale times the transposed stored rotation and whose translation row is the stored translation. Each
     ///     linear element is the product computed in double and rounded to Float32 once, which equals the Float32
     ///     product because a product of two Float32 values is exact in double; every element is therefore a bit-exact
-    ///     copy of the stored float when s = 1. The matrix nodes of <see cref="Resolve" /> and the NiSkinData inverse
-    ///     binds (<see cref="NifModelSkinReader" />) both use it, so the two can never disagree.
+    ///     copy of the stored float when s = 1. The NiSkinData inverse binds (<see cref="NifModelSkinReader" />) use it,
+    ///     and it never validates, so a non-finite skin transform still reaches that reader's coverage refusal
+    ///     (<see cref="NifSkinTransformView" />). The linear-slot composite of <see cref="Resolve" />
+    ///     (<see cref="SceneLinearTrs.ToMatrix" />, one Float32 multiply per element) is the same value bit for bit,
+    ///     which NifModelTransformTests pins over signed zeros, negative and zero scales, subnormal products and
+    ///     overflow, so the node matrices and the inverse binds can never disagree.
     /// </summary>
     /// <param name="translation">The stored Translation.</param>
     /// <param name="rowMajorRotation">The nine stored Matrix33 floats in file order (row-major R).</param>

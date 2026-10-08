@@ -6,8 +6,18 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
 /// <summary>Compares a KF document's skeleton without mistaking the KF's native block table for the skeleton's.</summary>
+/// <remarks>
+///     A node's declared components follow the source orthonormality contract, evaluated here from the stored words and
+///     never from NifModelTransform: E = max |R R^T - I| &lt;= 1e-5 declares TRS components; anything else declares the
+///     stored linear-slot components (exact-rest B1, RE-29), the stored translation, R^T as the slot and the stored scale
+///     on every axis, each bit for bit, with the composite the element rule (each linear element the Float32 product of
+///     the scale and one stored word). Problems name ": TRS ..." or ": linear-slot ..." so a control can tell them apart.
+/// </remarks>
 internal static class Cut2NifK3SkeletonComparisons
 {
+    /// <summary>The largest orthonormality error the source contract still declares as TRS components.</summary>
+    private const double TrsTolerance = 1e-5;
+
     /// <summary>Exact names, occurrence order, roots and children, plus source translation and the engine's s R^T.</summary>
     public static List<string> Compare(ModelDocument document, JsonObject expectation)
     {
@@ -53,6 +63,7 @@ internal static class Cut2NifK3SkeletonComparisons
 
             CompareTransform(actual.LocalTransform, expected, i, problems);
             CompareComponents(actual, expected, i, problems);
+            CompareLinearComponents(actual, expected, i, problems);
         }
 
         return problems;
@@ -133,24 +144,10 @@ internal static class Cut2NifK3SkeletonComparisons
     private static void CompareComponents(SceneNode actual, JsonObject expected, int index, List<string> problems)
     {
         var source = expected["rotation"]!.AsArray().Select(static value => (double)Float(value)).ToArray();
-        var error = 0.0;
-        for (var row = 0; row < 3; row++)
-        {
-            for (var other = 0; other < 3; other++)
-            {
-                var dot = 0.0;
-                for (var column = 0; column < 3; column++)
-                {
-                    dot += source[row * 3 + column] * source[other * 3 + column];
-                }
-
-                error = Math.Max(error, Math.Abs(dot - (row == other ? 1.0 : 0.0)));
-            }
-        }
 
         // This is the documented source contract, independently evaluated from the measured Matrix33.
         // Do not ask NifModelTransform to manufacture the expectation being compared with its own output.
-        var expectedTrs = error <= 1e-5;
+        var expectedTrs = OrthonormalityError(source) <= TrsTolerance;
         if (actual.LocalTrs.HasValue != expectedTrs)
         {
             problems.Add($"node {index}: TRS representation differs from the source orthonormality contract");
@@ -198,5 +195,101 @@ internal static class Cut2NifK3SkeletonComparisons
                 }
             }
         }
+    }
+
+    /// <summary>
+    ///     The exact-rest contract: linear-slot components exactly when the stored rotation fails the TRS rule, and then
+    ///     the stored words bit for bit. An equal composite cannot stand in for this check: a scale folded into the slot
+    ///     (slot s R^T with scale 1) composes to the same matrix but drives differently once a clip replaces the slot.
+    /// </summary>
+    private static void CompareLinearComponents(SceneNode actual, JsonObject expected, int index,
+        List<string> problems)
+    {
+        var rotation = expected["rotation"]!.AsArray().Select(static value => Float(value)).ToArray();
+        var expectedLinear = OrthonormalityError(rotation.Select(static value => (double)value).ToArray()) >
+                             TrsTolerance;
+        if (actual.LocalLinearTrs.HasValue != expectedLinear)
+        {
+            problems.Add($"node {index}: linear-slot presence differs from the source orthonormality contract");
+            return;
+        }
+
+        if (actual.LocalLinearTrs is not { } linear)
+        {
+            return;
+        }
+
+        var scale = Float(expected["scale"]);
+        var translation = expected["translation"]!.AsArray().Select(static value => Float(value)).ToArray();
+        float[] translations = [linear.Translation.X, linear.Translation.Y, linear.Translation.Z];
+        float[] scales = [linear.Scale.X, linear.Scale.Y, linear.Scale.Z];
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (Bits(translations[axis]) != Bits(translation[axis]))
+            {
+                problems.Add($"node {index}: linear-slot translation[{axis}] differs from the stored source bits");
+            }
+
+            if (Bits(scales[axis]) != Bits(scale))
+            {
+                problems.Add($"node {index}: linear-slot scale[{axis}] differs from the stored uniform source scale");
+            }
+        }
+
+        var slot = linear.RotationSlot;
+        float[] slotLinear = [slot.M11, slot.M12, slot.M13, slot.M21, slot.M22, slot.M23, slot.M31, slot.M32, slot.M33];
+        var local = actual.LocalTransform;
+        float[] localLinear =
+            [local.M11, local.M12, local.M13, local.M21, local.M22, local.M23, local.M31, local.M32, local.M33];
+        for (var row = 0; row < 3; row++)
+        {
+            for (var column = 0; column < 3; column++)
+            {
+                // NIF stores a column-vector Matrix33; the slot is its transpose, word for word.
+                var stored = rotation[column * 3 + row];
+                if (Bits(slotLinear[row * 3 + column]) != Bits(stored))
+                {
+                    problems.Add($"node {index}: linear-slot rotation slot[{row},{column}] differs from the " +
+                                 $"transposed stored rotation");
+                }
+
+                if (Bits(localLinear[row * 3 + column]) != Bits(scale * stored))
+                {
+                    problems.Add($"node {index}: linear-slot composite[{row},{column}] differs from the element rule");
+                }
+            }
+        }
+
+        if (new Vector4(slot.M14, slot.M24, slot.M34, slot.M44) != Vector4.UnitW ||
+            new Vector3(slot.M41, slot.M42, slot.M43) != Vector3.Zero)
+        {
+            problems.Add($"node {index}: linear-slot rotation slot is not a pure linear matrix");
+        }
+    }
+
+    /// <summary>E = max |R R^T - I| over the stored row-major words, in double.</summary>
+    private static double OrthonormalityError(double[] source)
+    {
+        var error = 0.0;
+        for (var row = 0; row < 3; row++)
+        {
+            for (var other = 0; other < 3; other++)
+            {
+                var dot = 0.0;
+                for (var column = 0; column < 3; column++)
+                {
+                    dot += source[row * 3 + column] * source[other * 3 + column];
+                }
+
+                error = Math.Max(error, Math.Abs(dot - (row == other ? 1.0 : 0.0)));
+            }
+        }
+
+        return error;
+    }
+
+    private static uint Bits(float value)
+    {
+        return BitConverter.SingleToUInt32Bits(value);
     }
 }

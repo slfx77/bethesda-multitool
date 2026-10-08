@@ -187,7 +187,9 @@ public class NifModelReaderNodeTests
     /// <summary>
     ///     The TRS rule per node, end to end: a scaled quarter turn is TRS and maps +X to +Y (the transpose; the
     ///     untransposed reading would give -Y), a shear is a matrix node with exact element copies, and both analyses
-    ///     are recorded in native state.
+    ///     are recorded in native state. Since exact-rest B1 the shear declares its stored linear-slot components (the
+    ///     slot the transpose word for word, the stored translation and scale), whose composite is the node matrix bit
+    ///     for bit; the turned node declares none. Fails before B1 at the sheared node's components: it was matrix-only.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -213,6 +215,13 @@ public class NifModelReaderNodeTests
         Assert.Null(sheared.LocalTrs);
         Assert.Equal(0.5f, sheared.LocalTransform.M21);
         Assert.Equal(0f, sheared.LocalTransform.M12);
+        Assert.Null(turned.LocalLinearTrs);
+        var linear = Assert.NotNull(sheared.LocalLinearTrs);
+        Assert.Equal(new Matrix4x4(1f, 0f, 0f, 0f, 0.5f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f),
+            linear.RotationSlot);
+        Assert.Equal(Vector3.Zero, linear.Translation);
+        Assert.Equal(Vector3.One, linear.Scale);
+        Assert.Equal(linear.ToMatrix(), sheared.LocalTransform);
 
         Assert.Equal("Trs", (string)BlockPayload(document, 1)["node"]!["transform"]!["kind"]!);
         var shearAnalysis = BlockPayload(document, 2)["node"]!["transform"]!;

@@ -1,4 +1,4 @@
-# Cut-1b engine animation behavior, reverse-engineered (RE-17 to RE-25, 2026-09-25)
+# Cut-1b engine animation behavior, reverse-engineered (RE-17 to RE-25 and RE-29, 2026-09-25)
 
 Written for the BMT cut-1b animation reader and for the Shared animation vocabulary (G13). Each item answers a
 question the cut-1b plan (`docs/design/cut1b-nif-animation-reader-plan-20260925.md`, section 6) left to reverse
@@ -33,6 +33,7 @@ listings quoted here make each claim re-checkable from the binaries alone.
 | RE-23 | NiGeomMorpherController with NiMorphData Relative Targets = 1. Does the engine apply morph 0's (Base) weight to the base positions, or ignore it? | confirmed |
 | RE-24 | quaternion TBC and QUADRATIC rotation evaluation (NiTCBRotKey, NiBezRotKey), for SA6; added after the first set | confirmed-with-corrections |
 | RE-25 | NiBillboardNode facing per mode (where it runs, axes, roll, degenerate cases, mode 8), for billboards phase 2; added 2026-09-27 | confirmed-with-corrections |
+| RE-29 | exact rest for a non-orthonormal NiAVObject rotation (load, world composition, channel writes, clip end, orthonormalization), for the exact-rest node form; added 2026-10-06 | confirmed-with-corrections |
 
 ## RE-17: linear quaternion evaluation (flip on dot < 0, normalization of non-unit keys, B-spline rotation normalization)
 
@@ -1867,6 +1868,691 @@ above.
 4. Add to Open: CULLMODE in both engines depends only on the stencil draw mode and a renderer-global left/right-swap
    flag, with no per-geometry handedness check, and the sample's mode-5 geometry is drawn double-sided (BOTH). The
    swap flag's callers and single-sided mode-5 geometry elsewhere remain open.
+
+## RE-29: exact rest for a non-orthonormal NiAVObject rotation (load, world composition, channel writes, clip end, orthonormalization)
+
+Added 2026-10-06 for the exact-rest node form, with the same method: one investigating agent, then one independent
+verifying agent that re-derived every load-bearing fact from its own listings, its own Unicorn harness and its own BSA
+and NIF readers. Receipts are under `TestOutput/exact-rest-re-20261006/` and `TestOutput/exact-rest-re-verify-20261006/`.
+Verdict: confirmed with corrections; the verifier's corrections (in its section below) override the investigator's text
+where they differ.
+
+**Numbering.** The investigation, its receipts and the design drafts call this item RE-26 (the request that opened it
+said RE-25, which is the NiBillboardNode section above). RE-26 to RE-28 were assigned to the XnGine engine reads
+(`docs/formats/xngine-display-chirality-20261006.md`), so the item is recorded here as RE-29. "RE-26" in the exact-rest
+receipts and drafts means this section.
+
+**Used by.** The owner ruled on 2026-10-06 that Shared keeps the exact stored matrix and gives animated channels
+explicit base values (`docs/design/exact-rest-channel-bases-20261006.md`). Shared's `SceneLinearTrs` is that form: a
+driven rotation replaces the whole stored slot and every undriven component keeps its stored value (answers 5, 7 and
+8). BMT's NIF reader emits it for every node whose stored rotation fails the cut-1a TRS rule (`NifModelTransform`) and
+reports the free-running clip's rotation start (`NifModelLinearSlotDiagnostics`, answer 11 and the verifier's M2).
+
+### Investigator
+
+**Question.** Oblivion's `meshes/creatures/slaughterfish/skeleton.nif` (20.0.0.4) stores block 16 'Bip01 Pelvis' with a Matrix33 that is not orthonormal (E = max|R R^T - I| = 1.356e-3, singular values 1.000000005 / 0.998997213 / 0.998997204, scale 1.0). NiTransformController 19 drives it through NiTransformInterpolator 20 (static translation and scale are the -FLT_MAX sentinel; static rotation is a valid quaternion) and NiTransformData 21 (14 TBC quaternion keys). The owner ruled that Shared keeps the exact stored matrix and gives animated channels explicit base values. This item settles what the engine does:
+- Q1: does load keep the stored matrix and the uniform scale verbatim?
+- Q2: how is the world transform composed, and with what arithmetic?
+- Q3: what does a rotation channel write, and are undriven components left as stored?
+- Q4: what happens when only translation or scale is driven?
+- Q5: what happens after the clip?
+- Q6: does any engine path orthonormalize or decompose a node's matrix?
+
+**Confidence (investigator):** High for Q1 to Q5. Each is read from code in four shipped or PDB-named builds, with Skyrim's map-named TESV.exe as a cross-check:
+- Oblivion.exe 1.2.0.416, with names and vftable slots from the Oblivion Remastered PDB;
+- the FNV PC runtime image (1.4.0.525);
+- Fallout3.exe (the 2021 Steam build);
+- the PDB-named FNV Xbox 360 MemDebug build.
+
+The world composition and the quaternion-to-matrix write were also emulated bit for bit on the shipped PC code, and every model has failing controls. Medium for Q6's runtime-only paths (Havok ragdoll, pose blending), which were located but not traced end to end. The rounding of the Xbox 360 VMX128 composition is not established.
+
+**Method.**
+- FNV X360: names and procedure sizes come from the MemDebug PDB (RE-22's extraction) and from the `.pdata` extents.
+- FNV PC, FO3 and Oblivion: vftables were found by an MSVC RTTI walk (TypeDescriptor, then CompleteObjectLocator, then vftable).
+  - FNV and FO3 slot indices come from the X360 PDB vftables; the slot counts are equal, and slots were cross-checked against addresses known from earlier items.
+  - Oblivion slot indices come from the Remaster's PDB-named vftables, read with a streaming MSF reader that never loads the 1.9 GB PDB. Each function's identity was confirmed from its own body.
+- Unicorn emulation used RE-19's harness.
+- No Ghidra, dotnet, build, test executable or game was run.
+
+#### Answer
+
+1. **Q1: load keeps the stored NiMatrix3 verbatim in every build read** [read-from-code]
+   - **FNV X360.** NiAVObject::LoadBinary (0x82E23A90) reads, in file order:
+     - the translation with NiPoint3::LoadBinary 0x82E21F28 into +0x70 (call at 0x82E23CE8);
+     - the rotation with NiMatrix3::LoadBinary 0x82E20DC0 into +0x40 (call at 0x82E23CF8);
+     - the scale with NiStreamLoadBinary<int> 0x829C4950 into +0x7C (call at 0x82E23D08).
+
+     NiMatrix3::LoadBinary reads the nine values with integer stream reads, so no floating-point operation touches them. It stores file element 3r + c at +0x10*c + 4*r, with zero padding words: the Xbox build keeps NiMatrix3 column-major in three 16-byte vectors. That is a relayout of the same bits; the logical matrix M[r][c] = file[3r + c] is the PC one.
+   - **FNV PC.** NiAVObject::LoadBinary 0xA5A510 (vftable 0x109B00C, slot 19) calls:
+     - NiPoint3::LoadBinary 0xA59BE0 into +0x58;
+     - NiMatrix3::LoadBinary 0xA59A30 into +0x34, a 3 by 3 loop of raw 4-byte stream reads in row-major order;
+     - a raw 4-byte read of the scale into +0x64 (0xA5A617).
+
+     The only x87 instructions in the function are the fldz/fst at 0xA5A631 to 0xA5A642. They zero a local on the pre-5.0.0.19 velocity branch.
+   - **FO3 PC.** NiAVObject::LoadBinary 0xC87CF0 (vftable 0x1020148, slot 19) calls NiPoint3::LoadBinary 0xC834C0 into +0x58 and NiMatrix3::LoadBinary 0xC85010 into +0x34. Both are raw 4-byte reads.
+   - **Oblivion.** NiAVObject::LoadBinary 0x707F00 (vftable 0xA7DF24, slot 7) is called by NiNode::LoadBinary 0x709EE0. It calls:
+     - NiPoint3::LoadBinary 0x709430 into +0x54;
+     - NiMatrix3::LoadBinary 0x711B90 into +0x30, with 3 by 3 raw reads;
+     - a raw 4-byte read of the scale into +0x60 (0x707FDD).
+
+     The only FPU instructions are again the legacy-branch fldz/fst (0x707FF6 to 0x708003). The version gates touch only the flags and the pre-5.0.0.19 velocity and bound fields, so 20.0.0.4 and 20.0.0.5 take the same transform path. The Remaster's own NiAVObject::LoadBinary 0x14670B850 has the same structure.
+   - **Nothing rewrites the local transform after load.** NiAVObject::LinkObject (X360 0x82E24260) resolves links only. A clone copies m_kLocal bit for bit: NiAVObject::CopyMembers (X360 0x82E23870) copies eight doublewords from +0x40, at 0x82E238F0 to 0x82E23944.
+
+2. **Q1: the uniform scale is separate and verbatim** [read-from-code]
+   - m_fScale is its own float. It is loaded raw with its sign and is never folded into the matrix: the composition carries it as a separate factor (item 4).
+   - The only engine write that changes it is a scale channel, which stores |s| (item 6).
+
+3. **Q2: how the world transform is composed** [read-from-code]
+   - **FNV and FO3.** NiAVObject::UpdateWorldData is X360 0x82E3EFE0, FNV PC 0xA68C60 and FO3 0xC948F0, all vftable slot 46.
+     - If the node has a collision object (+0x1C), the collision object's UpdateWorldData (its vftable +0x90) replaces the rest of the function.
+     - Otherwise the body runs: X360 NiAVObject::UpdateWorldLoc 0x82E3F1C0, FNV PC 0xA68BF0.
+       - With a parent, world = parent.world * local through NiTransform::operator* (X360 0x82461338, FNV PC 0x62C250, FO3 0x613320).
+       - Exception: when bit 9 (0x200) of the node's u32 flags is set, the parent's world is copied unchanged and the local transform is ignored. The bit is tested at X360 0x82E3F058 and 0x82E3F1E8, FNV PC 0xA68BFE and FO3 0xC9491F.
+       - Without a parent, world = local.
+     - Layouts:
+       - FNV and FO3 PC: local R +0x34, t +0x58, s +0x64; world +0x68.
+       - X360: local +0x40 to +0x7F; world +0x80.
+   - **bhkBlendCollisionObject** (X360 0x82B2F6B0, FNV PC 0xC817D0, slot 36) is the collision object of the slaughterfish pelvis (block 25).
+     - In the animated state it calls the same UpdateWorldLoc (X360 0x82B2F7DC, FNV PC 0xC81879).
+     - With its flag 0x40 it calls bhkCollisionObject::NitohkTransform (X360 0x82B10620). That function first calls UpdateWorldLoc (0x82B10650), then drives the rigid body from the node's world: NiQuaternion::FromRotation at 0x82B106A4, bhkRigidBody::ApplyHardKeyframe at 0x82B108D8. The node itself is not changed.
+     - Only the blend/ragdoll branch (hktoNiTransform, vftable +0xA4) takes the node transform from Havok.
+   - **Oblivion.** NiAVObject::UpdateWorldData 0x70C120 (slot 29) works differently:
+     - With a parent, world = parent.world * local through NiTransform::operator* 0x53D7A0; without one, world = local.
+     - Afterwards it always calls the collision object's UpdateWorldData (+0xA8, slot 20; bhkBlendCollisionObject 0x88EDC0).
+     - There is no 0x200 branch.
+     - Layout: local R +0x30, t +0x54, s +0x60; world +0x64.
+   - **Skyrim** (map-named): NiAVObject::UpdateWorldData 0xC319C0 has FNV's shape.
+
+4. **Q2: the stored matrix enters the composition verbatim** [read-from-code, emulated]
+
+   With P = parent world, L = local, row-major M[r][c] and column vectors:
+   ```
+   world.s    = P.s * L.s
+   world.R[i][j] = (P.R[i][0]*L.R[0][j] + P.R[i][1]*L.R[1][j]) + P.R[i][2]*L.R[2][j]
+   v[i]       = (P.R[i][0]*L.t[0] + P.R[i][1]*L.t[1]) + P.R[i][2]*L.t[2]
+   world.t[i] = P.t[i] + P.s * v[i]
+   ```
+   - **Where each step runs:**
+     - FNV PC: the scale product at 0x62C269, R by 0x43F8D0, v by 0x4B4500 (each component stored as a float), P.s*v by 0x4A3760, the sum by 0x439E90.
+     - Oblivion: 0x53D7A0 with 0x7100A0 and 0x7101F0, with commutative operands swapped.
+     - FO3: inline SSE scalar single in 0x613320.
+   - **No step normalizes, decomposes or re-orthogonalizes.** A non-orthonormal L.R enters the product, and through v every child offset, exactly as stored.
+   - **Emulation.** The shipped code ran under Unicorn on 320 cases (`measure/emu_compose.json`): 300 random pairs with exact, 1e-3-perturbed and 3e-2-perturbed rotations, plus 20 random parents times the pelvis's stored local.
+     - FNV PC and Oblivion at x87 precision 24, and FO3 (SSE), equal the binary32 model above bit for bit, 320/320 each.
+     - At precision 53, both x87 builds equal a model that keeps each expression in binary64 and rounds at each float store, 320/320. The binary32 model matches only 3/320 there.
+   - **Controls:**
+     - L*P order: 0/320;
+     - transposed v: 0/320;
+     - other association: 27/320;
+     - scale applied before the rotation: 197/320 (it coincides only when P.s = 1).
+   - **X360** (0x82461338) uses the same algebra in VMX128:
+     - R comes from vmsum3fp128 dot products against the transposed parent;
+     - t comes from a vmulfp128/vmaddfp chain finishing with P.s*sum + P.t.
+
+     Its rounding (vmaddfp is a fused multiply-add) is not established.
+
+5. **Q3: which fields a channel writes** [read-from-code]
+
+   One function writes every transform channel: NiTransformController::Update.
+
+   | Build | Address | vftable slot |
+   |---|---|---|
+   | X360 | 0x82D896E0 | 37 |
+   | FNV PC | 0xA36680 | 37 |
+   | FO3 | 0xCE0960 | 37 |
+   | Oblivion | 0x6C3C40 | 21 |
+   | Skyrim | 0xC0F0F0 | (map name) |
+
+   It initializes a local NiQuatTransform to the invalid markers and calls the interpolator's Update. Only when that returns true does it write:
+   - **Translation**, if translation.x != -FLT_MAX: the three floats are copied into m_kLocal.m_Translate.
+   - **Rotation**, if the quaternion's X (its second stored float) != -FLT_MAX: NiQuaternion::ToRotation writes all nine entries of m_kLocal.m_Rotate.
+     - X360: ToRotation 0x82330CC8 into +0x40, called at 0x82D8995C.
+     - FNV PC: 0x4F0180 into +0x34, called at 0xA36787.
+     - Oblivion: 0x47C600 into +0x30, called at 0x6C3D46.
+     - FO3: inline SSE into +0x34 to +0x54.
+
+     The stored matrix is replaced wholesale: no entry of the old matrix enters the result.
+   - **Scale**, if scale != -FLT_MAX: fabs(scale) goes into m_kLocal.m_fScale.
+     - X360: hkMath::fabs 0x82EB3FE0, then +0x7C.
+     - FNV PC: fabs at 0xA367A3, then +0x64.
+     - Oblivion: fabs at 0x6C3D62, then +0x60.
+     - FO3: andps with the abs mask at 0xCE0BD8.
+     - Skyrim: fabs at 0xC0F1DF.
+
+   Nothing else in the node is written: no world, no flags. The world follows in the update pass (item 3). NiMultiTargetTransformController::Update (X360 0x82D79508) applies the same three tests per target.
+
+   **The .kf path writes through this same function.** A bound controller's interpolator is a NiBlendTransformInterpolator (item 9). Its StoreSingleValue (X360 0x82DA00A0, Oblivion 0x6CBDF0):
+   - passes the item's translation and scale through unchanged;
+   - normalizes a valid rotation exactly (RE-17);
+   - when the item yields nothing, marks all three components invalid (MakeInvalid, X360 0x82D8A180) and returns false. The controller then writes nothing.
+
+6. **Q3: ToRotation as executed** [read-from-code, emulated]
+
+   With (w, x, y, z) in file order:
+   ```
+   tx = 2*x, ty = 2*y, tz = 2*z          (exact)
+   twx = tx*w, twy = ty*w, twz = tz*w
+   txx = tx*x, txy = ty*x, txz = tz*x
+   tyy = ty*y, tyz = tz*y, tzz = tz*z
+   R = | 1-(tyy+tzz)   txy-twz       txz+twy     |
+       | txy+twz       1-(txx+tzz)   tyz-twx     |
+       | txz-twy       tyz+twx       1-(txx+tyy) |
+   ```
+   - **Precision.** Every product and sum is one binary32 operation on X360 (fmuls/fadds/fsubs), on FO3 (SSE), and on FNV PC and Oblivion at x87 precision 24.
+   - **Stores.** FNV PC (0x4F0180, columns stored through 0x4B4660) and Oblivion (0x47C600) both store each product and each final entry as a float. Only the (a + b) inside 1 - (a + b) stays on the x87 stack.
+   - **Emulation.** 315 quaternions were used: 100 unit, 100 scaled by 0.95 to 1.05, 100 scaled by 0.5 to 1.5, plus the pelvis's static value and its 14 keys.
+     - FNV PC, Oblivion and X360 equal the binary32 formula, 315/315.
+     - FNV PC and Oblivion at precision 53 equal the double-intermediate model, 315/315.
+   - **Controls:** the transposed result matches 0/315; (1 - a) - b diagonals match 81/315.
+   - **No normalization.** For q = k*u with u unit, the result is (1 - k^2) I + k^2 R(u): singular value 1 along the axis and |(1 - k^2) + k^2 e^(i theta)| in the plane.
+   - **Input quaternion.**
+     - Embedded (non-manager) controllers pass the interpolator's FastNormalize output (RE-17, RE-24), so the matrices they write are only approximately orthonormal.
+     - The sequence path passes an exactly normalized quaternion (RE-17).
+
+7. **Q3: undriven components and constant channels** [read-from-code]
+   - **Unkeyed channels output their static value.** NiTransformInterpolator::Update (X360 0x82D9D9A8, FNV PC 0xA3FDB0 slot 35, Oblivion 0x6D60B0 slot 19) samples only the channels that have keys, into its cached m_kTransformValue, then returns the whole cached value.
+     - The static value is loaded raw by NiQuatTransform::LoadBinary (X360 0x82D89058). At 20.x the -FLT_MAX markers come from the file.
+     - If the static value is the sentinel (bits 0xFF7FFFFF, tested on translation.x, quaternion X and scale), that component of the node is left untouched, bit for bit.
+     - If it is valid, the controller writes it on every update: a constant channel.
+   - **FNV pose interpolators** (+0x44, set in NiTransformInterpolator::LoadBinary 0x82D9ED70 when there is no data and some component is valid) return the stored value, with the same outcome.
+   - **Non-finite samples are rejected.** NiQuatTransform's setters keep the previous value when a sampled component is NaN or infinite: X360 SetRotate 0x822E0458; Oblivion 0x471390, 0x471430 and 0x471560, which call _isnan 0x984012 and _finite 0x983FFD.
+   - **The pelvis.** Translation and scale are sentinels, so every update writes ToRotation(q(t)) over all nine entries. The stored translation (-1.967e-6, 14.634, 11.217) and scale 1.0 stay untouched for the whole clip.
+
+8. **Q4: translation or scale only** [read-from-code]
+   - When the rotation output is the sentinel, NiTransformController::Update never calls ToRotation, and nothing else on the animation path writes m_kLocal.m_Rotate.
+   - The stored non-orthonormal matrix therefore stays in the node for the whole clip and enters every world composition (item 4) verbatim, while the translation and |scale| change per sample.
+   - The test is the rotation output, not the key count: a valid static rotation with no keys replaces the stored matrix with ToRotation(static) on the first update.
+
+9. **Q5: nothing restores the stored rest after a clip** [read-from-code; the last point is inferred]
+   - **Embedded controllers.**
+     - A CLAMP controller past its stop time keeps writing its end value (RE-22).
+     - NiTimeController::Stop (X360 0x82E478C8, Remaster 0x14698CEF0) only clears the active bit and resets the controller's own time fields.
+     - DontDoUpdate skips an inactive controller (RE-22), so the last written values stay.
+   - **Sequences.**
+     - NiControllerSequence::Deactivate (X360 0x82D81EB0, FNV PC 0xA35030 slot 35, Remaster 0x1467FF1A0) sets the state, stops a transition source and detaches its interpolators (DetachInterpolators 0x82D82618, RemoveInterpInfo). It writes no node.
+     - With no item left, the blend interpolator returns false (item 5).
+     - BSAnimGroupSequence::Deactivate (X360 0x82330A70, FNV PC 0x4EFDC0) adds one final BSTransCon::UpdateAllButTarget (0x82330D70), for anim group types 0x17 to 0x19 on a root that has a NiBSBoneLODController and a NiMultiTargetTransformController. That call writes the sequence's current values (ToRotation at 0x82330F28 and 0x82331030), not the rest.
+   - **Binding a .kf discards the embedded clip.** NiControllerSequence::StoreTargets (X360 0x82D80928, FNV PC 0xA32C70) replaces the bound controller's own interpolator with a new NiBlendTransformInterpolator: CreateBlendInterpolator through vftable +0xDC, SetInterpolator through +0xC8, at FNV PC 0xA32F0F and 0xA32F1F. The embedded NiTransformInterpolator is not kept.
+   - **Consequence** [inferred]. In the engine, the stored local transform is the node's state from load until the first write of each component, and it is also the state of every fresh clone (item 1). After that, each component holds its last written value until the next write; there is no return to rest. The document's rest is therefore the engine's pre-animation state.
+
+10. **Q6: no orthonormalization or decomposition on the load, write or update path** [read-from-code]
+    - **Load, link and clone** are verbatim (item 1).
+    - **SetRotate.** The channel write builds the matrix from the sampled quaternion and never reads the old matrix. The Remaster's out-of-line NiAVObject::SetRotate(const NiQuaternion&) (0x1468BA3D0) is the same formula into +0x50.
+    - **Update** is a product only (item 4). [measured] Among the FNV PDB's 193,778 procedure and public records there is no Reorthogonalize, Orthonormalize or polar routine for NiMatrix3, NiTransform or NiAVObject (`x360/symbols_procs.txt`).
+    - **Bone LOD.** NiBSBoneLODController::Update is an empty function:
+      - Oblivion.exe vftable 0xA7D3D4 slot 21 is 0x68F970, which is `ret 4`;
+      - FNV X360 0x8294C5D0 only spills its arguments and returns;
+      - the Remaster folds it into an empty stub (0x140D54A90).
+
+      NiBoneLODController::SetBoneLOD (X360 0x82DC66D0) edits only the flag word (+0x30).
+    - **Skinning bind.**
+      - NiSkinData::LoadBinary (X360 0x82E79328) reads its transforms verbatim through NiTransform::LoadBinary 0x82E7A198 (NiMatrix3::LoadBinary + NiPoint3::LoadBinary + a raw scale).
+      - Skin deformation inverts the root parent's world (NiTransform::Invert, called from NiSkinInstance::GetWorldToSkinTransform, Deform and UpdateModelBound). On X360, Invert is BSMatrix::InvertTo 0x822FF318, i.e. XMMatrixInverse, a general inverse.
+    - **Decompositions exist only on runtime paths, never on the NIF load or clip path.** NiQuaternion::FromRotation (X360 0x82E46A70, 16 call sites) is used by:
+      - **Pose interpolators.** NiTransformController::CreatePoseInterpolator and SynchronizePoseInterpolator decompose the target's current m_kLocal.m_Rotate:
+        - X360 0x82D893B0 and 0x82D894D8, vftable slots 53 and 54;
+        - FNV PC 0xA36100 and 0xA36590;
+        - Oblivion 0x6C3570, where FromRotation is 0x7150F0.
+
+        They are reached through NiControllerManager::BlendFromPose, then CreateTempBlendSequence, then PopulatePoseSequence. BlendFromPose (X360 0x82D7BAE8) is called from Animation::StartGroup at 0x822E5214; in the Remaster (0x146878380) it is called from Animation::StartGroup+0x543 and Script::PlayGroupFunction+0x361.
+      - Havok rigid-body key-framing (item 3).
+      - Save games.
+      - NiPathInterpolator, NiLookAtInterpolator and BSRotAccumTransfInterpolator, on their own matrices.
+
+      The ragdoll path (hktoNiTransform) writes physics transforms into the node; it was not traced.
+    - **FromRotation does not round-trip this rest** [emulated with the binary32 model]. It is Shoemake's trace method with no orthonormalization first:
+      ```
+      trace = (m00 + m11) + m22
+      if trace > 0:  w = 0.5*sqrt(trace + 1);  x = (m21 - m12)*0.5/sqrt(trace + 1);  and so on
+      ```
+      On the pelvis's stored matrix it gives (0.5112925, -0.4881589, 0.5099654, -0.4881589), with squared length 0.998083. ToRotation of that result is up to 2.59e-3 from the stored entries, so the engine's own pose path does not round-trip this rest.
+
+11. **Measured: where the non-orthonormality comes from** [measured; `measure/pelvis_origin.json`, `pelvis_t0.json`, `pelvis_t0_precision.json`, `skeleton_static_vs_rest.json`]
+    - **The pelvis matrix is ToRotation of the interpolator's non-unit static quaternion.** That quaternion (block 20) is (0.5106285, -0.4887937, 0.5106285, -0.4887937), with squared length 0.999321.
+      - The match is within 2.93e-8 per entry, with 6 of 9 entries bit-equal.
+      - The singular values match: 1.00000002 / 0.99899721 / 0.99899719 against the stored 1.000000005 / 0.998997213 / 0.998997204.
+      - Controls: ToRotation of the normalized static quaternion and of the first TBC key both miss by 6.785e-4; the transpose misses by 1.04.
+    - **The static quaternion is the clip's own t = 0 sample.** At u = 0 the engine's TBC Squad reduces to FastNormalize applied twice to key 0 (RE-17 and RE-24 code; the Remaster has the same counter-warped Slerp with an inlined FastNormalize).
+      - In binary32 it matches the static bits to 1 to 2 ulp; with binary64 intermediates, to 0 to 1 ulp.
+      - The raw key misses by 2,908 to 5,567 ulp, one FastNormalize by 202 to 387, three by 13 to 25.
+      - ToRotation of the binary32 t = 0 sample is within 2.68e-7 of the stored matrix.
+    - **The same holds file-wide** (`skeleton_static_vs_rest.json`). Every one of the file's 18 controller targets with a valid static rotation stores ToRotation(static) within 6e-8, bit-exactly on 7 of them. The three LINEAR tail bones store ToRotation(FastNormalize(key 0)), the engine's t = 0 sample: bit-exact on Tail and Tail2, 1.07e-9 on Tail1.
+    - **Interpretation.** The exporter wrote each animated bone's rest from the clip's first frame as Gamebryo evaluates it. The pelvis crosses the 1e-5 tolerance only because FastNormalize's length error (k^2 = 0.99932) meets a large joint angle (118.6 degrees), whereas Tail's k^2 of 0.99927 meets a small angle (E 5.8e-6). In the engine, the embedded clip's first write is therefore within about 3e-7 of the stored rest: the engine shows no jump at clip start. Also:
+      - R(normalized static) and R(key 0) differ by 1.7e-6 degrees;
+      - the polar factor of the stored matrix is 0.0342 degrees from R(key 0).
+
+#### Implementation rule
+
+These rules stay within the owner ruling. The engine stores the local transform as separate components (t, the 3x3 R as stored, s), writes each channel component independently, and composes them verbatim; the rules below reproduce that.
+
+1. **Rest.** Keep the stored NiAVObject transform exactly:
+   - translation bits;
+   - the nine rotation bits (row-major, column vectors; the document's row-vector matrix is s*R^T with the translation row, as BMT's NifModelTransform.ComposeMatrix already builds it);
+   - scale bits, including the sign.
+
+   Never orthonormalize, polar-decompose or quaternion-convert it for rest, bind or base. This is the engine's state before the first channel write, and the state of every clone.
+2. **Base values.** For a node with any driven component:
+   - base translation = the stored t;
+   - base scale = the stored s;
+   - base rotation = the stored 3x3 matrix, not a quaternion.
+
+   These are exactly what the engine leaves in the node for components it does not write.
+3. **Driven components.** A component is driven in a clip when its interpolator yields a non-sentinel value: keys, or a valid static value with no keys (a constant channel). Test as the engine does:
+   - translation on its X;
+   - rotation on the quaternion's X (the second stored float);
+   - scale on itself;
+
+   each against bits 0xFF7FFFFF. A NotDriven component keeps its base.
+4. **Local transform per sample** (engine column form; the document uses its transpose):
+   - translation = driven ? sample : base t;
+   - rotation = driven ? ToRotation(sampled q) per answer 6 : base R;
+   - scale = driven ? |sample| : base s;
+   - local = [scale * rotation | translation].
+
+   A driven rotation discards the base matrix completely. For the document quaternion, pass the engine's q as (X, Y, Z, W) with no conjugation (RE-17 rule 4).
+5. **Shape of the Shared form.**
+   - (a) **Rotation-driven node** (the pelvis): every frame is an ordinary SceneTrs(base t, q(t), (s, s, s)); only the rest is a matrix.
+   - (b) **Translation- or scale-driven node over a non-orthonormal undriven rotation:** frames are s(t)*R_stored with translation t(t), which no SceneTrs carries. The node form must compose sampled translation and uniform scale with the exact base 3x3.
+   - (c) **SceneTransformBasis** cannot stand in for (b) without decomposing R_stored, so the base 3x3 has to belong to the node form itself.
+6. **Scale samples are |s|.** If a scale channel can produce a negative value, apply |s| (as the engine does) or report it. A negative base scale is kept as stored.
+7. **World.**
+   - Compose verbatim, parent then local; in document row vectors, M_world = M_local * M_parent.
+   - For bit parity with FNV, FO3 and Oblivion on PC, use answer 4's binary32 order (x87 precision 24, or SSE).
+   - Keep FNV and FO3's flag bit 0x200 rule (world = parent world) as native state until its population is measured; Oblivion has no such rule.
+8. **Clip end.** The engine holds the last written components and never returns to the stored rest. A writer that returns to rest after a clip, or that interpolates from rest into the first frame, is approximating and must report it.
+9. **Do not derive a rest rotation by decomposition.** The engine's only matrix-to-quaternion step (FromRotation, used in runtime pose blending) misses this rest by 2.59e-3. Measured inputs for writers' approximation reports:
+   - E = 1.356e-3.
+   - Rest = ToRotation(non-unit static q) within 2.93e-8.
+   - The rest is the engine's own t = 0 frame within 2.7e-7.
+   - The document's unit-quaternion first frame, R(key 0), differs from the rest by up to 6.785e-4. That is RE-17's known FastNormalize approximation of embedded clips, not an effect of keeping the rest exact.
+   - The polar factor is 0.0342 degrees away from that first frame.
+
+#### Acceptance test (what was run)
+
+- **Read from code.** All under this item's directory:
+  - listings: `x360/list_*.txt`, `pc/*.txt`, `obl/*.txt`, `fo3/*.txt` and `tesv/tesv_core.txt`;
+  - RTTI vftables: `pc/fnv_vtables.json`, `obl/obl_vtables.json` and `fo3/fo3_vtables.json`;
+  - Remaster PDB slots: `obl/oblr_vtables.json`;
+  - X360 call scans: `x360/callers_decompose.txt`;
+  - Remaster call scans: `obl/oblr_callers_pose.txt`, named in `obl/oblr_caller_names.json`.
+- **Emulated** (`measure/emu_compose.json`):
+  - operator*: 320/320 on FNV PC and Oblivion at precision 24 and 53, each against its own model, and on FO3 (SSE);
+  - ToRotation: 315/315 on FNV PC and Oblivion at 24 and 53 bits, and on X360;
+  - the controls listed in answers 4 and 6 fail.
+- **Measured.** The origin figures in answer 11.
+- **Location controls.** Each vftable slot used was checked against an independently known address:
+  - FNV PC NiTransformInterpolator slot 35 = 0xA3FDB0 (the runtime re-check's address);
+  - NiBlendTransformInterpolator slot 35 = 0xA41110 (RE-21's);
+  - NiNode slots 19 and 46 = 0xA5DD40 and 0xA68C60 (RE-25's).
+
+  Oblivion's slots map from the Remaster's PDB-named vftables, whose slot counts are equal except that the Remaster's NiAVObject has 4 extra slots after GetObjectByName. Each Oblivion function was confirmed from its body: LoadBinary's reads, UpdateWorldData's composition, and Update's three tests.
+
+#### Open (investigator)
+
+- **X360 composition rounding.** The rounding of the VMX128 NiTransform::operator* (vmsum3fp128, vmaddfp) is not established, and the retail (optimized) X360 build was not examined.
+- **x87 precision control during play** is still unknown (RE-17, RE-25). Both 24-bit and 53-bit runs were emulated and each matches its own model.
+- **Flag bit 0x200 in FNV and FO3** (world = parent world): its population and meaning are not measured, and nif.xml names no NiAVObject flag bits. A literal-0x200 setter scan of the X360 .text found none; a parameterised setter is not excluded.
+- **Oblivion's TBC, Slerp and FastNormalize arithmetic** (which evaluates the slaughterfish clip itself) was not compared with RE-17 and RE-24's FNV model. The Remaster has the same structure: a counter-warped Slerp with an inlined FastNormalize and constants initialised at run time.
+- **Havok paths.** hktoNiTransform (ragdoll and knock-down) writes physics transforms into nodes and was not traced. FO3's bhkBlendCollisionObject (48 slots against FNV's 49) was not read.
+- **PC skin root inverse.** The PC NiTransform::Invert was not read; the X360 one is a general inverse.
+- **Corpus scope of answer 11.** "Rest = ToRotation(static) = the t = 0 sample" was measured on this one file. The sibling census (`TestOutput/exact-rest-census-20261006/`) can test it corpus-wide.
+- **Non-finite values.** The setters reject a NaN or infinite sampled component, but the controller's write test treats NaN as valid, so a NaN static value would be written. The retail population of either case is not measured.
+
+#### Receipts (this directory)
+
+`TestOutput/exact-rest-re-20261006/`:
+- **Scripts:** `scripts/` (x360dis, x86img, x86dis, rtti_vtables, pdb_stream, callscan, emu_compose with RE-19's ucharness, pelvis_origin, pelvis_t0, pelvis_t0_precision, skeleton_static_vs_rest, memgate).
+- **Listings:** `x360/`, `pc/`, `obl/`, `fo3/`, `tesv/`.
+- **Results:** `measure/`.
+- **Index:** `receipts_index.json`.
+
+One Python process ran at a time behind the memory gate. The largest peak working set was 476 MiB, for the rel32 scan of the Remaster's 115 MB .text.
+
+### Independent verification: confirmed with corrections
+
+The verifier's verdict per answer, with its evidence and corrections, verbatim. Items Q1a to Q6e follow the
+investigator's questions; M1 and M2 are its measurements; R0 is the location method (vftables and slots).
+
+**Q1a: confirmed with correction.**
+
+- Evidence: Read from code with my own capstone PPC listing and my own parse of Fallout_Release_MemDebug.pdb
+  (2010-8-22): NiAVObject::LoadBinary 0x82E23A90 calls NiPoint3::LoadBinary(this+0x70) at 0x82E23CE8,
+  NiMatrix3::LoadBinary(this+0x40) at 0x82E23CF8 and the stream read at 0x829C4950 (the PDB folds
+  NiStreamLoadBinary<float> and <int> there) into this+0x7C at 0x82E23D08. That is translation, rotation, scale in
+  file order. 0x829C4950 calls NiBinaryStreamLoad<float> 0x829C4A10, the stream's raw vtable+8 read with element size
+  4. NiMatrix3::LoadBinary 0x82E20DC0 reads 9 values into a stack temp, moves temp[3r+c] to +0x10*c+4*r and stores the
+  0.0f constant at 0x82000FA0 into +0xC/+0x1C/+0x2C. The rest of LoadBinary touches only flags, the pre-5.0.0.19
+  velocity temp and link IDs. Nothing normalizes. Receipt x360_q1.txt, x360_q1b.txt.
+- Correction: The re-layout passes each value through an FPR with lfs/stfs pairs (0x82E20E14 to 0x82E20F0C). These are
+  non-arithmetic, bit-preserving FP load/stores, so the accurate wording is 'no floating-point arithmetic', not 'no
+  floating-point operation'.
+
+**Q1b: confirmed.**
+
+- Evidence: My listing of the 2026-09-27 runtime image (worktree bmt-material-preparation-20260912): 0xA5A510 is slot
+  19 of the NiAVObject vftable 0x109B00C found by my own RTTI walk (X360 slot 19 = NiAVObject::LoadBinary), and
+  NiNode::LoadBinary 0xA5DD40 calls it. Translation: NiPoint3::LoadBinary 0xA59BE0 into +0x58 (three 4-byte stream
+  reads). Rotation: 0xA59A30 into +0x34 (3x3 loop of 4-byte reads, row-major). Scale: 4-byte read into +0x64 by the
+  call at 0xA5A617. The only x87 instructions are fldz/fst/fst/fstp at 0xA5A631 to 0xA5A642, zeroing the velocity
+  local under version < 0x05000013. Receipt fnv_q1.txt.
+
+**Q1c: confirmed.**
+
+- Evidence: Fallout3.exe (sha256 c3f97c22..., no SteamStub): 0xC87CF0 is slot 19 of the NiAVObject vftable 0x1020148
+  (my RTTI walk). It does lea ecx,[esi+0x58]; call 0xC834C0 (three raw 4-byte reads) and lea ecx,[esi+0x34]; call
+  0xC85010 (3x3 raw 4-byte read loop). The scale is also read raw into +0x64 (call at 0xC87DF4). The velocity branch
+  uses integer zero stores and ucomiss only. Receipt fo3_q1.txt.
+
+**Q1d: confirmed.**
+
+- Evidence: Oblivion.exe 1.2.0.416 (.text readable despite the .bind section): 0x707F00 is slot 7 of vftable 0xA7DF24,
+  NiNode slot 7 is 0x709EE0, and the Remaster's PDB-named vftable gives slot 7 = NiAVObject::LoadBinary. Order: u16
+  flags at +0x18, NiPoint3 0x709430 into +0x54, NiMatrix3 0x711B90 (3x3 loop of raw 4-byte reads) into +0x30, raw
+  scale read into +0x60 at 0x707FDD. Gates < 4.1.0.11, < 4.1.0.12 and < 5.0.0.1 touch flags, < 5.0.0.19 velocity and
+  bound. No gate separates 20.0.0.4 from 20.0.0.5. Remaster 0x14670B850 (?LoadBinary@NiAVObject@@ in my PDB extract)
+  has the same order: NiPoint3 into +0x74, NiMatrix3::LoadBinary into +0x50, raw scale into +0x80. Receipt obl_q1.txt,
+  oblr_q.txt.
+
+**Q1e: confirmed with correction.**
+
+- Evidence: The scale is loaded raw (Q1a to Q1d), kept as a separate field and never multiplied into the matrix
+  (composition computes world.s = P.s*L.s). Animation writes store fabs: X360 NiTransformController::Update bl
+  fabs/hkMath::fabs 0x82EB3FE0 at 0x82D899B8; FNV PC fabs at 0xA367A3; Oblivion 0x6C3D62; FO3 andps with the
+  0x7FFFFFFF mask at 0xCE0BD8; Skyrim 0xC0F1DF (TESV.map-named Update). fabs also appears in X360
+  NiMultiTargetTransformController::Update (bl at 0x82D79820) and BSTransCon::UpdateAllButTarget (0x82330F4C,
+  0x82331054).
+- Correction: 'The only engine write that changes it is a scale channel' is too broad. NiAVObject::SetScale (X360
+  0x82284C88) has 7 direct bl callers in gameplay code (MagicProjectile::Clone3D and Load3D,
+  MissileProjectile::ProcessImpale twice, MuzzleFlash::Position3D, DebugText twice), plus any inlined writers. Scope
+  the statement to the NIF load, clone and animation path, where every write is fabs(s) from a scale channel.
+
+**Q1f: confirmed.**
+
+- Evidence: X360 NiAVObject::CopyMembers 0x82E23870 copies the flags (+0x30) and forces bit 0x80000, then runs an
+  8-iteration ld/std loop (set up at 0x82E238EC, loop 0x82E2390C to 0x82E23944) that copies src+0x40..+0x7F to the
+  clone: rotation (48 B), translation (12 B) and scale (4 B), bit for bit through integer 64-bit moves. That fresh
+  instances are clones of the loaded object is the usual model-cache path; it was not traced here. Receipt
+  x360_q1.txt.
+
+**Q2a: confirmed.**
+
+- Evidence: X360 0x82E3EFE0: a collision object (+0x1C) gets its vtable+0x90 (slot 36, UpdateWorldData). Otherwise
+  with a parent (+0x18): flags & 0x200 (rlwinm at 0x82E3F058) copies the parent's world (+0x80, 64 B); else
+  NiTransform::operator*(parent+0x80, this+0x40) at 0x82E3F0F4. With no parent it copies local. UpdateWorldLoc
+  0x82E3F1C0 is the same without the collision branch (test at 0x82E3F1E8). FNV PC 0xA68C60 tail-jumps to the
+  collision vtable+0x90 or calls 0xA68BF0 (shr 9/test at 0xA68BFE, operator* call at 0xA68C28, rep movsd of 13
+  dwords). FO3 0xC948F0: collision call [eax+0x90], shr 9 test at 0xC9491F, operator* at 0xC94958. Receipts
+  x360_q2.txt, fnv_q2.txt, fo3_q2.txt.
+
+**Q2b: confirmed.**
+
+- Evidence: Oblivion 0x70C120 (slot 29 of NiAVObject and NiNode): with a parent (+0x1C) it calls operator*
+  0x53D7A0(parent+0x64, &local at +0x30) at 0x70C13B, else uses local, and copies 13 dwords into the world at +0x64.
+  Then, if a collision object (+0xA8) exists, it tail-jumps to its vtable+0x50 (slot 20; bhkBlendCollisionObject slot
+  20 = 0x88EDC0, NiCollisionObject slot 20 = purecall). There is no flag test. Receipt obl_q2.txt.
+
+**Q2c: confirmed.**
+
+- Evidence: Read: FNV PC 0x62C250 computes s = P.s*L.s; R via 0x43F8D0 as ((P[i][0]*L[0][j] + P[i][1]*L[1][j]) +
+  P[i][2]*L[2][j]) on the x87 stack, stored as float; v via 0x4B4500 in the same order on L.t; P.s*v[i] via 0x4A3760;
+  t via 0x439E90 = P.t[i] + P.s*v[i]. Oblivion 0x53D7A0/0x7100A0/0x7101F0 and FO3 0x613320 (SSE) have the same
+  association, with operands commuted only. Emulated on the shipped code with my own Unicorn harness (Unicorn 2.1.4
+  honors x87 precision control; checked with 1/3 stored at PC24/53/64) on 320 cases of my own: 150 rotations, 100
+  perturbed non-orthonormal matrices, 40 pelvis-as-child and 30 pelvis-as-parent. FNV PC and Oblivion at PC24 equal my
+  binary32 model 320/320; at PC53 they equal my binary64-intermediate model 320/320 (4/320 against the other model).
+  FO3 SSE equals the binary32 model 320/320. Controls: L*P 0/320, transposed v 0/320, association a+(b+c) 53/320 at
+  PC24 (3 at PC53), scale-first 204/320 at PC24 (232 at PC53). The counts of the two weak controls depend on the
+  sample (the investigator's 27 and 197). All 70 pelvis cases equal the model, so the non-orthonormal matrix enters R
+  and the child offsets verbatim. Receipt emu_verify.py, emu_verify.json, qmodels.py.
+
+**Q2d: confirmed.**
+
+- Evidence: Pre-existing Ghidra listing tools/GhidraProject/skeleton_pipeline_decompiled_xenon.txt (VA 0x82461338, PDB
+  NiTransform::operator*, 292 bytes): scale = fmuls L.s*P.s; P's columns transposed to rows with vmrghw128/vmrglw128;
+  nine vmsum3fp128 dot products of P rows with L columns. Translation: vmulfp128 (L.t.x*P.col0), vmaddfp L.t.y*P.col1
+  + that, vmaddfp L.t.z*P.col2 + that, then vmaddfp P.s*v + P.t. Same algebra. Whether vmsum3fp128 and vmaddfp round
+  once (fused) on Xenon is not established, as stated. My capstone cannot decode VMX128, so I relied on that listing.
+
+**Q2e: confirmed.**
+
+- Evidence: X360 bhkBlendCollisionObject::UpdateWorldData 0x82B2F6B0 (vtable slot 36): with the keyframed flag 0x40 it
+  calls NitohkTransform at 0x82B2F74C and clears 0x40; with the ragdoll/blend flag 0x1 (and its blend tests) it calls
+  vtable+0xA4 (slot 41, hktoNiTransform) at 0x82B2F7B8; otherwise NiAVObject::UpdateWorldLoc at 0x82B2F7DC.
+  NitohkTransform 0x82B10620 calls UpdateWorldLoc at 0x82B10650, FromRotation at 0x82B106A4 and
+  bhkRigidBody::ApplyHardKeyframe at 0x82B108D8, with no node store. FNV PC 0xC817D0 has the same branches
+  (UpdateWorldLoc 0xA68BF0, NitohkTransform 0xC65B00, vtable+0xA4). Oblivion 0x88EDC0 runs after the composition done
+  in NiAVObject::UpdateWorldData and branches to 0x89EAE0 or vtable+0x64. Omission: all three return early without
+  composing when a Havok state value equals 3 (X360 [r13]+0x2B8, FNV PC TLS +0x2C0, Oblivion [0xBA7A8C]); on X360 and
+  FNV PC the node's world is then not recomposed that frame. Receipts x360_q2e.txt, fnv_q2e.txt, obl_q2e.txt.
+
+**Q3a: confirmed.**
+
+- Evidence: FNV PC 0xA36680: the interpolator (+0x34) Update runs through vtable+0x8C with a NiQuatTransform
+  pre-filled with -FLT_MAX. Translation: 3 integer moves to +0x58/+0x5C/+0x60 unless t.x == -FLT_MAX (fucom at
+  0xA36750; NaN writes). Rotation: fucomp on q.X (+4 of the quaternion) at 0xA36774, then ToRotation(q, node+0x34) at
+  0xA36787. Scale: fabs at 0xA367A3, stored to +0x64. No other node store. X360 0x82D896E0: fcmpu tests at
+  0x82D898B4/0x82D89920/0x82D89974, ToRotation into +0x40 at 0x82D8995C, fabs into +0x7C. FO3 0xCE0960: ucomiss at
+  0xCE0A8A/0xCE0AA8, inline SSE ToRotation 0xCE0ABA to 0xCE0BC5 into +0x34..+0x54, andps at 0xCE0BD8. Oblivion
+  0x6C3C40 (slot 21): 0x6C3D0B/0x6C3D35, call 0x47C600 at 0x6C3D46, fabs at 0x6C3D62. Skyrim 0xC0F0F0 (TESV.map): same
+  tests; translation copied with fld/fstp, fabs at 0xC0F1DF. Receipts fnv_q3a.txt, x360_q3a.txt, fo3_q3a.txt,
+  obl_q3a.txt, tesv_q3a.txt.
+
+**Q3b: confirmed.**
+
+- Evidence: Read: FNV PC 0x4F0180 (SetCol 0x4B4660 writes m[0..2][col]), Oblivion 0x47C600, X360 0x82330CC8
+  (fmuls/fadds/fsubs only, no fmadds; output column-major), the FO3 inline block and Remaster ?SetRotate@NiAVObject
+  0x1468BA3D0 (SSE) all form tx=2x (x*2.0 or x+x), the nine products and R = [[1-(tyy+tzz), txy-twz, txz+twy],
+  [txy+twz, 1-(txx+tzz), tyz-twx], [txz-twy, tyz+twx, 1-(txx+tyy)]]; on x87 the sum inside 1-(a+b) stays in a
+  register. Emulated with my harness on 364 quaternions of my own (unit, length 0.5 to 1.5, near FastNormalize
+  lengths, pelvis static and key 0, identity, zero): FNV PC and Oblivion at PC24 equal my binary32 model 364/364, at
+  PC53 my double-intermediate model 364/364 (93/364 against the other model); the FO3 inline SSE block 364/364; X360
+  on Unicorn PPC32 364/364. Controls: transpose 2/364 (only the two symmetric cases), (1-a)-b diagonals 89/364 at
+  PC24. ToRotation(k*u) = (1-k^2)I + k^2 R(u) follows algebraically. Receipt emu_verify.json.
+
+**Q3c: confirmed.**
+
+- Evidence: X360 StoreSingleValue 0x82DA00A0 takes the item time when flag bit 0 is set. If the time is INVALID_TIME
+  it calls MakeInvalid 0x82D8A180 (t.x, q.x, s = -FLT_MAX) and returns 0. If the item interpolator's vtable+0x8C
+  returns false it calls MakeInvalid and returns 0. Otherwise, if q.x != -FLT_MAX, it copies q, calls
+  NiQuaternion::Normalize 0x82B19A98 and SetRotate; translation and scale pass through. FNV PC 0xA40B30 is the same
+  (exact normalize 0xA38560). Oblivion 0x6CBDF0 is the same, with the normalize call at 0x6CBE94 -> 0x715340
+  (s=((xx+ww)+yy)+zz, sqrt, 1/L, multiply) and SetRotate 0x471430. On false the controller's Update returns before any
+  store. StoreTargets sets the manager bit and installs the blend interpolator, so the .kf value goes through the same
+  NiTransformController::Update; X360 NiMultiTargetTransformController::Update 0x82D79508 writes with the same
+  sentinel tests (ToRotation at 0x82D797AC, fabs at 0x82D79820).
+
+**Q3d: confirmed.**
+
+- Evidence: X360 NiTransformInterpolator::LoadBinary 0x82D9ED70 calls NiQuatTransform::LoadBinary 0x82D89058 (raw
+  NiPoint3, 4-float quaternion and scale; bool flags only below 10.1.0.110) into the cache at +0xC, and sets the pose
+  flag +0x44 = (no data and not IsTransformInvalid). Update 0x82D9D9A8 overwrites a channel only when that channel has
+  keys (GenInterp, then SetTranslate/SetRotate/SetScale); otherwise the cached static value is returned on every
+  update. IsTransformInvalid 0x82D90C38 is true only when t.x, q.x and s are all -FLT_MAX. FNV PC Update 0xA3FDB0
+  (slot 35) and Oblivion 0x6D60B0 (slot 19) have the same structure, and FNV PC LoadBinary 0xA3F7B0 and Oblivion
+  0x6D67B0 load raw. For the pelvis my own parse gives interpolator 20 with t and s = 0xFF7FFFFF and data 21 with 14
+  TBC rotation keys and 0 translation or scale keys, so translation and scale are never written.
+
+**Q3e: confirmed.**
+
+- Evidence: X360 NiQuatTransform::SetRotate 0x822E0458 calls _isnan and _finite on x, y, z and w and copies only if
+  all four pass. Oblivion SetTranslate 0x471390, SetRotate 0x471430 and SetScale 0x471560 do the same with _isnan
+  0x984012 (exponent 0x7FF and nonzero mantissa) and _finite 0x983FFD. Scope note: FNV PC
+  NiTransformInterpolator::Update 0xA3FDB0 stores the GenInterp results straight into its cache (movs at 0xA3FE8E to
+  0xA3FEA1 and 0xA3FEF4 to 0xA3FF0D, fstp at 0xA3FF60) with no such filter. Receipts x360_q3.txt, obl_q3d.txt,
+  obl_q3c.txt, fnv_q3d.txt.
+
+**Q3f: confirmed.**
+
+- Evidence: FNV PC StoreTargets 0xA32C70: index = vtable+0xBC, existing = vtable+0xC4. If the existing interpolator is
+  not a NiBlendInterpolator (dynamic cast 0x653290), it calls CreateBlendInterpolator (vtable+0xDC, slot 55 =
+  NiTransformController::CreateBlendInterpolator) at 0xA32F0F and SetInterpolator (vtable+0xC8) at 0xA32F1F, then sets
+  flags |= 0x20. NiSingleInterpController::SetInterpolator 0xA38E40 releases the old pointer and stores the new one at
+  +0x34. X360 0x82D80928 runs the same sequence (+0xBC, +0xC4, DynamicCast, +0xDC, +0xC8, SetManagerControlledBit at
+  0x82D81098). Receipts fnv_q3f.txt, x360_q3f.txt.
+
+**Q4: confirmed.**
+
+- Evidence: Follows from the read code. With no rotation keys and a 0xFF7FFFFF static rotation, the interpolator
+  output keeps q.x = -FLT_MAX, so NiTransformController::Update (and the MTT and BSTransCon writers) skip ToRotation
+  every update, while translation and fabs(scale) are still written when valid. With a valid static rotation and no
+  keys, the cached static q is output and ToRotation(q) replaces all nine entries at the first update. In the
+  slaughterfish file, Bip01 (block 3) is this translation-only case: 15 LINEAR translation keys and a sentinel static
+  rotation.
+
+**Q5a: confirmed.**
+
+- Evidence: X360 NiTimeController::Stop 0x82E478C8 calls SetActive(0), sets +0x20 = -FLT_MAX and, under APP_INIT,
+  +0x1C = -FLT_MAX. Remaster ?Stop@NiTimeController 0x14698CEF0 clears bit 3 of the u16 flags, sets +0x28 = -FLT_MAX
+  and, under bit 0, +0x24. Neither touches a node. NiTransformController::Update skips a non-manager controller when
+  DontDoUpdate says so, unless the interpolator's vtable+0xD4 returns true; for NiTransformInterpolator and
+  NiBlendTransformInterpolator that slot is 0x828946E8 (li r3,0; blr). CLAMP behavior follows RE-22's clock.
+
+**Q5b: confirmed.**
+
+- Evidence: X360 NiControllerSequence::Deactivate 0x82D81EB0: with an ease-out it only calls SetState; otherwise
+  SetState(0), StopTransSourceSequence (state 5), +0x58 = 0, +0x54 = -FLT_MAX and DetachInterpolators 0x82D82618 (one
+  virtual call per item). No node stores. BSAnimGroupSequence::Deactivate 0x82330A70: for TESAnimGroup types 0x17 to
+  0x19 with a NiBSBoneLODController and a parent MTT it calls BSTransCon::UpdateAllButTarget 0x82330D70 at the
+  sequence time (+0x34), which evaluates each target's interpolator and writes t, ToRotation (0x82330F28, 0x82331030)
+  and fabs(s) with the sentinel tests, then calls the base Deactivate. FNV PC 0xA35030 (slot 35) and 0x4EFDC0 have the
+  same call structure; Remaster 0x1467FF1A0 writes only sequence fields. Receipts x360_q5.txt, fnv_q5b.txt,
+  oblr_q.txt.
+
+**Q5c: confirmed.**
+
+- Evidence: Consistent with everything read: load and clone set m_kLocal (Q1, Q1f); only channel writers change it
+  (Q3a, MTT Update, BSTransCon); Stop and Deactivate restore nothing (Q5a, Q5b). It remains an inference. A new clone
+  of the model (a 3D reload) starts again from the stored values, and Havok (hktoNiTransform,
+  bhkBlendCollisionObject::SetBipTransform) and gameplay SetScale callers are further writers that were not traced.
+
+**Q6a: confirmed.**
+
+- Evidence: My PDB parse gives 120,233 S_PUB32 + 51,261 S_GPROC32 + 22,284 S_LPROC32 = 193,778. Searching names for
+  ortho, polar, renormal, decompos, schmidt and svd finds only Havok routines: hkRotation::renormalize 0x82B65CE0,
+  bhkMatrix3::Renormalize 0x82B6C4F0, hkMathUtil::decomposeMatrix and decompose4x4ColTransform,
+  hkQsTransform::fastRenormalizeBatch, plus hkRotation::isOrthonormal. Their bl callers are WeaponObject::Constrain,
+  bhkSimpleShapePhantom::Init, MissileProjectile::ProcessImpale, bhkTransformShape::LoadBinary, hkgpConvexHull and
+  hkQsTransform::set4x4ColumnMajor, none on a NiAVObject load, link, clone or update path. The paths read in Q1 to Q3
+  contain no NiMatrix3 normalization. Receipts x360_syms.tsv, x360_xrefs2.txt.
+
+**Q6b: confirmed with correction.**
+
+- Evidence: The Update slot of NiBSBoneLODController (X360 slot 37, Oblivion slot 21) is empty in every build: X360
+  0x8294C5D0 (stw r3/stw r4 into the caller frame, blr; PDB-folded name _Compat), FNV PC 0x4534F0, FO3 0x4B7B20 (ret
+  4), Oblivion 0x68F970 (ret 4), Remaster slot 21 = 0x140D54A90 (ret 0). NiBoneLODController::Update (X360 0x82DC8A88)
+  is the one that calls SetBoneLOD. X360 SetBoneLOD 0x82DC66D0 writes no transform field.
+- Correction: SetBoneLOD does more than edit flag bits at +0x30. Besides setting and clearing bits 0x1/0x2 at +0x30 of
+  bones and shape-group geometry, it stores the new LOD index at controller+0x34 (0x82DC6A48) and reassigns a
+  NiPointer at +0xE0 of the shape-group geometry (operator= at 0x82DC6A38, a skin-instance swap). None of these
+  touches +0x40..+0x7F, so 'Bone LOD does not touch transforms' stands.
+
+**Q6c: confirmed.**
+
+- Evidence: X360 NiSkinData::LoadBinary 0x82E79328 calls NiTransform::LoadBinary 0x82E7A198 at 0x82E79354 and
+  0x82E79648; that function is NiMatrix3::LoadBinary + NiPoint3::LoadBinary + a raw scale read.
+  NiSkinInstance::GetWorldToSkinTransform 0x82878658 inverts the root parent's world (+0x10 -> +0x80) with 0x826AB070
+  (the PDB folds NiTransform::Invert and InvertNonUniform there) -> BSMatrix::InvertTo 0x822FF318 -> XMMatrixInverse
+  0x822FEDF0, then multiplies by skinToRoot. Receipts x360_q6c.txt, x360_q6c2.txt.
+
+**Q6d: confirmed with correction.**
+
+- Evidence: X360 FromRotation 0x82E46A70 has exactly 16 bl call sites (my branch scan):
+  TESObjectREFR::LoadHavokDataForCollisionObject, InitHavokForCollisionObject, InitHavokForAcousticSpace,
+  InitHavokForPlaceableWater; BSTempEffectParticle::SaveGame, MagicBoltProjectile::SaveGame,
+  BGSSaveGameBuffer::SaveData; bhkCollisionObject::NitohkTransform (0x82B106A4), NI2HK (0x82B19DD8),
+  WeaponObject::UpdateRigidBodyTransforms (0x82B378EC); NiMultiTargetTransformController::CreatePoseInterpolator,
+  NiTransformController::CreatePoseInterpolator (0x82D893DC) and SynchronizePoseInterpolator (0x82D89534);
+  NiPathInterpolator::Update, BSRotAccumTransfInterpolator::Update, NiLookAtInterpolator::Update. BlendFromPose
+  0x82D7BAE8 (CreateTempBlendSequence -> StartBlend) has one bl caller, Animation::StartGroup (0x822E5214). The
+  Remaster BlendFromPose 0x146878380 call sites 0x14681CC73 and 0x146A3A8B1 resolve to Animation::StartGroup (+0x543)
+  and Script::PlayGroupFunction (+0x361) in my PDB lookup. FNV PC 0xA36100/0xA36590 and Oblivion 0x6C3570 are the
+  CreatePose/SynchronizePose slots (53/54; Oblivion 36).
+- Correction: Two refinements. The Havok group also includes reference Havok initialization (four
+  TESObjectREFR::InitHavok/LoadHavokData functions), NI2HK and WeaponObject::UpdateRigidBodyTransforms, not only
+  key-framing. And NiPathInterpolator, NiLookAtInterpolator and BSRotAccumTransfInterpolator::Update are
+  clip-evaluation paths when a file uses those interpolators. 'None is on the NIF load or clip path' holds for
+  NiTransformInterpolator and NiBlendTransformInterpolator clips such as the slaughterfish's, not for every clip.
+
+**Q6e: confirmed.**
+
+- Evidence: I read X360 FromRotation 0x82E46A70, trace > 0 branch: trace = (m00+m11)+m22, root = fsqrts(trace+1), w =
+  0.5*root, r = 0.5/root, x = (m21-m12)*r, y = (m02-m20)*r, z = (m10-m01)*r, all single-precision ops with
+  column-major addressing. My binary32 model on the stored pelvis matrix gives (0.5112925, -0.4881589, 0.5099654,
+  -0.4881589), bits 3f02e411 bef9eff7 3f028d17 bef9eff7, |q|^2 = 0.998083. ToRotation of it misses the stored entries
+  by up to 2.594e-3. Receipt q6e.py, q6e.json.
+
+**M1: confirmed.**
+
+- Evidence: My own BSA v103 and NIF 20.0.0.4 readers (skeleton.nif sha256 acbbcfde...; the parse ends exactly 8 bytes
+  before EOF, the footer). Block 16 'Bip01 Pelvis': t = (-1.9673e-6, 14.63418, 11.217001), s = 1.0, E = 1.3562e-3,
+  singular values 1.0000000046 / 0.9989972127 / 0.9989972037, det 0.997995. Interpolator 20 static q (w,x,y,z) =
+  3f02b88d befa432a 3f02b88d befa432a, |q|^2 = 0.9993215. ToRotation(static), binary32 or binary64 intermediates: max
+  2.934e-8 per entry, 6/9 bit-equal (the diagonal differs); singular values agree within 1.2e-8. Controls:
+  ToRotation(normalized static) 6.785e-4, ToRotation(normalized key 0) 6.785e-4, transpose 1.043. Receipts
+  nif_dump.json, m1m2.json, verify_summary.json.
+
+**M2: confirmed with correction.**
+
+- Evidence: My models use FastNormalize as read from FNV 0xA4FF00. Oblivion's 0x72FAC0 is instruction-identical, and
+  its static initializers 0xA0A220/0xA0A240, evaluated at PC24 and PC53, give the same A 0x3F82BE63 and F 0xBF0852F1.
+  Pelvis FN(FN(key 0)) vs static: 1,2,1,2 ulp (binary32) and 0,0,0,0 ulp (binary64 intermediates). Raw key 0:
+  2908/5567/2908/5567 ulp. ToRotation(engine t0 sample) vs stored: 2.68e-7 (binary32). I also read Oblivion's own path
+  at t = t0: GenInterp 0x6BCF70 (u = 0), TCB Interpolate 0x6C0BF0 -> Squad 0x714F80 -> Slerp 0x72FC00 (CounterWarp
+  0x72FBA0), and the key fill 0x6C0EC0 -> NiRotKey::FillDerivedVals 0x6BD310 (chain flip and W clamp, no normalize).
+  So FN(FN(key 0)) is Oblivion's value too.
+- Correction: (1) 18 nodes are animated, but only 17 have a valid static rotation: Bip01 (block 3) stores 0xFF7FFFFF,
+  which the investigator's own skeleton_static_vs_rest.json also records as staticValid false. All 17 store
+  ToRotation(static) within 5.96e-8. (2) Bit-exact (9/9) nodes: 6 under the binary32 model (Tail, Tail2, L Foot, R
+  Foot, Neck, Head) and 7 under binary64 intermediates (adds R Calf). Ponytail21 matches in value, but two zeros
+  differ in sign. (3) The three LINEAR tail bones store static == FN(key 0) bit-exactly, but the stored matrix equals
+  ToRotation(FN(key 0)) bit-exactly only for Tail and Tail2. Tail1 differs in 4 entries: R12 and R21 are stored as 0
+  against 1.07e-9, and R02/R20 differ by 3192 ulp. (4) 'No jump at clip start' holds for the embedded-controller path
+  only. A .kf binding normalizes in StoreSingleValue (FNV 0xA40B30, Oblivion 0x6CBDF0), so its first frame is
+  orthonormal and departs from the stored pelvis rest by about 6.8e-4.
+
+**R0: confirmed with correction.**
+
+- Evidence: My RTTI walk (TypeDescriptor -> COL offset 0 -> vftable) finds FNV PC NiAVObject 0x109B00C, FO3 0x1020148
+  and Oblivion 0xA7DF24. FNV PC and FO3 slot counts equal X360's for NiObject through NiTransformInterpolator,
+  NiBlendTransformInterpolator, NiControllerSequence, BSAnimGroupSequence and the bone LOD controllers. FNV PC
+  NiTransformInterpolator slot 35 = 0xA3FDB0, NiBlendTransformInterpolator slot 35 = 0xA41110, NiNode slots 19/46 =
+  0xA5DD40/0xA68C60. Remaster vftables, named from my own PDB extract, have Oblivion's counts except NiAVObject 37 vs
+  33 and NiNode 43 vs 39 (four slots inserted at 23 to 26; UpdateWorldData is slot 33 vs Oblivion's 29). They give
+  LoadBinary slot 7, NiTransformController::Update 21, NiTransformInterpolator::Update 19, and
+  CreatePose/SynchronizePose 36/37. I re-read each cited body. Receipts vtables.json, oblr_vt.json, oblr_syms.tsv.
+- Correction: Two count exceptions were not mentioned. Oblivion's NiBSBoneLODController vftable reads 31 slots against
+  the Remaster's 30, and FO3's bhkCollisionObject and bhkBlendCollisionObject have 48 slots against X360 and FNV's 49
+  (the investigator noted the latter only in an open item). Neither affects the slots used. Process note: all
+  measurement and emulation runs went through my memory gate (run_log.txt, peak working set 257 MB). A few tiny inline
+  JSON-print and text-patch Python invocations (under 50 MB) ran without the gate wrapper while commit headroom was
+  above 40 GB.
+
+### Open
+
+The verifier's list of what neither agent established:
+
+- Q2: the rounding of the X360 VMX128 NiTransform::operator* (whether vmsum3fp128 and vmaddfp are fused) is not
+  established, and the retail (optimized) X360 build was not examined.
+- Q2/Q3: the x87 precision-control word during play is unknown. FNV PC and Oblivion last-bit results are proven only
+  per model: PC24 = binary32, PC53 = binary64 intermediates.
+- Q2: the meaning and retail population of NiAVObject flag 0x200 (FNV/FO3: world = parent world) are not established.
+- Q2: not reported by the investigator. bhkBlendCollisionObject::UpdateWorldData (X360 0x82B2F6B0, FNV PC 0xC817D0,
+  Oblivion 0x88EDC0) returns early when a Havok state value equals 3, so on X360 and FNV PC the node world is not
+  recomposed that frame. The state's meaning was not traced.
+- Q2/Q5/Q6: Havok write paths (hktoNiTransform, bhkBlendCollisionObject::SetBipTransform, HK2NI, ragdoll controllers)
+  were not traced, although they write node transforms at run time. FO3's bhkBlendCollisionObject (48 slots) was not
+  read.
+- Q6: the PC NiTransform::Invert used for the skin root inverse (FNV, FO3, Oblivion) was not read; only X360's general
+  inverse (XMMatrixInverse) is established.
+- Q5: the rest semantics (Q5c) rest on inference. Which consumers let an actor skeleton's embedded clip play before a
+  .kf binds (StoreTargets) was not traced.
+- Q3: non-finite cases are open. FNV PC's NiTransformInterpolator::Update has no NaN/finite filter (unlike the X360
+  MemDebug and Oblivion setters), and the controllers' unordered compares write NaN components. The retail population
+  was not measured.
+- M2: 'rest = the engine's t = 0 sample' is measured on one file (17 nodes) only; the corpus-wide check (sibling
+  census) is pending.
+- The investigator's open item on Oblivion's TBC evaluation is answered structurally by this verification (see M2).
+  Oblivion's CalculateDVals 0x6C0C40 inner points were not compared; they do not matter at u = 0.
 
 ## Runtime re-check (2026-09-27): RE-17 to RE-25 on the real FalloutNV.exe image
 

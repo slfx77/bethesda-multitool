@@ -1,14 +1,22 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Modeling.Nif;
 using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
-/// <summary>Thirty-three common controls, four quaternion controls on slaughterfish, and six reused native/TRS controls.</summary>
+/// <summary>
+///     Thirty-three common controls, four quaternion and five linear-slot controls on slaughterfish, and six reused
+///     native/TRS controls.
+/// </summary>
 internal static class Cut2NifK1KeyedControls
 {
+    private const string SlaughterfishSha256 = "acbbcfdedbe2771975e554e0acef51e40a4d399b26a6ef62d30621106f7b9fc7";
+
     public static void AssertAll(ModelReadResult result, JsonObject expected)
     {
         var clip = Assert.Single(result.Document.Animations);
@@ -49,8 +57,12 @@ internal static class Cut2NifK1KeyedControls
         ProvenanceControls(clip, expected);
         CoverageControls(result.Coverage, expected);
         SourceControls(expected);
-        if (expected["sha256"]!.GetValue<string>() == "acbbcfdedbe2771975e554e0acef51e40a4d399b26a6ef62d30621106f7b9fc7")
+        if (expected["sha256"]!.GetValue<string>() == SlaughterfishSha256)
+        {
             QuaternionControls(clip, expected);
+            LinearSlotControls(result.Document, expected);
+        }
+
         Cut2NifK1RetainedControls.AssertNativeAndComponents(result.Document, expected);
     }
 
@@ -202,6 +214,96 @@ internal static class Cut2NifK1KeyedControls
         changed = tracks.ToArray();
         changed[squad] = Copy(tracks[squad], policy: SceneGamebryoSquadPolicy.Xbox360Estimate);
         Reject(Changed(clip, tracks: changed), expected, "source policy or invented curve");
+    }
+
+    /// <summary>
+    ///     The pelvis keeps its stored slot as explicit channel bases (exact-rest B1, RE-29): (a) demoted to matrix-only
+    ///     with an equal LocalTransform the clip is refused with Shared's unchanged message; (b) a polar TRS pelvis (the
+    ///     reader-side approximation the owner ruled out, O2) and (c) a transposed slot are reported by the skeleton
+    ///     comparer; (d) rest evaluates to the stored words bit for bit; (e) the free-running clip's first frame keeps
+    ///     the stored translation and departs from the stored slot by the normalized first rotation's 6.785e-4, the
+    ///     documented Shared policy (RE-17) the reader reports.
+    /// </summary>
+    private static void LinearSlotControls(ModelDocument document, JsonObject expected)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var nodes = document.Nodes.ToArray();
+        var pelvis = Array.FindIndex(nodes, static node => node.LocalLinearTrs is not null);
+        Assert.True(pelvis >= 0, "The slaughterfish pelvis carries no linear-slot components.");
+        Assert.Single(nodes, static node => node.LocalLinearTrs is not null);
+        var original = nodes[pelvis];
+        var linear = original.LocalLinearTrs!.Value;
+        ModelDocument WithPelvis(SceneNode replacement)
+        {
+            var changed = nodes.ToArray();
+            changed[pelvis] = replacement;
+            return new ModelDocument("nif", "linear-slot control", document.Scenes, changed, [],
+                animations: document.Animations);
+        }
+
+        // (a) Admission follows the declaration, not the matrix value.
+        var demoted = WithPelvis(new SceneNode(original.Name, original.LocalTransform, original.Children));
+        var refusal = Assert.Throws<InvalidDataException>(() => SceneValidation.ValidateStructure(demoted));
+        Assert.Equal(
+            "Transform channels require explicit authored base components; matrix decomposition is not implicit.",
+            refusal.Message);
+        SceneValidation.ValidateStructure(WithPelvis(original));
+
+        // (b) and (c): the component oracle sees what an equal or nearly equal composite hides.
+        var polar = WithPelvis(new SceneNode(original.Name, SceneLinearRestFidelity.WrittenComponents(linear),
+            original.Children));
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(polar, expected),
+            static difference => difference.Contains(": TRS representation", StringComparison.Ordinal));
+        var transposed = WithPelvis(new SceneNode(original.Name,
+            new SceneLinearTrs(linear.Translation, Matrix4x4.Transpose(linear.RotationSlot), linear.Scale),
+            original.Children));
+        Assert.Contains(Cut2NifK3SkeletonComparisons.Compare(transposed, expected),
+            static difference => difference.Contains(": linear-slot rotation slot[", StringComparison.Ordinal));
+
+        // (d) Rest is the stored words: the scale is 1, so every linear element is a stored word bit for bit.
+        var carried = new ModelDocument("nif", "linear-slot rest", document.Scenes,
+            document.Nodes.Select(Cut1bAnimationStage.Carry).ToArray(), [], animations: document.Animations);
+        var evaluator = new ScenePoseEvaluator(carried, cancellationToken);
+        var pose = evaluator.CreateWorkspace(0, cancellationToken);
+        evaluator.EvaluateRest(pose, cancellationToken);
+        var rest = pose.LocalMatrices.Span[pelvis];
+        var block = expected["nodeGraph"]!.AsObject()
+            .Single(pair => pair.Value!["name"]!.GetValue<string>() == original.Name).Value!.AsObject();
+        Assert.Equal(1.0, block["scale"]!.GetValue<double>());
+        var rotation = block["rotation"]!.AsArray().Select(static value => (float)value!.GetValue<double>()).ToArray();
+        var translation = block["translation"]!.AsArray().Select(static value => (float)value!.GetValue<double>())
+            .ToArray();
+        float[] restLinear = [rest.M11, rest.M12, rest.M13, rest.M21, rest.M22, rest.M23, rest.M31, rest.M32, rest.M33];
+        for (var r = 0; r < 3; r++)
+        {
+            for (var c = 0; c < 3; c++)
+            {
+                Assert.Equal(BitConverter.SingleToUInt32Bits(rotation[3 * c + r]),
+                    BitConverter.SingleToUInt32Bits(restLinear[r * 3 + c]));
+            }
+        }
+
+        // (e) The first frame of the free-running clip: the stored translation, the slot replaced by the normalized
+        // first rotation, 6.785e-4 from the stored rest (the engine's free-running path starts at rest; RE-29 M2).
+        var clip = Array.FindIndex(carried.Animations.ToArray(),
+            static candidate => candidate.Name == NifModelAnimationReader.ControllersClipName);
+        Assert.True(clip >= 0);
+        evaluator.EvaluateClip(pose, clip, 0f, cancellationToken);
+        var first = pose.LocalMatrices.Span[pelvis];
+        Assert.Equal(translation.Select(BitConverter.SingleToUInt32Bits),
+            new[] { first.M41, first.M42, first.M43 }.Select(BitConverter.SingleToUInt32Bits));
+        float[] firstLinear =
+            [first.M11, first.M12, first.M13, first.M21, first.M22, first.M23, first.M31, first.M32, first.M33];
+        var departure = 0.0;
+        for (var r = 0; r < 3; r++)
+        {
+            for (var c = 0; c < 3; c++)
+            {
+                departure = Math.Max(departure, Math.Abs((double)firstLinear[r * 3 + c] - rotation[3 * c + r]));
+            }
+        }
+
+        Assert.InRange(departure, 6.785e-4 - 2e-6, 6.785e-4 + 2e-6);
     }
 
     private static void Reject(SceneAnimation changed, JsonObject expected, string category) =>
