@@ -78,9 +78,12 @@ public sealed class ShadowkeyRecordSourceRetailTests
     {
         var zones = Populate()
             .Where(r => r.RecordType == ShadowkeyRecordSource.ZoneRecordType)
-            .ToDictionary(r => (string)r.Fields["Stem"]!, StringComparer.Ordinal);
+            .ToDictionary(r => (string)r.Fields["Stem"]!, StringComparer.OrdinalIgnoreCase);
 
-        Assert.Equal(Stems.OrderBy(s => s, StringComparer.Ordinal), zones.Keys.OrderBy(s => s, StringComparer.Ordinal));
+        // The stem is the file name as extracted, and extractions differ in case (the 2026-09-08 corpus build is all
+        // lower case, an earlier copy had Crypt3/GhstPass); the game's file system and ClassicNameHash ignore case.
+        Assert.Equal(Stems.Select(s => s.ToUpperInvariant()).Order(StringComparer.Ordinal),
+            zones.Keys.Select(s => s.ToUpperInvariant()).Order(StringComparer.Ordinal));
         Assert.All(zones.Values, z => Assert.False(z.Fields.ContainsKey("MissingFiles")));
 
         // Zone-level totals the per-zone families do not restate: 59 lock rows, 7 paths holding 86

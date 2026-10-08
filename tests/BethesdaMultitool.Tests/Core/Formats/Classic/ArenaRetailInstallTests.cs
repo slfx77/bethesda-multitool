@@ -180,8 +180,10 @@ public sealed class ArenaRetailInstallTests
                         e.Name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        // 533 .MIF + 70 .RMD in the retail archive.
-        Assert.True(maps.Count > 500, $"Expected hundreds of maps in GLOBAL.BSA, found {maps.Count}.");
+        // GLOBAL.BSA holds 533 .MIF (529 only here, 4 also loose; 17 more ship loose only, 550 in all) + 70 .RMD
+        // (census 2026-10-07, TestOutput/gui-arena-maps-20261007/receipts/arena-map-census.txt).
+        Assert.Equal(533, maps.Count(e => e.Name.EndsWith(".MIF", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(70, maps.Count(e => e.Name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase)));
 
         var levelsSeen = 0;
         var layersDecoded = 0;
