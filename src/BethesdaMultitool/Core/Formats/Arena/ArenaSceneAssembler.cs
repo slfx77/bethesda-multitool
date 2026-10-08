@@ -133,9 +133,9 @@ internal sealed record ArenaSceneAssembly(
 ///         space every other classic assembler here uses, so the GLB exporter's Y flip and the
 ///         viewer adapter's rotation both apply unchanged. Read in the glTF Y-up frame that
 ///         produces: <b>+X is EAST, +Z is SOUTH, +Y is up</b>; row <c>r</c> spans
-///         <c>z ∈ [r, r+1]</c> and column <c>c</c> spans <c>x ∈ [Width-1-c, Width-c]</c> — column 0
-///         is the EAST edge. That is a right-handed compass frame, which is what keeps the level
-///         from coming out mirrored.
+///         <c>z ∈ [r, r+1]</c> and column <c>c</c> spans <c>x ∈ [Width-1-c, Width-c]</c>, so column 0
+///         is the EAST edge, as in the game (read from its executable, below). That is a right-handed
+///         compass frame, which is what keeps the level from coming out mirrored.
 ///     </para>
 ///     <para>
 ///         ⚑ What is MEASURED about that frame (2026-09-08, 550 .MIF / 726 levels / 69 .RMD):
@@ -149,12 +149,18 @@ internal sealed record ArenaSceneAssembly(
 ///         lie on the row axis and column axis respectively.
 ///     </para>
 ///     <para>
-///         ⚠ What is NOT measured here: which way is north. The reference states the original
-///         game's frame as +x WEST, +z SOUTH (its <c>VoxelUtils</c>), and orientation 0 = north /
-///         C = east for edges; the data above cannot separate north from south nor east from
-///         west, only axis from axis. This assembler follows the reference. If it is wrong, the
-///         level is mirrored end to end and nothing inside it looks wrong — exactly the failure
-///         mode the frame comment exists to make visible.
+///         ⚑ Which way is north is READ from the executable (2026-10-07; ACD.EXE v1.07, A.EXE v1.06
+///         and v1.04 agree; <c>docs/formats/arena-orientation-20261007.md</c>). The game indexes its
+///         planes as row * 256 + column * 2 with column = x >> 7 and row = z >> 7 (v1.07 0000:F697),
+///         moving at heading h adds (sin h, cos h) to (x, z) (0000:F8E1), and its compass
+///         (0000:4D7C over SLIDER.IMG) reads S, W, N and E at headings 0, 0x80, 0x100 and 0x180. So
+///         north is -z (row 0 is the north edge) and east is -x (column 0 is the east edge): the
+///         game's frame is +x WEST, +y DOWN, +z SOUTH, the frame the reference states and this
+///         assembler was built on. The automap (0000:2F6D, north up), the direction words
+///         (2DA2:0470) and the edge-wall table agree. Its 3D view is proper: facing north it draws
+///         east on the right (rotation 0000:93BC, projection 0000:ADD4), so this frame, exported
+///         through <c>XnGineGlbFrame.ArenaYFlip</c>, is the level as the game shows it, not its
+///         mirror image.
 ///     </para>
 ///     <para>
 ///         <b>Heights.</b> A wall is <c>*CEILING/128</c> voxels tall (100/128 = 0.78 when the
@@ -516,9 +522,10 @@ internal static class ArenaSceneAssembler
         var fullOffset = ctx.Kind == ArenaMapKind.Interior ? baseOffset * 8 : baseOffset * 32 - 8;
         var yOffset = fullOffset / ArenaUnitsPerVoxel;
 
-        // Orientation (two bits above the texture index): 0 north, 4 west, 8 south, C east — the
-        // reference's table; retail data fixes the axis (0/8 on the row axis, 4/C on the column
-        // axis) but not which end of it.
+        // Orientation (two bits above the texture index): 0 north, 4 west, 8 south, C east. Read
+        // from the executable: ACD.EXE takes bits 6-7 of the voxel word at 0000:CD4C and draws
+        // entry 4 + orientation of its face table (DGROUP:D74A), the voxel's -z (north), +x (west),
+        // +z (south) and -x (east) edge (docs/formats/arena-orientation-20261007.md).
         var face = ((map1 & 0x00C0) >> 4) switch
         {
             0x0 => Face.North,
@@ -621,8 +628,9 @@ internal static class ArenaSceneAssembler
         {
             Face.North => (c, r - 1),
             Face.South => (c, r + 1),
-            // Columns increase WESTWARD (the reference's original-frame convention), so the west
-            // neighbour is column + 1.
+            // Columns increase WESTWARD (read from the executable: the face choice at 0000:CB20
+            // pairs the west face with the neighbor at column + 1), so the west neighbor is
+            // column + 1.
             Face.West => (c + 1, r),
             Face.East => (c - 1, r),
             _ => (c, r)
