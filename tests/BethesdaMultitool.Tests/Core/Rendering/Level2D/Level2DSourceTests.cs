@@ -1,6 +1,7 @@
 using System.Text;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Rendering.Level2D;
+using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Rendering.Level2D;
@@ -54,6 +55,45 @@ public sealed class Level2DSourceTests
         return ArenaMifFile.Parse([.. bytes], "TESTMAP.MIF");
     }
 
+    /// <summary>A 2 x 1 map whose FLOR plane holds <paramref name="column0" /> then <paramref name="column1" />.</summary>
+    private static ArenaMifFile TwoColumnFloor(ushort column0, ushort column1)
+    {
+        byte[] plane = [(byte)column0, (byte)(column0 >> 8), (byte)column1, (byte)(column1 >> 8)];
+        var payload = new List<byte> { (byte)plane.Length, 0 };
+        payload.AddRange(LzhufTestEncoder.Compress(plane));
+
+        var bytes = new List<byte>(Header(2, 1));
+        bytes.AddRange(Chunk("LEVL", Chunk("FLOR", payload)));
+        return ArenaMifFile.Parse([.. bytes], "TWOCOL.MIF");
+    }
+
+    private static (byte R, byte G, byte B) Pixel(Level2DRender render, int x, int y = 0)
+    {
+        var offset = (y * render.Width + x) * VoxelLayerRasterizer.BytesPerPixel;
+        return (render.Rgba[offset], render.Rgba[offset + 1], render.Rgba[offset + 2]);
+    }
+
+    /// <summary>
+    ///     MIF columns run EAST TO WEST (ACD.EXE's automap at 0000:2F6D draws column c at screen x =
+    ///     25 + 3(A880 + 59 - c)), so with north up and east right the image's LEFT pixel shows the last column and its
+    ///     right pixel column 0.
+    /// </summary>
+    /// <remarks>Control: the pre-2026-10-08 drawing (pixel x = column x) puts id 1 on the left and fails both.</remarks>
+    [Fact]
+    public void EastIsDrawnOnTheRight_AsTheGamesAutomapDoes()
+    {
+        var map = TwoColumnFloor(1, 2);
+        Assert.Equal(1, map.Levels[0].Floor[0]);
+        Assert.Equal(2, map.Levels[0].Floor[1]);
+
+        var render = Assert.NotNull(ArenaMapLevel2DSource.ForMifLevel(map, 0).Render(Level2DLayer.Floor));
+
+        Assert.Equal(2, render.Width);
+        Assert.NotEqual(VoxelLayerRasterizer.ColorFor(1), VoxelLayerRasterizer.ColorFor(2));
+        Assert.Equal(VoxelLayerRasterizer.ColorFor(2), Pixel(render, 0));
+        Assert.Equal(VoxelLayerRasterizer.ColorFor(1), Pixel(render, 1));
+    }
+
     [Fact]
     public void OnlyAuthoredPlanesAreListed()
     {
@@ -75,7 +115,7 @@ public sealed class Level2DSourceTests
 
         var render = Assert.NotNull(source.Render(Level2DLayer.Floor));
         var (expected, width, height, _) = VoxelLayerRasterizer.Rasterize(
-            map.Width, map.Depth, 1, (x, z) => ArenaMifLevel.VoxelAt(floor, map.Width, x, z));
+            map.Width, map.Depth, 1, (x, z) => ArenaMifLevel.VoxelAt(floor, map.Width, map.Width - 1 - x, z));
 
         Assert.Equal(width, render.Width);
         Assert.Equal(height, render.Height);

@@ -10,6 +10,9 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///         author comes back as null — a caller must render nothing, not an error, because most
 ///         levels leave <c>MAP2</c> empty.
 ///     </para>
+///     <para>
+///         Drawn as the game's automap shows it: north up, EAST RIGHT (see <see cref="RasterizeAutomap" />).
+///     </para>
 /// </summary>
 internal sealed class ArenaMapLevel2DSource : ILevel2DSource
 {
@@ -44,9 +47,33 @@ internal sealed class ArenaMapLevel2DSource : ILevel2DSource
             return null;
         }
 
-        var (pixels, width, height, _) = VoxelLayerRasterizer.Rasterize(
-            _width, _depth, _scale, (x, z) => ArenaMifLevel.VoxelAt(voxels, _width, x, z));
+        var (pixels, width, height, _) = RasterizeAutomap(voxels, _width, _depth, _scale);
         return new Level2DRender(width, height, pixels);
+    }
+
+    /// <summary>
+    ///     Rasterizes one Arena plane (a MIF level, an RMD chunk, generated planes or a wilderness block grid) the way
+    ///     the game's automap shows it: north up and east right.
+    /// </summary>
+    /// <remarks>
+    ///     A plane column (<c>x &gt;&gt; 7</c>) runs EAST TO WEST and a row (<c>z &gt;&gt; 7</c>) north to south, read
+    ///     from ACD.EXE v1.07 and checked on v1.06 and v1.04: the automap at 0000:2F6D draws column c at screen x =
+    ///     25 + 3(A880 + 59 - c) and row r at screen y = 40 + 3(r - A882)
+    ///     (<c>docs/formats/arena-orientation-20261007.md</c>). So image column x shows plane column
+    ///     <c>width - 1 - x</c> and image row y shows plane row y. Until 2026-10-08 every Arena map PNG and the
+    ///     Explore map pane drew column 0 on the LEFT, the game's mirror image (east on the left).
+    /// </remarks>
+    /// <param name="voxels">The plane, row-major, <paramref name="width" /> ids per row.</param>
+    /// <param name="width">Columns.</param>
+    /// <param name="depth">Rows.</param>
+    /// <param name="scale">Pixels per voxel edge.</param>
+    /// <returns>The RGBA pixels, the image size and the number of distinct ids the plane uses.</returns>
+    public static (byte[] Pixels, int Width, int Height, int DistinctVoxels) RasterizeAutomap(
+        ushort[] voxels, int width, int depth, int scale)
+    {
+        ArgumentNullException.ThrowIfNull(voxels);
+        return VoxelLayerRasterizer.Rasterize(
+            width, depth, scale, (x, z) => ArenaMifLevel.VoxelAt(voxels, width, width - 1 - x, z));
     }
 
     /// <summary>Wraps one level of a <c>.MIF</c>.</summary>
