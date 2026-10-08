@@ -18,10 +18,11 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 ///     textures, plus lock, trigger and start-target tables.
 ///     <para>
 ///         The voxel layers are LZHUF (compression type 08) streams of little-endian 16-bit voxel
-///         ids, row-major, west-to-east within a north-to-south row. A .MIF alone describes a
-///         dungeon or a single city block; whole cities and the wilderness are assembled at
-///         runtime from tables inside the game executable, so a map viewer built on .MIF sees real
-///         geometry but not a complete city.
+///         ids, row-major: rows run north to south and, within a row, columns run EAST to WEST
+///         (column 0 is the east edge; read from the executable, see <see cref="Width" />). A .MIF
+///         alone describes a dungeon or a single city block; whole cities and the wilderness are
+///         assembled at runtime from tables inside the game executable, so a map viewer built on
+///         .MIF sees real geometry but not a complete city.
 ///     </para>
 /// </summary>
 internal sealed class ArenaMifFile
@@ -53,10 +54,23 @@ internal sealed class ArenaMifFile
     /// <summary>Logical file name this map was parsed from.</summary>
     public string Name { get; }
 
-    /// <summary>Map width in voxels (west-to-east). Shared by every level.</summary>
+    /// <summary>
+    ///     Map width in voxels: the column count, the words in one row. Shared by every level.
+    ///     Columns run EAST to WEST (column 0 is the east edge): the game's column is x / 128 and
+    ///     its +x is west. Read from the executable on 2026-10-07 (ACD.EXE v1.07, A.EXE v1.06 and
+    ///     v1.04 agree): the plane copy writes MHDR+21 words per row into memory rows of pitch 0x100
+    ///     (v1.07 0000:EB53), the lookup indexes row * 256 + column * 2 with column = x >> 7
+    ///     (0000:F697), moving at heading h adds (sin h, cos h) to (x, z) (0000:F8E1), and the
+    ///     compass (0000:4D7C over SLIDER.IMG) reads E at heading 0x180, the heading that moves -x.
+    ///     See <c>docs/formats/arena-orientation-20261007.md</c>.
+    /// </summary>
     public int Width { get; }
 
-    /// <summary>Map depth in voxels (north-to-south). Shared by every level.</summary>
+    /// <summary>
+    ///     Map depth in voxels: the row count (MHDR+23). Shared by every level. Rows run NORTH to
+    ///     SOUTH (row 0 is the north edge): the game's row is z / 128, and heading 0x100, which its
+    ///     compass reads as N, moves -z.
+    /// </summary>
     public int Depth { get; }
 
     /// <summary>Level the player enters on.</summary>

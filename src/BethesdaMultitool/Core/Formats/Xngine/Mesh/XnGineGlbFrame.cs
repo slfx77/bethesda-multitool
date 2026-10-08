@@ -20,8 +20,12 @@ internal enum XnGineGlbFrame
     ///     Arena's voxel levels (<c>ArenaSceneAssembler</c>), which are not XnGine meshes: Y negated alone,
     ///     F = diag(1, -1, 1), and every triangle's second and third index exchanged so its winding survives the
     ///     reflection. <c>ArenaSceneAssembler</c> builds its levels so that this map gives its documented compass frame
-    ///     (+X east, +Z south, +Y up). The XnGine readings above do not cover Arena, whose display chirality has not
-    ///     been read from its executable, so its export keeps the map it was built for.
+    ///     (+X east, +Z south, +Y up). Arena's display chirality was read from its executable on 2026-10-07 (ACD.EXE
+    ///     v1.07, A.EXE v1.06 and v1.04 agree; <c>docs/formats/arena-orientation-20261007.md</c>): the native frame is
+    ///     +x west, +y down, +z south, and the game shows it right-handed (facing north, east is drawn on the right;
+    ///     rotation 0000:93BC, projection 0000:ADD4). The compass frame is a proper rotation of it, so this export is a
+    ///     proper image of the level as the game shows it, not a mirror. (Building in the native frame and exporting
+    ///     through <see cref="HalfTurnAboutX" /> would also be proper and would only turn the level 180 degrees about Y.)
     /// </summary>
     ArenaYFlip
 }
