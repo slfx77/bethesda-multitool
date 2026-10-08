@@ -73,7 +73,8 @@ public sealed class ArenaWorldSourceTests
         var odd = Entry(catalog, "arena/mif/ODD.MIF");
         Assert.Equal(WorldCapabilities.None, odd.Capabilities);
         Assert.Equal(ArenaWorldFamilies.OtherGroup, odd.GroupId);
-        Assert.StartsWith("ODD.MIF: ", odd.Detail, StringComparison.Ordinal);
+        Assert.Equal("ODD.MIF", odd.Detail);
+        Assert.False(string.IsNullOrWhiteSpace(odd.UnavailableReason));
 
         var chunk = Entry(catalog, "arena/rmd/WILD001.RMD");
         Assert.Equal(WorldEntryKind.Wilderness, chunk.Kind);
@@ -82,11 +83,13 @@ public sealed class ArenaWorldSourceTests
         var town = Entry(catalog, "arena/location/0:9");
         Assert.Equal("Abcdef", town.Label);
         Assert.Equal(WorldCapabilities.None, town.Capabilities);
-        Assert.Contains(source.GeneratorUnavailableReason, town.Detail, StringComparison.Ordinal);
+        Assert.Contains(source.GeneratorUnavailableReason, town.UnavailableReason, StringComparison.Ordinal);
+        Assert.DoesNotContain(source.GeneratorUnavailableReason, town.Detail, StringComparison.Ordinal);
         Assert.Equal(WorldCapabilities.None, Entry(catalog, "arena/location/8:0").Capabilities);
         var random = Entry(catalog, "arena/location/3:40");
         Assert.Equal(WorldCapabilities.None, random.Capabilities);
-        Assert.Equal(ArenaWorldCatalogBuilder.RandomDungeonReason, random.Detail);
+        Assert.Equal(ArenaWorldCatalogBuilder.RandomDungeonReason, random.UnavailableReason);
+        Assert.Null(random.Detail);
         Assert.True(source.TryGetTarget(random.Id, out var randomTarget));
         Assert.Null(randomTarget.Document);
         Assert.Equal(ArenaWorldCatalogBuilder.RandomDungeonReason, randomTarget.UnavailableReason);

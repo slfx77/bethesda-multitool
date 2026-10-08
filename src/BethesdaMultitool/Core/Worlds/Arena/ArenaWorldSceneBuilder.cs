@@ -31,6 +31,14 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 /// </remarks>
 internal static class ArenaWorldSceneBuilder
 {
+    /// <summary>
+    ///     Arena's walk metrics in its own units: the eye 60 native units above the floor (A.EXE stores 0x3C at C3D2 when
+    ///     the player stands, 0000:A24A and 0000:A287, v1.07); every other constant is the Shared default unscaled,
+    ///     Arena's 128 units per voxel being close to Bethesda's 128 per 6 feet (step, speeds and jump are not traced).
+    /// </summary>
+    private static readonly CameraMotionOptions WalkMotion =
+        new(ArenaWorldFrame.WorldUp, eyeHeight: ArenaVoxelCollision.DefaultEyeHeight);
+
     /// <summary>Builds the scene of a loaded level.</summary>
     /// <param name="level">The level.</param>
     /// <param name="content">The provider that resolves the instance's model key.</param>
@@ -49,7 +57,8 @@ internal static class ArenaWorldSceneBuilder
             Instances = [geometry],
             StartPose = StartPose(level, collision),
             Collision = collision,
-            Content = content
+            Content = content,
+            MotionOptions = WalkMotion
         };
     }
 

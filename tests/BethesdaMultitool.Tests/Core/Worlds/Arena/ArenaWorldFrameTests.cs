@@ -122,27 +122,31 @@ public sealed class ArenaWorldFrameTests
     }
 
     /// <summary>
-    ///     The grid numbers rows as the game does and columns from the WEST edge (Shared's grid cannot invert columns):
-    ///     voxel (0, 0) is grid cell (2, 0) on a 3-wide level, every voxel round-trips, every cell covers its voxel's
-    ///     rectangle, and the grid draws no labels.
+    ///     The grid's cells are the game's own (column, row): its origin is the level's east edge and its columns are
+    ///     inverted, so every voxel's center lies in the cell of the same numbers, that cell covers the voxel's
+    ///     rectangle, and labels draw at the default threshold.
     /// </summary>
+    /// <remarks>Control: an upright grid at the west edge numbers voxel (0, 0) as cell (2, 0).</remarks>
     [Fact]
-    public void Grid_RowsAreTheGamesAndColumnsCountFromTheWestEdge()
+    public void Grid_CellsAreTheGamesColumnsAndRows()
     {
-        var grid = ArenaWorldFrame.Grid();
+        var grid = ArenaWorldFrame.Grid(Width);
 
-        Assert.True(grid.TryGetCell(ArenaWorldFrame.VoxelCenter(Width, 0, 0), out var cell));
-        Assert.Equal(new MapGridCell(2, 0), cell);
-        Assert.True(double.IsPositiveInfinity(grid.LabelMinimumScale));
+        Assert.True(grid.InvertColumns);
+        Assert.Equal(0d, grid.LabelMinimumScale);
         for (var row = 0; row < Depth; row++)
         {
             for (var column = 0; column < Width; column++)
             {
-                var voxelCell = ArenaWorldFrame.ToGridCell(Width, column, row);
-                Assert.Equal((column, row), ArenaWorldFrame.ToVoxel(Width, voxelCell));
-                Assert.Equal(ArenaWorldFrame.VoxelBounds(Width, column, row), grid.GetCellBounds(voxelCell));
+                Assert.True(grid.TryGetCell(ArenaWorldFrame.VoxelCenter(Width, column, row), out var cell));
+                Assert.Equal(new MapGridCell(column, row), cell);
+                Assert.Equal(ArenaWorldFrame.VoxelBounds(Width, column, row), grid.GetCellBounds(cell));
             }
         }
+
+        var upright = new MapGrid(new MapPoint(0, 0), ArenaWorldFrame.UnitsPerVoxel, ArenaWorldFrame.UnitsPerVoxel);
+        Assert.True(upright.TryGetCell(ArenaWorldFrame.VoxelCenter(Width, 0, 0), out var uprightCell));
+        Assert.Equal(new MapGridCell(Width - 1, 0), uprightCell);
     }
 
     /// <summary>
