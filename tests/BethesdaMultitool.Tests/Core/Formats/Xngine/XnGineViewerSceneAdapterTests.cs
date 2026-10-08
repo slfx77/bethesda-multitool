@@ -21,6 +21,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.Xngine;
 ///         <see cref="ToViewerScene_ShowsTheSameModelAsTheGlbExport_NotItsMirrorImage" /> checks that on a chiral
 ///         fixture through both writers.
 ///     </para>
+///     <para>
+///         ⚑ Arena's voxel levels state their own frame (<see cref="XnGineGlbFrame.ArenaYFlip" />) in both writers too:
+///         <see cref="ToViewerScene_ArenaFrame_ShowsTheArenaGlbAndConjugatesByItsOwnMap" /> pins the map, and
+///         <c>ArenaDisplayFrameTests</c> pins the whole pane route on a synthetic level.
+///     </para>
 /// </summary>
 public sealed class XnGineViewerSceneAdapterTests
 {
@@ -91,6 +96,36 @@ public sealed class XnGineViewerSceneAdapterTests
         }
 
         Assert.DoesNotContain(glb, p => p == new Vector3(0, 0, 3));
+    }
+
+    [Fact]
+    public void ToViewerScene_ArenaFrame_ShowsTheArenaGlbAndConjugatesByItsOwnMap()
+    {
+        // An Arena-stored point (x, y, z) is the compass point (x, -y, z) (+X east, +Y up, +Z south) that the Arena GLB
+        // writes. The pane writes (x, -z, -y), which the NIF export's own turn ((x, y, z) -> (x, z, -y)) carries to
+        // (x, -y, z): the GLB, point for point. By hand for the stored point (1, -2, 3), one east, two up and three
+        // south: viewer (1, -3, 2), glTF (1, 2, 3). The XnGine rotation, which Arena used until 2026-10-07, writes
+        // viewer (1, 3, 2) and glTF (1, 2, -3), the mirror image. The placement (0, -2, 5), two up and five south, is
+        // conjugated by the same map, which is exact and its own inverse: a viewer translation of (0, -5, 2).
+        var mesh = Mesh(At(1, -2, 3), At(0, 0, 0), At(1, 0, 0));
+        var placement = Matrix4x4.CreateTranslation(0, -2, 5);
+
+        var scene = XnGineViewerSceneAdapter.ToViewerScene("ARENA", [new XnGineMeshInstance(mesh, placement, "level")],
+            textureFor: null, frame: XnGineGlbFrame.ArenaYFlip);
+
+        var part = Assert.Single(scene.MeshParts);
+        var positions = part.Submesh.Positions;
+        Assert.Equal(new Vector3(1, -3, 2), new Vector3(positions[0], positions[1], positions[2]));
+        var shown = GltfCoordinateAdapter.ConvertPosition(new Vector3(positions[0], positions[1], positions[2]));
+        Assert.Equal(1f, shown.X, 5);
+        Assert.Equal(2f, shown.Y, 5);
+        Assert.Equal(3f, shown.Z, 5);
+        Assert.Equal(new Vector3(1, -3, 2), XnGineViewerSceneAdapter.ToViewerSpace(new Vector3(1, -2, 3),
+            XnGineGlbFrame.ArenaYFlip));
+
+        // The stored order is kept: the map undoes the reflection the Arena assembly stored its faces through.
+        Assert.Equal<ushort[]>([0, 1, 2], part.Submesh.Triangles);
+        Assert.Equal(new Vector3(0, -5, 2), scene.Nodes[1].LocalTransform.Translation);
     }
 
     [Fact]

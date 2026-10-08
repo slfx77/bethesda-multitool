@@ -129,10 +129,12 @@ internal sealed record ArenaSceneAssembly(
 ///     Turns one Arena level — its FLOR, MAP1 and MAP2 planes plus the .INF that names its
 ///     textures — into a textured voxel mesh.
 ///     <para>
-///         <b>Frame.</b> One voxel is one unit. Geometry is built in the XnGine <b>Y-DOWN</b>
-///         space every other classic assembler here uses, so the GLB exporter's Y flip and the
-///         viewer adapter's rotation both apply unchanged. Read in the glTF Y-up frame that
-///         produces: <b>+X is EAST, +Z is SOUTH, +Y is up</b>; row <c>r</c> spans
+///         <b>Frame.</b> One voxel is one unit. Each face is built in a glTF-style Y-up compass
+///         frame and stored in the XnGine <b>Y-DOWN</b> space every other classic assembler here
+///         uses by negating Y alone, its corner order kept (<c>Emit</c>). Both consumers state
+///         <see cref="XnGineGlbFrame.ArenaYFlip" />, which negates Y again and keeps the order: the
+///         GLB exporter writes the build frame itself, and the viewer adapter that frame turned into
+///         its Z-up basis. In the build frame <b>+X is EAST, +Z is SOUTH, +Y is up</b>; row <c>r</c> spans
 ///         <c>z ∈ [r, r+1]</c> and column <c>c</c> spans <c>x ∈ [Width-1-c, Width-c]</c>, so column 0
 ///         is the EAST edge, as in the game (read from its executable, below). That is a right-handed
 ///         compass frame, which is what keeps the level from coming out mirrored.
@@ -779,11 +781,15 @@ internal static class ArenaSceneAssembler
         }
 
         /// <summary>
-        ///     Appends a quad given in the glTF Y-up frame. Converted into XnGine Y-down space by
-        ///     negating Y with the vertex order kept: the mirror flips the right-hand normal, and
-        ///     the GLB exporter's own Y flip plus winding reversal undoes exactly that (the frame
-        ///     Arena keeps, <c>XnGineGlbFrame.ArenaYFlip</c>; the other XnGine games now take the
-        ///     proper half turn about X).
+        ///     Appends a quad given in the build frame (Y up), counter-clockwise seen from the side
+        ///     it fronts. Stored in XnGine Y-down space by negating Y with the vertex order kept, so
+        ///     a stored face runs clockwise about its stored normal: the reflection reverses the
+        ///     right-hand normal and nothing here reverses it back. <see cref="XnGineGlbFrame.ArenaYFlip" />
+        ///     negates Y again and keeps the order, which restores the face exactly as it was built,
+        ///     in the GLB exporter and the viewer adapter alike. ⛔ Until 2026-10-07 the exporter
+        ///     also exchanged each triangle's second and third corner, an extra reversal that fronted
+        ///     every exported face away from its normal, and the viewer adapter read these faces
+        ///     through the XnGine rotation, which mirrored the level and kept the reflected order.
         /// </summary>
         private void Emit(int slot, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
         {
