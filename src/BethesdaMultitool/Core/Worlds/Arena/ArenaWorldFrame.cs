@@ -25,10 +25,9 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         The map plane's normal, cross(vertical, horizontal), is +Y, world up.
 ///     </para>
 ///     <para>
-///         <b>Grid.</b> <see cref="MapGrid" /> numbers columns toward map +X and has no column inversion, so a grid cell's
-///         column is <c>W - 1 - c</c>, the voxel's distance from the WEST edge, not the game's column; its rows are the game's.
-///         <see cref="ToVoxel" /> and <see cref="ToGridCell" /> convert, and the grid carries no labels until Shared can
-///         invert columns (<c>shared-contract-gaps.md</c>).
+///         <b>Grid.</b> The grid's origin is the level's EAST edge and its columns are inverted (Shared
+///         <see cref="MapGrid.InvertColumns" />), so a grid cell is the game's own (column, row) and its labels and
+///         the cursor readout print the numbers the game uses ("Your position is %d, %d", 0000:4964).
 ///     </para>
 ///     <para>
 ///         <b>Heading.</b> 512 steps per turn; 0 faces south, 0x80 west, 0x100 north and 0x180 east, increasing clockwise
@@ -106,31 +105,14 @@ internal static class ArenaWorldFrame
         return new MapPoint(point.X, point.Z);
     }
 
-    /// <summary>The voxel grid: one cell per voxel, rows as the game numbers them, no labels (see the type remarks).</summary>
+    /// <summary>The voxel grid: one cell per voxel, numbered as the game numbers its columns and rows.</summary>
+    /// <param name="width">The level's width in voxels; the grid's origin is its east edge.</param>
     /// <returns>The grid.</returns>
-    public static MapGrid Grid()
+    public static MapGrid Grid(int width)
     {
-        return new MapGrid(new MapPoint(0, 0), UnitsPerVoxel, UnitsPerVoxel, invertRows: false,
-            labelMinimumScale: double.PositiveInfinity);
-    }
-
-    /// <summary>The game's voxel of a grid cell: column W - 1 - cell column, row cell row.</summary>
-    /// <param name="width">The level's width in voxels.</param>
-    /// <param name="cell">A cell of <see cref="Grid" />.</param>
-    /// <returns>The voxel column and row.</returns>
-    public static (int Column, int Row) ToVoxel(int width, MapGridCell cell)
-    {
-        return (width - 1 - cell.Column, cell.Row);
-    }
-
-    /// <summary>The grid cell of a voxel (the inverse of <see cref="ToVoxel" />).</summary>
-    /// <param name="width">The level's width in voxels.</param>
-    /// <param name="column">The voxel column.</param>
-    /// <param name="row">The voxel row.</param>
-    /// <returns>The cell.</returns>
-    public static MapGridCell ToGridCell(int width, int column, int row)
-    {
-        return new MapGridCell(width - 1 - column, row);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        return new MapGrid(new MapPoint((double)width * UnitsPerVoxel, 0), UnitsPerVoxel, UnitsPerVoxel,
+            invertColumns: true);
     }
 
     /// <summary>The voxel under a document (or map) position, or false outside the level.</summary>

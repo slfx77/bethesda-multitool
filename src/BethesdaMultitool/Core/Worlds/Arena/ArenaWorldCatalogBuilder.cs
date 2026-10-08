@@ -241,7 +241,7 @@ internal static class ArenaWorldCatalogBuilder
                                 string.Create(CultureInfo.InvariantCulture, $"Random dungeon (slot {slot.Slot})"),
                                 WorldEntryKind.Interior, groupId, WorldCapabilities.None, generation)
                             {
-                                Detail = RandomDungeonReason
+                                UnavailableReason = RandomDungeonReason
                             },
                             null, RandomDungeonReason);
                     }
@@ -258,7 +258,7 @@ internal static class ArenaWorldCatalogBuilder
                 var reason = map.Refusal ?? "the map holds no level";
                 AddEntry(new WorldEntry(entryId, stem, WorldEntryKind.Other, groupId, WorldCapabilities.None, generation)
                 {
-                    Detail = map.FileName + ": " + reason
+                    Detail = map.FileName, UnavailableReason = reason
                 }, null, reason);
                 return;
             }
@@ -315,7 +315,7 @@ internal static class ArenaWorldCatalogBuilder
                 AddEntry(new WorldEntry(entryId, slot.Name, WorldEntryKind.Exterior, groupId, WorldCapabilities.None,
                     generation)
                 {
-                    Detail = detail + "; " + reason
+                    Detail = detail, UnavailableReason = reason
                 }, null, reason);
                 return;
             }
@@ -374,7 +374,7 @@ internal static class ArenaWorldCatalogBuilder
                 AddEntry(new WorldEntry(entryId, slot.Name, WorldEntryKind.Interior, groupId, WorldCapabilities.None,
                     generation)
                 {
-                    Detail = kindLabel + "; " + reason
+                    Detail = kindLabel, UnavailableReason = reason
                 }, null, reason);
                 return;
             }

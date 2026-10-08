@@ -116,7 +116,7 @@ internal static class ArenaWorldMapBuilder
         var domain = new InspectionDomain(sourceIdentity, generation, level.Document.Id, typeof(ArenaWorldMapBuilder),
             MarkerGranularity, markers.Count);
         var document = new MapDocument(domain, ArenaWorldFrame.Coordinates(level.Document.Id),
-            ArenaWorldFrame.Bounds(planes.Width, planes.Depth), layers, ArenaWorldLegend.Legend, ArenaWorldFrame.Grid());
+            ArenaWorldFrame.Bounds(planes.Width, planes.Depth), layers, ArenaWorldLegend.Legend, ArenaWorldFrame.Grid(planes.Width));
         return new ArenaWorldMapResult(document, omitted);
     }
 
