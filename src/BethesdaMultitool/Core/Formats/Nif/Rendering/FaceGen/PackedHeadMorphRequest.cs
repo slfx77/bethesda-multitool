@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.FaceGen.Egm;
+
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 /// </summary>
 internal sealed class PackedHeadMorphRequest
 {
-    public required EgmParser Egm { get; init; }
+    public required EgmDocument Egm { get; init; }
     public float[]? SymmetricCoeffs { get; init; }
     public float[]? AsymmetricCoeffs { get; init; }
 }

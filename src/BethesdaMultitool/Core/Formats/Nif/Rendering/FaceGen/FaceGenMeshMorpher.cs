@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.FaceGen.Egm;
+
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 
 /// <summary>
@@ -11,10 +13,11 @@ internal static class FaceGenMeshMorpher
     ///     Applies symmetric and asymmetric EGM morphs to the largest submesh
     ///     in a renderable model, using the provided coefficients.
     ///     Positions must be in the same coordinate space as the EGM deltas (bind-pose / NIF local).
+    ///     The arithmetic is <see cref="EgmLegacyRenderAdapter.ApplyInPlace" />; when it throws, the model is unchanged.
     /// </summary>
     public static void Apply(
         NifRenderableModel model,
-        EgmParser egm,
+        EgmDocument egm,
         float[]? symmetricCoeffs,
         float[]? asymmetricCoeffs,
         bool recalculateNormals = true)
@@ -23,88 +26,11 @@ internal static class FaceGenMeshMorpher
         if (submesh == null)
             return;
 
-        var vertexCount = Math.Min(submesh.VertexCount, egm.VertexCount);
-        AccumulateDeltas(submesh.Positions, egm, symmetricCoeffs, asymmetricCoeffs, vertexCount);
+        _ = EgmLegacyRenderAdapter.ApplyInPlace(egm, submesh.Positions, submesh.VertexCount, symmetricCoeffs,
+            asymmetricCoeffs);
         if (recalculateNormals)
             RecalculateNormals(submesh);
         RecalculateBounds(model);
-    }
-
-    /// <summary>
-    ///     Computes accumulated EGM morph deltas as a flat float[] (dx,dy,dz per vertex)
-    ///     without applying to any model. Used for pre-skinning morph injection into the
-    ///     extraction pipeline, ensuring deltas are applied in bind-pose space before
-    ///     bone transforms rotate the vertices.
-    /// </summary>
-    public static float[]? ComputeAccumulatedDeltas(
-        EgmParser egm,
-        float[]? symmetricCoeffs,
-        float[]? asymmetricCoeffs,
-        int nifVertexCount)
-    {
-        var vertexCount = Math.Min(nifVertexCount, egm.VertexCount);
-        if (vertexCount <= 0)
-            return null;
-
-        var deltas = new float[vertexCount * 3];
-        AccumulateDeltas(deltas, egm, symmetricCoeffs, asymmetricCoeffs, vertexCount);
-
-        // Check if any delta is non-zero
-        for (var i = 0; i < deltas.Length; i++)
-        {
-            if (MathF.Abs(deltas[i]) > 1e-9f)
-                return deltas;
-        }
-
-        return null;
-    }
-
-    private static void AccumulateDeltas(
-        float[] target,
-        EgmParser egm,
-        float[]? symmetricCoeffs,
-        float[]? asymmetricCoeffs,
-        int vertexCount)
-    {
-        if (symmetricCoeffs != null)
-        {
-            var count = Math.Min(symmetricCoeffs.Length, egm.SymmetricMorphs.Length);
-            for (var m = 0; m < count; m++)
-            {
-                var coeff = symmetricCoeffs[m];
-                if (MathF.Abs(coeff) < 1e-7f)
-                    continue;
-
-                AddScaledDeltas(target, egm.SymmetricMorphs[m], coeff, vertexCount);
-            }
-        }
-
-        if (asymmetricCoeffs != null)
-        {
-            var count = Math.Min(asymmetricCoeffs.Length, egm.AsymmetricMorphs.Length);
-            for (var m = 0; m < count; m++)
-            {
-                var coeff = asymmetricCoeffs[m];
-                if (MathF.Abs(coeff) < 1e-7f)
-                    continue;
-
-                AddScaledDeltas(target, egm.AsymmetricMorphs[m], coeff, vertexCount);
-            }
-        }
-    }
-
-    private static void AddScaledDeltas(float[] target, EgmMorph morph, float coefficient, int vertexCount)
-    {
-        var scale = morph.Scale * coefficient;
-        var deltas = morph.Deltas;
-
-        for (var v = 0; v < vertexCount; v++)
-        {
-            var pi = v * 3;
-            target[pi] += deltas[pi] * scale;
-            target[pi + 1] += deltas[pi + 1] * scale;
-            target[pi + 2] += deltas[pi + 2] * scale;
-        }
     }
 
     private static RenderableSubmesh? FindLargestSubmesh(NifRenderableModel model)

@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using BethesdaMultitool.Core.Formats.FaceGen.Egm;
 using BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using Xunit;
@@ -13,7 +14,7 @@ public sealed class PackedHeadRuntimeParityTests
         var egm = ParseSyntheticEgm(
             2,
             [
-                new EgmMorph
+                new SyntheticMorph
                 {
                     Scale = 1f,
                     Deltas =
@@ -52,7 +53,7 @@ public sealed class PackedHeadRuntimeParityTests
         var egm = ParseSyntheticEgm(
             1,
             [
-                new EgmMorph
+                new SyntheticMorph
                 {
                     Scale = 1f,
                     Deltas = [4, 5, 6]
@@ -100,7 +101,8 @@ public sealed class PackedHeadRuntimeParityTests
         Assert.NotSame(original.PackedTriangles, clone.PackedTriangles);
     }
 
-    private static EgmParser ParseSyntheticEgm(int vertexCount, EgmMorph[] symmetricMorphs, EgmMorph[] asymmetricMorphs)
+    private static EgmDocument ParseSyntheticEgm(int vertexCount, SyntheticMorph[] symmetricMorphs,
+        SyntheticMorph[] asymmetricMorphs)
     {
         var size = 64 +
                    symmetricMorphs.Length * (4 + vertexCount * 6) +
@@ -115,10 +117,10 @@ public sealed class PackedHeadRuntimeParityTests
         WriteMorphs(bytes, ref offset, vertexCount, symmetricMorphs);
         WriteMorphs(bytes, ref offset, vertexCount, asymmetricMorphs);
 
-        return Assert.IsType<EgmParser>(EgmParser.Parse(bytes));
+        return EgmReader.Read(bytes);
     }
 
-    private static void WriteMorphs(byte[] bytes, ref int offset, int vertexCount, EgmMorph[] morphs)
+    private static void WriteMorphs(byte[] bytes, ref int offset, int vertexCount, SyntheticMorph[] morphs)
     {
         foreach (var morph in morphs)
         {
@@ -134,5 +136,13 @@ public sealed class PackedHeadRuntimeParityTests
                 offset += 6;
             }
         }
+    }
+
+    /// <summary>One synthetic mode to encode: a float32 scale and interleaved int16 XYZ deltas.</summary>
+    private sealed class SyntheticMorph
+    {
+        public required float Scale { get; init; }
+
+        public required short[] Deltas { get; init; }
     }
 }

@@ -152,7 +152,7 @@ internal static class NpcExportHeadAssembler
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Dictionary<string, EgtParser?> egtCache,
         NpcExportSettings settings,
         Dictionary<string, int>? nodeIndicesByBoneName,
@@ -313,7 +313,7 @@ internal static class NpcExportHeadAssembler
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         bool usedBaseRaceMesh,
         string? hairFilter,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
@@ -385,7 +385,7 @@ internal static class NpcExportHeadAssembler
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         bool usedBaseRaceMesh,
         string? effectiveEarTexturePath,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
@@ -491,7 +491,7 @@ internal static class NpcExportHeadAssembler
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         bool usedBaseRaceMesh,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
         Matrix4x4? bonelessAttachmentTransform)
@@ -556,7 +556,7 @@ internal static class NpcExportHeadAssembler
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         bool usedBaseRaceMesh,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
         Matrix4x4? bonelessAttachmentTransform)
@@ -636,7 +636,7 @@ internal static class NpcExportHeadAssembler
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         bool usedBaseRaceMesh,
         Dictionary<string, int>? nodeIndicesByBoneName,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
@@ -702,7 +702,7 @@ internal static class NpcExportHeadAssembler
     private static float[]? ComputeHeadPreSkinDeltas(
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         NpcExportSettings settings)
     {
         if (settings.NoEgm ||
@@ -716,7 +716,7 @@ internal static class NpcExportHeadAssembler
         var egm = NpcMeshHelpers.LoadAndCacheEgm(egmPath, meshArchives, egmCache);
         return egm == null
             ? null
-            : FaceGenMeshMorpher.ComputeAccumulatedDeltas(
+            : EgmLegacyRenderAdapter.ComputeAccumulatedDeltas(
                 egm,
                 npc.FaceGenSymmetricCoeffs,
                 npc.FaceGenAsymmetricCoeffs,

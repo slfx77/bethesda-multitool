@@ -5,13 +5,13 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
-/// <summary>Attempts optional exact head-shape routing while retaining the existing EGM parser and fallback policy.</summary>
+/// <summary>Attempts optional exact head-shape routing while retaining the existing EGM evaluation and fallback policy.</summary>
 internal static class NpcHeadMorphTargetLoader
 {
     /// <summary>Reads the explicit NIF/TRI through the existing ordered resolver and preserves actual source provenance.</summary>
     /// <param name="nifPath">The requested race/base-head NIF path.</param>
     /// <param name="triPath">The explicitly selected appearance TRI path, never guessed from a count.</param>
-    /// <param name="fullDeltas">The existing full V+K legacy EGM displacement array, left unchanged.</param>
+    /// <param name="fullDeltas">The full V+K pre-skin EGM displacement array, left unchanged.</param>
     /// <param name="archives">The existing archive/loose-file resolution owner.</param>
     /// <returns>One verified source-shape target, or null to keep the legacy no-proof route.</returns>
     internal static NifPreSkinMorphTarget? Load(string nifPath, string? triPath, float[]? fullDeltas,

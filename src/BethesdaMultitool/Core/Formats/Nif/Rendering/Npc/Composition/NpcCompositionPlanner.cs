@@ -239,9 +239,9 @@ internal static class NpcCompositionPlanner
         {
             var egmPath = Path.ChangeExtension(npc.BaseHeadNifPath, ".egm");
             var egm = NpcMeshHelpers.LoadAndCacheEgm(egmPath, meshArchives, caches.EgmFiles);
-            if (egm != null && egm.VertexCount > 0)
+            if (egm != null)
             {
-                headPreSkinMorphDeltas = FaceGenMeshMorpher.ComputeAccumulatedDeltas(
+                headPreSkinMorphDeltas = EgmLegacyRenderAdapter.ComputeAccumulatedDeltas(
                     egm,
                     npc.FaceGenSymmetricCoeffs,
                     npc.FaceGenAsymmetricCoeffs,

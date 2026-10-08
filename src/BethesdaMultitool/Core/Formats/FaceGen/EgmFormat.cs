@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Formats.FaceGen;
 ///     EGM files are always little-endian, even on Xbox 360.
 ///     Size is exact and header-computed: 64-byte header, then (sym + asym) morphs of
 ///     (4-byte float scale + vertexCount * 6 bytes of int16 XYZ deltas) each.
-///     Layout mirrors <c>Core/Formats/Nif/Rendering/FaceGen/EgmParser.cs</c>.
+///     Layout mirrors the strict reader, <c>Core/Formats/FaceGen/Egm/EgmReader.cs</c>.
 /// </summary>
 public sealed class EgmFormat : FileFormatBase
 {
