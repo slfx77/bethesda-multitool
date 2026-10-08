@@ -119,6 +119,15 @@ internal sealed class FalloutMapLevel2DSource : ILevel2DSource
     /// <summary>Integer factor the crop is box-filtered down by (1 = none).</summary>
     public int Downscale { get; }
 
+    /// <summary>
+    ///     The shared-frame x of the crop's left edge: raster column c covers frame x from
+    ///     <c>CropLeft + c * Downscale</c> (see <see cref="ToRaster" />).
+    /// </summary>
+    public int CropLeft => _minX;
+
+    /// <summary>The shared-frame y of the crop's top edge: raster row r covers frame y from <c>CropTop + r * Downscale</c>.</summary>
+    public int CropTop => _minY;
+
     /// <summary>Width of the raster this produces.</summary>
     public int Width => (FullWidth + Downscale - 1) / Downscale;
 

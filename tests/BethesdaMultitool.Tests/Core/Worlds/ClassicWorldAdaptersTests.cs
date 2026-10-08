@@ -16,15 +16,16 @@ public sealed class ClassicWorldAdaptersTests
     private static readonly BethesdaGame[] RegisteredGames =
     [
         BethesdaGame.Arena, BethesdaGame.Daggerfall, BethesdaGame.Battlespire, BethesdaGame.Redguard,
-        BethesdaGame.Shadowkey
+        BethesdaGame.Fallout1, BethesdaGame.Fallout2, BethesdaGame.FalloutTactics, BethesdaGame.Shadowkey,
+        BethesdaGame.OblivionMobile
     ];
 
     /// <summary>
-    ///     Arena, Daggerfall, Battlespire, Redguard and Shadowkey are the registered games, each finding its own adapter, and
-    ///     every registered game is a classic one (no plugin stream).
+    ///     Arena, Daggerfall, Battlespire, Redguard, Fallout 1, Fallout 2, Fallout Tactics, Shadowkey and Oblivion mobile are
+    ///     the registered games, each finding its own adapter, and every registered game is a classic one (no plugin stream).
     /// </summary>
     [Fact]
-    public void Registry_HoldsTheFiveClassicWorldGames()
+    public void Registry_HoldsTheNineClassicWorldGames()
     {
         Assert.Equal(RegisteredGames, ClassicWorldAdapters.Games.Order());
         Assert.All(ClassicWorldAdapters.Games,
@@ -37,6 +38,12 @@ public sealed class ClassicWorldAdaptersTests
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Battlespire))?.Game);
         Assert.Equal(BethesdaGame.Shadowkey,
             ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Shadowkey))?.Game);
+        Assert.Equal(BethesdaGame.OblivionMobile,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.OblivionMobile))?.Game);
+        Assert.Equal(BethesdaGame.Fallout1, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Fallout1))?.Game);
+        Assert.Equal(BethesdaGame.Fallout2, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Fallout2))?.Game);
+        Assert.Equal(BethesdaGame.FalloutTactics,
+            ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.FalloutTactics))?.Game);
         Assert.Null(ClassicWorldAdapters.Find(null));
     }
 
@@ -45,9 +52,8 @@ public sealed class ClassicWorldAdaptersTests
     ///     whatever the install root.
     /// </summary>
     [Theory]
-    [InlineData(BethesdaGame.Fallout2)]
-    [InlineData(BethesdaGame.FalloutTactics)]
-    [InlineData(BethesdaGame.OblivionMobile)]
+    [InlineData(BethesdaGame.Stormhold)]
+    [InlineData(BethesdaGame.FalloutBrotherhoodOfSteel)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
     [InlineData(BethesdaGame.Unknown)]
     public void UnregisteredGames_GetNoWorldSource(BethesdaGame game)
@@ -181,6 +187,94 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Null(source.EntryForAsset("azra_models.txt"));
         Assert.Null(source.EntryForAsset("azra.s"));
         Assert.Null(source.EntryForAsset("models.huge"));
+    }
+
+    /// <summary>
+    ///     Oblivion mobile's source reads nothing when opened either: a missing install (a JAR or the directory it was
+    ///     unpacked into) yields a source without 3D views, Oblivion mobile being a two-dimensional game, whose catalog load
+    ///     reports it; a browsed <c>.jtm</c> opens its level entry by stem, whatever its case or folder, while an atlas, a
+    ///     script, a PNG sheet, a lang table and the manifest open nothing.
+    /// </summary>
+    [Fact]
+    public async Task OblivionMobile_OpensLazily_AndMapsItsBrowsedFiles()
+    {
+        var oblivionMobile = GameProfiles.For(BethesdaGame.OblivionMobile);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-oblivion-mobile-" + Guid.NewGuid().ToString("N") + ".jar");
+
+        await using var source = ClassicWorldAdapters.TryOpen(oblivionMobile, missing, 6);
+
+        Assert.NotNull(source);
+        Assert.Same(oblivionMobile, source.Profile);
+        Assert.False(source.OffersScenes);
+        await Assert.ThrowsAsync<FileNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("oblivion-mobile/level/l01_1", source.EntryForAsset("L01_1.JTM"));
+        Assert.Equal("oblivion-mobile/level/l13_clrl", source.EntryForAsset(@"unpacked\l13_clrl.jtm"));
+        Assert.Null(source.EntryForAsset("l01_1.cml"));
+        Assert.Null(source.EntryForAsset("l01_1.scr"));
+        Assert.Null(source.EntryForAsset("ts_lvl1.png"));
+        Assert.Null(source.EntryForAsset("lang_0.txt"));
+        Assert.Null(source.EntryForAsset(@"META-INF\MANIFEST.MF"));
+    }
+
+    /// <summary>
+    ///     Fallout 1's and Fallout 2's sources read nothing when opened either: a missing install root yields a source with no
+    ///     3D views (both games are two-dimensional) whose catalog load reports it; a browsed map file opens its map entry by
+    ///     stem, whatever its case or separator, while a save's .SAV sidecar, the high-resolution patch's .edg file and a tile
+    ///     list open nothing.
+    /// </summary>
+    /// <param name="game">Fallout 1 or Fallout 2.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout1)]
+    [InlineData(BethesdaGame.Fallout2)]
+    public async Task Fallout_OpensLazily_AndMapsItsBrowsedFiles(BethesdaGame game)
+    {
+        var profile = GameProfiles.For(game);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-fallout-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(profile, missing, 6);
+
+        Assert.NotNull(source);
+        Assert.Same(profile, source.Profile);
+        Assert.False(source.OffersScenes);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("fallout/map/hallded", source.EntryForAsset(@"MAPS\HALLDED.MAP"));
+        Assert.Equal("fallout/map/arcaves", source.EntryForAsset("maps/arcaves.map"));
+        Assert.Null(source.EntryForAsset(@"SAVEGAME\SLOT01\ARCAVES.SAV"));
+        Assert.Null(source.EntryForAsset(@"MAPS\HALLDED.edg"));
+        Assert.Null(source.EntryForAsset(@"ART\TILES\TILES.LST"));
+    }
+
+    /// <summary>
+    ///     Fallout Tactics' source reads nothing when opened either: a missing install yields a source (with no 3D views,
+    ///     Fallout Tactics being a two-dimensional game) whose catalog load reports it; a browsed mission opens the entry of
+    ///     its virtual path, lower-cased with forward slashes whatever its case or separator, while a save, a tile, an
+    ///     archive, the campaign file and a bare extension open nothing.
+    /// </summary>
+    [Fact]
+    public async Task FalloutTactics_OpensLazily_AndMapsItsBrowsedMissions()
+    {
+        var tactics = GameProfiles.For(BethesdaGame.FalloutTactics);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-tactics-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(tactics, missing, 7);
+
+        Assert.NotNull(source);
+        Assert.Same(tactics, source.Profile);
+        Assert.Equal(7, source.CurrentGeneration);
+        Assert.False(source.OffersScenes);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("tactics/mission/campaigns/missions/core/mission01.mis",
+            source.EntryForAsset(@"campaigns\missions\core\mission01.mis"));
+        Assert.Equal("tactics/mission/missions/ctf/motor sports.mis",
+            source.EntryForAsset("missions/CTF/Motor Sports.MIS"));
+        Assert.Null(source.EntryForAsset(@"user\save\Snake.sav"));
+        Assert.Null(source.EntryForAsset(@"tiles\generic\floor.til"));
+        Assert.Null(source.EntryForAsset("Mis-Main_0.bos"));
+        Assert.Null(source.EntryForAsset("campaigns/bos.cam"));
+        Assert.Null(source.EntryForAsset(@"missions\.mis"));
     }
 
     /// <summary>
