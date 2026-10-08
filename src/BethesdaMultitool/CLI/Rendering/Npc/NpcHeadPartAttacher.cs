@@ -24,7 +24,7 @@ internal static class NpcHeadPartAttacher
         bool usedBaseRaceMesh,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         string? effectiveEarTexturePath,
         Matrix4x4? bonelessAttachmentTransform)
     {
@@ -140,7 +140,7 @@ internal static class NpcHeadPartAttacher
         bool usedBaseRaceMesh, string? hairFilterOverride,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Matrix4x4? bonelessAttachmentTransform)
     {
         var hairNifPath = npc.HairNifPath!;
@@ -219,7 +219,7 @@ internal static class NpcHeadPartAttacher
         bool usedBaseRaceMesh,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Matrix4x4? bonelessAttachmentTransform)
     {
         var eyeAttachmentTransform = bonelessAttachmentTransform;
@@ -306,7 +306,7 @@ internal static class NpcHeadPartAttacher
         bool usedBaseRaceMesh,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Matrix4x4? bonelessAttachmentTransform)
     {
         foreach (var partPath in npc.HeadPartNifPaths!)
@@ -371,7 +371,7 @@ internal static class NpcHeadPartAttacher
         bool usedBaseRaceMesh,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Matrix4x4? bonelessAttachmentTransform)
     {
         foreach (var item in npc.EquippedItems!)

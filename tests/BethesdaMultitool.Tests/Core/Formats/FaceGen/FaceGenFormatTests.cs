@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats;
 using BethesdaMultitool.Core.Formats.FaceGen;
+using BethesdaMultitool.Core.Formats.FaceGen.Egm;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using Xunit;
@@ -10,7 +11,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.FaceGen;
 
 /// <summary>
 ///     Tests for the FaceGen carver formats (EGM/EGT/TRI). Size math is pinned against the
-///     existing rendering-side parsers (EgmParser, EgtParser, TriParser): the computed size
+///     rendering-side readers (EgmReader, EgtParser, TriParser): the computed size
 ///     must be exactly the byte count those parsers need to parse successfully.
 /// </summary>
 public class FaceGenFormatTests
@@ -36,16 +37,18 @@ public class FaceGenFormatTests
     }
 
     [Fact]
-    public void EgmParse_SizePinnedAgainstEgmParser()
+    public void EgmParse_SizePinnedAgainstEgmReader()
     {
         // Arrange
         var data = CreateEgmFixture(7, 3, 2, out _);
         var result = new EgmFormat().Parse(data);
         Assert.NotNull(result);
 
-        // Assert - exactly EstimatedSize bytes parse; one byte fewer does not
-        Assert.NotNull(EgmParser.Parse(data.AsSpan(0, result.EstimatedSize).ToArray()));
-        Assert.Null(EgmParser.Parse(data.AsSpan(0, result.EstimatedSize - 1).ToArray()));
+        // Assert - the strict reader accepts exactly EstimatedSize bytes; one byte fewer or more is refused
+        var exact = result.EstimatedSize;
+        Assert.Equal(7, EgmReader.Read(data.AsSpan(0, exact)).VertexCount);
+        Assert.Throws<InvalidDataException>(() => EgmReader.Read(data.AsSpan(0, exact - 1)));
+        Assert.Throws<InvalidDataException>(() => EgmReader.Read(data.AsSpan(0, exact + 1)));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.FaceGen.Egm;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -90,23 +91,6 @@ internal static class NpcMeshHelpers
         return (nifData, nif);
     }
 
-    internal static EgmParser? LoadEgmFromBsa(string bsaPath, MeshArchiveSet meshArchives)
-    {
-        if (!meshArchives.TryExtractFile(bsaPath, out var data, out _))
-        {
-            Log.Warn("EGM not found in BSA: {0}", bsaPath);
-            return null;
-        }
-
-        if (data.Length == 0)
-        {
-            Log.Warn("EGM extracted but empty (0 bytes): {0}", bsaPath);
-            return null;
-        }
-
-        return EgmParser.Parse(data);
-    }
-
     internal static EgtParser? LoadEgtFromBsa(string bsaPath, MeshArchiveSet meshArchives)
     {
         if (!meshArchives.TryExtractFile(bsaPath, out var data, out _))
@@ -142,43 +126,60 @@ internal static class NpcMeshHelpers
     }
 
     /// <summary>
-    ///     Loads an EGM from BSA (with cache), applies FaceGen morphs to the model.
-    ///     Consolidates the repeated cache-check -> load -> apply pattern.
+    ///     Loads an EGM through the cache and applies its FaceGen morph in place to the model's largest submesh.
+    ///     A missing EGM leaves the model unmorphed; a refused one throws (see <see cref="LoadAndCacheEgm" />).
     /// </summary>
     internal static void LoadAndApplyEgm(
         string egmPath,
         NifRenderableModel model,
         float[]? symCoeffs, float[]? asymCoeffs,
         MeshArchiveSet meshArchives,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         bool recalculateNormals = true)
     {
-        if (!egmCache.TryGetValue(egmPath, out var egm))
-        {
-            egm = LoadEgmFromBsa(egmPath, meshArchives);
-            egmCache[egmPath] = egm;
-        }
-
+        var egm = LoadAndCacheEgm(egmPath, meshArchives, egmCache);
         if (egm != null)
         {
             Log.Debug("EGM '{0}': {1} sym + {2} asym morphs, {3} vertices",
-                egmPath, egm.SymmetricMorphs.Length, egm.AsymmetricMorphs.Length, egm.VertexCount);
+                egmPath, egm.SymmetricModes.Count, egm.AsymmetricModes.Count, egm.VertexCount);
             FaceGenMeshMorpher.Apply(model, egm, symCoeffs, asymCoeffs, recalculateNormals);
         }
     }
 
-    internal static EgmParser? LoadAndCacheEgm(
+    /// <summary>
+    ///     Returns the strict EGM document for a requested path, reading it once per cache through
+    ///     <see cref="EgmRenderSource.Read" />. Null when no archive in the set supplies the path (a warning is logged
+    ///     once, as before). A path that resolves but fails strict validation throws <see cref="InvalidDataException" />
+    ///     on every call, naming the path, the archive and the reason, so the actor fails visibly instead of rendering
+    ///     unmorphed; each refusal is also logged, for callers that skip a failed actor.
+    /// </summary>
+    internal static EgmDocument? LoadAndCacheEgm(
         string egmPath,
         MeshArchiveSet meshArchives,
-        Dictionary<string, EgmParser?> egmCache)
+        Dictionary<string, EgmRenderSource> egmCache)
     {
-        if (!egmCache.TryGetValue(egmPath, out var egm))
+        if (!egmCache.TryGetValue(egmPath, out var source))
         {
-            egm = LoadEgmFromBsa(egmPath, meshArchives);
-            egmCache[egmPath] = egm;
+            source = EgmRenderSource.Read(egmPath, meshArchives);
+            egmCache[egmPath] = source;
+            if (source.Status == EgmRenderSourceStatus.Missing)
+            {
+                Log.Warn("EGM not found in BSA: {0}", egmPath);
+            }
+            else if (source.Document is { } document)
+            {
+                Log.Debug("EGM '{0}' read from {1}: basis {2}, {3} vertices, SHA-256 {4}",
+                    egmPath, source.SourceLocator, document.BasisKey, document.VertexCount, document.SourceHash);
+            }
         }
 
-        return egm;
+        if (source.Status == EgmRenderSourceStatus.Rejected)
+        {
+            Log.Error("EGM refused by the strict reader: {0} from {1}: {2}",
+                egmPath, source.SourceLocator, source.Failure);
+        }
+
+        return source.RequireDocument();
     }
 
     /// <summary>

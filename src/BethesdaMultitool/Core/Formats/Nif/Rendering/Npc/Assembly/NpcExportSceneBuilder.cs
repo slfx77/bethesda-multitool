@@ -23,7 +23,7 @@ internal static class NpcExportSceneBuilder
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Dictionary<string, EgtParser?> egtCache,
         NpcExportSettings settings)
     {

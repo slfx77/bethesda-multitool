@@ -4,21 +4,21 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 
 /// <summary>
-///     Reusable caches shared across NPC composition passes: parsed EGM/EGT morph files and resolved skeleton plans,
-///     keyed by path.
+///     Reusable caches shared across NPC composition passes: strict EGM lookups (documents, misses and refusals), parsed
+///     EGT morph files and resolved skeleton plans, keyed by path.
 /// </summary>
 internal sealed class NpcCompositionCaches
 {
     public NpcCompositionCaches()
         : this(
-            new Dictionary<string, EgmParser?>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, EgmRenderSource>(StringComparer.OrdinalIgnoreCase),
             new Dictionary<string, EgtParser?>(StringComparer.OrdinalIgnoreCase),
             new Dictionary<string, CachedNpcSkeletonPlan?>(StringComparer.OrdinalIgnoreCase))
     {
     }
 
     public NpcCompositionCaches(
-        Dictionary<string, EgmParser?> egmFiles,
+        Dictionary<string, EgmRenderSource> egmFiles,
         Dictionary<string, EgtParser?> egtFiles,
         Dictionary<string, CachedNpcSkeletonPlan?> skeletonPlans)
     {
@@ -27,7 +27,7 @@ internal sealed class NpcCompositionCaches
         SkeletonPlans = skeletonPlans;
     }
 
-    public Dictionary<string, EgmParser?> EgmFiles { get; }
+    public Dictionary<string, EgmRenderSource> EgmFiles { get; }
 
     public Dictionary<string, EgtParser?> EgtFiles { get; }
 

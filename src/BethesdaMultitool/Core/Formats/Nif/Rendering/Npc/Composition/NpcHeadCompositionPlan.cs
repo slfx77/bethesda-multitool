@@ -42,7 +42,7 @@ internal sealed class NpcHeadCompositionPlan
 
     public float[]? HeadPreSkinMorphDeltas { get; init; }
 
-    /// <summary>Optional geometry-routing proof; the coefficient basis and arithmetic remain on the existing legacy path.</summary>
+    /// <summary>Optional geometry-routing proof; the coefficient basis stays unverified and the arithmetic is the legacy pre-skin policy.</summary>
     public NifPreSkinMorphTarget? HeadPreSkinMorphTarget { get; init; }
 
     public string? EffectiveHeadTexturePath { get; init; }

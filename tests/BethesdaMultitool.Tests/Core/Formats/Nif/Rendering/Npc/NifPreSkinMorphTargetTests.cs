@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Security.Cryptography;
+using BethesdaMultitool.Core.Formats.FaceGen.Egm;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -150,11 +151,11 @@ public sealed class NifPreSkinMorphTargetTests
         Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), target.NifSourceHash);
     }
 
-    /// <summary>Builds the existing parser's exact nonzero V+K displacement array, preserving production coefficient policy.</summary>
+    /// <summary>Builds the production strict-reader V+K displacement array, under the production coefficient policy.</summary>
     private static float[] Deltas()
     {
-        var egm = Assert.IsType<EgmParser>(EgmParser.Parse(EgmFixture.Create()));
-        return Assert.IsType<float[]>(FaceGenMeshMorpher.ComputeAccumulatedDeltas(egm,
+        var egm = EgmReader.Read(EgmFixture.Create());
+        return Assert.IsType<float[]>(EgmLegacyRenderAdapter.ComputeAccumulatedDeltas(egm,
             Symmetric, Asymmetric, egm.VertexCount));
     }
 

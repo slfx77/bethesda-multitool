@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using BethesdaMultitool.Core.Formats.FaceGen.Egm;
 using BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
@@ -15,7 +17,7 @@ internal static class FaceGenPackedHeadMorpher
     public static void Apply(
         float[] packedPositions,
         PackedTopologyData topology,
-        EgmParser egm,
+        EgmDocument egm,
         float[]? symmetricCoeffs,
         float[]? asymmetricCoeffs)
     {
@@ -27,23 +29,23 @@ internal static class FaceGenPackedHeadMorpher
             return;
         }
 
-        Accumulate(packedPositions, topology, egm.SymmetricMorphs, symmetricCoeffs, packedVertexCount);
-        Accumulate(packedPositions, topology, egm.AsymmetricMorphs, asymmetricCoeffs, packedVertexCount);
+        Accumulate(packedPositions, topology, egm.SymmetricModes, symmetricCoeffs, packedVertexCount);
+        Accumulate(packedPositions, topology, egm.AsymmetricModes, asymmetricCoeffs, packedVertexCount);
     }
 
     private static void Accumulate(
         float[] packedPositions,
         PackedTopologyData topology,
-        EgmMorph[] morphs,
+        ReadOnlyCollection<EgmBasisMode> morphs,
         float[]? coefficients,
         int packedVertexCount)
     {
-        if (coefficients == null || morphs.Length == 0)
+        if (coefficients == null || morphs.Count == 0)
         {
             return;
         }
 
-        var count = Math.Min(coefficients.Length, morphs.Length);
+        var count = Math.Min(coefficients.Length, morphs.Count);
         for (var morphIndex = 0; morphIndex < count; morphIndex++)
         {
             var coefficient = coefficients[morphIndex];
@@ -59,7 +61,7 @@ internal static class FaceGenPackedHeadMorpher
                 continue;
             }
 
-            var deltas = morph.Deltas;
+            var deltas = morph.PackedDeltas.Span;
             var meshVertexCount = Math.Min(topology.MeshVertexCount, deltas.Length / 3);
             for (var packedVertexIndex = 0; packedVertexIndex < packedVertexCount; packedVertexIndex++)
             {

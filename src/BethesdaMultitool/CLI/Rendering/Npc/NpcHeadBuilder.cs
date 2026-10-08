@@ -27,7 +27,7 @@ internal static class NpcHeadBuilder
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
         LruCache<string, NifRenderableModel?> headMeshCache,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Dictionary<string, EgtParser?> egtCache,
         NpcRenderSettings s,
         string? hairFilterOverride = null,

@@ -28,7 +28,7 @@ internal static class NpcBodyBuilder
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
         LruCache<string, NifRenderableModel?> headMeshCache,
-        Dictionary<string, EgmParser?> egmCache,
+        Dictionary<string, EgmRenderSource> egmCache,
         Dictionary<string, EgtParser?> egtCache,
         ref Dictionary<string, Matrix4x4>? skeletonBoneCache,
         ref Dictionary<string, Matrix4x4>? poseDeltaCache,

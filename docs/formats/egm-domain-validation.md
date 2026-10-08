@@ -3,8 +3,8 @@
 The new bounded reader retains every little-endian `FREGM002` header field,
 both principal-component families, original float scales, packed XYZ shorts
 and exact source SHA-256. The geometry-basis version at byte 20 is an identity
-field, followed by forty reserved bytes. The old renderer parser treated that
-word as reserved; its APIs and behavior remain unchanged in this increment.
+field, followed by forty reserved bytes. The retired renderer parser
+(`EgmParser`, removed in P71) treated that word as reserved.
 
 The implementation uses documented facts from the primary
 [FaceGen format reference](https://facegen.com/dl/sdk/doc/manual/fileformats.html).
@@ -64,25 +64,31 @@ hashes remain separate parts of the provenance record.
 Arithmetic multiplies mode scale by coefficient, then each packed component,
 and accumulates symmetric then asymmetric modes in source order. It accepts
 finite tiny/signed coefficients without epsilon suppression or clamping.
-That is a deliberate diagnostic policy: existing `FaceGenMeshMorpher` skips
-coefficients whose magnitude is below `1e-7` and may return null for nearly
-zero accumulated results. Compatibility tests cover ordinary finite
-coefficients, and a separate tiny-coefficient control demonstrates the known
-difference. No renderer behavior is replaced under an equivalence claim.
+That is a deliberate diagnostic policy: the production render policy
+(`EgmLegacyRenderAdapter`) skips coefficients whose magnitude is below `1e-7`
+and may return null for nearly zero accumulated results. Compatibility tests
+cover ordinary finite coefficients, and a separate tiny-coefficient control
+demonstrates the known difference. No renderer behavior is replaced under an
+equivalence claim.
 
 ## Paired corpus evidence
 
-All 28 explicit loose FNV head-family TRI/EGM pairs have exact V+K agreement,
-50 symmetric modes, 30 asymmetric modes and basis key `2001060901`. Examples:
-headhuman has 1449 = 1211+238 vertices, eyes 245 = 49+196, female heads
-2289 = 1211+1078. Full packed-mode hashes and nonzero suffix counts are in an
-independent generated manifest; proprietary source bytes are not tracked.
+All 28 FNV head-family TRI/EGM pairs have exact V+K agreement, 50 symmetric
+modes, 30 asymmetric modes and basis key `2001060901`. Examples: headhuman
+has 1449 = 1211+238 vertices, eyes 245 = 49+196, female heads
+2289 = 1211+1078. The pairs are every `meshes\characters\head\*.tri` with an
+`.egm` sibling in the retail `Fallout - Meshes.bsa` (2,240 modes in all, and
+no head EGM without its TRI). That archive holds 275 EGM files, all on the
+same basis key; the DLC and update archives hold none. Proprietary source
+bytes are not tracked.
 
-The versioned shared `tools/validation/egm/inspect_pairs.py` reproduces those
-checks from an explicit directory and records source/mode hashes. It reads
-only immediate ordinary pairs, skips linked entries and reports missing or
-malformed pairs as failures. The C# corpus test separately parses the full TRI
-layout and compares all EGM mode hashes/counts with the manifest.
+The versioned shared `tools/validation/egm/inspect_pairs.py` reproduces the
+pair checks from an explicit extracted directory and records source/mode
+hashes. It reads only immediate ordinary pairs, skips linked entries and
+reports missing or malformed pairs as failures. The P71 stage's
+`egm_digests.py` (under `TestOutput/egm-production-switch-20261008/scripts/`)
+reads the archive directly and adds independent float32 morph digests; a
+numpy-free re-implementation agrees on all 112 of them.
 
 Private SHA-256 anchors:
 
@@ -92,36 +98,58 @@ Private SHA-256 anchors:
 | `eyelefthuman.egm` | `2786dd9ee171cc50ff25714c02bec4031aa81b18b0e2914a478a82c4f02d5915` |
 | `headfemale.egm` | `796e512c82240be529b5933c490f64862e432d3112a8c5e017bcb649a1aa0121` |
 
-Set `RUN_BUCKET_B=1`, `BMT_EGM_PAIR_ROOT` and `BMT_EGM_PAIR_MANIFEST` to run
-the explicit C# corpus check. Missing configuration is a skip; configured
-missing/mismatched fixtures fail. The original `EgmParser` and existing
-full-domain pre-skin displacement method are compared on these selected
-inputs, including the statistical suffix, without changing them.
+Set `RUN_BUCKET_B=1` to run `EgmCorpusTests`. It resolves the archive through
+`RealAssetPaths` (an explicit test-data root, the staged 2022 Steam build, then
+the Steam install) and skips when none exists; it no longer reads
+`BMT_EGM_PAIR_ROOT` or `BMT_EGM_PAIR_MANIFEST`. It checks the 275-file census
+digest, the 28-pair set and its 2,240 modes, and per pair the source, TRI,
+mode-payload and four morph digests through the production read path, plus the
+diagnostic shape domain's agreement with the pre-skin result on ordinary
+coefficients, including the statistical suffix.
 
-`NpcCompositionPlanner.BuildHeadPlan` already requests
-`ComputeAccumulatedDeltas(..., egm.VertexCount)` and stores the full domain in
-`HeadPreSkinMorphDeltas`; mesh extraction later consumes the visible prefix.
-That is a future integration seam. It still requires source/basis validation,
-explicit part binding and preservation of morph-before-skin behavior. No LIP
-alias, audio origin, face-animation renderer hook or Xbox-endian format support
-is introduced here.
+`NpcCompositionPlanner.BuildHeadPlan` requests
+`EgmLegacyRenderAdapter.ComputeAccumulatedDeltas(..., egm.VertexCount)` and
+stores the full domain in `HeadPreSkinMorphDeltas`; mesh extraction later
+consumes the visible prefix. Statistical-domain adoption still requires
+source/basis validation, explicit part binding and preservation of
+morph-before-skin behavior. No LIP alias, audio origin, face-animation renderer
+hook or big-endian (PlayStation 3) EGM support is introduced here.
 
-## Legacy render compatibility adapter
+## Production render path (P71)
 
-`EgmLegacyRenderAdapter.ComputeAccumulatedDeltas` evaluates a strict
-`EgmDocument` with the ordinary pre-skin policy of
-`FaceGenMeshMorpher.ComputeAccumulatedDeltas`: the destination is the
-smaller of the requested and source vertex counts, each family uses the
-shorter of its modes and its coefficients, coefficients below `1e-7` in
-magnitude are skipped, and the result is null unless a component exceeds
-`1e-9` in magnitude. For finite inputs whose sums stay finite it is
-bit-identical to the legacy evaluator, which remains unchanged as its
-oracle. Where the legacy evaluator would pass a non-finite displacement to
-the mesh, or return none at all because a NaN coefficient poisoned every
-component, the adapter fails instead. It is neither the packed-head policy
-of `FaceGenPackedHeadMorpher` nor the diagnostic shape domain above, and it
-establishes no coefficient provenance. No renderer or export path calls it
-yet: production still reads EGM through `EgmParser`.
+Since P71 the NPC render, export and GUI paths read EGM only through
+`EgmRenderSource` (the archive set's ordinary lookup, then `EgmReader`) and
+evaluate it only through `EgmLegacyRenderAdapter`. `EgmParser`, `EgmMorph`
+and the `FaceGenMeshMorpher` evaluator were removed; a frozen copy lives in
+the test project as `LegacyEgmRenderOracle`, the bit-pattern oracle.
+
+The adapter keeps the old coefficient policy: the destination is the smaller
+of the requested and source vertex counts, each family uses the shorter of
+its modes and its coefficients, coefficients below `1e-7` in magnitude are
+skipped, and each mode adds its packed components times (scale times
+coefficient). `ComputeAccumulatedDeltas` (the base head, before skinning)
+sums into a zeroed buffer and returns null unless a component exceeds `1e-9`
+in magnitude. `ApplyInPlace` (hair, eyes, face parts and head equipment)
+adds each mode's contribution directly to the part's positions, so each
+coordinate is rounded after every mode, as before. For finite inputs whose
+sums stay finite both are bit-identical to the retired evaluator. Where it
+would pass a non-finite coordinate to the mesh, or return none at all because
+a NaN coefficient poisoned every component, the adapter fails instead, and a
+failure leaves the caller's positions unchanged. It is neither the
+packed-head policy of `FaceGenPackedHeadMorpher` nor the diagnostic shape
+domain above, and it establishes no coefficient provenance.
+
+An EGM that no archive supplies keeps the old behavior: one warning, and the
+part stays unmorphed. An EGM that resolves but fails strict validation is
+cached as refused and throws on every use, naming the path, the archive and
+the reason, so the actor fails (`FAIL:` in the CLI, an error in the GUI)
+instead of rendering unmorphed. The retired parser returned null for most
+malformed files, which rendered unmorphed without a word, and accepted a
+trailing byte, a NaN scale or a zero vertex count. Every EGM in the retail
+New Vegas (PC, 1.0 retail disc and Xbox 360 builds), Fallout 3 and Oblivion
+archives passes the strict reader. The PlayStation 3 New Vegas FaceGen
+archive stores FREGM002 with big-endian header words and is refused as
+unsupported; the retired parser could not read it either.
 
 ## Authored method costs
 

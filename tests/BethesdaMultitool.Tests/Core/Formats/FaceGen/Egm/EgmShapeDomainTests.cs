@@ -91,15 +91,15 @@ public sealed class EgmShapeDomainTests
         Assert.Throws<OperationCanceledException>(() => domain.ApplyBaseDisplacements(tri.Vertices.Span, cancellation.Token));
     }
 
-    /// <summary>Ordinary finite coefficients agree with the existing pre-skin delta path on independently known values.</summary>
+    /// <summary>Ordinary finite coefficients agree with the production pre-skin evaluator on independently known values.</summary>
     [Fact]
     public void MatchesExistingPreSkinArithmeticWithoutReplacingIt()
     {
         var bytes = EgmFixture.Create();
         var tri = TriReader.Read(TriFixture.Create().Bytes, TestContext.Current.CancellationToken);
         var strict = EgmReader.Read(bytes, TestContext.Current.CancellationToken);
-        var legacy = Assert.IsType<EgmParser>(EgmParser.Parse(bytes));
-        var old = FaceGenMeshMorpher.ComputeAccumulatedDeltas(legacy, [0.5f, 2], [-0.25f], legacy.VertexCount);
+        var old = EgmLegacyRenderAdapter.ComputeAccumulatedDeltas(strict, [0.5f, 2], [-0.25f], strict.VertexCount,
+            TestContext.Current.CancellationToken);
         Assert.NotNull(old);
         var domain = EgmShapeDomain.Create(tri, strict, strict.BasisKey, [0.5f, 2], [-0.25f], TestContext.Current.CancellationToken);
         Assert.Equal(-4, old[14]);
@@ -109,6 +109,7 @@ public sealed class EgmShapeDomainTests
         }
         var tiny = EgmShapeDomain.Create(tri, strict, strict.BasisKey, [1e-8f, 0], [0], TestContext.Current.CancellationToken);
         Assert.Equal(1e-8f, tiny.Displacements.Span[0].X);
-        Assert.Null(FaceGenMeshMorpher.ComputeAccumulatedDeltas(legacy, [1e-8f, 0], [0], legacy.VertexCount));
+        Assert.Null(EgmLegacyRenderAdapter.ComputeAccumulatedDeltas(strict, [1e-8f, 0], [0], strict.VertexCount,
+            TestContext.Current.CancellationToken));
     }
 }
