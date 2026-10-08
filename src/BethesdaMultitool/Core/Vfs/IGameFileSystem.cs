@@ -6,9 +6,19 @@ namespace BethesdaMultitool.Core.Vfs;
 ///     on-disk size for loose files, the uncompressed size for BA2 entries, and the stored
 ///     (possibly compressed) payload size for BSA entries, whose true uncompressed size is only
 ///     known at extraction. <see cref="Source" /> labels where the winning copy lives (archive
-///     path or loose root) for diagnostics.
+///     path or loose root) for diagnostics. <see cref="LastWriteTimeUtc" /> is that copy's last
+///     write time when the source states one: a loose file's listing and stat do, from the file
+///     information they already read; an archive entry has none.
 /// </summary>
-public sealed record GameFileEntry(string Path, long Size, string Source);
+public sealed record GameFileEntry(string Path, long Size, string Source)
+{
+    /// <summary>
+    ///     The winning copy's last write time in UTC, or null when the source states none: an archive
+    ///     entry, and a bounded read's result, which describes the bytes read rather than restating
+    ///     the listing.
+    /// </summary>
+    public DateTime? LastWriteTimeUtc { get; init; }
+}
 
 /// <summary>
 ///     One successfully bounded payload read together with the exact layer that supplied it.

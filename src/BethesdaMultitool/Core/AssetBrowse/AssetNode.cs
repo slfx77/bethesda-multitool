@@ -5,7 +5,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     One node of the asset-browser tree: a virtual folder, or a classified leaf from an
 ///     <see cref="Vfs.IGameFileSystem" /> enumeration. Identity members (<see cref="Name" />,
-///     <see cref="VirtualPath" />, <see cref="Kind" />, <see cref="Size" />, the tree shape) are
+///     <see cref="VirtualPath" />, <see cref="Kind" />, <see cref="Size" />, <see cref="Source" />,
+///     <see cref="LastWriteTimeUtc" />, the tree shape) are
 ///     immutable once <see cref="AssetTreeBuilder" /> finishes; the only mutable state is the
 ///     tristate <see cref="IsChecked" /> display mirror updated by <see cref="AssetTreeSelection" />.
 ///     Shared checks own propagation and export selection. Not thread-safe: use the GUI dispatcher.
@@ -18,12 +19,21 @@ public sealed class AssetNode : INotifyPropertyChanged
     private bool? _isChecked = false;
 
     /// <summary>Creates one builder-owned immutable identity with an initially unchecked display value.</summary>
-    internal AssetNode(string name, string virtualPath, AssetNodeKind kind, long size)
+    /// <param name="name">The display name.</param>
+    /// <param name="virtualPath">The normalized VFS path; empty for the root.</param>
+    /// <param name="kind">The classification.</param>
+    /// <param name="size">The size the VFS reports; 0 for folders.</param>
+    /// <param name="source">The VFS label of the layer that supplies a leaf; empty for folders.</param>
+    /// <param name="lastWriteTimeUtc">A leaf's last write time when its source states one; otherwise null.</param>
+    internal AssetNode(string name, string virtualPath, AssetNodeKind kind, long size, string source = "",
+        DateTime? lastWriteTimeUtc = null)
     {
         Name = name;
         VirtualPath = virtualPath;
         Kind = kind;
         Size = size;
+        Source = source;
+        LastWriteTimeUtc = lastWriteTimeUtc;
     }
 
     /// <summary>Display name (file or folder segment; the builder's label for the root).</summary>
@@ -45,6 +55,20 @@ public sealed class AssetNode : INotifyPropertyChanged
 
     /// <summary>Leaf size as reported by the VFS (see <see cref="Vfs.GameFileEntry.Size" />); 0 for folders.</summary>
     public long Size { get; }
+
+    /// <summary>
+    ///     Where a leaf's winning copy lives, as the VFS labels it (<see cref="Vfs.GameFileEntry.Source" />): the
+    ///     archive path for an archive entry, the loose root for a loose file; empty for folders. The gallery's Details
+    ///     view names the layer from it when a source has more than one.
+    /// </summary>
+    public string Source { get; }
+
+    /// <summary>
+    ///     The winning copy's last write time in UTC when its source states one
+    ///     (<see cref="Vfs.GameFileEntry.LastWriteTimeUtc" />; a loose file's does), or null for an archive entry and
+    ///     for folders.
+    /// </summary>
+    public DateTime? LastWriteTimeUtc { get; }
 
     /// <summary>The containing folder node; null for the root.</summary>
     public AssetNode? Parent { get; private set; }

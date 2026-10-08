@@ -4,7 +4,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
 ///     Builds the asset-browser tree over an <see cref="IGameFileSystem" />: one full enumeration,
-///     virtual paths split into a synthesized folder hierarchy, leaves classified by extension.
+///     virtual paths split into a synthesized folder hierarchy, leaves classified by extension. Each
+///     leaf keeps its entry's size, source label and stated last write time.
 ///     Iterative throughout (dictionary-keyed folder creation, one explicit sort pass per folder),
 ///     so 100k+ entry mounts stay O(n log n) with no recursion-depth exposure.
 /// </summary>
@@ -44,7 +45,8 @@ public static class AssetTreeBuilder
             var lastSep = path.LastIndexOf('\\');
             var parent = lastSep < 0 ? root : GetOrCreateFolder(folders, path, lastSep);
             var name = path[(lastSep + 1)..];
-            parent.AddChild(new AssetNode(name, path, ClassifyExtension(name), entry.Size));
+            parent.AddChild(new AssetNode(name, path, ClassifyExtension(name), entry.Size, entry.Source,
+                entry.LastWriteTimeUtc));
         }
 
         foreach (var folder in folders.Values)

@@ -1,0 +1,203 @@
+namespace BethesdaMultitool.Core.AssetBrowse;
+
+/// <summary>
+///     Decides which Details columns the asset gallery shows and which of them an asset can fill, names every column for
+///     settings and resources, and places the row template's cells for a column set. Free of WinUI types so the column
+///     set is unit-testable; the GUI applies the result to its header and rows.
+///     <para>
+///         Every value a column shows is one the browser already has: the size, date and source label the tree builder
+///         copied from the VFS listing, and what the gallery's thumbnail loader publishes for a tile (a picture's or
+///         movie's <see cref="AssetImageInfo" />, a movie's duration). No column opens a file. A kind the loader does not
+///         inspect (audio, models, text, maps) fills only the columns every file has.
+///     </para>
+///     <para>
+///         The set is chosen per SOURCE, not per folder: a column appears when some file in the opened source can fill
+///         it, so the header stays put while the user moves between folders. <see cref="AssetGalleryColumn.Modified" />
+///         appears only when the source states dates (a loose folder does, an archive does not) and
+///         <see cref="AssetGalleryColumn.Source" /> only when the files come from more than one layer.
+///     </para>
+/// </summary>
+internal static class AssetGalleryColumns
+{
+    /// <summary>Every column in display order, which is the enum's declaration order.</summary>
+    internal static IReadOnlyList<AssetGalleryColumn> All { get; } = Array.AsReadOnly(Enum.GetValues<AssetGalleryColumn>());
+
+    /// <summary>The columns every file fills, which are also the columns shown before a source is open.</summary>
+    internal static IReadOnlyList<AssetGalleryColumn> Always { get; } =
+        Array.AsReadOnly(new[] { AssetGalleryColumn.Name, AssetGalleryColumn.Type, AssetGalleryColumn.Size });
+
+    /// <summary>The invariant identity of a column: the persisted sort's column and the Tag of its header and cell.</summary>
+    /// <param name="column">A defined column.</param>
+    /// <returns>A lower-case ASCII word.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The column is not defined.</exception>
+    internal static string Id(AssetGalleryColumn column) => column switch
+    {
+        AssetGalleryColumn.Name => "name",
+        AssetGalleryColumn.Modified => "modified",
+        AssetGalleryColumn.Type => "type",
+        AssetGalleryColumn.Size => "size",
+        AssetGalleryColumn.Dimensions => "dimensions",
+        AssetGalleryColumn.Frames => "frames",
+        AssetGalleryColumn.Duration => "duration",
+        AssetGalleryColumn.Source => "source",
+        _ => throw new ArgumentOutOfRangeException(nameof(column), column, "Not a Details column.")
+    };
+
+    /// <summary>Reads a column identity exactly as <see cref="Id" /> writes it; any other spelling is rejected.</summary>
+    /// <param name="id">The candidate identity, compared ordinally.</param>
+    /// <param name="column">The named column, or the first column when the identity names none.</param>
+    /// <returns>Whether the identity names a column.</returns>
+    internal static bool TryParseId(string? id, out AssetGalleryColumn column)
+    {
+        foreach (var candidate in All)
+        {
+            if (string.Equals(Id(candidate), id, StringComparison.Ordinal))
+            {
+                column = candidate;
+                return true;
+            }
+        }
+
+        column = default;
+        return false;
+    }
+
+    /// <summary>The resource prefix of a column's header caption, bound to the caption TextBlock's <c>.Text</c>.</summary>
+    /// <param name="column">A defined column.</param>
+    /// <returns>The <c>AssetDetails_*</c> prefix.</returns>
+    internal static string HeaderUid(AssetGalleryColumn column) => "AssetDetails_" + Validate(column).ToString();
+
+    /// <summary>The resource prefix of a column's header button: its automation name and its tooltip.</summary>
+    /// <param name="column">A defined column.</param>
+    /// <returns>The <c>AssetDetails_Sort*</c> prefix.</returns>
+    internal static string SortUid(AssetGalleryColumn column) => "AssetDetails_Sort" + Validate(column).ToString();
+
+    /// <summary>Whether one asset can fill one column, from its kind and from what its source states.</summary>
+    /// <param name="column">A defined column.</param>
+    /// <param name="node">Any node; folders are never gallery rows but answer by the same rules.</param>
+    /// <returns>
+    ///     True for name, type and size; for the date when the source stated one; for dimensions and frames when the
+    ///     thumbnail loader decodes the asset (a picture, or a movie this build plays); for duration when it is such a
+    ///     movie; for the source when the node carries a source label.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">The column is not defined.</exception>
+    internal static bool CanFill(AssetGalleryColumn column, AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return column switch
+        {
+            AssetGalleryColumn.Name or AssetGalleryColumn.Type or AssetGalleryColumn.Size => true,
+            AssetGalleryColumn.Modified => node.LastWriteTimeUtc is not null,
+            AssetGalleryColumn.Dimensions or AssetGalleryColumn.Frames => AssetThumbnailSource.CanRender(node),
+            AssetGalleryColumn.Duration => AssetVideoPosterSource.CanRender(node),
+            AssetGalleryColumn.Source => node.Source.Length > 0,
+            _ => throw new ArgumentOutOfRangeException(nameof(column), column, "Not a Details column.")
+        };
+    }
+
+    /// <summary>The columns one asset can fill, in display order: its kind's columns plus what its source states.</summary>
+    /// <param name="node">The asset.</param>
+    /// <returns>The fillable columns, always starting with name.</returns>
+    internal static IReadOnlyList<AssetGalleryColumn> Fillable(AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var columns = new List<AssetGalleryColumn>(All.Count);
+        foreach (var column in All)
+        {
+            if (CanFill(column, node))
+            {
+                columns.Add(column);
+            }
+        }
+
+        return columns.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     The columns the gallery shows for one opened source, in display order: name, type and size always; every
+    ///     kind-specific or dated column some file under <paramref name="root" /> can fill; and the source column only
+    ///     when the files carry more than one distinct source label. The walk is iterative.
+    /// </summary>
+    /// <param name="root">The opened source's tree root.</param>
+    /// <returns>The column set for the whole source.</returns>
+    internal static IReadOnlyList<AssetGalleryColumn> ForSource(AssetNode root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        var shown = new bool[All.Count];
+        foreach (var column in Always)
+        {
+            shown[(int)column] = true;
+        }
+
+        string? firstSource = null;
+        var layered = false;
+        var pending = new Stack<AssetNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            foreach (var child in node.Children)
+            {
+                pending.Push(child);
+            }
+
+            if (node.Kind == AssetNodeKind.Folder)
+            {
+                continue;
+            }
+
+            foreach (var column in All)
+            {
+                if (column != AssetGalleryColumn.Source && !shown[(int)column] && CanFill(column, node))
+                {
+                    shown[(int)column] = true;
+                }
+            }
+
+            if (node.Source.Length == 0)
+            {
+                continue;
+            }
+
+            firstSource ??= node.Source;
+            layered |= !string.Equals(firstSource, node.Source, StringComparison.Ordinal);
+        }
+
+        shown[(int)AssetGalleryColumn.Source] = layered;
+        return Array.AsReadOnly(All.Where(column => shown[(int)column]).ToArray());
+    }
+
+    /// <summary>
+    ///     Where each template cell goes for a column set: indexed by column value, the grid column the cell occupies,
+    ///     or -1 when the column is hidden.
+    /// </summary>
+    /// <param name="shown">The shown columns in their display order; each at most once.</param>
+    /// <returns>One slot per defined column.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A shown column is not defined.</exception>
+    /// <exception cref="ArgumentException">A column is shown twice.</exception>
+    internal static int[] Place(IReadOnlyList<AssetGalleryColumn> shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        var placement = new int[All.Count];
+        Array.Fill(placement, -1);
+        for (var index = 0; index < shown.Count; index++)
+        {
+            var column = Validate(shown[index]);
+            if (placement[(int)column] >= 0)
+            {
+                throw new ArgumentException("A column can be shown only once.", nameof(shown));
+            }
+
+            placement[(int)column] = index;
+        }
+
+        return placement;
+    }
+
+    /// <summary>Rejects an undefined column before it reaches a resource key or an array index.</summary>
+    /// <param name="column">The candidate column.</param>
+    /// <returns>The same column.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The column is not defined.</exception>
+    private static AssetGalleryColumn Validate(AssetGalleryColumn column) =>
+        Enum.IsDefined(column) ? column : throw new ArgumentOutOfRangeException(nameof(column), column, "Not a Details column.");
+}

@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Settings;
@@ -8,11 +9,16 @@ using Slfx77.Multitool.WinUI.Localization;
 
 namespace BethesdaMultitool;
 
-/// <summary>Composes Shared gallery/search presentation with Bethesda's exact source and export-check ownership.</summary>
+/// <summary>
+///     Composes Shared gallery/search presentation with Bethesda's exact source and export-check ownership. The List
+///     view is the Details table (<see cref="AssetGalleryTable" />): its sort orders the gallery source, so both views
+///     show it, and it persists beside the view mode.
+/// </summary>
 public sealed partial class AssetBrowserTab
 {
     private readonly Dictionary<AssetNode, AssetGalleryItem> _galleryTiles = new(ReferenceEqualityComparer.Instance);
     private AssetGalleryContextMenu? _galleryContextMenu;
+    private AssetGalleryTable? _galleryTable;
     private AssetGalleryProjection? _galleryProjection;
     private DisplayLanguage? _galleryLanguage;
     private Task _galleryInitialization = Task.CompletedTask;
@@ -36,32 +42,53 @@ public sealed partial class AssetBrowserTab
         AssetGalleryView.ThumbnailRequested += GalleryThumbnailRequested;
         AssetGalleryFilter.SearchChanged += GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed += GallerySettingsFailed;
-        _galleryContextMenu = new AssetGalleryContextMenu(AssetGalleryView.ItemsView, IsCurrentGalleryTile,
+        _galleryTable = new AssetGalleryTable(AssetGalleryHost, AssetDetailsHeader, AssetGalleryView);
+        _galleryTable.SortChanged += GallerySortChanged;
+        _galleryTable.SettingsFailed += GallerySettingsFailed;
+        _galleryContextMenu = new AssetGalleryContextMenu(AssetGalleryView, IsCurrentGalleryTile,
             () => _galleryLanguage?.Catalog);
         _galleryInitialization = InitializeGallerySettingsAsync(localization);
     }
 
-    /// <summary>Restores only this browser's view preference, preserving Thumbnail mode for a first launch.</summary>
+    /// <summary>
+    ///     Restores only this browser's view preference, preserving Thumbnail mode for a first launch, then its Details
+    ///     sort from the same workflow store.
+    /// </summary>
     /// <param name="localization">The borrowed window controller.</param>
     /// <returns>Observed initialization; persistence failure leaves browsing available.</returns>
     private async Task InitializeGallerySettingsAsync(LocalizationController localization)
     {
         BrowserViewSettings? settings = null;
+        WorkflowSettingsStore? store = null;
         try
         {
             var preferences = SettingsLocation.ForApplication("BethesdaMultitool");
-            var store = new WorkflowSettingsStore(Path.Combine(Path.GetDirectoryName(preferences)!, "workflows.json"));
+            store = new WorkflowSettingsStore(Path.Combine(Path.GetDirectoryName(preferences)!, "workflows.json"));
             settings = new BrowserViewSettings(store, "Assets.Images");
         }
         catch (Exception failure) { GallerySettingsFailed(this, failure); }
         try { await AssetGalleryFilter.InitializeAsync(AssetGalleryView, localization, settings); }
         catch (Exception failure) { GallerySettingsFailed(this, failure); }
+        if (store is null || _galleryTable is not { } table)
+        {
+            return;
+        }
+
+        try { await table.RestoreSortAsync(store); }
+        catch (Exception failure) { GallerySettingsFailed(this, failure); }
     }
 
-    /// <summary>Creates one source projection while retaining the native search text, the type filter and the shared check owner.</summary>
+    /// <summary>
+    ///     Creates one source projection while retaining the native search text, the type filter and the shared check
+    ///     owner, and shows the Details columns this source can fill.
+    /// </summary>
     private void AttachGallerySource()
     {
         _galleryProjection = new AssetGalleryProjection(_selection!, AssetGalleryFilter.Query, _kindFilter);
+        if (_session is { } session)
+        {
+            _galleryTable?.ShowColumns(AssetGalleryColumns.ForSource(session.Root));
+        }
     }
 
     /// <summary>
@@ -83,11 +110,19 @@ public sealed partial class AssetBrowserTab
         UpdateGalleryStatus();
     }
 
-    /// <summary>Changes visible references without discarding hidden tiles, checks or retained gallery focus.</summary>
+    /// <summary>
+    ///     Changes visible references, in the Details sort's order, without discarding hidden tiles, checks or retained
+    ///     gallery focus.
+    /// </summary>
     private void SynchronizeGallery()
     {
         if (_galleryProjection is not { } projection) return;
         var visible = projection.VisibleItems.Select(node => _galleryTiles[node]).ToArray();
+        if (_galleryTable is { } table)
+        {
+            visible = table.Order(visible);
+        }
+
         _updatingGallery = true;
         try
         {
@@ -165,7 +200,48 @@ public sealed partial class AssetBrowserTab
     {
         if (_disposed || _galleryLanguage is null) return;
         foreach (var tile in _galleryTiles.Values) tile.Refresh(_galleryLanguage.Catalog);
+        // The Type column sorts by its caption, which the language just changed.
+        if (_galleryTable?.Sort.Column == AssetGalleryColumn.Type)
+        {
+            SynchronizeGallery();
+        }
+
         UpdateGalleryStatus();
+    }
+
+    /// <summary>Reorders the current folder's tiles after a header activation or a restored sort.</summary>
+    /// <param name="sender">The Details table.</param>
+    /// <param name="args">Unused.</param>
+    private void GallerySortChanged(object? sender, EventArgs args)
+    {
+        if (_disposed || CurrentAssetSelection is null)
+        {
+            return;
+        }
+
+        SynchronizeGallery();
+    }
+
+    /// <summary>Initializes a realized Details row's export check from the tile, as Shared's own templates do.</summary>
+    /// <param name="sender">The row's check box.</param>
+    /// <param name="args">The native loaded notification.</param>
+    private void DetailsCheck_Loaded(object sender, RoutedEventArgs args)
+    {
+        if (!_disposed && sender is CheckBox checkBox)
+        {
+            AssetGalleryView.InitializeExportCheck(checkBox);
+        }
+    }
+
+    /// <summary>Applies a Details row's export check through the gallery's current-tile and recycled-container gates.</summary>
+    /// <param name="sender">The row's check box.</param>
+    /// <param name="args">The native activation.</param>
+    private void DetailsCheck_Click(object sender, RoutedEventArgs args)
+    {
+        if (!_disposed && sender is CheckBox checkBox)
+        {
+            AssetGalleryView.ApplyExportCheck(checkBox);
+        }
     }
 
     /// <summary>Reports a recoverable view-setting failure without disabling search or changing the current mode.</summary>
@@ -228,6 +304,13 @@ public sealed partial class AssetBrowserTab
         if (_galleryLanguage is not null) _galleryLanguage.Changed -= GalleryLanguageChanged;
         _galleryContextMenu?.Dispose();
         _galleryContextMenu = null;
+        var table = _galleryTable;
+        if (table is not null)
+        {
+            table.SortChanged -= GallerySortChanged;
+            table.SettingsFailed -= GallerySettingsFailed;
+        }
+
         AssetGalleryView.ThumbnailRequested -= GalleryThumbnailRequested;
         AssetGalleryView.ItemsView.SelectionChanged -= GallerySelectionChanged;
         AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
@@ -239,6 +322,14 @@ public sealed partial class AssetBrowserTab
         }
         finally
         {
+            // The table unmounts before the gallery so Shared's table releases its Copy factory first; the
+            // sort preference's last write is drained here. It reports its own failures and never faults.
+            if (table is not null)
+            {
+                await table.DisposeAsync();
+                _galleryTable = null;
+            }
+
             // Shared's view is retired only after its loader has actually drained. Failure retains
             // the source and visual owners; detaching events alone is not a retirement proof.
             if (_loader is null)
