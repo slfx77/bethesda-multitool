@@ -165,6 +165,8 @@ public static class ClassicCommand
 
         // ⚑ Flats resolve by NAME through BSI.BSA, which decodes — they were never blocked on the
         // undecoded mesh-texture mapping, and they carry the level's monsters, items and flames.
+        // Since 2026-10-07 only the FLADs GAME.EXE draws get a billboard, W x H texels at BHDR +22 / 256
+        // world units each; its nine marker FILNs (start, stuff, monster1, ...) are kept as markers.
         using var sprites = BattlespireFlatSpriteSource.Open(meshDirectory);
         var flats = Bs6SceneAssembler.AssembleFlats(level.Flats, sprites.SizeOf, sprites.Register);
 
@@ -194,6 +196,13 @@ public static class ClassicCommand
         AnsiConsole.MarkupLine(
             "[grey]{0} of {1} flats placed as textured billboards (sprites resolve by name through BSI.BSA).[/]",
             flats.Instances.Count, flats.Placed);
+        if (flats.Markers.Count > 0)
+        {
+            // GAME.EXE makes these FLADs object type 0x22, which it never draws (Bs6FlatRules).
+            AnsiConsole.MarkupLine(
+                "[grey]{0} flat(s) kept out of the GLB as markers GAME.EXE never draws (object type 0x22).[/]",
+                flats.Markers.Count);
+        }
         if (textures.MissingNames.Count > 0)
         {
             AnsiConsole.MarkupLine("[yellow]{0} mesh texture name(s) absent from BSI.BSA:[/] {1}",
@@ -398,6 +407,7 @@ public static class ClassicCommand
         var objects = 0;
         var lights = 0;
         var flats = 0;
+        var markers = 0;
         var failures = new List<string>();
         foreach (var entry in entries)
         {
@@ -415,6 +425,7 @@ public static class ClassicCommand
                 objects += level.Objects.Count;
                 lights += level.Lights.Count;
                 flats += level.Flats.Count;
+                markers += CountMarkers(level);
             }
             catch (InvalidDataException e)
             {
@@ -424,20 +435,47 @@ public static class ClassicCommand
 
         AnsiConsole.MarkupLine("[bold cyan]{0}[/] — [grey]{1} entries, {2} levels[/]",
             Markup.Escape(Path.GetFileName(path)), entries.Count, levels);
-        AnsiConsole.MarkupLine("[grey]{0:N0} mesh-list names, {1:N0} placed meshes, {2:N0} lights, {3:N0} flats.[/]",
-            meshNames, objects, lights, flats);
+        AnsiConsole.MarkupLine(
+            "[grey]{0:N0} mesh-list names, {1:N0} placed meshes, {2:N0} lights, {3:N0} flats ({4:N0} drawn, {5:N0} markers).[/]",
+            meshNames, objects, lights, flats, flats - markers, markers);
         foreach (var failure in failures)
         {
             AnsiConsole.MarkupLine("[red]unparsed[/] {0}", Markup.Escape(failure));
         }
     }
 
+    /// <summary>The FLADs of a level GAME.EXE makes markers (object type 0x22) and never draws (Bs6FlatRules).</summary>
+    private static int CountMarkers(Bs6File level)
+    {
+        return level.Flats.Count(static flat => Bs6FlatRules.MarkerRuleOf(flat.FileName) is not null);
+    }
+
+    /// <summary>Marker kinds with their counts, the most frequent first: <c>monster1 x54, restart x16</c>.</summary>
+    private static string MarkerCensus(IEnumerable<string> kinds)
+    {
+        return string.Join(", ", kinds
+            .GroupBy(static kind => kind, StringComparer.Ordinal)
+            .OrderByDescending(static group => group.Count())
+            .ThenBy(static group => group.Key, StringComparer.Ordinal)
+            .Select(static group => string.Create(CultureInfo.InvariantCulture, $"{group.Key} x{group.Count()}")));
+    }
+
     private static void PrintLevel(Bs6File level)
     {
         AnsiConsole.MarkupLine("[bold]{0}[/]", Markup.Escape(level.Name));
-        AnsiConsole.MarkupLine("  {0} meshes listed, {1} placed; {2} lights, {3} flats; {4} views, {5} snap grids",
-            level.MeshNames.Count, level.Objects.Count, level.Lights.Count, level.Flats.Count, level.ViewCount,
-            level.SnapCount);
+        var markers = level.Flats
+            .Select(static flat => Bs6FlatRules.MarkerRuleOf(flat.FileName)?.Name)
+            .OfType<string>()
+            .ToList();
+        AnsiConsole.MarkupLine(
+            "  {0} meshes listed, {1} placed; {2} lights, {3} flats ({4} drawn, {5} markers); {6} views, {7} snap grids",
+            level.MeshNames.Count, level.Objects.Count, level.Lights.Count, level.Flats.Count,
+            level.Flats.Count - markers.Count, markers.Count, level.ViewCount, level.SnapCount);
+        if (markers.Count > 0)
+        {
+            // GAME.EXE makes these FLADs object type 0x22, which it never draws (Bs6FlatRules).
+            AnsiConsole.MarkupLine("  flat markers: {0}", Markup.Escape(MarkerCensus(markers)));
+        }
 
         if (level.BoundingBox is { } box)
         {

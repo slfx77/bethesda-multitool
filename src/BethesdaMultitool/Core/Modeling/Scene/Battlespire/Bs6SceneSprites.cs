@@ -10,16 +10,20 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 
 /// <summary>
 ///     Builds the billboard document of each distinct flat sprite (cut-2 SCENE-3D plan, slice S1, "Flats"): a quad of the
-///     sprite's BSI image, image 0 frame 0, centered and faced as GAME.EXE draws a BS6 FLAT, with a camera-plane
+///     sprite's bound BSI image, frame 0, sized, centered and faced as GAME.EXE draws a BS6 FLAT, with a camera-plane
 ///     <see cref="SceneBillboard" /> locked about +Y, in the cut-1c XnGine document conventions (native units, +Y up), once
-///     per distinct name so the composer shares it.
+///     per distinct name so the composer shares it. Only the FLADs GAME.EXE draws reach it: the reader keeps the markers
+///     (<see cref="Bs6FlatRules" />) as native rows and never asks for their sprites.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Resolution and image (the conventions of <c>XnGineModelTextures</c> for a BSI texture, re-stated because a flat
 ///         names its sprite while a mesh plane stores a base-40 key, and sprite names run to eight characters, past the
 ///         key's six): <c>NAME.BSI</c> is asked of the read context's companion resolver (BSI.BSA), read within
-///         <see cref="Bs6SceneMemory.SpriteAllowance" />, its headers read without decoding, its CMAP kept as a typed
+///         <see cref="Bs6SceneMemory.SpriteAllowance" />, its headers read without decoding. GAME.EXE keys the name by its
+///         first six characters and loads the first BSI.BSA entry matching <c>key*.BSI</c>, which for every FLAD it draws
+///         is the entry of the name itself. The image GAME.EXE binds is the entry's LAST
+///         (<see cref="Bs6FlatRules.BoundImage" />; the only one on every retail flat sprite); its CMAP is kept as a typed
 ///         palette (<see cref="XnGineModelPalettes.AddCmap" />, 6-bit, index 0 opaque as BMT has always drawn Battlespire
 ///         flats); the image keeps the whole BSI entry as Original, and a conversion read adds an indexed PNG of frame 0
 ///         through the codec (a standard payload, or a frame-0 derivation when the entry holds more, which both writers
@@ -36,13 +40,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         (receipt <c>bs6_flat_anchor_control.json</c>, TestOutput/xngine-chirality-v2-20261006).
 ///     </para>
 ///     <para>
-///         Size (Assumed, <see cref="SizeRule" />): GAME.EXE draws a texel s16[record +0x16] / 256 across (0x8B747..0x8B76A)
-///         and adds a constant 0 for a FLAT (0x3DBBE), so SCAL never enters, but which BSI field feeds record +0x16 is not
-///         traced; the quad keeps the legacy assumption, one world unit (256 native units) per texel, so a W x H sprite is
-///         W x 256 wide and H x 256 tall. The same control measures the likely field: BHDR +22, the same offset, holds 256
-///         on 2,244 of the 2,272 retail flats (where the assumption is then exact) and 66 to 125 on the 28 flats of the
-///         15 character sprites, 14 of the 24 with a surface below standing on it at BHDR +22 / 256 per texel against 2
-///         of 24 at one unit per texel; the scene reports the size as the remaining approximation.
+///         Size, read from GAME.EXE V1.5, emulated on the retail bytes and verified independently 2026-10-07
+///         (<see cref="SizeRule" />, <see cref="SizeRuleId" />): GAME.EXE draws a texel s16[record +0x16] / 256 world units
+///         across on both axes (0x8B747..0x8B76A) and adds a constant 0 for a FLAT (0x3DBBE), so SCAL never enters, and
+///         record +0x16 is the bound image's BHDR +22 copied verbatim (<see cref="BsiImageHeader.DrawScale" />). In native
+///         units (256 per world unit) a texel is exactly DrawScale across, so a W x H sprite is W x DrawScale wide and
+///         H x DrawScale tall: W x 256 by H x 256 for the three fire sprites, 66 to 125 per texel for the 15 character
+///         sprites, which the former assumption of one world unit per texel drew two to four times too large. A
+///         non-positive DrawScale (no retail sprite) leaves the sprite unresolved.
 ///     </para>
 ///     <para>
 ///         The quad stands up +Y, its readable side facing +Z, two triangles wound counter-clockwise seen from +Z, normals
@@ -73,17 +78,26 @@ internal sealed class Bs6SceneSprites
     /// <summary>The native row kind of a sprite.</summary>
     public const string SpriteKind = "bmt.battlespire.bs6.sprite";
 
-    /// <summary>The world units one sprite pixel spans (Assumed, the legacy <c>Bs6FlatBillboard.WorldUnitsPerPixel</c>).</summary>
-    public const int WorldUnitsPerPixel = 1;
+    /// <summary>
+    ///     The payload version of a sprite row: 2 since 2026-10-07 (the bound image's index, its BHDR +22 draw scale and
+    ///     <see cref="SizeRuleId" />, where version 1 carried an assumed <c>worldUnitsPerPixel</c>).
+    /// </summary>
+    public const int SpritePayloadVersion = 2;
+
+    /// <summary>
+    ///     The id of the size rule every sprite quad follows. Version 2 since 2026-10-07, BHDR +22 / 256 world units per
+    ///     texel, traced; version 1, unnamed until then, was one world unit per texel (Assumed).
+    /// </summary>
+    public const string SizeRuleId = "bmt.battlespire.bs6.flat-size/2";
 
     /// <summary>The size rule every sprite quad follows.</summary>
     public const string SizeRule =
-        "1 world unit (256 native units) per sprite texel (Assumed, the legacy Bs6FlatBillboard.WorldUnitsPerPixel): " +
-        "GAME.EXE draws a texel s16[record +0x16] / 256 across (0x8B747..0x8B76A) and adds a constant 0 for a FLAT " +
-        "(0x3DBBE), so SCAL is not the size (and is 0 on 2,262 of 2,272 retail flats), but which BSI field feeds record " +
-        "+0x16 is not traced; measured: BHDR +22 holds 256 on 2,244 of the 2,272 retail flats (the assumption exact there " +
-        "if it is that field) and 66 to 125 on the 28 flats of the 15 character sprites, 14 of the 24 with a surface " +
-        "below standing on it at BHDR +22 / 256 per texel against 2 of 24 at one unit per texel";
+        "W x s by H x s world units, s = s16 BHDR +22 / 256 of the bound (last) image, so DrawScale native units per " +
+        "texel; read from GAME.EXE V1.5, emulated on the retail bytes and verified (2026-10-07): sub_8B6F0 reads fild " +
+        "word [record +0x16] at 0x8B747, record being a verbatim copy of the image's BHDR (sub_741C8 copies each BHDR " +
+        "at 0x7436F; the last is bound), scaled by the 1/256 double at 0xD9734 (0x89DCA); a FLAT adds a constant 0 " +
+        "(0x3DBBE), so SCAL is not the size (0 on 2,262 of 2,272 retail flats); retail: 256 on the three fire sprites, " +
+        "66 to 125 on the 15 character sprites";
 
     /// <summary>The anchor rule every sprite quad follows.</summary>
     public const string AnchorRule =
@@ -160,10 +174,14 @@ internal sealed class Bs6SceneSprites
     /// </summary>
     /// <param name="width">The sprite width in pixels.</param>
     /// <param name="height">The sprite height in pixels.</param>
+    /// <param name="drawScale">
+    ///     The bound image's BHDR +22 (<see cref="BsiImageHeader.DrawScale" />): one texel spans drawScale / 256 world
+    ///     units, so drawScale native units.
+    /// </param>
     /// <returns>The vertices.</returns>
-    public static SceneVertex[] QuadVertices(int width, int height)
+    public static SceneVertex[] QuadVertices(int width, int height, int drawScale)
     {
-        var scale = WorldUnitsPerPixel * Bs6SceneUnits.NativeUnitsPerWorldUnit;
+        var scale = Bs6FlatRules.WorldUnitsPerTexel(drawScale) * Bs6SceneUnits.NativeUnitsPerWorldUnit;
         var half = width * scale / 2f;
         var top = height * scale / 2f;
         var white = Vector4.One;
@@ -206,23 +224,38 @@ internal sealed class Bs6SceneSprites
             return Unresolved(name, file.FileName + " does not read: " + error.Message);
         }
 
-        if (headers.Images.Count == 0 || headers.Images[0].Width <= 0 || headers.Images[0].Height <= 0)
+        if (headers.Images.Count == 0)
         {
             return Unresolved(name, file.FileName + " holds no drawable image");
         }
 
-        var image = headers.Images[0];
+        var imageIndex = Bs6FlatRules.BoundImage(headers.Images.Count);
+        var image = headers.Images[imageIndex];
+        if (image.Width <= 0 || image.Height <= 0)
+        {
+            return Unresolved(name, file.FileName + " holds no drawable image");
+        }
+
+        if (image.DrawScale <= 0)
+        {
+            return Unresolved(name, string.Create(culture,
+                $"{file.FileName} image {imageIndex} has BHDR +22 = {image.DrawScale}: GAME.EXE would draw it " +
+                $"zero-sized or turned a half turn (no retail flat sprite does)"));
+        }
+
         var palettes = new XnGineModelPalettes();
         var paletteIndex = palettes.AddCmap(file, image, out var paletteReason);
         var frame0 = headers.Images.Count > 1 || image.FrameCount > 1
-            ? string.Create(culture, $"{headers.Images.Count} images, {image.FrameCount} frames; image 0 frame 0 only")
+            ? string.Create(culture,
+                $"{headers.Images.Count} images, {image.FrameCount} frames; image {imageIndex} (the bound one) " +
+                $"frame 0 only")
             : null;
         var images = new List<SceneImage>(1);
         var diagnostics = new List<SceneDiagnostic>();
         string? imageReason = null;
         if (paletteIndex is { } palette)
         {
-            var built = BuildImage(name, file, headers, image, palettes.Palettes[palette], palette, frame0);
+            var built = BuildImage(name, file, headers, image, imageIndex, palettes.Palettes[palette], palette, frame0);
             if (built.Image is { } sceneImage)
             {
                 images.Add(sceneImage);
@@ -243,14 +276,16 @@ internal sealed class Bs6SceneSprites
                 $"flat sprite {name}: {imageReason}; the quad is placed untextured (white)")));
         }
 
-        var document = BuildDocument(name, image.Width, image.Height, images, palettes.Palettes, diagnostics,
-            SpriteRow(name, file, headers, image, paletteIndex, frame0, images.Count > 0, imageReason));
+        var document = BuildDocument(name, image.Width, image.Height, image.DrawScale, images, palettes.Palettes,
+            diagnostics, SpriteRow(name, file, headers, image, imageIndex, paletteIndex, frame0, images.Count > 0,
+                imageReason));
         return new Bs6SceneSprite(name, document, Bs6SceneMeshes.PlacementShape(document), image.Width, image.Height,
             frame0 is not null && images.Count > 0, null);
     }
 
     private (SceneImage? Image, string? Reason) BuildImage(string name, XnGineCompanionFile file,
-        BsiFileHeaders headers, BsiImageHeader image, ScenePalette palette, int paletteIndex, string? frame0)
+        BsiFileHeaders headers, BsiImageHeader image, int imageIndex, ScenePalette palette, int paletteIndex,
+        string? frame0)
     {
         var culture = CultureInfo.InvariantCulture;
         var compression = image.Compression == 0 ? null : string.Create(culture, $"line-table-{image.Compression}");
@@ -264,28 +299,29 @@ internal sealed class Bs6SceneSprites
         var original = new SceneImagePayload(XnGineModelTextures.BsiContainer, file.Bytes);
         var location = new SceneSourceLocation(file.Identity, "entry", 0, file.Bytes.Length, file.Item.Reference);
         SceneStandardImagePayload? standard = null;
-        var derivation = frame0 is null ? null : Frame0Derivation(frame0, headers.Images.Count, image.FrameCount, null,
-            image.Width, image.Height);
+        var derivation = frame0 is null ? null : Frame0Derivation(frame0, headers.Images.Count, imageIndex,
+            image.FrameCount, null, image.Width, image.Height);
         if (_context.Purpose != ModelReadPurpose.Inspection)
         {
             byte[] png;
             try
             {
                 var codec = new Bs6SceneTextureCodec(_codec, _cancellationToken);
-                var indices = codec.DecodeBsiImageFrame0(file.Bytes, file.FileName, 0);
+                var indices = codec.DecodeBsiImageFrame0(file.Bytes, file.FileName, imageIndex);
                 png = codec.EncodeIndexedPng(image.Width, image.Height, indices,
                     XnGineModelPalettes.PlteBytes(palette), XnGineModelPalettes.TransparencyBytes(palette));
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
             {
-                return (null, string.Create(culture, $"{file.FileName} image 0 does not decode: {error.Message}"));
+                return (null, string.Create(culture,
+                    $"{file.FileName} image {imageIndex} does not decode: {error.Message}"));
             }
 
             var payload = new SceneImagePayload(XnGineModelTextures.PngContainer, png);
             if (frame0 is not null)
             {
-                derivation = Frame0Derivation(frame0, headers.Images.Count, image.FrameCount, payload, image.Width,
-                    image.Height);
+                derivation = Frame0Derivation(frame0, headers.Images.Count, imageIndex, image.FrameCount, payload,
+                    image.Width, image.Height);
             }
             else
             {
@@ -304,8 +340,9 @@ internal sealed class Bs6SceneSprites
         return (new SceneImage(name.ToLowerInvariant(), source), null);
     }
 
-    private static ModelDocument BuildDocument(string name, int width, int height, IReadOnlyList<SceneImage> images,
-        IReadOnlyList<ScenePalette> palettes, IReadOnlyList<SceneDiagnostic> diagnostics, JsonObject row)
+    private static ModelDocument BuildDocument(string name, int width, int height, int drawScale,
+        IReadOnlyList<SceneImage> images, IReadOnlyList<ScenePalette> palettes, IReadOnlyList<SceneDiagnostic> diagnostics,
+        JsonObject row)
     {
         var textured = images.Count > 0;
         var material = new SceneMaterial(name.ToLowerInvariant(), Vector4.One,
@@ -316,7 +353,7 @@ internal sealed class Bs6SceneSprites
             MetallicFactor = 0f,
             RoughnessFactor = 1f
         };
-        var primitive = new ScenePrimitive(name.ToLowerInvariant(), QuadVertices(width, height), QuadIndices,
+        var primitive = new ScenePrimitive(name.ToLowerInvariant(), QuadVertices(width, height, drawScale), QuadIndices,
             materialIndex: 0, normalMode: SceneNormalMode.Flat)
         {
             NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Flat)
@@ -343,11 +380,12 @@ internal sealed class Bs6SceneSprites
             [new SceneDefinition(name.ToLowerInvariant(), [0])], [node],
             [new SceneMesh(name.ToLowerInvariant(), [primitive])], materials: [material], images: images,
             samplers: samplers, diagnostics: diagnostics, units: Bs6SceneUnits.Units, sourceBasis: Bs6SceneUnits.Basis,
-            nativeStates: [new SceneNativeState(target, SpriteKind, 1, row.ToJsonString())], palettes: palettes);
+            nativeStates: [new SceneNativeState(target, SpriteKind, SpritePayloadVersion, row.ToJsonString())],
+            palettes: palettes);
     }
 
     private static JsonObject SpriteRow(string name, XnGineCompanionFile file, BsiFileHeaders headers,
-        BsiImageHeader image, int? paletteIndex, string? frame0, bool textured, string? reason)
+        BsiImageHeader image, int imageIndex, int? paletteIndex, string? frame0, bool textured, string? reason)
     {
         return new JsonObject
         {
@@ -355,8 +393,10 @@ internal sealed class Bs6SceneSprites
             ["companion"] = file.RequestedName,
             ["companionReference"] = file.Identity,
             ["companionSha256"] = file.Sha256,
+            ["image"] = imageIndex,
             ["width"] = image.Width,
             ["height"] = image.Height,
+            ["drawScale"] = image.DrawScale,
             ["frames"] = image.FrameCount,
             ["images"] = headers.Images.Count,
             ["compression"] = image.Compression,
@@ -364,7 +404,7 @@ internal sealed class Bs6SceneSprites
             ["textured"] = textured,
             ["untexturedReason"] = reason,
             ["frame0"] = frame0,
-            ["worldUnitsPerPixel"] = WorldUnitsPerPixel,
+            ["sizeRuleId"] = SizeRuleId,
             ["sizeRule"] = SizeRule,
             ["anchorRule"] = AnchorRule,
             ["billboard"] =
@@ -382,10 +422,10 @@ internal sealed class Bs6SceneSprites
             alphaMeaning: SceneAlphaMeaning.Opaque, layout: "row-major");
     }
 
-    private static SceneImageDerivation Frame0Derivation(string reason, int images, int frames,
+    private static SceneImageDerivation Frame0Derivation(string reason, int images, int image, int frames,
         SceneImagePayload? payload, int width, int height)
     {
-        var details = new JsonObject { ["images"] = images, ["frames"] = frames, ["image"] = 0, ["frame"] = 0 };
+        var details = new JsonObject { ["images"] = images, ["frames"] = frames, ["image"] = image, ["frame"] = 0 };
         return new SceneImageDerivation(XnGineModelTextures.Frame0Recipe, [], details.ToJsonString(), reason, payload,
             payload is null ? null : PngDescriptor(width, height));
     }

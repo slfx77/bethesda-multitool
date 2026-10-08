@@ -4,8 +4,18 @@ using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 namespace BethesdaMultitool.Core.Formats.Battlespire;
 
 /// <summary>
-///     Builds the quad that stands in for one Battlespire <c>FLAT</c> — the billboards a level uses
-///     for monsters, items, flames and markers.
+///     What a flat billboard needs from its sprite: the bound image's pixel size and its BHDR +22 draw scale
+///     (<see cref="BsiImage.DrawScale" />; one texel spans <c>DrawScale / 256</c> world units).
+/// </summary>
+/// <param name="Width">The image's width in texels (BHDR +4).</param>
+/// <param name="Height">The image's height in texels (BHDR +6).</param>
+/// <param name="DrawScale">BHDR +22.</param>
+internal readonly record struct Bs6FlatSpriteSize(int Width, int Height, int DrawScale);
+
+/// <summary>
+///     Builds the quad that stands in for one Battlespire <c>FLAT</c> GAME.EXE draws: since 2026-10-07
+///     only the character sprites and the fires (90 retail FLADs), the other 2,182 being markers the
+///     game never draws (<see cref="Bs6FlatRules" />).
 ///     <para>
 ///         ⛔⛔
 ///         <b>
@@ -26,16 +36,16 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 ///         SPRITE's own pixel dimensions instead.
 ///     </para>
 ///     <para>
-///         ⚠ <b>One world unit per sprite pixel is a STATED ASSUMPTION, not a measurement.</b> The
-///         POSITION is measured (<c>POSI</c> is in the same world units as mesh placements, second
-///         component vertical). GAME.EXE draws a texel <c>s16[record +0x16] / 256</c> across
-///         (0x8B747..0x8B76A, RE-28 B1, verified) and adds a constant 0 for a FLAT (0x3DBBE), so SCAL
-///         never enters, but which BSI field feeds record +0x16 is not traced. Measured: BHDR +22, the
-///         same offset, holds 256 on 2,244 of the 2,272 retail flats (the assumption is exact there if
-///         it is that field) and 66 to 125 on the 28 flats of the 15 character sprites, 14 of the 24
-///         with a surface below standing on it at BHDR +22 / 256 per texel against 2 of 24 at one unit
-///         per texel. It is exposed as <see cref="WorldUnitsPerPixel" /> so a traced field can correct
-///         it in one place.
+///         <b>Size, traced 2026-10-07</b> (static trace plus full-chain emulation on the retail bytes,
+///         verified independently; TestOutput/battlespire-flat-size-re-20261007/REPORT.md and its
+///         -verify sibling): GAME.EXE draws a texel <c>s16[record +0x16] / 256</c> world units across on
+///         both axes (0x8B747..0x8B76A) and adds a constant 0 for a FLAT (0x3DBBE), and record +0x16 is
+///         BHDR +22 copied verbatim from the bound image (see <see cref="Bs6FlatRules" />). So a W x H
+///         sprite is <c>W x DrawScale / 256</c> by <c>H x DrawScale / 256</c> world units. Retail: 256
+///         (one world unit per texel) on the three fire sprites, 66 to 125 on the 15 character sprites'
+///         28 flats, which the former assumption of one world unit per texel drew two to four times too
+///         large. Only the 90 FLADs GAME.EXE draws get a billboard; the 2,182 markers do not
+///         (<see cref="Bs6SceneAssembler.AssembleFlats" />).
 ///     </para>
 ///     <para>
 ///         <b>Anchor</b> (RE-28 B1, 2026-10-07, read from GAME.EXE and emulated, verified): every BS6
@@ -74,11 +84,9 @@ internal static class Bs6FlatBillboard
     /// </summary>
     public const int FlatTextureArchive = 0x10000;
 
-    /// <summary>World units one sprite pixel spans. ⚠ A stated assumption — see the type remarks.</summary>
-    public const float WorldUnitsPerPixel = 1f;
-
     /// <summary>
-    ///     Builds the billboard for one sprite.
+    ///     Builds the billboard for one sprite, <c>pixelWidth x drawScale / 256</c> by <c>pixelHeight x drawScale / 256</c>
+    ///     world units (see the type remarks).
     ///     <para>
     ///         ⚠ Built in the game's own <b>Y-DOWN</b> space, the space
     ///         <see cref="Bs6SceneAssembler.Placement" /> works in, so "up" is -Y, and CENTERED on the
@@ -90,13 +98,21 @@ internal static class Bs6FlatBillboard
     /// <param name="textureRecord">Record index this sprite was registered under.</param>
     /// <param name="pixelWidth">Sprite width in pixels.</param>
     /// <param name="pixelHeight">Sprite height in pixels.</param>
-    public static XnGineTriangleMesh Build(int textureRecord, int pixelWidth, int pixelHeight)
+    /// <param name="drawScale">
+    ///     The bound image's BHDR +22 (<see cref="BsiImage.DrawScale" />): 256 draws one texel one world unit across.
+    ///     Must be positive; no retail flat sprite carries anything else.
+    /// </param>
+    public static XnGineTriangleMesh Build(int textureRecord, int pixelWidth, int pixelHeight, int drawScale)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pixelHeight);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(drawScale);
 
-        var halfWidth = pixelWidth * WorldUnitsPerPixel / 2f;
-        var halfHeight = pixelHeight * WorldUnitsPerPixel / 2f;
+        var unitsPerTexel = Bs6FlatRules.WorldUnitsPerTexel(drawScale);
+        var width = pixelWidth * unitsPerTexel;
+        var height = pixelHeight * unitsPerTexel;
+        var halfWidth = width / 2f;
+        var halfHeight = height / 2f;
 
         // UVs are in TEXELS, not normalized (XnGineVertex.TexelUv, as the mesh decoder produces); the origin is the
         // top-left corner (-halfWidth, -halfHeight in Y-down space), u along +X and v down, as GAME.EXE draws a flat.
@@ -132,7 +148,7 @@ internal static class Bs6FlatBillboard
         return new XnGineTriangleMesh(
             0,
             radius,
-            new Vector3(pixelWidth * WorldUnitsPerPixel, pixelHeight * WorldUnitsPerPixel, 0),
+            new Vector3(width, height, 0),
             [new XnGineSubMesh(FlatTextureArchive, textureRecord, vertices, indices)]);
     }
 }

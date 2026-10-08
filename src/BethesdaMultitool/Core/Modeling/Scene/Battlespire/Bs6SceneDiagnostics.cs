@@ -19,12 +19,18 @@ internal static class Bs6SceneDiagnostics
     /// <summary>Flats whose sprite resolves to nothing.</summary>
     public const string FlatUnresolved = "bmt.battlespire.bs6.flat-unresolved";
 
+    /// <summary>
+    ///     FLADs GAME.EXE turns into markers (object type 0x22) and never draws, kept as native rows with their kind and
+    ///     position (<see cref="Bs6SceneNativeState.MarkersKind" />).
+    /// </summary>
+    public const string FlatMarkers = "bmt.battlespire.bs6.flat-markers";
+
     /// <summary>A flat sprite whose image could not be bound, so its quad is placed untextured.</summary>
     public const string SpriteUntextured = "bmt.battlespire.bs6.sprite-untextured";
 
     /// <summary>
-    ///     The flats' anchor and facing as GAME.EXE draws them (RE-28), and what stays approximate (the assumed size per
-    ///     texel, the GLB rest pose, frame 0 of animated sprites).
+    ///     The flats' anchor, facing and size as GAME.EXE draws them (RE-28; the size traced 2026-10-07), and what stays
+    ///     approximate (the GLB rest pose, frame 0 of animated sprites).
     /// </summary>
     public const string FlatPresentation = "bmt.battlespire.bs6.flat-presentation";
 

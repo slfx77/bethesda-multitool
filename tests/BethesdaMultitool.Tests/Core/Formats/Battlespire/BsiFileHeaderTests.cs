@@ -213,4 +213,28 @@ public sealed class BsiFileHeaderTests
         Assert.Null(Assert.Single(BsiFile.ReadHeaders(shortMap, "Z.BSI").Images).ColorMap);
         Assert.Null(Assert.Single(BsiFile.Parse(shortMap, "Z.BSI").Images).ColorMap);
     }
+
+    /// <summary>
+    ///     BHDR +22 is the draw scale GAME.EXE sizes a FLAT's texel by (0x8B747, traced 2026-10-07): both read paths
+    ///     report it per image as a signed 16-bit value, next to (not instead of) the compression word at +24. The
+    ///     neighbouring words +20 and +24 carry other values, so reading either one in its place fails.
+    /// </summary>
+    [Fact]
+    public void BothPaths_ReadBhdrPlus22AsTheDrawScale_PerImage()
+    {
+        var first = Header(1, 1, 1, 0);
+        BinaryPrimitives.WriteInt16LittleEndian(first.AsSpan(20), 7);
+        BinaryPrimitives.WriteInt16LittleEndian(first.AsSpan(22), 97);
+        var second = Header(1, 1, 1, 0);
+        BinaryPrimitives.WriteInt16LittleEndian(second.AsSpan(22), -5);
+        byte[] bytes =
+        [
+            .. Chunk("BHDR", first), .. Chunk("CMAP", ColorMap()), .. Chunk("DATA", 1),
+            .. Chunk("BHDR", second), .. Chunk("DATA", 2), .. Chunk("END ")
+        ];
+
+        Assert.Equal(new[] { 97, -5 }, BsiFile.ReadHeaders(bytes, "X.BSI").Images.Select(static image => image.DrawScale));
+        Assert.Equal(new[] { 97, -5 }, BsiFile.Parse(bytes, "X.BSI").Images.Select(static image => image.DrawScale));
+        Assert.Equal(new[] { 0, 0 }, BsiFile.ReadHeaders(bytes, "X.BSI").Images.Select(static image => image.Compression));
+    }
 }

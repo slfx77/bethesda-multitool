@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
 
 /// <summary>
 ///     Compares real C# scene documents against the retained independent Python source walker. Set
-///     BMT_BS6_SCENE_ORACLE to the reviewed oracle_all.json of <c>tools/scripts/bs6_scene_oracle.py</c> (version 2); it
+///     BMT_BS6_SCENE_ORACLE to the reviewed oracle_all.json of <c>tools/scripts/bs6_scene_oracle.py</c> (version 3); it
 ///     contains all matrices and wrong-reading controls, not C# output. The source fixture still resolves through the
 ///     shared retail helpers.
 /// </summary>
@@ -26,21 +26,24 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
 ///     F = diag(1, -1, 1): the mirror image; it coincides with the truth only where F R F = Q R Q and POSI z is 0, ten
 ///     retail placements) and "placementMirror" ([Q R F | 256 Q P], determinant -1: a reflection in every placement; it
 ///     moves every one). A flat's one control is "frameF", [I | 256 F P], equal to the truth only where POSI z is 0 (two
-///     retail flats). Every placed object's linear part must also have determinant +1.
+///     retail flats, both markers). Every placed object's linear part must also have determinant +1. Since version 3 the
+///     oracle also applies GAME.EXE's nine marker tests on its own (2026-10-07): a marker FLAD must have no node and a
+///     marker row of the same kind, and only the drawn flats (90 of 2,272; L8 17 of 112) are placed.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
 public sealed class Bs6SceneRetailTests
 {
     /// <summary>
-    ///     L8 and the complete 45-level set pin separate source, valid, resolved and flat counts, and the number of
-    ///     resolved placements (and flats) each control reading moves.
+    ///     L8 and the complete 45-level set pin separate source, valid, resolved, drawn-flat and marker counts, and the
+    ///     number of resolved placements (and drawn flats) each control reading moves.
     /// </summary>
     [Theory]
-    [InlineData(true, 1, 248, 248, 248, 112, new[] { 142, 151, 16, 34, 248, 248 }, 112)]
-    [InlineData(false, 45, 7428, 7426, 7265, 2272, new[] { 4296, 4646, 1432, 1704, 7255, 7265 }, 2270)]
+    [InlineData(true, 1, 248, 248, 248, 17, 95, new[] { 142, 151, 16, 34, 248, 248 }, 17)]
+    [InlineData(false, 45, 7428, 7426, 7265, 90, 2182, new[] { 4296, 4646, 1432, 1704, 7255, 7265 }, 90)]
     public async Task Documents_MatchIndependentPlacementOracle(bool onlyL8, int expectedLevels, int expectedObjects,
-        int expectedValid, int expectedResolved, int expectedFlats, int[] controls, int flatFrameControl)
+        int expectedValid, int expectedResolved, int expectedFlats, int expectedMarkers, int[] controls,
+        int flatFrameControl)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var root = RealAssetPaths.Classics.Battlespire();
@@ -52,7 +55,7 @@ public sealed class Bs6SceneRetailTests
         Assert.SkipWhen(!File.Exists(archivePath), RealAssetPaths.SkipMessage("BS6.BSA"));
         using var oracle = JsonDocument.Parse(await File.ReadAllBytesAsync(oraclePath,
             TestContext.Current.CancellationToken));
-        Assert.Equal("bs6_scene_oracle/2", oracle.RootElement.GetProperty("oracle").GetString());
+        Assert.Equal("bs6_scene_oracle/3", oracle.RootElement.GetProperty("oracle").GetString());
         Assert.Equal(45, oracle.RootElement.GetProperty("levels").GetArrayLength());
         using var archive = ArchiveReader.Open(archivePath);
         await using var companions = ClassicModelCompanions.OpenDataRoots([root], Bs6SceneMemory.MeshCompanionAllowance);
@@ -61,6 +64,7 @@ public sealed class Bs6SceneRetailTests
         var valid = 0;
         var resolved = 0;
         var flats = 0;
+        var markers = 0;
         string[] readings = ["negated", "turn360", "orderXY", "yRotationUnnegated", "frameF", "placementMirror"];
         var controlDifferences = new int[readings.Length];
         var flatControlDifferences = 0;
@@ -139,11 +143,24 @@ public sealed class Bs6SceneRetailTests
                 levelResolved++;
             }
 
+            using var nativeFlats = JsonDocument.Parse(Assert.Single(document.NativeStates,
+                static row => row.Kind == Bs6SceneNativeState.FlatsKind).PayloadJson);
+            var flatRows = nativeFlats.RootElement.GetProperty("flats");
+            var levelMarkers = 0;
             foreach (var flat in expected.GetProperty("flats").EnumerateArray())
             {
-                var identity = "flat:" + flat.GetProperty("ordinal").GetInt32()
-                    .ToString(System.Globalization.CultureInfo.InvariantCulture);
-                Assert.True(flat.GetProperty("spriteResolves").GetBoolean());
+                var ordinal = flat.GetProperty("ordinal").GetInt32();
+                var identity = "flat:" + ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (flat.GetProperty("marker").GetString() is { } kind)
+                {
+                    Assert.False(placed.ContainsKey(identity), name + ": marker " + identity + " is drawn");
+                    Assert.Equal(kind, flatRows[ordinal].GetProperty("marker").GetString());
+                    Assert.Equal(0x22, flatRows[ordinal].GetProperty("objectType").GetInt32());
+                    levelMarkers++;
+                    continue;
+                }
+
+                Assert.True(flat.GetProperty("drawn").GetBoolean());
                 Assert.True(placed.TryGetValue(identity, out var node), name + ": " + identity);
                 Assert.NotNull(node);
                 Bs6SceneTestSupport.MatrixMatches(node.LocalTransform, Numbers(flat.GetProperty("matrix")));
@@ -158,15 +175,20 @@ public sealed class Bs6SceneRetailTests
             }
 
             Assert.Equal(expected.GetProperty("resolved").GetInt32(), levelResolved);
-            Assert.Equal(expected.GetProperty("flatCount").GetInt32(), levelFlats);
+            Assert.Equal(expected.GetProperty("flatsDrawn").GetInt32(), levelFlats);
+            Assert.Equal(expected.GetProperty("flatMarkers").GetInt32(), levelMarkers);
+            using var nativeMarkers = JsonDocument.Parse(Assert.Single(document.NativeStates,
+                static row => row.Kind == Bs6SceneNativeState.MarkersKind).PayloadJson);
+            Assert.Equal(levelMarkers, nativeMarkers.RootElement.GetProperty("markers").GetArrayLength());
             Assert.Equal(levelResolved + levelFlats, placed.Count);
             levels++;
             resolved += levelResolved;
             flats += levelFlats;
+            markers += levelMarkers;
         }
 
-        Assert.Equal((expectedLevels, expectedObjects, expectedValid, expectedResolved, expectedFlats),
-            (levels, objects, valid, resolved, flats));
+        Assert.Equal((expectedLevels, expectedObjects, expectedValid, expectedResolved, expectedFlats, expectedMarkers),
+            (levels, objects, valid, resolved, flats, markers));
         Assert.Equal(controls, controlDifferences);
         Assert.Equal(flatFrameControl, flatControlDifferences);
         Assert.Equal(0, spy.Calls);

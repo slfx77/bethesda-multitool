@@ -631,18 +631,28 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #   inward facing survives every isometry of the whole scene, so it cannot see chirality; the L8 extents
 #   (18,432 x 5,410 x 16,898) are identical under both Y signs. The level exports as a proper image (the
 #   half turn of `classic mesh export`); before 2026-10-06 it was the game's mirror image.
-#   ⚑ FLATS ARE PLACED AND TEXTURED (2026-09-06): a level's billboards (monsters, items, flames)
-#   resolve their FILN sprite name through BSI.BSA, which decodes — 2,272 of 2,272 on retail, L8
-#   placing 112/112. ⛔ They were recorded as blocked on the mesh-texture item; that was ASSUMED and
+#   ⚑ FLATS ARE PLACED AND TEXTURED (2026-09-06): a drawn flat resolves its FILN sprite name through
+#   BSI.BSA, which decodes. ⛔ They were recorded as blocked on the mesh-texture item; that was ASSUMED and
 #   is refuted — a mesh carries an unnamed u16, a flat NAMES its sprite.
 #   ⚠⚠ A raw regex scan for FILN over the file is WRONG (FILN occurs outside FLAT chunks too) and
 #   reported a false 27/28 with a bogus `structs` miss; go through the PARSER.
-#   ⚠ SCAL is NOT the size: 0 on 2,262 of 2,272, and GAME.EXE adds a constant 0 for a FLAT (0x3DBBE).
-#   The quad is sized from the sprite's pixels at a STATED-ASSUMPTION 1 world unit per pixel: GAME.EXE
-#   draws a texel s16[record +0x16] / 256 across and which BSI field feeds +0x16 is NOT traced (BHDR +22,
-#   the same offset, is 256 on 2,244 of 2,272 retail flats and 66..125 on the 28 flats of the 15 character
-#   sprites, 14 of the 24 with a surface below standing on it at that size against 2 of 24 at one unit:
-#   measured, a follow-up).
+#   ⚑⚑ MOST FLADS ARE MARKERS (GAME.EXE's BS6 loader, read + emulated + verified 2026-10-07; `Bs6FlatRules`):
+#   FILN tests at 0x256A0..0x2596F (sub_870A9 = strnicmp, ASCII-folded, n chars: start 5, rstart 6, bstart 6,
+#   restart 6, trigger 7, stuff 5, monster1 8, monster2 8, user 4, so `restarX` matches and `monster` does not)
+#   make object type 0x22, which the dispatcher skips (0x3D780 -> 0x3D79F): 2,182 of the 2,272 retail FLADs.
+#   Only 90 are drawn (the 15 character sprites' 28 + the 62 fires flmw00/flam00/flmw01; L8 17 of 112). Both
+#   readers keep markers with their kind and never billboard them (`Bs6FlatAssembly.Markers`; S1 native row
+#   `bmt.battlespire.bs6.markers`, for a viewer's map markers). ⛔ Until then all 2,272 drew.
+#   ⚑ SIZE TRACED: a texel is s16 BHDR +22 / 256 world units on both axes (fild word at 0x8B747 off a verbatim
+#   BHDR copy, the LAST BHDR binds, times the 1/256 double at 0xD9734 at 0x89DCA; ⛔ not 0xF5968): W*s by H*s.
+#   256 on the fires, 66..125 on the characters. ⛔ The former STATED-ASSUMPTION 1 world unit per pixel drew the
+#   characters 2 to 4 times too big. ⚠ SCAL is NOT the size: 0 on 2,262 of 2,272, and a FLAT adds a constant 0
+#   (0x3DBBE; an object of type 9 adds 0.5, 0x3DB7A, no flat is one).
+#   ⚠ GAME.EXE keys a FILN by its first 6 characters and loads the FIRST BSI.BSA match of `key*.BSI`, so monster1
+#   loads MONSTER2.BSI (index 79, not 1,733): moot, both are markers, and every drawn FILN hits its own entry, so
+#   the readers ask for FILN.BSI. BMT draws the default game state: with [0x16FFCE] set jaciel/faydra/deyanira
+#   (and vatasha, in [0xDA43A] states 7/8) swap to CHILDJAC/CHILDFAY/CHILDDEY/VATCHILD.BSI and josian may hide;
+#   recorded (S1 `stateNote`), not applied.
 #   ⚑ CENTERED on POSI (RE-28 B1, 2026-10-07, read + emulated + verified: a FLAT is submitted with flags 1
 #   at 0x3DBC0, which select the centered handler sub_8B840; retail: the fire sprites stand on the fire
 #   pits, torches and fireplaces below them for 55 of 62 placements centered, 0 of 62 on their base).

@@ -9,7 +9,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 /// <summary>
 ///     The scene's own native rows (cut-2 SCENE-3D plan, slice S1), each targeting the document, beside the placed meshes'
 ///     and sprites' rows the scene keeps once per distinct document: the level facts and chunk table, every placement,
-///     every flat, every light (the native form until Shared's SceneLight, SA-L1) and the mesh resolutions.
+///     every flat, every marker (a FLAD GAME.EXE never draws), every light (the native form until Shared's SceneLight,
+///     SA-L1) and the mesh resolutions.
 /// </summary>
 internal static class Bs6SceneNativeState
 {
@@ -19,8 +20,18 @@ internal static class Bs6SceneNativeState
     /// <summary>The placements row: every OBJD with its fields, outcome and identity.</summary>
     public const string PlacementsKind = "bmt.battlespire.bs6.placements";
 
-    /// <summary>The flats row: every FLAD with its fields, outcome and identity.</summary>
+    /// <summary>
+    ///     The flats row: every FLAD with its fields, outcome and identity, the object type GAME.EXE gives it (0x21 drawn,
+    ///     0x22 a marker) with the marker's kind, and for a drawn flat what other game states do to it (<c>stateNote</c>).
+    /// </summary>
     public const string FlatsKind = "bmt.battlespire.bs6.flats";
+
+    /// <summary>
+    ///     The markers row: every FLAD GAME.EXE turns into a marker (object type 0x22) and never draws, with its kind (the
+    ///     name of the loader test it matched), FILN and position, for a viewer that shows them as map markers, and the
+    ///     nine tests themselves (<see cref="Bs6FlatRules.MarkerRules" />).
+    /// </summary>
+    public const string MarkersKind = "bmt.battlespire.bs6.markers";
 
     /// <summary>The lights row: every LITD's id, position, brightness and radius.</summary>
     public const string LightsKind = "bmt.battlespire.bs6.lights";
@@ -114,18 +125,22 @@ internal static class Bs6SceneNativeState
 
     /// <summary>The flats row.</summary>
     /// <param name="level">The parsed level.</param>
-    /// <param name="flatSprites">Per FLAD, its sprite resolution, or null when it names no sprite.</param>
+    /// <param name="flatSprites">Per FLAD, its sprite resolution, or null when it names no sprite or is a marker.</param>
+    /// <param name="flatMarkers">Per FLAD, the marker test it matched, or null for a FLAD GAME.EXE draws.</param>
     /// <returns>The row.</returns>
-    public static SceneNativeState Flats(Bs6SceneLevel level, IReadOnlyList<Bs6SceneSprite?> flatSprites)
+    public static SceneNativeState Flats(Bs6SceneLevel level, IReadOnlyList<Bs6SceneSprite?> flatSprites,
+        IReadOnlyList<Bs6FlatMarkerRule?> flatMarkers)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(flatSprites);
+        ArgumentNullException.ThrowIfNull(flatMarkers);
         var file = level.File;
         var rows = new JsonArray();
         for (var k = 0; k < file.Flats.Count; k++)
         {
             var flat = file.Flats[k];
             var sprite = flatSprites[k];
+            var marker = flatMarkers[k];
             rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = k,
@@ -134,15 +149,77 @@ internal static class Bs6SceneNativeState
                 ["sprite"] = flat.FileName,
                 ["posi"] = Vector(flat.Position),
                 ["scal"] = flat.Scale,
+                ["objectType"] = marker is null ? Bs6FlatRules.FlatObjectType : Bs6FlatRules.MarkerObjectType,
+                ["marker"] = marker?.Name,
+                ["stateNote"] = marker is null ? Bs6FlatRules.StateNoteOf(flat.FileName) : null,
                 ["identity"] = sprite is { IsResolved: true } ? Bs6SceneComposition.FlatIdentity(k) : null,
-                ["reason"] = sprite is null ? "the flat names no sprite" : sprite.IsResolved ? null : sprite.Reason
+                ["reason"] = marker is not null
+                    ? Bs6FlatRules.MarkerReason
+                    : sprite is null
+                        ? "the flat names no sprite"
+                        : sprite.IsResolved
+                            ? null
+                            : sprite.Reason
             });
         }
 
         return Row(FlatsKind, new JsonObject
         {
+            ["sizeRuleId"] = Bs6SceneSprites.SizeRuleId,
             ["sizeRule"] = Bs6SceneSprites.SizeRule,
             ["flats"] = rows
+        });
+    }
+
+    /// <summary>The markers row (see <see cref="MarkersKind" />).</summary>
+    /// <param name="level">The parsed level.</param>
+    /// <param name="flatMarkers">Per FLAD, the marker test it matched, or null for a FLAD GAME.EXE draws.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Markers(Bs6SceneLevel level, IReadOnlyList<Bs6FlatMarkerRule?> flatMarkers)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        ArgumentNullException.ThrowIfNull(flatMarkers);
+        var file = level.File;
+        var rows = new JsonArray();
+        for (var k = 0; k < file.Flats.Count; k++)
+        {
+            if (flatMarkers[k] is not { } marker)
+            {
+                continue;
+            }
+
+            var flat = file.Flats[k];
+            rows.Add((JsonNode)new JsonObject
+            {
+                ["flat"] = k,
+                ["chunk"] = level.Chunks[level.FlatChunks[k]].Offset,
+                ["idnb"] = flat.Id,
+                ["kind"] = marker.Name,
+                ["sprite"] = flat.FileName,
+                ["posi"] = Vector(flat.Position),
+                ["scal"] = flat.Scale
+            });
+        }
+
+        var tests = new JsonArray();
+        foreach (var rule in Bs6FlatRules.MarkerRules)
+        {
+            tests.Add((JsonNode)new JsonObject
+            {
+                ["kind"] = rule.Name,
+                ["comparedLength"] = rule.Length,
+                ["evidence"] = rule.Evidence
+            });
+        }
+
+        return Row(MarkersKind, new JsonObject
+        {
+            ["objectType"] = Bs6FlatRules.MarkerObjectType,
+            ["rule"] = Bs6FlatRules.MarkerReason,
+            ["note"] = "POSI is in world units, Y down, like a placement's; the kind is the name of the loader test " +
+                       "matched, not a decoded meaning",
+            ["tests"] = tests,
+            ["markers"] = rows
         });
     }
 

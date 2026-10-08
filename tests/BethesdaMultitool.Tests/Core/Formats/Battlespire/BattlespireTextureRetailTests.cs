@@ -218,16 +218,20 @@ public sealed class BattlespireTextureRetailTests
             .Distinct()
             .ToList();
 
-        // 65 distinct mesh texture keys, none of them a colour plane, plus 7 distinct flat sprites.
+        // 65 distinct mesh texture keys, none of them a colour plane, plus 1 distinct flat sprite: of L8's 112 FLADs
+        // GAME.EXE draws only the 17 flmw00 fires; the other 95 (monster1 54, restart 16, user 8, bstart 8, rstart 8,
+        // start 1) are markers it never draws (Bs6FlatRules, 2026-10-07). Before, 7 sprites over all 112.
         Assert.Equal(65, meshMaterials.Count);
-        Assert.Equal(7, flatMaterials.Count);
+        Assert.Single(flatMaterials);
         Assert.DoesNotContain(meshMaterials, m => BattlespireTextureName.IsSolidColor(BattlespireTextureResolver.Key(m.TextureArchive, m.TextureRecord)));
         Assert.All(flatMaterials, m => Assert.Equal(Bs6FlatBillboard.FlatTextureArchive, m.TextureArchive));
 
         Assert.All(meshMaterials, m => Assert.NotNull(textures.Resolve(m.TextureArchive, m.TextureRecord)));
         Assert.All(flatMaterials, m => Assert.NotNull(sprites.Resolve(m.TextureArchive, m.TextureRecord)));
         Assert.Empty(textures.MissingNames);
-        Assert.Equal(112, flats.Instances.Count);
+        Assert.Equal(17, flats.Instances.Count);
+        Assert.Equal(95, flats.Markers.Count);
+        Assert.Equal(112, flats.Placed);
     }
 
     [Fact]
@@ -242,8 +246,9 @@ public sealed class BattlespireTextureRetailTests
         var scene = ClassicLevelPreviewSource.TryLoad(session, node, CancellationToken.None);
 
         Assert.NotNull(scene);
-        // 65 mesh textures + 7 flat sprites, registered as generated textures under their lookup paths.
-        Assert.Equal(72, scene.GeneratedTextures.Count);
+        // 65 mesh textures + 1 flat sprite (flmw00; the markers are never drawn), registered as generated textures
+        // under their lookup paths.
+        Assert.Equal(66, scene.GeneratedTextures.Count);
         Assert.All(scene.MeshParts, part =>
         {
             Assert.False(string.IsNullOrEmpty(part.Submesh.DiffuseTexturePath), part.Name + " is untextured");
@@ -251,8 +256,8 @@ public sealed class BattlespireTextureRetailTests
                 part.Name + " names a texture the scene does not carry");
         });
 
-        // The flats ride along, so the pane shows what `classic level export` writes.
-        Assert.Equal(112, scene.MeshParts.Count(p => p.Name.StartsWith("flat_", StringComparison.Ordinal)));
+        // The drawn flats ride along, so the pane shows what `classic level export` writes: 17 of L8's 112 FLADs.
+        Assert.Equal(17, scene.MeshParts.Count(p => p.Name.StartsWith("flat_", StringComparison.Ordinal)));
     }
 
     [Fact]

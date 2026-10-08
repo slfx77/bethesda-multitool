@@ -38,6 +38,16 @@ internal sealed class BsiImage
     /// <summary>Header compression word: 0 raw, 4 and 6 line-table compressed.</summary>
     public required int Compression { get; init; }
 
+    /// <summary>
+    ///     BHDR +22 (s16): the size of one texel in 1/256ths of a world unit when GAME.EXE draws the image as a
+    ///     billboard. The flat setup <c>sub_8B6F0</c> reads it from a verbatim copy of the BHDR (<c>fild word</c> at
+    ///     0x8B747) and <c>sub_89C60</c> scales it by the 1/256 double at 0xD9734 (0x89DCA), so a FLAT's quad is
+    ///     <c>Width x DrawScale / 256</c> by <c>Height x DrawScale / 256</c> world units (traced, emulated and verified
+    ///     2026-10-07; see <see cref="Bs6FlatRules" />). 256 on the three fire sprites, 66 to 125 on the 15 character
+    ///     sprites. Read as stored, never validated: what it means for a wall texture is not traced.
+    /// </summary>
+    public required int DrawScale { get; init; }
+
     /// <summary>The decoded frames, one <see cref="IndexedBitmap" /> each.</summary>
     public required IReadOnlyList<IndexedBitmap> Frames { get; init; }
 
@@ -341,6 +351,7 @@ internal sealed class BsiFile
                         header.Height,
                         header.FrameCount,
                         header.Compression,
+                        header.DrawScale,
                         new ByteArea($"image:{images.Count}", imageStart, position),
                         headerOffset,
                         new ByteArea("DATA", payloadStart, position),
@@ -407,6 +418,7 @@ internal sealed class BsiFile
             Height = header.Height,
             FrameCount = header.FrameCount,
             Compression = header.Compression,
+            DrawScale = header.DrawScale,
             Frames = frames,
             ColorMap = colorMap,
             HighColor = highColor,
@@ -534,8 +546,15 @@ internal sealed class BsiFile
         return builder.ToString();
     }
 
-    /// <summary>The <c>BHDR</c> fields this reader uses.</summary>
-    private sealed record BsiHeader(int XOffset, int YOffset, int Width, int Height, int FrameCount, int Compression)
+    /// <summary>The <c>BHDR</c> fields this reader uses (+0, +2, +4, +6, +14, +22 and +24).</summary>
+    private sealed record BsiHeader(
+        int XOffset,
+        int YOffset,
+        int Width,
+        int Height,
+        int FrameCount,
+        int Compression,
+        int DrawScale)
     {
         public static BsiHeader Read(ReadOnlySpan<byte> chunk, string fileName)
         {
@@ -559,7 +578,8 @@ internal sealed class BsiFile
                 width,
                 height,
                 frames,
-                BinaryPrimitives.ReadInt16LittleEndian(chunk[24..]));
+                BinaryPrimitives.ReadInt16LittleEndian(chunk[24..]),
+                BinaryPrimitives.ReadInt16LittleEndian(chunk[22..]));
         }
     }
 }
@@ -580,6 +600,10 @@ internal sealed class BsiFile
 /// <param name="Height">BHDR +6.</param>
 /// <param name="FrameCount">BHDR +14.</param>
 /// <param name="Compression">BHDR +24: 0 raw, 4 and 6 line-table compressed.</param>
+/// <param name="DrawScale">
+///     BHDR +22 (s16): one texel's size in 1/256ths of a world unit when GAME.EXE draws the image as a FLAT's billboard
+///     (<see cref="BsiImage.DrawScale" />).
+/// </param>
 /// <param name="Chunks">
 ///     The image's whole chunk range, <c>image:{index}</c>: from its first chunk after the previous
 ///     image's <c>DATA</c> (the file's first non-<c>BSIF</c> chunk for image 0) to the end of its own
@@ -599,6 +623,7 @@ internal sealed record BsiImageHeader(
     int Height,
     int FrameCount,
     int Compression,
+    int DrawScale,
     ByteArea Chunks,
     int HeaderOffset,
     ByteArea Data,

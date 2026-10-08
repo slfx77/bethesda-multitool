@@ -534,16 +534,19 @@ public sealed class BattlespireRetailTests
 
 
     [Fact]
-    public void EveryFlatSpriteResolvesThroughBsiExceptTheOneThatIsNotASprite()
+    public void EveryFlatGameExeDraws_ResolvesThroughBsi_AndTheRestAreMarkers()
     {
         // ⛔⛔ The refutation this pins (2026-09-06): flats were recorded as blocked on the undecoded
         // MESH texture mapping. They never were. A mesh carries an unnamed u16 reference; a flat
-        // NAMES its sprite, and named BSI images decode. Retail: EVERY flat resolves — 2,272 of
-        // 2,272, the flat count this suite already pins.
+        // NAMES its sprite, and named BSI images decode.
         // ⚠ A raw regex scan for FILN over the whole file first suggested 47 references to a name
         // `structs` that does not resolve. That was an artefact: FILN also occurs outside FLAT
         // chunks, so the scan counted tags that are not flats at all. Going through the PARSER
         // gives a clean 100%.
+        // ⚑ Since 2026-10-07 (GAME.EXE's BS6 loader, read and emulated, verified independently): 2,182 of the 2,272
+        // FLADs are MARKERS, object type 0x22, which the game never draws (nine FILN tests at 0x256A0..0x2596F);
+        // only 90, the 15 character sprites' 28 and the 62 fires, are drawn, and every one of those resolves. The
+        // per-kind census is the verifier's (receipt r00_summary.json, claim 5), independent of this code.
         var gameData = RequireGameData();
         var levelsPath = Path.Combine(gameData, "BS6.BSA");
         Assert.SkipWhen(!File.Exists(levelsPath), RealAssetPaths.SkipMessage("BS6.BSA"));
@@ -555,6 +558,7 @@ public sealed class BattlespireRetailTests
         var references = 0;
         var placed = 0;
         var missing = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var markers = new Dictionary<string, int>(StringComparer.Ordinal);
 
         foreach (var entry in archive.ListFiles())
         {
@@ -581,13 +585,53 @@ public sealed class BattlespireRetailTests
             {
                 missing[name] = missing.TryGetValue(name, out var n) ? n + 1 : 1;
             }
+
+            foreach (var marker in assembly.Markers)
+            {
+                markers[marker.Kind] = markers.GetValueOrDefault(marker.Kind) + 1;
+            }
         }
 
-        Assert.True(references > 2_200, $"expected ~2,272 flat references, saw {references}");
+        Assert.Equal(2_272, references);
 
-        // ⚑ Every one resolves. Anything landing in `missing` means the BSI lookup regressed.
+        // ⚑ Every drawn flat resolves. Anything landing in `missing` means the BSI lookup regressed.
         Assert.Empty(missing);
-        Assert.Equal(references, placed);
+        Assert.Equal(90, placed);
+        Assert.Equal(2_182, markers.Values.Sum());
+        Assert.Equal(
+            new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["monster1"] = 1_115, ["stuff"] = 362, ["restart"] = 260, ["bstart"] = 144, ["rstart"] = 144,
+                ["user"] = 84, ["start"] = 63, ["monster2"] = 9, ["trigger"] = 1
+            },
+            markers);
+    }
+
+    [Fact]
+    public void TheDrawnFlatSprites_CarryTheTracedDrawScales()
+    {
+        // ⚑ Each drawn flat sprite's pixel size and BHDR +22 draw scale, through the legacy source (LZSS-compressed
+        // entries included: chimere, dagon, flmw00 and flmw01), against GAME.EXE's own emulated read at 0x8B747 on the
+        // retail files (TestOutput/battlespire-flat-size-re-20261007 receipt r04 and the -verify sibling's r00, 31 of
+        // 31 sprites): one texel is value / 256 world units. The four child-state alternates are pinned too, though
+        // BMT draws the default state. The constant-256 reading matches only the three fires and fails the rest.
+        var gameData = RequireGameData();
+        Assert.SkipWhen(!File.Exists(Path.Combine(gameData, "BSI.BSA")), RealAssetPaths.SkipMessage("BSI.BSA"));
+        using var sprites = BattlespireFlatSpriteSource.Open(gameData);
+
+        (string Name, int Width, int Height, int DrawScale)[] expected =
+        [
+            ("chimere", 73, 225, 97), ("clarentv", 90, 224, 94), ("dagon", 230, 254, 89), ("deyanira", 81, 224, 92),
+            ("faydra", 101, 235, 87), ("flam00", 15, 48, 256), ("flmw00", 45, 197, 256), ("flmw01", 45, 197, 256),
+            ("imago", 103, 222, 94), ("jaciel", 76, 217, 94), ("josian", 50, 254, 120), ("rishaal", 68, 196, 66),
+            ("sirran", 103, 222, 92), ("sumeer", 82, 235, 102), ("vatasha", 43, 254, 125), ("wonsh00", 100, 212, 92),
+            ("xiivilai", 100, 222, 92), ("zenaida", 81, 223, 92), ("childjac", 76, 216, 94), ("childdey", 78, 224, 92),
+            ("childfay", 106, 236, 87), ("vatchild", 44, 254, 125)
+        ];
+        foreach (var (name, width, height, drawScale) in expected)
+        {
+            Assert.Equal(new Bs6FlatSpriteSize(width, height, drawScale), sprites.SizeOf(name));
+        }
     }
 
 

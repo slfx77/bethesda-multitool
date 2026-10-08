@@ -11,11 +11,19 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 ///     <para>
 ///         ⚑ This is what makes flats renderable without the undecoded mesh-texture mapping: a flat
 ///         NAMES its sprite, so it needs no numeric texture reference at all. 27 of the 28 distinct
-///         retail names resolve, covering 2,272 of 2,319 references (2026-09-06).
+///         retail names resolve, covering 2,272 of 2,319 references (2026-09-06). Only the 18 FILNs of
+///         the 90 FLADs GAME.EXE draws are asked for since 2026-10-07; the rest are markers
+///         (<see cref="Bs6FlatRules" />).
 ///     </para>
 ///     <para>
 ///         ⚠ Names arrive WITHOUT an extension (<c>monster1</c>, <c>flmw00</c>) while the archive
 ///         stores <c>MONSTER1.BSI</c>, so the lookup appends the extension and is case-insensitive.
+///         GAME.EXE keys a name by its first six characters and loads the first entry matching
+///         <c>key*.BSI</c>, which for every FLAD it draws is this same entry (<see cref="Bs6FlatRules" />).
+///     </para>
+///     <para>
+///         The image bound is the entry's LAST (<see cref="Bs6FlatRules.BoundImage" />; the only one on
+///         every retail flat sprite), and its BHDR +22 sizes the billboard (<see cref="SizeOf" />).
 ///     </para>
 ///     <para>
 ///         ⚠ Rendered through the 256-colour <c>CMAP</c>, not <c>HICL</c> — HICL fills only the 128
@@ -79,11 +87,16 @@ internal sealed class BattlespireFlatSpriteSource : IDisposable
         return record;
     }
 
-    /// <summary>The sprite's pixel size, or null when the archive has no such image.</summary>
-    public (int Width, int Height)? SizeOf(string spriteName)
+    /// <summary>
+    ///     The bound image's pixel size and BHDR +22 draw scale, or null when the archive has no such image or its draw
+    ///     scale is not positive (GAME.EXE would draw it zero-sized or turned a half turn; no retail flat sprite is either).
+    /// </summary>
+    public Bs6FlatSpriteSize? SizeOf(string spriteName)
     {
         var image = LoadImage(spriteName);
-        return image is null ? null : (image.Width, image.Height);
+        return image is null || image.DrawScale <= 0
+            ? null
+            : new Bs6FlatSpriteSize(image.Width, image.Height, image.DrawScale);
     }
 
     /// <summary>The PNG for a registered flat material, or null when it cannot be resolved.</summary>
@@ -154,7 +167,7 @@ internal sealed class BattlespireFlatSpriteSource : IDisposable
                 if (bytes is not null)
                 {
                     var file = BsiFile.Parse(bytes, spriteName);
-                    image = file.Images.Count > 0 ? file.Images[0] : null;
+                    image = file.Images.Count > 0 ? file.Images[Bs6FlatRules.BoundImage(file.Images.Count)] : null;
                 }
             }
             catch (InvalidDataException)
