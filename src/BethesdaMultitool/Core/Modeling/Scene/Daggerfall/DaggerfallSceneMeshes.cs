@@ -48,7 +48,7 @@ internal sealed class DaggerfallSceneMeshes
     private readonly List<DaggerfallSceneMesh> _order = [];
     private readonly ModelSourceItem _owner;
 
-    /// <summary>Creates the resolver for one scene read.</summary>
+    /// <summary>Creates the resolver for one dungeon-block or dungeon scene read.</summary>
     /// <param name="owner">The scene occurrence whose companions are resolved.</param>
     /// <param name="sceneName">The block's or dungeon's name, quoted in each mesh's game evidence.</param>
     /// <param name="context">The scene's read context (resolver, purpose, native detail, options).</param>
@@ -56,11 +56,26 @@ internal sealed class DaggerfallSceneMeshes
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
     public DaggerfallSceneMeshes(ModelSourceItem owner, string sceneName, ModelReadContext context,
         IXnGineTextureCodec codec, CancellationToken cancellationToken)
+        : this(owner, context, codec, DungeonEvidence(sceneName), cancellationToken)
+    {
+    }
+
+    /// <summary>
+    ///     Creates the resolver for one scene read whose meshes carry a given game evidence (since slice S4, the RMB exterior
+    ///     scene states its own: an RMB block, not an RDB one, places them).
+    /// </summary>
+    /// <param name="owner">The scene occurrence whose companions are resolved.</param>
+    /// <param name="context">The scene's read context (resolver, purpose, native detail, options).</param>
+    /// <param name="codec">The pixel codec the mesh reads use (a spy in tests).</param>
+    /// <param name="gameEvidence">The <c>bmt.game-evidence</c> text every mesh read takes.</param>
+    /// <param name="cancellationToken">Cancels resolution and reads.</param>
+    public DaggerfallSceneMeshes(ModelSourceItem owner, ModelReadContext context, IXnGineTextureCodec codec,
+        string gameEvidence, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(sceneName);
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(codec);
+        ArgumentNullException.ThrowIfNull(gameEvidence);
         _owner = owner;
         _context = context;
         _codec = codec;
@@ -68,8 +83,7 @@ internal sealed class DaggerfallSceneMeshes
         _options = new Dictionary<string, string>(context.AppOptions, StringComparer.Ordinal)
         {
             [BethesdaModelRegistration.GameOption] = GameValue,
-            [BethesdaModelRegistration.GameEvidenceOption] =
-                "placed by the Daggerfall dungeon scene " + sceneName + " (RDB blocks place Daggerfall's ARCH3D meshes)"
+            [BethesdaModelRegistration.GameEvidenceOption] = gameEvidence
         };
     }
 
@@ -172,6 +186,13 @@ internal sealed class DaggerfallSceneMeshes
 
         return new DaggerfallSceneMesh(id, requested, item, document, Bs6SceneMeshes.PlacementShape(document),
             read.Coverage, bytes.LongLength, null);
+    }
+
+    /// <summary>The game evidence of a dungeon-block or dungeon scene's meshes (the text before slice S4, unchanged).</summary>
+    private static string DungeonEvidence(string sceneName)
+    {
+        ArgumentNullException.ThrowIfNull(sceneName);
+        return "placed by the Daggerfall dungeon scene " + sceneName + " (RDB blocks place Daggerfall's ARCH3D meshes)";
     }
 
     /// <summary>Whether a basis is the scene's: +Y up, +Z forward, right-handed, normalized by the reader.</summary>
