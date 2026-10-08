@@ -383,12 +383,77 @@ public sealed class RedguardSceneAssemblerTests
         AssertVector(new Vector3(256f, 0f, 65280f), textured.Vertices[2].Position);
         AssertVector(new Vector3(0f, 0f, 65280f), textured.Vertices[3].Position);
 
-        // Rotation 1 turns the texel assignment by one corner.
-        Assert.Equal(new Vector2(64, 0), textured.Vertices[0].TexelUv);
-        Assert.Equal(new Vector2(0, 0), textured.Vertices[3].TexelUv);
+        // Rotation 1 turns the texel assignment by one corner, over RG.EXE's span: texels 1 and 63
+        // of the 64-texel record, so corner (0,0) takes the span's (63, 1) and corner (0,1) its (1, 1).
+        Assert.Equal(new Vector2(63, 1), textured.Vertices[0].TexelUv);
+        Assert.Equal(new Vector2(1, 1), textured.Vertices[3].TexelUv);
 
         // Every normal points up (negative Y).
         Assert.All(mesh.SubMeshes.SelectMany(s => s.Vertices), v => Assert.True(v.Normal.Y < 0f));
+    }
+
+    /// <summary>
+    ///     RG.EXE draws a quad as the window triangles (i, i+0x180, i+0x18C) and (i, i+0x18C, i+0xC) (FUN_003600E5),
+    ///     where 0xC is one column and 0x180 one row (FUN_0035F9D6), so in the builder's corner order a = (cx, cz),
+    ///     b = (cx+1, cz), c = (cx+1, cz+1), d = (cx, cz+1) they are (a, d, c) and (a, c, b). By hand, d - a = (0, *, -256),
+    ///     c - a = (256, *, -256) and b - a = (256, *, 0), so the right-hand cross product of either triangle has
+    ///     y = -65,536 whatever the heights: up in the Y-down frame, along the declared normal. The former order (a, b, c),
+    ///     (a, c, d) gave +65,536, facing down, and fails both the index pin and the facing check.
+    /// </summary>
+    [Fact]
+    public void TerrainMeshBuilder_WindsEveryTriangleUpAsRgExeDrawsIt()
+    {
+        var mesh = RedguardTerrainMeshBuilder.Build(World(), (_, _) => (64, 64));
+
+        // Cell (0,0) alone on record 3: (a, c, b) then (a, d, c).
+        var textured = Assert.Single(mesh.SubMeshes, s => s.TextureRecord == 3);
+        Assert.Equal(new[] { 0, 2, 1, 0, 3, 2 }, textured.Indices);
+
+        foreach (var sub in mesh.SubMeshes)
+        {
+            for (var i = 0; i + 2 < sub.Indices.Count; i += 3)
+            {
+                var a = sub.Vertices[sub.Indices[i]];
+                var b = sub.Vertices[sub.Indices[i + 1]];
+                var c = sub.Vertices[sub.Indices[i + 2]];
+                var facing = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
+                Assert.Equal(-65536f, facing.Y);
+                Assert.True(Vector3.Dot(facing, a.Normal) > 0,
+                    $"record {sub.TextureRecord} triangle {i / 3} winds against its normal");
+            }
+        }
+    }
+
+    /// <summary>
+    ///     RG.EXE starts each cell one texel in and steps 62 texels of its 64-texel record (start +0x100 at 0x360532 and
+    ///     0x360564, step 0x3E00 at 0x3604A1 and 0x3604BC, 8.8 fixed point), so a corner sits at size (1 + 62 t) / 64.
+    ///     By hand: 64 gives 1 and 63; 128 gives 2 and 126; 32 gives 0.5 and 31.5; 1 (the scene reader's size) gives
+    ///     1/64 = 0.015625 and 63/64 = 0.984375, the values the cut-2 reader pins, exact in float32. The former span
+    ///     (0 and the size) fails every row.
+    /// </summary>
+    [Theory]
+    [InlineData(64, 64, 1f, 63f, 1f, 63f)]
+    [InlineData(128, 32, 2f, 126f, 0.5f, 31.5f)]
+    [InlineData(1, 1, 0.015625f, 0.984375f, 0.015625f, 0.984375f)]
+    public void TerrainMeshBuilder_SpansTexelsOneToSixtyThreeAsRgExeSteps(
+        int width, int height, float uStart, float uEnd, float vStart, float vEnd)
+    {
+        var mesh = RedguardTerrainMeshBuilder.Build(World(), (_, _) => (width, height));
+        var vertices = mesh.SubMeshes.SelectMany(s => s.Vertices).ToList();
+        float[] us = [uStart, uEnd];
+        float[] vs = [vStart, vEnd];
+
+        Assert.All(vertices, v =>
+        {
+            Assert.Contains(v.TexelUv.X, us);
+            Assert.Contains(v.TexelUv.Y, vs);
+        });
+        Assert.Contains(vertices, v => v.TexelUv == new Vector2(uStart, vStart));
+        Assert.Contains(vertices, v => v.TexelUv == new Vector2(uEnd, vEnd));
+
+        // Cell (0,0) turns by one corner (rotation 1): its corner (0,0) takes the span's (end, start).
+        var textured = Assert.Single(mesh.SubMeshes, s => s.TextureRecord == 3);
+        Assert.Equal(new Vector2(uEnd, vStart), textured.Vertices[0].TexelUv);
     }
 
     [Fact]
@@ -401,7 +466,8 @@ public sealed class RedguardSceneAssemblerTests
         Assert.All(mesh.SubMeshes, s => Assert.True(s.Vertices.Count <= ushort.MaxValue));
         Assert.All(mesh.SubMeshes.Where(s => s.TextureRecord == 0),
             s => Assert.True(s.Vertices.Count <= 4 * RedguardTerrainMeshBuilder.MaxQuadsPerSubMesh));
-        Assert.Equal(new Vector2(RedguardTerrainMeshBuilder.DefaultTexelSize, 0), mesh.SubMeshes[0].Vertices[1].TexelUv);
+        // No size supplied: the default 64-texel record, so corner (cx+1, cz) of an unturned cell sits at texel (63, 1).
+        Assert.Equal(new Vector2(63, 1), mesh.SubMeshes[0].Vertices[1].TexelUv);
     }
 
     [Fact]

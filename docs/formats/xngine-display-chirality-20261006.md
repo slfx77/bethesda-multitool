@@ -72,7 +72,7 @@ Every scene maps the engine world w to the document by Q (plus a constant transl
 | Redguard MPOB (S2) | Ry(-b) Rx(-a) Rz(-c) with 11-bit angles (`FUN_00082FC2` 0x82FD5..0x83094; 3,147 of 3,147 emulated), placed at 256 (pos >> 8) | Q M Q | (X, -Y, -Z) of 256 (pos >> 8) native units |
 | Redguard MPSO (S2) | M_S n + 256 P, row-major, untransposed (memcpy 0x92CDA..0x92CEE) | Q M_S Q | 256 (X, -Y, -Z) |
 | Redguard MPSF flats (S2) | position only | billboard | 256 (X, -Y, -Z) |
-| Redguard terrain (S2) | vertex (cx, cz) at x = 256 cx, z = 65,536 - 256 cz, y = -T[h] (`FUN_0035F9D6`) | identity | (256 x, -256 y, -256 z), each triangle's index order reversed: the builder's native order faces native +Y (down) and faced up only under F |
+| Redguard terrain (S2) | vertex (cx, cz) at x = 256 cx, z = 65,536 - 256 cz, y = -T[h] (`FUN_0035F9D6`) | identity | (256 x, -256 y, -256 z) in the builder's corner order, which since 2026-10-07 faces up (native -Y) as RG.EXE draws it; before that the builder's order faced native +Y (down), faced up only under F, and S2 reversed it |
 
 - **The yaw sign was wrong in S1 and in staged S3, the same way.** Ry(+Y) agrees with the engine exactly on the placements with Y % 1024 == 0 and fails the rest: 11,374 of 22,961 Daggerfall RDB placements and 1,718 of 7,426 Battlespire placements.
 - **The 2Y trap.** Fitted one object at a time, every wrongly signed placement is a rigid map, only turned by an extra 2Y (180 degrees for Y = 512 or 1536). Only one map across objects with mixed yaws separates the sign.

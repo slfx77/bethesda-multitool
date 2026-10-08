@@ -20,22 +20,29 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         vertex (cx, cz) at x = 256 cx, z = 65,536 - 256 cz, height minus the height table's entry; also validated
 ///         against the statics standing on ISLAND and NECRISLE), in world units with Y down; each position is multiplied by
 ///         256 into native units and mapped by the scene frame Q = diag(1, -1, -1) (<see cref="RedguardSceneUnits.FrameEvidence" />),
-///         which is exact in float32 (every coordinate is an integer of magnitude at most 2^24). The builder's corner order
-///         gives each triangle a normal along native +Y (down), which Q, a half turn about X, carries to document -Y, so
-///         every triangle's corner order is reversed to keep the surface facing up (+Y). Every quad splits on its
-///         (cx, cz)-(cx+1, cz+1) diagonal, exactly as RG.EXE draws it (FUN_003600E5: a flagged quad is two triangles on
-///         that diagonal, an unflagged one a planar quad; the loader ORs the flag into every nonplanar quad and never
-///         clears it, FUN_0034FCD7 at 0x34FD63) and walks it (the ground height FUN_00351128). Normals are Flat: a WLD
-///         stores none, and RG.EXE's scape shading was not read, a stated choice the document reports.
+///         which is exact in float32 (every coordinate is an integer of magnitude at most 2^24). The builder splits every
+///         quad on its (cx, cz)-(cx+1, cz+1) diagonal and winds both triangles exactly as RG.EXE draws them (FUN_003600E5:
+///         a flagged quad is the window triangles (i, i+0x180, i+0x18C) and (i, i+0x18C, i+0xC), an unflagged one a planar
+///         quad; the loader ORs the flag into every nonplanar quad and never clears it, FUN_0034FCD7 at 0x34FD63), the
+///         diagonal the ground height walks (FUN_00351128), so each triangle's normal points along native -Y (up). Q, a half
+///         turn about X, is a rotation: the builder's corner order is kept and every triangle faces document +Y (up).
+///         Normals are Flat: a WLD stores none, and RG.EXE's scape shading was not read, a stated choice the document
+///         reports.
 ///     </para>
 ///     <para>
 ///         Texture: every cell's record of the tile's texture set (302 on retail)
 ///         spans texels 1 to 63 of the record (UV 1/64 to 63/64), as RG.EXE steps a cell (one texel in, 62 texels across:
 ///         0x360532/0x360564, 0x3604A1/0x3604BC), turned by its quarter turn exactly as the engine's per-cell tables do
-///         (0x334E38/0x334E58, the builder's uv[(rotation + k) &amp; 3]) (<see cref="Inset" />), and goes through the
-///         resolution a mesh plane's key takes (<see cref="XnGineModelTextures" />) with the map's palette, one material per
-///         distinct record. The document is placed at identity and is the one member of the default-off
+///         (0x334E38/0x334E58, the builder's uv[(rotation + k) &amp; 3]). The builder applies the span at the texture size
+///         this reader passes, (1, 1), so its texel UVs are the document's UVs, exact in float32. Each record goes through
+///         the resolution a mesh plane's key takes (<see cref="XnGineModelTextures" />) with the map's palette, one material
+///         per distinct record. The document is placed at identity and is the one member of the default-off
 ///         <c>scene.terrain</c> layer set.
+///     </para>
+///     <para>
+///         Until the owner's 2026-10-07 ruling this reader reversed each triangle and inset each UV on top of the builder,
+///         which then wound native +Y (down) and spanned the whole texture for the legacy exports. The builder now applies
+///         both rules for every consumer, and this reader's output is unchanged to the bit.
 ///     </para>
 ///     <para>
 ///         Scatter: layer 1 names, in bits 2-7, a billboard RG.EXE draws at the cell from the texture set the tile header's
@@ -60,24 +67,14 @@ internal static class RedguardSceneTerrain
     /// <summary>The geometry evidence the terrain row carries.</summary>
     public const string GeometryEvidence =
         "RedguardTerrainMeshBuilder, as RG.EXE's scape window reads the WLD (FUN_0035F9D6): cell column cx at x = 256 cx, " +
-        "row cz at z = 65,536 - 256 cz (world units), corner height minus HeightTable[layer 0 & 0x7F]; positions x 256 " +
-        "into native units under the scene frame Q = diag(1, -1, -1) (Y and Z negated), each triangle's corner order " +
-        "reversed so it still faces up; each cell split on its (cx, cz)-(cx+1, cz+1) diagonal as RG.EXE draws every " +
-        "quad (FUN_003600E5 0x36013A..0x3604C7; the flag is ORed into every nonplanar quad at 0x34FD63 and never cleared) " +
-        "and as its ground height walks it (FUN_00351128: 28,680/28,680 emulated ISLAND samples); texels 1 to 63 of each " +
-        "64 x 64 record per cell (0x360532, 0x3604A1), turned by the per-cell tables (0x334E38/0x334E58); normals Flat " +
-        "(a stated choice: RG.EXE's scape shading was not read)";
-
-    /// <summary>
-    ///     RG.EXE's per-cell texel span: each cell starts one texel in and steps 62 texels of its 64-texel record
-    ///     (0x360532/0x360564 start +0x100 and 0x3604A1/0x3604BC step 0x3E00 in 8.8 fixed point; a reversed axis starts at
-    ///     0x4000 minus the origin), so the builder's unit-square corner t (0 or 1, texel size (1, 1)) maps to
-    ///     (1 + 62 t) / 64. Exact for the retail TEXTURE.302 records, which are all 64 x 64; 1/64 and 63/64 are exact in
-    ///     float32.
-    /// </summary>
-    /// <param name="corner">The builder's corner coordinate on the unit square.</param>
-    /// <returns>The texture coordinate RG.EXE samples there.</returns>
-    internal static Vector2 Inset(Vector2 corner) => new((1f + 62f * corner.X) / 64f, (1f + 62f * corner.Y) / 64f);
+        "row cz at z = 65,536 - 256 cz (world units), corner height minus HeightTable[layer 0 & 0x7F]; each cell split on " +
+        "its (cx, cz)-(cx+1, cz+1) diagonal and wound as RG.EXE draws every quad, the window triangles (i, i+0x180, " +
+        "i+0x18C) and (i, i+0x18C, i+0xC) facing up (FUN_003600E5 0x36013A..0x3604C7; the flag is ORed into every " +
+        "nonplanar quad at 0x34FD63 and never cleared), and as its ground height walks it (FUN_00351128: 28,680/28,680 " +
+        "emulated ISLAND samples); texels 1 to 63 of each 64 x 64 record per cell (0x360532, 0x3604A1), turned by the " +
+        "per-cell tables (0x334E38/0x334E58), both applied by the builder; positions x 256 into native units under the " +
+        "scene frame Q = diag(1, -1, -1) (Y and Z negated), a rotation that keeps each triangle's corner order facing " +
+        "up; normals Flat (a stated choice: RG.EXE's scape shading was not read)";
 
     /// <summary>Reads the plan's terrain through the scene's companion store and builds its document.</summary>
     /// <param name="map">The map occurrence on whose behalf the TEXTURE files and palette are resolved.</param>
@@ -145,6 +142,8 @@ internal static class RedguardSceneTerrain
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
+
+        // A texture size of (1, 1) makes the builder's texel UVs RG.EXE's span as UVs: 1/64 and 63/64.
         var mesh = RedguardTerrainMeshBuilder.Build(source.World, static (_, _) => (1, 1));
         var keys = new List<XnGineTextureKey>();
         var keyIndex = new Dictionary<int, int>();
@@ -170,18 +169,12 @@ internal static class RedguardSceneTerrain
                 var vertex = subMesh.Vertices[k];
                 vertices[k] = new SceneVertex(
                     new Vector3(vertex.Position.X * 256f, vertex.Position.Y * -256f, vertex.Position.Z * -256f),
-                    Vector3.Zero, Vector4.One, Inset(vertex.TexelUv));
+                    Vector3.Zero, Vector4.One, vertex.TexelUv);
             }
 
-            // Q is a half turn about X: the builder's corner order faces native +Y (down), which Q carries to document -Y,
-            // so each triangle is written (i0, i2, i1) to keep the surface facing up.
-            var indices = new int[subMesh.Indices.Count];
-            for (var k = 0; k + 2 < indices.Length; k += 3)
-            {
-                indices[k] = subMesh.Indices[k];
-                indices[k + 1] = subMesh.Indices[k + 2];
-                indices[k + 2] = subMesh.Indices[k + 1];
-            }
+            // Q is a half turn about X, a rotation: the builder's corner order, which faces native -Y (up) as RG.EXE draws
+            // it, still faces up (document +Y), so the indices are copied as they are.
+            var indices = subMesh.Indices.ToArray();
 
             var index = keyIndex[subMesh.TextureArchive * 128 + subMesh.TextureRecord];
             primitives.Add(new ScenePrimitive(keys[index].MaterialName, vertices, indices, materialIndex: index,
@@ -200,7 +193,8 @@ internal static class RedguardSceneTerrain
                 CultureInfo.InvariantCulture,
                 $"terrain {name}: {quads} quads of {RedguardWldFile.MapSize - 1} x {RedguardWldFile.MapSize - 1} cells, " +
                 $"each split on its (cx, cz)-(cx+1, cz+1) diagonal as RG.EXE draws and walks it (FUN_003600E5, " +
-                $"FUN_00351128), texels 1 to 63 of each 64 x 64 record per cell as RG.EXE steps them; still approximate: " +
+                $"FUN_00351128) and wound as RG.EXE draws it, texels 1 to 63 of each 64 x 64 record per cell as RG.EXE " +
+                $"steps them (both applied by the shared terrain builder, as in the legacy exports); still approximate: " +
                 $"Flat normals (RG.EXE's scape shading was not read), frame 0 of animated surface records, and the whole " +
                 $"grid where the engine draws a 31 x 31-quad window around the camera; the terrain is the default-off " +
                 $"scene.terrain layer"))

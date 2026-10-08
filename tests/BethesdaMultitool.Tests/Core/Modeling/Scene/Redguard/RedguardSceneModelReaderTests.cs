@@ -313,8 +313,8 @@ public sealed class RedguardSceneModelReaderTests
     /// <summary>
     ///     The registered WLD is one placement at identity and the only member of the default-off scene.terrain set; its
     ///     first cell is (0, 0)-(65,536, 0) native along x at z = -2^24 (the scape window's z = 65,536 world units under
-    ///     Q = diag(1, -1, -1)) and height 256 x HeightTable[1], and its first triangle winds up (+Y), its corner order
-    ///     reversed from the builder's (vertex 0, 2, 1). Each cell's UVs are RG.EXE's texels 1 to 63 of 64 (1/64 or 63/64 at
+    ///     Q = diag(1, -1, -1)) and height 256 x HeightTable[1], and its first triangle winds up (+Y) in RG.EXE's corner
+    ///     order (vertex 0, 2, 1), which the builder writes. Each cell's UVs are RG.EXE's texels 1 to 63 of 64 (1/64 or 63/64 at
     ///     every corner); the 0..1 mapping fails. Rejects an unscaled world-unit terrain, an unreflected height, the staged
     ///     version-1 z = +2^24 (the mirror image) and an inverted winding.
     /// </summary>

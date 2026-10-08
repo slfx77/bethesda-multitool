@@ -60,7 +60,8 @@ internal static class RedguardSceneUnits
         "Q = diag(1, -1, -1), a half turn about X, keeping each face's stored corner order, and the scene maps the " +
         "engine's world w by the same Q, so every placement is Q M Q and the scene is a proper image of the game (the " +
         "staged diag(1, -1, 1) frame fitted the emulated engine world on all 27 maps only as its mirror image, det -1); " +
-        "the terrain's triangles keep their faces up under Q by reversing the builder's corner order";
+        "the terrain's triangles, which the builder winds up as RG.EXE draws them, keep that corner order and face up " +
+        "under Q";
 
     /// <summary>The scene document's units: the Redguard mesh row (1/20,480 m per native unit, Assumed) with the scene's evidence.</summary>
     internal static SceneUnits Units { get; } = CreateUnits();
