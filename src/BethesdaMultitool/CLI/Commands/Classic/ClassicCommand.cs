@@ -2017,23 +2017,30 @@ public static class ClassicCommand
         var inputArg = new Argument<string>("input") { Description = "The packed executable" };
         var outputOption = new Option<string?>("--output", "-o")
         {
-            Description = "Where to write the unpacked image (default: alongside the input, .unpacked.exe)"
+            Description = "Where to write the output (default: alongside the input, .unpacked.exe, or .rebuilt.exe with --mz)"
         };
         var infoOnlyOption = new Option<bool>("--info")
         {
             Description = "Report sizes without writing the unpacked image"
         };
+        var mzOption = new Option<bool>("--mz")
+        {
+            Description = "Write a standard MZ executable (header, the original relocation table, image) " +
+                          "instead of the raw load image, for disassemblers such as Ghidra's MZ loader"
+        };
         command.Arguments.Add(inputArg);
         command.Options.Add(outputOption);
         command.Options.Add(infoOnlyOption);
+        command.Options.Add(mzOption);
         command.SetAction((parseResult, _) => Guarded(() => RunExe(
             parseResult.GetValue(inputArg)!,
             parseResult.GetValue(outputOption),
-            parseResult.GetValue(infoOnlyOption))));
+            parseResult.GetValue(infoOnlyOption),
+            parseResult.GetValue(mzOption))));
         return command;
     }
 
-    private static void RunExe(string input, string? output, bool infoOnly)
+    private static void RunExe(string input, string? output, bool infoOnly, bool writeMz)
     {
         if (!File.Exists(input))
         {
@@ -2053,6 +2060,18 @@ public static class ClassicCommand
         var declared = ArenaExeUnpacker.ReadDeclaredSize(bytes);
         var unpacked = ArenaExeUnpacker.Unpack(bytes, name);
 
+        // The loader data (relocation table, registers) is reported when it parses; only --mz needs it.
+        ArenaExeLoadImage? executable = null;
+        string? loaderError = null;
+        try
+        {
+            executable = ArenaExeUnpacker.UnpackExecutable(bytes, name);
+        }
+        catch (InvalidDataException ex)
+        {
+            loaderError = ex.Message;
+        }
+
         AnsiConsole.MarkupLine("[bold cyan]{0}[/]", Markup.Escape(name));
 
         var table = new Table { Border = TableBorder.Rounded };
@@ -2062,6 +2081,18 @@ public static class ClassicCommand
         table.AddRow("Declared size", $"{declared:N0} bytes");
         table.AddRow("Unpacked size", $"{unpacked.Length:N0} bytes");
         table.AddRow("Expansion", $"{(double)unpacked.Length / bytes.Length:F2}x");
+        if (executable is not null)
+        {
+            table.AddRow("Relocations", $"{executable.Relocations.Count:N0} in {executable.RelocationGroupCount} groups");
+            table.AddRow("Entry (CS:IP)", $"{executable.InitialCs:X4}:{executable.InitialIp:X4}");
+            table.AddRow("Stack (SS:SP)", $"{executable.InitialSs:X4}:{executable.InitialSp:X4}");
+            table.AddRow("Min / max alloc", $"0x{executable.MinAlloc:X4} (derived) / 0x{executable.MaxAlloc:X4} paragraphs");
+        }
+        else
+        {
+            table.AddRow("Relocations", Markup.Escape($"unavailable: {loaderError}"));
+        }
+
         AnsiConsole.Write(table);
 
         if (infoOnly)
@@ -2069,9 +2100,14 @@ public static class ClassicCommand
             return;
         }
 
+        var payload = writeMz
+            ? executable?.ToMzExecutable()
+              ?? throw new InvalidDataException($"'{name}' cannot be rebuilt as an MZ executable: {loaderError}")
+            : unpacked;
+
         var target = output ?? Path.Combine(
             Path.GetDirectoryName(Path.GetFullPath(input)) ?? ".",
-            Path.GetFileNameWithoutExtension(input) + ".unpacked.exe");
+            Path.GetFileNameWithoutExtension(input) + (writeMz ? ".rebuilt.exe" : ".unpacked.exe"));
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(target));
         if (!string.IsNullOrEmpty(directory))
@@ -2079,7 +2115,7 @@ public static class ClassicCommand
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllBytes(target, unpacked);
+        File.WriteAllBytes(target, payload);
         AnsiConsole.MarkupLine("[green]Wrote[/] {0}", Markup.Escape(target));
     }
 
