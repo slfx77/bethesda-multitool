@@ -10,7 +10,7 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Explore &gt; Maps for a classic source whose game has a registered world adapter (slice S5 of the one world viewer;
-///     Arena today): the Shared <see cref="WorldViewerHost" /> with the source's catalog, its 2D maps and, for a 3D game,
+///     Arena and Redguard, see <see cref="ClassicWorldAdapters" />): the Shared <see cref="WorldViewerHost" /> with the source's catalog, its 2D maps and, for a 3D game,
 ///     its scenes through the shared default presenter. Every other source keeps the classic 2D map pane.
 /// </summary>
 /// <remarks>

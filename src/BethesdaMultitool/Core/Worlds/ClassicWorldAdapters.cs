@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Arena;
+using BethesdaMultitool.Core.Worlds.Redguard;
 
 namespace BethesdaMultitool.Core.Worlds;
 
@@ -11,9 +12,10 @@ namespace BethesdaMultitool.Core.Worlds;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />). Every other classic game keeps the classic pane until
-///         its adapter lands (slice S6: Battlespire, Daggerfall, Redguard and Shadowkey in 3D; Fallout 1 and 2, Fallout
-///         Tactics and Oblivion mobile in 2D). The plugin-era games keep the World tab until slice S7.
+///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />, slice S5) and Redguard
+///         (<see cref="RedguardWorldDocumentSource" />, the first of slice S6). Every other classic game keeps the classic
+///         pane until its adapter lands (the rest of slice S6: Battlespire, Daggerfall and Shadowkey in 3D; Fallout 1 and
+///         2, Fallout Tactics and Oblivion mobile in 2D). The plugin-era games keep the World tab until slice S7.
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -26,7 +28,8 @@ internal static class ClassicWorldAdapters
     private static readonly FrozenDictionary<BethesdaGame, ClassicWorldAdapter> Registry =
         new ClassicWorldAdapter[]
         {
-            new(BethesdaGame.Arena, ArenaWorldDocumentSource.Open, ArenaWorldDocumentSource.EntryForAsset)
+            new(BethesdaGame.Arena, ArenaWorldDocumentSource.Open, ArenaWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Redguard, RedguardWorldDocumentSource.Open, RedguardWorldDocumentSource.EntryForAsset)
         }.ToFrozenDictionary(static adapter => adapter.Game);
 
     /// <summary>The games with a registered adapter.</summary>

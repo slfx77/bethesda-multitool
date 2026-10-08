@@ -32,6 +32,18 @@ internal static class RedguardMapRecordSource
     private const int ObjectMapHashBits = 15;
     private const int ObjectIndexBits = 9;
 
+    /// <summary>
+    ///     The FormID of a map's <c>RMAP</c> record: the 24-bit name hash of its stem in <see cref="MapDomain" />. The
+    ///     Redguard world viewer names it beside each map, so the record is found from the map.
+    /// </summary>
+    /// <param name="stem">The map's file stem (the hash ignores case).</param>
+    /// <returns>The FormID.</returns>
+    public static uint MapFormId(string stem)
+    {
+        ArgumentNullException.ThrowIfNull(stem);
+        return ClassicFormIdScheme.Compose(MapDomain, ClassicNameHash.Of(stem, MapHashBits));
+    }
+
     /// <summary>Reads every <c>maps\*.RGM</c> under <paramref name="dataRoot" /> and appends its records.</summary>
     public static void Populate(string dataRoot, RecordCollection records,
         CancellationToken cancellationToken = default)
@@ -147,7 +159,7 @@ internal static class RedguardMapRecordSource
 
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(MapDomain, ClassicNameHash.Of(stem, MapHashBits)),
+            FormId = MapFormId(stem),
             RecordType = MapRecordType,
             EditorId = ClassicRecordNaming.ToEditorId(stem),
             FullName = null,

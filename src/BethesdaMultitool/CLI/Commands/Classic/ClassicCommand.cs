@@ -2238,7 +2238,7 @@ public static class ClassicCommand
         AnsiConsole.MarkupLine("  header {0}; trailer TULO {1}", Markup.Escape(string.Join(", ", wld.Header)),
             Markup.Escape(string.Join(", ", wld.Trailer)));
         AnsiConsole.MarkupLine(
-            "  world -> cell: x >> 8, (65536 - z) >> 8 (rows run from high z to low z); world Y = -height table[index]");
+            "  world -> cell: x >> 8, (65536 - z) >> 8 (rows run from high z to low z); world Y = -height table[[index]]");
 
         var tileTable = new Table().Border(TableBorder.Rounded)
             .AddColumn("Tile").AddColumn("Grid").AddColumn("Offset", c => c.RightAligned())
@@ -2607,7 +2607,7 @@ public static class ClassicCommand
             AnsiConsole.MarkupLine(
                 "  {0}  [grey]{1} {2}x{3}, {4} distinct voxel id(s)[/]",
                 Markup.Escape(layer.Path),
-                layer.Layer,
+                Markup.Escape(layer.Layer),
                 layer.Width,
                 layer.Height,
                 layer.DistinctVoxels);

@@ -12,14 +12,18 @@ namespace BethesdaMultitool.Tests.Core.Worlds;
 /// </summary>
 public sealed class ClassicWorldAdaptersTests
 {
-    /// <summary>Arena is the one registered game, and every registered game is a classic one (no plugin stream).</summary>
+    /// <summary>
+    ///     Arena and Redguard are the registered games, each finding its own adapter, and every registered game is a classic
+    ///     one (no plugin stream).
+    /// </summary>
     [Fact]
-    public void Registry_HoldsArenaOnly()
+    public void Registry_HoldsArenaAndRedguard()
     {
-        Assert.Equal([BethesdaGame.Arena], ClassicWorldAdapters.Games);
+        Assert.Equal(new[] { BethesdaGame.Arena, BethesdaGame.Redguard }, ClassicWorldAdapters.Games.Order());
         Assert.All(ClassicWorldAdapters.Games,
             static game => Assert.False(GameProfiles.For(game).HasPluginRecordStream));
         Assert.Equal(BethesdaGame.Arena, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Arena))?.Game);
+        Assert.Equal(BethesdaGame.Redguard, ClassicWorldAdapters.Find(GameProfiles.For(BethesdaGame.Redguard))?.Game);
         Assert.Null(ClassicWorldAdapters.Find(null));
     }
 
@@ -30,7 +34,6 @@ public sealed class ClassicWorldAdaptersTests
     [Theory]
     [InlineData(BethesdaGame.Daggerfall)]
     [InlineData(BethesdaGame.Battlespire)]
-    [InlineData(BethesdaGame.Redguard)]
     [InlineData(BethesdaGame.Shadowkey)]
     [InlineData(BethesdaGame.Fallout2)]
     [InlineData(BethesdaGame.FalloutTactics)]
@@ -68,6 +71,29 @@ public sealed class ClassicWorldAdaptersTests
         Assert.Null(ClassicWorldAdapters.TryOpen(null, missing, 0));
         Assert.Null(ClassicWorldAdapters.TryOpen(arena, " ", 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => ClassicWorldAdapters.TryOpen(arena, missing, -1));
+    }
+
+    /// <summary>
+    ///     Redguard's source reads nothing when opened either: a missing directory yields a source (with 3D views, Redguard
+    ///     being a three-dimensional game) whose catalog load reports it; a browsed map file opens its map entry by name,
+    ///     whatever its case, and a terrain or an archive opens nothing.
+    /// </summary>
+    [Fact]
+    public async Task Redguard_OpensLazily_AndMapsItsBrowsedFiles()
+    {
+        var redguard = GameProfiles.For(BethesdaGame.Redguard);
+        var missing = Path.Combine(Path.GetTempPath(), "bmt-no-redguard-" + Guid.NewGuid().ToString("N"));
+
+        await using var source = ClassicWorldAdapters.TryOpen(redguard, missing, 2);
+
+        Assert.NotNull(source);
+        Assert.Same(redguard, source.Profile);
+        Assert.True(source.OffersScenes);
+        await Assert.ThrowsAsync<DirectoryNotFoundException>(async () =>
+            await source.LoadCatalogAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("redguard/map/ISLAND", source.EntryForAsset(@"maps\island.rgm"));
+        Assert.Null(source.EntryForAsset(@"maps\ISLAND.WLD"));
+        Assert.Null(source.EntryForAsset(@"3dart\ISLAND.ROB"));
     }
 
     /// <summary>
