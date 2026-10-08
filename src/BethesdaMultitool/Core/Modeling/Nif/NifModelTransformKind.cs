@@ -15,6 +15,11 @@ internal enum NifModelTransformKind
     /// </summary>
     TrsNegatedScale,
 
-    /// <summary>The stored rotation is not orthonormal within tolerance: a matrix-only node holding S R^T T.</summary>
+    /// <summary>
+    ///     The stored rotation is not orthonormal within tolerance: explicit linear-slot components
+    ///     (<see cref="Slfx77.Multitool.Core.Models.SceneLinearTrs" />: the stored translation, the transposed stored
+    ///     rotation as the slot and the uniform stored scale), whose composite S R^T T is the document's matrix. The
+    ///     name and its "Matrix" spelling in native state are kept from cut 1a, when this kind was a matrix-only node.
+    /// </summary>
     Matrix
 }

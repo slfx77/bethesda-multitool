@@ -21,8 +21,11 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     state and target matching. When a node's own name is
 ///     null, unresolved or empty and an NiDefaultAVObjectPalette names the block (<see cref="NifModelPaletteNames" />),
 ///     that name is the display name and the name source says so; otherwise the node's own name stays authoritative.
-///     Transforms follow <see cref="NifModelTransform" />. Roles: Transform for NiNode subclasses and geometry
-///     placements, Helper for particles, cameras, lights and any other NiAVObject. After the sub-readers have run,
+///     Transforms follow <see cref="NifModelTransform" />: explicit TRS components, or, for a stored rotation that is not
+///     orthonormal, the stored linear-slot components (<see cref="SceneLinearTrs" />), so a channel that drives such a
+///     node finds explicit bases whichever document (this file's, or a <c>.kf</c> read over it) carries the channel.
+///     Roles: Transform for NiNode subclasses and geometry placements, Helper for particles, cameras, lights and any
+///     other NiAVObject. After the sub-readers have run,
 ///     <see cref="WithPlacements" /> gives occurrences their mesh and skin indices, the Joint role for skin bones and
 ///     their billboards; switch, LOD and hidden layer sets are document-level (<see cref="NifModelLayerReader" />), and
 ///     the hidden flag also stays in native state. Since cut 2, after the animation stage, <see cref="WithCameras" />
@@ -192,26 +195,47 @@ internal static class NifModelNodeReader
             graph.Diagnostics);
     }
 
+    /// <summary>
+    ///     Builds one occurrence's node from its block facts: the TRS constructor for the two TRS kinds, the linear-slot
+    ///     constructor for a stored rotation that is not orthonormal (the stored components, whose composite is the
+    ///     resolved matrix bit for bit), and the matrix constructor only for a result that carries neither, which
+    ///     <see cref="NifModelTransform.Resolve" /> no longer returns.
+    /// </summary>
     private static SceneNode CreateNode(NifModelNodeFacts facts, IEnumerable<int> children, int? meshIndex = null,
         int? skinIndex = null, SceneNodeRole? role = null, SceneBillboard? billboard = null,
         NifModelCameraPlacement? camera = null)
     {
         var nodeRole = role ?? facts.Role;
         var transform = camera?.Transform ?? facts.Transform;
-        return transform.Trs is { } trs
-            ? new SceneNode(facts.Name, trs, children, meshIndex, skinIndex: skinIndex, cameraIndex: camera?.CameraIndex)
-            {
-                Role = nodeRole,
-                Billboard = billboard,
-                RestPoseProvenance = camera?.RestPose
-            }
-            : new SceneNode(facts.Name, transform.Matrix, children, meshIndex, skinIndex: skinIndex,
+        if (transform.Trs is { } trs)
+        {
+            return new SceneNode(facts.Name, trs, children, meshIndex, skinIndex: skinIndex,
                 cameraIndex: camera?.CameraIndex)
             {
                 Role = nodeRole,
                 Billboard = billboard,
                 RestPoseProvenance = camera?.RestPose
             };
+        }
+
+        if (transform.Linear is { } linear)
+        {
+            return new SceneNode(facts.Name, linear, children, meshIndex, skinIndex: skinIndex,
+                cameraIndex: camera?.CameraIndex)
+            {
+                Role = nodeRole,
+                Billboard = billboard,
+                RestPoseProvenance = camera?.RestPose
+            };
+        }
+
+        return new SceneNode(facts.Name, transform.Matrix, children, meshIndex, skinIndex: skinIndex,
+            cameraIndex: camera?.CameraIndex)
+        {
+            Role = nodeRole,
+            Billboard = billboard,
+            RestPoseProvenance = camera?.RestPose
+        };
     }
 
     private static List<SceneDiagnostic> Diagnostics(NifModelReadState state,

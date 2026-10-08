@@ -198,6 +198,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
             NifModelAnimationCoverage.ClassifyFile(state, animation, cancellationToken)));
         state.Diagnostics.AddRange(
             NifModelBillboardScaleSign.Report(graph, layers, animation.Clips, cancellationToken));
+        state.Diagnostics.AddRange(NifModelLinearSlotDiagnostics.Report(graph, animation.Clips, cancellationToken));
         state.Diagnostics.AddRange(cameras.Diagnostics);
         graph = NifModelNodeReader.WithCameras(graph, cameras.PlacementByBlock);
 
