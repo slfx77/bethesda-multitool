@@ -30,12 +30,12 @@ textures and on synthetic files; `dds_decode.py` records which decoder handled e
 | `hop_c.py` | Hop C: package streams and images versus the dump; one control. On a version-8-to-17 package also the records check and nine record controls; `synthetic_control_exercise` runs a record control on `gate1a_synthetic.write_version_set` when no corpus sample reaches it (the face flip has none). |
 | `hop_e.py` | Hop E: GLB versus package; one control. |
 | `run_gate1a.py` | Driver over a `gate1a-artifacts/1` manifest; writes `receipt.json`, `receipt.md`, one `samples/NNNN_<id>/result.json` per sample as soon as it completes, and for every control the corpus never reached the artifacts of its synthetic exercise under `synthetic/hop-<hop>/<control>/` (`model.glb`, `dump.json`, `fidelity.json` and the mutated copy, e.g. `control-placeholder-normal.glb`). |
-| `native_rigid.py` | The native rigid proof's arithmetic, independent of every writer: the engine's NiTransform composition (RE-29 answer 4) as a binary32 sequence with RE-29's own controls (`compose32` variants `LP`, `transposeV`, `assoc`, `scaleFirst`) and a gamma bound against the exact algebra; output locals (glTF matrix or TRS, package TRS or `localMatrix`) against a stored transform (bits where the output stores the engine's own values, the TRS rotation allowance `8 E + 16 u + 2 abs(q.q - 1)` otherwise); world composition along the output's own parent links with a propagated allowance; world positions; normals against both candidate engine rules; the skin deformation-space factor. |
-| `native_rigid_nif.py` | The NIF side: the source entry read again and SHA-256 checked (`gate1a_resolve`'s BSA reader), walked by `../nif_feature_probe.py` (scope `cut2`), the NiGeometryData vertex and normal arrays read at the walked offsets; the document's `bmt.nif.block` node claims verified against the walk (type, offset, name, every parent edge a walked child edge, every root a footer root), or, for a `.kf` whose nodes come from its resolved skeleton (`bmt.nif.animation.skeleton`), a structural walk of the skeleton (names and child counts, depth first). |
-| `native_rigid_synthetic.py` | The hand-built native-rigid set: a 20.2.0.7 / user 11 / BS 34 NIF written byte by byte (six NiAVObjects, a TRS chain with scales 1.5 and 0.75, a linear-slot node, a skinned shape over two bones), its dump, the GLB and the version-3 package a correct writer emits; hooks change the source (`locals_override`, `flags`) or plant an output fault. |
-| `hop_r.py` | Hop R, the native rigid proof, per sample and per output (Default GLB, All-layer GLB, package): correspondence, applicability of the engine rule, locals, `localMatrix` (package), worlds, skin palettes, the deformation-space factor, positions and normals, rigid skin bindings, and for non-NIF formats the composition-free rule; four controls per output and `synthetic_control_exercise`. |
+| `native_rigid.py` | The native rigid proof's arithmetic, independent of every writer: the engine's NiTransform composition (RE-29 answer 4) as a binary32 sequence with RE-29's own controls (`compose32` variants `LP`, `transposeV`, `assoc`, `scaleFirst`) and a gamma bound against the exact algebra; output locals (glTF matrix or TRS, package TRS or `localMatrix`) against a stored transform (bits where the output stores the engine's own values, the TRS rotation allowance `8 E + 16 u + 2 abs(q.q - 1)` otherwise); world composition along the output's own parent links with a propagated allowance; world positions; unskinned normals against both candidate engine rules; the skin deformation-space factor C and its magnitude; the two skinned-draw rules (`SKINNED_RULE_VERIFIED`, C excluded, and the refuted `SKINNED_RULE_APPLIES_C`); skinned normals under the read rule `normalize(sum w (s R) n)` (`compare_skinned_normals`) and the skinned rest positions (`skinned_positions`). |
+| `native_rigid_nif.py` | The NIF side: the source entry read again and SHA-256 checked (`gate1a_resolve`'s BSA reader), walked by `../nif_feature_probe.py` (scope `cut2`), the NiGeometryData vertex and normal arrays read at the walked offsets; per skinned shape whether the verified Bethesda skinned draw is established from the file (`NifScene.bethesda_skinned_draw`: an FO3/FNV header, a Bethesda shader property, an NiSkinPartition; the per-platform basis); the document's `bmt.nif.block` node claims verified against the walk (type, offset, name, every parent edge a walked child edge, every root a footer root), or, for a `.kf` whose nodes come from its resolved skeleton (`bmt.nif.animation.skeleton`), a structural walk of the skeleton (names and child counts, depth first). |
+| `native_rigid_synthetic.py` | The hand-built native-rigid set: a 20.2.0.7 / user 11 / BS 34 NIF written byte by byte (six NiAVObjects, a TRS chain with scales 1.5 and 0.75, a linear-slot node, a Bethesda-drawn skinned shape over two bones: a BSShaderPPLightingProperty, an NiSkinPartition, two influences per vertex), its dump, the GLB (JOINTS_0 / WEIGHTS_0) and the version-3 package (influence streams) a correct writer emits; hooks change the source (`locals_override`, `flags`, `skin_shader`, `skin_partition_link`) or plant an output fault. |
+| `hop_r.py` | Hop R, the native rigid proof, per sample and per output (Default GLB, All-layer GLB, package): correspondence, applicability of the engine rule, locals, `localMatrix` (package), worlds, skin palettes, the deformation-space factor (the identity, or excluded by the verified skinned draw), positions, unskinned and skinned normals, rigid skin bindings, and for non-NIF formats the composition-free rule; four controls per output and `synthetic_control_exercise`. |
 | `run_native_rigid.py` | Driver: hop R over any gate artifacts manifest (gate 1a, 1c or 2); `receipt.json` (`native-rigid-receipt/1`), `receipt.md` with the unproved derivations counted by reason, per-sample `result.json`; synthetic exercise of a control no sample reaches. |
-| `selfcheck_native_rigid.py` | Self-check (28 tests, exit 1 on any failure): the RE-29 controls disagree with the engine sequence, the binary32 bound holds on random chains and catches L*P and the transposed translation while the rounding-only alternatives stay inside, the float64 reference stays within its bound of exact rational arithmetic, the TRS allowance holds over a sweep of every quaternion branch with a margin of two and a wrong quaternion exceeds it, and on the synthetic set every planted fault fails at its own place and kind. |
+| `selfcheck_native_rigid.py` | Self-check (34 tests, exit 1 on any failure): the RE-29 controls disagree with the engine sequence, the binary32 bound holds on random chains and catches L*P and the transposed translation while the rounding-only alternatives stay inside, the float64 reference stays within its bound of exact rational arithmetic, the TRS allowance holds over a sweep of every quaternion branch with a margin of two and a wrong quaternion exceeds it, and on the synthetic set every planted fault fails at its own place and kind; the skinned draw: a shape with C != I passes under the verified rule and fails under the C-applied rule (factor and skinned normals), C = I passes under both, the C != I shape is unproved without a partition, without a Bethesda shader property and outside FO3/FNV, and the skinned-normal comparison is pinned on hand palettes. |
 | `gate1a_resolve.py` | Cover-manifest resolution (source, alsoIn, Steam Final Data folder, Steam install), SHA-256 checked, with its own v103/v104 BSA reader. |
 | `produce_gate1a.ps1` | The production driver (PowerShell 7): runs the BMT exe four times per cover file, one process at a time at BelowNormal priority, records exit codes and per-command `timing` (elapsed seconds; peak working set sampled once per second while the process runs, the OS peak up to the last sample) into `artifacts.json`. Two rules learned on the first corpus run (2026-09-24): `mesh convert` treats its output argument as a directory for an archive entry and writes `<output>/<archive name>/<entry path>.glb` under it, so the driver locates the produced `*.glb` rather than expecting a file at the output path; and a producing command that exits nonzero because the writer refused the item (`Unsupported:`), skipped it (`Skipped:`, no drawable geometry), reported a `"failure"` in its fidelity JSON or declined the input (`reason: later-cut(...)`) marks the sample `partial` with `partialReasons`, so `run_gate1a.py` reports the missing hop as not applicable; any other nonzero exit stays a producing failure. |
 | `smoke-artifacts.json` | The self-check manifest over the artifacts that already exist under `TestOutput/` (both samples are marked `partial`). |
@@ -492,27 +492,58 @@ the exact algebra; the binary32 sequence is evaluated too and must stay inside i
 3. Worlds: the output's world along its OWN parent links (float64, with its rounding bound) against the exact engine
    algebra along the walked chain, within the allowance propagated from each local's own allowance.
 4. Skin palettes: inverse binds bit for bit from NiSkinData's per-bone transforms; joint world times inverse bind
-   against bone world times skin-to-bone within the propagated bound. The factor `ShapeWorld O inverse(RootParent)`
-   (O = NiSkinData's overall transform) must be the identity within its float32 storage bound: the outputs omit it and
-   whether the engine applies it is not read, so only then do both readings agree.
+   against bone world times skin-to-bone within the propagated bound. The deformation-space factor
+   `C = ShapeWorld O inverse(RootParent)` (O = NiSkinData's overall transform), which the outputs omit, is classified per
+   shape binding: the identity within its float32 storage bound (every read path agrees), or, when it is not, excluded
+   by the verified skinned draw where that draw is established for the shape, else unproved (see "Skinned draw" below).
 5. Positions and normals: the stored positions equal the walked NiGeometryData vertices bit for bit (when the arrays
    are plain floats and one primitive covers the shape; otherwise the positions are transform-only), world points within
-   the world bound; normals as directions against both candidate engine rules (M n and inverse(M)^T n), unproved where
-   the two differ by more than the allowance.
+   the world bound; unskinned normals as directions against both candidate engine rules (M n and inverse(M)^T n),
+   unproved where the two differ by more than the allowance. Skinned normals, where the Bethesda skinned draw is
+   established: per vertex `normalize(M n)`, M the weighted sum of the palette 3x3s (scale included), the output's from
+   its own palette, joints, weights and stored normal against the engine's from the walked bone worlds, NiSkinData and
+   the stored source normal; allowance `2 (|dM| + |M| |n_src - n_out|) / |M n| + 8 u`, dM the weighted palette bound. The
+   weights are the output's on both sides (hops B and C compare them with the dump). Elsewhere skinned normals stay
+   bind-space only and are counted as not judged, with the reason.
 6. Rigid skin bindings (any format; hop B's guard scope): the node stays the immediate child of its palette joint and
    stores the selected inverse bind (identity for JointLocalIdentity) bit for bit; Granny 2 frames or a native world
    composition on the joint chain stay unproved.
 7. Formats with no recorded engine rule (XnGine, Redguard, Starfield, Shadowkey): proved only when composition is
    absent, every ancestor's local being the identity in the document and in the output.
 
+**Skinned draw** (`docs/formats/fnv-skinned-draw-20261008.md`; investigator
+`TestOutput/fnv-skin-overall-transform-re-20261008/REPORT.md`, independent verifier
+`TestOutput/fnv-skin-overall-transform-re-20261008-verify/VERIFY.md`, all four claims confirmed with the verifier's own
+harness). Read on X360 MemDebug, FNV PC 1.4.0.525 and FO3 PC: a skinned shape drawn with a Bethesda shader is
+positioned as `sum_i w_i (BoneWorld_i SkinToBone_i) v`. CalculateBoneMatrices receives bWorldSpaceBones = 1 at all 12
+Bethesda call sites, which skips `kWorld * WorldToSkin`, and the skinned vertex shader's world constant is the
+identity, so neither C nor the shape's world enters; normals are `normalize(sum_i w_i (s_i R_i) n)`. Hop R therefore
+proves a C != I binding when, from the file, the shape is drawn that way: an FO3/FNV header (20.2.0.7, user version 11;
+`native_rigid_nif.SKINNED_DRAW_READ`), a Bethesda shader property on the shape (`BETHESDA_SKINNED_SHADER_PROPERTIES`:
+BSShaderPPLightingProperty, Lighting30ShaderProperty, BSShaderNoLightingProperty, HairShaderProperty, mapped to their
+shader classes by name) and an NiSkinPartition with at least one partition. Each row records its basis: PC and X360
+read, PS3 not read and carried over from the three read binaries (as hop R already carries RE-29's PC composition rule
+to both consoles). Still unproved, and refused as `unsupported-verification`: a C != I binding without a partition
+(the PC hardware-skinning predicate 0xE72C20 then sends the shape to the untraced Standard path, and X360 refuses the
+draw), without a Bethesda shader property, or outside FO3/FNV; collision objects; Shadowkey zones; the unskinned normal
+rule. The predicate's other ways into the Standard path (geometry data +0x34 non-zero, which the X360 PDB layout names
+NiGeometryData `m_pkBuffData`, the renderer data; no partition buffer data, no caps bit 2 and no vertex-shader route)
+are runtime and hardware state that no file shows; the format document says when they could apply. The refuted near
+miss, C applied (`SKINNED_RULE_APPLIES_C`, the Gamebryo default and CPU Deform paths), is selectable through
+`hop_r.run(..., skinned_rule=...)` for the self-check only: under it a C != I binding fails with kind
+`deformation-factor`, and its skinned normals fail when C turns them.
+
 **Controls**, per output, each on a copy of the output's JSON or manifest rebuilt through the same view: one ulp added
 to a retained ancestor's translation (locals, `translation` or `matrix`), a retained rotation transposed (`rotation`,
 `matrix` or `form`), a retained node reparented to its grandparent (structure `parent`, and the world check as well
 when the skipped parent moves it by more than 1e-2), a retained scale applied twice (`scale` or `matrix`; never
 scale 0 or 1). A control no sample reaches is exercised on `native_rigid_synthetic`'s set through the same code.
-`selfcheck_native_rigid.py` adds the fault classes the corpus cannot plant (inverse bind and vertex ulps, an
-uncancelled skin transform, flag 0x200, an unread collision object, wrong correspondence claims, a normal under a
-linear-slot chain, a missing identity ancestor that only the structure check can see).
+`selfcheck_native_rigid.py` adds the fault classes the corpus cannot plant (inverse bind and vertex ulps, flag 0x200,
+an unread collision object, wrong correspondence claims, a normal under a linear-slot chain, a missing identity
+ancestor that only the structure check can see) and the skinned-draw cases: a shape node moved after binding (C with a
+10-degree turn) passes under the verified rule and fails under the C-applied rule on the factor check
+(`deformation-factor`) and on its skinned normals (`skinned-normal`), the pristine set (C = I) passes under both, and
+the moved shape stays unproved without a partition, without a Bethesda shader property and outside FO3/FNV.
 
 ```
 python tools/scripts/gate1a/selfcheck_native_rigid.py
