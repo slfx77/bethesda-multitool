@@ -162,6 +162,46 @@ internal sealed class ArenaLevelLibrary : IDisposable
     }
 
     /// <summary>
+    ///     Every data file with an extension the library can read, each once: the loose files in <see cref="DataRoot" />
+    ///     and the archive's entries, a loose file shadowing the archive entry of the same name exactly as
+    ///     <see cref="ReadFile" /> does (the game's precedence). Names compare without regard to case; a shadowing loose file
+    ///     keeps its on-disk spelling, which is the one <see cref="ReadFile" /> opens on a case-sensitive file system.
+    /// </summary>
+    /// <param name="extension">The extension, with its dot (<c>.MIF</c>), compared without regard to case.</param>
+    /// <returns>The files, in ordinal order of their upper-case names.</returns>
+    public IReadOnlyList<ArenaDataFile> ListFiles(string extension)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(extension);
+
+        var files = new Dictionary<string, ArenaDataFile>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(DataRoot))
+        {
+            foreach (var path in Directory.EnumerateFiles(DataRoot))
+            {
+                var name = Path.GetFileName(path);
+                if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                {
+                    files.TryAdd(name, new ArenaDataFile(name, ArenaDataFileResidency.Loose));
+                }
+            }
+        }
+
+        foreach (var name in _archiveEntries.Keys)
+        {
+            if (!name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            files[name] = files.TryGetValue(name, out var loose)
+                ? loose with { Residency = ArenaDataFileResidency.LooseShadowingArchive }
+                : new ArenaDataFile(name, ArenaDataFileResidency.Archive);
+        }
+
+        return [.. files.Values.OrderBy(static file => file.Name.ToUpperInvariant(), StringComparer.Ordinal)];
+    }
+
+    /// <summary>
     ///     Reads and parses an .INF, decrypting it when it came from the archive — residency, not
     ///     content, decides that. Null when the install has no such file.
     /// </summary>
@@ -329,3 +369,21 @@ internal sealed class ArenaLevelLibrary : IDisposable
         _archive?.Dispose();
     }
 }
+
+/// <summary>Where a data file <see cref="ArenaLevelLibrary.ReadFile" /> reads lives.</summary>
+internal enum ArenaDataFileResidency
+{
+    /// <summary>Only loose in the data directory.</summary>
+    Loose,
+
+    /// <summary>Only inside GLOBAL.BSA.</summary>
+    Archive,
+
+    /// <summary>Loose and archived under the same name; the loose file is the one read, as the game reads it.</summary>
+    LooseShadowingArchive
+}
+
+/// <summary>One data file the library lists (<see cref="ArenaLevelLibrary.ListFiles" />).</summary>
+/// <param name="Name">The name <see cref="ArenaLevelLibrary.ReadFile" /> reads it by (a loose file's on-disk spelling).</param>
+/// <param name="Residency">Where it lives.</param>
+internal sealed record ArenaDataFile(string Name, ArenaDataFileResidency Residency);

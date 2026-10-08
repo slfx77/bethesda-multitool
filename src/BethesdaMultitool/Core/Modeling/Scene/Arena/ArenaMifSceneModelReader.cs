@@ -1,6 +1,7 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -91,12 +92,46 @@ public sealed class ArenaMifSceneModelReader : IModelSourceReader, IModelSourceF
         var bytes = Bs6SceneModelReader.ReadBounded(context.Input, MaximumSourceBytes, cancellationToken);
         var fileName = Path.GetFileName(item.Reference.Path);
         var source = ArenaMifSceneSource.Read(bytes, fileName, cancellationToken);
+        var inputs = CreateInputs(source, fileName, item.Reference, context.NativeDetail);
+        var (document, _) = ArenaSceneReading.Read(item, context, _codec, inputs, cancellationToken);
+        return new ModelReadResult(document, ArenaSceneCoverage.BuildMif(item.Reference, source, cancellationToken));
+    }
+
+    /// <summary>
+    ///     What a map hands the shared read (<see cref="ArenaSceneReading" />): every level, or one, each labeled as the 3D
+    ///     pane and <c>classic level export</c> label it (the stem, or <c>STEM_Lnn</c> when the map has several levels), the
+    ///     map's own row and its diagnostics. <see cref="Read" /> builds every level; the world viewer builds one level per
+    ///     scene document (<c>ArenaWorldSource</c>), with the same labels, rows, assembly and textures.
+    /// </summary>
+    /// <param name="source">The prepared map.</param>
+    /// <param name="fileName">The map's file name; its stem names the document and labels the levels.</param>
+    /// <param name="reference">The map occurrence, for the map row.</param>
+    /// <param name="detail">Whether the map row retains raw bytes.</param>
+    /// <param name="levelIndex">The one level to build, or null for every level.</param>
+    /// <returns>The inputs; with one level, its scene is the document's default.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level index is outside the map's levels.</exception>
+    internal static ArenaSceneInputs CreateInputs(ArenaMifSceneSource source, string fileName, AssetReference reference,
+        ModelNativeDetail detail, int? levelIndex = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(fileName);
+        ArgumentNullException.ThrowIfNull(reference);
         var map = source.Map;
+        if (levelIndex is { } only && (only < 0 || only >= map.Levels.Count))
+        {
+            throw new ArgumentOutOfRangeException(nameof(levelIndex), only, "The level index is outside the map.");
+        }
+
         var stem = Path.GetFileNameWithoutExtension(fileName);
         var label = stem.ToUpperInvariant();
         var levels = new List<ArenaSceneLevel>(map.Levels.Count);
         for (var index = 0; index < map.Levels.Count; index++)
         {
+            if (levelIndex is { } wanted && index != wanted)
+            {
+                continue;
+            }
+
             var level = map.Levels[index];
             levels.Add(new ArenaSceneLevel(index,
                 map.Levels.Count == 1 ? label : string.Create(CultureInfo.InvariantCulture, $"{label}_L{index:D2}"),
@@ -112,10 +147,8 @@ public sealed class ArenaMifSceneModelReader : IModelSourceReader, IModelSourceF
                 $"LEVL block(s); the scene builds the blocks, as the parser reads them")));
         }
 
-        var inputs = new ArenaSceneInputs(FormatId, stem, source.Sha256, map.Width, levels,
-            ArenaLevelPreview.PreviewLevelIndex(map), map,
-            ArenaSceneNativeState.Map(source, item.Reference, context.NativeDetail), diagnostics);
-        var (document, _) = ArenaSceneReading.Read(item, context, _codec, inputs, cancellationToken);
-        return new ModelReadResult(document, ArenaSceneCoverage.BuildMif(item.Reference, source, cancellationToken));
+        return new ArenaSceneInputs(ArenaSceneFormat.MifFormatId, stem, source.Sha256, map.Width, levels,
+            levelIndex is null ? ArenaLevelPreview.PreviewLevelIndex(map) : 0, map,
+            ArenaSceneNativeState.Map(source, reference, detail), diagnostics);
     }
 }
