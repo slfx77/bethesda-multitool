@@ -98,8 +98,9 @@ behavior, credited in THIRD_PARTY_LICENSES; where it diverges, the executable wi
 unverified, Arena keeps its separate frame in the legacy exporter (the other XnGine games took the half turn in
 `ab6c535f`), and CITYDATA entries read "no map linked".
 
-Corrections still owed: the git-ignored board `docs/backlog/game-arena.md` speaks of 21 loose numeric MIFs (21 loose,
-16 of them numeric); a comment in `ArenaRetailInstallTests` says 533 MIFs (550).
+Corrections (2026-10-08): the git-ignored board `docs/backlog/game-arena.md` spoke of 21 loose numeric MIFs (21 loose, 16
+of them numeric). The `ArenaRetailInstallTests` comment's 533 was right all along: it counts GLOBAL.BSA (529 only there
+plus 4 also loose), and 550 is the total with the 17 loose-only files; the test now pins 533 and 70 exactly.
 
 ## 4. Per-family readiness (3D only for 3D games)
 
