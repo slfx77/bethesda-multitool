@@ -99,7 +99,7 @@ internal static class FalloutRecordSource
     }
 
     /// <summary>The per-family message file, or null when it is not shipped.</summary>
-    private static FalloutMessageFile? ReadMessages(LayeredGameFileSystem files, FalloutProType type)
+    internal static FalloutMessageFile? ReadMessages(LayeredGameFileSystem files, FalloutProType type)
     {
         var name = type switch
         {

@@ -309,4 +309,63 @@ public sealed class OblivionMobileLevel2DSourceTests
         Assert.Throws<ArgumentNullException>(() => OblivionMobileLevel2DSource.ForMap(map, null!, _ => null));
         Assert.Throws<ArgumentNullException>(() => OblivionMobileLevel2DSource.ForMap(map, atlas, null!));
     }
+
+    // ---------------------------------------------------------------- placement (the world viewer's map)
+
+    /// <summary>
+    ///     Each layer is sized from what it draws, so each reports its own screen origin. A 2 x 1 map with a floor tile in
+    ///     both cells and a 32 x 40 wall (draw offset dy -24) in cell (1, 0) of the live layer: the floor's diamond boxes
+    ///     start at cell (0, 0)'s (-16, 0) and end at cell (1, 0)'s (32, 24); the wall alone starts at (0, 8 - 24); the
+    ///     passability spans the grid's diamonds, (-16 H, 0) for (16 (W + H), 8 (W + H)). All hand-computed from
+    ///     <c>((i - j) * 16 - 16, (i + j) * 8)</c>; <see cref="OblivionMobileLevel2DSource.Render" /> returns the same
+    ///     pictures without their origins.
+    /// </summary>
+    [Fact]
+    public void RenderPlaced_PutsEachLayerAtItsOwnScreenOrigin()
+    {
+        var jtm = Jtm(2, 1, Literals(0, 1), Literals(1, 1), Literals(0, 2));
+        var cml = Cml(
+            "",
+            Entry(1, "/floor.png", Tile(1, 0, 0, 32, 16)),
+            Entry(2, "/wall.png", Tile(2, 0, 0, 32, 40, dy: -24)));
+        var source = OblivionMobileLevel2DSource.ForMap(
+            OblivionMobileTileMap.Parse(jtm, "l.jtm"),
+            OblivionMobileAtlas.Parse(cml, "l.cml"),
+            path => path.Contains("wall", StringComparison.Ordinal)
+                ? SolidPng(32, 40, 90, 90, 90)
+                : SolidPng(32, 16, 20, 160, 20));
+
+        var floor = source.RenderPlaced(Level2DLayer.Floor)!.Value;
+        var live = source.RenderPlaced(Level2DLayer.Overlay)!.Value;
+        var passability = source.RenderPlaced(Level2DLayer.Walls)!.Value;
+
+        Assert.Equal((-16, 0, 48, 24), (floor.ScreenX, floor.ScreenY, floor.Render.Width, floor.Render.Height));
+        Assert.Equal((0, -16, 32, 40), (live.ScreenX, live.ScreenY, live.Render.Width, live.Render.Height));
+        Assert.Equal((-16, 0, 48, 24),
+            (passability.ScreenX, passability.ScreenY, passability.Render.Width, passability.Render.Height));
+        Assert.Equal(floor.Render.Rgba, source.Render(Level2DLayer.Floor)!.Value.Rgba);
+        Assert.Equal(live.Render.Rgba, source.Render(Level2DLayer.Overlay)!.Value.Rgba);
+    }
+
+    /// <summary>
+    ///     The passability picture holds every diamond whole. On a 2 x 1 map of blocked cells, cell (0, 0)'s top tip is
+    ///     picture pixel (16, 1) and cell (1, 0)'s right tip reaches pixel (47, 16); the former offset (16 (H - 1) instead
+    ///     of 16 H) drew cell (0, 0) half off the left edge and left both of those pixels empty.
+    /// </summary>
+    [Fact]
+    public void ThePassabilityPictureHoldsEveryDiamondWhole()
+    {
+        var jtm = Jtm(2, 1, Literals(1, 1), Literals(0, 0));
+        var cml = Cml("gfx/", Entry(1, "t.png", Tile(1, 0, 0, 32, 16)));
+        var source = OblivionMobileLevel2DSource.ForMap(
+            OblivionMobileTileMap.Parse(jtm, "l.jtm"),
+            OblivionMobileAtlas.Parse(cml, "l.cml"),
+            _ => SolidPng(32, 16, 40, 40, 40));
+
+        var render = source.Render(Level2DLayer.Walls)!.Value;
+
+        Assert.Equal((byte)176, Pixel(render, 16, 1).G);
+        Assert.Equal((byte)176, Pixel(render, 47, 16).G);
+        Assert.Equal((byte)0, Pixel(render, 0, 0).A);
+    }
 }

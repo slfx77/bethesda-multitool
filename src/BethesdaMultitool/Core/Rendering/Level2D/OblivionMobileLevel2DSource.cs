@@ -59,6 +59,20 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
     /// <inheritdoc />
     public Level2DRender? Render(Level2DLayer layer)
     {
+        return RenderPlaced(layer)?.Render;
+    }
+
+    /// <summary>
+    ///     Renders one layer exactly as <see cref="Render" /> does, together with where the picture's top-left pixel lies
+    ///     in the engine's screen space (<see cref="OblivionMobileIsometric.CellOrigin" />'s frame: cell (i, j)'s diamond
+    ///     box starts at <c>((i - j) * 16 - 16, (i + j) * 8)</c>). Each layer is sized from what it draws, so the floor,
+    ///     the live object layer and the passability diamonds start at different screen points; placing every picture at
+    ///     its own origin is what lines them up (the world viewer's map, <c>OblivionMobileWorldMapBuilder</c>).
+    /// </summary>
+    /// <param name="layer">The layer.</param>
+    /// <returns>The picture and its screen origin, or null when this level cannot produce the layer.</returns>
+    public OblivionMobilePlacedRender? RenderPlaced(Level2DLayer layer)
+    {
         if (layer == Level2DLayer.Walls)
         {
             return RenderPassability();
@@ -98,7 +112,7 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
     ///     sized from the placed tiles rather than from the grid, because wall tiles carry a
     ///     negative dy and rise above row 0.
     /// </summary>
-    private Level2DRender? Composite(int[] layers)
+    private OblivionMobilePlacedRender? Composite(int[] layers)
     {
         var bounds = MeasureBounds(layers);
         if (bounds is not var (minX, minY, maxX, maxY) || maxX <= minX || maxY <= minY)
@@ -124,7 +138,7 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
             }
         }
 
-        return new Level2DRender(width, height, rgba);
+        return new OblivionMobilePlacedRender(new Level2DRender(width, height, rgba), minX, minY);
     }
 
     /// <summary>
@@ -278,13 +292,19 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
     ///     The passability grid as diamonds — the one layer that is not art. Drawn in the same
     ///     projection so it lines up with the composited level rather than being a separate
     ///     square-grid picture the reader has to mentally rotate.
+    ///     <para>
+    ///         The picture spans the grid's diamonds exactly: their boxes run from screen x
+    ///         <c>-16 * H</c> (the box of cell (0, H - 1)) to <c>16 * W</c> (the box of cell (W - 1, 0)),
+    ///         so screen x maps to picture x by adding <c>16 * H</c>. The offset was once <c>16 * (H - 1)</c>,
+    ///         which cut the left half off cell (0, H - 1) and left a 16-pixel empty strip at the right.
+    ///     </para>
     /// </summary>
-    private Level2DRender RenderPassability()
+    private OblivionMobilePlacedRender RenderPassability()
     {
         var width = (_map.Width + _map.Height) * OblivionMobileIsometric.HalfTileWidth;
         var height = (_map.Width + _map.Height) * OblivionMobileIsometric.HalfTileHeight;
         var rgba = new byte[Math.Max(1, width) * Math.Max(1, height) * 4];
-        var originX = (_map.Height - 1) * OblivionMobileIsometric.HalfTileWidth;
+        var originX = _map.Height * OblivionMobileIsometric.HalfTileWidth;
 
         foreach (var (i, j) in OblivionMobileIsometric.DrawOrder(_map.Width, _map.Height))
         {
@@ -294,7 +314,7 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
             FillDiamond(rgba, width, height, cellX + originX, cellY, r, g, b);
         }
 
-        return new Level2DRender(width, height, rgba);
+        return new OblivionMobilePlacedRender(new Level2DRender(width, height, rgba), -originX, 0);
     }
 
     /// <summary>Fills one 2:1 diamond whose bounding box starts at (x, y).</summary>
@@ -329,3 +349,13 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
         }
     }
 }
+
+/// <summary>
+///     One rendered Oblivion mobile layer with the engine-screen position of its top-left pixel
+///     (<see cref="OblivionMobileLevel2DSource.RenderPlaced" />): picture pixel (x, y) shows screen point
+///     (<see cref="ScreenX" /> + x, <see cref="ScreenY" /> + y), screen x running right and screen y down.
+/// </summary>
+/// <param name="Render">The picture, row-major RGBA.</param>
+/// <param name="ScreenX">The screen x of the picture's left column.</param>
+/// <param name="ScreenY">The screen y of the picture's top row.</param>
+internal readonly record struct OblivionMobilePlacedRender(Level2DRender Render, int ScreenX, int ScreenY);

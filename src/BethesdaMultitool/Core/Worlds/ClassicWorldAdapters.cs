@@ -3,8 +3,11 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds.Arena;
 using BethesdaMultitool.Core.Worlds.Battlespire;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
+using BethesdaMultitool.Core.Worlds.Fallout;
+using BethesdaMultitool.Core.Worlds.OblivionMobile;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
+using BethesdaMultitool.Core.Worlds.Tactics;
 
 namespace BethesdaMultitool.Core.Worlds;
 
@@ -17,9 +20,11 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     <para>
 ///         Registered: Arena (<see cref="ArenaWorldDocumentSource" />, slice S5) and, in slice S6, Daggerfall
 ///         (<see cref="DaggerfallWorldDocumentSource" />), Battlespire (<see cref="BattlespireWorldDocumentSource" />),
-///         Redguard (<see cref="RedguardWorldDocumentSource" />) and Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />).
-///         Every other classic game keeps the classic pane until its adapter lands (the rest of slice S6: Fallout 1 and 2,
-///         Fallout Tactics and Oblivion mobile, in 2D). The plugin-era games keep the World tab until slice S7.
+///         Redguard (<see cref="RedguardWorldDocumentSource" />) and Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />)
+///         in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />), Fallout Tactics
+///         (<see cref="TacticsWorldDocumentSource" />) and Oblivion mobile (<see cref="OblivionMobileWorldDocumentSource" />)
+///         in 2D. Every other classic game (Stormhold, Dawnstar, Oblivion PSP, Brotherhood of Steel) keeps the classic pane
+///         until its adapter lands. The plugin-era games keep the World tab until slice S7.
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -38,7 +43,14 @@ internal static class ClassicWorldAdapters
             new(BethesdaGame.Battlespire, BattlespireWorldDocumentSource.Open,
                 BattlespireWorldDocumentSource.EntryForAsset),
             new(BethesdaGame.Redguard, RedguardWorldDocumentSource.Open, RedguardWorldDocumentSource.EntryForAsset),
-            new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset)
+            new(BethesdaGame.Fallout1, FalloutWorldDocumentSource.OpenFallout1,
+                FalloutWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Fallout2, FalloutWorldDocumentSource.OpenFallout2,
+                FalloutWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.FalloutTactics, TacticsWorldDocumentSource.Open, TacticsWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.Shadowkey, ShadowkeyWorldDocumentSource.Open, ShadowkeyWorldDocumentSource.EntryForAsset),
+            new(BethesdaGame.OblivionMobile, OblivionMobileWorldDocumentSource.Open,
+                OblivionMobileWorldDocumentSource.EntryForAsset)
         }.ToFrozenDictionary(static adapter => adapter.Game);
 
     /// <summary>The games with a registered adapter.</summary>

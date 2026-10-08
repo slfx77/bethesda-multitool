@@ -122,6 +122,15 @@ internal sealed class TacticsMissionLevel2DSource : ILevel2DSource
     /// <summary>The world being drawn.</summary>
     public TacticsMissionWorld World => _world;
 
+    /// <summary>
+    ///     Screen x of the picture's left edge at the game's own scale, before downscaling: raster column u covers screen x
+    ///     from <c>Left + u * Divisor</c> to <c>Left + (u + 1) * Divisor</c>.
+    /// </summary>
+    public int Left => _left;
+
+    /// <summary>Screen y of the picture's top edge at the game's own scale, before downscaling (rows as <see cref="Left" />).</summary>
+    public int Top => _top;
+
     /// <summary>Width of the picture at the game's own scale, before downscaling.</summary>
     public int FullWidth { get; }
 

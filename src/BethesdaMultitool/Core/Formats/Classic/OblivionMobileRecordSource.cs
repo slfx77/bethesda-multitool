@@ -120,6 +120,19 @@ internal static class OblivionMobileRecordSource
 
 
     /// <summary>
+    ///     The FormID of a tile map's <c>OMAP</c> record: the 23-bit name hash of its stem in <see cref="GeometryDomain" />,
+    ///     with the atlas family bit clear. The Oblivion mobile world viewer names it beside each level, so the record is
+    ///     found from the level.
+    /// </summary>
+    /// <param name="stem">The map's file stem (the hash ignores case).</param>
+    /// <returns>The FormID.</returns>
+    public static uint TileMapFormId(string stem)
+    {
+        ArgumentNullException.ThrowIfNull(stem);
+        return ClassicFormIdScheme.Compose(GeometryDomain, ClassicNameHash.Of(stem, GeometryHashBits));
+    }
+
+    /// <summary>
     ///     Reads the mounted install and appends every synthesized record. A family whose files are
     ///     absent simply contributes nothing — the analyzer runs on whatever the install ships, and
     ///     this JAR is itself a trimmed repack (it is missing <c>/4.png</c>, <c>/lang.cml</c>,
@@ -309,7 +322,7 @@ internal static class OblivionMobileRecordSource
 
         return new GenericEsmRecord
         {
-            FormId = ClassicFormIdScheme.Compose(GeometryDomain, ClassicNameHash.Of(stem, GeometryHashBits)),
+            FormId = TileMapFormId(stem),
             RecordType = TileMapRecordType,
             EditorId = ClassicRecordNaming.ToEditorId(stem),
             FullName = null,
