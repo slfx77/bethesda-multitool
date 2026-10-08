@@ -8,6 +8,11 @@
 // (length, code) dictionary — the same codes, in a form that can be read off against the
 // specification without decoding 24 bool arrays by eye. Bounds checks are added throughout; the
 // reference has none because it only ever opens the shipped executable.
+//
+// The relocation table and register trailer (UnpackExecutable, ParseRelocationTrailer) are NOT
+// from the reference, which discards everything after the compressed stream. They are read off
+// the PKLITE stub's own code in the three retail executables (ACD.EXE v1.07, A.EXE v1.06 and the
+// v1.04 floppy A.EXE all carry the same stub, file offsets 0x026F..0x02B1).
 
 using System.Buffers.Binary;
 
@@ -24,14 +29,37 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 ///         A 1 bit means a back-reference, whose length and high offset byte are each read as a
 ///         variable-length prefix code.
 ///     </para>
+///     <para>
+///         After the stream's end code come the ORIGINAL program's relocation table and its
+///         initial registers, which the stub applies before jumping to the program:
+///         <code>
+///             repeat: u16 count            0xFFFF ends the table
+///                     count x u16 offset   each one a word the loader adds the load segment to
+///                     (segment += 0x0FFF)  after every NON-EMPTY group; a count of 0 does not advance
+///             u16 SS, u16 SP, u16 CS, u16 IP   SS and CS relative to the load segment
+///         </code>
+///         The k-th non-empty group therefore addresses segment k x 0x0FFF of the image. The
+///         register words end exactly at end of file on all three retail executables, so
+///         <see cref="UnpackExecutable" /> demands that tiling. <see cref="Unpack" /> predates it and
+///         still returns only the image.
+///     </para>
 /// </summary>
 internal static class ArenaExeUnpacker
 {
     /// <summary>Offset of the compressed payload inside the executable.</summary>
     public const int CompressedStart = 752;
 
-    /// <summary>Bytes of trailer after the compressed payload: the decompressed-size pair plus padding.</summary>
+    /// <summary>
+    ///     Bytes after the relocation table: the original SS, SP, CS and IP, four u16. The first
+    ///     two are what <see cref="ReadDeclaredSize" /> reads.
+    /// </summary>
     public const int TrailerLength = 8;
+
+    /// <summary>Paragraphs between the segments of successive non-empty relocation groups (stub: <c>add dx, 0FFFh</c>).</summary>
+    public const int RelocationGroupSegmentStep = 0x0FFF;
+
+    /// <summary>Group count that ends the relocation table (stub: <c>inc ax / je</c>).</summary>
+    public const ushort RelocationTableEnd = 0xFFFF;
 
     /// <summary>Sentinel for the length code that means "read the count from the next byte instead".</summary>
     private const int EscapeLengthCode = -1;
@@ -41,6 +69,9 @@ internal static class ArenaExeUnpacker
 
     /// <summary>Byte value that follows the escape code to mean "the stream is finished".</summary>
     private const byte EscapeEnd = 0xFF;
+
+    /// <summary>Bytes in one real-mode paragraph.</summary>
+    private const int ParagraphSize = 16;
 
     /// <summary>
     ///     Back-reference length codes (pklite specification 4.3.1). Values 2..24, with one escape
@@ -77,7 +108,7 @@ internal static class ArenaExeUnpacker
 
     /// <summary>
     ///     True when the file is long enough to hold a compressed payload and ends with the
-    ///     0xFFFF terminator the format requires.
+    ///     0xFFFF relocation-table terminator followed by the register trailer.
     /// </summary>
     public static bool LooksPacked(ReadOnlySpan<byte> exe)
     {
@@ -85,7 +116,12 @@ internal static class ArenaExeUnpacker
                && BinaryPrimitives.ReadUInt16LittleEndian(exe[(exe.Length - TrailerLength - 2)..]) == 0xFFFF;
     }
 
-    /// <summary>Reads the decompressed size the trailer declares, without decompressing.</summary>
+    /// <summary>
+    ///     Reads the decompressed size the trailer implies, without decompressing: the original
+    ///     SS:SP read as a far address. On all three retail executables the program's initial
+    ///     128-byte stack is the last thing in its image, so SS x 16 + SP is exactly the image
+    ///     length (ACD.EXE 4A8F:0080 = 305,520; A.EXE 4A57:0080 = 304,624; v1.04 492C:0080 = 299,840).
+    /// </summary>
     public static int ReadDeclaredSize(ReadOnlySpan<byte> exe)
     {
         var trailer = exe[(exe.Length - TrailerLength)..];
@@ -99,6 +135,166 @@ internal static class ArenaExeUnpacker
 
     /// <summary>Unpacks the executable, returning its decompressed image.</summary>
     public static byte[] Unpack(ReadOnlySpan<byte> exe, string name)
+    {
+        return Decompress(exe, name, out _);
+    }
+
+    /// <summary>
+    ///     Unpacks the executable AND recovers what a DOS loader needs to run the result: the
+    ///     original relocation table, the initial SS:SP and CS:IP, and the memory-allocation fields.
+    ///     <see cref="ArenaExeLoadImage.Image" /> is byte-identical to <see cref="Unpack" />'s output.
+    ///     <para>
+    ///         The input must be an MZ file whose header declares exactly its own length, and the
+    ///         relocation table must end exactly where the 8-byte register trailer begins.
+    ///     </para>
+    /// </summary>
+    public static ArenaExeLoadImage UnpackExecutable(ReadOnlySpan<byte> exe, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var stub = ReadStubHeader(exe, name);
+        var image = Decompress(exe, name, out var streamEnd);
+        var trailer = ParseRelocationTrailer(exe, streamEnd, image.Length, name);
+
+        // The original e_minalloc is not stored anywhere. PKLITE sizes the stub so that the stub's
+        // image plus its e_minalloc is the memory the packed program asks DOS for; giving the
+        // rebuilt image the same total keeps the request identical (see ArenaExeLoadImage.MinAlloc).
+        var stubImageParagraphs = (stub.FileSize - stub.HeaderBytes + ParagraphSize - 1) / ParagraphSize;
+        var imageParagraphs = (image.Length + ParagraphSize - 1) / ParagraphSize;
+        var minAlloc = Math.Clamp(stubImageParagraphs + stub.MinAlloc - imageParagraphs, 0, ushort.MaxValue);
+
+        return new ArenaExeLoadImage(
+            image,
+            trailer.Relocations,
+            trailer.GroupCount,
+            trailer.Ss,
+            trailer.Sp,
+            trailer.Cs,
+            trailer.Ip,
+            (ushort)minAlloc,
+            stub.MaxAlloc);
+    }
+
+    /// <summary>
+    ///     Walks the relocation table that begins at <paramref name="tableOffset" /> exactly as the
+    ///     PKLITE stub does, then reads the four register words. The table must end exactly at
+    ///     <c>exe.Length - </c><see cref="TrailerLength" />, and every relocation must address a whole
+    ///     word inside an image of <paramref name="imageLength" /> bytes (pass a negative length to
+    ///     skip that check).
+    /// </summary>
+    public static ArenaExeRelocationTrailer ParseRelocationTrailer(
+        ReadOnlySpan<byte> exe,
+        int tableOffset,
+        int imageLength,
+        string name)
+    {
+        var trailerOffset = exe.Length - TrailerLength;
+        if (tableOffset < 0 || trailerOffset < 0 || tableOffset > trailerOffset)
+        {
+            throw new InvalidDataException(
+                $"'{name}' has no room for a relocation table at offset {tableOffset} ({exe.Length} bytes).");
+        }
+
+        var relocations = new List<ArenaExeRelocation>();
+        var groups = 0;
+        var segment = 0;
+        var position = tableOffset;
+        while (true)
+        {
+            if (position + 2 > trailerOffset)
+            {
+                throw new InvalidDataException(
+                    $"'{name}' runs into its register trailer before the relocation table's 0xFFFF terminator.");
+            }
+
+            var count = BinaryPrimitives.ReadUInt16LittleEndian(exe[position..]);
+            position += 2;
+            if (count == RelocationTableEnd)
+            {
+                break;
+            }
+
+            groups++;
+            if (count == 0)
+            {
+                // The stub re-reads the next count without advancing the segment.
+                continue;
+            }
+
+            if (position + count * 2 > trailerOffset)
+            {
+                throw new InvalidDataException(
+                    $"'{name}' declares a relocation group of {count} entries that overruns the file.");
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                var offset = BinaryPrimitives.ReadUInt16LittleEndian(exe[position..]);
+                position += 2;
+                var relocation = new ArenaExeRelocation((ushort)segment, offset);
+                if (imageLength >= 0 && relocation.ImageOffset + 2 > imageLength)
+                {
+                    throw new InvalidDataException(
+                        $"'{name}' relocates {relocation.Segment:X4}:{relocation.Offset:X4}, outside its " +
+                        $"{imageLength}-byte image.");
+                }
+
+                relocations.Add(relocation);
+            }
+
+            segment += RelocationGroupSegmentStep;
+            if (segment > ushort.MaxValue)
+            {
+                throw new InvalidDataException($"'{name}' has more relocation groups than a real-mode image can hold.");
+            }
+        }
+
+        if (position != trailerOffset)
+        {
+            throw new InvalidDataException(
+                $"'{name}' ends its relocation table at {position}, not at the register trailer ({trailerOffset}).");
+        }
+
+        var trailer = exe[trailerOffset..];
+        return new ArenaExeRelocationTrailer(
+            relocations,
+            groups,
+            BinaryPrimitives.ReadUInt16LittleEndian(trailer),
+            BinaryPrimitives.ReadUInt16LittleEndian(trailer[2..]),
+            BinaryPrimitives.ReadUInt16LittleEndian(trailer[4..]),
+            BinaryPrimitives.ReadUInt16LittleEndian(trailer[6..]));
+    }
+
+    private static StubHeader ReadStubHeader(ReadOnlySpan<byte> exe, string name)
+    {
+        if (exe.Length < 0x1C || exe[0] != (byte)'M' || exe[1] != (byte)'Z')
+        {
+            throw new InvalidDataException($"'{name}' does not start with an MZ header.");
+        }
+
+        var lastPageBytes = BinaryPrimitives.ReadUInt16LittleEndian(exe[2..]);
+        var pages = BinaryPrimitives.ReadUInt16LittleEndian(exe[4..]);
+        var headerParagraphs = BinaryPrimitives.ReadUInt16LittleEndian(exe[8..]);
+        var minAlloc = BinaryPrimitives.ReadUInt16LittleEndian(exe[10..]);
+        var maxAlloc = BinaryPrimitives.ReadUInt16LittleEndian(exe[12..]);
+
+        var fileSize = (pages - 1) * 512 + (lastPageBytes == 0 ? 512 : lastPageBytes);
+        if (pages == 0 || fileSize != exe.Length)
+        {
+            throw new InvalidDataException(
+                $"'{name}' has an MZ header declaring {fileSize} bytes, but the file holds {exe.Length}.");
+        }
+
+        var headerBytes = headerParagraphs * ParagraphSize;
+        if (headerBytes > CompressedStart)
+        {
+            throw new InvalidDataException(
+                $"'{name}' has a {headerBytes}-byte MZ header, past the compressed payload at {CompressedStart}.");
+        }
+
+        return new StubHeader(fileSize, headerBytes, minAlloc, maxAlloc);
+    }
+
+    private static byte[] Decompress(ReadOnlySpan<byte> exe, string name, out int streamEnd)
     {
         if (exe.Length <= CompressedStart + TrailerLength)
         {
@@ -200,6 +396,9 @@ internal static class ArenaExeUnpacker
             Array.Resize(ref output, written);
         }
 
+        // The relocation table starts at the byte after the end code, exactly where the stub's
+        // SI is left (its refills are eager, like this reader's).
+        streamEnd = CompressedStart + reader.BytePosition;
         return output;
     }
 
@@ -258,6 +457,9 @@ internal static class ArenaExeUnpacker
         return table;
     }
 
+    /// <summary>The MZ fields of the PKLITE stub that the rebuilt header derives from.</summary>
+    private readonly record struct StubHeader(int FileSize, int HeaderBytes, ushort MinAlloc, ushort MaxAlloc);
+
     /// <summary>
     ///     The format's bit stream: 16-bit little-endian arrays whose bits are consumed from the
     ///     least significant end, with whole bytes read from between the arrays.
@@ -281,6 +483,9 @@ internal static class ArenaExeUnpacker
         ///     from this, so it is part of the format rather than bookkeeping.
         /// </summary>
         public int BitsRead { get; private set; }
+
+        /// <summary>Index of the next unread byte in the stream (bit arrays included).</summary>
+        public readonly int BytePosition => _byteIndex;
 
         public bool TryReadBit(out bool bit)
         {
