@@ -254,6 +254,75 @@ internal static class ArenaSceneAssembler
             or ArenaVoxelKind.TransparentWall or ArenaVoxelKind.Door or ArenaVoxelKind.Edge;
     }
 
+    /// <summary>The FLOR texture id of a floor word: its high byte.</summary>
+    public static int FloorTextureId(ushort floor)
+    {
+        return (floor & 0xFF00) >> 8;
+    }
+
+    /// <summary>True for a FLOR texture id that builds a chasm instead of a floor: dry 0xC, wet 0xD, lava 0xE.</summary>
+    public static bool IsChasm(int floorTextureId)
+    {
+        return floorTextureId is DryChasmId or WetChasmId or LavaChasmId;
+    }
+
+    /// <summary>
+    ///     The height, in voxels above the walking floor, of the surface a FLOR voxel builds: 0 for a floor, minus the
+    ///     wall height for a dry chasm, and the reference's -83 plus the world's delta (-25 interior, -50 city, -10
+    ///     wilderness), over 128, for a wet or lava chasm. The one rule <see cref="Assemble" /> builds chasms with and the
+    ///     world viewer's walk collision samples.
+    /// </summary>
+    /// <param name="floorTextureId">The FLOR texture id (<see cref="FloorTextureId" />).</param>
+    /// <param name="kind">The level's world kind, which picks the chasm delta.</param>
+    /// <param name="wallHeight">The level's wall height in voxels (<c>*CEILING</c> / 128).</param>
+    /// <returns>The surface height in voxels.</returns>
+    public static float FloorSurface(int floorTextureId, ArenaMapKind kind, float wallHeight)
+    {
+        return floorTextureId switch
+        {
+            DryChasmId => -wallHeight,
+            WetChasmId or LavaChasmId => ChasmSurface(kind),
+            _ => 0f
+        };
+    }
+
+    /// <summary>
+    ///     The base offset and the thickness, in voxels, of a raised platform: the MAP1 high byte is <c>0tttthhh</c>, and
+    ///     the two indices pick a height and a box size from <paramref name="platforms" /> (the box size after the .INF's
+    ///     box scale where the game applies one). The one rule <see cref="Assemble" /> builds platforms with and the world
+    ///     viewer's walk collision samples.
+    /// </summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.RaisedPlatform" />.</param>
+    /// <param name="kind">The level's world kind, which picks the table row.</param>
+    /// <param name="boxScale">The .INF's box scale (<see cref="ArenaVoxelCeiling.BoxScale" />), or null.</param>
+    /// <param name="platforms">The raised-platform tables.</param>
+    /// <returns>The platform's bottom above the floor and its thickness, in voxels.</returns>
+    public static (float Offset, float Thickness) RaisedPlatform(ushort map1, ArenaMapKind kind, int? boxScale,
+        ArenaRaisedPlatformTable platforms)
+    {
+        ArgumentNullException.ThrowIfNull(platforms);
+        var msb = (map1 & 0x7F00) >> 8;
+        var heightIndex = msb & 0x07;
+        var thicknessIndex = (msb & 0x78) >> 3;
+        return (platforms.Height(kind, heightIndex) / ArenaUnitsPerVoxel,
+            platforms.Thickness(kind, thicknessIndex, boxScale) / ArenaUnitsPerVoxel);
+    }
+
+    /// <summary>
+    ///     True when a level builds a ceiling over every voxel that is not a solid wall, at the wall height: an interior
+    ///     whose .INF does not mark it an outdoor dungeon and whose MAP2 plane is empty.
+    /// </summary>
+    /// <param name="planes">The level's planes.</param>
+    /// <param name="textures">The level's voxel-texture index.</param>
+    /// <param name="kind">The level's world kind.</param>
+    /// <returns>Whether the ceiling is built.</returns>
+    public static bool HasInteriorCeiling(ArenaLevelPlanes planes, ArenaInfVoxelTextures textures, ArenaMapKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(planes);
+        ArgumentNullException.ThrowIfNull(textures);
+        return kind == ArenaMapKind.Interior && !textures.Ceiling.OutdoorDungeon && !planes.Map2.Any(v => v != 0);
+    }
+
     /// <summary>Assembles one level.</summary>
     /// <param name="planes">The level's voxel planes.</param>
     /// <param name="textures">The .INF texture index the ids resolve through.</param>
@@ -276,8 +345,7 @@ internal static class ArenaSceneAssembler
         var w = planes.Width;
         var d = planes.Depth;
 
-        var hasMap2 = planes.Map2.Any(v => v != 0);
-        var ceiling = kind == ArenaMapKind.Interior && !textures.Ceiling.OutdoorDungeon && !hasMap2;
+        var ceiling = HasInteriorCeiling(planes, textures, kind);
 
         for (var r = 0; r < d; r++)
         {
@@ -313,9 +381,9 @@ internal static class ArenaSceneAssembler
     private static void EmitFloor(Context ctx, int c, int r, ArenaVoxelKind map1Kind)
     {
         var floor = ArenaLevelPlanes.At(ctx.Planes.Floor, ctx.Planes.Width, ctx.Planes.Depth, c, r);
-        var textureId = (floor & 0xFF00) >> 8;
+        var textureId = FloorTextureId(floor);
 
-        if (textureId is DryChasmId or WetChasmId or LavaChasmId)
+        if (IsChasm(textureId))
         {
             EmitChasm(ctx, c, r, textureId);
             return;
@@ -335,25 +403,23 @@ internal static class ArenaSceneAssembler
     private static void EmitChasm(Context ctx, int c, int r, int textureId)
     {
         int? slotIndex;
-        float surface;
         switch (textureId)
         {
             case DryChasmId:
                 slotIndex = ctx.Textures.DryChasmIndex;
-                surface = -ctx.WallHeight;
                 ctx.Census.DryChasms++;
                 break;
             case WetChasmId:
                 slotIndex = ctx.Textures.WetChasmIndex;
-                surface = ChasmSurface(ctx.Kind);
                 ctx.Census.WetChasms++;
                 break;
             default:
                 slotIndex = ctx.Textures.LavaChasmIndex;
-                surface = ChasmSurface(ctx.Kind);
                 ctx.Census.LavaChasms++;
                 break;
         }
+
+        var surface = FloorSurface(textureId, ctx.Kind, ctx.WallHeight);
 
         if (slotIndex is null)
         {
@@ -374,8 +440,7 @@ internal static class ArenaSceneAssembler
             }
 
             var neighbourFloor = ArenaLevelPlanes.At(ctx.Planes.Floor, ctx.Planes.Width, ctx.Planes.Depth, nc, nr);
-            var neighbourId = (neighbourFloor & 0xFF00) >> 8;
-            if (neighbourId is DryChasmId or WetChasmId or LavaChasmId)
+            if (IsChasm(FloorTextureId(neighbourFloor)))
             {
                 continue;
             }
@@ -463,13 +528,7 @@ internal static class ArenaSceneAssembler
     private static void EmitRaised(Context ctx, int c, int r, ushort map1)
     {
         ctx.Census.RaisedPlatforms++;
-        var msb = (map1 & 0x7F00) >> 8;
-        var heightIndex = msb & 0x07;
-        var thicknessIndex = (msb & 0x78) >> 3;
-        var boxScale = ctx.Textures.Ceiling.BoxScale;
-
-        var yOffset = ctx.Platforms.Height(ctx.Kind, heightIndex) / ArenaUnitsPerVoxel;
-        var ySize = ctx.Platforms.Thickness(ctx.Kind, thicknessIndex, boxScale) / ArenaUnitsPerVoxel;
+        var (yOffset, ySize) = RaisedPlatform(map1, ctx.Kind, ctx.Textures.Ceiling.BoxScale, ctx.Platforms);
         var top = yOffset + ySize;
 
         var sideId = ctx.Textures.BoxSide(map1 & 0x000F);

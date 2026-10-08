@@ -267,35 +267,24 @@ internal static class ArenaSceneNativeState
         var rows = new JsonArray();
         foreach (var result in levels)
         {
-            var planes = result.Level.Planes;
             var flats = result.Inf.Inf?.Flats;
-            for (var row = 0; row < planes.Depth; row++)
+            foreach (var marker in ArenaLevelMarkers.Flats(result.Level.Planes, cancellationToken))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                for (var column = 0; column < planes.Width; column++)
+                var index = marker.Index;
+                var flat = flats is not null && index < flats.Count ? flats[index] : null;
+                var at = ArenaSceneUnits.VoxelCenter(width, marker.Column, marker.Row);
+                rows.Add((JsonNode)new JsonObject
                 {
-                    var voxel = ArenaLevelPlanes.At(planes.Map1, planes.Width, planes.Depth, column, row);
-                    if (ArenaSceneAssembler.Classify(voxel) != ArenaVoxelKind.Flat)
-                    {
-                        continue;
-                    }
-
-                    var index = voxel & 0x00FF;
-                    var flat = flats is not null && index < flats.Count ? flats[index] : null;
-                    var at = ArenaSceneUnits.VoxelCenter(width, column, row);
-                    rows.Add((JsonNode)new JsonObject
-                    {
-                        ["level"] = result.Level.Index,
-                        ["column"] = column,
-                        ["row"] = row,
-                        ["voxel"] = voxel,
-                        ["flatIndex"] = index,
-                        ["texture"] = flat?.TextureName,
-                        ["itemId"] = flat?.ItemId,
-                        ["yOffset"] = flat?.YOffset,
-                        ["documentPosition"] = new JsonArray(at.X, at.Y, at.Z)
-                    });
-                }
+                    ["level"] = result.Level.Index,
+                    ["column"] = marker.Column,
+                    ["row"] = marker.Row,
+                    ["voxel"] = marker.Voxel,
+                    ["flatIndex"] = index,
+                    ["texture"] = flat?.TextureName,
+                    ["itemId"] = flat?.ItemId,
+                    ["yOffset"] = flat?.YOffset,
+                    ["documentPosition"] = new JsonArray(at.X, at.Y, at.Z)
+                });
             }
         }
 

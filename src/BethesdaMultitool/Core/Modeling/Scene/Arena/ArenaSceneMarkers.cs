@@ -107,66 +107,37 @@ internal static class ArenaSceneMarkers
         return (rows, counts);
     }
 
-    /// <summary>The doors and transitions of one level's MAP1 plane, row by row.</summary>
+    /// <summary>
+    ///     The doors and transitions of one level's MAP1 plane, row by row: the scan the world viewer's map markers share
+    ///     (<see cref="ArenaLevelMarkers.Transitions" />).
+    /// </summary>
     private static void Voxels(JsonArray rows, Dictionary<string, int> counts, ArenaSceneLevelResult result,
         ArenaMifFile map, CancellationToken cancellationToken)
     {
-        var planes = result.Level.Planes;
-        var textures = result.Inf.Textures;
-        for (var row = 0; row < planes.Depth; row++)
+        foreach (var marker in ArenaLevelMarkers.Transitions(result.Level.Planes, result.Inf.Textures,
+                     cancellationToken))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            for (var column = 0; column < planes.Width; column++)
+            var fields = new JsonObject { ["voxel"] = marker.Voxel, ["textureId"] = marker.TextureId };
+            if (marker.Kind == ArenaVoxelMarkerKind.Menu)
             {
-                var voxel = ArenaLevelPlanes.At(planes.Map1, planes.Width, planes.Depth, column, row);
-                var kind = ArenaSceneAssembler.Classify(voxel);
-                if (kind == ArenaVoxelKind.Door)
-                {
-                    Add(rows, counts, "door", result.Level.Index, column, row, map, null, new JsonObject
-                    {
-                        ["voxel"] = voxel,
-                        ["textureId"] = (voxel & 0x003F) - 1
-                    });
-                    continue;
-                }
-
-                if (kind != ArenaVoxelKind.Wall)
-                {
-                    continue;
-                }
-
-                var textureId = ((voxel & 0x7F00) >> 8) - 1;
-                if (textures.LevelUpIndex == textureId)
-                {
-                    Add(rows, counts, "levelUp", result.Level.Index, column, row, map, null,
-                        new JsonObject { ["voxel"] = voxel, ["textureId"] = textureId });
-                }
-                else if (textures.LevelDownIndex == textureId)
-                {
-                    Add(rows, counts, "levelDown", result.Level.Index, column, row, map, null,
-                        new JsonObject { ["voxel"] = voxel, ["textureId"] = textureId });
-                }
-                else if (MenuId(textures, textureId) is { } menu)
-                {
-                    Add(rows, counts, "menu", result.Level.Index, column, row, map, null,
-                        new JsonObject { ["voxel"] = voxel, ["textureId"] = textureId, ["menuId"] = menu });
-                }
+                fields["menuId"] = marker.Index;
             }
+
+            Add(rows, counts, KindName(marker.Kind), result.Level.Index, marker.Column, marker.Row, map, null, fields);
         }
     }
 
-    /// <summary>The *MENU id whose slot is <paramref name="textureId" />, or null.</summary>
-    private static int? MenuId(ArenaInfVoxelTextures textures, int textureId)
+    /// <summary>The row kind of a voxel marker (<see cref="Kinds" />).</summary>
+    private static string KindName(ArenaVoxelMarkerKind kind)
     {
-        for (var id = 0; id < ArenaInfVoxelTextures.DirectiveTableSize; id++)
+        return kind switch
         {
-            if (textures.Menu(id) == textureId)
-            {
-                return id;
-            }
-        }
-
-        return null;
+            ArenaVoxelMarkerKind.Door => "door",
+            ArenaVoxelMarkerKind.LevelUp => "levelUp",
+            ArenaVoxelMarkerKind.LevelDown => "levelDown",
+            ArenaVoxelMarkerKind.Menu => "menu",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "A flat is listed in the flats row.")
+        };
     }
 
     /// <summary>A trigger's ids and what the level's .INF holds under them.</summary>
