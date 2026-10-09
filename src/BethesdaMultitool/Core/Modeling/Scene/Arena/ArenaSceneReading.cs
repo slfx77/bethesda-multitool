@@ -52,8 +52,11 @@ internal static class ArenaSceneReading
         "*CEILING / 128 voxels tall (100 / 128 without one), MAP2 storeys 2, 3 or 4 high by the 0x80 and 0x8000 bits " +
         "(0x8080 read as 4, a recorded choice), a door's plate along the wall run it closes (a neighbor heuristic), " +
         "raised platforms from A.EXE's retail tables, and an interior's ceiling only when it carries no MAP2; normals " +
-        "Flat; textures opaque through PAL.COL as the 3D pane draws them; light levels, fog, the sky, animated chasm " +
-        "surfaces and door motion are not modeled";
+        "Flat; textures opaque through PAL.COL as the 3D pane draws them; a chasm's walls are its neighbors' faces down " +
+        "to the water line read from the wall texture (98 when dry), as ACD.EXE draws them, closed by one static, unlit " +
+        "surface (frame 0 of WATERANI.RCI or LAVAANI.RCI, rows 36 to 72, mirrored in world space) or a flat PAL.COL 0x70 " +
+        "fill where the game copies the animated frame in screen space; light levels, fog, the sky and door motion are " +
+        "not modeled";
 
     /// <summary>
     ///     Refuses a <c>bmt.game</c> option that names another game than Arena (absent and <c>auto</c> pass): MIF maps and
@@ -117,7 +120,8 @@ internal static class ArenaSceneReading
         {
             cancellationToken.ThrowIfCancellationRequested();
             var inf = infs.Resolve(level);
-            var assembly = ArenaSceneAssembler.Assemble(level.Planes, inf.Textures, level.Kind, level.Label);
+            var assembly = ArenaSceneAssembler.Assemble(level.Planes, inf.Textures, level.Kind, level.Label,
+                waterLines: textures.WaterLines(inf));
             var (faces, ceiling) = ArenaSceneGeometry.Primitives(assembly, level.Label,
                 record => textures.MaterialFor(inf, record), cancellationToken);
             int? meshIndex = null;

@@ -63,7 +63,9 @@ namespace BethesdaMultitool.Core.Modeling;
 ///             as it did. <c>PAL.COL</c> takes the <c>*.COL</c> rule above (it is loose in the Arena data folder).
 ///             <c>*.DFA</c> joined the rule with slice B11 (the flats' animated sprites, which the game loads by the same
 ///             precedence); before it a <c>.DFA</c> name took the last rule (R alone), which no reader asked for, and every
-///             retail .DFA flat (3,564 placements, all archived) resolved to nothing.</item>
+///             retail .DFA flat (3,564 placements, all archived) resolved to nothing. <c>*.RCI</c> joined it on 2026-10-09
+///             (the chasm surfaces WATERANI.RCI and LAVAANI.RCI, which ACD.EXE opens by the same path; both are loose in
+///             the retail data folder and GLOBAL.BSA holds no .RCI, so a retail name resolves exactly as under R alone).</item>
 ///         <item>Any other basename: R.</item>
 ///     </list>
 ///     <para>
@@ -486,7 +488,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         }
 
         if (upper.EndsWith(".INF", StringComparison.Ordinal) || upper.EndsWith(".IMG", StringComparison.Ordinal) ||
-            upper.EndsWith(".SET", StringComparison.Ordinal) || upper.EndsWith(".DFA", StringComparison.Ordinal))
+            upper.EndsWith(".SET", StringComparison.Ordinal) || upper.EndsWith(".DFA", StringComparison.Ordinal) ||
+            upper.EndsWith(".RCI", StringComparison.Ordinal))
         {
             return ArenaLocations;
         }

@@ -31,8 +31,8 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         level's model document, in the default day, clear state, through the same .INF the voxel faces resolve
 ///         through (a generated city's or wilderness window's climate and weather .INF). The instance's bounds stay the
 ///         walk collision's, which a tall flat may rise above (NOAK2.IMG at x4 stands 592 units, 4.6 voxels); the walk collision
-///         does not block on F bit 0. Not modeled: lights, the sky, fog and animated chasm surfaces, as the scene readers
-///         state.
+///         does not block on F bit 0. Not modeled: lights, the sky, fog and the chasm surfaces' animation (the scene
+///         readers draw frame 0), as the scene readers state.
 ///     </para>
 /// </remarks>
 internal static class ArenaWorldSceneBuilder
@@ -77,7 +77,8 @@ internal static class ArenaWorldSceneBuilder
     public static ArenaVoxelCollision Collision(ArenaWorldLevel level)
     {
         ArgumentNullException.ThrowIfNull(level);
-        return new ArenaVoxelCollision(level.Planes, level.Kind, level.Textures ?? ArenaSceneInf.EmptyTextures());
+        return new ArenaVoxelCollision(level.Planes, level.Kind, level.Textures ?? ArenaSceneInf.EmptyTextures(),
+            waterLines: level.WaterLines);
     }
 
     /// <summary>The start pose (see the type remarks).</summary>

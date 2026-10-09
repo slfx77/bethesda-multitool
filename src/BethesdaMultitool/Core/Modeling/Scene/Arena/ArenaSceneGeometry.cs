@@ -45,9 +45,6 @@ internal static class ArenaSceneGeometry
         "the voxel assembly's stored corner order, after its Y-only reflection is undone: every face is counter-" +
         "clockwise seen from the side the assembly built it to front (into the room), its flat normal pointing there";
 
-    /// <summary>The texel span of one face (<see cref="ArenaSceneAssembler.TextureSize" />).</summary>
-    public const float TexelsPerFace = ArenaSceneAssembler.TextureSize;
-
     /// <summary>The vertices of one quad of the assembly.</summary>
     private const int VerticesPerQuad = 4;
 
@@ -95,6 +92,8 @@ internal static class ArenaSceneGeometry
 
             var material = materialFor(subMesh.TextureRecord);
             var name = string.Create(CultureInfo.InvariantCulture, $"{label}#{subMesh.TextureRecord}");
+            var (texelsU, texelsV) = ArenaChasmSurfaces.TexelSize(subMesh.TextureRecord);
+            var texels = new Vector2(texelsU, texelsV);
             var ceilingQuads = subMeshIndex < assembly.CeilingQuads.Count
                 ? assembly.CeilingQuads[subMeshIndex]
                 : Array.Empty<int>();
@@ -103,7 +102,7 @@ internal static class ArenaSceneGeometry
                 var vertices = new SceneVertex[subMesh.Vertices.Count];
                 for (var k = 0; k < vertices.Length; k++)
                 {
-                    vertices[k] = Vertex(subMesh.Vertices[k]);
+                    vertices[k] = Vertex(subMesh.Vertices[k], texels);
                 }
 
                 // The stored order is kept: undoing the assembly's reflection restores the orientation it was built with.
@@ -111,7 +110,7 @@ internal static class ArenaSceneGeometry
                 continue;
             }
 
-            var (kept, moved) = Split(subMesh, ceilingQuads);
+            var (kept, moved) = Split(subMesh, ceilingQuads, texels);
             if (kept.Indices.Length > 0)
             {
                 faces.Add(Primitive(name, kept.Vertices, kept.Indices, material));
@@ -125,10 +124,10 @@ internal static class ArenaSceneGeometry
     }
 
     /// <summary>One stored vertex in the document frame (see the type remarks).</summary>
-    private static SceneVertex Vertex(XnGineVertex stored)
+    private static SceneVertex Vertex(XnGineVertex stored, Vector2 texels)
     {
         return new SceneVertex(ArenaSceneUnits.FromAssembly(stored.Position),
-            new Vector3(stored.Normal.X, -stored.Normal.Y, stored.Normal.Z), Vector4.One, stored.TexelUv / TexelsPerFace);
+            new Vector3(stored.Normal.X, -stored.Normal.Y, stored.Normal.Z), Vector4.One, stored.TexelUv / texels);
     }
 
     /// <summary>A primitive of the assembly's faces: flat normals, its one material.</summary>
@@ -145,7 +144,7 @@ internal static class ArenaSceneGeometry
     ///     corner order and its two triangles unchanged, its indices rebased onto its new place.
     /// </summary>
     private static ((SceneVertex[] Vertices, int[] Indices) Kept, (SceneVertex[] Vertices, int[] Indices) Moved) Split(
-        XnGineSubMesh subMesh, IReadOnlyList<int> ceilingQuads)
+        XnGineSubMesh subMesh, IReadOnlyList<int> ceilingQuads, Vector2 texels)
     {
         var quads = subMesh.Vertices.Count / VerticesPerQuad;
         if (subMesh.Vertices.Count != quads * VerticesPerQuad || subMesh.Indices.Count != quads * IndicesPerQuad)
@@ -177,11 +176,11 @@ internal static class ArenaSceneGeometry
         {
             if (isCeiling[quad])
             {
-                CopyQuad(subMesh, quad, moved.Vertices, moved.Indices, movedNext++);
+                CopyQuad(subMesh, quad, texels, moved.Vertices, moved.Indices, movedNext++);
             }
             else
             {
-                CopyQuad(subMesh, quad, kept.Vertices, kept.Indices, keptNext++);
+                CopyQuad(subMesh, quad, texels, kept.Vertices, kept.Indices, keptNext++);
             }
         }
 
@@ -189,11 +188,12 @@ internal static class ArenaSceneGeometry
     }
 
     /// <summary>Copies quad <paramref name="quad" /> of a sub-mesh to place <paramref name="target" /> of the arrays.</summary>
-    private static void CopyQuad(XnGineSubMesh subMesh, int quad, SceneVertex[] vertices, int[] indices, int target)
+    private static void CopyQuad(XnGineSubMesh subMesh, int quad, Vector2 texels, SceneVertex[] vertices, int[] indices,
+        int target)
     {
         for (var corner = 0; corner < VerticesPerQuad; corner++)
         {
-            vertices[target * VerticesPerQuad + corner] = Vertex(subMesh.Vertices[quad * VerticesPerQuad + corner]);
+            vertices[target * VerticesPerQuad + corner] = Vertex(subMesh.Vertices[quad * VerticesPerQuad + corner], texels);
         }
 
         for (var k = 0; k < IndicesPerQuad; k++)

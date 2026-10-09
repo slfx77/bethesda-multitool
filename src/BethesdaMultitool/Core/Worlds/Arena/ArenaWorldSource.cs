@@ -400,7 +400,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             ? map.StartPoints
             : Array.Empty<ArenaMifStartPoint>();
         return new ArenaWorldLevel(document, ArenaLevelPlanes.FromMifLevel(level), kind, infName, inf, textures,
-            reason, level, starts, Array.Empty<ArenaWorldCityDoor>());
+            reason, level, starts, Array.Empty<ArenaWorldCityDoor>()) { WaterLines = WaterLinesOf(textures) };
     }
 
     private ArenaWorldLevel LoadChunk(ArenaWorldDocument document)
@@ -410,7 +410,10 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         var infName = ArenaLevelLibrary.InfFileName(null, ArenaMapKind.Wilderness, null);
         var (inf, textures, reason) = ResolveInf(infName);
         return new ArenaWorldLevel(document, ArenaLevelPlanes.FromRmd(chunk), ArenaMapKind.Wilderness, infName, inf,
-            textures, reason, null, Array.Empty<ArenaMifStartPoint>(), Array.Empty<ArenaWorldCityDoor>());
+            textures, reason, null, Array.Empty<ArenaMifStartPoint>(), Array.Empty<ArenaWorldCityDoor>())
+        {
+            WaterLines = WaterLinesOf(textures)
+        };
     }
 
     private ArenaWorldLevel LoadCity(ArenaWorldDocument document)
@@ -426,7 +429,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
 
         return new ArenaWorldLevel(document, generated.Planes, generated.Kind, infName, inf, textures, reason, null,
-            starts, CityDoors(city, generated.Planes.Width, generated.Planes.Depth));
+            starts, CityDoors(city, generated.Planes.Width, generated.Planes.Depth)) { WaterLines = WaterLinesOf(textures) };
     }
 
     private ArenaWorldLevel LoadWilderness(ArenaWorldDocument document)
@@ -436,7 +439,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         var infName = ArenaLevelLibrary.InfFileName(generated.InfName, generated.Kind, null);
         var (inf, textures, reason) = ResolveInf(infName);
         return new ArenaWorldLevel(document, generated.Planes, generated.Kind, infName, inf, textures, reason, null,
-            Array.Empty<ArenaMifStartPoint>(), Array.Empty<ArenaWorldCityDoor>());
+            Array.Empty<ArenaMifStartPoint>(), Array.Empty<ArenaWorldCityDoor>()) { WaterLines = WaterLinesOf(textures) };
     }
 
     /// <summary>A parsed map, the last one kept: the levels of one map are usually opened together.</summary>
@@ -489,6 +492,12 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         {
             return (null, null, name + " does not parse: " + error.Message);
         }
+    }
+
+    /// <summary>The water lines of a level's chasms, read the way the scene readers read them; full depth without an index.</summary>
+    private ArenaChasmWaterLines WaterLinesOf(ArenaInfVoxelTextures? textures)
+    {
+        return textures is null ? ArenaChasmWaterLines.FullDepth : Library.WaterLinesFor(textures);
     }
 
     private byte[] ReadRequired(string fileName)

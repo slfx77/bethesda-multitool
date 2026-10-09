@@ -13,7 +13,11 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         <b>Per voxel</b> (h = the level's wall height, <c>*CEILING</c>, 100 units when the .INF gives none):
 ///     </para>
 ///     <list type="bullet">
-///         <item>the floor at <see cref="ArenaSceneAssembler.FloorSurface" />: 0, or the chasm's surface below it;</item>
+///         <item>the floor at <see cref="ArenaSceneAssembler.FloorSurface" />: 0, or where the game puts a swimming or
+///             falling player's eye over a chasm, less the eye height; over water or lava the eye stays
+///             <see cref="SwimClearance" /> above the surface the scene draws (<see cref="ArenaChasmSurfaces.SurfaceDepth" />)
+///             where the game's would sit below it, which the game, drawing no surface, never shows (a wilderness river:
+///             the game's eye 10 below the floor, the retail surface 8.9375);</item>
 ///         <item>a MAP1 wall, transparent wall or diagonal is solid from 0 to h (the assembler builds their faces over that
 ///             span; a diagonal's plate splits the voxel and the whole voxel is treated as solid);</item>
 ///         <item>a MAP1 raised platform is solid over <see cref="ArenaSceneAssembler.RaisedPlatform" />'s span;</item>
@@ -54,6 +58,12 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     /// <summary>Half the side of the walker's square footprint, in native units (an eighth of a voxel; a choice).</summary>
     public const float DefaultBodyRadius = 16f;
 
+    /// <summary>
+    ///     How far above a drawn water or lava surface a swimming walker's eye stays at least, in native units (a choice;
+    ///     see the type remarks).
+    /// </summary>
+    public const float SwimClearance = 2f;
+
     private const int MaximumSpans = 2;
 
     /// <summary>The corners of the body's square, in units of <see cref="BodyRadius" />.</summary>
@@ -75,9 +85,14 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
     /// <param name="eyeHeight">The eye height above the feet.</param>
     /// <param name="stepHeight">The rise stepped onto without being stopped.</param>
     /// <param name="bodyRadius">Half the side of the walker's square footprint.</param>
+    /// <param name="waterLines">
+    ///     The level's water lines (<see cref="ArenaLevelLibrary.WaterLinesFor" />); full depth when null, which keeps every
+    ///     game eye height.
+    /// </param>
     public ArenaVoxelCollision(ArenaLevelPlanes planes, ArenaMapKind kind, ArenaInfVoxelTextures textures,
         ArenaRaisedPlatformTable? platforms = null, float eyeHeight = DefaultEyeHeight,
-        float stepHeight = DefaultStepHeight, float bodyRadius = DefaultBodyRadius)
+        float stepHeight = DefaultStepHeight, float bodyRadius = DefaultBodyRadius,
+        ArenaChasmWaterLines? waterLines = null)
     {
         ArgumentNullException.ThrowIfNull(planes);
         ArgumentNullException.ThrowIfNull(textures);
@@ -101,6 +116,7 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
         }
 
         platforms ??= ArenaRaisedPlatformTable.Retail;
+        waterLines ??= ArenaChasmWaterLines.FullDepth;
         _width = planes.Width;
         _depth = planes.Depth;
         EyeHeight = eyeHeight;
@@ -123,8 +139,14 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
             {
                 var cell = row * _width + column;
                 var floorWord = ArenaLevelPlanes.At(planes.Floor, _width, _depth, column, row);
-                _floor[cell] = ArenaSceneAssembler.FloorSurface(ArenaSceneAssembler.FloorTextureId(floorWord), kind,
-                    wall) * scale;
+                var floorId = ArenaSceneAssembler.FloorTextureId(floorWord);
+                _floor[cell] = ArenaSceneAssembler.FloorSurface(floorId, kind, wall) * scale;
+                if (floorId is ArenaSceneAssembler.WetChasmId or ArenaSceneAssembler.LavaChasmId)
+                {
+                    var surface = -ArenaChasmSurfaces.SurfaceDepth(floorId, kind, waterLines);
+                    _floor[cell] = Math.Max(_floor[cell], surface + SwimClearance - eyeHeight);
+                }
+
                 lowest = Math.Min(lowest, _floor[cell]);
                 var map1 = ArenaLevelPlanes.At(planes.Map1, _width, _depth, column, row);
                 var map1Kind = ArenaSceneAssembler.Classify(map1);

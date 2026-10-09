@@ -17,8 +17,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 ///     Every pinned figure was measured outside BMT on 2026-10-09 by a read-only Python pass over the install: START.MIF's
 ///     planes through the flats verifier's own LZHUF walker (TestOutput/arena-flats-re-20261009-verify/scripts/mifdata.py),
 ///     START.INF's slot list rebuilt by hand (FLOORA.SET #4 then FLOORB.SET #2, so FLOR ids 4 and 5 are FLOORB.SET's two
-///     tiles), and the averages taken over FLOORB.SET's 4,096-byte tiles and WATERANI.RCI's first 32,000 bytes through the
-///     loose PAL.COL, each channel's mean rounded half up. START.MIF is 50 x 50: FLOR ids 4 (1,913 voxels), 5 (323) and 0xD,
+///     tiles), and the averages taken over FLOORB.SET's 4,096-byte tiles and rows 36 to 72 of WATERANI.RCI's frame 0 (bytes
+///     11,520 to 23,359, the rows the 3D view binds) through the loose PAL.COL, each channel's mean rounded half up. The
+///     whole frame averages (25, 44, 63) by the same pass, the near miss the pin discriminates. START.MIF is 50 x 50: FLOR ids 4 (1,913 voxels), 5 (323) and 0xD,
 ///     wet chasms (264); MAP1 1,631 solid walls, 41 raised platforms, 14 doors, 140 flats and 674 air; no MAP2; START.INF
 ///     declares no <c>*CEILING</c> and every texture it names resolves.
 /// </remarks>
@@ -38,8 +39,8 @@ public sealed class ArenaMapTextureColorsRetailTests
     /// <summary>FLOORB.SET tile 1 through PAL.COL: FLOR id 5.</summary>
     private static readonly (byte R, byte G, byte B) FloorbTile1 = (64, 52, 46);
 
-    /// <summary>WATERANI.RCI frame 0 through PAL.COL: a wet chasm, FLOR id 0xD.</summary>
-    private static readonly (byte R, byte G, byte B) WaterFrame0 = (25, 44, 63);
+    /// <summary>Rows 36 to 72 of WATERANI.RCI's frame 0 through PAL.COL: a wet chasm, FLOR id 0xD.</summary>
+    private static readonly (byte R, byte G, byte B) WaterRows = (25, 45, 64);
 
     /// <summary>
     ///     Every FLOR pixel of START.MIF's map is its voxel's texture average (the voxel at column c, row r drawn at pixel
@@ -75,7 +76,7 @@ public sealed class ArenaMapTextureColorsRetailTests
                 {
                     4 => FloorbTile0,
                     5 => FloorbTile1,
-                    0xD => WaterFrame0,
+                    0xD => WaterRows,
                     _ => throw new InvalidOperationException("START.MIF holds an unmeasured FLOR id " + (word >> 8) + ".")
                 };
                 var pixel = Pixel(floor, StartWidth - 1 - column, row);
@@ -85,7 +86,7 @@ public sealed class ArenaMapTextureColorsRetailTests
             }
         }
 
-        Assert.Equal((1913, 323, 264), (counts[FloorbTile0], counts[FloorbTile1], counts[WaterFrame0]));
+        Assert.Equal((1913, 323, 264), (counts[FloorbTile0], counts[FloorbTile1], counts[WaterRows]));
         var flor = map.Colors.CensusOf(ArenaMapPlane.Floor);
         Assert.Equal((2500, 0, 0, 0), (flor.Textured, flor.Empty, flor.Unresolved, flor.Untextured));
         var walls = map.Colors.CensusOf(ArenaMapPlane.Map1);

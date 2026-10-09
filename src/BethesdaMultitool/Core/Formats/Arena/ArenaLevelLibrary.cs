@@ -261,9 +261,15 @@ internal sealed class ArenaLevelLibrary : IDisposable
         ArgumentNullException.ThrowIfNull(textures);
         return (archive, record) =>
         {
-            if (archive != ArenaSceneAssembler.TextureArchive || record < 0 || record >= textures.Slots.Count)
+            if (archive != ArenaSceneAssembler.TextureArchive ||
+                (!ArenaChasmSurfaces.IsSurfaceRecord(record) && (record < 0 || record >= textures.Slots.Count)))
             {
                 return null;
+            }
+
+            if (ArenaChasmSurfaces.IsSurfaceRecord(record))
+            {
+                return ResolveChasmSurfacePng(record);
             }
 
             var slot = textures.Slots[record];
@@ -323,33 +329,137 @@ internal sealed class ArenaLevelLibrary : IDisposable
     }
 
     /// <summary>
-    ///     Decodes frame <paramref name="frame" /> of a headerless file of back-to-back raw 8-bit frames to RGBA through
-    ///     PAL.COL, opaque: the animated chasm surfaces WATERANI.RCI and LAVAANI.RCI, five 320 x 100 frames each (160,000
-    ///     bytes; loose on the retail Steam install). Null when the file or the palette is missing or the file is shorter
-    ///     than the frame.
+    ///     The kept rows of a chasm surface (<see cref="ArenaChasmSurfaces" />: rows 36 to 72 of frame 0 of WATERANI.RCI or
+    ///     LAVAANI.RCI, five raw 8-bit 320 x 100 frames each, loose on the retail Steam install) decoded to RGBA through
+    ///     PAL.COL, opaque, 320 x 37: the image the scene readers bind, so the 2D map's color is the average of what the 3D
+    ///     view draws. Null when the file or the palette is missing or the file is shorter than one frame.
     /// </summary>
-    /// <param name="fileName">The file, read loose first and then from GLOBAL.BSA (<see cref="ReadFile" />).</param>
-    /// <param name="width">The frame width in pixels.</param>
-    /// <param name="height">The frame height in pixels.</param>
-    /// <param name="frame">The frame index.</param>
-    /// <returns>The frame, or null.</returns>
-    public DecodedTexture? ResolveRawFrame(string fileName, int width, int height, int frame)
+    /// <param name="fileName">The surface file, read loose first and then from GLOBAL.BSA (<see cref="ReadFile" />).</param>
+    /// <returns>The kept rows, or null.</returns>
+    public DecodedTexture? ResolveChasmSurfaceRows(string fileName)
     {
         ArgumentNullException.ThrowIfNull(fileName);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        ArgumentOutOfRangeException.ThrowIfNegative(frame);
-
         var palette = ResolvePalette();
         var bytes = ReadFile(fileName, out _);
-        var size = (long)width * height;
-        if (palette is null || bytes is null || (frame + 1L) * size > bytes.Length)
+        if (palette is null || bytes is null ||
+            bytes.Length < ArenaChasmSurfaces.FrameWidth * ArenaChasmSurfaces.FrameHeight)
         {
             return null;
         }
 
-        var indices = bytes.AsSpan((int)(frame * size), (int)size).ToArray();
-        return new IndexedBitmap(width, height, indices).ToDecodedTexture(palette);
+        var indices = bytes.AsSpan(ArenaChasmSurfaces.CropOffset, ArenaChasmSurfaces.CropLength).ToArray();
+        return new IndexedBitmap(ArenaChasmSurfaces.FrameWidth, ArenaChasmSurfaces.CropRowCount, indices)
+            .ToDecodedTexture(palette);
+    }
+
+    /// <summary>
+    ///     The texture a chasm surface record draws with in the 3D pane and <c>classic level export</c>, whose samplers only
+    ///     repeat: a wet or lava surface's kept rows (<see cref="ResolveChasmSurfaceRows" />) tiled two by two with their
+    ///     mirror images, 640 x 74, so that plain repeat over it shows texel for texel what the scene readers' mirrored
+    ///     repeat over the 320 x 37 rows shows; the dry bottom one texel of PAL.COL entry 0x70. Null for any other record,
+    ///     or when the file or the palette is missing.
+    /// </summary>
+    /// <param name="record">The assembly record (<see cref="ArenaChasmSurfaces.IsSurfaceRecord" />).</param>
+    /// <returns>The texture, or null.</returns>
+    public DecodedTexture? ResolveChasmSurface(int record)
+    {
+        var palette = ResolvePalette();
+        if (palette is null)
+        {
+            return null;
+        }
+
+        if (record == ArenaChasmSurfaces.DryBottomRecord)
+        {
+            return new IndexedBitmap(1, 1, [ArenaChasmSurfaces.DryFillIndex]).ToDecodedTexture(palette);
+        }
+
+        var bytes = ArenaChasmSurfaces.SurfaceFile(record) is { } fileName ? ReadFile(fileName, out _) : null;
+        if (bytes is null || bytes.Length < ArenaChasmSurfaces.FrameWidth * ArenaChasmSurfaces.FrameHeight)
+        {
+            return null;
+        }
+
+        var rows = bytes.AsSpan(ArenaChasmSurfaces.CropOffset, ArenaChasmSurfaces.CropLength);
+        const int width = ArenaChasmSurfaces.FrameWidth;
+        const int height = ArenaChasmSurfaces.CropRowCount;
+        var tiled = new byte[4 * width * height];
+        for (var y = 0; y < 2 * height; y++)
+        {
+            var sourceY = y < height ? y : 2 * height - 1 - y;
+            for (var x = 0; x < 2 * width; x++)
+            {
+                var sourceX = x < width ? x : 2 * width - 1 - x;
+                tiled[y * 2 * width + x] = rows[sourceY * width + sourceX];
+            }
+        }
+
+        return new IndexedBitmap(2 * width, 2 * height, tiled).ToDecodedTexture(palette);
+    }
+
+    /// <summary>The generated-texture path the viewer keys a chasm surface record's image under.</summary>
+    /// <param name="record">The assembly record.</param>
+    /// <returns>The path.</returns>
+    public static string ViewerSurfacePathFor(int record)
+    {
+        return "arena/chasm/" + (ArenaChasmSurfaces.SurfaceFile(record) ?? "DRY");
+    }
+
+    /// <summary>
+    ///     The water lines of one level's wet and lava chasms (<see cref="ArenaChasmWaterLines" />), each read from its
+    ///     <c>*WETCHASM</c> or <c>*LAVACHASM</c> wall texture's stored indices, as the scene readers read them, so the 3D
+    ///     pane and <c>classic level export</c> cut the pit walls at the same depth; full depth for a chasm type the .INF
+    ///     names no texture for or whose texture is missing or not a raw wall or a .SET tile.
+    /// </summary>
+    /// <param name="textures">The level's voxel-texture index.</param>
+    /// <returns>The water lines.</returns>
+    public ArenaChasmWaterLines WaterLinesFor(ArenaInfVoxelTextures textures)
+    {
+        ArgumentNullException.ThrowIfNull(textures);
+        return new ArenaChasmWaterLines(WaterLine(textures, textures.WetChasmIndex),
+            WaterLine(textures, textures.LavaChasmIndex));
+    }
+
+    private float WaterLine(ArenaInfVoxelTextures textures, int? slotIndex)
+    {
+        if (slotIndex is not { } index || index < 0 || index >= textures.Slots.Count)
+        {
+            return ArenaChasmSurfaces.PitWallDepth;
+        }
+
+        var slot = textures.Slots[index];
+        var bytes = ReadFile(slot.FileName, out _);
+        if (bytes is null)
+        {
+            return ArenaChasmSurfaces.PitWallDepth;
+        }
+
+        try
+        {
+            var layout = ArenaImgDecoder.ReadLayout(bytes, slot.FileName);
+            return ArenaChasmSurfaces.WaterLineDepth(bytes, layout, slot.SetIndex ?? 0) ?? ArenaChasmSurfaces.PitWallDepth;
+        }
+        catch (InvalidDataException)
+        {
+            return ArenaChasmSurfaces.PitWallDepth;
+        }
+    }
+
+    private XnGineTexturePng? ResolveChasmSurfacePng(int record)
+    {
+        var key = "chasm#" + ViewerSurfacePathFor(record);
+        if (_textureCache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var texture = ResolveChasmSurface(record);
+        var png = texture is null
+            ? null
+            : new XnGineTexturePng(PngWriter.EncodeRgba(texture.Pixels, texture.Width, texture.Height), texture.Width,
+                texture.Height);
+        _textureCache[key] = png;
+        return png;
     }
 
     /// <summary>The generated-texture path the viewer keys one slot's image under.</summary>

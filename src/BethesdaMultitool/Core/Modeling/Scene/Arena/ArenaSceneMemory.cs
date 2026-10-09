@@ -32,7 +32,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 /// </remarks>
 internal static class ArenaSceneMemory
 {
-    /// <summary>The companion allowance of one scene: .INF files, images and PAL.COL (Assumed; retail texture maximum 24,576 bytes).</summary>
+    /// <summary>
+    ///     The companion allowance of one scene: .INF files, images, the chasm surfaces and PAL.COL (Assumed; retail texture
+    ///     maximum 24,576 bytes, WATERANI.RCI and LAVAANI.RCI 160,000 each).
+    /// </summary>
     public const long SceneCompanionAllowance = 32L * 1024 * 1024;
 
     /// <summary>The scene-wide pixel preparation budget (459 retail voxel textures of 64 x 64 at 16 bytes a pixel is 30 MB).</summary>
