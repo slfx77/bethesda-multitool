@@ -28,6 +28,24 @@ internal static class XnGineModelDiagnostics
     /// <summary>Texture keys that resolve to no image or color and keep a placeholder material, each with its reason.</summary>
     public const string TextureMissing = "bmt.xngine.texture-missing";
 
+    /// <summary>
+    ///     Battlespire stems GAME.EXE resolves to a LONGER BSI.BSA entry name, the first in directory order its findfirst
+    ///     pattern matches (<c>strut0</c> takes <c>STRUT01.BSI</c>; <c>BattlespireBsiLookup</c>), each with its entry.
+    /// </summary>
+    public const string TexturePrefixMatch = "bmt.xngine.texture-prefix-match";
+
+    /// <summary>
+    ///     Battlespire stems no BSI.BSA entry matches, drawn as GAME.EXE draws them: the solid fill word 0xFFFE, white (the
+    ///     retail hand keys of EPUNCH.3D).
+    /// </summary>
+    public const string TextureUnresolvedStem = "bmt.xngine.texture-unresolved-stem";
+
+    /// <summary>
+    ///     Battlespire stems looked up by exact name only (<c>STEM.BSI</c>), because the read's companion source answers no
+    ///     findfirst pattern (BMT's classic companions do), so GAME.EXE's first-match rule could not be applied.
+    /// </summary>
+    public const string TextureLookupExactName = "bmt.xngine.texture-lookup-exact-name";
+
     /// <summary>Images that hold more than frame 0: the carried PNG is a frame-0 derivation, which both writers report Degraded.</summary>
     public const string TextureFrame0 = "bmt.xngine.texture-frame0";
 

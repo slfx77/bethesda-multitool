@@ -15,7 +15,8 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         a resolver that refuses the name (Shared's default resolver throws <see cref="ArgumentException" /> for anything
 ///         but a basename, and the readers pass basenames) and an occurrence that cannot be opened are reported with their
 ///         message. A file that would take the read past <see cref="AllowanceBytes" /> is not read. Every failure is
-///         remembered with its reason, so a name is asked for once.
+///         remembered with its reason and whether the resolver answered the name at all (<see cref="Answers" />), so a name
+///         is asked for once.
 ///     </para>
 ///     <para>
 ///         The allowance is the model workflow's 64 MiB companion allowance
@@ -26,9 +27,10 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 /// </remarks>
 internal sealed class XnGineCompanionFiles
 {
+    private readonly Dictionary<string, bool> _answers = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationToken _cancellationToken;
     private readonly ModelReadContext _context;
-    private readonly Dictionary<string, (XnGineCompanionFile? File, string? Reason)> _files =
+    private readonly Dictionary<string, (XnGineCompanionFile? File, string? Reason, bool Answered)> _files =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ModelSourceItem _owner;
 
@@ -76,28 +78,64 @@ internal sealed class XnGineCompanionFiles
         return known.File;
     }
 
-    private (XnGineCompanionFile? File, string? Reason) Load(string name)
+    /// <summary>
+    ///     Whether the resolver answers a name with at least one occurrence, read or not: a name <see cref="TryRead" /> asked
+    ///     for reports that resolution, any other is resolved now without reading anything, and a refused name is not
+    ///     answered. The Battlespire texture lookup asks it of GAME.EXE's findfirst patterns (<c>BattlespireBsiLookup</c>), to
+    ///     tell a pattern no entry matches from a source that serves no BSI.BSA directory. The answer is remembered.
+    /// </summary>
+    /// <param name="name">The source-native name or pattern.</param>
+    public bool Answers(string name)
     {
-        var culture = CultureInfo.InvariantCulture;
-        IReadOnlyList<ModelSourceItem> found;
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        _cancellationToken.ThrowIfCancellationRequested();
+        if (_files.TryGetValue(name, out var known))
+        {
+            return known.Answered;
+        }
+
+        if (!_answers.TryGetValue(name, out var answered))
+        {
+            answered = Resolve(name, out _) is { Count: > 0 };
+            _answers[name] = answered;
+        }
+
+        return answered;
+    }
+
+    /// <summary>The resolver's occurrences of a name, or null with the reason when the resolver refuses it.</summary>
+    private IReadOnlyList<ModelSourceItem>? Resolve(string name, out string? refusal)
+    {
         try
         {
-            found = _context.CompanionResolver(_owner, name, _cancellationToken).AsTask().GetAwaiter().GetResult();
+            refusal = null;
+            return _context.CompanionResolver(_owner, name, _cancellationToken).AsTask().GetAwaiter().GetResult();
         }
         catch (ArgumentException error)
         {
-            return (null, string.Create(culture, $"the companion resolver refused {name}: {error.Message}"));
+            refusal = string.Create(CultureInfo.InvariantCulture,
+                $"the companion resolver refused {name}: {error.Message}");
+            return null;
+        }
+    }
+
+    private (XnGineCompanionFile? File, string? Reason, bool Answered) Load(string name)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (Resolve(name, out var refusal) is not { } found)
+        {
+            return (null, refusal, false);
         }
 
         if (found.Count == 0)
         {
-            return (null, string.Create(culture, $"{name} was not found"));
+            return (null, string.Create(culture, $"{name} was not found"), false);
         }
 
         if (found.Count > 1)
         {
             var candidates = string.Join(", ", found.Take(4).Select(static f => f.Reference.Path));
-            return (null, string.Create(culture, $"{name} is ambiguous: {found.Count} candidates ({candidates})"));
+            return (null, string.Create(culture, $"{name} is ambiguous: {found.Count} candidates ({candidates})"), true);
         }
 
         var item = found[0];
@@ -105,7 +143,8 @@ internal sealed class XnGineCompanionFiles
         if (item.Length > remaining)
         {
             return (null, string.Create(culture,
-                $"{name} holds {item.Length} bytes, more than the {remaining} left of the read's {AllowanceBytes}-byte companion allowance"));
+                $"{name} holds {item.Length} bytes, more than the {remaining} left of the read's {AllowanceBytes}-byte companion allowance"),
+                true);
         }
 
         byte[] bytes;
@@ -117,19 +156,20 @@ internal sealed class XnGineCompanionFiles
         catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or
                                           UnauthorizedAccessException or ArgumentException)
         {
-            return (null, string.Create(culture, $"{name} could not be read: {error.Message}"));
+            return (null, string.Create(culture, $"{name} could not be read: {error.Message}"), true);
         }
 
         if (bytes.LongLength > remaining)
         {
             return (null, string.Create(culture,
-                $"{name} holds more than the {remaining} bytes left of the read's {AllowanceBytes}-byte companion allowance"));
+                $"{name} holds more than the {remaining} bytes left of the read's {AllowanceBytes}-byte companion allowance"),
+                true);
         }
 
         BytesRead += bytes.LongLength;
         var file = new XnGineCompanionFile(name, item, bytes, Convert.ToHexStringLower(SHA256.HashData(bytes)));
         Loaded.Add(file);
-        return (file, null);
+        return (file, null, true);
     }
 
     /// <summary>Reads at most <paramref name="limit" /> + 1 bytes, so an over-limit file is seen without reading it all.</summary>

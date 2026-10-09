@@ -496,7 +496,8 @@ classic mesh export <archive|.3D|dir> -e X -o <dir>  # One mesh -> GLB (half tur
 #   see chirality; a chiral synthetic through the writers and Hop F's legible text can.
 #   Battlespire 3D.BSA / 3D.BS6 / loose .3D: -e is an ENTRY NAME (omit for a loose file). Those
 #   meshes use a 10-BYTE plane header though they also say "v2.7" — the layout follows the game,
-#   not the tag. Untextured for now (Battlespire textures live in the undecoded BSI.BSA).
+#   not the tag. Textured through BSI.BSA since 2026-09-08 (a plane's dword at +2 is a base-40 BSI stem); the
+#   stem takes GAME.EXE's first-match entry, see the mesh-texture lines under `classic level` below.
 #   Redguard .3DC (147 loose files): an ANIMATED mesh — same 64-byte header and plane list as a .3D,
 #     but the geometry is a STACK OF POSES named by a frame table, so it is routed BEFORE the .3D
 #     path. ⚠ A .3DC parses as a .3D with no error and returns the WRONG points: the header's
@@ -712,7 +713,19 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #   ⛔ Built Y-DOWN on its BASE (y in [-h, 0]) until then. Double-sided; u runs along the camera's right,
 #   v down, and no FLAT is ever mirrored (RE-28). The cut-2 `scene` reader declares the engine's
 #   camera-plane billboard locked about +Y (all flats parallel, never aimed at the camera position).
-#   The MESHES remain untextured — their u16 texture reference into BSI.BSA is undecoded.
+#   ⚑⚑ MESH TEXTURES (GAME.EXE read + emulated + independently verified 2026-10-09; `BattlespireBsiLookup`,
+#   `BattlespireTextureResolver`; TestOutput/game-exe-mesh-textures-re-20261009 and its -verify sibling): a plane's
+#   DWORD at +2 (not a u16) is a base-40 BSI stem (`BattlespireTextureName`), and the stem takes the FIRST BSI.BSA
+#   entry in DIRECTORY order whose upper-cased name starts with it and has ".BSI" after it (sub_73FC8 appends "*.BSI"
+#   at 0x740A3; sub_2E199 walks the 18-byte records in order; sub_2E30C matches without backtracking).
+#   ⛔ NOT STEM.BSI: the exact rule agrees with the game on 694 of 701 retail name keys. strut0 -> STRUT01, presto ->
+#   PRESTO2, keyhol -> KEYHOLE3 and wwheel -> WWHEEL2 found nothing; an earlier longer name shadows gold -> GOLD00,
+#   kepent -> KEPENT2 and post -> POST00. 693 keys resolve (686 exact, 7 prefix) to 691 entries; the 8 hand keys of
+#   EPUNCH.3D match nothing (HAND.BSI is shorter) and draw SOLID 0xFFFE (0x73E0A), white. Solid keys (high word
+#   0xFFFF, and 0xFFF0 in the hi-color mode retail runs) draw x555(low >> 1) with red high: the live fill writer
+#   0x8C094, verified, so BMT's >> 1 and channel order were right. The model and scene documents ask their companion
+#   source for the pattern itself (`ClassicModelCompanions` answers it); a prefix match and an unresolved stem raise
+#   diagnostics and a `bsiLookup` material row. UVs (u0 absolute, deltas, /16), image and frame needed no change.
 #   Battlespire SAVEn (install root, beside GAMEDATA): SAVETREE.DAT + SAVEVARS.DAT + SAVENAME.DAT +
 #     IMAGE.RAW, ALL LITTLE-ENDIAN, read by `Core/Formats/Battlespire/BattlespireSave*`. SAVETREE is a
 #     u32 0x00000100 then records back to back — u32 length (excluding itself), u8 type, a 65-byte

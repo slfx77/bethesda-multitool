@@ -180,15 +180,23 @@ internal static class XnGineModelFormatMetadata
                     $"ClassicModelCompanions: the --data-root list, else the detected install and the input's folder), " +
                     $"within a {ClassicModelCompanions.CompanionAllowanceBytes}-byte allowance per read. Daggerfall and " +
                     $"Redguard: archive = key >> 7 names TEXTURE.aaa and record = key & 0x7F its record; Battlespire: the " +
-                    $"key is a base-40 BSI stem, image 0 of STEM.BSI inside BSI.BSA. Each distinct record or image is one " +
+                    $"key is a base-40 BSI stem, image 0 of the BSI.BSA entry GAME.EXE takes for it: the companion " +
+                    $"source is asked for the findfirst pattern STEM*.BSI, which ClassicModelCompanions answers with the " +
+                    $"FIRST entry in directory order that the pattern matches ({XnGineModelTextures.BattlespireLookupRuleId}; " +
+                    $"a longer entry name raises {XnGineModelDiagnostics.TexturePrefixMatch}, and a source that answers no " +
+                    $"pattern is asked for STEM.BSI by name and raises {XnGineModelDiagnostics.TextureLookupExactName}). " +
+                    $"Each distinct record or image is one " +
                     $"image whose Original is the record's exact byte range (or the whole BSI entry) and, on a conversion " +
                     $"read, whose standard payload is an indexed PNG (color type 3, 8-bit, PLTE from the typed palette, " +
                     $"no tRNS) noted \"indices unchanged; palette expanded by <rule>\"; a record with several frames or an " +
                     $"entry with several images is carried as a {XnGineModelTextures.Frame0Recipe} derivation instead, " +
                     $"which both writers report Degraded. An inspection read builds images from headers alone (plan " +
-                    $"decision D9). Sets 000 and 001 (Daggerfall and Redguard) and Battlespire keys at or above 0xFFF00000 " +
-                    $"are solid colors, carried as the base color factor (palette index r or 128 + r; Battlespire x555, " +
-                    $"Assumed), converted from sRGB to linear. The portable UVs divide by the resolved image's size, a " +
+                    $"decision D9). Sets 000 and 001 (Daggerfall and Redguard), Battlespire keys at or above 0xFFF00000 " +
+                    $"and a Battlespire stem no BSI.BSA entry matches (GAME.EXE's fill word 0xFFFE, white, " +
+                    $"{XnGineModelDiagnostics.TextureUnresolvedStem}) are solid colors, carried as the base color factor " +
+                    $"(palette index r or 128 + r; Battlespire x555 of the fill word >> 1 with red high, reverse engineered, " +
+                    $"each channel widened by an Assumed bit replication), converted from sRGB to linear. The portable UVs " +
+                    $"divide by the resolved image's size, a " +
                     $"solid key's legacy swatch (32, or 4 for Battlespire) or the 64-texel fallback. A key that resolves " +
                     $"to nothing keeps a placeholder material and the {XnGineModelDiagnostics.TextureMissing} diagnostic.")),
             new ModelStaticAdmissionRule("palettes",
