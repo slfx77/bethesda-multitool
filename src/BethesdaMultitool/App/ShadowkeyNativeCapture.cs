@@ -1,12 +1,10 @@
 using System.Numerics;
-using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Commands.Render;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Browsing;
-using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Operations;
 using Slfx77.Multitool.Core.Presentation;
@@ -16,8 +14,13 @@ using Slfx77.Multitool.WinUI.Direct3D12.Scenes;
 namespace BethesdaMultitool;
 
 /// <summary>Captures one admitted browser-policy scene without a window, dispatcher, or interchange roundtrip.</summary>
-/// <remarks>This diagnostic proves only offscreen native rendering. It does not exercise GUI enumeration,
-/// input, replacement, localization, or window close. Cancellation never bypasses required native retirement.</remarks>
+/// <remarks>
+///     This diagnostic proves only offscreen native rendering. It does not exercise GUI enumeration, input,
+///     replacement, localization, or window close. Cancellation never bypasses required native retirement. The
+///     acquire and capture steps go through <see cref="NativeOffscreenCapture" />, the one route every window-free
+///     capture uses: the input is created in source coordinates, which for this document (already admitted by the
+///     legacy units/basis guard) changes no number, so its outputs are unchanged.
+/// </remarks>
 internal static class ShadowkeyNativeCapture
 {
     private const long Mebibyte = 1024L * 1024;
@@ -61,7 +64,8 @@ internal static class ShadowkeyNativeCapture
         var presentation = ShadowkeyNativePresentation.Create(preview, token);
         var camera = presentation.FrameCamera(presentation.Bounds, 1);
         var request = CreateRequest(camera);
-        var image = await CaptureAsync(snapshot, presentation.Document, request, token).ConfigureAwait(false);
+        var image = await NativeOffscreenCapture.CaptureAsync(
+            current => AcquireAsync(snapshot, presentation.Document, current), request, token).ConfigureAwait(false);
 
         await VerifyUnchangedAsync(pack, packHash, token).ConfigureAwait(false);
         await VerifyUnchangedAsync(index, indexHash, token).ConfigureAwait(false);
@@ -169,47 +173,13 @@ internal static class ShadowkeyNativeCapture
     /// <param name="snapshot">The still-current catalog source opening.</param>
     /// <param name="scene">The already admitted immutable document, used directly.</param>
     /// <param name="token">Native preparation cancellation.</param>
-    /// <returns>One native-owned input, including ownership of its source lease.</returns>
-    private static async Task<NativeSceneInput> AcquireAsync(BrowserSnapshot snapshot, ModelDocument scene,
+    /// <returns>One native-owned input, including ownership of its source lease, through the shared source-coordinate route.</returns>
+    private static Task<NativeSceneInput> AcquireAsync(BrowserSnapshot snapshot, ModelDocument scene,
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         snapshot.CancellationToken.ThrowIfCancellationRequested();
-        var lease = snapshot.AcquireLease();
-        try { return new NativeSceneInput(scene, scene.DefaultSceneIndex, lease); }
-        catch
-        {
-            await lease.DisposeAsync().ConfigureAwait(false);
-            throw;
-        }
-    }
-
-    /// <summary>Returns owned pixels only after native retirement, preserving capture and cleanup failures together.</summary>
-    /// <param name="snapshot">The exact catalog source whose lease is acquired by the input factory.</param>
-    /// <param name="scene">The browser-admitted normalized document.</param>
-    /// <param name="request">Fixed bounded output, camera, appearance, and allocation policy.</param>
-    /// <param name="token">Cooperative cancellation; disposal itself is not canceled.</param>
-    /// <returns>The detached RGBA image after successful capture-owner disposal.</returns>
-    private static async Task<DecodedImage> CaptureAsync(BrowserSnapshot snapshot, ModelDocument scene,
-        NativeSceneCaptureRequest request, CancellationToken token)
-    {
-        var capture = new NativeSceneCapture();
-        DecodedImage? image = null;
-        Exception? failure = null;
-        try
-        {
-            image = await capture.CaptureAsync(current => AcquireAsync(snapshot, scene, current), request, token)
-                .ConfigureAwait(false);
-        }
-        catch (Exception exception) { failure = exception; }
-        try { await capture.DisposeAsync().ConfigureAwait(false); }
-        catch (Exception cleanup)
-        {
-            if (failure is null) throw;
-            throw new AggregateException("Native capture and retirement both failed.", failure, cleanup);
-        }
-        if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
-        return image ?? throw new InvalidOperationException("Native capture completed without pixels.");
+        return NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(scene, snapshot.AcquireLease());
     }
 
     /// <summary>Opens a nonempty bounded file read-only and prevents cooperating Windows writers from changing it.</summary>

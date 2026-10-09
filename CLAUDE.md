@@ -1077,6 +1077,15 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # NPC head sprites (auto-detects tex
                                             #   --dmp <dump>: runtime FaceGen + weapon state
                                             #   --dmp-equip: + worn armor from runtime biped slots
                                             #   (player = --npc 0x14; any loaded actor works)
+render classic-world <data-root> --list [-e <filter>]   # A classic install's world catalog (id, views, kind)
+render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of one world's 3D view, composed and
+                                            #   lowered exactly as Explore > Maps' presenter does (Windows build only,
+                                            #   no window); writes <png>.capture.json beside it. --size WxH (1920x1080
+                                            #   default), --pose x y z yaw pitch, --profile <game>. Exit 2 = unsupported.
+                                            #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
+                                            #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
+                                            #   output, $LASTEXITCODE unset, the process still running (measured
+                                            #   2026-10-09). Use Start-Process -Wait -RedirectStandardOutput.
 
 # Export commands (output: GLB/glTF models)
 export nif <path> -o <dir>                  # Export NIF model to GLB
