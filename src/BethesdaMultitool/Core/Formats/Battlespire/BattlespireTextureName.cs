@@ -18,8 +18,10 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 ///         </item>
 ///         <item>
 ///             <c>FUN_00073fc8</c> / <c>FUN_00075324</c> — the DECODER. Divides by the same place
-///             values, stops at digit 39, indexes the alphabet at flat <c>0x000F4E18</c>, appends
-///             <c>.bsi</c> and fetches the file from BSI.BSA.
+///             values, stops at digit 39 and indexes the alphabet at flat <c>0x000F4E18</c>. The texture
+///             bind's <c>FUN_00073fc8</c> then appends <c>*.BSI</c> (0x740A3) and takes the FIRST BSI.BSA
+///             entry, in directory order, that the pattern matches (<see cref="BattlespireBsiLookup" />,
+///             verified 2026-10-09), not <c>STEM.BSI</c>.
 ///         </item>
 ///         <item>
 ///             <c>FUN_0008a139</c> — the texture cache: a binary tree keyed by this 32-bit value
@@ -29,8 +31,9 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 ///         <item>
 ///             <c>FUN_00087E40</c> — the mesh loader reads the plane field as ONE dword
 ///             (<c>*(uint*)(plane + 2)</c>) and skips planes at or above <c>0xFFF00000</c>;
-///             <c>FUN_00073C6C</c> gives those a SOLID COLOUR instead of a texture (high word
-///             <c>0xFFFF</c>, or <c>0xFFF0</c>), taking the colour from the low word.
+///             <c>FUN_00073C6C</c> binds high word <c>0xFFFF</c> as a SOLID COLOR instead of a texture
+///             (0x73C9D), and <c>0xFFF0</c> the same way in the hi-color mode 0x10 retail runs (0x73CAA),
+///             storing the low word verbatim as the plane's fill word (0x73CDE; <see cref="FillColor" />).
 ///         </item>
 ///     </list>
 ///     <para>
@@ -41,13 +44,15 @@ namespace BethesdaMultitool.Core.Formats.Battlespire;
 ///     </para>
 ///     <para>
 ///         ⚑ Measured on the full retail population (2026-09-08): of the 7,945 loose planes 7,807
-///         decode to a stem BSI.BSA holds and 138 are colour planes; 3D.BSA's 134,754 planes give
-///         133,477 + 933 colour + 344 that decode to twelve legal names the shipped archive lacks
-///         (<c>strut0</c>, <c>hand00..09</c>, <c>presto</c>, <c>keyhol</c>, <c>wwheel</c>); 3D.BS6's
-///         123,235 give 122,323 + 568 + the same 344. Re-encoding every decoded name reproduces
-///         its key exactly. A random 32-bit value decodes to a name the archive holds with
-///         probability about 2,592 / 40^6 ≈ 6e-7, so 689 distinct hits out of 701 distinct
-///         non-colour keys is not chance — that is what would have falsified this reading.
+///         decode to a stem BSI.BSA holds and 138 are color planes; 3D.BSA's 134,754 planes give
+///         133,477 + 933 color + 344 that decode to twelve legal names no entry carries exactly
+///         (<c>strut0</c>, <c>presto</c>, <c>keyhol</c>, <c>wwheel</c> and the eight hand keys
+///         <c>hand00</c>, 01, 02, 03, 05, 07, 08 and 09); 3D.BS6's 123,235 give 122,323 + 568 + the
+///         same 344. Re-encoding every decoded name reproduces its key exactly. A random 32-bit value
+///         decodes to a name the archive holds with probability about 2,592 / 40^6 ≈ 6e-7, so 689
+///         distinct hits out of 701 distinct non-color keys is not chance: that is what would have
+///         falsified this reading. GAME.EXE's own lookup (<see cref="BattlespireBsiLookup" />) resolves
+///         the first four of the twelve by a longer name and draws the eight hand keys as a white fill.
 ///     </para>
 ///     <para>
 ///         ⛔ This CORRECTS the five readings the backlog board refuted (direct BSI index, the
@@ -71,18 +76,33 @@ internal static class BattlespireTextureName
     /// <summary>Digit that ends a name shorter than six characters.</summary>
     public const int Terminator = Radix - 1;
 
-    /// <summary>Place value of the first character: <c>40^5 = 0x61A8000</c>, as GAME.EXE initialises it.</summary>
+    /// <summary>Place value of the first character: <c>40^5 = 0x61A8000</c>, as GAME.EXE initializes it.</summary>
     public const uint FirstPlace = 102_400_000;
 
     /// <summary>
-    ///     Keys at or above this are not names but SOLID-COLOUR planes: the mesh loader
-    ///     (<c>FUN_00087E40</c>) skips their texture set-up and <c>FUN_00073C6C</c> assigns a colour
+    ///     Keys at or above this are not names but SOLID-COLOR planes: the mesh loader
+    ///     (<c>FUN_00087E40</c>) skips their texture set-up and <c>FUN_00073C6C</c> assigns a color
     ///     from the low word. Retail uses only the <c>0xFFFF</c> high word (1,639 planes over
-    ///     twelve distinct keys); <c>0xFFF0</c> is accepted by the game and appears in no file.
+    ///     twelve distinct keys); <c>0xFFF0</c> takes the same verbatim path in the hi-color mode
+    ///     0x10 retail runs (0x73CAA, verified 2026-10-09) and appears in no file.
+    ///     <para>
+    ///         ⚠ BMT treats every key from here up as solid. GAME.EXE's bind tests only those two high
+    ///         words, so a key from 0xFFF1xxxx to 0xFFFExxxx would reach its name lookup with a
+    ///         leading digit past the alphabet instead; no retail plane carries one.
+    ///     </para>
     /// </summary>
     public const uint SolidColorThreshold = 0xFFF0_0000;
 
-    /// <summary>Whether a plane key is a colour plane rather than a texture name.</summary>
+    /// <summary>
+    ///     The fill word GAME.EXE gives a plane whose stem no BSI.BSA entry matches
+    ///     (<see cref="BattlespireBsiLookup" />): <c>FUN_00073C6C</c> stores 0xFFFE at 0x73E0A in the
+    ///     hi-color mode 0x10 retail runs (0xFF00 in mode 0), the same word the encoder's illegal-name
+    ///     key 0xFFFFFFFE (-2, 0x752AE) carries. It draws <see cref="FillColor" />(0xFFFE) =
+    ///     x555(0x7FFF), white. Retail: the eight hand keys of EPUNCH.3D.
+    /// </summary>
+    public const ushort UnresolvedFillWord = 0xFFFE;
+
+    /// <summary>Whether a plane key is a color plane rather than a texture name.</summary>
     public static bool IsSolidColor(uint key)
     {
         return key >= SolidColorThreshold;
@@ -90,8 +110,8 @@ internal static class BattlespireTextureName
 
     /// <summary>
     ///     Decodes a plane key into its BSI stem (lower case, no extension), or null when the key
-    ///     is a colour plane or its leading digit lies outside the alphabet (keys from
-    ///     <c>40^6 = 0xF4240000</c> up to the colour threshold, which no name can produce).
+    ///     is a color plane or its leading digit lies outside the alphabet (keys from
+    ///     <c>40^6 = 0xF4240000</c> up to the color threshold, which no name can produce).
     /// </summary>
     public static string? Decode(uint key)
     {
@@ -176,16 +196,36 @@ internal static class BattlespireTextureName
     }
 
     /// <summary>
-    ///     The colour of a solid-colour plane as 8-bit RGB. The low word is a 15-bit colour shifted
-    ///     left one bit — the 8-bit path in <c>FUN_00073C6C</c> looks it up as
-    ///     <c>DAT_00419E60[low &gt;&gt; 1]</c>, and bit 0 is clear on 1,639 of 1,639 retail colour
-    ///     planes. ⚠ The channel ORDER (red in bits 10-14) is a stated assumption carried over from
-    ///     the same engine's IMAGE.RAW, which was measured x555; ten of the twelve retail colours
-    ///     are greys or near-greys, on which the order cannot be told apart. Each channel widens by the
-    ///     bit replication every Battlespire x555 colour takes (<see cref="BsiDisplayPalette.ExpandX555" />).
+    ///     The color of a solid-color plane as 8-bit RGB: <see cref="FillColor" /> of the key's
+    ///     low word, the word GAME.EXE stores as the plane's fill.
     /// </summary>
     public static (byte R, byte G, byte B) SolidColor(uint key)
     {
-        return BsiDisplayPalette.ExpandX555((int)((key & 0xFFFF) >> 1));
+        return FillColor((ushort)(key & 0xFFFF));
+    }
+
+    /// <summary>
+    ///     The color GAME.EXE draws for a solid fill word, as 8-bit RGB: the word shifted right one
+    ///     bit and read x555, red in bits 10-14, green 5-9, blue 0-4, each channel widened by the bit
+    ///     replication every Battlespire x555 color takes (<see cref="BsiDisplayPalette.ExpandX555" />;
+    ///     that widening is BMT's, Assumed, since the game holds no 8-bit value).
+    ///     <para>
+    ///         ⚑ The shift and the channel order are the game's (reverse engineered and independently
+    ///         verified 2026-10-09): in the hi-color mode 0x10 retail runs, <c>FUN_00073C6C</c>
+    ///         stores the low word VERBATIM as the fill word (0x73CDE; the
+    ///         <c>DAT_00419E60[low &gt;&gt; 1]</c> lookup at 0x73D28 runs only in mode 0), and the
+    ///         fill writer 0x8C094 decodes it as channels (w &gt;&gt; 11, w &gt;&gt; 6, w &gt;&gt; 1)
+    ///         through the HAZE.555 light tables onto an x555 frame buffer, which at full light is
+    ///         exactly x555(w &gt;&gt; 1) on all twelve retail words (0x297E draws (5, 5, 31); read
+    ///         verbatim it would be (10, 11, 30)). ⛔ The channel order was an assumption carried over
+    ///         from IMAGE.RAW until then; it is confirmed. Every retail word is even (bit 0 clear on
+    ///         1,639 of 1,639 color planes), the convention of the BSI HICL. Not reproduced: the raw
+    ///         writer 0x8BF5C, which stores the word itself, draws when the light reaches the 0x3F00
+    ///         cap and, by an engine quirk at 0x8C142..0x8C151, on the spans after the first.
+    ///     </para>
+    /// </summary>
+    public static (byte R, byte G, byte B) FillColor(ushort word)
+    {
+        return BsiDisplayPalette.ExpandX555(word >> 1);
     }
 }

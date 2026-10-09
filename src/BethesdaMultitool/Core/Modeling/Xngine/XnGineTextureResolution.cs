@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Battlespire;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Xngine;
@@ -38,4 +39,18 @@ internal sealed record XnGineTextureResolution(
     ///     (a solid swatch, a Battlespire key, an unresolved key). RG.EXE sizes a flat by it (0x34D84F).
     /// </summary>
     public short? RecordScaleX { get; init; }
+
+    /// <summary>
+    ///     How a Battlespire stem found its BSI.BSA entry (<see cref="BattlespireBsiLookup" />): the entry and the rule, or
+    ///     that no entry matches; null for every other key (a color key, an undecodable key, a stem whose entry could not be
+    ///     read, a Daggerfall or Redguard key).
+    /// </summary>
+    public BattlespireTextureLookup? BattlespireLookup { get; init; }
+
+    /// <summary>
+    ///     The 16-bit fill word a Battlespire <see cref="XnGineTextureResolutionKind.Solid" /> resolution draws: a color
+    ///     key's low word, or GAME.EXE's 0xFFFE for a stem no BSI.BSA entry matches
+    ///     (<see cref="BattlespireTextureName.UnresolvedFillWord" />); null for every other resolution.
+    /// </summary>
+    public ushort? BattlespireFillWord { get; init; }
 }

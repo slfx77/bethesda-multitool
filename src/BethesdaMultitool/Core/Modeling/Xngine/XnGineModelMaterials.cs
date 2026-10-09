@@ -11,14 +11,17 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         Every material is opaque, double-sided and lit with the metallic-roughness model at metallic 0 and roughness 1,
 ///         exactly the material the legacy export writes (cull mode and the lighting row remain open questions, plan section
 ///         11). What differs is the surface: a resolved image binds its document image through the one sampler with a white
-///         base color factor; a solid color (Daggerfall and Redguard sets 000 and 001, Battlespire solid keys) is the base
-///         color factor itself, with no image; a key that resolves to nothing, or a <c>.3DC</c> key left untextured (plan
-///         decision D3), keeps the white placeholder slice 5 wrote.
+///         base color factor; a solid color (Daggerfall and Redguard sets 000 and 001, Battlespire solid keys, and a
+///         Battlespire stem no BSI.BSA entry matches, white) is the base color factor itself, with no image; a key that
+///         resolves to nothing, or a <c>.3DC</c> key left untextured (plan decision D3), keeps the white placeholder slice 5
+///         wrote.
 ///     </para>
 ///     <para>
-///         Names follow the legacy export: <c>TEXTURE.aaa#r</c> for Daggerfall and Redguard, and for Battlespire the BSI
-///         stem of a resolved image or <c>color_xxxx</c> (the 15-bit color) of a solid key, else <c>TEXTURE.aaa#r</c>. The
-///         primitive keeps its <c>TEXTURE.aaa#r</c> name either way.
+///         Names follow the legacy export: <c>TEXTURE.aaa#r</c> for Daggerfall and Redguard, and for Battlespire the key's
+///         BSI stem (a resolved image, or a stem no entry matches) or <c>color_xxxx</c> (the 15-bit color) of a solid key,
+///         else <c>TEXTURE.aaa#r</c>. A stem that a longer entry answers names the material, and the entry names the image
+///         (the material <c>strut0</c> binds the image <c>strut01</c>). The primitive keeps its <c>TEXTURE.aaa#r</c> name
+///         either way.
 ///     </para>
 /// </remarks>
 internal static class XnGineModelMaterials

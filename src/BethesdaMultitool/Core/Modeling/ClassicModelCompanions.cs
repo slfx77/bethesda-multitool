@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Archives;
+using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
@@ -31,7 +32,11 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         <item><c>WORLD.INI</c>: R, then R's parent when R is a <c>3dart</c> folder.</item>
 ///         <item><c>TEXBSI.nnn</c>: <c>R/fxart</c>, then the parent's <c>fxart</c> when R is a <c>3dart</c> folder, then R.</item>
 ///         <item><c>*.BSI</c>: an entry of <c>R/BSI.BSA</c>, then of <c>R/GAMEDATA/BSI.BSA</c> (Battlespire keeps its
-///             images in that archive, stored LZSS-compressed or not; the entry is served decompressed).</item>
+///             images in that archive, stored LZSS-compressed or not; the entry is served decompressed). A name holding a
+///             wildcard is GAME.EXE's own findfirst request, <c>STEM*.BSI</c> (since 2026-10-09, what the XnGine reader asks
+///             for a mesh texture): each of those archives answers it with the FIRST entry, in directory order, that
+///             <see cref="BattlespireBsiLookup.Matches" /> accepts, so a findfirst is never ambiguous, and no other location
+///             answers a wildcard.</item>
 ///         <item><c>*.3D</c> (cut-2 slice S1, the Battlespire level scene): an entry of <c>R/3D.BSA</c>, then of
 ///             <c>R/3D.BS6</c>, then of <c>R/GAMEDATA/3D.BSA</c> and <c>R/GAMEDATA/3D.BS6</c>, then a loose file in R: the
 ///             legacy <c>BattlespireMeshLibrary</c>'s order (3D.BSA's 2,400 records, 3D.BS6's 2,115, then the 245 loose
@@ -518,9 +523,24 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
                upper[prefix.Length..].All(char.IsAsciiDigit);
     }
 
-    /// <summary>The companions named <paramref name="name" /> at one location of one root, each with its length.</summary>
+    /// <summary>
+    ///     The companions named <paramref name="name" /> at one location of one root, each with its length. A name holding a
+    ///     wildcard is GAME.EXE's findfirst pattern (<see cref="BattlespireBsiLookup" />): only the two BSI.BSA locations
+    ///     answer it, with the FIRST entry in directory order that it matches, as the game's findfirst does.
+    /// </summary>
     private List<Companion> Find(int root, string location, string name)
     {
+        if (BattlespireBsiLookup.IsPattern(name))
+        {
+            if (location is not (BsiLocation or GameDataBsiLocation))
+            {
+                return [];
+            }
+
+            return List(root, location).Where(file => BattlespireBsiLookup.Matches(name, file.Name)).Take(1)
+                .Select(WithLength).ToList();
+        }
+
         return List(root, location).Where(file => string.Equals(file.Name, name, StringComparison.OrdinalIgnoreCase))
             .OrderBy(static file => file.Name, StringComparer.Ordinal).Select(WithLength).ToList();
     }

@@ -21,8 +21,15 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         the generated swatch tables (set names "Solid Colors A" and "Solid Colors B" in both games), so record r is
 ///         palette index r (set 000) or 128 + r (set 001), used as the BASE COLOR FACTOR with no image; any other archive
 ///         names <c>TEXTURE.aaa</c>, record r. Battlespire: a key at or above 0xFFF00000 is a solid color whose low word is
-///         a 15-bit color shifted left one bit, read x555 (Assumed, <see cref="BattlespireTextureName.SolidColor" />); any
-///         other key is a base-40 BSI stem, image 0 of <c>STEM.BSI</c> inside BSI.BSA. A solid base color converts the
+///         a 15-bit color shifted left one bit, read x555 with red high (reverse engineered and verified 2026-10-09,
+///         <see cref="BattlespireTextureName.FillColor" />; only the 8-bit widening is Assumed); any other key is a base-40
+///         BSI stem, image 0 of the BSI.BSA entry GAME.EXE takes for it, the FIRST in directory order that the findfirst
+///         pattern <c>STEM*.BSI</c> matches (<see cref="BattlespireBsiLookup" />). The companion source is asked for that
+///         pattern itself (<see cref="ClassicModelCompanions" /> answers it over BSI.BSA's directory); a longer entry name
+///         raises <see cref="XnGineModelDiagnostics.TexturePrefixMatch" />, a stem no entry matches is GAME.EXE's solid fill
+///         0xFFFE, white (<see cref="XnGineModelDiagnostics.TextureUnresolvedStem" />), and a source that answers no pattern
+///         is asked for <c>STEM.BSI</c> by name (<see cref="XnGineModelDiagnostics.TextureLookupExactName" />). The material
+///         row's <c>bsiLookup</c> records the stem, the pattern, the entry and the rule. A solid base color converts the
 ///         palette's display color from sRGB to linear (<see cref="SolidColorRuleId" />, Assumed), because
 ///         <see cref="SceneMaterial.BaseColor" /> is linear.
 ///     </para>
@@ -85,6 +92,9 @@ internal sealed class XnGineModelTextures
     /// <summary>The rule a Battlespire solid key's color follows.</summary>
     public const string BattlespireSolidRuleId = "bmt.xngine.battlespire-solid-x555/1";
 
+    /// <summary>The rule a Battlespire stem's BSI.BSA entry follows (<see cref="BattlespireBsiLookup" />).</summary>
+    public const string BattlespireLookupRuleId = "bmt.xngine.battlespire-bsi-first-match/1";
+
     /// <summary>The swatch edge the legacy export draws a Daggerfall or Redguard solid color with.</summary>
     public const int SwatchSize = DaggerfallTextureFile.SolidSize;
 
@@ -107,8 +117,23 @@ internal sealed class XnGineModelTextures
         "encodes its output for display shows the palette byte again (Assumed; the legacy export drew a swatch image of " +
         "the color instead)";
 
+    private const string BattlespireSolidEvidence =
+        "the fill word is the plane key's low word, which GAME.EXE's bind stores verbatim in the hi-color mode 0x10 retail " +
+        "runs (FUN_00073C6C 0x73CDE), or 0xFFFE for a stem no BSI.BSA entry matches (0x73E0A); the fill writer 0x8C094 " +
+        "decodes the word as channels (w >> 11, w >> 6, w >> 1) onto an x555 frame buffer, exactly x555(w >> 1) at full " +
+        "light on all twelve retail words, so the color is the word shifted right one bit with red in bits 10-14, green " +
+        "5-9 and blue 0-4 (reverse engineered and independently verified 2026-10-09; bit 0 is clear on 1,639 of 1,639 " +
+        "retail color planes)";
+
+    private const string BattlespireWideningEvidence =
+        "each 5-bit channel widened to 8 bits by bit replication (v << 3) | (v >> 2), the rule every Battlespire x555 color " +
+        "takes (Assumed: the game writes 5-bit channels to a 15-bit VESA mode and holds no 8-bit value)";
+
     private readonly XnGineCompanionFiles _companions;
     private readonly List<SceneDiagnostic> _diagnostics = [];
+    private readonly List<BattlespireTextureLookup> _exactNameLookups = [];
+    private readonly List<BattlespireTextureLookup> _prefixLookups = [];
+    private readonly List<BattlespireTextureLookup> _unresolvedLookups = [];
     private readonly List<SceneImage> _images = [];
     private readonly Dictionary<string, int> _imagesByIdentity = new(StringComparer.Ordinal);
     private readonly List<(int Image, JsonObject Payload)> _imageRows = [];
@@ -343,11 +368,8 @@ internal sealed class XnGineModelTextures
         var culture = CultureInfo.InvariantCulture;
         if (BattlespireTextureName.IsSolidColor(key.Key))
         {
-            var (r, g, b) = BattlespireTextureName.SolidColor(key.Key);
-            return new XnGineTextureResolution(key, XnGineTextureResolutionKind.Solid,
-                string.Create(culture, $"color_{(key.Key & 0xFFFF) >> 1:x4}"),
-                new Vector4(SrgbToLinear(r), SrgbToLinear(g), SrgbToLinear(b), 1f), null, null,
-                BattlespireSwatchSize, BattlespireSwatchSize, SceneValueProvenance.Assumed, "solid-swatch", null);
+            var word = (ushort)(key.Key & 0xFFFF);
+            return BattlespireSolid(key, word, string.Create(culture, $"color_{word >> 1:x4}"));
         }
 
         if (BattlespireTextureName.Decode(key.Key) is not { } stem)
@@ -361,13 +383,100 @@ internal sealed class XnGineModelTextures
             return Untextured(key, key.MaterialName);
         }
 
-        var entryName = stem.ToUpperInvariant() + ".BSI";
-        var file = _companions.TryRead(entryName, out var reason);
-        if (file is null)
+        var (file, lookup, reason) = FindBsi(stem);
+        switch (lookup)
         {
-            return Missing(key, key.MaterialName, reason!);
+            case { Match: BattlespireBsiMatch.Unresolved }:
+                // GAME.EXE draws a stem no entry matches as the solid fill word 0xFFFE (FUN_00073C6C 0x73E0A): white.
+                _unresolvedLookups.Add(lookup);
+                return BattlespireSolid(key, BattlespireTextureName.UnresolvedFillWord, stem) with
+                {
+                    BattlespireLookup = lookup
+                };
+            case not null when file is not null:
+                NoteLookup(lookup);
+                return BindBsiImage(key, stem, file) with { BattlespireLookup = lookup };
+            default:
+                return Missing(key, key.MaterialName, reason ?? BattlespireBsiLookup.ExactNameFor(stem) + " was not found");
+        }
+    }
+
+    /// <summary>
+    ///     Finds the BSI entry a stem names by GAME.EXE's rule (<see cref="BattlespireBsiLookup" />). The companion source is
+    ///     asked for the game's own findfirst pattern (<c>STRUT0*.BSI</c>), which <see cref="ClassicModelCompanions" />
+    ///     answers with the FIRST BSI.BSA entry, in directory order, that the pattern matches. A pattern nothing answers is
+    ///     then told apart by <see cref="BattlespireBsiLookup.AnyImagePattern" />: a source that answers it serves BSI.BSA's
+    ///     directory, so no entry matches the stem (<see cref="BattlespireBsiMatch.Unresolved" />); a source that does not
+    ///     either holds no BSI.BSA or answers names only (Shared's sibling resolver), and is asked for <c>STEM.BSI</c> by
+    ///     name (<see cref="BattlespireBsiMatch.ExactNameOnly" />). Through the classic companions that last request never
+    ///     finds what the pattern missed, since <c>STEM.BSI</c> matches the stem's pattern.
+    /// </summary>
+    /// <returns>
+    ///     The entry that loaded, how the stem was found (null when nothing loaded and the stem is not unresolved), and why
+    ///     nothing loaded.
+    /// </returns>
+    private (XnGineCompanionFile? File, BattlespireTextureLookup? Lookup, string? Reason) FindBsi(string stem)
+    {
+        var pattern = BattlespireBsiLookup.PatternFor(stem);
+        var file = _companions.TryRead(pattern, out var reason);
+        if (file is not null)
+        {
+            var match = BattlespireBsiLookup.Classify(stem, file.FileName);
+            return (file, new BattlespireTextureLookup(stem, file.FileName, match), null);
         }
 
+        if (_companions.Answers(pattern))
+        {
+            // The pattern found its entry, which did not load (the allowance, a read error): the reason says why.
+            return (null, null, reason);
+        }
+
+        if (_companions.Answers(BattlespireBsiLookup.AnyImagePattern))
+        {
+            return (null, new BattlespireTextureLookup(stem, null, BattlespireBsiMatch.Unresolved), null);
+        }
+
+        var exact = _companions.TryRead(BattlespireBsiLookup.ExactNameFor(stem), out var exactReason);
+        return exact is null
+            ? (null, null, exactReason)
+            : (exact, new BattlespireTextureLookup(stem, exact.FileName, BattlespireBsiMatch.ExactNameOnly), null);
+    }
+
+    /// <summary>Keeps a found lookup a diagnostic must name: a prefix match, or a lookup by exact name only.</summary>
+    private void NoteLookup(BattlespireTextureLookup lookup)
+    {
+        if (lookup.Match == BattlespireBsiMatch.Prefix)
+        {
+            _prefixLookups.Add(lookup);
+        }
+        else if (lookup.Match == BattlespireBsiMatch.ExactNameOnly)
+        {
+            _exactNameLookups.Add(lookup);
+        }
+    }
+
+    /// <summary>
+    ///     A Battlespire solid plane: the fill word's color (<see cref="BattlespireTextureName.FillColor" />) as the base color
+    ///     factor, on the 4-texel swatch the legacy export divides the UVs by.
+    /// </summary>
+    private static XnGineTextureResolution BattlespireSolid(XnGineTextureKey key, ushort word, string name)
+    {
+        var (r, g, b) = BattlespireTextureName.FillColor(word);
+        return new XnGineTextureResolution(key, XnGineTextureResolutionKind.Solid, name,
+            new Vector4(SrgbToLinear(r), SrgbToLinear(g), SrgbToLinear(b), 1f), null, null,
+            BattlespireSwatchSize, BattlespireSwatchSize, SceneValueProvenance.Assumed, "solid-swatch", null)
+        {
+            BattlespireFillWord = word
+        };
+    }
+
+    /// <summary>
+    ///     Binds the BSI entry a stem's lookup found: its image 0 through the image's own palette, the image named after the
+    ///     ENTRY (<c>STRUT01.BSI</c> is <c>strut01</c>), so two stems one entry answers share it (retail: gold and gold00 both
+    ///     take GOLD00.BSI); the material keeps the key's stem.
+    /// </summary>
+    private XnGineTextureResolution BindBsiImage(XnGineTextureKey key, string stem, XnGineCompanionFile file)
+    {
         BsiFileHeaders headers;
         try
         {
@@ -393,7 +502,8 @@ internal sealed class XnGineModelTextures
         var identity = file.Identity + "#image:0";
         if (!_imagesByIdentity.TryGetValue(identity, out var imageIndex))
         {
-            var built = BuildBsiImage(key, stem, file, headers, paletteIndex);
+            var imageName = Path.GetFileNameWithoutExtension(file.FileName).ToLowerInvariant();
+            var built = BuildBsiImage(key, imageName, file, headers, paletteIndex);
             if (built.Image is null)
             {
                 return Missing(key, key.MaterialName, built.Reason!);
@@ -407,6 +517,11 @@ internal sealed class XnGineModelTextures
             paletteIndex, image.Width, image.Height, SceneValueProvenance.Authored, "image", null);
     }
 
+    /// <summary>
+    ///     Builds a BSI entry's document image and its <c>bmt.xngine.texture</c> row: <paramref name="stem" /> is the ENTRY's
+    ///     stem (the image's name), and the row's <c>companion</c> is the name the lookup asked for (GAME.EXE's pattern,
+    ///     <c>WALL35*.BSI</c>) beside the <c>entry</c> that answered it.
+    /// </summary>
     private (int? Image, string? Reason) BuildBsiImage(XnGineTextureKey key, string stem, XnGineCompanionFile file,
         BsiFileHeaders headers, int paletteIndex)
     {
@@ -454,6 +569,7 @@ internal sealed class XnGineModelTextures
         {
             ["textureKey"] = key.Key,
             ["stem"] = stem,
+            ["entry"] = file.FileName,
             ["image"] = 0,
             ["container"] = BsiContainer,
             ["companion"] = file.RequestedName,
@@ -731,6 +847,7 @@ internal sealed class XnGineModelTextures
                 $"{_missing.Count} texture key(s) resolve to no image or color and keep a placeholder material: {listed}{more}")));
         }
 
+        AddLookupDiagnostics();
         if (_frame0Images.Count > 0)
         {
             var frame0Images = string.Join(", ", _frame0Images);
@@ -754,6 +871,51 @@ internal sealed class XnGineModelTextures
             : [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)];
         return new XnGineModelTexturesResult(resolutions, _images.AsReadOnly(), samplers, _palettes.Palettes, rows,
             _diagnostics.AsReadOnly(), _companions.BytesRead);
+    }
+
+    /// <summary>
+    ///     The Battlespire lookup diagnostics, each listing its stems with their evidence: the stems a longer entry name
+    ///     answered, the stems no entry matches (drawn white), and the stems a name-only source was asked for by exact name.
+    /// </summary>
+    private void AddLookupDiagnostics()
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (_prefixLookups.Count > 0)
+        {
+            _diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.TexturePrefixMatch, string.Create(culture,
+                $"{_prefixLookups.Count} Battlespire texture stem(s) take a longer BSI.BSA entry name, as GAME.EXE takes " +
+                $"them: the first entry in directory order that the findfirst pattern matches ({BattlespireLookupRuleId}): " +
+                $"{DescribeLookups(_prefixLookups)}")));
+        }
+
+        if (_unresolvedLookups.Count > 0)
+        {
+            _diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.TextureUnresolvedStem,
+                string.Create(culture,
+                    $"{_unresolvedLookups.Count} Battlespire texture stem(s) match no BSI.BSA entry, so their planes are " +
+                    $"the solid fill word 0x{BattlespireTextureName.UnresolvedFillWord:X4} GAME.EXE draws for them " +
+                    $"(FUN_00073C6C 0x73E0A), white: {DescribeLookups(_unresolvedLookups)}")));
+        }
+
+        if (_exactNameLookups.Count > 0)
+        {
+            _diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.TextureLookupExactName,
+                string.Create(culture,
+                    $"{_exactNameLookups.Count} Battlespire texture stem(s) were found by exact name (STEM.BSI) only: the " +
+                    $"read's companion source answers no findfirst pattern (BMT's classic companions do), so GAME.EXE's " +
+                    $"first-match rule was not applied and an earlier, longer BSI.BSA entry would not be seen: " +
+                    $"{DescribeLookups(_exactNameLookups)}")));
+        }
+    }
+
+    /// <summary>The first 16 lookups' evidence, then how many more.</summary>
+    private static string DescribeLookups(List<BattlespireTextureLookup> lookups)
+    {
+        const int shown = 16;
+        var text = string.Join("; ", lookups.Take(shown).Select(static lookup => lookup.Describe()));
+        return lookups.Count > shown
+            ? string.Create(CultureInfo.InvariantCulture, $"{text}; and {lookups.Count - shown} more")
+            : text;
     }
 
     private JsonObject MaterialPayload(int primitive, XnGineTextureResolution resolution)
@@ -788,7 +950,33 @@ internal sealed class XnGineModelTextures
             payload["paletteSelection"] = selection.ToJson();
         }
 
+        if (resolution.BattlespireLookup is { } lookup)
+        {
+            payload["bsiLookup"] = LookupPayload(lookup);
+        }
+
         return payload;
+    }
+
+    /// <summary>
+    ///     A Battlespire stem's lookup as its material row records it: the stem, GAME.EXE's pattern, the entry that answered
+    ///     (null when none matched), the rule's label and its evidence.
+    /// </summary>
+    private static JsonObject LookupPayload(BattlespireTextureLookup lookup)
+    {
+        var provenance = lookup.Match == BattlespireBsiMatch.ExactNameOnly
+            ? SceneValueProvenance.Assumed
+            : SceneValueProvenance.ReverseEngineered;
+        return new JsonObject
+        {
+            ["rule"] = BattlespireLookupRuleId,
+            ["stem"] = lookup.Stem,
+            ["pattern"] = lookup.Pattern,
+            ["entry"] = lookup.EntryName,
+            ["match"] = lookup.MatchLabel,
+            ["provenance"] = provenance.ToString(),
+            ["evidence"] = lookup.Describe()
+        };
     }
 
     private JsonObject SolidPayload(XnGineTextureResolution resolution)
@@ -810,17 +998,18 @@ internal sealed class XnGineModelTextures
             };
         }
 
-        var (r, g, b) = BattlespireTextureName.SolidColor(key.Key);
+        var word = resolution.BattlespireFillWord ?? (ushort)(key.Key & 0xFFFF);
+        var (r, g, b) = BattlespireTextureName.FillColor(word);
         return new JsonObject
         {
             ["rule"] = BattlespireSolidRuleId,
-            ["color15"] = (key.Key & 0xFFFF) >> 1,
+            ["fillWord"] = (int)word,
+            ["color15"] = word >> 1,
             ["rgb8"] = new JsonArray(r, g, b),
-            ["provenance"] = SceneValueProvenance.Assumed.ToString(),
-            ["evidence"] =
-                "the low word is a 15-bit color shifted left one bit (bit 0 clear on 1,639 of 1,639 retail color planes); " +
-                "red in bits 10-14 (x555) is assumed from the same engine's IMAGE.RAW, and each 5-bit channel widens by " +
-                "bit replication",
+            ["provenance"] = SceneValueProvenance.ReverseEngineered.ToString(),
+            ["evidence"] = BattlespireSolidEvidence,
+            ["wideningProvenance"] = SceneValueProvenance.Assumed.ToString(),
+            ["wideningEvidence"] = BattlespireWideningEvidence,
             ["baseColorRule"] = SolidColorRuleId,
             ["baseColorProvenance"] = SceneValueProvenance.Assumed.ToString(),
             ["baseColorEvidence"] = SolidColorEvidence

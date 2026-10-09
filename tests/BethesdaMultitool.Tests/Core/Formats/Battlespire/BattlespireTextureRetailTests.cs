@@ -9,10 +9,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Battlespire;
 
 /// <summary>
 ///     Opt-in (<c>RUN_BUCKET_B=1</c>) checks of the mesh-texture mapping on the retail install: every
-///     plane key of every mesh source decodes to a BSI stem the archive holds, to a colour, or to
-///     one of twelve legal names the shipped archive lacks; two named meshes carry the texture
-///     names a wall and a barrel should; L8's material census is pinned; and the GUI seams hand
-///     the viewer textured scenes.
+///     plane key of every mesh source decodes to a BSI stem the archive holds under its exact name, to
+///     a color, or to one of twelve legal names no entry carries exactly; two named meshes carry the
+///     texture names a wall and a barrel should; L8's material census is pinned; and the GUI seams
+///     hand the viewer textured scenes. This census is the codec's control and stays on exact names:
+///     how GAME.EXE resolves those twelve (four by a longer name, the eight hand keys as a white fill)
+///     is pinned by <see cref="BattlespireTextureLookupRetailTests" />.
 ///     <para>
 ///         The expected figures were measured OUTSIDE this code (a Python walk over the same files
 ///         with its own LZSS and base-40 implementations, 2026-09-08). A key that decodes to a
@@ -24,7 +26,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Battlespire;
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class BattlespireTextureRetailTests
 {
-    /// <summary>The twelve legal names retail meshes carry that BSI.BSA does not hold.</summary>
+    /// <summary>
+    ///     The twelve legal names retail meshes carry that no BSI.BSA entry carries EXACTLY. GAME.EXE's first-match lookup
+    ///     still resolves keyhol, presto, strut0 and wwheel by a longer name and draws the eight hand keys white.
+    /// </summary>
     private static readonly string[] AbsentNames =
     [
         "hand00", "hand01", "hand02", "hand03", "hand05", "hand07", "hand08", "hand09",
@@ -75,8 +80,10 @@ public sealed class BattlespireTextureRetailTests
     }
 
     /// <summary>
-    ///     Source, planes, planes naming an image BSI.BSA holds, colour planes, planes naming an
-    ///     image it lacks. Each source accounts for every one of its planes.
+    ///     Source, planes, planes naming an image BSI.BSA holds under its exact name, color planes,
+    ///     planes naming no exact entry. Each source accounts for every one of its planes. (By
+    ///     GAME.EXE's rule 272 of each archive's 344 resolve to a longer name; see
+    ///     <see cref="BattlespireTextureLookupRetailTests" />.)
     /// </summary>
     [Theory]
     [InlineData("loose", 7_945, 7_807, 138, 0)]
