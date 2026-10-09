@@ -1,4 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -82,5 +84,84 @@ public sealed class ClassicLevelPreviewSourceArenaTests
             Assert.StartsWith("arena/texture/", path, StringComparison.OrdinalIgnoreCase);
             Assert.True(scene.TryGetGeneratedTexture(path, out _), $"{path} is named but the scene does not carry it");
         });
+    }
+
+    /// <summary>
+    ///     The <c>.RMD</c> wilderness chunks (2026-10-09): a compressed chunk is claimed by its word-RLE tiling and
+    ///     assembles textured through the wilderness .INF, as <c>classic level export</c> renders one; a raw city
+    ///     quarter is NOT claimed by the 3D pane (its reader has no rule beyond a zero word and the 24,576-byte
+    ///     length) and stays in the Maps pane. WILD049 is one of the seven retail chunks whose stream leaves bytes
+    ///     after its last packet (458 of them), so claiming it pins that the probe tolerates the residue.
+    /// </summary>
+    /// <remarks>
+    ///     The probe pins read the RETAIL bytes from <c>GLOBAL.BSA</c>, because a played install shadows them: the game
+    ///     writes visited chunks back as loose, compressed <c>WILDnnn.RMD</c> files, and the session (like the game)
+    ///     shows the winning loose copy. Measured 2026-10-09 on the Steam install: loose WILD001..004.RMD of 4,568,
+    ///     3,308, 1,532 and 1,384 bytes shadow the four raw 24,576-byte city quarters.
+    /// </remarks>
+    [Theory]
+    [InlineData("WILD010.RMD")]
+    [InlineData("WILD049.RMD")]
+    public void CompressedWildernessChunksAssembleTexturedAndTheRawQuartersStayInTheMapsPane(string chunkName)
+    {
+        var root = RequireArenaDataRoot();
+        using var session = AssetBrowseSession.TryOpenGameRoot(root);
+        Assert.NotNull(session);
+
+        var bytes = ReadGlobalBsaEntry(root, chunkName);
+        Assert.True(ArenaLevelPreview.IsCompressedRmd(bytes));
+        var chunk = FindNode(session.Root, chunkName);
+        Assert.NotNull(chunk);
+        Assert.True(ClassicLevelPreviewSource.CanPreview(session, chunk));
+
+        var scene = ClassicLevelPreviewSource.TryLoad(session, chunk, CancellationToken.None);
+        Assert.NotNull(scene);
+        Assert.NotEmpty(scene.MeshParts);
+        var named = scene.MeshParts.Select(part => part.Submesh.DiffuseTexturePath).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(named);
+        Assert.All(named, path => Assert.True(scene.TryGetGeneratedTexture(path, out _), $"{path} is named but the scene does not carry it"));
+
+        // ⛔ The near miss: the same size and the same count word over a payload that is not a packet stream.
+        var decoy = new byte[bytes.Length];
+        bytes.AsSpan(0, 2).CopyTo(decoy);
+        var seed = 0x2545F491u;
+        for (var i = 2; i < decoy.Length; i++)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            decoy[i] = (byte)(seed >> 24);
+        }
+
+        Assert.False(ArenaLevelPreview.IsCompressedRmd(decoy));
+
+        // The raw city quarter: the reader reads it and the probe does not claim it.
+        var quarterBytes = ReadGlobalBsaEntry(root, "WILD001.RMD");
+        Assert.Equal(ArenaRmdFile.UncompressedFileLength, quarterBytes.Length);
+        Assert.False(ArenaRmdFile.Parse(quarterBytes, "WILD001.RMD").WasCompressed);
+        Assert.False(ArenaLevelPreview.IsCompressedRmd(quarterBytes));
+
+        // The session's winning copy: the 2D pane opens it, and the 3D pane claims it exactly when it is compressed (the
+        // raw retail quarter stays in the Maps pane; a played install's game-written loose copy is compressed).
+        var quarter = FindNode(session.Root, "WILD001.RMD");
+        Assert.NotNull(quarter);
+        var winning = session.FileSystem.TryReadAllBytes(quarter.VirtualPath);
+        Assert.NotNull(winning);
+        Assert.Equal(ArenaLevelPreview.IsCompressedRmd(winning), ClassicLevelPreviewSource.CanPreview(session, quarter));
+        Assert.Equal(ArenaLevelPreview.IsCompressedRmd(winning), ArenaRmdFile.Parse(winning, quarter.Name).WasCompressed);
+        Assert.True(AssetLevel2DSource.CanOpen(quarter));
+    }
+
+    /// <summary>Reads an entry's retail bytes from <c>GLOBAL.BSA</c>, whatever loose copy shadows it.</summary>
+    /// <param name="root">The Arena data root.</param>
+    /// <param name="name">The entry name.</param>
+    /// <returns>The bytes.</returns>
+    private static byte[] ReadGlobalBsaEntry(string root, string name)
+    {
+        using var archive = ArchiveReader.Open(Path.Combine(root, "GLOBAL.BSA"));
+        var entry = archive.ListFiles()
+            .FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+        Assert.True(entry is not null, $"{name} is not in GLOBAL.BSA.");
+        var bytes = archive.ReadFile(entry.FullPath);
+        Assert.NotNull(bytes);
+        return bytes;
     }
 }

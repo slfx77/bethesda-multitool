@@ -1031,7 +1031,7 @@ public static class ClassicCommand
     private static Command CreateMeshExportCommand()
     {
         var command = new Command("export",
-            "Export one mesh to GLB (textured when TEXTURE.nnn + ART_PAL.COL sit beside the archive)");
+            "Export one mesh to GLB (textured when TEXTURE.nnn + ART_PAL.COL sit beside the archive, BSI.BSA beside a Battlespire mesh, or WORLD.INI above a Redguard .ROB)");
         var inputArg = new Argument<string>("input")
         {
             Description = "ARCH3D.BSA / 3D.BSA / 3D.BS6 / a .3D file, or a game install or data directory"
@@ -1156,7 +1156,11 @@ public static class ClassicCommand
             file.UnaccountedLength);
     }
 
-    /// <summary>Exports an animated mesh's keyframe to GLB.</summary>
+    /// <summary>
+    ///     Exports an animated mesh's keyframe to GLB, untextured: the <c>.3DC</c> UV encoding is undecoded. The
+    ///     Assets pane draws the same keyframe and shows the same note (<see cref="Redguard3DcFile.KeyframePoseNote" />),
+    ///     so neither route claims a textured <c>.3DC</c>.
+    /// </summary>
     private static void Run3dcMeshExport(string path, string outputDir)
     {
         var name = Path.GetFileName(path);
@@ -1166,9 +1170,8 @@ public static class ClassicCommand
         XnGineMeshGlbExporter.Write(decomposed, outputPath);
 
         Run3dcMeshInfo(path);
-        AnsiConsole.MarkupLine(
-            "[green]Wrote[/] {0} [grey](keyframe pose; normals computed from the geometry — a .3DC stores none)[/]",
-            Markup.Escape(outputPath));
+        AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey]({1})[/]",
+            Markup.Escape(outputPath), Markup.Escape(file.KeyframePoseNote));
     }
 
     /// <summary>True for a Van Buren <c>.grp</c> archive — the extension gates the (magic-less) tiling probe.</summary>
@@ -1850,7 +1853,14 @@ public static class ClassicCommand
         }
     }
 
-    /// <summary>Exports one <c>.ROB</c> segment to GLB. Untextured: Redguard's TEXBSI art is not decoded yet.</summary>
+    /// <summary>
+    ///     Exports one <c>.ROB</c> segment to GLB, textured through <c>3dart\TEXTURE.nnn</c> (or the 3dfx
+    ///     <c>fxart</c> sets when the install has them) in the palette of the map the archive belongs to
+    ///     (<see cref="RedguardLevelLoader.ResolveArchivePalette" />, the rule <c>classic level export</c> and the
+    ///     GUI's panes render that map's art through), when <c>WORLD.INI</c> is found above the archive; bare,
+    ///     saying why, when it is not. ⛔ Until 2026-10-09 this wrote every segment bare with a reason that had
+    ///     been stale since the resolver landed (2026-09-08): the art had been decoded for a month.
+    /// </summary>
     private static void RunRedguardRobMeshExport(string path, string? entry, string outputDir)
     {
         var name = Path.GetFileName(path);
@@ -1867,13 +1877,38 @@ public static class ClassicCommand
         }
 
         var mesh = archive.Parse(index);
+        var decomposed = XnGineMeshDecomposer.Decompose(mesh);
         var outputPath = Path.Combine(outputDir, archive.EntryName(index).ToUpperInvariant() + ".glb");
-        XnGineMeshGlbExporter.Write(XnGineMeshDecomposer.Decompose(mesh), outputPath);
+        var dataRoot = RedguardLevelLoader.FindDataRoot(path);
+        if (dataRoot is null)
+        {
+            XnGineMeshGlbExporter.Write(decomposed, outputPath);
+            PrintXnGineMesh(archive.EntryName(index), mesh);
+            AnsiConsole.MarkupLine(
+                "[green]Wrote[/] {0} [grey](untextured: no WORLD.INI above the archive, so neither 3dart\\TEXTURE.nnn nor a palette can be found)[/]",
+                Markup.Escape(outputPath));
+            return;
+        }
+
+        var palette = RedguardLevelLoader.ResolveArchivePalette(dataRoot, path);
+        var textures = RedguardLevelLoader.OpenTextures(dataRoot, palette);
+        var textured = 0;
+        XnGineMeshGlbExporter.Write(decomposed, outputPath, (textureArchive, record) =>
+        {
+            var png = textures.Resolve(textureArchive, record);
+            if (png is not null)
+            {
+                textured++;
+            }
+
+            return png;
+        });
 
         PrintXnGineMesh(archive.EntryName(index), mesh);
-        AnsiConsole.MarkupLine(
-            "[green]Wrote[/] {0} [grey](untextured: Redguard's textures live in the undecoded TEXTURE.### / TEXBSI art)[/]",
-            Markup.Escape(outputPath));
+        AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey]({1} of {2} materials textured through {3}; palette {4})[/]",
+            Markup.Escape(outputPath), textured, decomposed.SubMeshes.Count,
+            textures.UsesFxArt ? "fxart TEXBSI sets over 3dart\\TEXTURE.nnn" : "3dart\\TEXTURE.nnn",
+            Markup.Escape(palette.Origin));
     }
 
     private static void PrintXnGineMesh(string name, XnGineMesh mesh)

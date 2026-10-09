@@ -29,6 +29,16 @@ internal sealed class DaggerfallMeshTextureSource
         _dataRoot = dataRoot;
     }
 
+    /// <summary>The directory the archives and the palette are read from.</summary>
+    public string DataRoot => _dataRoot;
+
+    /// <summary>
+    ///     True when <c>ART_PAL.COL</c> sits in <see cref="DataRoot" />, so a material CAN resolve. Without
+    ///     it every lookup is null, and a consumer that would otherwise show a bare mesh in silence can say
+    ///     why instead.
+    /// </summary>
+    public bool HasPalette => ResolvePalette() is not null;
+
     /// <summary>
     ///     The canonical lookup path a viewer scene registers the material's pixels under:
     ///     <c>daggerfall/texture/112/3</c>.

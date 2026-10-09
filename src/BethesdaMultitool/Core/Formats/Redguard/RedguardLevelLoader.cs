@@ -180,12 +180,8 @@ internal static class RedguardLevelLoader
         try
         {
             var world = RegisteringWorld(dataRoot, stem);
-            var palettePath = ResolvePalette(dataRoot, stem, world);
-            var palette = Palette.LoadDaggerfallCol(File.ReadAllBytes(palettePath));
-            var fxArt = fxArtDirectory ?? Path.Combine(dataRoot, FxArtDirectoryName);
-            var textures = new RedguardTextureResolver(
-                Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName), palette,
-                Directory.Exists(fxArt) ? fxArt : null);
+            var palette = ResolvePalette(dataRoot, stem, world);
+            var textures = OpenTextures(dataRoot, palette, fxArtDirectory);
 
             var scene = RedguardSceneAssembler.Assemble(map, meshes.Resolve);
             var flats = RedguardSceneAssembler.AssembleFlats(map.Flats, textures.FlatTextureOf);
@@ -212,7 +208,7 @@ internal static class RedguardLevelLoader
             return new RedguardLevelAssembly(
                 map, stem, meshes, scene, flats, terrain,
                 terrainPath is null ? null : Path.GetFileName(terrainPath),
-                textures, Path.GetFileName(palettePath), instances);
+                textures, palette.FileName, instances);
         }
         catch
         {
@@ -246,19 +242,137 @@ internal static class RedguardLevelLoader
         return null;
     }
 
-    private static string ResolvePalette(string dataRoot, string stem, RedguardWorld? world)
+    /// <summary>
+    ///     <b>The map palette rule.</b> The <c>.COL</c> a map's textures are rendered through: the palette
+    ///     <c>WORLD.INI</c> declares for the world that registers the map (<paramref name="world" />, from
+    ///     <see cref="RegisteringWorld" />), else a same-stem <c>3dart\&lt;STEM&gt;.COL</c> for a map no world
+    ///     registers (<c>HIDEOUT.RGM</c> on retail), else <c>3dart\art_pal.col</c>, the loader's last resort.
+    ///     The choice states which clause chose it, so a scene can say so beside its art. Shared by
+    ///     <see cref="Load(byte[], string, string, string)" />, by <see cref="ResolveArchivePalette" /> for a <c>.ROB</c>'s meshes and, through
+    ///     those, by the CLI's exports and the GUI's panes, so every route renders one map's art alike.
+    /// </summary>
+    /// <param name="dataRoot">The directory holding <c>WORLD.INI</c>.</param>
+    /// <param name="stem">The map's upper-case stem (<c>ISLAND</c>).</param>
+    /// <param name="world">The world registering the map, or null when none does.</param>
+    /// <returns>The palette and the clause that chose it.</returns>
+    /// <exception cref="FileNotFoundException">No clause names a file that exists.</exception>
+    internal static RedguardPaletteChoice ResolvePalette(string dataRoot, string stem, RedguardWorld? world)
     {
+        ArgumentNullException.ThrowIfNull(dataRoot);
+        ArgumentNullException.ThrowIfNull(stem);
+
         if (world?.PalettePath is { } declared && ResolveRelative(dataRoot, declared) is { } declaredPath)
         {
-            return declaredPath;
+            return new RedguardPaletteChoice(declaredPath,
+                $"{Path.GetFileName(declaredPath)}, the palette WORLD.INI world {world.Index} declares (the world registering {stem})");
         }
 
         var art = Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName);
-        return FindFile(art, stem + ".COL")
-               ?? FindFile(art, DefaultPaletteName)
-               ?? throw new FileNotFoundException(
-                   $"No palette for {stem}: neither WORLD.INI names one nor does {RedguardMeshLibrary.ArtDirectoryName} hold {stem}.COL or {DefaultPaletteName}.",
-                   Path.Combine(art, DefaultPaletteName));
+        if (FindFile(art, stem + ".COL") is { } sameStem)
+        {
+            return new RedguardPaletteChoice(sameStem,
+                $"{Path.GetFileName(sameStem)}, the same-stem .COL beside the art ({stem} is registered by no WORLD.INI world)");
+        }
+
+        if (FindFile(art, DefaultPaletteName) is { } fallback)
+        {
+            return new RedguardPaletteChoice(fallback,
+                $"{Path.GetFileName(fallback)}, the loader's last resort ({stem} is registered by no WORLD.INI world and {RedguardMeshLibrary.ArtDirectoryName} holds no {stem}.COL)");
+        }
+
+        throw new FileNotFoundException(
+            $"No palette for {stem}: neither WORLD.INI names one nor does {RedguardMeshLibrary.ArtDirectoryName} hold {stem}.COL or {DefaultPaletteName}.",
+            Path.Combine(art, DefaultPaletteName));
+    }
+
+    /// <summary>
+    ///     <b>The archive palette rule.</b> A <c>.ROB</c> is one map's object archive
+    ///     (<c>3dart\&lt;MAP&gt;.ROB</c>), so its meshes take that map's palette through
+    ///     <see cref="ResolvePalette" />: the archive's stem is the map stem, and the world registering it
+    ///     (or the same-stem and last-resort clauses, for the 14 retail archives no map names) decides. A
+    ///     segment previewed on its own therefore shows the art its map shows.
+    /// </summary>
+    /// <param name="dataRoot">The directory holding <c>WORLD.INI</c>.</param>
+    /// <param name="robPath">The archive's path; only its file stem is read.</param>
+    /// <returns>The palette and the clause that chose it.</returns>
+    /// <exception cref="FileNotFoundException">No clause names a file that exists.</exception>
+    public static RedguardPaletteChoice ResolveArchivePalette(string dataRoot, string robPath)
+    {
+        ArgumentNullException.ThrowIfNull(dataRoot);
+        ArgumentNullException.ThrowIfNull(robPath);
+
+        var stem = Path.GetFileNameWithoutExtension(robPath).ToUpperInvariant();
+        return ResolvePalette(dataRoot, stem, RegisteringWorld(dataRoot, stem));
+    }
+
+    /// <summary>
+    ///     <b>The standalone palette rule.</b> The <c>.COL</c> a mesh that belongs to no map (a loose
+    ///     <c>3dart\*.3D</c>) is rendered through: the palette of the FIRST <c>WORLD.INI</c> world, in ascending
+    ///     index order, whose <c>world_palette</c> names a file that exists; else <c>3dart\art_pal.col</c>,
+    ///     the loader's last resort. On retail that is world 0's <c>sunset.COL</c>.
+    ///     <para>
+    ///         Stated, not measured: which palette RG.EXE uses outside a map is not established, and the loader
+    ///         knows no game-wide default (<c>art_pal.col</c> is its own fallback, named after Daggerfall's, not
+    ///         a file the game is known to load for the purpose). The first world is the choice because the
+    ///         registry orders its worlds and the loader already lets the first world registering a map win.
+    ///         The choice's <see cref="RedguardPaletteChoice.Origin" /> says exactly which clause applied, and a
+    ///         consumer shows it beside the art rather than implying the palette is the mesh's own.
+    ///     </para>
+    /// </summary>
+    /// <param name="dataRoot">The directory holding <c>WORLD.INI</c>.</param>
+    /// <returns>The palette and the clause that chose it.</returns>
+    /// <exception cref="FileNotFoundException">No clause names a file that exists.</exception>
+    public static RedguardPaletteChoice ResolveStandalonePalette(string dataRoot)
+    {
+        ArgumentNullException.ThrowIfNull(dataRoot);
+
+        if (File.Exists(Path.Combine(dataRoot, RegistryFileName)))
+        {
+            foreach (var world in RedguardWorldIni.Load(dataRoot).Worlds)
+            {
+                if (world.PalettePath is { } declared && ResolveRelative(dataRoot, declared) is { } declaredPath)
+                {
+                    return new RedguardPaletteChoice(declaredPath,
+                        $"{Path.GetFileName(declaredPath)}, the palette of WORLD.INI world {world.Index}, the first world naming one " +
+                        "(a standalone mesh belongs to no map, and the palette the game uses outside a map is not established)");
+                }
+            }
+        }
+
+        var art = Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName);
+        if (FindFile(art, DefaultPaletteName) is { } fallback)
+        {
+            return new RedguardPaletteChoice(fallback,
+                $"{Path.GetFileName(fallback)}, the loader's last resort (no WORLD.INI world names a palette that exists)");
+        }
+
+        throw new FileNotFoundException(
+            $"No standalone palette: no WORLD.INI world names a palette that exists and {RedguardMeshLibrary.ArtDirectoryName} holds no {DefaultPaletteName}.",
+            Path.Combine(art, DefaultPaletteName));
+    }
+
+    /// <summary>
+    ///     The material resolver over an install's art for one palette choice: <c>3dart\TEXTURE.nnn</c>
+    ///     through the palette, preferring the 3dfx <c>fxart</c> TEXBSI sets when the install has them
+    ///     (<paramref name="fxArtDirectory" /> overrides where they are looked for). The one way a
+    ///     <see cref="RedguardTextureResolver" /> is built for a map, a <c>.ROB</c> segment or a loose mesh,
+    ///     so the CLI's exports and the GUI's panes decode the same art.
+    /// </summary>
+    /// <param name="dataRoot">The directory holding <c>WORLD.INI</c>.</param>
+    /// <param name="palette">The palette one of the rules above chose.</param>
+    /// <param name="fxArtDirectory">Where the TEXBSI sets are, or null for <c>fxart</c> under the data root.</param>
+    /// <returns>The resolver.</returns>
+    public static RedguardTextureResolver OpenTextures(
+        string dataRoot, RedguardPaletteChoice palette, string? fxArtDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(dataRoot);
+        ArgumentNullException.ThrowIfNull(palette);
+
+        var colors = Palette.LoadDaggerfallCol(File.ReadAllBytes(palette.FilePath));
+        var fxArt = fxArtDirectory ?? Path.Combine(dataRoot, FxArtDirectoryName);
+        return new RedguardTextureResolver(
+            Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName), colors,
+            Directory.Exists(fxArt) ? fxArt : null);
     }
 
     private static string? ResolveTerrain(string dataRoot, string stem, RedguardWorld? world)
@@ -328,4 +442,18 @@ internal static class RedguardLevelLoader
 
         return null;
     }
+}
+
+/// <summary>
+///     A palette one of <see cref="RedguardLevelLoader" />'s rules chose, with the clause that chose it
+///     stated for a note beside the art: <c>island.COL, the palette WORLD.INI world 1 declares (the world
+///     registering ISLAND)</c>. The CLI prints <see cref="Origin" /> and the Assets pane shows it, so a
+///     mesh drawn in a palette that is not provably its own is never drawn silently.
+/// </summary>
+/// <param name="FilePath">The <c>.COL</c> file.</param>
+/// <param name="Origin">The file name and the clause that chose it, in one line.</param>
+internal sealed record RedguardPaletteChoice(string FilePath, string Origin)
+{
+    /// <summary>The file name alone (<c>island.COL</c>).</summary>
+    public string FileName => Path.GetFileName(FilePath);
 }

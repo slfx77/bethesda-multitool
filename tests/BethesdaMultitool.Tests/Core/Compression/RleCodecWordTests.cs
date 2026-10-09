@@ -87,4 +87,45 @@ public class RleCodecWordTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => RleCodec.DecompressWords([0x01, 0x00], -1));
     }
+
+    [Fact]
+    public void TryMeasureWords_ReportsTheBytesThePacketsOccupy_AndIgnoresTrailingInput()
+    {
+        // +1 literal, -2 repeat, +1 literal: twelve bytes of packets, then four of trailing input the decoder
+        // never reads either (DecompressWords_StopsAtTheRequestedCount_IgnoringTrailingInput).
+        byte[] input =
+        [
+            0x01, 0x00, 0x11, 0x22,
+            0xFE, 0xFF, 0x33, 0x44,
+            0x01, 0x00, 0x55, 0x66,
+            0x7F, 0x7F, 0x7F, 0x7F
+        ];
+
+        Assert.True(RleCodec.TryMeasureWords(input, 4, out var consumed));
+        Assert.Equal(12, consumed);
+
+        Assert.True(RleCodec.TryMeasureWords(input.AsSpan(0, 12), 4, out consumed));
+        Assert.Equal(12, consumed);
+    }
+
+    [Fact]
+    public void TryMeasureWords_ZeroWordCount_ConsumesNothing()
+    {
+        Assert.True(RleCodec.TryMeasureWords([0x01, 0x00, 0xAA, 0xBB], 0, out var consumed));
+        Assert.Equal(0, consumed);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x00, 0x00, 0x00, 0x00 }, 4)] // a zero header makes no progress
+    [InlineData(new byte[] { 0xF0, 0xFF, 0xAA, 0xBB }, 2)] // a packet overrunning the count
+    [InlineData(new byte[] { 0x04, 0x00, 0xAA, 0xBB }, 4)] // a truncated literal packet
+    [InlineData(new byte[] { 0x02, 0x00, 0xAA }, 2)] // a truncated header
+    [InlineData(new byte[] { 0x01, 0x00 }, -1)] // a negative count
+    public void TryMeasureWords_RefusesWhatDecompressWordsThrowsOn(byte[] input, int wordCount)
+    {
+        // The probe and the decoder share one walk, so every stream one refuses the other throws on.
+        Assert.False(RleCodec.TryMeasureWords(input, wordCount, out var consumed));
+        Assert.Equal(0, consumed);
+        Assert.ThrowsAny<Exception>(() => RleCodec.DecompressWords(input, wordCount));
+    }
 }
