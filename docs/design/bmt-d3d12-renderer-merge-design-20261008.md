@@ -755,7 +755,7 @@ models (skins, morphs, flipbooks, facing joints) keep Shared's `ScenePresentatio
 and upload their posed buffers per frame, which is what `NativeSceneView` does today, so AWE and NMT animation keeps its
 evaluator. A world places each model by reference however many times it occurs (`WorldSceneInstance`), and the
 instance renderer batches them: the `ModelSceneComposer` 4,096-placement composition and `WorldSceneCompositionPlan`
-cap disappear with `NativeWorldScenePresenter`.
+cap disappear from the presenter's path (the presenter itself is re-hosted, R7).
 
 ### 3.2 Units and basis, explicitly
 
@@ -857,7 +857,8 @@ one `NativeViewport` per request. AWE and NMT keep this set until they choose to
   collision for its world.
 - Headless users (`NativeSceneCapture`, `NativeSceneThumbnailProducer`, BMT's CLI renders and the profiler's captures)
   drive a `NativeSceneRenderer` with an offscreen target.
-- `NativeWorldScenePresenter`, `WorldSceneModelComposer` and the composition cap retire in R7. `ClassicWorldMapPane`'s
+- `NativeWorldScenePresenter` is re-hosted on the merged renderer in R7 with its API kept (NMT's Levels consume it since NMT
+  `17030f26`); `WorldSceneModelComposer` and the composition cap retire once no consumer uses them. `ClassicWorldMapPane`'s
   presenter factory (`ClassicWorldMapPane.cs:199-201`, today `new NativeWorldScenePresenter(graphics)`) becomes
   `new WorldViewport3D(graphics, ClassicRenderPlugins.For(profile))`; BMT's World tab uses the same host with the
   Bethesda plug-in (R4W, then inside `WorldViewerHost` at S7).
@@ -890,10 +891,11 @@ signature and semantics on `NativeSceneView` and on `INativeSceneRenderer`; the 
 | `NativeSceneMaterialAdmission`, `NativeSceneCapabilityException` | Kept, extended | Admission across every plug-in route (C6, C15); capabilities may grow, never shrink |
 | New: `Diagnostics` | Added | BMT's frame diagnostics (C26) |
 | Internals (`SceneRenderer`, `ScenePipelineResources`, `SceneShaderCompiler`, `SceneGeometryBuffers` banks, per-owner heaps, one viewport per request) | Retired after gate B (R6) | Replaced by BMT's mechanisms (C9, C12, C13, C14); the internals that survive move into the core (section 2.5). Gallery probes that observe internals through `InternalsVisibleTo` move with them |
-| `Worlds/NativeWorldScenePresenter`, `NativeWorldScenePresenterOptions`, `WorldSceneModelComposer` | Deliberate break (R7) | Replaced by `WorldViewport3D`; callers are BMT's `ClassicWorldMapPane` and the gallery world probe |
+| `Worlds/NativeWorldScenePresenter`, `NativeWorldScenePresenterOptions` | Kept, re-hosted (R7) | Revised 2026-10-08: NMT's Levels consume them since NMT `17030f26`, so they host the merged renderer with their API kept; BMT's `ClassicWorldMapPane` moves to `WorldViewport3D` |
+| `Worlds/WorldSceneModelComposer` | Retired when unused (R7 or later) | Internal to the presenter's old path |
 
-Expected result: no public break for AWE or NMT; additive members only; one deliberate break used only by BMT and the
-gallery.
+Expected result: no public break for AWE or NMT; additive members only (the one deliberate break planned in v2, the world
+presenter family, is withdrawn: NMT now consumes it).
 
 ### 4.3 The world surface (BMT's renderer API) on the merged renderer (v2: new)
 
@@ -942,7 +944,11 @@ The foundation owns `Scenes/**` by default, NMT adopted it on 2026-10-08, and `0
 4. Who runs the AWE and NMT acceptance at their pin bumps, and whether thumbnail identities may change once.
 5. The fate of its uncommitted deletion of `src/Slfx77.Multitool.WinUI.Direct3D12/LICENSE.BMT.txt` (canonical working
    tree, 2026-10-08), since the merged code needs a BMT MIT notice beside it.
-6. R7 deletes `NativeWorldScenePresenter`, which `04edf8e0` edited: announced in claim L.
+6. R7 re-hosts `NativeWorldScenePresenter` on the merged renderer with its API kept (revised 2026-10-08: NMT's Levels consume it
+   since NMT `17030f26`), announced in claim L; which members NMT uses decides what must stay source compatible.
+7. The foundation's active Direct3D12 scene work (the view-depth offset claim, 2026-10-08: SceneRenderState, shader constants,
+   pipeline variants, inspection depth pairs) lands before R5 copies or moves the scene-side mechanisms; R6's freeze window
+   is scheduled with the foundation.
 
 ## 5. No-loss gates
 
@@ -1072,7 +1078,7 @@ R0 -> R1 -> R2 -> R3 -> R5 -> R4 -> R7 -> R4W -> R6 -> R8 -> R9 -> R10 (R4W may 
 | R3 | Shared claim H + BMT | The merged renderer with its world surface: instance renderer, mesh cache, pipelines and shader sets, batching, shadows, overlays, ray picking, collision queries, streaming scheduler, the frame body; plus the scene-side mechanisms the world surface adopts (leased two-phase input C5, state machine and presentation proof C4 and C11, explicit admission C6, the selection overlay C21). BMT's ESM chunk source produces the S1 `WorldSceneDocument` with decorators (Q9: accepted only if gate A's load-time and memory limits hold) | XL (two or three cuts) | A | R2 |
 | R5 | Shared claim J | The scene surface on the merged renderer (`INativeSceneRenderer`): ModelDocument content (Shared's evaluator C8, decoders C10, the ModelDocument translator C15), the `neutral` shader set ported from `Scene.hlsl`, raster inspection C20, playback, capture state and thumbnails C25, visual collision C22, `RenderSpace` C7; the scene-side mechanisms of section 2.5 moved (or copied as donors, section 4.5); a new gallery route renders the gallery fixtures through it beside the current renderer (a probe, not a product toggle) | L | B measured (not switched) | R3 |
 | R4 | Shared claim I | `WorldViewport3D` (S4.3) implementing `IWorldScenePresenter` on the merged renderer, with HUD shell, settings and frame diagnostics (S4.8), on a `RenderDevice` lease provider for `NativeViewport`. `Direct3D12Graphics` is unchanged until R6, so a window briefly holds two devices (the World tab and classic viewer on `RenderDevice`, `NativeSceneView` on the old one) | L | probe for the host; A where it applies | R3, R5, S4.2 |
-| R7 | Shared claim L + BMT | Classic worlds on `WorldViewport3D` with per-game plug-ins (Arena, Daggerfall, Battlespire, Redguard, Shadowkey); retire `NativeWorldScenePresenter`, `WorldSceneModelComposer` and the cap | L | C | R4, R5 |
+| R7 | Shared claim L + BMT | Classic worlds on `WorldViewport3D` with per-game plug-ins (Arena, Daggerfall, Battlespire, Redguard, Shadowkey); `NativeWorldScenePresenter` is RE-HOSTED on the merged renderer with its API kept, because NMT's Levels consume it since NMT `17030f26` (foundation note, 2026-10-08); `WorldSceneModelComposer` and the cap retire only once no consumer uses them | L | C, plus NMT's Levels acceptance | R4, R5 |
 | R4W | BMT | The World tab replaces its own device and swap chain with `WorldViewport3D` inside its existing tab | M | A including live frames | R4 |
 | R6 | Shared claim K | After the foundation agrees: `Direct3D12Graphics` owns a `RenderDevice` (one device per window, Q2); `NativeSceneView`, `NativeScenePresenter`, `NativeSceneCapture` and the thumbnail producer run on the merged renderer; the retired internals go; gallery internals probes follow | M | B in full; A re-run (shared device) | R4, R5, foundation agreement |
 | R8 | BMT | The scene viewer onto `NativeSceneView` on the merged renderer: NIF and NPC previews with the Bethesda preview plug-in (its second `GpuDevice12`, private texture cache and arena go away), classic asset previews (`ClassicLevelPreviewSource`, `ClassicMeshPreviewSource`) from the assembler and GLB bridge to the ModelDocument readers with the classic plug-ins, the Shadowkey preview and capture onto declared coordinates; retire `BethesdaViewerRenderSession12`, `BethesdaViewerStaticRenderer12` and the classic `XnGineViewerSceneAdapter` path | L | D | R6, R7 |
@@ -1094,10 +1100,11 @@ the foundation section and its active claims):
 - I `bethesda/render-core-world-host-v1`: NEW `src/Slfx77.Multitool.WinUI.Direct3D12/Worlds/WorldViewport3D.cs` with its
   HUD, status and settings types and a `RenderDevice` lease provider; ADDITIVE `src/Slfx77.Multitool.Core/Resources/en-US.json`
   (`WorldScene.*`), `docs/world-viewer.md`. No edit to `Direct3D12Graphics` or `Scenes/**`.
-- L `bethesda/render-core-world-viewer-v1`: DELETE `src/Slfx77.Multitool.WinUI.Direct3D12/Worlds/{NativeWorldScenePresenter,
-  NativeWorldScenePresenterOptions, WorldSceneModelComposer}.cs` and `src/Slfx77.Multitool.Core/Worlds/WorldSceneCompositionPlan.cs`
-  (or keep the plan's filtering rules in the renderer's admission), MODIFY `tools/Slfx77.Multitool.ControlGallery/Worlds/**`,
-  `docs/world-viewer.md`.
+- L `bethesda/render-core-world-viewer-v1`: MODIFY `src/Slfx77.Multitool.WinUI.Direct3D12/Worlds/{NativeWorldScenePresenter,
+  NativeWorldScenePresenterOptions}.cs` to host the merged renderer with their API kept (NMT's Levels consume them since NMT
+  `17030f26`); DELETE `WorldSceneModelComposer.cs` and `src/Slfx77.Multitool.Core/Worlds/WorldSceneCompositionPlan.cs` only when no
+  consumer remains (or keep the plan's filtering rules in the renderer's admission); MODIFY
+  `tools/Slfx77.Multitool.ControlGallery/Worlds/**`, `docs/world-viewer.md`.
 - K `bethesda/render-core-scene-view-v1` (after the foundation's written agreement and inside a freeze window): MODIFY
   `src/Slfx77.Multitool.WinUI.Direct3D12/Direct3D12Graphics.cs`, `Direct3D12Device.cs`, `Direct3D12GraphicsLease.cs`,
   `Direct3D12GraphicsProvider.cs`, `Scenes/**` (hosts over the merged renderer), DELETE the retired internals and
@@ -1180,7 +1187,9 @@ bundle and asked for the combination model. They are decided; the text is kept a
   member for member (source compatible, additive extensions only: `Plugin`, `Streaming`, `Diagnostics`, world fields
   in `SceneCaptureState`); `IWorldSceneRenderer` is BMT's world API, adopting the scene side's leased two-phase input,
   states, admission, capture state and inspection domains. `NativeSceneView` and `WorldViewport3D` host it. The only
-  deliberate break is the interim `NativeWorldScenePresenter` family. Recommended: as stated.
+  deliberate break is the interim `NativeWorldScenePresenter` family. Recommended: as stated. Revised after acceptance
+  (2026-10-08): NMT's Levels consume the presenter since NMT `17030f26`, so it is re-hosted with its API kept and no
+  deliberate break remains.
 - Q7 Classic shader sets: separate files per game from day one, Assumed where no engine trace exists, in the permutation
   inventory, with routes admitted explicitly (C6). For BMT's existing fail-soft `GameShaderPair`: keep its fallback but
   report every fallback through the diagnostic channel, so nothing degrades silently and no Bethesda output changes.
@@ -1194,7 +1203,8 @@ bundle and asked for the combination model. They are decided; the text is kept a
   adoption is measured in the slice that makes it, in both suites. Recommended: as stated.
 - Q11 Ownership: Bethesda claims, builds, integrates and announces (2026-10-08 ruling); the foundation's agreement is
   required before R5 moves `Scenes/**` mechanisms (else donor copies until R6) and for R6; R7's deletion of
-  `NativeWorldScenePresenter` is announced in its claim. Ask at R0. Recommended: as stated.
+  `NativeWorldScenePresenter` is announced in its claim. Ask at R0. Recommended: as stated. Revised after acceptance
+  (2026-10-08): R7 re-hosts the presenter instead of deleting it (NMT consumes it), announced in claim L.
 - Q12 Scope: BMT's scene viewer (NIF, NPC and classic asset previews, R8) is in the program. Recommended: yes.
 - Q13 Environment-variable switches become explicit `NativeSceneRendererOptions` with BMT's current defaults, validated
   at construction (Shared's rule), with no environment reads inside Shared; each off-by-default path (indirect
