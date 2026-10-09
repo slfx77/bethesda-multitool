@@ -1224,6 +1224,50 @@ bundle and asked for the combination model. They are decided; the text is kept a
 
 ## 7. Open evidence items (R0) (v2)
 
+### 7.0 R0 evidence recorded (2026-10-09) and the corrections it makes
+
+Read-only evidence at BMT `6b638f1b`, Shared `bd4c32ae`, AWE `01ad8c66`, NMT `e87a6610`, under BMT
+`TestOutput/renderer-r0-20261009/` (`api-scene-surface.txt`, `api-world-surface.txt`, `consumers.md`,
+`worldviewdata-mapping.md`, `classification-confirmation.md`, `receipt-template.md`). Items 2 to 5 of the list below are
+done by it; items 1 and 6 remain (baselines need an owner-away window; the foundation's answers are pending since the
+2026-10-09 mailbox note).
+
+- Scene surface: 319 types and 2,367 public members (Direct3D12 36 / 309, WinUI 30 / 271, the Core closure 253 / 1,787).
+  World surface: 35 BMT types and 939 members, each mapped to a section 2.7 interface (408 of the control's 741 members
+  and the 73 non-private members of `ReferenceRenderer12`). Consumers: 53 files (BMT 20, AWE 26, NMT 7) use 145 members
+  of 55 tracked types; section 4.4's AWE list misses about 14 of those files.
+- NMT uses `NativeWorldScenePresenter` in one file (`NativeLevelPreview.cs`: the constructor and 12 members), never
+  `NativeWorldScenePresenterOptions`; `WorldSceneModelComposer` is internal. R7 keeps those 13 members source compatible.
+- Corrected classifications: `ReferenceRenderer12` is at least 50.8 percent generic (estimated 40), Bethesda-specific 36
+  to 40 percent; `ReferenceMeshCache12` at least 65.1 percent generic (estimated 50); `GpuMeshUploader`,
+  `OpaqueBatchRegistry12` and `StaticOpaquePacketPolicy` move from G to GP; the 13 infrastructure files of section 1.2
+  are confirmed G. The terrain cell-size risk (risk 15) is confirmed in `TerrainRenderer12.cs` (658, 925-932, 962,
+  1269-1271); its visual effect is unmeasured.
+- WorldViewData: the 58 members are confirmed (288 references): 15 reach S1 fields, 39 are plug-in inputs (17 of them
+  environment), 4 are host-side. The S1 contract has no per-instance variant field, so MODS/MSWP/MODC variants fold into
+  the `ModelKey` string unless S1 gains one (decide in R3).
+
+Corrections to the design (within the owner's decisions):
+
+1. `RenderAdapterPolicy` (section 2.7) keeps a `WarpOnly` member: BMT's GPU tests use it in 6 places (Q3's defaults are
+   unchanged).
+2. Section 4.2 listed four INTERNAL types as kept public surface (`NativeSceneThumbnailIdentity`,
+   `NativeSceneCapturePixels`, `NativeSceneMapCoordinator`, `NativeSceneSelectionControls`): they are internal and stay
+   internal; the public listing is the R0 file.
+3. Q1's moved types include the UI-free `Slfx77.Multitool.WinUI.Rendering` seam types (BMT implements four of their
+   interfaces) and the `Direct3D12Device.Present(Direct3D12Surface)` split (line 357); with that move 78 of 112 scene-side
+   files become portable (61 today).
+4. New R2/R5 work item: `SceneTexturePixels` decodes 8-bit PNG through WinRT `BitmapDecoder` (line 327), so the
+   headless capture and thumbnail path needs a managed 8-bit PNG decoder with byte-identical output before the core is
+   portable (Shared has none for 8-bit); gate B's thumbnail identities pin it.
+5. R7 also depends on: the world-viewer probe's reads of `CanWalk`, `CompositionStates`, `MissingModelCount` and
+   `PlacementCount` (composer-path members R7 retires: the probe moves to the re-hosted presenter's equivalents), a BMT
+   source-contract test pinning `new NativeWorldScenePresenter(` in `ClassicWorldMapPane.cs` (replaced in R7), and NMT's
+   presenter documents declared `SceneUnits.Unknown` (gate C adds an NMT placed-DDM level).
+6. Counts: the control declares 40 `Profiler_*` members (the profiler calls 37 at `6b638f1b`, 38 after the 2026-10-09
+   load and memory fields); `Game` has 68 references; the "about 112 identifiers" figure is 82 distinct game-named
+   identifiers.
+
 Settled by the v1 pass and still valid: the reference renderer's API and line map (1.2.1), the frame order (1.6), the
 58 `WorldViewData` members, the root signatures of both renderers, the probe routes, Shared's public scene surface
 (4.2), what the classic adapters and readers produce (3.0), and that the scene viewer bridges classic content from GLB
