@@ -950,6 +950,34 @@ The foundation owns `Scenes/**` by default, NMT adopted it on 2026-10-08, and `0
    pipeline variants, inspection depth pairs) lands before R5 copies or moves the scene-side mechanisms; R6's freeze window
    is scheduled with the foundation.
 
+### 4.6 The foundation's answers (mailbox, 2026-10-09)
+
+The foundation answered all six questions of section 4.5 (INTER-SESSION.md, "Renderer merge R0 response" and "Renderer
+merge R0 answers confirmed", 2026-10-09):
+
+1. Agreed: the scene and world implementations merge into the portable `Slfx77.Multitool.Rendering.Direct3D12` project,
+   both public surfaces preserved, with type forwarding where assembly identity changes.
+2. R5 may MOVE the scene mechanisms (no second maintained donor implementation) now that the view-depth/inspection
+   component has landed (native `09f6610c`, contract/export `2f265c18`); preserve both published APIs, source ownership
+   and retryable retirement.
+3. No R6 freeze is active: the foundation announces an exact source/payload checkpoint and freeze after its native gates,
+   and owns the AWE and NMT pin adoption and consumer acceptance.
+4. NMT `NativeLevelPreview` relies on the presenter's `View`, `SceneView`, `SettingsPanel`, `StateChanged`, `IsReady`,
+   `Failure`, `SetPresentationAsync`, `CaptureCamera`, `TryApplyCamera`, `SetPresentationActive`, `ClearAsync` and
+   retryable `DisposeAsync`, and current NMT Models also on `NativeWorldScenePresenterOptions.InitialMode` (Orbit for
+   Models, the default Fly for Maps; this corrects the R0 consumer listing, which found no use of the options type).
+   Preserve source coordinates, source-owned input retirement, inspection and navigation, camera continuity, visibility
+   and wireframe options, and the entire published presenter API for every consumer.
+5. One explicitly versioned thumbnail recipe/cache invalidation is acceptable if rendering changes.
+6. The uncommitted `LICENSE.BMT.txt` deletion stays: owner-authored eligible code moves to 0BSD under the accepted plan,
+   so no restrictive notice is restored merely because code came from BMT; genuine imported MIT or other obligations
+   remain and are identified per extracted file in an ownership audit before adoption (DDXConv is Kran's MIT code and stays
+   in BMT).
+
+Related, the same day: Bethesda's interim world presenter layer-set lowering (`8ba0d788`) made the classic worlds admissible
+to the native stack and found that the native `SceneRenderer` draws statically hidden nodes unless the document carries a
+view-dependent effect (reported to the foundation; the lowering removes hidden geometry instead of relying on it).
+
 ## 5. No-loss gates
 
 Instruments that exist:
@@ -1247,6 +1275,22 @@ done by it; items 1 and 6 remain (baselines need an owner-away window; the found
   environment), 4 are host-side. The S1 contract has no per-instance variant field, so MODS/MSWP/MODC variants fold into
   the `ModelKey` string unless S1 gains one (decide in R3).
 
+First gate A run, New Vegas (2026-10-09, `TestOutput/renderer-r0-baselines-20261009/receipts/fnv.receipt.json`; the
+profiler's new scene-load and memory fields worked on every run). Live exterior, three runs: fps median 59.98 (noise
+0.12), 1% low 47.4 fps (noise 6.4), p99 20.5 ms (noise 7.1), data load to streaming quiescence 89.0 s (noise 29.1 s,
+64 to 93 s), peak private bytes median 3.62 GB. Four findings for the gates:
+
+- The frame rate is vsync-pinned (60 Hz), so p50 frame time cannot discriminate a renderer change; gate A needs an
+  uncapped presentation mode for its frame-time rows (or must drop p50 and rely on p99, 1% low and GPU time).
+- Load-time noise is about a third of the median, so the +5% load-time limit is unmeasurable as specified; it needs
+  more runs, a warm-cache protocol, or a limit stated against the measured noise.
+- The runner first derived the private-bytes cap from the first completed run only (3.37 GiB x 1.25 = 4.21 GiB) and
+  stopped the game when the forward-motion capture reached 4.26 GiB; it now follows Q14 as written, the running maximum
+  of every completed run's measured peak x 1.25 (here 3.95 GiB, so 4.94 GiB).
+- Live-settlement runs 1 and 2 overlapped a Shared build in another checkout (the build-slot lease serializes one
+  checkout, not the machine), so their frame times are contaminated; baselines must run with nothing else on the machine
+  and are repeated as `fnv.quiet-1`.
+
 Corrections to the design (within the owner's decisions):
 
 1. `RenderAdapterPolicy` (section 2.7) keeps a `WarpOnly` member: BMT's GPU tests use it in 6 places (Q3's defaults are
@@ -1290,5 +1334,5 @@ R0 must still record, before R1 starts:
    `ReferenceRenderer12` (estimated at 40 percent) and `ReferenceMeshCache12` (estimated at 50 percent), and the
    portability of each scene-side file listed in section 2.5 (which parts are WinUI-bound).
 5. A receipt template with one row per capability of section 2.2, filled by the slice that adopts the mechanism.
-6. The foundation's answers (section 4.5). The owner's answers to Q1 to Q5, Q7, Q8, Q10 to Q13 and Q15 to Q18 are in
-   (2026-10-08: all accepted as recommended).
+6. Done: the foundation's answers are in section 4.6 (2026-10-09); the owner's answers to Q1 to Q5, Q7, Q8, Q10 to Q13
+   and Q15 to Q18 are in (2026-10-08: all accepted as recommended).
