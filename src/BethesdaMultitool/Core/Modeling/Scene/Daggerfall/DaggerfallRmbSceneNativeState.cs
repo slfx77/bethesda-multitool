@@ -312,8 +312,8 @@ internal static class DaggerfallRmbSceneNativeState
             rows.Add((JsonNode)new JsonObject
             {
                 ["cell"] = scenery.Index,
-                ["tile"] = new JsonArray(scenery.Index / DaggerfallRmbBlock.TilesPerSide,
-                    scenery.Index % DaggerfallRmbBlock.TilesPerSide),
+                ["tile"] = new JsonArray(scenery.Vertex / DaggerfallRmbBlock.TilesPerSide,
+                    scenery.Vertex % DaggerfallRmbBlock.TilesPerSide),
                 ["raw"] = scenery.Raw,
                 ["archive"] = scenery.Archive,
                 ["record"] = scenery.Record,
@@ -325,6 +325,12 @@ internal static class DaggerfallRmbSceneNativeState
         var payload = Scoped(placed, "scenery", rows);
         payload["rule"] = DaggerfallRmbSceneGround.SceneryRuleId;
         payload["evidence"] = DaggerfallRmbSceneGround.SceneryEvidence;
+        payload["groundShifted"] = placed.GroundShifted;
+        payload["tileNote"] =
+            "cell is the RMB scenery cell (row x 16 + column, row 0 north, the identity's index); tile is the (row, column) " +
+            "of the map tile whose north-west vertex the flat stands on: the cell's own, or one row south when groundShifted " +
+            "(" + DaggerfallRmbSceneGround.NorthRowRuleId + ": the stamp writes the block's rows 0 to 14 on rows 1 to 15 and " +
+            "drops its row 15)";
         payload["groundDrawn"] = resolved.GroundDrawn;
         payload["groundReason"] = resolved.GroundReason;
         return Row(SceneryKind, payload, PayloadVersion);
@@ -388,6 +394,7 @@ internal static class DaggerfallRmbSceneNativeState
                 ["block"] = cell.BlockName,
                 ["column"] = cell.Column,
                 ["row"] = cell.Row,
+                ["groundShifted"] = cell.GroundShifted,
                 ["companion"] = resolution.Item?.Reference.Path,
                 ["sha256"] = resolution.Block?.Sha256,
                 ["resolved"] = resolution.IsResolved,
@@ -402,8 +409,9 @@ internal static class DaggerfallRmbSceneNativeState
             ["gridRule"] =
                 "a block at load_city_blocks' (column, row) has its origin at X0 = column << 12 and its far edge at " +
                 "Z0 = (row + 1) << 12 natively, (4096 column, 0, -4096 row) x 256 in the scene frame (Z negated, X not); " +
-                "the caller supplies the cells (which block a location names at which cell, and the row order, are not " +
-                "decided here)"
+                "the caller supplies the cells (which block a location names at which cell, the row order, and whether " +
+                "a cell's ground is stamped one row south, groundShifted, " + DaggerfallRmbSceneGround.NorthRowRuleId +
+                ", are not decided here)"
         }, PayloadVersion);
     }
 

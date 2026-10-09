@@ -106,7 +106,7 @@ internal static class DaggerfallRmbSceneCoverage
         census.Add(prefix + "positions", "rmb:positions", null);
         census.Add(prefix + "buildings", "rmb:buildings", "the building records (type, quality, faction): " + BlockRow);
         census.Add(prefix + "section2", "rmb:section2", "32 undecoded words: " + BlockRow);
-        var drawable = block.Block.GroundTiles.Any(static tile => DaggerfallRmbSceneGround.IsDrawn(tile.Raw));
+        var drawable = DaggerfallRmbSceneGround.DrawnTileCount(block.Block, resolved.Placed.GroundShifted) > 0;
         census.Add(prefix + "ground", "rmb:ground", resolved.GroundDrawn || !drawable
             ? null
             : "the 16 x 16 ground tile grid (" + DaggerfallRmbSceneGround.GeometryRuleId + "), not drawn: " +

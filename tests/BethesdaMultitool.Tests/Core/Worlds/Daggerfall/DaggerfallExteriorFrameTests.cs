@@ -102,7 +102,7 @@ public sealed class DaggerfallExteriorFrameTests
         Assert.False(coordinates.HasSameFrame(DaggerfallExteriorFrame.Coordinates("daggerfall/location/17/0/exterior")));
     }
 
-    /// <summary>Exterior identities and block model keys parse back; other identities do not.</summary>
+    /// <summary>Exterior identities parse back; other identities do not.</summary>
     [Theory]
     [InlineData("daggerfall/location/17/1231/exterior", true, 17, 1231)]
     [InlineData("daggerfall/location/17/1231/dungeon", false, -1, -1)]
@@ -114,18 +114,64 @@ public sealed class DaggerfallExteriorFrameTests
         Assert.Equal(region, parsedRegion);
         Assert.Equal(index, parsedIndex);
         Assert.Equal("daggerfall/location/17/1231/exterior", DaggerfallWorldIds.Exterior(17, 1231));
+    }
+
+    /// <summary>
+    ///     Block model keys carry the climate set and, for a block whose ground FALL.EXE stamps one tile row south (the
+    ///     northmost row of a location with 8 block rows, RE-31), the <c>ground-shifted</c> segment; both round trip, and the
+    ///     same block with and without the shift are different keys.
+    /// </summary>
+    [Fact]
+    public void BlockModelKeys_RoundTrip_WithAndWithoutTheGroundShift()
+    {
         Assert.Equal("daggerfall/rmb/231-dry/RESIAL07.RMB",
             DaggerfallWorldIds.BlockModel("resiaL07.rmb", DaggerfallRmbClimate.Default));
         Assert.Equal("daggerfall/rmb/226-winter/RESIAL07.RMB", DaggerfallWorldIds.BlockModel("RESIAL07.RMB",
             new DaggerfallRmbClimate(226, DaggerfallRmbGroundVariant.Winter)));
+        Assert.Equal("daggerfall/rmb/231-dry/ground-shifted/WALLAA04.RMB",
+            DaggerfallWorldIds.BlockModel("wallaa04.rmb", DaggerfallRmbClimate.Default, true));
+        Assert.Equal("daggerfall/rmb/231-dry/WALLAA04.RMB",
+            DaggerfallWorldIds.BlockModel("WALLAA04.RMB", DaggerfallRmbClimate.Default, false));
+
         Assert.True(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/223-rain/RESIAL07.RMB", out var name,
-            out var climate));
+            out var climate, out var shifted));
         Assert.Equal("RESIAL07.RMB", name);
+        Assert.False(shifted);
         Assert.Equal(new DaggerfallRmbClimate(223, DaggerfallRmbGroundVariant.Rain), climate);
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/RESIAL07.RMB", out _, out _));
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/231-dry/N0000002.RDB", out _, out _));
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/233-dry/RESIAL07.RMB", out _, out _));
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/231-dry/a/B.RMB", out _, out _));
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel(DaggerfallWorldIds.Exterior(17, 1231), out _, out _));
+        var shiftedKey = DaggerfallWorldIds.BlockModel("WALLAA04.RMB",
+            new DaggerfallRmbClimate(231, DaggerfallRmbGroundVariant.Winter), true);
+        Assert.True(DaggerfallWorldIds.TryParseBlockModel(shiftedKey, out var shiftedName, out var shiftedClimate,
+            out var groundShifted));
+        Assert.Equal("WALLAA04.RMB", shiftedName);
+        Assert.True(groundShifted);
+        Assert.Equal(new DaggerfallRmbClimate(231, DaggerfallRmbGroundVariant.Winter), shiftedClimate);
+        Assert.NotEqual(shiftedKey, DaggerfallWorldIds.BlockModel("WALLAA04.RMB",
+            new DaggerfallRmbClimate(231, DaggerfallRmbGroundVariant.Winter)));
+    }
+
+    /// <summary>
+    ///     The block model key parser is strict: no climate token, an RDB, an unknown climate, any other middle segment, the
+    ///     segment in another case, twice, after the name or with no name after it, and a non-block identity are refused,
+    ///     and a refused key reports no ground shift.
+    /// </summary>
+    [Theory]
+    [InlineData("daggerfall/rmb/RESIAL07.RMB")]
+    [InlineData("daggerfall/rmb/231-dry/N0000002.RDB")]
+    [InlineData("daggerfall/rmb/233-dry/RESIAL07.RMB")]
+    [InlineData("daggerfall/rmb/231-dry/a/B.RMB")]
+    [InlineData("daggerfall/rmb/231-dry/shifted/WALLAA04.RMB")]
+    [InlineData("daggerfall/rmb/231-dry/Ground-Shifted/WALLAA04.RMB")]
+    [InlineData("daggerfall/rmb/231-dry/ground-shifted/ground-shifted/WALLAA04.RMB")]
+    [InlineData("daggerfall/rmb/231-dry/WALLAA04.RMB/ground-shifted")]
+    [InlineData("daggerfall/rmb/231-dry/ground-shifted/")]
+    [InlineData("daggerfall/rmb/231-dry/ground-shifted")]
+    [InlineData("daggerfall/rmb/ground-shifted/231-dry/WALLAA04.RMB")]
+    [InlineData("daggerfall/location/17/1231/exterior")]
+    public void BlockModelKeys_RefuseAnythingElse(string key)
+    {
+        Assert.False(DaggerfallWorldIds.TryParseBlockModel(key, out var name, out var climate, out var shifted));
+        Assert.Null(name);
+        Assert.Null(climate);
+        Assert.False(shifted);
     }
 }

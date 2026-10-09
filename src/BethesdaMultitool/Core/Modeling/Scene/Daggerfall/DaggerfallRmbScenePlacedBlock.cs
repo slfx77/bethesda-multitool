@@ -12,7 +12,17 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <param name="Block">The parsed block.</param>
 /// <param name="Column">The grid column (applied as +4096 X).</param>
 /// <param name="Row">The grid row (applied NEGATED as -4096 Z).</param>
-internal sealed record DaggerfallRmbScenePlacedBlock(int? Cell, DaggerfallRmbSceneBlock Block, int Column, int Row)
+/// <param name="GroundShifted">
+///     Whether FALL.EXE's stamp writes the block's ground and scenery one tile row south, dropping its RMB row 15
+///     (<see cref="DaggerfallRmbSceneGround.ShiftsGround" /> of its far edge; the northmost row of a location with 8 block
+///     rows): the caller's to say, as a block states neither its location nor its row. The models and flats do not move.
+/// </param>
+internal sealed record DaggerfallRmbScenePlacedBlock(
+    int? Cell,
+    DaggerfallRmbSceneBlock Block,
+    int Column,
+    int Row,
+    bool GroundShifted = false)
 {
     /// <summary>The identity prefix of every placement this block makes: empty alone, <c>block:&lt;cell&gt;/</c> in a location.</summary>
     public string IdentityPrefix => Cell is { } cell
@@ -37,7 +47,10 @@ internal sealed record DaggerfallRmbScenePlacedBlock(int? Cell, DaggerfallRmbSce
 /// <param name="Meshes">Per object: the mesh of a model, else null.</param>
 /// <param name="Flats">Per object: the sprite of a drawn flat (the block's own or a sub-block's), else null.</param>
 /// <param name="FlatPlans">Per object: what FALL.EXE does with a flat (<see cref="DaggerfallRmbSceneFlatPlan" />), else null.</param>
-/// <param name="Scenery">The scenery cells FALL.EXE draws a nature flat at, in cell order (<see cref="DaggerfallRmbSceneGround" />).</param>
+/// <param name="Scenery">
+///     The scenery cells FALL.EXE draws a nature flat at, in cell order, each at the map vertex the stamp writes it to
+///     (<see cref="DaggerfallRmbSceneGround" />).
+/// </param>
 /// <param name="GroundDrawn">Whether the scene's ground document draws this block's tiles.</param>
 /// <param name="GroundReason">Why the block's drawable tiles are not drawn, or null.</param>
 internal sealed record DaggerfallRmbSceneResolvedBlock(

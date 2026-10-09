@@ -9,8 +9,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 internal static class DaggerfallRmbSceneDiagnostics
 {
     /// <summary>
-    ///     The ground and its scenery flats as drawn (RE-31): the climate set, the counts, the engine state shown and what
-    ///     stays approximate (the generated terrain's own tiles, the autotiler, the 8-row locations' shift).
+    ///     The ground and its scenery flats as drawn (RE-31): the climate set, the counts, the blocks stamped one row south
+    ///     (the northmost row of an 8-row location), the engine state shown and what stays approximate (the generated
+    ///     terrain's own tiles, the autotiler).
     /// </summary>
     public const string Ground = "bmt.daggerfall.scene.rmb-ground";
 

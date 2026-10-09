@@ -79,7 +79,9 @@ internal static class DaggerfallRmbSceneUnits
     ///     Block units from a block's far edge Z0 to the north edge of its ground: the terrain's 256-unit tile grid lies on
     ///     multiples of 256 and every retail location's Z is one more than one (RE-30's centring, Z = 32768 floor(lat / 128)
     ///     + 2048 (8 - h) + 1, and the special sites' local 14,081), so sub_88551's stamp (row 0x80 - ((Z0 &amp; 0x7FFF)
-    ///     &gt;&gt; 8)) puts a block's ground row 0 between Z0 - 1 - 256 and Z0 - 1 (RE-31).
+    ///     &gt;&gt; 8)) puts a block's ground row 0 between Z0 - 1 - 256 and Z0 - 1 (RE-31). The northmost row of a
+    ///     location with 8 block rows is the exception: its far edge meets (Z0 &amp; 0x7FFF) == 1 and the stamp writes its
+    ///     ground one tile row further south (<see cref="DaggerfallRmbSceneGround.ShiftsGround" />).
     /// </summary>
     public const int GroundNorthOffset = 1;
 
@@ -274,13 +276,17 @@ internal static class DaggerfallRmbSceneUnits
     ///     The document-space transform of a scenery flat: its translation alone, at the north-west vertex of its tile on the
     ///     ground (RE-31, sub_13E69C: the flat stands on the terrain at the vertex whose scenery byte names it).
     /// </summary>
-    /// <param name="index">The scenery cell, row x 16 + column, row 0 north.</param>
+    /// <param name="vertex">
+    ///     The map vertex the stamp writes the scenery byte to, row x 16 + column, row 0 north (its RMB cell, or one row
+    ///     south on a block whose ground is shifted, <see cref="DaggerfallRmbSceneGround.StampedVertex" />).
+    /// </param>
     /// <param name="column">The block's grid column (0 for a block read alone).</param>
     /// <param name="row">The block's grid row (0 for a block read alone).</param>
     /// <returns>The translation of <see cref="TileVertexPosition" />.</returns>
-    public static Matrix4x4 SceneryMatrix(int index, int column, int row)
+    public static Matrix4x4 SceneryMatrix(int vertex, int column, int row)
     {
-        var (x, y, z) = TileVertexPosition(index / DaggerfallRmbBlock.TilesPerSide, index % DaggerfallRmbBlock.TilesPerSide);
+        var (x, y, z) = TileVertexPosition(vertex / DaggerfallRmbBlock.TilesPerSide,
+            vertex % DaggerfallRmbBlock.TilesPerSide);
         return Matrix4x4.CreateTranslation(Translation(x, y, z, column, row));
     }
 

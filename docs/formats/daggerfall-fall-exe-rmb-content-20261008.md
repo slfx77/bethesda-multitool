@@ -13,6 +13,11 @@ Receipts:
   own harnesses `v04`, `v17`; key receipts `v05_misc_axis_control*.json`, `v09_vertical_subflats.json`,
   `v10_ground_orientation_*.json`, `v15_scenery_automap_values.json`).
 - BMT staging census (independent of both, no BMT code): `TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json`.
+- North-row stamp (section 5.1, added 2026-10-09): the runtime capture of Daggerfall city,
+  `TestOutput/dosbox-pilot-20261008/analysis-city/REPORT.md` Q4 (DOSBox-X save states, investigator report, not
+  independently verified), and the north-row package's own census and capture vector,
+  `TestOutput/daggerfall-rmb-northrow-20261008/measure/` (`northrow_vector.py`, `northrow_rows.py`,
+  `northrow_content.py` and their JSON receipts; read-only, no BMT code).
 
 Inputs: FALL.EXE 1.07 `0c89487d...1bea`, 1.0 `ee37d9e5...2b53`; BLOCKS.BSA `e6b81659...0557`, ARCH3D.BSA
 `a51a9e14...6a85`, MAPS.BSA `32741901...5a86`, REGFLAT.BIN `181706bd...ddaa`. Addresses are 1.07 unless marked 1.0. The
@@ -119,9 +124,44 @@ when s == 0xFF the existing scenery byte is ANDed with 3 (a non-0xFF byte with s
 no retail byte does that, verifier). Ground row 0 is the north edge; the block's tile rows land on the terrain rows
 `0x80 - ((Z0 & 0x7FFF) >> 8)` onward, which with the location's Z one unit past a multiple of 256 puts the ground's
 north edge at Z0 - 1. When `(Z0 & 0x7FFF) == 1` (the northmost block row of the 47 locations with 8 block rows) the stamp
-lowers Z0 by 2 and writes 15 rows (read; its effect in data not checked by the verifier). Retail: 235,520 tiles, 5,383
-0xFF (the generated terrain's own tile stays), none with record >= 56; 15,040 drawable scenery bytes, (s >> 2) - 1 at
-most 28.
+lowers Z0 by 2 and writes 15 rows (section 5.1: read, measured on retail data and observed in a runtime capture).
+Retail: 235,520 tiles, 5,383 0xFF (the generated terrain's own tile stays), none with record >= 56; 15,040 drawable
+scenery bytes, (s >> 2) - 1 at most 28.
+
+### 5.1 The north-row stamp
+
+**Read** (`sub_88551`, 1.07; the 1.0 CD's `sub_8624C` is identical once fixups are masked, verifier section 5).
+`load_city_blocks` calls it once per block with eax = X0 `[0x196AA4]` and edx = Z0 `[0x196AA8]` (0x1ED95..0x1EDA0):
+
+```
+if ((Z0 & 0x7FFF) == 1) { Z0 -= 2; count = 0xF0 } else count = 0x100          0x885E2..0x885FA
+row0 = 0x80 - ((Z0 & 0x7FFF) >> 8); col0 = (X0 & 0x7FFF) >> 8                 0x88603..0x88650
+tiles + scenery: i = 0 .. count-1, 16 per map row (dest += 0xF0 after each 16)  0x88674..0x88724
+```
+
+Without the branch a far edge one unit past a terrain-cell boundary gives row0 = 128, the next cell; with it row0 = 1.
+So the block's RMB ground rows 0 to 14 land on its map rows 1 to 15 (one tile, 256 units, south), RMB row 15 is never
+written, and map row 0 keeps the generated terrain's tile and scenery byte. The tile and scenery destinations take the
+same offsets and advance together, so every scenery byte moves with its tile (and with it the b0/b1 bits that orient the
+tile). The stamp works on its own copy of Z0: the block's models and flats (`sub_1e928`, `sub_1e854`) and the height map
+are untouched. In the block's frame "north" is engine +Z (ground row 0 at Z0 - 1); in BMT's block document it is document
+-Z, so the shift moves each quad 65,536 document units toward +Z.
+
+**Measured** (package census, the inputs above): every retail location's Z is `2048 (8 - h) + 1` above a multiple of
+32,768 (14,337 on 12,075 one-row grids, 1 on all 47 eight-row grids), except 25 one-block sites at 14,081, so
+`(Z0 & 0x7FFF) == 1` with Z0 = Z + 4,096 (row + 1) needs h = 8 and row = 7: the test holds on 288 of the 45,425 slots, in
+exactly the 47 eight-row locations, with no disagreement either way against "row 7 of an 8-row grid". All 288 are city
+wall blocks: WALLAA04 147, WALLAA00 47, WALLAA01 47, WALLAA08 47. Over them the shift moves 3,145 drawable tiles and
+drops 3,292 (RMB row 15 holds more than half of these blocks' drawable ground); no scenery byte is stamped (the scenery
+half of the branch is read, never exercised on retail).
+
+**Observed** (runtime capture of Daggerfall city, 17:1231, 8 x 8, origin Z 9,371,649; north row WALLAA00, WALLAA04,
+WALLAA08, WALLAA04 x 4, WALLAA01, every far edge 9,404,417 with `& 0x7FFF` = 1, rows 0 to 6 at 4,097 ... 28,673): the
+stamp's prediction holds on 9,889 of 9,889 resident tiles and 456 of 456 scenery bytes. In the north row the shifted
+reading draws 95 tiles, 95 equal to the resident tile map; near misses: unshifted 195 drawn, 103 equal (the capture
+report's "114 moved, 22 still match"); shifted one row north 195 drawn, 36 equal. All 95 lie on map row 15 (the walls'
+RMB row 14, record 1). The BMT Bucket-B test pins the resident bytes of map rows 13 to 15 under each north-row block
+(48 bytes per block; every tile any of the three readings draws lies there).
 
 **Tile texture** (`project_ground_vertices` 0x13EAA3..0x13EABC, the U and V jump tables at 0x138538 / 0x138558; 1.0
 0x136A38 / 0x136A58, every target 0x1B00 lower): the tile byte at map vertex (r, c) textures the quad (r, c)-(r+1, c+1)
@@ -189,7 +229,8 @@ Rotation: Ry(+B), no turn, the mesh z mirrored (section 2). Vertical: -y and y i
 the other diagonal, Z northward, no rounding, bit 7 kept (section 4). Sub-block flats: slot + Ry(+yaw), slot + f, the
 unturned stored value (section 3). Ground: every dihedral of the texture before and after the rule, k ignored, the
 rotation sense flipped, U or V reversed (section 5). Scenery: the north-east, south-west, south-east vertices and the tile
-centre (section 5).
+centre (section 5). North row: unshifted (103 of 195 tiles equal) and shifted north (36 of 195) against the capture
+(section 5.1).
 
 ## 9. The verifier's corrections
 
@@ -223,12 +264,22 @@ centre (section 5).
   diagonal, textured from the climate's ground set through the XnGine texture resolution, oriented by the two jump
   tables with b0/b1 from the scenery byte: the stamp's state at city entry, no autotiler); scenery flats of the climate's
   nature set at their tiles' north-west vertices, drawn by the RMB block flat style; both in the default-off
-  `scene.terrain` layer set (the world viewer draws every node). Tiles left to the generated terrain are not drawn, and
-  the 47 h = 8 locations' one-row shift is not applied.
-- The reader's climate input: an internal constructor `DaggerfallRmbSceneModelReader(DaggerfallRmbClimate)`, the
-  presentation default otherwise (`bmt.daggerfall.rmb.presentation` row). The world viewer's exteriors read CLIMATE.PAK at
-  the location's origin (`DaggerfallRmbClimate.PakCell`), dry, and key each block document
-  `daggerfall/rmb/<climate>-<variant>/<NAME>.RMB`, so two climates never share a block document.
+  `scene.terrain` layer set (the world viewer draws every node). Tiles left to the generated terrain are not drawn.
+- The north-row stamp (`bmt.daggerfall.rmb.ground-north-row/1`, section 5.1): `DaggerfallRmbSceneGround.ShiftsGround`
+  is the read test `(Z0 & 0x7FFF) == 1`; a placed block carries `GroundShifted`, and a shifted block's ground mesh, tile
+  counts, scenery flats (placed at `StampedVertex`, identities still `scenery:<RMB cell>`) and pre-pass counts follow the
+  stamped window (`StampedVertex` / `StampedCell`: RMB rows 0 to 14 on map rows 1 to 15, RMB row 15 dropped, map row 0
+  left to the terrain). One block placed both ways in a location is drawn by two ground meshes. The ground row states
+  `groundShifted` per block with the rule and its evidence; the scenery row states it and the tile each flat stands on;
+  the location row states it per cell; the ground diagnostic counts the shifted blocks.
+- The reader's inputs: an internal constructor `DaggerfallRmbSceneModelReader(DaggerfallRmbClimate, bool groundShifted)`
+  for a block read alone (the presentation default climate, unshifted, otherwise; `bmt.daggerfall.rmb.presentation`
+  row); a location's cells carry their own shift (`DaggerfallRmbSceneCell.GroundShifted`, the caller's to decide like the
+  row order; the layout hash appends `,ground-shifted` to a shifted cell's line). The world viewer's exteriors read
+  CLIMATE.PAK at the location's origin (`DaggerfallRmbClimate.PakCell`), dry, decide the shift per slot from the slot's
+  far edge (`DaggerfallExteriorSceneBuilder.GroundShifted`), and key each block document
+  `daggerfall/rmb/<climate>-<variant>/<NAME>.RMB`, or `daggerfall/rmb/<climate>-<variant>/ground-shifted/<NAME>.RMB` for a
+  shifted slot, so two climates, or a block shifted and not, never share a block document.
 
 ## 11. Not established
 
@@ -236,5 +287,7 @@ The location's absolute terrain height (the flattened `avg` depends on WOODS.WLD
 `sub_c355d`); the tiles under 0xFF ground bytes; what `sub_845f1` creates from the 75 person flats; the full night-light
 formula (`sub_136ad8`, `sub_c5280`); climate and weather texture variants of models (`sub_85407`, the key's high bits, not
 read); the autotiler's timing during a walk; the 62-texel span per tile (derived from the 0x3E00 step, not emulated);
-the flatten rectangle's coverage of every city object (investigator only); the one-row ground shift of the 47 h = 8
-locations in data; whether interior object sets go through `sub_84a7c`. Nothing here was observed in the running game.
+the flatten rectangle's coverage of every city object (investigator only); whether interior object sets go through
+`sub_84a7c`; the north-row branch's scenery half on data (no retail north-row block stamps a scenery byte). Of the running
+game, this document cites only the ground stamp as the Daggerfall city capture observed it (section 5.1; an investigator
+report, not independently verified).

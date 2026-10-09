@@ -180,6 +180,8 @@ internal static class DaggerfallRmbSceneReport
             $"quads of the ground set ({DaggerfallRmbSceneGround.GeometryRuleId}: {DaggerfallRmbSceneGround.UvRule}), " +
             $"{ground.TerrainTiles} tile(s) left to the generated terrain and not drawn, and {tally.PlacedScenery} scenery " +
             $"flat(s) of the nature set at their tiles' north-west vertices ({DaggerfallRmbSceneGround.SceneryRuleId}); " +
+            $"{tally.ShiftedBlocks} of the {tally.Blocks} placed block(s) stamped one tile row south (the northmost row " +
+            $"of a location with 8 block rows, {DaggerfallRmbSceneGround.NorthRowRuleId}); " +
             $"{DaggerfallRmbSceneGround.StateRule}")));
     }
 
@@ -205,6 +207,8 @@ internal static class DaggerfallRmbSceneReport
     private sealed class Tally
     {
         public int Blocks { get; private set; }
+
+        public int ShiftedBlocks { get; private set; }
 
         public int SubBlocks { get; private set; }
 
@@ -285,6 +289,7 @@ internal static class DaggerfallRmbSceneReport
         {
             var parsed = block.Placed.Block.Block;
             Blocks++;
+            ShiftedBlocks += block.Placed.GroundShifted ? 1 : 0;
             SubBlocks += parsed.SubRecords.Count;
             foreach (var scenery in block.Scenery)
             {

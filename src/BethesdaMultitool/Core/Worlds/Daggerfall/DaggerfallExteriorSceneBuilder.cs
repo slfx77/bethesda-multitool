@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Presentation;
@@ -46,9 +47,10 @@ internal sealed record DaggerfallExteriorSceneResult(WorldSceneDocument Document
 ///     Builds the scene document of one Daggerfall exterior: its frame (shared with its map), one instance per resolved
 ///     block and the start pose. Each instance's model is the RMB scene reader's document of that one block
 ///     (<c>bmt.daggerfall.rmb</c>, read as <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads it, under the location's climate
-///     set, <see cref="DaggerfallExteriorLevel.Climate" />), keyed by that set and the block's entry name
-///     (<see cref="DaggerfallWorldIds.BlockModel" />), which the content provider loads when a view first needs it, and
-///     placed by <see cref="DaggerfallExteriorFrame.BlockTransform" /> at its grid cell.
+///     set, <see cref="DaggerfallExteriorLevel.Climate" />, and with the slot's ground shift, <see cref="GroundShifted" />),
+///     keyed by that set, that shift and the block's entry name (<see cref="DaggerfallWorldIds.BlockModel" />), which the
+///     content provider loads when a view first needs it, and placed by <see cref="DaggerfallExteriorFrame.BlockTransform" />
+///     at its grid cell.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -60,7 +62,9 @@ internal sealed record DaggerfallExteriorSceneResult(WorldSceneDocument Document
 ///         own element, whose identity is its 2D block marker's, and (c) keep the composition of a city to at most 64
 ///         placements, whatever the blocks hold. Both place every object at the same document point: the reader's location
 ///         frame is the block frame translated by <c>BlockOffset(column, row)</c>. A block document depends on its
-///         location only through the climate set its ground and scenery draw from, which is part of the key.
+///         location only through the climate set its ground and scenery draw from and, for the northmost row of a location
+///         with 8 block rows, through FALL.EXE's one-tile ground shift (RE-31, sub_88551; <see cref="GroundShifted" />),
+///         both part of the key.
 ///     </para>
 ///     <para>
 ///         <b>Frame.</b> <see cref="DaggerfallExteriorFrame" />. Units: the RMB reader's own,
@@ -123,9 +127,26 @@ internal static class DaggerfallExteriorSceneBuilder
         return level.Blocks.Where(static block => block.IsResolved)
             .Select(block => new WorldSceneInstance(
                 DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Block, block.Slot.Slot, 0),
-                DaggerfallWorldIds.BlockModel(block.Slot.EntryName!, level.Climate),
+                DaggerfallWorldIds.BlockModel(block.Slot.EntryName!, level.Climate,
+                    GroundShifted(level.Layout, block.Slot)),
                 DaggerfallExteriorFrame.BlockTransform(block.Slot.Column, block.Slot.Row)))
             .ToArray();
+    }
+
+    /// <summary>
+    ///     Whether FALL.EXE stamps a slot's ground and scenery one tile row south: the stamp's test on the block's far edge,
+    ///     <see cref="DaggerfallRmbSceneGround.ShiftsGround" /> of Z0 = Z + 4,096 (row + 1)
+    ///     (<see cref="DaggerfallExteriorLayout.BlockOrigin" />); on retail the northmost row of the 47 locations with 8
+    ///     block rows, 288 of the 45,425 slots (RE-31).
+    /// </summary>
+    /// <param name="layout">The location's layout.</param>
+    /// <param name="slot">One of its slots.</param>
+    /// <returns>True when the slot's block document is read with its ground shifted.</returns>
+    public static bool GroundShifted(DaggerfallExteriorLayout layout, DaggerfallExteriorSlot slot)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(slot);
+        return DaggerfallRmbSceneGround.ShiftsGround(layout.BlockOrigin(slot.Column, slot.Row).Z);
     }
 
     /// <summary>Where an exterior's scene opens (see the type remarks).</summary>

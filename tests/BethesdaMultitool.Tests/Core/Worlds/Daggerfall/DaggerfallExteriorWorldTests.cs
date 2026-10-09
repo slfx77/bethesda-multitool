@@ -1,7 +1,9 @@
 using System.Numerics;
+using System.Text.Json;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -272,6 +274,43 @@ public sealed class DaggerfallExteriorWorldTests
         Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-dry/TVRNGL03.RMB", token));
         Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-dry/GRVEAA05.RMB", token));
         Assert.Null(await content.LoadModelAsync("daggerfall/rmb/RESIAA07.RMB", token));
+    }
+
+    /// <summary>
+    ///     Test City's origin Z (11,124,736) puts no row's far edge one unit past a 32,768 boundary, so no slot is shifted
+    ///     and its keys carry no segment (<see cref="ModelKeys" />); the content provider still honors the segment: the
+    ///     <c>ground-shifted</c> key of RESIAA07 loads the block read with its ground stamped one row south (its scenery row
+    ///     says so), the plain key the block as stored, and the same segment on a block BLOCKS.BSA lacks loads nothing.
+    /// </summary>
+    [Fact]
+    public async Task ShiftedBlockKey_LoadsTheBlockStampedOneRowSouth()
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall();
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        var scene = await source.LoadExteriorSceneAsync(Entry(catalog, CityExterior), token);
+        Assert.NotNull(scene);
+        Assert.All(scene.Level.Layout.Slots, slot =>
+            Assert.False(DaggerfallExteriorSceneBuilder.GroundShifted(scene.Level.Layout, slot)));
+        var content = scene.Document.Content!;
+
+        var shifted = await content.LoadModelAsync("daggerfall/rmb/231-dry/ground-shifted/RESIAA07.RMB", token);
+        var stored = await content.LoadModelAsync("daggerfall/rmb/231-dry/RESIAA07.RMB", token);
+
+        Assert.NotNull(shifted);
+        Assert.NotNull(stored);
+        Assert.True(GroundShifted(shifted));
+        Assert.False(GroundShifted(stored));
+        Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-dry/ground-shifted/TVRNGL03.RMB", token));
+    }
+
+    /// <summary>What a block model's scenery row says about its ground shift.</summary>
+    private static bool GroundShifted(ModelDocument model)
+    {
+        using var scenery = JsonDocument.Parse(Assert.Single(model.NativeStates,
+            static row => row.Kind == DaggerfallRmbSceneNativeState.SceneryKind).PayloadJson);
+        return scenery.RootElement.GetProperty("groundShifted").GetBoolean();
     }
 
     /// <summary>

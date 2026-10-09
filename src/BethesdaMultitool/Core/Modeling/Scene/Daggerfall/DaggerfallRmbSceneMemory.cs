@@ -17,8 +17,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         sub-block flats in a second (RE-31: those are drawn by another rule), whose palette is charged as one more
 ///         TEXTURE file; the ground, when any placed block has a drawable tile, as one more TEXTURE file (the ground set
 ///         and its palette; a retail ground set is 260,762 bytes), one more sprite (its pixel budget: 56 records of 64 x 64
-///         fit the 4 MiB allowance) and one placement; and those placements. Editor markers, person flats and skipped
-///         texture words load nothing.
+///         fit the 4 MiB allowance) and one placement; and those placements. A block whose ground the stamp shifts one row
+///         south (<see cref="DaggerfallRmbScenePlacedBlock.GroundShifted" />) counts the tiles and scenery of its stamped
+///         window, its RMB row 15 dropped. Editor markers, person flats and skipped texture words load nothing.
 ///     </para>
 ///     <para>
 ///         Measured over the 920 retail blocks under the default climate set (receipt
@@ -67,16 +68,23 @@ internal static class DaggerfallRmbSceneMemory
         {
             cancellationToken.ThrowIfCancellationRequested();
             blocks.Add(cell.Block);
-            if (ground == 0 && cell.Block.Block.GroundTiles.Any(static tile => DaggerfallRmbSceneGround.IsDrawn(tile.Raw)))
+            if (ground == 0 && DaggerfallRmbSceneGround.DrawnTileCount(cell.Block.Block, cell.GroundShifted) > 0)
             {
                 ground = 1;
             }
 
-            foreach (var scenery in cell.Block.Block.GroundScenery.Where(static byteCell =>
-                         DaggerfallRmbSceneGround.IsScenery(byteCell.Raw)))
+            var scenery = cell.Block.Block.GroundScenery;
+            for (var index = 0; index < scenery.Count; index++)
             {
+                var raw = scenery[index].Raw;
+                if (!DaggerfallRmbSceneGround.IsScenery(raw) ||
+                    DaggerfallRmbSceneGround.StampedVertex(index, cell.GroundShifted) < 0)
+                {
+                    continue;
+                }
+
                 blockArchives.Add(climate.NatureArchive);
-                blockRecords.Add((climate.NatureArchive, DaggerfallRmbSceneGround.SceneryRecord(scenery.Raw)));
+                blockRecords.Add((climate.NatureArchive, DaggerfallRmbSceneGround.SceneryRecord(raw)));
                 placements++;
             }
 

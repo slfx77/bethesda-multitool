@@ -1,13 +1,16 @@
+using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -36,6 +39,19 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         at its origin's cell (column 208, row 213; receipt
 ///         <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>), so its blocks are keyed <c>231-dry</c>.
 ///     </para>
+///     <para>
+///         The north-row stamp (RE-31, sub_88551's (Z0 &amp; 0x7FFF) == 1 branch): this package's census
+///         (<c>TestOutput/daggerfall-rmb-northrow-20261008/measure/northrow_vector.json</c> and
+///         <c>northrow_content.json</c>, the same MAPS.BSA and BLOCKS.BSA) finds the test true on exactly the northmost row of
+///         the 47 locations with 8 block rows, 288 slots, all WALLAA00, 01, 04 or 08. Daggerfall's north row, west to east
+///         WALLAA00, WALLAA04, WALLAA08, WALLAA04 four times and WALLAA01, is checked against the runtime capture of the city
+///         (DOSBox-X, 2026-10-08, <c>TestOutput/dosbox-pilot-20261008/analysis-city</c>, run05 slot 12 and run06 slot 21,
+///         identical): <see cref="DaggerfallNorthRowCapture" /> holds the resident tile map's bytes ([0xC28C4]) at map rows
+///         13, 14 and 15 of each north-row block, read by <c>measure/northrow_rows.py</c> at the engine's own index
+///         ((Ztop - z) &gt;&gt; 8 &amp; 0xFF, x &gt;&gt; 8 &amp; 0xFF); every tile any of the three readings below draws lies in those
+///         rows. The stamped rule draws 95 tiles, all equal; the unshifted reading 195 with 103 equal; a shift to the north
+///         195 with 36 equal (the receipt's full-window scores, 9,889 of 9,889 tiles over the whole city).
+///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -43,6 +59,9 @@ public sealed class DaggerfallExteriorRetailTests
 {
     private const string NamesDigest = "cbe2bb81ac1c42c8aa0d299af1840564ae091e8d1b1bedf9e53d1a5d2866a070";
     private const string DaggerfallExterior = "daggerfall/location/17/1231/exterior";
+
+    /// <summary>The first map row <see cref="DaggerfallNorthRowCapture" /> holds.</summary>
+    private const int CapturedFirstRow = 13;
 
     /// <summary>The locations whose header grid is empty, in catalog order.</summary>
     private static readonly string[] EmptyGrids = ["The Unfortunate Porcupine Hostel", "The Feather and Barbarian Tavern"];
@@ -57,6 +76,32 @@ public sealed class DaggerfallExteriorRetailTests
     /// <summary>Sentinel's slots 9 to 14 (row 1, columns 1 to 6), its bit-4 letter G.</summary>
     private static readonly string[] SentinelRowOne =
         ["CUSTGA00.RMB", "CUSTGA01.RMB", "CUSTGA02.RMB", "CUSTGA03.RMB", "CUSTGA04.RMB", "CUSTGA05.RMB"];
+
+    /// <summary>Daggerfall's northern row (row 7), west to east.</summary>
+    private static readonly string[] DaggerfallNorthRow =
+    [
+        "WALLAA00.RMB", "WALLAA04.RMB", "WALLAA08.RMB", "WALLAA04.RMB", "WALLAA04.RMB", "WALLAA04.RMB", "WALLAA04.RMB",
+        "WALLAA01.RMB"
+    ];
+
+    /// <summary>Every block the north-row stamp moves on retail, in name order.</summary>
+    private static readonly string[] NorthRowBlocks = ["WALLAA00.RMB", "WALLAA01.RMB", "WALLAA04.RMB", "WALLAA08.RMB"];
+
+    /// <summary>
+    ///     The capture's tile bytes under Daggerfall's north row (see the remarks): per block, west to east, map rows 13, 14
+    ///     and 15 of its 16 x 16 window, 16 bytes each, row 0 north.
+    /// </summary>
+    private static readonly string[] DaggerfallNorthRowCapture =
+    [
+        "5a590101997434741901d919d9199959da190109d919d9190101995a5901d919019959995a59010109999b031a010101",
+        "010127a7019959010101019974345901995a743467ad1a010101019a5b9b1a9901010101010101010101010101db0101",
+        "01d9dada19999b0303030351915b5901590101019974db1bdadadadadada190101010101010101010101010101010101",
+        "27270101d9da190101019a1ad9da3459ca0a9959010101010101d9345901d93401010101010101010101010101990101",
+        "d93459276ae7599974190101d9db1a9a5a7419cacb2d5b9b5b599959019a1ad901010101010101010101010101740101",
+        "03031b1909019a03108f910303031ad9db031a01019974da6767db0303035b5901010101010101010101010101da0101",
+        "da345a74da199a1bda1927d11b19d91901d9da190101d919010127915b59995901010101010101010101010101340101",
+        "d9190199599a031a0199741901d9db03995a599a5b9b035b59d9345901019a03010119d9dadb116d1999741901019a03"
+    ];
 
     /// <summary>
     ///     Every retail slot resolves by the game's rule (45,425 of 45,425 over 15,251 locations), the names hash to the
@@ -216,6 +261,168 @@ public sealed class DaggerfallExteriorRetailTests
                 Vector3.Transform(node.LocalTransform.Translation, instance.Transform), out var point));
             Assert.True(square.Contains(point), node.Name);
         });
+    }
+
+    /// <summary>
+    ///     FALL.EXE's north-row stamp test (Z0 &amp; 0x7FFF) == 1 on each slot's far edge fires on 288 slots of 47 locations,
+    ///     exactly the slots in row 7 of the 47 locations whose grid has 8 rows (no disagreement either way), and every one
+    ///     of them names WALLAA00, 01, 04 or 08 (the census of the remarks).
+    /// </summary>
+    [Fact]
+    public void NorthRowStamp_FiresOnTheNorthRowOfTheEightRowLocations_Only()
+    {
+        var arena2 = Arena2();
+        var maps = DaggerfallMapsFile.Open(Path.Combine(arena2, "MAPS.BSA"));
+        var directory = DaggerfallRmbBlockDirectory.Open(Path.Combine(arena2, DaggerfallBlocksFile.FileName));
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        int slots = 0, locations = 0, eightRows = 0, disagreements = 0;
+        foreach (var location in maps.Locations)
+        {
+            var layout = DaggerfallExteriorLayout.Create(location, directory);
+            eightRows += layout.Height == 8 ? 1 : 0;
+            var shiftedHere = 0;
+            foreach (var slot in layout.Slots)
+            {
+                var shifted = DaggerfallExteriorSceneBuilder.GroundShifted(layout, slot);
+                disagreements += shifted == (layout.Height == 8 && slot.Row == 7) ? 0 : 1;
+                if (shifted)
+                {
+                    shiftedHere++;
+                    names.Add(slot.EntryName!);
+                }
+            }
+
+            slots += shiftedHere;
+            locations += shiftedHere > 0 ? 1 : 0;
+        }
+
+        Assert.Equal((288, 47, 47, 0), (slots, locations, eightRows, disagreements));
+        Assert.Equal(NorthRowBlocks, names);
+    }
+
+    /// <summary>
+    ///     Daggerfall's north row through the world source: its eight slots (and no other) are keyed
+    ///     <c>ground-shifted</c>; the stamped window the scene draws matches the capture's bytes on 95 of 95 tiles, where the
+    ///     unshifted reading matches 103 of 195 and a shift to the north 36 of 195; and the WALLAA04 block document the
+    ///     second slot's key loads draws exactly those tiles, 15 of them on map row 15 with the capture's records (its RMB
+    ///     row 14), none on map row 0 and nothing of its RMB row 15.
+    /// </summary>
+    [Fact]
+    public async Task DaggerfallNorthRow_StampsItsGroundOneRowSouth_AsTheCaptureShows()
+    {
+        var arena2 = Arena2();
+        var token = TestContext.Current.CancellationToken;
+        await using var source = DaggerfallWorldSource.Open(arena2);
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(DaggerfallExterior, out var entry));
+        var scene = await source.LoadExteriorSceneAsync(entry, token);
+        Assert.NotNull(scene);
+        var north = scene.Level.Blocks.Where(static block => block.Slot.Row == 7)
+            .OrderBy(static block => block.Slot.Column).ToList();
+        Assert.Equal(DaggerfallNorthRow, north.Select(static block => block.Slot.EntryName));
+        var segment = "/" + DaggerfallWorldIds.GroundShiftedSegment + "/";
+        Assert.Equal(north.Select(static block => BlockElement(block.Slot.Slot)),
+            scene.Document.Instances.Where(instance => instance.ModelKey.Contains(segment, StringComparison.Ordinal))
+                .Select(static instance => instance.Id));
+
+        var blocks = north.Select(static block => block.Block!.Block).ToList();
+        var capture = DaggerfallNorthRowCapture.Select(Convert.FromHexString).ToList();
+        Assert.Equal((95, 95), Score(blocks, capture, static vertex => DaggerfallRmbSceneGround.StampedCell(vertex, true)));
+        Assert.Equal((195, 103),
+            Score(blocks, capture, static vertex => DaggerfallRmbSceneGround.StampedCell(vertex, false)));
+        Assert.Equal((195, 36), Score(blocks, capture, static vertex => vertex < 240 ? vertex + 16 : -1));
+
+        var wall = Assert.Single(scene.Document.Instances,
+            instance => instance.Id == BlockElement(north[1].Slot.Slot));
+        Assert.Equal("daggerfall/rmb/231-dry/ground-shifted/WALLAA04.RMB", wall.ModelKey);
+        var model = await scene.Document.Content!.LoadModelAsync(wall.ModelKey, token);
+        Assert.NotNull(model);
+        var expected = new List<(int Row, int Column, int Record)>();
+        for (var vertex = 0; vertex < DaggerfallRmbSceneGround.Cells; vertex++)
+        {
+            var cell = DaggerfallRmbSceneGround.StampedCell(vertex, true);
+            if (cell >= 0 && DaggerfallRmbSceneGround.IsDrawn(blocks[1].GroundTiles[cell].Raw))
+            {
+                var row = vertex / DaggerfallRmbBlock.TilesPerSide;
+                var column = vertex % DaggerfallRmbBlock.TilesPerSide;
+                expected.Add((row, column,
+                    capture[1][(row - CapturedFirstRow) * DaggerfallRmbBlock.TilesPerSide + column] & 0x3F));
+            }
+        }
+
+        Assert.Equal(15, expected.Count);
+        Assert.All(expected, static tile => Assert.Equal(15, tile.Row));
+        Assert.Equal(expected, GroundTiles(model));
+    }
+
+    /// <summary>The element identity of a slot's block marker and scene instance.</summary>
+    private static ulong BlockElement(int slot)
+    {
+        return DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Block, slot, 0);
+    }
+
+    /// <summary>
+    ///     Scores a reading of the stamp (the RMB cell each map vertex of a block shows, or -1) over Daggerfall's north row
+    ///     against <see cref="DaggerfallNorthRowCapture" />: the tiles it draws and how many equal the engine's byte. Every
+    ///     drawn tile must lie in the captured rows.
+    /// </summary>
+    private static (int Drawn, int Equal) Score(List<DaggerfallRmbBlock> blocks, List<byte[]> capture,
+        Func<int, int> cellOf)
+    {
+        int drawn = 0, equal = 0;
+        for (var column = 0; column < blocks.Count; column++)
+        {
+            for (var vertex = 0; vertex < DaggerfallRmbSceneGround.Cells; vertex++)
+            {
+                var cell = cellOf(vertex);
+                if (cell < 0)
+                {
+                    continue;
+                }
+
+                var tile = blocks[column].GroundTiles[cell].Raw;
+                if (!DaggerfallRmbSceneGround.IsDrawn(tile))
+                {
+                    continue;
+                }
+
+                var row = vertex / DaggerfallRmbBlock.TilesPerSide;
+                Assert.InRange(row, CapturedFirstRow, DaggerfallRmbBlock.TilesPerSide - 1);
+                drawn++;
+                var captured = capture[column][(row - CapturedFirstRow) * DaggerfallRmbBlock.TilesPerSide +
+                                               vertex % DaggerfallRmbBlock.TilesPerSide];
+                equal += captured == tile ? 1 : 0;
+            }
+        }
+
+        return (drawn, equal);
+    }
+
+    /// <summary>
+    ///     The (row, column, record) of every quad of a block document's ground mesh, in order: the row and column off the
+    ///     quad's north-west corner (its first vertex, document (65,536 column, 0, 256 + 65,536 row)), the record off its
+    ///     primitive's name (<c>TEXTURE.nnn#record</c>).
+    /// </summary>
+    private static List<(int Row, int Column, int Record)> GroundTiles(ModelDocument model)
+    {
+        var root = Assert.Single(model.Nodes,
+            static node => node.Name == DaggerfallRmbSceneGround.PlacementIdentity);
+        var node = model.Nodes[Assert.Single(root.Children)];
+        Assert.Equal(DaggerfallRmbSceneGround.NodeSuffix, node.Name);
+        var tiles = new List<(int Row, int Column, int Record)>();
+        foreach (var primitive in model.Meshes[node.MeshIndex!.Value].Primitives)
+        {
+            var record = int.Parse(primitive.Name.AsSpan(primitive.Name.IndexOf('#', StringComparison.Ordinal) + 1),
+                CultureInfo.InvariantCulture);
+            for (var index = 0; index < primitive.Vertices.Count; index += 4)
+            {
+                var corner = primitive.Vertices[index].Position;
+                tiles.Add(((int)((corner.Z - 256) / 65536), (int)(corner.X / 65536), record));
+            }
+        }
+
+        tiles.Sort();
+        return tiles;
     }
 
     /// <summary>Whether a node name is a sub-block model's placement root, <c>sub:i/model:k</c>.</summary>
