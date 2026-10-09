@@ -51,6 +51,28 @@ public sealed class ArenaWorldSceneTests
     }
 
     /// <summary>
+    ///     MHDR stores no heading: the camera faces the compass heading with the longest open run from the start voxel, north
+    ///     on a tie. A start at voxel (1, 1) of a 3 x 4 interior walled north, east and west of it faces south, (0, 0, 1),
+    ///     down the two open voxels below it; facing north, the old default, would open on the wall (as Shornhelm's gate and
+    ///     START.MIF's cell did, 240 units away).
+    /// </summary>
+    [Fact]
+    public void Scene_StartFacesTheLongestOpenRun_NotTheWallBesideTheStart()
+    {
+        var planes = ArenaWorldTestData.Planes(3, 4);
+        ArenaWorldTestData.Set(planes.Map1, 3, 1, 0, 0x0101);
+        ArenaWorldTestData.Set(planes.Map1, 3, 0, 1, 0x0101);
+        ArenaWorldTestData.Set(planes.Map1, 3, 2, 1, 0x0101);
+        var level = ArenaWorldTestData.Level(planes, starts: [new ArenaMifStartPoint(192, 192)]);
+
+        var scene = ArenaWorldSceneBuilder.Build(level, new RecordingContent());
+
+        Assert.NotNull(scene.StartPose);
+        Assert.Equal(new Vector3(192, 60, 192), scene.StartPose.Position);
+        Assert.True(Vector3.Distance(new Vector3(0, 0, 1), scene.StartPose.Forward) < 1e-6f);
+    }
+
+    /// <summary>
     ///     Without a start point the camera opens at the open voxel nearest the center: on a 3 x 3 level walled everywhere
     ///     but (0, 0) and (2, 2), both two voxels from the center, the tie goes to the lower row, (0, 0), at document
     ///     (128 x 2.5, 60, 64).

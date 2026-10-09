@@ -20,9 +20,11 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///     <para>
 ///         <b>Start pose.</b> The eye stands <see cref="ArenaVoxelCollision.EyeHeight" /> above the ground under the level's
 ///         first set MHDR start point (a map's starting level, or a generated city's skeleton map), as the loader puts MHDR
-///         start x and z into the player's position (0000:E90B). MHDR stores no heading, so the camera faces north
-///         (heading 0x100), the direction the map shows up: a presentation default. A level without a start point opens at the
-///         open voxel nearest its center (ties broken by row, then column), also facing north.
+///         start x and z into the player's position (0000:E90B). MHDR stores no heading, so the camera faces the compass
+///         heading with the longest run of open voxels from the start voxel, north on a tie (then east, south, west): a
+///         presentation default that keeps the view off the wall a city gate or a cell puts beside the start point (north
+///         alone opened Shornhelm and START.MIF 240 units from a wall, 2026-10-09). A level without a start point opens at the
+///         open voxel nearest its center (ties broken by row, then column), facing the same way.
 ///     </para>
 ///     <para>
 ///         Flats (slice B11) are part of the geometry: the scene readers draw each as a camera-plane billboard in the
@@ -35,6 +37,9 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 /// </remarks>
 internal static class ArenaWorldSceneBuilder
 {
+    /// <summary>How far a start heading's open run is counted, in voxels; a street or a hall that long is open enough.</summary>
+    private const int HeadingRunLimit = 32;
+
     /// <summary>
     ///     Arena's walk metrics in its own units: the eye 60 native units above the floor (A.EXE stores 0x3C at C3D2 when
     ///     the player stands, 0000:A24A and 0000:A287, v1.07); every other constant is the Shared default unscaled,
@@ -99,8 +104,47 @@ internal static class ArenaWorldSceneBuilder
         }
 
         var ground = collision.Ground(x, z, collision.WallHeight) ?? 0f;
+        var heading = ArenaWorldFrame.TryGetVoxel(planes.Width, planes.Depth, x, z, out var startColumn, out var startRow)
+            ? OpenestHeading(collision, startColumn, startRow)
+            : ArenaWorldFrame.NorthHeading;
         return new CameraPose(new Vector3(x, ground + collision.EyeHeight, z),
-            ArenaWorldFrame.HeadingForward(ArenaWorldFrame.NorthHeading), ArenaWorldFrame.WorldUp);
+            ArenaWorldFrame.HeadingForward(heading), ArenaWorldFrame.WorldUp);
+    }
+
+    /// <summary>
+    ///     The compass heading with the longest run of open voxels from a voxel, counted up to
+    ///     <see cref="HeadingRunLimit" />; north on a tie, then east, south and west.
+    /// </summary>
+    /// <param name="collision">The level's collision.</param>
+    /// <param name="column">The start voxel's column (column 0 is the east edge).</param>
+    /// <param name="row">The start voxel's row (row 0 is the north edge).</param>
+    /// <returns>The heading, in the game's 512 steps per turn (<see cref="ArenaWorldFrame" />).</returns>
+    private static int OpenestHeading(ArenaVoxelCollision collision, int column, int row)
+    {
+        // (heading, column step, row step): north 0x100 is row - 1, east 0x180 column - 1, south 0 row + 1, west 0x80
+        // column + 1, as ArenaWorldFrame maps headings and voxels.
+        ReadOnlySpan<(int Heading, int Column, int Row)> directions =
+        [
+            (ArenaWorldFrame.NorthHeading, 0, -1), (0x180, -1, 0), (0, 0, 1), (0x80, 1, 0)
+        ];
+        var best = ArenaWorldFrame.NorthHeading;
+        var bestRun = -1;
+        foreach (var (heading, columnStep, rowStep) in directions)
+        {
+            var run = 0;
+            while (run < HeadingRunLimit &&
+                   collision.IsOpen(column + columnStep * (run + 1), row + rowStep * (run + 1)))
+            {
+                run++;
+            }
+
+            if (run > bestRun)
+            {
+                (best, bestRun) = (heading, run);
+            }
+        }
+
+        return best;
     }
 
     /// <summary>The open voxel nearest the level's center, or the center voxel when none is open.</summary>
