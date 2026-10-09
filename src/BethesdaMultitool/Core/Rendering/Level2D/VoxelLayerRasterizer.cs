@@ -3,11 +3,13 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 /// <summary>
 ///     Turns a grid of voxel ids into an RGBA image, one pixel per voxel before scaling.
 ///     <para>
-///         The colours are DIAGNOSTIC, not the game's: an Arena <c>.MIF</c> stores texture-table
-///         indices, and resolving those to real textures needs the level's <c>.INF</c> plus (for
-///         cities) tables still locked inside the packed executable. So each distinct id gets a
-///         stable, well-separated hue and id 0 — empty space — stays black. That makes layout,
-///         rooms and corridors legible, which is what a map view is for at this stage.
+///         <see cref="Rasterize" /> draws DIAGNOSTIC colors (<see cref="ColorFor" />), not the game's: each distinct id
+///         gets a stable, well-separated hue and id 0, empty space, stays black, which keeps layout, rooms and corridors
+///         legible where no texture is resolved. Daggerfall's overlays, the Redguard and Fallout map exports where they
+///         draw ids, and the Assets 2D pane's Arena planes draw them. Explore &gt; Maps and <c>classic map export</c> draw
+///         an Arena plane in the average color of each voxel's texture instead (<see cref="ArenaMapTextureColors" />,
+///         2026-10-09) through <see cref="RasterizeColored" />, and keep these hues only for a voxel whose texture does not
+///         resolve.
 ///     </para>
 ///     <para>
 ///         This lives in <c>Core/</c> so both the PNG-writing CLI renderer and the in-memory

@@ -9,8 +9,10 @@ namespace BethesdaMultitool.CLI.Commands.Classic;
 /// <summary>
 ///     <c>classic map export &lt;ARENA dir&gt; --location NAME</c>: generates a city location the way the
 ///     game does (<see cref="ArenaWorldGenerator" />, every table read from the install's executable)
-///     and writes its three planes as PNG layers, its wilderness grid as one image, and the four
-///     city quarters as the WILD001..WILD004.RMD files the game writes when the player leaves.
+///     and writes its three planes as PNG layers, each voxel in its texture's average color through the
+///     .INF the generator chose (<see cref="ArenaMapRenderer.ColorsFor" />), its wilderness grid as one
+///     image, and the four city quarters as the WILD001..WILD004.RMD files the game writes when the
+///     player leaves.
 /// </summary>
 internal static class ArenaGeneratedMapCommandSupport
 {
@@ -42,7 +44,9 @@ internal static class ArenaGeneratedMapCommandSupport
         var city = world.GenerateCity(target, new ArenaCityGenerationOptions { RegionWeather = weather });
         var stem = FileStem(city.Name);
         var level = city.ToLevel();
-        var layers = new List<ArenaMapRenderer.RenderedLayer>(ArenaMapRenderer.RenderPlanes(level.Planes, stem, outputDir, scale));
+        var colors = ArenaMapRenderer.ColorsFor(world.Library, null, level.Kind, level.InfName);
+        var layers = new List<ArenaMapRenderer.RenderedLayer>(
+            ArenaMapRenderer.RenderPlanes(level.Planes, stem, outputDir, scale, colors));
         if (city.WildernessGrid is { } grid)
         {
             var cells = grid.Select(b => (ushort)b).ToArray();
@@ -62,8 +66,8 @@ internal static class ArenaGeneratedMapCommandSupport
         AnsiConsole.MarkupLine("[green]Wrote {0} layer image(s) and {1} city quarter(s)[/]", layers.Count, written.Count);
         foreach (var layer in layers)
         {
-            AnsiConsole.MarkupLine("  {0}  [grey]{1} {2}x{3}, {4} distinct id(s)[/]", Markup.Escape(layer.Path), layer.Layer,
-                layer.Width, layer.Height, layer.DistinctVoxels);
+            AnsiConsole.MarkupLine("  {0}  [grey]{1} {2}x{3}, {4} distinct id(s)[/]", Markup.Escape(layer.Path),
+                Markup.Escape(layer.Layer), layer.Width, layer.Height, layer.DistinctVoxels);
         }
 
         foreach (var path in written)

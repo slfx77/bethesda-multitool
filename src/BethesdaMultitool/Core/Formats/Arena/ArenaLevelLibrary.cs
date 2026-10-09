@@ -322,6 +322,36 @@ internal sealed class ArenaLevelLibrary : IDisposable
         return decoded.Images[index].ToDecodedTexture(decoded.EmbeddedPalette ?? palette);
     }
 
+    /// <summary>
+    ///     Decodes frame <paramref name="frame" /> of a headerless file of back-to-back raw 8-bit frames to RGBA through
+    ///     PAL.COL, opaque: the animated chasm surfaces WATERANI.RCI and LAVAANI.RCI, five 320 x 100 frames each (160,000
+    ///     bytes; loose on the retail Steam install). Null when the file or the palette is missing or the file is shorter
+    ///     than the frame.
+    /// </summary>
+    /// <param name="fileName">The file, read loose first and then from GLOBAL.BSA (<see cref="ReadFile" />).</param>
+    /// <param name="width">The frame width in pixels.</param>
+    /// <param name="height">The frame height in pixels.</param>
+    /// <param name="frame">The frame index.</param>
+    /// <returns>The frame, or null.</returns>
+    public DecodedTexture? ResolveRawFrame(string fileName, int width, int height, int frame)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+
+        var palette = ResolvePalette();
+        var bytes = ReadFile(fileName, out _);
+        var size = (long)width * height;
+        if (palette is null || bytes is null || (frame + 1L) * size > bytes.Length)
+        {
+            return null;
+        }
+
+        var indices = bytes.AsSpan((int)(frame * size), (int)size).ToArray();
+        return new IndexedBitmap(width, height, indices).ToDecodedTexture(palette);
+    }
+
     /// <summary>The generated-texture path the viewer keys one slot's image under.</summary>
     public static string ViewerTexturePathFor(ArenaVoxelTextureSlot slot)
     {

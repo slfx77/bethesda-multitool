@@ -311,7 +311,8 @@ public sealed class RedguardSceneModelReaderTests
     }
 
     /// <summary>
-    ///     The registered WLD is one placement at identity and the only member of the default-off scene.terrain set; its
+    ///     The registered WLD is one placement at identity and the only member of the default-off scene.terrain set (the
+    ///     other include sets default-off and empty, the sixth, scene.ceilings, default-on and empty since 2026-10-09); its
     ///     first cell is (0, 0)-(65,536, 0) native along x at z = -2^24 (the scape window's z = 65,536 world units under
     ///     Q = diag(1, -1, -1)) and height 256 x HeightTable[1], and its first triangle winds up (+Y) in RG.EXE's corner
     ///     order (vertex 0, 2, 1), which the builder writes. Each cell's UVs are RG.EXE's texels 1 to 63 of 64 (1/64 or 63/64 at
@@ -328,7 +329,7 @@ public sealed class RedguardSceneModelReaderTests
         var helperIndex = document.Nodes.ToList().IndexOf(helper);
         var ground = Assert.Single(helper.Children);
         Assert.Equal(SceneLayerKinds.All.Select(SceneLayerKinds.LayerId), document.LayerSets.Select(static set => set.Id));
-        Assert.All(document.LayerSets, static set => Assert.False(set.DefaultOn));
+        Assert.All(document.LayerSets, static set => Assert.Equal(set.Id == "scene.ceilings", set.DefaultOn));
         var terrainSet = Assert.Single(document.LayerSets, static set => set.Id == "scene.terrain");
         Assert.Equal(new[] { ground, helperIndex }.Order(), terrainSet.Members.Order());
         Assert.All(document.LayerSets.Where(static set => set.Id != "scene.terrain"), static set => Assert.Empty(set.Members));
@@ -385,16 +386,16 @@ public sealed class RedguardSceneModelReaderTests
     }
 
     /// <summary>
-    ///     The scene declares exactly the five include sets; the include guard refuses a composition that carries any
-    ///     other layer set (a placed document's LOD group would be hidden by an explicit --include selection) and admits
-    ///     one without.
+    ///     The scene declares exactly the six conventional sets (the five include kinds and, since 2026-10-09, the default-on
+    ///     ceilings, all empty here); the include guard refuses a composition that carries any other layer set (a placed
+    ///     document's LOD group would be hidden by an explicit --include selection) and admits one without.
     /// </summary>
     [Fact]
-    public void LayerSets_AreOnlyTheFiveIncludeKinds_AndTheGuardRefusesAnyOther()
+    public void LayerSets_AreOnlyTheSixConventionalKinds_AndTheGuardRefusesAnyOther()
     {
         var document = RedguardSceneTestInstall.Standard().Read(cancellationToken: TestContext.Current.CancellationToken)
             .Document;
-        Assert.Equal(5, document.LayerSets.Count);
+        Assert.Equal(6, document.LayerSets.Count);
         Assert.All(document.LayerSets, static set => Assert.Equal(SceneLayerKinds.SourceKind, set.SourceKind));
         Assert.All(document.LayerSets, static set => Assert.Empty(set.Members));
         var plain = new ModelDocument("test", "doc", [new SceneDefinition("scene", [0])],

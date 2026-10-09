@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Worlds.Arena;
@@ -51,7 +52,8 @@ public sealed class ArenaSceneFlatsRetailTests
     /// <summary>
     ///     START.MIF draws 74 flats (73 MAP1 .IMG flats and the KEY.IMG FLOR flat) and marks 67 entities (its rats and
     ///     goblins, ITEM 32 and 33): every drawn image textured, every flat lit (an interior, no F bit 3), the key standing
-    ///     on its platform at (5952, 25, 2624) with a 21 x 7 quad, and the chains and roots lifted 35 by their Y:-35.
+    ///     on its platform at (5952, 25, 2624) with a 21 x 7 quad, and the chains and roots lifted 35 by their Y:-35. The
+    ///     level node's children are the 74 billboards and then, since 2026-10-09, its one ceiling node.
     /// </summary>
     [Fact]
     public async Task StartMif_DrawsItsFlatsAndMarksItsCreatures()
@@ -89,8 +91,12 @@ public sealed class ArenaSceneFlatsRetailTests
         Assert.All(flats.Where(static flat => flat[5]!.GetValue<string>().StartsWith("CHAINS", StringComparison.Ordinal)),
             static flat => Assert.Equal(35f, flat[7]![1]!.GetValue<float>()));
         var level = document.Nodes[Assert.Single(Assert.Single(document.Scenes).RootNodeIndices)];
-        Assert.Equal(74, level.Children.Count);
-        Assert.All(level.Children, index => Assert.Same(ArenaSceneFlats.Billboard, document.Nodes[index].Billboard));
+        var ceiling = Assert.Single(Assert.Single(document.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Ceilings)).Members);
+        Assert.Equal(75, level.Children.Count);
+        Assert.Equal(ceiling, level.Children[^1]);
+        Assert.All(level.Children.Take(74),
+            index => Assert.Same(ArenaSceneFlats.Billboard, document.Nodes[index].Billboard));
         Assert.DoesNotContain(document.Diagnostics, static d => d.Code == ArenaSceneDiagnostics.FlatsUntextured);
     }
 

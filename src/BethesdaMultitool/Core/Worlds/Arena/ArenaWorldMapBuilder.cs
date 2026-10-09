@@ -9,12 +9,16 @@ using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.Worlds.Arena;
 
-/// <summary>An Arena world map and what it could not place.</summary>
+/// <summary>An Arena world map, what it could not place, and how its rasters were colored.</summary>
 /// <param name="Document">The map document.</param>
 /// <param name="OmittedMarkers">
 ///     LOCK, TRIG or TARG entries whose voxel lies outside the level, which have no position and are not drawn.
 /// </param>
-internal sealed record ArenaWorldMapResult(MapDocument Document, int OmittedMarkers);
+/// <param name="Colors">
+///     The rasters' colors: per plane, the voxels drawn in their texture's average color and those that kept their
+///     diagnostic hue (<see cref="ArenaMapTextureColors.CensusOf" />).
+/// </param>
+internal sealed record ArenaWorldMapResult(MapDocument Document, int OmittedMarkers, ArenaMapTextureColors Colors);
 
 /// <summary>
 ///     Builds the map document of one Arena level: the FLOR, MAP1 and MAP2 rasters the existing 2D path draws, the
@@ -23,13 +27,14 @@ internal sealed record ArenaWorldMapResult(MapDocument Document, int OmittedMark
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Rasters.</b> One pixel per voxel through <see cref="VoxelLayerRasterizer.Rasterize" />, the rasterizer and the
-///         diagnostic colors the Explore Maps pane (<c>ArenaMapLevel2DSource</c>) and <c>classic map export</c>
-///         (<c>ArenaMapRenderer</c>) draw with, each voxel read through <see cref="ArenaMifLevel.VoxelAt" /> as they read it.
-///         The difference is placement: pixel column x shows voxel column W - 1 - x, so column 0 (east) is the right edge
-///         and the image is the game's automap orientation. The existing pane and export put column 0 on the left, east on
-///         the left. A plane the level does not author is not a layer. The three are one exclusive group (one shown at a
-///         time, FLOR first, as the pane opens).
+///         <b>Rasters.</b> One pixel per voxel through <c>ArenaMapLevel2DSource.RasterizeAutomap</c>, the rasterizer
+///         <c>classic map export</c> (<c>ArenaMapRenderer</c>) draws with too, each voxel read through
+///         <see cref="ArenaMifLevel.VoxelAt" />: pixel column x shows voxel column W - 1 - x, so column 0 (east) is the right
+///         edge and the image is the game's automap orientation. Each voxel is drawn in the average color of the texture it
+///         draws with in the 3D view (<see cref="ArenaMapTextureColors" />, owner decision 2026-10-09) through the texture
+///         source given, the world source's install; a voxel whose texture does not resolve keeps its diagnostic hue
+///         (<see cref="VoxelLayerRasterizer.ColorFor" />), and without a source every voxel does. A plane the level does not
+///         author is not a layer. The three are one exclusive group (one shown at a time, FLOR first, as the pane opens).
 ///     </para>
 ///     <para>
 ///         <b>Markers.</b> Start points (MHDR, at their exact position), locks, triggers and targets (LOCK, TRIG, TARG, their
@@ -80,19 +85,25 @@ internal static class ArenaWorldMapBuilder
     /// <param name="level">The level.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
-    /// <returns>The map and the markers it could not place.</returns>
-    public static ArenaWorldMapResult Build(ArenaWorldLevel level, object sourceIdentity, long generation)
+    /// <param name="textures">
+    ///     Where the voxel textures' images come from (<see cref="ArenaLibraryMapTextures" /> over the install), or null to
+    ///     draw every voxel in its diagnostic hue.
+    /// </param>
+    /// <returns>The map, the markers it could not place and the rasters' colors.</returns>
+    public static ArenaWorldMapResult Build(ArenaWorldLevel level, object sourceIdentity, long generation,
+        IArenaMapTextureSource? textures = null)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         var planes = level.Planes;
+        var colors = new ArenaMapTextureColors(level.Textures, textures);
         var layers = new List<MapLayer>(4);
         var first = true;
-        foreach (var (id, label, plane) in new[]
+        foreach (var (id, label, plane, kind) in new[]
                  {
-                     (FloorLayerId, "FLOR (floors)", planes.Floor),
-                     (WallsLayerId, "MAP1 (walls)", planes.Map1),
-                     (UpperLayerId, "MAP2 (upper storeys)", planes.Map2)
+                     (FloorLayerId, "FLOR (floors)", planes.Floor, ArenaMapPlane.Floor),
+                     (WallsLayerId, "MAP1 (walls)", planes.Map1, ArenaMapPlane.Map1),
+                     (UpperLayerId, "MAP2 (upper storeys)", planes.Map2, ArenaMapPlane.Map2)
                  })
         {
             if (plane.Length == 0)
@@ -100,7 +111,7 @@ internal static class ArenaWorldMapBuilder
                 continue;
             }
 
-            layers.Add(new MapLayer(id, label, [Raster(planes.Width, planes.Depth, plane)], [], first)
+            layers.Add(new MapLayer(id, label, [Raster(planes.Width, planes.Depth, plane, colors.For(kind))], [], first)
             {
                 ExclusiveGroupId = PlaneGroupId
             });
@@ -117,14 +128,14 @@ internal static class ArenaWorldMapBuilder
             MarkerGranularity, markers.Count);
         var document = new MapDocument(domain, ArenaWorldFrame.Coordinates(level.Document.Id),
             ArenaWorldFrame.Bounds(planes.Width, planes.Depth), layers, ArenaWorldLegend.Legend, ArenaWorldFrame.Grid(planes.Width));
-        return new ArenaWorldMapResult(document, omitted);
+        return new ArenaWorldMapResult(document, omitted, colors);
     }
 
     /// <summary>One plane as an image in the automap orientation (see the type remarks), placed over the whole level.</summary>
-    private static MapRaster Raster(int width, int depth, ushort[] plane)
+    private static MapRaster Raster(int width, int depth, ushort[] plane, Func<ushort, (byte R, byte G, byte B)> colorOf)
     {
-        var (pixels, imageWidth, imageHeight, _) = VoxelLayerRasterizer.Rasterize(width, depth, 1,
-            (x, z) => ArenaMifLevel.VoxelAt(plane, width, width - 1 - x, z));
+        var (pixels, imageWidth, imageHeight, _) =
+            ArenaMapLevel2DSource.RasterizeAutomap(plane, width, depth, 1, colorOf);
         return new MapRaster(new DecodedImage(imageWidth, imageHeight, pixels), ArenaWorldFrame.Bounds(width, depth));
     }
 

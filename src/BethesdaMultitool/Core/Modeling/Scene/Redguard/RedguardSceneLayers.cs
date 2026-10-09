@@ -5,9 +5,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 /// <summary>
 ///     The Redguard scene's layer sets and the include-semantics restriction the S0 shell imposes
 ///     (<see cref="SceneLayerKinds" />): <c>scene convert --include</c> becomes an EXPLICIT layer selection of the included
-///     kinds' ids before any document is read (<see cref="SceneLayerOptions" />), and an explicit selection turns off every
-///     other declared layer set, so a scene reader may declare no layer set but the five include kinds, or an include
-///     would hide authored default-on content.
+///     kinds' ids, plus the default-on <c>scene.ceilings</c>, before any document is read (<see cref="SceneLayerOptions" />),
+///     and an explicit selection turns off every other declared layer set, so a scene reader may declare no layer set but
+///     the six conventional kinds, or an include would hide authored default-on content.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -17,7 +17,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         <c>.3D</c> reader builds its document without layer sets (<c>XnGineModelReader.Read</c>), the <c>.3DC</c> reader
 ///         likewise (<c>Redguard3DcModelReader.Read</c>: one node, one scene, a pose clip, no layer set), and the flat
 ///         quads and the terrain are built here without one (<see cref="RedguardSceneFlats" />,
-///         <see cref="RedguardSceneTerrain" />). The reader then adds only the five include sets, all default-off.
+///         <see cref="RedguardSceneTerrain" />). The reader then adds only the six conventional sets: the five include
+///         sets, default-off, and the default-on ceilings set, empty (a map's ceilings are part of its placed meshes).
 ///     </para>
 ///     <para>
 ///         The proof is also enforced: <see cref="RequireNoSourceLayerSets" /> refuses a composition that carries any layer
@@ -31,8 +32,8 @@ internal static class RedguardSceneLayers
     /// <summary>The refusal message of a composition that carries a placed document's layer set.</summary>
     public const string RestrictionMessage =
         "A placed document declares its own layer set, which an explicit --include selection would turn off: the scene " +
-        "include convention admits only the five default-off include sets (SceneLayerKinds) until a 'defaults plus " +
-        "included' layer selection exists.";
+        "include convention admits only the six conventional sets (SceneLayerKinds) until a 'defaults plus included' " +
+        "layer selection exists.";
 
     /// <summary>Refuses a composed document that carries any layer set (see the type remarks).</summary>
     /// <param name="composed">The composition's document, before the include sets are added.</param>
@@ -47,13 +48,13 @@ internal static class RedguardSceneLayers
     }
 
     /// <summary>
-    ///     The five default-off include sets (<see cref="SceneLayerKinds.CreateLayerSets" />): the terrain placement's
-    ///     nodes in <c>scene.terrain</c>, and the lights, markers, collision and editor sets empty, because this reader
-    ///     keeps lights, markers and collision spheres as native rows until Shared's SceneLight and SceneMarker exist and
-    ///     the RGM declares no editor-only geometry.
+    ///     The six conventional sets (<see cref="SceneLayerKinds.CreateLayerSets" />): the terrain placement's nodes in
+    ///     <c>scene.terrain</c>, and the lights, markers, collision and editor sets empty, because this reader keeps lights,
+    ///     markers and collision spheres as native rows until Shared's SceneLight and SceneMarker exist and the RGM declares
+    ///     no editor-only geometry; the default-on ceilings set is empty, a map's ceilings being part of its placed meshes.
     /// </summary>
     /// <param name="terrainMembers">The composed node indices of the terrain placement (empty without terrain).</param>
-    /// <returns>The five layer sets, in <see cref="SceneLayerKinds.All" /> order.</returns>
+    /// <returns>The six layer sets, in <see cref="SceneLayerKinds.All" /> order.</returns>
     public static IReadOnlyList<SceneLayerSet> Create(IReadOnlyList<int> terrainMembers)
     {
         ArgumentNullException.ThrowIfNull(terrainMembers);

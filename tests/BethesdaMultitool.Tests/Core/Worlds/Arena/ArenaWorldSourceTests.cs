@@ -121,7 +121,9 @@ public sealed class ArenaWorldSourceTests
     }
 
     /// <summary>
-    ///     START.MIF end to end: its map puts the start marker at (512 - 192, 320) and the wall's MAP1 pixel at the top right;
+    ///     START.MIF end to end: its map puts the start marker at (512 - 192, 320) and the wall's MAP1 pixel at the top right,
+    ///     in WALL.IMG's average color (texel (x, y) = 70 + x + y through the fixture PAL.COL, entry i = (i, 255 - i, i / 2):
+    ///     (133, 122, 66.25), rounded to (133, 122, 66); its diagnostic hue until 2026-10-09);
     ///     its scene starts at that point, 60 above the floor, in the same frame; and its model, read by the scene readers
     ///     with the .INF and images out of GLOBAL.BSA and PAL.COL beside it, is one textured scene named START.
     /// </summary>
@@ -145,8 +147,10 @@ public sealed class ArenaWorldSourceTests
         var walls = map.Document.Layers.Single(static layer => layer.Id == ArenaWorldMapBuilder.WallsLayerId);
         var image = Assert.Single(walls.Rasters).Image;
         var offset = 3 * 4;
-        var color = VoxelLayerRasterizer.ColorFor(0x0202);
-        Assert.Equal(new[] { color.R, color.G, color.B }, image.Pixels.Slice(offset, 3).ToArray());
+        Assert.Equal(new byte[] { 133, 122, 66 }, image.Pixels.Slice(offset, 3).ToArray());
+        var hue = VoxelLayerRasterizer.ColorFor(0x0202);
+        Assert.NotEqual(new[] { hue.R, hue.G, hue.B }, image.Pixels.Slice(offset, 3).ToArray());
+        Assert.Equal(1, map.Colors.CensusOf(ArenaMapPlane.Map1).Textured);
         Assert.True(scene.Coordinates.HasSameFrame(map.Document.Coordinates));
         Assert.NotNull(scene.StartPose);
         Assert.Equal(new Vector3(320, 60, 320), scene.StartPose.Position);

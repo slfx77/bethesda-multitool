@@ -107,6 +107,12 @@ internal sealed class ArenaSceneCensus
 
     public bool CeilingEmitted { get; set; }
 
+    /// <summary>
+    ///     Quads of the interior ceiling (<see cref="ArenaSceneAssembler.HasInteriorCeiling" />), one under every voxel that is
+    ///     not a solid wall; <see cref="ArenaSceneAssembly.CeilingQuads" /> says where they lie in the mesh.
+    /// </summary>
+    public int CeilingQuads { get; set; }
+
     public int Quads { get; set; }
 }
 
@@ -123,6 +129,16 @@ internal sealed record ArenaSceneAssembly(
         .Select(s => s.TextureRecord)
         .Where(r => r != ArenaSceneAssembler.MissingTextureRecord)
         .Distinct();
+
+    /// <summary>
+    ///     Where the interior ceiling (<see cref="ArenaSceneAssembler.HasInteriorCeiling" />) lies in <see cref="Mesh" />: for
+    ///     each of its sub-meshes, in order, the ascending ordinals of the quads that are ceiling faces (an empty list when
+    ///     the sub-mesh holds none), quad q being the sub-mesh's vertices 4q to 4q + 3 and indices 6q to 6q + 5, since every
+    ///     face the assembly emits is one such quad. <see cref="Mesh" /> keeps every face, the ceiling's included, as the 3D
+    ///     pane and <c>classic level export</c> draw it; the scene readers move these faces into a ceiling node of their own
+    ///     (the default-on <c>scene.ceilings</c> layer set) and leave every other face where it was.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<int>> CeilingQuads { get; init; } = [];
 }
 
 /// <summary>
@@ -194,14 +210,17 @@ internal static class ArenaSceneAssembler
     /// <summary>Most vertices one sub-mesh may hold: the viewer indexes with 16 bits.</summary>
     public const int MaxVerticesPerSubMesh = 65_532;
 
+    /// <summary>The FLOR texture id of a dry chasm, a pit one wall height deep.</summary>
+    public const int DryChasmId = 0xC;
+
+    /// <summary>The FLOR texture id of a wet chasm, a pool of water.</summary>
+    public const int WetChasmId = 0xD;
+
+    /// <summary>The FLOR texture id of a lava chasm.</summary>
+    public const int LavaChasmId = 0xE;
+
     /// <summary>The camera drop the reference applies to every swimmable chasm before the per-world delta.</summary>
     private const int ChasmSurfaceBase = -83;
-
-    /// <summary>FLOR texture ids that are chasms rather than floors.</summary>
-    private const int DryChasmId = 0xC;
-
-    private const int WetChasmId = 0xD;
-    private const int LavaChasmId = 0xE;
 
     /// <summary>Classifies a MAP1 voxel id.</summary>
     public static ArenaVoxelKind Classify(ushort map1)
@@ -264,6 +283,123 @@ internal static class ArenaSceneAssembler
     public static bool IsChasm(int floorTextureId)
     {
         return floorTextureId is DryChasmId or WetChasmId or LavaChasmId;
+    }
+
+    /// <summary>
+    ///     The slot a chasm's faces draw with in the 3D view: the .INF's <c>*DRYCHASM</c>, <c>*WETCHASM</c> (or its
+    ///     <c>*BOXCAP 6</c> fallback, <see cref="ArenaInfVoxelTextures.WetChasmIndex" />) or <c>*LAVACHASM</c> texture.
+    /// </summary>
+    /// <param name="floorTextureId">The FLOR texture id (<see cref="FloorTextureId" />).</param>
+    /// <param name="textures">The level's voxel-texture index.</param>
+    /// <returns>The slot, or null when the id is no chasm or the .INF declares no texture for it.</returns>
+    public static int? ChasmSlot(int floorTextureId, ArenaInfVoxelTextures textures)
+    {
+        ArgumentNullException.ThrowIfNull(textures);
+        return floorTextureId switch
+        {
+            DryChasmId => textures.DryChasmIndex,
+            WetChasmId => textures.WetChasmIndex,
+            LavaChasmId => textures.LavaChasmIndex,
+            _ => null
+        };
+    }
+
+    /// <summary>The texture id a solid wall's faces draw with: the word's bits 8 to 14, less one.</summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.Wall" />.</param>
+    /// <returns>The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it.</returns>
+    public static int WallTextureId(ushort map1)
+    {
+        return ((map1 & 0x7F00) >> 8) - 1;
+    }
+
+    /// <summary>The texture id a transparent wall's faces draw with: the word's low byte, less one.</summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.TransparentWall" />.</param>
+    /// <returns>The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it.</returns>
+    public static int TransparentWallTextureId(ushort map1)
+    {
+        return (map1 & 0x00FF) - 1;
+    }
+
+    /// <summary>The texture id an edge wall draws with: the word's low six bits, less one, and at least 0.</summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.Edge" />.</param>
+    /// <returns>The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it.</returns>
+    public static int EdgeTextureId(ushort map1)
+    {
+        return Math.Max(0, (map1 & 0x003F) - 1);
+    }
+
+    /// <summary>The texture id a door's plate draws with: the word's low six bits, less one.</summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.Door" />.</param>
+    /// <returns>The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it.</returns>
+    public static int DoorTextureId(ushort map1)
+    {
+        return (map1 & 0x003F) - 1;
+    }
+
+    /// <summary>The texture id a diagonal wall draws with: the word's low byte, less one.</summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.Diagonal" />.</param>
+    /// <returns>The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it.</returns>
+    public static int DiagonalTextureId(ushort map1)
+    {
+        return (map1 & 0x00FF) - 1;
+    }
+
+    /// <summary>
+    ///     The texture id a MAP1 word's faces draw with, by its kind (<see cref="Classify" />): a solid wall's, a
+    ///     transparent wall's, an edge's, a door's or a diagonal's. The one rule this mesher builds with and the Arena 2D
+    ///     maps color with (<c>ArenaMapTextureColors</c>).
+    /// </summary>
+    /// <param name="map1">A MAP1 word.</param>
+    /// <returns>
+    ///     The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it; null for air, a flat, the
+    ///     undocumented nibbles and a raised platform, whose faces take the .INF's <c>*BOXCAP</c> and <c>*BOXSIDE</c> slots
+    ///     instead (<see cref="RaisedPlatformCapSlot" />, <see cref="RaisedPlatformSideSlot" />).
+    /// </returns>
+    public static int? Map1TextureId(ushort map1)
+    {
+        return Classify(map1) switch
+        {
+            ArenaVoxelKind.Wall => WallTextureId(map1),
+            ArenaVoxelKind.TransparentWall => TransparentWallTextureId(map1),
+            ArenaVoxelKind.Edge => EdgeTextureId(map1),
+            ArenaVoxelKind.Door => DoorTextureId(map1),
+            ArenaVoxelKind.Diagonal => DiagonalTextureId(map1),
+            _ => null
+        };
+    }
+
+    /// <summary>The texture id a MAP2 storey draws with: the word's low seven bits, less one.</summary>
+    /// <param name="map2">A MAP2 word.</param>
+    /// <returns>
+    ///     The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it; negative when the texture
+    ///     byte is 0, which builds no storey (<see cref="ArenaSceneCensus.Map2ZeroTexture" />).
+    /// </returns>
+    public static int Map2TextureId(ushort map2)
+    {
+        return (map2 & 0x007F) - 1;
+    }
+
+    /// <summary>The slot a raised platform's top draws with: the .INF's <c>*BOXCAP</c> of the word's bits 4 to 7.</summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.RaisedPlatform" />.</param>
+    /// <param name="textures">The level's voxel-texture index.</param>
+    /// <returns>The slot, or null when the .INF declares no such cap.</returns>
+    public static int? RaisedPlatformCapSlot(ushort map1, ArenaInfVoxelTextures textures)
+    {
+        ArgumentNullException.ThrowIfNull(textures);
+        return textures.BoxCap((map1 & 0x00F0) >> 4);
+    }
+
+    /// <summary>
+    ///     The slot a raised platform's sides draw with: the .INF's <c>*BOXSIDE</c> of the word's bits 0 to 3, or
+    ///     <c>*BOXSIDE 0</c> when that id is undeclared (<see cref="ArenaInfVoxelTextures.BoxSide" />).
+    /// </summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.RaisedPlatform" />.</param>
+    /// <param name="textures">The level's voxel-texture index.</param>
+    /// <returns>The slot, or null when the .INF declares neither.</returns>
+    public static int? RaisedPlatformSideSlot(ushort map1, ArenaInfVoxelTextures textures)
+    {
+        ArgumentNullException.ThrowIfNull(textures);
+        return textures.BoxSide(map1 & 0x000F);
     }
 
     /// <summary>
@@ -361,21 +497,22 @@ internal static class ArenaSceneAssembler
                 if (ceiling && map1Kind != ArenaVoxelKind.Wall)
                 {
                     var slot = textures.Ceiling.TextureIndex ?? 0;
-                    context.Quad(slot, Face.Bottom, c, r, context.WallHeight, context.WallHeight);
+                    context.Quad(slot, Face.Bottom, c, r, context.WallHeight, context.WallHeight, isCeiling: true);
+                    census.CeilingQuads++;
                 }
             }
         }
 
         census.CeilingEmitted = ceiling;
 
-        var mesh = context.Build(w, d);
+        var mesh = context.Build(w, d, out var ceilingQuads);
         var instances = new List<XnGineMeshInstance>();
         if (mesh.SubMeshes.Count > 0)
         {
             instances.Add(new XnGineMeshInstance(mesh, Matrix4x4.Identity, name));
         }
 
-        return new ArenaSceneAssembly(mesh, instances, census, textures, kind);
+        return new ArenaSceneAssembly(mesh, instances, census, textures, kind) { CeilingQuads = ceilingQuads };
     }
 
     private static void EmitFloor(Context ctx, int c, int r, ArenaVoxelKind map1Kind)
@@ -402,19 +539,16 @@ internal static class ArenaSceneAssembler
 
     private static void EmitChasm(Context ctx, int c, int r, int textureId)
     {
-        int? slotIndex;
+        var slotIndex = ChasmSlot(textureId, ctx.Textures);
         switch (textureId)
         {
             case DryChasmId:
-                slotIndex = ctx.Textures.DryChasmIndex;
                 ctx.Census.DryChasms++;
                 break;
             case WetChasmId:
-                slotIndex = ctx.Textures.WetChasmIndex;
                 ctx.Census.WetChasms++;
                 break;
             default:
-                slotIndex = ctx.Textures.LavaChasmIndex;
                 ctx.Census.LavaChasms++;
                 break;
         }
@@ -478,7 +612,7 @@ internal static class ArenaSceneAssembler
             case ArenaVoxelKind.Wall:
             {
                 ctx.Census.Walls++;
-                var slot = ctx.Slot(((map1 & 0x7F00) >> 8) - 1);
+                var slot = ctx.Slot(WallTextureId(map1));
                 foreach (var face in Context.SideFaces)
                 {
                     var (nc, nr) = Neighbour(c, r, face);
@@ -503,7 +637,7 @@ internal static class ArenaSceneAssembler
             case ArenaVoxelKind.TransparentWall:
             {
                 ctx.Census.TransparentWalls++;
-                var slot = ctx.Slot((map1 & 0xFF) - 1);
+                var slot = ctx.Slot(TransparentWallTextureId(map1));
                 foreach (var face in Context.SideFaces)
                 {
                     ctx.Quad(slot, face, c, r, 0f, h);
@@ -531,8 +665,8 @@ internal static class ArenaSceneAssembler
         var (yOffset, ySize) = RaisedPlatform(map1, ctx.Kind, ctx.Textures.Ceiling.BoxScale, ctx.Platforms);
         var top = yOffset + ySize;
 
-        var sideId = ctx.Textures.BoxSide(map1 & 0x000F);
-        var capId = ctx.Textures.BoxCap((map1 & 0x00F0) >> 4);
+        var sideId = RaisedPlatformSideSlot(map1, ctx.Textures);
+        var capId = RaisedPlatformCapSlot(map1, ctx.Textures);
         var underId = ctx.Textures.Ceiling.TextureIndex;
         if (sideId is null || capId is null)
         {
@@ -572,13 +706,7 @@ internal static class ArenaSceneAssembler
     private static void EmitEdge(Context ctx, int c, int r, ushort map1)
     {
         ctx.Census.Edges++;
-        var textureIndex = (map1 & 0x003F) - 1;
-        if (textureIndex < 0)
-        {
-            textureIndex = 0;
-        }
-
-        var slot = ctx.Slot(textureIndex);
+        var slot = ctx.Slot(EdgeTextureId(map1));
         var baseOffset = (map1 & 0x0E00) >> 9;
         var fullOffset = ctx.Kind == ArenaMapKind.Interior ? baseOffset * 8 : baseOffset * 32 - 8;
         var yOffset = fullOffset / ArenaUnitsPerVoxel;
@@ -602,7 +730,7 @@ internal static class ArenaSceneAssembler
     private static void EmitDoor(Context ctx, int c, int r, ushort map1)
     {
         ctx.Census.Doors++;
-        var slot = ctx.Slot((map1 & 0x003F) - 1);
+        var slot = ctx.Slot(DoorTextureId(map1));
 
         // The plate lies in the plane of the wall run it closes: walls north and south mean the
         // run is along the row axis, so the plate spans z at mid-x. Retail: 2,172 of 2,495 doors
@@ -627,7 +755,7 @@ internal static class ArenaSceneAssembler
     private static void EmitDiagonal(Context ctx, int c, int r, ushort map1)
     {
         ctx.Census.Diagonals++;
-        var slot = ctx.Slot((map1 & 0x00FF) - 1);
+        var slot = ctx.Slot(DiagonalTextureId(map1));
         var h = ctx.WallHeight;
 
         // Bit 0x100 clear: from the (column-min, row-min) corner to the (column-max, row-max) one.
@@ -650,7 +778,7 @@ internal static class ArenaSceneAssembler
             return;
         }
 
-        var textureIndex = (map2 & 0x007F) - 1;
+        var textureIndex = Map2TextureId(map2);
         if (textureIndex < 0)
         {
             ctx.Census.Map2ZeroTexture++;
@@ -754,9 +882,11 @@ internal static class ArenaSceneAssembler
         ///     <paramref name="y0" />..<paramref name="y1" />; a top or bottom face sits at
         ///     <paramref name="y0" />. Texel v runs <paramref name="v0" />..<paramref name="v1" />
         ///     top to bottom on side faces. <paramref name="inward" /> flips the face to look into
-        ///     the voxel instead of out of it.
+        ///     the voxel instead of out of it; <paramref name="isCeiling" /> lists it as a face of the
+        ///     interior ceiling (<see cref="ArenaSceneAssembly.CeilingQuads" />).
         /// </summary>
-        public void Quad(int slot, Face face, int c, int r, float y0, float y1, float v0 = 0f, float v1 = TextureSize, bool inward = false)
+        public void Quad(int slot, Face face, int c, int r, float y0, float y1, float v0 = 0f, float v1 = TextureSize,
+            bool inward = false, bool isCeiling = false)
         {
             var x0 = Planes.Width - 1 - c;
             var x1 = Planes.Width - c;
@@ -810,7 +940,7 @@ internal static class ArenaSceneAssembler
                 n = -n;
             }
 
-            Emit(slot, a, b, cc, dd, n, ua, ub, uc, ud);
+            Emit(slot, a, b, cc, dd, n, ua, ub, uc, ud, isCeiling);
         }
 
         /// <summary>
@@ -849,8 +979,10 @@ internal static class ArenaSceneAssembler
         ///     also exchanged each triangle's second and third corner, an extra reversal that fronted
         ///     every exported face away from its normal, and the viewer adapter read these faces
         ///     through the XnGine rotation, which mirrored the level and kept the reflected order.
+        ///     <paramref name="isCeiling" /> lists the quad as an interior ceiling face.
         /// </summary>
-        private void Emit(int slot, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
+        private void Emit(int slot, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector2 ua, Vector2 ub,
+            Vector2 uc, Vector2 ud, bool isCeiling = false)
         {
             if (!_chunks.TryGetValue(slot, out var chunks))
             {
@@ -863,41 +995,61 @@ internal static class ArenaSceneAssembler
                 new XnGineVertex(new Vector3(a.X, -a.Y, a.Z), flipped, ua),
                 new XnGineVertex(new Vector3(b.X, -b.Y, b.Z), flipped, ub),
                 new XnGineVertex(new Vector3(c.X, -c.Y, c.Z), flipped, uc),
-                new XnGineVertex(new Vector3(d.X, -d.Y, d.Z), flipped, ud));
+                new XnGineVertex(new Vector3(d.X, -d.Y, d.Z), flipped, ud), isCeiling);
             Census.Quads++;
         }
 
-        public XnGineTriangleMesh Build(int width, int depth)
+        /// <summary>
+        ///     The mesh, one sub-mesh per slot chunk in slot order, and <paramref name="ceilingQuads" />: for each sub-mesh, in
+        ///     that order, the ordinals of its interior ceiling quads (<see cref="ArenaSceneAssembly.CeilingQuads" />).
+        /// </summary>
+        public XnGineTriangleMesh Build(int width, int depth, out IReadOnlyList<IReadOnlyList<int>> ceilingQuads)
         {
             var subMeshes = new List<XnGineSubMesh>();
+            var ceilings = new List<IReadOnlyList<int>>();
             foreach (var (slot, chunks) in _chunks.OrderBy(kv => kv.Key))
             {
                 var record = slot == MissingTextureRecord ? MissingTextureRecord : slot;
-                subMeshes.AddRange(chunks.Finish(record));
+                foreach (var (subMesh, quads) in chunks.Finish(record))
+                {
+                    subMeshes.Add(subMesh);
+                    ceilings.Add(quads);
+                }
             }
 
+            ceilingQuads = ceilings;
             var size = new Vector3(width, WallHeight * 5, depth);
             return new XnGineTriangleMesh(0, MathF.Sqrt(width * width + depth * depth) / 2f, size, subMeshes);
         }
     }
 
-    /// <summary>Quads of one texture slot, rolled over into a new sub-mesh at the 16-bit index limit.</summary>
+    /// <summary>
+    ///     Quads of one texture slot, rolled over into a new sub-mesh at the 16-bit index limit, each chunk with the ordinals
+    ///     of its interior ceiling quads.
+    /// </summary>
     private sealed class ChunkList
     {
-        private readonly List<(List<XnGineVertex> Vertices, List<int> Indices)> _closed = [];
+        private readonly List<(List<XnGineVertex> Vertices, List<int> Indices, List<int> CeilingQuads)> _closed = [];
+        private List<int> _ceilingQuads = [];
         private List<XnGineVertex> _vertices = new(4096);
         private List<int> _indices = new(6144);
 
-        public void Add(XnGineVertex a, XnGineVertex b, XnGineVertex c, XnGineVertex d)
+        public void Add(XnGineVertex a, XnGineVertex b, XnGineVertex c, XnGineVertex d, bool isCeiling)
         {
             if (_vertices.Count + 4 > MaxVerticesPerSubMesh)
             {
-                _closed.Add((_vertices, _indices));
+                _closed.Add((_vertices, _indices, _ceilingQuads));
                 _vertices = new List<XnGineVertex>(4096);
                 _indices = new List<int>(6144);
+                _ceilingQuads = [];
             }
 
             var baseIndex = _vertices.Count;
+            if (isCeiling)
+            {
+                _ceilingQuads.Add(baseIndex / 4);
+            }
+
             _vertices.Add(a);
             _vertices.Add(b);
             _vertices.Add(c);
@@ -910,16 +1062,16 @@ internal static class ArenaSceneAssembler
             _indices.Add(baseIndex + 3);
         }
 
-        public IEnumerable<XnGineSubMesh> Finish(int record)
+        public IEnumerable<(XnGineSubMesh SubMesh, IReadOnlyList<int> CeilingQuads)> Finish(int record)
         {
-            foreach (var (vertices, indices) in _closed)
+            foreach (var (vertices, indices, ceilingQuads) in _closed)
             {
-                yield return new XnGineSubMesh(TextureArchive, record, vertices, indices);
+                yield return (new XnGineSubMesh(TextureArchive, record, vertices, indices), ceilingQuads);
             }
 
             if (_vertices.Count > 0)
             {
-                yield return new XnGineSubMesh(TextureArchive, record, _vertices, _indices);
+                yield return (new XnGineSubMesh(TextureArchive, record, _vertices, _indices), _ceilingQuads);
             }
         }
     }

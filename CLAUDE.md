@@ -808,8 +808,14 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   so the worlds differ only in their layers. ISLAND.WLD and EXTPALAC.WLD differ by exactly two bytes (four
 #   files, three worlds), both in the SURFACE layer at diagonally adjacent cells (cellX 144, cellZ 135) and
 #   (cellX 143, cellZ 136); ⛔ the old reading put them in "layer 7".
-#   Layer colours are DIAGNOSTIC (stable hue per voxel id, 0 = black), not the game's textures:
-#   resolving real textures needs the level .INF plus tables still inside the packed A.EXE.
+#   Arena layers (and Explore > Maps' Arena rasters, one rule: Core/Rendering/Level2D/ArenaMapTextureColors) are
+#   TEXTURE AVERAGES since 2026-10-09: each voxel takes the mean color of the opaque texels of the texture it draws
+#   with in the 3D view, through the level's .INF and PAL.COL as the scene readers resolve them (FLOR the floor,
+#   MAP1 the wall/door/edge/diagonal texture or a raised platform's *BOXCAP top, MAP2 the storey). 2D rule for
+#   chasms: dry = *DRYCHASM texture, wet = WATERANI.RCI frame 0, lava = LAVAANI.RCI frame 0 (raw 8-bit 320x100
+#   frames; the .INF's *WETCHASM/*LAVACHASM textures are the pit walls). Unresolved textures, MAP1 flats and the
+#   undocumented nibbles keep the old DIAGNOSTIC hue (stable per voxel id), counted in each layer's label; 0 = black.
+#   No install found around the file = every voxel in diagnostic hues, as before.
 #   Fallout .MAP (72 in FO1's MASTER.DAT at version 19, 155 in FO2's at version 20 — the layout is
 #     otherwise IDENTICAL between the games; BIG-endian): `classic map info` prints the header
 #     and a per-elevation tile census; `classic map export` writes <stem>_elevN_{floor,roof}.png.
