@@ -82,7 +82,8 @@ internal static class ArenaLevelCommandSupport
         {
             var textures = library?.ResolveTextures(level.InfoName, level.Kind, infOverride, out _);
             var resolvedName = textures?.Name ?? "—";
-            var assembly = ArenaSceneAssembler.Assemble(level.Planes, textures ?? EmptyTextures(), level.Kind, level.Label);
+            var assembly = ArenaSceneAssembler.Assemble(level.Planes, textures ?? EmptyTextures(), level.Kind, level.Label,
+                waterLines: textures is null ? null : library?.WaterLinesFor(textures));
             var census = assembly.Census;
             table.AddRow(
                 Markup.Escape(level.Label),
@@ -125,7 +126,8 @@ internal static class ArenaLevelCommandSupport
         foreach (var level in levels.Where((_, i) => levelIndex is null || i == levelIndex))
         {
             var textures = library?.ResolveTextures(level.InfoName, level.Kind, infOverride, out _);
-            var assembly = ArenaSceneAssembler.Assemble(level.Planes, textures ?? EmptyTextures(), level.Kind, level.Label);
+            var assembly = ArenaSceneAssembler.Assemble(level.Planes, textures ?? EmptyTextures(), level.Kind, level.Label,
+                waterLines: textures is null ? null : library?.WaterLinesFor(textures));
             if (assembly.Instances.Count == 0)
             {
                 AnsiConsole.MarkupLine("[yellow]{0} built no geometry — skipped.[/]", Markup.Escape(level.Label));

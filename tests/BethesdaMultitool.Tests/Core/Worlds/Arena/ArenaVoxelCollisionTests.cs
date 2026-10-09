@@ -10,7 +10,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 ///     Walk collision from the voxel planes (<see cref="ArenaVoxelCollision" />) over a 4 x 3 city level with a known
 ///     wall, floor and ceiling. Heights are the assembler's, pinned here from their sources: the default wall height 100
 ///     (no <c>*CEILING</c>), the retail city platform tables (height index 2 = 32, thickness index 3 = 24, A.EXE's
-///     BoxArrays), a one-storey MAP2 arch from 100 to 200, and a wet chasm at -83 + -50 = -133 in a city.
+///     BoxArrays), a one-storey MAP2 arch from 100 to 200, and a wet chasm whose walking floor is -110 in a city: ACD.EXE's
+///     swimming eye there, 50 below the floor (0000:FA06..FA5F), less the eye height 60.
 /// </summary>
 /// <remarks>
 ///     Voxel centers (column c, row r): X = 128 (4 - c - 1/2), so column 0 is X 448 and column 3 is X 64; Z = 128 (r + 1/2).
@@ -37,7 +38,7 @@ public sealed class ArenaVoxelCollisionTests
         Assert.Equal(0f, collision.SampleGround(new Vector3(320, 40, 64), Up, token));
         Assert.Equal(24f, collision.SampleGround(new Vector3(192, 60, 64), Up, token));
         Assert.Equal(0f, collision.SampleGround(new Vector3(192, 60, 192), Up, token));
-        Assert.Equal(-133f, collision.SampleGround(new Vector3(64, 60, 320), Up, token));
+        Assert.Equal(-110f, collision.SampleGround(new Vector3(64, 60, 320), Up, token));
         Assert.Null(collision.SampleGround(new Vector3(-10, 60, 64), Up, token));
         Assert.Null(collision.SampleGround(new Vector3(448, 60, 400), Up, token));
     }
@@ -112,7 +113,7 @@ public sealed class ArenaVoxelCollisionTests
     {
         var collision = Collision(ArenaMapKind.City);
 
-        Assert.Equal(new Vector3(0, -133, 0), collision.Bounds.Minimum);
+        Assert.Equal(new Vector3(0, -110, 0), collision.Bounds.Minimum);
         Assert.Equal(new Vector3(512, 200, 384), collision.Bounds.Maximum);
         Assert.Equal(100f, collision.WallHeight);
         Assert.Equal(60f, collision.EyeHeight);
@@ -124,6 +125,36 @@ public sealed class ArenaVoxelCollisionTests
         Assert.False(collision.IsOpen(1, 0));
         Assert.True(collision.IsOpen(2, 0));
         Assert.False(collision.IsOpen(3, 2));
+    }
+
+    /// <summary>
+    ///     Over water the walker takes the game's eye targets (an interior's swimming eye 25 below the floor, a dry pit's 80)
+    ///     unless that would put the eye under the surface the scene draws: a wilderness river's water line 8.9375 below the
+    ///     floor (the retail RIVER texture) is above the game's eye, 10 below, so the eye stays 2 above the water and the
+    ///     feet stand at -8.9375 + 2 - 60 = -66.9375, not -70. Without water lines the game's -70 stands; an interior's
+    ///     water line 27.6875 lies below its eye, so -85 stands too; a city's water lies 98 deep whatever its wall texture.
+    /// </summary>
+    [Fact]
+    public void SwimmingEye_StaysAboveTheDrawnSurface()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var river = new ArenaChasmWaterLines(8.9375f, ArenaChasmSurfaces.PitWallDepth);
+        var interior = new ArenaChasmWaterLines(27.6875f, 32.375f);
+        var center = new Vector3(64, 60, 64);
+
+        Assert.Equal(-66.9375f, Chasm(ArenaMapKind.Wilderness, 0x0D00, river).SampleGround(center, Up, token));
+        Assert.Equal(-70f, Chasm(ArenaMapKind.Wilderness, 0x0D00, null).SampleGround(center, Up, token));
+        Assert.Equal(-85f, Chasm(ArenaMapKind.Interior, 0x0D00, interior).SampleGround(center, Up, token));
+        Assert.Equal(-85f, Chasm(ArenaMapKind.Interior, 0x0E00, interior).SampleGround(center, Up, token));
+        Assert.Equal(-140f, Chasm(ArenaMapKind.Interior, 0x0C00, river).SampleGround(center, Up, token));
+        Assert.Equal(-110f, Chasm(ArenaMapKind.City, 0x0D00, river).SampleGround(center, Up, token));
+    }
+
+    private static ArenaVoxelCollision Chasm(ArenaMapKind kind, ushort floor, ArenaChasmWaterLines? waterLines)
+    {
+        var planes = ArenaWorldTestData.Planes(1, 1);
+        ArenaWorldTestData.Set(planes.Floor, 1, 0, 0, floor);
+        return new ArenaVoxelCollision(planes, kind, ArenaSceneInf.EmptyTextures(), waterLines: waterLines);
     }
 
     private static ArenaVoxelCollision Collision(ArenaMapKind kind)

@@ -210,6 +210,54 @@ public sealed class ArenaSceneRetailTests
         Assert.Equal(0, spy.Decodes);
     }
 
+    /// <summary>
+    ///     The chasm surfaces against the retail data (the chasm RE's measurements, 2026-10-09): START.MIF's water binds rows
+    ///     36 to 72 of frame 0 of the loose WATERANI.RCI (bytes 11,520 to 23,359) and lies 27.6875 below the floor, the water
+    ///     line of its WCAS-family wall texture (first index 0 in row 19), where its wet walls end; IMPPAL.MIF's lava binds
+    ///     the same rows of LAVAANI.RCI and lies 32.375 below, the line every retail lava texture measures (row 22).
+    /// </summary>
+    [Fact]
+    public async Task ChasmSurfaces_BindTheRetailFrames_AtTheWallTexturesWaterLines()
+    {
+        var root = RequireArenaRoot();
+        var waterPath = Path.Combine(root, ArenaChasmSurfaces.WaterFileName);
+        var lavaPath = Path.Combine(root, ArenaChasmSurfaces.LavaFileName);
+        Assert.SkipWhen(!File.Exists(waterPath) || !File.Exists(lavaPath), RealAssetPaths.SkipMessage("WATERANI.RCI"));
+        await using var companions = ClassicModelCompanions.OpenDataRoots([root], Bs6SceneMemory.MeshCompanionAllowance);
+        using var library = ArenaLevelLibrary.Open(root);
+        var token = TestContext.Current.CancellationToken;
+
+        var start = ArenaSceneTestData.Read(library.ReadFile("START.MIF", out _)!, "START.MIF",
+            purpose: ModelReadPurpose.Conversion, resolver: companions.ResolveAsync).Document;
+        var imppal = ArenaSceneTestData.Read(library.ReadFile("IMPPAL.MIF", out _)!, "IMPPAL.MIF",
+            resolver: companions.ResolveAsync).Document;
+
+        AssertSurface(start, ArenaSceneTextures.WaterMaterialName, await File.ReadAllBytesAsync(waterPath, token),
+            -27.6875f);
+        var startInf = ArenaInfVoxelTextures.FromInf(Assert.IsType<ArenaInfFile>(library.ResolveInf("START.INF")));
+        var wetLabel = startInf.Slots[Assert.NotNull(startInf.WetChasmIndex)].Label;
+        var wetWalls = start.Meshes.SelectMany(static mesh => mesh.Primitives)
+            .Where(primitive => start.Materials[primitive.MaterialIndex!.Value].Name == wetLabel)
+            .SelectMany(static primitive => primitive.Vertices).ToList();
+        Assert.NotEmpty(wetWalls);
+        Assert.Equal(-27.6875f, wetWalls.Min(static vertex => vertex.Position.Y));
+        AssertSurface(imppal, ArenaSceneTextures.LavaMaterialName, await File.ReadAllBytesAsync(lavaPath, token),
+            -32.375f);
+        AssertTextured(start);
+    }
+
+    private static void AssertSurface(ModelDocument document, string materialName, byte[] rci, float y)
+    {
+        var index = document.Materials.ToList().FindIndex(material => material.Name == materialName);
+        Assert.True(index >= 0, materialName);
+        var binding = Assert.NotNull(document.Materials[index].Texture);
+        Assert.Equal(rci.AsSpan(11520, 11840).ToArray(), document.Images[binding.ImageIndex].Source!.Original!.Content.ToArray());
+        var vertices = document.Meshes.SelectMany(static mesh => mesh.Primitives)
+            .Where(primitive => primitive.MaterialIndex == index).SelectMany(static primitive => primitive.Vertices).ToList();
+        Assert.NotEmpty(vertices);
+        Assert.All(vertices, vertex => Assert.Equal(y, vertex.Position.Y));
+    }
+
     private static string RequireArenaRoot()
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -225,8 +273,8 @@ public sealed class ArenaSceneRetailTests
     }
 
     /// <summary>
-    ///     Every slot and flat material but the shared missing one binds an image, and every image carries its PNG: a
-    ///     standard payload, or a .DFA flat's frame-0 derivation (slice B11).
+    ///     Every slot and flat material but the shared missing one and the dry chasm fill (a color) binds an image, and every
+    ///     image carries its PNG: a standard payload, or a .DFA flat's frame-0 derivation (slice B11).
     /// </summary>
     private static void AssertTextured(ModelDocument document)
     {
@@ -237,7 +285,8 @@ public sealed class ArenaSceneRetailTests
         Assert.All(document.Images, static image =>
             Assert.True(image.Source!.StandardPayload is not null || image.Source.Derivation?.Payload is not null,
                 image.Name));
-        Assert.All(document.Materials.Where(static m => m.Name != ArenaSceneTextures.MissingMaterialName),
+        Assert.All(document.Materials.Where(static m => m.Name is not (ArenaSceneTextures.MissingMaterialName
+                or ArenaSceneTextures.DryFillMaterialName)),
             static material => Assert.NotNull(material.Texture));
         Assert.All(document.Scenes, scene => Assert.NotNull(document.Nodes[Assert.Single(scene.RootNodeIndices)].MeshIndex));
     }

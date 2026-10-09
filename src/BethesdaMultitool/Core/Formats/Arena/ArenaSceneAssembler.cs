@@ -102,6 +102,12 @@ internal sealed class ArenaSceneCensus
     /// <summary>Chasm floors whose .INF declares no matching <c>*…CHASM</c> texture.</summary>
     public int MissingChasmTextures { get; set; }
 
+    /// <summary>
+    ///     Horizontal quads closing the chasms: a wet or lava cell's surface at its water line and a dry cell's bottom
+    ///     (<see cref="ArenaChasmSurfaces" />).
+    /// </summary>
+    public int ChasmSurfaceQuads { get; set; }
+
     /// <summary>Raised platforms whose <c>*BOXCAP</c>/<c>*BOXSIDE</c> id the .INF never declares.</summary>
     public int MissingPlatformTextures { get; set; }
 
@@ -124,10 +130,16 @@ internal sealed record ArenaSceneAssembly(
     ArenaInfVoxelTextures Textures,
     ArenaMapKind Kind)
 {
-    /// <summary>The distinct texture slots the geometry references, in first-use order.</summary>
+    /// <summary>The distinct .INF texture slots the geometry references, in first-use order.</summary>
     public IEnumerable<int> UsedSlots => Mesh.SubMeshes
         .Select(s => s.TextureRecord)
-        .Where(r => r != ArenaSceneAssembler.MissingTextureRecord)
+        .Where(r => r != ArenaSceneAssembler.MissingTextureRecord && !ArenaChasmSurfaces.IsSurfaceRecord(r))
+        .Distinct();
+
+    /// <summary>The distinct chasm surface records the geometry references (<see cref="ArenaChasmSurfaces" />), in first-use order.</summary>
+    public IEnumerable<int> UsedSurfaces => Mesh.SubMeshes
+        .Select(s => s.TextureRecord)
+        .Where(ArenaChasmSurfaces.IsSurfaceRecord)
         .Distinct();
 
     /// <summary>
@@ -219,8 +231,8 @@ internal static class ArenaSceneAssembler
     /// <summary>The FLOR texture id of a lava chasm.</summary>
     public const int LavaChasmId = 0xE;
 
-    /// <summary>The camera drop the reference applies to every swimmable chasm before the per-world delta.</summary>
-    private const int ChasmSurfaceBase = -83;
+    /// <summary>The eye height the walker keeps above its feet, in native units (<c>ArenaVoxelCollision.EyeHeight</c>).</summary>
+    private const float WalkerEyeHeight = 60f;
 
     /// <summary>Classifies a MAP1 voxel id.</summary>
     public static ArenaVoxelKind Classify(ushort map1)
@@ -403,23 +415,33 @@ internal static class ArenaSceneAssembler
     }
 
     /// <summary>
-    ///     The height, in voxels above the walking floor, of the surface a FLOR voxel builds: 0 for a floor, minus the
-    ///     wall height for a dry chasm, and the reference's -83 plus the world's delta (-25 interior, -50 city, -10
-    ///     wilderness), over 128, for a wet or lava chasm. The one rule <see cref="Assemble" /> builds chasms with and the
-    ///     world viewer's walk collision samples.
+    ///     The height, in voxels above the walking floor, the world viewer's walk collision stands on over a FLOR voxel: 0
+    ///     for a floor; over a chasm, where the game puts the player's eye less the walker's 60-unit eye height, so the
+    ///     walking eye is the game's. ACD.EXE's eye targets over a chasm cell (0000:FA06..FA5F, read and emulated by the
+    ///     chasm RE and its verifier, 2026-10-09) are 25 below the floor in an interior, 50 in a city and 10 in the
+    ///     wilderness while swimming, and 80 in a dry pit; standing elsewhere it is 60 above. Collision only: what a chasm
+    ///     draws is <see cref="ArenaChasmSurfaces" />. ⛔ Until 2026-10-09 this was OpenTESArena's surface, -83 (its own
+    ///     "guess-and-checked value") plus those eye heights, and a dry pit fell to minus the wall height.
     /// </summary>
     /// <param name="floorTextureId">The FLOR texture id (<see cref="FloorTextureId" />).</param>
-    /// <param name="kind">The level's world kind, which picks the chasm delta.</param>
-    /// <param name="wallHeight">The level's wall height in voxels (<c>*CEILING</c> / 128).</param>
-    /// <returns>The surface height in voxels.</returns>
+    /// <param name="kind">The level's world kind, which picks the swimming eye height.</param>
+    /// <param name="wallHeight">The level's wall height in voxels (<c>*CEILING</c> / 128); kept for callers, unused.</param>
+    /// <returns>The walking surface's height in voxels.</returns>
     public static float FloorSurface(int floorTextureId, ArenaMapKind kind, float wallHeight)
     {
-        return floorTextureId switch
+        _ = wallHeight;
+        var eye = floorTextureId switch
         {
-            DryChasmId => -wallHeight,
-            WetChasmId or LavaChasmId => ChasmSurface(kind),
-            _ => 0f
+            DryChasmId => -80f,
+            WetChasmId or LavaChasmId => kind switch
+            {
+                ArenaMapKind.Interior => -25f,
+                ArenaMapKind.City => -50f,
+                _ => -10f
+            },
+            _ => WalkerEyeHeight
         };
+        return (eye - WalkerEyeHeight) / ArenaUnitsPerVoxel;
     }
 
     /// <summary>
@@ -465,18 +487,24 @@ internal static class ArenaSceneAssembler
     /// <param name="kind">Which world the level belongs to; picks platform tables and chasm depths.</param>
     /// <param name="name">Instance label.</param>
     /// <param name="platforms">Raised-platform tables; the retail executable's when null.</param>
+    /// <param name="waterLines">
+    ///     Where the level's wet and lava chasms draw their surface, from their wall textures
+    ///     (<see cref="ArenaChasmSurfaces.WaterLineDepth(ReadOnlySpan{byte}, int, int)" />); full depth when null.
+    /// </param>
     public static ArenaSceneAssembly Assemble(
         ArenaLevelPlanes planes,
         ArenaInfVoxelTextures textures,
         ArenaMapKind kind,
         string name,
-        ArenaRaisedPlatformTable? platforms = null)
+        ArenaRaisedPlatformTable? platforms = null,
+        ArenaChasmWaterLines? waterLines = null)
     {
         ArgumentNullException.ThrowIfNull(planes);
         ArgumentNullException.ThrowIfNull(textures);
         ArgumentNullException.ThrowIfNull(name);
 
-        var context = new Context(planes, textures, kind, platforms ?? ArenaRaisedPlatformTable.Retail);
+        var context = new Context(planes, textures, kind, platforms ?? ArenaRaisedPlatformTable.Retail,
+            waterLines ?? ArenaChasmWaterLines.FullDepth);
         var census = context.Census;
         var w = planes.Width;
         var d = planes.Depth;
@@ -553,18 +581,34 @@ internal static class ArenaSceneAssembler
                 break;
         }
 
-        var surface = FloorSurface(textureId, ctx.Kind, ctx.WallHeight);
-
         if (slotIndex is null)
         {
             ctx.Census.MissingChasmTextures++;
         }
 
-        var slot = slotIndex ?? MissingTextureRecord;
-        ctx.Quad(slot, Face.Top, c, r, surface, surface);
+        // ArenaChasmSurfaces: the walls reach the water line (98 for a dry pit and in a city), texture row 0 two units
+        // above the floor, and the surface closes the pit there.
+        var depth = ArenaChasmSurfaces.SurfaceDepth(textureId, ctx.Kind, ctx.WaterLines);
+        var bottom = -depth / ArenaUnitsPerVoxel;
+        var surface = ArenaChasmSurfaces.SurfaceRecord(textureId, ctx.Kind);
+        if (surface == ArenaChasmSurfaces.DryBottomRecord)
+        {
+            ctx.Quad(surface, Face.Top, c, r, bottom, bottom);
+        }
+        else
+        {
+            ctx.SurfaceQuad(surface, c, r, bottom);
+        }
 
-        // The pit's walls stand where the neighbour is not itself a chasm, from the surface up to
-        // the floor the player walks on.
+        ctx.Census.ChasmSurfaceQuads++;
+        var slot = slotIndex ?? MissingTextureRecord;
+        const float texelsPerUnit = TextureSize / ArenaChasmSurfaces.WallTextureSpan;
+        var v0 = ArenaChasmSurfaces.WallTopAboveFloor * texelsPerUnit;
+        var v1 = (ArenaChasmSurfaces.WallTopAboveFloor + depth) * texelsPerUnit;
+
+        // The pit's walls are the faces of the cells around it that are not themselves chasms, facing into it: each such
+        // cell's own outward face on the pit's side, so texture u runs as on any outward wall face there (0000:D0A1). A cell
+        // under a solid MAP1 block draws its wall too, as the game does.
         foreach (var face in Context.SideFaces)
         {
             var (nc, nr) = Neighbour(c, r, face);
@@ -579,21 +623,21 @@ internal static class ArenaSceneAssembler
                 continue;
             }
 
-            // The wall faces INTO the pit: the pit voxel's own face on that side, normal flipped.
-            ctx.Quad(slot, face, c, r, surface, 0f, inward: true);
+            ctx.Quad(slot, Opposite(face), nc, nr, bottom, 0f, v0, v1);
         }
     }
 
-    /// <summary>Water/lava surface below the floor, in voxels: the reference's -83 plus the per-world delta, over 128.</summary>
-    private static float ChasmSurface(ArenaMapKind kind)
+    /// <summary>The side face opposite another: the face a neighbour shows toward this voxel.</summary>
+    private static Face Opposite(Face face)
     {
-        var delta = kind switch
+        return face switch
         {
-            ArenaMapKind.Interior => -25,
-            ArenaMapKind.City => -50,
-            _ => -10
+            Face.North => Face.South,
+            Face.South => Face.North,
+            Face.East => Face.West,
+            Face.West => Face.East,
+            _ => face
         };
-        return (ChasmSurfaceBase + delta) / ArenaUnitsPerVoxel;
     }
 
     private static void EmitMap1(Context ctx, int c, int r, ushort map1, ArenaVoxelKind kind)
@@ -844,14 +888,18 @@ internal static class ArenaSceneAssembler
 
         private readonly Dictionary<int, ChunkList> _chunks = [];
 
-        public Context(ArenaLevelPlanes planes, ArenaInfVoxelTextures textures, ArenaMapKind kind, ArenaRaisedPlatformTable platforms)
+        public Context(ArenaLevelPlanes planes, ArenaInfVoxelTextures textures, ArenaMapKind kind,
+            ArenaRaisedPlatformTable platforms, ArenaChasmWaterLines waterLines)
         {
             Planes = planes;
             Textures = textures;
             Kind = kind;
             Platforms = platforms;
+            WaterLines = waterLines;
             WallHeight = textures.Ceiling.Scale;
         }
+
+        public ArenaChasmWaterLines WaterLines { get; }
 
         public ArenaLevelPlanes Planes { get; }
 
@@ -941,6 +989,23 @@ internal static class ArenaSceneAssembler
             }
 
             Emit(slot, a, b, cc, dd, n, ua, ub, uc, ud, isCeiling);
+        }
+
+        /// <summary>
+        ///     Emits a chasm surface at height <paramref name="y" /> over the voxel at (c, r), facing up, its texture mapped in
+        ///     world space at one texel per native unit (u along +X, east; v along +Z, south) from the document origin, so
+        ///     neighbouring cells continue one pattern (<see cref="ArenaChasmSurfaces" />).
+        /// </summary>
+        public void SurfaceQuad(int record, int c, int r, float y)
+        {
+            var x0 = Planes.Width - 1 - c;
+            var x1 = Planes.Width - c;
+            var z0 = (float)r;
+            var z1 = r + 1f;
+            const float units = ArenaUnitsPerVoxel;
+            Emit(record, new Vector3(x0, y, z1), new Vector3(x1, y, z1), new Vector3(x1, y, z0), new Vector3(x0, y, z0),
+                Vector3.UnitY, new Vector2(x0 * units, z1 * units), new Vector2(x1 * units, z1 * units),
+                new Vector2(x1 * units, z0 * units), new Vector2(x0 * units, z0 * units));
         }
 
         /// <summary>

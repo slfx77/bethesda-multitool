@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///     The production <see cref="IArenaMapTextureSource" />: an install's <see cref="ArenaLevelLibrary" />, loose files first
 ///     and then GLOBAL.BSA, the slot images through <see cref="ArenaLevelLibrary.ResolveDecoded" /> (the decode the 3D pane
 ///     and the scene readers draw with: PAL.COL, or the file's own embedded palette) and the chasm surfaces through
-///     <see cref="ArenaLevelLibrary.ResolveRawFrame" />. A file that fails to read or decode resolves to nothing, so one
+///     <see cref="ArenaLevelLibrary.ResolveChasmSurfaceRows" />. A file that fails to read or decode resolves to nothing, so one
 ///     damaged image costs its voxels their texture color, not the map.
 /// </summary>
 internal sealed class ArenaLibraryMapTextures : IArenaMapTextureSource
@@ -41,8 +41,7 @@ internal sealed class ArenaLibraryMapTextures : IArenaMapTextureSource
         ArgumentNullException.ThrowIfNull(fileName);
         try
         {
-            return _library.ResolveRawFrame(fileName, ArenaMapTextureColors.SurfaceFrameWidth,
-                ArenaMapTextureColors.SurfaceFrameHeight, 0);
+            return _library.ResolveChasmSurfaceRows(fileName);
         }
         catch (Exception error) when (error is IOException or InvalidDataException)
         {

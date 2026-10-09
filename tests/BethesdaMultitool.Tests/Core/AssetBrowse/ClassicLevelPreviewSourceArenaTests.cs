@@ -73,7 +73,10 @@ public sealed class ClassicLevelPreviewSourceArenaTests
         Assert.NotEmpty(scene.MeshParts);
 
         // Textured from the install: at least one part names an Arena texture, and the scene carries every one
-        // it names. A level whose .INF or GLOBAL.BSA did not resolve assembles bare and names none.
+        // it names. A level whose .INF or GLOBAL.BSA did not resolve assembles bare and names none. Since 2026-10-09
+        // a chasm's surface is a texture too (ArenaChasmSurfaces): START.MIF's wet chasms draw WATERANI.RCI's kept rows
+        // tiled with their mirror images, 640 x 74, which the pane's repeating sampler draws as the scene readers'
+        // mirrored one.
         var named = scene.MeshParts
             .Select(part => part.Submesh.DiffuseTexturePath)
             .OfType<string>()
@@ -81,9 +84,18 @@ public sealed class ClassicLevelPreviewSourceArenaTests
         Assert.NotEmpty(named);
         Assert.All(named, path =>
         {
-            Assert.StartsWith("arena/texture/", path, StringComparison.OrdinalIgnoreCase);
+            Assert.True(path.StartsWith("arena/texture/", StringComparison.OrdinalIgnoreCase) ||
+                        path.StartsWith("arena/chasm/", StringComparison.OrdinalIgnoreCase), path);
             Assert.True(scene.TryGetGeneratedTexture(path, out _), $"{path} is named but the scene does not carry it");
         });
+        if (mapName == "START.MIF")
+        {
+            var waterPath = ArenaLevelLibrary.ViewerSurfacePathFor(ArenaChasmSurfaces.WaterRecord);
+            Assert.Contains(waterPath, named);
+            Assert.True(scene.TryGetGeneratedTexture(waterPath, out var water));
+            Assert.NotNull(water);
+            Assert.Equal((640, 74), (water.Width, water.Height));
+        }
     }
 
     /// <summary>

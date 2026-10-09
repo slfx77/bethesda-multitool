@@ -109,12 +109,12 @@ internal sealed class ArenaMapColorCensus
 ///         empty. MAP2: the storey's texture (<see cref="ArenaSceneAssembler.Map2TextureId" />); 0 is empty.
 ///     </para>
 ///     <para>
-///         <b>Chasms, the 2D presentation rule</b> (2026-10-09, while the 3D chasm surfaces are re-investigated): a dry
-///         chasm (FLOR 0xC) takes the average of its <c>*DRYCHASM</c> texture; a wet chasm (0xD) the average of frame 0 of
-///         <see cref="WaterSurfaceName" /> and a lava chasm (0xE) frame 0 of <see cref="LavaSurfaceName" />, the animated
-///         surfaces the game draws, five raw 8-bit 320 x 100 frames each, decoded through PAL.COL. The .INF's
-///         <c>*WETCHASM</c> and <c>*LAVACHASM</c> textures are the pits' wall textures (dark images), not the surfaces, so
-///         neither colors a 2D map.
+///         <b>Chasms, the 2D presentation rule</b> (2026-10-09): a dry chasm (FLOR 0xC) takes the average of its
+///         <c>*DRYCHASM</c> texture; a wet chasm (0xD) the average of <see cref="WaterSurfaceName" /> and a lava chasm (0xE)
+///         of <see cref="LavaSurfaceName" />, the animated surfaces ACD.EXE shows through the chasm cells, each read as the
+///         rows the 3D scene binds (<see cref="ArenaChasmSurfaces" />: rows 36 to 72 of frame 0, decoded through PAL.COL),
+///         so a 2D map's water is the color of the 3D view's. The .INF's <c>*WETCHASM</c> and <c>*LAVACHASM</c> textures
+///         are the pits' wall textures (dark images), not the surfaces, so neither colors a 2D map.
 ///     </para>
 ///     <para>
 ///         <b>The average</b> (<see cref="Average(ReadOnlySpan{byte})" />): the mean of each 8-bit channel over the image's
@@ -136,16 +136,10 @@ internal sealed class ArenaMapColorCensus
 internal sealed class ArenaMapTextureColors
 {
     /// <summary>The surface of a wet chasm.</summary>
-    public const string WaterSurfaceName = "WATERANI.RCI";
+    public const string WaterSurfaceName = ArenaChasmSurfaces.WaterFileName;
 
     /// <summary>The surface of a lava chasm.</summary>
-    public const string LavaSurfaceName = "LAVAANI.RCI";
-
-    /// <summary>The width of one frame of a chasm surface.</summary>
-    public const int SurfaceFrameWidth = 320;
-
-    /// <summary>The height of one frame of a chasm surface.</summary>
-    public const int SurfaceFrameHeight = 100;
+    public const string LavaSurfaceName = ArenaChasmSurfaces.LavaFileName;
 
     /// <summary>The name a voxel's texture is counted under when its level has no .INF.</summary>
     public const string NoInfName = "(no .INF)";

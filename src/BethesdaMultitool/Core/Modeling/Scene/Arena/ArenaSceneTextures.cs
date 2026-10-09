@@ -34,6 +34,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         retail voxel texture is 64 x 64 (459 of 459 named by the 98 retail .INF files: 296 raw walls, 162 .SET files and
 ///         DZTTAV.IMG on its 64 x 64 canvas), so the face UVs, the assembly's texels over 64, span each image once.
 ///     </para>
+///     <para>
+///         Chasm surfaces (<see cref="ArenaChasmSurfaces" />): a wet or lava surface binds rows 36 to 72 of frame 0 of
+///         WATERANI.RCI or LAVAANI.RCI through PAL.COL (the original is those 11,840 raw bytes of the file), unlit, with a
+///         second sampler that mirrors in both axes; a dry chasm's bottom is an unlit material of PAL.COL entry 0x70 as
+///         its base color. <see cref="WaterLines" /> reads a level's water lines from its chasm wall textures' stored
+///         indices (a raw wall or a .SET tile), so an inspection read resolves them without the codec.
+///     </para>
 /// </remarks>
 internal sealed class ArenaSceneTextures
 {
@@ -51,6 +58,18 @@ internal sealed class ArenaSceneTextures
 
     /// <summary>The material of a face whose .INF declares no texture for it.</summary>
     public const string MissingMaterialName = "arena.missing-texture";
+
+    /// <summary>The material of a wet chasm's surface (<see cref="ArenaChasmSurfaces.WaterRecord" />).</summary>
+    public const string WaterMaterialName = "arena.chasm.water";
+
+    /// <summary>The material of an interior lava chasm's surface (<see cref="ArenaChasmSurfaces.LavaRecord" />).</summary>
+    public const string LavaMaterialName = "arena.chasm.lava";
+
+    /// <summary>
+    ///     The material of a dry chasm's bottom (<see cref="ArenaChasmSurfaces.DryBottomRecord" />): a color, PAL.COL entry
+    ///     0x70, never a texture.
+    /// </summary>
+    public const string DryFillMaterialName = "arena.chasm.dry-fill";
 
     /// <summary>The expansion rule of PAL.COL.</summary>
     public const string PaletteRuleId = "bmt.arena.palette.col-rgb8/1";
@@ -103,7 +122,9 @@ internal sealed class ArenaSceneTextures
     private readonly List<ScenePalette> _palettes = [];
     private readonly XnGineCompanionFiles _store;
     private readonly List<(string Label, string Reason)> _unresolved = [];
+    private readonly Dictionary<string, float> _waterLinesByLabel = new(StringComparer.OrdinalIgnoreCase);
     private long _chargedBytes;
+    private bool _mirroredSampler;
     private int? _paletteIndex;
     private bool _paletteLoaded;
 
@@ -133,9 +154,25 @@ internal sealed class ArenaSceneTextures
     /// <summary>The palettes the images bind.</summary>
     public IReadOnlyList<ScenePalette> Palettes => _palettes;
 
-    /// <summary>The one repeating sampler when any image is bound, else none.</summary>
-    public IReadOnlyList<SceneSampler> Samplers =>
-        _images.Count == 0 ? [] : [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)];
+    /// <summary>
+    ///     The repeating sampler when any image is bound, else none; a chasm surface adds a second sampler that mirrors in
+    ///     both axes (index 1).
+    /// </summary>
+    public IReadOnlyList<SceneSampler> Samplers
+    {
+        get
+        {
+            if (_images.Count == 0)
+            {
+                return [];
+            }
+
+            var repeat = new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat);
+            return _mirroredSampler
+                ? [repeat, new SceneSampler(SceneTextureWrap.MirroredRepeat, SceneTextureWrap.MirroredRepeat)]
+                : [repeat];
+        }
+    }
 
     /// <summary>Every slot label that resolved to no image, with its reason, in first-use order.</summary>
     public IReadOnlyList<(string Label, string Reason)> Unresolved => _unresolved;
@@ -151,6 +188,11 @@ internal sealed class ArenaSceneTextures
     {
         ArgumentNullException.ThrowIfNull(inf);
         _cancellationToken.ThrowIfCancellationRequested();
+        if (ArenaChasmSurfaces.IsSurfaceRecord(record))
+        {
+            return SurfaceMaterial(inf, record);
+        }
+
         if (record == ArenaSceneAssembler.MissingTextureRecord)
         {
             return Material(MissingMaterialName, null, null, null, inf.RequestedName, record,
@@ -173,6 +215,20 @@ internal sealed class ArenaSceneTextures
 
         var (image, reason) = Image(slot.FileName, slot.SetIndex, slot.Label);
         return Material(slot.Label, image, slot.FileName, slot.SetIndex, inf.RequestedName, record, reason);
+    }
+
+    /// <summary>
+    ///     A level's water lines (<see cref="ArenaChasmWaterLines" />): each from its <c>*WETCHASM</c> or <c>*LAVACHASM</c>
+    ///     wall texture's stored indices; full depth for a chasm type the .INF names no texture for or whose texture is not a
+    ///     raw wall or a .SET tile.
+    /// </summary>
+    /// <param name="inf">The level's resolved .INF.</param>
+    /// <returns>The water lines.</returns>
+    public ArenaChasmWaterLines WaterLines(ArenaSceneInf inf)
+    {
+        ArgumentNullException.ThrowIfNull(inf);
+        return new ArenaChasmWaterLines(WaterLine(inf.Textures, inf.Textures.WetChasmIndex),
+            WaterLine(inf.Textures, inf.Textures.LavaChasmIndex));
     }
 
     /// <summary>The image and material rows, each targeting its element.</summary>
@@ -236,6 +292,213 @@ internal sealed class ArenaSceneTextures
 
         Note(index, inf, record);
         return index;
+    }
+
+    /// <summary>One chasm wall slot's water line, cached by its label.</summary>
+    private float WaterLine(ArenaInfVoxelTextures textures, int? slotIndex)
+    {
+        if (slotIndex is not { } index || index < 0 || index >= textures.Slots.Count)
+        {
+            return ArenaChasmSurfaces.PitWallDepth;
+        }
+
+        var slot = textures.Slots[index];
+        if (_waterLinesByLabel.TryGetValue(slot.Label, out var known))
+        {
+            return known;
+        }
+
+        var depth = ArenaChasmSurfaces.PitWallDepth;
+        if (_store.TryRead(slot.FileName, out _) is { } file)
+        {
+            try
+            {
+                var layout = ArenaImgDecoder.ReadLayout(file.Bytes, file.FileName);
+                depth = ArenaChasmSurfaces.WaterLineDepth(file.Bytes, layout, slot.SetIndex ?? 0) ?? depth;
+            }
+            catch (InvalidDataException)
+            {
+                // Not an Arena image: the walls keep their full depth, as for a texture without index 0.
+            }
+        }
+
+        _cancellationToken.ThrowIfCancellationRequested();
+        _waterLinesByLabel.Add(slot.Label, depth);
+        return depth;
+    }
+
+    /// <summary>The material of a chasm surface record (see the type remarks), created on first use.</summary>
+    private int SurfaceMaterial(ArenaSceneInf inf, int record)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (record == ArenaChasmSurfaces.DryBottomRecord)
+        {
+            const string dryName = DryFillMaterialName;
+            if (_materialsByKey.TryGetValue(dryName, out var knownDry))
+            {
+                Note(knownDry, inf.RequestedName, record);
+                return knownDry;
+            }
+
+            if (!_paletteLoaded)
+            {
+                _paletteLoaded = true;
+                _paletteIndex = LoadColPalette();
+            }
+
+            var color = Vector4.One;
+            string? dryReason = PaletteReason;
+            if (_paletteIndex is { } palette)
+            {
+                var entry = _palettes[palette].Entries[ArenaChasmSurfaces.DryFillIndex];
+                color = new Vector4(XnGineModelTextures.SrgbToLinear(entry.R), XnGineModelTextures.SrgbToLinear(entry.G),
+                    XnGineModelTextures.SrgbToLinear(entry.B), 1f);
+                dryReason = null;
+            }
+
+            return SurfaceMaterialRow(dryName, color, null, null, inf.RequestedName, record, "dry", dryReason);
+        }
+
+        var fileName = ArenaChasmSurfaces.SurfaceFile(record)!;
+        var name = record == ArenaChasmSurfaces.WaterRecord ? WaterMaterialName : LavaMaterialName;
+        if (_materialsByKey.TryGetValue(name, out var known))
+        {
+            Note(known, inf.RequestedName, record);
+            return known;
+        }
+
+        const int lastRow = ArenaChasmSurfaces.CropFirstRow + ArenaChasmSurfaces.CropRowCount - 1;
+        var (image, reason) = SurfaceImage(fileName,
+            string.Create(culture, $"{fileName}#frame0-rows{ArenaChasmSurfaces.CropFirstRow}-{lastRow}"));
+        if (image is not null)
+        {
+            _mirroredSampler = true;
+        }
+
+        return SurfaceMaterialRow(name, Vector4.One, image, fileName, inf.RequestedName, record,
+            record == ArenaChasmSurfaces.WaterRecord ? "water" : "lava", reason);
+    }
+
+    /// <summary>Adds an unlit chasm surface material and its row.</summary>
+    private int SurfaceMaterialRow(string name, Vector4 color, int? image, string? fileName, string inf, int record,
+        string surface, string? reason)
+    {
+        var material = new SceneMaterial(name, color,
+            image is { } imageIndex ? new SceneTextureBinding(imageIndex, 1) : (SceneTextureBinding?)null,
+            alphaMode: SceneAlphaMode.Opaque, doubleSided: true, unlit: true);
+        _materials.Add(material);
+        var index = _materials.Count - 1;
+        _materialsByKey.Add(name, index);
+        _materialRows.Add(new JsonObject
+        {
+            ["name"] = name,
+            ["file"] = fileName,
+            ["setIndex"] = null,
+            ["image"] = image,
+            ["textured"] = image is not null,
+            ["alphaMode"] = "opaque",
+            ["surface"] = surface,
+            ["rule"] = ArenaChasmSurfaces.RuleId,
+            ["reason"] = reason,
+            ["uses"] = new JsonArray()
+        });
+        if (reason is not null)
+        {
+            _unresolved.Add((name, reason));
+        }
+
+        Note(index, inf, record);
+        return index;
+    }
+
+    /// <summary>The image of a chasm surface: rows 36 to 72 of the .RCI's frame 0 through PAL.COL, or why it has none.</summary>
+    private (int? Image, string? Reason) SurfaceImage(string fileName, string label)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (_imagesByKey.TryGetValue(label, out var known))
+        {
+            return (known, null);
+        }
+
+        var file = _store.TryRead(fileName, out var reason);
+        _cancellationToken.ThrowIfCancellationRequested();
+        if (file is null)
+        {
+            return (null, reason);
+        }
+
+        const int frameBytes = ArenaChasmSurfaces.FrameWidth * ArenaChasmSurfaces.FrameHeight;
+        if (file.Bytes.Length < frameBytes)
+        {
+            return (null, string.Create(culture,
+                $"{file.FileName} holds {file.Bytes.Length} bytes, less than one {ArenaChasmSurfaces.FrameWidth} x " +
+                $"{ArenaChasmSurfaces.FrameHeight} frame"));
+        }
+
+        if (!_paletteLoaded)
+        {
+            _paletteLoaded = true;
+            _paletteIndex = LoadColPalette();
+        }
+
+        if (_paletteIndex is not { } paletteIndex)
+        {
+            return (null, PaletteReason);
+        }
+
+        const int width = ArenaChasmSurfaces.FrameWidth;
+        const int height = ArenaChasmSurfaces.CropRowCount;
+        var start = ArenaChasmSurfaces.CropOffset;
+        var length = ArenaChasmSurfaces.CropLength;
+        var descriptor = Descriptor(width, height, "rci/raw-320x100-frame0-rows36-72", null, false);
+        var original = new SceneImagePayload("RCI", file.Bytes.AsSpan(start, length));
+        var location = new SceneSourceLocation(file.Identity, "frame:0/rows:36-72", start, length, file.Item.Reference);
+        SceneStandardImagePayload? standard = null;
+        if (_context.Purpose != ModelReadPurpose.Inspection)
+        {
+            var charge = (long)width * height * BytesPerPixelCharge + 4096;
+            if (charge > ArenaSceneMemory.TextureWorkingAllowance - _chargedBytes)
+            {
+                throw new NotSupportedException("Arena pixel preparation exceeds the scene texture allocation budget.");
+            }
+
+            _chargedBytes += charge;
+            var png = _codec.EncodeIndexedPng(width, height, file.Bytes.AsSpan(start, length),
+                XnGineModelPalettes.PlteBytes(_palettes[paletteIndex]),
+                XnGineModelPalettes.TransparencyBytes(_palettes[paletteIndex]));
+            _cancellationToken.ThrowIfCancellationRequested();
+            standard = new SceneStandardImagePayload(new SceneImagePayload(XnGineModelTextures.PngContainer, png),
+                Descriptor(width, height, null, null, false, png: true),
+                "indices unchanged; palette expanded by " + _palettes[paletteIndex].ExpansionRule.Id,
+                string.Create(culture,
+                    $"rows {ArenaChasmSurfaces.CropFirstRow} to {ArenaChasmSurfaces.CropFirstRow + height - 1} of frame 0 " +
+                    $"of {file.FileName} (raw 8-bit {ArenaChasmSurfaces.FrameWidth} x {ArenaChasmSurfaces.FrameHeight} " +
+                    $"frames) written unchanged as 8-bit PNG palette samples through '{_palettes[paletteIndex].Name}'"));
+        }
+
+        var source = new SceneImageSource("RCI", descriptor, original, location, standard,
+            origin: SceneImageOrigin.SourceReference, paletteIndex: paletteIndex);
+        _images.Add(new SceneImage(label, source));
+        var index = _images.Count - 1;
+        _imagesByKey.Add(label, index);
+        _imageRows.Add((index, new JsonObject
+        {
+            ["label"] = label,
+            ["file"] = file.FileName,
+            ["requested"] = file.RequestedName,
+            ["companion"] = file.Identity,
+            ["companionSha256"] = file.Sha256,
+            ["length"] = file.Bytes.Length,
+            ["form"] = "RawFrames",
+            ["width"] = width,
+            ["height"] = height,
+            ["frames"] = file.Bytes.Length / frameBytes,
+            ["image"] = 0,
+            ["original"] = new JsonObject { ["offset"] = start, ["length"] = length, ["sha256"] = original.Sha256 },
+            ["palette"] = paletteIndex,
+            ["payload"] = standard is not null ? "standard" : "none (inspection read: layout only)"
+        }));
+        return (index, null);
     }
 
     /// <summary>Records one (.INF, slot) that draws with a material.</summary>

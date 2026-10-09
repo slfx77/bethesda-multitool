@@ -37,4 +37,11 @@ internal sealed record ArenaWorldLevel(
     string? InfReason,
     ArenaMifLevel? MifLevel,
     IReadOnlyList<ArenaMifStartPoint> StartPoints,
-    IReadOnlyList<ArenaWorldCityDoor> CityDoors);
+    IReadOnlyList<ArenaWorldCityDoor> CityDoors)
+{
+    /// <summary>
+    ///     The water lines of the level's chasms (<see cref="ArenaLevelLibrary.WaterLinesFor" />), which the walk collision
+    ///     keeps a swimming eye above; full depth when the source read none.
+    /// </summary>
+    public ArenaChasmWaterLines WaterLines { get; init; } = ArenaChasmWaterLines.FullDepth;
+}

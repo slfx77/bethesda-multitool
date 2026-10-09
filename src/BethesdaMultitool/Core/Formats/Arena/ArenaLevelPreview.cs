@@ -151,7 +151,8 @@ internal static class ArenaLevelPreview
         using var library = ArenaLevelLibrary.Open(root);
         var textures = library.ResolveTextures(infoName, kind, null, out _)
                        ?? ArenaInfVoxelTextures.FromInf(ArenaInfFile.ParseText(string.Empty, "NONE.INF"));
-        var assembly = ArenaSceneAssembler.Assemble(planes, textures, kind, label);
+        var assembly = ArenaSceneAssembler.Assemble(planes, textures, kind, label,
+            waterLines: library.WaterLinesFor(textures));
         if (assembly.Instances.Count == 0)
         {
             return [];
@@ -176,6 +177,24 @@ internal static class ArenaLevelPreview
             }
 
             lookup[(ArenaSceneAssembler.TextureArchive, slotIndex)] = new XnGineViewerTexture(path, texture.Width, texture.Height);
+        }
+
+        // The chasm surfaces (ArenaChasmSurfaces), in the form a repeating sampler draws as the scene readers do.
+        foreach (var record in assembly.UsedSurfaces)
+        {
+            var path = ArenaLevelLibrary.ViewerSurfacePathFor(record);
+            if (!generated.TryGetValue(path, out var texture))
+            {
+                texture = library.ResolveChasmSurface(record);
+                if (texture is null)
+                {
+                    continue;
+                }
+
+                generated[path] = texture;
+            }
+
+            lookup[(ArenaSceneAssembler.TextureArchive, record)] = new XnGineViewerTexture(path, texture.Width, texture.Height);
         }
 
         textureFor = (archive, record) => lookup.GetValueOrDefault((archive, record));
