@@ -231,3 +231,28 @@ default framing center are in progress in Shared (`bethesda/world-viewer-setting
 
 Open finding: Shadowkey's azra trees show a solid magenta fringe; the readers keep the 0x0F0F skin texel opaque on purpose
 (`MagentaOpaque`) until RE shows the game keys it (`docs/backlog/game-shadowkey.md`).
+
+### 7.2 Status addendum (2026-10-09, evening)
+
+Landed in BMT, at Shared `44047f8e`: the Arena 2D texture-average colors and the default-on `scene.ceilings` layer set
+(`9a2c7751`), built and tested on its own before the next commit, and Arena chasm water (`9d9019d2`). The water RE closed with
+its verifier agreeing on every claim (`docs/formats/arena-chasms-20261009.md`): the game draws no surface, so the scene
+draws the composition its frames show, the pit walls opaque down to the water line read from each wall texture (27.6875
+below the floor for the retail water family, 32.375 for lava, 8.9375 for rivers, 98 for dry pits and every city canal)
+closed by an unlit quad of the .RCI's frame 0 or the dry fill. Headless captures of seven retail views: the chasm-free
+interior byte-identical, the six chasm views changed as intended (`TestOutput/arena-water-ceilings-20261009/after/`). The
+2D map's water now averages the rows the 3D view binds.
+
+The Daggerfall capture gap recorded above (394 s of wall time for 39.5 s inside the process) was machine contention, not
+B12: quiet reruns took 16 to 18 s (`TestOutput/daggerfall-capture-slowdown-20261009/`).
+
+The faithful view (point-sampled textures), the Layers toggle and the start-pose fix are built and tested in Shared
+(`bethesda/world-viewer-settings-v1`), as is the geometry packing that lets Redguard ISLAND and the Daggerfall city fit
+the native budget (`bethesda/scene-geometry-packing-v1`). Both wait on their window probes, which take focus, so they run
+when the owner is away; then they merge into canonical main, BMT pins the tip and `render classic-world` gains
+`--faithful` and `--hide-layer`.
+
+The R1(a) frame-body map is delivered (`TestOutput/r1a-frame-body-map-20261009/R1A-MAP.md`): 53 aligned steps, the
+pixel-affecting divergences to keep as explicit per-mode values, the cut order C0 to C6, and two de-mutations (the
+top-down's sun direction and day/night store) that change the first live frame after a top-down and need an owner ruling
+or a transition probe.
