@@ -10,10 +10,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The Daggerfall scenes' own native rows (cut-2 SCENE-3D plan, slice S3), each targeting the document, beside the
 ///     placed meshes' and sprites' rows the scene keeps once per distinct document: per distinct block its facts and
-///     tables, per placed block (a dungeon slot, or the block read alone) its models, flats, lights (the native form until
-///     Shared's SceneLight, SA-L1) and actions (until SceneMarker, SA-L2), the mesh resolutions, and for a dungeon its
-///     record. Rows are split per block so no payload approaches the 1 MiB native-row bound (the largest retail block
-///     has 391 objects).
+///     tables, per placed block (a dungeon slot, or the block read alone) its models, flats, TEXTURE.199 markers (B5, the
+///     scene's marker channel, as the RMB scene's), person objects (B5; a block holding none has no persons row), lights
+///     (the native form until Shared's SceneLight, SA-L1) and actions (until SceneMarker, SA-L2), the mesh resolutions, and
+///     for a dungeon its record. Rows are split per block so no payload approaches the 1 MiB native-row bound (the largest
+///     retail block has 391 objects).
 /// </summary>
 internal static class DaggerfallSceneNativeState
 {
@@ -30,8 +31,23 @@ internal static class DaggerfallSceneNativeState
     /// </summary>
     public const string PlacementsKind = "bmt.daggerfall.rdb.placements";
 
-    /// <summary>A placed block's flat objects with their fields, outcome and identity.</summary>
+    /// <summary>A placed block's flat objects with their fields, outcome and identity (and a TEXTURE.199 flat's role).</summary>
     public const string FlatsKind = "bmt.daggerfall.rdb.flats";
+
+    /// <summary>
+    ///     A placed block's TEXTURE.199 markers (<see cref="DaggerfallRdbMarkers" />, B5): each with its role, its fields,
+    ///     its engine and document positions and, in a dungeon, its serial. FALL.EXE draws them only with the marker
+    ///     option, so they are never billboards; a record-10 flat outside the dungeon's start slot is no marker and is not
+    ///     listed.
+    /// </summary>
+    public const string MarkersKind = "bmt.daggerfall.rdb.markers";
+
+    /// <summary>
+    ///     A placed block's person objects (B5, <see cref="DaggerfallPersonFlats" />): each loaded flat outside TEXTURE.199
+    ///     whose byte +0xA is 0x1D, the kind-8 person FALL.EXE makes of it, with its faction, whether the scene draws it and
+    ///     what FLATS.CFG's gate would do; only for a block that holds one.
+    /// </summary>
+    public const string PersonsKind = "bmt.daggerfall.rdb.persons";
 
     /// <summary>A placed block's light objects.</summary>
     public const string LightsKind = "bmt.daggerfall.rdb.lights";
@@ -199,6 +215,13 @@ internal static class DaggerfallSceneNativeState
 
             var value = entry.Object;
             var sprite = resolved.Flats[entry.Ordinal];
+            var marker = DaggerfallRdbMarkers.IsMarker(flat);
+            string? reason = null;
+            if (sprite is not { IsResolved: true })
+            {
+                reason = placed.Block.UnloadedReason(entry) ?? (marker ? MarkerReason(placed, flat) : sprite?.Reason);
+            }
+
             rows.Add((JsonNode)new JsonObject
             {
                 ["ordinal"] = entry.Ordinal,
@@ -218,16 +241,162 @@ internal static class DaggerfallSceneNativeState
                 ["nextObjectOffset"] = flat.NextObjectOffset,
                 ["nextObjectOrdinal"] = OrdinalAt(placed.Block, flat.NextObjectOffset),
                 ["action"] = flat.Action,
-                ["editor"] = flat.TextureArchive == DaggerfallSceneFlats.EditorArchive,
+                ["editor"] = marker,
+                ["markerRole"] = marker ? DaggerfallRdbMarkers.Name(DaggerfallRdbMarkers.RoleOf(flat.TextureRecord)) : null,
+                ["person"] = DaggerfallPersonFlats.IsRdbPerson(flat),
                 ["identity"] = sprite is { IsResolved: true } ? DaggerfallSceneComposition.FlatIdentity(placed, entry.Ordinal) : null,
-                ["reason"] = sprite is { IsResolved: true } ? null : placed.Block.UnloadedReason(entry) ?? sprite?.Reason
+                ["reason"] = reason
             });
         }
 
         var payload = Scoped(placed, "flats", rows);
         payload["sizeRule"] = DaggerfallSceneFlats.SizeRule;
         payload["anchorRule"] = DaggerfallSceneFlats.AnchorRule;
+        payload["markerRule"] = DaggerfallRdbMarkers.RuleId;
         return Row(FlatsKind, payload);
+    }
+
+    /// <summary>
+    ///     The TEXTURE.199 markers of one placed block (see <see cref="MarkersKind" />): the markers FALL.EXE creates in the
+    ///     block's objects lists it loads, in object order, each with its identity (no node bears it), role, kind, fields,
+    ///     role payload, engine and document positions and, in a dungeon whose serials are known, its serial and counter.
+    /// </summary>
+    /// <param name="resolved">The placed block with its resolutions.</param>
+    /// <param name="serials">The dungeon's serials, or null for a block read alone.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Markers(DaggerfallSceneResolvedBlock resolved, DaggerfallDungeonSerials? serials)
+    {
+        ArgumentNullException.ThrowIfNull(resolved);
+        var placed = resolved.Placed;
+        var rows = new JsonArray();
+        foreach (var entry in placed.Block.Objects)
+        {
+            if (entry.Object.Flat is not { } flat || !DaggerfallRdbMarkers.IsMarker(flat) ||
+                !placed.Block.IsLoaded(entry))
+            {
+                continue;
+            }
+
+            var created = DaggerfallRdbMarkers.IsCreated(placed, flat);
+            if (created is false)
+            {
+                continue;
+            }
+
+            var value = entry.Object;
+            var role = DaggerfallRdbMarkers.RoleOf(flat.TextureRecord);
+            var document = DaggerfallSceneUnits.Translation(value.XPos, value.YPos, value.ZPos, placed.GridX, placed.GridZ);
+            var row = new JsonObject
+            {
+                ["ordinal"] = entry.Ordinal,
+                ["list"] = entry.List,
+                ["identity"] = DaggerfallSceneComposition.FlatIdentity(placed, entry.Ordinal),
+                ["archive"] = flat.TextureArchive,
+                ["record"] = flat.TextureRecord,
+                ["role"] = DaggerfallRdbMarkers.Name(role),
+                ["kind"] = DaggerfallRdbMarkers.ObjectKind,
+                ["object"] = created is null ? null : JsonValue.Create(true),
+                ["objectNote"] = created is null ? DaggerfallRdbMarkers.AloneStartNote : null,
+                ["word2"] = flat.Flags,
+                ["byte4"] = flat.Magnitude,
+                ["byte5"] = flat.SoundIndex,
+                ["byte10"] = flat.Action,
+                ["position"] = Vector(value.XPos, value.YPos, value.ZPos),
+                ["documentPosition"] = new JsonArray(Unsigned(document.X), Unsigned(document.Y), Unsigned(document.Z)),
+                ["runTime"] = DaggerfallRdbMarkers.RunTime(role)
+            };
+            AddRolePayload(row, role, flat);
+            if (serials is not null && serials.TryGet(placed.Slot ?? -1, entry.Ordinal, out var serial, out var counter))
+            {
+                row["serial"] = serial;
+                row["counter"] = new string(counter, 1);
+            }
+            else
+            {
+                row["serial"] = null;
+                row["counter"] = null;
+            }
+
+            rows.Add((JsonNode)row);
+        }
+
+        var payload = Scoped(placed, "markers", rows);
+        payload["rule"] = DaggerfallRdbMarkers.RuleId;
+        payload["evidence"] = DaggerfallRdbMarkers.Evidence;
+        payload["roleEvidence"] = DaggerfallRdbMarkers.RoleEvidence;
+        payload["serialRule"] = DaggerfallDungeonSerials.RuleId;
+        payload["serialEvidence"] = DaggerfallDungeonSerials.Evidence;
+        payload["serials"] = serials is null
+            ? "none: a block read alone has no root serial or counters"
+            : serials.Reason ?? "known";
+        payload["positionNote"] =
+            "position is the record's stored point (block units, Y down); FALL.EXE lifts a created marker like every RDB " +
+            "flat by its TEXTURE.199 record's L (RE-26), which is not applied here because TEXTURE.199 is not read; " +
+            "documentPosition is the stored point in the scene document (native units), where the RDB flat placement rule " +
+            "puts a flat's node";
+        return Row(MarkersKind, payload);
+    }
+
+    /// <summary>
+    ///     The person objects of one placed block (see <see cref="PersonsKind" />): the loaded person flats in object order,
+    ///     each drawn as its flat's billboard (lifted like every RDB flat) under the flat's identity.
+    /// </summary>
+    /// <param name="resolved">The placed block with its resolutions.</param>
+    /// <param name="flatsConfig">The scene's FLATS.CFG.</param>
+    /// <returns>The row, or null when the block holds no loaded person.</returns>
+    public static SceneNativeState? Persons(DaggerfallSceneResolvedBlock resolved, DaggerfallFlatsConfigLookup flatsConfig)
+    {
+        ArgumentNullException.ThrowIfNull(resolved);
+        ArgumentNullException.ThrowIfNull(flatsConfig);
+        var placed = resolved.Placed;
+        var rows = new JsonArray();
+        foreach (var entry in placed.Block.Objects)
+        {
+            if (entry.Object.Flat is not { } flat || !DaggerfallPersonFlats.IsRdbPerson(flat) ||
+                !placed.Block.IsLoaded(entry))
+            {
+                continue;
+            }
+
+            var value = entry.Object;
+            var sprite = resolved.Flats[entry.Ordinal];
+            var drawn = sprite is { IsResolved: true };
+            rows.Add((JsonNode)new JsonObject
+            {
+                ["ordinal"] = entry.Ordinal,
+                ["list"] = entry.List,
+                ["identity"] = drawn ? DaggerfallSceneComposition.FlatIdentity(placed, entry.Ordinal) : null,
+                ["kind"] = DaggerfallPersonFlats.ObjectKind,
+                ["faction"] = flat.FactionOrMobileId,
+                ["word2"] = flat.Flags,
+                ["payloadFlags"] = ((flat.Flags & 0x10) != 0 ? 0x20 : 0) | ((flat.Flags & 0x20) != 0 ? 0x10 : 0),
+                ["archive"] = flat.TextureArchive,
+                ["record"] = flat.TextureRecord,
+                ["drawn"] = drawn,
+                ["reason"] = drawn ? null : sprite?.Reason ?? "a person whose sprite was not resolved",
+                ["position"] = Vector(value.XPos, value.YPos, value.ZPos),
+                ["flatsCfg"] = DaggerfallPersonFlats.Facts(flatsConfig, flat.TextureArchive, flat.TextureRecord)
+            });
+        }
+
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var payload = Scoped(placed, "persons", rows);
+        payload["rule"] = DaggerfallPersonFlats.RuleId;
+        payload["evidence"] = DaggerfallPersonFlats.RdbEvidence;
+        payload["drawEvidence"] = DaggerfallPersonFlats.DrawEvidence;
+        payload["gateEvidence"] = DaggerfallPersonFlats.GateEvidence;
+        payload["state"] = DaggerfallPersonFlats.DefaultState;
+        payload["flatsCfg"] = flatsConfig.Config is null ? flatsConfig.Reason : "read, sha256 " + flatsConfig.Sha256;
+        payload["note"] =
+            "faction is byte +4 | byte +5 << 8 (FALL.EXE takes 0x187D30[region] for a faction of 0, which is not modeled); " +
+            "payloadFlags is the person payload's byte +2 as FALL.EXE sets it from word +2 (0x20 for its bit 0x10, 0x10 for " +
+            "its bit 0x20; meaning not read); byte +0xA (0x1D) marks the person and is no action; position is the record's " +
+            "stored point (block units, Y down), where the scene places the flat's node";
+        return Row(PersonsKind, payload);
     }
 
     /// <summary>The light objects of one placed block: the native form until Shared's SceneLight (SA-L1).</summary>
@@ -308,13 +477,44 @@ internal static class DaggerfallSceneNativeState
         return Row(ActionsKind, payload);
     }
 
-    /// <summary>The meshes row, from the rows the reader built per distinct id.</summary>
+    /// <summary>The meshes row, from the rows the reader built per distinct id, with the texture context they were read in.</summary>
     /// <param name="meshes">One object per distinct id.</param>
+    /// <param name="variants">The scene's texture context (B5).</param>
     /// <returns>The row.</returns>
-    public static SceneNativeState Meshes(JsonArray meshes)
+    public static SceneNativeState Meshes(JsonArray meshes, DaggerfallTextureVariants variants)
     {
         ArgumentNullException.ThrowIfNull(meshes);
-        return Row(MeshesKind, new JsonObject { ["meshes"] = meshes });
+        ArgumentNullException.ThrowIfNull(variants);
+        return Row(MeshesKind, new JsonObject { ["meshes"] = meshes, ["textureVariants"] = Variants(variants) });
+    }
+
+    /// <summary>
+    ///     A texture context as the rows state it (<see cref="DaggerfallTextureVariants" />, B5): the environment, the climate,
+    ///     its digit and class, the weather byte, a dungeon's table, where the context came from, the rule and its evidence.
+    /// </summary>
+    /// <param name="variants">The context.</param>
+    /// <returns>The object.</returns>
+    public static JsonObject Variants(DaggerfallTextureVariants variants)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        var payload = new JsonObject
+        {
+            ["rule"] = DaggerfallTextureVariants.RuleId,
+            ["environment"] = variants.Environment.ToString(),
+            ["climate"] = variants.Climate,
+            ["digit"] = variants.Digit,
+            ["climateClass"] = DaggerfallTextureVariants.ClassOf(variants.Climate),
+            ["weather"] = variants.Weather,
+            ["table"] = new JsonArray(variants.Table.Select(static word => (JsonNode?)word).ToArray()),
+            ["source"] = variants.Source,
+            ["evidence"] = DaggerfallTextureVariants.Evidence
+        };
+        if (variants.Environment == DaggerfallTextureEnvironment.Dungeon)
+        {
+            payload["tableEvidence"] = DaggerfallTextureVariants.DungeonTableEvidence;
+        }
+
+        return payload;
     }
 
     /// <summary>The dungeon record row.</summary>
@@ -390,6 +590,55 @@ internal static class DaggerfallSceneNativeState
     }
 
     private static SceneElementRef Document => new(SceneElementKind.Document);
+
+    /// <summary>
+    ///     Why a TEXTURE.199 flat is not drawn (<see cref="DaggerfallRdbMarkers" />): a marker kept in the markers row, or a
+    ///     record-10 flat outside the start slot that FALL.EXE creates no object for.
+    /// </summary>
+    private static string MarkerReason(DaggerfallScenePlacedBlock placed, DaggerfallRdbFlatResource flat)
+    {
+        return DaggerfallRdbMarkers.IsCreated(placed, flat) is false
+            ? DaggerfallRdbMarkers.NotCreatedNote
+            : "a TEXTURE.199 marker, which FALL.EXE draws only with the marker option: kept in " + MarkersKind;
+    }
+
+    /// <summary>
+    ///     A marker's role payload as rdb_parse_objects copies it (<see cref="DaggerfallRdbMarkers.RoleEvidence" />): the
+    ///     random monster's level word, the fixed monster's id and creature bytes, and the start marker's cell parameters.
+    /// </summary>
+    private static void AddRolePayload(JsonObject row, DaggerfallRdbMarkerRole role, DaggerfallRdbFlatResource flat)
+    {
+        switch (role)
+        {
+            case DaggerfallRdbMarkerRole.RandomMonster:
+                row["levelWord"] = flat.Flags;
+                row["levelWordNote"] =
+                    "word +2 goes to the creature payload's +0x13; when it is 0, FALL.EXE draws 1 + rand() % 6 at load " +
+                    "(sub_7d6ae(1, 6)); byte +5 goes to +0x17 and byte +0xA to +0x24";
+                break;
+            case DaggerfallRdbMarkerRole.FixedMonster:
+                row["monsterId"] = flat.Magnitude;
+                row["monsterNote"] =
+                    "byte +4 (the monster id) goes to the creature payload's +0x13, byte +5 to +0x17, byte +2 to +0x23 and " +
+                    "byte +0xA to +0x24";
+                break;
+            case DaggerfallRdbMarkerRole.Start:
+                row["cellParameters"] = new JsonObject
+                {
+                    ["word2"] = flat.Flags,
+                    ["byte5"] = flat.SoundIndex,
+                    ["byte4"] = flat.Magnitude,
+                    ["evidence"] = DaggerfallRdbMarkers.CellParametersEvidence
+                };
+                break;
+        }
+    }
+
+    /// <summary>A coordinate with a negative zero written as zero (a translation of an engine 0 is -0 in float32).</summary>
+    private static float Unsigned(float value)
+    {
+        return BitConverter.SingleToInt32Bits(value) == int.MinValue ? 0f : value;
+    }
 
     private static JsonObject Scoped(DaggerfallScenePlacedBlock placed, string name, JsonArray rows)
     {

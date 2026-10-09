@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
 using Slfx77.Multitool.Core.Models.Sources;
 
@@ -20,4 +21,11 @@ internal sealed record XnGineTextureRequest(
     IReadOnlyList<XnGineTextureKey> Keys,
     XnGineTextureMode Mode,
     IXnGineTextureCodec Codec,
-    long AllowanceBytes);
+    long AllowanceBytes)
+{
+    /// <summary>
+    ///     The context a Daggerfall read's keys are remapped in (<see cref="DaggerfallTextureVariants" />, B5): the TEXTURE
+    ///     set each plane is drawn from; null keeps every stored set (a mesh read alone, or another game).
+    /// </summary>
+    public DaggerfallTextureVariants? Variants { get; init; }
+}

@@ -17,7 +17,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         224 to 232, and the nature archive is REGFLAT.BIN record i's i16 at +0, which is 503, 503, 510, 500, 502, 501, 504,
 ///         504, 508 on the retail file. Winter adds 1 to both; rain adds 2 to the ground archive only
 ///         (<see cref="DaggerfallRmbGroundVariant" />). The nature table is REGFLAT.BIN's retail content restated here,
-///         not read from the install (a stated choice: one table of nine values, measured on the retail file).
+///         not read from the install (a stated choice: one table of nine values, measured on the retail file). The digit
+///         (byte 0x17CA0A) and class (byte 0x179D74) tables are <see cref="DaggerfallTextureVariants" />', the one place BMT
+///         keeps them, since the model texture remap reads the same two tables (B5).
 ///     </para>
 ///     <para>
 ///         The season and the weather are run-time state (FALL.EXE derives winter from the month and a weather byte per
@@ -66,9 +68,7 @@ internal sealed record DaggerfallRmbClimate
         "player object [0x195AA4] (inferred), which inside a location lies in the location's map pixel, so the scene reads " +
         "it at the location's origin (X, Z)";
 
-    private static readonly int[] GroundBases = [2, 2, 102, 402, 402, 2, 302, 302, 302];
     private static readonly int[] NatureArchives = [503, 503, 510, 500, 502, 501, 504, 504, 508];
-    private static readonly int[] Classes = [0, 0, 1, 2, 3, 4, 5, 5, 5];
 
     /// <summary>Creates a validated set.</summary>
     /// <param name="climate">The CLIMATE.PAK value, 223 to 232.</param>
@@ -104,13 +104,13 @@ internal sealed record DaggerfallRmbClimate
     public bool IsDefault => Equals(Default);
 
     /// <summary>The climate index FALL.EXE looks its tables up by: the value - 224, the ocean read as 228.</summary>
-    public int ClimateIndex => (Climate == Ocean ? OceanReadAs : Climate) - (FirstClimate + 1);
+    public int ClimateIndex => DaggerfallTextureVariants.ClimateIndex(Climate);
 
     /// <summary>The climate class (the weather byte's index, and the winter-month rule's key).</summary>
-    public int ClimateClass => Classes[ClimateIndex];
+    public int ClimateClass => DaggerfallTextureVariants.ClassOf(Climate);
 
-    /// <summary>The ground TEXTURE set: the table's base, + 1 in winter, + 2 in rain.</summary>
-    public int GroundArchive => GroundBases[ClimateIndex] + Variant switch
+    /// <summary>The ground TEXTURE set: 100 x the climate's digit + 2, + 1 in winter, + 2 in rain.</summary>
+    public int GroundArchive => 100 * DaggerfallTextureVariants.DigitOf(Climate) + 2 + Variant switch
     {
         DaggerfallRmbGroundVariant.Winter => 1,
         DaggerfallRmbGroundVariant.Rain => 2,

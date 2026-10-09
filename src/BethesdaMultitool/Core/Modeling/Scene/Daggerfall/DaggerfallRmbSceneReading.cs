@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Composition;
@@ -31,13 +32,18 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         every block, the ground document at identity (<c>ground</c>), whose nodes carry each block's grid offset. What
 ///         FALL.EXE does with each flat in its default state decides whether it is drawn
 ///         (<see cref="DaggerfallRmbSceneFlatPlan" />, RE-31): TEXTURE.199 editor markers are kept in the markers row
-///         (<see cref="DaggerfallRmbSceneNativeState.MarkersKind" />), never billboarded; a block flat with a faction word
-///         (a separate person object) and a skipped texture word keep their native rows. The interior sets and the automap
-///         stay in the block row.
+///         (<see cref="DaggerfallRmbSceneNativeState.MarkersKind" />), never billboarded; a skipped texture word keeps its
+///         native row. A block flat with a faction word is the person object FALL.EXE makes of it (B5,
+///         <see cref="DaggerfallPersonFlats" />), drawn as the flat's billboard and kept in the persons row
+///         (<see cref="DaggerfallRmbSceneNativeState.PersonsKind" />) with what FLATS.CFG's gate would do, for which the
+///         scene reads FLATS.CFG once, only when it holds a person. The interior sets and the automap stay in the block
+///         row.
 ///     </para>
 ///     <para>
-///         The climate set (<see cref="DaggerfallRmbSceneInputs.Climate" />) gives the ground set, the scenery's nature set
-///         and the nature remap of the block's own flats; the scene states it in its presentation row
+///         The climate set (<see cref="DaggerfallRmbSceneInputs.Climate" />) gives the ground set, the scenery's nature set,
+///         the nature remap of the block's own flats and the meshes' texture context (B5: an exterior of the climate's digit
+///         under the weather option, <see cref="DaggerfallRmbSceneModelReader.TextureVariants" />, so the meshes draw the
+///         sets FALL.EXE's sub_145CD picks); the scene states it in its presentation row
 ///         (<see cref="DaggerfallRmbSceneNativeState.PresentationKind" />), with the engine state it shows (by day, marker
 ///         option off).
 ///     </para>
@@ -82,9 +88,10 @@ internal static class DaggerfallRmbSceneReading
         var item = context.Item;
         var prePass = DaggerfallRmbSceneMemory.Count(inputs.Placed, inputs.BlocksAreTheSource, inputs.Climate,
             cancellationToken);
+        var variants = DaggerfallRmbSceneModelReader.TextureVariants(inputs.Climate, context.AppOptions);
         var meshes = new DaggerfallSceneMeshes(item, context, codec,
             "placed by the Daggerfall RMB exterior scene " + inputs.Name + " (RMB blocks place Daggerfall's ARCH3D meshes)",
-            cancellationToken);
+            variants, cancellationToken);
         var stores = new DaggerfallRmbSceneFlatStores(item, context, codec, prePass, cancellationToken);
         var ground = DaggerfallRmbSceneGround.Build(item, context, codec, inputs.Climate, inputs.Placed,
             cancellationToken);
@@ -105,7 +112,12 @@ internal static class DaggerfallRmbSceneReading
 
         var composed = ModelSceneComposer.Compose(inputs.Name, placements, DaggerfallRmbSceneUnits.Units,
             DaggerfallSceneUnits.Basis, item.Reference.ToString(), cancellationToken);
-        var rows = new DaggerfallRmbSceneRows(context, inputs, sceneRows, terrainIdentities, ground);
+        var flatsConfig = resolved.Any(static block => block.FlatPlans.Any(static plan =>
+            plan?.Role == DaggerfallRmbSceneFlatRole.Person))
+            ? DaggerfallPersonFlats.ReadConfig(item, context, cancellationToken)
+            : DaggerfallFlatsConfigLookup.NotNeeded;
+        var rows = new DaggerfallRmbSceneRows(context, inputs, sceneRows, terrainIdentities, ground, flatsConfig,
+            variants);
         var document = Restate(composed, resolved, meshes.Resolved, stores.Resolved, rows, extraDiagnostics,
             cancellationToken);
         return (document, resolved);
@@ -241,7 +253,7 @@ internal static class DaggerfallRmbSceneReading
                 (DaggerfallRmbSceneGround.PlacementIdentity, diagnostic)));
         }
 
-        native.Add(DaggerfallRmbSceneNativeState.Presentation(rows.Inputs.Climate));
+        native.Add(DaggerfallRmbSceneNativeState.Presentation(rows.Inputs.Climate, rows.TextureVariants));
         native.AddRange(rows.SceneRows);
         var blockCells = new Dictionary<DaggerfallRmbSceneBlock, List<int>>(ReferenceEqualityComparer.Instance);
         foreach (var block in resolved)
@@ -271,12 +283,17 @@ internal static class DaggerfallRmbSceneReading
             native.Add(DaggerfallRmbSceneNativeState.Placements(block));
             native.Add(DaggerfallRmbSceneNativeState.Flats(block));
             native.Add(DaggerfallRmbSceneNativeState.Markers(block));
+            if (DaggerfallRmbSceneNativeState.Persons(block, rows.FlatsConfig) is { } persons)
+            {
+                native.Add(persons);
+            }
+
             native.Add(DaggerfallRmbSceneNativeState.Scenery(block));
         }
 
         native.Add(DaggerfallRmbSceneNativeState.Meshes(meshRows));
         var sceneDiagnostics = DaggerfallRmbSceneReport.Diagnostics(resolved, flats, scene, rows.Ground,
-            rows.Inputs.Climate);
+            rows.Inputs.Climate, rows.FlatsConfig);
         sceneDiagnostics.InsertRange(0, extraDiagnostics);
         var diagnostics = Merge(scene.Diagnostics, placedDiagnostics, sceneDiagnostics);
         var terrainMembers = DaggerfallSceneComposition.HelperRoots(composed, rows.TerrainIdentities);
@@ -386,9 +403,13 @@ internal static class DaggerfallRmbSceneReading
 /// <param name="SceneRows">The reader's own extra rows.</param>
 /// <param name="TerrainIdentities">The identities of the ground's and the scenery flats' placements.</param>
 /// <param name="Ground">The scene's ground.</param>
+/// <param name="FlatsConfig">The FLATS.CFG the scene's persons were looked up in (B5), or why it was not read.</param>
+/// <param name="TextureVariants">The texture context the scene's meshes were read in (B5).</param>
 internal sealed record DaggerfallRmbSceneRows(
     ModelReadContext Context,
     DaggerfallRmbSceneInputs Inputs,
     IReadOnlyList<SceneNativeState> SceneRows,
     IReadOnlySet<string> TerrainIdentities,
-    DaggerfallRmbSceneGroundResult Ground);
+    DaggerfallRmbSceneGroundResult Ground,
+    DaggerfallFlatsConfigLookup FlatsConfig,
+    DaggerfallTextureVariants TextureVariants);

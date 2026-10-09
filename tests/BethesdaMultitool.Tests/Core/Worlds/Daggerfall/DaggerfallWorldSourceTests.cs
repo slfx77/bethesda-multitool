@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
@@ -173,10 +174,11 @@ public sealed class DaggerfallWorldSourceTests
 
     /// <summary>
     ///     Test Hold's dungeon end to end: its map and scene share one frame; the scene's one instance is the dungeon's model
-    ///     at the identity transform; the model, composed by the dungeon scene reader through the companions, places the
-    ///     start marker (block:0/flat:2) at document 256 (1,000, 64, 1,448), the point its map marker's map position maps to
-    ///     at its height, and the other block's action model (block:1/object:0) at map point (2,248, 2,196); the absent block
-    ///     places nothing.
+    ///     at the identity transform; the model, composed by the dungeon scene reader through the companions, keeps the
+    ///     start marker (block:0/flat:2) as a marker row, no node (B5: FALL.EXE draws TEXTURE.199 only with the marker
+    ///     option), at document 256 (1,000, 64, 1,448), the point its map marker's map position maps to at its height, and
+    ///     places the other block's action model (block:1/object:0) at map point (2,248, 2,196); the absent block places
+    ///     nothing.
     /// </summary>
     [Fact]
     public async Task HoldDungeon_MapSceneAndModel_ShareTheFrame()
@@ -206,9 +208,11 @@ public sealed class DaggerfallWorldSourceTests
         Assert.Equal("Test Hold", model.Name);
         var start = Assert.Single(map.Document.Layers.SelectMany(static layer => layer.Markers),
             static marker => marker.CategoryIndex == DaggerfallDungeonLegend.StartMarker);
-        var startNode = Assert.Single(model.Nodes, static node => node.Name == "block:0/flat:2");
-        Assert.Equal(new Vector3(256_000, 16_384, 370_688), startNode.LocalTransform.Translation);
-        Assert.True(coordinates.TryFromWorld(startNode.LocalTransform.Translation, out var startPoint));
+        Assert.DoesNotContain(model.Nodes, static node => node.Name == "block:0/flat:2");
+        var (startPosition, startRole) = DaggerfallSceneTestSupport.Marker(model, 0, 2);
+        Assert.Equal("Start", startRole);
+        Assert.Equal(new Vector3(256_000, 16_384, 370_688), startPosition);
+        Assert.True(coordinates.TryFromWorld(startPosition, out var startPoint));
         Assert.Equal(start.Position, startPoint);
         var action = Assert.Single(model.Nodes, static node => node.Name == "block:1/object:0");
         Assert.True(coordinates.TryFromWorld(action.LocalTransform.Translation, out var actionPoint));

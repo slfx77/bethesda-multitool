@@ -18,6 +18,10 @@ Receipts:
   independently verified), and the north-row package's own census and capture vector,
   `TestOutput/daggerfall-rmb-northrow-20261008/measure/` (`northrow_vector.py`, `northrow_rows.py`,
   `northrow_content.py` and their JSON receipts; read-only, no BMT code).
+- Person objects, the FLATS.CFG gate and the model texture variants (section 12, added 2026-10-09; B5):
+  `TestOutput/fall-exe-dungeon-199-person-flats-re-20261009/REPORT.md` (investigator) and its independent verification
+  `TestOutput/fall-exe-dungeon-199-person-flats-re-20261009-verify/REPORT.md` (own harness, which wins where the two
+  differ); BMT's readers follow them since B12 (`TestOutput/daggerfall-fall-exe-b12-20261009/NOTES.md`).
 
 Inputs: FALL.EXE 1.07 `0c89487d...1bea`, 1.0 `ee37d9e5...2b53`; BLOCKS.BSA `e6b81659...0557`, ARCH3D.BSA
 `a51a9e14...6a85`, MAPS.BSA `32741901...5a86`, REGFLAT.BIN `181706bd...ddaa`. Addresses are 1.07 unless marked 1.0. The
@@ -32,7 +36,7 @@ model records and 17-byte flat records (pointers stored by `sub_1e7a8` at block 
 ```
 model m: m+4 = 0; m+0x24 += X0; m+0x2C += Z0; m+0x28 += H(m+0x24, m+0x2C)          0x1EA48..0x1EA80
 flat f:  f+0 += X0; f+8 += Z0; f+4 += H(f+0, f+8)                                   0x1EAB2..0x1EADE
-   if word f+0xE != 0: object via sub_845f1 at f XYZ (texture and word passed); f+0xC = 0
+   if word f+0xE != 0: object via sub_845f1 at f XYZ (texture and word passed: a person, section 12); f+0xC = 0
    elif archive in 502..504 or 510: f+0xC = ([0x1A94D0] << 7) + (f+0xC & 0x3F)
    elif archive == 210: f+0x10 = min(header(210, f+0xC & 0x31)[+6], 255)
 ```
@@ -43,9 +47,9 @@ skipped when its texture word is 0 or 0xFFFF, drawn for TEXTURE.199 only when th
 otherwise drawn as a mode-4 billboard with the scale base 0x100 (the RE-26 billboard rules); TEXTURE.210 adds a light
 at `Y - 3 x (+0x10)` whose brightness is 0 by day.
 
-Retail (the BMT census reproduces both reports): 75 flats carry a word at +0xE (person objects; what `sub_845f1` creates
-was not read), 10 flats are remapped (all TEXTURE.504), 2,138 of the 2,145 TEXTURE.210 flats change record under the
-0x31 mask (the night light's height only), 116 flats are TEXTURE.199 markers.
+Retail (the BMT census reproduces both reports): 75 flats carry a word at +0xE (kind-8 person objects, drawn like misc
+flats: section 12), 10 flats are remapped (all TEXTURE.504), 2,138 of the 2,145 TEXTURE.210 flats change record under
+the 0x31 mask (the night light's height only), 116 flats are TEXTURE.199 markers.
 
 ## 2. Model rotation (every RMB model)
 
@@ -74,10 +78,11 @@ discriminate and are not evidence: automap footprints (40:48), chain direction, 
 sub-block's yaw (the model-offset turn, x' = c x - s z, z' = s x + c z), then adds `[0x1967F8]` (X0 + slot.x),
 `[0x1967F0]` (Z0 - slot.z) and `[0x1967F4]` (H(slot) - 6; 1.0 - 4). TEXTURE.199 goes to `sub_849e4`, which creates an
 object at the composed point only for (record & 0x1F) in {10, 11, 15, 16, 18, 19} (the verifier: masked with 0x1F, not
-0x7F); other archives pass the property-table gate `sub_504d8` (it zeroes the texture when the archive's property byte 6
-has bit 1 and the run-time word `[0x195BF8]` has bit 2). Drawing (kind 0x2B, 0x83A45..0x83B39): texture words 0 and
-0xFFFF skipped, TEXTURE.199 only with `marker`, TEXTURE.210 at full brightness 0x3F with a light at (X, Y - 16, Z) of
-radius `+0xE & 0xFF`, mode 4 at the composed point, no lift.
+0x7F); other archives pass the FLATS.CFG gate `sub_504d8` (it zeroes the texture when the texture's FLATS.CFG entry has
+the '?' flag, byte 6 bit 1, and the options word `[[0x195BF8]]` has bit 2: DAGGER.GRD, or a location built during a save
+load; section 12). Drawing (kind 0x2B, 0x83A45..0x83B39): texture words 0 and 0xFFFF skipped, TEXTURE.199 only with
+`marker`, TEXTURE.210 at full brightness 0x3F with a light at (X, Y - 16, Z) of radius `+0xE & 0xFF`, mode 4 at the
+composed point, no lift.
 
 Measured: the 158 retail sub-block flats (156 TEXTURE.199 #8, one 199 #10 in SHIPAA00, one 210 #0 in SENT7) store their
 **block-absolute** position in the sub-block's frame. Own-building oracle (verifier): Ry(-yaw) applied to the stored value
@@ -213,9 +218,12 @@ confounded, not evidence.
 ## 6. Retail figures (BMT census, the default climate set 231 dry)
 
 9,982 sub-block exterior models (lift condition 0, A and C 0 on all), 9,153 misc models, 11,732 misc flats (11,541
-drawn, 10 of them remapped, 116 markers, 75 person flats), 158 sub-block flats (157 markers, one an object marker; one
-TEXTURE.210 drawn, outside its block), 230,137 drawn ground tiles in 913 blocks, 15,040 scenery flats; TEXTURE.504 holds
-32 records. Daggerfall city's pixel (column 208, row 213) reads 231.
+drawn, 10 of them remapped, 116 markers, 75 person flats; since B12 the 75 person objects are drawn too, 11,616), 158
+sub-block flats (157 markers, one an object marker; one TEXTURE.210 drawn, outside its block), 230,137 drawn ground tiles
+in 913 blocks, 15,040 scenery flats; TEXTURE.504 holds 32 records. Daggerfall city's pixel (column 208, row 213) reads
+231. With the person objects drawn (B12's read-only census, which reproduces the earlier sums as its control) the
+per-block pre-pass sums become 3,990 flat files, 10,474 sprites and 46,705 placements (3,975, 10,439 and 46,630 before;
+no per-block maximum moves), and only the 22 blocks that declare nothing place no model or flat (27 before).
 
 ## 7. Cross-build
 
@@ -254,11 +262,25 @@ centre (section 5). North row: unshifted (103 of 195 tiles equal) and shifted no
   (`bmt.daggerfall.rmb.misc-rotation/2`, `bmt.daggerfall.rmb.placement/2`); heights by `bmt.daggerfall.rmb.vertical/1`
   over the ground plane H = 0 (1.07's 6; the 1.0 value 4 recorded); sub-block flats composed by
   `bmt.daggerfall.rmb.subblock-flat/1`.
-- `DaggerfallRmbSceneFlatPlan` (`bmt.daggerfall.rmb.flat-roles/1`): what the engine draws in its default state (marker
-  option off, by day): TEXTURE.199 markers kept in the `bmt.daggerfall.rmb.markers` row (never billboards), person flats
-  and skipped words kept native, archives 502 to 504 and 510 drawn from the climate's nature archive
+- `DaggerfallRmbSceneFlatPlan` (`bmt.daggerfall.rmb.flat-roles/2` since B12): what the engine draws in its default state
+  (marker option off, by day, entered in play): TEXTURE.199 markers kept in the `bmt.daggerfall.rmb.markers` row (never
+  billboards), skipped words kept native, archives 502 to 504 and 510 drawn from the climate's nature archive
   (`DaggerfallRmbClimate`, `bmt.daggerfall.rmb.climate/1`; a block read alone takes the presentation default 231 dry),
   sub-block flats drawn by their own style (TEXTURE.210 full bright).
+- Person objects (section 12; `DaggerfallPersonFlats`, `bmt.daggerfall.persons/1`, B12): a block flat with a faction word
+  is drawn as the person FALL.EXE makes of it, the flat's own texture at the flat's position under the flat's identity
+  (`misc/flat:k`), unless its texture word is 0 or 0xFFFF; the `bmt.daggerfall.rmb.persons` row lists each with its
+  faction, positions and what the FLATS.CFG gate would do (`Parental`, `Never`, `Unlisted`, or `Unknown` when FLATS.CFG
+  cannot be read, which the scene reads through the companion resolver only when a person exists); the
+  `bmt.daggerfall.scene.rmb-persons` diagnostic counts them. The scene shows a location entered in play with no
+  DAGGER.GRD, where the gate hides nobody.
+- Model texture variants (section 12; `Core/Formats/Daggerfall/DaggerfallTextureVariants`,
+  `bmt.daggerfall.texture-variants/1`, B12): every mesh of the scene is read in an exterior context of the climate set's
+  value and the weather byte of the app option `bmt.daggerfall.weather` (absent: not 5), so each plane draws the TEXTURE
+  set sub_145CD picks (under the presentation default 231 a stored 002 draws 302 and a stored 112 draws 312); material
+  rows carry `drawnArchive`, the `bmt.xngine.texture-variant` diagnostic lists the remaps and the presentation row
+  states the context (`weather`, `textureVariants`). The climate's digit and class tables live there alone;
+  `DaggerfallRmbClimate` reads them for the ground set.
 - `DaggerfallRmbSceneGround` (`bmt.daggerfall.rmb.ground/1`, `bmt.daggerfall.rmb.scenery/1`): one ground document per
   scene, per placed block a node of its stamped tiles (flat at H = 0, one unit south of Z0, the north-west / south-east
   diagonal, textured from the climate's ground set through the XnGine texture resolution, oriented by the two jump
@@ -284,10 +306,79 @@ centre (section 5). North row: unshifted (103 of 195 tiles equal) and shifted no
 ## 11. Not established
 
 The location's absolute terrain height (the flattened `avg` depends on WOODS.WLD and the per-cell midpoint displacement
-`sub_c355d`); the tiles under 0xFF ground bytes; what `sub_845f1` creates from the 75 person flats; the full night-light
-formula (`sub_136ad8`, `sub_c5280`); climate and weather texture variants of models (`sub_85407`, the key's high bits, not
-read); the autotiler's timing during a walk; the 62-texel span per tile (derived from the 0x3E00 step, not emulated);
-the flatten rectangle's coverage of every city object (investigator only); whether interior object sets go through
-`sub_84a7c`; the north-row branch's scenery half on data (no retail north-row block stamps a scenery byte). Of the running
-game, this document cites only the ground stamp as the Daggerfall city capture observed it (section 5.1; an investigator
-report, not independently verified).
+`sub_c355d`); the tiles under 0xFF ground bytes; the full night-light formula (`sub_136ad8`, `sub_c5280`); the
+autotiler's timing during a walk; the 62-texel span per tile (derived from the 0x3E00 step, not emulated); the flatten
+rectangle's coverage of every city object (investigator only); whether interior object sets go through `sub_84a7c`; the
+north-row branch's scenery half on data (no retail north-row block stamps a scenery byte). Of B5 (section 12): the '?'
+persons' hiding at a save-load build is measured only on interior persons (an exterior capture, the B5 report's C2, would
+observe the coven witches); weather 5 and the interior (environment 2) texture rule are read and emulated, never observed
+at run time; the stale table of a climate-227 dungeon is read and emulated only. Of the running game, this document cites
+the ground stamp as the Daggerfall city capture observed it (section 5.1; an investigator report, not independently
+verified) and B5's two captures (section 12; independently verified).
+
+## 12. Person objects and model texture variants (B5, 2026-10-09)
+
+Read from FALL.EXE 1.07 and the 1.0 CD, emulated, measured on the Privateer's Hold and Daggerfall city captures and
+independently verified (the receipts above; the verifier's wording wins). `sub_845f1` and `sub_85407`, "not read" until
+then, are read.
+
+**Person objects** (`sub_845f1` with ecx = 0, 0x84711; `sub_1e928` 0x1EAE4..0x1EB2C): a block flat whose word +0xE is
+not 0 becomes a kind-8 person with a 3-byte payload, a counter-A serial, the flat's texture word at +0x1B and that word
+as its faction (a faction of 0 takes `0x187D30[region]`), at the flat's composed position (X0 + x, H + y, Z0 + z); the
+block flat's texture is zeroed and the misc-flat loop also skips it (0x83DA6). `sub_830c7`'s kind-8 branch
+(0x8352A..0x83592) skips texture words 0 and 0xFFFF and otherwise draws `sub_154d00(x, y, z, texture, frame -1, mode 4,
+0x100)`, the arguments a misc flat outside TEXTURE.210 gets by day and by night, with no time test; kind 8 has no handler
+in `sub_7d819`, so a person never moves. Retail: 75 persons in 15 blocks, the 74 witches of the 14 covens (TEXTURE.179,
+WITCAA00..13, factions 419..432) and the old man of SHRIAA00 (181 #2, faction 813), a block 475 shrines and monuments
+use; no other exterior people record exists, and Daggerfall city holds none.
+
+**The FLATS.CFG gate** (`sub_845f1` 0x84756..0x84782): the texture is zeroed when the texture's FLATS.CFG entry has bit 1
+of byte +6 (`sub_503ad` sets it for a flag line starting with '?', 0x5043F..0x5044B, and bit 0 for '2') and the options
+word `[[0x195BF8]]` has bit 2. Bit 2 is set when DAGGER.GRD exists (game_init 0x4F397..0x4F3AA, `sub_7a983`
+0x7AE0A..0x7AE31; neither the Steam nor the pilot tree holds one), and in effect while a location is built during a save
+load: the loader frees the old trees and builds the location before `sub_7a02a` re-points `[0x195BF8]` (0x7A164), so the
+build reads a stale word (0x4157 and the free fill 0x9696 were captured, both with bit 2). Measured in the city capture:
+41 of 41 '?' persons (interior people records) have texture 0, 0 of the other 338. 27 of the 75 exterior persons carry
+'?' (179 #0 x 16, 179 #1 x 11). A texture FLATS.CFG does not list makes `sub_504d8` return 0 and the gate read byte 6 of
+linear address 0 (0x70 under DOSBox-X: never hidden there); every exterior person is listed. `sub_503ad` loads
+FLATS.CFG into 0x28-byte entries at 0x1918D4 keyed `archive << 7 | record`, and `sub_504d8` (0x504D8..0x5053F) searches
+them in file order and answers the first match. The retail file holds 214 six-line entries, 206 distinct keys (the
+verifier's "206 entries") and 21 '?' flag lines; 199 #16 is listed three times.
+
+**Model texture variants** (`sub_85163`, `sub_85407`, `sub_14518`, `sub_145cd`): the model cache is keyed by
+`(climate << 2 | weather) << 17 | id`; on a miss `sub_85407` loads the record and `sub_14518` sets the digit
+`[0x190CE4]` = `0x17CA0A[climate - 224]` (the ocean 223 stored as 228; the same digit the ground set uses, section 5) and
+the class from `0x179D74[climate]` (the weather byte is `0x195E2A[class]`), and rewrites each plane's set as
+`sub_145cd(set, record)`, the record kept. With s = set % 100:
+
+| Environment `[0x1789FA]` | Rule |
+|---|---|
+| 1 exterior | s in {2, 7, 9, 12, 14, 17, 26, 35, 38, 42, 58, 61, 64, 69, 74} (0x179970) becomes digit x 100 + s, plus 1 when the weather byte is 5 and s is not 74; s = 74 with a record above 2 is kept; others kept |
+| 2 interior | s in {11, 16, 19, 20, 22, 23, 24, 28, 37, 40, 44, 60, 63, 66, 74} (0x17998E) becomes digit x 100 + s (74 as above), no weather term |
+| 3 dungeon | s = 74: digit x 100 + 74 up to record 2, kept above; the sets 119, 120, 122, 123 and 124 (0x17995C) take the five words at 0x179966; 168 becomes digit x 100 + 68; others kept |
+
+The dungeon's words come from `sub_1478f` (enter_dungeon, 0x86909): d = `0x17CA0A[class]` (the class, not the climate
+index); when d is 1 (climate 227) the previous dungeon's words stay (119, 120, 122, 123, 124 at game start); otherwise
+`srand(location id)` and five words r + `0x179954[d]`, r = rand() % 5 with 2 read as 4 (bases 19, 119, 319, 419, and for
+d = 4 the word one past the table, 119), then `srand(rand())`. Watcom's rand: s = s x 0x41C64E6D + 0x3039, the draw
+(s >> 16) & 0x7FFF. Measured: Privateer's Hold (location 50050; the captured climate byte 231 equals CLIMATE.PAK at its
+location origin by section 5's lookup, column 110, row 158, whose northern neighbour reads 223; class 5) gives
+23, 22, 19, 22, 20, the captured words (indexing by the climate index would give 423, 422, 419, 422, 420); the rule
+predicts the cached models' planes 1,916 of 1,916 there (no remap 1,029; the digit by class 1,888; the environment swapped
+1,041) and 2,840 of 2,840 in Daggerfall city (exterior, digit 3, weather 3: 112 to 312, 114 to 314, 126 to 326, 142 to
+342, 158 to 358, 164 to 364, 169 and 69 to 369, 74 to 374; no remap 1,899; weather 5 assumed 1,830). The verifier's
+transcription of `sub_145cd` equals the shipped routine on 81,920 of 81,920 inputs, and a Python transcription of
+`sub_1478f` equals it on 400 of 400 (location, climate) pairs. The 1.0 CD's routines and tables are identical (its
+`sub_85407` adds a log call).
+
+In BMT (B12): `Core/Formats/Daggerfall/DaggerfallTextureVariants` (`bmt.daggerfall.texture-variants/1`) is the one
+place the rule and its tables live, and every path that textures a Daggerfall model in a context goes through it: the
+scene readers through the XnGine model reader, the legacy `classic block export`, `classic dungeon export` and level
+preview through `DaggerfallMeshTextureSource`. An RMB scene is an exterior of its climate set's value under the
+`bmt.daggerfall.weather` option (absent: not 5); an RDB block read alone a dungeon of the presentation default 231 with
+the game-start table (119 to 124 kept; 74 and 168 still remapped); a dungeon reads CLIMATE.PAK at its record's location
+origin (the int32s at header +7 and +15, through `DaggerfallRmbClimate.PakCell`; that FALL.EXE takes the dungeon's
+climate byte there is inferred, measured equal on Privateer's Hold alone), 231 when the overlay is unavailable or holds
+no climate, and `sub_1478f`'s table for its location id (the game-start table for climate 227, whose stale table one read
+cannot know). A mesh read alone keeps its stored sets; no BMT path draws an interior yet, so the interior rule has no
+caller.

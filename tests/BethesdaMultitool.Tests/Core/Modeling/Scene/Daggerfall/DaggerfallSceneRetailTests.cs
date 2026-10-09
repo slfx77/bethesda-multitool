@@ -30,7 +30,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///     oracle), never C# output. The counts pinned here are the oracle's (2026-10-09, receipt
 ///     <c>TestOutput/daggerfall-dungeon-70300-20261009/receipts/daggerfall_scene_oracle_v4.json</c>): 22,883 of the 22,961
 ///     models placed by the blocks read alone (78 sit in lists FALL.EXE never loads, and a block alone deletes nothing),
-///     Privateer's Hold 365 of 365, and over every dungeon 7,214 grid deletions in 3,446 dungeons.
+///     Privateer's Hold 365 of 365, and over every dungeon 7,214 grid deletions in 3,446 dungeons. Since B12 (2026-10-09)
+///     the oracle's placed TEXTURE.199 ("editor") flats are FALL.EXE's markers (B5, read and verified): the C# scene keeps
+///     each as a markers-row entry at the oracle's true translation and never as a node, and a record-10 flat outside the
+///     dungeon's start slot is no marker at all; the counts derived for that from the same receipt (read-only probe,
+///     2026-10-09) are pinned beside the oracle's and recomputed here from its rows.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -38,10 +42,12 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///         have its own C# native row (<see cref="DaggerfallSceneNativeState.PlacementsKind" />,
 ///         <see cref="DaggerfallSceneNativeState.FlatsKind" />, <see cref="DaggerfallSceneNativeState.LightsKind" />, keyed by
 ///         the dungeon slot and the object's ordinal) with the oracle's list, loaded flag, offset, position and resource
-///         fields (a model's deleted flag too), and the C# rows may hold nothing more; the object, model, flat, editor and
+///         fields (a model's deleted flag too), and the C# rows may hold nothing more; the object, model, flat, marker and
 ///         light totals count those matched C# rows. A placed model or flat (loaded, resolved and not deleted) also needs its
-///         identity's root with the true matrix (1e-6), an object FALL.EXE never loads or deletes must have no root, and a
-///         light's
+///         identity's root with the true matrix (1e-6); a TEXTURE.199 flat the oracle places needs no root and either a
+///         <see cref="DaggerfallSceneNativeState.MarkersKind" /> entry whose document position is the oracle's true
+///         translation, or, for a record-10 flat outside the start slot, no entry at all; an object FALL.EXE never loads or
+///         deletes must have no root, and a light's
 ///         <c>documentPosition</c> must equal both the oracle's 4x4 result and the closed form 256 (x + 2048 X, -y,
 ///         2048 - z - 2048 Z) worked out here from the oracle row and its block's cell. A dungeon's record row must list
 ///         the oracle's cells, every slot resolved, with one placements row per used slot.
@@ -53,7 +59,11 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///         z = 1024 plane, the Z-not-negated one exactly those in slots whose Z index is non-zero, the Y-unnegated one
 ///         exactly the models whose Y % 1024 != 0, and the per-placement mirror (right factor F, the representation staged
 ///         before the proper reader) every placed model and no flat or light, so a count check alone could not tell the
-///         readings apart. The lights the Z-not-negated reading moves (16, 249, 247 and 91 in the four dungeons) are what
+///         readings apart. A marker counts where a reading moves its document position (the oracle's readings change only
+///         a TEXTURE.199 placement's translation, never its linear part); a record-10 flat with no marker counts nowhere,
+///         so a dungeon's pinned counts are the oracle's minus the record-10 flats each reading moves outside the start slot
+///         (Scourg Barrow 7 and 8 for the Z-not-negated and mirror-omitted readings, Wayrest 6 and 8, Tower Kingsley 2 and
+///         3; worked out here from the oracle's rows as well). The lights the Z-not-negated reading moves (16, 249, 247 and 91 in the four dungeons) are what
 ///         make the light check reach a non-zero grid cell. The grid deletion is compared row by row through each model's
 ///         deleted flag, which the oracle works out from the slot text with its own C atoi (12 deleted rows in Scourg
 ///         Barrow, Wayrest and Tower Kingsley; none in Privateer's Hold, whose one 70300 sits in its origin block). Measured
@@ -93,12 +103,16 @@ public sealed class DaggerfallSceneRetailTests
     /// <summary>
     ///     All 187 RDB blocks: 39,467 objects as C# rows, 22,883 of the 22,961 models placed (the 78 in lists FALL.EXE never
     ///     loads kept as native rows; a block read alone has no grid entry, so none is deleted, the 143 loaded 70300 records
-    ///     included) and 12,238 of 12,238 flats (4,475 editor flats in the editor layer), 4,268 light rows
-    ///     at the oracle's positions, every matrix the oracle's, the controls disagreeing on exactly 16,600 (rotation
-    ///     multiplied), 35,033 (mirror omitted), 11,338 (the Y rotation unnegated: exactly the placed models whose
-    ///     Y % 1024 != 0) and 22,883 (the per-placement mirror: every placed model) placements and on 0, 4,214, 0 and 0
-    ///     lights, 336 distinct flat sprites (74 scaled, none wrapping), each block's pre-pass the oracle's counts, and no
-    ///     pixel decoded by inspection.
+    ///     included), 7,763 flats placed and the 4,475 TEXTURE.199 flats as marker rows at the oracle's translations (a block
+    ///     read alone keeps its record-10 flats too; 12,238 billboards before B12), 4,268 light rows at the oracle's
+    ///     positions, every matrix the oracle's, the controls disagreeing on exactly 16,600 (rotation multiplied), 35,033
+    ///     (mirror omitted), 11,338 (the Y rotation unnegated: exactly the placed models whose Y % 1024 != 0) and 22,883
+    ///     (the per-placement mirror: every placed model) placements and markers and on 0, 4,214, 0 and 0 lights, 327
+    ///     distinct flat sprites (the 336 placed records less TEXTURE.199's nine; 74 scaled, none wrapping), each block's
+    ///     pre-pass the oracle's counts (the pre-pass still counts the markers, an upper bound), no pixel decoded by
+    ///     inspection, and (B12, read-only Python census of the same BLOCKS.BSA, agreeing with the B5 verifier's receipt
+    ///     v22) the persons rows holding the 79 loaded flats outside TEXTURE.199 whose byte +0xA is 0x1D, all drawn, 3 of
+    ///     them gated by FLATS.CFG's '?' flag, 39 with a texture FLATS.CFG does not list and 37 listed without the flag.
     /// </summary>
     [Fact]
     public async Task AllRdbBlocks_MatchTheIndependentOracle()
@@ -129,8 +143,9 @@ public sealed class DaggerfallSceneRetailTests
                     cancellationToken: cancellationToken).Document;
                 Assert.Equal(expected.GetProperty("sha256").GetString(), document.SourceProvenance!.Sha256);
                 var rows = expected.GetProperty("placements");
-                Compare(document, rows, cells, BlockReadings, totals, name);
+                Compare(document, rows, cells, new HashSet<int>(), BlockReadings, totals, name);
                 CompareSprites(document, rows, sprites, totals, name);
+                CountPersons(document, totals);
                 var block = DaggerfallSceneBlock.Parse(bytes, name);
                 Assert.Equal(ExpectedPrePass(expected, rows, 1, 0),
                     DaggerfallSceneMemory.Measure([new DaggerfallScenePlacedBlock(null, block, 0, 0)], true,
@@ -139,8 +154,9 @@ public sealed class DaggerfallSceneRetailTests
             }
 
             var summary = oracle.RootElement.GetProperty("summary");
-            Assert.Equal((187, 39467, 22883, 12238, 4475, 4268),
-                (blocks, totals.Objects, totals.Models, totals.Flats, totals.Editor, totals.Lights));
+            Assert.Equal((187, 39467, 22883, 7763, 4475, 4268),
+                (blocks, totals.Objects, totals.Models, totals.Flats, totals.Markers, totals.Lights));
+            Assert.Equal(0, totals.NotCreated);
             Assert.Equal(78, totals.Unloaded);
             Assert.Equal(0, totals.Deleted);
             Assert.Equal(summary.GetProperty("blockObjects").GetInt32(), totals.Objects);
@@ -149,8 +165,10 @@ public sealed class DaggerfallSceneRetailTests
             Assert.Equal(Counts(summary.GetProperty("blockLightControlDisagreements"), BlockReadings),
                 totals.LightDisagreements);
             Assert.Equal(new[] { 0, 4214, 0, 0 }, totals.LightDisagreements);
-            Assert.Equal((336, 74, 0), (totals.Sprites.Count, totals.ScaledSprites.Count, totals.FallbackSprites.Count));
+            Assert.Equal((327, 74, 0), (totals.Sprites.Count, totals.ScaledSprites.Count, totals.FallbackSprites.Count));
             Assert.Equal(0, spy.Calls);
+            Assert.Equal((79, 3, 39, 37), (totals.PersonGates.Values.Sum(), totals.PersonGates.GetValueOrDefault("Parental"),
+                totals.PersonGates.GetValueOrDefault("Unlisted"), totals.PersonGates.GetValueOrDefault("Never")));
         }
     }
 
@@ -161,9 +179,12 @@ public sealed class DaggerfallSceneRetailTests
     ///     Wayrest (21 blocks, the most placements, one block used twice; 1,789 of 1,802, seven unloaded and six deleted)
     ///     and Tower Kingsley (13 blocks; 835 of 851, thirteen unloaded and three deleted: W0000021 at (1, -2), W0000020 at
     ///     (1, -1) and N0000056 at (1, 0), while the 70300 of its origin block W0000021 is placed), each object a C# row
-    ///     matching the oracle (its deleted flag included), each placement and light at the oracle's place, the record row
-    ///     listing the oracle's cells, each wrong reading disagreeing on exactly the oracle's counts, and the dungeon's
-    ///     memory pre-pass the oracle's counts.
+    ///     matching the oracle (its deleted flag included), each placement, marker and light at the oracle's place, the
+    ///     record row listing the oracle's cells, each wrong reading disagreeing on exactly the oracle's counts less the
+    ///     record-10 flats outside the start slot it moves (no marker exists for them), and the dungeon's memory pre-pass
+    ///     the oracle's counts. Since B12 the TEXTURE.199 flats are marker rows (Privateer's Hold 56 of its 186 placed
+    ///     flats, Scourg Barrow 244 of 683 with 8 record-10 flats outside the start slot, Wayrest 255 of 708 with 8, Tower
+    ///     Kingsley 181 of 348 with 3).
     /// </summary>
     /// <param name="path">The dungeon's entry path.</param>
     /// <param name="blocks">Its used slots.</param>
@@ -171,8 +192,9 @@ public sealed class DaggerfallSceneRetailTests
     /// <param name="models">
     ///     Its placed models (every one resolves; those FALL.EXE never loads or deletes are not placed).
     /// </param>
-    /// <param name="flats">Its placed flats.</param>
-    /// <param name="editor">Its editor flats.</param>
+    /// <param name="flats">Its placed flats (billboards: every flat but TEXTURE.199's).</param>
+    /// <param name="markers">Its TEXTURE.199 flats kept as marker rows.</param>
+    /// <param name="notCreated">Its TEXTURE.199 record-10 flats outside the start slot (no marker, no node).</param>
     /// <param name="lights">Its lights.</param>
     /// <param name="unloaded">Its objects in lists FALL.EXE never loads (native rows, not drawn).</param>
     /// <param name="deleted">Its models FALL.EXE deletes off the grid origin (native rows, not drawn).</param>
@@ -186,14 +208,14 @@ public sealed class DaggerfallSceneRetailTests
     /// <param name="lightsGridZNotNegated">Lights the Z-not-negated reading moves (those in a non-zero Z cell).</param>
     /// <param name="lightsMirrorOmitted">Lights the mirror-omitted reading moves.</param>
     [Theory]
-    [InlineData(PrivateersHold, 5, 622, 365, 186, 56, 71, 0, 0, 280, 115, 549, 204, 365, 16, 71)]
-    [InlineData("Dragontail Mountains/Scourg Barrow", 22, 2415, 1431, 683, 244, 297, 1, 3, 1132, 1734, 2106, 751,
+    [InlineData(PrivateersHold, 5, 622, 365, 130, 56, 0, 71, 0, 0, 280, 115, 549, 204, 365, 16, 71)]
+    [InlineData("Dragontail Mountains/Scourg Barrow", 22, 2415, 1431, 439, 236, 8, 297, 1, 3, 1132, 1727, 2098, 751,
         1431, 249, 296)]
-    [InlineData("Wayrest/Wayrest", 21, 2829, 1789, 708, 255, 319, 7, 6, 1386, 1736, 2485, 885, 1789, 247, 314)]
-    [InlineData("Wrothgarian Mountains/Tower Kingsley", 13, 1351, 835, 348, 181, 152, 13, 3, 652, 707, 1176, 437, 835,
-        91, 145)]
+    [InlineData("Wayrest/Wayrest", 21, 2829, 1789, 453, 247, 8, 319, 7, 6, 1386, 1730, 2477, 885, 1789, 247, 314)]
+    [InlineData("Wrothgarian Mountains/Tower Kingsley", 13, 1351, 835, 167, 178, 3, 152, 13, 3, 652, 705, 1173, 437,
+        835, 91, 145)]
     public async Task Dungeons_MatchTheIndependentOracle(string path, int blocks, int objects, int models, int flats,
-        int editor, int lights, int unloaded, int deleted, int rotationMultiplied, int gridZNotNegated,
+        int markers, int notCreated, int lights, int unloaded, int deleted, int rotationMultiplied, int gridZNotNegated,
         int mirrorOmitted, int yRotationUnnegated, int placementMirrored, int lightsGridZNotNegated,
         int lightsMirrorOmitted)
     {
@@ -215,26 +237,32 @@ public sealed class DaggerfallSceneRetailTests
             var document = DaggerfallSceneTestSupport.ReadDungeon(record, new Dictionary<string, byte[]>(), codec: spy,
                 resolver: companions.ResolveAsync, cancellationToken: cancellationToken).Document;
             var cells = Cells(expected);
+            var startSlots = StartSlots(expected);
             var rows = expected.GetProperty("placements");
             var totals = new Totals(DungeonReadings.Length);
-            Compare(document, rows, cells, DungeonReadings, totals, path);
+            Compare(document, rows, cells, startSlots, DungeonReadings, totals, path);
             CompareSprites(document, rows, oracle.RootElement.GetProperty("sprites"), totals, path);
             CompareRecordRow(document, expected, path);
 
             Assert.Equal(blocks, expected.GetProperty("blocks").GetArrayLength());
             Assert.Equal(blocks,
                 document.NativeStates.Count(static row => row.Kind == DaggerfallSceneNativeState.PlacementsKind));
-            Assert.Equal((objects, models, flats, editor, lights, unloaded, deleted),
-                (totals.Objects, totals.Models, totals.Flats, totals.Editor, totals.Lights, totals.Unloaded,
-                    totals.Deleted));
+            Assert.Equal(blocks,
+                document.NativeStates.Count(static row => row.Kind == DaggerfallSceneNativeState.MarkersKind));
+            Assert.Equal((objects, models, flats, markers, notCreated, lights, unloaded, deleted),
+                (totals.Objects, totals.Models, totals.Flats, totals.Markers, totals.NotCreated, totals.Lights,
+                    totals.Unloaded, totals.Deleted));
             Assert.Equal(expected.GetProperty("counts").GetProperty("deletedModels").GetInt32(), totals.Deleted);
+            Assert.Equal(expected.GetProperty("counts").GetProperty("editorFlats").GetInt32(), markers + notCreated);
             Assert.Equal(new[] { rotationMultiplied, gridZNotNegated, mirrorOmitted, yRotationUnnegated, placementMirrored },
                 totals.Disagreements);
-            Assert.Equal(Counts(expected.GetProperty("controlDisagreements"), DungeonReadings), totals.Disagreements);
+            var oracleCounts = Counts(expected.GetProperty("controlDisagreements"), DungeonReadings);
+            var notCreatedMoves = NotCreatedMoves(rows, startSlots, DungeonReadings);
+            Assert.Equal(oracleCounts.Zip(notCreatedMoves, static (all, moved) => all - moved), totals.Disagreements);
             Assert.Equal(new[] { 0, lightsGridZNotNegated, lightsMirrorOmitted, 0, 0 }, totals.LightDisagreements);
             Assert.Equal(Counts(expected.GetProperty("lightControlDisagreements"), DungeonReadings),
                 totals.LightDisagreements);
-            Assert.Equal(expected.GetProperty("distinctFlatTextures").GetInt32(), totals.Sprites.Count);
+            Assert.Equal(DrawnSprites(rows).Count, totals.Sprites.Count);
             Assert.Equal(0, spy.Calls);
 
             Assert.True(DaggerfallDungeonRecord.TryParse(record, out var parsed, out var reason), reason);
@@ -250,7 +278,8 @@ public sealed class DaggerfallSceneRetailTests
     }
 
     /// <summary>
-    ///     Privateer's Hold read for conversion: every flat sprite it places (41) is bound to an image whose PNG indices are
+    ///     Privateer's Hold read for conversion: every flat sprite it places (33, the oracle's 41 placed records less its
+    ///     eight TEXTURE.199 markers, which are no billboards since B12) is bound to an image whose PNG indices are
     ///     the gate-1c texture oracle's frame 0 byte for byte, whose PLTE is ART_PAL.COL's 768 RGB bytes, which carries the
     ///     index-0 tRNS chunk, and whose Original is the record's exact byte range; a single-frame record has a standard
     ///     payload and a multi-frame one a frame-0 derivation; every other image (a placed mesh's texture) carries no tRNS;
@@ -280,7 +309,8 @@ public sealed class DaggerfallSceneRetailTests
             var flatImages = new Dictionary<int, string>();
             foreach (var row in expected.GetProperty("placements").EnumerateArray())
             {
-                if (row.GetProperty("type").GetString() != "flat" || !row.GetProperty("placed").GetBoolean())
+                if (row.GetProperty("type").GetString() != "flat" || !row.GetProperty("placed").GetBoolean() ||
+                    row.GetProperty("editor").GetBoolean())
                 {
                     continue;
                 }
@@ -295,7 +325,8 @@ public sealed class DaggerfallSceneRetailTests
                 flatImages[image] = name;
             }
 
-            Assert.Equal(expected.GetProperty("distinctFlatTextures").GetInt32(), flatImages.Values.Distinct().Count());
+            Assert.Equal(DrawnSprites(expected.GetProperty("placements")).Count, flatImages.Values.Distinct().Count());
+            Assert.Equal(33, flatImages.Values.Distinct().Count());
             for (var index = 0; index < document.Images.Count; index++)
             {
                 var imageSource = document.Images[index].Source!;
@@ -327,8 +358,74 @@ public sealed class DaggerfallSceneRetailTests
     }
 
     /// <summary>
+    ///     Privateer's Hold's meshes draw the TEXTURE sets FALL.EXE drew in the B5 capture: CLIMATE.PAK holds 231 at the
+    ///     dungeon's origin and sub_1478f's table for location 50050 is 23, 22, 19, 22, 20 (the captured words), so every
+    ///     plane stored in the wall sets 120, 122 and 124 draws 22, 19 and 20, and the capture's other remaps, 74 to 374 and
+    ///     168 to 368, are present; every (stored, drawn) pair of the scene obeys the B5 verifier's transcription of
+    ///     sub_145CD (restated here) for a dungeon of digit 3 and that table.
+    /// </summary>
+    [Fact]
+    public async Task PrivateersHold_WallsDrawTheSetsTheGameDrew()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var arena2 = RealAssetPaths.Classics.Daggerfall();
+        Assert.SkipWhen(arena2 is null, RealAssetPaths.SkipMessage("Daggerfall (ARENA2)"));
+        var mapsPath = Path.Combine(arena2, "MAPS.BSA");
+        Assert.SkipWhen(!File.Exists(mapsPath), RealAssetPaths.SkipMessage("MAPS.BSA"));
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var source = DaggerfallDungeonSource.TryOpen(mapsPath);
+        Assert.NotNull(source);
+        var record = await ReadEntryAsync(source, PrivateersHold);
+        await using var companions = ClassicModelCompanions.OpenDataRoots([arena2],
+            Bs6SceneMemory.MeshCompanionAllowance);
+        var document = DaggerfallSceneTestSupport.ReadDungeon(record, new Dictionary<string, byte[]>(),
+            resolver: companions.ResolveAsync, cancellationToken: cancellationToken).Document;
+
+        using (var meshes = JsonDocument.Parse(Assert.Single(document.NativeStates,
+                   static row => row.Kind == DaggerfallSceneNativeState.MeshesKind).PayloadJson))
+        {
+            var variants = meshes.RootElement.GetProperty("textureVariants");
+            Assert.Equal(("Dungeon", 231, 3), (variants.GetProperty("environment").GetString(),
+                variants.GetProperty("climate").GetInt32(), variants.GetProperty("digit").GetInt32()));
+            Assert.Equal([23, 22, 19, 22, 20],
+                variants.GetProperty("table").EnumerateArray().Select(static word => word.GetInt32()));
+        }
+
+        var materials = DaggerfallSceneTestSupport.MaterialArchives(document);
+        var pairs = materials.Select(static row => (row.Stored, row.Drawn)).Distinct().ToList();
+        Assert.Superset(new HashSet<(int, int)>([(120, 22), (122, 19), (124, 20), (74, 374), (168, 368)]),
+            pairs.ToHashSet());
+        Assert.All(materials.Where(static row => row.Stored is 120 or 122 or 124),
+            static row => Assert.Equal(row.Stored switch { 120 => 22, 122 => 19, _ => 20 }, row.Drawn));
+        int[] table = [23, 22, 19, 22, 20];
+        Assert.All(materials, row => Assert.Equal(DungeonRule(row.Stored, row.Record, 3, table), row.Drawn));
+    }
+
+    /// <summary>
+    ///     The B5 verifier's transcription of sub_145CD in a dungeon (environment 3), restated: s = 74 draws digit x 100 + 74
+    ///     up to record 2 and is kept above; 119, 120, 122, 123 and 124 take the table; 168 draws digit x 100 + 68.
+    /// </summary>
+    private static int DungeonRule(int archive, int record, int digit, int[] table)
+    {
+        if (archive % 100 == 74)
+        {
+            return record > 2 ? archive : digit * 100 + 74;
+        }
+
+        int[] sets = [119, 120, 122, 123, 124];
+        var index = Array.IndexOf(sets, archive);
+        if (index >= 0)
+        {
+            return table[index];
+        }
+
+        return archive == 168 ? digit * 100 + 68 : archive;
+    }
+
+    /// <summary>
     ///     The shell reads Privateer's Hold straight from the retail MAPS.BSA (the dungeon container, the companion-aware
-    ///     estimate, the registry): a completed 3D dungeon whose editor layer holds its 56 editor flats.
+    ///     estimate, the registry): a completed 3D dungeon whose editor layer is empty, its 56 TEXTURE.199 flats being marker
+    ///     rows since B12 (they were the layer's 56 members before).
     /// </summary>
     [Fact]
     public async Task Shell_ReadsPrivateersHoldFromMapsBsa()
@@ -345,8 +442,8 @@ public sealed class DaggerfallSceneRetailTests
         Assert.Equal(ModelInfoStatus.Completed, result.Status);
         Assert.Equal(DaggerfallDungeonSceneFormat.FormatId, result.Document!.Format);
         Assert.Equal(SceneDimension.ThreeD, BethesdaSceneWorkflow.DescribeDimension(result));
-        Assert.Equal(56, Assert.Single(result.Document.Layers,
-            static layer => layer.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor)).Members.Count);
+        Assert.Empty(Assert.Single(result.Document.Layers,
+            static layer => layer.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor)).Members);
     }
 
     /// <summary>Resolves the retail ARENA2 and the oracle receipt, or skips.</summary>
@@ -378,6 +475,87 @@ public sealed class DaggerfallSceneRetailTests
         using var copy = new MemoryStream();
         await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
         return copy.ToArray();
+    }
+
+    /// <summary>The slots whose MAPS.BSA grid entry carries the start flag, from the oracle's cells.</summary>
+    private static HashSet<int> StartSlots(JsonElement dungeon)
+    {
+        return dungeon.GetProperty("blocks").EnumerateArray().Where(static cell => cell.GetProperty("start").GetBoolean())
+            .Select(static cell => cell.GetProperty("slot").GetInt32()).ToHashSet();
+    }
+
+    /// <summary>
+    ///     Whether an oracle flat row is a TEXTURE.199 record-10 flat outside a start slot, which FALL.EXE creates no object
+    ///     for (B5); restated here from the oracle's row (record &amp; 0x1F, the engine's dispatch) and cells.
+    /// </summary>
+    private static bool IsNotCreated(JsonElement row, IReadOnlySet<int> startSlots)
+    {
+        return row.TryGetProperty("blockSlot", out var slot) && row.GetProperty("editor").GetBoolean() &&
+               (row.GetProperty("record").GetInt32() & 0x1F) == 10 && !startSlots.Contains(slot.GetInt32());
+    }
+
+    /// <summary>
+    ///     Per reading, the placed record-10 flats outside a start slot whose oracle matrix the reading moves: those the
+    ///     oracle counts and the C# scene cannot (no marker exists for them).
+    /// </summary>
+    private static int[] NotCreatedMoves(JsonElement rows, IReadOnlySet<int> startSlots, string[] readings)
+    {
+        var moved = new int[readings.Length];
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (row.GetProperty("type").GetString() != "flat" || !row.GetProperty("placed").GetBoolean() ||
+                !IsNotCreated(row, startSlots))
+            {
+                continue;
+            }
+
+            var matrices = row.GetProperty("matrix");
+            var truth = Numbers(matrices.GetProperty("true"));
+            for (var reading = 0; reading < readings.Length; reading++)
+            {
+                if (Differs(truth, Numbers(matrices.GetProperty(readings[reading]))))
+                {
+                    moved[reading]++;
+                }
+            }
+        }
+
+        return moved;
+    }
+
+    /// <summary>The distinct (archive, record) sprites of the oracle's placed flats that are no TEXTURE.199 marker.</summary>
+    private static HashSet<string> DrawnSprites(JsonElement rows)
+    {
+        return rows.EnumerateArray()
+            .Where(static row => row.GetProperty("type").GetString() == "flat" && row.GetProperty("placed").GetBoolean() &&
+                                 !row.GetProperty("editor").GetBoolean())
+            .Select(static row => SpriteName(row.GetProperty("archive").GetInt32(), row.GetProperty("record").GetInt32()))
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>The translation lanes of one of the oracle's row-major 4 x 4 matrices (its fourth column).</summary>
+    private static double[] Translation(double[] matrix)
+    {
+        return [matrix[3], matrix[7], matrix[11]];
+    }
+
+    /// <summary>The document's marker entries (every placed block's markers row) by slot (-1 alone) and ordinal.</summary>
+    private static Dictionary<(int Slot, int Ordinal), JsonElement> MarkerEntries(ModelDocument document)
+    {
+        var markers = new Dictionary<(int Slot, int Ordinal), JsonElement>();
+        foreach (var state in document.NativeStates.Where(static row => row.Kind == DaggerfallSceneNativeState.MarkersKind))
+        {
+            using var json = JsonDocument.Parse(state.PayloadJson);
+            var root = json.RootElement.Clone();
+            var slotValue = root.GetProperty("slot");
+            var slot = slotValue.ValueKind == JsonValueKind.Null ? -1 : slotValue.GetInt32();
+            foreach (var marker in root.GetProperty("markers").EnumerateArray())
+            {
+                markers.Add((slot, marker.GetProperty("ordinal").GetInt32()), marker);
+            }
+        }
+
+        return markers;
     }
 
     /// <summary>The oracle's cells of a dungeon, by slot.</summary>
@@ -423,12 +601,13 @@ public sealed class DaggerfallSceneRetailTests
 
     /// <summary>
     ///     Checks every oracle object against the C# document (see the type remarks): its own native row, its root and
-    ///     true matrix when placed, no root when not, the light's document position, and the wrong readings counted where
-    ///     they differ from what the C# reader produced by more than 1e-4.
+    ///     true matrix when placed, no root when not, a TEXTURE.199 flat's marker entry at the oracle's true translation (or
+    ///     none, for a record-10 flat outside a start slot), the light's document position, and the wrong readings counted
+    ///     where they differ from what the C# reader produced by more than 1e-4.
     /// </summary>
     private static void Compare(ModelDocument document, JsonElement rows,
-        IReadOnlyDictionary<int, (int X, int Z, string Block)> cells, IReadOnlyList<string> readings, Totals totals,
-        string label)
+        Dictionary<int, (int X, int Z, string Block)> cells, IReadOnlySet<int> startSlots,
+        string[] readings, Totals totals, string label)
     {
         var culture = CultureInfo.InvariantCulture;
         var roots = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -443,10 +622,12 @@ public sealed class DaggerfallSceneRetailTests
         }
 
         var native = NativeObjects(document);
-        var editor = Assert.Single(document.LayerSets,
-            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor)).Members.ToHashSet();
+        var markers = MarkerEntries(document);
+        Assert.Empty(Assert.Single(document.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor)).Members);
         var placed = 0;
         var matched = 0;
+        var markersMatched = 0;
         foreach (var row in rows.EnumerateArray())
         {
             var type = row.GetProperty("type").GetString()!;
@@ -495,10 +676,15 @@ public sealed class DaggerfallSceneRetailTests
 
             var identity = Identity(row,
                 type == "model" ? DaggerfallSceneComposition.ObjectPrefix : DaggerfallSceneComposition.FlatPrefix);
-            if (!placedRow)
+            if (!placedRow || (type == "flat" && row.GetProperty("editor").GetBoolean()))
             {
                 Assert.False(roots.ContainsKey(identity), where);
                 Assert.Equal(JsonValueKind.Null, actual.Row.GetProperty("identity").ValueKind);
+                if (placedRow && CompareMarker(row, markers, startSlots, readings, totals, where))
+                {
+                    markersMatched++;
+                }
+
                 continue;
             }
 
@@ -509,7 +695,7 @@ public sealed class DaggerfallSceneRetailTests
             var matrices = row.GetProperty("matrix");
             Bs6SceneTestSupport.MatrixMatches(node.LocalTransform, Numbers(matrices.GetProperty("true")));
             var lanes = Bs6SceneTestSupport.ColumnRows(node.LocalTransform);
-            for (var reading = 0; reading < readings.Count; reading++)
+            for (var reading = 0; reading < readings.Length; reading++)
             {
                 if (Differs(lanes, Numbers(matrices.GetProperty(readings[reading]))))
                 {
@@ -525,16 +711,59 @@ public sealed class DaggerfallSceneRetailTests
 
             totals.Flats++;
             Assert.NotNull(document.Nodes[Assert.Single(node.Children)].Billboard);
-            var isEditor = row.GetProperty("editor").GetBoolean();
-            Assert.Equal(isEditor, editor.Contains(index));
-            if (isEditor)
-            {
-                totals.Editor++;
-            }
         }
 
         Assert.Equal(native.Count, matched);
         Assert.Equal(roots.Count, placed);
+        Assert.Equal(markers.Count, markersMatched);
+    }
+
+    /// <summary>
+    ///     A placed TEXTURE.199 flat of the oracle against the C# markers (B5): a record-10 flat outside a start slot has no
+    ///     entry (counted as not created); any other has one entry of the oracle's record, the marker role FALL.EXE's
+    ///     dispatch gives it, and a document position equal to the oracle's true translation, counted for each reading that
+    ///     moves it (the readings change only a TEXTURE.199 placement's translation).
+    /// </summary>
+    /// <returns>True when an entry was matched.</returns>
+    private static bool CompareMarker(JsonElement row, Dictionary<(int Slot, int Ordinal), JsonElement> markers,
+        IReadOnlySet<int> startSlots, string[] readings, Totals totals, string where)
+    {
+        var slot = row.TryGetProperty("blockSlot", out var blockSlot) ? blockSlot.GetInt32() : -1;
+        var ordinal = row.GetProperty("ordinal").GetInt32();
+        if (IsNotCreated(row, startSlots))
+        {
+            Assert.False(markers.ContainsKey((slot, ordinal)), where + ": a record-10 flat outside the start slot has a marker");
+            totals.NotCreated++;
+            return false;
+        }
+
+        Assert.True(markers.TryGetValue((slot, ordinal), out var marker), where + ": no marker entry");
+        Assert.Equal(row.GetProperty("record").GetInt32(), marker.GetProperty("record").GetInt32());
+        var expectedRole = (row.GetProperty("record").GetInt32() & 0x1F) switch
+        {
+            10 => "Start",
+            11 or 18 => "Quest",
+            15 => "RandomMonster",
+            16 => "FixedMonster",
+            19 => "Treasure",
+            20 => "RandomFlat",
+            _ => "Plain"
+        };
+        Assert.Equal(expectedRole, marker.GetProperty("role").GetString());
+        var matrices = row.GetProperty("matrix");
+        var position = Numbers(marker.GetProperty("documentPosition"));
+        Assert.False(Differs(position, Translation(Numbers(matrices.GetProperty("true")))),
+            where + ": the marker's documentPosition is not the oracle's translation");
+        for (var reading = 0; reading < readings.Length; reading++)
+        {
+            if (Differs(position, Translation(Numbers(matrices.GetProperty(readings[reading])))))
+            {
+                totals.Disagreements[reading]++;
+            }
+        }
+
+        totals.Markers++;
+        return true;
     }
 
     /// <summary>
@@ -543,7 +772,7 @@ public sealed class DaggerfallSceneRetailTests
     ///     where the oracle's position under it differs from the C# one.
     /// </summary>
     private static void CompareLight(JsonElement row, JsonElement actual, (int X, int Z) cell,
-        IReadOnlyList<string> readings, Totals totals, string where)
+        string[] readings, Totals totals, string where)
     {
         totals.Lights++;
         Assert.Equal(row.GetProperty("radius").GetInt32(), actual.GetProperty("radius").GetInt32());
@@ -557,7 +786,7 @@ public sealed class DaggerfallSceneRetailTests
         Assert.False(Differs(documentPosition, closed), where + ": documentPosition is not the closed form");
         Assert.False(Differs(documentPosition, Numbers(oracle.GetProperty("true"))),
             where + ": documentPosition is not the oracle's");
-        for (var reading = 0; reading < readings.Count; reading++)
+        for (var reading = 0; reading < readings.Length; reading++)
         {
             if (Differs(documentPosition, Numbers(oracle.GetProperty(readings[reading]))))
             {
@@ -567,20 +796,16 @@ public sealed class DaggerfallSceneRetailTests
     }
 
     /// <summary>
-    ///     Each flat sprite row of the document against the oracle's sprite table: the same records as the placed flats,
-    ///     the header fields equal, and the quad FALL.EXE draws (factor (256 + ScaleX) &amp; 0xFFFF on both axes, the
-    ///     logical-shift half width, the height, the RDB lift from the signed sum), equal to the oracle's and worked out
-    ///     here; no retail sprite has a factor that wraps (0 of 336).
+    ///     Each flat sprite row of the document against the oracle's sprite table: the same records as the placed flats
+    ///     that are no TEXTURE.199 marker (a marker is no billboard and has no sprite row since B12), the header fields
+    ///     equal, and the quad FALL.EXE draws (factor (256 + ScaleX) &amp; 0xFFFF on both axes, the logical-shift half
+    ///     width, the height, the RDB lift from the signed sum), equal to the oracle's and worked out here; no retail sprite
+    ///     has a factor that wraps (0 of 336).
     /// </summary>
     private static void CompareSprites(ModelDocument document, JsonElement rows, JsonElement sprites, Totals totals,
         string label)
     {
-        var placed = rows.EnumerateArray()
-            .Where(static flat => flat.GetProperty("type").GetString() == "flat" &&
-                                  flat.GetProperty("placed").GetBoolean())
-            .Select(static flat => SpriteName(flat.GetProperty("archive").GetInt32(),
-                flat.GetProperty("record").GetInt32()))
-            .ToHashSet(StringComparer.Ordinal);
+        var placed = DrawnSprites(rows);
         var described = new HashSet<string>(StringComparer.Ordinal);
         foreach (var state in document.NativeStates.Where(static candidate =>
                      candidate.Kind == DaggerfallSceneFlats.SpriteKind))
@@ -634,6 +859,21 @@ public sealed class DaggerfallSceneRetailTests
         }
 
         Assert.True(placed.SetEquals(described), label + ": the sprite rows are not the placed flats' sprites");
+    }
+
+    /// <summary>The persons rows' entries (B5) by their FLATS.CFG gate, each one drawn.</summary>
+    private static void CountPersons(ModelDocument document, Totals totals)
+    {
+        foreach (var state in document.NativeStates.Where(static row => row.Kind == DaggerfallSceneNativeState.PersonsKind))
+        {
+            using var json = JsonDocument.Parse(state.PayloadJson);
+            foreach (var person in json.RootElement.GetProperty("persons").EnumerateArray())
+            {
+                Assert.True(person.GetProperty("drawn").GetBoolean(), person.GetRawText());
+                var gate = person.GetProperty("flatsCfg").GetProperty("gate").GetString()!;
+                totals.PersonGates[gate] = totals.PersonGates.GetValueOrDefault(gate) + 1;
+            }
+        }
     }
 
     /// <summary>The dungeon record row's slots against the oracle's cells: grid, number, family, start and block, all resolved.</summary>
@@ -758,8 +998,11 @@ public sealed class DaggerfallSceneRetailTests
         /// <summary>Placed flats.</summary>
         public int Flats { get; set; }
 
-        /// <summary>Placed editor flats.</summary>
-        public int Editor { get; set; }
+        /// <summary>Placed TEXTURE.199 flats matched to a marker entry.</summary>
+        public int Markers { get; set; }
+
+        /// <summary>Placed TEXTURE.199 record-10 flats outside a start slot (no marker, no node).</summary>
+        public int NotCreated { get; set; }
 
         /// <summary>Light rows.</summary>
         public int Lights { get; set; }
@@ -784,5 +1027,8 @@ public sealed class DaggerfallSceneRetailTests
 
         /// <summary>Distinct flat sprites whose 256 + ScaleX is not positive (FALL.EXE's 16-bit factor wraps).</summary>
         public HashSet<string> FallbackSprites { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The persons rows' entries by FLATS.CFG gate (B5).</summary>
+        public Dictionary<string, int> PersonGates { get; } = new(StringComparer.Ordinal);
     }
 }

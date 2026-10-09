@@ -30,19 +30,25 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 /// </summary>
 /// <remarks>
 ///     Census values pinned (Python, 2026-10-08): 920 RMB blocks, 113 with no sub-block, 22 of those declaring nothing and
-///     27 blocks placing no model or flat under RE-31's flat roles (their only flats editor markers or person flats); 9,005
+///     27 blocks placing no model or flat under RE-31's flat roles (their only flats editor markers or person flats; 22,
+///     exactly those declaring nothing, since B12 draws the person objects); 9,005
 ///     sub-blocks; 9,982 sub-block exterior models (981 with y != 0, none meeting 1.07's lift condition, X and Z rotation 0
 ///     on all), 158 sub-block exterior flats (157 TEXTURE.199 markers, one an object marker; one TEXTURE.210 flat drawn, in
 ///     SENT7.RMB, outside its block), 9,153 misc models (4,283 with a yaw that is not a whole turn, X rotation 0 on all, Z
 ///     rotation non-zero on WITCAA05.RMB model 7 alone) and 11,732 misc flats (11,541 drawn, 10 of them remapped to the
-///     nature archive, 116 TEXTURE.199 markers, 75 person flats), every model id in ARCH3D.BSA and every drawn sprite
+///     nature archive, 116 TEXTURE.199 markers, 75 person flats; since B12 the 75 persons are drawn too, 11,616), every
+///     model id in ARCH3D.BSA and every drawn sprite
 ///     drawable; per-block pre-pass sums (RE-31's rules, the default climate set) 12,189 distinct meshes, 2,212 flat
 ///     files, 4,611 sprites and 30,677 placements, per-block maxima 61, 9, 29 and 110 (before RE-31: 2,338 files, 4,760
 ///     sprites and 30,867 placements, when every misc flat was placed and no sub-block flat). With the ground and scenery
 ///     (package 2 of RE-31, the default climate set 231 dry: ground TEXTURE.302, nature TEXTURE.504): 230,137 tiles drawn
 ///     in 913 blocks, 5,383 left to the generated terrain, 15,040 scenery flats, no empty scene; pre-pass sums 2,212 + the
 ///     scenery's and the ground's = 3,975 flat files, 10,439 sprites and 46,630 placements, per-block maxima 61, 10, 31 and
-///     142. The probe controls (receipt <c>probe_controls.json</c>): none of the 375 other BLOCKS.BSA entries is claimed.
+///     142. With the person objects drawn (B12, 2026-10-09; read-only Python census of BLOCKS.BSA, sha256 e6b81659...0557,
+///     reproducing the sums above as its control): 3,990 flat files, 10,474 sprites and 46,705 placements, the maxima
+///     unchanged; the 75 persons in 15 blocks (WITCAA00..13 and SHRIAA00), factions 419..432 and 813, 27 of them
+///     TEXTURE.179 #0 and #1, which FLATS.CFG flags '?' (the B5 verifier's census). The probe controls (receipt
+///     <c>probe_controls.json</c>): none of the 375 other BLOCKS.BSA entries is claimed.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -58,11 +64,15 @@ public sealed class DaggerfallRmbSceneRetailTests
     ///     All 920 RMB blocks: selected through the RMB reader alone (no other BLOCKS.BSA entry claimed by it), read under
     ///     Inspection with no pixel decoded and no unresolved mesh or sprite; 9,982 sub-block models equal to the legacy
     ///     assembler's raised by 6 block units within 1e-5 (linear) and 0.1 native unit (translation), with the largest
-    ///     differences reported; 9,153 misc models at the RE-31 rotation and 11,541 drawn misc flats at their positions, the
-    ///     other misc flats without a root; the one drawn sub-block flat at the engine's composition, the 157 sub-block
-    ///     markers without a root; every block's ground (its drawable tiles, two triangles each) and scenery flats, so no
-    ///     empty scene (22 before RE-31, 27 under its flat roles without the ground); and the pre-pass sums of the census.
-    ///     Pins updated for RE-31 (2026-10-08).
+    ///     differences reported; 9,153 misc models at the RE-31 rotation and 11,616 drawn misc flats at their positions (the
+    ///     75 person objects among them since B12, each with its own texture), the other misc flats without a root; the one
+    ///     drawn sub-block flat at the engine's composition, the 157 sub-block markers without a root; every block's ground
+    ///     (its drawable tiles, two triangles each) and scenery flats, so no empty scene (22 before RE-31, 27 under its flat
+    ///     roles without the ground); the persons rows listing the 75 persons with their factions, 27 of them gated by
+    ///     FLATS.CFG's '?' flag, read from ARENA2 through the companions; every mesh material drawing the set sub_145CD
+    ///     picks under the default climate 231 (B5: digit 3, weather not 5), the remaps holding the nine of the B5 Daggerfall
+    ///     city capture (112 to 312, 114 to 314, 126 to 326, 142 to 342, 158 to 358, 164 to 364, 169 and 69 to 369, 74 to
+    ///     374); and the pre-pass sums of the census. Pins updated for RE-31 (2026-10-08) and B12 (2026-10-09).
     /// </summary>
     [Fact]
     public async Task AllRmbBlocks_Read_AndMatchTheLegacyAssembler()
@@ -106,6 +116,8 @@ public sealed class DaggerfallRmbSceneRetailTests
             var parsed = DaggerfallRmbBlock.Parse(bytes, entry.Name);
             CompareSubBlockModels(document, parsed, mesh, totals, failures);
             CompareMiscObjects(document, parsed, totals, failures);
+            ComparePersons(document, parsed, totals, failures);
+            CompareTextureVariants(document, parsed, totals, failures);
             CountBlock(document, parsed, totals, failures);
             CountGround(document, parsed, totals, failures);
             var prePass = DaggerfallRmbSceneMemory.Measure(
@@ -121,10 +133,14 @@ public sealed class DaggerfallRmbSceneRetailTests
             (totals.GroundTiles, totals.TerrainTiles, totals.BlocksWithGround, totals.Scenery));
         Assert.Equal((9982, 9153, 11732, 158, 116),
             (totals.SubBlockModels, totals.MiscModels, totals.MiscFlats, totals.SubBlockFlats, totals.EditorFlats));
-        Assert.Equal((11541, 10, 75, 0), (totals.DrawnMiscFlats, totals.RemappedFlats, totals.PersonFlats,
+        Assert.Equal((11616, 10, 75, 0), (totals.DrawnMiscFlats, totals.RemappedFlats, totals.PersonFlats,
             totals.SkippedFlats));
+        Assert.Equal((75, 27, 48, 15), (totals.PersonRows, totals.ParentalPersons, totals.NeverHiddenPersons,
+            totals.PersonFactions.Count));
         Assert.Equal((157, 1, 1), (totals.SubBlockMarkers, totals.SubBlockObjectMarkers, totals.DrawnSubBlockFlats));
-        Assert.Equal((12189, 3975, 10439, 46630),
+        Assert.Superset(new HashSet<(int, int)>([(112, 312), (114, 314), (126, 326), (142, 342), (158, 358), (164, 364),
+            (169, 369), (69, 369), (74, 374)]), totals.TextureRemaps);
+        Assert.Equal((12189, 3990, 10474, 46705),
             (totals.PrePassMeshes, totals.PrePassFlatArchives, totals.PrePassSprites, totals.PrePassPlacements));
         Assert.Equal((61, 10, 31, 142),
             (totals.MaxMeshes, totals.MaxFlatArchives, totals.MaxSprites, totals.MaxPlacements));
@@ -290,6 +306,39 @@ public sealed class DaggerfallRmbSceneRetailTests
             static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.BlockUnresolved);
     }
 
+    /// <summary>
+    ///     ARENA2\FLATS.CFG as FALL.EXE's loader and lookup take it (B5): 214 six-line entries, 206 distinct keys and 21 flag
+    ///     lines starting with '?'; the persons' textures gated as the B5 verifier's census says (TEXTURE.179 #0 and #1
+    ///     '?', 179 #2 to #4 and 181 #2 listed without it; the RDB persons' 184 #6, #12 and #33 '?', 334 #14 not listed);
+    ///     and 199#16, listed three times, answers its first caption, "Monster", as sub_504d8's linear search does (a table
+    ///     keeping the last entry would answer "Quest item").
+    /// </summary>
+    [Fact]
+    public void FlatsConfig_IsReadAsTheGameLoadsIt()
+    {
+        var (arena2, _) = Require();
+        var path = Path.Combine(arena2, DaggerfallFlatsConfig.FileName);
+        Assert.SkipWhen(!File.Exists(path), RealAssetPaths.SkipMessage(DaggerfallFlatsConfig.FileName));
+        Assert.True(DaggerfallFlatsConfig.TryParse(File.ReadAllBytes(path), out var config, out var reason), reason);
+        Assert.Equal((214, 206, 21),
+            (config.Entries.Count, config.DistinctKeys, config.Entries.Count(static entry => entry.Parental)));
+        (int Archive, int Record, bool Parental)[] persons =
+        [
+            (179, 0, true), (179, 1, true), (179, 2, false), (179, 3, false), (179, 4, false), (181, 2, false),
+            (184, 6, true), (184, 12, true), (184, 33, true)
+        ];
+        foreach (var (archive, record, parental) in persons)
+        {
+            Assert.True(config.TryGet(archive, record, out var entry));
+            Assert.Equal(parental, entry.Parental);
+        }
+
+        Assert.False(config.TryGet(334, 14, out _));
+        Assert.True(config.TryGet(199, 16, out var first));
+        Assert.Equal("Monster", first.Caption);
+        Assert.Equal("Quest item", config.Entries.Last(static entry => entry.Key == ((199 << 7) | 16)).Caption);
+    }
+
     private static (string Arena2, string BlocksPath) Require()
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -429,9 +478,10 @@ public sealed class DaggerfallRmbSceneRetailTests
     /// <summary>
     ///     Each misc model's root against the RE-31 rule worked out here (translation 256 (x, -y, -z); linear part
     ///     Q Rz(C) Rx(A) Ry(-B) Q, cos and sin of 2 pi angle / 2048 in double), each misc flat's against its translation
-    ///     alone when FALL.EXE draws it (restated here: a faction word makes a person object, archives 502 to 504 and 510
-    ///     are remapped and drawn, texture words 0 and 0xFFFF are skipped, TEXTURE.199 is a marker) and against no root
-    ///     otherwise, and each sub-block flat against the engine's composition (drawn) or no root (a marker).
+    ///     alone when FALL.EXE draws it (restated here: a faction word makes a person object of the flat's own texture, drawn
+    ///     unless its texture word is 0 or 0xFFFF (B5), archives 502 to 504 and 510 are remapped and drawn, texture words 0
+    ///     and 0xFFFF are skipped, TEXTURE.199 is a marker) and against no root otherwise, and each sub-block flat against
+    ///     the engine's composition (drawn) or no root (a marker).
     /// </summary>
     private static void CompareMiscObjects(ModelDocument document, DaggerfallRmbBlock parsed, Totals totals,
         List<string> failures)
@@ -464,7 +514,14 @@ public sealed class DaggerfallRmbSceneRetailTests
             if (flat.FactionId != 0)
             {
                 totals.PersonFlats++;
-                drawn = false;
+                drawn = flat.TextureBits is not (0 or 0xFFFF);
+                var sprite = string.Create(CultureInfo.InvariantCulture,
+                    $"TEXTURE.{flat.TextureArchive:D3}#{flat.TextureRecord}");
+                if (drawn && DaggerfallRmbSceneTestSupport.HasNode(document, identity) &&
+                    QuadName(document, identity) != sprite)
+                {
+                    failures.Add(parsed.Name + " " + identity + ": a person is not drawn with its own " + sprite);
+                }
             }
             else if (!nature && flat.TextureBits is 0 or 0xFFFF)
             {
@@ -527,6 +584,85 @@ public sealed class DaggerfallRmbSceneRetailTests
                 }
             }
         }
+    }
+
+    /// <summary>
+    ///     A block's persons rows against its misc flats (B5): one entry per flat with a faction word, in order, each with
+    ///     that faction, drawn, and gated by FLATS.CFG's '?' flag exactly when its texture is TEXTURE.179 #0 or #1 (the B5
+    ///     verifier's census of the 75: 179#0 x 16 and 179#1 x 11 carry '?'), every other person listed without it.
+    /// </summary>
+    private static void ComparePersons(ModelDocument document, DaggerfallRmbBlock parsed, Totals totals,
+        List<string> failures)
+    {
+        var expected = parsed.MiscFlats.Select(static (flat, index) => (Flat: flat, Index: index))
+            .Where(static pair => pair.Flat.FactionId != 0).ToList();
+        var rows = new List<JsonElement>();
+        foreach (var state in document.NativeStates.Where(static row => row.Kind == DaggerfallRmbSceneNativeState.PersonsKind))
+        {
+            using var json = JsonDocument.Parse(state.PayloadJson);
+            rows.AddRange(json.RootElement.GetProperty("persons").EnumerateArray().Select(static row => row.Clone()));
+        }
+
+        if (rows.Count != expected.Count)
+        {
+            failures.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{parsed.Name}: {rows.Count} person rows for {expected.Count} flats with a faction word"));
+            return;
+        }
+
+        for (var k = 0; k < rows.Count; k++)
+        {
+            var (flat, index) = expected[k];
+            var row = rows[k];
+            var identity = "misc/flat:" + index.ToString(CultureInfo.InvariantCulture);
+            var gate = row.GetProperty("flatsCfg").GetProperty("gate").GetString();
+            var parental = flat.TextureArchive == 179 && flat.TextureRecord is 0 or 1;
+            if (row.GetProperty("identity").GetString() != identity || row.GetProperty("faction").GetInt32() != flat.FactionId ||
+                !row.GetProperty("drawn").GetBoolean() || gate != (parental ? "Parental" : "Never"))
+            {
+                failures.Add(parsed.Name + " " + identity + ": person row " + row.GetRawText());
+                continue;
+            }
+
+            totals.PersonRows++;
+            totals.ParentalPersons += parental ? 1 : 0;
+            totals.NeverHiddenPersons += parental ? 0 : 1;
+            totals.PersonFactions.Add(flat.FactionId);
+        }
+    }
+
+    /// <summary>
+    ///     Each mesh material of a block read under the default climate (231, digit 3, weather not 5) against the B5
+    ///     verifier's transcription of sub_145CD in an exterior, restated here: s = stored set % 100 in {2, 7, 9, 12, 14, 17,
+    ///     26, 35, 38, 42, 58, 61, 64, 69, 74} draws 300 + s (74 only up to record 2), every other set itself. The remapped
+    ///     pairs are kept for the census, which must hold the remaps of the B5 Daggerfall city capture.
+    /// </summary>
+    private static void CompareTextureVariants(ModelDocument document, DaggerfallRmbBlock parsed, Totals totals,
+        List<string> failures)
+    {
+        int[] exterior = [2, 7, 9, 12, 14, 17, 26, 35, 38, 42, 58, 61, 64, 69, 74];
+        foreach (var (stored, record, drawn) in DaggerfallSceneTestSupport.MaterialArchives(document))
+        {
+            var s = stored % 100;
+            var expected = !exterior.Contains(s) || (s == 74 && record > 2) ? stored : 300 + s;
+            if (drawn != expected)
+            {
+                failures.Add(string.Create(CultureInfo.InvariantCulture,
+                    $"{parsed.Name}: TEXTURE.{stored:D3} record {record} draws {drawn}, not {expected}"));
+            }
+
+            if (drawn != stored)
+            {
+                totals.TextureRemaps.Add((stored, drawn));
+            }
+        }
+    }
+
+    /// <summary>The name of the quad mesh a flat's placement root holds (its sprite, <c>TEXTURE.aaa#r</c>).</summary>
+    private static string QuadName(ModelDocument document, string identity)
+    {
+        var root = DaggerfallRmbSceneTestSupport.Root(document, identity);
+        return document.Meshes[document.Nodes[Assert.Single(root.Children)].MeshIndex!.Value].Name;
     }
 
     /// <summary>
@@ -626,6 +762,16 @@ public sealed class DaggerfallRmbSceneRetailTests
         public int RemappedFlats { get; set; }
 
         public int PersonFlats { get; set; }
+
+        public int PersonRows { get; set; }
+
+        public int ParentalPersons { get; set; }
+
+        public int NeverHiddenPersons { get; set; }
+
+        public HashSet<short> PersonFactions { get; } = [];
+
+        public HashSet<(int, int)> TextureRemaps { get; } = [];
 
         public int SkippedFlats { get; set; }
 

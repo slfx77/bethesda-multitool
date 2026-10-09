@@ -133,10 +133,13 @@ internal sealed class DaggerfallTestRmbBuilder
         return this;
     }
 
-    /// <summary>Adds one of the block's own (misc) flats with a raw texture word (0 and 0xFFFF are skipped words).</summary>
-    public DaggerfallTestRmbBuilder AddMiscFlatWord((int X, int Y, int Z) position, ushort textureWord)
+    /// <summary>
+    ///     Adds one of the block's own (misc) flats with a raw texture word (0 and 0xFFFF are skipped words) and an optional
+    ///     faction word at +14.
+    /// </summary>
+    public DaggerfallTestRmbBuilder AddMiscFlatWord((int X, int Y, int Z) position, ushort textureWord, short faction = 0)
     {
-        _miscFlats.Add(new TestFlat(position, textureWord, 0));
+        _miscFlats.Add(new TestFlat(position, textureWord, faction));
         return this;
     }
 

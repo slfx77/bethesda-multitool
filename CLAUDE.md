@@ -574,8 +574,12 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 # ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
 #   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
 #   one flat ground H = 0 (FALL.EXE flattens a city's terrain): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
-#   Default state (marker option off, by day): TEXTURE.199 = editor markers (markers row, never billboards); a block flat with +0xE != 0 is
-#   a separate person object (sub_845f1, not drawn as a flat); archives 502-504/510 draw the climate's nature set, record & 0x3F.
+#   Default state (marker option off, by day, entered in play): TEXTURE.199 = editor markers (markers row, never billboards); a block
+#   flat with +0xE != 0 is a kind-8 person (sub_845f1) drawn like a misc flat with its own texture (B5; persons row; FLATS.CFG '?' hides
+#   it only under DAGGER.GRD or a save-load build); archives 502-504/510 draw the climate's nature set, record & 0x3F.
+#   ⚑ Dungeon (RDB) TEXTURE.199 flats are kind-0x22 MARKERS too (role by record & 0x1F; #10 Start exists only in the grid slot whose
+#   entry carries the 0x400 start flag; serials = root u32 +31 plus counter A from 2, or B from 0xFA00 for #11/#18), and every model
+#   plane draws sub_145CD's texture SET for its context (`DaggerfallTextureVariants`; rmb-content doc section 12). B5 + B12, 2026-10-09.
 #   ⚠ Retail sub-block flats store BLOCK-ABSOLUTE positions, so the engine's composition puts 114 of 158 outside their block: placed as the
 #   engine does and reported, never "fixed". Ground: record t & 0x3F, U/V jump tables at 2k + b0/b1 (k = t >> 6), texels 1..63 from the NW
 #   corner; ground set by climate (+1 winter, +2 rain); ⚠ block document keys carry the climate: daggerfall/rmb/<climate>-<variant>/NAME.RMB.

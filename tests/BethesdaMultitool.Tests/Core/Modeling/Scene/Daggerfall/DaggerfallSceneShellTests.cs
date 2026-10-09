@@ -36,8 +36,9 @@ public sealed class DaggerfallSceneShellTests : IDisposable
     }
 
     /// <summary>
-    ///     <c>scene info MAPS.BSA -e "Daggerfall/Test Hold"</c> reads the dungeon (two slots of one block, so two editor
-    ///     flats join the editor layer) and declares 3D; MAPDITEM.017, an entry of the archive itself, is not a dungeon.
+    ///     <c>scene info MAPS.BSA -e "Daggerfall/Test Hold"</c> reads the dungeon (two slots of one block, whose TEXTURE.199
+    ///     flat is a marker row in each slot and no node, so the editor layer stays empty; until B12 the two joined it as
+    ///     billboards) and declares 3D; MAPDITEM.017, an entry of the archive itself, is not a dungeon.
     /// </summary>
     [Fact]
     public async Task Info_OpensMapsBsaAsDungeons()
@@ -51,7 +52,7 @@ public sealed class DaggerfallSceneShellTests : IDisposable
         Assert.Equal(SceneDimension.ThreeD, BethesdaSceneWorkflow.DescribeDimension(result));
         var editor = Assert.Single(result.Document.Layers,
             static layer => layer.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
-        Assert.Equal(2, editor.Members.Count);
+        Assert.Empty(editor.Members);
         await Assert.ThrowsAsync<FileNotFoundException>(() => BethesdaSceneWorkflow.InfoAsync(maps, "MAPDITEM.017", null,
             null, AmpleMemory(), TestContext.Current.CancellationToken));
     }
@@ -125,8 +126,8 @@ public sealed class DaggerfallSceneShellTests : IDisposable
 
     /// <summary>
     ///     Writes an ARENA2 folder: BLOCKS.BSA with N0000000.RDB (a quarter-turned model of id 5090, an ordinary flat and an
-    ///     editor flat), ARCH3D.BSA with id 5090, ART_PAL.COL, TEXTURE.210, TEXTURE.199, and a MAPS.BSA whose Daggerfall
-    ///     region (017) holds "Test Hold", two slots of that block at (0, 0) and (0, -1).
+    ///     editor flat, TEXTURE.199 record 0, a plain marker), ARCH3D.BSA with id 5090, ART_PAL.COL, TEXTURE.210, TEXTURE.199,
+    ///     and a MAPS.BSA whose Daggerfall region (017) holds "Test Hold", two slots of that block at (0, 0) and (0, -1).
     /// </summary>
     private (string Maps, string Blocks) Install()
     {

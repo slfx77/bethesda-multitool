@@ -15,6 +15,7 @@ using BethesdaMultitool.Core.Formats.Tactics;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using Spectre.Console;
 using BethesdaMultitool.Core.Utils;
 
@@ -648,7 +649,8 @@ public static class ClassicCommand
         Directory.CreateDirectory(outputDir);
         var stem = new string([.. found.Name.Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
         var written = new List<string>();
-        WriteBlockGlb(arena2, outputDir, stem, assembly.Instances, assembly.Placed, [], written);
+        WriteBlockGlb(arena2, outputDir, stem, assembly.Instances, assembly.Placed, [], written,
+            DungeonTextureVariants(arena2, found.Dungeon));
 
         AnsiConsole.MarkupLine(
             "[bold]{0}[/] - {1}, {2} block(s) placed, {3} object(s)",
@@ -664,6 +666,41 @@ public static class ClassicCommand
         {
             AnsiConsole.MarkupLine("[green]Wrote[/] {0}", Markup.Escape(file));
         }
+    }
+
+    /// <summary>
+    ///     A dungeon's texture context (B5), as the dungeon scene reader takes it
+    ///     (<see cref="DaggerfallDungeonSceneModelReader.TextureVariants(DaggerfallPakFile, string, int, int, ushort)" />):
+    ///     the climate CLIMATE.PAK holds at the dungeon's origin and sub_1478f's table for its location id.
+    /// </summary>
+    private static DaggerfallTextureVariants DungeonTextureVariants(string arena2, DaggerfallDungeon? dungeon)
+    {
+        if (dungeon is null)
+        {
+            return DaggerfallTextureVariants.DungeonBlockAlone;
+        }
+
+        var path = Path.Combine(arena2, DaggerfallDungeonSceneModelReader.ClimateFileName);
+        DaggerfallPakFile? pak = null;
+        string? reason = null;
+        if (!File.Exists(path))
+        {
+            reason = path + " does not exist";
+        }
+        else
+        {
+            try
+            {
+                pak = DaggerfallPakFile.Parse(File.ReadAllBytes(path), DaggerfallDungeonSceneModelReader.ClimateFileName);
+            }
+            catch (InvalidDataException error)
+            {
+                reason = error.Message;
+            }
+        }
+
+        return DaggerfallDungeonSceneModelReader.TextureVariants(pak, reason, dungeon.OriginX, dungeon.OriginZ,
+            dungeon.LocationId);
     }
 
     private static Command CreateBlockCommand()
@@ -921,7 +958,7 @@ public static class ClassicCommand
                 {
                     var rmbScene = DaggerfallBlockSceneAssembler.Assemble(rmb.Name, rmb.SubRecords, meshes.Resolve);
                     WriteBlockGlb(dataRoot, outputDir, stem, rmbScene.Instances, rmbScene.Placed, rmbScene.MissingIds,
-                        written);
+                        written, DaggerfallTextureVariants.ExteriorDefault);
                 }
 
                 PrintRmb(rmb);
@@ -937,7 +974,7 @@ public static class ClassicCommand
                     var rdbScene = DaggerfallRdbSceneAssembler.Assemble(
                         rdb.Name, rdb.ModelReferences, rdb.AllObjects, meshes.Resolve);
                     WriteBlockGlb(dataRoot, outputDir, stem, rdbScene.Instances, rdbScene.Placed, rdbScene.MissingIds,
-                        written);
+                        written, DaggerfallTextureVariants.DungeonBlockAlone);
                 }
 
                 PrintRdb(rdb);
@@ -955,7 +992,8 @@ public static class ClassicCommand
 
     /// <summary>
     ///     Writes an assembled Daggerfall block as one textured GLB. Shared by the RMB and RDB
-    ///     paths, which produce the same instances from different assemblers.
+    ///     paths, which produce the same instances from different assemblers. Every material draws the
+    ///     TEXTURE set FALL.EXE picks in <paramref name="variants" /> (B5, the rule the scene readers apply).
     /// </summary>
     private static void WriteBlockGlb(
         string dataRoot,
@@ -964,7 +1002,8 @@ public static class ClassicCommand
         IReadOnlyList<XnGineMeshInstance> instances,
         int placed,
         IReadOnlyList<uint> missingIds,
-        List<string> written)
+        List<string> written,
+        DaggerfallTextureVariants variants)
     {
         if (instances.Count == 0)
         {
@@ -974,7 +1013,8 @@ public static class ClassicCommand
             return;
         }
 
-        var textures = new DaggerfallMeshTextureSource(dataRoot);
+        AnsiConsole.MarkupLine("[grey]Texture context: {0}[/]", Markup.Escape(variants.Describe()));
+        var textures = new DaggerfallMeshTextureSource(dataRoot, variants);
         var textured = 0;
         var outputPath = Path.Combine(outputDir, stem + ".glb");
         XnGineMeshGlbExporter.WriteScene(stem, instances, outputPath, (textureArchive, record) =>

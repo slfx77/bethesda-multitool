@@ -272,7 +272,9 @@ public sealed class DaggerfallRmbSceneModelReaderTests
     ///     pre-pass counts every model and every drawn flat, the block's own in one store and the sub-block's in a second
     ///     whose palette counts as one more file, and the ground as one more file, sprite and placement (RE-31: 2 meshes,
     ///     4 files, 3 sprites, 5 placements; neither the sub-block flat nor the ground was counted before RE-31). Inspection
-    ///     decodes no pixel, a conversion read decodes the mesh's and both sprites' records (the ground set is absent).
+    ///     decodes no pixel. Since B12 the mesh's stored TEXTURE.002 is drawn from TEXTURE.302 (the default climate 231's
+    ///     digit 3), which is also that climate's ground set, so supplying it resolves the ground too: a conversion read
+    ///     decodes the mesh's record, both sprites' records and the ground's record 0, which the ground resolves on its own.
     /// </summary>
     [Fact]
     public void UnresolvedIds_StayNative_AndInspectionDecodesNoPixel()
@@ -285,8 +287,9 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         builder.AddMiscFlat((0, 0, -10), 210, 0);
         var bytes = builder.Build();
         var spy = new XnGineTextureTestSupport.SpyCodec();
-        var document = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, DaggerfallSceneTestSupport.Companions(), codec: spy)
-            .Document;
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions["TEXTURE.302"] = DaggerfallSceneTestSupport.Sprites(0, (2, 2));
+        var document = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, companions, codec: spy).Document;
 
         Assert.Equal(0, spy.Calls);
         Assert.False(DaggerfallRmbSceneTestSupport.HasNode(document, "sub:0/model:1"));
@@ -301,9 +304,50 @@ public sealed class DaggerfallRmbSceneModelReaderTests
             [new DaggerfallRmbScenePlacedBlock(null, DaggerfallRmbSceneBlock.Parse(bytes, "TESTAA00.RMB"), 0, 0)], true);
         Assert.Equal(new DaggerfallScenePrePass(1, 0, 2, 4, 3, 5), prePass);
 
-        DaggerfallRmbSceneTestSupport.ReadBlock(bytes, DaggerfallSceneTestSupport.Companions(), ModelReadPurpose.Conversion,
-            spy);
-        Assert.Equal(3, spy.TextureDecodes);
+        var converted = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, companions, ModelReadPurpose.Conversion, spy).Document;
+        Assert.Equal(4, spy.TextureDecodes);
+        Assert.DoesNotContain(converted.Diagnostics,
+            static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.GroundUnresolved);
+    }
+
+    /// <summary>
+    ///     The meshes draw the sets FALL.EXE's sub_145CD picks in an exterior (B5): the textured mesh stores TEXTURE.002
+    ///     record 0 (s = 2, an exterior set), so under the default climate 231 (digit 3) it draws TEXTURE.302, under 224
+    ///     (digit 0) its own TEXTURE.002, and with the weather option 5 (snow) TEXTURE.303; the presentation row states the
+    ///     weather and the context, and a weather option that is no byte is refused.
+    /// </summary>
+    [Fact]
+    public void MeshTextures_DrawTheSetsTheExteriorContextPicks()
+    {
+        var builder = new DaggerfallTestRmbBuilder();
+        builder.AddMiscModel(DaggerfallRmbSceneTestSupport.OtherMeshId, (0, 0, -100));
+        var bytes = builder.Build();
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions["TEXTURE.302"] = DaggerfallSceneTestSupport.Sprites(0, (2, 2));
+        companions["TEXTURE.303"] = DaggerfallSceneTestSupport.Sprites(0, (2, 2));
+
+        var byDefault = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, companions).Document;
+        Assert.Contains("TEXTURE.302#0", DaggerfallSceneTestSupport.MaterialNames(byDefault));
+        Assert.DoesNotContain("TEXTURE.002#0", DaggerfallSceneTestSupport.MaterialNames(byDefault));
+        using (var presentation = JsonDocument.Parse(Assert.Single(byDefault.NativeStates,
+                   static row => row.Kind == DaggerfallRmbSceneNativeState.PresentationKind).PayloadJson))
+        {
+            Assert.Equal(0, presentation.RootElement.GetProperty("weather").GetInt32());
+            var variants = presentation.RootElement.GetProperty("textureVariants");
+            Assert.Equal(("Exterior", 231, 3), (variants.GetProperty("environment").GetString(),
+                variants.GetProperty("climate").GetInt32(), variants.GetProperty("digit").GetInt32()));
+        }
+
+        var desert = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, companions,
+            climate: new DaggerfallRmbClimate(224, DaggerfallRmbGroundVariant.Dry)).Document;
+        Assert.Contains("TEXTURE.002#0", DaggerfallSceneTestSupport.MaterialNames(desert));
+
+        var snow = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, companions,
+            options: new Dictionary<string, string> { [DaggerfallRmbSceneModelReader.WeatherOption] = "5" }).Document;
+        Assert.Contains("TEXTURE.303#0", DaggerfallSceneTestSupport.MaterialNames(snow));
+
+        Assert.Throws<ArgumentException>(() => DaggerfallRmbSceneTestSupport.ReadBlock(bytes, companions,
+            options: new Dictionary<string, string> { [DaggerfallRmbSceneModelReader.WeatherOption] = "snow" }));
     }
 
     /// <summary>

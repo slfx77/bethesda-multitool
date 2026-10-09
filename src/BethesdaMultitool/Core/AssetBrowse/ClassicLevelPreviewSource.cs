@@ -27,7 +27,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         material is <c>TEXTURE.nnn</c> record r, first frame, through <c>ART_PAL.COL</c>, decoded by
 ///         <see cref="DaggerfallMeshTextureSource" /> and handed to the viewer as RGBA. ⛔ Until 2026-10-07
 ///         this comment said they came out textured while no texture lookup was wired for them, so the
-///         pane drew them bare. Battlespire is textured too (since 2026-09-08), through <c>BSI.BSA</c>.
+///         pane drew them bare. Since B12 (2026-10-09) each material is the set FALL.EXE draws in a context
+///         (<see cref="DaggerfallTextureVariants" />): an RMB block the exterior default (climate 231, weather not
+///         5), an RDB block the default of a block read alone (climate 231, the game-start table), as the scene
+///         readers take them. Battlespire is textured too (since 2026-09-08), through <c>BSI.BSA</c>.
 ///     </para>
 ///     <para>
 ///         ⚠ Companion archives are found through <see cref="ClassicCompanionDirectory" />. Daggerfall's and
@@ -230,8 +233,8 @@ internal static class ClassicLevelPreviewSource
             var library = DaggerfallMeshLibrary.Open(archiveDirectory);
             var dungeon = DaggerfallRdbSceneAssembler
                 .Assemble(rdb.Name, rdb.ModelReferences, rdb.AllObjects, library.Resolve).Instances;
-            textureFor = ResolveDaggerfallTextures(
-                dungeon.Select(i => i.Mesh), new DaggerfallMeshTextureSource(archiveDirectory), generated);
+            textureFor = ResolveDaggerfallTextures(dungeon.Select(i => i.Mesh),
+                new DaggerfallMeshTextureSource(archiveDirectory, DaggerfallTextureVariants.DungeonBlockAlone), generated);
             return dungeon;
         }
 
@@ -241,8 +244,8 @@ internal static class ClassicLevelPreviewSource
             var library = DaggerfallMeshLibrary.Open(archiveDirectory);
             var city = DaggerfallBlockSceneAssembler
                 .Assemble(rmb.Name, rmb.SubRecords, library.Resolve).Instances;
-            textureFor = ResolveDaggerfallTextures(
-                city.Select(i => i.Mesh), new DaggerfallMeshTextureSource(archiveDirectory), generated);
+            textureFor = ResolveDaggerfallTextures(city.Select(i => i.Mesh),
+                new DaggerfallMeshTextureSource(archiveDirectory, DaggerfallTextureVariants.ExteriorDefault), generated);
             return city;
         }
 
@@ -303,6 +306,11 @@ internal static class ClassicLevelPreviewSource
     ///         Resolved EAGERLY like the other games' lookups, so every texture is registered in
     ///         <paramref name="generated" /> before the adapter asks for it.
     ///     </para>
+    ///     <para>
+    ///         The viewer path names the set the texture is drawn from
+    ///         (<see cref="DaggerfallMeshTextureSource.DrawnArchive" />, B5), not the stored set, so one path always
+    ///         holds one set's pixels: a city block draws its stored 112 from 312 while a dungeon block draws 112.
+    ///     </para>
     /// </summary>
     /// <param name="meshes">The decomposed meshes whose materials are resolved.</param>
     /// <param name="textures">The texture source over the archive directory.</param>
@@ -322,7 +330,7 @@ internal static class ClassicLevelPreviewSource
                 continue;
             }
 
-            var path = DaggerfallMeshTextureSource.TexturePathFor(archive, record);
+            var path = DaggerfallMeshTextureSource.TexturePathFor(textures.DrawnArchive(archive, record), record);
             generated[path] = texture;
             lookup[material] = new XnGineViewerTexture(path, texture.Width, texture.Height);
         }

@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     An independent writer of Daggerfall MAPS.BSA dungeon records and MAPDITEM region tables for the S3 scene tests,
 ///     restated from the layout the scene oracle documents, sharing no code with the readers: a record is a u32 door
-///     count, six bytes per door, a 112-byte location header (u16 location id at +33, a NUL-terminated name at +71), a
+///     count, six bytes per door, a 112-byte location header (the root serial's low word at +31 and its high word, the
+///     location id, at +33, a NUL-terminated name at +71), a
 ///     17-byte dungeon header (u16 block count at +10) and a fixed 32-slot table of (i8 X, i8 Z, u16 number | start
 ///     0x400 | family index &lt;&lt; 11); a MAPDITEM table is a u32 count, eight bytes per dungeon (u32 offset after the
 ///     table, the undecoded u16 written as 0x0A00 + k, u16 exterior id 100 + k) and the records.
@@ -26,9 +27,11 @@ internal static class DaggerfallTestDungeonBuilder
     /// <param name="name">The dungeon's name.</param>
     /// <param name="slots">The used slots, in table order.</param>
     /// <param name="doors">The number of six-byte door entries (filled with 0xD0 + k).</param>
-    /// <param name="locationId">The header's location id.</param>
+    /// <param name="locationId">The header's location id (the root serial's high word, the u16 at +33).</param>
+    /// <param name="serialLow">The root serial's low word, the u16 at +31 (retail: 1).</param>
     /// <returns>The record's bytes.</returns>
-    public static byte[] Record(string name, IReadOnlyList<Slot> slots, int doors = 0, ushort locationId = 7)
+    public static byte[] Record(string name, IReadOnlyList<Slot> slots, int doors = 0, ushort locationId = 7,
+        ushort serialLow = 0)
     {
         var header = 4 + doors * 6;
         var bytes = new byte[header + 112 + 17 + 32 * 4];
@@ -38,6 +41,7 @@ internal static class DaggerfallTestDungeonBuilder
             bytes.AsSpan(4 + door * 6, 6).Fill((byte)(0xD0 + door));
         }
 
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(header + 31), serialLow);
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(header + 33), locationId);
         Encoding.ASCII.GetBytes(name, bytes.AsSpan(header + 71, name.Length));
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(header + 112 + 10), (ushort)slots.Count);

@@ -75,6 +75,29 @@ internal sealed class DaggerfallTestBlockBuilder
         return _objects.Count - 1;
     }
 
+    /// <summary>
+    ///     Adds a flat object whose resource bytes after the texture word are set: the u16 at +2, the bytes at +4 and +5 and
+    ///     the byte at +10 (the next-object link at +6 stays -1); returns its index among all added objects.
+    /// </summary>
+    /// <param name="list">The object list.</param>
+    /// <param name="position">X, Y, Z in block units.</param>
+    /// <param name="archive">The TEXTURE file number.</param>
+    /// <param name="record">The record.</param>
+    /// <param name="word2">The u16 at +2.</param>
+    /// <param name="byte4">The byte at +4.</param>
+    /// <param name="byte5">The byte at +5.</param>
+    /// <param name="byte10">The byte at +10.</param>
+    /// <returns>The object's insertion index.</returns>
+    public int AddFlat(int list, (int X, int Y, int Z) position, int archive, int record, ushort word2, byte byte4,
+        byte byte5, byte byte10)
+    {
+        _objects.Add(new TestObject(list, position, 3, default, 0, null, (ushort)(archive * 128 + record), 0, 0)
+        {
+            FlatBytes = (word2, byte4, byte5, byte10)
+        });
+        return _objects.Count - 1;
+    }
+
     /// <summary>Adds a light object to a list; returns its index among all added objects.</summary>
     /// <param name="list">The object list.</param>
     /// <param name="position">X, Y, Z in block units.</param>
@@ -163,7 +186,11 @@ internal sealed class DaggerfallTestBlockBuilder
                         break;
                     case 3:
                         BinaryPrimitives.WriteUInt16LittleEndian(resource, value.Texture);
+                        BinaryPrimitives.WriteUInt16LittleEndian(resource[2..], value.FlatBytes.Word2);
+                        resource[4] = value.FlatBytes.Byte4;
+                        resource[5] = value.FlatBytes.Byte5;
                         BinaryPrimitives.WriteInt32LittleEndian(resource[6..], -1);
+                        resource[10] = value.FlatBytes.Byte10;
                         break;
                     default:
                         BinaryPrimitives.WriteUInt32LittleEndian(resource, value.LightWord);
@@ -186,5 +213,9 @@ internal sealed class DaggerfallTestBlockBuilder
         (byte Axis, ushort Duration, ushort Magnitude)? Action,
         ushort Texture,
         ushort Radius,
-        uint LightWord);
+        uint LightWord)
+    {
+        /// <summary>A flat resource's u16 at +2, bytes at +4 and +5 and byte at +10 (all 0 unless set).</summary>
+        public (ushort Word2, byte Byte4, byte Byte5, byte Byte10) FlatBytes { get; init; }
+    }
 }

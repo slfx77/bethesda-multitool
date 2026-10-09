@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models;
@@ -27,7 +28,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         <see cref="DaggerfallRmbSceneFlatStores" />), and the placements are composed through Shared's
 ///         <c>ModelSceneComposer</c> with FALL.EXE's RMB composition, rotation and heights (<see cref="DaggerfallRmbSceneUnits" />,
 ///         RE-26 and RE-31). The scene is the block's exterior in the engine's default state: TEXTURE.199 editor markers
-///         are kept in a markers row, never billboarded; the ground grid is drawn as textured tiles and the scenery grid as
+///         are kept in a markers row, never billboarded; a block flat with a faction word is drawn as the person object
+///         FALL.EXE makes of it and kept in a persons row (B5, <see cref="DaggerfallPersonFlats" />, which reads FLATS.CFG
+///         through the same resolver when a person exists); the ground grid is drawn as textured tiles and the scenery grid as
 ///         nature flats (<see cref="DaggerfallRmbSceneGround" />), in the default-off <c>scene.terrain</c> layer set;
 ///         interiors stay native rows. A block that places nothing but ground and scenery (22 retail blocks) is read with a
 ///         diagnostic, never declined.
@@ -37,7 +40,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         block flats FALL.EXE remaps depend on the location's climate, the season and the weather, none of which a block
 ///         states, so the reader takes the set as an input (an internal constructor; a world adapter passes the location's
 ///         CLIMATE.PAK value) and otherwise draws the presentation default (<see cref="DaggerfallRmbClimate.Default" />,
-///         231 dry), stated in the presentation row; <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads with the default.
+///         231 dry), stated in the presentation row; <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads with the default. The
+///         climate's digit also decides the sets the meshes draw (B5, <see cref="TextureVariants" />), with the weather
+///         byte of the app option <see cref="WeatherOption" /> (absent: not 5, no snow, the presentation default).
 ///     </para>
 ///     <para>
 ///         The ground shift (<see cref="DaggerfallRmbSceneGround.NorthRowEvidence" />): FALL.EXE stamps the ground and
@@ -64,6 +69,12 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
 {
     /// <summary>The largest block the reader loads (<see cref="DaggerfallRmbSceneFormat.MaximumSourceBytes" />).</summary>
     public const int MaximumSourceBytes = DaggerfallRmbSceneFormat.MaximumSourceBytes;
+
+    /// <summary>
+    ///     The app option giving the weather byte the scene's meshes are drawn under (B5): a decimal 0 to 255, of which only 5
+    ///     (snow) changes a set (sub_145CD adds 1 to a remapped exterior set); absent, the presentation default, not 5.
+    /// </summary>
+    public const string WeatherOption = "bmt.daggerfall.weather";
 
     private readonly DaggerfallRmbClimate _climate;
     private readonly IXnGineTextureCodec _codec;
@@ -216,6 +227,39 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
         var coverage = DaggerfallRmbSceneCoverage.BuildLocation(context.Item.Reference, layout, blocks, resolved,
             cancellationToken);
         return new ModelReadResult(document, coverage);
+    }
+
+    /// <summary>
+    ///     The texture context an RMB scene's meshes are read in (B5, <see cref="DaggerfallTextureVariants" />): an exterior of
+    ///     the climate set's value, under the weather byte <see cref="WeatherOption" /> gives (0 when absent).
+    /// </summary>
+    /// <param name="climate">The scene's climate set.</param>
+    /// <param name="options">The read's app options.</param>
+    /// <returns>The context.</returns>
+    /// <exception cref="ArgumentException">The weather option is not a decimal 0 to 255.</exception>
+    internal static DaggerfallTextureVariants TextureVariants(DaggerfallRmbClimate climate,
+        IReadOnlyDictionary<string, string> options)
+    {
+        ArgumentNullException.ThrowIfNull(climate);
+        ArgumentNullException.ThrowIfNull(options);
+        var culture = CultureInfo.InvariantCulture;
+        var source = climate.IsDefault
+            ? "the presentation default climate 231 (a block alone states none)"
+            : "the caller's climate (a world adapter reads CLIMATE.PAK at the location)";
+        if (!options.TryGetValue(WeatherOption, out var value))
+        {
+            return DaggerfallTextureVariants.Exterior(climate.Climate, 0,
+                source + "; weather not 5 (no snow), the presentation default");
+        }
+
+        if (!int.TryParse(value.Trim(), NumberStyles.None, culture, out var weather) || weather > 255)
+        {
+            throw new ArgumentException(string.Create(culture,
+                $"The {WeatherOption} option '{value}' is not a weather byte (a decimal 0 to 255)."), nameof(options));
+        }
+
+        return DaggerfallTextureVariants.Exterior(climate.Climate, weather,
+            string.Create(culture, $"{source}; weather {weather} from the {WeatherOption} option"));
     }
 
     /// <summary>The location's own diagnostics: cells whose block does not resolve.</summary>

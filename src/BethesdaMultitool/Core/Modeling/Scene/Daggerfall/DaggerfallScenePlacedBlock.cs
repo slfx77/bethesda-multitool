@@ -10,7 +10,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <remarks>
 ///     What FALL.EXE keeps of the block here (<see cref="IsKept" />) depends on the placement as well as on the block: an
 ///     object in a list the game never loads is dropped wherever the block sits (<see cref="DaggerfallSceneBlock.IsLoaded" />),
-///     and a 703 or 704 model is deleted only in a dungeon slot off the grid origin (<see cref="IsDeleted" />).
+///     a 703 or 704 model is deleted only in a dungeon slot off the grid origin (<see cref="IsDeleted" />), and a
+///     TEXTURE.199 record-10 flat becomes the start marker only in the slot whose grid entry carries the start flag
+///     (<see cref="IsStartBlock" />, <see cref="DaggerfallRdbMarkers.IsCreated" />).
 /// </remarks>
 /// <param name="Slot">The dungeon block-table slot, or null for a block read alone.</param>
 /// <param name="Block">The parsed block.</param>
@@ -22,6 +24,13 @@ internal sealed record DaggerfallScenePlacedBlock(int? Slot, DaggerfallSceneBloc
     public string IdentityPrefix => Slot is { } slot
         ? "block:" + slot.ToString(CultureInfo.InvariantCulture) + "/"
         : string.Empty;
+
+    /// <summary>
+    ///     Whether the slot's MAPS.BSA grid entry carries the start flag (the block word's 0x400), the test FALL.EXE's
+    ///     rdb_parse_objects makes before it creates the record-10 start marker (0x3656C..0x3657E); false for a block read
+    ///     alone, which has no grid entry.
+    /// </summary>
+    public bool IsStartBlock { get; init; }
 
     /// <summary>
     ///     Whether FALL.EXE deletes an object of this placement (<see cref="DaggerfallSceneBlock.GridDeletionRuleId" />):

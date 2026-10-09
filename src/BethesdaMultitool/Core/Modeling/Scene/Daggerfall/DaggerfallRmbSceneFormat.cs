@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using Slfx77.Multitool.Core.Models.Catalog;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
@@ -5,8 +6,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The static description of the Daggerfall RMB exterior block scene reader, <c>bmt.daggerfall.rmb</c> (cut-2 SCENE-3D
 ///     plan, slice S4; placement rules completed by RE-31): its format id, its source bound and its format metadata, whose
-///     admission rules state the dimension (<see cref="SceneDimension" />), the placement, vertical, frame, flat, marker,
-///     exterior and ground rules, and what stays native.
+///     admission rules state the dimension (<see cref="SceneDimension" />), the placement, vertical, frame, flat, person,
+///     marker, exterior and ground rules, and what stays native.
 /// </summary>
 internal static class DaggerfallRmbSceneFormat
 {
@@ -73,8 +74,27 @@ internal static class DaggerfallRmbSceneFormat
         "turn, archives 502 to 504 and 510 drawn from the climate's nature archive with the record masked to 6 bits; a " +
         "sub-block flat composed like a model offset (" + DaggerfallRmbSceneUnits.SubBlockFlatRuleId + ", which puts most " +
         "retail ones outside their block, as the engine does) and lit but for TEXTURE.210, drawn full bright; a " +
-        "double-sided masked camera-plane billboard locked about +Y; a block flat with a faction word (a separate person " +
-        "object) and a texture word of 0 or 0xFFFF stay native rows");
+        "double-sided masked camera-plane billboard locked about +Y; a block flat with a faction word is the person " +
+        "object FALL.EXE makes of it, drawn the same way with its own texture (" + DaggerfallPersonFlats.RuleId + "); a " +
+        "texture word of 0 or 0xFFFF stays a native row");
+
+    /// <summary>The texture variant rule (B5).</summary>
+    public static ModelStaticAdmissionRule TextureVariantRule { get; } = new(DaggerfallTextureVariants.RuleId,
+        "a placed model's textured plane",
+        "drawn from the TEXTURE set FALL.EXE's sub_145CD picks in an exterior: a stored set whose number modulo 100 is 2, 7, " +
+        "9, 12, 14, 17, 26, 35, 38, 42, 58, 61, 64, 69 or 74 (74 only for records 0 to 2) as the climate's digit x 100 + that " +
+        "number, plus 1 under weather 5 (not for 74), every other set as stored; the weather byte is the " +
+        DaggerfallRmbSceneModelReader.WeatherOption + " option, not 5 by default; the presentation row states the context");
+
+    /// <summary>The person rule (B5).</summary>
+    public static ModelStaticAdmissionRule PersonRule { get; } = new(DaggerfallPersonFlats.RuleId,
+        "a block flat whose word at +0xE (its faction) is not 0",
+        "the kind-8 person FALL.EXE makes of it (sub_845f1), drawn like a misc flat (mode 4, scale base 0x100, " +
+        "brightness 0, by day and by night) with the flat's own texture at the flat's position, under the flat's " +
+        "identity, and kept in the " + DaggerfallRmbSceneNativeState.PersonsKind + " row with its faction and what " +
+        "FLATS.CFG's '?' gate would do; the scene shows the default state, a location entered in play with no " +
+        "DAGGER.GRD, where the gate hides nobody (it hides a '?' person under DAGGER.GRD and when the location is built " +
+        "while a save loads)");
 
     /// <summary>The marker rule.</summary>
     public static ModelStaticAdmissionRule MarkerRule { get; } = new("bmt.daggerfall.rmb.markers",
@@ -113,7 +133,9 @@ internal static class DaggerfallRmbSceneFormat
             PlacementRule,
             VerticalRule,
             FrameRule,
+            TextureVariantRule,
             FlatRule,
+            PersonRule,
             MarkerRule,
             ExteriorRule,
             GroundRule,

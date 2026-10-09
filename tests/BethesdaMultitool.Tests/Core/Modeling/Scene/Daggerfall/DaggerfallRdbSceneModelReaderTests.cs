@@ -15,10 +15,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 
 /// <summary>
 ///     The Daggerfall RDB block scene reader on synthetic blocks: shared meshes under proper placements (the engine's own
-///     image, checked on a chiral mesh), flats as FALL.EXE-sized, lifted, masked camera-plane billboards, editor flats in the
-///     default-off editor layer, objects in lists FALL.EXE never loads as native rows, lights and actions as native rows,
-///     the census, and pixel-free inspection. Expected values are worked out from FALL.EXE's rules (RE-26), never from the
-///     reader (TestOutput/xngine-chirality-s2s3-20261006/scripts/expected_values.py).
+///     image, checked on a chiral mesh), flats as FALL.EXE-sized, lifted, masked camera-plane billboards, TEXTURE.199 editor
+///     flats as marker rows and never billboards (B5), objects in lists FALL.EXE never loads as native rows, lights and
+///     actions as native rows, the census, and pixel-free inspection. Expected values are worked out from FALL.EXE's rules
+///     (RE-26, B5), never from the reader (TestOutput/xngine-chirality-s2s3-20261006/scripts/expected_values.py).
 /// </summary>
 public sealed class DaggerfallRdbSceneModelReaderTests
 {
@@ -154,13 +154,14 @@ public sealed class DaggerfallRdbSceneModelReaderTests
     }
 
     /// <summary>
-    ///     A flat outside TEXTURE.210 is lit: FALL.EXE submits only RDB TEXTURE.210 flats at its full-bright light level.
+    ///     A flat outside TEXTURE.210 is lit: FALL.EXE submits only RDB TEXTURE.210 flats at its full-bright light level. The
+    ///     flat is TEXTURE.002's (until B12 this test used TEXTURE.199, which is now a marker and no billboard).
     /// </summary>
     [Fact]
     public void Flats_OutsideTexture210_AreLit()
     {
         var builder = new DaggerfallTestBlockBuilder();
-        builder.AddFlat(0, (0, 0, 0), 199, 0);
+        builder.AddFlat(0, (0, 0, 0), 2, 0);
         var document = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), DaggerfallSceneTestSupport.Companions())
             .Document;
         var sprite = document.Nodes[Assert.Single(DaggerfallSceneTestSupport.Root(document, "flat:0").Children)];
@@ -350,26 +351,185 @@ public sealed class DaggerfallRdbSceneModelReaderTests
     }
 
     /// <summary>
-    ///     An editor flat (TEXTURE.199) is placed and its placement root is the one member of the default-off
-    ///     <c>scene.editor</c> layer set; an ordinary flat is in no layer set, and the other four include sets are empty.
+    ///     TEXTURE.199 flats are FALL.EXE's kind-0x22 markers, drawn only with the marker option (B5): the seven of a block
+    ///     read alone place no node (the old reading built billboards in the editor layer, which is now empty with the other
+    ///     four), resolve no sprite (TEXTURE.199 is not among the companions, yet nothing is unresolved), and fill the markers
+    ///     row in object order with the roles of rdb_parse_objects' dispatch on (record &amp; 0x1F): 10 Start, 16
+    ///     FixedMonster, 15 RandomMonster, 11 Quest, 19 Treasure, 20 RandomFlat, 8 Plain. A block read alone has no grid
+    ///     entry, so its start marker's object is unknown (null) with the reason, and no marker has a serial. The start
+    ///     marker carries its cell parameters (word +2 16, byte +5 30, byte +4 0, the retail (16, -240, 0) case), the fixed
+    ///     monster its id (byte +4 = 3) and the random monster its level word (0, drawn 1 + rand() % 6 at load). A marker's
+    ///     document position is 256 (x, -y, 2048 - z): (100, -32, 200) lands at (25,600, 8,192, 473,088). The TEXTURE.210
+    ///     flat is still a billboard; the census keeps each marker NativeOnly with the markers row's name; one diagnostic
+    ///     counts the seven by role.
     /// </summary>
     [Fact]
-    public void EditorFlats_JoinTheDefaultOffEditorLayer()
+    public void EditorFlats_AreMarkerRows_NeverBillboards()
     {
         var builder = new DaggerfallTestBlockBuilder();
-        builder.AddFlat(0, (0, 0, 0), 199, 0);
+        builder.AddFlat(0, (0, 0, 0), 199, 10, 16, 0, 30, 0);
+        builder.AddFlat(0, (100, -32, 200), 199, 16, 0x0102, 3, 0x40, 0x55);
+        builder.AddFlat(0, (300, -16, 400), 199, 15);
+        builder.AddFlat(0, (500, 0, 600), 199, 11);
+        builder.AddFlat(0, (10, 0, 20), 199, 19);
+        builder.AddFlat(0, (30, 0, 40), 199, 20);
+        builder.AddFlat(0, (50, 0, 60), 199, 8);
         builder.AddFlat(0, (10, 0, 0), 210, 1);
-        var document = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), DaggerfallSceneTestSupport.Companions())
-            .Document;
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions.Remove("TEXTURE.199");
+        var result = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), companions);
+        var document = result.Document;
 
-        var editor = Assert.Single(document.LayerSets,
-            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
-        Assert.False(editor.DefaultOn);
-        var root = document.Nodes.ToList().FindIndex(static node => node.Name == "flat:0");
-        Assert.Equal(new[] { root }, editor.Members);
-        Assert.All(document.LayerSets.Where(set => set.Id != editor.Id), static set => Assert.Empty(set.Members));
+        Assert.Contains(document.Nodes, static node => node.Name == "flat:7");
+        for (var ordinal = 0; ordinal < 7; ordinal++)
+        {
+            var name = "flat:" + ordinal.ToString(CultureInfo.InvariantCulture);
+            Assert.DoesNotContain(document.Nodes, node => node.Name == name);
+        }
+
         Assert.Equal(5, document.LayerSets.Count);
-        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.EditorFlats);
+        Assert.All(document.LayerSets, static set => Assert.Empty(set.Members));
+        Assert.False(Assert.Single(document.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor)).DefaultOn);
+        Assert.DoesNotContain(document.Diagnostics,
+            static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.FlatUnresolved);
+        Assert.DoesNotContain(document.NativeStates, static row => row.Kind == DaggerfallSceneFlats.SpriteKind &&
+                                                                   row.PayloadJson.Contains("\"archive\":199",
+                                                                       StringComparison.Ordinal));
+
+        using var markers = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.MarkersKind).PayloadJson);
+        var rows = markers.RootElement.GetProperty("markers").EnumerateArray().ToList();
+        Assert.Equal(["Start", "FixedMonster", "RandomMonster", "Quest", "Treasure", "RandomFlat", "Plain"],
+            rows.Select(static row => row.GetProperty("role").GetString()));
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6], rows.Select(static row => row.GetProperty("ordinal").GetInt32()));
+        Assert.All(rows, static row => Assert.Equal(JsonValueKind.Null, row.GetProperty("serial").ValueKind));
+        Assert.Equal(JsonValueKind.Null, rows[0].GetProperty("object").ValueKind);
+        Assert.Contains("no MAPS.BSA grid entry", rows[0].GetProperty("objectNote").GetString(), StringComparison.Ordinal);
+        var cell = rows[0].GetProperty("cellParameters");
+        Assert.Equal((16, 30, 0), (cell.GetProperty("word2").GetInt32(), cell.GetProperty("byte5").GetInt32(),
+            cell.GetProperty("byte4").GetInt32()));
+        Assert.True(rows[1].GetProperty("object").GetBoolean());
+        Assert.Equal(3, rows[1].GetProperty("monsterId").GetInt32());
+        Assert.Equal((0x0102, 0x40, 0x55), (rows[1].GetProperty("word2").GetInt32(), rows[1].GetProperty("byte5").GetInt32(),
+            rows[1].GetProperty("byte10").GetInt32()));
+        Assert.Equal([25600f, 8192f, 473088f],
+            rows[1].GetProperty("documentPosition").EnumerateArray().Select(static value => value.GetSingle()));
+        Assert.Equal(0, rows[2].GetProperty("levelWord").GetInt32());
+        Assert.Equal(34, rows[3].GetProperty("kind").GetInt32());
+
+        using var flats = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.FlatsKind).PayloadJson);
+        var start = flats.RootElement.GetProperty("flats")[0];
+        Assert.Equal("Start", start.GetProperty("markerRole").GetString());
+        Assert.Equal(JsonValueKind.Null, start.GetProperty("identity").ValueKind);
+        Assert.Contains(DaggerfallSceneNativeState.MarkersKind, start.GetProperty("reason").GetString(),
+            StringComparison.Ordinal);
+        var culture = CultureInfo.InvariantCulture;
+        var census = result.Coverage.GetClassification("node@" + start.GetProperty("offset").GetInt32().ToString(culture));
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, census.Kind);
+        var message = Assert.Single(document.Diagnostics,
+                static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.EditorFlats).Message
+            .Resolve(SharedStrings.Create(culture));
+        Assert.StartsWith("7 TEXTURE.199 marker flat(s) (1 Start, 1 Quest, 1 RandomMonster, 1 FixedMonster, 1 Treasure, " +
+                          "1 RandomFlat, 1 Plain)", message, StringComparison.Ordinal);
+        Assert.Contains("1 start marker(s) of a block read alone", message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     FALL.EXE's RDB persons (B5): a flat outside TEXTURE.199 whose byte +0xA is 0x1D becomes a kind-8 person drawn
+    ///     like every RDB flat, so it stays the flat's billboard. TEXTURE.184 #6 (faction 0x0213 from bytes +4 and +5, word
+    ///     +2 bit 0x10, FLATS.CFG's '?' flag) and TEXTURE.334 #14 (faction 0, word +2 bit 0x20, not in FLATS.CFG) are drawn
+    ///     and listed in the persons row with payload flags 0x20 and 0x10 (the bits FALL.EXE swaps into the person's payload)
+    ///     and gates Parental and Unlisted; a TEXTURE.210 flat with byte +0xA = 5 is an ordinary flat with an action, and a
+    ///     TEXTURE.199 flat with 0x1D is a marker, no person. Only the TEXTURE.210 flat counts as an action (three did before
+    ///     B12: both persons too).
+    /// </summary>
+    [Fact]
+    public void PersonFlats_StayBillboards_AndAreListedWithTheirFactionAndGate()
+    {
+        var builder = new DaggerfallTestBlockBuilder();
+        builder.AddFlat(0, (10, 0, 10), 184, 6, 0x10, 0x13, 0x02, 0x1D);
+        builder.AddFlat(0, (20, 0, 20), 334, 14, 0x20, 0, 0, 0x1D);
+        builder.AddFlat(0, (30, 0, 30), 210, 0, 0, 0, 0, 5);
+        builder.AddFlat(0, (40, 0, 40), 199, 19, 0, 0, 0, 0x1D);
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions["TEXTURE.184"] = DaggerfallSceneTestSupport.Sprites(0, Enumerable.Repeat((2, 2), 7).ToArray());
+        companions["TEXTURE.334"] = DaggerfallSceneTestSupport.Sprites(0, Enumerable.Repeat((2, 2), 15).ToArray());
+        companions["FLATS.CFG"] = DaggerfallSceneTestSupport.FlatsConfig((184, 6, "bare-breasted wench", "?2"),
+            (210, 0, "light", "1"));
+        var document = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), companions).Document;
+
+        foreach (var name in new[] { "flat:0", "flat:1", "flat:2" })
+        {
+            Assert.Contains(document.Nodes, node => node.Name == name);
+        }
+
+        Assert.DoesNotContain(document.Nodes, static node => node.Name == "flat:3");
+        using var personsRow = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.PersonsKind).PayloadJson);
+        var persons = personsRow.RootElement.GetProperty("persons").EnumerateArray().ToList();
+        Assert.Equal([0, 1], persons.Select(static row => row.GetProperty("ordinal").GetInt32()));
+        Assert.Equal([0x0213, 0], persons.Select(static row => row.GetProperty("faction").GetInt32()));
+        Assert.Equal([0x20, 0x10], persons.Select(static row => row.GetProperty("payloadFlags").GetInt32()));
+        Assert.Equal(["Parental", "Unlisted"],
+            persons.Select(static row => row.GetProperty("flatsCfg").GetProperty("gate").GetString()));
+        Assert.Equal(["flat:0", "flat:1"], persons.Select(static row => row.GetProperty("identity").GetString()));
+        using var flats = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.FlatsKind).PayloadJson);
+        Assert.Equal([true, true, false, false], flats.RootElement.GetProperty("flats").EnumerateArray()
+            .Select(static row => row.GetProperty("person").GetBoolean()));
+
+        var culture = CultureInfo.InvariantCulture;
+        Assert.StartsWith("1 object(s) carry an action", Assert.Single(document.Diagnostics,
+                static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.ActionsNative).Message
+            .Resolve(SharedStrings.Create(culture)), StringComparison.Ordinal);
+        var message = Assert.Single(document.Diagnostics,
+            static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.Persons).Message
+            .Resolve(SharedStrings.Create(culture));
+        Assert.StartsWith("2 flat(s) outside TEXTURE.199 carry byte +0xA = 0x1D", message, StringComparison.Ordinal);
+        Assert.Contains("so 2 are drawn", message, StringComparison.Ordinal);
+        Assert.Contains("; 1 carry FLATS.CFG's '?' flag", message, StringComparison.Ordinal);
+        Assert.Contains("; 1 have a texture FLATS.CFG does not list", message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A block read alone belongs to no dungeon, so its meshes take the default texture context (B5): a dungeon of climate
+    ///     231 (digit 3) with the game-start table, which keeps TEXTURE.120, while 168 draws TEXTURE.368 and 74 record 1
+    ///     TEXTURE.374; the meshes row says why. A mesh read alone, outside any scene, keeps all three stored sets.
+    /// </summary>
+    [Fact]
+    public void BlockAlone_MeshesDrawTheDefaultContextsSets()
+    {
+        var builder = new DaggerfallTestBlockBuilder();
+        builder.Reference(0, DaggerfallSceneTestSupport.VariantMeshName);
+        builder.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions[DaggerfallSceneTestSupport.VariantMeshName] = DaggerfallSceneTestSupport.VariantMesh();
+        foreach (var archive in new[] { 74, 120, 168, 368, 374 })
+        {
+            companions[string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{archive:D3}")] =
+                DaggerfallSceneTestSupport.Sprites(0, (2, 2), (2, 2));
+        }
+
+        var document = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), companions).Document;
+        var names = DaggerfallSceneTestSupport.MaterialNames(document);
+        Assert.Superset(new HashSet<string>(["TEXTURE.120#0", "TEXTURE.368#0", "TEXTURE.374#1"], StringComparer.Ordinal),
+            names);
+        Assert.DoesNotContain("TEXTURE.168#0", names);
+        Assert.DoesNotContain("TEXTURE.074#1", names);
+        using var meshes = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.MeshesKind).PayloadJson);
+        var variants = meshes.RootElement.GetProperty("textureVariants");
+        Assert.Equal([119, 120, 122, 123, 124],
+            variants.GetProperty("table").EnumerateArray().Select(static word => word.GetInt32()));
+        Assert.Contains("block read alone", variants.GetProperty("source").GetString(), StringComparison.Ordinal);
+
+        var alone = XnGineTextureTestSupport.Read(DaggerfallSceneTestSupport.VariantMesh(), companions,
+            new Dictionary<string, string> { [BethesdaModelRegistration.GameOption] = "daggerfall" },
+            ModelReadPurpose.Inspection).Document;
+        Assert.Superset(new HashSet<string>(["TEXTURE.120#0", "TEXTURE.168#0", "TEXTURE.074#1"], StringComparer.Ordinal),
+            DaggerfallSceneTestSupport.MaterialNames(alone));
     }
 
     /// <summary>

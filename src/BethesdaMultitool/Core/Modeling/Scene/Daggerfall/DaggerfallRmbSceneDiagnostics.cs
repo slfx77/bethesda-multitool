@@ -36,8 +36,17 @@ internal static class DaggerfallRmbSceneDiagnostics
     /// <summary>TEXTURE.199 editor markers are kept in the markers row, not drawn (FALL.EXE draws them only with the marker option).</summary>
     public const string Markers = "bmt.daggerfall.scene.rmb-markers";
 
-    /// <summary>Flats FALL.EXE does not draw as flats: separate person objects and skipped texture words.</summary>
+    /// <summary>
+    ///     Flats FALL.EXE does not draw: skipped texture words (0 or 0xFFFF) of a flat or of a person object. Until B12 the
+    ///     person objects were counted here as separate objects not drawn (now <see cref="Persons" />).
+    /// </summary>
     public const string FlatsNotDrawn = "bmt.daggerfall.scene.rmb-flats-not-drawn";
+
+    /// <summary>
+    ///     Block flats with a faction word are FALL.EXE's person objects, drawn like misc flats in the default state (B5,
+    ///     <see cref="DaggerfallPersonFlats" />): their count, factions, and how many FLATS.CFG's '?' gate would hide.
+    /// </summary>
+    public const string Persons = "bmt.daggerfall.scene.rmb-persons";
 
     /// <summary>The block (or location) places no model or flat: only ground, scenery or native-only objects.</summary>
     public const string NothingPlaced = "bmt.daggerfall.scene.rmb-nothing-placed";

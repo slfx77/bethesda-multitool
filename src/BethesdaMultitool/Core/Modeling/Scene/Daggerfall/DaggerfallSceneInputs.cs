@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
@@ -15,4 +16,18 @@ internal sealed record DaggerfallSceneInputs(
     string Sha256,
     IReadOnlyList<DaggerfallScenePlacedBlock> Placed,
     bool BlocksAreTheSource,
-    IReadOnlyDictionary<DaggerfallSceneBlock, ModelSourceItem> BlockOccurrences);
+    IReadOnlyDictionary<DaggerfallSceneBlock, ModelSourceItem> BlockOccurrences)
+{
+    /// <summary>
+    ///     The object serials of a dungeon's placed blocks (<see cref="DaggerfallDungeonSerials" />), or null for a block read
+    ///     alone, which has no root serial or counters of its own.
+    /// </summary>
+    public DaggerfallDungeonSerials? Serials { get; init; }
+
+    /// <summary>
+    ///     The texture context the scene's meshes are read in (B5, <see cref="DaggerfallTextureVariants" />): a dungeon's own
+    ///     (its climate and table); by default the context of a block read alone
+    ///     (<see cref="DaggerfallTextureVariants.DungeonBlockAlone" />).
+    /// </summary>
+    public DaggerfallTextureVariants TextureVariants { get; init; } = DaggerfallTextureVariants.DungeonBlockAlone;
+}

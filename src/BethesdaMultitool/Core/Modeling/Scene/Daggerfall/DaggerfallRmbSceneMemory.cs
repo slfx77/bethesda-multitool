@@ -19,11 +19,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         and its palette; a retail ground set is 260,762 bytes), one more sprite (its pixel budget: 56 records of 64 x 64
 ///         fit the 4 MiB allowance) and one placement; and those placements. A block whose ground the stamp shifts one row
 ///         south (<see cref="DaggerfallRmbScenePlacedBlock.GroundShifted" />) counts the tiles and scenery of its stamped
-///         window, its RMB row 15 dropped. Editor markers, person flats and skipped texture words load nothing.
+///         window, its RMB row 15 dropped. Editor markers and skipped texture words load nothing; a person object (B5) is a
+///         drawn block flat of its own texture and counts as one. FLATS.CFG, which the scene reads only when it holds a
+///         person, is not counted (Assumed: one small table, 8,738 retail bytes, under its own 64 KiB bound).
 ///     </para>
 ///     <para>
 ///         Measured over the 920 retail blocks under the default climate set (receipt
-///         <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>): at most 142 placements, 61 distinct
+///         <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>; with the person objects drawn, B12, the
+///         15 blocks holding persons rise but no maximum moves): at most 142 placements, 61 distinct
 ///         meshes, 31 distinct sprites and 10 TEXTURE files in one block, all far below the enforced 4,096, 1,024 and 512;
 ///         a location of many blocks can exceed the composer's 4,096 placements and is then refused before companion
 ///         loading.

@@ -80,6 +80,37 @@ public sealed class DaggerfallMeshTextureSourceTests : IDisposable
         Assert.Null(new DaggerfallMeshTextureSource(bare).ResolveDecoded(112, 0));
     }
 
+    /// <summary>
+    ///     Given a context (B5), a reference draws the set FALL.EXE's sub_145CD picks: in the exterior default (climate 231,
+    ///     digit 3, weather not 5) a stored TEXTURE.112 record 0 is TEXTURE.312's record 0 (here 1x1, index 3), and without a
+    ///     context it is TEXTURE.112's own (2x2). A stored set the exterior rule keeps (121: s = 21) draws itself either way.
+    ///     The PNG of a remapped reference is named by the set drawn, which names the GLB material; one drawn from its
+    ///     stored set carries no name.
+    /// </summary>
+    [Fact]
+    public void AContext_DrawsTheSetTheGamePicks()
+    {
+        WriteCompanions();
+        var (climateSet, _) = XnGineTestTextureBuilder.TextureFile("climate set",
+            new XnGineTestTextureBuilder.TextureRecord(1, 1, [[3]]));
+        File.WriteAllBytes(Path.Combine(_root, "TEXTURE.312"), climateSet);
+        File.Copy(Path.Combine(_root, "TEXTURE.112"), Path.Combine(_root, "TEXTURE.121"));
+
+        var exterior = new DaggerfallMeshTextureSource(_root, DaggerfallTextureVariants.ExteriorDefault);
+        var drawn = exterior.ResolveDecoded(112, 0);
+        Assert.NotNull(drawn);
+        Assert.Equal(new byte[] { 3, 252, 21, 255 }, drawn.Pixels);
+        Assert.Equal(312, exterior.DrawnArchive(112, 0));
+        Assert.Equal((2, 2), (exterior.ResolveDecoded(121, 0)!.Width, exterior.ResolveDecoded(121, 0)!.Height));
+        Assert.Equal(("TEXTURE.312#0", 1), (exterior.Resolve(112, 0)!.Name, exterior.Resolve(112, 0)!.Width));
+        Assert.Null(exterior.Resolve(121, 0)!.Name);
+
+        var bare = new DaggerfallMeshTextureSource(_root);
+        Assert.Equal((2, 2), (bare.ResolveDecoded(112, 0)!.Width, bare.ResolveDecoded(112, 0)!.Height));
+        Assert.Equal(112, bare.DrawnArchive(112, 0));
+        Assert.Null(bare.Resolve(112, 0)!.Name);
+    }
+
     [Theory]
     [InlineData(112, 3, "daggerfall/texture/112/3")]
     [InlineData(7, 0, "daggerfall/texture/007/0")]

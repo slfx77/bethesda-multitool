@@ -12,9 +12,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     placed meshes' and sprites' rows the scene keeps once per distinct document: per distinct block its FLD header facts
 ///     (positions, buildings, unknown words, sizes, names, the ground grids and an automap digest) and a census of each
 ///     sub-block's interior set, per placed block its models, its flats (with what FALL.EXE does with each, RE-31), its
-///     editor markers and its scenery flats, the mesh resolutions, the scene's presentation (its climate set and the engine
-///     state it shows), and for a location its layout. Rows are split per block so no payload approaches the 1 MiB
-///     native-row bound (the largest retail block places 110 objects and 41 scenery flats).
+///     editor markers, its person objects (B5; a block holding none has no persons row) and its scenery flats, the mesh
+///     resolutions, the scene's presentation (its climate set and the engine state it shows), and for a location its
+///     layout. Rows are split per block so no payload approaches the 1 MiB native-row bound (the largest retail block
+///     places 110 objects and 41 scenery flats).
 /// </summary>
 internal static class DaggerfallRmbSceneNativeState
 {
@@ -32,6 +33,13 @@ internal static class DaggerfallRmbSceneNativeState
     ///     (FALL.EXE draws them only with the marker option, so they are never billboards).
     /// </summary>
     public const string MarkersKind = "bmt.daggerfall.rmb.markers";
+
+    /// <summary>
+    ///     A placed block's person objects (B5, <see cref="DaggerfallPersonFlats" />): each block flat with a faction word as
+    ///     the kind-8 person FALL.EXE makes of it, with its faction, texture, positions, whether the scene draws it and what
+    ///     FLATS.CFG's gate would do; only for a block that holds one.
+    /// </summary>
+    public const string PersonsKind = "bmt.daggerfall.rmb.persons";
 
     /// <summary>A placed block's scenery flats: the ground grid's cells FALL.EXE draws a nature flat at.</summary>
     public const string SceneryKind = "bmt.daggerfall.rmb.scenery";
@@ -298,6 +306,68 @@ internal static class DaggerfallRmbSceneNativeState
         return Row(MarkersKind, payload, ObjectPayloadVersion);
     }
 
+    /// <summary>
+    ///     The person objects of one placed block (see <see cref="PersonsKind" />): each block flat with a faction word, in
+    ///     object order, at the position FALL.EXE copies from the flat, drawn under the flat's identity.
+    /// </summary>
+    /// <param name="resolved">The placed block with its resolutions.</param>
+    /// <param name="flatsConfig">The scene's FLATS.CFG.</param>
+    /// <returns>The row, or null when the block holds no person.</returns>
+    public static SceneNativeState? Persons(DaggerfallRmbSceneResolvedBlock resolved,
+        DaggerfallFlatsConfigLookup flatsConfig)
+    {
+        ArgumentNullException.ThrowIfNull(resolved);
+        ArgumentNullException.ThrowIfNull(flatsConfig);
+        var placed = resolved.Placed;
+        var rows = new JsonArray();
+        foreach (var entry in placed.Block.Objects)
+        {
+            if (entry.Flat is not { } flat ||
+                resolved.FlatPlans[entry.Ordinal] is not { Role: DaggerfallRmbSceneFlatRole.Person } plan)
+            {
+                continue;
+            }
+
+            var sprite = resolved.Flats[entry.Ordinal];
+            var drawn = sprite is { IsResolved: true };
+            var (x, y, z) = EnginePosition(placed, entry, flat);
+            var document = DaggerfallRmbSceneUnits.Translation(x, y, z, placed.Column, placed.Row);
+            rows.Add((JsonNode)new JsonObject
+            {
+                ["identity"] = placed.Identity(entry),
+                ["ordinal"] = entry.Ordinal,
+                ["kind"] = DaggerfallPersonFlats.ObjectKind,
+                ["faction"] = flat.FactionId,
+                ["textureBits"] = flat.TextureBits,
+                ["archive"] = flat.TextureArchive,
+                ["record"] = flat.TextureRecord,
+                ["drawn"] = drawn,
+                ["reason"] = drawn ? null : Reason(plan, sprite),
+                ["enginePosition"] = new JsonArray(x, y, z),
+                ["documentPosition"] = new JsonArray(Unsigned(document.X), Unsigned(document.Y), Unsigned(document.Z)),
+                ["flatsCfg"] = DaggerfallPersonFlats.Facts(flatsConfig, flat.TextureArchive, flat.TextureRecord)
+            });
+        }
+
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var payload = Scoped(placed, "persons", rows);
+        payload["rule"] = DaggerfallPersonFlats.RuleId;
+        payload["evidence"] = DaggerfallPersonFlats.RmbEvidence;
+        payload["drawEvidence"] = DaggerfallPersonFlats.DrawEvidence;
+        payload["gateEvidence"] = DaggerfallPersonFlats.GateEvidence;
+        payload["state"] = DaggerfallPersonFlats.DefaultState;
+        payload["flatsCfg"] = flatsConfig.Config is null ? flatsConfig.Reason : "read, sha256 " + flatsConfig.Sha256;
+        payload["note"] =
+            "faction is the flat's word +0xE; the person stands where FALL.EXE copies the flat's composed position and the " +
+            "scene draws it as the flat's billboard (" + DaggerfallSceneFlatStyle.RmbAnchorRule + "), under the flat's " +
+            "identity; documentPosition is that point in the scene document (native units)";
+        return Row(PersonsKind, payload, ObjectPayloadVersion);
+    }
+
     /// <summary>The scenery flats of one placed block (<see cref="DaggerfallRmbSceneGround" />).</summary>
     /// <param name="resolved">The placed block with its resolutions.</param>
     /// <returns>The row.</returns>
@@ -336,12 +406,17 @@ internal static class DaggerfallRmbSceneNativeState
         return Row(SceneryKind, payload, PayloadVersion);
     }
 
-    /// <summary>The presentation row: the climate set and the engine state the scene shows.</summary>
+    /// <summary>
+    ///     The presentation row: the climate set, the texture context the meshes were read in (B5) and the engine state the
+    ///     scene shows.
+    /// </summary>
     /// <param name="climate">The scene's climate set.</param>
+    /// <param name="variants">The meshes' texture context.</param>
     /// <returns>The row.</returns>
-    public static SceneNativeState Presentation(DaggerfallRmbClimate climate)
+    public static SceneNativeState Presentation(DaggerfallRmbClimate climate, DaggerfallTextureVariants variants)
     {
         ArgumentNullException.ThrowIfNull(climate);
+        ArgumentNullException.ThrowIfNull(variants);
         return Row(PresentationKind, new JsonObject
         {
             ["climate"] = climate.Climate,
@@ -357,12 +432,16 @@ internal static class DaggerfallRmbSceneNativeState
                 : "supplied by the reader's caller (a world adapter reads the location's CLIMATE.PAK value)",
             ["time"] = "day",
             ["markerOption"] = false,
+            ["persons"] = DaggerfallPersonFlats.DefaultState,
+            ["weather"] = variants.Weather,
+            ["textureVariants"] = DaggerfallSceneNativeState.Variants(variants),
             ["rule"] = DaggerfallRmbClimate.RuleId,
             ["evidence"] = DaggerfallRmbClimate.Evidence,
             ["notModeled"] =
-                "the season and the weather are run-time state (the variant stands for them); FALL.EXE's climate and " +
-                "weather texture variants of models (sub_85407, the model key's high bits) were not read, so models draw " +
-                "their base textures; the TEXTURE.210 night lights are not lit by day"
+                "the season and the weather are run-time state (the variant stands for the ground's, the weather byte for " +
+                "the models', and the two are given apart: FALL.EXE's winter ground also follows the month); the models " +
+                "draw the TEXTURE sets sub_85407 and sub_145CD pick for this climate's digit and weather (" +
+                DaggerfallTextureVariants.RuleId + ", B5); the TEXTURE.210 night lights are not lit by day"
         }, PayloadVersion);
     }
 
@@ -426,9 +505,10 @@ internal static class DaggerfallRmbSceneNativeState
         {
             DaggerfallRmbSceneFlatRole.Marker =>
                 "a TEXTURE.199 editor marker, which FALL.EXE draws only with the marker option: kept in " + MarkersKind,
-            DaggerfallRmbSceneFlatRole.Person =>
-                "a block flat with a faction word, which FALL.EXE hands to sub_845f1 as a separate object (not read) and " +
-                "never draws as a block flat",
+            DaggerfallRmbSceneFlatRole.Person when plan.SkippedWord =>
+                "a person object (B5) whose texture word is 0 or 0xFFFF, which FALL.EXE's kind-8 draw skips: kept in " +
+                PersonsKind,
+            DaggerfallRmbSceneFlatRole.Person => sprite?.Reason ?? "a person object whose sprite was not resolved",
             DaggerfallRmbSceneFlatRole.Skipped => "a texture word of 0 or 0xFFFF, which FALL.EXE's draw loops skip",
             _ => sprite?.Reason ?? "a flat whose sprite was not resolved"
         };

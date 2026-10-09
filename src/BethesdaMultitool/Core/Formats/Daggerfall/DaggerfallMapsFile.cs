@@ -379,7 +379,11 @@ internal sealed class DaggerfallMapsFile
                 BinaryPrimitives.ReadUInt16LittleEndian(header[33..]),
                 ReadCString(header.Slice(71, MapNameLength)),
                 doorCount,
-                blocks));
+                blocks)
+            {
+                OriginX = BinaryPrimitives.ReadInt32LittleEndian(header[7..]),
+                OriginZ = BinaryPrimitives.ReadInt32LittleEndian(header[15..])
+            });
         }
 
         return result;
@@ -583,6 +587,15 @@ internal sealed class DaggerfallDungeon
 
     /// <summary>The dungeon header's own location id (distinct from the exterior's).</summary>
     public ushort LocationId { get; }
+
+    /// <summary>
+    ///     The dungeon header's X, its int32 at +7, as stored (the engine position FALL.EXE reads CLIMATE.PAK at; Privateer's
+    ///     Hold 3,590,144, B5).
+    /// </summary>
+    public int OriginX { get; init; }
+
+    /// <summary>The dungeon header's Z, its int32 at +15, as stored (Privateer's Hold 11,187,969).</summary>
+    public int OriginZ { get; init; }
 
     /// <summary>Name in the dungeon header.</summary>
     public string Name { get; }

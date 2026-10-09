@@ -49,6 +49,12 @@ internal static class XnGineModelDiagnostics
     /// <summary>Images that hold more than frame 0: the carried PNG is a frame-0 derivation, which both writers report Degraded.</summary>
     public const string TextureFrame0 = "bmt.xngine.texture-frame0";
 
+    /// <summary>
+    ///     Daggerfall texture keys drawn from another TEXTURE set than they store, as FALL.EXE's sub_145CD remaps them for the
+    ///     read's context (<c>DaggerfallTextureVariants</c>, B5): each stored set with the set drawn.
+    /// </summary>
+    public const string TextureVariant = "bmt.xngine.texture-variant";
+
     /// <summary>The palette of a Redguard mesh is chosen by an assumed rule (a loose mesh, or a ROB whose WORLD.INI palette is unavailable).</summary>
     public const string PaletteAssumed = "bmt.xngine.palette-assumed";
 
