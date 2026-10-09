@@ -25,7 +25,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///     last byte). No input is recognized by two of the seven probes, and the registry breaks no tie by order (two
 ///     recognitions make a selection ambiguous), so the order is diagnostic only. Planned (plan section 5): the Shadowkey
 ///     zone moved here from <c>mesh</c> (S6). Every scene reader declares its dimension (<see cref="SceneDimension" />)
-///     and the five include layer sets (<see cref="SceneLayerKinds" />).
+///     and the six conventional layer sets (<see cref="SceneLayerKinds" />: the five default-off include kinds and the
+///     default-on ceilings).
 /// </remarks>
 public static class BethesdaSceneRegistration
 {

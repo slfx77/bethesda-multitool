@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
@@ -30,6 +31,12 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         dividing by 64 spans each slot's image once across a face, v down from the image's top row, as the legacy
 ///         export divides by the (64 x 64) image's size.
 ///     </para>
+///     <para>
+///         Ceilings (2026-10-09): the interior ceiling's quads (<see cref="ArenaSceneAssembly.CeilingQuads" />) leave the
+///         level's face primitives for primitives of their own, which the scene reader places in a ceiling node listed by
+///         the default-on <c>scene.ceilings</c> layer set. Every other quad keeps its sub-mesh, its order and its vertices,
+///         and a sub-mesh without a ceiling quad is converted exactly as before.
+///     </para>
 /// </remarks>
 internal static class ArenaSceneGeometry
 {
@@ -41,46 +48,164 @@ internal static class ArenaSceneGeometry
     /// <summary>The texel span of one face (<see cref="ArenaSceneAssembler.TextureSize" />).</summary>
     public const float TexelsPerFace = ArenaSceneAssembler.TextureSize;
 
-    /// <summary>The primitives of one assembled level: one per sub-mesh, in the assembly's order.</summary>
+    /// <summary>The vertices of one quad of the assembly.</summary>
+    private const int VerticesPerQuad = 4;
+
+    /// <summary>The indices of one quad of the assembly: two triangles.</summary>
+    private const int IndicesPerQuad = 6;
+
+    /// <summary>The name of a level's ceiling mesh and node: the level's label and " ceiling".</summary>
+    /// <param name="label">The level's label.</param>
+    /// <returns>The name.</returns>
+    public static string CeilingName(string label)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        return label + " ceiling";
+    }
+
+    /// <summary>
+    ///     The primitives of one assembled level, one per sub-mesh in the assembly's order, split between its voxel faces and
+    ///     its interior ceiling (see the type remarks): a sub-mesh without a ceiling quad is one face primitive, as before;
+    ///     one with ceiling quads is a face primitive of its other quads (none when every quad is the ceiling's) and a
+    ///     ceiling primitive of those, each keeping the assembly's quad order. A sub-mesh's material is asked for once, in
+    ///     sub-mesh order, so the materials keep the order they had before the split.
+    /// </summary>
     /// <param name="assembly">The level's assembly.</param>
     /// <param name="label">The level's label, which prefixes each primitive's name.</param>
     /// <param name="materialFor">The material index of an assembly texture record.</param>
     /// <param name="cancellationToken">Cancels between sub-meshes.</param>
-    /// <returns>The primitives (none for a level that builds no face).</returns>
-    public static IReadOnlyList<ScenePrimitive> Primitives(ArenaSceneAssembly assembly, string label,
-        Func<int, int> materialFor, CancellationToken cancellationToken)
+    /// <returns>The face and the ceiling primitives (both empty for a level that builds no face).</returns>
+    /// <exception cref="InvalidDataException">A sub-mesh with ceiling quads is not whole quads.</exception>
+    public static (IReadOnlyList<ScenePrimitive> Faces, IReadOnlyList<ScenePrimitive> Ceiling) Primitives(
+        ArenaSceneAssembly assembly, string label, Func<int, int> materialFor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(materialFor);
-        var primitives = new List<ScenePrimitive>(assembly.Mesh.SubMeshes.Count);
-        foreach (var subMesh in assembly.Mesh.SubMeshes)
+        var faces = new List<ScenePrimitive>(assembly.Mesh.SubMeshes.Count);
+        var ceiling = new List<ScenePrimitive>();
+        for (var subMeshIndex = 0; subMeshIndex < assembly.Mesh.SubMeshes.Count; subMeshIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var subMesh = assembly.Mesh.SubMeshes[subMeshIndex];
             if (subMesh.Vertices.Count == 0 || subMesh.Indices.Count < 3)
             {
                 continue;
             }
 
-            var vertices = new SceneVertex[subMesh.Vertices.Count];
-            for (var k = 0; k < vertices.Length; k++)
+            var material = materialFor(subMesh.TextureRecord);
+            var name = string.Create(CultureInfo.InvariantCulture, $"{label}#{subMesh.TextureRecord}");
+            var ceilingQuads = subMeshIndex < assembly.CeilingQuads.Count
+                ? assembly.CeilingQuads[subMeshIndex]
+                : Array.Empty<int>();
+            if (ceilingQuads.Count == 0)
             {
-                var stored = subMesh.Vertices[k];
-                vertices[k] = new SceneVertex(ArenaSceneUnits.FromAssembly(stored.Position),
-                    new Vector3(stored.Normal.X, -stored.Normal.Y, stored.Normal.Z), Vector4.One,
-                    stored.TexelUv / TexelsPerFace);
+                var vertices = new SceneVertex[subMesh.Vertices.Count];
+                for (var k = 0; k < vertices.Length; k++)
+                {
+                    vertices[k] = Vertex(subMesh.Vertices[k]);
+                }
+
+                // The stored order is kept: undoing the assembly's reflection restores the orientation it was built with.
+                faces.Add(Primitive(name, vertices, subMesh.Indices.ToArray(), material));
+                continue;
             }
 
-            // The stored order is kept: undoing the assembly's reflection restores the orientation it was built with.
-            var indices = subMesh.Indices.ToArray();
-            var name = string.Create(CultureInfo.InvariantCulture, $"{label}#{subMesh.TextureRecord}");
-            primitives.Add(new ScenePrimitive(name, vertices, indices, materialIndex: materialFor(subMesh.TextureRecord),
-                normalMode: SceneNormalMode.Flat)
+            var (kept, moved) = Split(subMesh, ceilingQuads);
+            if (kept.Indices.Length > 0)
             {
-                NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Flat)
-            });
+                faces.Add(Primitive(name, kept.Vertices, kept.Indices, material));
+            }
+
+            ceiling.Add(Primitive(string.Create(CultureInfo.InvariantCulture,
+                $"{CeilingName(label)}#{subMesh.TextureRecord}"), moved.Vertices, moved.Indices, material));
         }
 
-        return primitives;
+        return (faces, ceiling);
+    }
+
+    /// <summary>One stored vertex in the document frame (see the type remarks).</summary>
+    private static SceneVertex Vertex(XnGineVertex stored)
+    {
+        return new SceneVertex(ArenaSceneUnits.FromAssembly(stored.Position),
+            new Vector3(stored.Normal.X, -stored.Normal.Y, stored.Normal.Z), Vector4.One, stored.TexelUv / TexelsPerFace);
+    }
+
+    /// <summary>A primitive of the assembly's faces: flat normals, its one material.</summary>
+    private static ScenePrimitive Primitive(string name, SceneVertex[] vertices, int[] indices, int material)
+    {
+        return new ScenePrimitive(name, vertices, indices, materialIndex: material, normalMode: SceneNormalMode.Flat)
+        {
+            NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Flat)
+        };
+    }
+
+    /// <summary>
+    ///     Splits a sub-mesh's quads into the ones it keeps and the ceiling's, each in the stored order, every quad's
+    ///     corner order and its two triangles unchanged, its indices rebased onto its new place.
+    /// </summary>
+    private static ((SceneVertex[] Vertices, int[] Indices) Kept, (SceneVertex[] Vertices, int[] Indices) Moved) Split(
+        XnGineSubMesh subMesh, IReadOnlyList<int> ceilingQuads)
+    {
+        var quads = subMesh.Vertices.Count / VerticesPerQuad;
+        if (subMesh.Vertices.Count != quads * VerticesPerQuad || subMesh.Indices.Count != quads * IndicesPerQuad)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"The Arena sub-mesh of record {subMesh.TextureRecord} holds {subMesh.Vertices.Count} vertices and " +
+                $"{subMesh.Indices.Count} indices, not whole quads, so its ceiling quads cannot be told apart."));
+        }
+
+        var isCeiling = new bool[quads];
+        foreach (var quad in ceilingQuads)
+        {
+            if ((uint)quad >= (uint)quads)
+            {
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"The Arena sub-mesh of record {subMesh.TextureRecord} lists ceiling quad {quad} of {quads}."));
+            }
+
+            isCeiling[quad] = true;
+        }
+
+        var movedCount = isCeiling.Count(static value => value);
+        var kept = (Vertices: new SceneVertex[(quads - movedCount) * VerticesPerQuad],
+            Indices: new int[(quads - movedCount) * IndicesPerQuad]);
+        var moved = (Vertices: new SceneVertex[movedCount * VerticesPerQuad], Indices: new int[movedCount * IndicesPerQuad]);
+        var keptNext = 0;
+        var movedNext = 0;
+        for (var quad = 0; quad < quads; quad++)
+        {
+            if (isCeiling[quad])
+            {
+                CopyQuad(subMesh, quad, moved.Vertices, moved.Indices, movedNext++);
+            }
+            else
+            {
+                CopyQuad(subMesh, quad, kept.Vertices, kept.Indices, keptNext++);
+            }
+        }
+
+        return (kept, moved);
+    }
+
+    /// <summary>Copies quad <paramref name="quad" /> of a sub-mesh to place <paramref name="target" /> of the arrays.</summary>
+    private static void CopyQuad(XnGineSubMesh subMesh, int quad, SceneVertex[] vertices, int[] indices, int target)
+    {
+        for (var corner = 0; corner < VerticesPerQuad; corner++)
+        {
+            vertices[target * VerticesPerQuad + corner] = Vertex(subMesh.Vertices[quad * VerticesPerQuad + corner]);
+        }
+
+        for (var k = 0; k < IndicesPerQuad; k++)
+        {
+            var local = subMesh.Indices[quad * IndicesPerQuad + k] - quad * VerticesPerQuad;
+            if ((uint)local >= VerticesPerQuad)
+            {
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"The Arena sub-mesh of record {subMesh.TextureRecord} has a quad {quad} index outside its own corners."));
+            }
+
+            indices[target * IndicesPerQuad + k] = target * VerticesPerQuad + local;
+        }
     }
 }

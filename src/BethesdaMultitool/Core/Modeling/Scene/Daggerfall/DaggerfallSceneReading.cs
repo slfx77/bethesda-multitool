@@ -18,8 +18,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     <para>
 ///         The document: the composition under the reader's format id and the scene's name, with the meshes' units and
 ///         basis, the source's path and SHA-256 as provenance, the composed nodes, meshes, materials, images, palettes and
-///         extras, the five default-off include layer sets (<see cref="SceneLayerKinds" />, all empty: the TEXTURE.199
-///         markers, lights and actions are native rows, the lights and actions until SA-L1 and SA-L2), each distinct placed
+///         extras, the six conventional layer sets (<see cref="SceneLayerKinds" />, all empty: the TEXTURE.199
+///         markers, lights and actions are native rows, the lights and actions until SA-L1 and SA-L2, and the ceilings are
+///         part of the placed meshes, so the default-on <c>scene.ceilings</c> lists nothing), each distinct placed
 ///         document's native rows and diagnostics once (re-targeted through its first placement), and the scene's own rows
 ///         (<see cref="DaggerfallSceneNativeState" />) and diagnostics (<see cref="DaggerfallSceneDiagnostics" />). No
 ///         reflected-face rule is declared: the placed documents declare none, and nothing is reflected, every placement

@@ -32,10 +32,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         a 2D view and then showed an empty pane. One list, here delegated to, is the fix.
 ///     </para>
 ///     <para>
-///         ⚠ Layer colours are DIAGNOSTIC — a stable hue per voxel id, 0 = black — not the game's
-///         textures. Resolving real textures needs the level's <c>.INF</c> plus tables still inside
-///         the packed <c>A.EXE</c>. A viewer that presented these as the game's own art would be
-///         lying about what has been decoded.
+///         ⚠ This pane draws an Arena level's layers in DIAGNOSTIC colors (a stable hue per voxel id, 0 = black),
+///         not the game's textures: it has no route to the install's .INF and images yet. Explore &gt; Maps and
+///         <c>classic map export</c> draw each voxel in the average color of its texture through the install
+///         (<see cref="ArenaMapTextureColors" />). A viewer that presented hues as the game's own art would be lying
+///         about what has been decoded.
 ///     </para>
 /// </summary>
 internal static class AssetLevel2DSource

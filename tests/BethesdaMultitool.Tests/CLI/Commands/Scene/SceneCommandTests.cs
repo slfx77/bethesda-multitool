@@ -132,9 +132,11 @@ public sealed class SceneCommandTests : IDisposable
 
     /// <summary>
     ///     The <c>--include</c> and <c>--layers</c> mapping onto Shared's <see cref="ModelLayerSelection" />: no include keeps
-    ///     the <c>--layers</c> mode; an include is an explicit selection of the included kinds' <c>scene.*</c> ids
-    ///     (case-insensitive kinds, comma-separated or repeated, an id list's own ids first and never repeated); an unknown
-    ///     or repeated kind, an empty item, and an include beside <c>--layers all</c> are refused.
+    ///     the <c>--layers</c> mode (an id list stays exact); an include is an explicit selection of the included kinds'
+    ///     <c>scene.*</c> ids and then the default-on <c>scene.ceilings</c> (case-insensitive kinds, comma-separated or
+    ///     repeated, an id list's own ids first and never repeated); an unknown or repeated kind, an empty item, the
+    ///     default-on <c>ceilings</c> as an include, and an include beside <c>--layers all</c> are refused. Updated
+    ///     2026-10-09 for the sixth conventional set: the expected ids gained <c>scene.ceilings</c>.
     /// </summary>
     [Fact]
     public void Include_MapsOntoTheSharedLayerSelection()
@@ -148,17 +150,51 @@ public sealed class SceneCommandTests : IDisposable
 
         var lights = SceneLayerOptions.Create(null, ["lights,MARKERS", "Terrain"]);
         Assert.Equal(ModelLayerSelectionMode.Explicit, lights.Mode);
-        Assert.Equal(["scene.lights", "scene.markers", "scene.terrain"], lights.Ids);
+        Assert.Equal(["scene.lights", "scene.markers", "scene.terrain", "scene.ceilings"], lights.Ids);
         var merged = SceneLayerOptions.Create("scene.lights,custom", ["lights", "editor"]);
-        Assert.Equal(["scene.lights", "custom", "scene.editor"], merged.Ids);
+        Assert.Equal(["scene.lights", "custom", "scene.editor", "scene.ceilings"], merged.Ids);
+        var named = SceneLayerOptions.Create("scene.ceilings", ["markers"]);
+        Assert.Equal(["scene.ceilings", "scene.markers"], named.Ids);
+        Assert.Equal(["scene.lights"], SceneLayerOptions.Create("scene.lights", null).Ids);
 
         Assert.Throws<ArgumentException>(() => SceneLayerOptions.Create("all", ["lights"]));
         Assert.Throws<ArgumentException>(() => SceneLayerOptions.Create(null, ["lamps"]));
         Assert.Throws<ArgumentException>(() => SceneLayerOptions.Create(null, ["lights,lights"]));
         Assert.Throws<ArgumentException>(() => SceneLayerOptions.Create(null, ["lights,,markers"]));
         Assert.Throws<ArgumentException>(() => SceneLayerOptions.Create("a,a", null));
-        Assert.Equal(["scene.lights", "scene.markers", "scene.collision", "scene.editor", "scene.terrain"],
+        Assert.False(SceneLayerOptions.TryCreate(null, ["Ceilings"], out _, out var ceilingsError));
+        Assert.Contains("already drawn by default", ceilingsError, StringComparison.Ordinal);
+        Assert.Equal(["scene.lights", "scene.markers", "scene.collision", "scene.editor", "scene.terrain", "scene.ceilings"],
             SceneLayerKinds.All.Select(SceneLayerKinds.LayerId));
+    }
+
+    /// <summary>
+    ///     The ceilings reach the writer: a scene whose <c>ceiling</c> node is the one member of the default-on
+    ///     <c>scene.ceilings</c> set draws it by default and keeps it under <c>--include lights</c> (the include mapping
+    ///     appends <c>scene.ceilings</c>), while the exact id list <c>--layers scene.lights</c> leaves it out and
+    ///     <c>--layers scene.lights,scene.ceilings</c> keeps it. Control: without the append the include would draw no
+    ///     ceiling, exactly as the bare id list does.
+    /// </summary>
+    [Fact]
+    public async Task Ceilings_AreDrawnByDefault_KeptByInclude_AndLeftOutByAnExactIdList()
+    {
+        var scene = WriteScene("level.scn");
+        var readers = Registry(new FakeSceneReader(FormatId, withCeiling: true));
+
+        var byDefault = await ConvertAsync(scene, "ceiling-default", readers);
+        var included = await ConvertAsync(scene, "ceiling-include", readers,
+            request => request with { Include = ["lights"] });
+        var exact = await ConvertAsync(scene, "ceiling-exact", readers,
+            request => request with { Layers = "scene.lights" });
+        var named = await ConvertAsync(scene, "ceiling-named", readers,
+            request => request with { Layers = "scene.lights,scene.ceilings" });
+
+        Assert.All(new[] { byDefault, included, exact, named }, result => Assert.Equal(0, result.Exit));
+        Assert.Equal(["body", "ceiling"], DrawnNodes(Path.Combine(_directory, "ceiling-default", "level.glb")));
+        Assert.Equal(["body", "ceiling", "lightbulb"],
+            DrawnNodes(Path.Combine(_directory, "ceiling-include", "level.glb")));
+        Assert.Equal(["body", "lightbulb"], DrawnNodes(Path.Combine(_directory, "ceiling-exact", "level.glb")));
+        Assert.Equal(["body", "ceiling", "lightbulb"], DrawnNodes(Path.Combine(_directory, "ceiling-named", "level.glb")));
     }
 
     /// <summary>
@@ -216,6 +252,7 @@ public sealed class SceneCommandTests : IDisposable
             ["scene", "convert", "L8.BS6"],
             [.. convert, "--format", "png"],
             [.. convert, "--include", "lamps"],
+            [.. convert, "--include", "ceilings"],
             [.. convert, "--include", "lights", "--include", "lights"],
             [.. convert, "--layers", "all", "--include", "lights"],
             [.. convert, "-e", "L8.BS6", "--all"],

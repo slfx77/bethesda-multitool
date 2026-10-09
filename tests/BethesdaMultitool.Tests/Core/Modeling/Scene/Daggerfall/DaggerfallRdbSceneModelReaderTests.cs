@@ -387,10 +387,12 @@ public sealed class DaggerfallRdbSceneModelReaderTests
             Assert.DoesNotContain(document.Nodes, node => node.Name == name);
         }
 
-        Assert.Equal(5, document.LayerSets.Count);
+        Assert.Equal(6, document.LayerSets.Count);
         Assert.All(document.LayerSets, static set => Assert.Empty(set.Members));
         Assert.False(Assert.Single(document.LayerSets,
             static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor)).DefaultOn);
+        Assert.True(Assert.Single(document.LayerSets,
+            static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Ceilings)).DefaultOn);
         Assert.DoesNotContain(document.Diagnostics,
             static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.FlatUnresolved);
         Assert.DoesNotContain(document.NativeStates, static row => row.Kind == DaggerfallSceneFlats.SpriteKind &&

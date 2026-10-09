@@ -32,8 +32,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///     <para>
 ///         The document: the composition re-stated under this format id and the level's stem, with the meshes' units and
 ///         basis, the level's path and SHA-256 as provenance, the composed nodes, meshes, materials, images, palettes and
-///         extras, the five default-off include layer sets (<see cref="SceneLayerKinds" />; all empty: lights stay native
-///         rows until SA-L1, and a level has no marker, collision, editor or terrain node yet), each distinct placed
+///         extras, the six conventional layer sets (<see cref="SceneLayerKinds" />; all empty: lights stay native rows
+///         until SA-L1, a level has no marker, collision, editor or terrain node yet, and its ceilings are part of its
+///         meshes, so the default-on <c>scene.ceilings</c> lists nothing), each distinct placed
 ///         document's native rows and diagnostics once (re-targeted through its first placement), and the scene's own
 ///         rows (<see cref="Bs6SceneNativeState" />) and diagnostics (<see cref="Bs6SceneDiagnostics" />). The census is
 ///         every chunk (<see cref="Bs6SceneCoverage" />). The per-item cache scope is passed to the mesh reads, which

@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Arena.Generation;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Core.Rendering.Level2D;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Worlds;
@@ -28,7 +29,8 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         <see cref="ArenaWorldGenerator" />, and 3D through the Arena scene readers: a map level through
 ///         <see cref="ArenaSceneReading" /> with <see cref="ArenaMifSceneModelReader.CreateInputs" /> for that one level, a chunk
 ///         through <see cref="ArenaRmdSceneModelReader" />, and a generated level through the same shared read with the
-///         generator's planes. The rasters are the existing 2D path's (<see cref="ArenaWorldMapBuilder" />).
+///         generator's planes. The rasters are the existing 2D path's (<see cref="ArenaWorldMapBuilder" />), each voxel in its
+///         texture's average color through the library (<see cref="ArenaLibraryMapTextures" />).
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing; <see cref="LoadCatalogAsync" /> opens the
@@ -168,8 +170,8 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             return null;
         }
 
-        return await RunAsync(token => ArenaWorldMapBuilder.Build(Level(document, token), this, CurrentGeneration),
-            cancellationToken).ConfigureAwait(false);
+        return await RunAsync(token => ArenaWorldMapBuilder.Build(Level(document, token), this, CurrentGeneration,
+            new ArenaLibraryMapTextures(Library)), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

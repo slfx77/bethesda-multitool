@@ -37,6 +37,9 @@ public sealed class ArenaMifSceneModelReaderTests
     /// <summary>The scenes of a two-level TEST.MIF, labeled as the 3D pane labels its levels.</summary>
     private static readonly string[] TwoLevelSceneNames = ["TEST_L00", "TEST_L01"];
 
+    /// <summary>A two-level map's meshes: each level's faces, then each level's ceiling after every other mesh.</summary>
+    private static readonly string[] TwoLevelMeshNames = ["TEST_L00", "TEST_L01", "TEST_L00 ceiling", "TEST_L01 ceiling"];
+
     /// <summary>
     ///     A single wall at column 0, row 0 of a 4 x 3 map stands at the north-east corner: X from 128 (4 - 1 - 0) = 384 to
     ///     512 and Z from 0 to 128, 100 native units tall (no *CEILING). The map is asymmetric, so a mirrored reading
@@ -233,7 +236,9 @@ public sealed class ArenaMifSceneModelReaderTests
 
     /// <summary>
     ///     Each level is its own scene with its own node and mesh, labeled as the 3D pane labels it, and the starting level
-    ///     (MHDR +18) is the default scene; a starting level past the last is clamped, as the 3D and 2D panes clamp it.
+    ///     (MHDR +18) is the default scene; a starting level past the last is clamped, as the 3D and 2D panes clamp it. Both
+    ///     levels are interiors without MAP2, so each also builds its interior ceiling, a mesh of its own on its node's last
+    ///     child (2026-10-09; the document held two meshes before): the two level meshes come first, the two ceilings last.
     /// </summary>
     [Theory]
     [InlineData(1, 1)]
@@ -249,7 +254,8 @@ public sealed class ArenaMifSceneModelReaderTests
 
         Assert.Equal(TwoLevelSceneNames, document.Scenes.Select(static scene => scene.Name));
         Assert.Equal(expected, document.DefaultSceneIndex);
-        Assert.Equal(2, document.Meshes.Count);
+        Assert.Equal(4, document.Meshes.Count);
+        Assert.Equal(TwoLevelMeshNames, document.Meshes.Select(static mesh => mesh.Name));
         Assert.Equal(2, document.NativeStates.Count(static state => state.Kind == ArenaSceneNativeState.LevelKind));
         Assert.All(document.Scenes, scene => Assert.NotNull(document.Nodes[Assert.Single(scene.RootNodeIndices)].MeshIndex));
     }
@@ -294,8 +300,9 @@ public sealed class ArenaMifSceneModelReaderTests
 
     /// <summary>
     ///     The document states 1/64 m per native unit (Assumed) and the A.EXE basis (up +Y, forward -Z, right -X,
-    ///     right-handed, reverse engineered), carries the map's provenance, the five empty include layer sets, and no
-    ///     reflected-face rule.
+    ///     right-handed, reverse engineered), carries the map's provenance, the six conventional layer sets (the five
+    ///     include sets empty and default-off; the default-on ceilings set listing the interior level's one ceiling node,
+    ///     2026-10-09), and no reflected-face rule.
     /// </summary>
     [Fact]
     public void Document_StatesItsUnitsBasisProvenanceAndLayers()
@@ -314,7 +321,14 @@ public sealed class ArenaMifSceneModelReaderTests
         Assert.Equal(SceneValueProvenance.ReverseEngineered, document.SourceBasis.Provenance);
         Assert.Equal(ArenaSceneTestData.MapName, document.SourceProvenance!.RelativePath);
         Assert.Equal(SceneLayerKinds.All.Select(SceneLayerKinds.LayerId), document.LayerSets.Select(static l => l.Id));
-        Assert.All(document.LayerSets, static layer => Assert.Empty(layer.Members));
+        Assert.All(document.LayerSets.Take(5), static layer =>
+        {
+            Assert.Empty(layer.Members);
+            Assert.False(layer.DefaultOn);
+        });
+        var ceilings = document.LayerSets[^1];
+        Assert.True(ceilings.DefaultOn);
+        Assert.Equal(ArenaSceneGeometry.CeilingName("TEST"), document.Nodes[Assert.Single(ceilings.Members)].Name);
         Assert.Null(document.ReflectedFaces);
         Assert.Equal(SceneDimension.ThreeDWithTwoD, SceneDimension.Describe(new ArenaMifSceneModelReader().FormatMetadata));
     }

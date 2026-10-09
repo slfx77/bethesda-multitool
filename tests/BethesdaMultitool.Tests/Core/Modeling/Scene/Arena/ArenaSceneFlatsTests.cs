@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Localization;
@@ -77,7 +78,8 @@ public sealed class ArenaSceneFlatsTests
 
     /// <summary>
     ///     Every flat the game draws is a billboard node, a child of its level's node (the scene keeps one root), standing
-    ///     at its anchor with a quad of its scaled size: the eight drawn flats in plane order, one per expected anchor.
+    ///     at its anchor with a quad of its scaled size: the eight drawn flats in plane order, one per expected anchor. The
+    ///     fixture is an interior, so since 2026-10-09 the level node's last child is its ceiling node, after the flats.
     /// </summary>
     [Fact]
     public void Flats_EachDrawnFlatIsAChildBillboardAtItsAnchor()
@@ -86,7 +88,8 @@ public sealed class ArenaSceneFlatsTests
 
         var level = document.Nodes[Assert.Single(Assert.Single(document.Scenes).RootNodeIndices)];
         Assert.NotNull(level.MeshIndex);
-        Assert.Equal(ExpectedDrawn.Length, level.Children.Count);
+        Assert.Equal(ExpectedDrawn.Length + 1, level.Children.Count);
+        Assert.Equal(Assert.Single(Ceilings(document)), level.Children[^1]);
         for (var k = 0; k < ExpectedDrawn.Length; k++)
         {
             var expected = ExpectedDrawn[k];
@@ -215,7 +218,9 @@ public sealed class ArenaSceneFlatsTests
         Assert.Contains(FlatNodes(document), static node => node.Name.StartsWith("PUDDLE.IMG", StringComparison.Ordinal));
         Assert.DoesNotContain(FlatNodes(document), static node => node.Name.StartsWith("RAT", StringComparison.Ordinal));
         Assert.Contains(document.Diagnostics, static d => d.Code == ArenaSceneDiagnostics.FlatsMarkers);
-        Assert.All(document.LayerSets, static layer => Assert.Empty(layer.Members));
+        Assert.All(document.LayerSets.Where(static layer => layer.Id != CeilingsId),
+            static layer => Assert.Empty(layer.Members));
+        Assert.Null(document.Nodes[Assert.Single(Ceilings(document))].Billboard);
     }
 
     /// <summary>
@@ -434,11 +439,24 @@ public sealed class ArenaSceneFlatsTests
         return companions;
     }
 
-    /// <summary>The flat nodes of a one-scene document: its root's children.</summary>
+    /// <summary>The identity of the default-on ceilings layer set.</summary>
+    private static string CeilingsId => SceneLayerKinds.LayerId(SceneLayerKinds.Ceilings);
+
+    /// <summary>
+    ///     The flat nodes of a one-scene document: its root's children but its ceiling node (an interior's last child since
+    ///     2026-10-09, listed by the ceilings layer set).
+    /// </summary>
     private static List<SceneNode> FlatNodes(ModelDocument document)
     {
         var root = document.Nodes[Assert.Single(Assert.Single(document.Scenes).RootNodeIndices)];
-        return root.Children.Select(index => document.Nodes[index]).ToList();
+        var ceilings = Ceilings(document);
+        return root.Children.Where(index => !ceilings.Contains(index)).Select(index => document.Nodes[index]).ToList();
+    }
+
+    /// <summary>The members of a document's ceilings layer set.</summary>
+    private static IReadOnlyList<int> Ceilings(ModelDocument document)
+    {
+        return Assert.Single(document.LayerSets, static layer => layer.Id == CeilingsId).Members;
     }
 
     /// <summary>A flat node's quad extent in its own XY plane (the node origin is the anchor).</summary>

@@ -37,8 +37,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///     <para>
 ///         The document: the composition re-stated under this format id and the map's stem, with the meshes' units and
 ///         basis, the map's path and SHA-256 as provenance, the composed nodes, meshes, materials, images, palettes, clips
-///         and extras, the five default-off include layer sets (<see cref="RedguardSceneLayers" />: the terrain in
-///         <c>scene.terrain</c>, the others empty because lights, markers and collision stay native), each distinct placed
+///         and extras, the six conventional layer sets (<see cref="RedguardSceneLayers" />: the terrain in
+///         <c>scene.terrain</c>, the others empty because lights, markers and collision stay native and the ceilings are
+///         part of the placed meshes), each distinct placed
 ///         document's native rows and diagnostics once (re-targeted through its first placement), and the scene's own rows
 ///         (<see cref="RedguardSceneNativeState" />) and diagnostics (<see cref="RedguardSceneDiagnostics" />). The census
 ///         is every chunk and every placement row (<see cref="RedguardSceneCoverage" />).

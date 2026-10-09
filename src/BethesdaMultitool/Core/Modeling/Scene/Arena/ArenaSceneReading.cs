@@ -22,9 +22,18 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         the default scene is the reader's default level. The flats' images, materials, palette, sampler and meshes
 ///         follow the voxel faces' (the faces of every level are built first), so the faces keep the element indices they
 ///         had before the flats were drawn. Its units and basis are <see cref="ArenaSceneUnits" />'s, its provenance the
-///         source's path and SHA-256. The five include layer sets (<see cref="SceneLayerKinds" />) are all empty: an Arena
-///         level has no light, collision, editor or terrain node, and its markers (the flat markers included) stay native
-///         rows until Shared's SceneMarker (SA-L2). Nothing is reflected, so no reflected-face rule is declared.
+///         source's path and SHA-256. Nothing is reflected, so no reflected-face rule is declared.
+///     </para>
+///     <para>
+///         Layer sets (<see cref="SceneLayerKinds" />): the five default-off include sets are empty (an Arena level has no
+///         light, collision, editor or terrain node, and its markers, the flat markers included, stay native rows until
+///         Shared's SceneMarker, SA-L2), and the default-on <c>scene.ceilings</c> lists each level's ceiling node
+///         (2026-10-09). The interior ceiling the assembly builds over every voxel that is not a solid wall
+///         (<see cref="ArenaSceneAssembler.HasInteriorCeiling" />) leaves the level's mesh for a mesh of its own
+///         (<see cref="ArenaSceneGeometry.Primitives" />) on a node at identity named
+///         <see cref="ArenaSceneGeometry.CeilingName" />, the level node's last child. The ceiling meshes and nodes follow
+///         every other mesh and node, so every other element keeps its index, and a document whose levels build no ceiling
+///         is what it was apart from the empty set.
 ///     </para>
 ///     <para>
 ///         Companions: one store per scene (<see cref="ArenaSceneMemory.SceneCompanionAllowance" />) serves the .INF
@@ -109,20 +118,20 @@ internal static class ArenaSceneReading
             cancellationToken.ThrowIfCancellationRequested();
             var inf = infs.Resolve(level);
             var assembly = ArenaSceneAssembler.Assemble(level.Planes, inf.Textures, level.Kind, level.Label);
-            var primitives = ArenaSceneGeometry.Primitives(assembly, level.Label,
+            var (faces, ceiling) = ArenaSceneGeometry.Primitives(assembly, level.Label,
                 record => textures.MaterialFor(inf, record), cancellationToken);
             int? meshIndex = null;
-            if (primitives.Count > 0)
+            if (faces.Count > 0)
             {
-                meshes.Add(new SceneMesh(level.Label, primitives));
+                meshes.Add(new SceneMesh(level.Label, faces));
                 meshIndex = meshes.Count - 1;
             }
 
             built.Add(new BuiltLevel(level, inf, assembly.Census, meshIndex,
-                primitives.Sum(static primitive => primitive.Indices.Count / 3)));
+                faces.Concat(ceiling).Sum(static primitive => primitive.Indices.Count / 3), ceiling));
         }
 
-        if (meshes.Count == 0)
+        if (meshes.Count == 0 && built.TrueForAll(static level => level.Ceiling.Count == 0))
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
                 $"'{inputs.Name}' builds no voxel face in any of its {inputs.Levels.Count} level(s)."));
@@ -135,18 +144,16 @@ internal static class ArenaSceneReading
         var nodes = new List<SceneNode>(inputs.Levels.Count);
         var results = new List<ArenaSceneLevelResult>(inputs.Levels.Count);
         var flatRows = new List<SceneNativeState>(inputs.Levels.Count);
+        var flatCounts = new List<int>(inputs.Levels.Count);
         foreach (var level in built)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var sceneIndex = scenes.Count;
             var nodeIndex = nodes.Count;
             var placed = flats.Place(level.Level, level.Inf, sceneIndex, nodeIndex + 1);
-            nodes.Add(new SceneNode(level.Level.Label, Matrix4x4.Identity,
-                Enumerable.Range(nodeIndex + 1, placed.Nodes.Count), level.MeshIndex)
-            {
-                Role = SceneNodeRole.Transform
-            });
+            nodes.Add(LevelNode(level.Level.Label, nodeIndex, placed.Nodes.Count, level.MeshIndex, null));
             nodes.AddRange(placed.Nodes);
+            flatCounts.Add(placed.Nodes.Count);
             scenes.Add(new SceneDefinition(level.Level.Label, [nodeIndex]));
             flatRows.AddRange(placed.Rows);
             results.Add(new ArenaSceneLevelResult(level.Level, level.Inf,
@@ -155,6 +162,31 @@ internal static class ArenaSceneReading
         }
 
         meshes.AddRange(flats.Meshes);
+
+        // The ceilings follow every other mesh and node (see the type remarks), so nothing else moves.
+        var ceilingNodes = new List<int>();
+        for (var k = 0; k < built.Count; k++)
+        {
+            if (built[k].Ceiling.Count == 0)
+            {
+                continue;
+            }
+
+            var result = results[k];
+            var name = ArenaSceneGeometry.CeilingName(result.Level.Label);
+            meshes.Add(new SceneMesh(name, built[k].Ceiling));
+            var ceilingMesh = meshes.Count - 1;
+            var ceilingNode = nodes.Count;
+            nodes.Add(new SceneNode(name, Matrix4x4.Identity, meshIndex: ceilingMesh)
+            {
+                Role = SceneNodeRole.Transform
+            });
+            nodes[result.NodeIndex] = LevelNode(result.Level.Label, result.NodeIndex, flatCounts[k], result.MeshIndex,
+                ceilingNode);
+            ceilingNodes.Add(ceilingNode);
+            results[k] = result with { CeilingNodeIndex = ceilingNode, CeilingMeshIndex = ceilingMesh };
+        }
+
         var native = new List<SceneNativeState> { inputs.SourceRow };
         native.AddRange(results.Select(ArenaSceneNativeState.Level));
         native.AddRange(infs.Resolved.Select(inf => ArenaSceneNativeState.Inf(inf, context.NativeDetail)));
@@ -177,7 +209,8 @@ internal static class ArenaSceneReading
             defaultSceneIndex: Math.Clamp(inputs.DefaultLevel, 0, scenes.Count - 1),
             sourceIdentity: item.Reference.ToString(), diagnostics: diagnostics, units: ArenaSceneUnits.Units,
             sourceBasis: ArenaSceneUnits.Basis, nativeStates: native,
-            layerSets: SceneLayerKinds.CreateLayerSets(static _ => []),
+            layerSets: SceneLayerKinds.CreateLayerSets(kind =>
+                string.Equals(kind, SceneLayerKinds.Ceilings, StringComparison.Ordinal) ? ceilingNodes : []),
             palettes: textures.Palettes.Concat(flats.Palettes))
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, inputs.Sha256)
@@ -290,16 +323,33 @@ internal static class ArenaSceneReading
         return diagnostics;
     }
 
-    /// <summary>One level's voxel pass: its .INF, the assembly's census, its mesh and triangle count.</summary>
+    /// <summary>
+    ///     A level's node: at identity, its faces' mesh, its flats as its first children and its ceiling node, if any, as
+    ///     its last.
+    /// </summary>
+    private static SceneNode LevelNode(string label, int nodeIndex, int flats, int? meshIndex, int? ceilingNode)
+    {
+        var children = Enumerable.Range(nodeIndex + 1, flats);
+        if (ceilingNode is { } ceiling)
+        {
+            children = children.Append(ceiling);
+        }
+
+        return new SceneNode(label, Matrix4x4.Identity, children, meshIndex) { Role = SceneNodeRole.Transform };
+    }
+
+    /// <summary>One level's voxel pass: its .INF, the assembly's census, its mesh, triangle count and ceiling.</summary>
     /// <param name="Level">The level.</param>
     /// <param name="Inf">The .INF it resolved through.</param>
     /// <param name="Census">The voxel assembly's census.</param>
-    /// <param name="MeshIndex">The level's mesh, or null when it builds no face.</param>
-    /// <param name="Triangles">The triangles the level's primitives hold.</param>
+    /// <param name="MeshIndex">The level's mesh of its voxel faces, or null when it builds no face.</param>
+    /// <param name="Triangles">The triangles the level builds, its ceiling's included.</param>
+    /// <param name="Ceiling">The interior ceiling's primitives, empty when the level builds none.</param>
     private sealed record BuiltLevel(
         ArenaSceneLevel Level,
         ArenaSceneInf Inf,
         ArenaSceneCensus Census,
         int? MeshIndex,
-        int Triangles);
+        int Triangles,
+        IReadOnlyList<ScenePrimitive> Ceiling);
 }

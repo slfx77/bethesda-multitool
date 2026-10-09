@@ -91,7 +91,8 @@ public sealed class ArenaSceneShellTests : IDisposable
     /// <summary>
     ///     <c>scene convert</c> writes one GLB: both slot images embedded, and the wall at column 0, row 0 of the 4 x 3 map
     ///     at X 6 to 8 m and Z 0 to 2 m (native 384 to 512 and 0 to 128 at 1/64 m), the north-east corner, through the
-    ///     writer's unit parent and without any rotation (the basis is +Y up).
+    ///     writer's unit parent and without any rotation (the basis is +Y up). Since 2026-10-09 the interior's ceiling is a
+    ///     second drawn node, so the wall's node is the one whose mesh draws WALL.IMG.
     /// </summary>
     [Fact]
     public async Task Convert_WritesAGlbWhoseWallStandsAtTheNorthEastCorner()
@@ -107,7 +108,8 @@ public sealed class ArenaSceneShellTests : IDisposable
         var glb = Assert.Single(Directory.EnumerateFiles(output, "*.glb", SearchOption.AllDirectories));
         var model = ModelRoot.ParseGLB(await File.ReadAllBytesAsync(glb, cancellationToken));
         Assert.Equal(2, model.LogicalImages.Count);
-        var node = Assert.Single(model.LogicalNodes, static n => n.Mesh is not null);
+        var node = Assert.Single(model.LogicalNodes,
+            static n => n.Mesh is not null && n.Mesh.Primitives.Any(static p => p.Material?.Name == "WALL.IMG"));
         var wall = node.Mesh!.Primitives.Where(static p => p.Material?.Name == "WALL.IMG")
             .SelectMany(static p => p.GetVertexAccessor("POSITION").AsVector3Array())
             .Select(position => Vector3.Transform(position, node.WorldMatrix)).ToList();
@@ -116,6 +118,75 @@ public sealed class ArenaSceneShellTests : IDisposable
         Assert.Equal(8f, wall.Max(static p => p.X), 4);
         Assert.Equal(0f, wall.Min(static p => p.Z), 4);
         Assert.Equal(2f, wall.Max(static p => p.Z), 4);
+    }
+
+    /// <summary>
+    ///     The interior's ceiling through the writer's layer selection: drawn by default (the default-on
+    ///     <c>scene.ceilings</c>) as a node of its own whose every vertex lies at the wall height, 100 native units, 1.5625 m
+    ///     at 1/64 m, under all 11 voxels that are not the wall (22 triangles); kept under <c>--include markers</c>, which the
+    ///     shell maps to an explicit selection ending in <c>scene.ceilings</c>; and left out by the exact id list
+    ///     <c>--layers scene.markers</c>, which draws the level alone.
+    /// </summary>
+    [Fact]
+    public async Task Convert_DrawsTheCeilingByDefault_KeepsItUnderInclude_AndAnExactIdListLeavesItOut()
+    {
+        var map = Install();
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var byDefault = await ConvertedNodesAsync(map, "ceiling-default", null, cancellationToken);
+        var included = await ConvertedNodesAsync(map, "ceiling-include", SceneLayerOptions.Create(null, ["markers"]),
+            cancellationToken);
+        var exact = await ConvertedNodesAsync(map, "ceiling-exact", SceneLayerOptions.Create("scene.markers", null),
+            cancellationToken);
+
+        Assert.Equal(2, byDefault.Count);
+        var ceiling = Assert.Single(byDefault, static n => IsCeiling(n));
+        Assert.Equal(22, ceiling.Mesh!.Primitives.Sum(static p => p.GetTriangleIndices().Count()));
+        Assert.Equal(2, included.Count);
+        Assert.Single(included, static n => IsCeiling(n));
+        var level = Assert.Single(exact);
+        Assert.False(IsCeiling(level));
+    }
+
+    /// <summary>
+    ///     Converts the map to a GLB under a layer selection (null for the default) and returns the nodes its default scene
+    ///     reaches that draw a mesh.
+    /// </summary>
+    private async Task<List<SharpGLTF.Schema2.Node>> ConvertedNodesAsync(string map, string folder,
+        ModelLayerSelection? layers, CancellationToken cancellationToken)
+    {
+        var output = Path.Combine(_directory, folder);
+        var result = await BethesdaSceneWorkflow.ConvertAsync(map, null, false, output,
+            new ModelConvertOptions("glb", layers: layers), null, memory: AmpleMemory(),
+            cancellationToken: cancellationToken);
+        Assert.Equal(ModelItemOutcome.Converted, Assert.Single(result.Items).Outcome);
+        var glb = Assert.Single(Directory.EnumerateFiles(output, "*.glb", SearchOption.AllDirectories));
+        var model = ModelRoot.ParseGLB(await File.ReadAllBytesAsync(glb, cancellationToken));
+        var scene = model.DefaultScene ?? model.LogicalScenes[0];
+        var drawn = new List<SharpGLTF.Schema2.Node>();
+        var pending = new Stack<SharpGLTF.Schema2.Node>(scene.VisualChildren);
+        while (pending.TryPop(out var node))
+        {
+            if (node.Mesh is not null)
+            {
+                drawn.Add(node);
+            }
+
+            foreach (var child in node.VisualChildren)
+            {
+                pending.Push(child);
+            }
+        }
+
+        return drawn;
+    }
+
+    /// <summary>Whether every vertex a node draws lies at the wall height, 100 / 64 m: the ceiling's node.</summary>
+    private static bool IsCeiling(SharpGLTF.Schema2.Node node)
+    {
+        return node.Mesh!.Primitives.SelectMany(static p => p.GetVertexAccessor("POSITION").AsVector3Array())
+            .Select(position => Vector3.Transform(position, node.WorldMatrix))
+            .All(static position => MathF.Abs(position.Y - 100f / 64f) < 1e-4f);
     }
 
     /// <summary>A gate whose every sample reports 64 GiB available, so admission never waits on the host.</summary>

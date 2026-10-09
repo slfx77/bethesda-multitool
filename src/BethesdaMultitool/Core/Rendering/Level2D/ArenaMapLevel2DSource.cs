@@ -11,7 +11,15 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///         levels leave <c>MAP2</c> empty.
 ///     </para>
 ///     <para>
-///         Drawn as the game's automap shows it: north up, EAST RIGHT (see <see cref="RasterizeAutomap" />).
+///         Drawn as the game's automap shows it: north up, EAST RIGHT (see
+///         <see cref="RasterizeAutomap(ushort[], int, int, int)" />).
+///     </para>
+///     <para>
+///         This source, the Assets 2D pane's, draws the planes in their diagnostic hues
+///         (<see cref="VoxelLayerRasterizer.ColorFor" />): it has no route to the install's .INF and images yet. Explore
+///         &gt; Maps and <c>classic map export</c> draw each voxel in its texture's average color instead
+///         (<see cref="ArenaMapTextureColors" />), through the overload of <c>RasterizeAutomap</c> that takes a
+///         color.
 ///     </para>
 /// </summary>
 internal sealed class ArenaMapLevel2DSource : ILevel2DSource
@@ -74,6 +82,34 @@ internal sealed class ArenaMapLevel2DSource : ILevel2DSource
         ArgumentNullException.ThrowIfNull(voxels);
         return VoxelLayerRasterizer.Rasterize(
             width, depth, scale, (x, z) => ArenaMifLevel.VoxelAt(voxels, width, width - 1 - x, z));
+    }
+
+    /// <summary>
+    ///     <see cref="RasterizeAutomap(ushort[], int, int, int)" /> with each voxel in the color
+    ///     <paramref name="colorOf" /> gives its word: the texture averages of <see cref="ArenaMapTextureColors" />
+    ///     (<see cref="ArenaMapTextureColors.For" />), the one color rule Explore &gt; Maps and <c>classic map export</c>
+    ///     draw Arena planes with. The placement is the same: image column x shows plane column <c>width - 1 - x</c>.
+    /// </summary>
+    /// <param name="voxels">The plane, row-major, <paramref name="width" /> ids per row.</param>
+    /// <param name="width">Columns.</param>
+    /// <param name="depth">Rows.</param>
+    /// <param name="scale">Pixels per voxel edge.</param>
+    /// <param name="colorOf">The color of a voxel word, asked once per voxel.</param>
+    /// <returns>The RGBA pixels, the image size and the number of distinct ids the plane uses.</returns>
+    public static (byte[] Pixels, int Width, int Height, int DistinctVoxels) RasterizeAutomap(
+        ushort[] voxels, int width, int depth, int scale, Func<ushort, (byte R, byte G, byte B)> colorOf)
+    {
+        ArgumentNullException.ThrowIfNull(voxels);
+        ArgumentNullException.ThrowIfNull(colorOf);
+        var distinct = new HashSet<ushort>();
+        var (pixels, outWidth, outHeight) = VoxelLayerRasterizer.RasterizeColored(width, depth, scale, (x, z) =>
+        {
+            var voxel = ArenaMifLevel.VoxelAt(voxels, width, width - 1 - x, z);
+            distinct.Add(voxel);
+            return colorOf(voxel);
+        });
+
+        return (pixels, outWidth, outHeight, distinct.Count);
     }
 
     /// <summary>Wraps one level of a <c>.MIF</c>.</summary>

@@ -56,9 +56,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     <para>
 ///         The document: the composition under the reader's format id and the scene's name, the RMB units
 ///         (<see cref="DaggerfallRmbSceneUnits.Units" />) and the XnGine basis, the source's path and SHA-256 as provenance,
-///         the five default-off include layer sets (<see cref="SceneLayerKinds" />: <c>scene.terrain</c> holds the helper
-///         roots of the ground and the scenery flats, as the Redguard scene's terrain; the other four are empty, the markers
-///         being a native row, not nodes), each distinct placed document's native rows and diagnostics once (re-targeted
+///         the six conventional layer sets (<see cref="SceneLayerKinds" />: <c>scene.terrain</c> holds the helper
+///         roots of the ground and the scenery flats, as the Redguard scene's terrain; the other four include sets are
+///         empty, the markers being a native row, not nodes, and so is the default-on <c>scene.ceilings</c>, the ceilings
+///         being part of the placed meshes), each distinct placed document's native rows and diagnostics once (re-targeted
 ///         through its first placement), and the scene's own rows (<see cref="DaggerfallRmbSceneNativeState" />) and
 ///         diagnostics. No reflected-face rule is declared: every placement is a rotation in the scene's proper frame
 ///         (<see cref="DaggerfallRmbSceneUnits.FrameEvidence" />). Inspection decodes no pixel.

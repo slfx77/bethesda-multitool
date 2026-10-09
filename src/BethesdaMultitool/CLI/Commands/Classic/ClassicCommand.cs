@@ -2669,11 +2669,15 @@ public static class ClassicCommand
         }
         else if (name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase))
         {
-            layers = ArenaMapRenderer.RenderRmd(ArenaRmdFile.Parse(bytes, name), name, outputDir, scale);
+            var chunk = ArenaRmdFile.Parse(bytes, name);
+            using var library = OpenArenaMapLibrary(input);
+            layers = ArenaMapRenderer.RenderRmd(chunk, name, outputDir, scale, library);
         }
         else
         {
-            layers = ArenaMapRenderer.RenderMif(ArenaMifFile.Parse(bytes, name), outputDir, scale);
+            var map = ArenaMifFile.Parse(bytes, name);
+            using var library = OpenArenaMapLibrary(input);
+            layers = ArenaMapRenderer.RenderMif(map, outputDir, scale, library);
         }
 
         AnsiConsole.MarkupLine("[green]Wrote {0} layer image(s)[/]", layers.Count);
@@ -2687,6 +2691,24 @@ public static class ClassicCommand
                 layer.Height,
                 layer.DistinctVoxels);
         }
+    }
+
+    /// <summary>
+    ///     The Arena install an exported map resolves its textures through (<see cref="ArenaMapRenderer.OpenLibrary" />), or
+    ///     null, with a note that the layers are drawn in diagnostic hues instead of texture averages.
+    /// </summary>
+    /// <param name="input">The map file, or the archive the map was read from.</param>
+    /// <returns>The library, which the caller disposes, or null.</returns>
+    private static ArenaLevelLibrary? OpenArenaMapLibrary(string input)
+    {
+        var library = ArenaMapRenderer.OpenLibrary(input);
+        if (library is null)
+        {
+            AnsiConsole.MarkupLine(
+                "[yellow]No Arena install found around the file: the layers are drawn in diagnostic hues, not texture averages.[/]");
+        }
+
+        return library;
     }
 
     private static Command CreateTextCommand()

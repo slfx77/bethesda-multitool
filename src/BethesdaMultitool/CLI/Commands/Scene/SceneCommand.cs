@@ -28,10 +28,10 @@ namespace BethesdaMultitool.CLI.Commands.Scene;
 ///         Options: <c>--entry</c> (one container entry) or, for <c>convert</c>, <c>--all</c> (every scene in the
 ///         container), which a container input requires; <c>--game</c>; <c>--data-root</c> (repeatable); for
 ///         <c>convert</c>, <c>--format</c>, <c>--scale</c>, <c>--overwrite</c>, <c>--layers default|all|&lt;id,...&gt;</c>,
-///         <c>--include lights,markers,collision,editor,terrain</c> (<see cref="SceneLayerOptions" />) and the three Blender
-///         options of <c>mesh convert</c>. <c>scene info</c> adds the <c>dimension:</c> line its reader's format metadata
-///         declares (<see cref="SceneDimension" />) after the Shared text; its <c>--json</c> is the Shared document,
-///         unchanged.
+///         <c>--include lights,markers,collision,editor,terrain</c> (<see cref="SceneLayerOptions" />, which keeps the
+///         default-on <c>scene.ceilings</c>) and the three Blender options of <c>mesh convert</c>. <c>scene info</c> adds
+///         the <c>dimension:</c> line its reader's format metadata declares (<see cref="SceneDimension" />) after the
+///         Shared text; its <c>--json</c> is the Shared document, unchanged.
 ///     </para>
 ///     <para>
 ///         Exit codes: 0 success; 1 a failed or unattempted item, an explicitly named input that is no scene, or an input
@@ -128,7 +128,8 @@ internal static class SceneCommand
         return new Option<string[]?>("--include")
         {
             Description = "Also write these default-off content kinds, comma-separated or repeated: " +
-                          string.Join(", ", SceneLayerKinds.All),
+                          string.Join(", ", SceneLayerKinds.IncludeKinds) +
+                          " (the default-on ceilings stay drawn)",
             HelpName = "kinds",
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = false
