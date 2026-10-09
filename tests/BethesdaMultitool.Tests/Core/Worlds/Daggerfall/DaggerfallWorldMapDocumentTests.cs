@@ -104,8 +104,9 @@ public sealed class DaggerfallWorldMapDocumentTests
     }
 
     /// <summary>
-    ///     A location marker's inspection reads MAPS.BSA back: Test Manor's type, region, pixel, coordinates, exterior (and
-    ///     why it is not drawn), buildings, dungeon, flag and record.
+    ///     A location marker's inspection reads MAPS.BSA back: Test Manor's type, region, pixel, coordinates, exterior (its
+    ///     record header's grid is 0 x 0, so the game loads no block, though its exterior data says 1 x 1), buildings,
+    ///     dungeon, flag and record; Test City's exterior names its grid and origin.
     /// </summary>
     [Fact]
     public async Task WorldMap_DescribesALocationFromMapsBsa()
@@ -129,12 +130,19 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.Contains(Property("Longitude, latitude",
             "78528, 15040 (128 a map pixel; latitude counts up from the bottom row)"), details.Properties);
         Assert.Contains(details.Properties, static property =>
-            property.Key == "Exterior" && property.Value.StartsWith("1 x 1 RMB blocks, not drawn: ", StringComparison.Ordinal));
+            property.Key == "Exterior" &&
+            property.Value.StartsWith("none: the record header gives a 0 x 0 block grid", StringComparison.Ordinal) &&
+            property.Value.EndsWith("say 1 x 1", StringComparison.Ordinal));
         Assert.Contains(Property("Buildings", "2: House1 x1, Tavern x1"), details.Properties);
         Assert.Contains(Property("Dungeon", "none"), details.Properties);
         Assert.Contains(Property("Discovered from the start", "yes"), details.Properties);
         Assert.Contains(Property("Record", "DLOC 0x11000000"), details.Properties);
         Assert.Contains(Property("Element ID", "0x0000000011000000"), details.Properties);
+
+        Assert.True(map.ResolveElements()!.TryGetTarget(0x1111_0001UL, out var cityTarget));
+        Assert.Contains(Property("Exterior",
+            "2 x 2 RMB blocks from (3620864, 11124736), shown by the location's Exterior entry"),
+            map.Describe(cityTarget).Properties);
     }
 
     /// <summary>

@@ -8,7 +8,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 ///     Synthetic <c>MAPS.BSA</c> builder: writes the four per-region entries with the retail
 ///     layouts (32-byte names, 17-byte packed table entries, offset-tabled exterior records, a
 ///     count-prefixed dungeon table with the fixed 32-slot block list) and can wrap them in an
-///     XnGine name-record archive on disk.
+///     XnGine name-record archive on disk. A location given an <see cref="Exterior" /> also writes the record header's
+///     grid bytes (103, 104, 105), the exterior byte +46 and its own block tables; without one the header bytes stay 0
+///     and the tables hold index i, number 2 i and character 'A' + i % 26.
 /// </summary>
 internal static class DaggerfallMapsFixture
 {
@@ -28,13 +30,14 @@ internal static class DaggerfallMapsFixture
         int doors = 0,
         IReadOnlyList<Building>? buildings = null,
         IReadOnlyList<DungeonBlock>? dungeon = null,
-        int dungeonDoors = 0)
+        int dungeonDoors = 0,
+        Exterior? exterior = null)
     {
         var pixelX = longitude / 128;
         var pixelY = 499 - latitude / 128;
         var mapId = (0x4C << 20) | (pixelY * 1000 + pixelX);
         return new Location(name, mapId, longitude, latitude, locationType, discovered, dungeonType, key,
-            locationId, width, height, portByte, doors, buildings ?? [], dungeon, dungeonDoors);
+            locationId, width, height, portByte, doors, buildings ?? [], dungeon, dungeonDoors, exterior);
     }
 
     public static byte[] Names(IReadOnlyList<Location> locations)
@@ -174,6 +177,13 @@ internal static class DaggerfallMapsFixture
         BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(31), 1);
         BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(33), l.LocationId);
         Encoding.Latin1.GetBytes(l.Name).CopyTo(header, 71);
+        if (l.Grid is { } grid)
+        {
+            header[103] = grid.Width;
+            header[104] = grid.Height;
+            header[105] = grid.Byte105;
+        }
+
         bytes.AddRange(header);
 
         AddUInt16(bytes, (ushort)l.Buildings.Count);
@@ -194,11 +204,24 @@ internal static class DaggerfallMapsFixture
         exterior[40] = l.Width;
         exterior[41] = l.Height;
         exterior[47] = l.PortByte;
-        for (var i = 0; i < 64; i++)
+        if (l.Grid is { } blocks)
         {
-            exterior[49 + i] = (byte)i;
-            exterior[113 + i] = (byte)(i * 2);
-            exterior[177 + i] = (byte)('A' + i % 26);
+            exterior[46] = blocks.Letter;
+            for (var i = 0; i < blocks.Slots.Count; i++)
+            {
+                exterior[49 + i] = blocks.Slots[i].Index;
+                exterior[113 + i] = blocks.Slots[i].Number;
+                exterior[177 + i] = blocks.Slots[i].Character;
+            }
+        }
+        else
+        {
+            for (var i = 0; i < 64; i++)
+            {
+                exterior[49 + i] = (byte)i;
+                exterior[113 + i] = (byte)(i * 2);
+                exterior[177 + i] = (byte)('A' + i % 26);
+            }
         }
 
         bytes.AddRange(exterior);
@@ -254,6 +277,16 @@ internal static class DaggerfallMapsFixture
 
     public sealed record DungeonBlock(sbyte X, sbyte Z, ushort BlockNumber, byte BlockIndex, bool IsStart);
 
+    /// <summary>One exterior block slot's MAPS.BSA bytes: block index, number and character.</summary>
+    public sealed record ExteriorSlot(byte Index, byte Number, byte Character);
+
+    /// <summary>
+    ///     A location's exterior as FALL.EXE reads it: the record header's grid (bytes 103 and 104) and byte 105, the
+    ///     exterior byte +46 and the slots in slot order (row x width + column).
+    /// </summary>
+    public sealed record Exterior(byte Width, byte Height, byte Letter, IReadOnlyList<ExteriorSlot> Slots,
+        byte Byte105 = 0);
+
     public sealed record Location(
         string Name,
         int MapId,
@@ -270,5 +303,6 @@ internal static class DaggerfallMapsFixture
         int Doors,
         IReadOnlyList<Building> Buildings,
         IReadOnlyList<DungeonBlock>? Dungeon,
-        int DungeonDoors = 0);
+        int DungeonDoors = 0,
+        Exterior? Grid = null);
 }

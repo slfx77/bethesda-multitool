@@ -60,6 +60,9 @@ internal sealed class DaggerfallMapsFile
     private const int DungeonBlockLength = 4;
     private const int DungeonOffsetEntryLength = 8;
     private const int BlockTableLength = 64;
+    private const int GridWidthOffset = 103;
+    private const int GridHeightOffset = 104;
+    private const int ExteriorLetterOffset = 46;
 
     /// <summary>
     ///     Region names by index. MAPS.BSA carries no name table of its own — the game keeps this
@@ -218,6 +221,10 @@ internal sealed class DaggerfallMapsFile
                 DoorCount = exterior.DoorCount,
                 BlocksWide = exterior.Width,
                 BlocksHigh = exterior.Height,
+                GridWidth = exterior.GridWidth,
+                GridHeight = exterior.GridHeight,
+                HeaderByte105 = exterior.HeaderByte105,
+                ExteriorLetter = exterior.Letter,
                 PortTownAndUnknown = exterior.PortTownAndUnknown,
                 Buildings = exterior.Buildings,
                 BlockIndices = exterior.BlockIndices,
@@ -289,6 +296,10 @@ internal sealed class DaggerfallMapsFile
             BinaryPrimitives.ReadInt32LittleEndian(exterior[32..]),
             exterior[40],
             exterior[41],
+            header[GridWidthOffset],
+            header[GridHeightOffset],
+            header[GridHeightOffset + 1],
+            exterior[ExteriorLetterOffset],
             exterior[47],
             buildings,
             exterior.Slice(49, BlockTableLength).ToArray(),
@@ -410,6 +421,10 @@ internal sealed class DaggerfallMapsFile
         int MapId,
         byte Width,
         byte Height,
+        byte GridWidth,
+        byte GridHeight,
+        byte HeaderByte105,
+        byte Letter,
         byte PortTownAndUnknown,
         DaggerfallBuilding[] Buildings,
         byte[] BlockIndices,
@@ -488,11 +503,39 @@ internal sealed class DaggerfallLocation
     /// <summary>Door entries in the exterior record.</summary>
     public required int DoorCount { get; init; }
 
-    /// <summary>Exterior width in RMB blocks.</summary>
+    /// <summary>
+    ///     Exterior width in RMB blocks as the exterior data states it (byte +40). FALL.EXE lays the grid out by
+    ///     <see cref="GridWidth" /> instead; the two differ on two retail taverns only (RE-30).
+    /// </summary>
     public required byte BlocksWide { get; init; }
 
-    /// <summary>Exterior height in RMB blocks.</summary>
+    /// <summary>Exterior height in RMB blocks as the exterior data states it (byte +41); see <see cref="BlocksWide" />.</summary>
     public required byte BlocksHigh { get; init; }
+
+    /// <summary>
+    ///     The exterior grid's width in RMB blocks as FALL.EXE reads it: the record header's byte 103 (RE-30, the city entry
+    ///     copies it into the location object at +0x20, the bound of <c>load_city_blocks</c>' column loop). It equals
+    ///     <see cref="BlocksWide" /> on every retail location but two taverns (36:61 and 37:270), where it is 0 and the game
+    ///     loads no block (<see cref="DaggerfallExteriorLayout" />).
+    /// </summary>
+    public required byte GridWidth { get; init; }
+
+    /// <summary>The exterior grid's height in RMB blocks as FALL.EXE reads it: the record header's byte 104 (RE-30).</summary>
+    public required byte GridHeight { get; init; }
+
+    /// <summary>
+    ///     The record header's byte 105, kept raw: FALL.EXE copies it with the grid size and sets <c>[0x196800]</c> from it (0
+    ///     gives 0x42 for a 64-block grid, else 0x32; 1 gives 0x21; anything else 0), a value whose use RE-30 did not read.
+    /// </summary>
+    public required byte HeaderByte105 { get; init; }
+
+    /// <summary>
+    ///     The exterior data's byte +46: the 5th character FALL.EXE writes into the name of every exterior block whose
+    ///     character byte has bit 4 set (RE-30, <see cref="DaggerfallRmbBlockName" />). Retail holds A to J; it equals
+    ///     <c>'A' + (CLIMATE.PAK - 223)</c> under the game's own climate lookup on 15,157 of 15,251 locations (the verifier's
+    ///     measure), so it is a stored climate letter, not a live lookup.
+    /// </summary>
+    public required byte ExteriorLetter { get; init; }
 
     /// <summary>
     ///     The reference's "PortTownAndUnknown" byte, kept raw: the reference never reads it, and
@@ -503,7 +546,7 @@ internal sealed class DaggerfallLocation
     /// <summary>Buildings in the exterior record.</summary>
     public required IReadOnlyList<DaggerfallBuilding> Buildings { get; init; }
 
-    /// <summary>64-entry RMB block index table (row-major, <see cref="BlocksWide" /> x <see cref="BlocksHigh" /> used).</summary>
+    /// <summary>64-entry RMB block index table (row-major, <see cref="GridWidth" /> x <see cref="GridHeight" /> used).</summary>
     public required ReadOnlyMemory<byte> BlockIndices { get; init; }
 
     /// <summary>64-entry RMB block number table.</summary>

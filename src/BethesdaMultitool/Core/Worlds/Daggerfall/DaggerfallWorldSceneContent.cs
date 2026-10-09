@@ -5,10 +5,12 @@ using Slfx77.Multitool.Core.Worlds;
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
 /// <summary>
-///     Resolves a Daggerfall dungeon scene's content keys for the shared default renderer: a model key is a dungeon's
-///     identity (<see cref="DaggerfallWorldIds.Dungeon" />) and resolves to the <c>ModelDocument</c> the dungeon scene reader
-///     composes for it (<see cref="DaggerfallWorldSource.LoadModelAsync" />). The reader composes the flats into that
-///     document as billboards, so the scene places no billboard of its own and no sprite key resolves.
+///     Resolves a Daggerfall dungeon or exterior scene's content keys for the shared default renderer
+///     (<see cref="DaggerfallWorldSource.LoadModelAsync" />): a dungeon's model key is its identity
+///     (<see cref="DaggerfallWorldIds.Dungeon" />) and resolves to the <c>ModelDocument</c> the dungeon scene reader composes
+///     for it; an exterior block's model key is its BLOCKS.BSA entry name (<see cref="DaggerfallWorldIds.BlockModel" />) and
+///     resolves to the RMB scene reader's document of that block. Both readers compose their flats into the document as
+///     billboards, so a scene places no billboard of its own and no sprite key resolves.
 /// </summary>
 /// <param name="source">The world source that owns the install and the companions.</param>
 internal sealed class DaggerfallWorldSceneContent(DaggerfallWorldSource source) : IWorldSceneContentProvider
