@@ -4,7 +4,58 @@ using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 
-/// <summary>Writes per-frame renderer profiling samples to a JSON trace file (thread-safe).</summary>
+/// <summary>
+///     Writes per-frame renderer profiling samples to a JSON trace file (thread-safe): one JSON object per line, each
+///     opening with <c>event</c>, a round-trip <c>timestamp</c> (when the line was written) and <c>sessionId</c>.
+///     <para>
+///         The events a renderer-profiler run (<c>BethesdaRendererProfiler</c>, <c>--profile-jsonl</c>) scores and
+///         compares on, in the order a settled live profile writes them:
+///     </para>
+///     <list type="bullet">
+///         <item><description><c>startup</c>: the run's options and architectural overrides (profiler).</description></item>
+///         <item>
+///             <description>
+///                 <c>scene-load</c>: one event per load milestone, <c>milestone</c> = <c>data-load-start</c>,
+///                 <c>data-loaded</c>, <c>cell-grid-built</c>, <c>first-presented-frame</c>,
+///                 <c>streaming-quiescent</c>, then <c>summary</c> (<c>dataLoadToCellGridBuiltMs</c>,
+///                 <c>dataLoadToFirstPresentedFrameMs</c>, <c>dataLoadToStreamingQuiescentMs</c>,
+///                 <c>dataLoadToDataLoadedMs</c>, <c>complete</c>). Every milestone carries its own monotonic
+///                 <c>sinceProcessStartMs</c> and <c>sinceDataLoadStartMs</c>; quiescence and the summary are written
+///                 only by a settled live profile, <c>--profile-settle-timeout-seconds</c> (profiler).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <c>profile-window</c>: <c>phase</c> = <c>settling</c>, <c>settled</c>, <c>timeout</c> or
+///                 <c>start</c> (with <c>firstScoredFrame</c>), each with the process-memory fields below (profiler).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <c>frame-aggregate</c>: one per <c>--profile-interval-ms</c> over the scored window: fps median,
+///                 average and 1% low, frame p99, stage averages, allocations, <c>managedHeapMb</c>, persistent
+///                 descriptors, VRAM used/budget/peak, and the process-memory fields (World tab).
+///             </description>
+///         </item>
+///         <item><description><c>gpu-frame</c>: per-pass and per-cascade GPU timings of one scored frame (World tab).</description></item>
+///         <item><description><c>frame-stall</c>: one scored frame at or over the stall threshold (World tab).</description></item>
+///         <item>
+///             <description>
+///                 <c>capture-image</c>, <c>capture-render-path</c>, <c>capture-scope</c> (offscreen captures) and
+///                 <c>profile-end-capture</c> (the pinned frame after a timed profile, with <c>pixelSha256</c>).
+///             </description>
+///         </item>
+///         <item><description><c>shutdown</c>: the exit reason (profiler).</description></item>
+///     </list>
+///     <para>
+///         Process-memory fields (<see cref="RendererProcessMemorySample" />), sampled at the aggregate cadence and never
+///         per frame: <c>processPrivateBytes</c>, <c>processWorkingSetBytes</c>, <c>processPeakWorkingSetBytes</c>,
+///         <c>processPeakPagefileBytes</c> (the lifetime commit peak), <c>managedHeapBytes</c>,
+///         <c>processMemorySampleMicroseconds</c>, <c>processMemorySource</c>, and <c>processMemoryError</c> only when
+///         the counters could not be read. Other events (resource, PSO, geometry-arena, fixture and capture diagnostics) are diagnostic and
+///         outside this list. <c>tools/scripts/Compare-RendererProfiles.ps1</c> compares runs from these events.
+///     </para>
+/// </summary>
 internal static class RendererProfilerTrace
 {
     private static readonly Lock Sync = new();

@@ -24,9 +24,39 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private const float MinInteriorFrameMargin = 256f;
 
+    /// <summary>
+    ///     Number of the first frame presented after the current scene selection became ready; 0 until then. Reset by
+    ///     <see cref="BeginSceneSelection" />.
+    /// </summary>
+    private long _sceneFirstPresentedFrame;
+
+    /// <summary>
+    ///     Post-Present <see cref="Stopwatch" /> timestamp of <see cref="_sceneFirstPresentedFrame" />; 0 until the current
+    ///     scene selection has presented a frame. Reset by <see cref="BeginSceneSelection" />.
+    /// </summary>
+    private long _sceneFirstPresentedTimestamp;
+
+    /// <summary>
+    ///     <see cref="Stopwatch" /> timestamp at which <see cref="MarkSceneSelectionReady" /> marked the current scene
+    ///     selection ready (its cell grid built, its camera framed, its atmosphere refreshed); 0 until then. Reset by
+    ///     <see cref="BeginSceneSelection" />.
+    /// </summary>
+    private long _sceneReadyTimestamp;
+
     // Profiler-driving surface --------------------------------------------------------------
 
     internal long Profiler_FrameIndex => _profileFrameIndex;
+
+    /// <summary>
+    ///     Profiler hook: the current scene selection's load stamps, for the profiler's <c>scene-load</c> events. Both
+    ///     timestamps are raw <see cref="Stopwatch" /> timestamps, 0 until reached: the ready point
+    ///     (<see cref="MarkSceneSelectionReady" />) and the first frame presented after it. A new selection
+    ///     (<see cref="BeginSceneSelection" />) clears them and advances <c>Generation</c>, so stamps can never be
+    ///     attributed to a scene other than the one they were taken for.
+    /// </summary>
+    internal (int Generation, long ReadyTimestamp, long FirstPresentedFrame, long FirstPresentedTimestamp)
+        Profiler_SceneLoadStamps =>
+        (_sceneSelectionGeneration, _sceneReadyTimestamp, _sceneFirstPresentedFrame, _sceneFirstPresentedTimestamp);
 
     /// <summary>
     ///     Profiler hook: true once the asynchronously-selected worldspace has built its spatial
@@ -366,6 +396,17 @@ public sealed partial class WorldView3DControl
                     $" vramMb={vramUsedMb}/{vramBudgetMb} vram={videoMemory.Local.Zone}");
             }
 
+            // Process memory at the aggregate cadence, never per frame: private bytes (gate A's CPU-memory measure),
+            // working set, both lifetime peaks and the managed heap, with the sample's own cost
+            // (processMemorySampleMicroseconds) so a trace shows whether sampling touched the next frame's interval.
+            var processMemory = RendererProcessMemorySampler.Sample();
+            processMemory.AddTo(fields);
+            if (processMemory is { PrivateBytes: { } privateBytes, WorkingSetBytes: { } workingSetBytes })
+            {
+                resourceGauge += string.Create(CultureInfo.InvariantCulture,
+                    $" privateMb={privateBytes / (1024 * 1024)} wsMb={workingSetBytes / (1024 * 1024)}");
+            }
+
             Log.Info(resourceGauge.Length > 0 ? message + " | res:" + resourceGauge : message);
             RendererProfilerTrace.Event("frame-aggregate", fields);
         }
@@ -374,6 +415,10 @@ public sealed partial class WorldView3DControl
     private int BeginSceneSelection()
     {
         _sceneReadyGeneration = -1;
+        // A new selection is a new load: drop the previous selection's load stamps (Profiler_SceneLoadStamps).
+        _sceneReadyTimestamp = 0;
+        _sceneFirstPresentedFrame = 0;
+        _sceneFirstPresentedTimestamp = 0;
         return unchecked(++_sceneSelectionGeneration);
     }
 
@@ -385,7 +430,30 @@ public sealed partial class WorldView3DControl
         if (IsCurrentSceneSelection(generation))
         {
             _sceneReadyGeneration = generation;
+            // The profiler's scene-load "cell-grid-built" point. Every selection path builds its grid
+            // (TryBuildCellGrid), frames its camera and refreshes its atmosphere before it gets here.
+            if (_sceneReadyTimestamp == 0)
+            {
+                _sceneReadyTimestamp = Stopwatch.GetTimestamp();
+            }
         }
+    }
+
+    /// <summary>
+    ///     Latches the first frame presented after the current scene selection became ready (the profiler's scene-load
+    ///     "first-presented-frame"). The frame loop calls it with the post-Present completion timestamp; once latched it
+    ///     costs one comparison per frame. The frame loop and every selection path run on the UI thread, so a latched
+    ///     frame was recorded entirely after the ready point.
+    /// </summary>
+    private void LatchSceneFirstPresentedFrame(long frameNumber, long presentedTimestamp)
+    {
+        if (_sceneFirstPresentedTimestamp != 0 || _sceneReadyTimestamp == 0 || !Profiler_IsSceneReady)
+        {
+            return;
+        }
+
+        _sceneFirstPresentedFrame = frameNumber;
+        _sceneFirstPresentedTimestamp = presentedTimestamp;
     }
 
     /// <summary>

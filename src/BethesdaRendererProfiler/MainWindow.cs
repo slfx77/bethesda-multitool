@@ -25,6 +25,10 @@ internal sealed partial class MainWindow : Window, IDisposable
 
     private readonly RendererProfilerOptions _options;
     private readonly ProgressBar _progressBar;
+
+    /// <summary>The scene-load milestones of this run, on the clock whose origin <c>Program.Main</c> captured.</summary>
+    private readonly ProfileSceneLoadTimeline _sceneLoad;
+
     private readonly TextBlock _statusText;
     private readonly WorldView3DControl _worldView;
     private CancellationTokenSource? _acceptanceScenarioCancellation;
@@ -34,14 +38,19 @@ internal sealed partial class MainWindow : Window, IDisposable
     private RendererProfilerCameraPose? _profileEndCapturePose;
     private (int Width, int Height)? _profileEndCaptureViewport;
     private Renderer3DScenario? _scenario;
+
+    /// <summary>The loaded data's game, repeated on the scene-load summary so a comparison can check it.</summary>
+    private string? _sceneLoadGame;
+
     private bool _started;
     private bool _timedExitCompletionStarted;
     private DispatcherQueueTimer? _timedExitTimer;
     private bool _traceClosed;
 
-    public MainWindow(RendererProfilerOptions options)
+    public MainWindow(RendererProfilerOptions options, ProfileClockOrigin clockOrigin)
     {
         _options = options;
+        _sceneLoad = new ProfileSceneLoadTimeline(clockOrigin);
         Title = "Fallout Renderer Profiler";
 
         _worldView = new WorldView3DControl();
@@ -179,6 +188,9 @@ internal sealed partial class MainWindow : Window, IDisposable
                 Log.Info(message);
             });
 
+            // scene-load zero: stamped on the UI thread immediately before the loader is queued, so the load time
+            // covers the whole parse plus everything the World tab does with its result.
+            EmitSceneLoad(_sceneLoad.MarkDataLoadStart(Stopwatch.GetTimestamp()));
             var data = await Task.Run(async () =>
                 await RendererProfilerDataLoader.LoadAsync(_options, progress));
             if (_disposed)
@@ -186,6 +198,7 @@ internal sealed partial class MainWindow : Window, IDisposable
                 return;
             }
 
+            MarkSceneLoadDataLoaded(data);
             SetStatus("Opening 3D viewer...");
             _worldView.LoadData(data);
             _progressBar.IsIndeterminate = false;
@@ -219,6 +232,8 @@ internal sealed partial class MainWindow : Window, IDisposable
                 ExitProfiler("scene-ready-timeout", 1);
                 return;
             }
+
+            MarkSceneLoadCellGridBuilt();
 
             if (!string.IsNullOrWhiteSpace(_options.ScenarioName))
             {
@@ -300,6 +315,7 @@ internal sealed partial class MainWindow : Window, IDisposable
                 fields["worldspaceFormId"] = _worldView.Profiler_SelectedWorldspaceFormId;
                 fields["worldspaceEditorId"] = _worldView.Profiler_SelectedWorldspaceEditorId;
                 fields["cameraFovDegrees"] = _worldView.Profiler_CameraFovDegrees;
+                RendererProcessMemorySampler.Sample().AddTo(fields);
                 RendererProfilerTrace.Event("profile-window", fields);
                 Log.Info(
                     "Profiler: settled scoring window starts at frame {0} after a clean, stable scene fixpoint.",
@@ -418,12 +434,14 @@ internal sealed partial class MainWindow : Window, IDisposable
         var nextProgressLog = TimeSpan.Zero;
         var lastObservedFrame = _worldView.Profiler_FrameIndex;
 
-        RendererProfilerTrace.Event("profile-window", new Dictionary<string, object?>
+        var settlingFields = new Dictionary<string, object?>
         {
             ["phase"] = "settling",
             ["timeoutSeconds"] = timeout.TotalSeconds,
             ["requiredConsecutiveCensuses"] = tracker.RequiredConsecutive
-        });
+        };
+        RendererProcessMemorySampler.Sample().AddTo(settlingFields);
+        RendererProfilerTrace.Event("profile-window", settlingFields);
 
         while (timer.Elapsed < timeout)
         {
@@ -440,13 +458,19 @@ internal sealed partial class MainWindow : Window, IDisposable
                 var census = _worldView.Profiler_CaptureSceneCensus;
                 if (tracker.Observe(in census))
                 {
-                    RendererProfilerTrace.Event("profile-window", new Dictionary<string, object?>
+                    // Stamp quiescence before anything else in this branch: the memory sample and the trace writes
+                    // that follow are bookkeeping, not load.
+                    var quiescentTimestamp = Stopwatch.GetTimestamp();
+                    var settledFields = new Dictionary<string, object?>
                     {
                         ["phase"] = "settled",
                         ["elapsedSeconds"] = timer.Elapsed.TotalSeconds,
                         ["frame"] = frame,
                         ["consecutiveCensuses"] = tracker.Consecutive
-                    });
+                    };
+                    RendererProcessMemorySampler.Sample().AddTo(settledFields);
+                    RendererProfilerTrace.Event("profile-window", settledFields);
+                    MarkSceneLoadStreamingQuiescent(quiescentTimestamp, frame, tracker.Consecutive);
                     return true;
                 }
             }
@@ -467,13 +491,15 @@ internal sealed partial class MainWindow : Window, IDisposable
         var dirt = tracker.LastDirt.Length == 0 ? "no stable census" : tracker.LastDirt;
         Log.Error("Profiler: scene did not settle within {0:0}s: {1}", timeout.TotalSeconds, dirt);
         Console.Error.WriteLine($"[Profiler] scene did not settle within {timeout.TotalSeconds:0}s: {dirt}");
-        RendererProfilerTrace.Event("profile-window", new Dictionary<string, object?>
+        var timeoutFields = new Dictionary<string, object?>
         {
             ["phase"] = "timeout",
             ["elapsedSeconds"] = timer.Elapsed.TotalSeconds,
             ["frame"] = _worldView.Profiler_FrameIndex,
             ["lastDirt"] = dirt
-        });
+        };
+        RendererProcessMemorySampler.Sample().AddTo(timeoutFields);
+        RendererProfilerTrace.Event("profile-window", timeoutFields);
         return false;
     }
 
@@ -1314,6 +1340,102 @@ internal sealed partial class MainWindow : Window, IDisposable
             $"[Capture] selected interior '{interior.EditorId ?? "(no EditorID)"}' " +
             $"formId=0x{interior.FormId:X8}.");
         return true;
+    }
+
+    /// <summary>Writes one <c>scene-load</c> event; <see langword="null" /> (a milestone already written) writes nothing.</summary>
+    private static void EmitSceneLoad(Dictionary<string, object?>? fields)
+    {
+        if (fields is not null)
+        {
+            RendererProfilerTrace.Event(ProfileSceneLoadTimeline.EventName, fields);
+        }
+    }
+
+    /// <summary>
+    ///     scene-load <c>data-loaded</c>: the loader returned, before <see cref="WorldView3DControl.LoadData" /> sees the
+    ///     data. Splits the parse, which the renderer merge does not touch, from the World tab's share of the load.
+    /// </summary>
+    private void MarkSceneLoadDataLoaded(WorldViewData data)
+    {
+        _sceneLoadGame = data.Game.ToString();
+        var fields = _sceneLoad.MarkDataLoaded(Stopwatch.GetTimestamp());
+        if (fields is null)
+        {
+            return;
+        }
+
+        fields["game"] = _sceneLoadGame;
+        fields["cells"] = data.AllCells.Count;
+        fields["worldspaces"] = data.Worldspaces.Count;
+        fields["placedRefs"] = data.PlacedRefs.Count;
+        EmitSceneLoad(fields);
+    }
+
+    /// <summary>
+    ///     scene-load <c>cell-grid-built</c>, once the World tab reports its scene ready. The time is the control's own
+    ///     stamp from <c>MarkSceneSelectionReady</c> (after <c>TryBuildCellGrid</c>, the camera framing and the
+    ///     atmosphere refresh), not this method's, which runs up to one 25 ms readiness poll later. Also writes
+    ///     <c>first-presented-frame</c> when the control has already latched it.
+    /// </summary>
+    private void MarkSceneLoadCellGridBuilt()
+    {
+        var stamps = _worldView.Profiler_SceneLoadStamps;
+        if (stamps.ReadyTimestamp != 0)
+        {
+            var fields = _sceneLoad.MarkCellGridBuilt(stamps.ReadyTimestamp, stamps.Generation);
+            if (fields is not null)
+            {
+                AddSceneLoadSelectionFields(fields);
+                EmitSceneLoad(fields);
+            }
+        }
+
+        MarkSceneLoadFirstPresentedFrame(stamps.FirstPresentedFrame, stamps.FirstPresentedTimestamp, stamps.Generation);
+    }
+
+    /// <summary>
+    ///     scene-load <c>first-presented-frame</c> from the control's latch (the post-Present stamp of the first frame
+    ///     after its selection became ready), when the latch is set and the milestone not yet written.
+    /// </summary>
+    private void MarkSceneLoadFirstPresentedFrame(long frame, long presentedTimestamp, int generation)
+    {
+        if (presentedTimestamp != 0)
+        {
+            EmitSceneLoad(_sceneLoad.MarkFirstPresentedFrame(presentedTimestamp, frame, generation));
+        }
+    }
+
+    /// <summary>
+    ///     scene-load <c>streaming-quiescent</c> at the live profile's settle point, then the summary. Writes
+    ///     <c>first-presented-frame</c> first if it was not latched yet when the scene became ready (it is by now: the
+    ///     settle loop observes only frames rendered after that point).
+    /// </summary>
+    private void MarkSceneLoadStreamingQuiescent(long quiescentTimestamp, long frame, int consecutiveCensuses)
+    {
+        var stamps = _worldView.Profiler_SceneLoadStamps;
+        MarkSceneLoadFirstPresentedFrame(stamps.FirstPresentedFrame, stamps.FirstPresentedTimestamp, stamps.Generation);
+        var fields = _sceneLoad.MarkStreamingQuiescent(quiescentTimestamp, frame, stamps.Generation);
+        if (fields is not null)
+        {
+            fields["consecutiveCensuses"] = consecutiveCensuses;
+            EmitSceneLoad(fields);
+        }
+
+        var summary = _sceneLoad.BuildSummary();
+        if (summary is not null)
+        {
+            summary["game"] = _sceneLoadGame;
+            AddSceneLoadSelectionFields(summary);
+            EmitSceneLoad(summary);
+        }
+    }
+
+    /// <summary>The scene a scene-load event belongs to: the selected worldspace, or the requested interior.</summary>
+    private void AddSceneLoadSelectionFields(Dictionary<string, object?> fields)
+    {
+        fields["worldspaceEditorId"] = _worldView.Profiler_SelectedWorldspaceEditorId;
+        fields["worldspaceFormId"] = _worldView.Profiler_SelectedWorldspaceFormId;
+        fields["interior"] = _options.CaptureInterior;
     }
 
     private static double Coverage(byte[] bgra)

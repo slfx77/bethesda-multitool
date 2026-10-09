@@ -17,6 +17,8 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // First statement: the origin of every scene-load milestone's sinceProcessStartMs.
+        var clockOrigin = ProfileClockOrigin.Capture();
         AttachConsole(AttachParentProcess);
 
         if (args.Length > 0 && args[0] == "--probe-flc-media")
@@ -52,7 +54,7 @@ public static class Program
         ConfigureLogger(options);
 
         ComWrappersSupport.InitializeComWrappers();
-        FalloutApp.LaunchWindowFactory = () => new MainWindow(options);
+        FalloutApp.LaunchWindowFactory = () => new MainWindow(options, clockOrigin);
         Application.Start(p =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
