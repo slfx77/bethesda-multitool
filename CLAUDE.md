@@ -578,6 +578,12 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   ⚠ Retail sub-block flats store BLOCK-ABSOLUTE positions, so the engine's composition puts 114 of 158 outside their block: placed as the
 #   engine does and reported, never "fixed". Ground: record t & 0x3F, U/V jump tables at 2k + b0/b1 (k = t >> 6), texels 1..63 from the NW
 #   corner; ground set by climate (+1 winter, +2 rain); ⚠ block document keys carry the climate: daggerfall/rmb/<climate>-<variant>/NAME.RMB.
+#   ⚠⚠ NORTH-ROW STAMP (sub_88551 0x885E2..0x885FA, read; measured; seen in the Daggerfall city capture): when the far edge has
+#   (Z0 & 0x7FFF) == 1 the stamp writes the ground AND scenery ONE TILE ROW SOUTH: RMB rows 0..14 on map rows 1..15, RMB row 15 DROPPED,
+#   map row 0 left to the terrain; models, flats and heights do not move. Fires on exactly row 7 of the 47 eight-row locations (288 of
+#   45,425 slots, all WALLAA00/01/04/08). Capture: shifted 95/95 tiles equal, unshifted 103/195, shifted north 36/195. A block does not
+#   know its row: the exterior decides per slot (DaggerfallExteriorSceneBuilder.GroundShifted) and keys the document
+#   daggerfall/rmb/<climate>-<variant>/ground-shifted/NAME.RMB; a layout cell carries GroundShifted.
 classic dungeon info <ARENA2|dir> [-e NAME] [-l N]  # List MAPS.BSA dungeons, or one dungeon's
 #   block grid (X, Z, resolved RDB name, start flag). -e is a SUBSTRING of the location name.
 classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon into one textured
@@ -600,6 +606,14 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   the game never loads 78 of the 22,961 RDB models (lists 2, 6, 8 and 9 of 4x4 blocks); the cut-2
 #   scene keeps them as native rows with a diagnostic and does not draw them (owner ruling 2026-10-06;
 #   possible cut content, listed on the game-daggerfall board).
+#   ⚑ rdb_parse_objects DELETES a model whose slot text's first 3 chars atoi to 703 or 704 when the block's
+#   MAPS.BSA GRID entry is not (0, 0) (1.07 0x362EA..0x36338, 1.0 0x35781..0x357CF; sub_8DA4D; read + emulated
+#   in both builds + verified, 2026-10-08, TestOutput/fall-exe-dungeon-70300-verify-20261008/REPORT.md). Only
+#   "70300" qualifies: 144 records in 142 blocks, 7,214 placements deleted in 3,446 dungeons (loaded lists;
+#   7,287 / 3,456 over every list). ⚠ The code reads the GRID bytes, not the start flag; retail cannot tell
+#   them apart (every start block is at (0, 0)), so only the code and a synthetic test can. Same handling as
+#   the 78: native row (`deleted` true) + `bmt.daggerfall.scene.grid-deleted-models`, not drawn; a block
+#   read ALONE has no grid entry and draws it. Tower Kingsley is 13 blocks (16 is its region): 3 deleted.
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
