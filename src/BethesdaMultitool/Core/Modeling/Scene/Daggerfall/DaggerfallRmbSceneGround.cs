@@ -25,7 +25,16 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         document units 256 (256 (column + e), 0, 1 + 256 (row + s)) for its corners e, s in {0, 1}; each quad is split on
 ///         its north-west / south-east diagonal and wound to face up (document +Y), its normals Flat. A placed block's node
 ///         carries <see cref="DaggerfallRmbSceneUnits.BlockOffset" /> of its grid cell; a block placed at several cells is
-///         one mesh placed by several nodes.
+///         one mesh placed by several nodes (one mesh per block and ground shift).
+///     </para>
+///     <para>
+///         The north row (<see cref="NorthRowEvidence" />): FALL.EXE's stamp writes a block whose far edge Z0 has
+///         (Z0 &amp; 0x7FFF) == 1 (<see cref="ShiftsGround" />; on retail exactly the northmost row of the 47 locations with
+///         8 block rows) one tile row south: its RMB ground cells of rows 0 to 14 land on the map tiles of rows 1 to 15,
+///         its RMB row 15 is not written and its map row 0 keeps the generated terrain's tile
+///         (<see cref="StampedVertex" />, <see cref="StampedCell" />). Its scenery bytes move with their tiles. A placed
+///         block says whether its ground is shifted (<see cref="DaggerfallRmbScenePlacedBlock.GroundShifted" />), and
+///         every count, tile and scenery flat follows the stamped window.
 ///     </para>
 ///     <para>
 ///         Texture (<see cref="UvRule" />): record t &amp; 0x3F of the ground set; U and V from FALL.EXE's two jump tables
@@ -64,6 +73,9 @@ internal static class DaggerfallRmbSceneGround
     /// <summary>The scenery rule.</summary>
     public const string SceneryRuleId = "bmt.daggerfall.rmb.scenery/1";
 
+    /// <summary>The rule of a block's ground when its far edge meets the stamp's north-row test (<see cref="ShiftsGround" />).</summary>
+    public const string NorthRowRuleId = "bmt.daggerfall.rmb.ground-north-row/1";
+
     /// <summary>Records of a ground set the stamp accepts: t &amp; 0x3F below 0x38.</summary>
     public const int GroundRecordLimit = 0x38;
 
@@ -78,6 +90,9 @@ internal static class DaggerfallRmbSceneGround
 
     /// <summary>The texels a tile spans (texture origins step by 0x3E00 per tile, 62 in 8.8 fixed point).</summary>
     public const int TexelSpan = 62;
+
+    /// <summary>The cells of a block's 16 x 16 ground grid, and the vertices of the map window the stamp writes.</summary>
+    public const int Cells = DaggerfallRmbBlock.TilesPerSide * DaggerfallRmbBlock.TilesPerSide;
 
     /// <summary>The evidence of the ground's geometry and texture.</summary>
     public const string GeometryEvidence =
@@ -94,6 +109,25 @@ internal static class DaggerfallRmbSceneGround
         "sense flipped and 35.734 turned 180 deg; the quad's diagonal follows the height function's north-west / " +
         "south-east split (sub_14b45b; the draw's split was not read and the quad is planar)";
 
+    /// <summary>The evidence of <see cref="NorthRowRuleId" />.</summary>
+    public const string NorthRowEvidence =
+        "read from FALL.EXE 1.07 (RE-31, 2026-10-08; the 1.0 CD's sub_8624C is identical once fixups are masked): " +
+        "load_city_blocks calls sub_88551 once per block with eax = X0 [0x196AA4] and edx = Z0 [0x196AA8] (0x1ED95..0x1EDA0); " +
+        "when (Z0 & 0x7FFF) == 1 (0x885E2..0x885ED) the stamp lowers its own copy of Z0 by 2 and writes 0xF0 bytes, 15 rows, " +
+        "instead of 0x100 (0x885EF..0x885FA), so its first map row 0x80 - ((Z0 & 0x7FFF) >> 8) is 1 instead of 128 (the " +
+        "next terrain cell): the block's RMB ground rows 0 to 14 land on its map rows 1 to 15, RMB row 15 is not written, " +
+        "and map row 0 keeps the generated terrain's tile; the tile and scenery destinations take the same row and column " +
+        "offsets and advance together (0x885B0..0x88650, 0x88681..0x8869C), so a scenery byte moves with its tile; the " +
+        "block's models and flats (sub_1E928, sub_1E854 read X0 and Z0 themselves) and the height map are untouched; " +
+        "measured (package census, MAPS.BSA 32741901...5a86, BLOCKS.BSA e6b81659...0557): the test holds on exactly the " +
+        "northmost row of the 47 locations with 8 block rows, 288 of the 45,425 slots (every retail location's Z is " +
+        "2048 (8 - h) + 1 above a multiple of 32,768, but for 25 one-block sites at 14,081), all of them the city wall " +
+        "blocks WALLAA00, WALLAA01, WALLAA04 and WALLAA08 (3,145 drawable tiles moved, 3,292 dropped, no scenery byte); " +
+        "runtime capture of Daggerfall city (DOSBox-X, 2026-10-08, TestOutput/dosbox-pilot-20261008/analysis-city, run05 " +
+        "slot 12 and run06 slot 21): the stamp's prediction holds on 9,889 of 9,889 resident tiles, and in the north row " +
+        "this rule draws 95 tiles, all 95 equal to the engine's bytes, where the unshifted reading draws 195 with 103 " +
+        "equal and a shift one row north 195 with 36 equal";
+
     /// <summary>The UV rule of a tile.</summary>
     public const string UvRule =
         "k = t >> 6; U axis = [east, west, north, south, west, west, south, south][2k + b0], V axis = [south, north, east, " +
@@ -106,9 +140,10 @@ internal static class DaggerfallRmbSceneGround
         "the stamp's state at city entry: b0 and b1 from the RMB scenery byte, 0 for a byte of 0xFF (the terrain's own " +
         "bits, which the autotiler clears); the autotiler sub_c3efe, which re-tiles mixed base-class patches on the next " +
         "terrain stream, is not applied; tiles the stamp leaves to the generated terrain (0xFF, or a record of 56 or " +
-        "more; 5,383 of 235,520 retail tiles) are not drawn (that terrain is not reproduced); the 47 locations with 8 " +
-        "block rows, whose northmost row's ground the stamp moves one tile south dropping its last row, are not shifted " +
-        "(a block document does not know its row); the ground lies at H = 0, in the default-off scene.terrain layer set";
+        "more; 5,383 of 235,520 retail tiles) are not drawn (that terrain is not reproduced); a block in the northmost " +
+        "row of a location with 8 block rows (" + NorthRowRuleId + ") is stamped one tile row south: its RMB rows 0 to 14 " +
+        "on map rows 1 to 15 with their scenery, its RMB row 15 dropped and its map row 0 left to the terrain; the ground " +
+        "lies at H = 0, in the default-off scene.terrain layer set";
 
     /// <summary>The evidence of the scenery flats.</summary>
     public const string SceneryEvidence =
@@ -118,6 +153,9 @@ internal static class DaggerfallRmbSceneGround
         "nature set [0xC287D] (REGFLAT.BIN, + 1 in winter); measured (verifier): the automap value 251 lies at that " +
         "vertex's pixel for 14,650 of the 15,040 retail scenery tiles (north-east 1,947, south-west 2,006, south-east " +
         "158, centre 206); drawn in the RMB block flat style (not lifted, lit), in the default-off scene.terrain layer set";
+
+    /// <summary>The far edge's position in its 32,768-unit terrain cell (sub_88551's <c>and eax, 0x7fff</c>).</summary>
+    private const long TerrainCellMask = 0x7FFF;
 
     private static readonly GroundAxis[] UAxes =
     [
@@ -165,6 +203,66 @@ internal static class DaggerfallRmbSceneGround
     }
 
     /// <summary>
+    ///     Whether FALL.EXE's stamp writes a block's ground one tile row south (see <see cref="NorthRowEvidence" />): the
+    ///     block's far edge meets (Z0 &amp; 0x7FFF) == 1 (sub_88551, 0x885E2..0x885ED). On retail this holds on exactly the
+    ///     northmost row of the 47 locations with 8 block rows.
+    /// </summary>
+    /// <param name="farEdge">The block's far edge Z0 in the engine's units, the location's Z + 4,096 (row + 1).</param>
+    /// <returns>True when the stamp moves the block's ground.</returns>
+    public static bool ShiftsGround(long farEdge)
+    {
+        return (farEdge & TerrainCellMask) == 1;
+    }
+
+    /// <summary>
+    ///     The vertex of a block's 16 x 16 map window the stamp writes one of its RMB ground cells to (row x 16 + column, row
+    ///     0 north): the cell itself, or on a shifted block the cell one row south, none for RMB row 15.
+    /// </summary>
+    /// <param name="cell">The RMB ground cell, row x 16 + column.</param>
+    /// <param name="shifted">Whether the block's ground is shifted (<see cref="ShiftsGround" />).</param>
+    /// <returns>The vertex, or -1 when the stamp does not write the cell.</returns>
+    public static int StampedVertex(int cell, bool shifted)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cell);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(cell, Cells);
+        if (!shifted)
+        {
+            return cell;
+        }
+
+        return cell < Cells - DaggerfallRmbBlock.TilesPerSide ? cell + DaggerfallRmbBlock.TilesPerSide : -1;
+    }
+
+    /// <summary>
+    ///     The RMB ground cell the stamp writes at a vertex of a block's map window (the inverse of
+    ///     <see cref="StampedVertex" />): the vertex itself, or on a shifted block the cell one row north, none for map row 0.
+    /// </summary>
+    /// <param name="vertex">The map vertex, row x 16 + column, row 0 north.</param>
+    /// <param name="shifted">Whether the block's ground is shifted (<see cref="ShiftsGround" />).</param>
+    /// <returns>The cell, or -1 when the stamp writes nothing there (the terrain keeps its own tile and scenery byte).</returns>
+    public static int StampedCell(int vertex, bool shifted)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(vertex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(vertex, Cells);
+        if (!shifted)
+        {
+            return vertex;
+        }
+
+        return vertex >= DaggerfallRmbBlock.TilesPerSide ? vertex - DaggerfallRmbBlock.TilesPerSide : -1;
+    }
+
+    /// <summary>The tiles of a block's map window the scene draws: the stamped cells <see cref="IsDrawn" /> accepts.</summary>
+    /// <param name="block">The parsed block.</param>
+    /// <param name="shifted">Whether the block's ground is shifted (<see cref="ShiftsGround" />).</param>
+    /// <returns>The number of drawn tiles, 0 to 256.</returns>
+    public static int DrawnTileCount(DaggerfallRmbBlock block, bool shifted)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        return DrawnRecords(block, shifted).Count();
+    }
+
+    /// <summary>
     ///     The UV of one corner of a tile (see <see cref="UvRule" />): the corner's texel coordinates on the tile's U and V
     ///     axes, divided by 64.
     /// </summary>
@@ -200,25 +298,25 @@ internal static class DaggerfallRmbSceneGround
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentNullException.ThrowIfNull(climate);
         ArgumentNullException.ThrowIfNull(placed);
-        var distinct = new List<DaggerfallRmbSceneBlock>();
-        var seen = new HashSet<DaggerfallRmbSceneBlock>(ReferenceEqualityComparer.Instance);
+        var distinct = new List<(DaggerfallRmbSceneBlock Block, bool Shifted)>();
+        var seen = new HashSet<(DaggerfallRmbSceneBlock Block, bool Shifted)>();
         var records = new SortedSet<int>();
         int drawnTiles = 0, terrainTiles = 0;
         foreach (var cell in placed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var drawn = cell.Block.Block.GroundTiles.Count(static tile => IsDrawn(tile.Raw));
+            var parsed = cell.Block.Block;
+            var drawn = DrawnTileCount(parsed, cell.GroundShifted);
             drawnTiles += drawn;
-            terrainTiles += cell.Block.Block.GroundTiles.Count - drawn;
-            if (drawn > 0 && seen.Add(cell.Block))
+            terrainTiles += parsed.GroundTiles.Count - drawn;
+            if (drawn > 0 && seen.Add((cell.Block, cell.GroundShifted)))
             {
-                distinct.Add(cell.Block);
-                records.UnionWith(cell.Block.Block.GroundTiles.Where(static tile => IsDrawn(tile.Raw))
-                    .Select(static tile => tile.TextureRecord));
+                distinct.Add((cell.Block, cell.GroundShifted));
+                records.UnionWith(DrawnRecords(parsed, cell.GroundShifted));
             }
         }
 
-        var empty = new HashSet<DaggerfallRmbSceneBlock>(ReferenceEqualityComparer.Instance);
+        var empty = new HashSet<(DaggerfallRmbSceneBlock Block, bool Shifted)>();
         if (distinct.Count == 0)
         {
             return new DaggerfallRmbSceneGroundResult(null, null, empty, drawnTiles, terrainTiles, null);
@@ -244,19 +342,20 @@ internal static class DaggerfallRmbSceneGround
         }
 
         var meshes = new List<SceneMesh>(distinct.Count);
-        var meshOf = new Dictionary<DaggerfallRmbSceneBlock, int>(ReferenceEqualityComparer.Instance);
-        foreach (var block in distinct)
+        var meshOf = new Dictionary<(DaggerfallRmbSceneBlock Block, bool Shifted), int>();
+        foreach (var (block, shifted) in distinct)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            meshOf.Add(block, meshes.Count);
-            meshes.Add(Mesh(block, keys, materialOf));
+            meshOf.Add((block, shifted), meshes.Count);
+            meshes.Add(Mesh(block, shifted, keys, materialOf));
         }
 
         var nodes = new List<SceneNode>();
-        foreach (var cell in placed.Where(candidate => meshOf.ContainsKey(candidate.Block)))
+        foreach (var cell in placed.Where(candidate => meshOf.ContainsKey((candidate.Block, candidate.GroundShifted))))
         {
             nodes.Add(new SceneNode(cell.IdentityPrefix + NodeSuffix,
-                DaggerfallRmbSceneUnits.BlockOffset(cell.Column, cell.Row), meshIndex: meshOf[cell.Block])
+                DaggerfallRmbSceneUnits.BlockOffset(cell.Column, cell.Row),
+                meshIndex: meshOf[(cell.Block, cell.GroundShifted)])
             {
                 Role = SceneNodeRole.Transform
             });
@@ -272,20 +371,36 @@ internal static class DaggerfallRmbSceneGround
             samplers: textures.Samplers, diagnostics: textures.Diagnostics, units: DaggerfallSceneUnits.Units,
             sourceBasis: DaggerfallSceneUnits.Basis, nativeStates: native, palettes: textures.Palettes);
         return new DaggerfallRmbSceneGroundResult(document, Bs6SceneMeshes.PlacementShape(document),
-            new HashSet<DaggerfallRmbSceneBlock>(distinct, ReferenceEqualityComparer.Instance), drawnTiles, terrainTiles,
-            null);
+            new HashSet<(DaggerfallRmbSceneBlock Block, bool Shifted)>(distinct), drawnTiles, terrainTiles, null);
     }
 
-    /// <summary>One block's ground mesh: per record, the quads of its tiles (see the type remarks).</summary>
-    private static SceneMesh Mesh(DaggerfallRmbSceneBlock block, List<XnGineTextureKey> keys,
+    /// <summary>The record of every tile a block's map window draws, vertex by vertex (one per drawn tile).</summary>
+    private static IEnumerable<int> DrawnRecords(DaggerfallRmbBlock block, bool shifted)
+    {
+        for (var vertex = 0; vertex < Cells; vertex++)
+        {
+            var cell = StampedCell(vertex, shifted);
+            if (cell >= 0 && IsDrawn(block.GroundTiles[cell].Raw))
+            {
+                yield return block.GroundTiles[cell].TextureRecord;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     One block's ground mesh: per record, the quads of its drawn tiles, each at the map vertex the stamp writes its cell
+    ///     to (see the type remarks).
+    /// </summary>
+    private static SceneMesh Mesh(DaggerfallRmbSceneBlock block, bool shifted, List<XnGineTextureKey> keys,
         Dictionary<int, int> materialOf)
     {
         var parsed = block.Block;
         var byRecord = new SortedDictionary<int, (List<SceneVertex> Vertices, List<int> Indices)>();
-        for (var index = 0; index < parsed.GroundTiles.Count; index++)
+        for (var cell = 0; cell < parsed.GroundTiles.Count; cell++)
         {
-            var tile = parsed.GroundTiles[index].Raw;
-            if (!IsDrawn(tile))
+            var tile = parsed.GroundTiles[cell].Raw;
+            var vertex = StampedVertex(cell, shifted);
+            if (!IsDrawn(tile) || vertex < 0)
             {
                 continue;
             }
@@ -297,9 +412,9 @@ internal static class DaggerfallRmbSceneGround
                 byRecord.Add(record, lists);
             }
 
-            var scenery = parsed.GroundScenery[index].Raw;
-            var row = index / DaggerfallRmbBlock.TilesPerSide;
-            var column = index % DaggerfallRmbBlock.TilesPerSide;
+            var scenery = parsed.GroundScenery[cell].Raw;
+            var row = vertex / DaggerfallRmbBlock.TilesPerSide;
+            var column = vertex % DaggerfallRmbBlock.TilesPerSide;
             var first = lists.Vertices.Count;
             for (var south = 0; south < 2; south++)
             {
@@ -326,7 +441,8 @@ internal static class DaggerfallRmbSceneGround
             });
         }
 
-        return new SceneMesh(block.Name + " ground", primitives);
+        return new SceneMesh(shifted ? block.Name + " ground (stamped one row south)" : block.Name + " ground",
+            primitives);
     }
 
     /// <summary>
@@ -351,22 +467,24 @@ internal static class DaggerfallRmbSceneGround
     }
 
     private static SceneNativeState Row(DaggerfallRmbClimate climate, IReadOnlyList<DaggerfallRmbScenePlacedBlock> placed,
-        Dictionary<DaggerfallRmbSceneBlock, int> meshOf, int drawnTiles, int terrainTiles, List<XnGineTextureKey> keys)
+        Dictionary<(DaggerfallRmbSceneBlock Block, bool Shifted), int> meshOf, int drawnTiles, int terrainTiles,
+        List<XnGineTextureKey> keys)
     {
         var blocks = new JsonArray();
         foreach (var cell in placed)
         {
             var parsed = cell.Block.Block;
-            var drawn = parsed.GroundTiles.Where(static tile => IsDrawn(tile.Raw)).ToList();
+            var drawn = DrawnTileCount(parsed, cell.GroundShifted);
             blocks.Add((JsonNode)new JsonObject
             {
                 ["cell"] = cell.Cell is { } index ? JsonValue.Create(index) : null,
                 ["block"] = cell.Block.Name,
                 ["grid"] = new JsonArray(cell.Column, cell.Row),
-                ["node"] = meshOf.ContainsKey(cell.Block) ? cell.IdentityPrefix + NodeSuffix : null,
-                ["drawnTiles"] = drawn.Count,
-                ["terrainTiles"] = parsed.GroundTiles.Count - drawn.Count,
-                ["records"] = new JsonArray(drawn.Select(static tile => tile.TextureRecord).Distinct().Order()
+                ["groundShifted"] = cell.GroundShifted,
+                ["node"] = meshOf.ContainsKey((cell.Block, cell.GroundShifted)) ? cell.IdentityPrefix + NodeSuffix : null,
+                ["drawnTiles"] = drawn,
+                ["terrainTiles"] = parsed.GroundTiles.Count - drawn,
+                ["records"] = new JsonArray(DrawnRecords(parsed, cell.GroundShifted).Distinct().Order()
                     .Select(static record => (JsonNode?)record).ToArray())
             });
         }
@@ -383,6 +501,8 @@ internal static class DaggerfallRmbSceneGround
             ["evidence"] = GeometryEvidence,
             ["uvRule"] = UvRule,
             ["state"] = StateRule,
+            ["northRowRule"] = NorthRowRuleId,
+            ["northRowEvidence"] = NorthRowEvidence,
             ["climateRule"] = DaggerfallRmbClimate.RuleId
         };
         return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), GroundKind, 1,

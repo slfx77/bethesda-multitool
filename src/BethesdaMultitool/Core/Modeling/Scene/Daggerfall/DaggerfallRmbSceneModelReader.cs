@@ -40,6 +40,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         231 dry), stated in the presentation row; <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads with the default.
 ///     </para>
 ///     <para>
+///         The ground shift (<see cref="DaggerfallRmbSceneGround.NorthRowEvidence" />): FALL.EXE stamps the ground and
+///         scenery of a block in the northmost row of a location with 8 block rows one tile row south, dropping the block's
+///         RMB row 15. A block does not state its row, so a block read alone takes the shift as an input (an internal
+///         constructor; the world adapter passes <see cref="DaggerfallRmbSceneGround.ShiftsGround" /> of the slot's far
+///         edge) and is otherwise read unshifted; a location's cells carry it
+///         (<see cref="DaggerfallRmbSceneCell.GroundShifted" />). The ground and scenery rows say which.
+///     </para>
+///     <para>
 ///         The oracle for the placements is the legacy <c>DaggerfallBlockSceneAssembler</c>, which took FALL.EXE's RMB
 ///         composition on 2026-10-06: under the document map (s = 256 (Q W + (0, 0, 4096)), Q = diag(1, -1, -1)) every
 ///         sub-block exterior model's transform equals the legacy transform's raised by RE-31's 6 block units (the Bucket-B
@@ -59,36 +67,52 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
 
     private readonly DaggerfallRmbClimate _climate;
     private readonly IXnGineTextureCodec _codec;
+    private readonly bool _groundShifted;
 
-    /// <summary>Creates the reader with the production pixel codec and the presentation-default climate set.</summary>
+    /// <summary>Creates the reader with the production codec and the presentation-default climate set, unshifted.</summary>
     public DaggerfallRmbSceneModelReader()
-        : this(XnGineTextureCodec.Instance, DaggerfallRmbClimate.Default)
+        : this(XnGineTextureCodec.Instance, DaggerfallRmbClimate.Default, false)
     {
     }
 
-    /// <summary>Creates the reader with the production pixel codec and a climate set (a world adapter's location).</summary>
+    /// <summary>
+    ///     Creates the reader with the production pixel codec, a climate set and the ground shift of the block it reads (a
+    ///     world adapter's location and slot).
+    /// </summary>
     /// <param name="climate">The climate set the ground, the scenery and the remapped block flats draw from.</param>
-    internal DaggerfallRmbSceneModelReader(DaggerfallRmbClimate climate)
-        : this(XnGineTextureCodec.Instance, climate)
+    /// <param name="groundShifted">
+    ///     Whether the block read alone is stamped one tile row south (<see cref="DaggerfallRmbSceneGround.ShiftsGround" />
+    ///     of its far edge in its location).
+    /// </param>
+    internal DaggerfallRmbSceneModelReader(DaggerfallRmbClimate climate, bool groundShifted)
+        : this(XnGineTextureCodec.Instance, climate, groundShifted)
     {
     }
 
-    /// <summary>Creates the reader with a given pixel codec (a spy in tests) and the presentation-default climate set.</summary>
+    /// <summary>
+    ///     Creates the reader with a given pixel codec (a spy in tests), the presentation-default climate set and no ground
+    ///     shift.
+    /// </summary>
     /// <param name="codec">Every pixel operation the mesh and sprite reads perform.</param>
     internal DaggerfallRmbSceneModelReader(IXnGineTextureCodec codec)
-        : this(codec, DaggerfallRmbClimate.Default)
+        : this(codec, DaggerfallRmbClimate.Default, false)
     {
     }
 
-    /// <summary>Creates the reader with a given pixel codec and climate set.</summary>
+    /// <summary>Creates the reader with a given pixel codec, climate set and ground shift.</summary>
     /// <param name="codec">Every pixel operation the mesh, sprite and ground reads perform.</param>
     /// <param name="climate">The climate set the ground, the scenery and the remapped block flats draw from.</param>
-    internal DaggerfallRmbSceneModelReader(IXnGineTextureCodec codec, DaggerfallRmbClimate climate)
+    /// <param name="groundShifted">
+    ///     Whether a block read alone is stamped one tile row south (see the type remarks); a location's cells carry their
+    ///     own.
+    /// </param>
+    internal DaggerfallRmbSceneModelReader(IXnGineTextureCodec codec, DaggerfallRmbClimate climate, bool groundShifted)
     {
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentNullException.ThrowIfNull(climate);
         _codec = codec;
         _climate = climate;
+        _groundShifted = groundShifted;
     }
 
     /// <inheritdoc />
@@ -129,7 +153,7 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
         var fileName = Path.GetFileName(item.Reference.Path);
         var block = DaggerfallRmbSceneBlock.Parse(bytes, fileName);
         var inputs = new DaggerfallRmbSceneInputs(FormatId, Path.GetFileNameWithoutExtension(fileName), block.Sha256,
-            [new DaggerfallRmbScenePlacedBlock(null, block, 0, 0)], true,
+            [new DaggerfallRmbScenePlacedBlock(null, block, 0, 0, _groundShifted)], true,
             new Dictionary<DaggerfallRmbSceneBlock, ModelSourceItem>(), _climate);
         var (document, blocks) = DaggerfallRmbSceneReading.Read(context, _codec, inputs, [], [], cancellationToken);
         var coverage = DaggerfallRmbSceneCoverage.BuildBlock(item.Reference, blocks[0], cancellationToken);

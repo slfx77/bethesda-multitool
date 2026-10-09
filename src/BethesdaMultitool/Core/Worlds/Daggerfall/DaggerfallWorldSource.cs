@@ -37,7 +37,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         block's 3D geometry is the RMB scene reader's document of that block
 ///         (<see cref="DaggerfallRmbSceneModelReader" />, <c>bmt.daggerfall.rmb</c>) under the location's climate set, read
 ///         from CLIMATE.PAK as FALL.EXE reads it (<see cref="DaggerfallRmbClimate.PakCell" />, RE-31; the presentation default
-///         when the install holds no readable CLIMATE.PAK), keyed by that set and the block's entry name.
+///         when the install holds no readable CLIMATE.PAK) and with the slot's ground shift (the northmost row of a location
+///         with 8 block rows, <see cref="DaggerfallExteriorSceneBuilder.GroundShifted" />), keyed by that set, that shift
+///         and the block's entry name.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -285,8 +287,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     ///     Builds the model document a scene's model key names, with decoded textures (<see cref="ModelReadPurpose.Preview" />):
     ///     for a dungeon identity the dungeon's composition by the dungeon scene reader; for an exterior block's key
     ///     (<see cref="DaggerfallWorldIds.BlockModel" />) that one block read by the RMB scene reader under the key's climate
-    ///     set, as <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads it under the default set. A block document depends on the
-    ///     location placing it only through that set.
+    ///     set and ground shift, as <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads it under the default set, unshifted. A
+    ///     block document depends on the location placing it only through that set and that shift.
     /// </summary>
     /// <param name="modelKey">A dungeon identity or an exterior block's key.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -298,11 +300,11 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
         if (_catalog is { } blocksCatalog &&
-            DaggerfallWorldIds.TryParseBlockModel(modelKey, out var entryName, out var climate))
+            DaggerfallWorldIds.TryParseBlockModel(modelKey, out var entryName, out var climate, out var groundShifted))
         {
             return blocksCatalog.Blocks?.Contains(entryName) == true
-                ? await RunTaskAsync(token => ReadBlockModelAsync(entryName, climate, token), cancellationToken)
-                    .ConfigureAwait(false)
+                ? await RunTaskAsync(token => ReadBlockModelAsync(entryName, climate, groundShifted, token),
+                    cancellationToken).ConfigureAwait(false)
                 : null;
         }
 
@@ -610,11 +612,12 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     }
 
     /// <summary>
-    ///     Reads one exterior block through the RMB scene reader under a climate set: the block's BLOCKS.BSA entry as the
-    ///     classic companions serve it as the item, the same companions for its meshes and textures, and a fresh cache scope.
+    ///     Reads one exterior block through the RMB scene reader under a climate set and ground shift: the block's
+    ///     BLOCKS.BSA entry as the classic companions serve it as the item, the same companions for its meshes and textures,
+    ///     and a fresh cache scope.
     /// </summary>
     private async Task<ModelDocument?> ReadBlockModelAsync(string entryName, DaggerfallRmbClimate climate,
-        CancellationToken cancellationToken)
+        bool groundShifted, CancellationToken cancellationToken)
     {
         var companions = Companions();
         var found = await companions.ResolveAsync(ExteriorOwner(), entryName, cancellationToken).ConfigureAwait(false);
@@ -632,7 +635,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             {
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
                     companions.ResolveAsync, ModelReadPurpose.Preview);
-                return new DaggerfallRmbSceneModelReader(climate).Read(item, context, cancellationToken).Document;
+                return new DaggerfallRmbSceneModelReader(climate, groundShifted).Read(item, context, cancellationToken)
+                    .Document;
             }
             finally
             {

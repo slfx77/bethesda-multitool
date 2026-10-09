@@ -33,7 +33,8 @@ internal sealed record DaggerfallRmbSceneLocationBlocks(
 ///     scene resolves its RDB blocks (<see cref="DaggerfallSceneBlocks" />): each distinct name is asked of the companion
 ///     resolver once (BMT's shell serves it from BLOCKS.BSA, <see cref="ClassicModelCompanions" />, which since S4 looks an
 ///     <c>*.RMB</c> name up there), read under <see cref="DaggerfallRmbSceneFormat.MaximumSourceBytes" /> and parsed
-///     (<see cref="DaggerfallRmbSceneBlock" />); every cell is placed at its own grid cell.
+///     (<see cref="DaggerfallRmbSceneBlock" />); every cell is placed at its own grid cell with its own ground shift
+///     (<see cref="DaggerfallRmbSceneCell.GroundShifted" />).
 /// </summary>
 /// <remarks>
 ///     No answer, several answers (an ambiguity, never an arbitrary pick), a resolver refusal, an oversized or unreadable
@@ -71,7 +72,7 @@ internal static class DaggerfallRmbSceneBlocks
 
             if (resolution.Block is { } block)
             {
-                placed.Add(new DaggerfallRmbScenePlacedBlock(index, block, cell.Column, cell.Row));
+                placed.Add(new DaggerfallRmbScenePlacedBlock(index, block, cell.Column, cell.Row, cell.GroundShifted));
             }
 
             cells.Add(resolution);

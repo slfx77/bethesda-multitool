@@ -25,7 +25,11 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         an exterior's scene places one model per block, keyed by the climate set its ground and scenery draw from and the
 ///         block's BLOCKS.BSA entry name (<c>daggerfall/rmb/231-dry/RESIAL07.RMB</c>, <see cref="BlockModel" />), so a block
 ///         many locations of one climate use is one model key, and two climates never share a block document (RE-31: the
-///         ground set and the nature set follow the location's climate).
+///         ground set and the nature set follow the location's climate). A block whose ground FALL.EXE stamps one tile row
+///         south (the northmost row of a location with 8 block rows, <see cref="DaggerfallRmbSceneGround.ShiftsGround" />)
+///         carries <see cref="GroundShiftedSegment" /> before its name
+///         (<c>daggerfall/rmb/231-dry/ground-shifted/WALLAA04.RMB</c>), so the same block placed elsewhere is a different
+///         document.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldIds
@@ -47,9 +51,16 @@ internal static class DaggerfallWorldIds
 
     /// <summary>
     ///     The prefix of an exterior block's model key, followed by its climate set's token
-    ///     (<see cref="DaggerfallRmbClimate.Token" />), a slash and its BLOCKS.BSA entry name.
+    ///     (<see cref="DaggerfallRmbClimate.Token" />), a slash, <see cref="GroundShiftedSegment" /> and a slash when its
+    ///     ground is shifted, and its BLOCKS.BSA entry name.
     /// </summary>
     public const string BlockModelPrefix = "daggerfall/rmb/";
+
+    /// <summary>
+    ///     The model key segment of a block whose ground and scenery FALL.EXE stamps one tile row south
+    ///     (<see cref="DaggerfallRmbSceneGround.ShiftsGround" />; RE-31, the northmost row of a location with 8 block rows).
+    /// </summary>
+    public const string GroundShiftedSegment = "ground-shifted";
 
     /// <summary>The root group of the world map entry.</summary>
     public const string WorldGroup = "daggerfall.world";
@@ -96,30 +107,45 @@ internal static class DaggerfallWorldIds
     }
 
     /// <summary>
-    ///     The model key of an exterior block: <c>daggerfall/rmb/</c>, its climate set's token, a slash and its BLOCKS.BSA
-    ///     entry name, upper case (for example <c>daggerfall/rmb/231-dry/RESIAL07.RMB</c>).
+    ///     The model key of an exterior block: <c>daggerfall/rmb/</c>, its climate set's token, a slash, for a block whose
+    ///     ground is shifted <see cref="GroundShiftedSegment" /> and a slash, and its BLOCKS.BSA entry name, upper case
+    ///     (for example <c>daggerfall/rmb/231-dry/RESIAL07.RMB</c>, or
+    ///     <c>daggerfall/rmb/231-dry/ground-shifted/WALLAA04.RMB</c> for a shifted block).
     /// </summary>
     /// <param name="entryName">The entry name (for example <c>RESIAL07.RMB</c>).</param>
     /// <param name="climate">The climate set the block's ground and scenery draw from.</param>
+    /// <param name="groundShifted">
+    ///     Whether FALL.EXE stamps the block's ground one tile row south at this slot
+    ///     (<see cref="DaggerfallRmbSceneGround.ShiftsGround" />).
+    /// </param>
     /// <returns>The key.</returns>
-    public static string BlockModel(string entryName, DaggerfallRmbClimate climate)
+    public static string BlockModel(string entryName, DaggerfallRmbClimate climate, bool groundShifted = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryName);
         ArgumentNullException.ThrowIfNull(climate);
-        return BlockModelPrefix + climate.Token + "/" + entryName.ToUpperInvariant();
+        var shift = groundShifted ? GroundShiftedSegment + "/" : string.Empty;
+        return BlockModelPrefix + climate.Token + "/" + shift + entryName.ToUpperInvariant();
     }
 
-    /// <summary>The BLOCKS.BSA entry name and climate set an exterior block's model key names, or false for any other key.</summary>
+    /// <summary>
+    ///     The BLOCKS.BSA entry name, climate set and ground shift an exterior block's model key names, or false for any
+    ///     other key.
+    /// </summary>
     /// <param name="key">A model key.</param>
     /// <param name="entryName">The entry name on success.</param>
     /// <param name="climate">The climate set on success.</param>
-    /// <returns>True for <c>daggerfall/rmb/TOKEN/NAME.RMB</c> with a valid token and a name free of separators.</returns>
+    /// <param name="groundShifted">Whether the key carries <see cref="GroundShiftedSegment" /> (false on failure).</param>
+    /// <returns>
+    ///     True for <c>daggerfall/rmb/TOKEN/NAME.RMB</c> or <c>daggerfall/rmb/TOKEN/ground-shifted/NAME.RMB</c> with a
+    ///     valid token, the segment spelled exactly, and a name free of separators.
+    /// </returns>
     public static bool TryParseBlockModel(string key, [NotNullWhen(true)] out string? entryName,
-        [NotNullWhen(true)] out DaggerfallRmbClimate? climate)
+        [NotNullWhen(true)] out DaggerfallRmbClimate? climate, out bool groundShifted)
     {
         ArgumentNullException.ThrowIfNull(key);
         entryName = null;
         climate = null;
+        groundShifted = false;
         if (!key.StartsWith(BlockModelPrefix, StringComparison.Ordinal) || key.Length == BlockModelPrefix.Length)
         {
             return false;
@@ -133,6 +159,12 @@ internal static class DaggerfallWorldIds
         }
 
         var name = rest[(slash + 1)..];
+        var shifted = name.StartsWith(GroundShiftedSegment + "/", StringComparison.Ordinal);
+        if (shifted)
+        {
+            name = name[(GroundShiftedSegment.Length + 1)..];
+        }
+
         if (name.Length == 0 || name.Contains('/', StringComparison.Ordinal) ||
             !name.EndsWith(".RMB", StringComparison.OrdinalIgnoreCase))
         {
@@ -141,6 +173,7 @@ internal static class DaggerfallWorldIds
 
         entryName = name;
         climate = parsed;
+        groundShifted = shifted;
         return true;
     }
 

@@ -14,7 +14,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     load_city_blocks' row AFTER any row flip the caller's layout applies: the block's far edge is
 ///     Z0 = (row + 1) &lt;&lt; 12 (0 to <see cref="DaggerfallRmbSceneUnits.MaximumGridSide" /> - 1).
 /// </param>
-internal sealed record DaggerfallRmbSceneCell(string BlockName, int Column, int Row);
+/// <param name="GroundShifted">
+///     Whether FALL.EXE's stamp writes this cell's ground and scenery one tile row south: the stamp's test on the block's
+///     far edge in the location (<see cref="DaggerfallRmbSceneGround.ShiftsGround" />, the location's Z + 4,096 (row + 1);
+///     on retail the northmost row of a location with 8 block rows). The layout carries no location origin, so the caller
+///     decides, as it decides the row order.
+/// </param>
+internal sealed record DaggerfallRmbSceneCell(string BlockName, int Column, int Row, bool GroundShifted = false);
 
 /// <summary>
 ///     A location exterior's layout for <see cref="DaggerfallRmbSceneModelReader.ReadLocation" /> (cut-2 SCENE-3D plan,
@@ -27,13 +33,16 @@ internal sealed record DaggerfallRmbSceneCell(string BlockName, int Column, int 
 ///     ending <c>.RMB</c>; its column and row inside [0, <see cref="DaggerfallRmbSceneUnits.MaximumGridSide" />); and no two
 ///     cells at the same (column, row). The layout's SHA-256 (<see cref="Sha256" />) is the scene's source identity: the
 ///     UTF-8 of the name and every cell (index, column, row, upper-case block name, and the block's own SHA-256 once read,
-///     else <c>-</c>), one line each, so two reads of one layout over the same BLOCKS.BSA agree and a changed block changes
-///     it.
+///     else <c>-</c>, then <c>,ground-shifted</c> for a cell whose ground is shifted), one line each, so two reads of one
+///     layout over the same BLOCKS.BSA agree and a changed block or ground shift changes it.
 /// </remarks>
 internal sealed class DaggerfallRmbSceneLayout
 {
     /// <summary>The most cells a layout may hold (16 x 16; retail locations hold at most 64).</summary>
     public const int MaximumCells = DaggerfallRmbSceneUnits.MaximumGridSide * DaggerfallRmbSceneUnits.MaximumGridSide;
+
+    /// <summary>What a shifted cell's line of the identity text ends with (see the type remarks).</summary>
+    private const string GroundShiftedMark = ",ground-shifted";
 
     private static readonly char[] PathSeparators = ['/', '\\'];
 
@@ -94,7 +103,13 @@ internal sealed class DaggerfallRmbSceneLayout
         {
             var cell = Cells[i];
             text.Append(CultureInfo.InvariantCulture, $"{i},{cell.Column},{cell.Row},")
-                .Append(cell.BlockName.ToUpperInvariant()).Append(',').Append(blockHashes[i] ?? "-").Append('\n');
+                .Append(cell.BlockName.ToUpperInvariant()).Append(',').Append(blockHashes[i] ?? "-");
+            if (cell.GroundShifted)
+            {
+                text.Append(GroundShiftedMark);
+            }
+
+            text.Append('\n');
         }
 
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));

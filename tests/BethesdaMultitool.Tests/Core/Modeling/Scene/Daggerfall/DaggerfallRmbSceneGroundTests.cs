@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Tests.Core.Modeling.Xngine;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
@@ -17,7 +20,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///     orientation through FALL.EXE's two jump tables, proved with a chiral texture whose four quadrants every one of the
 ///     eight turns and mirrors places differently; the ground set and the nature set the climate set chooses; scenery at
 ///     its tile's north-west vertex; the tiles the stamp leaves to the generated terrain; a ground set the companions lack;
-///     and the terrain layer. Expected quadrants are read off the report's orientation table by hand, never from the reader.
+///     the terrain layer; and the north-row stamp (section 5.1), which writes a block's ground and scenery one tile row
+///     south. Expected quadrants and rows are read off the report by hand, never from the reader.
 /// </summary>
 public sealed class DaggerfallRmbSceneGroundTests
 {
@@ -29,6 +33,15 @@ public sealed class DaggerfallRmbSceneGroundTests
     private const int BottomLeft = 5;
 
     private const int BottomRight = 6;
+
+    /// <summary>The north-row fixture's tiles (row, column) as stored: RMB rows 0, 7 and 15 of column 3.</summary>
+    private static readonly (int Row, int Column)[] StoredTiles = [(0, 3), (7, 3), (15, 3)];
+
+    /// <summary>The same tiles stamped one row south: rows 1 and 8, the row-15 tile dropped.</summary>
+    private static readonly (int Row, int Column)[] ShiftedTiles = [(1, 3), (8, 3)];
+
+    /// <summary>The location fixture's ground shifts per cell: the southern cell unshifted, the northern shifted.</summary>
+    private static readonly bool[] CellShifts = [false, true];
 
     /// <summary>
     ///     One tile at the block's north-west corner under each orientation byte and scenery bits, its four corners'
@@ -199,6 +212,146 @@ public sealed class DaggerfallRmbSceneGroundTests
         Assert.NotNull(converted.Materials[primitive.MaterialIndex!.Value].Texture);
     }
 
+    /// <summary>
+    ///     The north-row stamp (RE-31 section 5.1, sub_88551: when (Z0 &amp; 0x7FFF) == 1 it lowers Z0 by 2 and writes 15
+    ///     rows): tiles at RMB rows 0, 7 and 15 of column 3 draw at map rows 0, 7 and 15 as stored and at rows 1 and 8 when
+    ///     shifted, the row-15 tile dropped and map row 0 left to the terrain, the quads one tile (65,536 document units)
+    ///     further toward document +Z, south. The tile at row 7 carries scenery bit 0, which mirrors it east-west, and the
+    ///     bit moves with it: the shifted quad at row 8 starts at the texture's top-right as the stored quad at row 7 does,
+    ///     while row 1's starts at the top-left. A scenery byte at row 2, column 5 stands at map row 3, document z 196,864
+    ///     (131,328 unshifted), and one at row 15 is dropped. A shift to the north would draw rows 6 and 14 and drop row 0's
+    ///     tile; ignoring the shift draws all three. The ground and scenery rows and the ground diagnostic say so.
+    /// </summary>
+    [Fact]
+    public void NorthRowShift_StampsTheGroundAndSceneryOneRowSouth_DroppingRow15()
+    {
+        var builder = new DaggerfallTestRmbBuilder().FillGround(0xFF);
+        builder.SetGround(0, 3, 0x00).SetGround(7, 3, 0x00, 0x01).SetGround(15, 3, 0x00)
+            .SetGround(2, 5, 0xFF, 5 << 2).SetGround(15, 6, 0xFF, 5 << 2);
+        var bytes = builder.Build();
+
+        var stored = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, Companions()).Document;
+        var shifted = DaggerfallRmbSceneTestSupport.ReadBlock(bytes, Companions(), groundShifted: true).Document;
+
+        var storedPrimitive = Assert.Single(GroundMesh(stored).Primitives);
+        var shiftedPrimitive = Assert.Single(GroundMesh(shifted).Primitives);
+        Assert.Equal(StoredTiles, Tiles(GroundMesh(stored)));
+        Assert.Equal(ShiftedTiles, Tiles(GroundMesh(shifted)));
+        Assert.Equal(TopRight, Quadrant(storedPrimitive, new Vector3(196608, 0, 459008)));
+        Assert.Equal(TopRight, Quadrant(shiftedPrimitive, new Vector3(196608, 0, 524544)));
+        Assert.Equal(TopLeft, Quadrant(shiftedPrimitive, new Vector3(196608, 0, 65792)));
+
+        Assert.Equal(new Vector3(327680, 0, 131328),
+            DaggerfallRmbSceneTestSupport.Root(stored, "scenery:37").LocalTransform.Translation);
+        Assert.Equal(new Vector3(327680, 0, 196864),
+            DaggerfallRmbSceneTestSupport.Root(shifted, "scenery:37").LocalTransform.Translation);
+        Assert.True(DaggerfallRmbSceneTestSupport.HasNode(stored, "scenery:246"));
+        Assert.False(DaggerfallRmbSceneTestSupport.HasNode(shifted, "scenery:246"));
+
+        using var ground = JsonDocument.Parse(Assert.Single(shifted.NativeStates,
+            static state => state.Kind == DaggerfallRmbSceneGround.GroundKind).PayloadJson);
+        var block = Assert.Single(ground.RootElement.GetProperty("blocks").EnumerateArray());
+        Assert.True(block.GetProperty("groundShifted").GetBoolean());
+        Assert.Equal((2, 254), (block.GetProperty("drawnTiles").GetInt32(), block.GetProperty("terrainTiles").GetInt32()));
+        Assert.Equal(DaggerfallRmbSceneGround.NorthRowRuleId, ground.RootElement.GetProperty("northRowRule").GetString());
+        using var scenery = JsonDocument.Parse(Assert.Single(shifted.NativeStates,
+            static state => state.Kind == DaggerfallRmbSceneNativeState.SceneryKind).PayloadJson);
+        Assert.True(scenery.RootElement.GetProperty("groundShifted").GetBoolean());
+        var cell = Assert.Single(scenery.RootElement.GetProperty("scenery").EnumerateArray());
+        Assert.Equal(37, cell.GetProperty("cell").GetInt32());
+        Assert.Equal((3, 5), (cell.GetProperty("tile")[0].GetInt32(), cell.GetProperty("tile")[1].GetInt32()));
+        Assert.Contains("1 of the 1 placed block(s) stamped one tile row south", GroundMessage(shifted),
+            StringComparison.Ordinal);
+        Assert.Contains("0 of the 1 placed block(s) stamped one tile row south", GroundMessage(stored),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The stamp's north-row test, (Z0 &amp; 0x7FFF) == 1 on the block's far edge (sub_88551 0x885E2..0x885ED): true for
+    ///     Daggerfall's north row (Z0 = 9,371,649 + 8 x 4,096 = 9,404,417) and for 1 and 32,769; false for Daggerfall's row 6
+    ///     (9,400,321), the cell boundary itself (32,768) and one unit either side of the true case (32,767 is the boundary
+    ///     minus one, 32,770 plus two).
+    /// </summary>
+    [Theory]
+    [InlineData(9_404_417L, true)]
+    [InlineData(1L, true)]
+    [InlineData(32_769L, true)]
+    [InlineData(9_400_321L, false)]
+    [InlineData(32_768L, false)]
+    [InlineData(32_767L, false)]
+    [InlineData(32_770L, false)]
+    public void ShiftsGround_IsTheStampsNorthRowTest(long farEdge, bool shifts)
+    {
+        Assert.Equal(shifts, DaggerfallRmbSceneGround.ShiftsGround(farEdge));
+    }
+
+    /// <summary>
+    ///     The stamped window: unshifted, every cell is its own vertex; shifted, cell 0 lands on vertex 16 and cell 239 on
+    ///     255, cells 240 to 255 (RMB row 15) on none, and vertices 0 to 15 (map row 0) take none; the two maps are inverse
+    ///     wherever both are defined; a cell outside the 16 x 16 grid is refused.
+    /// </summary>
+    [Fact]
+    public void StampedWindow_MapsEachCellOneRowSouth()
+    {
+        Assert.Equal((16, 255, -1, -1), (DaggerfallRmbSceneGround.StampedVertex(0, true),
+            DaggerfallRmbSceneGround.StampedVertex(239, true), DaggerfallRmbSceneGround.StampedVertex(240, true),
+            DaggerfallRmbSceneGround.StampedVertex(255, true)));
+        Assert.Equal((-1, -1, 0, 239), (DaggerfallRmbSceneGround.StampedCell(0, true),
+            DaggerfallRmbSceneGround.StampedCell(15, true), DaggerfallRmbSceneGround.StampedCell(16, true),
+            DaggerfallRmbSceneGround.StampedCell(255, true)));
+        for (var index = 0; index < DaggerfallRmbSceneGround.Cells; index++)
+        {
+            Assert.Equal(index, DaggerfallRmbSceneGround.StampedVertex(index, false));
+            Assert.Equal(index, DaggerfallRmbSceneGround.StampedCell(index, false));
+            var vertex = DaggerfallRmbSceneGround.StampedVertex(index, true);
+            Assert.Equal(index < 240 ? index + 16 : -1, vertex);
+            if (vertex >= 0)
+            {
+                Assert.Equal(index, DaggerfallRmbSceneGround.StampedCell(vertex, true));
+            }
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => DaggerfallRmbSceneGround.StampedVertex(256, false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DaggerfallRmbSceneGround.StampedCell(-1, true));
+    }
+
+    /// <summary>
+    ///     A location places one block at row 0 unshifted and at row 1 shifted (the cell says so): the ground document draws
+    ///     it with two meshes, the southern cell's tiles at rows 0, 7 and 15 and the northern cell's at rows 1 and 8, each
+    ///     node at its cell's block offset; the location row states each cell's shift and the provenance hash covers it
+    ///     (the shifted cell's line ends <c>,ground-shifted</c>).
+    /// </summary>
+    [Fact]
+    public void Location_ShiftsTheCellsItIsTold()
+    {
+        var builder = new DaggerfallTestRmbBuilder().FillGround(0xFF);
+        builder.SetGround(0, 3, 0x00).SetGround(7, 3, 0x00, 0x01).SetGround(15, 3, 0x00);
+        var files = Companions();
+        files["TESTAA00.RMB"] = builder.Build();
+        var layout = new DaggerfallRmbSceneLayout("Shift Town",
+        [
+            new DaggerfallRmbSceneCell("TESTAA00.RMB", 0, 0),
+            new DaggerfallRmbSceneCell("TESTAA00.RMB", 0, 1, GroundShifted: true)
+        ]);
+
+        var document = DaggerfallRmbSceneTestSupport.ReadLocation(layout, files).Document;
+
+        var south = DaggerfallRmbSceneTestSupport.Root(document, "block:0/" + DaggerfallRmbSceneGround.NodeSuffix);
+        var north = DaggerfallRmbSceneTestSupport.Root(document, "block:1/" + DaggerfallRmbSceneGround.NodeSuffix);
+        Assert.NotEqual(south.MeshIndex, north.MeshIndex);
+        Assert.Equal(StoredTiles, Tiles(document.Meshes[south.MeshIndex!.Value]));
+        Assert.Equal(ShiftedTiles, Tiles(document.Meshes[north.MeshIndex!.Value]));
+        Assert.Equal(DaggerfallRmbSceneUnits.BlockOffset(0, 1), north.LocalTransform);
+        using var location = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallRmbSceneNativeState.LocationKind).PayloadJson);
+        Assert.Equal(CellShifts, location.RootElement.GetProperty("cells").EnumerateArray()
+            .Select(static cell => cell.GetProperty("groundShifted").GetBoolean()));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(files["TESTAA00.RMB"]));
+        var text = "Shift Town\n0,0,0,TESTAA00.RMB," + hash + "\n1,0,1,TESTAA00.RMB," + hash + ",ground-shifted\n";
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))),
+            document.SourceProvenance!.Sha256);
+    }
+
     /// <summary>The companions: the usual ones plus every ground set (one chiral 64 x 64 record) and nature set (6 records).</summary>
     private static Dictionary<string, byte[]> Companions()
     {
@@ -244,6 +397,25 @@ public sealed class DaggerfallRmbSceneGroundTests
         var u = (int)MathF.Floor(vertex.TexCoord.X * 64);
         var v = (int)MathF.Floor(vertex.TexCoord.Y * 64);
         return (u < 32 ? 1 : 2) + (v < 32 ? 0 : 4);
+    }
+
+    /// <summary>The text of a document's ground diagnostic.</summary>
+    private static string GroundMessage(ModelDocument document)
+    {
+        return Assert.Single(document.Diagnostics,
+                static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.Ground).Message
+            .Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    ///     The (row, column) of every quad of a ground mesh, read off its first vertex, the north-west corner (document
+    ///     (65,536 column, 0, 256 + 65,536 row)), in order.
+    /// </summary>
+    private static (int Row, int Column)[] Tiles(SceneMesh mesh)
+    {
+        return mesh.Primitives.SelectMany(static primitive => primitive.Vertices.Where(static (_, index) => index % 4 == 0))
+            .Select(static vertex => ((int)((vertex.Position.Z - 256) / 65536), (int)(vertex.Position.X / 65536)))
+            .Order().ToArray();
     }
 
     /// <summary>The ground document's mesh of the block read alone: the mesh of the node under the ground's placement root.</summary>

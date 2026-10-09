@@ -25,13 +25,14 @@ internal static class DaggerfallRmbSceneTestSupport
 
     /// <summary>
     ///     Reads one RMB block, named <paramref name="path" /> in an in-memory source beside its companions, under a climate
-    ///     set (the reader's presentation default when null), and disposes the per-read cache.
+    ///     set (the reader's presentation default when null) and a ground shift (none by default), and disposes the per-read
+    ///     cache.
     /// </summary>
     public static ModelReadResult ReadBlock(byte[] block, IReadOnlyDictionary<string, byte[]>? companions = null,
         ModelReadPurpose purpose = ModelReadPurpose.Inspection, IXnGineTextureCodec? codec = null,
         IReadOnlyDictionary<string, string>? options = null, ModelNativeDetail detail = ModelNativeDetail.Metadata,
         ModelCompanionResolver? resolver = null, string path = "TESTAA00.RMB", DaggerfallRmbClimate? climate = null,
-        CancellationToken cancellationToken = default)
+        bool groundShifted = false, CancellationToken cancellationToken = default)
     {
         var source = new InMemoryAssetSource("daggerfall-rmb-scene");
         foreach (var pair in companions ?? new Dictionary<string, byte[]>())
@@ -46,7 +47,7 @@ internal static class DaggerfallRmbSceneTestSupport
         {
             var context = new ModelReadContext(item, stream, cache, detail, options, resolver, purpose);
             var result = new DaggerfallRmbSceneModelReader(codec ?? XnGineTextureCodec.Instance,
-                    climate ?? DaggerfallRmbClimate.Default)
+                    climate ?? DaggerfallRmbClimate.Default, groundShifted)
                 .Read(item, context, cancellationToken);
             SceneValidation.ValidateStructure(result.Document, cancellationToken);
             return result;

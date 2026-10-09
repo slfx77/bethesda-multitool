@@ -26,10 +26,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         (<see cref="DaggerfallRmbSceneUnits.SubBlockFlatMatrix" />), the block's own models
 ///         (<see cref="DaggerfallRmbSceneUnits.MiscModelMatrix" />) and drawn flats
 ///         (<see cref="DaggerfallRmbSceneUnits.MiscFlatMatrix" />), identities <see cref="DaggerfallRmbScenePlacedBlock.Identity" />,
-///         then the block's scenery flats (<see cref="DaggerfallRmbSceneUnits.SceneryMatrix" />, identities
-///         <c>scenery:&lt;cell&gt;</c>); after every block, the ground document at identity (<c>ground</c>), whose nodes
-///         carry each block's grid offset. What FALL.EXE does with each flat in its default state decides whether it is
-///         drawn (<see cref="DaggerfallRmbSceneFlatPlan" />, RE-31): TEXTURE.199 editor markers are kept in the markers row
+///         then the block's scenery flats (<see cref="DaggerfallRmbSceneUnits.SceneryMatrix" /> at the map vertex the stamp
+///         writes each to, one row south on a block whose ground is shifted, identities <c>scenery:&lt;cell&gt;</c>); after
+///         every block, the ground document at identity (<c>ground</c>), whose nodes carry each block's grid offset. What
+///         FALL.EXE does with each flat in its default state decides whether it is drawn
+///         (<see cref="DaggerfallRmbSceneFlatPlan" />, RE-31): TEXTURE.199 editor markers are kept in the markers row
 ///         (<see cref="DaggerfallRmbSceneNativeState.MarkersKind" />), never billboarded; a block flat with a faction word
 ///         (a separate person object) and a skipped texture word keep their native rows. The interior sets and the automap
 ///         stay in the block row.
@@ -141,16 +142,17 @@ internal static class DaggerfallRmbSceneReading
         for (var index = 0; index < cells.Count; index++)
         {
             var raw = cells[index].Raw;
-            if (DaggerfallRmbSceneGround.IsScenery(raw))
+            var vertex = DaggerfallRmbSceneGround.StampedVertex(index, placed.GroundShifted);
+            if (vertex >= 0 && DaggerfallRmbSceneGround.IsScenery(raw))
             {
                 var record = DaggerfallRmbSceneGround.SceneryRecord(raw);
-                scenery.Add(new DaggerfallRmbSceneScenery(index, raw, climate.NatureArchive, record,
+                scenery.Add(new DaggerfallRmbSceneScenery(index, vertex, raw, climate.NatureArchive, record,
                     stores.ResolveScenery(climate.NatureArchive, record)));
             }
         }
 
-        var drawable = placed.Block.Block.GroundTiles.Any(static tile => DaggerfallRmbSceneGround.IsDrawn(tile.Raw));
-        var drawn = ground.Draws(placed.Block);
+        var drawable = DaggerfallRmbSceneGround.DrawnTileCount(placed.Block.Block, placed.GroundShifted) > 0;
+        var drawn = ground.Draws(placed);
         return new DaggerfallRmbSceneResolvedBlock(placed, objectMeshes, objectFlats, plans, scenery, drawn,
             drawable && !drawn ? ground.Reason : null);
     }
@@ -188,7 +190,7 @@ internal static class DaggerfallRmbSceneReading
             {
                 var identity = block.Identity(scenery);
                 placements.Add(new ModelScenePlacement(identity, scenery.Sprite.Placement!,
-                    DaggerfallRmbSceneUnits.SceneryMatrix(scenery.Index, placed.Column, placed.Row)));
+                    DaggerfallRmbSceneUnits.SceneryMatrix(scenery.Vertex, placed.Column, placed.Row)));
                 terrain.Add(identity);
             }
         }
