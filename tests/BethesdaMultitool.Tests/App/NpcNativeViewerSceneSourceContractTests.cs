@@ -113,6 +113,10 @@ public sealed class NpcNativeViewerSceneSourceContractTests
         var renderPng = SourceContract.Extract(
             service,
             "public byte[]? RenderPng(",
+            "public SpriteResult? RenderSprite(");
+        var renderSprite = SourceContract.Extract(
+            service,
+            "public SpriteResult? RenderSprite(",
             "public async Task BatchExportGlbAsync(");
         var batchGlb = SourceContract.Extract(
             service,
@@ -140,10 +144,16 @@ public sealed class NpcNativeViewerSceneSourceContractTests
             "private static void EvictNpcTextures(",
             "private sealed class NpcGpuRenderResources");
 
+        // The browser PNG is the encoding of RenderSprite, whose finally evicts the generated textures once
+        // the pixels are rasterized; the encoder only ever sees the copied pixel buffer.
         SourceContract.AssertOrder(
             renderPng,
+            "RenderSprite(",
+            "PngWriter.EncodeRgba(");
+        SourceContract.AssertOrder(
+            renderSprite,
             "NpcCompositionRenderAdapter.BuildNpc(",
-            "PngWriter.EncodeRgba(",
+            "NifSpriteRenderer.Render(",
             "finally",
             "EvictNpcGeneratedTextures(appearance)");
         SourceContract.AssertOrder(
