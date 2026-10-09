@@ -321,11 +321,12 @@ public sealed class ArenaMifSceneModelReaderTests
 
     /// <summary>
     ///     The census names every chunk once: MHDR, LEVL, INFO and MAP1 typed; LOCK (markers) and the undecoded FLAT native
-    ///     only, the FLAT listed in the level row. A MAP1 flat voxel is a native row with the @FLATS index its low byte names,
-    ///     not geometry.
+    ///     only, the FLAT listed in the level row. A MAP1 flat voxel whose index is past the .INF's @FLATS list (the fixture
+    ///     .INF declares none) draws nothing: the level's flats row lists it, at its voxel with its index and the reason, and
+    ///     no billboard node is built.
     /// </summary>
     [Fact]
-    public void Coverage_ClassifiesEveryChunk_AndFlatsStayNative()
+    public void Coverage_ClassifiesEveryChunk_AndAFlatPastTheListDrawsNothing()
     {
         var map = new ArenaSceneTestData.Map(4, 3);
         var level = map.AddLevel();
@@ -343,11 +344,16 @@ public sealed class ArenaMifSceneModelReaderTests
             ("INFO", ModelSourceCoverageKind.Typed), ("MAP1", ModelSourceCoverageKind.Typed),
             ("LOCK", ModelSourceCoverageKind.NativeOnly), ("FLAT", ModelSourceCoverageKind.NativeOnly)
         }, kinds);
-        var flats = Row(result.Document, ArenaSceneNativeState.FlatsKind)["flats"]!.AsArray();
-        var flat = Assert.Single(flats)!.AsObject();
-        Assert.Equal(3, flat["flatIndex"]!.GetValue<int>());
-        Assert.Equal(2, flat["column"]!.GetValue<int>());
-        Assert.Contains(result.Document.Diagnostics, static d => d.Code == ArenaSceneDiagnostics.FlatsNative);
+        var flats = Row(result.Document, ArenaSceneNativeState.FlatsKind);
+        Assert.Empty(flats["flats"]!.AsArray());
+        var flat = Assert.Single(flats["unresolved"]!.AsArray())!.AsArray();
+        Assert.Equal("map1", flat[0]!.GetValue<string>());
+        Assert.Equal(2, flat[1]!.GetValue<int>());
+        Assert.Equal(1, flat[2]!.GetValue<int>());
+        Assert.Equal(3, flat[4]!.GetValue<int>());
+        Assert.Contains("past the 0 @FLATS entries", flat[6]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains(result.Document.Diagnostics, static d => d.Code == ArenaSceneDiagnostics.FlatsUnresolved);
+        Assert.DoesNotContain(result.Document.Nodes, static node => node.Billboard is not null);
         var levelRow = Row(result.Document, ArenaSceneNativeState.LevelKind);
         Assert.Equal("FLAT", Assert.Single(levelRow["undecodedChunks"]!.AsArray())!["tag"]!.GetValue<string>());
         Assert.Equal(1, levelRow["census"]!["flats"]!.GetValue<int>());

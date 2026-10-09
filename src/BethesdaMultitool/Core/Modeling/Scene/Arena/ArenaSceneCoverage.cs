@@ -11,8 +11,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 /// </summary>
 /// <remarks>
 ///     Typed: MHDR (dimensions and the starting level shape the document), each LEVL (a scene), FLOR, MAP1 and MAP2 (the
-///     voxel faces; MAP1's flats and undocumented voxels are native rows) and INFO (which .INF textures the level), and an
-///     RMD's planes. NativeOnly, with the row that keeps it: NAME and NUMF (the level row), LOCK, TRIG and TARG (the markers
+///     voxel faces, and from FLOR and MAP1 the flats; MAP1's undocumented voxels are native rows) and INFO (which .INF
+///     textures the level and names its flats), and an RMD's planes. NativeOnly, with the row that keeps it: NAME and NUMF (the level row), LOCK, TRIG and TARG (the markers
 ///     row, until SA-L2), the undecoded FLAT, INNS, LOOT and STOR (raw in the map row), and an RMD's trailing bytes (the
 ///     chunk row). Nothing is Dropped.
 /// </remarks>

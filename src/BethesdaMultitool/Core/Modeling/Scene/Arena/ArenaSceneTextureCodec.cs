@@ -6,8 +6,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 
 /// <summary>
 ///     The production <see cref="IArenaSceneTextureCodec" />: images through <see cref="ArenaImgDecoder.Decode" />, the
-///     decoder the 3D pane and <c>classic level export</c> use, and the PNG through <see cref="IndexedPngEncoder" />. Nothing
-///     here maps an index to a color: the indices leave unchanged.
+///     decoder the 3D pane and <c>classic level export</c> use, a flat's <c>.DFA</c> frames through
+///     <see cref="ArenaDfaDecoder.Decode" />, the decoder <c>sprite render</c> uses, and the PNG through
+///     <see cref="IndexedPngEncoder" />. Nothing here maps an index to a color: the indices leave unchanged.
 /// </summary>
 internal sealed class ArenaSceneTextureCodec : IArenaSceneTextureCodec
 {
@@ -25,6 +26,19 @@ internal sealed class ArenaSceneTextureCodec : IArenaSceneTextureCodec
         }
 
         return decoded.Images[image];
+    }
+
+    /// <inheritdoc />
+    public IndexedBitmap DecodeDfaFrame(ReadOnlySpan<byte> file, string fileName, int frame)
+    {
+        var frames = ArenaDfaDecoder.Decode(file);
+        if (frame < 0 || frame >= frames.Count)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"'{fileName}' holds {frames.Count} frame(s); frame {frame} does not exist."));
+        }
+
+        return frames[frame];
     }
 
     /// <inheritdoc />

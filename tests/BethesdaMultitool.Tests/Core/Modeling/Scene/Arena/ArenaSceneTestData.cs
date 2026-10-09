@@ -13,11 +13,14 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 
 /// <summary>
 ///     Synthetic Arena data for the scene readers: a MIF builder whose voxel planes are real LZHUF streams
-///     (<see cref="LzhufTestEncoder" />), plain or enciphered .INF text, a PAL.COL, 64 x 64 wall images, raw and RLE RMD
-///     chunks, a GLOBAL.BSA, the in-memory read both readers take, and a spy codec. The layouts are restated from the
-///     format documentation (MHDR at +2 start x, +10 start z, +18 starting level, +19 level count, +21 width, +23 depth;
-///     chunks of a 4-byte tag and a u16 size; a plane chunk's payload is its u16 decompressed size then the stream) and
-///     share no code with the parsers.
+///     (<see cref="LzhufTestEncoder" />), plain or enciphered .INF text (with an @FLATS section when a test needs one), a
+///     PAL.COL, 64 x 64 wall images, headered flat .IMG and .DFA sprites, raw and RLE RMD chunks, a GLOBAL.BSA, the
+///     in-memory read both readers take, and a spy codec. The layouts are restated from the format documentation (MHDR at
+///     +2 start x, +10 start z, +18 starting level, +19 level count, +21 width, +23 depth; chunks of a 4-byte tag and a u16
+///     size; a plane chunk's payload is its u16 decompressed size then the stream; a headered .IMG is x, y, width, height,
+///     flags, data length (six LE u16) then the pixels; a .DFA is a u16 frame count, two u16, width, height, the first
+///     frame's RLE length, the RLE first frame, then per later frame a u16 group size, a u16 chunk count and its chunks)
+///     and share no code with the parsers.
 /// </summary>
 internal static class ArenaSceneTestData
 {
@@ -38,6 +41,87 @@ internal static class ArenaSceneTestData
     public static byte[] Inf(string text = InfText)
     {
         return Encoding.Latin1.GetBytes(text);
+    }
+
+    /// <summary>The fixture .INF with an @FLATS section of the given lines (flats and <c>*ITEM</c> directives), CRLF.</summary>
+    /// <param name="flatLines">The @FLATS lines, in order.</param>
+    /// <returns>The .INF text.</returns>
+    public static string InfWithFlats(params string[] flatLines)
+    {
+        return InfText + "\r\n@FLATS\r\n" + string.Join("\r\n", flatLines) + "\r\n";
+    }
+
+    /// <summary>
+    ///     A headered, uncompressed flat .IMG: header x 7, y 9 (offsets the flat path never reads), the size, flags 0 and
+    ///     the data length, then texel (x, y) = seed + x + y, except index 0 in every corner (the cut-out).
+    /// </summary>
+    /// <param name="width">The width in texels.</param>
+    /// <param name="height">The height in texels.</param>
+    /// <param name="seed">The first texel value.</param>
+    /// <returns>The file.</returns>
+    public static byte[] FlatImg(int width, int height, byte seed)
+    {
+        var bytes = new byte[12 + width * height];
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes, 7);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 9);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), (ushort)width);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), (ushort)height);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(10), (ushort)(width * height));
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var corner = (x == 0 || x == width - 1) && (y == 0 || y == height - 1);
+                bytes[12 + y * width + x] = corner ? (byte)0 : (byte)Math.Max(1, (seed + x + y) & 0xFF);
+            }
+        }
+
+        return bytes;
+    }
+
+    /// <summary>
+    ///     A .DFA of <paramref name="frames" /> frames: frame 0 is one RLE literal packet per 128 texels of value seed + i
+    ///     (index 0 at texel 0), and every later frame k patches texel 1 to 200 + k.
+    /// </summary>
+    /// <param name="frames">The frame count (at least 1).</param>
+    /// <param name="width">The width in texels.</param>
+    /// <param name="height">The height in texels.</param>
+    /// <param name="seed">The first texel value after texel 0.</param>
+    /// <returns>The file.</returns>
+    public static byte[] Dfa(int frames, int width, int height, byte seed)
+    {
+        var pixels = width * height;
+        var rle = new List<byte>();
+        for (var start = 0; start < pixels; start += 128)
+        {
+            var count = Math.Min(128, pixels - start);
+            rle.Add((byte)(count - 1));
+            for (var i = start; i < start + count; i++)
+            {
+                rle.Add(i == 0 ? (byte)0 : (byte)Math.Max(1, (seed + i) & 0xFF));
+            }
+        }
+
+        var bytes = new List<byte>();
+        foreach (var word in new[] { frames, 0, 0, width, height, rle.Count })
+        {
+            bytes.Add((byte)(word & 0xFF));
+            bytes.Add((byte)(word >> 8));
+        }
+
+        bytes.AddRange(rle);
+        for (var frame = 1; frame < frames; frame++)
+        {
+            foreach (var word in new[] { 9, 1, 1, 1 })
+            {
+                bytes.Add((byte)word);
+                bytes.Add(0);
+            }
+
+            bytes.Add((byte)(200 + frame));
+        }
+
+        return [.. bytes];
     }
 
     /// <summary>An enciphered .INF (the GLOBAL.BSA form): the cipher is its own inverse.</summary>
@@ -213,6 +297,13 @@ internal static class ArenaSceneTestData
         }
 
         /// <inheritdoc />
+        public IndexedBitmap DecodeDfaFrame(ReadOnlySpan<byte> file, string fileName, int frame)
+        {
+            Decodes++;
+            return ArenaSceneTextureCodec.Instance.DecodeDfaFrame(file, fileName, frame);
+        }
+
+        /// <inheritdoc />
         public byte[] EncodeIndexedPng(int width, int height, ReadOnlySpan<byte> indices, ReadOnlySpan<byte> paletteRgb,
             ReadOnlySpan<byte> transparency)
         {
@@ -329,6 +420,14 @@ internal static class ArenaSceneTestData
         {
             Map1 ??= new ushort[Width * Depth];
             Map1[column + row * Width] = value;
+            return this;
+        }
+
+        /// <summary>Sets one FLOR voxel, creating the plane.</summary>
+        public Level SetFloorVoxel(int column, int row, ushort value)
+        {
+            Floor ??= new ushort[Width * Depth];
+            Floor[column + row * Width] = value;
             return this;
         }
 

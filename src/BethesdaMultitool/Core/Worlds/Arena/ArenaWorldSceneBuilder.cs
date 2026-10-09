@@ -25,8 +25,12 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         open voxel nearest its center (ties broken by row, then column), also facing north.
 ///     </para>
 ///     <para>
-///         Not modeled: flats (sprites; their size and facing need the executable's tables), lights, the sky, fog and
-///         animated chasm surfaces, as the scene readers state.
+///         Flats (slice B11) are part of the geometry: the scene readers draw each as a camera-plane billboard in the
+///         level's model document, in the default day, clear state, through the same .INF the voxel faces resolve
+///         through (a generated city's or wilderness window's climate and weather .INF). The instance's bounds stay the
+///         walk collision's, which a tall flat may rise above (NOAK2.IMG at x4 stands 592 units, 4.6 voxels); the walk collision
+///         does not block on F bit 0. Not modeled: lights, the sky, fog and animated chasm surfaces, as the scene readers
+///         state.
 ///     </para>
 /// </remarks>
 internal static class ArenaWorldSceneBuilder

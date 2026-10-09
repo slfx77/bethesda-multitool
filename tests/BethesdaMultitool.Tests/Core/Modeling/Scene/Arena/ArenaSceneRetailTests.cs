@@ -224,13 +224,19 @@ public sealed class ArenaSceneRetailTests
                name.EndsWith(".RMD", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Every slot material but the shared missing one binds an image, and every image carries its PNG.</summary>
+    /// <summary>
+    ///     Every slot and flat material but the shared missing one binds an image, and every image carries its PNG: a
+    ///     standard payload, or a .DFA flat's frame-0 derivation (slice B11).
+    /// </summary>
     private static void AssertTextured(ModelDocument document)
     {
         Assert.DoesNotContain(document.Diagnostics, static d => d.Code is ArenaSceneDiagnostics.InfUnavailable
-            or ArenaSceneDiagnostics.PaletteUnavailable or ArenaSceneDiagnostics.TextureUnresolved);
+            or ArenaSceneDiagnostics.PaletteUnavailable or ArenaSceneDiagnostics.TextureUnresolved
+            or ArenaSceneDiagnostics.FlatsUntextured);
         Assert.NotEmpty(document.Images);
-        Assert.All(document.Images, static image => Assert.NotNull(image.Source!.StandardPayload));
+        Assert.All(document.Images, static image =>
+            Assert.True(image.Source!.StandardPayload is not null || image.Source.Derivation?.Payload is not null,
+                image.Name));
         Assert.All(document.Materials.Where(static m => m.Name != ArenaSceneTextures.MissingMaterialName),
             static material => Assert.NotNull(material.Texture));
         Assert.All(document.Scenes, scene => Assert.NotNull(document.Nodes[Assert.Single(scene.RootNodeIndices)].MeshIndex));

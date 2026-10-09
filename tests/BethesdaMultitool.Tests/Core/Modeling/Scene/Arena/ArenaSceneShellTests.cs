@@ -19,6 +19,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 /// </summary>
 public sealed class ArenaSceneShellTests : IDisposable
 {
+    /// <summary>An archived .DFA's bytes; the resolver serves them verbatim, so their content need not decode.</summary>
+    private static readonly byte[] FountainBytes = [1, 0, 0, 0, 0, 0, 4, 0, 4, 0, 0, 0];
+
     private readonly string _directory = Directory.CreateTempSubdirectory("bmt-arena-shell-").FullName;
 
     /// <inheritdoc />
@@ -36,7 +39,9 @@ public sealed class ArenaSceneShellTests : IDisposable
 
     /// <summary>
     ///     TEST.INF exists only inside GLOBAL.BSA and resolves there (any case); FLOOR.IMG exists in both and the loose copy
-    ///     wins, the game's own precedence; PAL.COL keeps the .COL rule (loose).
+    ///     wins, the game's own precedence; PAL.COL keeps the .COL rule (loose). FOUNT.DFA, an animated flat's sprite (slice
+    ///     B11), exists only inside GLOBAL.BSA and resolves there too: every retail .DFA is archived, and before the rule took
+    ///     .DFA names (2026-10-09) none resolved, so no retail .DFA flat drew.
     /// </summary>
     [Fact]
     public async Task Companions_ResolveAnArenaNameLooseFirstThenInGlobalBsa()
@@ -50,12 +55,15 @@ public sealed class ArenaSceneShellTests : IDisposable
         var inf = Assert.Single(await companions.ResolveAsync(item, "test.inf", cancellationToken));
         var floor = Assert.Single(await companions.ResolveAsync(item, "FLOOR.IMG", cancellationToken));
         var palette = Assert.Single(await companions.ResolveAsync(item, "PAL.COL", cancellationToken));
+        var fountain = Assert.Single(await companions.ResolveAsync(item, "fount.dfa", cancellationToken));
 
         Assert.Equal("0/global-bsa/TEST.INF", inf.Reference.Path);
         Assert.Equal(ArenaSceneTestData.EncipheredInf(), await ReadAsync(inf));
         Assert.Equal("0/root/FLOOR.IMG", floor.Reference.Path);
         Assert.Equal(ArenaSceneTestData.Wall(200), await ReadAsync(floor));
         Assert.Equal("0/root/PAL.COL", palette.Reference.Path);
+        Assert.Equal("0/global-bsa/FOUNT.DFA", fountain.Reference.Path);
+        Assert.Equal(FountainBytes, await ReadAsync(fountain));
         Assert.True(File.Exists(map));
     }
 
@@ -125,7 +133,7 @@ public sealed class ArenaSceneShellTests : IDisposable
     }
 
     /// <summary>
-    ///     Writes an Arena data folder: GLOBAL.BSA (the enciphered TEST.INF, FLOOR.IMG, WALL.IMG, UP.IMG and ARCHIVE.MIF),
+    ///     Writes an Arena data folder: GLOBAL.BSA (the enciphered TEST.INF, FLOOR.IMG, WALL.IMG, UP.IMG, ARCHIVE.MIF and FOUNT.DFA),
     ///     TEMPLATE.DAT (with GLOBAL.BSA, the install markers), PAL.COL, a loose FLOOR.IMG that differs from the archived
     ///     one, and the loose TEST.MIF: a 4 x 3 map with one wall at column 0, row 0.
     /// </summary>
@@ -137,7 +145,7 @@ public sealed class ArenaSceneShellTests : IDisposable
         File.WriteAllBytes(Path.Combine(_directory, "GLOBAL.BSA"), ArenaSceneTestData.GlobalBsa(
             ("TEST.INF", ArenaSceneTestData.EncipheredInf()), ("FLOOR.IMG", ArenaSceneTestData.Wall(1)),
             ("WALL.IMG", ArenaSceneTestData.Wall(70)), ("UP.IMG", ArenaSceneTestData.Wall(140)),
-            ("ARCHIVE.MIF", bytes)));
+            ("ARCHIVE.MIF", bytes), ("FOUNT.DFA", FountainBytes)));
         File.WriteAllBytes(Path.Combine(_directory, "TEMPLATE.DAT"), [1, 2, 3, 4]);
         File.WriteAllBytes(Path.Combine(_directory, "PAL.COL"), ArenaSceneTestData.PalCol());
         File.WriteAllBytes(Path.Combine(_directory, "FLOOR.IMG"), ArenaSceneTestData.Wall(200));

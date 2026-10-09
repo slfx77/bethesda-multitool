@@ -12,25 +12,27 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///     The read both Arena scene readers share once their levels are known (cut-2 SCENE-3D plan, slice S5): every level's
 ///     .INF resolved once per name, each level assembled by <see cref="ArenaSceneAssembler" /> (the one voxel mesher) and
 ///     adapted into the document frame (<see cref="ArenaSceneGeometry" />), its slots textured through PAL.COL
-///     (<see cref="ArenaSceneTextures" />), and the document stated with the scene's native rows, diagnostics and include
-///     layer sets.
+///     (<see cref="ArenaSceneTextures" />), its flats drawn as camera-plane billboards (<see cref="ArenaSceneFlats" />,
+///     slice B11), and the document stated with the scene's native rows, diagnostics and include layer sets.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         The document: one scene per level, each holding one node at identity with the level's mesh (one primitive per
-///         texture slot and sub-mesh); the default scene is the reader's default level. Its units and basis are
-///         <see cref="ArenaSceneUnits" />'s, its provenance the source's path and SHA-256. The five include layer sets
-///         (<see cref="SceneLayerKinds" />) are all empty: an Arena level has no light, collision, editor or terrain node,
-///         and its markers stay native rows until Shared's SceneMarker (SA-L2). Nothing is reflected, so no reflected-face
-///         rule is declared.
+///         texture slot and sub-mesh) whose children are the level's flat nodes, one billboard per flat the game draws;
+///         the default scene is the reader's default level. The flats' images, materials, palette, sampler and meshes
+///         follow the voxel faces' (the faces of every level are built first), so the faces keep the element indices they
+///         had before the flats were drawn. Its units and basis are <see cref="ArenaSceneUnits" />'s, its provenance the
+///         source's path and SHA-256. The five include layer sets (<see cref="SceneLayerKinds" />) are all empty: an Arena
+///         level has no light, collision, editor or terrain node, and its markers (the flat markers included) stay native
+///         rows until Shared's SceneMarker (SA-L2). Nothing is reflected, so no reflected-face rule is declared.
 ///     </para>
 ///     <para>
 ///         Companions: one store per scene (<see cref="ArenaSceneMemory.SceneCompanionAllowance" />) serves the .INF
-///         files, the images and PAL.COL, each asked for once by its source-native basename.
+///         files, the images, the flat sprites and PAL.COL, each asked for once by its source-native basename.
 ///     </para>
 ///     <para>
-///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the images are described from their
-///         layout alone and never reach the codec.
+///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the images and flat sprites are
+///         described from their headers alone and never reach the codec.
 ///     </para>
 /// </remarks>
 internal static class ArenaSceneReading
@@ -100,10 +102,8 @@ internal static class ArenaSceneReading
         var store = new XnGineCompanionFiles(item, context, ArenaSceneMemory.SceneCompanionAllowance, cancellationToken);
         var infs = new ArenaSceneInfs(store);
         var textures = new ArenaSceneTextures(context, store, codec, cancellationToken);
-        var scenes = new List<SceneDefinition>(inputs.Levels.Count);
-        var nodes = new List<SceneNode>(inputs.Levels.Count);
         var meshes = new List<SceneMesh>(inputs.Levels.Count);
-        var results = new List<ArenaSceneLevelResult>(inputs.Levels.Count);
+        var built = new List<BuiltLevel>(inputs.Levels.Count);
         foreach (var level in inputs.Levels)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -118,13 +118,7 @@ internal static class ArenaSceneReading
                 meshIndex = meshes.Count - 1;
             }
 
-            nodes.Add(new SceneNode(level.Label, Matrix4x4.Identity, meshIndex: meshIndex)
-            {
-                Role = SceneNodeRole.Transform
-            });
-            scenes.Add(new SceneDefinition(level.Label, [nodes.Count - 1]));
-            results.Add(new ArenaSceneLevelResult(level, inf, string.IsNullOrWhiteSpace(level.InfoName),
-                assembly.Census, inf.Textures.Ceiling.Scale, scenes.Count - 1, nodes.Count - 1, meshIndex,
+            built.Add(new BuiltLevel(level, inf, assembly.Census, meshIndex,
                 primitives.Sum(static primitive => primitive.Indices.Count / 3)));
         }
 
@@ -134,10 +128,37 @@ internal static class ArenaSceneReading
                 $"'{inputs.Name}' builds no voxel face in any of its {inputs.Levels.Count} level(s)."));
         }
 
+        // The flats' elements follow the voxel faces' (see the type remarks).
+        var flats = new ArenaSceneFlats(context, store, codec, textures.Images.Count, textures.Materials.Count,
+            textures.Palettes.Count, textures.Samplers.Count, meshes.Count, cancellationToken);
+        var scenes = new List<SceneDefinition>(inputs.Levels.Count);
+        var nodes = new List<SceneNode>(inputs.Levels.Count);
+        var results = new List<ArenaSceneLevelResult>(inputs.Levels.Count);
+        var flatRows = new List<SceneNativeState>(inputs.Levels.Count);
+        foreach (var level in built)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var sceneIndex = scenes.Count;
+            var nodeIndex = nodes.Count;
+            var placed = flats.Place(level.Level, level.Inf, sceneIndex, nodeIndex + 1);
+            nodes.Add(new SceneNode(level.Level.Label, Matrix4x4.Identity,
+                Enumerable.Range(nodeIndex + 1, placed.Nodes.Count), level.MeshIndex)
+            {
+                Role = SceneNodeRole.Transform
+            });
+            nodes.AddRange(placed.Nodes);
+            scenes.Add(new SceneDefinition(level.Level.Label, [nodeIndex]));
+            flatRows.AddRange(placed.Rows);
+            results.Add(new ArenaSceneLevelResult(level.Level, level.Inf,
+                string.IsNullOrWhiteSpace(level.Level.InfoName), level.Census, level.Inf.Textures.Ceiling.Scale,
+                sceneIndex, nodeIndex, level.MeshIndex, level.Triangles));
+        }
+
+        meshes.AddRange(flats.Meshes);
         var native = new List<SceneNativeState> { inputs.SourceRow };
         native.AddRange(results.Select(ArenaSceneNativeState.Level));
         native.AddRange(infs.Resolved.Select(inf => ArenaSceneNativeState.Inf(inf, context.NativeDetail)));
-        native.Add(ArenaSceneNativeState.Flats(results, inputs.Width, out var flats, cancellationToken));
+        native.AddRange(flatRows);
         IReadOnlyDictionary<string, int>? markers = null;
         if (inputs.Map is { } map)
         {
@@ -146,14 +167,18 @@ internal static class ArenaSceneReading
         }
 
         native.AddRange(textures.Rows());
+        native.AddRange(flats.Rows());
         var diagnostics = new List<SceneDiagnostic>(inputs.SourceDiagnostics);
-        diagnostics.AddRange(Diagnostics(results, textures, flats, markers));
+        diagnostics.AddRange(Diagnostics(results, textures, markers));
+        diagnostics.AddRange(flats.Diagnostics());
         var document = new ModelDocument(inputs.FormatId, inputs.Name, scenes, nodes, meshes,
-            materials: textures.Materials, images: textures.Images, samplers: textures.Samplers,
+            materials: textures.Materials.Concat(flats.Materials), images: textures.Images.Concat(flats.Images),
+            samplers: textures.Samplers.Concat(flats.Samplers),
             defaultSceneIndex: Math.Clamp(inputs.DefaultLevel, 0, scenes.Count - 1),
             sourceIdentity: item.Reference.ToString(), diagnostics: diagnostics, units: ArenaSceneUnits.Units,
             sourceBasis: ArenaSceneUnits.Basis, nativeStates: native,
-            layerSets: SceneLayerKinds.CreateLayerSets(static _ => []), palettes: textures.Palettes)
+            layerSets: SceneLayerKinds.CreateLayerSets(static _ => []),
+            palettes: textures.Palettes.Concat(flats.Palettes))
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, inputs.Sha256)
         };
@@ -161,7 +186,7 @@ internal static class ArenaSceneReading
     }
 
     private static List<SceneDiagnostic> Diagnostics(IReadOnlyList<ArenaSceneLevelResult> results,
-        ArenaSceneTextures textures, int flats, IReadOnlyDictionary<string, int>? markers)
+        ArenaSceneTextures textures, IReadOnlyDictionary<string, int>? markers)
     {
         var culture = CultureInfo.InvariantCulture;
         var diagnostics = new List<SceneDiagnostic>
@@ -221,13 +246,6 @@ internal static class ArenaSceneReading
                     $"their .INF never declares; those faces draw with {ArenaSceneTextures.MissingMaterialName}")));
         }
 
-        if (flats > 0)
-        {
-            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaSceneDiagnostics.FlatsNative, string.Create(culture,
-                $"{flats} MAP1 flat(s) (sprites: creatures, items, scenery) are kept as native rows " +
-                $"({ArenaSceneNativeState.FlatsKind}) with the @FLATS entry each names; none is drawn")));
-        }
-
         var unknown = results.Sum(static result => result.Census.UnknownVoxels);
         if (unknown > 0)
         {
@@ -271,4 +289,17 @@ internal static class ArenaSceneReading
 
         return diagnostics;
     }
+
+    /// <summary>One level's voxel pass: its .INF, the assembly's census, its mesh and triangle count.</summary>
+    /// <param name="Level">The level.</param>
+    /// <param name="Inf">The .INF it resolved through.</param>
+    /// <param name="Census">The voxel assembly's census.</param>
+    /// <param name="MeshIndex">The level's mesh, or null when it builds no face.</param>
+    /// <param name="Triangles">The triangles the level's primitives hold.</param>
+    private sealed record BuiltLevel(
+        ArenaSceneLevel Level,
+        ArenaSceneInf Inf,
+        ArenaSceneCensus Census,
+        int? MeshIndex,
+        int Triangles);
 }
