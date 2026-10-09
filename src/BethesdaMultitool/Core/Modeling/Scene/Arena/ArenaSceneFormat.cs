@@ -70,8 +70,8 @@ internal static class ArenaSceneFormat
         "FLOR floors and chasms, MAP1 walls, raised platforms, transparent walls, edge walls, doors and diagonal walls, " +
         "MAP2 storeys and the interior ceiling",
         "the quads ArenaSceneAssembler builds for classic level export and the 3D pane (one decode path), one primitive " +
-        "per texture slot, wound so every face fronts the open side (into the room), flat normals; MAP1 flats and the " +
-        "undocumented nibbles 0xC, 0xE and 0xF are not built and stay native rows");
+        "per texture slot, wound so every face fronts the open side (into the room), flat normals; the undocumented " +
+        "nibbles 0xC, 0xE and 0xF are not built and stay native rows; flats are billboards (bmt.arena.flats)");
 
     /// <summary>The texture rule both readers declare.</summary>
     public static ModelStaticAdmissionRule TextureRule { get; } = new("bmt.arena.textures",
@@ -82,11 +82,18 @@ internal static class ArenaSceneFormat
         "reports it; a level without INFO is textured through the default city or wilderness .INF (TCN.INF, TWN.INF), " +
         "a stated presentation default");
 
-    /// <summary>The flat rule both readers declare.</summary>
+    /// <summary>The flat rule both readers declare (slice B11, read from ACD.EXE; <c>ArenaFlatRules</c>).</summary>
     public static ModelStaticAdmissionRule FlatRule { get; } = new("bmt.arena.flats",
-        "a MAP1 flat voxel (high nibble 0x8)",
-        "kept as a native row (bmt.arena.flats) with its voxel and the .INF @FLATS entry its low byte names; no " +
-        "billboard is built (the voxel assembly counts flats and does not build them)");
+        "a MAP1 word of type nibble 8 without bit 0x0200, or a FLOR word whose low byte is not 0, that the game draws " +
+        "as a flat (not an ITEM[32..81] entity, not a FLOR flat the level change deletes)",
+        "one camera-plane billboard node locked about +Y per flat, a child of its level's node: a quad of w x s by " +
+        "h x s native units (one texel per unit; s = 4 with F bit 2, x2 with F bit 6 on an .IMG) built from its " +
+        "bottom-centre anchor at the voxel's centre, at the height it stands on less its Y byte; its image the .IMG, " +
+        "or the .DFA's frame 0 (bmt.xngine.frame0), through PAL.COL with index 0 transparent, sampled nearest; unlit " +
+        "for F bit 3 and for every flat of an exterior in the default day, clear state; city lamps in the day state; " +
+        "entities, entity-hook words and deleted FLOR flats kept as " + ArenaSceneNativeState.FlatMarkersKind +
+        " rows; the animation rule, the night lamps, the light levels, the eye-height pass split and the puddle " +
+        "reflection are stated in " + ArenaSceneNativeState.FlatRulesKind + ", not drawn");
 
     /// <summary>The MIF format metadata the catalog and <c>scene info</c> read.</summary>
     public static ModelSourceFormatMetadata MifMetadata { get; } = new(MifDisplayName, [MifVariant],

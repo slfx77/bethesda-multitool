@@ -26,7 +26,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///     </para>
 ///     <para>
 ///         The document's own rows: the map (<see cref="ArenaSceneNativeState.MapKind" />, raw bytes with full native
-///         detail), one per level, one per .INF, the MAP1 flats and the markers
+///         detail), one per level, one per .INF, the flats of each level (<see cref="ArenaSceneFlats" />) and the markers
 ///         (<see cref="ArenaSceneNativeState.MarkersKind" />). The census is every chunk (<see cref="ArenaSceneCoverage" />).
 ///     </para>
 ///     <para>

@@ -839,8 +839,11 @@ internal sealed record ArenaInfVoxelTexture
 
 /// <summary>
 ///     One @FLATS entry — a sprite placed in the level. <see cref="Properties" /> is the raw
-///     <c>F:</c> bitfield; the named booleans decode it. Creature flats (item ids 32..54) ignore
-///     these modifiers at runtime and take their values from the executable's creature tables.
+///     <c>F:</c> bitfield; the named booleans decode it. The level loader converts every MAP1 flat
+///     whose index one of <c>*ITEM 32..81</c> names into an entity (ACD.EXE 25CA:0200, read and
+///     emulated 2026-10-09; <see cref="ArenaFlatItems" />), never drawn as a flat; an earlier note
+///     here said 32..54. The game stores each modifier as one byte (Y sign-extended), and
+///     <see cref="ArenaFlatRules" /> reads them so.
 /// </summary>
 internal sealed record ArenaInfFlat
 {

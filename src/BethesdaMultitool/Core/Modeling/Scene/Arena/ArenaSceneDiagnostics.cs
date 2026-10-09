@@ -30,8 +30,26 @@ internal static class ArenaSceneDiagnostics
     /// <summary>Chasms or raised platforms whose .INF declares no matching texture.</summary>
     public const string DirectiveTextureMissing = "bmt.arena.directive-texture-missing";
 
-    /// <summary>MAP1 flats are kept as native rows and not drawn.</summary>
-    public const string FlatsNative = "bmt.arena.flats-native";
+    /// <summary>Flats drawn as camera-plane billboards (slice B11), with what they draw.</summary>
+    public const string FlatsDrawn = "bmt.arena.flats-drawn";
+
+    /// <summary>Entities, entity-hook words and deleted FLOR flats kept as marker rows, never drawn.</summary>
+    public const string FlatsMarkers = "bmt.arena.flats-markers";
+
+    /// <summary>Flat placements that draw nothing: an index past the list, a missing file, not a flat image.</summary>
+    public const string FlatsUnresolved = "bmt.arena.flats-unresolved";
+
+    /// <summary>Flats drawn untextured (white): their pixels or the palette did not resolve.</summary>
+    public const string FlatsUntextured = "bmt.arena.flats-untextured";
+
+    /// <summary>What a static scene does not show of the flats: light levels, the eye-height pass split, puddles.</summary>
+    public const string FlatsStatic = "bmt.arena.flats-static";
+
+    /// <summary>@FLATS names holding whitespace, which the game's tokenizer reads differently (CRYSTAL3.INF).</summary>
+    public const string FlatsInfNames = "bmt.arena.flats-inf-names";
+
+    /// <summary>MAP1 flat words whose high byte is not 0x80 (BLANK.MIF's junk plane).</summary>
+    public const string FlatsJunkWords = "bmt.arena.flats-junk-words";
 
     /// <summary>MAP1 voxels of the undocumented nibbles 0xC, 0xE and 0xF are kept as native rows and not drawn.</summary>
     public const string UnknownVoxels = "bmt.arena.unknown-voxels";

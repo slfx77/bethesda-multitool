@@ -4,9 +4,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 
 /// <summary>
 ///     Every pixel operation the Arena scene readers perform: decoding one image of an <c>.IMG</c> or one tile of a
-///     <c>.SET</c> into palette indices, and writing indices plus an expanded palette as an indexed PNG. The readers call it
-///     only on a conversion read; an inspection read builds every image from <c>ArenaImgDecoder.ReadLayout</c>
-///     alone, and the seam lets a test prove that with a spy.
+///     <c>.SET</c>, or one frame of a flat's <c>.DFA</c>, into palette indices, and writing indices plus an expanded palette
+///     as an indexed PNG. The readers call it only on a conversion read; an inspection read builds every image from
+///     <c>ArenaImgDecoder.ReadLayout</c> or the <c>.DFA</c> header alone, and the seam lets a test prove that with a spy.
 /// </summary>
 internal interface IArenaSceneTextureCodec
 {
@@ -17,6 +17,14 @@ internal interface IArenaSceneTextureCodec
     /// <returns>The image.</returns>
     /// <exception cref="InvalidDataException">The file does not decode, or holds no such image.</exception>
     IndexedBitmap DecodeImage(ReadOnlySpan<byte> file, string fileName, int image);
+
+    /// <summary>The palette indices of frame <paramref name="frame" /> of a <c>.DFA</c>, as <c>ArenaDfaDecoder.Decode</c> returns it.</summary>
+    /// <param name="file">The whole file.</param>
+    /// <param name="fileName">Its name, for messages.</param>
+    /// <param name="frame">The frame index.</param>
+    /// <returns>The frame.</returns>
+    /// <exception cref="InvalidDataException">The file does not decode, or holds no such frame.</exception>
+    IndexedBitmap DecodeDfaFrame(ReadOnlySpan<byte> file, string fileName, int frame);
 
     /// <summary>An indexed PNG (color type 3, 8-bit) of the indices, with the palette's RGB triples as PLTE.</summary>
     /// <param name="width">The width in pixels.</param>

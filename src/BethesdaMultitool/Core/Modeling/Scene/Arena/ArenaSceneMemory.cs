@@ -14,15 +14,18 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///     <para>
 ///         The estimate (Shared <see cref="ModelMemoryEstimate" /> then requires max(4 GiB, 8 x source + companions +
 ///         2 GiB) available): source = the file's bytes + the decoded planes; companions =
-///         <see cref="SceneCompanionAllowance" /> (the .INF files, images and PAL.COL one scene loads) +
-///         <see cref="TextureWorkingAllowance" /> (the pixel budget the texture set enforces) + the face bound x
+///         <see cref="SceneCompanionAllowance" /> (the .INF files, images, flat sprites and PAL.COL one scene loads) +
+///         <see cref="TextureWorkingAllowance" /> (the pixel budget the texture set enforces) +
+///         <see cref="FlatWorkingAllowance" /> (the pixel budget the flat sprites enforce) + the face bound x
 ///         <see cref="BytesPerQuad" /> + the <see cref="BethesdaModelWorkflow.WriterWorkspaceBytes" /> writer workspace.
 ///     </para>
 ///     <para>
 ///         The face bound (<see cref="QuadBound" />) is an upper bound of what <see cref="ArenaSceneAssembler" /> emits per
 ///         voxel: 6 for the floor or chasm surface, its four pit walls and the ceiling; 5 for a solid wall, 6 for a raised
-///         platform, 4 for a transparent wall, 2 for an edge wall, a door or a diagonal; and 4 a storey plus a top for MAP2.
-///         Measured over the 726 retail levels, the largest bound of one level is 179,366 quads. The charge per quad is
+///         platform, 4 for a transparent wall, 2 for an edge wall, a door or a diagonal; and 4 a storey plus a top for MAP2;
+///         and, since slice B11, 2 for each flat a MAP1 type-8 word or a FLOR low byte declares (its billboard node and
+///         quad, charged as two quads).
+///         Measured over the 726 retail levels before the flats were counted, the largest bound of one level is 179,366 quads. The charge per quad is
 ///         Assumed: the assembly's four vertices and six indices in growing lists, the document's four vertices and six
 ///         indices, and the copies Shared's collections make.
 ///     </para>
@@ -34,6 +37,13 @@ internal static class ArenaSceneMemory
 
     /// <summary>The scene-wide pixel preparation budget (459 retail voxel textures of 64 x 64 at 16 bytes a pixel is 30 MB).</summary>
     public const long TextureWorkingAllowance = 256L * 1024 * 1024;
+
+    /// <summary>
+    ///     The scene-wide pixel preparation budget of the flat sprites (slice B11): (16 + frames) bytes a texel and 4 KiB
+    ///     each (Assumed; measured 2026-10-09, all 278 retail flat images at once need 24,966,311 bytes, the largest
+    ///     SMITH.DFA, 115 x 116 x 9 frames, 337,596; their files total 1,345,728 bytes of the companion allowance).
+    /// </summary>
+    public const long FlatWorkingAllowance = 64L * 1024 * 1024;
 
     /// <summary>The bytes charged per quad of the face bound (Assumed).</summary>
     public const long BytesPerQuad = 1024;
@@ -57,8 +67,14 @@ internal static class ArenaSceneMemory
                         ArenaVoxelKind.RaisedPlatform => 6,
                         ArenaVoxelKind.TransparentWall => 4,
                         ArenaVoxelKind.Edge or ArenaVoxelKind.Door or ArenaVoxelKind.Diagonal => 2,
+                        ArenaVoxelKind.Flat => 2,
                         _ => 0
                     };
+                if ((ArenaLevelPlanes.At(planes.Floor, planes.Width, planes.Depth, column, row) & 0xFF) != 0)
+                {
+                    quads += 2;
+                }
+
                 var map2 = ArenaLevelPlanes.At(planes.Map2, planes.Width, planes.Depth, column, row);
                 if (map2 != 0)
                 {
@@ -81,13 +97,14 @@ internal static class ArenaSceneMemory
         ArgumentOutOfRangeException.ThrowIfNegative(sourceBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(planeBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(quads);
-        var companions = checked(SceneCompanionAllowance + TextureWorkingAllowance + quads * BytesPerQuad +
-                                 BethesdaModelWorkflow.WriterWorkspaceBytes);
+        var companions = checked(SceneCompanionAllowance + TextureWorkingAllowance + FlatWorkingAllowance +
+                                 quads * BytesPerQuad + BethesdaModelWorkflow.WriterWorkspaceBytes);
         return new ModelMemoryEstimate(checked(sourceBytes + planeBytes), companions, string.Create(
             CultureInfo.InvariantCulture,
             $"Arena scene pre-pass: {sourceBytes} source bytes + {planeBytes} decoded plane bytes over {levels} level(s); " +
             $"companions {SceneCompanionAllowance} .INF, image and palette bytes + {TextureWorkingAllowance} pixel " +
-            $"budget + {quads} quads (an upper bound of the voxel faces) x {BytesPerQuad} + " +
+            $"budget + {FlatWorkingAllowance} flat pixel budget + {quads} quads (an upper bound of the voxel faces) x " +
+            $"{BytesPerQuad} + " +
             $"{BethesdaModelWorkflow.WriterWorkspaceBytes} writer workspace; the read enforces the companion and pixel " +
             $"bounds"));
     }

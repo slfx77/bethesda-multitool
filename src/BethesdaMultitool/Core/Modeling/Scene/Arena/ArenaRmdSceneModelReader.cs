@@ -23,8 +23,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///     </para>
 ///     <para>
 ///         The document's own rows: the chunk (<see cref="ArenaSceneNativeState.ChunkKind" />, with any bytes after the RLE
-///         stream), the level, the .INF and the MAP1 flats. An RMD carries no start point, lock or trigger, so there is no
-///         markers row. The census is the planes and any trailing bytes (<see cref="ArenaSceneCoverage" />).
+///         stream), the level, the .INF and the level's flats (<see cref="ArenaSceneFlats" />: the wilderness in the default
+///         day, clear state, every flat unlit, no lamp swap). An RMD carries no start point, lock or trigger, so there is
+///         no markers row. The census is the planes and any trailing bytes (<see cref="ArenaSceneCoverage" />).
 ///     </para>
 /// </remarks>
 public sealed class ArenaRmdSceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider

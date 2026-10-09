@@ -20,7 +20,8 @@ namespace BethesdaMultitool.Core.Modeling;
 ///     reader places, such as <c>7ARCH.3D</c> inside Battlespire's <c>3D.BSA</c>, since slice S3 Daggerfall's ARCH3D
 ///     records by object id (<c>5090</c>) and its dungeon blocks by name (<c>N0000002.RDB</c>), since slice S4 its exterior
 ///     blocks by name (<c>RESIAL07.RMB</c>), and since slice S5 an Arena
-///     level's <c>.INF</c>, <c>.IMG</c> and <c>.SET</c> files (<c>HALLS1.INF</c>, <c>TBS2.SET</c>) and <c>PAL.COL</c>.
+///     level's <c>.INF</c>, <c>.IMG</c> and <c>.SET</c> files (<c>HALLS1.INF</c>, <c>TBS2.SET</c>) and <c>PAL.COL</c>, and
+///     since slice B11 its animated flats' <c>.DFA</c> files (<c>NFOUNT1M.DFA</c>).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -59,7 +60,10 @@ namespace BethesdaMultitool.Core.Modeling;
 ///             entry of <c>R/GLOBAL.BSA</c>, the game's own precedence and the order the 3D pane's
 ///             <c>ArenaLevelLibrary.ReadFile</c> reads them in (three of the five loose retail .INF files differ from their
 ///             archived namesakes). No reader asked for one of these names before, so a name the root holds resolves exactly
-///             as it did. <c>PAL.COL</c> takes the <c>*.COL</c> rule above (it is loose in the Arena data folder).</item>
+///             as it did. <c>PAL.COL</c> takes the <c>*.COL</c> rule above (it is loose in the Arena data folder).
+///             <c>*.DFA</c> joined the rule with slice B11 (the flats' animated sprites, which the game loads by the same
+///             precedence); before it a <c>.DFA</c> name took the last rule (R alone), which no reader asked for, and every
+///             retail .DFA flat (3,564 placements, all archived) resolved to nothing.</item>
 ///         <item>Any other basename: R.</item>
 ///     </list>
 ///     <para>
@@ -482,7 +486,7 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         }
 
         if (upper.EndsWith(".INF", StringComparison.Ordinal) || upper.EndsWith(".IMG", StringComparison.Ordinal) ||
-            upper.EndsWith(".SET", StringComparison.Ordinal))
+            upper.EndsWith(".SET", StringComparison.Ordinal) || upper.EndsWith(".DFA", StringComparison.Ordinal))
         {
             return ArenaLocations;
         }

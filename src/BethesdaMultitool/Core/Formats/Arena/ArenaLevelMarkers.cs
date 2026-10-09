@@ -38,10 +38,10 @@ internal readonly record struct ArenaVoxelMarker(
     int Index);
 
 /// <summary>
-///     The voxel placements of one Arena level, read off its MAP1 plane by the rules the scene readers' markers and flats
-///     rows state: one scan, shared by those rows (<c>ArenaSceneMarkers</c>, <c>ArenaSceneNativeState.Flats</c>) and the
-///     world viewer's map markers, so the three never disagree about which voxel is a door, a level transition, a menu
-///     wall or a flat.
+///     The voxel placements of one Arena level, read off its MAP1 plane by the rules the scene readers' markers row
+///     states: one scan, shared by that row (<c>ArenaSceneMarkers</c>) and the world viewer's map markers, so the two never
+///     disagree about which voxel is a door, a level transition or a menu wall. Its flats are every type-8 voxel, for the
+///     2D map; the 3D scene reads its flats by the game's rules instead (<see cref="ArenaFlatRules.Declarations" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -49,7 +49,9 @@ internal readonly record struct ArenaVoxelMarker(
 ///         (high byte equal to low byte) whose texture id, the high byte minus 1 before any wrap, is the .INF's
 ///         <c>*LEVELUP</c> or <c>*LEVELDOWN</c> slot is a level transition, and one whose id is a slot a <c>*MENU</c> directive
 ///         names is a menu wall (OpenTESArena's MapGeneration reading, Assumed). A flat's low byte indexes the level's
-///         <c>@FLATS</c> list (the same reading, Assumed).
+///         <c>@FLATS</c> list (read from ACD.EXE 2026-10-09). <see cref="Flats" /> lists every type-8 voxel; the 3D scene
+///         classifies them further by the game's rules (<see cref="ArenaFlatRules.Declarations" />: entities, entity-hook
+///         words and FLOR flats), which this 2D scan does not apply.
 ///     </para>
 ///     <para>
 ///         Order: row by row from the north edge, each row from column 0 (the east edge), the plane's own order. A level

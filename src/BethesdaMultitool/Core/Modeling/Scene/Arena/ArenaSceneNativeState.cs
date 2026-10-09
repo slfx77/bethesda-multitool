@@ -9,8 +9,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 
 /// <summary>
 ///     The Arena scene's own native rows (cut-2 SCENE-3D plan, slice S5): the map (MIF) or chunk (RMD) facts with the raw
-///     file, one row per level, one per .INF asked for, the MAP1 flats, and for a map its markers, beside the texture and
-///     material rows (<see cref="ArenaSceneTextures" />).
+///     file, one row per level, one per .INF asked for, and for a map its markers, beside the texture and material rows
+///     (<see cref="ArenaSceneTextures" />) and the flat rows (<see cref="ArenaSceneFlats" />, slice B11: one flats row and
+///     at most one flat markers row per level, the rules row, one sprite row per flat image).
 /// </summary>
 internal static class ArenaSceneNativeState
 {
@@ -26,19 +27,27 @@ internal static class ArenaSceneNativeState
     /// <summary>The .INF row: what one .INF declares and how it was read (the raw file with full native detail).</summary>
     public const string InfKind = "bmt.arena.inf";
 
-    /// <summary>The flats row: every MAP1 flat voxel with the .INF @FLATS entry it names; none is drawn.</summary>
+    /// <summary>
+    ///     The flats row of a level, targeting its scene (payload version 2 since slice B11; version 1 was one document
+    ///     row listing every MAP1 flat voxel, none drawn): every flat drawn with its node, anchor and size, and every
+    ///     placement that draws nothing with the reason (<see cref="ArenaSceneFlats" />).
+    /// </summary>
     public const string FlatsKind = "bmt.arena.flats";
+
+    /// <summary>
+    ///     The flat markers row of a level, targeting its scene: the entities (MAP1 flats ITEM[32..81] names), entity-hook
+    ///     words and deleted FLOR flats, which the game never draws as flats (<see cref="ArenaSceneFlats" />).
+    /// </summary>
+    public const string FlatMarkersKind = "bmt.arena.flats.markers";
+
+    /// <summary>The flat rules row: every rule the flats follow, with its evidence, and the document's flat census.</summary>
+    public const string FlatRulesKind = "bmt.arena.flats.rules";
 
     /// <summary>
     ///     The markers row: every start point, lock, trigger, target, door and level transition with its voxel and document
     ///     position, the shape of <c>bmt.battlespire.bs6.markers</c> (<see cref="ArenaSceneMarkers" />).
     /// </summary>
     public const string MarkersKind = "bmt.arena.mif.markers";
-
-    /// <summary>The flat-index reading the flats row states.</summary>
-    public const string FlatIndexRule =
-        "a MAP1 voxel whose high nibble is 0x8 is a flat; its low byte indexes the level's .INF @FLATS list " +
-        "(OpenTESArena's MapGeneration reading, Assumed)";
 
     /// <summary>The payload version of every row.</summary>
     public const int PayloadVersion = 1;
@@ -252,50 +261,6 @@ internal static class ArenaSceneNativeState
         }
 
         return Raw(InfKind, payload, file.Item.Reference, "inf", file.Bytes, detail, file.Identity);
-    }
-
-    /// <summary>The flats row: every MAP1 flat voxel of every level, with the @FLATS entry it names.</summary>
-    /// <param name="levels">What the scene built for each level.</param>
-    /// <param name="width">The map's width, for document positions.</param>
-    /// <param name="count">The flat voxels listed.</param>
-    /// <param name="cancellationToken">Cancels between rows.</param>
-    /// <returns>The row.</returns>
-    public static SceneNativeState Flats(IReadOnlyList<ArenaSceneLevelResult> levels, int width, out int count,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(levels);
-        var rows = new JsonArray();
-        foreach (var result in levels)
-        {
-            var flats = result.Inf.Inf?.Flats;
-            foreach (var marker in ArenaLevelMarkers.Flats(result.Level.Planes, cancellationToken))
-            {
-                var index = marker.Index;
-                var flat = flats is not null && index < flats.Count ? flats[index] : null;
-                var at = ArenaSceneUnits.VoxelCenter(width, marker.Column, marker.Row);
-                rows.Add((JsonNode)new JsonObject
-                {
-                    ["level"] = result.Level.Index,
-                    ["column"] = marker.Column,
-                    ["row"] = marker.Row,
-                    ["voxel"] = marker.Voxel,
-                    ["flatIndex"] = index,
-                    ["texture"] = flat?.TextureName,
-                    ["itemId"] = flat?.ItemId,
-                    ["yOffset"] = flat?.YOffset,
-                    ["documentPosition"] = new JsonArray(at.X, at.Y, at.Z)
-                });
-            }
-        }
-
-        count = rows.Count;
-        return new SceneNativeState(new SceneElementRef(SceneElementKind.Document), FlatsKind, PayloadVersion,
-            new JsonObject
-            {
-                ["rule"] = FlatIndexRule,
-                ["note"] = "no flat is drawn: the voxel assembly counts flats and builds no billboard for them",
-                ["flats"] = rows
-            }.ToJsonString());
     }
 
     /// <summary>The markers row (see <see cref="MarkersKind" /> and <see cref="ArenaSceneMarkers" />).</summary>
