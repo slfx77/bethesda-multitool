@@ -45,6 +45,41 @@ internal static class RleCodec
         }
 
         var output = new byte[wordCount * 2];
+        if (WalkWords(input, wordCount, output, measureOnly: false, out _) is { } error)
+        {
+            throw new InvalidDataException(error);
+        }
+
+        return output;
+    }
+
+    /// <summary>
+    ///     Walks a word-RLE stream's packets without producing output: true when they reach exactly
+    ///     <paramref name="wordCount" /> words under the rules <see cref="DecompressWords" /> decodes by
+    ///     (no zero header, no packet overrunning the count, no packet truncated), with the bytes the
+    ///     walk consumed in <paramref name="consumedBytes" />. Bytes after the last packet are not an
+    ///     error, exactly as <see cref="DecompressWords" /> ignores them: a content probe that wants to
+    ///     know whether a stream tiles its payload compares <paramref name="consumedBytes" /> itself.
+    ///     The walk and the decoder share one grammar, so the two cannot disagree on a stream.
+    /// </summary>
+    /// <param name="input">The compressed packet stream.</param>
+    /// <param name="wordCount">The number of words the stream must decode to.</param>
+    /// <param name="consumedBytes">The bytes the packets occupied, or 0 when the walk failed.</param>
+    /// <returns>True when the stream decodes to exactly the count.</returns>
+    public static bool TryMeasureWords(ReadOnlySpan<byte> input, int wordCount, out int consumedBytes)
+    {
+        consumedBytes = 0;
+        return wordCount >= 0 && WalkWords(input, wordCount, Span<byte>.Empty, measureOnly: true, out consumedBytes) is null;
+    }
+
+    /// <summary>
+    ///     The one word-RLE walk behind <see cref="DecompressWords" /> and <see cref="TryMeasureWords" />:
+    ///     returns null and the bytes consumed on success, or the decoder's own error message.
+    /// </summary>
+    private static string? WalkWords(
+        ReadOnlySpan<byte> input, int wordCount, Span<byte> output, bool measureOnly, out int consumedBytes)
+    {
+        consumedBytes = 0;
         var read = 0;
         var written = 0;
 
@@ -52,8 +87,7 @@ internal static class RleCodec
         {
             if (read + 2 > input.Length)
             {
-                throw new InvalidDataException(
-                    $"Word-RLE stream ended after {written} of {wordCount} words.");
+                return $"Word-RLE stream ended after {written} of {wordCount} words.";
             }
 
             var sample = BinaryPrimitives.ReadInt16LittleEndian(input[read..]);
@@ -61,26 +95,29 @@ internal static class RleCodec
 
             if (sample == 0)
             {
-                throw new InvalidDataException("Word-RLE packet header of 0 makes no progress.");
+                return "Word-RLE packet header of 0 makes no progress.";
             }
 
             var count = sample > 0 ? sample : -sample;
             if (written + count > wordCount)
             {
-                throw new InvalidDataException(
-                    $"Word-RLE packet of {count} words overruns the {wordCount}-word output.");
+                return $"Word-RLE packet of {count} words overruns the {wordCount}-word output.";
             }
 
             var literals = sample > 0;
             var bytesNeeded = literals ? count * 2 : 2;
             if (read + bytesNeeded > input.Length)
             {
-                throw new InvalidDataException("Word-RLE packet is truncated.");
+                return "Word-RLE packet is truncated.";
             }
 
             if (literals)
             {
-                input.Slice(read, count * 2).CopyTo(output.AsSpan(written * 2));
+                if (!measureOnly)
+                {
+                    input.Slice(read, count * 2).CopyTo(output[(written * 2)..]);
+                }
+
                 read += count * 2;
             }
             else
@@ -88,17 +125,21 @@ internal static class RleCodec
                 var low = input[read];
                 var high = input[read + 1];
                 read += 2;
-                for (var i = 0; i < count; i++)
+                if (!measureOnly)
                 {
-                    output[(written + i) * 2 + 0] = low;
-                    output[(written + i) * 2 + 1] = high;
+                    for (var i = 0; i < count; i++)
+                    {
+                        output[(written + i) * 2 + 0] = low;
+                        output[(written + i) * 2 + 1] = high;
+                    }
                 }
             }
 
             written += count;
         }
 
-        return output;
+        consumedBytes = read;
+        return null;
     }
 
     public static byte[] Decompress(ReadOnlySpan<byte> input, int decompressedLength)

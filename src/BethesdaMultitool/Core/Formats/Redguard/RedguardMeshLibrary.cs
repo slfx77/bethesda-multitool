@@ -278,8 +278,9 @@ internal sealed class RedguardMeshLibrary : IDisposable
 
     /// <summary>
     ///     <see cref="Redguard3DcFile.TryParse" />, guarded so that a bad loose file is one failure rather than a
-    ///     level that will not load. Two things the reader does not report as a failure of its own are reported
-    ///     here the same way:
+    ///     level that will not load. Internal because the Assets pane's single-mesh route admits a <c>.3DC</c>
+    ///     through the same guard (<c>ClassicMeshPreviewSource</c>), so one gate decides what a <c>.3DC</c> is.
+    ///     Two things the reader does not report as a failure of its own are reported here the same way:
     ///     <list type="bullet">
     ///         <item>
     ///             A declared point count whose keyframe, 12 bytes a point, is longer than the whole file. The
@@ -296,7 +297,7 @@ internal sealed class RedguardMeshLibrary : IDisposable
     ///         </item>
     ///     </list>
     /// </summary>
-    private static bool TryParseLoose(
+    internal static bool TryParseLoose(
         byte[] bytes, string name, [NotNullWhen(true)] out Redguard3DcFile? file, out string error)
     {
         file = null;

@@ -185,6 +185,18 @@ internal sealed class Redguard3DcFile
     /// <summary>Frame 0's absolute int32 points: the base every narrow delta is added to.</summary>
     public IReadOnlyList<XnGineMeshPoint> Keyframe => Frames[0].Points;
 
+    /// <summary>
+    ///     One line stating what a consumer that draws this file as a single still shows, and what it
+    ///     approximates: the keyframe pose (frame 0 of <see cref="FrameCount" />), untextured because the
+    ///     <c>.3DC</c> UV encoding is undecoded (<see cref="ParseKeyframeMesh" />), with normals computed from
+    ///     the geometry because the file stores none a <c>.3D</c> reader could use. <c>classic mesh export</c>
+    ///     prints it and the Assets pane shows it as a source note, so the two say the same thing and neither
+    ///     claims a textured <c>.3DC</c>.
+    /// </summary>
+    public string KeyframePoseNote =>
+        $"keyframe pose (frame 0 of {FrameCount}); UVs undecoded, drawn untextured; " +
+        "normals computed from the geometry (a .3DC stores none)";
+
     /// <summary>Content probe: a <c>.3DC</c> is exactly the file whose blocks tile under this reader.</summary>
     public static bool Is3dcFile(ReadOnlyMemory<byte> bytes)
     {

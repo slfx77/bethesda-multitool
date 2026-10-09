@@ -86,12 +86,15 @@ internal static class ClassicLevelPreviewSource
             return false;
         }
 
+        // Arena's compressed .RMD wilderness chunks join by their word-RLE tiling (2026-10-09; the four raw
+        // city quarters are not claimed, see ArenaLevelPreview.IsCompressedRmd).
         var data = head.Data.AsSpan();
         return (data.Length >= LevelTag.Length && data[..LevelTag.Length].SequenceEqual(LevelTag))
                || DaggerfallRdbBlock.IsRdb(data)
                || DaggerfallRmbBlock.IsRmb(data)
                || RedguardRgmFile.IsRgmFile(data)
-               || ArenaLevelPreview.IsMif(data);
+               || ArenaLevelPreview.IsMif(data)
+               || ArenaLevelPreview.IsCompressedRmd(data);
     }
 
     /// <summary>
@@ -209,12 +212,13 @@ internal static class ClassicLevelPreviewSource
             return AssembleRedguard(bytes, name, mapFile, sourceDirectory, generated, notes, out textureFor);
         }
 
-        // Arena .MIF: a voxel level, built (not placed) by ArenaSceneAssembler and textured through
-        // the install's .INF + GLOBAL.BSA/PAL.COL, the route classic level export also takes. Its faces are
-        // stored in Arena's own frame, the one classic level export writes the GLB through
-        // (ArenaLevelCommandSupport.Export); read through the XnGine half turn the pane showed every Arena
-        // level as the game's mirror image with every face turned away from the walkable side (until 2026-10-07).
-        if (ArenaLevelPreview.IsMif(bytes))
+        // Arena .MIF, or a compressed .RMD wilderness chunk: a voxel level, built (not placed) by
+        // ArenaSceneAssembler and textured through the install's .INF + GLOBAL.BSA/PAL.COL, the route classic
+        // level export also takes. Its faces are stored in Arena's own frame, the one classic level export
+        // writes the GLB through (ArenaLevelCommandSupport.Export); read through the XnGine half turn the pane
+        // showed every Arena level as the game's mirror image with every face turned away from the walkable
+        // side (until 2026-10-07).
+        if (ArenaLevelPreview.IsMif(bytes) || ArenaLevelPreview.IsCompressedRmd(bytes))
         {
             frame = XnGineGlbFrame.ArenaYFlip;
             return ArenaLevelPreview.Assemble(bytes, name, sourceDirectory, generated, out textureFor);
@@ -226,7 +230,8 @@ internal static class ClassicLevelPreviewSource
             var library = DaggerfallMeshLibrary.Open(archiveDirectory);
             var dungeon = DaggerfallRdbSceneAssembler
                 .Assemble(rdb.Name, rdb.ModelReferences, rdb.AllObjects, library.Resolve).Instances;
-            textureFor = ResolveDaggerfallTextures(dungeon, archiveDirectory, generated);
+            textureFor = ResolveDaggerfallTextures(
+                dungeon.Select(i => i.Mesh), new DaggerfallMeshTextureSource(archiveDirectory), generated);
             return dungeon;
         }
 
@@ -236,7 +241,8 @@ internal static class ClassicLevelPreviewSource
             var library = DaggerfallMeshLibrary.Open(archiveDirectory);
             var city = DaggerfallBlockSceneAssembler
                 .Assemble(rmb.Name, rmb.SubRecords, library.Resolve).Instances;
-            textureFor = ResolveDaggerfallTextures(city, archiveDirectory, generated);
+            textureFor = ResolveDaggerfallTextures(
+                city.Select(i => i.Mesh), new DaggerfallMeshTextureSource(archiveDirectory), generated);
             return city;
         }
 
@@ -288,21 +294,26 @@ internal static class ClassicLevelPreviewSource
 
     /// <summary>
     ///     Daggerfall's materials: <c>TEXTURE.nnn</c> record r, first frame, through <c>ART_PAL.COL</c>,
-    ///     read from <paramref name="dataRoot" /> (the directory <c>ARCH3D.BSA</c> came from) by
-    ///     <see cref="DaggerfallMeshTextureSource" />, the source <c>classic block export</c> writes its GLB
-    ///     through, so the pane and the GLB carry the same art. A material that does not resolve stays
-    ///     untextured, as it does in the GLB.
+    ///     read by <paramref name="textures" /> (a <see cref="DaggerfallMeshTextureSource" /> over the directory
+    ///     <c>ARCH3D.BSA</c> came from), the source <c>classic block export</c> and <c>classic mesh export</c>
+    ///     write their GLBs through, so the panes and the GLBs carry the same art. A material that does not
+    ///     resolve stays untextured, as it does in the GLB. Internal because the single-mesh pane
+    ///     (<see cref="ClassicMeshPreviewSource" />) textures a Daggerfall record through this same call.
     ///     <para>
     ///         Resolved EAGERLY like the other games' lookups, so every texture is registered in
     ///         <paramref name="generated" /> before the adapter asks for it.
     ///     </para>
     /// </summary>
-    private static Func<int, int, XnGineViewerTexture?> ResolveDaggerfallTextures(
-        IReadOnlyList<XnGineMeshInstance> instances, string dataRoot, Dictionary<string, DecodedTexture> generated)
+    /// <param name="meshes">The decomposed meshes whose materials are resolved.</param>
+    /// <param name="textures">The texture source over the archive directory.</param>
+    /// <param name="generated">Receives the RGBA textures the scene must register, keyed by viewer path.</param>
+    /// <returns>Material (archive, record) to its registered texture, or null for one that did not resolve.</returns>
+    internal static Func<int, int, XnGineViewerTexture?> ResolveDaggerfallTextures(
+        IEnumerable<XnGineTriangleMesh> meshes, DaggerfallMeshTextureSource textures,
+        Dictionary<string, DecodedTexture> generated)
     {
-        var textures = new DaggerfallMeshTextureSource(dataRoot);
         var lookup = new Dictionary<(int Archive, int Record), XnGineViewerTexture>();
-        foreach (var material in instances.SelectMany(i => i.Mesh.SubMeshes)
+        foreach (var material in meshes.SelectMany(m => m.SubMeshes)
                      .Select(s => (s.TextureArchive, s.TextureRecord)).Distinct())
         {
             var (archive, record) = material;
@@ -313,6 +324,44 @@ internal static class ClassicLevelPreviewSource
 
             var path = DaggerfallMeshTextureSource.TexturePathFor(archive, record);
             generated[path] = texture;
+            lookup[material] = new XnGineViewerTexture(path, texture.Width, texture.Height);
+        }
+
+        return (archive, record) => lookup.GetValueOrDefault((archive, record));
+    }
+
+    /// <summary>
+    ///     Redguard's materials: <c>3dart\TEXTURE.nnn</c> (or the 3dfx <c>fxart</c> TEXBSI sets) through the
+    ///     palette <paramref name="textures" /> was opened with, resolved EAGERLY for the same reason as the
+    ///     other games' lookups: the level (and its ROB) is disposed when the assembly returns, and the adapter
+    ///     asks for textures afterwards. Internal because the single-mesh pane textures a <c>.ROB</c> segment
+    ///     or a loose <c>.3D</c> through this same call.
+    /// </summary>
+    /// <param name="meshes">The decomposed meshes whose materials are resolved.</param>
+    /// <param name="textures">The resolver <see cref="RedguardLevelLoader.OpenTextures" /> built.</param>
+    /// <param name="generated">Receives the RGBA textures the scene must register, keyed by viewer path.</param>
+    /// <returns>Material (archive, record) to its registered texture, or null for one that did not resolve.</returns>
+    internal static Func<int, int, XnGineViewerTexture?> ResolveRedguardTextures(
+        IEnumerable<XnGineTriangleMesh> meshes, RedguardTextureResolver textures,
+        Dictionary<string, DecodedTexture> generated)
+    {
+        var lookup = new Dictionary<(int Archive, int Record), XnGineViewerTexture>();
+        foreach (var material in meshes.SelectMany(m => m.SubMeshes)
+                     .Select(s => (s.TextureArchive, s.TextureRecord)).Distinct())
+        {
+            var (archive, record) = material;
+            var path = RedguardTextureResolver.TexturePathFor(archive, record);
+            if (!generated.TryGetValue(path, out var texture))
+            {
+                texture = textures.ResolveDecoded(archive, record);
+                if (texture is null)
+                {
+                    continue;
+                }
+
+                generated[path] = texture;
+            }
+
             lookup[material] = new XnGineViewerTexture(path, texture.Width, texture.Height);
         }
 
@@ -370,27 +419,7 @@ internal static class ClassicLevelPreviewSource
 
         // Resolved EAGERLY for the same reason as Battlespire's: the level (and its ROB) is disposed
         // when this returns, and the adapter asks for textures afterwards.
-        var lookup = new Dictionary<(int Archive, int Record), XnGineViewerTexture>();
-        foreach (var material in level.Instances.SelectMany(i => i.Mesh.SubMeshes)
-                     .Select(s => (s.TextureArchive, s.TextureRecord)).Distinct())
-        {
-            var (archive, record) = material;
-            var path = RedguardTextureResolver.TexturePathFor(archive, record);
-            if (!generated.TryGetValue(path, out var texture))
-            {
-                texture = level.Textures.ResolveDecoded(archive, record);
-                if (texture is null)
-                {
-                    continue;
-                }
-
-                generated[path] = texture;
-            }
-
-            lookup[material] = new XnGineViewerTexture(path, texture.Width, texture.Height);
-        }
-
-        textureFor = (archive, record) => lookup.GetValueOrDefault((archive, record));
+        textureFor = ResolveRedguardTextures(level.Instances.Select(i => i.Mesh), level.Textures, generated);
         return level.Instances;
     }
 }

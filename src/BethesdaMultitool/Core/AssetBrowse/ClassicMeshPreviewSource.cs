@@ -1,7 +1,11 @@
+using System.Globalization;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Battlespire;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
 
@@ -15,11 +19,28 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         <c>RawNif</c>. That is not cosmetic: <c>RawNif</c> opts a scene into the native sky pass,
 ///         which a classic mesh must not get.
 ///     </para>
+///     <para>
+///         ⚑ Every game whose textures are decoded is TEXTURED here, through the decode path its
+///         <c>classic mesh export</c> takes (2026-10-09; Battlespire since 2026-09-08). Daggerfall: the
+///         record's own object id, then <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> beside the archive
+///         (<see cref="DaggerfallMeshTextureSource" />). Redguard: a <c>.ROB</c> segment parsed through its
+///         archive at its index, a loose <c>.3D</c> as id 0, both through <c>3dart\TEXTURE.nnn</c> in the
+///         palette <see cref="RedguardLevelLoader" />'s named rules choose (<see cref="RedguardTextureResolver" />).
+///         A <c>.3DC</c> is admitted in its keyframe pose and drawn untextured. Each approximation and each
+///         missing companion is stated in the scene's <see cref="BethesdaViewerScene.SourceNotes" />, never
+///         left to a bare mesh to imply.
+///     </para>
+///     <para>
+///         ⛔ Until 2026-10-09 every Daggerfall record was parsed with object id 0, which applied the
+///         packed-UV unfold to ids at or above <see cref="XnGineMesh.PackedUvObjectIdLimit" /> (the GLB export
+///         never did: 120 retail records carry first-three-corner values that id 0 folds and their own id
+///         leaves alone), and every non-Battlespire mesh came out bare.
+///     </para>
 /// </summary>
 internal static class ClassicMeshPreviewSource
 {
     /// <summary>
-    ///     Largest payload this will probe.
+    ///     Largest static-mesh payload this will probe.
     ///     <para>
     ///         ⚠ This is a CAP, not a read length: <c>TryReadAllBytesBounded</c> returns null when
     ///         the entry is BIGGER than the budget. A 64-byte budget therefore rejected every mesh
@@ -31,11 +52,37 @@ internal static class ClassicMeshPreviewSource
     private const int MeshProbeBudget = 4 * 1024 * 1024;
 
     /// <summary>
-    ///     True for a mesh this build can actually display.
+    ///     Largest <c>.3DC</c> this will probe. A frame stack is a whole animation, so it is far bigger than
+    ///     a static mesh: the largest of the 147 retail files, <c>GOLMA001.3DC</c>, is 7,081,150 bytes, which the
+    ///     static budget would refuse.
+    /// </summary>
+    private const int AnimatedMeshProbeBudget = 16 * 1024 * 1024;
+
+    /// <summary>The extension of Redguard's animated frame stacks; the CLI routes on it too (<c>Is3dcPath</c>).</summary>
+    private const string AnimatedMeshExtension = ".3DC";
+
+    /// <summary>The extension of Redguard's per-map object archives.</summary>
+    private const string RobExtension = ".ROB";
+
+    /// <summary>The note a mesh carries when no classic install can be found around its source.</summary>
+    internal const string NoInstallNote =
+        "untextured: no classic install was recognised around the source, so no texture archive is known";
+
+    /// <summary>The note a Redguard mesh carries when no <c>WORLD.INI</c> can be found above it.</summary>
+    internal const string RedguardNoInstallNote =
+        @"untextured: no WORLD.INI above the mesh, so neither 3dart\TEXTURE.nnn nor a palette can be found";
+
+    /// <summary>
+    ///     True for a mesh this build can actually display: a static XnGine mesh by its version tag, or a
+    ///     Redguard <c>.3DC</c> whose frame stack tiles.
     ///     <para>
-    ///         ⚠ <c>.3DC</c> is deliberately EXCLUDED. Redguard's compressed meshes parse, but their
-    ///         point decoding is still an open item, so accepting them here would show a confidently
-    ///         wrong shape instead of nothing. An honest empty pane beats plausible garbage.
+    ///         ⚑ <c>.3DC</c> is ADMITTED since 2026-10-09, in its keyframe pose through
+    ///         <see cref="Redguard3DcFile.KeyframeMesh" />, the mesh <c>classic mesh export</c> writes for one. The
+    ///         extension only routes, as the CLI's <c>Is3dcPath</c> does; what admits the file is CONTENT, the
+    ///         exact tiling <see cref="RedguardMeshLibrary.TryParseLoose" /> gates on. A <c>.3DC</c> that does not
+    ///         tile is refused rather than parsed as a <c>.3D</c>, which would hand back frame 1's points with no
+    ///         error. ⛔ The route used to refuse every <c>.3DC</c> as "point decoding is still an open item",
+    ///         a reason the reader had already retired (147 of 147 retail files tile).
     ///     </para>
     /// </summary>
     public static bool CanPreview(AssetBrowseSession session, AssetNode node)
@@ -48,18 +95,16 @@ internal static class ClassicMeshPreviewSource
             return false;
         }
 
+        if (IsAnimatedMeshName(node.Name))
+        {
+            var stack = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, AnimatedMeshProbeBudget);
+            return stack is not null && RedguardMeshLibrary.TryParseLoose(stack.Data, node.Name, out _, out _);
+        }
+
         // ⛔⛔ Do NOT gate on the `.3D` extension. Daggerfall's ARCH3D.BSA is a NUMBER-record
         // archive: all 10,251 of its meshes are named by object id ("44005"), and NOT ONE ends in
         // `.3D`. The extension test therefore rejected every Daggerfall mesh, which is why the GUI
         // Mesh Viewer had no route to them at all. Same failure the level pane had with `.bs6`.
-        // ⚠ But a content probe alone is wrong too: Redguard's `.3DC` files open with the SAME
-        // version tag (v2.6) and are deliberately excluded — they parse as a `.3D` without error
-        // and hand back the WRONG points. Both conditions are needed.
-        if (Path.GetExtension(node.Name).Equals(".3DC", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
         var head = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, MeshProbeBudget);
         return head is not null && LooksLikeMesh(head.Data);
     }
@@ -76,12 +121,38 @@ internal static class ClassicMeshPreviewSource
         return tag is "v2.5" or "v2.6" or "v2.7";
     }
 
+    /// <summary>True for Redguard's animated frame stacks, by the extension the CLI routes on.</summary>
+    private static bool IsAnimatedMeshName(string name)
+    {
+        return Path.GetExtension(name).Equals(AnimatedMeshExtension, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     ///     Reads and adapts one mesh, or returns null when it is not a previewable mesh or will not
     ///     parse.
     /// </summary>
     public static BethesdaViewerScene? TryLoad(
         AssetBrowseSession session, AssetNode node, CancellationToken cancellationToken = default)
+    {
+        return TryLoadFrom(session, node, null, cancellationToken);
+    }
+
+    /// <summary>
+    ///     <see cref="TryLoad" /> with the Daggerfall archive directory stated instead of resolved. Internal
+    ///     for tests: a control hands over a directory holding no <c>TEXTURE.nnn</c> and no <c>ART_PAL.COL</c>
+    ///     and must get the mesh back bare, with the note that says why.
+    /// </summary>
+    /// <param name="session">The browse session the node belongs to.</param>
+    /// <param name="node">The mesh to load.</param>
+    /// <param name="archiveDirectory">
+    ///     Where a Daggerfall record's <c>TEXTURE.nnn</c> and <c>ART_PAL.COL</c> are read from, or null to
+    ///     resolve it through <see cref="ClassicCompanionDirectory.ArchiveDirectory" />. Ignored for the other
+    ///     games, whose companions are found from the mesh's own file.
+    /// </param>
+    /// <param name="cancellationToken">Observed before the read.</param>
+    /// <returns>The scene, or null when the node is not a mesh or will not parse.</returns>
+    internal static BethesdaViewerScene? TryLoadFrom(
+        AssetBrowseSession session, AssetNode node, string? archiveDirectory, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
@@ -101,75 +172,315 @@ internal static class ClassicMeshPreviewSource
                 return null;
             }
 
-            var layout = ResolveLayout(session);
-            var mesh = XnGineMesh.Parse(bytes, 0, layout);
-            var decomposed = XnGineMeshDecomposer.Decompose(mesh);
-            if (layout != XnGineMeshLayout.Battlespire)
+            if (IsAnimatedMeshName(node.Name))
             {
-                var untextured = XnGineViewerSceneAdapter.ToViewerScene(decomposed, node.Name);
-                return BethesdaViewerSceneGlbAdapter.FromGlbScene(
-                    untextured, node.Name, BethesdaViewerScenePurpose.ClassicMesh);
+                return LoadAnimatedKeyframe(bytes, node.Name);
             }
 
-            // ⚑ Battlespire meshes are TEXTURED (2026-09-08): each plane's 32-bit key names its BSI
-            // image in base 40 (GAME.EXE FUN_00075154), resolved out of the BSI.BSA beside the
-            // opened archive, or in GAMEDATA when Explore opened the install root, and handed to the
-            // viewer as generated textures. ⛔ This took the PARENT of every source path, which for an
-            // install root is the directory above the game, so a mesh opened from Explore came out bare.
-            var archiveDirectory = ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
-            using var textures = BattlespireTextureResolver.Open(archiveDirectory ?? string.Empty);
-            var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
-            var scene = XnGineViewerSceneAdapter.ToViewerScene(decomposed, node.Name, (archive, record) =>
+            return ResolveGame(session) switch
             {
-                var path = BattlespireTextureResolver.TexturePathFor(archive, record);
-                if (path is null)
-                {
-                    return null;
-                }
-
-                if (!generated.TryGetValue(path, out var texture))
-                {
-                    texture = textures.ResolveDecoded(archive, record);
-                    if (texture is null)
-                    {
-                        return null;
-                    }
-
-                    generated[path] = texture;
-                }
-
-                return new XnGineViewerTexture(path, texture.Width, texture.Height);
-            });
-
-            var viewerScene = BethesdaViewerSceneGlbAdapter.FromGlbScene(
-                scene, node.Name, BethesdaViewerScenePurpose.ClassicMesh);
-            foreach (var (path, texture) in generated)
-            {
-                viewerScene.AddGeneratedTexture(path, texture);
-            }
-
-            return viewerScene;
+                BethesdaGame.Battlespire => LoadBattlespire(session, node.Name, bytes),
+                BethesdaGame.Daggerfall => LoadDaggerfall(session, node, bytes, archiveDirectory),
+                BethesdaGame.Redguard => LoadRedguard(session, node, bytes),
+                _ => LoadWithoutInstall(node.Name, bytes)
+            };
         }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException
-                                      or IOException or ArgumentException)
+                                      or IOException or ArgumentException or InvalidOperationException)
         {
             return null;
         }
     }
 
     /// <summary>
-    ///     Picks the plane-header layout from the OWNING GAME, not from the file's version tag.
+    ///     Picks the owning game from the install around the source, not from the file's version tag.
     ///     <para>
     ///         ⚠ Battlespire and Redguard both ship <c>.3D</c> files that both label themselves
     ///         <c>v2.7</c>, yet Battlespire's plane header is 10 bytes and Redguard's is 8 — the same
-    ///         as Daggerfall's. The tag cannot decide; the install has to.
+    ///         as Daggerfall's. The tag cannot decide; the install has to. Null when none is recognised.
     ///     </para>
     /// </summary>
-    private static XnGineMeshLayout ResolveLayout(AssetBrowseSession session)
+    private static BethesdaGame? ResolveGame(AssetBrowseSession session)
     {
-        var game = ClassicGameLocator.DetectRootForFile(session.SourcePath)?.Profile.Game
-                   ?? ClassicGameLocator.DetectFromDirectory(session.SourcePath)?.Game;
+        return ClassicGameLocator.DetectRootForFile(session.SourcePath)?.Profile.Game
+               ?? ClassicGameLocator.DetectFromDirectory(session.SourcePath)?.Game;
+    }
 
-        return game == BethesdaGame.Battlespire ? XnGineMeshLayout.Battlespire : XnGineMeshLayout.Daggerfall;
+    /// <summary>
+    ///     A mesh whose game could not be recognised: read with the 8-byte plane header (Daggerfall's and
+    ///     Redguard's) as id 0, untextured, and saying so.
+    /// </summary>
+    private static BethesdaViewerScene LoadWithoutInstall(string name, byte[] bytes)
+    {
+        var decomposed = XnGineMeshDecomposer.Decompose(XnGineMesh.Parse(bytes, 0, XnGineMeshLayout.Daggerfall));
+        return Finish(decomposed, name, null, new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase),
+            [NoInstallNote]);
+    }
+
+    /// <summary>
+    ///     A Redguard <c>.3DC</c> in its keyframe pose, through the guard the level loader admits a loose file
+    ///     by (<see cref="RedguardMeshLibrary.TryParseLoose" />) and the mesh <c>classic mesh export</c> writes
+    ///     (<see cref="Redguard3DcFile.KeyframeMesh" />). Untextured: the UV encoding is undecoded, and the
+    ///     CLI's export is untextured too, so the pane does not claim what the export does not. The file's own
+    ///     <see cref="Redguard3DcFile.KeyframePoseNote" /> states the pose and the omission.
+    /// </summary>
+    private static BethesdaViewerScene? LoadAnimatedKeyframe(byte[] bytes, string name)
+    {
+        if (!RedguardMeshLibrary.TryParseLoose(bytes, name, out var file, out _))
+        {
+            return null;
+        }
+
+        var decomposed = XnGineMeshDecomposer.Decompose(file.KeyframeMesh);
+        return Finish(decomposed, name, null, new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase),
+            [file.KeyframePoseNote]);
+    }
+
+    /// <summary>
+    ///     A Battlespire mesh, exactly as the pane has drawn one since 2026-09-08: the 10-byte plane header,
+    ///     id 0 (what <c>BattlespireMeshArchive.ParseLoose</c> reads a loose file as), textured through
+    ///     <c>BSI.BSA</c>.
+    /// </summary>
+    private static BethesdaViewerScene LoadBattlespire(AssetBrowseSession session, string name, byte[] bytes)
+    {
+        var mesh = XnGineMesh.Parse(bytes, 0, XnGineMeshLayout.Battlespire);
+        var decomposed = XnGineMeshDecomposer.Decompose(mesh);
+
+        // ⚑ Battlespire meshes are TEXTURED (2026-09-08): each plane's 32-bit key names its BSI
+        // image in base 40 (GAME.EXE FUN_00075154), resolved out of the BSI.BSA beside the
+        // opened archive, or in GAMEDATA when Explore opened the install root, and handed to the
+        // viewer as generated textures. ⛔ This took the PARENT of every source path, which for an
+        // install root is the directory above the game, so a mesh opened from Explore came out bare.
+        var archiveDirectory = ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
+        using var textures = BattlespireTextureResolver.Open(archiveDirectory ?? string.Empty);
+        var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+        var scene = XnGineViewerSceneAdapter.ToViewerScene(decomposed, name, (archive, record) =>
+        {
+            var path = BattlespireTextureResolver.TexturePathFor(archive, record);
+            if (path is null)
+            {
+                return null;
+            }
+
+            if (!generated.TryGetValue(path, out var texture))
+            {
+                texture = textures.ResolveDecoded(archive, record);
+                if (texture is null)
+                {
+                    return null;
+                }
+
+                generated[path] = texture;
+            }
+
+            return new XnGineViewerTexture(path, texture.Width, texture.Height);
+        });
+
+        var viewerScene = BethesdaViewerSceneGlbAdapter.FromGlbScene(
+            scene, name, BethesdaViewerScenePurpose.ClassicMesh);
+        foreach (var (path, texture) in generated)
+        {
+            viewerScene.AddGeneratedTexture(path, texture);
+        }
+
+        return viewerScene;
+    }
+
+    /// <summary>
+    ///     A Daggerfall record: parsed with its OWN object id (the number the archive lists it under, which
+    ///     is what decides the packed-UV unfold, exactly as <c>DaggerfallArch3DFile.Parse</c> parses it for
+    ///     <c>classic mesh export</c>), then textured through <c>TEXTURE.nnn</c> + <c>ART_PAL.COL</c> in the
+    ///     directory the archive came from (<see cref="ClassicCompanionDirectory.ArchiveDirectory" />: the
+    ///     opened archive's directory, or <c>ARENA2</c> under an opened install root), by the call the level
+    ///     pane and the GLB export share. Bare, with the note that says why, when the companions are absent.
+    /// </summary>
+    private static BethesdaViewerScene LoadDaggerfall(
+        AssetBrowseSession session, AssetNode node, byte[] bytes, string? archiveDirectory)
+    {
+        var notes = new List<string>();
+        var objectId = DaggerfallObjectIdOf(node.Name, notes);
+        var decomposed = XnGineMeshDecomposer.Decompose(XnGineMesh.Parse(bytes, objectId, XnGineMeshLayout.Daggerfall));
+        var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+        Func<int, int, XnGineViewerTexture?>? textureFor = null;
+
+        var directory = archiveDirectory ?? ClassicCompanionDirectory.ArchiveDirectory(session.SourcePath, session.Profile);
+        if (directory is null)
+        {
+            notes.Add("untextured: the source names no directory to read TEXTURE.nnn and ART_PAL.COL from");
+        }
+        else
+        {
+            var textures = new DaggerfallMeshTextureSource(directory);
+            if (!textures.HasPalette)
+            {
+                notes.Add(DaggerfallCompanionsAbsentNote(directory));
+            }
+            else
+            {
+                textureFor = ClassicLevelPreviewSource.ResolveDaggerfallTextures([decomposed], textures, generated);
+                AddUnresolvedMaterialsNote(decomposed, generated.Count, "TEXTURE.nnn in " + directory, notes);
+            }
+        }
+
+        return Finish(decomposed, node.Name, textureFor, generated, notes);
+    }
+
+    /// <summary>
+    ///     The object id a Daggerfall node is listed under: the canonical decimal id, or <c>&lt;id&gt;~&lt;k&gt;</c>
+    ///     for a later record of a repeated id (<see cref="XnGineBsaBackend.TryParseNumberedName" />). A name
+    ///     that is neither (a record extracted to a file under another name) is read as id 0, the id
+    ///     <c>classic mesh export</c> reads a loose file as, and the scene says so.
+    /// </summary>
+    internal static uint DaggerfallObjectIdOf(string name, List<string> notes)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(notes);
+
+        if (XnGineBsaBackend.TryParseNumberedName(name, out var recordName, out _)
+            && uint.TryParse(recordName, NumberStyles.None, CultureInfo.InvariantCulture, out var objectId))
+        {
+            return objectId;
+        }
+
+        notes.Add(string.Create(CultureInfo.InvariantCulture,
+            $"object id unknown: '{name}' is not an ARCH3D record id, so the mesh was read as id 0 and the packed-UV unfold applied as for ids below {XnGineMesh.PackedUvObjectIdLimit}"));
+        return 0;
+    }
+
+    /// <summary>The note a Daggerfall record carries when <paramref name="directory" /> holds no <c>ART_PAL.COL</c>.</summary>
+    internal static string DaggerfallCompanionsAbsentNote(string directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        return "untextured: no ART_PAL.COL (with its TEXTURE.nnn) beside the mesh archive in " + directory;
+    }
+
+    /// <summary>
+    ///     A Redguard mesh. Where it came from decides its id and its palette, both through the rules the CLI
+    ///     uses: a <c>.ROB</c> segment is parsed through its archive at its index (what
+    ///     <c>RedguardRobMeshArchive.Parse</c> reads for <c>classic mesh export</c>) in the palette of the map
+    ///     the archive belongs to (<see cref="RedguardLevelLoader.ResolveArchivePalette" />); a loose <c>.3D</c>
+    ///     is read as id 0 (what a loose file exports as) in the standalone palette
+    ///     (<see cref="RedguardLevelLoader.ResolveStandalonePalette" />, the first world's). The install is
+    ///     found by walking from the mesh's own file to <c>WORLD.INI</c>; the palette clause that applied is
+    ///     always stated, because neither palette is provably the mesh's own.
+    /// </summary>
+    private static BethesdaViewerScene LoadRedguard(AssetBrowseSession session, AssetNode node, byte[] bytes)
+    {
+        var notes = new List<string>();
+        XnGineMesh? mesh = null;
+        string? dataRoot;
+        RedguardPaletteChoice? palette = null;
+
+        if (OwningRobPath(session, node) is { } robPath)
+        {
+            using var archive = RedguardRobMeshArchive.Open(robPath);
+            var index = archive.IndexOf(node.Name);
+            if (index >= 0)
+            {
+                mesh = archive.Parse(index);
+            }
+
+            dataRoot = RedguardLevelLoader.FindDataRoot(robPath);
+            if (dataRoot is { } archiveRoot)
+            {
+                palette = TryChoosePalette(() => RedguardLevelLoader.ResolveArchivePalette(archiveRoot, robPath), notes);
+            }
+        }
+        else
+        {
+            var loose = ClassicCompanionDirectory.LooseFilePath(session, node);
+            dataRoot = (loose is null ? null : RedguardLevelLoader.FindDataRoot(loose))
+                       ?? RedguardLevelLoader.FindDataRoot(session.SourcePath);
+            if (dataRoot is { } looseRoot)
+            {
+                palette = TryChoosePalette(() => RedguardLevelLoader.ResolveStandalonePalette(looseRoot), notes);
+            }
+        }
+
+        mesh ??= XnGineMesh.Parse(bytes, 0, XnGineMeshLayout.Daggerfall);
+        var decomposed = XnGineMeshDecomposer.Decompose(mesh);
+        var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+        Func<int, int, XnGineViewerTexture?>? textureFor = null;
+        if (dataRoot is null)
+        {
+            notes.Add(RedguardNoInstallNote);
+        }
+        else if (palette is not null)
+        {
+            var textures = RedguardLevelLoader.OpenTextures(dataRoot, palette);
+            textureFor = ClassicLevelPreviewSource.ResolveRedguardTextures([decomposed], textures, generated);
+            notes.Add(PaletteNote(palette));
+            AddUnresolvedMaterialsNote(decomposed, generated.Count, @"3dart\TEXTURE.nnn under " + dataRoot, notes);
+        }
+
+        return Finish(decomposed, node.Name, textureFor, generated, notes);
+    }
+
+    /// <summary>The note a Redguard mesh carries for the palette it was drawn in.</summary>
+    internal static string PaletteNote(RedguardPaletteChoice palette)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        return "palette " + palette.Origin;
+    }
+
+    /// <summary>
+    ///     A palette rule's answer, or null with its reason noted when no clause names a file that exists; the
+    ///     mesh is then drawn bare rather than refused, since it read.
+    /// </summary>
+    private static RedguardPaletteChoice? TryChoosePalette(Func<RedguardPaletteChoice> choose, List<string> notes)
+    {
+        try
+        {
+            return choose();
+        }
+        catch (FileNotFoundException e)
+        {
+            notes.Add("untextured: " + e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     The <c>.ROB</c> an archive entry was read out of, or null for a node that is not one: the layer that
+    ///     holds the entry labels it with its archive's path (<c>ArchiveFileSystem.Label</c>), so an opened
+    ///     archive's segments name the archive and a loose file names its directory.
+    /// </summary>
+    private static string? OwningRobPath(AssetBrowseSession session, AssetNode node)
+    {
+        var source = session.FileSystem.TryStat(node.VirtualPath)?.Source;
+        return source is not null
+               && source.EndsWith(RobExtension, StringComparison.OrdinalIgnoreCase)
+               && File.Exists(source)
+            ? Path.GetFullPath(source)
+            : null;
+    }
+
+    /// <summary>Notes the materials that resolved no texture, when any did not.</summary>
+    private static void AddUnresolvedMaterialsNote(
+        XnGineTriangleMesh decomposed, int resolved, string source, List<string> notes)
+    {
+        var materials = decomposed.SubMeshes.Select(s => (s.TextureArchive, s.TextureRecord)).Distinct().Count();
+        if (resolved < materials)
+        {
+            notes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{materials - resolved} of {materials} material(s) untextured: no record for them in {source}"));
+        }
+    }
+
+    /// <summary>Adapts the decomposed mesh for the viewer, registers its textures and carries its notes.</summary>
+    private static BethesdaViewerScene Finish(
+        XnGineTriangleMesh decomposed, string name, Func<int, int, XnGineViewerTexture?>? textureFor,
+        Dictionary<string, DecodedTexture> generated, List<string> notes)
+    {
+        var scene = XnGineViewerSceneAdapter.ToViewerScene(decomposed, name, textureFor);
+        var viewerScene = BethesdaViewerSceneGlbAdapter.FromGlbScene(
+            scene, name, BethesdaViewerScenePurpose.ClassicMesh);
+        foreach (var (path, texture) in generated)
+        {
+            viewerScene.AddGeneratedTexture(path, texture);
+        }
+
+        viewerScene.SourceNotes.AddRange(notes);
+        return viewerScene;
     }
 }
