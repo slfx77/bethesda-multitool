@@ -570,6 +570,14 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   (not 11,780); the climate near miss reads column (X >> 15) + 1, raising the ext +46 agreement to 15,157; the debug
 #   blockStr copy is an unbounded strcpy; the 47 h = 8 grids end one unit past their pixel. Explore > Maps opens every
 #   exterior (location > Exterior): 2D composed automap + blocks + buildings, 3D one RMB block document per slot.
+# ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
+#   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
+#   one flat ground H = 0 (FALL.EXE flattens a city's terrain): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
+#   Default state (marker option off, by day): TEXTURE.199 = editor markers (markers row, never billboards); a block flat with +0xE != 0 is
+#   a separate person object (sub_845f1, not drawn as a flat); archives 502-504/510 draw the climate's nature set, record & 0x3F.
+#   ⚠ Retail sub-block flats store BLOCK-ABSOLUTE positions, so the engine's composition puts 114 of 158 outside their block: placed as the
+#   engine does and reported, never "fixed". Ground: record t & 0x3F, U/V jump tables at 2k + b0/b1 (k = t >> 6), texels 1..63 from the NW
+#   corner; ground set by climate (+1 winter, +2 rain); ⚠ block document keys carry the climate: daggerfall/rmb/<climate>-<variant>/NAME.RMB.
 classic dungeon info <ARENA2|dir> [-e NAME] [-l N]  # List MAPS.BSA dungeons, or one dungeon's
 #   block grid (X, Z, resolved RDB name, start flag). -e is a SUBSTRING of the location name.
 classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon into one textured

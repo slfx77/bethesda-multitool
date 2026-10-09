@@ -9,16 +9,28 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     block's own counts, read from the block records alone before any companion is read.
 /// </summary>
 /// <remarks>
-///     Counted (each an upper bound on what the read loads): the distinct numbered ARCH3D ids the sub-block exterior models
-///     and the block's own models name; the distinct TEXTURE files and (file, record) sprites the block's own flats name;
-///     and those placements (a sub-block's exterior flat is never resolved, so it loads nothing). Measured over the 920
-///     retail blocks (receipt <c>rmb_census.json</c>): at most 110 placements, 61 distinct meshes, 29 distinct sprites and
-///     9 TEXTURE files in one block, all far below the enforced 4,096, 1,024 and 512; a location of many blocks can exceed
-///     the composer's 4,096 placements and is then refused before companion loading.
+///     <para>
+///         Counted (each an upper bound on what the read loads), under FALL.EXE's flat rules for the scene's climate set
+///         (<see cref="DaggerfallRmbSceneFlatPlan" />): the distinct numbered ARCH3D ids the sub-block exterior models and
+///         the block's own models name; the distinct TEXTURE files and (file, record) sprites the DRAWN flats name, the
+///         block's own flats (after the nature remap) and the scenery flats of the ground grid in one store and the
+///         sub-block flats in a second (RE-31: those are drawn by another rule), whose palette is charged as one more
+///         TEXTURE file; the ground, when any placed block has a drawable tile, as one more TEXTURE file (the ground set
+///         and its palette; a retail ground set is 260,762 bytes), one more sprite (its pixel budget: 56 records of 64 x 64
+///         fit the 4 MiB allowance) and one placement; and those placements. Editor markers, person flats and skipped
+///         texture words load nothing.
+///     </para>
+///     <para>
+///         Measured over the 920 retail blocks under the default climate set (receipt
+///         <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>): at most 142 placements, 61 distinct
+///         meshes, 31 distinct sprites and 10 TEXTURE files in one block, all far below the enforced 4,096, 1,024 and 512;
+///         a location of many blocks can exceed the composer's 4,096 placements and is then refused before companion
+///         loading.
+///     </para>
 /// </remarks>
 internal static class DaggerfallRmbSceneMemory
 {
-    /// <summary>Counts what the placed blocks will load (see the type remarks).</summary>
+    /// <summary>Counts what the placed blocks will load under the default climate set (see the type remarks).</summary>
     /// <param name="placed">Every placed block (a location's cells, or the one block read alone).</param>
     /// <param name="blocksAreTheSource">True when the one block is the item itself, so its bytes are not counted twice.</param>
     /// <param name="cancellationToken">Cancels counting.</param>
@@ -27,33 +39,70 @@ internal static class DaggerfallRmbSceneMemory
     public static DaggerfallScenePrePass Measure(IReadOnlyList<DaggerfallRmbScenePlacedBlock> placed,
         bool blocksAreTheSource, CancellationToken cancellationToken = default)
     {
+        return Count(placed, blocksAreTheSource, DaggerfallRmbClimate.Default, cancellationToken).Totals;
+    }
+
+    /// <summary>Counts what the placed blocks will load under a climate set (see the type remarks).</summary>
+    /// <param name="placed">Every placed block (a location's cells, or the one block read alone).</param>
+    /// <param name="blocksAreTheSource">True when the one block is the item itself, so its bytes are not counted twice.</param>
+    /// <param name="climate">The scene's climate set (the nature remap, the scenery's nature set).</param>
+    /// <param name="cancellationToken">Cancels counting.</param>
+    /// <returns>The pre-pass counts and the flat stores' TEXTURE files.</returns>
+    /// <exception cref="NotSupportedException">The scene exceeds the composer's placements or an enforced count.</exception>
+    public static DaggerfallRmbScenePrePass Count(IReadOnlyList<DaggerfallRmbScenePlacedBlock> placed,
+        bool blocksAreTheSource, DaggerfallRmbClimate climate, CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(placed);
+        ArgumentNullException.ThrowIfNull(climate);
         cancellationToken.ThrowIfCancellationRequested();
         var blocks = new HashSet<DaggerfallRmbSceneBlock>(ReferenceEqualityComparer.Instance);
         var meshes = new HashSet<uint>();
-        var archives = new HashSet<int>();
-        var records = new HashSet<(int Archive, int Record)>();
+        var blockArchives = new HashSet<int>();
+        var blockRecords = new HashSet<(int Archive, int Record)>();
+        var subArchives = new HashSet<int>();
+        var subRecords = new HashSet<(int Archive, int Record)>();
         long placements = 0;
+        var ground = 0;
         foreach (var cell in placed)
         {
             cancellationToken.ThrowIfCancellationRequested();
             blocks.Add(cell.Block);
+            if (ground == 0 && cell.Block.Block.GroundTiles.Any(static tile => DaggerfallRmbSceneGround.IsDrawn(tile.Raw)))
+            {
+                ground = 1;
+            }
+
+            foreach (var scenery in cell.Block.Block.GroundScenery.Where(static byteCell =>
+                         DaggerfallRmbSceneGround.IsScenery(byteCell.Raw)))
+            {
+                blockArchives.Add(climate.NatureArchive);
+                blockRecords.Add((climate.NatureArchive, DaggerfallRmbSceneGround.SceneryRecord(scenery.Raw)));
+                placements++;
+            }
+
             foreach (var entry in cell.Block.Objects)
             {
                 if (entry.Model is { } model)
                 {
                     meshes.Add(model.ModelId);
                     placements++;
+                    continue;
                 }
-                else if (entry is { Kind: DaggerfallRmbSceneObjectKind.MiscFlat, Flat: { } flat })
+
+                if (DaggerfallRmbSceneFlatPlan.Of(entry, climate) is not { IsDrawn: true } plan)
                 {
-                    archives.Add(flat.TextureArchive);
-                    records.Add((flat.TextureArchive, flat.TextureRecord));
-                    placements++;
+                    continue;
                 }
+
+                var sub = entry.Kind == DaggerfallRmbSceneObjectKind.SubBlockFlat;
+                (sub ? subArchives : blockArchives).Add(plan.Archive);
+                (sub ? subRecords : blockRecords).Add((plan.Archive, plan.Record));
+                placements++;
             }
         }
 
+        placements += ground;
+        var records = blockRecords.Count + subRecords.Count + ground;
         if (placements > ModelSceneComposer.MaximumPlacements)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
@@ -62,16 +111,19 @@ internal static class DaggerfallRmbSceneMemory
         }
 
         if (meshes.Count > DaggerfallSceneMemory.MaximumDistinctMeshes ||
-            records.Count > DaggerfallSceneMemory.MaximumDistinctFlatRecords)
+            records > DaggerfallSceneMemory.MaximumDistinctFlatRecords)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"The scene names {meshes.Count} distinct meshes and {records.Count} distinct flat sprites, above the " +
+                $"The scene names {meshes.Count} distinct meshes and {records} distinct flat sprites, above the " +
                 $"enforced {DaggerfallSceneMemory.MaximumDistinctMeshes} and {DaggerfallSceneMemory.MaximumDistinctFlatRecords}; " +
                 $"it is refused before companion loading."));
         }
 
+        // The sub-block store reads its own palette, charged as one more TEXTURE file; the ground its set and palette.
+        var archives = blockArchives.Count + (subArchives.Count > 0 ? subArchives.Count + 1 : 0) + ground;
         var blockBytes = blocksAreTheSource ? 0L : blocks.Sum(static block => (long)block.Bytes.Length);
-        return new DaggerfallScenePrePass(blocks.Count, blockBytes, meshes.Count, archives.Count, records.Count,
+        var totals = new DaggerfallScenePrePass(blocks.Count, blockBytes, meshes.Count, archives, records,
             (int)placements);
+        return new DaggerfallRmbScenePrePass(totals, blockArchives.Count, subArchives.Count, ground == 1);
     }
 }

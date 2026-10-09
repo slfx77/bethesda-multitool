@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
@@ -21,9 +22,10 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         <c>DefaultFrame</c>s), and one exterior or dungeon document per exterior or dungeon, whose identity is its entry's.
 ///         Such a document's identity is also its frame's world identity (<see cref="DaggerfallWorldFrame.DungeonCoordinates" />,
 ///         <see cref="DaggerfallExteriorFrame.Coordinates" />); a dungeon's is the model key of its composed geometry, while
-///         an exterior's scene places one model per block, keyed by the block's BLOCKS.BSA entry name
-///         (<c>daggerfall/rmb/RESIAL07.RMB</c>, <see cref="BlockModel" />), which does not depend on the location, so a block
-///         many locations use is one model key.
+///         an exterior's scene places one model per block, keyed by the climate set its ground and scenery draw from and the
+///         block's BLOCKS.BSA entry name (<c>daggerfall/rmb/231-dry/RESIAL07.RMB</c>, <see cref="BlockModel" />), so a block
+///         many locations of one climate use is one model key, and two climates never share a block document (RE-31: the
+///         ground set and the nature set follow the location's climate).
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldIds
@@ -43,7 +45,10 @@ internal static class DaggerfallWorldIds
     /// <summary>The suffix that turns a location's identity into its exterior's.</summary>
     public const string ExteriorSuffix = "/exterior";
 
-    /// <summary>The prefix of an exterior block's model key, followed by its BLOCKS.BSA entry name.</summary>
+    /// <summary>
+    ///     The prefix of an exterior block's model key, followed by its climate set's token
+    ///     (<see cref="DaggerfallRmbClimate.Token" />), a slash and its BLOCKS.BSA entry name.
+    /// </summary>
     public const string BlockModelPrefix = "daggerfall/rmb/";
 
     /// <summary>The root group of the world map entry.</summary>
@@ -90,35 +95,52 @@ internal static class DaggerfallWorldIds
         return Location(region, index) + ExteriorSuffix;
     }
 
-    /// <summary>The model key of an exterior block: <c>daggerfall/rmb/</c> and its BLOCKS.BSA entry name, upper case.</summary>
+    /// <summary>
+    ///     The model key of an exterior block: <c>daggerfall/rmb/</c>, its climate set's token, a slash and its BLOCKS.BSA
+    ///     entry name, upper case (for example <c>daggerfall/rmb/231-dry/RESIAL07.RMB</c>).
+    /// </summary>
     /// <param name="entryName">The entry name (for example <c>RESIAL07.RMB</c>).</param>
+    /// <param name="climate">The climate set the block's ground and scenery draw from.</param>
     /// <returns>The key.</returns>
-    public static string BlockModel(string entryName)
+    public static string BlockModel(string entryName, DaggerfallRmbClimate climate)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryName);
-        return BlockModelPrefix + entryName.ToUpperInvariant();
+        ArgumentNullException.ThrowIfNull(climate);
+        return BlockModelPrefix + climate.Token + "/" + entryName.ToUpperInvariant();
     }
 
-    /// <summary>The BLOCKS.BSA entry name an exterior block's model key names, or false for any other key.</summary>
+    /// <summary>The BLOCKS.BSA entry name and climate set an exterior block's model key names, or false for any other key.</summary>
     /// <param name="key">A model key.</param>
     /// <param name="entryName">The entry name on success.</param>
-    /// <returns>True for <c>daggerfall/rmb/NAME.RMB</c> with a name free of separators.</returns>
-    public static bool TryParseBlockModel(string key, [NotNullWhen(true)] out string? entryName)
+    /// <param name="climate">The climate set on success.</param>
+    /// <returns>True for <c>daggerfall/rmb/TOKEN/NAME.RMB</c> with a valid token and a name free of separators.</returns>
+    public static bool TryParseBlockModel(string key, [NotNullWhen(true)] out string? entryName,
+        [NotNullWhen(true)] out DaggerfallRmbClimate? climate)
     {
         ArgumentNullException.ThrowIfNull(key);
         entryName = null;
+        climate = null;
         if (!key.StartsWith(BlockModelPrefix, StringComparison.Ordinal) || key.Length == BlockModelPrefix.Length)
         {
             return false;
         }
 
-        var name = key[BlockModelPrefix.Length..];
-        if (name.Contains('/', StringComparison.Ordinal) || !name.EndsWith(".RMB", StringComparison.OrdinalIgnoreCase))
+        var rest = key[BlockModelPrefix.Length..];
+        var slash = rest.IndexOf('/', StringComparison.Ordinal);
+        if (slash <= 0 || !DaggerfallRmbClimate.TryParseToken(rest[..slash], out var parsed))
+        {
+            return false;
+        }
+
+        var name = rest[(slash + 1)..];
+        if (name.Length == 0 || name.Contains('/', StringComparison.Ordinal) ||
+            !name.EndsWith(".RMB", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
         entryName = name;
+        climate = parsed;
         return true;
     }
 

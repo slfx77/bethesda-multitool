@@ -32,7 +32,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         Daggerfall (17:1231): 8 x 8, letter I, origin (6,782,976, 9,371,649); 45 distinct blocks; 647 sub-blocks over
 ///         its slots; slot 9 (BOOKAL02) sub-block 0 at map (7,552, -512), a Bookseller of quality 10; slot 36 (MARKAA00)
 ///         sub-block 0 at map (19,712, -13,824); composed automap codes 19 at image (200, 100), 251 at (260, 300), 16 at
-///         (256, 256) and 0 at (0, 0); the start at the open pixel (255, 255), map (16,352, -12,320).
+///         (256, 256) and 0 at (0, 0); the start at the open pixel (255, 255), map (16,352, -12,320); CLIMATE.PAK reads 231
+///         at its origin's cell (column 208, row 213; receipt
+///         <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>), so its blocks are keyed <c>231-dry</c>.
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -202,7 +204,7 @@ public sealed class DaggerfallExteriorRetailTests
         Assert.Equal(new Vector3(4_186_112, 16_384, -3_153_920), document.StartPose?.Position);
         var instance = Assert.Single(document.Instances, static candidate =>
             candidate.Id == DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Block, 36, 0));
-        Assert.Equal("daggerfall/rmb/MARKAA00.RMB", instance.ModelKey);
+        Assert.Equal("daggerfall/rmb/231-dry/MARKAA00.RMB", instance.ModelKey);
         var model = await document.Content!.LoadModelAsync(instance.ModelKey, token);
         Assert.NotNull(model);
         var square = DaggerfallExteriorFrame.BlockBounds(4, 4);

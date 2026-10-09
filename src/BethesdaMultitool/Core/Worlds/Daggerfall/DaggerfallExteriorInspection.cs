@@ -93,6 +93,8 @@ internal static class DaggerfallExteriorInspection
         AddBlock(properties, level, block);
         properties.Add(DaggerfallWorldInspection.Property("Scene reader", string.Create(CultureInfo.InvariantCulture,
             $"{DaggerfallRmbSceneFormat.FormatId}, the block read alone, placed at 256 x ({DaggerfallExteriorFrame.BlockSide * block.Slot.Column}, 0, {-DaggerfallExteriorFrame.BlockSide * block.Slot.Row}) document units")));
+        properties.Add(DaggerfallWorldInspection.Property("Ground and scenery",
+            level.Climate.Describe() + " (" + level.ClimateSource + ")"));
         properties.Add(DaggerfallWorldInspection.Property("Opens at", scene.Start.Describe()));
         properties.Add(DaggerfallWorldInspection.Property("Element ID", DaggerfallWorldInspection.ElementId(elementId)));
         return new MapInspectionDetails(entry.Label + ": " + level.Location.Name + ", " + block.Slot.EntryName,

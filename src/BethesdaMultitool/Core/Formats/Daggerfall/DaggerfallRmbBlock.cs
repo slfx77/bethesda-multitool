@@ -439,7 +439,11 @@ internal sealed class DaggerfallRmbBlock
                 BinaryPrimitives.ReadInt32LittleEndian(record[44..]),
                 BinaryPrimitives.ReadInt16LittleEndian(record[52..]),
                 BinaryPrimitives.ReadUInt16LittleEndian(record[54..]),
-                BinaryPrimitives.ReadUInt32LittleEndian(record[60..]));
+                BinaryPrimitives.ReadUInt32LittleEndian(record[60..]))
+            {
+                XRotation = BinaryPrimitives.ReadInt32LittleEndian(record[48..]),
+                ZRotation = BinaryPrimitives.ReadInt32LittleEndian(record[56..])
+            };
         }
 
         offset += count * ModelLength;
@@ -554,7 +558,12 @@ internal sealed record DaggerfallRmbBlockData(
     IReadOnlyList<DaggerfallRmbFlat> People,
     IReadOnlyList<DaggerfallRmbDoor> Doors);
 
-/// <summary>A placed 3D object; its ARCH3D id is <c>ObjectId1 * 100 + ObjectId2</c>.</summary>
+/// <summary>
+///     A placed 3D object; its ARCH3D id is <c>ObjectId1 * 100 + ObjectId2</c>. Its rotation is the three dwords at +0x30,
+///     +0x34 and +0x38 (<see cref="XRotation" />, the dword whose low word is <c>YRotation</c>, <see cref="ZRotation" />):
+///     FALL.EXE's setup_model_instance hands them to build_rotation_3x3 as A, B and C, each masked to 11 bits, Rz(C) Rx(A)
+///     Ry(-B) (RE-31, read and verified, 2026-10-08).
+/// </summary>
 internal readonly record struct DaggerfallRmbModel(
     short ObjectId1,
     byte ObjectId2,
@@ -574,6 +583,18 @@ internal readonly record struct DaggerfallRmbModel(
 {
     /// <summary>The ARCH3D object id.</summary>
     public uint ModelId => (uint)(ObjectId1 * 100 + ObjectId2);
+
+    /// <summary>
+    ///     The i32 at +0x30, the X rotation (A) FALL.EXE builds the model's rotation from (RE-31): 0 on all 9,982 retail
+    ///     sub-block exterior models and all 9,153 retail block-level models.
+    /// </summary>
+    public int XRotation { get; init; }
+
+    /// <summary>
+    ///     The i32 at +0x38, the Z rotation (C) FALL.EXE builds the model's rotation from (RE-31): non-zero on one retail
+    ///     model, WITCAA05.RMB's block-level model 7 (ARCH3D 41710, C = 8).
+    /// </summary>
+    public int ZRotation { get; init; }
 }
 
 /// <summary>A placed flat (billboard) or person: position, texture reference, faction and flags.</summary>

@@ -22,18 +22,27 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///     The RMB exterior scene reader on the retail ARENA2 (<c>RUN_BUCKET_B=1</c>): every one of the 920 RMB blocks of
 ///     BLOCKS.BSA is selected by the scene registry through the RMB reader alone and reads; every sub-block exterior model's
 ///     placement equals the legacy <c>DaggerfallBlockSceneAssembler</c>'s (the composition FALL.EXE's RE-26 settled, carried
-///     into the document frame by <see cref="DaggerfallRmbSceneTestSupport.LegacyInDocument" />); every misc model and flat
-///     sits where the RE-26 rules put it, worked out here from the record alone; and the counts are those of an independent
-///     Python walk (receipt <c>TestOutput/daggerfall-rmb-scene-reader-20261008/receipts/rmb_census.json</c>, census
-///     <c>rmb_census/1</c>, BLOCKS.BSA sha256 e6b81659...0557).
+///     into the document frame by <see cref="DaggerfallRmbSceneTestSupport.LegacyInDocument(Matrix4x4, int)" />) raised by
+///     RE-31's 6 block units; every misc model and flat sits where the RE-26 and RE-31 rules put it, worked out here from
+///     the record alone; and the counts are those of independent Python walks (receipts
+///     <c>TestOutput/daggerfall-rmb-scene-reader-20261008/receipts/rmb_census.json</c>, census <c>rmb_census/1</c>, and
+///     <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>; BLOCKS.BSA sha256 e6b81659...0557).
 /// </summary>
 /// <remarks>
-///     Census values pinned (Python, 2026-10-08): 920 RMB blocks, 113 with no sub-block, 22 of those placing nothing; 9,005
-///     sub-blocks; 9,982 sub-block exterior models (981 with y != 0), 158 sub-block exterior flats (157 TEXTURE.199), 9,153
-///     misc models (4,283 with a yaw that is not a whole turn) and 11,732 misc flats (116 TEXTURE.199), every model id in
-///     ARCH3D.BSA and every flat sprite drawable; per-block pre-pass sums 12,189 distinct meshes, 2,338 flat files, 4,760
-///     sprites and 30,867 placements, per-block maxima 61, 9, 29 and 110. The probe controls (receipt
-///     <c>probe_controls.json</c>): none of the 375 other BLOCKS.BSA entries is claimed.
+///     Census values pinned (Python, 2026-10-08): 920 RMB blocks, 113 with no sub-block, 22 of those declaring nothing and
+///     27 blocks placing no model or flat under RE-31's flat roles (their only flats editor markers or person flats); 9,005
+///     sub-blocks; 9,982 sub-block exterior models (981 with y != 0, none meeting 1.07's lift condition, X and Z rotation 0
+///     on all), 158 sub-block exterior flats (157 TEXTURE.199 markers, one an object marker; one TEXTURE.210 flat drawn, in
+///     SENT7.RMB, outside its block), 9,153 misc models (4,283 with a yaw that is not a whole turn, X rotation 0 on all, Z
+///     rotation non-zero on WITCAA05.RMB model 7 alone) and 11,732 misc flats (11,541 drawn, 10 of them remapped to the
+///     nature archive, 116 TEXTURE.199 markers, 75 person flats), every model id in ARCH3D.BSA and every drawn sprite
+///     drawable; per-block pre-pass sums (RE-31's rules, the default climate set) 12,189 distinct meshes, 2,212 flat
+///     files, 4,611 sprites and 30,677 placements, per-block maxima 61, 9, 29 and 110 (before RE-31: 2,338 files, 4,760
+///     sprites and 30,867 placements, when every misc flat was placed and no sub-block flat). With the ground and scenery
+///     (package 2 of RE-31, the default climate set 231 dry: ground TEXTURE.302, nature TEXTURE.504): 230,137 tiles drawn
+///     in 913 blocks, 5,383 left to the generated terrain, 15,040 scenery flats, no empty scene; pre-pass sums 2,212 + the
+///     scenery's and the ground's = 3,975 flat files, 10,439 sprites and 46,630 placements, per-block maxima 61, 10, 31 and
+///     142. The probe controls (receipt <c>probe_controls.json</c>): none of the 375 other BLOCKS.BSA entries is claimed.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -48,9 +57,12 @@ public sealed class DaggerfallRmbSceneRetailTests
     /// <summary>
     ///     All 920 RMB blocks: selected through the RMB reader alone (no other BLOCKS.BSA entry claimed by it), read under
     ///     Inspection with no pixel decoded and no unresolved mesh or sprite; 9,982 sub-block models equal to the legacy
-    ///     assembler's within 1e-5 (linear) and 0.1 native unit (translation), with the largest differences reported;
-    ///     9,153 misc models and 11,732 misc flats at the RE-26 positions; 158 sub-block flats without a root; 116 editor
-    ///     flats in the editor layer; 22 empty scenes; and the pre-pass sums of the census.
+    ///     assembler's raised by 6 block units within 1e-5 (linear) and 0.1 native unit (translation), with the largest
+    ///     differences reported; 9,153 misc models at the RE-31 rotation and 11,541 drawn misc flats at their positions, the
+    ///     other misc flats without a root; the one drawn sub-block flat at the engine's composition, the 157 sub-block
+    ///     markers without a root; every block's ground (its drawable tiles, two triangles each) and scenery flats, so no
+    ///     empty scene (22 before RE-31, 27 under its flat roles without the ground); and the pre-pass sums of the census.
+    ///     Pins updated for RE-31 (2026-10-08).
     /// </summary>
     [Fact]
     public async Task AllRmbBlocks_Read_AndMatchTheLegacyAssembler()
@@ -95,6 +107,7 @@ public sealed class DaggerfallRmbSceneRetailTests
             CompareSubBlockModels(document, parsed, mesh, totals, failures);
             CompareMiscObjects(document, parsed, totals, failures);
             CountBlock(document, parsed, totals, failures);
+            CountGround(document, parsed, totals, failures);
             var prePass = DaggerfallRmbSceneMemory.Measure(
                 [new DaggerfallRmbScenePlacedBlock(null, DaggerfallRmbSceneBlock.Parse(bytes, entry.Name), 0, 0)], true,
                 cancellationToken);
@@ -103,12 +116,17 @@ public sealed class DaggerfallRmbSceneRetailTests
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(40)));
         Assert.Equal(0, spy.Calls);
-        Assert.Equal((920, 375, 113, 22), (totals.Blocks, totals.OtherEntries, totals.ZeroSubBlocks, totals.EmptyScenes));
+        Assert.Equal((920, 375, 113, 0), (totals.Blocks, totals.OtherEntries, totals.ZeroSubBlocks, totals.EmptyScenes));
+        Assert.Equal((230137, 5383, 913, 15040),
+            (totals.GroundTiles, totals.TerrainTiles, totals.BlocksWithGround, totals.Scenery));
         Assert.Equal((9982, 9153, 11732, 158, 116),
             (totals.SubBlockModels, totals.MiscModels, totals.MiscFlats, totals.SubBlockFlats, totals.EditorFlats));
-        Assert.Equal((12189, 2338, 4760, 30867),
+        Assert.Equal((11541, 10, 75, 0), (totals.DrawnMiscFlats, totals.RemappedFlats, totals.PersonFlats,
+            totals.SkippedFlats));
+        Assert.Equal((157, 1, 1), (totals.SubBlockMarkers, totals.SubBlockObjectMarkers, totals.DrawnSubBlockFlats));
+        Assert.Equal((12189, 3975, 10439, 46630),
             (totals.PrePassMeshes, totals.PrePassFlatArchives, totals.PrePassSprites, totals.PrePassPlacements));
-        Assert.Equal((61, 9, 29, 110),
+        Assert.Equal((61, 10, 31, 142),
             (totals.MaxMeshes, totals.MaxFlatArchives, totals.MaxSprites, totals.MaxPlacements));
         Assert.True(totals.LegacyLinear <= LinearTolerance && totals.LegacyTranslation <= TranslationTolerance,
             string.Create(CultureInfo.InvariantCulture,
@@ -119,13 +137,20 @@ public sealed class DaggerfallRmbSceneRetailTests
     }
 
     /// <summary>
-    ///     RESIAL07.RMB (17 sub-blocks over all four yaws) and CARNAA00.RMB (no sub-block; 19 misc models, one TEXTURE.199
-    ///     #10 flat): counts, sha256 and placements pinned from the census. RESIAL07 sub-block 1 (slot 3200, 1344 turned
-    ///     1536) model 0 at (-32, 0, -32): engine (3168, 0, 2784), document (811008, 0, 335872), mesh turned 1536; misc model
-    ///     2 (41208 at (3855, -41, -3212), yaw 1024): (986880, 10496, 822272), diag(-1, 1, -1); misc flat 0 (TEXTURE.210
-    ///     #29 at (2040, -4, -2505)): (522240, 1024, 641280). CARNAA00 misc model 0 (43604 at (1421, -53, -2322), yaw -520):
-    ///     (363776, 13568, 594432) turned 1528 units; its editor flat is the editor layer's only member. FILLAA00.RMB places
-    ///     nothing and reads as an empty scene.
+    ///     RESIAL07.RMB (17 sub-blocks over all four yaws), CARNAA00.RMB (no sub-block; 19 misc models, one TEXTURE.199
+    ///     #10 flat) and WITCAA05.RMB (the one retail model with a Z rotation): counts, sha256 and placements pinned from the
+    ///     censuses. RESIAL07 sub-block 1 (slot 3200, 1344 turned 1536) model 0 at (-32, 0, -32): engine (3168, -6, 2784)
+    ///     (RE-31: 6 block units above the ground plane), document (811008, 1536, 335872), mesh turned 1536; misc model 2
+    ///     (41208 at (3855, -41, -3212), yaw 1024): (986880, 10496, 822272), diag(-1, 1, -1); misc flat 0 (TEXTURE.210 #29 at
+    ///     (2040, -4, -2505)): (522240, 1024, 641280). CARNAA00 misc model 0 (43604 at (1421, -53, -2322), yaw -520):
+    ///     (363776, 13568, 594432) turned 1528 units; its editor flat is an editor marker (RE-31): no node, the editor layer
+    ///     empty, the markers row's one entry. WITCAA05 misc model 7 (41710 at (1874, -4, -2410), B = 160, C = 8): turned
+    ///     by Rz(8) Ry(-160) (A = 0) at (479744, 1024, 616960), lanes from <c>receipts/rotation_cases.json</c>; the rule
+    ///     before RE-31 (Ry(-160) alone) differs. RESIAL07's ground draws its 256 tiles in 10 records of TEXTURE.302, its
+    ///     north-west tile (byte 194: record 2, k = 3, scenery 0xFF) turned a quarter clockwise, UVs north-west (1, 63) / 64,
+    ///     north-east (1, 1), south-west (63, 63), south-east (63, 1). FILLAA00.RMB places no model or flat but its ground
+    ///     and 38 scenery flats, the first (byte 76) TEXTURE.504 record 18 at document (0, 0, 256). Pins updated for RE-31
+    ///     (2026-10-08): the sub-block model's y was 0, CARNAA00's editor flat a placed billboard and FILLAA00 an empty scene.
     /// </summary>
     [Fact]
     public async Task NamedBlocks_MatchTheCensus()
@@ -142,25 +167,64 @@ public sealed class DaggerfallRmbSceneRetailTests
         Assert.Equal((45, 10, 17), Placed(resial.Document));
         Assert.Equal(16, MeshRows(resial.Document));
         Bs6SceneTestSupport.MatrixMatches(DaggerfallRmbSceneTestSupport.Root(resial.Document, "sub:1/model:0").LocalTransform,
-            [0, 0, -1, 811008, 0, 1, 0, 0, 1, 0, 0, 335872, 0, 0, 0, 1], 0);
+            [0, 0, -1, 811008, 0, 1, 0, 1536, 1, 0, 0, 335872, 0, 0, 0, 1], 0);
         Bs6SceneTestSupport.MatrixMatches(DaggerfallRmbSceneTestSupport.Root(resial.Document, "misc/model:2").LocalTransform,
             [-1, 0, 0, 986880, 0, 1, 0, 10496, 0, 0, -1, 822272, 0, 0, 0, 1], 0);
         Assert.Equal(new Vector3(522240, 1024, 641280),
             DaggerfallRmbSceneTestSupport.Root(resial.Document, "misc/flat:0").LocalTransform.Translation);
+        var ground = GroundMesh(resial.Document);
+        Assert.Equal(10, ground.Primitives.Count);
+        Assert.Equal(256 * 6, ground.Primitives.Sum(static primitive => primitive.Indices.Count));
+        // Record 2's first quad is tile (0, 0); its corners are written north-west, north-east, south-west, south-east.
+        var corner = Assert.Single(ground.Primitives, static primitive => primitive.Name == "TEXTURE.302#2")
+            .Vertices.Take(4).ToList();
+        Assert.Equal(
+            [new Vector3(0, 0, 256), new Vector3(65536, 0, 256), new Vector3(0, 0, 65792), new Vector3(65536, 0, 65792)],
+            corner.Select(static vertex => vertex.Position));
+        Assert.Equal(
+        [
+            new Vector2(1f / 64, 63f / 64), new Vector2(1f / 64, 1f / 64), new Vector2(63f / 64, 63f / 64),
+            new Vector2(63f / 64, 1f / 64)
+        ], corner.Select(static vertex => vertex.TexCoord));
 
         var carnival = Read(archive, companions, "CARNAA00.RMB", cancellationToken);
-        Assert.Equal((0, 19, 1), Placed(carnival.Document));
+        Assert.Equal((0, 19, 0), Placed(carnival.Document));
         Assert.Equal(13, MeshRows(carnival.Document));
         Bs6SceneTestSupport.MatrixMatches(DaggerfallRmbSceneTestSupport.Root(carnival.Document, "misc/model:0").LocalTransform,
             [-0.024541229, 0, -0.999698819, 363776, 0, 1, 0, 13568, 0.999698819, 0, -0.024541229, 594432, 0, 0, 0, 1],
             1e-6);
         var editor = Assert.Single(carnival.Document.LayerSets,
             static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
-        var editorRoot = carnival.Document.Nodes.ToList().FindIndex(static node => node.Name == "misc/flat:0");
-        Assert.Equal(new[] { editorRoot }, editor.Members);
+        Assert.Empty(editor.Members);
+        using (var markers = JsonDocument.Parse(Assert.Single(carnival.Document.NativeStates,
+                   static row => row.Kind == DaggerfallRmbSceneNativeState.MarkersKind).PayloadJson))
+        {
+            var marker = Assert.Single(markers.RootElement.GetProperty("markers").EnumerateArray());
+            Assert.Equal("misc/flat:0", marker.GetProperty("identity").GetString());
+            Assert.Equal(10, marker.GetProperty("record").GetInt32());
+        }
+
+        var witch = Read(archive, companions, "WITCAA05.RMB", cancellationToken);
+        var turned = DaggerfallRmbSceneTestSupport.Root(witch.Document, "misc/model:7").LocalTransform;
+        Bs6SceneTestSupport.MatrixMatches(turned,
+        [
+            0.8816556334495544, 0.024541229009628296, 0.47125476598739624, 479744, -0.02164343185722828,
+            0.99969881772995, -0.011568655259907246, 1024, -0.4713967442512512, 0, 0.8819212913513184, 616960, 0, 0, 0, 1
+        ], 1e-6);
+        Assert.True(Bs6SceneTestSupport.MaxLaneDifference(turned,
+        [
+            0.8819212913513184, 0, 0.4713967442512512, 479744, 0, 1, 0, 1024, -0.4713967442512512, 0, 0.8819212913513184,
+            616960, 0, 0, 0, 1
+        ]) > 0.01);
 
         var fill = Read(archive, companions, "FILLAA00.RMB", cancellationToken);
-        Assert.Empty(Assert.Single(fill.Document.Scenes).RootNodeIndices);
+        Assert.Equal((0, 0, 0), Placed(fill.Document));
+        Assert.Equal(38, fill.Document.Nodes.Count(static node =>
+            node.Name.StartsWith(DaggerfallRmbSceneGround.SceneryPrefix, StringComparison.Ordinal)));
+        var firstScenery = DaggerfallRmbSceneTestSupport.Root(fill.Document, "scenery:0");
+        Assert.Equal(new Vector3(0, 0, 256), firstScenery.LocalTransform.Translation);
+        Assert.Equal("TEXTURE.504#18",
+            fill.Document.Meshes[fill.Document.Nodes[Assert.Single(firstScenery.Children)].MeshIndex!.Value].Name);
         Assert.Contains(fill.Document.Diagnostics,
             static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.NothingPlaced);
     }
@@ -170,7 +234,11 @@ public sealed class DaggerfallRmbSceneRetailTests
     ///     look an <c>*.RMB</c> name up there since S4: without that rule no cell resolves and the read is declined). The
     ///     layout is a test fixture, NOT a Daggerfall location (no naming rule is assumed): RESIAL07 at (0, 0), CARNAA00 at
     ///     (1, 0), ALCHBM00 at (0, 1) and TVRNAS08 at (1, 1). Every placement of every cell equals the block read alone
-    ///     translated by <see cref="DaggerfallRmbSceneUnits.BlockOffset" />; 72 + 20 + 38 + 31 = 161 placements.
+    ///     translated by <see cref="DaggerfallRmbSceneUnits.BlockOffset" />: 72 + 19 + 38 + 31 = 160 models and flats (161
+    ///     before RE-31, when CARNAA00's editor marker was a billboard) and 15 + 13 + 41 + 29 = 98 scenery flats; the one
+    ///     ground placement composes to one <c>ground</c> node per cell (Shared's composer wraps each root of a placed
+    ///     document, and the ground document has a root per cell), each holding the block's own ground node translated the
+    ///     same way.
     /// </summary>
     [Fact]
     public async Task Location_ComposesRetailBlocksResolvedFromBlocksBsa()
@@ -202,7 +270,22 @@ public sealed class DaggerfallRmbSceneRetailTests
             }
         }
 
-        Assert.Equal(161, placements);
+        Assert.Equal(258, placements);
+        var groundRoots = location.Nodes
+            .Where(static node => node.Name == DaggerfallRmbSceneGround.PlacementIdentity).ToList();
+        Assert.Equal(cells.Length, groundRoots.Count);
+        Assert.All(groundRoots, static root => Assert.Single(root.Children));
+        for (var index = 0; index < cells.Length; index++)
+        {
+            var alone = Read(archive, companions, cells[index].Name, cancellationToken).Document;
+            var aloneNode = Assert.Single(alone.Nodes,
+                static node => node.Name == DaggerfallRmbSceneGround.NodeSuffix);
+            var locationNode = DaggerfallRmbSceneTestSupport.Root(location,
+                "block:" + index.ToString(CultureInfo.InvariantCulture) + "/" + DaggerfallRmbSceneGround.NodeSuffix);
+            Assert.Equal(aloneNode.LocalTransform *
+                         DaggerfallRmbSceneUnits.BlockOffset(cells[index].Column, cells[index].Row),
+                locationNode.LocalTransform);
+        }
         Assert.DoesNotContain(location.Diagnostics,
             static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.BlockUnresolved);
     }
@@ -234,11 +317,60 @@ public sealed class DaggerfallRmbSceneRetailTests
             bytes.AsSpan(0, length), length == bytes.Length);
     }
 
-    /// <summary>Whether a node name is a placement root of a block read alone.</summary>
+    /// <summary>Whether a node name is a placement root of a block read alone (an object or a scenery flat).</summary>
     private static bool IsPlacement(string name)
     {
         return name.StartsWith(DaggerfallRmbSceneObject.SubBlockPrefix, StringComparison.Ordinal) ||
-               name.StartsWith(DaggerfallRmbSceneObject.MiscPrefix, StringComparison.Ordinal);
+               name.StartsWith(DaggerfallRmbSceneObject.MiscPrefix, StringComparison.Ordinal) ||
+               name.StartsWith(DaggerfallRmbSceneGround.SceneryPrefix, StringComparison.Ordinal);
+    }
+
+    /// <summary>The ground mesh of a block read alone: the mesh of its one ground node.</summary>
+    private static SceneMesh GroundMesh(ModelDocument document)
+    {
+        var node = Assert.Single(document.Nodes, static node => node.Name == DaggerfallRmbSceneGround.NodeSuffix);
+        return document.Meshes[node.MeshIndex!.Value];
+    }
+
+    /// <summary>
+    ///     A block's ground and scenery against its bytes: a ground node when any tile is drawable (not 0xFF, record below
+    ///     56), two triangles per drawable tile, and one scenery root per byte FALL.EXE draws a flat for (not 0xFF, value
+    ///     1 to 32).
+    /// </summary>
+    private static void CountGround(ModelDocument document, DaggerfallRmbBlock parsed, Totals totals,
+        List<string> failures)
+    {
+        var drawable = parsed.GroundTiles.Count(static tile => tile.Raw != 0xFF && (tile.Raw & 0x3F) < 0x38);
+        totals.GroundTiles += drawable;
+        totals.TerrainTiles += parsed.GroundTiles.Count - drawable;
+        var node = document.Nodes.FirstOrDefault(static candidate => candidate.Name == DaggerfallRmbSceneGround.NodeSuffix);
+        if (drawable > 0)
+        {
+            totals.BlocksWithGround++;
+            var triangles = node?.MeshIndex is { } mesh
+                ? document.Meshes[mesh].Primitives.Sum(static primitive => primitive.Indices.Count) / 3
+                : 0;
+            if (triangles != 2 * drawable)
+            {
+                failures.Add(string.Create(CultureInfo.InvariantCulture,
+                    $"{parsed.Name}: {triangles} ground triangles for {drawable} drawable tiles"));
+            }
+        }
+        else if (node is not null)
+        {
+            failures.Add(parsed.Name + ": a ground node without a drawable tile");
+        }
+
+        var scenery = parsed.GroundScenery.Count(static cell => cell.Raw != 0xFF && (cell.Raw >> 2) is >= 1 and < 0x21);
+        var roots = document.Nodes.Count(static candidate =>
+            candidate.Name.StartsWith(DaggerfallRmbSceneGround.SceneryPrefix, StringComparison.Ordinal));
+        if (roots != scenery)
+        {
+            failures.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{parsed.Name}: {roots} scenery roots for {scenery} scenery bytes"));
+        }
+
+        totals.Scenery += roots;
     }
 
     /// <summary>The sub-block models, misc models and misc flats a document places.</summary>
@@ -278,7 +410,8 @@ public sealed class DaggerfallRmbSceneRetailTests
                 }
 
                 var root = DaggerfallRmbSceneTestSupport.Root(document, identity).LocalTransform;
-                var expected = DaggerfallRmbSceneTestSupport.LegacyInDocument(legacy.Instances[index].Transform);
+                var expected = DaggerfallRmbSceneTestSupport.LegacyInDocument(legacy.Instances[index].Transform,
+                    DaggerfallRmbSceneTestSupport.SubBlockRaise);
                 var (linear, translation) = DaggerfallRmbSceneTestSupport.Difference(root, expected);
                 totals.Legacy(linear, translation);
                 totals.SubBlockModels++;
@@ -294,8 +427,11 @@ public sealed class DaggerfallRmbSceneRetailTests
     }
 
     /// <summary>
-    ///     Each misc model's root against the RE-26 rule worked out here (translation 256 (x, -y, -z); linear part
-    ///     Q Ry(-yaw) Q, cos and sin of 2 pi yaw / 2048 in double) and each misc flat's against its translation alone.
+    ///     Each misc model's root against the RE-31 rule worked out here (translation 256 (x, -y, -z); linear part
+    ///     Q Rz(C) Rx(A) Ry(-B) Q, cos and sin of 2 pi angle / 2048 in double), each misc flat's against its translation
+    ///     alone when FALL.EXE draws it (restated here: a faction word makes a person object, archives 502 to 504 and 510
+    ///     are remapped and drawn, texture words 0 and 0xFFFF are skipped, TEXTURE.199 is a marker) and against no root
+    ///     otherwise, and each sub-block flat against the engine's composition (drawn) or no root (a marker).
     /// </summary>
     private static void CompareMiscObjects(ModelDocument document, DaggerfallRmbBlock parsed, Totals totals,
         List<string> failures)
@@ -303,10 +439,8 @@ public sealed class DaggerfallRmbSceneRetailTests
         for (var k = 0; k < parsed.Misc3dObjects.Count; k++)
         {
             var model = parsed.Misc3dObjects[k];
-            var angle = 2 * Math.PI * model.YRotation / 2048;
-            var (s, c) = Math.SinCos(angle);
-            var expected = new Matrix4x4((float)c, 0, (float)-s, 0, 0, 1, 0, 0, (float)s, 0, (float)c, 0,
-                256f * model.XPos, -256f * model.YPos, -256f * model.ZPos, 1);
+            var expected = Expected(model.XRotation, model.YRotation, model.ZRotation, 256f * model.XPos,
+                -256f * model.YPos, -256f * model.ZPos);
             var identity = "misc/model:" + k.ToString(CultureInfo.InvariantCulture);
             var (linear, translation) = DaggerfallRmbSceneTestSupport.Difference(
                 DaggerfallRmbSceneTestSupport.Root(document, identity).LocalTransform, expected);
@@ -323,21 +457,120 @@ public sealed class DaggerfallRmbSceneRetailTests
         {
             var flat = parsed.MiscFlats[k];
             var identity = "misc/flat:" + k.ToString(CultureInfo.InvariantCulture);
+            totals.MiscFlats++;
+            var archive = flat.TextureArchive;
+            var nature = archive is 502 or 503 or 504 or 510;
+            bool drawn;
+            if (flat.FactionId != 0)
+            {
+                totals.PersonFlats++;
+                drawn = false;
+            }
+            else if (!nature && flat.TextureBits is 0 or 0xFFFF)
+            {
+                totals.SkippedFlats++;
+                drawn = false;
+            }
+            else
+            {
+                totals.RemappedFlats += nature ? 1 : 0;
+                totals.EditorFlats += archive == 199 ? 1 : 0;
+                drawn = archive != 199;
+            }
+
+            if (!drawn)
+            {
+                if (DaggerfallRmbSceneTestSupport.HasNode(document, identity))
+                {
+                    failures.Add(parsed.Name + " " + identity + ": a flat FALL.EXE does not draw has a root");
+                }
+
+                continue;
+            }
+
+            totals.DrawnMiscFlats++;
             var expected = Matrix4x4.CreateTranslation(256f * flat.XPos, -256f * flat.YPos, -256f * flat.ZPos);
             if (DaggerfallRmbSceneTestSupport.Root(document, identity).LocalTransform != expected)
             {
                 failures.Add(parsed.Name + " " + identity + ": not at 256 (x, -y, -z)");
             }
+        }
 
-            totals.MiscFlats++;
-            if (flat.TextureArchive == DaggerfallSceneFlats.EditorArchive)
+        foreach (var sub in parsed.SubRecords)
+        {
+            var (s, c) = Math.SinCos(2 * Math.PI * sub.YRotation / 2048);
+            for (var k = 0; k < sub.Exterior.Flats.Count; k++)
             {
-                totals.EditorFlats++;
+                var flat = sub.Exterior.Flats[k];
+                var identity = string.Create(CultureInfo.InvariantCulture, $"sub:{sub.Index}/flat:{k}");
+                if (flat.TextureArchive == 199)
+                {
+                    totals.SubBlockMarkers++;
+                    totals.SubBlockObjectMarkers += (flat.TextureBits & 0x1F) is 10 or 11 or 15 or 16 or 18 or 19 ? 1 : 0;
+                    if (DaggerfallRmbSceneTestSupport.HasNode(document, identity))
+                    {
+                        failures.Add(parsed.Name + " " + identity + ": a sub-block marker has a root");
+                    }
+
+                    continue;
+                }
+
+                totals.DrawnSubBlockFlats++;
+                var x = sub.XPos + (c * flat.XPos - s * flat.ZPos);
+                var z = 4096d - sub.ZPos + (s * flat.XPos + c * flat.ZPos);
+                var expected = new Vector3((float)(256 * x), (float)(-256d * (flat.YPos - 6)),
+                    (float)(256 * (4096 - z)));
+                var actual = DaggerfallRmbSceneTestSupport.Root(document, identity).LocalTransform.Translation;
+                if (Vector3.Distance(actual, expected) > TranslationTolerance)
+                {
+                    failures.Add(parsed.Name + " " + identity + ": not at the engine's composition");
+                }
             }
         }
     }
 
-    /// <summary>The block's own counts: sub-block flats without roots, empty scenes, unresolved diagnostics.</summary>
+    /// <summary>
+    ///     The row-vector transform of Q Rz(C) Rx(A) Ry(-B) Q (Q = diag(1, -1, -1)) with a translation, each rotation the
+    ///     standard right-handed one at 2,048 units per turn, worked out here in double.
+    /// </summary>
+    private static Matrix4x4 Expected(int a, int b, int c, float tx, float ty, float tz)
+    {
+        var (sa, ca) = Math.SinCos(2 * Math.PI * a / 2048);
+        var (sb, cb) = Math.SinCos(2 * Math.PI * b / 2048);
+        var (sc, cc) = Math.SinCos(2 * Math.PI * c / 2048);
+        double[,] rx = { { 1, 0, 0 }, { 0, ca, -sa }, { 0, sa, ca } };
+        double[,] ry = { { cb, 0, -sb }, { 0, 1, 0 }, { sb, 0, cb } };
+        double[,] rz = { { cc, -sc, 0 }, { sc, cc, 0 }, { 0, 0, 1 } };
+        var r = Multiply(rz, Multiply(rx, ry));
+        double[] q = [1, -1, -1];
+        var d = new double[3, 3];
+        for (var i = 0; i < 3; i++)
+        {
+            for (var j = 0; j < 3; j++)
+            {
+                d[i, j] = q[i] * r[i, j] * q[j];
+            }
+        }
+
+        return new Matrix4x4((float)d[0, 0], (float)d[1, 0], (float)d[2, 0], 0, (float)d[0, 1], (float)d[1, 1],
+            (float)d[2, 1], 0, (float)d[0, 2], (float)d[1, 2], (float)d[2, 2], 0, tx, ty, tz, 1);
+    }
+
+    private static double[,] Multiply(double[,] a, double[,] b)
+    {
+        var product = new double[3, 3];
+        for (var i = 0; i < 3; i++)
+        {
+            for (var j = 0; j < 3; j++)
+            {
+                product[i, j] = a[i, 0] * b[0, j] + a[i, 1] * b[1, j] + a[i, 2] * b[2, j];
+            }
+        }
+
+        return product;
+    }
+
+    /// <summary>The block's own counts: sub-block flats, empty scenes, unresolved diagnostics.</summary>
     private static void CountBlock(ModelDocument document, DaggerfallRmbBlock parsed, Totals totals, List<string> failures)
     {
         totals.Blocks++;
@@ -352,20 +585,13 @@ public sealed class DaggerfallRmbSceneRetailTests
             totals.EmptyScenes++;
         }
 
-        foreach (var sub in parsed.SubRecords)
-        {
-            for (var k = 0; k < sub.Exterior.Flats.Count; k++)
-            {
-                totals.SubBlockFlats++;
-                if (DaggerfallRmbSceneTestSupport.HasNode(document,
-                        string.Create(CultureInfo.InvariantCulture, $"sub:{sub.Index}/flat:{k}")))
-                {
-                    failures.Add(parsed.Name + ": a sub-block flat was drawn");
-                }
-            }
-        }
+        totals.SubBlockFlats += parsed.SubRecords.Sum(static sub => sub.Exterior.Flats.Count);
 
-        foreach (var code in new[] { DaggerfallSceneDiagnostics.MeshUnresolved, DaggerfallSceneDiagnostics.FlatUnresolved })
+        foreach (var code in new[]
+                 {
+                     DaggerfallSceneDiagnostics.MeshUnresolved, DaggerfallSceneDiagnostics.FlatUnresolved,
+                     DaggerfallRmbSceneDiagnostics.GroundUnresolved
+                 })
         {
             if (document.Diagnostics.Any(diagnostic => diagnostic.Code == code))
             {
@@ -394,6 +620,28 @@ public sealed class DaggerfallRmbSceneRetailTests
         public int SubBlockFlats { get; set; }
 
         public int EditorFlats { get; set; }
+
+        public int DrawnMiscFlats { get; set; }
+
+        public int RemappedFlats { get; set; }
+
+        public int PersonFlats { get; set; }
+
+        public int SkippedFlats { get; set; }
+
+        public int SubBlockMarkers { get; set; }
+
+        public int SubBlockObjectMarkers { get; set; }
+
+        public int DrawnSubBlockFlats { get; set; }
+
+        public int GroundTiles { get; set; }
+
+        public int TerrainTiles { get; set; }
+
+        public int BlocksWithGround { get; set; }
+
+        public int Scenery { get; set; }
 
         public int PrePassMeshes { get; private set; }
 

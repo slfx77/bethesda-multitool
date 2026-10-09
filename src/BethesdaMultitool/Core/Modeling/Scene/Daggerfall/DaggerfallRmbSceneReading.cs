@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models;
@@ -10,37 +11,50 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The read of an RMB exterior scene once its blocks are placed (cut-2 SCENE-3D plan, slice S4), a block read alone or
 ///     a location's cells: the fail-closed pre-pass count, every model's mesh resolved once per distinct ARCH3D id through
-///     the RDB scene's mesh resolver (<see cref="DaggerfallSceneMeshes" />), every one of the block's own flats resolved once
-///     per distinct sprite through the RDB scene's flat builder in its RMB style (<see cref="DaggerfallSceneFlats" />,
-///     <see cref="DaggerfallSceneFlatStyle.RmbBlock" />), the composition through Shared's <c>ModelSceneComposer</c> with the
-///     transforms of <see cref="DaggerfallRmbSceneUnits" />, and the document re-stated under the reader's format id with
-///     the scene's native rows, diagnostics and include layer sets, as the RDB scene re-states its own
-///     (<see cref="DaggerfallSceneReading" />).
+///     the RDB scene's mesh resolver (<see cref="DaggerfallSceneMeshes" />), every drawn flat resolved once per distinct
+///     sprite through the RDB scene's flat builder, the block's own and the scenery in its RMB block style and the
+///     sub-blocks' in its RMB sub-block style (<see cref="DaggerfallSceneFlats" />, <see cref="DaggerfallSceneFlatStyle" />),
+///     the ground built once for the scene (<see cref="DaggerfallRmbSceneGround" />), the composition through Shared's
+///     <c>ModelSceneComposer</c> with the transforms of <see cref="DaggerfallRmbSceneUnits" />, and the document re-stated
+///     under the reader's format id with the scene's native rows, diagnostics and include layer sets, as the RDB scene
+///     re-states its own (<see cref="DaggerfallSceneReading" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Placements, in block order then object order (<see cref="DaggerfallRmbSceneBlock.Objects" />): each sub-block's
-///         exterior models (<see cref="DaggerfallRmbSceneUnits.SubBlockModelMatrix" />), the block's own models
-///         (<see cref="DaggerfallRmbSceneUnits.MiscModelMatrix" />) and the block's own flats
-///         (<see cref="DaggerfallRmbSceneUnits.MiscFlatMatrix" />), identities <see cref="DaggerfallRmbScenePlacedBlock.Identity" />.
-///         A sub-block's exterior flat is never resolved (its composition was not read) and keeps its native row; the
-///         interior sets, the ground and scenery grids and the automap stay in the block row.
+///         exterior models (<see cref="DaggerfallRmbSceneUnits.SubBlockModelMatrix" />) and drawn exterior flats
+///         (<see cref="DaggerfallRmbSceneUnits.SubBlockFlatMatrix" />), the block's own models
+///         (<see cref="DaggerfallRmbSceneUnits.MiscModelMatrix" />) and drawn flats
+///         (<see cref="DaggerfallRmbSceneUnits.MiscFlatMatrix" />), identities <see cref="DaggerfallRmbScenePlacedBlock.Identity" />,
+///         then the block's scenery flats (<see cref="DaggerfallRmbSceneUnits.SceneryMatrix" />, identities
+///         <c>scenery:&lt;cell&gt;</c>); after every block, the ground document at identity (<c>ground</c>), whose nodes
+///         carry each block's grid offset. What FALL.EXE does with each flat in its default state decides whether it is
+///         drawn (<see cref="DaggerfallRmbSceneFlatPlan" />, RE-31): TEXTURE.199 editor markers are kept in the markers row
+///         (<see cref="DaggerfallRmbSceneNativeState.MarkersKind" />), never billboarded; a block flat with a faction word
+///         (a separate person object) and a skipped texture word keep their native rows. The interior sets and the automap
+///         stay in the block row.
+///     </para>
+///     <para>
+///         The climate set (<see cref="DaggerfallRmbSceneInputs.Climate" />) gives the ground set, the scenery's nature set
+///         and the nature remap of the block's own flats; the scene states it in its presentation row
+///         (<see cref="DaggerfallRmbSceneNativeState.PresentationKind" />), with the engine state it shows (by day, marker
+///         option off).
 ///     </para>
 ///     <para>
 ///         A block that places nothing (retail: 22 blocks with no sub-block, model or flat, only ground and scenery) is
-///         read, not declined: the document holds the composer's empty scene, the block's rows and a diagnostic saying so
+///         read, not declined: its ground and scenery are placed and a diagnostic says it places no model or flat
 ///         (<see cref="DaggerfallRmbSceneDiagnostics.NothingPlaced" />), so <c>scene info</c> and a world viewer see the
 ///         block. Lights do not exist in an RMB; actions neither.
 ///     </para>
 ///     <para>
 ///         The document: the composition under the reader's format id and the scene's name, the RMB units
 ///         (<see cref="DaggerfallRmbSceneUnits.Units" />) and the XnGine basis, the source's path and SHA-256 as provenance,
-///         the five default-off include layer sets (<see cref="SceneLayerKinds" />: <c>scene.editor</c> holds the helper
-///         roots of the editor flats' placements, the other four are empty), each distinct placed document's native rows and
-///         diagnostics once (re-targeted through its first placement), and the scene's own rows
-///         (<see cref="DaggerfallRmbSceneNativeState" />) and diagnostics. No reflected-face rule is declared: every
-///         placement is a rotation in the scene's proper frame (<see cref="DaggerfallRmbSceneUnits.FrameEvidence" />).
-///         Inspection decodes no pixel.
+///         the five default-off include layer sets (<see cref="SceneLayerKinds" />: <c>scene.terrain</c> holds the helper
+///         roots of the ground and the scenery flats, as the Redguard scene's terrain; the other four are empty, the markers
+///         being a native row, not nodes), each distinct placed document's native rows and diagnostics once (re-targeted
+///         through its first placement), and the scene's own rows (<see cref="DaggerfallRmbSceneNativeState" />) and
+///         diagnostics. No reflected-face rule is declared: every placement is a rotation in the scene's proper frame
+///         (<see cref="DaggerfallRmbSceneUnits.FrameEvidence" />). Inspection decodes no pixel.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallRmbSceneReading
@@ -65,91 +79,128 @@ internal static class DaggerfallRmbSceneReading
         ArgumentNullException.ThrowIfNull(sceneRows);
         ArgumentNullException.ThrowIfNull(extraDiagnostics);
         var item = context.Item;
-        var prePass = DaggerfallRmbSceneMemory.Measure(inputs.Placed, inputs.BlocksAreTheSource, cancellationToken);
+        var prePass = DaggerfallRmbSceneMemory.Count(inputs.Placed, inputs.BlocksAreTheSource, inputs.Climate,
+            cancellationToken);
         var meshes = new DaggerfallSceneMeshes(item, context, codec,
             "placed by the Daggerfall RMB exterior scene " + inputs.Name + " (RMB blocks place Daggerfall's ARCH3D meshes)",
             cancellationToken);
-        var flats = new DaggerfallSceneFlats(item, context, codec,
-            prePass.DistinctFlatArchives * DaggerfallSceneMemory.TextureFileBound + DaggerfallSceneMemory.PaletteAllowance,
-            DaggerfallSceneFlatStyle.RmbBlock, cancellationToken);
+        var stores = new DaggerfallRmbSceneFlatStores(item, context, codec, prePass, cancellationToken);
+        var ground = DaggerfallRmbSceneGround.Build(item, context, codec, inputs.Climate, inputs.Placed,
+            cancellationToken);
         var resolved = new List<DaggerfallRmbSceneResolvedBlock>(inputs.Placed.Count);
         foreach (var placed in inputs.Placed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            resolved.Add(Resolve(placed, meshes, flats, cancellationToken));
+            resolved.Add(Resolve(placed, inputs.Climate, meshes, stores, ground, cancellationToken));
         }
 
-        var placements = Placements(resolved, out var editorIdentities);
+        var placements = Placements(resolved, ground, out var terrainIdentities);
         if (placements.Count > ModelSceneComposer.MaximumPlacements)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"'{inputs.Name}': {placements.Count} placed models and flats exceed the composer's " +
+                $"'{inputs.Name}': {placements.Count} placed models, flats and ground exceed the composer's " +
                 $"{ModelSceneComposer.MaximumPlacements} placements."));
         }
 
         var composed = ModelSceneComposer.Compose(inputs.Name, placements, DaggerfallRmbSceneUnits.Units,
             DaggerfallSceneUnits.Basis, item.Reference.ToString(), cancellationToken);
-        var rows = new DaggerfallRmbSceneRows(context, inputs, sceneRows, editorIdentities);
-        var document = Restate(composed, resolved, meshes.Resolved, flats.Resolved, rows, extraDiagnostics,
+        var rows = new DaggerfallRmbSceneRows(context, inputs, sceneRows, terrainIdentities, ground);
+        var document = Restate(composed, resolved, meshes.Resolved, stores.Resolved, rows, extraDiagnostics,
             cancellationToken);
         return (document, resolved);
     }
 
-    /// <summary>Resolves every object of one placed block through the scene-wide resolvers.</summary>
+    /// <summary>Resolves every object and scenery cell of one placed block through the scene-wide resolvers.</summary>
     private static DaggerfallRmbSceneResolvedBlock Resolve(DaggerfallRmbScenePlacedBlock placed,
-        DaggerfallSceneMeshes meshes, DaggerfallSceneFlats flats, CancellationToken cancellationToken)
+        DaggerfallRmbClimate climate, DaggerfallSceneMeshes meshes, DaggerfallRmbSceneFlatStores stores,
+        DaggerfallRmbSceneGroundResult ground, CancellationToken cancellationToken)
     {
         var count = placed.Block.Objects.Count;
         var objectMeshes = new DaggerfallSceneMesh?[count];
         var objectFlats = new DaggerfallSceneFlat?[count];
+        var plans = new DaggerfallRmbSceneFlatPlan?[count];
         foreach (var entry in placed.Block.Objects)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (entry.Model is { } model)
             {
                 objectMeshes[entry.Ordinal] = meshes.Resolve(model.ModelId);
+                continue;
             }
-            else if (entry is { Kind: DaggerfallRmbSceneObjectKind.MiscFlat, Flat: { } flat })
+
+            var plan = DaggerfallRmbSceneFlatPlan.Of(entry, climate);
+            plans[entry.Ordinal] = plan;
+            if (plan is { IsDrawn: true })
             {
-                objectFlats[entry.Ordinal] = flats.Resolve(flat.TextureArchive, flat.TextureRecord);
+                objectFlats[entry.Ordinal] = stores.Resolve(entry.Kind, plan.Archive, plan.Record);
             }
         }
 
-        return new DaggerfallRmbSceneResolvedBlock(placed, objectMeshes, objectFlats);
+        var scenery = new List<DaggerfallRmbSceneScenery>();
+        var cells = placed.Block.Block.GroundScenery;
+        for (var index = 0; index < cells.Count; index++)
+        {
+            var raw = cells[index].Raw;
+            if (DaggerfallRmbSceneGround.IsScenery(raw))
+            {
+                var record = DaggerfallRmbSceneGround.SceneryRecord(raw);
+                scenery.Add(new DaggerfallRmbSceneScenery(index, raw, climate.NatureArchive, record,
+                    stores.ResolveScenery(climate.NatureArchive, record)));
+            }
+        }
+
+        var drawable = placed.Block.Block.GroundTiles.Any(static tile => DaggerfallRmbSceneGround.IsDrawn(tile.Raw));
+        var drawn = ground.Draws(placed.Block);
+        return new DaggerfallRmbSceneResolvedBlock(placed, objectMeshes, objectFlats, plans, scenery, drawn,
+            drawable && !drawn ? ground.Reason : null);
     }
 
-    /// <summary>The placements of every placed object, in block order then object order.</summary>
+    /// <summary>The placements of every placed object, scenery flat and the ground, and the terrain layer's identities.</summary>
     private static List<ModelScenePlacement> Placements(List<DaggerfallRmbSceneResolvedBlock> blocks,
-        out HashSet<string> editorIdentities)
+        DaggerfallRmbSceneGroundResult ground, out HashSet<string> terrainIdentities)
     {
         var placements = new List<ModelScenePlacement>();
-        var editors = new HashSet<string>(StringComparer.Ordinal);
+        var terrain = new HashSet<string>(StringComparer.Ordinal);
         foreach (var block in blocks)
         {
             var placed = block.Placed;
             foreach (var entry in placed.Block.Objects)
             {
                 var identity = placed.Identity(entry);
+                var sub = placed.Block.SubBlockOf(entry);
                 if (entry.Model is { } model && block.Meshes[entry.Ordinal] is { Placement: { } mesh })
                 {
-                    var transform = placed.Block.SubBlockOf(entry) is { } sub
+                    var transform = sub is not null
                         ? DaggerfallRmbSceneUnits.SubBlockModelMatrix(sub, model, placed.Column, placed.Row)
                         : DaggerfallRmbSceneUnits.MiscModelMatrix(model, placed.Column, placed.Row);
                     placements.Add(new ModelScenePlacement(identity, mesh, transform));
                 }
-                else if (entry.Flat is { } flat && block.Flats[entry.Ordinal] is { Placement: { } quad } sprite)
+                else if (entry.Flat is { } flat && block.Flats[entry.Ordinal] is { Placement: { } quad })
                 {
-                    placements.Add(new ModelScenePlacement(identity, quad,
-                        DaggerfallRmbSceneUnits.MiscFlatMatrix(flat, placed.Column, placed.Row)));
-                    if (sprite.IsEditor)
-                    {
-                        editors.Add(identity);
-                    }
+                    var transform = sub is not null
+                        ? DaggerfallRmbSceneUnits.SubBlockFlatMatrix(sub, flat, placed.Column, placed.Row)
+                        : DaggerfallRmbSceneUnits.MiscFlatMatrix(flat, placed.Column, placed.Row);
+                    placements.Add(new ModelScenePlacement(identity, quad, transform));
                 }
+            }
+
+            foreach (var scenery in block.Scenery.Where(static candidate => candidate.Sprite.IsResolved))
+            {
+                var identity = block.Identity(scenery);
+                placements.Add(new ModelScenePlacement(identity, scenery.Sprite.Placement!,
+                    DaggerfallRmbSceneUnits.SceneryMatrix(scenery.Index, placed.Column, placed.Row)));
+                terrain.Add(identity);
             }
         }
 
-        editorIdentities = editors;
+        if (ground.Placement is { } groundDocument)
+        {
+            placements.Add(new ModelScenePlacement(DaggerfallRmbSceneGround.PlacementIdentity, groundDocument,
+                Matrix4x4.Identity));
+            terrain.Add(DaggerfallRmbSceneGround.PlacementIdentity);
+        }
+
+        terrainIdentities = terrain;
         return placements;
     }
 
@@ -176,6 +227,19 @@ internal static class DaggerfallRmbSceneReading
             }
         }
 
+        if (rows.Ground is { Document: { } groundDocument, Placement: { } groundPlacement } &&
+            firstMaps.TryGetValue(groundPlacement, out var groundMap))
+        {
+            foreach (var state in groundDocument.NativeStates)
+            {
+                native.Add(DaggerfallSceneNativeState.Retarget(state, groundMap.Map(state.Target)));
+            }
+
+            placedDiagnostics.AddRange(groundDocument.Diagnostics.Select(static diagnostic =>
+                (DaggerfallRmbSceneGround.PlacementIdentity, diagnostic)));
+        }
+
+        native.Add(DaggerfallRmbSceneNativeState.Presentation(rows.Inputs.Climate));
         native.AddRange(rows.SceneRows);
         var blockCells = new Dictionary<DaggerfallRmbSceneBlock, List<int>>(ReferenceEqualityComparer.Instance);
         foreach (var block in resolved)
@@ -204,15 +268,18 @@ internal static class DaggerfallRmbSceneReading
             cancellationToken.ThrowIfCancellationRequested();
             native.Add(DaggerfallRmbSceneNativeState.Placements(block));
             native.Add(DaggerfallRmbSceneNativeState.Flats(block));
+            native.Add(DaggerfallRmbSceneNativeState.Markers(block));
+            native.Add(DaggerfallRmbSceneNativeState.Scenery(block));
         }
 
         native.Add(DaggerfallRmbSceneNativeState.Meshes(meshRows));
-        var sceneDiagnostics = DaggerfallRmbSceneReport.Diagnostics(resolved, flats, scene, rows.EditorIdentities.Count);
+        var sceneDiagnostics = DaggerfallRmbSceneReport.Diagnostics(resolved, flats, scene, rows.Ground,
+            rows.Inputs.Climate);
         sceneDiagnostics.InsertRange(0, extraDiagnostics);
         var diagnostics = Merge(scene.Diagnostics, placedDiagnostics, sceneDiagnostics);
-        var editorMembers = DaggerfallSceneComposition.HelperRoots(composed, rows.EditorIdentities);
+        var terrainMembers = DaggerfallSceneComposition.HelperRoots(composed, rows.TerrainIdentities);
         var layerSets = SceneLayerKinds.CreateLayerSets(kind =>
-            string.Equals(kind, SceneLayerKinds.Editor, StringComparison.Ordinal) ? editorMembers : []);
+            string.Equals(kind, SceneLayerKinds.Terrain, StringComparison.Ordinal) ? terrainMembers : []);
         var item = rows.Context.Item;
         return new ModelDocument(rows.Inputs.FormatId, scene.Name, scene.Scenes, scene.Nodes, scene.Meshes,
             materials: scene.Materials, images: scene.Images, samplers: scene.Samplers, animations: scene.Animations,
@@ -315,9 +382,11 @@ internal static class DaggerfallRmbSceneReading
 /// <param name="Context">The read context (its item is the scene occurrence).</param>
 /// <param name="Inputs">The placed blocks and the scene's identity.</param>
 /// <param name="SceneRows">The reader's own extra rows.</param>
-/// <param name="EditorIdentities">The identities of the editor flats' placements.</param>
+/// <param name="TerrainIdentities">The identities of the ground's and the scenery flats' placements.</param>
+/// <param name="Ground">The scene's ground.</param>
 internal sealed record DaggerfallRmbSceneRows(
     ModelReadContext Context,
     DaggerfallRmbSceneInputs Inputs,
     IReadOnlyList<SceneNativeState> SceneRows,
-    IReadOnlySet<string> EditorIdentities);
+    IReadOnlySet<string> TerrainIdentities,
+    DaggerfallRmbSceneGroundResult Ground);

@@ -1,0 +1,203 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Daggerfall;
+
+namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+
+/// <summary>
+///     The climate set an RMB exterior scene draws its climate-dependent textures from (RE-31, read from FALL.EXE 1.07 and
+///     the 1.0 CD and independently verified, 2026-10-08): a CLIMATE.PAK value (223 to 232) and a ground variant, which
+///     give the ground TEXTURE set the block's ground tiles name records of and the nature TEXTURE set its scenery and its
+///     remapped block flats (archives 502 to 504 and 510) take their records from.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The tables (<see cref="Evidence" />): for the climate index i = value - 224 (the ocean value 223 read as 228),
+///         the ground archive is 100 x byte[0x17CA0A + i] + 2, which is 2, 2, 102, 402, 402, 2, 302, 302, 302 for the values
+///         224 to 232, and the nature archive is REGFLAT.BIN record i's i16 at +0, which is 503, 503, 510, 500, 502, 501, 504,
+///         504, 508 on the retail file. Winter adds 1 to both; rain adds 2 to the ground archive only
+///         (<see cref="DaggerfallRmbGroundVariant" />). The nature table is REGFLAT.BIN's retail content restated here,
+///         not read from the install (a stated choice: one table of nine values, measured on the retail file).
+///     </para>
+///     <para>
+///         The season and the weather are run-time state (FALL.EXE derives winter from the month and a weather byte per
+///         climate class), and a block alone states no climate at all, so a reader takes the set as an input and declares a
+///         presentation default when none is given: <see cref="Default" />, the value 231 (the letter I, the most common
+///         stored climate letter, 6,090 of the 15,251 retail locations) in its dry variant, which draws ground TEXTURE.302
+///         and nature TEXTURE.504.
+///     </para>
+/// </remarks>
+internal sealed record DaggerfallRmbClimate
+{
+    /// <summary>The CLIMATE.PAK value FALL.EXE reads as <see cref="OceanReadAs" />.</summary>
+    public const int Ocean = 223;
+
+    /// <summary>The value the ocean is read as (0x2017A).</summary>
+    public const int OceanReadAs = 228;
+
+    /// <summary>The smallest climate value a set takes.</summary>
+    public const int FirstClimate = 223;
+
+    /// <summary>The largest climate value a set takes.</summary>
+    public const int LastClimate = 232;
+
+    /// <summary>The climate of <see cref="Default" />.</summary>
+    public const int DefaultClimate = 231;
+
+    /// <summary>The climate rule the tables follow.</summary>
+    public const string RuleId = "bmt.daggerfall.rmb.climate/1";
+
+    /// <summary>The evidence of <see cref="RuleId" />.</summary>
+    public const string Evidence =
+        "read from FALL.EXE 1.07 and the 1.0 CD (RE-31, 2026-10-08, independently verified, V20): sub_88a68 " +
+        "(0x88AD0..0x88B87) sets the ground archive [0x1A94CC] to 100 x byte[0x17CA0A + climate index] + 2 (+1 in winter, " +
+        "+2 in rain) and the nature archive [0x1A94D0] to REGFLAT.BIN record [climate index]'s i16 at +0 (+1 in winter), " +
+        "REGFLAT.BIN loaded by sub_1fe74; climate index = CLIMATE.PAK value - 224, the ocean value 223 read as 228 " +
+        "(0x2017A); the 1.0 table (0x16C8DE) is identical; ground 2, 2, 102, 402, 402, 2, 302, 302, 302 and nature (the " +
+        "retail REGFLAT.BIN, sha256 181706bd...ddaa) 503, 503, 510, 500, 502, 501, 504, 504, 508 for the values 224 to 232; " +
+        "winter when the weather byte of the climate's class is 5 or in a winter month for classes 1, 3 and 5 (classes 0, " +
+        "0, 1, 2, 3, 4, 5, 5, 5); otherwise weather 4 is rain";
+
+    /// <summary>The evidence of the CLIMATE.PAK lookup (<see cref="PakCell" />).</summary>
+    public const string PakLookupEvidence =
+        "read from FALL.EXE (RE-31, sub_866b4 -> sub_2001f, the RLE walk sub_201b8; RE-30's verifier: the lookup " +
+        "sub_2010f -> sub_201b8 reads 0-based column (X >> 15) + 1 and row 499 - (Z >> 15) clamped to 1..499, and with it " +
+        "a location's stored climate letter agrees with the map on 15,157 of 15,251 locations); FALL.EXE reads it at the " +
+        "player object [0x195AA4] (inferred), which inside a location lies in the location's map pixel, so the scene reads " +
+        "it at the location's origin (X, Z)";
+
+    private static readonly int[] GroundBases = [2, 2, 102, 402, 402, 2, 302, 302, 302];
+    private static readonly int[] NatureArchives = [503, 503, 510, 500, 502, 501, 504, 504, 508];
+    private static readonly int[] Classes = [0, 0, 1, 2, 3, 4, 5, 5, 5];
+
+    /// <summary>Creates a validated set.</summary>
+    /// <param name="climate">The CLIMATE.PAK value, 223 to 232.</param>
+    /// <param name="variant">The ground variant.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The value or the variant is out of range.</exception>
+    public DaggerfallRmbClimate(int climate, DaggerfallRmbGroundVariant variant)
+    {
+        if (climate is < FirstClimate or > LastClimate)
+        {
+            throw new ArgumentOutOfRangeException(nameof(climate), climate, string.Create(CultureInfo.InvariantCulture,
+                $"A Daggerfall climate value is {FirstClimate} to {LastClimate}."));
+        }
+
+        if (!Enum.IsDefined(variant))
+        {
+            throw new ArgumentOutOfRangeException(nameof(variant), variant, "Not a ground variant.");
+        }
+
+        Climate = climate;
+        Variant = variant;
+    }
+
+    /// <summary>The presentation default (see the type remarks): 231, dry.</summary>
+    public static DaggerfallRmbClimate Default { get; } = new(DefaultClimate, DaggerfallRmbGroundVariant.Dry);
+
+    /// <summary>The CLIMATE.PAK value.</summary>
+    public int Climate { get; }
+
+    /// <summary>The ground variant.</summary>
+    public DaggerfallRmbGroundVariant Variant { get; }
+
+    /// <summary>Whether this is <see cref="Default" />.</summary>
+    public bool IsDefault => Equals(Default);
+
+    /// <summary>The climate index FALL.EXE looks its tables up by: the value - 224, the ocean read as 228.</summary>
+    public int ClimateIndex => (Climate == Ocean ? OceanReadAs : Climate) - (FirstClimate + 1);
+
+    /// <summary>The climate class (the weather byte's index, and the winter-month rule's key).</summary>
+    public int ClimateClass => Classes[ClimateIndex];
+
+    /// <summary>The ground TEXTURE set: the table's base, + 1 in winter, + 2 in rain.</summary>
+    public int GroundArchive => GroundBases[ClimateIndex] + Variant switch
+    {
+        DaggerfallRmbGroundVariant.Winter => 1,
+        DaggerfallRmbGroundVariant.Rain => 2,
+        _ => 0
+    };
+
+    /// <summary>The nature TEXTURE set: the REGFLAT.BIN value, + 1 in winter.</summary>
+    public int NatureArchive => NatureArchives[ClimateIndex] + (Variant == DaggerfallRmbGroundVariant.Winter ? 1 : 0);
+
+    /// <summary>The set's stable token, <c>&lt;value&gt;-&lt;variant&gt;</c> (for example <c>231-dry</c>).</summary>
+    public string Token => Climate.ToString(CultureInfo.InvariantCulture) + "-" + VariantToken(Variant);
+
+    /// <summary>The set parsed back from its token.</summary>
+    /// <param name="token">A token of <see cref="Token" />'s form.</param>
+    /// <param name="climate">The set on success.</param>
+    /// <returns>True for a value 223 to 232 and a known variant.</returns>
+    public static bool TryParseToken(string token, [NotNullWhen(true)] out DaggerfallRmbClimate? climate)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        climate = null;
+        var dash = token.IndexOf('-', StringComparison.Ordinal);
+        if (dash <= 0 || !int.TryParse(token.AsSpan(0, dash), NumberStyles.None, CultureInfo.InvariantCulture,
+                out var value) || value is < FirstClimate or > LastClimate)
+        {
+            return false;
+        }
+
+        var name = token[(dash + 1)..];
+        foreach (var variant in Enum.GetValues<DaggerfallRmbGroundVariant>())
+        {
+            if (string.Equals(name, VariantToken(variant), StringComparison.Ordinal))
+            {
+                climate = new DaggerfallRmbClimate(value, variant);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     The CLIMATE.PAK cell FALL.EXE reads for an engine position (<see cref="PakLookupEvidence" />): the 0-based column
+    ///     (X &gt;&gt; 15) + 1 and the row 499 - (Z &gt;&gt; 15), clamped to the map (the row to 1..499).
+    /// </summary>
+    /// <param name="x">The engine X (a location's header X).</param>
+    /// <param name="z">The engine Z (a location's header Z).</param>
+    /// <returns>The column and the row of the decoded overlay.</returns>
+    public static (int Column, int Row) PakCell(int x, int z)
+    {
+        var column = Math.Clamp((x >> 15) + 1, 0, DaggerfallPakFile.Width - 1);
+        var row = Math.Clamp(DaggerfallPakFile.Height - 1 - (z >> 15), 1, DaggerfallPakFile.Height - 1);
+        return (column, row);
+    }
+
+    /// <summary>The climate set FALL.EXE reads from CLIMATE.PAK at an engine position, or false for a value outside 223..232.</summary>
+    /// <param name="pak">The decoded CLIMATE.PAK.</param>
+    /// <param name="x">The engine X.</param>
+    /// <param name="z">The engine Z.</param>
+    /// <param name="variant">The ground variant to pair the value with.</param>
+    /// <param name="climate">The set on success.</param>
+    /// <param name="value">The value read at the cell.</param>
+    /// <returns>True when the value is a climate.</returns>
+    public static bool TryFromPak(DaggerfallPakFile pak, int x, int z, DaggerfallRmbGroundVariant variant,
+        [NotNullWhen(true)] out DaggerfallRmbClimate? climate, out byte value)
+    {
+        ArgumentNullException.ThrowIfNull(pak);
+        var (column, row) = PakCell(x, z);
+        value = pak[column, row];
+        climate = value is >= FirstClimate and <= LastClimate ? new DaggerfallRmbClimate(value, variant) : null;
+        return climate is not null;
+    }
+
+    /// <summary>A one-line description: the value, the variant and the two sets.</summary>
+    public string Describe()
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+            $"climate {Climate}{(Climate == Ocean ? " (read as 228)" : string.Empty)}, {VariantToken(Variant)}: ground TEXTURE.{GroundArchive:D3}, nature TEXTURE.{NatureArchive:D3}");
+    }
+
+    /// <summary>The lower-case token of a variant.</summary>
+    private static string VariantToken(DaggerfallRmbGroundVariant variant)
+    {
+        return variant switch
+        {
+            DaggerfallRmbGroundVariant.Winter => "winter",
+            DaggerfallRmbGroundVariant.Rain => "rain",
+            _ => "dry"
+        };
+    }
+}
