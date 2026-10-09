@@ -49,6 +49,10 @@
              Link="Profiler\CaptureWorkingSetTrimDiagnostic.cs" />
     <Compile Include="..\..\src\BethesdaRendererProfiler\ProfileSceneSettlementTracker.cs"
              Link="Profiler\ProfileSceneSettlementTracker.cs" />
+    <Compile Include="..\..\src\BethesdaRendererProfiler\ProfileClockOrigin.cs"
+             Link="Profiler\ProfileClockOrigin.cs" />
+    <Compile Include="..\..\src\BethesdaRendererProfiler\ProfileSceneLoadTimeline.cs"
+             Link="Profiler\ProfileSceneLoadTimeline.cs" />
     <Compile Include="..\..\src\BethesdaRendererProfiler\RendererProfilerScenarioCatalog.cs"
              Link="Profiler\RendererProfilerScenarioCatalog.cs" />
     <Compile Include="..\..\src\BethesdaRendererProfiler\RendererProfilerScenarioContracts.cs"

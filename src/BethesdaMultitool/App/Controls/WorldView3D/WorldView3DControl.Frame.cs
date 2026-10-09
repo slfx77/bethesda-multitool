@@ -2123,6 +2123,7 @@ public sealed partial class WorldView3DControl
         var wallFrameMs = Stopwatch.GetElapsedTime(
             _lastFrameCompletionTimestamp, frameCompletedTimestamp).TotalMilliseconds;
         _lastFrameCompletionTimestamp = frameCompletedTimestamp;
+        LatchSceneFirstPresentedFrame(frameNumber, frameCompletedTimestamp);
         if (!double.IsFinite(wallFrameMs) || wallFrameMs <= 0)
         {
             // Defensive first-frame fallback. LoadData/surface creation normally seed the
