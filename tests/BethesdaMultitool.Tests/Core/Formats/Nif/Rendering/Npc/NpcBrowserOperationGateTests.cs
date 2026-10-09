@@ -140,6 +140,10 @@ public sealed class NpcBrowserOperationGateTests
         var pngRender = SourceContract.Extract(
             source,
             "public byte[]? RenderPng(",
+            "public SpriteResult? RenderSprite(");
+        var spriteRender = SourceContract.Extract(
+            source,
+            "public SpriteResult? RenderSprite(",
             "public async Task BatchExportGlbAsync(");
         var batchExport = SourceContract.Extract(
             source,
@@ -154,8 +158,39 @@ public sealed class NpcBrowserOperationGateTests
         Assert.Contains("_operationGate.Enter()", npcScene, StringComparison.Ordinal);
         Assert.Contains("_operationGate.Enter()", creatureScene, StringComparison.Ordinal);
         Assert.Contains("_operationGate.Enter()", glbExport, StringComparison.Ordinal);
-        Assert.Contains("_operationGate.Enter()", pngRender, StringComparison.Ordinal);
+        // RenderPng is the PNG encoding of RenderSprite, which is where the PNG path enters the gate.
+        Assert.Contains("RenderSprite(", pngRender, StringComparison.Ordinal);
+        Assert.Contains("_operationGate.Enter()", spriteRender, StringComparison.Ordinal);
         Assert.Equal(2, SourceContract.CountOccurrences(batchExport, "_operationGate.Enter()"));
         Assert.Equal(2, SourceContract.CountOccurrences(batchRender, "_operationGate.Enter()"));
+    }
+
+    [Fact]
+    public void RenderSpriteObservesCancellationAtTheGateAndBetweenPhases()
+    {
+        var source = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Npc",
+            "NpcBrowserService.cs");
+        var spriteRender = SourceContract.Extract(
+            source,
+            "public SpriteResult? RenderSprite(",
+            "public async Task BatchExportGlbAsync(");
+
+        // The rasterizer takes no token (NifSpriteRenderer.Render), so the last check sits right before it; a
+        // cancellation inside the composition leaves through the finally that evicts the generated textures.
+        SourceContract.AssertOrder(
+            spriteRender,
+            "_operationGate.Enter()",
+            "cancellationToken.ThrowIfCancellationRequested()",
+            "NpcCompositionPlanner.CreatePlan(",
+            "cancellationToken.ThrowIfCancellationRequested()",
+            "NpcCompositionRenderAdapter.BuildNpc(",
+            "cancellationToken.ThrowIfCancellationRequested()",
+            "NifSpriteRenderer.Render(",
+            "finally",
+            "EvictNpcGeneratedTextures(appearance)");
+        Assert.Equal(
+            3,
+            SourceContract.CountOccurrences(spriteRender, "cancellationToken.ThrowIfCancellationRequested()"));
     }
 }

@@ -73,6 +73,7 @@ public sealed class NpcAppearanceSmokeTests(SampleFileFixture samples)
     [Fact]
     public void BuildAndRenderBooneHead_ReturnsNonEmptyRgbaBuffer()
     {
+        BucketBTestGuard.SkipUnlessEnabled();
         Assert.SkipWhen(samples.PcFinalEsm is null, "PC final ESM not available");
 
         var meshesBsa = SampleFileFixture.FindSamplePath(

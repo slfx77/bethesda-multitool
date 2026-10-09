@@ -736,7 +736,11 @@ internal sealed class NpcBrowserService : IDisposable
         return scene == null ? null : ExportViewerSceneToGlb(scene);
     }
 
-    /// <summary>Composes and renders an NPC to PNG bytes, or <c>null</c> if the NPC can't be resolved or rendered.</summary>
+    /// <summary>
+    ///     Composes and renders an NPC to PNG bytes, or <c>null</c> if the NPC can't be resolved or rendered. This
+    ///     is the PNG encoding of <see cref="RenderSprite" /> and never cancels; the Actors tab's PNG export takes
+    ///     it, so its bytes are the GUI route's bytes.
+    /// </summary>
     public byte[]? RenderPng(
         uint npcFormId,
         bool headOnly,
@@ -748,7 +752,43 @@ internal sealed class NpcBrowserService : IDisposable
         ushort? previewPlayerLevel = null,
         ActorInventoryGeneration? generation = null)
     {
+        var result = RenderSprite(
+            npcFormId,
+            headOnly,
+            noEquip,
+            noWeapon,
+            spriteSize,
+            azimuth,
+            elevation,
+            previewPlayerLevel,
+            generation,
+            CancellationToken.None);
+
+        return result == null ? null : PngWriter.EncodeRgba(result.Pixels, result.Width, result.Height);
+    }
+
+    /// <summary>
+    ///     Composes and rasterizes an NPC to a transparent RGBA sprite, or <c>null</c> if the NPC can't be resolved
+    ///     or rendered. The operation gate is held for the whole composition, so a queued caller waits for the one
+    ///     in flight. <paramref name="cancellationToken" /> is observed once the gate is entered and again between
+    ///     the plan, build and render phases; the rasterizer takes no token, so a request made during the final
+    ///     phase is seen only after it completes. A cancellation observed inside the composition still evicts the
+    ///     actor's generated textures before the <see cref="OperationCanceledException" /> leaves.
+    /// </summary>
+    public SpriteResult? RenderSprite(
+        uint npcFormId,
+        bool headOnly,
+        bool noEquip,
+        bool noWeapon,
+        int spriteSize,
+        float azimuth,
+        float elevation,
+        ushort? previewPlayerLevel,
+        ActorInventoryGeneration? generation,
+        CancellationToken cancellationToken)
+    {
         using var operation = _operationGate.Enter();
+        cancellationToken.ThrowIfCancellationRequested();
 
         var appearance = ResolveAppearance(npcFormId, previewPlayerLevel, generation);
         if (appearance == null)
@@ -775,27 +815,22 @@ internal sealed class NpcBrowserService : IDisposable
                 _textureResolver,
                 _renderCaches.Composition,
                 NpcCompositionOptions.From(settings));
+            cancellationToken.ThrowIfCancellationRequested();
+
             var model = NpcCompositionRenderAdapter.BuildNpc(
                 plan,
                 _meshArchives,
                 _textureResolver,
                 _renderCaches.Composition,
                 _renderCaches.RenderModels);
-
             if (model == null)
             {
                 return null;
             }
 
-            var result = NifSpriteRenderer.Render(
+            cancellationToken.ThrowIfCancellationRequested();
+            return NifSpriteRenderer.Render(
                 model, _textureResolver, 1.0f, 32, spriteSize, azimuth, elevation, spriteSize);
-
-            if (result == null)
-            {
-                return null;
-            }
-
-            return PngWriter.EncodeRgba(result.Pixels, result.Width, result.Height);
         }
         finally
         {
