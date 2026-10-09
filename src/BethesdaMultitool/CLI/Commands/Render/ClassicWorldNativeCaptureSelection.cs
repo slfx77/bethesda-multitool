@@ -1,0 +1,214 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds;
+using Slfx77.Multitool.Core.Presentation;
+using Slfx77.Multitool.Core.Worlds;
+
+namespace BethesdaMultitool.CLI.Commands.Render;
+
+/// <summary>A classic install resolved for capture: its world source (which opens on first use) and how it was identified.</summary>
+/// <param name="Source">The world source over the install; the caller disposes it.</param>
+/// <param name="Detected">Whether the game and its install root were detected from the data root rather than named.</param>
+internal sealed record ClassicWorldCaptureInstall(ClassicWorldSource Source, bool Detected);
+
+/// <summary>The portable decisions of a classic world capture: which install, which entry and which camera.</summary>
+/// <remarks>
+///     Kept out of the Windows-only runner so they run under the portable test project. The camera rules reproduce the
+///     Shared world presenter's: the start camera comes from <see cref="WorldSceneCameraPlan.CreateStartCamera" /> over
+///     the document, and an explicit pose is applied by handing that same plan a copy of the document whose
+///     <see cref="WorldSceneDocument.StartPose" /> is the explicit one, so lens, limits and pivot follow the one rule.
+/// </remarks>
+internal static class ClassicWorldNativeCaptureSelection
+{
+    /// <summary>The source generation of a capture: one source per process, never reloaded.</summary>
+    internal const long Generation = 0;
+
+    /// <summary>The most matches an ambiguity message lists.</summary>
+    private const int PreviewLimit = 12;
+
+    /// <summary>Resolves the install a request names: the given game over the data root, or the game the classic locator detects.</summary>
+    /// <param name="options">The validated request.</param>
+    /// <returns>The world source (unopened; the caller disposes it) and whether it was detected.</returns>
+    /// <exception cref="ArgumentException">No classic install was detected at or above the data root.</exception>
+    /// <exception cref="NotSupportedException">The game is two-dimensional or has no world adapter.</exception>
+    /// <remarks>
+    ///     Detection reuses <see cref="ClassicGameLocator.DetectRootForFile" />, which walks up from the directory of a
+    ///     file name, so the data root itself is probed first and then its ancestors, as <c>stats</c> does for a file
+    ///     inside an install; the install root the locator names is what the adapter opens, which is what Explore &gt; Maps
+    ///     opens (<c>AssetBrowseSession.SourcePath</c>). A named game is opened over the data root as given.
+    /// </remarks>
+    internal static ClassicWorldCaptureInstall ResolveInstall(ClassicWorldNativeCaptureOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        GameProfile profile;
+        string root;
+        var detected = false;
+        if (options.Profile is { } game)
+        {
+            profile = GameProfiles.For(game);
+            root = options.DataRoot;
+        }
+        else
+        {
+            var found = ClassicGameLocator.DetectRootForFile(Path.Combine(options.DataRoot, "_")) ??
+                        throw new ArgumentException("No classic install was detected at or above '" + options.DataRoot +
+                                                    "'; pass the install root, or name the game with --profile (" +
+                                                    ClassicWorldNativeCaptureOptions.ThreeDimensionalProfileNames() +
+                                                    ").", nameof(options));
+            profile = found.Profile;
+            root = found.Root;
+            detected = true;
+        }
+
+        if (profile.WorldDimensions != WorldDimensions.ThreeDimensional)
+            throw new NotSupportedException(profile.Game +
+                                            " is a two-dimensional game (GameProfile.WorldDimensions); it has no 3D scene to capture.");
+        var source = ClassicWorldAdapters.TryOpen(profile, root, Generation) ??
+                     throw new NotSupportedException(profile.Game + " has no world adapter.");
+        return new ClassicWorldCaptureInstall(source, detected);
+    }
+
+    /// <summary>Picks the entry a selector names.</summary>
+    /// <param name="catalog">The loaded catalog.</param>
+    /// <param name="selector">An exact entry id; else a prefix of an entry's name or id, case-insensitively.</param>
+    /// <returns>The entry, which offers a 3D scene.</returns>
+    /// <exception cref="ArgumentException">Nothing matches, or several entries do and none is named exactly.</exception>
+    /// <exception cref="NotSupportedException">The chosen entry offers no 3D scene.</exception>
+    /// <remarks>
+    ///     An exact id wins outright. Among prefix matches, the entries with a 3D scene are preferred; one match is taken,
+    ///     and several are resolved only by an exact (case-insensitive) name. The ambiguity message lists the ids.
+    /// </remarks>
+    internal static WorldEntry SelectEntry(WorldCatalog catalog, string selector)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentException.ThrowIfNullOrWhiteSpace(selector);
+        if (catalog.TryGetEntry(selector, out var exact)) return RequireScene(exact);
+        var candidates = MatchEntries(catalog, selector);
+        if (candidates.Count == 0)
+            throw new ArgumentException("No catalog entry has the id, or a name or id starting with, '" + selector +
+                                        "'; --list shows the catalog.", nameof(selector));
+        var scenes = candidates.Where(static entry => entry.HasScene3D).ToList();
+        var pool = scenes.Count > 0 ? scenes : candidates;
+        if (pool.Count == 1) return RequireScene(pool[0]);
+        var named = pool.Where(entry => string.Equals(entry.Label, selector, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (named.Count == 1) return RequireScene(named[0]);
+        throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+            $"'{selector}' matches {pool.Count} entries; give the id of one: {Preview(pool)}"), nameof(selector));
+    }
+
+    /// <summary>The entries whose name or id starts with a selector, case-insensitively, in catalog order.</summary>
+    /// <param name="catalog">The loaded catalog.</param>
+    /// <param name="selector">The prefix.</param>
+    /// <returns>The matches; empty for none.</returns>
+    internal static IReadOnlyList<WorldEntry> MatchEntries(WorldCatalog catalog, string selector)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentException.ThrowIfNullOrWhiteSpace(selector);
+        return catalog.Entries.Where(entry =>
+                entry.Label.StartsWith(selector, StringComparison.OrdinalIgnoreCase) ||
+                entry.Id.StartsWith(selector, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    /// <summary>One listing line: id, views, kind, name, and the detail or the unavailable reason when present, tab-separated.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>The line.</returns>
+    internal static string FormatEntry(WorldEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var builder = new StringBuilder();
+        builder.Append(entry.Id).Append('\t').Append(Views(entry)).Append('\t').Append(entry.Kind.ToString())
+            .Append('\t').Append(entry.Label);
+        if (!string.IsNullOrEmpty(entry.Detail)) builder.Append('\t').Append(entry.Detail);
+        if (!entry.HasMap2D && !entry.HasScene3D && entry.UnavailableReason is { } reason)
+            builder.Append('\t').Append(reason);
+        return builder.ToString();
+    }
+
+    /// <summary>The explicit camera pose in the document's frame (see <see cref="ClassicWorldCapturePose" />).</summary>
+    /// <param name="document">The scene document, whose map frame fixes the front.</param>
+    /// <param name="worldUp">The normalized world up the camera plan uses.</param>
+    /// <param name="pose">The explicit pose.</param>
+    /// <returns>The pose: the eye at the given point, facing yaw degrees right of the map's top and pitch degrees up.</returns>
+    /// <exception cref="ArgumentNullException">The document is null.</exception>
+    /// <remarks>
+    ///     Front is <see cref="WorldSceneCameraPlan.ResolveFront" /> (the map's -Y axis in the ground plane), right is
+    ///     front x up, so in a right-handed Y-up document facing -Z, yaw 90 faces +X.
+    /// </remarks>
+    internal static CameraPose CreatePose(WorldSceneDocument document, Vector3 worldUp, ClassicWorldCapturePose pose)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var front = WorldSceneCameraPlan.ResolveFront(document, worldUp);
+        var right = Vector3.Normalize(Vector3.Cross(front, worldUp));
+        var yaw = pose.YawDegrees * Math.PI / 180;
+        var pitch = pose.PitchDegrees * Math.PI / 180;
+        var level = Math.Cos(pitch);
+        var along = level * Math.Cos(yaw);
+        var across = level * Math.Sin(yaw);
+        var rise = Math.Sin(pitch);
+        var forward = new Vector3(
+            (float)(along * front.X + across * right.X + rise * worldUp.X),
+            (float)(along * front.Y + across * right.Y + rise * worldUp.Y),
+            (float)(along * front.Z + across * right.Z + rise * worldUp.Z));
+        return new CameraPose(new Vector3((float)pose.X, (float)pose.Y, (float)pose.Z), forward, worldUp);
+    }
+
+    /// <summary>A copy of a scene document with another start pose and everything else shared.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pose">The replacement start pose.</param>
+    /// <returns>The copy; its instances, content, collision, motion options, bounds and frame are the document's.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    internal static WorldSceneDocument WithStartPose(WorldSceneDocument document, CameraPose pose)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(pose);
+        return new WorldSceneDocument(document.Coordinates, document.WorldUp, document.Units, document.Bounds,
+            document.Legend)
+        {
+            Instances = document.Instances,
+            Billboards = document.Billboards,
+            Lights = document.Lights,
+            WaterPlanes = document.WaterPlanes,
+            ChunkSource = document.ChunkSource,
+            StartPose = pose,
+            Collision = document.Collision,
+            Content = document.Content,
+            MotionOptions = document.MotionOptions
+        };
+    }
+
+    /// <summary>Returns an entry that offers a 3D scene, or refuses it with its own reason.</summary>
+    /// <param name="entry">The chosen entry.</param>
+    /// <returns>The entry.</returns>
+    /// <exception cref="NotSupportedException">The entry offers no 3D scene.</exception>
+    private static WorldEntry RequireScene(WorldEntry entry)
+    {
+        if (entry.HasScene3D) return entry;
+        var message = "'" + entry.Id + "' offers no 3D scene";
+        if (entry.UnavailableReason is { } reason) message += " (" + reason + ")";
+        throw new NotSupportedException(message + ".");
+    }
+
+    /// <summary>The views an entry offers, for the listing.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>2D+3D, 3D, 2D or none.</returns>
+    private static string Views(WorldEntry entry)
+    {
+        if (entry.HasMap2D && entry.HasScene3D) return "2D+3D";
+        if (entry.HasScene3D) return "3D";
+        return entry.HasMap2D ? "2D" : "none";
+    }
+
+    /// <summary>The first ids of an ambiguous match, for its message.</summary>
+    /// <param name="entries">The matches.</param>
+    /// <returns>Up to <see cref="PreviewLimit" /> ids, then an ellipsis note.</returns>
+    private static string Preview(IReadOnlyList<WorldEntry> entries)
+    {
+        var ids = string.Join(", ", entries.Take(PreviewLimit).Select(static entry => entry.Id));
+        if (entries.Count <= PreviewLimit) return ids;
+        return string.Create(CultureInfo.InvariantCulture, $"{ids}, and {entries.Count - PreviewLimit} more");
+    }
+}

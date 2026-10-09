@@ -7,7 +7,8 @@ namespace BethesdaMultitool.CLI.Commands.Render;
 /// <summary>
 ///     Render command: renders NIF models to PNG sprites.
 ///     Supports single local file, local directory batch, or archive batch (BSA or BA2, via --archive).
-///     Also hosts the 'npc' subcommand for NPC head rendering.
+///     Also hosts the 'npc' subcommand for NPC head rendering and the 'classic-world' subcommand for a native
+///     offscreen capture of a classic world's 3D scene.
 /// </summary>
 public static class RenderCommand
 {
@@ -147,6 +148,8 @@ public static class RenderCommand
 
         // NPC head rendering subcommand
         command.Subcommands.Add(RenderNpcCommand.Create());
+        // Native offscreen capture of a classic world's 3D scene (Windows GUI build; portable exits 2)
+        command.Subcommands.Add(ClassicWorldNativeCaptureCommand.Create());
 
         return command;
     }
