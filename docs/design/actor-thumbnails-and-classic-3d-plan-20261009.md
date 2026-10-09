@@ -181,3 +181,53 @@ The Arena flats RE pair (B3) is queued behind local memory headroom.
 A GUI survey ran in the open away window at ~02:15 (TestOutput/gui-world-survey-20261009/ with arena-3d, battlespire-3d, daggerfall-city-3d, daggerfall-dungeon-3d, redguard-3d, shadowkey-3d; batch log TestOutput/gui-world-survey-20261009-batch.log). Its captures are 1450 x 900, below the owner's 1920x1080 minimum, no FINDINGS.md exists yet, and the daggerfall-city run logged "entry 'Exterior (*' not found" and "World.ViewMode not found"; B9 is therefore not recorded as done by this document.
 
 The survey's result on 3D, read from its status lines: every classic scene (Arena START, Battlespire Lv1, Redguard START, and the Daggerfall and Shadowkey entries that reached the switch) is refused by the interim native world presenter with "Source layer sets require explicit model-writer lowering before legacy scene interpretation" (Shared SceneLayerSetValidation.cs:28 via SceneValidation.cs:133), the check beside the units refusal that 04edf8e0 fixed. The classic ModelDocument readers declare source layer sets (terrain, markers) and the composed world document carries them. An interim fix in the Bethesda-owned presenter files is claimed in the mailbox (branch bethesda/world-viewer-layer-sets-v1 from canonical 06ff9952, 2026-10-09): lower the sets with an explicit world policy (every member drawn, the lowering recorded) before native presentation. B9 waits for that fix, the pin bump and a rebuilt BMT.
+
+### 7.1 Status addendum (2026-10-09, afternoon)
+
+Landed in BMT: A1 and A2 (`e63f8d9b`), B2 (`180eeff1`), B1 (`28b10325`) and the Battlespire first-match BSI rule, after its
+verifier agreed (`0847c65e`), with the Shared pin at canonical `c6c0e946` (`2e31325e`). Then, after one combined verification
+(Full Development build including the GUI, the default suite, the Arena flats and Daggerfall real-data chunks, headless
+captures, and a recheck after its two fixes): the sampler-merge pin at canonical `44047f8e` (`79a202de`), B11 Arena flats
+(`075bd51b`), the Arena start heading (`66c1a5bb`), A5 actor sprite parity (`e3e75c15`) and B12, the Daggerfall readers on
+FALL.EXE's B5 rules (`f0c8166c`).
+
+Classic 3D in Explore > Maps and through `render classic-world` (GUI survey and headless captures at Shared `002ea89e`,
+`TestOutput/pin-shared-images-landing-20261009/`): Arena START, Redguard START and Shadowkey azra draw. Four worlds stopped in
+native preparation, measured in `TestOutput/native-cap-census-20261009/census.txt`:
+
+| World | Sampler descriptors charged (cap 2,048) | Geometry charged / actual bytes (cap 256 MiB) |
+|---|---|---|
+| Privateer's Hold | 2,136 (177 samplers, one value) | 209 MiB / 5.7 MiB |
+| Battlespire L1 | 3,864 (321, one value) | 218 MiB / 16 MiB |
+| Redguard ISLAND | 5,760 (479, one value) | 958 MiB / 175 MiB |
+| Daggerfall city (45 models) | 11,508 (958, one value) | 993 MiB / 64 MiB |
+
+The sampler charge is solved in the world lowering (Bethesda's per-model sampler merge, Shared `44047f8e`: 24 descriptors for
+every world but the city, about 550 there); the renderer keeps its exact-identity rule. The geometry charge comes from every
+pose instance owning two committed upload buffers and every distinct primitive an index buffer, each rounded to the adapter's
+64 KiB granularity; packing them into shared pages is a renderer change, granted by the foundation and in progress
+(`bethesda/scene-geometry-packing-v1`), not worked around (raising the budget would cost about 900 MiB of upload heap per
+view). With the pin, Privateer's Hold renders textured; its capture took 394 s of wall time for 39.5 s measured inside
+the process, a gap not explained yet.
+
+B3 and B5 RE pairs are verified (`TestOutput/arena-flats-re-20261009` and `-verify`; `TestOutput/fall-exe-dungeon-199-person-flats-re-20261009`
+and `-verify`). B11 drew no .DFA flat on its first retail run: the classic companion store routed .INF, .IMG and .SET names to
+GLOBAL.BSA but not .DFA, and the agent's synthetic tests read through a fake store, so only the Bucket-B census saw it; .DFA now
+takes the Arena rule and the census names every unresolved flat. The Arena 3D view opened north into a wall at Shornhelm's
+gate and in START.MIF's cell; it now faces the longest open compass run (a stated presentation default, MHDR stores no heading).
+
+A3 (the Actors-tab thumbnail gallery) is staged and verified at `TestOutput/actors-tab-gallery-draft-20261009/` (apply.ps1
+dry run 29 files, 0 refusals; pin and accessibility checks pass); it waits on OD-1 and OD-2, the headgear recipe (Armor on, as
+the tab's defaults, or bare heads) and whether thumbnails or the list is the default view.
+
+Owner requests the same afternoon: Arena's 2D map colored by each voxel's texture average in the GUI and in `classic map
+export`, and a ceiling layer the 3D view can turn off (both staging at `TestOutput/arena-2d-colors-ceilings-20261009/`);
+water in Arena's 3D view; and a faithful view with point-sampled textures. The water RE found that ACD.EXE draws no water
+or lava surface: every frame it copies one 320 x 100 frame of WATERANI.RCI or LAVAANI.RCI to the screen from the horizon
+down, unlit in interiors, and the floor caster leaves chasm cells untouched, so the animation shows through the holes and
+through the pit walls' transparent texels (`TestOutput/arena-chasm-re-20261009/REPORT.md`; the verifier is running). The
+Layers toggle, the faithful filtering switch and a fix that opens a level at its start pose instead of the 2D map's
+default framing center are in progress in Shared (`bethesda/world-viewer-settings-v1`).
+
+Open finding: Shadowkey's azra trees show a solid magenta fringe; the readers keep the 0x0F0F skin texel opaque on purpose
+(`MagentaOpaque`) until RE shows the game keys it (`docs/backlog/game-shadowkey.md`).
