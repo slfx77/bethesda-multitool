@@ -53,4 +53,10 @@ internal sealed record XnGineTextureResolution(
     ///     (<see cref="BattlespireTextureName.UnresolvedFillWord" />); null for every other resolution.
     /// </summary>
     public ushort? BattlespireFillWord { get; init; }
+
+    /// <summary>
+    ///     The TEXTURE set a Daggerfall key is drawn from when the read's context remaps its stored set
+    ///     (<see cref="XnGineTextureRequest.Variants" />, B5), or null when it draws its stored set.
+    /// </summary>
+    public int? DrawnArchive { get; init; }
 }

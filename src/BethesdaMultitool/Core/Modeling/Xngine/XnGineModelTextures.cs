@@ -34,6 +34,13 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         <see cref="SceneMaterial.BaseColor" /> is linear.
 ///     </para>
 ///     <para>
+///         Daggerfall in a context (<see cref="XnGineTextureRequest.Variants" />: a scene's environment, climate, weather or
+///         dungeon table, B5): a textured key draws the TEXTURE set FALL.EXE's sub_145CD picks for its stored set and record
+///         (<see cref="DaggerfallTextureVariants" />), so the material, its image and its rows name the set drawn, the
+///         material row keeps the stored set beside it (<c>drawnArchive</c>), and the remaps are reported
+///         (<see cref="XnGineModelDiagnostics.TextureVariant" />). A read with no context keeps every stored set.
+///     </para>
+///     <para>
 ///         Palettes (<see cref="XnGineModelPalettes" />): Daggerfall ART_PAL.COL; Redguard, for a ROB segment, the world
 ///         palette WORLD.INI names for the map the ROB's stem names, then <c>&lt;stem&gt;.COL</c>, then <c>art_pal.col</c>
 ///         (the rule of BMT's Redguard level loader), and for a loose mesh <c>art_pal.col</c> (Assumed: a loose mesh names
@@ -140,6 +147,7 @@ internal sealed class XnGineModelTextures
     private readonly XnGineModelPalettes _palettes = new();
     private readonly XnGineTextureRequest _request;
     private readonly List<(XnGineTextureKey Key, string Reason)> _missing = [];
+    private readonly SortedDictionary<(int Stored, int Drawn), int> _variants = new();
     private readonly List<int> _frame0Images = [];
     private XnGinePaletteSelection? _selection;
 
@@ -212,7 +220,24 @@ internal sealed class XnGineModelTextures
             return Untextured(key, name);
         }
 
-        var fileName = string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{key.Archive:D3}");
+        // B5: in a Daggerfall read with a context, FALL.EXE draws the plane from the set sub_145CD picks.
+        var archive = _request.Game == BethesdaGame.Daggerfall && _request.Variants is { } variants
+            ? variants.Archive(key.Archive, key.Record)
+            : key.Archive;
+        if (archive == key.Archive)
+        {
+            return ResolveArchiveImage(key, archive, name);
+        }
+
+        _variants[(key.Archive, archive)] = _variants.GetValueOrDefault((key.Archive, archive)) + 1;
+        var drawnName = string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{archive:D3}#{key.Record}");
+        return ResolveArchiveImage(key, archive, drawnName) with { DrawnArchive = archive };
+    }
+
+    /// <summary>Binds a textured key's record of the TEXTURE set <paramref name="archive" /> (its stored set, or the set drawn).</summary>
+    private XnGineTextureResolution ResolveArchiveImage(XnGineTextureKey key, int archive, string name)
+    {
+        var fileName = string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{archive:D3}");
         if (_request.Game == BethesdaGame.Daggerfall && DaggerfallTextureFile.IsUnsupported(fileName))
         {
             return Missing(key, name, string.Create(CultureInfo.InvariantCulture,
@@ -259,7 +284,7 @@ internal sealed class XnGineModelTextures
         var identity = file.Identity + "#record:" + key.Record.ToString(CultureInfo.InvariantCulture);
         if (!_imagesByIdentity.TryGetValue(identity, out var imageIndex))
         {
-            var built = BuildRecordImage(key, file, record, (int)end, palette, selectionForImage);
+            var built = BuildRecordImage(key, archive, name, file, record, (int)end, palette, selectionForImage);
             if (built.Image is null)
             {
                 return Missing(key, name, built.Reason!);
@@ -273,8 +298,9 @@ internal sealed class XnGineModelTextures
             record.Width, record.Height, SceneValueProvenance.Authored, "image", null) { RecordScaleX = record.ScaleX };
     }
 
-    private (int? Image, string? Reason) BuildRecordImage(XnGineTextureKey key, XnGineCompanionFile file,
-        DaggerfallTextureRecordHeader record, int end, int paletteIndex, XnGinePaletteSelection selection)
+    private (int? Image, string? Reason) BuildRecordImage(XnGineTextureKey key, int archive, string name,
+        XnGineCompanionFile file, DaggerfallTextureRecordHeader record, int end, int paletteIndex,
+        XnGinePaletteSelection selection)
     {
         var culture = CultureInfo.InvariantCulture;
         var start = record.DescriptorOffset;
@@ -318,11 +344,11 @@ internal sealed class XnGineModelTextures
 
         var source = new SceneImageSource(TextureContainer, descriptor, original, location, standard,
             derivation: derivation, origin: SceneImageOrigin.SourceReference, paletteIndex: paletteIndex);
-        var index = AddImage(new SceneImage(key.MaterialName, source), frame0 is not null);
+        var index = AddImage(new SceneImage(name, source), frame0 is not null);
         var payload = new JsonObject
         {
             ["textureKey"] = key.Key,
-            ["archive"] = key.Archive,
+            ["archive"] = archive,
             ["record"] = record.Index,
             ["container"] = TextureContainer,
             ["companion"] = file.RequestedName,
@@ -356,6 +382,12 @@ internal sealed class XnGineModelTextures
             ["palette"] = paletteIndex,
             ["paletteSelection"] = selection.ToJson()
         };
+        if (archive != key.Archive)
+        {
+            payload["storedArchive"] = key.Archive;
+            payload["variantRule"] = DaggerfallTextureVariants.RuleId;
+        }
+
         AddPayloadFields(payload, standard, derivation);
         _imageRows.Add((index, payload));
         return (index, null);
@@ -848,6 +880,16 @@ internal sealed class XnGineModelTextures
         }
 
         AddLookupDiagnostics();
+        if (_variants.Count > 0 && _request.Variants is { } variants)
+        {
+            var pairs = string.Join(", ", _variants.Select(static pair => string.Create(CultureInfo.InvariantCulture,
+                $"{pair.Key.Stored} -> {pair.Key.Drawn} ({pair.Value} key(s))")));
+            _diagnostics.Add(XnGineModelDiagnostics.Create(XnGineModelDiagnostics.TextureVariant, string.Create(culture,
+                $"{_variants.Values.Sum()} Daggerfall texture key(s) are drawn from another TEXTURE set than they store, as " +
+                $"FALL.EXE's sub_145CD remaps them in this read's context ({variants.Describe()}; " +
+                $"{DaggerfallTextureVariants.RuleId}): {pairs}")));
+        }
+
         if (_frame0Images.Count > 0)
         {
             var frame0Images = string.Join(", ", _frame0Images);
@@ -953,6 +995,13 @@ internal sealed class XnGineModelTextures
         if (resolution.BattlespireLookup is { } lookup)
         {
             payload["bsiLookup"] = LookupPayload(lookup);
+        }
+
+        if (resolution.DrawnArchive is { } drawn)
+        {
+            payload["drawnArchive"] = drawn;
+            payload["variantRule"] = DaggerfallTextureVariants.RuleId;
+            payload["variantContext"] = _request.Variants?.Describe();
         }
 
         return payload;

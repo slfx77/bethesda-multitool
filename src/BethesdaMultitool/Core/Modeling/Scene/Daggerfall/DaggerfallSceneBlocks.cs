@@ -10,7 +10,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     pre-pass and the read: each used slot's name is <see cref="DaggerfallDungeonBlockName.Resolve(DaggerfallDungeonBlock)" />
 ///     (measured: all 40,263 retail references resolve), each distinct name is asked of the companion resolver once (BMT's
 ///     shell serves it from BLOCKS.BSA, <see cref="ClassicModelCompanions" />), read under
-///     <see cref="DaggerfallRdbSceneFormat.MaximumSourceBytes" /> and parsed; every slot is placed at its own grid cell.
+///     <see cref="DaggerfallRdbSceneFormat.MaximumSourceBytes" /> and parsed; every slot is placed at its own grid cell,
+///     carrying its grid entry's start flag (<see cref="DaggerfallScenePlacedBlock.IsStartBlock" />).
 /// </summary>
 /// <remarks>
 ///     No answer, several answers (an ambiguity, never an arbitrary pick), a resolver refusal, an oversized or unreadable
@@ -52,7 +53,10 @@ internal static class DaggerfallSceneBlocks
 
                 if (resolution.Block is { } block)
                 {
-                    placed.Add(new DaggerfallScenePlacedBlock(slot, block, cell.X, cell.Z));
+                    placed.Add(new DaggerfallScenePlacedBlock(slot, block, cell.X, cell.Z)
+                    {
+                        IsStartBlock = cell.IsStartingBlock
+                    });
                 }
             }
 

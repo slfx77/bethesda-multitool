@@ -3,26 +3,31 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 
 /// <summary>
-///     What the RMB scene does with one flat record, decided by FALL.EXE's rules for its default state, marker option off and
-///     by day (RE-31, read from FALL.EXE 1.07 and the 1.0 CD and independently verified, 2026-10-08): its role, and for a
-///     drawn flat the TEXTURE record the engine draws, which for the block's own flats of archives 502 to 504 and 510 is the
-///     climate's nature archive (<see cref="DaggerfallRmbClimate.NatureArchive" />).
+///     What the RMB scene does with one flat record, decided by FALL.EXE's rules for its default state, marker option off,
+///     by day and entered in play (RE-31, read from FALL.EXE 1.07 and the 1.0 CD and independently verified, 2026-10-08;
+///     the person objects by B5, 2026-10-09): its role, and for a drawn flat the TEXTURE record the engine draws, which for
+///     the block's own flats of archives 502 to 504 and 510 is the climate's nature archive
+///     (<see cref="DaggerfallRmbClimate.NatureArchive" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         A block-level (misc) flat, in the loader's order (sub_1e928, <see cref="MiscEvidence" />): a non-zero word at
-///         +0xE makes it a separate object and zeroes its texture (<see cref="DaggerfallRmbSceneFlatRole.Person" />); else
+///         +0xE makes it a kind-8 person object of its own texture at its own position and zeroes the flat's texture
+///         (<see cref="DaggerfallRmbSceneFlatRole.Person" />); the person is drawn like a misc flat (mode 4, scale base
+///         0x100, brightness 0) unless its texture word is 0 or 0xFFFF (<see cref="SkippedWord" />), and the scene's default
+///         state shows every person (<see cref="DaggerfallPersonFlats" />: the FLATS.CFG gate hides none there). Else
 ///         archives 502 to 504 and 510 become the nature archive with the record masked to 6 bits; then the draw loop skips
 ///         texture words 0 and 0xFFFF and draws TEXTURE.199 only with the marker option. TEXTURE.210 flats carry a night
 ///         light whose height is read from record (texture word &amp; 0x31) (<see cref="NightLightRecord" />), which by day
-///         is not lit.
+///         is not lit; a person of TEXTURE.210 would carry none.
 ///     </para>
 ///     <para>
 ///         A sub-block flat (sub_84a7c, <see cref="SubBlockEvidence" />): TEXTURE.199 goes to sub_849e4, which creates an
 ///         object at the composed point only for (record &amp; 0x1F) in 10, 11, 15, 16, 18 and 19
-///         (<see cref="MarkerObject" />), and the draw loop draws it only with the marker option; any other archive passes a
-///         property-table gate (sub_504d8, not modeled: it zeroes the texture when the archive's property byte 6 has bit 1
-///         and the run-time word [0x195BF8] has bit 2) and is drawn, TEXTURE.210 at full brightness with a light.
+///         (<see cref="MarkerObject" />), and the draw loop draws it only with the marker option; any other archive passes
+///         the FLATS.CFG gate (sub_504d8: it zeroes the texture when FLATS.CFG gives it the '?' flag and the options word
+///         [[0x195BF8]] has bit 2, DAGGER.GRD or a save-load build, B5; the default state hides nothing, so it is not
+///         modeled) and is drawn, TEXTURE.210 at full brightness with a light.
 ///     </para>
 /// </remarks>
 /// <param name="Role">What the engine does with the flat.</param>
@@ -39,8 +44,8 @@ internal sealed record DaggerfallRmbSceneFlatPlan(
     bool MarkerObject,
     int? NightLightRecord)
 {
-    /// <summary>The rule the plans follow.</summary>
-    public const string RuleId = "bmt.daggerfall.rmb.flat-roles/1";
+    /// <summary>The rule the plans follow (2 since B12: a person object is drawn).</summary>
+    public const string RuleId = "bmt.daggerfall.rmb.flat-roles/2";
 
     /// <summary>The TEXTURE set of the editor markers.</summary>
     public const int EditorArchive = DaggerfallSceneFlats.EditorArchive;
@@ -51,8 +56,9 @@ internal sealed record DaggerfallRmbSceneFlatPlan(
     /// <summary>The evidence of a block-level flat's plan.</summary>
     public const string MiscEvidence =
         "read from FALL.EXE 1.07 and the 1.0 CD (RE-31, verified V7/V8): sub_1e928 (0x1EAB2..0x1EBF9) moves each block flat " +
-        "to (X0 + x, H + y, Z0 + z); a non-zero word at +0xE hands it to sub_845f1 as a separate object (texture and that " +
-        "word passed, not read) and zeroes its texture (75 retail flats); archives 502, 503, 504 and 510 become " +
+        "to (X0 + x, H + y, Z0 + z); a non-zero word at +0xE hands it to sub_845f1, which makes a kind-8 person of the " +
+        "flat's texture at that position, drawn like a misc flat (B5, " + DaggerfallPersonFlats.RuleId + "), and zeroes " +
+        "the flat's texture (75 retail flats); archives 502, 503, 504 and 510 become " +
         "([0x1A94D0] << 7) + (texture & 0x3F), the climate's nature archive (10 retail flats, all 504); a TEXTURE.210 flat " +
         "gets +0x10 = min(height of record (texture & 0x31), 255), the night light's height (2,138 of the 2,145 retail " +
         "210 flats change record under the mask); the draw loop (0x83D3F..0x83EC1) skips texture words 0 and 0xFFFF, draws " +
@@ -64,14 +70,22 @@ internal sealed record DaggerfallRmbSceneFlatPlan(
         "read from FALL.EXE 1.07 and the 1.0 CD (RE-31, verified V9): sub_84a7c (0x84CEF..0x84D8F) turns a sub-block " +
         "flat's (x, z) by the sub-block's yaw through sub_8302d (the model-offset turn) and adds (X0 + slot.x, H - 6, " +
         "Z0 - slot.z); TEXTURE.199 goes to sub_849e4, which creates an object only for (record & 0x1F) in 10, 11, 15, 16, " +
-        "18, 19; other archives pass the property-table gate sub_504d8; the kind-0x2B draw loop (0x83A45..0x83B39) skips " +
+        "18, 19; other archives pass the FLATS.CFG gate sub_504d8 (B5: '?' and options bit 2, which the default state " +
+        "lacks); the kind-0x2B draw loop (0x83A45..0x83B39) skips " +
         "texture words 0 and 0xFFFF, draws TEXTURE.199 only with the marker option, and draws the rest as mode-4 billboards " +
         "at the composed point, TEXTURE.210 at full brightness 0x3F with a light at (X, Y - 16, Z) of radius +0xE & 0xFF";
 
     private static readonly int[] ObjectMarkerRecords = [10, 11, 15, 16, 18, 19];
 
-    /// <summary>Whether the flat is drawn as a billboard.</summary>
-    public bool IsDrawn => Role == DaggerfallRmbSceneFlatRole.Drawn;
+    /// <summary>
+    ///     For a person, whether its texture word is 0 or 0xFFFF, which sub_830c7's kind-8 branch skips (B5); no retail
+    ///     person carries one.
+    /// </summary>
+    public bool SkippedWord { get; init; }
+
+    /// <summary>Whether the flat (or the person object it becomes) is drawn as a billboard.</summary>
+    public bool IsDrawn => Role == DaggerfallRmbSceneFlatRole.Drawn ||
+                           (Role == DaggerfallRmbSceneFlatRole.Person && !SkippedWord);
 
     /// <summary>The plan of a block-level (misc) flat (see the type remarks).</summary>
     /// <param name="flat">The flat record.</param>
@@ -83,8 +97,9 @@ internal sealed record DaggerfallRmbSceneFlatPlan(
         var archive = flat.TextureArchive;
         if (flat.FactionId != 0)
         {
+            // B5: the person takes the flat's own texture word, before any nature remap, and no night light.
             return new DaggerfallRmbSceneFlatPlan(DaggerfallRmbSceneFlatRole.Person, archive, flat.TextureRecord, false,
-                false, null);
+                false, null) { SkippedWord = IsSkipped(flat.TextureBits) };
         }
 
         if (IsNatureArchive(archive))

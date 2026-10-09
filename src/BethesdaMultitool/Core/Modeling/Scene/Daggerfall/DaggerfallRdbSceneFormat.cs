@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using Slfx77.Multitool.Core.Models.Catalog;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
@@ -5,8 +6,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The static description of the Daggerfall dungeon block scene reader, <c>bmt.daggerfall.rdb</c> (cut-2 SCENE-3D plan,
 ///     slice S3): its format id, its source bound and its format metadata, whose admission rules state the dimension
-///     (<see cref="SceneDimension" />), the placement, frame, loaded-list, grid-deletion and flat rules, and what stays
-///     native.
+///     (<see cref="SceneDimension" />), the placement, frame, loaded-list, grid-deletion, flat, person and marker rules,
+///     and what stays native.
 /// </summary>
 internal static class DaggerfallRdbSceneFormat
 {
@@ -73,8 +74,35 @@ internal static class DaggerfallRdbSceneFormat
         "index 0 transparent: FALL.EXE's flat rasterizers skip texel 0); a camera-plane billboard locked about +Y (all " +
         "flats parallel, never toward the camera position); TEXTURE.210 unlit (drawn full bright); a record whose 16-bit " +
         "factor is 0 draws nothing and stays a native row, and a wrapped factor is drawn as the engine computes it, both " +
-        "reported; editor flats (TEXTURE.199, drawn in game only with the 'marker' option) join the default-off editor " +
-        "layer set");
+        "reported; a TEXTURE.199 flat is no billboard (" + DaggerfallRdbMarkers.RuleId + "); a person flat is drawn the " +
+        "same way (" + DaggerfallPersonFlats.RuleId + ")");
+
+    /// <summary>The texture variant rule (shared with the dungeon reader, B5).</summary>
+    public static ModelStaticAdmissionRule TextureVariantRule { get; } = new(DaggerfallTextureVariants.RuleId,
+        "a placed model's textured plane",
+        "drawn from the TEXTURE set FALL.EXE's sub_145CD picks in a dungeon: 74 (records 0 to 2) as the climate's digit x " +
+        "100 + 74, 168 as digit x 100 + 68, and 119, 120, 122, 123 and 124 from the dungeon's five-word table (sub_1478f: " +
+        "srand(location id), Watcom's rand); a dungeon takes its climate from CLIMATE.PAK at its origin, a block read alone " +
+        "the presentation default climate 231 and the game-start table, which keeps 119 to 124; the meshes row states the " +
+        "context");
+
+    /// <summary>The person rule (shared with the dungeon reader, B5).</summary>
+    public static ModelStaticAdmissionRule PersonRule { get; } = new(DaggerfallPersonFlats.RuleId,
+        "a loaded flat outside TEXTURE.199 whose byte +0xA is 0x1D",
+        "the kind-8 person FALL.EXE makes of it (sub_845f1), drawn like every RDB flat, so it stays the flat's " +
+        "billboard; kept as well in the " + DaggerfallSceneNativeState.PersonsKind + " row with its faction (byte +4 | " +
+        "byte +5 << 8) and what FLATS.CFG's '?' gate would do; the scene shows the default state, where the gate hides " +
+        "nobody (it hides a '?' person under DAGGER.GRD and when the dungeon is built while a save loads); byte +0xA is " +
+        "no action");
+
+    /// <summary>The marker rule (shared with the dungeon reader): TEXTURE.199 flats as marker rows (B5).</summary>
+    public static ModelStaticAdmissionRule MarkerRule { get; } = new(DaggerfallRdbMarkers.RuleId,
+        "a TEXTURE.199 flat (the set its own header names \" Editor Requred Flats\")",
+        "kept in the " + DaggerfallSceneNativeState.MarkersKind + " row with its role (start, quest, random or fixed " +
+        "monster, treasure, random flat or plain), its fields, its positions and, in a dungeon, its serial, and drawn as " +
+        "nothing: FALL.EXE makes it a kind-0x22 object drawn only with the 'marker' option; a record-10 flat outside the " +
+        "dungeon's start slot is no object at all and keeps only its flats row; a block read alone keeps its record-10 " +
+        "flat as a start marker and says why (no grid entry)");
 
     /// <summary>The light rule (shared with the dungeon reader).</summary>
     public static ModelStaticAdmissionRule LightRule { get; } = new("bmt.daggerfall.rdb.lights",
@@ -83,7 +111,8 @@ internal static class DaggerfallRdbSceneFormat
 
     /// <summary>The action rule (shared with the dungeon reader).</summary>
     public static ModelStaticAdmissionRule ActionRule { get; } = new("bmt.daggerfall.rdb.actions",
-        "an action chained from a model, or a flat's action byte and link",
+        "an action chained from a model, or a flat's action byte and link (not a TEXTURE.199 marker's byte, nor a " +
+        "person's 0x1D)",
         "kept as a native row (axis, duration, magnitude, flags and the linked object) until Shared's SceneMarker " +
         "(SA-L2) exists; the action never moves its model");
 
@@ -101,7 +130,10 @@ internal static class DaggerfallRdbSceneFormat
             FrameRule,
             LoadedListsRule,
             GridDeletionRule,
+            TextureVariantRule,
             FlatRule,
+            PersonRule,
+            MarkerRule,
             LightRule,
             ActionRule,
             BlockStateRule

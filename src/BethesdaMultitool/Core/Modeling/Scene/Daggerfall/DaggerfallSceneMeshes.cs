@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models;
@@ -27,7 +28,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         (<see cref="DaggerfallSceneTextureCodec" />) and <c>bmt.game=daggerfall</c>: an RDB block places only Daggerfall
 ///         meshes. The companion source answers ARCH3D.BSA's container facts, so the record's object id reaches the reader
 ///         (its packed-UV unfold gate and its name) exactly as <c>mesh info ARCH3D.BSA -e &lt;id&gt;</c> sees it. A record
-///         the reader refuses stays unresolved with the reader's message.
+///         the reader refuses stays unresolved with the reader's message. Every mesh is read in the scene's texture context
+///         (<see cref="Variants" />, B5), so its planes draw the TEXTURE sets FALL.EXE's sub_145CD picks for that scene.
 ///     </para>
 ///     <para>
 ///         The placement shape is the document without its native rows and diagnostics
@@ -53,10 +55,11 @@ internal sealed class DaggerfallSceneMeshes
     /// <param name="sceneName">The block's or dungeon's name, quoted in each mesh's game evidence.</param>
     /// <param name="context">The scene's read context (resolver, purpose, native detail, options).</param>
     /// <param name="codec">The pixel codec the mesh reads use (a spy in tests).</param>
+    /// <param name="variants">The scene's texture context (B5).</param>
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
     public DaggerfallSceneMeshes(ModelSourceItem owner, string sceneName, ModelReadContext context,
-        IXnGineTextureCodec codec, CancellationToken cancellationToken)
-        : this(owner, context, codec, DungeonEvidence(sceneName), cancellationToken)
+        IXnGineTextureCodec codec, DaggerfallTextureVariants variants, CancellationToken cancellationToken)
+        : this(owner, context, codec, DungeonEvidence(sceneName), variants, cancellationToken)
     {
     }
 
@@ -68,17 +71,20 @@ internal sealed class DaggerfallSceneMeshes
     /// <param name="context">The scene's read context (resolver, purpose, native detail, options).</param>
     /// <param name="codec">The pixel codec the mesh reads use (a spy in tests).</param>
     /// <param name="gameEvidence">The <c>bmt.game-evidence</c> text every mesh read takes.</param>
+    /// <param name="variants">The scene's texture context (B5).</param>
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
     public DaggerfallSceneMeshes(ModelSourceItem owner, ModelReadContext context, IXnGineTextureCodec codec,
-        string gameEvidence, CancellationToken cancellationToken)
+        string gameEvidence, DaggerfallTextureVariants variants, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentNullException.ThrowIfNull(gameEvidence);
+        ArgumentNullException.ThrowIfNull(variants);
         _owner = owner;
         _context = context;
         _codec = codec;
+        Variants = variants;
         _cancellationToken = cancellationToken;
         _options = new Dictionary<string, string>(context.AppOptions, StringComparer.Ordinal)
         {
@@ -89,6 +95,9 @@ internal sealed class DaggerfallSceneMeshes
 
     /// <summary>Every id resolved so far, in first-use order.</summary>
     public IReadOnlyList<DaggerfallSceneMesh> Resolved => _order;
+
+    /// <summary>The scene's texture context every mesh is read in (B5).</summary>
+    public DaggerfallTextureVariants Variants { get; }
 
     /// <summary>Resolves one id once (see the type remarks).</summary>
     /// <param name="id">The ARCH3D object id.</param>
@@ -164,7 +173,7 @@ internal sealed class DaggerfallSceneMeshes
             var context = new ModelReadContext(item, input, _context.CacheScope, _context.NativeDetail, _options,
                 _context.CompanionResolver, _context.Purpose);
             var reader = new XnGineModelReader(new DaggerfallSceneTextureCodec(_codec, _cancellationToken),
-                DaggerfallSceneMemory.MeshCompanionAllowance);
+                DaggerfallSceneMemory.MeshCompanionAllowance, Variants);
             read = reader.Read(item, context, _cancellationToken);
             _cancellationToken.ThrowIfCancellationRequested();
         }

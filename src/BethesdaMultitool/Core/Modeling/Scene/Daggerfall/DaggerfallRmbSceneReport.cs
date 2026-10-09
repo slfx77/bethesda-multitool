@@ -8,9 +8,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The RMB exterior scene's own diagnostics (cut-2 SCENE-3D plan, slice S4), counted over every placed block: what is
 ///     placed, what resolves to nothing, how the flats, the ground and the scenery are drawn, what FALL.EXE does not draw
-///     in its default state (editor markers, person flats, skipped texture words), every part of the exterior the scene
-///     keeps native (interiors) and every placement rule that stays approximate (the flat ground plane), each said plainly
-///     with its count.
+///     in its default state (editor markers, skipped texture words), the person objects it draws and what would hide them
+///     (B5), every part of the exterior the scene keeps native (interiors) and every placement rule that stays approximate
+///     (the flat ground plane), each said plainly with its count.
 /// </summary>
 internal static class DaggerfallRmbSceneReport
 {
@@ -20,16 +20,18 @@ internal static class DaggerfallRmbSceneReport
     /// <param name="scene">The composed document (for the image census).</param>
     /// <param name="ground">The scene's ground.</param>
     /// <param name="climate">The scene's climate set.</param>
+    /// <param name="flatsConfig">The FLATS.CFG the scene's persons were looked up in.</param>
     /// <returns>The diagnostics.</returns>
     public static List<SceneDiagnostic> Diagnostics(List<DaggerfallRmbSceneResolvedBlock> resolved,
         IReadOnlyList<DaggerfallSceneFlat> flats, ModelDocument scene, DaggerfallRmbSceneGroundResult ground,
-        DaggerfallRmbClimate climate)
+        DaggerfallRmbClimate climate, DaggerfallFlatsConfigLookup flatsConfig)
     {
         ArgumentNullException.ThrowIfNull(resolved);
         ArgumentNullException.ThrowIfNull(flats);
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(ground);
         ArgumentNullException.ThrowIfNull(climate);
+        ArgumentNullException.ThrowIfNull(flatsConfig);
         var tally = Tally.Of(resolved);
         var culture = CultureInfo.InvariantCulture;
         var diagnostics = new List<SceneDiagnostic>();
@@ -38,12 +40,14 @@ internal static class DaggerfallRmbSceneReport
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.NothingPlaced, string.Create(
                 culture,
                 $"the {resolved.Count} placed block(s) place no model or flat: their exterior is their ground and scenery " +
-                $"and what the block row keeps (editor markers, interiors) (retail: 27 of the 920 RMB blocks in FALL.EXE's " +
-                $"default state, 22 of which declare no sub-block, model or flat)")));
+                $"and what the block row keeps (editor markers, interiors) (retail: 22 of the 920 RMB blocks in FALL.EXE's " +
+                $"default state, exactly the 22 that declare no sub-block, model or flat; 27 before B12 drew the person " +
+                $"objects)")));
         }
 
         AddUnresolved(diagnostics, tally, flats, culture);
         AddFlats(diagnostics, tally, flats, culture);
+        AddPersons(diagnostics, tally, flatsConfig, culture);
         AddNative(diagnostics, tally, culture);
         AddGround(diagnostics, tally, ground, climate, culture);
         AddRules(diagnostics, tally, culture);
@@ -103,7 +107,8 @@ internal static class DaggerfallRmbSceneReport
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.FlatPresentation, string.Create(
                 culture,
                 $"{tally.PlacedFlats} flat(s) are billboard quads drawn as FALL.EXE draws RMB flats ({tally.PlacedBlockFlats} " +
-                $"of the blocks' own, {tally.PlacedSubBlockFlats} of sub-blocks; {tally.RemappedFlats} of archives 502 to " +
+                $"of the blocks' own, {tally.PlacedPersons} of them person objects, {tally.PlacedSubBlockFlats} of " +
+                $"sub-blocks; {tally.RemappedFlats} of archives 502 to " +
                 $"504 and 510 drawn from the climate's nature archive; {tally.LightFlats} TEXTURE.210 block flat(s) lit by " +
                 $"day, whose night light is not modeled): {DaggerfallSceneFlats.SizeRule} ({tally.ScaledFlats} carry a " +
                 $"non-zero scale); anchor {DaggerfallSceneFlatStyle.RmbAnchorRule}; facing " +
@@ -122,14 +127,13 @@ internal static class DaggerfallRmbSceneReport
                 $"them only when the marker option is set (RE-31)")));
         }
 
-        if (tally.PersonFlats + tally.SkippedFlats > 0)
+        if (tally.SkippedFlats + tally.SkippedPersons > 0)
         {
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.FlatsNotDrawn, string.Create(
                 culture,
-                $"{tally.PersonFlats} block flat(s) carry a faction word, so FALL.EXE hands each to sub_845f1 as a " +
-                $"separate object (texture and word passed; that routine was not read) and never draws it as a block " +
-                $"flat (retail: 75), and {tally.SkippedFlats} flat(s) carry a texture word of 0 or 0xFFFF, which the draw " +
-                $"loops skip; all are kept in {DaggerfallRmbSceneNativeState.FlatsKind} with their reason")));
+                $"{tally.SkippedFlats} flat(s) carry a texture word of 0 or 0xFFFF, which the draw loops skip, and " +
+                $"{tally.SkippedPersons} person object(s) carry one, which the person draw skips (retail: none of either); " +
+                $"all are kept in {DaggerfallRmbSceneNativeState.FlatsKind} with their reason")));
         }
 
         var frame0 = flats.Where(static flat => flat.IsFrame0).Select(static flat => flat.Name).ToList();
@@ -139,6 +143,40 @@ internal static class DaggerfallRmbSceneReport
                 $"{frame0.Count} flat sprite(s) hold more than frame 0 and show frame 0 (derivation " +
                 $"{XnGineModelTextures.Frame0Recipe}, Degraded in both writers): {string.Join(", ", frame0.Take(16))}")));
         }
+    }
+
+    /// <summary>
+    ///     The person objects (B5, <see cref="DaggerfallPersonFlats" />): how many block flats are persons, how many the
+    ///     scene draws, their factions, and how many FLATS.CFG's gate would hide (or cannot say).
+    /// </summary>
+    private static void AddPersons(List<SceneDiagnostic> diagnostics, Tally tally, DaggerfallFlatsConfigLookup flatsConfig,
+        CultureInfo culture)
+    {
+        if (tally.Persons.Count == 0)
+        {
+            return;
+        }
+
+        var gates = tally.Persons.GroupBy(person => DaggerfallPersonFlats.Gate(flatsConfig, person.TextureArchive,
+            person.TextureRecord)).ToDictionary(static group => group.Key, static group => group.Count());
+        var factions = tally.Persons.Select(static person => person.FactionId).Distinct().Order()
+            .Select(static faction => faction.ToString(CultureInfo.InvariantCulture)).ToList();
+        var unknown = gates.GetValueOrDefault(DaggerfallPersonGate.Unknown) > 0
+            ? string.Create(culture,
+                $"; FLATS.CFG was not read ({flatsConfig.Reason}), so whether the gate would hide " +
+                $"{gates[DaggerfallPersonGate.Unknown]} of them is not known")
+            : string.Empty;
+        diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.Persons, string.Create(culture,
+            $"{tally.Persons.Count} block flat(s) carry a faction word, so FALL.EXE makes each a kind-8 person of the " +
+            $"flat's own texture at the flat's position (sub_845f1) and draws it like a misc flat (mode 4, scale base " +
+            $"0x100, brightness 0, by day and by night); the scene shows {DaggerfallPersonFlats.DefaultState}, so " +
+            $"{tally.PlacedPersons} are drawn as their flats' billboards (factions {string.Join(", ", factions.Take(16))}" +
+            $"{(factions.Count > 16 ? ", ..." : string.Empty)}); {gates.GetValueOrDefault(DaggerfallPersonGate.Parental)} " +
+            $"carry FLATS.CFG's '?' flag and are hidden when DAGGER.GRD exists or when the location is built while a save " +
+            $"loads (the stale options pointer), which the scene does not show (retail: 27 of the 75); " +
+            $"{gates.GetValueOrDefault(DaggerfallPersonGate.Unlisted)} have a texture FLATS.CFG does not list, for which " +
+            $"the gate reads byte 6 of linear address 0{unknown}; kept in {DaggerfallRmbSceneNativeState.PersonsKind} " +
+            $"({DaggerfallPersonFlats.RuleId})")));
     }
 
     private static void AddNative(List<SceneDiagnostic> diagnostics, Tally tally, CultureInfo culture)
@@ -238,7 +276,12 @@ internal static class DaggerfallRmbSceneReport
 
         public int MarkerObjects { get; private set; }
 
-        public int PersonFlats { get; private set; }
+        /// <summary>The block flats with a faction word (the person objects, B5), in block and object order.</summary>
+        public List<DaggerfallRmbFlat> Persons { get; } = [];
+
+        public int PlacedPersons { get; private set; }
+
+        public int SkippedPersons { get; private set; }
 
         public int SkippedFlats { get; private set; }
 
@@ -346,7 +389,15 @@ internal static class DaggerfallRmbSceneReport
                     MarkerObjects += plan.MarkerObject ? 1 : 0;
                     break;
                 case DaggerfallRmbSceneFlatRole.Person:
-                    PersonFlats++;
+                    Persons.Add(flat);
+                    if (!plan.IsDrawn)
+                    {
+                        SkippedPersons++;
+                        break;
+                    }
+
+                    PlacedPersons += block.Flats[entry.Ordinal] is { IsResolved: true } ? 1 : 0;
+                    AddDrawnFlat(block.Flats[entry.Ordinal], plan, false);
                     break;
                 case DaggerfallRmbSceneFlatRole.Skipped:
                     SkippedFlats++;

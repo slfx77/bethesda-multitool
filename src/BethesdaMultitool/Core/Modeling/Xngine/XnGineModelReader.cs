@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Xngine;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
@@ -58,6 +59,7 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
 
     private readonly IXnGineTextureCodec _codec;
     private readonly long _companionAllowanceBytes;
+    private readonly DaggerfallTextureVariants? _variants;
 
     /// <summary>Creates the reader with the production codec and the 64 MiB companion allowance.</summary>
     public XnGineModelReader()
@@ -69,11 +71,25 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
     /// <param name="codec">Every pixel operation the reader performs.</param>
     /// <param name="companionAllowanceBytes">The most companion bytes one read loads.</param>
     internal XnGineModelReader(IXnGineTextureCodec codec, long companionAllowanceBytes)
+        : this(codec, companionAllowanceBytes, null)
+    {
+    }
+
+    /// <summary>
+    ///     Creates the reader with a given codec, companion allowance and the context a Daggerfall mesh is placed in (a
+    ///     Daggerfall scene's, B5): its textured keys draw the sets <see cref="DaggerfallTextureVariants.Archive" /> picks.
+    /// </summary>
+    /// <param name="codec">Every pixel operation the reader performs.</param>
+    /// <param name="companionAllowanceBytes">The most companion bytes one read loads.</param>
+    /// <param name="variants">The context, or null to keep every stored set (a mesh read alone).</param>
+    internal XnGineModelReader(IXnGineTextureCodec codec, long companionAllowanceBytes,
+        DaggerfallTextureVariants? variants)
     {
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(companionAllowanceBytes);
         _codec = codec;
         _companionAllowanceBytes = companionAllowanceBytes;
+        _variants = variants;
     }
 
     /// <inheritdoc />
@@ -144,7 +160,10 @@ public sealed class XnGineModelReader : IModelSourceReader, IModelSourceFormatMe
             mesh.PointListOffset);
         var (keys, _) = XnGineModelGeometry.PrimitiveKeys(mesh, planes);
         var textures = XnGineModelTextures.Resolve(new XnGineTextureRequest(item, context, identity.Game, container, keys,
-            XnGineTextureMode.BindImages, _codec, _companionAllowanceBytes), cancellationToken);
+            XnGineTextureMode.BindImages, _codec, _companionAllowanceBytes)
+        {
+            Variants = identity.Game == BethesdaGame.Daggerfall ? _variants : null
+        }, cancellationToken);
         diagnostics.AddRange(textures.Diagnostics);
         var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain, textures.SizeOf, cancellationToken);
         var tiling = mesh.Tiling();

@@ -14,8 +14,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <remarks>
 ///     <para>
 ///         Layout (the one <see cref="DaggerfallMapsFile" /> reads, measured on all 4,232 retail dungeons): a u32 door
-///         count; six bytes per door (undecoded building links); a 112-byte location header whose u16 at +33 is the
-///         dungeon's own location id and whose 32 bytes at +71 are its NUL-terminated name; a 17-byte dungeon header whose
+///         count; six bytes per door (undecoded building links); a 112-byte location header whose int32s at +7 and +15 are
+///         the dungeon's X and Z as stored, whose u32 at +31 is the dungeon
+///         root object's serial (FALL.EXE's object header +0x1F; its high word, the u16 at +33, is the dungeon's own location
+///         id) and whose 32 bytes at +71 are its NUL-terminated name; a 17-byte dungeon header whose
 ///         u16 at +10 is the used block count; then a FIXED 32-slot block table of four-byte slots (i8 X, i8 Z, u16 bits:
 ///         block number = bits &amp; 0x3FF, start flag = bits &amp; 0x400, family index = bits &gt;&gt; 11), of which the
 ///         first block-count slots are used. A record is therefore exactly 4 + 6 x doors + 257 bytes; the retail maximum
@@ -52,14 +54,18 @@ internal sealed class DaggerfallDungeonRecord
 
     private const int NameOffset = 71;
     private const int NameBytes = 32;
+    private const int OriginXOffset = 7;
+    private const int OriginZOffset = 15;
+    private const int RootSerialOffset = 31;
     private const int LocationIdOffset = 33;
     private const int BlockCountOffset = 10;
 
-    private DaggerfallDungeonRecord(byte[] bytes, int doorCount, ushort locationId, string name, int blockCount,
-        IReadOnlyList<DaggerfallDungeonBlock> blocks, int nonZeroUnusedSlots)
+    private DaggerfallDungeonRecord(byte[] bytes, int doorCount, uint rootSerial, ushort locationId, string name,
+        int blockCount, IReadOnlyList<DaggerfallDungeonBlock> blocks, int nonZeroUnusedSlots)
     {
         Bytes = bytes;
         DoorCount = doorCount;
+        RootSerial = rootSerial;
         LocationId = locationId;
         Name = name;
         BlockCount = blockCount;
@@ -77,8 +83,24 @@ internal sealed class DaggerfallDungeonRecord
     /// <summary>The door entries the record carries (kept raw).</summary>
     public int DoorCount { get; }
 
-    /// <summary>The location header's own location id.</summary>
+    /// <summary>
+    ///     The dungeon root object's serial, the location header's u32 at +31 (FALL.EXE's object header +0x1F): the base every
+    ///     object serial of the dungeon adds a counter to (<see cref="DaggerfallDungeonSerials" />; Privateer's Hold
+    ///     0xC3820001).
+    /// </summary>
+    public uint RootSerial { get; }
+
+    /// <summary>The location header's own location id (the high word of <see cref="RootSerial" />).</summary>
     public ushort LocationId { get; }
+
+    /// <summary>
+    ///     The location header's X, its int32 at +7, as stored: the engine position FALL.EXE reads CLIMATE.PAK at for the
+    ///     dungeon's texture table (B5; Privateer's Hold 3,590,144).
+    /// </summary>
+    public int OriginX => BinaryPrimitives.ReadInt32LittleEndian(Bytes.AsSpan(HeaderOffset + OriginXOffset));
+
+    /// <summary>The location header's Z, its int32 at +15, as stored (Privateer's Hold 11,187,969).</summary>
+    public int OriginZ => BinaryPrimitives.ReadInt32LittleEndian(Bytes.AsSpan(HeaderOffset + OriginZOffset));
 
     /// <summary>The dungeon's name from its location header.</summary>
     public string Name { get; }
@@ -178,6 +200,7 @@ internal sealed class DaggerfallDungeonRecord
         }
 
         record = new DaggerfallDungeonRecord(bytes, (int)doors,
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(header + RootSerialOffset)),
             BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(header + LocationIdOffset)), name, count, blocks,
             nonZero);
         reason = null;

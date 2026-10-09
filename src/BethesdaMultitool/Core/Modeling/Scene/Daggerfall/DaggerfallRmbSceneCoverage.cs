@@ -21,8 +21,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         kept in the markers row, a skipped texture word or an unresolved sprite,
 ///         <see cref="DaggerfallRmbSceneNativeState.Reason" />); its section-3, people and door records (none on retail) and
 ///         its whole <c>sub:i/interior</c> set are NativeOnly; a <c>sub:i/trailing</c> byte is NativeOnly. The block's own
-///         <c>misc/model:k</c> and <c>misc/flat:k</c> are Typed when placed, NativeOnly otherwise (a marker, a person flat,
-///         a skipped texture word or an unresolved sprite). Nothing is Dropped.
+///         <c>misc/model:k</c> and <c>misc/flat:k</c> are Typed when placed (a person flat too since B12, drawn as the
+///         person object FALL.EXE makes of it), NativeOnly otherwise (a marker, a skipped texture word, a person whose
+///         texture word is skipped, or an unresolved sprite). Nothing is Dropped.
 ///     </para>
 ///     <para>
 ///         A location adds every <c>cell:&lt;k&gt;</c> (Typed when its block is placed, NativeOnly with the block's reason

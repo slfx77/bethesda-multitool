@@ -37,6 +37,14 @@ internal static class DaggerfallDungeonSceneFormat
         "the doors, the location and dungeon headers and the block table",
         "kept in the bmt.daggerfall.dungeon.record native row (raw bytes with full native detail); doors are undecoded");
 
+    /// <summary>The serial rule: the object serials FALL.EXE gives a dungeon's objects (B5).</summary>
+    public static ModelStaticAdmissionRule SerialRule { get; } = new(DaggerfallDungeonSerials.RuleId,
+        "a dungeon whose used slots all resolve to blocks of at least 2 x 2 object lists",
+        "every marker row carries the serial FALL.EXE gives the object: the root serial (the record's u32 at +31) plus " +
+        "counter A from 2, or counter B from 0xFA00 for TEXTURE.199 records 11 and 18, slot by slot: four cells, the " +
+        "loaded lists' objects (j outer, i inner, chain order), then the RDI object; otherwise no serial is given and " +
+        "the rows say why");
+
     /// <summary>The format metadata the catalog and <c>scene info</c> read.</summary>
     public static ModelSourceFormatMetadata Metadata { get; } = new(DisplayName, [Variant], DaggerfallSceneUnits.Units,
         DaggerfallRdbSceneFormat.UnitPolicy,
@@ -47,7 +55,11 @@ internal static class DaggerfallDungeonSceneFormat
             DaggerfallRdbSceneFormat.FrameRule,
             DaggerfallRdbSceneFormat.LoadedListsRule,
             DaggerfallRdbSceneFormat.GridDeletionRule,
+            DaggerfallRdbSceneFormat.TextureVariantRule,
             DaggerfallRdbSceneFormat.FlatRule,
+            DaggerfallRdbSceneFormat.PersonRule,
+            DaggerfallRdbSceneFormat.MarkerRule,
+            SerialRule,
             DaggerfallRdbSceneFormat.LightRule,
             DaggerfallRdbSceneFormat.ActionRule,
             RecordStateRule

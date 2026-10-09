@@ -48,8 +48,8 @@ internal sealed record DaggerfallDungeonSceneResult(WorldSceneDocument Document,
 ///     Builds the scene document of one Daggerfall dungeon: its frame (shared with its map), one instance of the dungeon's
 ///     composed geometry and the start pose. The geometry is the <c>ModelDocument</c> the dungeon scene reader composes
 ///     (<c>bmt.daggerfall.dungeon</c>, owner ruling D2: every model and flat of every block of the grid, textured, the flats
-///     as the engine's billboards, the editor flats in a default-off layer set), which the content provider loads by the
-///     instance's model key, the dungeon's identity, when a view first needs it.
+///     as the engine's billboards, the TEXTURE.199 editor flats as marker rows drawn as nothing, B5), which the content
+///     provider loads by the instance's model key, the dungeon's identity, when a view first needs it.
 /// </summary>
 /// <remarks>
 ///     <para>

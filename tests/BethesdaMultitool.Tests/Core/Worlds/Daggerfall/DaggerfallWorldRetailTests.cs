@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -130,8 +131,8 @@ public sealed class DaggerfallWorldRetailTests
     /// <summary>
     ///     Privateer's Hold: its dungeon entry names its start block; its map holds five blocks and the census's objects by
     ///     category, the start marker at map (1,135, 1,552); its scene opens there, at document 256 (1,135, 1,559, 1,552);
-    ///     its model, through the scene reader and the companions, places 365 models and 186 flats, the start marker's node
-    ///     over the marker's map point.
+    ///     its model, through the scene reader and the companions, places 365 models and 130 flats (its 56 TEXTURE.199 flats
+    ///     are marker rows since B12, no nodes; 186 flat nodes before), the start marker's row over the marker's map point.
     /// </summary>
     [Fact]
     public async Task PrivateersHold_MapSceneAndModel()
@@ -169,11 +170,13 @@ public sealed class DaggerfallWorldRetailTests
 
         Assert.NotNull(model);
         Assert.Equal(365, model.Nodes.Count(static node => IsPlacement(node.Name, "/object:")));
-        Assert.Equal(186, model.Nodes.Count(static node => IsPlacement(node.Name, "/flat:")));
+        Assert.Equal(130, model.Nodes.Count(static node => IsPlacement(node.Name, "/flat:")));
         Assert.True(DaggerfallDungeonLegend.TryDecode(start.Id, out _, out var slot, out var ordinal));
         var name = string.Create(CultureInfo.InvariantCulture, $"block:{slot}/flat:{ordinal}");
-        var node = Assert.Single(model.Nodes, candidate => candidate.Name == name);
-        Assert.True(map.Document.Coordinates.TryFromWorld(node.LocalTransform.Translation, out var point));
+        Assert.DoesNotContain(model.Nodes, candidate => candidate.Name == name);
+        var (position, role) = DaggerfallSceneTestSupport.Marker(model, slot, ordinal);
+        Assert.Equal("Start", role);
+        Assert.True(map.Document.Coordinates.TryFromWorld(position, out var point));
         Assert.Equal(start.Position, point);
     }
 

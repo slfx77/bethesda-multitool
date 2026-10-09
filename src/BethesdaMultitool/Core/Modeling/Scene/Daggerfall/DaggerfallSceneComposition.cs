@@ -61,16 +61,16 @@ internal static class DaggerfallSceneComposition
         return placed.IdentityPrefix + FlatPrefix + ordinal.ToString(CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The placements of every placed object (see the type remarks).</summary>
+    /// <summary>
+    ///     The placements of every placed object (see the type remarks). A TEXTURE.199 marker resolves no sprite
+    ///     (<see cref="DaggerfallRdbMarkers" />), so it places nothing.
+    /// </summary>
     /// <param name="blocks">Every placed block with its resolutions.</param>
-    /// <param name="editorIdentities">Receives the identities of the editor flats' placements.</param>
     /// <returns>The placements in composition order.</returns>
-    public static IReadOnlyList<ModelScenePlacement> Placements(IReadOnlyList<DaggerfallSceneResolvedBlock> blocks,
-        out IReadOnlySet<string> editorIdentities)
+    public static IReadOnlyList<ModelScenePlacement> Placements(IReadOnlyList<DaggerfallSceneResolvedBlock> blocks)
     {
         ArgumentNullException.ThrowIfNull(blocks);
         var placements = new List<ModelScenePlacement>();
-        var editors = new HashSet<string>(StringComparer.Ordinal);
         foreach (var block in blocks)
         {
             var placed = block.Placed;
@@ -83,20 +83,14 @@ internal static class DaggerfallSceneComposition
                         DaggerfallSceneUnits.ModelMatrix(value.XPos, value.YPos, value.ZPos, model.XRotation,
                             model.YRotation, model.ZRotation, placed.GridX, placed.GridZ)));
                 }
-                else if (value.Flat is not null && block.Flats[entry.Ordinal] is { Placement: { } sprite } flat)
+                else if (value.Flat is not null && block.Flats[entry.Ordinal] is { Placement: { } sprite })
                 {
-                    var identity = FlatIdentity(placed, entry.Ordinal);
-                    placements.Add(new ModelScenePlacement(identity, sprite,
+                    placements.Add(new ModelScenePlacement(FlatIdentity(placed, entry.Ordinal), sprite,
                         DaggerfallSceneUnits.FlatMatrix(value.XPos, value.YPos, value.ZPos, placed.GridX, placed.GridZ)));
-                    if (flat.IsEditor)
-                    {
-                        editors.Add(identity);
-                    }
                 }
             }
         }
 
-        editorIdentities = editors;
         return placements;
     }
 

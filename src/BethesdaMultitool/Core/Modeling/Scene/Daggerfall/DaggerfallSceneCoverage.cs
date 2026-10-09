@@ -16,8 +16,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         <c>references</c> (the 750 slots that resolve model ids) are Typed; <c>modelData</c> and <c>objectHeader</c> are
 ///         NativeOnly (kept in the block row); <c>roots</c> is Typed; per object its 25-byte <c>node@&lt;offset&gt;</c> and
 ///         its resource (<c>model@</c>, <c>flat@</c> or <c>light@&lt;offset&gt;</c>) are Typed when the object is placed and
-///         NativeOnly otherwise (an object in a list FALL.EXE never loads among them, and a model it deletes off a
-///         dungeon's grid origin, each with that reason), a light always
+///         NativeOnly otherwise (an object in a list FALL.EXE never loads among them, a model it deletes off a
+///         dungeon's grid origin, and a TEXTURE.199 marker kept as a row, each with that reason), a light always
 ///         NativeOnly until SA-L1; every chained <c>action@&lt;offset&gt;</c> and every
 ///         node of the object header's linked list (<c>unknown@&lt;offset&gt;</c>) is NativeOnly. A resource two nodes share
 ///         is one element, Typed when any of its objects is placed. Bytes no structure points at are not elements.
@@ -185,6 +185,14 @@ internal static class DaggerfallSceneCoverage
         {
             return (resolved.Meshes[entry.Ordinal]?.Reason ?? resolved.SlotReasons[entry.Ordinal] ??
                     "a model that is not placed") + "; kept in " + DaggerfallSceneNativeState.PlacementsKind;
+        }
+
+        if (value.Flat is { } flat && DaggerfallRdbMarkers.IsMarker(flat))
+        {
+            return DaggerfallRdbMarkers.IsCreated(resolved.Placed, flat) is false
+                ? DaggerfallRdbMarkers.NotCreatedNote + "; kept in " + DaggerfallSceneNativeState.FlatsKind
+                : "a TEXTURE.199 marker FALL.EXE draws only with the marker option (" + DaggerfallRdbMarkers.RuleId +
+                  "): kept in " + DaggerfallSceneNativeState.MarkersKind + " and " + DaggerfallSceneNativeState.FlatsKind;
         }
 
         return (resolved.Flats[entry.Ordinal]?.Reason ?? "a flat that is not placed") + "; kept in " +

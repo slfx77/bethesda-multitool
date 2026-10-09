@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The whole-dungeon scene reader and the MAPS.BSA dungeon source on synthetic records: every slot placed at its grid
 ///     cell with Z negated, a block used twice placed twice, its lights' native rows at the same cells, unresolved blocks
-///     kept native, FALL.EXE's grid deletion of 703 and 704 models off the grid origin, and the source's region paths,
-///     exact record bytes and table-entry provenance. Expected values are worked out from the stated rules.
+///     kept native, FALL.EXE's grid deletion of 703 and 704 models off the grid origin, its start marker only in the start
+///     slot and its object serials (B5), and the source's region paths, exact record bytes and table-entry provenance.
+///     Expected values are worked out from the stated rules.
 /// </summary>
 public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
 {
@@ -296,6 +297,164 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
     }
 
     /// <summary>
+    ///     FALL.EXE's start marker and object serials (B5, read and verified on 647 of 647 objects): slot 0 places the 2 x 2
+    ///     block N0000000.RDB at grid (1, 0) WITH the start flag, slot 1 the 2 x 2 block W0000001.RDB at (0, 0) without it,
+    ///     root serial 0xC3820001 (location 50050, low word 1). The record-10 flat is a Start marker in slot 0 only: slot
+    ///     1's sits at the grid origin, so a rule by grid position instead of the flag would swap them. Serials, worked out by
+    ///     hand from the rule: slot 0's four cells take A 2 to 5; its objects in list order (lists 0, 1, 2, 3) take model
+    ///     A 6, the start marker A 7, the record-11 quest marker B 0xFA00, the light A 8, the record-16 monster A 9, the
+    ///     TEXTURE.210 flat A 10, the record-18 quest marker B 0xFA01 and the record-19 treasure A 11; its RDI object A 12;
+    ///     slot 1's cells A 13 to 16, its record-10 flat nothing, its model A 17 and its record-20 flat A 18. So the markers
+    ///     are 0xC3820008, 0xC382FA01, 0xC382000A, 0xC382FA02, 0xC382000C and (slot 1) 0xC3820013; putting records 11 and 18
+    ///     on counter A, dropping the cells or the RDI object, or creating slot 1's record-10 object moves at least one of
+    ///     them. The slot-1 record-10 flat keeps its flats row (no identity, the reason) and no marker row; nothing of a
+    ///     marker is a node, while the models and the TEXTURE.210 flat are placed.
+    /// </summary>
+    [Fact]
+    public void StartMarker_ExistsOnlyInTheStartSlot_AndMarkersCarryFallExesSerials()
+    {
+        var first = new DaggerfallTestBlockBuilder(2, 2);
+        first.Reference(0, DaggerfallSceneTestSupport.MeshName);
+        first.AddModel(0, (100, 0, 100), (0, 0, 0), 0);
+        first.AddFlat(0, (1000, -64, 600), 199, 10);
+        first.AddFlat(0, (10, 0, 10), 199, 11);
+        first.AddLight(1, (5, 5, 5), 50);
+        first.AddFlat(1, (20, 0, 20), 199, 16, 0, 4, 0, 0);
+        first.AddFlat(2, (30, 0, 30), 210, 0);
+        first.AddFlat(3, (40, 0, 40), 199, 18);
+        first.AddFlat(3, (50, 0, 50), 199, 19);
+        var second = new DaggerfallTestBlockBuilder(2, 2);
+        second.Reference(0, DaggerfallSceneTestSupport.MeshName);
+        second.AddFlat(0, (700, -32, 700), 199, 10);
+        second.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        second.AddFlat(1, (60, 0, 60), 199, 20);
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions["N0000000.RDB"] = first.Build();
+        companions["W0000001.RDB"] = second.Build();
+        var record = DaggerfallTestDungeonBuilder.Record("Test Hold",
+            [new Slot(1, 0, 0, 0, true), new Slot(0, 0, 1, 1)], locationId: 0xC382, serialLow: 1);
+        var document = DaggerfallSceneTestSupport.ReadDungeon(record, companions).Document;
+
+        var roots = DefaultRoots(document);
+        Assert.Contains("block:0/object:0", roots);
+        Assert.Contains("block:0/flat:5", roots);
+        Assert.Contains("block:1/object:1", roots);
+        Assert.DoesNotContain(roots, static name => name is "block:0/flat:1" or "block:1/flat:0" or "block:1/flat:2");
+        (int Slot, int Ordinal, string? Role, uint Serial, string? Counter)[] expected =
+        [
+            (0, 1, "Start", 0xC3820008u, "A"), (0, 2, "Quest", 0xC382FA01u, "B"), (0, 4, "FixedMonster", 0xC382000Au, "A"),
+            (0, 6, "Quest", 0xC382FA02u, "B"), (0, 7, "Treasure", 0xC382000Cu, "A"), (1, 2, "RandomFlat", 0xC3820013u, "A")
+        ];
+        Assert.Equal(expected, MarkerRows(document));
+
+        var slotOneFlats = document.NativeStates.Where(static row => row.Kind == DaggerfallSceneNativeState.FlatsKind)
+            .Select(static row => JsonDocument.Parse(row.PayloadJson)).ToList();
+        try
+        {
+            var slotOne = Assert.Single(slotOneFlats, static row => row.RootElement.GetProperty("slot").GetInt32() == 1);
+            var notCreated = slotOne.RootElement.GetProperty("flats")[0];
+            Assert.Equal("Start", notCreated.GetProperty("markerRole").GetString());
+            Assert.Equal(JsonValueKind.Null, notCreated.GetProperty("identity").ValueKind);
+            Assert.Contains("creates no object", notCreated.GetProperty("reason").GetString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            slotOneFlats.ForEach(static row => row.Dispose());
+        }
+
+        var message = Assert.Single(document.Diagnostics,
+                static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.EditorFlats).Message
+            .Resolve(SharedStrings.Create(CultureInfo.InvariantCulture));
+        Assert.StartsWith("6 TEXTURE.199 marker flat(s) (1 Start, 2 Quest, 1 FixedMonster, 1 Treasure, 1 RandomFlat)",
+            message, StringComparison.Ordinal);
+        Assert.Contains("1 record-10 flat(s) outside the dungeon's start slot", message, StringComparison.Ordinal);
+        Assert.Contains(DaggerfallDungeonSerials.RuleId, message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The serials need every used slot's block: with slot 1's block absent the markers keep their rows and roles but no
+    ///     serial, and the row says why; a dungeon whose blocks all resolve but one has a single list across gives none
+    ///     either (its walked lists are not four distinct lists).
+    /// </summary>
+    [Fact]
+    public void Serials_AreNotGiven_WhenASlotIsMissingOrABlockIsTooNarrow()
+    {
+        var block = new DaggerfallTestBlockBuilder(2, 2);
+        block.Reference(0, DaggerfallSceneTestSupport.MeshName);
+        block.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        block.AddFlat(0, (10, 0, 10), 199, 19);
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions["N0000000.RDB"] = block.Build();
+        var missing = DaggerfallTestDungeonBuilder.Record("Test Hold",
+            [new Slot(0, 0, 0, 0, true), new Slot(1, 0, 0, 9)], locationId: 0xC382, serialLow: 1);
+        var narrow = new DaggerfallTestBlockBuilder();
+        narrow.Reference(0, DaggerfallSceneTestSupport.MeshName);
+        narrow.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        companions["W0000001.RDB"] = narrow.Build();
+        var tooNarrow = DaggerfallTestDungeonBuilder.Record("Test Hold",
+            [new Slot(0, 0, 0, 0, true), new Slot(1, 0, 1, 1)], locationId: 0xC382, serialLow: 1);
+
+        foreach (var (record, reason) in new[] { (missing, "place no block"), (tooNarrow, "1 x 1 object lists") })
+        {
+            var document = DaggerfallSceneTestSupport.ReadDungeon(record, companions).Document;
+            var row = Assert.Single(MarkerRows(document));
+            Assert.Equal((0, 1, "Treasure", 0u), (row.Slot, row.Ordinal, row.Role, row.Serial));
+            Assert.Null(row.Counter);
+            using var payload = JsonDocument.Parse(document.NativeStates.First(static state =>
+                state.Kind == DaggerfallSceneNativeState.MarkersKind).PayloadJson);
+            Assert.Contains(reason, payload.RootElement.GetProperty("serials").GetString(), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     The dungeon's texture context (B5): CLIMATE.PAK holds 228 at the record's origin (class 3, digit 4, base 119) and
+    ///     the location id is 50050, so sub_1478f's table is 123, 122, 119, 122, 120 (Watcom's rand seeded with 50050 gives
+    ///     r = 4, 3, 0, 3, 1, restated in DaggerfallTextureVariantsTests) and the mesh's planes draw TEXTURE.122 (stored 120),
+    ///     TEXTURE.468 (stored 168) and TEXTURE.474 (stored 74, record 1); the meshes row states climate 228 and the table.
+    ///     Without CLIMATE.PAK the presentation default 231 applies (digit 3, base 19: 22, 368 and 374), so reading the
+    ///     overlay is what moves them.
+    /// </summary>
+    [Fact]
+    public void Meshes_DrawTheSetsTheDungeonsClimateAndTablePick()
+    {
+        var block = new DaggerfallTestBlockBuilder(2, 2);
+        block.Reference(0, DaggerfallSceneTestSupport.VariantMeshName);
+        block.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        var companions = DaggerfallSceneTestSupport.Companions();
+        companions[DaggerfallSceneTestSupport.VariantMeshName] = DaggerfallSceneTestSupport.VariantMesh();
+        foreach (var archive in new[] { 22, 120, 122, 168, 368, 374, 468, 474 })
+        {
+            companions[string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{archive:D3}")] =
+                DaggerfallSceneTestSupport.Sprites(0, (2, 2), (2, 2));
+        }
+
+        companions["N0000000.RDB"] = block.Build();
+        var record = DaggerfallTestDungeonBuilder.Record("Test Hold", [new Slot(0, 0, 0, 0, true)], locationId: 50050,
+            serialLow: 1);
+
+        var defaulted = DaggerfallSceneTestSupport.ReadDungeon(record, companions).Document;
+        Assert.Superset(new HashSet<string>(["TEXTURE.022#0", "TEXTURE.368#0", "TEXTURE.374#1"], StringComparer.Ordinal),
+            DaggerfallSceneTestSupport.MaterialNames(defaulted));
+
+        companions["CLIMATE.PAK"] = DaggerfallSceneTestSupport.ClimatePak(228);
+        var document = DaggerfallSceneTestSupport.ReadDungeon(record, companions).Document;
+        var names = DaggerfallSceneTestSupport.MaterialNames(document);
+        Assert.Superset(new HashSet<string>(["TEXTURE.122#0", "TEXTURE.468#0", "TEXTURE.474#1"], StringComparer.Ordinal),
+            names);
+        Assert.DoesNotContain("TEXTURE.120#0", names);
+        Assert.DoesNotContain("TEXTURE.022#0", names);
+        using var meshes = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.MeshesKind).PayloadJson);
+        var variants = meshes.RootElement.GetProperty("textureVariants");
+        Assert.Equal(("Dungeon", 228, 4), (variants.GetProperty("environment").GetString(),
+            variants.GetProperty("climate").GetInt32(), variants.GetProperty("digit").GetInt32()));
+        Assert.Equal([123, 122, 119, 122, 120],
+            variants.GetProperty("table").EnumerateArray().Select(static word => word.GetInt32()));
+        Assert.Contains(document.Diagnostics, static diagnostic =>
+            diagnostic.Code == BethesdaMultitool.Core.Modeling.Xngine.XnGineModelDiagnostics.TextureVariant);
+    }
+
+    /// <summary>
     ///     FALL.EXE's model class is C atoi over the first three characters of a slot's text (sub_369A0): 70300 and 70301
     ///     read 703, 70400 reads 704 and 70500 705; " 7030" reads 70 (the space is skipped and only "70" remains), "+7030"
     ///     70, "-70" -70, "07030" 70 (atoi of "070"), "70A00" 70, "7" 7, and a text with no leading digit 0.
@@ -427,6 +586,30 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
                     model.GetProperty("offset").GetInt32(), model.GetProperty("loaded").GetBoolean(),
                     model.GetProperty("deleted").GetBoolean(), model.GetProperty("identity").GetString(),
                     model.GetProperty("reason").GetString()));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    ///     Every marker of the markers rows, in row order: (slot, ordinal, role, serial or 0, counter or null).
+    /// </summary>
+    private static List<(int Slot, int Ordinal, string? Role, uint Serial, string? Counter)> MarkerRows(
+        ModelDocument document)
+    {
+        var rows = new List<(int Slot, int Ordinal, string? Role, uint Serial, string? Counter)>();
+        foreach (var state in document.NativeStates.Where(static row =>
+                     row.Kind == DaggerfallSceneNativeState.MarkersKind))
+        {
+            using var json = JsonDocument.Parse(state.PayloadJson);
+            var slot = json.RootElement.GetProperty("slot").GetInt32();
+            foreach (var marker in json.RootElement.GetProperty("markers").EnumerateArray())
+            {
+                var serial = marker.GetProperty("serial");
+                rows.Add((slot, marker.GetProperty("ordinal").GetInt32(), marker.GetProperty("role").GetString(),
+                    serial.ValueKind == JsonValueKind.Null ? 0u : serial.GetUInt32(),
+                    marker.GetProperty("counter").GetString()));
             }
         }
 

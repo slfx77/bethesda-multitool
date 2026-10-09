@@ -18,13 +18,31 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     <para>
 ///         The document: the composition under the reader's format id and the scene's name, with the meshes' units and
 ///         basis, the source's path and SHA-256 as provenance, the composed nodes, meshes, materials, images, palettes and
-///         extras, the five default-off include layer sets (<see cref="SceneLayerKinds" />: <c>scene.editor</c> holds the
-///         helper roots of the editor flats' placements, the other four are empty, lights and actions staying native rows
-///         until SA-L1 and SA-L2), each distinct placed document's native rows and diagnostics once (re-targeted through its
-///         first placement), and the scene's own rows (<see cref="DaggerfallSceneNativeState" />) and diagnostics
-///         (<see cref="DaggerfallSceneDiagnostics" />). No reflected-face rule is declared: the placed documents declare
-///         none, and nothing is reflected, every placement being a rotation in the scene's proper frame
-///         (<see cref="DaggerfallSceneUnits.FrameEvidence" />).
+///         extras, the five default-off include layer sets (<see cref="SceneLayerKinds" />, all empty: the TEXTURE.199
+///         markers, lights and actions are native rows, the lights and actions until SA-L1 and SA-L2), each distinct placed
+///         document's native rows and diagnostics once (re-targeted through its first placement), and the scene's own rows
+///         (<see cref="DaggerfallSceneNativeState" />) and diagnostics (<see cref="DaggerfallSceneDiagnostics" />). No
+///         reflected-face rule is declared: the placed documents declare none, and nothing is reflected, every placement
+///         being a rotation in the scene's proper frame (<see cref="DaggerfallSceneUnits.FrameEvidence" />).
+///     </para>
+///     <para>
+///         A TEXTURE.199 flat is no billboard (<see cref="DaggerfallRdbMarkers" />, B5): FALL.EXE turns it into a kind-0x22
+///         marker object drawn only with the <c>marker</c> option, so the scene resolves no sprite for it (TEXTURE.199 is
+///         never read) and keeps it in the markers row (<see cref="DaggerfallSceneNativeState.MarkersKind" />) with its role,
+///         its positions and, in a dungeon, its serial (<see cref="DaggerfallDungeonSerials" />). A record-10 flat outside the
+///         dungeon's start slot is no marker at all (FALL.EXE creates no object) and keeps only its flats row, with the
+///         reason; a block read alone keeps its record-10 flat as a start marker and says why.
+///     </para>
+///     <para>
+///         Every mesh is read in the scene's texture context (<see cref="DaggerfallSceneInputs.TextureVariants" />, B5): its
+///         planes draw the TEXTURE sets FALL.EXE's sub_145CD picks in a dungeon of that climate and table, which the meshes
+///         row states (<see cref="DaggerfallSceneNativeState.MeshesKind" />).
+///     </para>
+///     <para>
+///         A flat outside TEXTURE.199 whose byte +0xA is 0x1D is a person object (<see cref="DaggerfallPersonFlats" />, B5):
+///         FALL.EXE draws it like every other RDB flat, so it stays the flat's billboard, and the scene adds a persons row
+///         (<see cref="DaggerfallSceneNativeState.PersonsKind" />) with its faction and what FLATS.CFG's gate would do, for
+///         which it reads FLATS.CFG once, only when a loaded person exists; its byte +0xA is no action.
 ///     </para>
 ///     <para>
 ///         An object in a list FALL.EXE never loads (<see cref="DaggerfallSceneBlock.LoadedListsRuleId" />) resolves
@@ -63,7 +81,8 @@ internal static class DaggerfallSceneReading
         ArgumentNullException.ThrowIfNull(sceneRows);
         ArgumentNullException.ThrowIfNull(extraDiagnostics);
         var prePass = DaggerfallSceneMemory.Measure(inputs.Placed, inputs.BlocksAreTheSource, cancellationToken);
-        var meshes = new DaggerfallSceneMeshes(item, inputs.Name, context, codec, cancellationToken);
+        var meshes = new DaggerfallSceneMeshes(item, inputs.Name, context, codec, inputs.TextureVariants,
+            cancellationToken);
         var flats = new DaggerfallSceneFlats(item, context, codec,
             prePass.DistinctFlatArchives * DaggerfallSceneMemory.TextureFileBound + DaggerfallSceneMemory.PaletteAllowance,
             cancellationToken);
@@ -74,7 +93,7 @@ internal static class DaggerfallSceneReading
             resolved.Add(Resolve(placed, meshes, flats, cancellationToken));
         }
 
-        var placements = DaggerfallSceneComposition.Placements(resolved, out var editorIdentities);
+        var placements = DaggerfallSceneComposition.Placements(resolved);
         if (placements.Count == 0)
         {
             var objects = inputs.Placed.Sum(static placed => placed.Block.Objects.Count);
@@ -85,8 +104,12 @@ internal static class DaggerfallSceneReading
 
         var composed = DaggerfallSceneComposition.Compose(inputs.Name, placements, item.Reference.ToString(),
             cancellationToken);
-        var document = Restate(item, context, inputs, composed, resolved, meshes.Resolved, flats.Resolved,
-            editorIdentities, sceneRows, extraDiagnostics, cancellationToken);
+        var flatsConfig = resolved.Any(static block => block.Placed.Block.Objects.Any(entry =>
+            entry.Object.Flat is { } flat && DaggerfallPersonFlats.IsRdbPerson(flat) && block.Placed.Block.IsLoaded(entry)))
+            ? DaggerfallPersonFlats.ReadConfig(item, context, cancellationToken)
+            : DaggerfallFlatsConfigLookup.NotNeeded;
+        var document = Restate(item, context, inputs, composed, resolved, meshes.Resolved, flats.Resolved, sceneRows,
+            extraDiagnostics, flatsConfig, cancellationToken);
         return (document, resolved);
     }
 
@@ -161,8 +184,9 @@ internal static class DaggerfallSceneReading
                     reasons[entry.Ordinal] = reason;
                 }
             }
-            else if (entry.Object.Flat is { } flat)
+            else if (entry.Object.Flat is { } flat && !DaggerfallRdbMarkers.IsMarker(flat))
             {
+                // A TEXTURE.199 marker is no billboard (DaggerfallRdbMarkers): it resolves no sprite and keeps its rows.
                 objectFlats[entry.Ordinal] = flats.Resolve(flat.TextureArchive, flat.TextureRecord);
             }
         }
@@ -173,8 +197,8 @@ internal static class DaggerfallSceneReading
     private static ModelDocument Restate(ModelSourceItem item, ModelReadContext context, DaggerfallSceneInputs inputs,
         ModelCompositionResult composed, IReadOnlyList<DaggerfallSceneResolvedBlock> resolved,
         IReadOnlyList<DaggerfallSceneMesh> meshes, IReadOnlyList<DaggerfallSceneFlat> flats,
-        IReadOnlySet<string> editorIdentities, IReadOnlyList<SceneNativeState> sceneRows,
-        IReadOnlyList<SceneDiagnostic> extraDiagnostics, CancellationToken cancellationToken)
+        IReadOnlyList<SceneNativeState> sceneRows, IReadOnlyList<SceneDiagnostic> extraDiagnostics,
+        DaggerfallFlatsConfigLookup flatsConfig, CancellationToken cancellationToken)
     {
         var culture = CultureInfo.InvariantCulture;
         var scene = composed.Document;
@@ -265,13 +289,19 @@ internal static class DaggerfallSceneReading
             cancellationToken.ThrowIfCancellationRequested();
             native.Add(DaggerfallSceneNativeState.Placements(block));
             native.Add(DaggerfallSceneNativeState.Flats(block));
+            native.Add(DaggerfallSceneNativeState.Markers(block, inputs.Serials));
+            if (DaggerfallSceneNativeState.Persons(block, flatsConfig) is { } persons)
+            {
+                native.Add(persons);
+            }
+
             native.Add(DaggerfallSceneNativeState.Lights(block));
             native.Add(DaggerfallSceneNativeState.Actions(block));
         }
 
-        native.Add(DaggerfallSceneNativeState.Meshes(meshRows));
+        native.Add(DaggerfallSceneNativeState.Meshes(meshRows, inputs.TextureVariants));
 
-        var sceneDiagnostics = SceneDiagnostics(resolved, flats, scene, editorIdentities.Count, culture);
+        var sceneDiagnostics = SceneDiagnostics(resolved, flats, scene, inputs.Serials, flatsConfig, culture);
         sceneDiagnostics.InsertRange(0, extraDiagnostics);
         var diagnostics = new List<SceneDiagnostic>(scene.Diagnostics);
         if (diagnostics.Count + placedDiagnostics.Count + sceneDiagnostics.Count + 1 <= ModelDocument.MaximumDiagnostics)
@@ -295,9 +325,9 @@ internal static class DaggerfallSceneReading
         }
 
         diagnostics.AddRange(sceneDiagnostics);
-        var editorMembers = DaggerfallSceneComposition.HelperRoots(composed, editorIdentities);
-        var layerSets = SceneLayerKinds.CreateLayerSets(kind =>
-            string.Equals(kind, SceneLayerKinds.Editor, StringComparison.Ordinal) ? editorMembers : []);
+
+        // Every include set is empty: the TEXTURE.199 markers are native rows, not nodes (DaggerfallRdbMarkers).
+        var layerSets = SceneLayerKinds.CreateLayerSets(static _ => []);
         return new ModelDocument(inputs.FormatId, scene.Name, scene.Scenes, scene.Nodes, scene.Meshes,
             materials: scene.Materials, images: scene.Images, samplers: scene.Samplers, animations: scene.Animations,
             defaultSceneIndex: scene.DefaultSceneIndex, sourceIdentity: item.Reference.ToString(),
@@ -311,7 +341,8 @@ internal static class DaggerfallSceneReading
     }
 
     private static List<SceneDiagnostic> SceneDiagnostics(IReadOnlyList<DaggerfallSceneResolvedBlock> resolved,
-        IReadOnlyList<DaggerfallSceneFlat> flats, ModelDocument scene, int editorPlacements, CultureInfo culture)
+        IReadOnlyList<DaggerfallSceneFlat> flats, ModelDocument scene, DaggerfallDungeonSerials? serials,
+        DaggerfallFlatsConfigLookup flatsConfig, CultureInfo culture)
     {
         var diagnostics = new List<SceneDiagnostic>();
         var slotFailures = 0;
@@ -338,7 +369,11 @@ internal static class DaggerfallSceneReading
                     lights++;
                 }
 
-                if (value.Model?.Action is not null || (value.Flat is { } flatAction && flatAction.Action != 0))
+                // A marker's byte +0xA is its creature payload's +0x24 (DaggerfallRdbMarkers.RoleEvidence) and a person's
+                // 0x1D marks the person (DaggerfallPersonFlats): neither is an action.
+                if (value.Model?.Action is not null || (value.Flat is { } flatAction && flatAction.Action != 0 &&
+                                                        !DaggerfallRdbMarkers.IsMarker(flatAction) &&
+                                                        !DaggerfallPersonFlats.IsRdbPerson(flatAction)))
                 {
                     actions++;
                 }
@@ -395,7 +430,7 @@ internal static class DaggerfallSceneReading
                         }
                     }
                 }
-                else if (value.Flat is not null)
+                else if (value.Flat is { } flatValue && !DaggerfallRdbMarkers.IsMarker(flatValue))
                 {
                     if (block.Flats[entry.Ordinal] is { IsResolved: true } flat)
                     {
@@ -486,12 +521,14 @@ internal static class DaggerfallSceneReading
                 $"excepted, drawn full bright)")));
         }
 
-        if (editorPlacements > 0)
+        if (MarkerDiagnostic(resolved, serials, culture) is { } markers)
         {
-            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.EditorFlats, string.Create(culture,
-                $"{editorPlacements} editor flat(s) (TEXTURE.199, whose own header names the set \" Editor Requred " +
-                $"Flats\") are placed in the default-off {SceneLayerKinds.LayerId(SceneLayerKinds.Editor)} layer set; " +
-                $"--include editor draws them")));
+            diagnostics.Add(markers);
+        }
+
+        if (PersonDiagnostic(resolved, flatsConfig, culture) is { } persons)
+        {
+            diagnostics.Add(persons);
         }
 
         var frame0 = flats.Where(static flat => flat.IsFrame0).Select(static flat => flat.Name).ToList();
@@ -528,5 +565,111 @@ internal static class DaggerfallSceneReading
         }
 
         return diagnostics;
+    }
+
+    /// <summary>
+    ///     The TEXTURE.199 marker diagnostic (<see cref="DaggerfallRdbMarkers" />): how many loaded markers the scene keeps as
+    ///     rows, by role, how many record-10 flats FALL.EXE creates no object for, how many start markers of a block read
+    ///     alone it keeps, and whether their serials are known; null when the scene holds no TEXTURE.199 flat.
+    /// </summary>
+    private static SceneDiagnostic? MarkerDiagnostic(IReadOnlyList<DaggerfallSceneResolvedBlock> resolved,
+        DaggerfallDungeonSerials? serials, CultureInfo culture)
+    {
+        var roles = new SortedDictionary<DaggerfallRdbMarkerRole, int>();
+        var notCreated = 0;
+        var aloneStarts = 0;
+        foreach (var block in resolved)
+        {
+            foreach (var entry in block.Placed.Block.Objects)
+            {
+                if (entry.Object.Flat is not { } flat || !DaggerfallRdbMarkers.IsMarker(flat) ||
+                    !block.Placed.Block.IsLoaded(entry))
+                {
+                    continue;
+                }
+
+                var created = DaggerfallRdbMarkers.IsCreated(block.Placed, flat);
+                if (created is false)
+                {
+                    notCreated++;
+                    continue;
+                }
+
+                aloneStarts += created is null ? 1 : 0;
+                var role = DaggerfallRdbMarkers.RoleOf(flat.TextureRecord);
+                roles[role] = roles.GetValueOrDefault(role) + 1;
+            }
+        }
+
+        var markers = roles.Values.Sum();
+        if (markers + notCreated == 0)
+        {
+            return null;
+        }
+
+        var tally = string.Join(", ", roles.Select(static pair =>
+            string.Create(CultureInfo.InvariantCulture, $"{pair.Value} {DaggerfallRdbMarkers.Name(pair.Key)}")));
+        var serialText = serials switch
+        {
+            null => "a block read alone has no serials (the root serial and the counters are the dungeon's)",
+            { IsKnown: true } => "each with the serial FALL.EXE gives it (" + DaggerfallDungeonSerials.RuleId + ")",
+            _ => "their serials are not given: " + serials.Reason
+        };
+        return DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.EditorFlats, string.Create(culture,
+            $"{markers} TEXTURE.199 marker flat(s) ({tally}) are kept in {DaggerfallSceneNativeState.MarkersKind} with " +
+            $"their roles and positions and drawn as nothing, as FALL.EXE draws its kind-0x22 markers only while the " +
+            $"marker option or the automap sets [0x1A5C25] ({DaggerfallRdbMarkers.RuleId}); {serialText}; {notCreated} " +
+            $"record-10 flat(s) outside the dungeon's start slot create no object at all and keep only their flats row; " +
+            $"{aloneStarts} start marker(s) of a block read alone are kept as markers ({DaggerfallRdbMarkers.AloneStartNote}); " +
+            $"the scene shows the load state: at run time records 15 and 16 become monsters, record 19 a drawn treasure " +
+            $"pile and record 20 a TEXTURE.206 record that stays a marker; {DaggerfallRdbMarkers.Evidence}"));
+    }
+
+    /// <summary>
+    ///     The person diagnostic (<see cref="DaggerfallPersonFlats" />, B5): how many loaded person flats the scene draws as
+    ///     their flats' billboards and how many FLATS.CFG's gate would hide; null when the scene holds no loaded person.
+    /// </summary>
+    private static SceneDiagnostic? PersonDiagnostic(IReadOnlyList<DaggerfallSceneResolvedBlock> resolved,
+        DaggerfallFlatsConfigLookup flatsConfig, CultureInfo culture)
+    {
+        var gates = new SortedDictionary<DaggerfallPersonGate, int>();
+        var persons = 0;
+        var drawn = 0;
+        foreach (var block in resolved)
+        {
+            foreach (var entry in block.Placed.Block.Objects)
+            {
+                if (entry.Object.Flat is not { } flat || !DaggerfallPersonFlats.IsRdbPerson(flat) ||
+                    !block.Placed.Block.IsLoaded(entry))
+                {
+                    continue;
+                }
+
+                persons++;
+                drawn += block.Flats[entry.Ordinal] is { IsResolved: true } ? 1 : 0;
+                var gate = DaggerfallPersonFlats.Gate(flatsConfig, flat.TextureArchive, flat.TextureRecord);
+                gates[gate] = gates.GetValueOrDefault(gate) + 1;
+            }
+        }
+
+        if (persons == 0)
+        {
+            return null;
+        }
+
+        var unknown = gates.GetValueOrDefault(DaggerfallPersonGate.Unknown) > 0
+            ? string.Create(culture,
+                $"; FLATS.CFG was not read ({flatsConfig.Reason}), so whether the gate would hide " +
+                $"{gates[DaggerfallPersonGate.Unknown]} of them is not known")
+            : string.Empty;
+        return DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.Persons, string.Create(culture,
+            $"{persons} flat(s) outside TEXTURE.199 carry byte +0xA = 0x1D, so FALL.EXE makes each a kind-8 person " +
+            $"(sub_845f1) drawn like every RDB flat; the scene shows {DaggerfallPersonFlats.DefaultState}, so {drawn} are " +
+            $"drawn as their flats' billboards; {gates.GetValueOrDefault(DaggerfallPersonGate.Parental)} carry FLATS.CFG's " +
+            $"'?' flag and are hidden when DAGGER.GRD exists or when the dungeon is built while a save loads, which the " +
+            $"scene does not show; {gates.GetValueOrDefault(DaggerfallPersonGate.Unlisted)} have a texture FLATS.CFG does " +
+            $"not list, for which the gate reads byte 6 of linear address 0 (never hidden under DOSBox-X){unknown} " +
+            $"(retail, the 187 blocks read alone: 79 persons, 3 '?' and 39 unlisted); kept in " +
+            $"{DaggerfallSceneNativeState.PersonsKind} ({DaggerfallPersonFlats.RuleId})"));
     }
 }

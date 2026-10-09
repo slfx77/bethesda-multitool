@@ -40,8 +40,18 @@ internal static class DaggerfallSceneDiagnostics
     /// <summary>Flat sprites hold more than frame 0; the quad shows frame 0.</summary>
     public const string FlatFrame0 = "bmt.daggerfall.scene.flat-frame0";
 
-    /// <summary>Editor flats are placed in the default-off editor layer set.</summary>
+    /// <summary>
+    ///     The RDB scenes' TEXTURE.199 editor flats are kept as marker rows, by role, and drawn as nothing (B5,
+    ///     <see cref="DaggerfallRdbMarkers" />); until 2026-10-09 they were billboards in the default-off editor layer set.
+    /// </summary>
     public const string EditorFlats = "bmt.daggerfall.scene.editor-flats";
+
+    /// <summary>
+    ///     The RDB scenes' person flats (B5, <see cref="DaggerfallPersonFlats" />): flats outside TEXTURE.199 whose byte +0xA
+    ///     is 0x1D become kind-8 persons drawn like every RDB flat; the diagnostic counts them and those FLATS.CFG's '?'
+    ///     gate would hide.
+    /// </summary>
+    public const string Persons = "bmt.daggerfall.scene.persons";
 
     /// <summary>The scene's lights are kept as native rows (SA-L1).</summary>
     public const string LightsNative = "bmt.daggerfall.scene.lights-native";

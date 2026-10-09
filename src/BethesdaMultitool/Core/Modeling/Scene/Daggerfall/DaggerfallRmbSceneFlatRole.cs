@@ -1,8 +1,8 @@
 namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 
 /// <summary>
-///     What FALL.EXE does with one RMB flat record in its default state (marker option off, by day), read from the block
-///     loader and the draw path (RE-31; <see cref="DaggerfallRmbSceneFlatPlan" />).
+///     What FALL.EXE does with one RMB flat record in its default state (marker option off, by day, a location entered in
+///     play), read from the block loader and the draw path (RE-31 and B5; <see cref="DaggerfallRmbSceneFlatPlan" />).
 /// </summary>
 internal enum DaggerfallRmbSceneFlatRole
 {
@@ -16,8 +16,10 @@ internal enum DaggerfallRmbSceneFlatRole
     Marker,
 
     /// <summary>
-    ///     A block-level flat whose word at +0xE is not zero: sub_1e928 hands it to sub_845f1 as a separate object (texture
-    ///     and that word passed; not read) and zeroes the block flat's texture, so the block flat is never drawn.
+    ///     A block-level flat whose word at +0xE (its faction) is not zero: sub_1e928 hands it to sub_845f1, which makes a
+    ///     kind-8 person of the flat's own texture at the flat's composed position, and zeroes the block flat's texture.
+    ///     FALL.EXE draws the person exactly like a misc flat (B5, <see cref="DaggerfallPersonFlats" />), so the scene draws
+    ///     it as the flat's billboard unless its texture word is 0 or 0xFFFF, which the person draw skips.
     /// </summary>
     Person,
 

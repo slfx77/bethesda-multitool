@@ -1,4 +1,8 @@
 using System.Buffers.Binary;
+using System.Globalization;
+using System.Numerics;
+using System.Text;
+using System.Text.Json;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Xngine;
@@ -17,6 +21,74 @@ internal static class DaggerfallSceneTestSupport
 
     /// <summary>A second mesh id.</summary>
     public const string OtherMeshName = "42536";
+
+    /// <summary>The mesh id of <see cref="VariantMesh" />.</summary>
+    public const string VariantMeshName = "6060";
+
+    /// <summary>
+    ///     A square whose three planes store the sets FALL.EXE's texture remap changes in a dungeon (B5): TEXTURE.120 record 0
+    ///     (a wall set of the dungeon table), TEXTURE.168 record 0 and TEXTURE.074 record 1.
+    /// </summary>
+    public static byte[] VariantMesh()
+    {
+        var mesh = new XnGineTestMeshBuilder("v2.7", 8) { Radius = 362 };
+        mesh.AddPoint(0, 0, 0);
+        mesh.AddPoint(256, 0, 0);
+        mesh.AddPoint(256, 0, 256);
+        mesh.AddPoint(0, 0, 256);
+        mesh.AddPlane(XnGineTestTextureBuilder.Key(120, 0), [(0, 0, 0), (1, 1024, 0), (2, 1024, 1024), (3, 0, 1024)]);
+        mesh.AddPlane(XnGineTestTextureBuilder.Key(168, 0), [(0, 0, 0), (1, 1024, 0), (2, 1024, 1024)]);
+        mesh.AddPlane(XnGineTestTextureBuilder.Key(74, 1), [(0, 0, 0), (2, 1024, 1024), (3, 0, 1024)]);
+        return mesh.Build();
+    }
+
+    /// <summary>
+    ///     A CLIMATE.PAK of one value everywhere, written here independently of the parser: 500 u32 row offsets, every one
+    ///     pointing at the single run (u16 count 1001, u8 value) after the table.
+    /// </summary>
+    public static byte[] ClimatePak(byte value)
+    {
+        var bytes = new byte[500 * 4 + 3];
+        for (var row = 0; row < 500; row++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(row * 4), 500 * 4);
+        }
+
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(500 * 4), 1001);
+        bytes[500 * 4 + 2] = value;
+        return bytes;
+    }
+
+    /// <summary>The composed document's material names (each placed mesh's materials and each sprite's).</summary>
+    public static HashSet<string> MaterialNames(ModelDocument document)
+    {
+        return document.Materials.Select(static material => material.Name).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    ///     Every mesh material row of a scene (<c>bmt.xngine.material</c>, kept once per distinct mesh) with a TEXTURE key
+    ///     (archive 2 and up): its stored set, record and the set it is drawn from (the row's <c>drawnArchive</c>, else the
+    ///     stored set).
+    /// </summary>
+    public static List<(int Stored, int Record, int Drawn)> MaterialArchives(ModelDocument document)
+    {
+        var rows = new List<(int Stored, int Record, int Drawn)>();
+        foreach (var state in document.NativeStates.Where(static row => row.Kind == XnGineModelTextures.MaterialKind))
+        {
+            using var json = JsonDocument.Parse(state.PayloadJson);
+            var root = json.RootElement;
+            var stored = root.GetProperty("archive").GetInt32();
+            if (stored < 2)
+            {
+                continue;
+            }
+
+            var drawn = root.TryGetProperty("drawnArchive", out var value) ? value.GetInt32() : stored;
+            rows.Add((stored, root.GetProperty("record").GetInt32(), drawn));
+        }
+
+        return rows;
+    }
 
     /// <summary>
     ///     A square in the XZ plane (native units 0..256) with one solid-color plane (TEXTURE.000 record 5, palette index 5),
@@ -111,6 +183,24 @@ internal static class DaggerfallSceneTestSupport
         return bytes;
     }
 
+    /// <summary>
+    ///     A FLATS.CFG in the retail layout, written here independently of the parser: per entry "archive record", the
+    ///     caption, the flag line and three value lines (25, 22, 368), CRLF line ends, a blank line after each entry.
+    /// </summary>
+    /// <param name="entries">The entries, in file order.</param>
+    /// <returns>The file's bytes.</returns>
+    public static byte[] FlatsConfig(params (int Archive, int Record, string Caption, string Flags)[] entries)
+    {
+        var text = new StringBuilder();
+        foreach (var (archive, record, caption, flags) in entries)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{archive} {record}\r\n{caption}\r\n{flags}\r\n");
+            text.Append("25\r\n22\r\n368\r\n\r\n");
+        }
+
+        return Encoding.ASCII.GetBytes(text.ToString());
+    }
+
     /// <summary>The usual companions: the two meshes, the palette, TEXTURE.002 and TEXTURE.210 (two scaled sprites).</summary>
     public static Dictionary<string, byte[]> Companions(short scale = 0)
     {
@@ -149,6 +239,40 @@ internal static class DaggerfallSceneTestSupport
     public static SceneNode Root(ModelDocument document, string identity)
     {
         return Assert.Single(document.Nodes, node => string.Equals(node.Name, identity, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     One TEXTURE.199 marker of an RDB or dungeon scene (B5: the markers are rows, not nodes): the markers-row entry of
+    ///     the placed block in <paramref name="slot" /> (null for a block read alone) with the object ordinal
+    ///     <paramref name="ordinal" />, as its document position and role. Fails unless exactly one entry matches.
+    /// </summary>
+    public static (Vector3 Position, string? Role) Marker(ModelDocument document, int? slot, int ordinal)
+    {
+        var found = new List<(Vector3 Position, string? Role)>();
+        foreach (var state in document.NativeStates.Where(static row => row.Kind == DaggerfallSceneNativeState.MarkersKind))
+        {
+            using var json = JsonDocument.Parse(state.PayloadJson);
+            var slotValue = json.RootElement.GetProperty("slot");
+            int? rowSlot = slotValue.ValueKind == JsonValueKind.Null ? null : slotValue.GetInt32();
+            if (rowSlot != slot)
+            {
+                continue;
+            }
+
+            foreach (var marker in json.RootElement.GetProperty("markers").EnumerateArray())
+            {
+                if (marker.GetProperty("ordinal").GetInt32() != ordinal)
+                {
+                    continue;
+                }
+
+                var position = marker.GetProperty("documentPosition").EnumerateArray()
+                    .Select(static value => value.GetSingle()).ToArray();
+                found.Add((new Vector3(position[0], position[1], position[2]), marker.GetProperty("role").GetString()));
+            }
+        }
+
+        return Assert.Single(found);
     }
 
     /// <summary>The determinant of a row-vector matrix's linear part.</summary>

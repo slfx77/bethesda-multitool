@@ -77,8 +77,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         exact typed billboard and no presentation: Shared's presentation workspace evaluates it as declared, the GLB
 ///         writer keeps the rest pose (Degraded) with the declaration in its extras, and the Blender package builds the
 ///         document-locked facing constraint. Editor flats (TEXTURE.199, whose own header names the set
-///         " Editor Requred Flats", drawn in game only with the <c>marker</c> option) are built the same way; the scene puts
-///         their placements in its default-off editor layer set.
+///         " Editor Requred Flats", drawn in game only with the <c>marker</c> option) are never built: the RDB and RMB scenes
+///         keep them as marker rows (<see cref="DaggerfallRdbMarkers" />, <see cref="DaggerfallRmbSceneFlatPlan" />) and
+///         never ask this builder for one, so TEXTURE.199 is not read.
 ///     </para>
 /// </remarks>
 internal sealed class DaggerfallSceneFlats

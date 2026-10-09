@@ -20,9 +20,12 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         scene read (<see cref="DaggerfallSceneReading" />): every model's reference slot names an ARCH3D id, read once as
 ///         its cut-1c XnGine document (<see cref="DaggerfallSceneMeshes" />, through the context's companion resolver:
 ///         ARCH3D.BSA, then a loose record), every flat's TEXTURE record becomes one billboard quad document
-///         (<see cref="DaggerfallSceneFlats" />), and the placements are composed through Shared's <c>ModelSceneComposer</c>
-///         (<see cref="DaggerfallSceneComposition" />) with the transforms of <see cref="DaggerfallSceneUnits" />. A block that
-///         places nothing at all is declined (NotSupported). Lights and actions stay native rows (SA-L1, SA-L2).
+///         (<see cref="DaggerfallSceneFlats" />) except a TEXTURE.199 flat, which is a marker row and no billboard
+///         (<see cref="DaggerfallRdbMarkers" />; a block read alone has no grid entry, so its record-10 flat is kept as a start
+///         marker with the reason, and no marker has a serial), and the placements are composed through Shared's
+///         <c>ModelSceneComposer</c> (<see cref="DaggerfallSceneComposition" />) with the transforms of
+///         <see cref="DaggerfallSceneUnits" />. A block that places nothing at all is declined (NotSupported). Lights and
+///         actions stay native rows (SA-L1, SA-L2).
 ///     </para>
 ///     <para>
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel, so

@@ -14,6 +14,11 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///     Archives are parsed once and cached; a missing archive, record or palette yields null so the
 ///     material stays untextured.
 /// </summary>
+/// <remarks>
+///     Given a context (<see cref="Variants" />, B5), a reference draws the TEXTURE set FALL.EXE's sub_145CD picks for it
+///     in that context, the rule the scene readers apply too (<see cref="DaggerfallTextureVariants" />); without one (a mesh
+///     read alone) every reference draws its stored set.
+/// </remarks>
 internal sealed class DaggerfallMeshTextureSource
 {
     private readonly Dictionary<int, DaggerfallTextureFile?> _archives = new();
@@ -23,14 +28,21 @@ internal sealed class DaggerfallMeshTextureSource
     private Palette? _palette;
     private bool _paletteResolved;
 
-    public DaggerfallMeshTextureSource(string dataRoot)
+    /// <summary>Creates the source over a data directory.</summary>
+    /// <param name="dataRoot">The directory TEXTURE.nnn and ART_PAL.COL are read from.</param>
+    /// <param name="variants">The context the references are drawn in, or null to keep every stored set.</param>
+    public DaggerfallMeshTextureSource(string dataRoot, DaggerfallTextureVariants? variants = null)
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
         _dataRoot = dataRoot;
+        Variants = variants;
     }
 
     /// <summary>The directory the archives and the palette are read from.</summary>
     public string DataRoot => _dataRoot;
+
+    /// <summary>The context the references are drawn in (B5), or null.</summary>
+    public DaggerfallTextureVariants? Variants { get; }
 
     /// <summary>
     ///     True when <c>ART_PAL.COL</c> sits in <see cref="DataRoot" />, so a material CAN resolve. Without
@@ -48,7 +60,11 @@ internal sealed class DaggerfallMeshTextureSource
         return string.Create(CultureInfo.InvariantCulture, $"daggerfall/texture/{archive:D3}/{record}");
     }
 
-    /// <summary>The PNG for a texture reference, or null when it cannot be resolved.</summary>
+    /// <summary>
+    ///     The PNG for a texture reference, or null when it cannot be resolved. A reference the context draws from another
+    ///     set (B5) carries that set's name (<c>TEXTURE.312#0</c>), which names the GLB material, so the material names the
+    ///     pixels it holds; a reference drawn from its stored set carries none and is named by the mesh.
+    /// </summary>
     public XnGineTexturePng? Resolve(int archive, int record)
     {
         if (_cache.TryGetValue((archive, record), out var cached))
@@ -57,10 +73,14 @@ internal sealed class DaggerfallMeshTextureSource
         }
 
         var decoded = Decode(archive, record);
+        var drawn = DrawnArchive(archive, record);
+        var drawnName = drawn == archive
+            ? null
+            : string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{drawn:D3}#{record}");
         var png = decoded is null
             ? null
             : new XnGineTexturePng(PngWriter.EncodeRgba(decoded.Pixels, decoded.Width, decoded.Height), decoded.Width,
-                decoded.Height);
+                decoded.Height, drawnName);
         _cache[(archive, record)] = png;
         return png;
     }
@@ -82,10 +102,16 @@ internal sealed class DaggerfallMeshTextureSource
         return texture;
     }
 
+    /// <summary>The TEXTURE set a reference is drawn from: the stored set, or the one the context picks (B5).</summary>
+    public int DrawnArchive(int archive, int record)
+    {
+        return Variants?.Archive(archive, record) ?? archive;
+    }
+
     private DecodedTexture? Decode(int archive, int record)
     {
         var palette = ResolvePalette();
-        var file = LoadArchive(archive);
+        var file = LoadArchive(DrawnArchive(archive, record));
         if (palette is null || file is null)
         {
             return null;
