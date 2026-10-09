@@ -46,6 +46,7 @@ internal static class DaggerfallDungeonSceneFormat
             DaggerfallRdbSceneFormat.PlacementRule,
             DaggerfallRdbSceneFormat.FrameRule,
             DaggerfallRdbSceneFormat.LoadedListsRule,
+            DaggerfallRdbSceneFormat.GridDeletionRule,
             DaggerfallRdbSceneFormat.FlatRule,
             DaggerfallRdbSceneFormat.LightRule,
             DaggerfallRdbSceneFormat.ActionRule,

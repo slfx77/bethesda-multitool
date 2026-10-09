@@ -24,7 +24,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     <para>
 ///         Bounds, checked before composing: more than <see cref="ModelSceneComposer.MaximumPlacements" /> placements is
 ///         <see cref="NotSupportedException" /> (the pre-pass has already refused such a scene; measured, the largest
-///         retail dungeon places 2,503 models and flats, oracle version 3, counting only what FALL.EXE loads). The
+///         retail dungeon places 2,497 models and flats, oracle version 4, counting only what FALL.EXE keeps). The
 ///         composer also bounds the source metadata it carries, once per distinct placed document plus each placement's
 ///         identity, at one Mi UTF-16 characters (Shared
 ///         <c>ModelCompositionMetadata.Admit</c>, per document since Shared 87cbb010), and refuses a scene above it

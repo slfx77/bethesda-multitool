@@ -34,6 +34,9 @@ internal static class DaggerfallSceneDiagnostics
     /// <summary>Objects in object lists FALL.EXE never loads, kept as native rows and not drawn.</summary>
     public const string UnloadedObjects = "bmt.daggerfall.scene.unloaded-objects";
 
+    /// <summary>Models FALL.EXE deletes off a dungeon's grid origin (703 or 704 slots), kept as native rows, not drawn.</summary>
+    public const string GridDeletedModels = "bmt.daggerfall.scene.grid-deleted-models";
+
     /// <summary>Flat sprites hold more than frame 0; the quad shows frame 0.</summary>
     public const string FlatFrame0 = "bmt.daggerfall.scene.flat-frame0";
 

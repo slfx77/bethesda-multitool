@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 
 /// <summary>
@@ -5,6 +7,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     block table at its grid cell. A dungeon that uses one block at several cells places the same parsed block once per
 ///     slot.
 /// </summary>
+/// <remarks>
+///     What FALL.EXE keeps of the block here (<see cref="IsKept" />) depends on the placement as well as on the block: an
+///     object in a list the game never loads is dropped wherever the block sits (<see cref="DaggerfallSceneBlock.IsLoaded" />),
+///     and a 703 or 704 model is deleted only in a dungeon slot off the grid origin (<see cref="IsDeleted" />).
+/// </remarks>
 /// <param name="Slot">The dungeon block-table slot, or null for a block read alone.</param>
 /// <param name="Block">The parsed block.</param>
 /// <param name="GridX">The grid column (X index, applied as +2048 X).</param>
@@ -13,6 +20,58 @@ internal sealed record DaggerfallScenePlacedBlock(int? Slot, DaggerfallSceneBloc
 {
     /// <summary>The identity prefix of every placement this block makes: empty alone, <c>block:&lt;slot&gt;/</c> in a dungeon.</summary>
     public string IdentityPrefix => Slot is { } slot
-        ? "block:" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/"
+        ? "block:" + slot.ToString(CultureInfo.InvariantCulture) + "/"
         : string.Empty;
+
+    /// <summary>
+    ///     Whether FALL.EXE deletes an object of this placement (<see cref="DaggerfallSceneBlock.GridDeletionRuleId" />):
+    ///     the block fills a dungeon slot (the rule reads the slot's MAPS.BSA grid entry, which a block read alone does not
+    ///     have) off the grid origin, the object's list is one the game loads, and the object is a model whose reference
+    ///     slot's class is 703 or 704 (<see cref="DaggerfallSceneBlock.IsGridDeletable" />).
+    /// </summary>
+    /// <param name="entry">An object of the block.</param>
+    /// <returns>True when the game creates the object and deletes it again.</returns>
+    public bool IsDeleted(DaggerfallSceneObject entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return Slot is not null && (GridX != 0 || GridZ != 0) && Block.IsLoaded(entry) && Block.IsGridDeletable(entry);
+    }
+
+    /// <summary>Why FALL.EXE deletes an object of this placement, or null when it does not (<see cref="IsDeleted" />).</summary>
+    /// <param name="entry">An object of the block.</param>
+    /// <returns>The reason, or null.</returns>
+    public string? DeletedReason(DaggerfallSceneObject entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (!IsDeleted(entry) || entry.Object.Model is not { } model)
+        {
+            return null;
+        }
+
+        var text = Block.Block.ModelReferences[model.ModelIndex].ModelId;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"model slot {model.ModelIndex} holds '{text}', whose first {DaggerfallSceneBlock.SlotClassCharacters} " +
+            $"characters read {DaggerfallSceneBlock.SlotClass(text)}, and this block fills dungeon slot {Slot} at grid " +
+            $"({GridX}, {GridZ}), off the grid origin, so FALL.EXE's rdb_parse_objects creates the object and deletes it " +
+            $"again ({DaggerfallSceneBlock.GridDeletionRuleId}); the game never shows it, and it is kept as a native row " +
+            $"and not drawn");
+    }
+
+    /// <summary>Whether FALL.EXE keeps an object of this placement: its list is one the game loads and it is not deleted.</summary>
+    /// <param name="entry">An object of the block.</param>
+    /// <returns>True when the scene places the object (once its mesh or sprite resolves).</returns>
+    public bool IsKept(DaggerfallSceneObject entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return Block.IsLoaded(entry) && !IsDeleted(entry);
+    }
+
+    /// <summary>Why FALL.EXE does not keep an object of this placement (never loaded, or deleted), or null when it does.</summary>
+    /// <param name="entry">An object of the block.</param>
+    /// <returns>The reason, or null.</returns>
+    public string? NotKeptReason(DaggerfallSceneObject entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return Block.UnloadedReason(entry) ?? DeletedReason(entry);
+    }
 }

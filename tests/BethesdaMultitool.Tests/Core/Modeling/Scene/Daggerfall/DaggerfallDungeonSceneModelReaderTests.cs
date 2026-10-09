@@ -3,6 +3,8 @@ using System.Numerics;
 using System.Text.Json;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Xunit;
 using Slot = BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall.DaggerfallTestDungeonBuilder.Slot;
@@ -12,11 +14,34 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The whole-dungeon scene reader and the MAPS.BSA dungeon source on synthetic records: every slot placed at its grid
 ///     cell with Z negated, a block used twice placed twice, its lights' native rows at the same cells, unresolved blocks
-///     kept native, and the source's region paths, exact record bytes and table-entry provenance. Expected values are
-///     worked out from the stated rules.
+///     kept native, FALL.EXE's grid deletion of 703 and 704 models off the grid origin, and the source's region paths,
+///     exact record bytes and table-entry provenance. Expected values are worked out from the stated rules.
 /// </summary>
 public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
 {
+    /// <summary>The meshes the grid-deletion block names besides the usual 5090.</summary>
+    private static readonly string[] GridDeletionMeshIds = ["70300", "70301", "70500"];
+
+    /// <summary>The model placements the grid-deletion dungeon keeps (see the test).</summary>
+    private static readonly string[] GridKeptIdentities =
+    [
+        "block:0/object:2", "block:0/object:3", "block:1/object:2", "block:1/object:3", "block:2/object:0",
+        "block:2/object:1", "block:2/object:2", "block:2/object:3"
+    ];
+
+    /// <summary>The model placements FALL.EXE deletes in the grid-deletion dungeon.</summary>
+    private static readonly string[] GridDeletedIdentities =
+        ["block:0/object:0", "block:0/object:1", "block:1/object:0", "block:1/object:1"];
+
+    /// <summary>The (slot, ordinal) of every deleted model row, in row order.</summary>
+    private static readonly (int Slot, int Ordinal)[] GridDeletedRows = [(0, 0), (0, 1), (1, 0), (1, 1)];
+
+    /// <summary>The grid-deletion block's placements when it is read alone.</summary>
+    private static readonly string[] BlockAloneIdentities = ["object:0", "object:1", "object:2", "object:3"];
+
+    /// <summary>The grid-deletion block's loaded models whose slot reads 703 or 704.</summary>
+    private static readonly int[] GridDeletableOrdinals = [0, 1];
+
     private readonly ClassicContainerFixture _fixture = new();
 
     /// <inheritdoc />
@@ -164,6 +189,138 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
     }
 
     /// <summary>
+    ///     FALL.EXE's grid deletion (read from code, verified by emulation in both builds) on one 4 x 4 block placed three
+    ///     times: slot 0 at (1, 0) with the start flag set, slot 1 at (0, -1), slot 2 at (0, 0). List 0 holds four models
+    ///     naming the slot texts 70300, 70301, 70500 and 5090 (ordinals 0 to 3) and list 2, which FALL.EXE never loads, a
+    ///     fifth naming 70300 (ordinal 4). At (0, 0) all four loaded models are placed. Off the origin the 70300 and the
+    ///     70301 (both read 703) are native rows marked deleted, with the rule's reason and no root, while the 70500 (705)
+    ///     and the 5090 are placed: the start flag on slot 0 saves nothing (the code reads the grid bytes) and (0, -1)
+    ///     rejects an x-only reading. The list-2 model stays unloaded and is never counted as deleted. One diagnostic counts
+    ///     four deletions in two slots; the census types the 70300's and 70301's nodes, deleted in slots 0 and 1 and placed
+    ///     in slot 2 (a census that walked only a block's first slot would keep them NativeOnly); the pre-pass counts
+    ///     2 + 2 + 4 placements of four distinct meshes (the 70300 is still placed at the origin); the block row lists
+    ///     ordinals 0 and 1. Rejects a reader that deletes nothing (twelve placements), one that deletes outside the start
+    ///     block (slot 0's 70300 placed, slot 2's deleted), one that deletes by x alone (slot 1's placed), one that also
+    ///     deletes in unloaded lists (six deleted rows) and one that compares the whole id with 70300 (the 70301 placed).
+    /// </summary>
+    [Fact]
+    public void GridDeletion_DropsSlots703And704OffTheGridOrigin()
+    {
+        var bytes = GridDeletionBlock();
+        var companions = GridDeletionCompanions();
+        companions["N0000000.RDB"] = bytes;
+        var record = DaggerfallTestDungeonBuilder.Record("Test Hold",
+            [new Slot(1, 0, 0, 0, true), new Slot(0, -1, 0, 0), new Slot(0, 0, 0, 0)]);
+        var result = DaggerfallSceneTestSupport.ReadDungeon(record, companions);
+        var document = result.Document;
+
+        var roots = DefaultRoots(document);
+        Assert.All(GridKeptIdentities, identity => Assert.Contains(identity, roots));
+        Assert.All(GridDeletedIdentities,
+            identity => Assert.DoesNotContain(document.Nodes, node => node.Name == identity));
+        Assert.Equal(GridKeptIdentities.Length,
+            roots.Count(static name => name.Contains("/object:", StringComparison.Ordinal)));
+        var models = ModelRows(document);
+        Assert.Equal(15, models.Count);
+        Assert.Equal(GridDeletedRows,
+            models.Where(static row => row.Deleted).Select(static row => (row.Slot, row.Ordinal)));
+        Assert.All(models.Where(static row => row.Ordinal == 4), static row =>
+        {
+            Assert.False(row.Loaded);
+            Assert.False(row.Deleted);
+            Assert.Contains("load_dungeon_block", row.Reason, StringComparison.Ordinal);
+        });
+        var deleted = Assert.Single(models, static row => row is { Slot: 1, Ordinal: 1 });
+        Assert.True(deleted.Loaded);
+        Assert.Null(deleted.Identity);
+        Assert.Contains("holds '70301', whose first 3 characters read 703", deleted.Reason, StringComparison.Ordinal);
+        Assert.Contains("grid (0, -1)", deleted.Reason, StringComparison.Ordinal);
+        Assert.Contains(DaggerfallSceneBlock.GridDeletionRuleId, deleted.Reason, StringComparison.Ordinal);
+        Assert.Equal("block:2/object:0", Assert.Single(models, static row => row is { Slot: 2, Ordinal: 0 }).Identity);
+
+        var culture = CultureInfo.InvariantCulture;
+        var message = Assert.Single(document.Diagnostics,
+                static candidate => candidate.Code == DaggerfallSceneDiagnostics.GridDeletedModels).Message
+            .Resolve(SharedStrings.Create(culture));
+        Assert.StartsWith("4 model(s) in 2 block slot(s) off the dungeon's grid origin (N0000000.RDB (slot 0, grid " +
+                          "(1, 0)), N0000000.RDB (slot 1, grid (0, -1)))", message, StringComparison.Ordinal);
+        var unloaded = Assert.Single(document.Diagnostics,
+                static candidate => candidate.Code == DaggerfallSceneDiagnostics.UnloadedObjects).Message
+            .Resolve(SharedStrings.Create(culture));
+        Assert.Contains("3 object(s) (3 model(s), 0 flat(s), 0 light(s))", unloaded, StringComparison.Ordinal);
+
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification(NodeIdentity(models, 0)).Kind);
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification(NodeIdentity(models, 1)).Kind);
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, result.Coverage.GetClassification(NodeIdentity(models, 4)).Kind);
+        var block = DaggerfallSceneBlock.Parse(bytes, "N0000000.RDB");
+        var prePass = DaggerfallSceneMemory.Measure(
+        [
+            new DaggerfallScenePlacedBlock(0, block, 1, 0), new DaggerfallScenePlacedBlock(1, block, 0, -1),
+            new DaggerfallScenePlacedBlock(2, block, 0, 0)
+        ], false);
+        Assert.Equal((8, 4), (prePass.Placements, prePass.DistinctMeshes));
+        using var blockRow = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.BlockKind).PayloadJson);
+        Assert.Equal(GridDeletableOrdinals,
+            blockRow.RootElement.GetProperty("gridDeletable").EnumerateArray().Select(static value => value.GetInt32()));
+    }
+
+    /// <summary>
+    ///     The deletion needs the MAPS.BSA grid entry, which a block read alone does not have: the same block read alone
+    ///     places its four loaded models, the 70300 and the 70301 among them, marks no row deleted and raises no deletion
+    ///     diagnostic, while its block row still names ordinals 0 and 1 and both readers declare the rule, whose handling
+    ///     says a block read alone is drawn.
+    /// </summary>
+    [Fact]
+    public void GridDeletion_NeedsTheGrid_SoABlockReadAloneDrawsThem()
+    {
+        var document = DaggerfallSceneTestSupport.ReadBlock(GridDeletionBlock(), GridDeletionCompanions()).Document;
+
+        var roots = DefaultRoots(document);
+        Assert.All(BlockAloneIdentities, identity => Assert.Contains(identity, roots));
+        Assert.DoesNotContain(document.Nodes, static node => node.Name == "object:4");
+        var models = ModelRows(document);
+        Assert.Equal(5, models.Count);
+        Assert.All(models, static row => Assert.False(row.Deleted));
+        Assert.DoesNotContain(document.Diagnostics,
+            static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.GridDeletedModels);
+        using var blockRow = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallSceneNativeState.BlockKind).PayloadJson);
+        Assert.Equal(GridDeletableOrdinals,
+            blockRow.RootElement.GetProperty("gridDeletable").EnumerateArray().Select(static value => value.GetInt32()));
+        var rule = Assert.Single(new DaggerfallRdbSceneModelReader().FormatMetadata.AdmissionRules,
+            static candidate => candidate.Id == DaggerfallSceneBlock.GridDeletionRuleId);
+        Assert.Contains("in a block read alone, drawn", rule.Handling, StringComparison.Ordinal);
+        Assert.Contains(new DaggerfallDungeonSceneModelReader().FormatMetadata.AdmissionRules,
+            static candidate => candidate.Id == DaggerfallSceneBlock.GridDeletionRuleId);
+    }
+
+    /// <summary>
+    ///     FALL.EXE's model class is C atoi over the first three characters of a slot's text (sub_369A0): 70300 and 70301
+    ///     read 703, 70400 reads 704 and 70500 705; " 7030" reads 70 (the space is skipped and only "70" remains), "+7030"
+    ///     70, "-70" -70, "07030" 70 (atoi of "070"), "70A00" 70, "7" 7, and a text with no leading digit 0.
+    /// </summary>
+    /// <param name="text">The slot's text.</param>
+    /// <param name="expected">The class worked out by hand.</param>
+    [Theory]
+    [InlineData("70300", 703)]
+    [InlineData("70301", 703)]
+    [InlineData("70400", 704)]
+    [InlineData("70500", 705)]
+    [InlineData(" 7030", 70)]
+    [InlineData("+7030", 70)]
+    [InlineData("-70", -70)]
+    [InlineData("07030", 70)]
+    [InlineData("70A00", 70)]
+    [InlineData("7", 7)]
+    [InlineData("", 0)]
+    [InlineData("AB?CD", 0)]
+    public void SlotClass_IsCAtoiOverTheFirstThreeCharacters(string text, int expected)
+    {
+        Assert.Equal(expected, DaggerfallSceneBlock.SlotClass(text));
+    }
+
+    /// <summary>
     ///     MAPS.BSA, recognized by its 248-entry directory, lists every dungeon record as <c>&lt;region&gt;/&lt;name&gt;</c>
     ///     (a repeated name in one region as <c>name~1</c>) and serves exactly the record's bytes; any other archive is not
     ///     a dungeon index, and a table pointing past its entry fails the open.
@@ -215,6 +372,74 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
         Assert.Equal<long?>(first.Length, entries[1].Length);
     }
 
+    /// <summary>
+    ///     A 4 x 4 block: list 0 holds models naming the slot texts 70300, 70301, 70500 and 5090 (ordinals 0 to 3) and list 2,
+    ///     which FALL.EXE never loads, a model naming 70300 (ordinal 4).
+    /// </summary>
+    private static byte[] GridDeletionBlock()
+    {
+        var builder = new DaggerfallTestBlockBuilder(4, 4);
+        builder.Reference(0, "70300").Reference(1, "70301").Reference(2, "70500")
+            .Reference(3, DaggerfallSceneTestSupport.MeshName);
+        builder.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        builder.AddModel(0, (100, 0, 0), (0, 0, 0), 1);
+        builder.AddModel(0, (200, 0, 0), (0, 0, 0), 2);
+        builder.AddModel(0, (300, 0, 0), (0, 0, 0), 3);
+        builder.AddModel(2, (400, 0, 0), (0, 0, 0), 0);
+        return builder.Build();
+    }
+
+    /// <summary>The usual companions plus a solid mesh under each id the grid-deletion block names.</summary>
+    private static Dictionary<string, byte[]> GridDeletionCompanions()
+    {
+        var companions = DaggerfallSceneTestSupport.Companions();
+        foreach (var id in GridDeletionMeshIds)
+        {
+            companions[id] = DaggerfallSceneTestSupport.SolidMesh();
+        }
+
+        return companions;
+    }
+
+    /// <summary>
+    ///     The names of the default scene's root nodes: the placement roots. A composed document also holds each placed
+    ///     model's own scene, so names are taken from the default scene only.
+    /// </summary>
+    private static HashSet<string> DefaultRoots(ModelDocument document)
+    {
+        return document.Scenes[document.DefaultSceneIndex].RootNodeIndices
+            .Select(index => document.Nodes[index].Name).ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Every model row of the placements rows, in row order (slot -1 for a block read alone).</summary>
+    private static List<ModelRow> ModelRows(ModelDocument document)
+    {
+        var rows = new List<ModelRow>();
+        foreach (var state in document.NativeStates.Where(static row =>
+                     row.Kind == DaggerfallSceneNativeState.PlacementsKind))
+        {
+            using var json = JsonDocument.Parse(state.PayloadJson);
+            var slotValue = json.RootElement.GetProperty("slot");
+            var slot = slotValue.ValueKind == JsonValueKind.Null ? -1 : slotValue.GetInt32();
+            foreach (var model in json.RootElement.GetProperty("models").EnumerateArray())
+            {
+                rows.Add(new ModelRow(slot, model.GetProperty("ordinal").GetInt32(),
+                    model.GetProperty("offset").GetInt32(), model.GetProperty("loaded").GetBoolean(),
+                    model.GetProperty("deleted").GetBoolean(), model.GetProperty("identity").GetString(),
+                    model.GetProperty("reason").GetString()));
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>The census identity of the grid-deletion block's node holding an object ordinal.</summary>
+    private static string NodeIdentity(IEnumerable<ModelRow> models, int ordinal)
+    {
+        return "block:N0000000.RDB/node@" +
+               models.First(row => row.Ordinal == ordinal).Offset.ToString(CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Checks one placed block's lights row: its grid cell and its one light's source and document positions.</summary>
     private static void AssertLight(JsonDocument row, int[] grid, double[] documentPosition)
     {
@@ -240,4 +465,21 @@ public sealed class DaggerfallDungeonSceneModelReaderTests : IDisposable
 
         return builder.Build();
     }
+
+    /// <summary>One model row of a placements native row.</summary>
+    /// <param name="Slot">The dungeon slot, or -1 for a block read alone.</param>
+    /// <param name="Ordinal">The object's ordinal in its block.</param>
+    /// <param name="Offset">The object node's offset in the record.</param>
+    /// <param name="Loaded">Whether FALL.EXE loads the object's list.</param>
+    /// <param name="Deleted">Whether FALL.EXE deletes the model off the grid origin.</param>
+    /// <param name="Identity">The placement identity, or null when not placed.</param>
+    /// <param name="Reason">Why the model is not placed, or null.</param>
+    private sealed record ModelRow(
+        int Slot,
+        int Ordinal,
+        int Offset,
+        bool Loaded,
+        bool Deleted,
+        string? Identity,
+        string? Reason);
 }

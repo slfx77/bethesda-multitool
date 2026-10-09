@@ -1,4 +1,6 @@
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 using Slfx77.Multitool.Core.Maps;
 using Xunit;
 
@@ -6,7 +8,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 
 /// <summary>
 ///     The map documents of the synthetic install (<see cref="DaggerfallWorldTestData" />): the world map's rasters and
-///     location markers, and a dungeon's block grid and object markers, each pinned against the fixture's literal values.
+///     location markers, and a dungeon's block grid and object markers, each pinned against the fixture's literal values;
+///     and the category of a model FALL.EXE deletes off the grid origin, on a synthetic block.
 /// </summary>
 public sealed class DaggerfallWorldMapDocumentTests
 {
@@ -244,6 +247,38 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.Contains(map.Describe(absentTarget).Properties, static property =>
             property.Key == "Resolution" && property.Value.StartsWith("N0000099.RDB is in no block source",
                 StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     A model FALL.EXE deletes off the dungeon's grid origin (its slot reads 703) is mapped in its own category, off by
+    ///     default and labeled so: at (1, 0) even in the start slot, and at (0, -1); at (0, 0) it is an ordinary model, and
+    ///     so is the 5090 beside it everywhere. The block alone (no slot) cannot see the grid and calls it a model.
+    /// </summary>
+    [Fact]
+    public void DungeonMarkers_MapTheModelsTheEngineDeletesInTheirOwnCategory()
+    {
+        var builder = new DaggerfallTestBlockBuilder();
+        builder.Reference(0, "70300").Reference(1, "5090");
+        builder.AddModel(0, (0, 0, 0), (0, 0, 0), 0);
+        builder.AddModel(0, (10, 0, 0), (0, 0, 0), 1);
+        var block = DaggerfallSceneBlock.Parse(builder.Build(), "W0000021.RDB");
+        var deleted = block.Objects[0];
+        var kept = block.Objects[1];
+
+        Assert.Equal(DaggerfallDungeonLegend.Model,
+            DaggerfallDungeonMarkers.Category(new DaggerfallScenePlacedBlock(0, block, 0, 0), deleted, false));
+        Assert.Equal(DaggerfallDungeonLegend.Deleted,
+            DaggerfallDungeonMarkers.Category(new DaggerfallScenePlacedBlock(1, block, 1, 0), deleted, true));
+        Assert.Equal(DaggerfallDungeonLegend.Deleted,
+            DaggerfallDungeonMarkers.Category(new DaggerfallScenePlacedBlock(2, block, 0, -1), deleted, false));
+        Assert.Equal(DaggerfallDungeonLegend.Model,
+            DaggerfallDungeonMarkers.Category(new DaggerfallScenePlacedBlock(1, block, 1, 0), kept, true));
+        Assert.Equal(DaggerfallDungeonLegend.Model, DaggerfallDungeonMarkers.Category(block, deleted, false));
+        Assert.Equal("Deleted off the grid origin: Model 70300 (OBJ)",
+            DaggerfallDungeonMarkers.ObjectLabel(block, deleted, DaggerfallDungeonLegend.Deleted));
+        var category = DaggerfallDungeonLegend.Legend.Categories[DaggerfallDungeonLegend.Deleted];
+        Assert.Equal("daggerfall.dungeon.deleted", category.Id);
+        Assert.False(category.VisibleByDefault);
     }
 
     private static void AssertObject(IReadOnlyList<MapMarker> markers, int category, int slot, int ordinal,

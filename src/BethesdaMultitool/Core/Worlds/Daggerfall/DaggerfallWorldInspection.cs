@@ -20,8 +20,8 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     <para>
 ///         <b>Dungeon map markers.</b> Read back from the loaded level through the marker's slot and object ordinal: the
 ///         block (name, slot, grid cell, start flag, resolution), the object's stored position and map position, its object
-///         list (and whether FALL.EXE loads it), and what the object names (model id, reference, rotation, action; flat
-///         texture; light radius).
+///         list (and whether FALL.EXE loads it, or deletes it off the grid origin), and what the object names (model id,
+///         reference, rotation, action; flat texture; light radius).
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> A dungeon scene places one element, the dungeon's composed geometry
@@ -242,6 +242,12 @@ internal static class DaggerfallWorldInspection
         if (block.UnloadedReason(entry) is { } unloaded)
         {
             properties.Add(Property("Loaded by FALL.EXE", "no: " + unloaded));
+        }
+
+        var placed = new DaggerfallScenePlacedBlock(slot.Slot, block, slot.Cell.X, slot.Cell.Z);
+        if (placed.DeletedReason(entry) is { } deleted)
+        {
+            properties.Add(Property("Kept by FALL.EXE", "no: " + deleted));
         }
 
         properties.Add(Property("Position in block (x, y, z)", string.Create(CultureInfo.InvariantCulture,

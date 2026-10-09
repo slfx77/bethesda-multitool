@@ -5,7 +5,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The static description of the Daggerfall dungeon block scene reader, <c>bmt.daggerfall.rdb</c> (cut-2 SCENE-3D plan,
 ///     slice S3): its format id, its source bound and its format metadata, whose admission rules state the dimension
-///     (<see cref="SceneDimension" />), the placement, frame, loaded-list and flat rules, and what stays native.
+///     (<see cref="SceneDimension" />), the placement, frame, loaded-list, grid-deletion and flat rules, and what stays
+///     native.
 /// </summary>
 internal static class DaggerfallRdbSceneFormat
 {
@@ -54,6 +55,15 @@ internal static class DaggerfallRdbSceneFormat
         "kept as a native row with its fields and the reason, and not drawn: the game never loads it (78 retail models, " +
         "possibly cut content; no retail flat)");
 
+    /// <summary>The grid-deletion rule (shared with the dungeon reader).</summary>
+    public static ModelStaticAdmissionRule GridDeletionRule { get; } = new(DaggerfallSceneBlock.GridDeletionRuleId,
+        "a model in a loaded list whose reference slot's first three characters read 703 or 704 as C atoi takes them " +
+        "(retail: the slot text 70300 alone, 144 records in 142 blocks)",
+        "in a dungeon whose MAPS.BSA grid entry for the block is not (0, 0): kept as a native row with its fields and the " +
+        "reason, and not drawn, since FALL.EXE's rdb_parse_objects creates it and deletes it again (7,214 retail " +
+        "placements in 3,446 dungeons); at (0, 0), and in a block read alone, drawn: the deletion needs the grid entry, " +
+        "which a block read alone does not have (the start flag plays no part)");
+
     /// <summary>The flat rule (shared with the dungeon reader).</summary>
     public static ModelStaticAdmissionRule FlatRule { get; } = new("bmt.daggerfall.rdb.flats",
         "a flat object whose texture names a drawable record of a TEXTURE.nnn companion",
@@ -90,6 +100,7 @@ internal static class DaggerfallRdbSceneFormat
             PlacementRule,
             FrameRule,
             LoadedListsRule,
+            GridDeletionRule,
             FlatRule,
             LightRule,
             ActionRule,

@@ -29,7 +29,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     <para>
 ///         An object in a list FALL.EXE never loads (<see cref="DaggerfallSceneBlock.LoadedListsRuleId" />) resolves
 ///         nothing and is not drawn; it keeps its native row with the reason, and the scene reports it
-///         (<see cref="DaggerfallSceneDiagnostics.UnloadedObjects" />).
+///         (<see cref="DaggerfallSceneDiagnostics.UnloadedObjects" />). So does a model FALL.EXE creates and deletes
+///         again, a 703 or 704 reference slot in a dungeon block off the grid origin
+///         (<see cref="DaggerfallSceneBlock.GridDeletionRuleId" />, <see cref="DaggerfallScenePlacedBlock.IsDeleted" />,
+///         reported as <see cref="DaggerfallSceneDiagnostics.GridDeletedModels" />); a block read alone has no grid entry
+///         and deletes nothing.
 ///     </para>
 ///     <para>
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the mesh reads and the sprites build their
@@ -138,10 +142,11 @@ internal static class DaggerfallSceneReading
         foreach (var entry in placed.Block.Objects)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!placed.Block.IsLoaded(entry))
+            if (!placed.IsKept(entry))
             {
-                // FALL.EXE never loads this list (DaggerfallSceneBlock.LoadedListsRuleId): no mesh or sprite is resolved
-                // for it, so it is neither drawn nor charged; its native row carries the reason.
+                // FALL.EXE never loads this list (DaggerfallSceneBlock.LoadedListsRuleId) or deletes this model off the
+                // grid origin (DaggerfallSceneBlock.GridDeletionRuleId): no mesh or sprite is resolved for it, so it is
+                // neither drawn nor charged; its native row carries the reason.
                 continue;
             }
 
@@ -321,6 +326,8 @@ internal static class DaggerfallSceneReading
         var unloadedFlats = 0;
         var unloadedLights = 0;
         var unloadedBlocks = new List<string>();
+        var deletedModels = 0;
+        var deletedSlots = new List<string>();
         foreach (var block in resolved)
         {
             foreach (var entry in block.Placed.Block.Objects)
@@ -354,6 +361,20 @@ internal static class DaggerfallSceneReading
                     if (!unloadedBlocks.Contains(block.Placed.Block.Name))
                     {
                         unloadedBlocks.Add(block.Placed.Block.Name);
+                    }
+
+                    continue;
+                }
+
+                if (block.Placed.IsDeleted(entry))
+                {
+                    deletedModels++;
+                    var placed = block.Placed;
+                    var label = string.Create(culture,
+                        $"{placed.Block.Name} (slot {placed.Slot}, grid ({placed.GridX}, {placed.GridZ}))");
+                    if (!deletedSlots.Contains(label))
+                    {
+                        deletedSlots.Add(label);
                     }
 
                     continue;
@@ -428,6 +449,18 @@ internal static class DaggerfallSceneReading
                 $"{(unloadedBlocks.Count > 16 ? ", ..." : string.Empty)}) sit in object lists FALL.EXE never loads; they " +
                 $"are kept as native rows with the reason and not drawn (possibly cut content, an open question): " +
                 $"{DaggerfallSceneBlock.LoadedListsEvidence}")));
+        }
+
+        if (deletedModels > 0)
+        {
+            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.GridDeletedModels, string.Create(
+                culture,
+                $"{deletedModels} model(s) in {deletedSlots.Count} block slot(s) off the dungeon's grid origin " +
+                $"({string.Join(", ", deletedSlots.Take(16))}{(deletedSlots.Count > 16 ? ", ..." : string.Empty)}) name " +
+                $"a reference slot whose first {DaggerfallSceneBlock.SlotClassCharacters} characters read " +
+                $"{DaggerfallSceneBlock.GridDeletedClass703} or {DaggerfallSceneBlock.GridDeletedClass704}; FALL.EXE " +
+                $"creates them and deletes them again, so they are kept as native rows with the reason and not drawn: " +
+                $"{DaggerfallSceneBlock.GridDeletionEvidence}")));
         }
 
         var wrapped = flats.Where(static flat => DaggerfallSceneFlats.FactorWraps(flat.ScaleX)).ToList();
