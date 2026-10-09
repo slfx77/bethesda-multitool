@@ -556,6 +556,20 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   inside the payload AND its own name must read as text. 920/920 and 187/187, with zero claims on
 #   the 187 RDI or FOO. ⚠ The name check is what carries the 113 RMBs declaring ZERO sub-blocks
 #   (witch covens, carnivals, ruins) — real city blocks made only of loose scenery.
+# ⚑⚑ EXTERIOR (RMB) BLOCK NAMES AND CITY LAYOUT ARE READ FROM FALL.EXE (RE-30 + an independent verifier, 2026-10-08;
+#   docs/formats/daggerfall-fall-exe-rmb-names-20261008.md; `DaggerfallRmbBlockName`, `DaggerfallExteriorLayout`):
+#   name = PREFIX[BI] + c5 + c6 + c7 + c8 + ".RMB" with BI/BN/BC = exterior data +49/+113/+177 per slot and a 45-row
+#   prefix table (TEMP twice, rows 13 and 14); c5 = (BC & 0x10) ? exterior byte +46 : 'A'; c6 = "ALMS"[(BC >> 5) & 3];
+#   temples c7 = 'A' + (BC & 0xF), c8 = BN's first digit; else "0" + BN below 10, else BN's first two digits. Looked up
+#   by the FIRST 8 CHARACTERS, case-insensitive, first match: 45,425/45,425 retail slots in 15,251/15,251 locations.
+#   Grid = record HEADER bytes 103 x 104 (⚠ NOT exterior +40/+41: the two width-0 taverns 36:61 and 37:270 load
+#   nothing); slot = row * w + col, row 0 SOUTH, col 0 west; block origin (X + 4096 col, Z + 4096 (row + 1)), its
+#   north-west corner, X/Z = header int32 +7/+15 as stored; sub-blocks at (X0 + slot.x, Z0 - slot.z); block (row, col)'s
+#   64x64 automap goes to composed cell row h-1-row, automap row 0 north. ⛔ Verifier corrections: 263 RMBs are never
+#   referenced (123 unproducible + 140 producible but unasked, not "123 never asked for"); w/h swapped scores 13,373
+#   (not 11,780); the climate near miss reads column (X >> 15) + 1, raising the ext +46 agreement to 15,157; the debug
+#   blockStr copy is an unbounded strcpy; the 47 h = 8 grids end one unit past their pixel. Explore > Maps opens every
+#   exterior (location > Exterior): 2D composed automap + blocks + buildings, 3D one RMB block document per slot.
 classic dungeon info <ARENA2|dir> [-e NAME] [-l N]  # List MAPS.BSA dungeons, or one dungeon's
 #   block grid (X, Z, resolved RDB name, start flag). -e is a SUBSTRING of the location name.
 classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon into one textured

@@ -10,14 +10,17 @@ internal enum DaggerfallWorldDocumentKind
     World,
 
     /// <summary>One location's dungeon (2D and 3D).</summary>
-    Dungeon
+    Dungeon,
+
+    /// <summary>One location's exterior, its RMB block grid (2D and 3D).</summary>
+    Exterior
 }
 
-/// <summary>One document the Daggerfall world source builds: the world map, or one location's dungeon.</summary>
+/// <summary>One document the Daggerfall world source builds: the world map, or one location's dungeon or exterior.</summary>
 /// <param name="Id">The document identity (<see cref="DaggerfallWorldIds" />).</param>
 /// <param name="Kind">What it is.</param>
-/// <param name="Region">The dungeon's region index, or -1 for the world map.</param>
-/// <param name="LocationIndex">The dungeon's location index in its region's MAPNAMES table, or -1 for the world map.</param>
+/// <param name="Region">The location's region index, or -1 for the world map.</param>
+/// <param name="LocationIndex">The location's index in its region's MAPNAMES table, or -1 for the world map.</param>
 /// <param name="Label">The display label.</param>
 internal sealed record DaggerfallWorldDocument(
     string Id,
@@ -30,7 +33,10 @@ internal sealed record DaggerfallWorldDocument(
     public static DaggerfallWorldDocument World { get; } = new(DaggerfallWorldIds.World,
         DaggerfallWorldDocumentKind.World, -1, -1, "Iliac Bay");
 
-    /// <summary>The model key of a dungeon's composed geometry: its document identity.</summary>
+    /// <summary>
+    ///     The model key of a dungeon's composed geometry: its document identity (an exterior's scene keys each block by its
+    ///     entry name instead, <see cref="DaggerfallWorldIds.BlockModel" />).
+    /// </summary>
     public string ModelKey => Id;
 
     /// <summary>The dungeon document of a location.</summary>
@@ -43,6 +49,18 @@ internal sealed record DaggerfallWorldDocument(
         ArgumentNullException.ThrowIfNull(location);
         return new DaggerfallWorldDocument(DaggerfallWorldIds.Dungeon(region.Index, location.Index),
             DaggerfallWorldDocumentKind.Dungeon, region.Index, location.Index, location.Name + " (dungeon)");
+    }
+
+    /// <summary>The exterior document of a location.</summary>
+    /// <param name="region">The location's region.</param>
+    /// <param name="location">The location, whose exterior grid is not empty.</param>
+    /// <returns>The document.</returns>
+    public static DaggerfallWorldDocument ForExterior(DaggerfallRegion region, DaggerfallLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(region);
+        ArgumentNullException.ThrowIfNull(location);
+        return new DaggerfallWorldDocument(DaggerfallWorldIds.Exterior(region.Index, location.Index),
+            DaggerfallWorldDocumentKind.Exterior, region.Index, location.Index, location.Name + " (exterior)");
     }
 }
 
@@ -58,12 +76,24 @@ internal sealed record DaggerfallWorldTarget(string EntryId, DaggerfallWorldDocu
 /// <param name="Targets">Every entry's target, by entry identity.</param>
 /// <param name="Documents">Every document an entry opens, by document identity.</param>
 /// <param name="Maps">The install's MAPS.BSA as the catalog read it.</param>
+/// <param name="Blocks">BLOCKS.BSA's directory as the catalog read it, or null.</param>
+/// <param name="BlocksReason">Why <paramref name="Blocks" /> is null, or null.</param>
 internal sealed record DaggerfallWorldCatalogResult(
     WorldCatalog Catalog,
     IReadOnlyDictionary<string, DaggerfallWorldTarget> Targets,
     IReadOnlyDictionary<string, DaggerfallWorldDocument> Documents,
-    DaggerfallMapsFile Maps)
+    DaggerfallMapsFile Maps,
+    DaggerfallRmbBlockDirectory? Blocks = null,
+    string? BlocksReason = null)
 {
+    /// <summary>A location's exterior layout, resolved against <see cref="Blocks" /> (see <see cref="DaggerfallExteriorLayout" />).</summary>
+    /// <param name="location">The location.</param>
+    /// <returns>The layout.</returns>
+    public DaggerfallExteriorLayout Exterior(DaggerfallLocation location)
+    {
+        return DaggerfallExteriorLayout.Create(location, Blocks, BlocksReason);
+    }
+
     /// <summary>A region of MAPS.BSA.</summary>
     /// <param name="region">The region index.</param>
     /// <returns>The region.</returns>

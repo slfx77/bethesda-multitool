@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
@@ -12,13 +13,17 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     <para>
 ///         Entries: <c>daggerfall/world</c> (the Iliac Bay world map), <c>daggerfall/region/17</c> (a region, opening the
 ///         world map framed on its locations), <c>daggerfall/location/17/179</c> (a location, opening the world map framed on
-///         its map pixel) and <c>daggerfall/location/17/179/dungeon</c> (the location's dungeon).
+///         its map pixel), <c>daggerfall/location/17/179/exterior</c> (the location's exterior, its RMB block grid) and
+///         <c>daggerfall/location/17/179/dungeon</c> (the location's dungeon).
 ///     </para>
 ///     <para>
 ///         Documents: <c>daggerfall/world</c>, which the world, region and location entries all open (with different
-///         <c>DefaultFrame</c>s), and one dungeon document per dungeon, whose identity is its entry's. A dungeon document's
-///         identity is also its frame's world identity (<see cref="DaggerfallWorldFrame.DungeonCoordinates" />) and the
-///         model key of its composed geometry.
+///         <c>DefaultFrame</c>s), and one exterior or dungeon document per exterior or dungeon, whose identity is its entry's.
+///         Such a document's identity is also its frame's world identity (<see cref="DaggerfallWorldFrame.DungeonCoordinates" />,
+///         <see cref="DaggerfallExteriorFrame.Coordinates" />); a dungeon's is the model key of its composed geometry, while
+///         an exterior's scene places one model per block, keyed by the block's BLOCKS.BSA entry name
+///         (<c>daggerfall/rmb/RESIAL07.RMB</c>, <see cref="BlockModel" />), which does not depend on the location, so a block
+///         many locations use is one model key.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldIds
@@ -34,6 +39,12 @@ internal static class DaggerfallWorldIds
 
     /// <summary>The suffix that turns a location's identity into its dungeon's.</summary>
     public const string DungeonSuffix = "/dungeon";
+
+    /// <summary>The suffix that turns a location's identity into its exterior's.</summary>
+    public const string ExteriorSuffix = "/exterior";
+
+    /// <summary>The prefix of an exterior block's model key, followed by its BLOCKS.BSA entry name.</summary>
+    public const string BlockModelPrefix = "daggerfall/rmb/";
 
     /// <summary>The root group of the world map entry.</summary>
     public const string WorldGroup = "daggerfall.world";
@@ -70,6 +81,47 @@ internal static class DaggerfallWorldIds
         return Location(region, index) + DungeonSuffix;
     }
 
+    /// <summary>The entry, document and frame of a location's exterior.</summary>
+    /// <param name="region">The region index.</param>
+    /// <param name="index">The location's index in the region's MAPNAMES table.</param>
+    /// <returns>The identity.</returns>
+    public static string Exterior(int region, int index)
+    {
+        return Location(region, index) + ExteriorSuffix;
+    }
+
+    /// <summary>The model key of an exterior block: <c>daggerfall/rmb/</c> and its BLOCKS.BSA entry name, upper case.</summary>
+    /// <param name="entryName">The entry name (for example <c>RESIAL07.RMB</c>).</param>
+    /// <returns>The key.</returns>
+    public static string BlockModel(string entryName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryName);
+        return BlockModelPrefix + entryName.ToUpperInvariant();
+    }
+
+    /// <summary>The BLOCKS.BSA entry name an exterior block's model key names, or false for any other key.</summary>
+    /// <param name="key">A model key.</param>
+    /// <param name="entryName">The entry name on success.</param>
+    /// <returns>True for <c>daggerfall/rmb/NAME.RMB</c> with a name free of separators.</returns>
+    public static bool TryParseBlockModel(string key, [NotNullWhen(true)] out string? entryName)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        entryName = null;
+        if (!key.StartsWith(BlockModelPrefix, StringComparison.Ordinal) || key.Length == BlockModelPrefix.Length)
+        {
+            return false;
+        }
+
+        var name = key[BlockModelPrefix.Length..];
+        if (name.Contains('/', StringComparison.Ordinal) || !name.EndsWith(".RMB", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        entryName = name;
+        return true;
+    }
+
     /// <summary>The region and location a dungeon identity names, or false for any other identity.</summary>
     /// <param name="key">An identity (a model key, for example).</param>
     /// <param name="region">The region index on success.</param>
@@ -77,17 +129,32 @@ internal static class DaggerfallWorldIds
     /// <returns>True for <c>daggerfall/location/R/I/dungeon</c> with decimal R and I.</returns>
     public static bool TryParseDungeon(string key, out int region, out int index)
     {
+        return TryParseChild(key, DungeonSuffix, out region, out index);
+    }
+
+    /// <summary>The region and location an exterior identity names, or false for any other identity.</summary>
+    /// <param name="key">An identity.</param>
+    /// <param name="region">The region index on success.</param>
+    /// <param name="index">The location index on success.</param>
+    /// <returns>True for <c>daggerfall/location/R/I/exterior</c> with decimal R and I.</returns>
+    public static bool TryParseExterior(string key, out int region, out int index)
+    {
+        return TryParseChild(key, ExteriorSuffix, out region, out index);
+    }
+
+    private static bool TryParseChild(string key, string suffix, out int region, out int index)
+    {
         ArgumentNullException.ThrowIfNull(key);
         region = -1;
         index = -1;
         if (!key.StartsWith(LocationPrefix, StringComparison.Ordinal) ||
-            !key.EndsWith(DungeonSuffix, StringComparison.Ordinal) ||
-            key.Length <= LocationPrefix.Length + DungeonSuffix.Length)
+            !key.EndsWith(suffix, StringComparison.Ordinal) ||
+            key.Length <= LocationPrefix.Length + suffix.Length)
         {
             return false;
         }
 
-        var middle = key.AsSpan(LocationPrefix.Length, key.Length - LocationPrefix.Length - DungeonSuffix.Length);
+        var middle = key.AsSpan(LocationPrefix.Length, key.Length - LocationPrefix.Length - suffix.Length);
         var slash = middle.IndexOf('/');
         if (slash <= 0 || slash == middle.Length - 1 ||
             !int.TryParse(middle[..slash], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedRegion) ||

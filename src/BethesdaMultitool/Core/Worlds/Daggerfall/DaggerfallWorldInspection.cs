@@ -13,8 +13,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// <remarks>
 ///     <para>
 ///         <b>World map markers.</b> Read back from MAPS.BSA through the marker's DLOC FormID: the location's type, region,
-///         map pixel and world pixel id, MAPTABLE longitude and latitude, its exterior (block grid and buildings, and why it is
-///         not drawn), its dungeon, the discovered flag, the DLOC FormID and the element identity.
+///         map pixel and world pixel id, MAPTABLE longitude and latitude, its exterior (the block grid FALL.EXE reads and its
+///         origin, or why the game loads no block), its buildings, its dungeon, the discovered flag, the DLOC FormID and the
+///         element identity. A location's exterior map and scene are described by <see cref="DaggerfallExteriorInspection" />.
 ///     </para>
 ///     <para>
 ///         <b>Dungeon map markers.</b> Read back from the loaded level through the marker's slot and object ordinal: the
@@ -63,6 +64,36 @@ internal static class DaggerfallWorldInspection
         };
     }
 
+    /// <summary>The exterior map presentation of an entry (<see cref="DaggerfallExteriorInspection" />).</summary>
+    /// <param name="entry">The entry, which offers a map.</param>
+    /// <param name="map">The exterior map.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldMapPresentation MapPresentation(WorldEntry entry, DaggerfallExteriorMapResult map)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(map);
+        return new WorldMapPresentation(entry, map.Document)
+        {
+            Elements = map.Index.Elements,
+            Describe = target => DaggerfallExteriorInspection.DescribeMarker(map.Level, map.Document,
+                map.Index.Marker(target))
+        };
+    }
+
+    /// <summary>The scene presentation of an exterior entry, describing its block instances.</summary>
+    /// <param name="entry">The entry, which offers a scene.</param>
+    /// <param name="scene">The entry's scene.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, DaggerfallExteriorSceneResult scene)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        return new WorldScenePresentation(entry, scene.Document)
+        {
+            DescribeElement = element => DaggerfallExteriorInspection.DescribeSceneElement(entry, scene, element)
+        };
+    }
+
     /// <summary>The scene presentation of a dungeon entry, describing its one geometry element.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene.</param>
@@ -104,8 +135,7 @@ internal static class DaggerfallWorldInspection
             properties.Add(Property("World pixel id", location.WorldPixelId.ToString(CultureInfo.InvariantCulture)));
             properties.Add(Property("Longitude, latitude", string.Create(CultureInfo.InvariantCulture,
                 $"{location.Longitude}, {location.Latitude} (128 a map pixel; latitude counts up from the bottom row)")));
-            properties.Add(Property("Exterior", string.Create(CultureInfo.InvariantCulture,
-                $"{location.BlocksWide} x {location.BlocksHigh} RMB blocks, not drawn: {DaggerfallWorldCatalogBuilder.ExteriorReason}")));
+            properties.Add(Property("Exterior", Exterior(location)));
             properties.Add(Property("Buildings", Buildings(location)));
             properties.Add(Property("Dungeon", Dungeon(location)));
             properties.Add(Property("Discovered from the start", location.Discovered ? "yes" : "no"));
@@ -253,6 +283,19 @@ internal static class DaggerfallWorldInspection
         }
     }
 
+    /// <summary>
+    ///     A location's exterior grid as FALL.EXE reads it (the record header's bytes 103 and 104) and where it is shown, or
+    ///     why the game loads no block.
+    /// </summary>
+    private static string Exterior(DaggerfallLocation location)
+    {
+        var layout = DaggerfallExteriorLayout.Create(location, null);
+        return layout.EmptyReason is { } reason
+            ? "none: " + reason
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{layout.Width} x {layout.Height} RMB blocks from ({layout.OriginX}, {layout.OriginZ}), shown by the location's Exterior entry");
+    }
+
     private static string Buildings(DaggerfallLocation location)
     {
         if (location.Buildings.Count == 0)
@@ -279,7 +322,8 @@ internal static class DaggerfallWorldInspection
             $"{dungeon.Name}: {DaggerfallWorldLegend.DungeonTypeLabel(location.DungeonType)}, {dungeon.Blocks.Count} RDB blocks");
     }
 
-    private static string? CategoryLabel(MapDocument document, MapMarker marker)
+    /// <summary>The legend label of a marker's category, or null when it names none.</summary>
+    internal static string? CategoryLabel(MapDocument document, MapMarker marker)
     {
         var categories = document.Legend.Categories;
         return marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count
@@ -287,19 +331,20 @@ internal static class DaggerfallWorldInspection
             : null;
     }
 
-    private static KeyValuePair<string, string> Property(string name, string value)
+    /// <summary>One Inspection property.</summary>
+    internal static KeyValuePair<string, string> Property(string name, string value)
     {
         return new KeyValuePair<string, string>(name, value);
     }
 
     /// <summary>A map coordinate, without trailing zeros.</summary>
-    private static string Number(double value)
+    internal static string Number(double value)
     {
         return value.ToString("0.###", CultureInfo.InvariantCulture);
     }
 
     /// <summary>An element identity as the World tab prints a FormID: hexadecimal, all digits.</summary>
-    private static string ElementId(ulong id)
+    internal static string ElementId(ulong id)
     {
         return "0x" + id.ToString("X16", CultureInfo.InvariantCulture);
     }

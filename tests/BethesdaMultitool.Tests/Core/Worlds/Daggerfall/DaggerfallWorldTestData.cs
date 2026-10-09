@@ -15,13 +15,25 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 /// <remarks>
 ///     <para>
 ///         The install root holds <c>ARENA2</c>, as Steam's <c>DF\DAGGER</c> does. MAPS.BSA: region 0 (Alik'r Desert) holds
-///         Test Manor (a wealthy home at map pixel (613, 382), 1 x 1 blocks, location id 26052, two buildings, no dungeon)
-///         and Test Ruin (a ruin at (598, 387), location id 100, not discovered, whose crypt record "Test Ruin" uses no block
-///         slot); region 17 (Daggerfall) holds Test Hold (a keep at (109, 158), 2 x 1 blocks, location id 100, a human
-///         stronghold whose record "Test Hold" uses three slots: N0000000.RDB at (0, 0) with the start flag, W0000001.RDB at
-///         (1, -1) and the absent N0000099.RDB at (0, 1)) and Test City (a city at (110, 160), 3 x 2 blocks, location id
-///         200); every other region is authored empty, as retail writes its 17. Longitude is 128 x + 64 and latitude
-///         128 (499 - y) + 64, the centers of the pixels; the map ids carry 0x4C above the world pixel id.
+///         Test Manor (a wealthy home at map pixel (613, 382), 1 x 1 blocks in its exterior data, location id 26052, two
+///         buildings, no dungeon) and Test Ruin (a ruin at (598, 387), location id 100, not discovered, whose crypt record
+///         "Test Ruin" uses no block slot); region 17 (Daggerfall) holds Test Hold (a keep at (109, 158), 2 x 1 blocks in its
+///         exterior data, location id 100, a human stronghold whose record "Test Hold" uses three slots: N0000000.RDB at
+///         (0, 0) with the start flag, W0000001.RDB at (1, -1) and the absent N0000099.RDB at (0, 1)) and Test City (a city
+///         at (110, 160), location id 200); every other region is authored empty, as retail writes its 17. Longitude is
+///         128 x + 64 and latitude 128 (499 - y) + 64, the centers of the pixels; the map ids carry 0x4C above the world
+///         pixel id, and a record header's X and Z are 256 x longitude and 256 x latitude (Test City: 3,620,864 and
+///         11,124,736).
+///     </para>
+///     <para>
+///         Exteriors, as FALL.EXE reads them (the record header's grid bytes 103 and 104, the exterior byte +46 and the
+///         block tables): Test Manor and Test Hold leave the header grid 0 x 0, so the game loads no block (the two retail
+///         taverns' case); Test Ruin is 1 x 1, letter A, slot 0 (index 23, number 5, character 0x0F) naming GRVEAA05.RMB,
+///         which BLOCKS.BSA lacks; Test City is 2 x 2, letter G (0x47): slot 0 (row 0, column 0) index 2, number 7,
+///         character 0x0F names RESIAA07.RMB; slot 1 (row 0, column 1) index 13, number 0, character 0x17 (bit 4 set, low
+///         nibble 7, a temple) names TEMPGAH0.RMB; slot 2 (row 1, column 0) index 41, number 12, character 0x2F (size 1)
+///         names WALLAL12.RMB; slot 3 (row 1, column 1) index 0, number 3, character 0x30 (bit 4 set, size 1) names
+///         TVRNGL03.RMB, which BLOCKS.BSA lacks.
 ///     </para>
 ///     <para>
 ///         BLOCKS.BSA: N0000000.RDB, one list: object 0 a model of ARCH3D 5090 at (100, 0, 100) turned 512, object 1 a
@@ -29,8 +41,14 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         object 3 a light of radius 50 at (300, -100, 300). W0000001.RDB, 4 x 4 lists (FALL.EXE loads 0, 1, 4 and 5): list
 ///         0 holds object 0, a model of 5090 at (200, 0, 1900) with an action (axis 2, duration 10, magnitude 512), and
 ///         object 1, a TEXTURE.199 record 10 flat at (700, -32, 700) (not the start block, so an editor flat); list 2 holds
-///         object 2, a model at (500, 0, 500) the game never loads. ARCH3D.BSA holds 5090 (a solid-colored square),
-///         ART_PAL.COL, TEXTURE.210 (one 2 x 4 record) and TEXTURE.199 (eleven 4 x 4 records).
+///         object 2, a model at (500, 0, 500) the game never loads. RESIAA07.RMB: sub-block 0 at (1,000, 1,500), yaw 0, a
+///         House1 of quality 5 (faction 7, name seed 300) with an exterior model of 5090 at (0, 0, 0); sub-block 1 at
+///         (3,000, 500), yaw 512, a WeaponSmith of quality 9 with an exterior model at (100, 0, 200); automap code 19 at
+///         (column 0, row 0) and 0 elsewhere. TEMPGAH0.RMB: sub-block 0 at (2,048, 2,048), yaw 0, a Temple of quality 12
+///         with an exterior model at (0, 0, 0); automap code 22 at (column 20, row 10). WALLAL12.RMB: no sub-block, one
+///         block model of 5090 at (2,048, 0, -2,048); automap code 3 at (column 3, row 5) and code 7 at (column 63, row 63).
+///         ARCH3D.BSA holds 5090 (a solid-colored square), ART_PAL.COL, TEXTURE.210 (one 2 x 4 record) and TEXTURE.199
+///         (eleven 4 x 4 records).
 ///     </para>
 ///     <para>
 ///         On request, the world rasters: WOODS.WLD with every height 0 but (613, 382) at 200 and (109, 158) at 90;
@@ -49,6 +67,12 @@ internal static class DaggerfallWorldTestData
     /// <summary>Test Hold's map pixel.</summary>
     public static readonly (int X, int Y) HoldPixel = (109, 158);
 
+    /// <summary>Test City's map pixel.</summary>
+    public static readonly (int X, int Y) CityPixel = (110, 160);
+
+    /// <summary>Test City's exterior letter, the exterior byte +46.</summary>
+    public const byte CityLetter = (byte)'G';
+
     /// <summary>Writes the install (see the type remarks).</summary>
     /// <param name="rasters">Whether to write WOODS.WLD, CLIMATE.PAK and POLITIC.PAK.</param>
     /// <param name="startMarker">
@@ -61,7 +85,9 @@ internal static class DaggerfallWorldTestData
         using var fixture = new ClassicContainerFixture();
         install.Write("ARENA2/MAPS.BSA", Maps());
         install.Write("ARENA2/BLOCKS.BSA", File.ReadAllBytes(fixture.WriteNamedBsa(
-            ("N0000000.RDB", StartBlock(startMarker), false), ("W0000001.RDB", OtherBlock(), false))));
+            ("N0000000.RDB", StartBlock(startMarker), false), ("W0000001.RDB", OtherBlock(), false),
+            ("RESIAA07.RMB", ResidenceBlock(), false), ("TEMPGAH0.RMB", TempleBlock(), false),
+            ("WALLAL12.RMB", WallBlock(), false))));
         install.Write("ARENA2/ARCH3D.BSA", File.ReadAllBytes(fixture.WriteNumberedBsa(
             (5090, DaggerfallSceneTestSupport.SolidMesh()))));
         install.Write("ARENA2/ART_PAL.COL", DaggerfallSceneTestSupport.Palette());
@@ -107,6 +133,37 @@ internal static class DaggerfallWorldTestData
         return block.Build();
     }
 
+    /// <summary>RESIAA07.RMB (see the type remarks).</summary>
+    public static byte[] ResidenceBlock()
+    {
+        var block = new DaggerfallTestRmbBuilder { Name = "RESIAA07.RMB" };
+        var house = block.AddSubBlock(1000, 1500, 0);
+        block.AddExteriorModel(house, 5090, (0, 0, 0)).SetBuilding(house, 0x11, 5, 7, 300);
+        var smith = block.AddSubBlock(3000, 500, 512);
+        block.AddExteriorModel(smith, 5090, (100, 0, 200)).SetBuilding(smith, 0x0D, 9);
+        block.SetAutomap(0, 0, 19);
+        return block.Build();
+    }
+
+    /// <summary>TEMPGAH0.RMB (see the type remarks).</summary>
+    public static byte[] TempleBlock()
+    {
+        var block = new DaggerfallTestRmbBuilder { Name = "TEMPGAH0.RMB" };
+        var temple = block.AddSubBlock(2048, 2048, 0);
+        block.AddExteriorModel(temple, 5090, (0, 0, 0)).SetBuilding(temple, 0x0E, 12);
+        block.SetAutomap(20, 10, 22);
+        return block.Build();
+    }
+
+    /// <summary>WALLAL12.RMB (see the type remarks).</summary>
+    public static byte[] WallBlock()
+    {
+        var block = new DaggerfallTestRmbBuilder { Name = "WALLAL12.RMB" };
+        block.AddMiscModel(5090, (2048, 0, -2048));
+        block.SetAutomap(3, 5, 3).SetAutomap(63, 63, 7);
+        return block.Build();
+    }
+
     /// <summary>MAPS.BSA (see the type remarks), written by the MAPS.BSA parser tests' own fixture.</summary>
     public static byte[] Maps()
     {
@@ -116,7 +173,9 @@ internal static class DaggerfallWorldTestData
             [
                 DaggerfallMapsFixture.Make("Test Manor", Longitude(ManorPixel.X), Latitude(ManorPixel.Y), 8, 26052,
                     buildings: [new DaggerfallMapsFixture.Building(0x11, 5, 0), new DaggerfallMapsFixture.Building(0x0F, 2, 0)]),
-                DaggerfallMapsFixture.Make("Test Ruin", Longitude(598), Latitude(387), 10, 100, false, 0, dungeon: [])
+                DaggerfallMapsFixture.Make("Test Ruin", Longitude(598), Latitude(387), 10, 100, false, 0, dungeon: [],
+                    exterior: new DaggerfallMapsFixture.Exterior(1, 1, (byte)'A',
+                        [new DaggerfallMapsFixture.ExteriorSlot(23, 5, 0x0F)]))
             ],
             [HoldRegion] =
             [
@@ -128,7 +187,14 @@ internal static class DaggerfallWorldTestData
                         new DaggerfallMapsFixture.DungeonBlock(1, -1, 1, 1, false),
                         new DaggerfallMapsFixture.DungeonBlock(0, 1, 99, 0, false)
                     ]),
-                DaggerfallMapsFixture.Make("Test City", Longitude(110), Latitude(160), 0, 200, width: 3, height: 2)
+                DaggerfallMapsFixture.Make("Test City", Longitude(CityPixel.X), Latitude(CityPixel.Y), 0, 200, width: 2,
+                    height: 2, exterior: new DaggerfallMapsFixture.Exterior(2, 2, CityLetter,
+                    [
+                        new DaggerfallMapsFixture.ExteriorSlot(2, 7, 0x0F),
+                        new DaggerfallMapsFixture.ExteriorSlot(13, 0, 0x17),
+                        new DaggerfallMapsFixture.ExteriorSlot(41, 12, 0x2F),
+                        new DaggerfallMapsFixture.ExteriorSlot(0, 3, 0x30)
+                    ]))
             ]
         };
         return DaggerfallMapsFixture.Archive(regions);

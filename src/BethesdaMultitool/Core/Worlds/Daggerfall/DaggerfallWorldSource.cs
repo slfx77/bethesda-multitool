@@ -13,10 +13,12 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
 /// <summary>
 ///     The Daggerfall adapter of the one world viewer (slice S6): the catalog of a Daggerfall install's world map, regions,
-///     locations and dungeons, the world map document (WOODS.WLD, CLIMATE.PAK and POLITIC.PAK rasters, one structured
-///     marker per location) and, per dungeon, its map document (RDB block grid and object markers) and scene document (the
-///     dungeon scene reader's composed geometry by key, the start pose), the two sharing one frame
-///     (<see cref="DaggerfallWorldFrame" />).
+///     locations, exteriors and dungeons, the world map document (WOODS.WLD, CLIMATE.PAK and POLITIC.PAK rasters, one
+///     structured marker per location); per exterior, its map document (the composed automap, the RMB block grid and one
+///     marker per sub-block) and scene document (one instance per block of the RMB scene reader's block document, the
+///     start pose), the two sharing one frame (<see cref="DaggerfallExteriorFrame" />); and per dungeon, its map document
+///     (RDB block grid and object markers) and scene document (the dungeon scene reader's composed geometry by key, the
+///     start pose), the two sharing one frame (<see cref="DaggerfallWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -29,13 +31,18 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         (<see cref="ClassicModelCompanions" />: BLOCKS.BSA, ARCH3D.BSA, TEXTURE.nnn and ART_PAL.COL, each bounded by the
 ///         1 MiB <c>scene info</c> charges a Daggerfall companion, <see cref="BethesdaSceneWorkflow.CompanionEntryBytes" />),
 ///         and its 3D geometry is the dungeon scene reader's (<see cref="DaggerfallDungeonSceneModelReader" />,
-///         <c>bmt.daggerfall.dungeon</c>, owner ruling D2) over the same record and companions.
+///         <c>bmt.daggerfall.dungeon</c>, owner ruling D2) over the same record and companions. An exterior's block names
+///         and grid follow FALL.EXE (<see cref="DaggerfallExteriorLayout" />, RE-30), its blocks are read as the RMB scene
+///         reader reads a location's (<see cref="DaggerfallRmbSceneBlocks.Resolve" /> through the same companions), and a
+///         block's 3D geometry is the RMB scene reader's document of that block
+///         (<see cref="DaggerfallRmbSceneModelReader" />, <c>bmt.daggerfall.rmb</c>), keyed by its entry name.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
-///         <see cref="LoadCatalogAsync" /> reads MAPS.BSA once and builds the catalog from it alone (no block, raster or scene
-///         is read for the catalog). The world map is built on its first load and kept; the dungeon container and the
-///         companions open on the first dungeon load and stay open until disposal; the last four loaded dungeons are kept.
+///         <see cref="LoadCatalogAsync" /> reads MAPS.BSA and BLOCKS.BSA's directory once and builds the catalog from them
+///         (no block payload, raster or scene is read for the catalog). The world map is built on its first load and kept;
+///         the dungeon container and the companions open on the first dungeon or exterior load and stay open until
+///         disposal; the last four loaded dungeons and the last four loaded exteriors are kept.
 ///         Loads run one at a time on the thread pool and observe cancellation. The source is immutable for its
 ///         <see cref="CurrentGeneration" />; a host that reloads the install opens a new source with a new generation.
 ///     </para>
@@ -51,11 +58,13 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     // Never disposed: no wait handle is ever requested, and a waiter racing disposal must see ObjectDisposedException
     // from the disposed flag, not from the semaphore.
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly LinkedList<DaggerfallExteriorLevel> _exteriors = new();
     private readonly LinkedList<DaggerfallDungeonLevel> _levels = new();
     private volatile DaggerfallWorldCatalogResult? _catalog;
     private ClassicModelCompanions? _companions;
     private bool _disposed;
     private DaggerfallDungeonSource? _dungeons;
+    private ModelSourceItem? _exteriorOwner;
     private DaggerfallWorldInstall? _install;
     private DaggerfallWorldMapResult? _worldMap;
 
@@ -103,7 +112,10 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         return result.Catalog;
     }
 
-    /// <summary>Builds the catalog once (see the type remarks) and returns it with every entry's target.</summary>
+    /// <summary>
+    ///     Builds the catalog once (see the type remarks) and returns it with every entry's target. A missing or unreadable
+    ///     BLOCKS.BSA does not fail the catalog: every exterior is listed with no view and the reason.
+    /// </summary>
     /// <param name="cancellationToken">Cancels the build; a canceled build can be repeated.</param>
     /// <returns>The catalog result.</returns>
     /// <exception cref="FileNotFoundException">The install holds no MAPS.BSA.</exception>
@@ -123,7 +135,9 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             {
                 var install = _install ??= DaggerfallWorldInstall.Locate(InstallRoot);
                 var maps = DaggerfallMapsFile.Open(Require(install, DaggerfallWorldInstall.MapsArchiveName));
-                return DaggerfallWorldCatalogBuilder.Build(maps, CurrentGeneration, cancellationToken);
+                var (blocks, blocksReason) = ReadBlockDirectory(install);
+                return DaggerfallWorldCatalogBuilder.Build(maps, CurrentGeneration, blocks, blocksReason,
+                    cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
             _catalog = built;
             return built;
@@ -145,7 +159,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         return _catalog is { } catalog && catalog.Targets.TryGetValue(entryId, out target);
     }
 
-    /// <summary>Loads the map presentation of an entry of the loaded catalog: the world map or a dungeon map.</summary>
+    /// <summary>Loads the map presentation of an entry of the loaded catalog: the world map, an exterior map or a dungeon map.</summary>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
     /// <returns>The presentation, or null when the entry offers no map.</returns>
@@ -163,6 +177,13 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         {
             var world = await RunAsync(WorldMap, cancellationToken).ConfigureAwait(false);
             return DaggerfallWorldInspection.MapPresentation(entry, world);
+        }
+
+        if (document.Kind == DaggerfallWorldDocumentKind.Exterior)
+        {
+            var exterior = await RunAsync(token => DaggerfallExteriorMapBuilder.Build(Exterior(document, token), this,
+                CurrentGeneration, token), cancellationToken).ConfigureAwait(false);
+            return DaggerfallWorldInspection.MapPresentation(entry, exterior);
         }
 
         var dungeon = await RunTaskAsync(async token => DaggerfallDungeonMapBuilder.Build(
@@ -191,6 +212,27 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             await LevelAsync(document, token).ConfigureAwait(false), Content), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    ///     Loads the scene of an exterior entry of the loaded catalog; its blocks' geometry loads later, through
+    ///     <see cref="Content" />, one model key per block.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The scene, or null when the entry offers no exterior scene.</returns>
+    /// <exception cref="ArgumentException">The entry is stale or not in the loaded catalog.</exception>
+    public async ValueTask<DaggerfallExteriorSceneResult?> LoadExteriorSceneAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        var document = Resolve(entry, WorldCapabilities.Scene3D);
+        if (document is not { Kind: DaggerfallWorldDocumentKind.Exterior })
+        {
+            return null;
+        }
+
+        return await RunAsync(token => DaggerfallExteriorSceneBuilder.Build(Exterior(document, token), Content),
+            cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Builds (once) and returns the world map.</summary>
     /// <param name="cancellationToken">Cancels the build.</param>
     /// <returns>The world map.</returns>
@@ -217,16 +259,46 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         return await RunTaskAsync(token => LevelAsync(document, token), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Loads an exterior document's level (layout and blocks), the input of both of its views.</summary>
+    /// <param name="documentId">An exterior document identity of the loaded catalog.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The level, or null for an identity the catalog does not hold as an exterior.</returns>
+    internal async ValueTask<DaggerfallExteriorLevel?> LoadExteriorAsync(string documentId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+        if (_catalog is not { } catalog || !catalog.Documents.TryGetValue(documentId, out var document) ||
+            document.Kind != DaggerfallWorldDocumentKind.Exterior)
+        {
+            return null;
+        }
+
+        return await RunAsync(token => Exterior(document, token), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>
-    ///     Builds the model document a scene's model key names: the dungeon's composition by the dungeon scene reader, with
-    ///     decoded textures (<see cref="ModelReadPurpose.Preview" />).
+    ///     Builds the model document a scene's model key names, with decoded textures (<see cref="ModelReadPurpose.Preview" />):
+    ///     for a dungeon identity the dungeon's composition by the dungeon scene reader; for an exterior block's key
+    ///     (<see cref="DaggerfallWorldIds.BlockModel" />) that one block read by the RMB scene reader, as
+    ///     <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads it. A block document does not depend on the location placing it.
     /// </summary>
-    /// <param name="modelKey">A dungeon identity.</param>
+    /// <param name="modelKey">A dungeon identity or an exterior block's key.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The model, or null for a key the loaded catalog does not hold as a dungeon with a 3D view.</returns>
+    /// <returns>
+    ///     The model, or null for a key the loaded catalog does not hold (a dungeon without a 3D view, or a block BLOCKS.BSA's
+    ///     directory does not list), and for a block the companions do not resolve to exactly one entry.
+    /// </returns>
     internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
+        if (_catalog is { } blocksCatalog && DaggerfallWorldIds.TryParseBlockModel(modelKey, out var entryName))
+        {
+            return blocksCatalog.Blocks?.Contains(entryName) == true
+                ? await RunTaskAsync(token => ReadBlockModelAsync(entryName, token), cancellationToken)
+                    .ConfigureAwait(false)
+                : null;
+        }
+
         if (_catalog is not { } catalog || !DaggerfallWorldIds.TryParseDungeon(modelKey, out _, out _) ||
             !catalog.Documents.TryGetValue(modelKey, out var document) ||
             document.Kind != DaggerfallWorldDocumentKind.Dungeon)
@@ -250,6 +322,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
             _disposed = true;
             _levels.Clear();
+            _exteriors.Clear();
             _worldMap = null;
             if (_dungeons is not null)
             {
@@ -274,6 +347,25 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
     private DaggerfallWorldCatalogResult Catalog =>
         _catalog ?? throw new InvalidOperationException("The Daggerfall world catalog has not been loaded.");
+
+    /// <summary>BLOCKS.BSA's directory, or why it is not available (the catalog lists exteriors either way).</summary>
+    private static (DaggerfallRmbBlockDirectory? Directory, string? Reason) ReadBlockDirectory(
+        DaggerfallWorldInstall install)
+    {
+        if (install.FindFile(DaggerfallBlocksFile.FileName) is not { } path)
+        {
+            return (null, "the install holds no " + DaggerfallBlocksFile.FileName);
+        }
+
+        try
+        {
+            return (DaggerfallRmbBlockDirectory.Open(path), null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return (null, Path.GetFileName(path) + " does not read: " + error.Message);
+        }
+    }
 
     private static string Require(DaggerfallWorldInstall install, string fileName)
     {
@@ -431,6 +523,75 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
                     throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
                         $"MAPDITEM.{region.Index:D3} keys no dungeon record by the exterior location id {location.LocationId} of '{location.Name}'."));
         return new ModelSourceItem(dungeons, entry);
+    }
+
+    /// <summary>
+    ///     A loaded exterior, from the cache of the last few (see <see cref="DaggerfallExteriorLevel" />): its layout from the
+    ///     catalog's MAPS.BSA and BLOCKS.BSA directory, each distinct block read once through the companions.
+    /// </summary>
+    private DaggerfallExteriorLevel Exterior(DaggerfallWorldDocument document, CancellationToken cancellationToken)
+    {
+        for (var node = _exteriors.First; node is not null; node = node.Next)
+        {
+            if (string.Equals(node.Value.Document.Id, document.Id, StringComparison.Ordinal))
+            {
+                _exteriors.Remove(node);
+                _exteriors.AddFirst(node);
+                return node.Value;
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var catalog = Catalog;
+        var region = catalog.Region(document.Region);
+        var location = catalog.Location(document.Region, document.LocationIndex) ??
+                       throw new InvalidOperationException("MAPS.BSA holds no location for " + document.Id + ".");
+        var level = DaggerfallExteriorLevel.Load(document, region, location, catalog.Exterior(location),
+            ExteriorOwner(), Companions().ResolveAsync, cancellationToken);
+        _exteriors.AddFirst(level);
+        while (_exteriors.Count > CachedLevels)
+        {
+            _exteriors.RemoveLast();
+        }
+
+        return level;
+    }
+
+    /// <summary>The occurrence exterior blocks resolve for (<see cref="DaggerfallExteriorAssetSource" />).</summary>
+    private ModelSourceItem ExteriorOwner()
+    {
+        return _exteriorOwner ??= DaggerfallExteriorAssetSource.Owner();
+    }
+
+    /// <summary>
+    ///     Reads one exterior block through the RMB scene reader: the block's BLOCKS.BSA entry as the classic companions
+    ///     serve it as the item, the same companions for its meshes and textures, and a fresh cache scope.
+    /// </summary>
+    private async Task<ModelDocument?> ReadBlockModelAsync(string entryName, CancellationToken cancellationToken)
+    {
+        var companions = Companions();
+        var found = await companions.ResolveAsync(ExteriorOwner(), entryName, cancellationToken).ConfigureAwait(false);
+        if (found.Count != 1)
+        {
+            return null;
+        }
+
+        var item = found[0];
+        var input = await item.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+        await using (input.ConfigureAwait(false))
+        {
+            var cache = BethesdaSceneRegistration.CreateCache();
+            try
+            {
+                var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
+                    companions.ResolveAsync, ModelReadPurpose.Preview);
+                return new DaggerfallRmbSceneModelReader().Read(item, context, cancellationToken).Document;
+            }
+            finally
+            {
+                await cache.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     private ClassicModelCompanions Companions()

@@ -6,8 +6,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
 /// <summary>
 ///     The Daggerfall world source as the Shared world viewer host loads it (slice S6): <see cref="DaggerfallWorldSource" />'s
-///     catalog, and each entry's map and scene wrapped in their presentations with the Daggerfall inspection text
-///     (<see cref="DaggerfallWorldInspection" />). Registered for Daggerfall in <see cref="ClassicWorldAdapters" />.
+///     catalog, and each entry's map and scene (the world map, an exterior's or a dungeon's) wrapped in their presentations
+///     with the Daggerfall inspection text (<see cref="DaggerfallWorldInspection" />, <see cref="DaggerfallExteriorInspection" />).
+///     Registered for Daggerfall in <see cref="ClassicWorldAdapters" />.
 /// </summary>
 /// <remarks>
 ///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
@@ -56,7 +57,7 @@ internal sealed class DaggerfallWorldDocumentSource : IClassicWorldDocumentSourc
     ///     The catalog entry a browsed Daggerfall file opens: MAPS.BSA, WOODS.WLD, CLIMATE.PAK or POLITIC.PAK the world map
     ///     (<c>daggerfall/world</c>); one of MAPS.BSA's region entries (<c>MAPNAMES.017</c>, <c>MAPTABLE.017</c>,
     ///     <c>MAPPITEM.017</c>, <c>MAPDITEM.017</c>) its region (<c>daggerfall/region/17</c>); null for any other file. An RDB
-    ///     block opens nothing: one block serves many dungeons.
+    ///     or RMB block opens nothing: one block serves many dungeons or exteriors.
     /// </summary>
     /// <param name="assetPath">The asset's virtual path, with either separator.</param>
     /// <returns>The entry identity, or null.</returns>
@@ -100,6 +101,14 @@ internal sealed class DaggerfallWorldDocumentSource : IClassicWorldDocumentSourc
     public async ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (Source.TryGetTarget(entry.Id, out var target) &&
+            target.Document is { Kind: DaggerfallWorldDocumentKind.Exterior })
+        {
+            var exterior = await Source.LoadExteriorSceneAsync(entry, cancellationToken).ConfigureAwait(false);
+            return exterior is null ? null : DaggerfallWorldInspection.ScenePresentation(entry, exterior);
+        }
+
         var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
         return scene is null ? null : DaggerfallWorldInspection.ScenePresentation(entry, scene);
     }

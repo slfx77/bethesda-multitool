@@ -12,7 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///     13-byte name at +6,347 and 32 more names), then per sub-block an exterior and an interior set (a 17-byte header of
 ///     model, flat, section-3, people and door counts, then 66-byte models and 17-byte flats), then the misc models and
 ///     misc flats. A model writes its id as i16 id / 100 at +0 and u8 id % 100 at +2, both position triples (+24 and
-///     +36), and its yaw as i16 at +52; a flat writes x, y, z, then u16 archive &lt;&lt; 7 | record at +12.
+///     +36), and its yaw as i16 at +52; a flat writes x, y, z, then u16 archive &lt;&lt; 7 | record at +12. On request a
+///     sub-block's 26-byte building entry (from +643: u16 name seed at +0, u16 faction at +18, type at +24, quality at +25)
+///     and automap bytes (the 64 x 64 automap at +2,251, row-major, row 0 first) are written too.
 /// </summary>
 internal sealed class DaggerfallTestRmbBuilder
 {
@@ -25,10 +27,19 @@ internal sealed class DaggerfallTestRmbBuilder
     /// <summary>The offset of the block's own name.</summary>
     public const int NameOffset = 6347;
 
+    /// <summary>The offset of the 32 building entries.</summary>
+    public const int BuildingsOffset = 3 + 32 * 20;
+
+    /// <summary>The offset of the 64 x 64 automap.</summary>
+    public const int AutomapOffset = SizesOffset + 32 * 4 + 8 + 2 * 256;
+
+    private const int BuildingLength = 26;
     private const int ModelLength = 66;
     private const int FlatLength = 17;
     private const int SetHeaderLength = 17;
 
+    private readonly byte[] _automap = new byte[64 * 64];
+    private readonly Dictionary<int, (byte Type, byte Quality, ushort Faction, ushort NameSeed)> _buildings = [];
     private readonly List<TestModel> _miscModels = [];
     private readonly List<TestFlat> _miscFlats = [];
     private readonly List<TestSubBlock> _subBlocks = [];
@@ -45,6 +56,20 @@ internal sealed class DaggerfallTestRmbBuilder
     {
         _subBlocks.Add(new TestSubBlock(x, z, yaw));
         return _subBlocks.Count - 1;
+    }
+
+    /// <summary>Writes a sub-block's building entry: its type, quality, faction and name seed.</summary>
+    public DaggerfallTestRmbBuilder SetBuilding(int sub, byte type, byte quality, ushort faction = 0, ushort nameSeed = 0)
+    {
+        _buildings[sub] = (type, quality, faction, nameSeed);
+        return this;
+    }
+
+    /// <summary>Writes one automap byte at (column, row), row 0 the automap's first row.</summary>
+    public DaggerfallTestRmbBuilder SetAutomap(int column, int row, byte value)
+    {
+        _automap[row * 64 + column] = value;
+        return this;
     }
 
     /// <summary>Adds a model to a sub-block's exterior set.</summary>
@@ -106,7 +131,17 @@ internal sealed class DaggerfallTestRmbBuilder
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(SizesOffset + 4 * i), bodies[i].Length);
         }
 
+        foreach (var (sub, building) in _buildings)
+        {
+            var entry = header.AsSpan(BuildingsOffset + BuildingLength * sub, BuildingLength);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry, building.NameSeed);
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[18..], building.Faction);
+            entry[24] = building.Type;
+            entry[25] = building.Quality;
+        }
+
         header.AsSpan(SizesOffset + 32 * 4 + 8 + 256, 256).Fill(0xFF);
+        _automap.CopyTo(header.AsSpan(AutomapOffset, _automap.Length));
         var name = Encoding.ASCII.GetBytes(Name);
         name.CopyTo(header.AsSpan(NameOffset, 12));
         output.Write(header);

@@ -7,8 +7,9 @@ using Slfx77.Multitool.Core.Worlds;
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
 /// <summary>
-///     Builds the Daggerfall world catalog from MAPS.BSA alone (<see cref="DaggerfallMapsFile" />): the Iliac Bay world map,
-///     the 62 regions, each region's locations as its children and each location's dungeon as the location's child.
+///     Builds the Daggerfall world catalog from MAPS.BSA (<see cref="DaggerfallMapsFile" />) and BLOCKS.BSA's directory
+///     (<see cref="DaggerfallRmbBlockDirectory" />): the Iliac Bay world map, the 62 regions, each region's locations as its
+///     children, and each location's exterior and dungeon as the location's children.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -16,16 +17,24 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         POLITIC.PAK rasters, one marker per location). "Regions" holds the 62 regions in index order (the 17 the archive
 ///         authors empty included), each opening the world map framed on its locations (the whole map when it has none);
 ///         each region's locations follow as its children in MAPNAMES order, each opening the world map framed on its map
-///         pixel, kind exterior, its detail naming its type and DLOC FormID; and a location with a dungeon (MAPDITEM's record
-///         whose exterior id is the location's, the first of a repeated id, as <see cref="DaggerfallMapsFile" /> attaches
-///         it) has that dungeon as its child, kind interior, with both views.
+///         pixel, kind exterior, its detail naming its type and DLOC FormID; every location has its exterior as its first
+///         child, and a location with a dungeon (MAPDITEM's record whose exterior id is the location's, the first of a
+///         repeated id, as <see cref="DaggerfallMapsFile" /> attaches it) has that dungeon as its next child, kind interior,
+///         with both views.
 ///     </para>
 ///     <para>
-///         <b>Exteriors.</b> A location's exterior (its <c>BlocksWide</c> x <c>BlocksHigh</c> RMB blocks; every retail
-///         location has at least one) is not offered as a view of its own: MAPS.BSA stores each RMB block as an index, a
-///         number and a character byte, and the rule that names the BLOCKS.BSA record from them (it takes the location's
-///         climate) is not resolved (<c>docs/backlog/game-daggerfall.md</c>), and no RMB exterior scene reader exists. The
-///         location's entry and its world-map marker say so; the location entry opens the world map instead.
+///         <b>Exteriors.</b> The child <c>daggerfall/location/R/I/exterior</c>, label "Exterior", kind exterior, opens the
+///         location's RMB block grid in 2D and 3D in its own frame (<see cref="DaggerfallExteriorFrame" />), named and laid
+///         out by the rule RE-30 read from FALL.EXE (<see cref="DaggerfallExteriorLayout" />). It is a child, as the dungeon
+///         is, rather than a view of the location entry: it is its own document in its own frame (block units from the
+///         location's origin), while the location entry keeps opening the world map framed on its pixel, so the two answer
+///         where the location is and what it holds separately. The names come from MAPS.BSA alone and each is resolved by
+///         a dictionary lookup in BLOCKS.BSA's directory (no block is read for the catalog). An exterior is listed with no
+///         view, and its reason, when the record header's grid is empty (the two retail taverns 36:61 and 37:270, whose
+///         header width is 0, so FALL.EXE loads no block), when the grid is larger than the 64-slot block tables, when
+///         BLOCKS.BSA's directory is not available, or when none of its names resolves; a single unresolved slot (never on
+///         retail) is drawn and described as not found when the exterior loads. Retail: 15,251 exteriors, 15,249 with
+///         both views, 45,425 of 45,425 slots resolving (receipt <c>exterior_census.json</c>).
 ///     </para>
 ///     <para>
 ///         <b>Availability.</b> Decided from the dungeon record alone, never by reading a block: a dungeon whose record uses
@@ -49,10 +58,11 @@ internal static class DaggerfallWorldCatalogBuilder
     /// <summary>A dungeon entry's label.</summary>
     public const string DungeonLabel = "Dungeon";
 
-    /// <summary>Why a location's exterior is not offered as a view (see the type remarks).</summary>
-    public const string ExteriorReason =
-        "the exterior's RMB block names are not resolved (MAPS.BSA stores an index, a number and a character per block, " +
-        "and the naming rule, which takes the location's climate, is open), and there is no RMB exterior scene reader";
+    /// <summary>An exterior entry's label.</summary>
+    public const string ExteriorLabel = "Exterior";
+
+    /// <summary>Why BLOCKS.BSA's directory is missing when the caller gives no reason.</summary>
+    public const string NoBlocksReason = "the install holds no BLOCKS.BSA";
 
     /// <summary>Block units a dungeon entry's default frame extends beyond its blocks (the CLI plan render's margin).</summary>
     public const double DungeonFramePadding = 128;
@@ -60,13 +70,15 @@ internal static class DaggerfallWorldCatalogBuilder
     /// <summary>Builds the catalog.</summary>
     /// <param name="maps">The install's MAPS.BSA.</param>
     /// <param name="generation">The source generation every entry carries.</param>
+    /// <param name="blocks">BLOCKS.BSA's directory, or null when it is not available.</param>
+    /// <param name="blocksReason">Why <paramref name="blocks" /> is null (null says the install holds none).</param>
     /// <param name="cancellationToken">Cancels between regions.</param>
     /// <returns>The catalog and its targets.</returns>
     public static DaggerfallWorldCatalogResult Build(DaggerfallMapsFile maps, long generation,
-        CancellationToken cancellationToken)
+        DaggerfallRmbBlockDirectory? blocks, string? blocksReason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(maps);
-        var builder = new Builder(generation);
+        var builder = new Builder(generation, blocks, blocks is null ? blocksReason ?? NoBlocksReason : null);
         builder.AddWorld(maps);
         foreach (var region in maps.Regions)
         {
@@ -75,7 +87,48 @@ internal static class DaggerfallWorldCatalogBuilder
         }
 
         return new DaggerfallWorldCatalogResult(new WorldCatalog(generation, builder.Groups, builder.Entries),
-            builder.Targets, builder.Documents, maps);
+            builder.Targets, builder.Documents, maps, blocks, builder.BlocksReason);
+    }
+
+    /// <summary>Why a location's exterior opens nothing, or null when it offers both views (see the type remarks).</summary>
+    /// <param name="layout">The location's layout, resolved against BLOCKS.BSA's directory.</param>
+    /// <returns>The reason, or null.</returns>
+    public static string? ExteriorReason(DaggerfallExteriorLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        if (layout.EmptyReason is { } empty)
+        {
+            return empty;
+        }
+
+        if (layout.ResolvedCount > 0)
+        {
+            return null;
+        }
+
+        var reasons = layout.Slots.Take(4).Select(static slot => (slot.Name ?? "(no name)") + ": " + slot.Reason);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"none of the {layout.Slots.Count} block name(s) resolves in BLOCKS.BSA ({string.Join("; ", reasons)})");
+    }
+
+    /// <summary>An exterior entry's detail: its grid, its distinct blocks and the slots that do not resolve.</summary>
+    /// <param name="layout">The location's layout.</param>
+    /// <returns>The detail.</returns>
+    public static string ExteriorDetail(DaggerfallExteriorLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        if (layout.EmptyReason is not null)
+        {
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{layout.Width} x {layout.Height} RMB blocks (record header bytes 103 and 104)");
+        }
+
+        var missing = layout.Slots.Count - layout.ResolvedCount;
+        var unresolved = missing == 0
+            ? string.Empty
+            : string.Create(CultureInfo.InvariantCulture, $", {missing} not in BLOCKS.BSA");
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{layout.Width} x {layout.Height} RMB blocks, {layout.DistinctEntries} distinct{unresolved}");
     }
 
     /// <summary>
@@ -122,8 +175,10 @@ internal static class DaggerfallWorldCatalogBuilder
     }
 
     /// <summary>The catalog under construction.</summary>
-    private sealed class Builder(long generation)
+    private sealed class Builder(long generation, DaggerfallRmbBlockDirectory? blocks, string? blocksReason)
     {
+        public string? BlocksReason { get; } = blocksReason;
+
         public List<WorldCatalogGroup> Groups { get; } = [];
 
         public List<WorldEntry> Entries { get; } = [];
@@ -187,10 +242,41 @@ internal static class DaggerfallWorldCatalogBuilder
                 Coordinates = DaggerfallWorldFrame.WorldCoordinates,
                 DefaultFrame = DaggerfallWorldFrame.LocationFrame(location)
             }, DaggerfallWorldDocument.World, null);
+            AddExterior(region, location, locationId);
             if (location.Dungeon is { } dungeon)
             {
                 AddDungeon(region, location, dungeon, locationId);
             }
+        }
+
+        private void AddExterior(DaggerfallRegion region, DaggerfallLocation location, string locationId)
+        {
+            var layout = DaggerfallExteriorLayout.Create(location, blocks, BlocksReason);
+            var id = DaggerfallWorldIds.Exterior(region.Index, location.Index);
+            var detail = ExteriorDetail(layout);
+            if (ExteriorReason(layout) is { } reason)
+            {
+                Add(new WorldEntry(id, ExteriorLabel, WorldEntryKind.Exterior, DaggerfallWorldIds.RegionsGroup,
+                    WorldCapabilities.None, generation)
+                {
+                    ParentId = locationId,
+                    Detail = detail,
+                    UnavailableReason = reason
+                }, null, reason);
+                return;
+            }
+
+            var document = DaggerfallWorldDocument.ForExterior(region, location);
+            Documents.Add(document.Id, document);
+            Add(new WorldEntry(id, ExteriorLabel, WorldEntryKind.Exterior, DaggerfallWorldIds.RegionsGroup,
+                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            {
+                ParentId = locationId,
+                Detail = detail,
+                ContentCount = layout.Slots.Count,
+                Coordinates = DaggerfallExteriorFrame.Coordinates(document.Id),
+                DefaultFrame = DaggerfallExteriorMapBuilder.DefaultFrame(layout)
+            }, document, null);
         }
 
         private void AddDungeon(DaggerfallRegion region, DaggerfallLocation location, DaggerfallDungeon dungeon,
