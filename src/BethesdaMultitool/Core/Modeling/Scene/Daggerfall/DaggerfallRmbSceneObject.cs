@@ -9,13 +9,16 @@ internal enum DaggerfallRmbSceneObjectKind
     /// <summary>A model of a sub-block's exterior set, placed by FALL.EXE's sub-block composition.</summary>
     SubBlockModel,
 
-    /// <summary>A flat of a sub-block's exterior set: kept native (its composition was not read).</summary>
+    /// <summary>
+    ///     A flat of a sub-block's exterior set, composed by FALL.EXE's sub-block rule (turned with the sub-block like a model
+    ///     offset, RE-31) and drawn or kept as a marker by <see cref="DaggerfallRmbSceneFlatPlan" />.
+    /// </summary>
     SubBlockFlat,
 
     /// <summary>One of the block's own (misc) models, placed at the far-edge origin.</summary>
     MiscModel,
 
-    /// <summary>One of the block's own (misc) flats, placed at the far-edge origin.</summary>
+    /// <summary>One of the block's own (misc) flats, placed at the far-edge origin (<see cref="DaggerfallRmbSceneFlatPlan" />).</summary>
     MiscFlat
 }
 

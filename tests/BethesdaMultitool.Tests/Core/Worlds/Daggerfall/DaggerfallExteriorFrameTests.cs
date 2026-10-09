@@ -114,11 +114,18 @@ public sealed class DaggerfallExteriorFrameTests
         Assert.Equal(region, parsedRegion);
         Assert.Equal(index, parsedIndex);
         Assert.Equal("daggerfall/location/17/1231/exterior", DaggerfallWorldIds.Exterior(17, 1231));
-        Assert.Equal("daggerfall/rmb/RESIAL07.RMB", DaggerfallWorldIds.BlockModel("resiaL07.rmb"));
-        Assert.True(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/RESIAL07.RMB", out var name));
+        Assert.Equal("daggerfall/rmb/231-dry/RESIAL07.RMB",
+            DaggerfallWorldIds.BlockModel("resiaL07.rmb", DaggerfallRmbClimate.Default));
+        Assert.Equal("daggerfall/rmb/226-winter/RESIAL07.RMB", DaggerfallWorldIds.BlockModel("RESIAL07.RMB",
+            new DaggerfallRmbClimate(226, DaggerfallRmbGroundVariant.Winter)));
+        Assert.True(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/223-rain/RESIAL07.RMB", out var name,
+            out var climate));
         Assert.Equal("RESIAL07.RMB", name);
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/N0000002.RDB", out _));
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/a/B.RMB", out _));
-        Assert.False(DaggerfallWorldIds.TryParseBlockModel(DaggerfallWorldIds.Exterior(17, 1231), out _));
+        Assert.Equal(new DaggerfallRmbClimate(223, DaggerfallRmbGroundVariant.Rain), climate);
+        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/RESIAL07.RMB", out _, out _));
+        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/231-dry/N0000002.RDB", out _, out _));
+        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/233-dry/RESIAL07.RMB", out _, out _));
+        Assert.False(DaggerfallWorldIds.TryParseBlockModel("daggerfall/rmb/231-dry/a/B.RMB", out _, out _));
+        Assert.False(DaggerfallWorldIds.TryParseBlockModel(DaggerfallWorldIds.Exterior(17, 1231), out _, out _));
     }
 }

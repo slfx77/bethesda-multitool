@@ -11,9 +11,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     The RMB exterior scene's own native rows (cut-2 SCENE-3D plan, slice S4), each targeting the document, beside the
 ///     placed meshes' and sprites' rows the scene keeps once per distinct document: per distinct block its FLD header facts
 ///     (positions, buildings, unknown words, sizes, names, the ground grids and an automap digest) and a census of each
-///     sub-block's interior set, per placed block its models and its flats with their fields, outcome and identity, the mesh
-///     resolutions, and for a location its layout. Rows are split per block so no payload approaches the 1 MiB native-row
-///     bound (the largest retail block places 110 objects).
+///     sub-block's interior set, per placed block its models, its flats (with what FALL.EXE does with each, RE-31), its
+///     editor markers and its scenery flats, the mesh resolutions, the scene's presentation (its climate set and the engine
+///     state it shows), and for a location its layout. Rows are split per block so no payload approaches the 1 MiB
+///     native-row bound (the largest retail block places 110 objects and 41 scenery flats).
 /// </summary>
 internal static class DaggerfallRmbSceneNativeState
 {
@@ -23,8 +24,23 @@ internal static class DaggerfallRmbSceneNativeState
     /// <summary>A placed block's models (a sub-block's exterior models and the block's own) with fields, outcome and identity.</summary>
     public const string PlacementsKind = "bmt.daggerfall.rmb.placements";
 
-    /// <summary>A placed block's flats (a sub-block's exterior flats and the block's own) with fields, outcome and identity.</summary>
+    /// <summary>A placed block's flats (a sub-block's exterior flats and the block's own) with fields, role and identity.</summary>
     public const string FlatsKind = "bmt.daggerfall.rmb.flats";
+
+    /// <summary>
+    ///     A placed block's TEXTURE.199 editor markers with their engine and document positions: the scene's marker channel
+    ///     (FALL.EXE draws them only with the marker option, so they are never billboards).
+    /// </summary>
+    public const string MarkersKind = "bmt.daggerfall.rmb.markers";
+
+    /// <summary>A placed block's scenery flats: the ground grid's cells FALL.EXE draws a nature flat at.</summary>
+    public const string SceneryKind = "bmt.daggerfall.rmb.scenery";
+
+    /// <summary>
+    ///     The scene's presentation: the climate set its climate-dependent textures come from and the engine state it shows
+    ///     (by day, marker option off), a presentation default when the caller supplied none.
+    /// </summary>
+    public const string PresentationKind = "bmt.daggerfall.rmb.presentation";
 
     /// <summary>Every distinct ARCH3D id the scene asked for, how it resolved, and where its rows went.</summary>
     public const string MeshesKind = "bmt.daggerfall.rmb.meshes";
@@ -35,10 +51,8 @@ internal static class DaggerfallRmbSceneNativeState
     /// <summary>The payload version of every row.</summary>
     public const int PayloadVersion = 1;
 
-    /// <summary>The reason a sub-block's exterior flat is not drawn.</summary>
-    public const string SubBlockFlatReason =
-        "a sub-block's exterior flat: FALL.EXE's composition of its position (whether it turns with the sub-block like a " +
-        "model) was not read (RE-26 lists flats among what it did not model), so it is kept as a native row and not drawn";
+    /// <summary>The payload version of the placements, flats and markers rows (2 since RE-31).</summary>
+    public const int ObjectPayloadVersion = 2;
 
     /// <summary>The block row.</summary>
     /// <param name="block">The parsed block.</param>
@@ -111,8 +125,11 @@ internal static class DaggerfallRmbSceneNativeState
             ["cells"] = new JsonArray(cells.Select(static cell => (JsonNode?)cell).ToArray()),
             ["placementRule"] = DaggerfallRmbSceneUnits.PlacementRuleId,
             ["placementEvidence"] = DaggerfallRmbSceneUnits.PlacementEvidence,
+            ["verticalRule"] = DaggerfallRmbSceneUnits.VerticalRuleId,
+            ["verticalEvidence"] = DaggerfallRmbSceneUnits.VerticalEvidence,
+            ["groundHeight"] = DaggerfallRmbSceneUnits.GroundHeight,
             ["frameRule"] = DaggerfallRmbSceneUnits.FrameRuleId,
-            ["groundRule"] = DaggerfallRmbSceneFormat.GroundRule.Id,
+            ["groundRule"] = DaggerfallRmbSceneGround.GeometryRuleId,
             ["exteriorRule"] = DaggerfallRmbSceneFormat.ExteriorRule.Id
         };
         var location = new SceneSourceLocation(reference.ToString(), "block", 0, block.Bytes.Length, reference);
@@ -141,6 +158,10 @@ internal static class DaggerfallRmbSceneNativeState
             }
 
             var mesh = resolved.Meshes[entry.Ordinal];
+            var sub = placed.Block.SubBlockOf(entry);
+            var (x, y, z) = sub is not null
+                ? DaggerfallRmbSceneUnits.SubBlockModelPosition(sub, model)
+                : DaggerfallRmbSceneUnits.MiscModelPosition(model);
             var row = new JsonObject
             {
                 ["ordinal"] = entry.Ordinal,
@@ -155,13 +176,16 @@ internal static class DaggerfallRmbSceneNativeState
                     model.Unknown5),
                 ["position1"] = new JsonArray(model.XPos1, model.YPos1, model.ZPos1),
                 ["position"] = new JsonArray(model.XPos, model.YPos, model.ZPos),
+                ["rotation"] = new JsonArray(model.XRotation, (int)model.YRotation, model.ZRotation),
                 ["yRotation"] = model.YRotation,
+                ["enginePosition"] = new JsonArray(x, y, z),
                 ["identity"] = mesh is { IsResolved: true } ? placed.Identity(entry) : null,
                 ["reason"] = mesh is { IsResolved: true } ? null : mesh?.Reason
             };
-            if (placed.Block.SubBlockOf(entry) is { } sub)
+            if (sub is not null)
             {
                 row["meshYaw"] = DaggerfallRmbSceneUnits.SubBlockModelYaw(sub, model);
+                row["liftCondition"] = DaggerfallRmbSceneUnits.WouldLift(model);
             }
 
             rows.Add((JsonNode)row);
@@ -170,11 +194,16 @@ internal static class DaggerfallRmbSceneNativeState
         var payload = Scoped(placed, "models", rows);
         payload["positionNote"] =
             "position is the record's second triple (+0x24/+0x28/+0x2C), the one FALL.EXE moves and turns; position1 " +
-            "(+0x18) is kept raw; meshYaw is the model's yaw plus its sub-block's, reduced to one turn";
-        return Row(PlacementsKind, payload);
+            "(+0x18) is kept raw (overwritten every frame by the draw path, never read, RE-31 V24); rotation is the dwords " +
+            "at +0x30, +0x34 (its low word, yRotation) and +0x38, A, B and C of Rz(C) Rx(A) Ry(-B); meshYaw is B plus the " +
+            "sub-block's yaw, reduced to one turn; enginePosition is the position in the block (block units, Y down) under " +
+            DaggerfallRmbSceneUnits.VerticalRuleId + " with H = 0; liftCondition says FALL.EXE 1.07 would lift the model by " +
+            "its mesh height (not modeled)";
+        payload["rotationRule"] = DaggerfallRmbSceneUnits.MiscRotationRuleId;
+        return Row(PlacementsKind, payload, ObjectPayloadVersion);
     }
 
-    /// <summary>The flats of one placed block.</summary>
+    /// <summary>The flats of one placed block, with what FALL.EXE does with each (RE-31).</summary>
     /// <param name="resolved">The placed block with its resolutions.</param>
     /// <returns>The row.</returns>
     public static SceneNativeState Flats(DaggerfallRmbSceneResolvedBlock resolved)
@@ -184,24 +213,15 @@ internal static class DaggerfallRmbSceneNativeState
         var rows = new JsonArray();
         foreach (var entry in placed.Block.Objects)
         {
-            if (entry.Flat is not { } flat)
+            if (entry.Flat is not { } flat || resolved.FlatPlans[entry.Ordinal] is not { } plan)
             {
                 continue;
             }
 
             var sprite = resolved.Flats[entry.Ordinal];
             var drawn = sprite is { IsResolved: true };
-            string? reason = null;
-            if (entry.Kind == DaggerfallRmbSceneObjectKind.SubBlockFlat)
-            {
-                reason = SubBlockFlatReason;
-            }
-            else if (!drawn)
-            {
-                reason = sprite?.Reason;
-            }
-
-            rows.Add((JsonNode)new JsonObject
+            var (x, y, z) = EnginePosition(placed, entry, flat);
+            var row = new JsonObject
             {
                 ["ordinal"] = entry.Ordinal,
                 ["kind"] = entry.Kind.ToString(),
@@ -213,17 +233,131 @@ internal static class DaggerfallRmbSceneNativeState
                 ["record"] = flat.TextureRecord,
                 ["factionId"] = flat.FactionId,
                 ["flags"] = flat.Flags,
-                ["editor"] = flat.TextureArchive == DaggerfallSceneFlats.EditorArchive,
+                ["role"] = plan.Role.ToString(),
+                ["drawnArchive"] = plan.IsDrawn ? JsonValue.Create(plan.Archive) : null,
+                ["drawnRecord"] = plan.IsDrawn ? JsonValue.Create(plan.Record) : null,
+                ["remapped"] = plan.Remapped,
+                ["nightLightRecord"] = plan.NightLightRecord is { } light ? JsonValue.Create(light) : null,
+                ["enginePosition"] = new JsonArray(x, y, z),
+                ["insideBlock"] = DaggerfallRmbSceneUnits.IsInsideBlock(x, z),
                 ["identity"] = drawn ? placed.Identity(entry) : null,
-                ["reason"] = reason
-            });
+                ["reason"] = drawn ? null : Reason(plan, sprite)
+            };
+            rows.Add((JsonNode)row);
         }
 
         var payload = Scoped(placed, "flats", rows);
         payload["sizeRule"] = DaggerfallSceneFlats.SizeRule;
         payload["anchorRule"] = DaggerfallSceneFlatStyle.RmbAnchorRule;
         payload["brightnessRule"] = DaggerfallSceneFlatStyle.RmbBrightnessRule;
-        return Row(FlatsKind, payload);
+        payload["subBlockBrightnessRule"] = DaggerfallSceneFlatStyle.RmbSubBlockBrightnessRule;
+        payload["roleRule"] = DaggerfallRmbSceneFlatPlan.RuleId;
+        payload["blockFlatEvidence"] = DaggerfallRmbSceneFlatPlan.MiscEvidence;
+        payload["subBlockFlatEvidence"] = DaggerfallRmbSceneFlatPlan.SubBlockEvidence;
+        payload["subBlockPositionRule"] = DaggerfallRmbSceneUnits.SubBlockFlatRuleId;
+        return Row(FlatsKind, payload, ObjectPayloadVersion);
+    }
+
+    /// <summary>The TEXTURE.199 editor markers of one placed block (the scene's marker channel).</summary>
+    /// <param name="resolved">The placed block with its resolutions.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Markers(DaggerfallRmbSceneResolvedBlock resolved)
+    {
+        ArgumentNullException.ThrowIfNull(resolved);
+        var placed = resolved.Placed;
+        var rows = new JsonArray();
+        foreach (var entry in placed.Block.Objects)
+        {
+            if (entry.Flat is not { } flat ||
+                resolved.FlatPlans[entry.Ordinal] is not { Role: DaggerfallRmbSceneFlatRole.Marker } plan)
+            {
+                continue;
+            }
+
+            var (x, y, z) = EnginePosition(placed, entry, flat);
+            var document = DaggerfallRmbSceneUnits.Translation(x, y, z, placed.Column, placed.Row);
+            rows.Add((JsonNode)new JsonObject
+            {
+                ["identity"] = placed.Identity(entry),
+                ["kind"] = entry.Kind.ToString(),
+                ["archive"] = flat.TextureArchive,
+                ["record"] = flat.TextureRecord,
+                ["object"] = plan.MarkerObject,
+                ["enginePosition"] = new JsonArray(x, y, z),
+                ["documentPosition"] = new JsonArray(Unsigned(document.X), Unsigned(document.Y), Unsigned(document.Z)),
+                ["insideBlock"] = DaggerfallRmbSceneUnits.IsInsideBlock(x, z)
+            });
+        }
+
+        var payload = Scoped(placed, "markers", rows);
+        payload["rule"] =
+            "TEXTURE.199 flats are editor markers FALL.EXE draws only when the marker option [0x1A5C25] is set (RE-31, " +
+            "0x83D3F..0x83EC1 and 0x83A45..0x83B39), so the scene keeps them here and draws no billboard; a sub-block " +
+            "marker of record (& 0x1F) 10, 11, 15, 16, 18 or 19 also becomes an object at its composed point (sub_849e4, " +
+            "object true); documentPosition is the marker's point in the scene document (native units)";
+        return Row(MarkersKind, payload, ObjectPayloadVersion);
+    }
+
+    /// <summary>The scenery flats of one placed block (<see cref="DaggerfallRmbSceneGround" />).</summary>
+    /// <param name="resolved">The placed block with its resolutions.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Scenery(DaggerfallRmbSceneResolvedBlock resolved)
+    {
+        ArgumentNullException.ThrowIfNull(resolved);
+        var placed = resolved.Placed;
+        var rows = new JsonArray();
+        foreach (var scenery in resolved.Scenery)
+        {
+            var drawn = scenery.Sprite.IsResolved;
+            rows.Add((JsonNode)new JsonObject
+            {
+                ["cell"] = scenery.Index,
+                ["tile"] = new JsonArray(scenery.Index / DaggerfallRmbBlock.TilesPerSide,
+                    scenery.Index % DaggerfallRmbBlock.TilesPerSide),
+                ["raw"] = scenery.Raw,
+                ["archive"] = scenery.Archive,
+                ["record"] = scenery.Record,
+                ["identity"] = drawn ? resolved.Identity(scenery) : null,
+                ["reason"] = drawn ? null : scenery.Sprite.Reason
+            });
+        }
+
+        var payload = Scoped(placed, "scenery", rows);
+        payload["rule"] = DaggerfallRmbSceneGround.SceneryRuleId;
+        payload["evidence"] = DaggerfallRmbSceneGround.SceneryEvidence;
+        payload["groundDrawn"] = resolved.GroundDrawn;
+        payload["groundReason"] = resolved.GroundReason;
+        return Row(SceneryKind, payload, PayloadVersion);
+    }
+
+    /// <summary>The presentation row: the climate set and the engine state the scene shows.</summary>
+    /// <param name="climate">The scene's climate set.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Presentation(DaggerfallRmbClimate climate)
+    {
+        ArgumentNullException.ThrowIfNull(climate);
+        return Row(PresentationKind, new JsonObject
+        {
+            ["climate"] = climate.Climate,
+            ["climateIndex"] = climate.ClimateIndex,
+            ["climateClass"] = climate.ClimateClass,
+            ["variant"] = climate.Variant.ToString(),
+            ["token"] = climate.Token,
+            ["groundArchive"] = climate.GroundArchive,
+            ["natureArchive"] = climate.NatureArchive,
+            ["presentationDefault"] = climate.IsDefault,
+            ["source"] = climate.IsDefault
+                ? "the reader's presentation default (a block alone states no climate): climate 231, summer, no rain"
+                : "supplied by the reader's caller (a world adapter reads the location's CLIMATE.PAK value)",
+            ["time"] = "day",
+            ["markerOption"] = false,
+            ["rule"] = DaggerfallRmbClimate.RuleId,
+            ["evidence"] = DaggerfallRmbClimate.Evidence,
+            ["notModeled"] =
+                "the season and the weather are run-time state (the variant stands for them); FALL.EXE's climate and " +
+                "weather texture variants of models (sub_85407, the model key's high bits) were not read, so models draw " +
+                "their base textures; the TEXTURE.210 night lights are not lit by day"
+        }, PayloadVersion);
     }
 
     /// <summary>The meshes row, from the rows the reader built per distinct id.</summary>
@@ -232,7 +366,7 @@ internal static class DaggerfallRmbSceneNativeState
     public static SceneNativeState Meshes(JsonArray meshes)
     {
         ArgumentNullException.ThrowIfNull(meshes);
-        return Row(MeshesKind, new JsonObject { ["meshes"] = meshes });
+        return Row(MeshesKind, new JsonObject { ["meshes"] = meshes }, PayloadVersion);
     }
 
     /// <summary>The location row: the layout's cells and their outcomes.</summary>
@@ -270,10 +404,44 @@ internal static class DaggerfallRmbSceneNativeState
                 "Z0 = (row + 1) << 12 natively, (4096 column, 0, -4096 row) x 256 in the scene frame (Z negated, X not); " +
                 "the caller supplies the cells (which block a location names at which cell, and the row order, are not " +
                 "decided here)"
-        });
+        }, PayloadVersion);
+    }
+
+    /// <summary>Why a flat is not drawn, from its plan (or its sprite's reason).</summary>
+    /// <param name="plan">The flat's plan.</param>
+    /// <param name="sprite">Its sprite, when the plan draws it.</param>
+    /// <returns>The reason.</returns>
+    public static string Reason(DaggerfallRmbSceneFlatPlan plan, DaggerfallSceneFlat? sprite)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return plan.Role switch
+        {
+            DaggerfallRmbSceneFlatRole.Marker =>
+                "a TEXTURE.199 editor marker, which FALL.EXE draws only with the marker option: kept in " + MarkersKind,
+            DaggerfallRmbSceneFlatRole.Person =>
+                "a block flat with a faction word, which FALL.EXE hands to sub_845f1 as a separate object (not read) and " +
+                "never draws as a block flat",
+            DaggerfallRmbSceneFlatRole.Skipped => "a texture word of 0 or 0xFFFF, which FALL.EXE's draw loops skip",
+            _ => sprite?.Reason ?? "a flat whose sprite was not resolved"
+        };
     }
 
     private static SceneElementRef Document => new(SceneElementKind.Document);
+
+    /// <summary>A coordinate with a negative zero written as zero (a translation of an engine 0 is -0 in float32).</summary>
+    private static float Unsigned(float value)
+    {
+        return BitConverter.SingleToInt32Bits(value) == int.MinValue ? 0f : value;
+    }
+
+    /// <summary>A flat's engine position in its block under FALL.EXE's composition and the vertical rule (H = 0).</summary>
+    private static (double X, double Y, double Z) EnginePosition(DaggerfallRmbScenePlacedBlock placed,
+        DaggerfallRmbSceneObject entry, DaggerfallRmbFlat flat)
+    {
+        return placed.Block.SubBlockOf(entry) is { } sub
+            ? DaggerfallRmbSceneUnits.SubBlockFlatPosition(sub, flat)
+            : DaggerfallRmbSceneUnits.MiscFlatPosition(flat);
+    }
 
     private static JsonObject Counts(DaggerfallRmbBlockData set)
     {
@@ -303,8 +471,8 @@ internal static class DaggerfallRmbSceneNativeState
         };
     }
 
-    private static SceneNativeState Row(string kind, JsonObject payload)
+    private static SceneNativeState Row(string kind, JsonObject payload, int version)
     {
-        return new SceneNativeState(Document, kind, PayloadVersion, payload.ToJsonString());
+        return new SceneNativeState(Document, kind, version, payload.ToJsonString());
     }
 }

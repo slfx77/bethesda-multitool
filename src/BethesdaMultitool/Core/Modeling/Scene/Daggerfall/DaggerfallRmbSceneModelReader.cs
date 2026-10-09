@@ -21,19 +21,30 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         <c>classic block info/export</c> parser, <see cref="DaggerfallRmbSceneBlock" />), counted by the fail-closed
 ///         pre-pass (<see cref="DaggerfallRmbSceneMemory" />), and read by <see cref="DaggerfallRmbSceneReading" />: every
 ///         model's ARCH3D id (ObjectId1 x 100 + ObjectId2) is read once as its cut-1c XnGine document through the RDB
-///         scene's resolver (<see cref="DaggerfallSceneMeshes" />: ARCH3D.BSA, then a loose record), every one of the
-///         block's own flats becomes one billboard quad document through the RDB scene's builder in its RMB style
-///         (<see cref="DaggerfallSceneFlats" />, <see cref="DaggerfallSceneFlatStyle.RmbBlock" />), and the placements are
-///         composed through Shared's <c>ModelSceneComposer</c> with FALL.EXE's RMB composition
-///         (<see cref="DaggerfallRmbSceneUnits" />). The scene is the block's exterior, as the legacy classic block export
-///         draws it; interiors, the ground grids and the sub-blocks' exterior flats stay native rows. A block that places
-///         nothing (22 retail blocks) is read as an empty scene with a diagnostic, never declined.
+///         scene's resolver (<see cref="DaggerfallSceneMeshes" />: ARCH3D.BSA, then a loose record), every flat FALL.EXE
+///         draws in its default state (<see cref="DaggerfallRmbSceneFlatPlan" />, RE-31) becomes one billboard quad
+///         document through the RDB scene's builder in its RMB styles (<see cref="DaggerfallSceneFlats" />,
+///         <see cref="DaggerfallRmbSceneFlatStores" />), and the placements are composed through Shared's
+///         <c>ModelSceneComposer</c> with FALL.EXE's RMB composition, rotation and heights (<see cref="DaggerfallRmbSceneUnits" />,
+///         RE-26 and RE-31). The scene is the block's exterior in the engine's default state: TEXTURE.199 editor markers
+///         are kept in a markers row, never billboarded; the ground grid is drawn as textured tiles and the scenery grid as
+///         nature flats (<see cref="DaggerfallRmbSceneGround" />), in the default-off <c>scene.terrain</c> layer set;
+///         interiors stay native rows. A block that places nothing but ground and scenery (22 retail blocks) is read with a
+///         diagnostic, never declined.
+///     </para>
+///     <para>
+///         The climate set (<see cref="DaggerfallRmbClimate" />): the ground set, the nature set of the scenery and of the
+///         block flats FALL.EXE remaps depend on the location's climate, the season and the weather, none of which a block
+///         states, so the reader takes the set as an input (an internal constructor; a world adapter passes the location's
+///         CLIMATE.PAK value) and otherwise draws the presentation default (<see cref="DaggerfallRmbClimate.Default" />,
+///         231 dry), stated in the presentation row; <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads with the default.
 ///     </para>
 ///     <para>
 ///         The oracle for the placements is the legacy <c>DaggerfallBlockSceneAssembler</c>, which took FALL.EXE's RMB
 ///         composition on 2026-10-06: under the document map (s = 256 (Q W + (0, 0, 4096)), Q = diag(1, -1, -1)) every
-///         sub-block exterior model's transform equals the legacy transform's (the Bucket-B retail tests compare all 9,982).
-///         The legacy assembler places no misc model or flat; those follow the RE-26 rules and the census pins.
+///         sub-block exterior model's transform equals the legacy transform's raised by RE-31's 6 block units (the Bucket-B
+///         retail tests compare all 9,982). The legacy assembler places no misc model or flat; those follow the RE-26 and
+///         RE-31 rules and the census pins.
 ///     </para>
 ///     <para>
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel, so
@@ -46,20 +57,38 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
     /// <summary>The largest block the reader loads (<see cref="DaggerfallRmbSceneFormat.MaximumSourceBytes" />).</summary>
     public const int MaximumSourceBytes = DaggerfallRmbSceneFormat.MaximumSourceBytes;
 
+    private readonly DaggerfallRmbClimate _climate;
     private readonly IXnGineTextureCodec _codec;
 
-    /// <summary>Creates the reader with the production pixel codec.</summary>
+    /// <summary>Creates the reader with the production pixel codec and the presentation-default climate set.</summary>
     public DaggerfallRmbSceneModelReader()
-        : this(XnGineTextureCodec.Instance)
+        : this(XnGineTextureCodec.Instance, DaggerfallRmbClimate.Default)
     {
     }
 
-    /// <summary>Creates the reader with a given pixel codec (a spy in tests).</summary>
+    /// <summary>Creates the reader with the production pixel codec and a climate set (a world adapter's location).</summary>
+    /// <param name="climate">The climate set the ground, the scenery and the remapped block flats draw from.</param>
+    internal DaggerfallRmbSceneModelReader(DaggerfallRmbClimate climate)
+        : this(XnGineTextureCodec.Instance, climate)
+    {
+    }
+
+    /// <summary>Creates the reader with a given pixel codec (a spy in tests) and the presentation-default climate set.</summary>
     /// <param name="codec">Every pixel operation the mesh and sprite reads perform.</param>
     internal DaggerfallRmbSceneModelReader(IXnGineTextureCodec codec)
+        : this(codec, DaggerfallRmbClimate.Default)
+    {
+    }
+
+    /// <summary>Creates the reader with a given pixel codec and climate set.</summary>
+    /// <param name="codec">Every pixel operation the mesh, sprite and ground reads perform.</param>
+    /// <param name="climate">The climate set the ground, the scenery and the remapped block flats draw from.</param>
+    internal DaggerfallRmbSceneModelReader(IXnGineTextureCodec codec, DaggerfallRmbClimate climate)
     {
         ArgumentNullException.ThrowIfNull(codec);
+        ArgumentNullException.ThrowIfNull(climate);
         _codec = codec;
+        _climate = climate;
     }
 
     /// <inheritdoc />
@@ -101,7 +130,7 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
         var block = DaggerfallRmbSceneBlock.Parse(bytes, fileName);
         var inputs = new DaggerfallRmbSceneInputs(FormatId, Path.GetFileNameWithoutExtension(fileName), block.Sha256,
             [new DaggerfallRmbScenePlacedBlock(null, block, 0, 0)], true,
-            new Dictionary<DaggerfallRmbSceneBlock, ModelSourceItem>());
+            new Dictionary<DaggerfallRmbSceneBlock, ModelSourceItem>(), _climate);
         var (document, blocks) = DaggerfallRmbSceneReading.Read(context, _codec, inputs, [], [], cancellationToken);
         var coverage = DaggerfallRmbSceneCoverage.BuildBlock(item.Reference, blocks[0], cancellationToken);
         return new ModelReadResult(document, coverage);
@@ -155,7 +184,8 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
         }
 
         var sha256 = layout.Sha256(blocks.Cells.Select(static cell => cell.Block?.Sha256).ToList());
-        var inputs = new DaggerfallRmbSceneInputs(FormatId, layout.Name, sha256, blocks.Placed, false, occurrences);
+        var inputs = new DaggerfallRmbSceneInputs(FormatId, layout.Name, sha256, blocks.Placed, false, occurrences,
+            _climate);
         var sceneRows = new[] { DaggerfallRmbSceneNativeState.Location(layout, blocks) };
         var (document, resolved) = DaggerfallRmbSceneReading.Read(context, _codec, inputs, sceneRows,
             Diagnostics(layout, blocks), cancellationToken);

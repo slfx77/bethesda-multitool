@@ -3,26 +3,40 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The document diagnostics only the RMB exterior scene raises (cut-2 SCENE-3D plan, slice S4), each code at most once
 ///     per document, beside the codes it shares with the RDB scenes (<see cref="DaggerfallSceneDiagnostics" />: unresolved
-///     meshes and flats, the flat presentation, editor flats, frame 0, wrapped scales, images per mesh, aggregated mesh
-///     diagnostics and, for a location, unresolved blocks). Messages are raw text, built through
-///     <see cref="DaggerfallSceneDiagnostics.Create" />.
+///     meshes and flats, the flat presentation, frame 0, wrapped scales, images per mesh, aggregated mesh diagnostics and,
+///     for a location, unresolved blocks). Messages are raw text, built through <see cref="DaggerfallSceneDiagnostics.Create" />.
 /// </summary>
 internal static class DaggerfallRmbSceneDiagnostics
 {
-    /// <summary>The ground tile and scenery grids are kept native: their textures need the location's climate.</summary>
-    public const string GroundNative = "bmt.daggerfall.scene.rmb-ground-native";
+    /// <summary>
+    ///     The ground and its scenery flats as drawn (RE-31): the climate set, the counts, the engine state shown and what
+    ///     stays approximate (the generated terrain's own tiles, the autotiler, the 8-row locations' shift).
+    /// </summary>
+    public const string Ground = "bmt.daggerfall.scene.rmb-ground";
 
-    /// <summary>Sub-block exterior flats are kept native: FALL.EXE's composition of their position was not read.</summary>
-    public const string SubBlockFlatsNative = "bmt.daggerfall.scene.rmb-subblock-flats-native";
+    /// <summary>The ground's tiles name records of a ground set that does not resolve, so no ground is drawn.</summary>
+    public const string GroundUnresolved = "bmt.daggerfall.scene.rmb-ground-unresolved";
+
+    /// <summary>
+    ///     Sub-block flats are placed where FALL.EXE composes them, which puts most retail ones outside their block (RE-31):
+    ///     their stored positions are block-absolute in the sub-block's frame.
+    /// </summary>
+    public const string SubBlockFlatPositions = "bmt.daggerfall.scene.rmb-subblock-flat-positions";
 
     /// <summary>The sub-blocks' interior sets are kept native: the scene is the exterior.</summary>
     public const string InteriorsNative = "bmt.daggerfall.scene.rmb-interiors-native";
 
-    /// <summary>The block's own (misc) models are turned by an inferred rule (<see cref="DaggerfallRmbSceneUnits.MiscRotationRuleId" />).</summary>
-    public const string MiscRotationInferred = "bmt.daggerfall.scene.rmb-misc-rotation-inferred";
+    /// <summary>
+    ///     Every placement follows FALL.EXE's vertical rule over a flat ground at H = 0 (RE-31): the location's absolute
+    ///     terrain height is not modeled, and FALL.EXE 1.0 raises sub-block content by 4 where 1.07 raises it by 6.
+    /// </summary>
+    public const string VerticalGroundPlane = "bmt.daggerfall.scene.rmb-vertical-ground-plane";
 
-    /// <summary>The engine's terrain height and the sub-block models' vertical rule are not modeled; stored Y is used.</summary>
-    public const string VerticalNotModeled = "bmt.daggerfall.scene.rmb-vertical-not-modeled";
+    /// <summary>TEXTURE.199 editor markers are kept in the markers row, not drawn (FALL.EXE draws them only with the marker option).</summary>
+    public const string Markers = "bmt.daggerfall.scene.rmb-markers";
+
+    /// <summary>Flats FALL.EXE does not draw as flats: separate person objects and skipped texture words.</summary>
+    public const string FlatsNotDrawn = "bmt.daggerfall.scene.rmb-flats-not-drawn";
 
     /// <summary>The block (or location) places no model or flat: only ground, scenery or native-only objects.</summary>
     public const string NothingPlaced = "bmt.daggerfall.scene.rmb-nothing-placed";

@@ -45,9 +45,10 @@ internal sealed record DaggerfallExteriorSceneResult(WorldSceneDocument Document
 /// <summary>
 ///     Builds the scene document of one Daggerfall exterior: its frame (shared with its map), one instance per resolved
 ///     block and the start pose. Each instance's model is the RMB scene reader's document of that one block
-///     (<c>bmt.daggerfall.rmb</c>, read exactly as <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads it), keyed by the block's
-///     entry name (<see cref="DaggerfallWorldIds.BlockModel" />), which the content provider loads when a view first needs
-///     it, and placed by <see cref="DaggerfallExteriorFrame.BlockTransform" /> at its grid cell.
+///     (<c>bmt.daggerfall.rmb</c>, read as <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads it, under the location's climate
+///     set, <see cref="DaggerfallExteriorLevel.Climate" />), keyed by that set and the block's entry name
+///     (<see cref="DaggerfallWorldIds.BlockModel" />), which the content provider loads when a view first needs it, and
+///     placed by <see cref="DaggerfallExteriorFrame.BlockTransform" /> at its grid cell.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -58,7 +59,8 @@ internal sealed record DaggerfallExteriorSceneResult(WorldSceneDocument Document
 ///         shared renderer loads once per composition and a host cache can keep across locations, (b) give each block its
 ///         own element, whose identity is its 2D block marker's, and (c) keep the composition of a city to at most 64
 ///         placements, whatever the blocks hold. Both place every object at the same document point: the reader's location
-///         frame is the block frame translated by <c>BlockOffset(column, row)</c>.
+///         frame is the block frame translated by <c>BlockOffset(column, row)</c>. A block document depends on its
+///         location only through the climate set its ground and scenery draw from, which is part of the key.
 ///     </para>
 ///     <para>
 ///         <b>Frame.</b> <see cref="DaggerfallExteriorFrame" />. Units: the RMB reader's own,
@@ -68,14 +70,17 @@ internal sealed record DaggerfallExteriorSceneResult(WorldSceneDocument Document
 ///         <b>Start.</b> Not read from the game (FALL.EXE's arrival point for an exterior was not read): the automap pixel of
 ///         code 0 nearest the grid's center (ties keep the first in the composed image's row order), a spot no building
 ///         covers on the automap, else the grid's center; the eye <see cref="EyeHeight" /> block units above the
-///         document's y = 0 (the stored Y origin the reader places at; the terrain height FALL.EXE adds, sub_14B45B, is
-///         not modeled), facing north (the map's top). <see cref="EyeHeight" /> is the World tab's 1.6 m eye at the
-///         Assumed 0.025 m a block unit.
+///         document's y = 0, the ground plane H = 0 the reader places every block on (RE-31: FALL.EXE flattens the terrain
+///         under a location to one height, so relative heights are exact and the absolute one is not modeled), facing north
+///         (the map's top). <see cref="EyeHeight" /> is the World tab's 1.6 m eye at the Assumed 0.025 m a block unit.
 ///     </para>
 ///     <para>
 ///         <b>Walk.</b> No document collision and no <c>MotionOptions</c>: no walk rule of FALL.EXE has been read, so the
-///         shared presenter walks on the shown geometry with its defaults. There is no ground: the RMB reader draws no
-///         ground tiles or terrain yet (its open items: ground, vertical placement, misc-model rotation, sub-block flats).
+///         shared presenter walks on the shown geometry with its defaults. The ground is each block document's flat ground at
+///         y = 0, its tiles textured from the location's ground set and oriented as FALL.EXE orients them, with the scenery
+///         flats on it (RE-31; both in the documents' default-off <c>scene.terrain</c> layer set, which the shared viewer
+///         draws); tiles FALL.EXE leaves to the generated terrain are holes, and there is no terrain beyond the grid. Models
+///         and flats follow RE-31's rotation and height rules, and editor markers are not drawn.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The grid's square at height 0, widened by <see cref="BoundsMargin" /> block units on every side:
@@ -116,9 +121,9 @@ internal static class DaggerfallExteriorSceneBuilder
     {
         ArgumentNullException.ThrowIfNull(level);
         return level.Blocks.Where(static block => block.IsResolved)
-            .Select(static block => new WorldSceneInstance(
+            .Select(block => new WorldSceneInstance(
                 DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Block, block.Slot.Slot, 0),
-                DaggerfallWorldIds.BlockModel(block.Slot.EntryName!),
+                DaggerfallWorldIds.BlockModel(block.Slot.EntryName!, level.Climate),
                 DaggerfallExteriorFrame.BlockTransform(block.Slot.Column, block.Slot.Row)))
             .ToArray();
     }

@@ -22,21 +22,26 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 /// <summary>
 ///     The Daggerfall RMB exterior block scene reader (cut-2 slice S4) on synthetic blocks written by an independent writer
 ///     (<see cref="DaggerfallTestRmbBuilder" />): FALL.EXE's sub-block composition (the far-edge reflection, offsets turned
-///     by Ry(-yaw), the mesh by Ry(-(model yaw + sub-block yaw))) equal to the legacy assembler's, the block's own models
-///     and flats at the far-edge origin, flats neither lifted nor full bright, sub-block flats, interiors and ground kept
-///     native, an empty block read as an empty scene, the probe's exact arithmetic, and the location composition. Expected
-///     values are worked out from FALL.EXE's rules (RE-26) and checked by an independent Python walk
-///     (TestOutput/daggerfall-rmb-scene-reader-20261008/scripts/synthetic_expected.py), never from the reader.
+///     by Ry(-yaw), the mesh by Ry(-(model yaw + sub-block yaw))) equal to the legacy assembler's raised by RE-31's 6 block
+///     units, the block's own models and flats at the far-edge origin, flats neither lifted nor full bright, sub-block flats
+///     composed like model offsets, interiors kept native, a ground whose set the companions lack reported and not drawn
+///     (the ground itself has its own tests, <see cref="DaggerfallRmbSceneGroundTests" />), an empty block read as an empty
+///     scene, the probe's exact arithmetic, and the location composition. Expected values are worked out from FALL.EXE's
+///     rules (RE-26, RE-31)
+///     and checked by an independent Python walk (TestOutput/daggerfall-rmb-scene-reader-20261008/scripts/synthetic_expected.py),
+///     never from the reader; RE-31's own rules have their own tests (<see cref="DaggerfallRmbScenePlacementRulesTests" />).
 /// </summary>
 public sealed class DaggerfallRmbSceneModelReaderTests
 {
     /// <summary>
     ///     A model at (100, -8, 200), yaw 512, in a sub-block at slot (1000, 500) turned 512 lands where FALL.EXE puts it:
-    ///     X = 1000 + (0 x 100 - 1 x 200) = 800, Z = 4096 - 500 + (1 x 100 + 0 x 200) = 3696, so 256 (800, 8, 4096 - 3696) =
-    ///     (204800, 2048, 102400), its mesh turned by Ry(-1024), diag(-1, 1, -1) under Q R Q; a model at the origin, yaw
-    ///     512, in an unturned sub-block at (2000, 3000) lands at (512000, 0, 768000) turned [[0,0,1],[0,1,0],[-1,0,0]].
-    ///     Both are rotations, and both equal the legacy assembler's transforms carried into the document frame. Rejects
-    ///     Ry(+yaw) for the offset (X 1,200) and a sub-block position without the far-edge reflection (z 894,976).
+    ///     X = 1000 + (0 x 100 - 1 x 200) = 800, Y = -6 - 8 = -14 (RE-31: a sub-block model stands at H - 6 + y, H = 0),
+    ///     Z = 4096 - 500 + (1 x 100 + 0 x 200) = 3696, so 256 (800, 14, 4096 - 3696) = (204800, 3584, 102400), its mesh
+    ///     turned by Ry(-1024), diag(-1, 1, -1) under Q R Q; a model at the origin, yaw 512, in an unturned sub-block at
+    ///     (2000, 3000) lands at (512000, 1536, 768000) turned [[0,0,1],[0,1,0],[-1,0,0]]. Both are rotations, and both equal
+    ///     the legacy assembler's transforms carried into the document frame and raised by RE-31's 6 block units (the legacy
+    ///     assembler keeps the stored y). Rejects Ry(+yaw) for the offset (X 1,200) and a sub-block position without the
+    ///     far-edge reflection (z 894,976). Pins updated for RE-31 (2026-10-08): y was 2,048 and 0 before the vertical rule.
     /// </summary>
     [Fact]
     public void SubBlockModels_LandWhereFallExeComposesThem_AndMatchTheLegacyAssembler()
@@ -53,9 +58,9 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         var first = DaggerfallRmbSceneTestSupport.Root(document, "sub:0/model:0");
         var second = DaggerfallRmbSceneTestSupport.Root(document, "sub:1/model:0");
         Bs6SceneTestSupport.MatrixMatches(first.LocalTransform,
-            [-1, 0, 0, 204800, 0, 1, 0, 2048, 0, 0, -1, 102400, 0, 0, 0, 1], 0);
+            [-1, 0, 0, 204800, 0, 1, 0, 3584, 0, 0, -1, 102400, 0, 0, 0, 1], 0);
         Bs6SceneTestSupport.MatrixMatches(second.LocalTransform,
-            [0, 0, 1, 512000, 0, 1, 0, 0, -1, 0, 0, 768000, 0, 0, 0, 1], 0);
+            [0, 0, 1, 512000, 0, 1, 0, 1536, -1, 0, 0, 768000, 0, 0, 0, 1], 0);
         Assert.NotEqual(1200f * 256, first.LocalTransform.M41);
         Assert.NotEqual(894976f, first.LocalTransform.M43);
         Assert.All(new[] { first, second }, static root =>
@@ -72,7 +77,8 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         foreach (var (instance, root) in legacy.Instances.Zip(new[] { first, second }))
         {
             var (linear, translation) = DaggerfallRmbSceneTestSupport.Difference(root.LocalTransform,
-                DaggerfallRmbSceneTestSupport.LegacyInDocument(instance.Transform));
+                DaggerfallRmbSceneTestSupport.LegacyInDocument(instance.Transform,
+                    DaggerfallRmbSceneTestSupport.SubBlockRaise));
             Assert.True(linear < 1e-5 && translation < 0.1,
                 string.Create(CultureInfo.InvariantCulture, $"{root.Name}: linear {linear}, translation {translation}"));
         }
@@ -82,7 +88,8 @@ public sealed class DaggerfallRmbSceneModelReaderTests
     ///     The sub-block's position is the engine's one reflection, about the block's far edge (sub_1E854: Z = Z0 - slot.z
     ///     with Z0 = 4096): a model at the origin of a sub-block at slot z = 1000 sits at engine Z 3096, document z
     ///     256 x 1000 = 256,000; a model offset z = 1000 in a sub-block at slot z = 0 is added unreflected, engine Z 5096,
-    ///     document z -256,000. A reading that also reflects the offset would put both at 256,000.
+    ///     document z -256,000. A reading that also reflects the offset would put both at 256,000. Both stand 6 block units
+    ///     above the ground plane (RE-31), document y 1,536 (0 before RE-31).
     /// </summary>
     [Fact]
     public void SubBlockPosition_IsReflectedAboutTheFarEdge_AndTheOffsetIsNot()
@@ -93,9 +100,9 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         var document = DaggerfallRmbSceneTestSupport.ReadBlock(builder.Build(), DaggerfallSceneTestSupport.Companions())
             .Document;
 
-        Assert.Equal(new Vector3(0, 0, 256000),
+        Assert.Equal(new Vector3(0, 1536, 256000),
             DaggerfallRmbSceneTestSupport.Root(document, "sub:0/model:0").LocalTransform.Translation);
-        Assert.Equal(new Vector3(0, 0, -256000),
+        Assert.Equal(new Vector3(0, 1536, -256000),
             DaggerfallRmbSceneTestSupport.Root(document, "sub:1/model:0").LocalTransform.Translation);
     }
 
@@ -105,8 +112,11 @@ public sealed class DaggerfallRmbSceneModelReaderTests
     ///     Q R Q, [[0,0,-1],[0,1,0],[1,0,0]] as column rows; the TEXTURE.210 flat at (100, -4, -200) sits at (25600, 1024,
     ///     51200) with no rotation, a 2 x 4 quad NOT lifted (its bottom on the stored point: corners (-256, 1024) and
     ///     (256, 0), where the RDB rule would hang it one block unit lower) and lit (the RDB rule draws TEXTURE.210 unlit);
-    ///     the TEXTURE.199 flat joins the default-off editor layer set; and the misc-rotation inference and the vertical
-    ///     rule are reported.
+    ///     the TEXTURE.199 flat is an editor marker, drawn by FALL.EXE only with the marker option, so it places no node,
+    ///     the editor layer set stays empty, and the markers row holds it at document (0, 0, 25,600); the vertical rule and
+    ///     the marker are reported, and so is the ground, whose set (TEXTURE.302 under the default climate) the companions
+    ///     lack. Updated for RE-31 (2026-10-08): the editor flat was a billboard in the editor layer set, the misc rotation
+    ///     an inference and the ground a native row.
     /// </summary>
     [Fact]
     public void ZeroSubBlockBlock_ReadsItsOwnModelsAndFlats()
@@ -133,17 +143,26 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         var editor = Assert.Single(document.LayerSets,
             static set => set.Id == SceneLayerKinds.LayerId(SceneLayerKinds.Editor));
         Assert.False(editor.DefaultOn);
-        var editorRoot = document.Nodes.ToList().FindIndex(static node => node.Name == "misc/flat:1");
-        Assert.Equal(new[] { editorRoot }, editor.Members);
+        Assert.Empty(editor.Members);
+        Assert.False(DaggerfallRmbSceneTestSupport.HasNode(document, "misc/flat:1"));
+        using var markers = JsonDocument.Parse(Assert.Single(document.NativeStates,
+            static row => row.Kind == DaggerfallRmbSceneNativeState.MarkersKind).PayloadJson);
+        var marker = Assert.Single(markers.RootElement.GetProperty("markers").EnumerateArray());
+        Assert.Equal("misc/flat:1", marker.GetProperty("identity").GetString());
+        Assert.Equal([0f, 0f, 25600f],
+            marker.GetProperty("documentPosition").EnumerateArray().Select(static value => value.GetSingle()));
         foreach (var code in new[]
                  {
-                     DaggerfallRmbSceneDiagnostics.MiscRotationInferred, DaggerfallRmbSceneDiagnostics.VerticalNotModeled,
-                     DaggerfallRmbSceneDiagnostics.GroundNative, DaggerfallSceneDiagnostics.FlatPresentation,
-                     DaggerfallSceneDiagnostics.EditorFlats
+                     DaggerfallRmbSceneDiagnostics.VerticalGroundPlane, DaggerfallRmbSceneDiagnostics.GroundUnresolved,
+                     DaggerfallRmbSceneDiagnostics.Ground, DaggerfallSceneDiagnostics.FlatPresentation,
+                     DaggerfallRmbSceneDiagnostics.Markers
                  })
         {
             Assert.Contains(document.Diagnostics, diagnostic => diagnostic.Code == code);
         }
+
+        Assert.DoesNotContain(document.Diagnostics,
+            static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.EditorFlats);
 
         Assert.DoesNotContain(document.Diagnostics,
             static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.NothingPlaced);
@@ -183,7 +202,8 @@ public sealed class DaggerfallRmbSceneModelReaderTests
 
     /// <summary>
     ///     A block that places nothing (retail: 22 blocks with no sub-block, model or flat) is read, not declined: its
-    ///     document holds an empty scene, the block row and the nothing-placed and ground diagnostics.
+    ///     document holds an empty scene (the companions lack its ground set, so not even ground is drawn), the block row
+    ///     and the nothing-placed and ground diagnostics.
     /// </summary>
     [Fact]
     public void EmptyBlock_ReadsAsAnEmptyScene()
@@ -196,17 +216,21 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         Assert.Empty(Assert.Single(document.Scenes).RootNodeIndices);
         Assert.Contains(document.NativeStates, static row => row.Kind == DaggerfallRmbSceneNativeState.BlockKind);
         Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.NothingPlaced);
-        Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.GroundNative);
+        Assert.Contains(document.Diagnostics,
+            static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.GroundUnresolved);
         Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("header").Kind);
     }
 
     /// <summary>
-    ///     A sub-block's exterior flat keeps its native row with the reason (FALL.EXE's composition of it was not read) and
-    ///     no root; its interior set is counted in the block row and never resolved (the interior model's id is not asked
-    ///     for, so the scene holds one mesh); both are NativeOnly in the census and reported.
+    ///     A sub-block's exterior TEXTURE.210 flat is composed like a model offset and drawn (RE-31): at (10, 0, 10) in a
+    ///     sub-block at slot (512, 512), yaw 0, it stands at engine (522, -6, 3594), document (133,632, 1,536, 128,512),
+    ///     full bright (FALL.EXE's sub-block draw submits TEXTURE.210 at light 0x3F), Typed in the census; the sub-block
+    ///     interior set is counted in the block row and never resolved (the interior model's id is not asked for, so the
+    ///     scene holds the exterior model's mesh and the flat's quad); the interior is NativeOnly and reported. Updated for
+    ///     RE-31 (2026-10-08): the sub-block flat was a native row before its composition was read.
     /// </summary>
     [Fact]
-    public void SubBlockFlatsAndInteriors_StayNative()
+    public void SubBlockFlats_AreComposedAndDrawn_AndInteriorsStayNative()
     {
         var builder = new DaggerfallTestRmbBuilder();
         var sub = builder.AddSubBlock(512, 512, 0);
@@ -216,32 +240,39 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         var result = DaggerfallRmbSceneTestSupport.ReadBlock(builder.Build(), DaggerfallSceneTestSupport.Companions());
         var document = result.Document;
 
-        Assert.False(DaggerfallRmbSceneTestSupport.HasNode(document, "sub:0/flat:0"));
+        var flatRoot = DaggerfallRmbSceneTestSupport.Root(document, "sub:0/flat:0");
+        Assert.Equal(Matrix4x4.Identity with { M41 = 133632, M42 = 1536, M43 = 128512 }, flatRoot.LocalTransform);
+        var quad = Assert.Single(document.Meshes[document.Nodes[Assert.Single(flatRoot.Children)].MeshIndex!.Value]
+            .Primitives);
+        Assert.True(document.Materials[quad.MaterialIndex!.Value].Unlit);
         Assert.True(DaggerfallRmbSceneTestSupport.HasNode(document, "sub:0/model:0"));
-        Assert.Single(document.Meshes);
+        Assert.Equal(2, document.Meshes.Count);
         using var flats = JsonDocument.Parse(Assert.Single(document.NativeStates,
             static row => row.Kind == DaggerfallRmbSceneNativeState.FlatsKind).PayloadJson);
         var row = Assert.Single(flats.RootElement.GetProperty("flats").EnumerateArray());
         Assert.Equal(nameof(DaggerfallRmbSceneObjectKind.SubBlockFlat), row.GetProperty("kind").GetString());
-        Assert.Equal(DaggerfallRmbSceneNativeState.SubBlockFlatReason, row.GetProperty("reason").GetString());
-        Assert.Equal(JsonValueKind.Null, row.GetProperty("identity").ValueKind);
+        Assert.Equal(nameof(DaggerfallRmbSceneFlatRole.Drawn), row.GetProperty("role").GetString());
+        Assert.Equal("sub:0/flat:0", row.GetProperty("identity").GetString());
+        Assert.True(row.GetProperty("insideBlock").GetBoolean());
         using var block = JsonDocument.Parse(Assert.Single(document.NativeStates,
             static candidate => candidate.Kind == DaggerfallRmbSceneNativeState.BlockKind).PayloadJson);
         var sets = Assert.Single(block.RootElement.GetProperty("subBlockSets").EnumerateArray());
         Assert.Equal(1, sets.GetProperty("interior").GetProperty("models").GetInt32());
-        Assert.Equal(ModelSourceCoverageKind.NativeOnly, result.Coverage.GetClassification("sub:0/flat:0").Kind);
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("sub:0/flat:0").Kind);
         Assert.Equal(ModelSourceCoverageKind.NativeOnly, result.Coverage.GetClassification("sub:0/interior").Kind);
         Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("sub:0/model:0").Kind);
         Assert.Contains(document.Diagnostics,
-            static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.SubBlockFlatsNative);
+            static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.SubBlockFlatPositions);
         Assert.Contains(document.Diagnostics,
             static diagnostic => diagnostic.Code == DaggerfallRmbSceneDiagnostics.InteriorsNative);
     }
 
     /// <summary>
     ///     An id that resolves to nothing keeps its native row with the reason and no root; the rest is placed; the
-    ///     pre-pass counts every model and the block's own flats, never a sub-block flat. Inspection decodes no pixel, a
-    ///     conversion read decodes the mesh's and the sprite's records.
+    ///     pre-pass counts every model and every drawn flat, the block's own in one store and the sub-block's in a second
+    ///     whose palette counts as one more file, and the ground as one more file, sprite and placement (RE-31: 2 meshes,
+    ///     4 files, 3 sprites, 5 placements; neither the sub-block flat nor the ground was counted before RE-31). Inspection
+    ///     decodes no pixel, a conversion read decodes the mesh's and both sprites' records (the ground set is absent).
     /// </summary>
     [Fact]
     public void UnresolvedIds_StayNative_AndInspectionDecodesNoPixel()
@@ -268,16 +299,17 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         Assert.Contains(document.Diagnostics, static diagnostic => diagnostic.Code == DaggerfallSceneDiagnostics.MeshUnresolved);
         var prePass = DaggerfallRmbSceneMemory.Measure(
             [new DaggerfallRmbScenePlacedBlock(null, DaggerfallRmbSceneBlock.Parse(bytes, "TESTAA00.RMB"), 0, 0)], true);
-        Assert.Equal(new DaggerfallScenePrePass(1, 0, 2, 1, 1, 3), prePass);
+        Assert.Equal(new DaggerfallScenePrePass(1, 0, 2, 4, 3, 5), prePass);
 
         DaggerfallRmbSceneTestSupport.ReadBlock(bytes, DaggerfallSceneTestSupport.Companions(), ModelReadPurpose.Conversion,
             spy);
-        Assert.Equal(2, spy.TextureDecodes);
+        Assert.Equal(3, spy.TextureDecodes);
     }
 
     /// <summary>
     ///     The memory pre-pass reaches the shell: <see cref="DaggerfallSceneMemory.TryEstimate" /> recognizes an RMB item and
-    ///     charges its counts at the RDB scene's bounds (one mesh, one flat file, one sprite, two placements).
+    ///     charges its counts at the RDB scene's bounds (one mesh, two TEXTURE files, two sprites, three placements: the flat
+    ///     and, since RE-31, the ground's set, pixel budget and placement).
     /// </summary>
     [Fact]
     public async Task Estimate_RecognizesAnRmbBlock()
@@ -292,7 +324,7 @@ public sealed class DaggerfallRmbSceneModelReaderTests
 
         Assert.True(DaggerfallSceneMemory.TryEstimate(input, out var estimate, null, TestContext.Current.CancellationToken));
         Assert.Equal(bytes.Length + 128L * 1024, estimate!.SourceBytes);
-        Assert.Equal(2L * 1024 * 1024 + 4L * 1024 * 1024 + 1024L * 1024 + 4096 + 4L * 1024 * 1024 + 2 * 4096L +
+        Assert.Equal(2L * 1024 * 1024 + 4L * 1024 * 1024 + 2 * 1024L * 1024 + 4096 + 2 * 4L * 1024 * 1024 + 3 * 4096L +
                      BethesdaModelWorkflow.WriterWorkspaceBytes, estimate.CompanionBytes);
     }
 
@@ -365,9 +397,11 @@ public sealed class DaggerfallRmbSceneModelReaderTests
     ///     A location layout: block A (a misc model at (10, 0, -20)) at cells (0, 0) and (2, 0), block B (a sub-block model at
     ///     its slot's origin) at (1, 2), and a missing block at (3, 3). Each cell places its block at load_city_blocks'
     ///     origin, (4096 column, 0, -4096 row) x 256 in the document: A's model at (2560, 0, 5120) and (2099712, 0, 5120),
-    ///     B's at (1048576, 0, -2097152), which is also <see cref="DaggerfallRmbSceneUnits.BlockOffset" /> (1, 2) applied to
-    ///     B read alone; identities are prefixed by the cell; the missing cell stays a native row with a diagnostic; the
-    ///     provenance hash is the documented layout text's.
+    ///     B's at (1048576, 1536, -2097152), raised 6 block units (x 256) by the RE-31 vertical rule (a sub-block's models
+    ///     sit at H(slot) - 6 + y, Y down; <see cref="DaggerfallRmbSceneUnits.SubBlockRaise" />), which is also
+    ///     <see cref="DaggerfallRmbSceneUnits.BlockOffset" /> (1, 2) applied to B read alone; identities are prefixed by
+    ///     the cell; the missing cell stays a native row with a diagnostic; the provenance hash is the documented layout
+    ///     text's.
     /// </summary>
     [Fact]
     public void Location_PlacesEachCellAtItsGridCell()
@@ -392,7 +426,7 @@ public sealed class DaggerfallRmbSceneModelReaderTests
         Assert.Equal(new Vector3(2099712, 0, 5120),
             DaggerfallRmbSceneTestSupport.Root(document, "block:2/misc/model:0").LocalTransform.Translation);
         var cellB = DaggerfallRmbSceneTestSupport.Root(document, "block:1/sub:0/model:0").LocalTransform;
-        Assert.Equal(new Vector3(1048576, 0, -2097152), cellB.Translation);
+        Assert.Equal(new Vector3(1048576, DaggerfallRmbSceneUnits.SubBlockRaise * 256, -2097152), cellB.Translation);
         var alone = DaggerfallRmbSceneTestSupport.ReadBlock(files["BBBB0000.RMB"], DaggerfallSceneTestSupport.Companions())
             .Document;
         Assert.Equal(cellB,

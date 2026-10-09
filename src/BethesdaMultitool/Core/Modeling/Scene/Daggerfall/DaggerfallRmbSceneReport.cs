@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models;
 
@@ -6,9 +7,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 
 /// <summary>
 ///     The RMB exterior scene's own diagnostics (cut-2 SCENE-3D plan, slice S4), counted over every placed block: what is
-///     placed, what resolves to nothing, how the flats are drawn, and every part of the exterior the scene keeps native
-///     (sub-block flats, interiors, ground) or places by a rule that is not fully read (the misc-model rotation, the
-///     vertical rule and terrain height), each said plainly with its count.
+///     placed, what resolves to nothing, how the flats, the ground and the scenery are drawn, what FALL.EXE does not draw
+///     in its default state (editor markers, person flats, skipped texture words), every part of the exterior the scene
+///     keeps native (interiors) and every placement rule that stays approximate (the flat ground plane), each said plainly
+///     with its count.
 /// </summary>
 internal static class DaggerfallRmbSceneReport
 {
@@ -16,14 +18,18 @@ internal static class DaggerfallRmbSceneReport
     /// <param name="resolved">Every placed block with its resolutions.</param>
     /// <param name="flats">Every sprite the scene resolved.</param>
     /// <param name="scene">The composed document (for the image census).</param>
-    /// <param name="editorPlacements">The number of editor flats placed in the editor layer set.</param>
+    /// <param name="ground">The scene's ground.</param>
+    /// <param name="climate">The scene's climate set.</param>
     /// <returns>The diagnostics.</returns>
     public static List<SceneDiagnostic> Diagnostics(List<DaggerfallRmbSceneResolvedBlock> resolved,
-        IReadOnlyList<DaggerfallSceneFlat> flats, ModelDocument scene, int editorPlacements)
+        IReadOnlyList<DaggerfallSceneFlat> flats, ModelDocument scene, DaggerfallRmbSceneGroundResult ground,
+        DaggerfallRmbClimate climate)
     {
         ArgumentNullException.ThrowIfNull(resolved);
         ArgumentNullException.ThrowIfNull(flats);
         ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(ground);
+        ArgumentNullException.ThrowIfNull(climate);
         var tally = Tally.Of(resolved);
         var culture = CultureInfo.InvariantCulture;
         var diagnostics = new List<SceneDiagnostic>();
@@ -31,14 +37,15 @@ internal static class DaggerfallRmbSceneReport
         {
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.NothingPlaced, string.Create(
                 culture,
-                $"the {resolved.Count} placed block(s) place no model or flat: their exterior is only what the block row " +
-                $"keeps (ground and scenery grids, sub-block flats, interiors), so the document's scene is empty (retail: " +
-                $"22 of the 920 RMB blocks, which declare no sub-block, model or flat)")));
+                $"the {resolved.Count} placed block(s) place no model or flat: their exterior is their ground and scenery " +
+                $"and what the block row keeps (editor markers, interiors) (retail: 27 of the 920 RMB blocks in FALL.EXE's " +
+                $"default state, 22 of which declare no sub-block, model or flat)")));
         }
 
         AddUnresolved(diagnostics, tally, flats, culture);
-        AddFlats(diagnostics, tally, flats, editorPlacements, culture);
+        AddFlats(diagnostics, tally, flats, culture);
         AddNative(diagnostics, tally, culture);
+        AddGround(diagnostics, tally, ground, climate, culture);
         AddRules(diagnostics, tally, culture);
         var distinctImages = scene.Images.Select(static image => image.Source?.Original?.Sha256)
             .Distinct(StringComparer.Ordinal).Count();
@@ -66,18 +73,19 @@ internal static class DaggerfallRmbSceneReport
                 $"{(meshes.Count > 16 ? "; ..." : string.Empty)}")));
         }
 
-        if (tally.UnresolvedFlatPlacements > 0)
+        if (tally.UnresolvedFlatPlacements + tally.UnresolvedScenery > 0)
         {
             var names = flats.Where(static flat => !flat.IsResolved).ToList();
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.FlatUnresolved, string.Create(culture,
-                $"{tally.UnresolvedFlatPlacements} flat(s) name a sprite that resolves to nothing and are kept in " +
-                $"{DaggerfallRmbSceneNativeState.FlatsKind} only: " +
+                $"{tally.UnresolvedFlatPlacements} drawn flat(s) and {tally.UnresolvedScenery} scenery flat(s) name a " +
+                $"sprite that resolves to nothing and are kept in {DaggerfallRmbSceneNativeState.FlatsKind} and " +
+                $"{DaggerfallRmbSceneNativeState.SceneryKind} only: " +
                 $"{string.Join("; ", names.Take(16).Select(static flat => flat.Name + " (" + flat.Reason + ")"))}")));
         }
     }
 
     private static void AddFlats(List<SceneDiagnostic> diagnostics, Tally tally, IReadOnlyList<DaggerfallSceneFlat> flats,
-        int editorPlacements, CultureInfo culture)
+        CultureInfo culture)
     {
         var wrapped = flats.Where(static flat => DaggerfallSceneFlats.FactorWraps(flat.ScaleX)).ToList();
         if (wrapped.Count > 0)
@@ -94,20 +102,34 @@ internal static class DaggerfallRmbSceneReport
         {
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.FlatPresentation, string.Create(
                 culture,
-                $"{tally.PlacedFlats} of the blocks' own flat(s) are billboard quads drawn as FALL.EXE draws RMB " +
-                $"block-level flats: {DaggerfallSceneFlats.SizeRule} ({tally.ScaledFlats} carry a non-zero scale); anchor " +
-                $"{DaggerfallSceneFlatStyle.RmbAnchorRule}; facing {DaggerfallSceneFlats.FacingEvidence}; " +
-                $"{DaggerfallSceneFlats.TransparencyEvidence}; brightness: {DaggerfallSceneFlatStyle.RmbBrightnessRule}; " +
+                $"{tally.PlacedFlats} flat(s) are billboard quads drawn as FALL.EXE draws RMB flats ({tally.PlacedBlockFlats} " +
+                $"of the blocks' own, {tally.PlacedSubBlockFlats} of sub-blocks; {tally.RemappedFlats} of archives 502 to " +
+                $"504 and 510 drawn from the climate's nature archive; {tally.LightFlats} TEXTURE.210 block flat(s) lit by " +
+                $"day, whose night light is not modeled): {DaggerfallSceneFlats.SizeRule} ({tally.ScaledFlats} carry a " +
+                $"non-zero scale); anchor {DaggerfallSceneFlatStyle.RmbAnchorRule}; facing " +
+                $"{DaggerfallSceneFlats.FacingEvidence}; {DaggerfallSceneFlats.TransparencyEvidence}; brightness: " +
+                $"{DaggerfallSceneFlatStyle.RmbBrightnessRule}; {DaggerfallSceneFlatStyle.RmbSubBlockBrightnessRule}; " +
                 $"still approximate: the GLB writer keeps the rest pose (Degraded), the engine animates multi-frame " +
                 $"records where the quad shows frame 0, and the engine's light level is not modeled")));
         }
 
-        if (editorPlacements > 0)
+        if (tally.Markers > 0)
         {
-            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.EditorFlats, string.Create(culture,
-                $"{editorPlacements} editor flat(s) (TEXTURE.199, which FALL.EXE skips in RMB flat lists unless the " +
-                $"'marker' option is set) are placed in the default-off {SceneLayerKinds.LayerId(SceneLayerKinds.Editor)} " +
-                $"layer set; --include editor draws them")));
+            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.Markers, string.Create(culture,
+                $"{tally.Markers} TEXTURE.199 editor marker(s) ({tally.SubBlockMarkers} of sub-blocks, " +
+                $"{tally.MarkerObjects} of which also create an object) are kept in " +
+                $"{DaggerfallRmbSceneNativeState.MarkersKind} with their positions and drawn as nothing: FALL.EXE draws " +
+                $"them only when the marker option is set (RE-31)")));
+        }
+
+        if (tally.PersonFlats + tally.SkippedFlats > 0)
+        {
+            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.FlatsNotDrawn, string.Create(
+                culture,
+                $"{tally.PersonFlats} block flat(s) carry a faction word, so FALL.EXE hands each to sub_845f1 as a " +
+                $"separate object (texture and word passed; that routine was not read) and never draws it as a block " +
+                $"flat (retail: 75), and {tally.SkippedFlats} flat(s) carry a texture word of 0 or 0xFFFF, which the draw " +
+                $"loops skip; all are kept in {DaggerfallRmbSceneNativeState.FlatsKind} with their reason")));
         }
 
         var frame0 = flats.Where(static flat => flat.IsFrame0).Select(static flat => flat.Name).ToList();
@@ -123,11 +145,10 @@ internal static class DaggerfallRmbSceneReport
     {
         if (tally.SubBlockFlats > 0)
         {
-            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.SubBlockFlatsNative,
+            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.SubBlockFlatPositions,
                 string.Create(culture,
-                    $"{tally.SubBlockFlats} sub-block exterior flat(s) ({tally.SubBlockEditorFlats} of them TEXTURE.199 " +
-                    $"editor flats) are kept in {DaggerfallRmbSceneNativeState.FlatsKind} only and not drawn: " +
-                    $"{DaggerfallRmbSceneNativeState.SubBlockFlatReason}")));
+                    $"{tally.SubBlockFlats} sub-block flat(s) are placed where FALL.EXE composes them ({tally.SubBlockFlatsOutside} " +
+                    $"of them outside their block's square): {DaggerfallRmbSceneUnits.SubBlockFlatEvidence}")));
         }
 
         if (tally.InteriorObjects + tally.ExteriorRecords > 0)
@@ -140,34 +161,44 @@ internal static class DaggerfallRmbSceneReport
                     $"or door record(s) are kept as counts in {DaggerfallRmbSceneNativeState.BlockKind} (raw bytes with " +
                     $"full native detail) and not drawn: {DaggerfallRmbSceneFormat.ExteriorRule.Handling}")));
         }
+    }
 
-        diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.GroundNative, string.Create(culture,
-            $"the ground of {tally.Blocks} placed block(s) ({tally.GroundTiles} tile records and {tally.SceneryCells} " +
-            $"scenery cells) is kept in {DaggerfallRmbSceneNativeState.BlockKind} and not drawn: " +
-            $"{DaggerfallRmbSceneFormat.GroundRule.Handling}")));
+    private static void AddGround(List<SceneDiagnostic> diagnostics, Tally tally, DaggerfallRmbSceneGroundResult ground,
+        DaggerfallRmbClimate climate, CultureInfo culture)
+    {
+        if (ground.Reason is not null)
+        {
+            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.GroundUnresolved,
+                string.Create(culture,
+                    $"{ground.DrawnTiles} ground tile(s) name records of a ground set that does not resolve, so no ground " +
+                    $"is drawn and the grids stay in {DaggerfallRmbSceneNativeState.BlockKind}: {ground.Reason}")));
+        }
+
+        var drawn = ground.Placement is null ? 0 : ground.DrawnTiles;
+        diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.Ground, string.Create(culture,
+            $"the ground of {tally.Blocks} placed block(s) under {climate.Describe()}: {drawn} tile(s) drawn as flat " +
+            $"quads of the ground set ({DaggerfallRmbSceneGround.GeometryRuleId}: {DaggerfallRmbSceneGround.UvRule}), " +
+            $"{ground.TerrainTiles} tile(s) left to the generated terrain and not drawn, and {tally.PlacedScenery} scenery " +
+            $"flat(s) of the nature set at their tiles' north-west vertices ({DaggerfallRmbSceneGround.SceneryRuleId}); " +
+            $"{DaggerfallRmbSceneGround.StateRule}")));
     }
 
     private static void AddRules(List<SceneDiagnostic> diagnostics, Tally tally, CultureInfo culture)
     {
-        if (tally.RotatedMiscModels > 0)
+        if (tally.PlacedModels + tally.PlacedFlats == 0)
         {
-            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.MiscRotationInferred,
-                string.Create(culture,
-                    $"{tally.RotatedMiscModels} of the {tally.PlacedMiscModels} placed misc model(s) carry a non-zero " +
-                    $"yaw, turned by Ry(-yaw) under {DaggerfallRmbSceneUnits.MiscRotationRuleId}: " +
-                    $"{DaggerfallRmbSceneUnits.MiscRotationEvidence}")));
+            return;
         }
 
-        if (tally.PlacedModels + tally.PlacedFlats > 0)
-        {
-            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.VerticalNotModeled,
-                string.Create(culture,
-                    $"every placement keeps its record's stored Y: FALL.EXE adds the terrain height under a block's own " +
-                    $"models and flats (sub_14B45B; {tally.PlacedMiscModels + tally.PlacedFlats} placed here) and applies " +
-                    $"a vertical rule to sub-block models (0x84C38..0x84CB0; {tally.SubModelsWithHeight} placed here " +
-                    $"have y != 0), and a block read without its location's terrain models neither; the legacy block " +
-                    $"export keeps the stored Y the same way")));
-        }
+        diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.VerticalGroundPlane,
+            string.Create(culture,
+                $"every placement follows FALL.EXE 1.07's vertical rule over one flat ground at H = 0 (the location's " +
+                $"flattened terrain, whose absolute height depends on the generated terrain and is not modeled): " +
+                $"{tally.PlacedMiscModels + tally.PlacedBlockFlats} block-level model(s) and flat(s) at y, " +
+                $"{tally.PlacedSubBlockModels + tally.PlacedSubBlockFlats} sub-block model(s) and flat(s) at y - 6 (FALL.EXE " +
+                $"1.0 uses y - 4); {tally.LiftConditionModels} sub-block model(s) meet 1.07's lift condition (y > 0 and " +
+                $"ObjectId1 > 10; none on retail), whose lift by the mesh height is not modeled; " +
+                $"{DaggerfallRmbSceneUnits.VerticalEvidence}")));
     }
 
     /// <summary>The counts the diagnostics report, over every placed block.</summary>
@@ -177,17 +208,35 @@ internal static class DaggerfallRmbSceneReport
 
         public int SubBlocks { get; private set; }
 
-        public int PlacedModels { get; private set; }
+        public int PlacedModels => PlacedMiscModels + PlacedSubBlockModels;
 
         public int PlacedMiscModels { get; private set; }
 
-        public int RotatedMiscModels { get; private set; }
+        public int PlacedSubBlockModels { get; private set; }
 
-        public int SubModelsWithHeight { get; private set; }
+        public int LiftConditionModels { get; private set; }
 
-        public int PlacedFlats { get; private set; }
+        public int PlacedFlats => PlacedBlockFlats + PlacedSubBlockFlats;
+
+        public int PlacedBlockFlats { get; private set; }
+
+        public int PlacedSubBlockFlats { get; private set; }
 
         public int ScaledFlats { get; private set; }
+
+        public int RemappedFlats { get; private set; }
+
+        public int LightFlats { get; private set; }
+
+        public int Markers { get; private set; }
+
+        public int SubBlockMarkers { get; private set; }
+
+        public int MarkerObjects { get; private set; }
+
+        public int PersonFlats { get; private set; }
+
+        public int SkippedFlats { get; private set; }
 
         public int UnresolvedMeshPlacements { get; private set; }
 
@@ -197,7 +246,7 @@ internal static class DaggerfallRmbSceneReport
 
         public int SubBlockFlats { get; private set; }
 
-        public int SubBlockEditorFlats { get; private set; }
+        public int SubBlockFlatsOutside { get; private set; }
 
         public int InteriorModels { get; private set; }
 
@@ -213,9 +262,9 @@ internal static class DaggerfallRmbSceneReport
 
         public int ExteriorRecords { get; private set; }
 
-        public int GroundTiles { get; private set; }
+        public int PlacedScenery { get; private set; }
 
-        public int SceneryCells { get; private set; }
+        public int UnresolvedScenery { get; private set; }
 
         public static Tally Of(List<DaggerfallRmbSceneResolvedBlock> resolved)
         {
@@ -237,8 +286,18 @@ internal static class DaggerfallRmbSceneReport
             var parsed = block.Placed.Block.Block;
             Blocks++;
             SubBlocks += parsed.SubRecords.Count;
-            GroundTiles += parsed.GroundTiles.Count;
-            SceneryCells += parsed.GroundScenery.Count(static cell => cell.HasScenery);
+            foreach (var scenery in block.Scenery)
+            {
+                if (scenery.Sprite.IsResolved)
+                {
+                    PlacedScenery++;
+                }
+                else
+                {
+                    UnresolvedScenery++;
+                }
+            }
+
             foreach (var sub in parsed.SubRecords)
             {
                 InteriorModels += sub.Interior.Models.Count;
@@ -252,43 +311,76 @@ internal static class DaggerfallRmbSceneReport
 
         private void AddObject(DaggerfallRmbSceneResolvedBlock block, DaggerfallRmbSceneObject entry)
         {
-            switch (entry.Kind)
+            if (entry.Model is { } model)
             {
-                case DaggerfallRmbSceneObjectKind.SubBlockFlat:
-                    SubBlockFlats++;
-                    if (entry.Flat is { TextureArchive: DaggerfallSceneFlats.EditorArchive })
-                    {
-                        SubBlockEditorFlats++;
-                    }
+                AddModel(block, entry, model);
+                return;
+            }
 
+            if (block.FlatPlans[entry.Ordinal] is not { } plan || entry.Flat is not { } flat)
+            {
+                return;
+            }
+
+            var sub = block.Placed.Block.SubBlockOf(entry);
+            if (sub is not null)
+            {
+                SubBlockFlats++;
+                var (x, _, z) = DaggerfallRmbSceneUnits.SubBlockFlatPosition(sub, flat);
+                if (!DaggerfallRmbSceneUnits.IsInsideBlock(x, z))
+                {
+                    SubBlockFlatsOutside++;
+                }
+            }
+
+            switch (plan.Role)
+            {
+                case DaggerfallRmbSceneFlatRole.Marker:
+                    Markers++;
+                    SubBlockMarkers += sub is not null ? 1 : 0;
+                    MarkerObjects += plan.MarkerObject ? 1 : 0;
                     break;
-                case DaggerfallRmbSceneObjectKind.MiscFlat:
-                    AddFlat(block.Flats[entry.Ordinal]);
+                case DaggerfallRmbSceneFlatRole.Person:
+                    PersonFlats++;
+                    break;
+                case DaggerfallRmbSceneFlatRole.Skipped:
+                    SkippedFlats++;
                     break;
                 default:
-                    AddModel(block.Meshes[entry.Ordinal], entry);
+                    AddDrawnFlat(block.Flats[entry.Ordinal], plan, sub is not null);
                     break;
             }
         }
 
-        private void AddFlat(DaggerfallSceneFlat? sprite)
+        private void AddDrawnFlat(DaggerfallSceneFlat? sprite, DaggerfallRmbSceneFlatPlan plan, bool subBlock)
         {
-            if (sprite is { IsResolved: true })
+            if (sprite is not { IsResolved: true })
             {
-                PlacedFlats++;
-                if (sprite.ScaleX != 0)
-                {
-                    ScaledFlats++;
-                }
+                UnresolvedFlatPlacements++;
+                return;
+            }
+
+            if (subBlock)
+            {
+                PlacedSubBlockFlats++;
             }
             else
             {
-                UnresolvedFlatPlacements++;
+                PlacedBlockFlats++;
+                RemappedFlats += plan.Remapped ? 1 : 0;
+                LightFlats += plan.NightLightRecord is not null ? 1 : 0;
+            }
+
+            if (sprite.ScaleX != 0)
+            {
+                ScaledFlats++;
             }
         }
 
-        private void AddModel(DaggerfallSceneMesh? mesh, DaggerfallRmbSceneObject entry)
+        private void AddModel(DaggerfallRmbSceneResolvedBlock block, DaggerfallRmbSceneObject entry,
+            DaggerfallRmbModel model)
         {
+            var mesh = block.Meshes[entry.Ordinal];
             if (mesh is not { IsResolved: true })
             {
                 UnresolvedMeshPlacements++;
@@ -300,19 +392,16 @@ internal static class DaggerfallRmbSceneReport
                 return;
             }
 
-            PlacedModels++;
-            var model = entry.Model.GetValueOrDefault();
             if (entry.Kind == DaggerfallRmbSceneObjectKind.MiscModel)
             {
                 PlacedMiscModels++;
-                if (model.YRotation % DaggerfallSceneUnits.AngleUnitsPerTurn != 0)
-                {
-                    RotatedMiscModels++;
-                }
+                return;
             }
-            else if (model.YPos != 0)
+
+            PlacedSubBlockModels++;
+            if (DaggerfallRmbSceneUnits.WouldLift(model))
             {
-                SubModelsWithHeight++;
+                LiftConditionModels++;
             }
         }
     }

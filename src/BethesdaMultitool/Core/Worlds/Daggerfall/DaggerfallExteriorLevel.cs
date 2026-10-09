@@ -43,6 +43,16 @@ internal sealed record DaggerfallExteriorLevel(
     DaggerfallExteriorLayout Layout,
     IReadOnlyList<DaggerfallExteriorBlock> Blocks)
 {
+    /// <summary>
+    ///     The climate set the blocks' ground and scenery draw from (RE-31: FALL.EXE reads CLIMATE.PAK at the location;
+    ///     <see cref="DaggerfallRmbClimate" />), part of every block's model key; the presentation default unless the
+    ///     loader sets it.
+    /// </summary>
+    public DaggerfallRmbClimate Climate { get; init; } = DaggerfallRmbClimate.Default;
+
+    /// <summary>Where <see cref="Climate" /> came from, for the Inspection panel.</summary>
+    public string ClimateSource { get; init; } = "the presentation default (no climate was read for the location)";
+
     /// <summary>The slots whose block was read.</summary>
     public int ResolvedCount => Blocks.Count(static block => block.IsResolved);
 

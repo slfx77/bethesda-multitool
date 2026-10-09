@@ -12,14 +12,17 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// <remarks>
 ///     <para>
 ///         A block's elements: <c>header</c> (the three counts, the declared sizes and the block name that drive the walk)
-///         and <c>positions</c> (the sub-block positions the placements use) are Typed; <c>buildings</c>, <c>section2</c>,
-///         <c>ground</c>, <c>scenery</c>, <c>automap</c> and <c>names</c> are NativeOnly (kept in the block row). Per
-///         sub-block i, <c>sub:i/exterior</c> (its set header) is Typed; each exterior model <c>sub:i/model:k</c> is Typed
-///         when placed and NativeOnly otherwise; each exterior flat <c>sub:i/flat:k</c> is NativeOnly
-///         (<see cref="DaggerfallRmbSceneNativeState.SubBlockFlatReason" />); its section-3, people and door records (none on
-///         retail) and its whole <c>sub:i/interior</c> set are NativeOnly; a <c>sub:i/trailing</c> byte is NativeOnly. The
-///         block's own <c>misc/model:k</c> and <c>misc/flat:k</c> are Typed when placed, NativeOnly otherwise. Nothing is
-///         Dropped.
+///         and <c>positions</c> (the sub-block positions the placements use) are Typed; <c>ground</c> is Typed when the
+///         scene's ground document draws the block's tiles (or the block has no drawable tile) and NativeOnly with the reason
+///         otherwise; <c>scenery</c> is Typed when every scenery flat the grid names is placed and NativeOnly otherwise;
+///         <c>buildings</c>, <c>section2</c>, <c>automap</c> and <c>names</c> are NativeOnly (kept in the block row). Per
+///         sub-block i, <c>sub:i/exterior</c> (its set header) is Typed; each exterior model <c>sub:i/model:k</c> and each
+///         exterior flat <c>sub:i/flat:k</c> is Typed when placed and NativeOnly otherwise, with its reason (an editor marker
+///         kept in the markers row, a skipped texture word or an unresolved sprite,
+///         <see cref="DaggerfallRmbSceneNativeState.Reason" />); its section-3, people and door records (none on retail) and
+///         its whole <c>sub:i/interior</c> set are NativeOnly; a <c>sub:i/trailing</c> byte is NativeOnly. The block's own
+///         <c>misc/model:k</c> and <c>misc/flat:k</c> are Typed when placed, NativeOnly otherwise (a marker, a person flat,
+///         a skipped texture word or an unresolved sprite). Nothing is Dropped.
 ///     </para>
 ///     <para>
 ///         A location adds every <c>cell:&lt;k&gt;</c> (Typed when its block is placed, NativeOnly with the block's reason
@@ -103,10 +106,17 @@ internal static class DaggerfallRmbSceneCoverage
         census.Add(prefix + "positions", "rmb:positions", null);
         census.Add(prefix + "buildings", "rmb:buildings", "the building records (type, quality, faction): " + BlockRow);
         census.Add(prefix + "section2", "rmb:section2", "32 undecoded words: " + BlockRow);
-        census.Add(prefix + "ground", "rmb:ground",
-            "the 16 x 16 ground tile grid (" + DaggerfallRmbSceneFormat.GroundRule.Id + "): " + BlockRow);
-        census.Add(prefix + "scenery", "rmb:scenery",
-            "the 16 x 16 ground scenery grid (" + DaggerfallRmbSceneFormat.GroundRule.Id + "): " + BlockRow);
+        var drawable = block.Block.GroundTiles.Any(static tile => DaggerfallRmbSceneGround.IsDrawn(tile.Raw));
+        census.Add(prefix + "ground", "rmb:ground", resolved.GroundDrawn || !drawable
+            ? null
+            : "the 16 x 16 ground tile grid (" + DaggerfallRmbSceneGround.GeometryRuleId + "), not drawn: " +
+              (resolved.GroundReason ?? "its ground set does not resolve") + "; " + BlockRow);
+        var unplaced = resolved.Scenery.Where(static scenery => !scenery.Sprite.IsResolved).ToList();
+        census.Add(prefix + "scenery", "rmb:scenery", unplaced.Count == 0
+            ? null
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{unplaced.Count} scenery flat(s) of the 16 x 16 scenery grid ({DaggerfallRmbSceneGround.SceneryRuleId}) " +
+                $"resolve to nothing ({unplaced[0].Sprite.Reason}): kept in {DaggerfallRmbSceneNativeState.SceneryKind}"));
         census.Add(prefix + "automap", "rmb:automap", "the 64 x 64 automap (its SHA-256): " + BlockRow);
         census.Add(prefix + "names", "rmb:names", "the 32 other names: " + BlockRow);
         foreach (var sub in block.Block.SubRecords)
@@ -139,19 +149,16 @@ internal static class DaggerfallRmbSceneCoverage
     /// <summary>Why an object is not placed.</summary>
     private static string Reason(DaggerfallRmbSceneResolvedBlock resolved, DaggerfallRmbSceneObject entry)
     {
-        if (entry.Kind == DaggerfallRmbSceneObjectKind.SubBlockFlat)
-        {
-            return DaggerfallRmbSceneNativeState.SubBlockFlatReason + "; kept in " + DaggerfallRmbSceneNativeState.FlatsKind;
-        }
-
         if (entry.IsModel)
         {
             return (resolved.Meshes[entry.Ordinal]?.Reason ?? "a model that is not placed") + "; kept in " +
                    DaggerfallRmbSceneNativeState.PlacementsKind;
         }
 
-        return (resolved.Flats[entry.Ordinal]?.Reason ?? "a flat that is not placed") + "; kept in " +
-               DaggerfallRmbSceneNativeState.FlatsKind;
+        var reason = resolved.FlatPlans[entry.Ordinal] is { } plan
+            ? DaggerfallRmbSceneNativeState.Reason(plan, resolved.Flats[entry.Ordinal])
+            : "a flat that is not placed";
+        return reason + "; kept in " + DaggerfallRmbSceneNativeState.FlatsKind;
     }
 
     /// <summary>The census under construction: unique identities in first-seen order, Typed winning over NativeOnly.</summary>

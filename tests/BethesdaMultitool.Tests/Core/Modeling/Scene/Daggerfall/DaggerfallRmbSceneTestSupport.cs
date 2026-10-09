@@ -18,13 +18,19 @@ internal static class DaggerfallRmbSceneTestSupport
     public const uint OtherMeshId = 42536;
 
     /// <summary>
-    ///     Reads one RMB block, named <paramref name="path" /> in an in-memory source beside its companions, and disposes the
-    ///     per-read cache.
+    ///     The block units FALL.EXE 1.07 raises a sub-block's models and flats above the terrain (RE-31: sub_1E854's
+    ///     H(slot) - 6), restated here from the report rather than read from the reader.
+    /// </summary>
+    public const int SubBlockRaise = 6;
+
+    /// <summary>
+    ///     Reads one RMB block, named <paramref name="path" /> in an in-memory source beside its companions, under a climate
+    ///     set (the reader's presentation default when null), and disposes the per-read cache.
     /// </summary>
     public static ModelReadResult ReadBlock(byte[] block, IReadOnlyDictionary<string, byte[]>? companions = null,
         ModelReadPurpose purpose = ModelReadPurpose.Inspection, IXnGineTextureCodec? codec = null,
         IReadOnlyDictionary<string, string>? options = null, ModelNativeDetail detail = ModelNativeDetail.Metadata,
-        ModelCompanionResolver? resolver = null, string path = "TESTAA00.RMB",
+        ModelCompanionResolver? resolver = null, string path = "TESTAA00.RMB", DaggerfallRmbClimate? climate = null,
         CancellationToken cancellationToken = default)
     {
         var source = new InMemoryAssetSource("daggerfall-rmb-scene");
@@ -39,7 +45,8 @@ internal static class DaggerfallRmbSceneTestSupport
         try
         {
             var context = new ModelReadContext(item, stream, cache, detail, options, resolver, purpose);
-            var result = new DaggerfallRmbSceneModelReader(codec ?? XnGineTextureCodec.Instance)
+            var result = new DaggerfallRmbSceneModelReader(codec ?? XnGineTextureCodec.Instance,
+                    climate ?? DaggerfallRmbClimate.Default)
                 .Read(item, context, cancellationToken);
             SceneValidation.ValidateStructure(result.Document, cancellationToken);
             return result;
@@ -106,12 +113,25 @@ internal static class DaggerfallRmbSceneTestSupport
     /// <returns>The document-space row-vector transform.</returns>
     public static Matrix4x4 LegacyInDocument(Matrix4x4 legacy)
     {
+        return LegacyInDocument(legacy, 0);
+    }
+
+    /// <summary>
+    ///     <see cref="LegacyInDocument(Matrix4x4)" /> with the engine Y lowered by <paramref name="raise" /> block units (Y is
+    ///     down): the legacy assembler keeps a sub-block model's stored y, where FALL.EXE stands it at H - 6 + y (RE-31), so
+    ///     the scene's translation is the legacy one plus 256 x <paramref name="raise" /> along document +Y.
+    /// </summary>
+    /// <param name="legacy">The legacy row-vector transform (native frame, block units).</param>
+    /// <param name="raise">The block units the engine raises the model above its stored y.</param>
+    /// <returns>The document-space row-vector transform.</returns>
+    public static Matrix4x4 LegacyInDocument(Matrix4x4 legacy, int raise)
+    {
         float[] q = [1f, -1f, -1f];
         var m = new Matrix4x4(
             q[0] * legacy.M11 * q[0], q[0] * legacy.M12 * q[1], q[0] * legacy.M13 * q[2], 0f,
             q[1] * legacy.M21 * q[0], q[1] * legacy.M22 * q[1], q[1] * legacy.M23 * q[2], 0f,
             q[2] * legacy.M31 * q[0], q[2] * legacy.M32 * q[1], q[2] * legacy.M33 * q[2], 0f,
-            (float)(256d * legacy.M41), (float)(-256d * legacy.M42), (float)(256d * (4096d - legacy.M43)), 1f);
+            (float)(256d * legacy.M41), (float)(-256d * (legacy.M42 - raise)), (float)(256d * (4096d - legacy.M43)), 1f);
         return m;
     }
 
