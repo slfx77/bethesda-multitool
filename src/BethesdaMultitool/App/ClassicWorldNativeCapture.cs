@@ -604,11 +604,13 @@ internal static class ClassicWorldNativeCapture
         if (layered.Length > 0)
             writer.WriteStringValue(string.Create(CultureInfo.InvariantCulture,
                 $"{layered.Sum(static lowering => lowering.SetCount)} source layer sets were lowered: {layered.Sum(static lowering => lowering.DrawnSetCount)} drawn, {layered.Sum(static lowering => lowering.HiddenSetCount)} hidden (WorldScene.LayersLowered)."));
+        // The presenter notes a source lowering when it lowered primitives, images or samplers (Shared NativeWorldScenePresenter).
         var sourced = composition.Models.Select(static load => load.Sources).OfType<WorldSceneSourceLowering>()
-            .Where(static lowering => lowering.LoweredPrimitiveCount > 0).ToArray();
+            .Where(static lowering => lowering.LoweredPrimitiveCount > 0 || lowering.LoweredImageCount > 0 ||
+                                      lowering.MergedSamplerCount > 0).ToArray();
         if (sourced.Length > 0)
             writer.WriteStringValue(string.Create(CultureInfo.InvariantCulture,
-                $"{sourced.Sum(static lowering => lowering.LoweredPrimitiveCount)} source primitives were lowered, {sourced.Sum(static lowering => lowering.RenormalizedNormalCount)} vertex normals rescaled (WorldScene.SourcesLowered)."));
+                $"{sourced.Sum(static lowering => lowering.LoweredPrimitiveCount)} source primitives were lowered, {sourced.Sum(static lowering => lowering.RenormalizedNormalCount)} vertex normals rescaled, {sourced.Sum(static lowering => lowering.LoweredImageCount)} images drawn from their PNG and {sourced.Sum(static lowering => lowering.MergedSamplerCount)} equal-valued samplers merged (WorldScene.SourcesLowered)."));
         if ((plan.States & (WorldSceneCompositionStates.StreamedContentSkipped |
                             WorldSceneCompositionStates.BillboardsSkipped |
                             WorldSceneCompositionStates.LightsSkipped |
@@ -683,6 +685,8 @@ internal static class ClassicWorldNativeCapture
         if (source.MaximumRenormalizedLengthSquared is { } maximum)
             writer.WriteNumber("maximumLengthSquared", maximum);
         writer.WriteNumber("extrasCharacters", source.ExtrasCharacterCount);
+        writer.WriteNumber("images", source.LoweredImageCount);
+        writer.WriteNumber("mergedSamplers", source.MergedSamplerCount);
         writer.WriteEndObject();
     }
 
