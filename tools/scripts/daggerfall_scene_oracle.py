@@ -39,6 +39,14 @@ What it reads, and from where:
   - Loaded lists (version 3): FALL.EXE's load_dungeon_block walks only the object lists j x width + i for i, j in
     {0, 1} (0x35F4A..0x35FEE, RE-26), so every object row carries "loaded" (its list is one of those) and "placed"
     (loaded and resolved); an object the game never loads keeps its row and gets no matrix.
+  - Grid deletion (version 4): rdb_parse_objects copies the first three characters of a model's reference-slot text,
+    ends them with a NUL and stores their C atoi (sub_369A0, 0x369CA..0x369E0); when that value is 703 or 704 and the
+    dungeon's MAPS.BSA grid entry for the block has x != 0 or z != 0 it deletes the object it has just created
+    (0x362EA..0x36338, sub_8DA4D; 1.0 0x35781..0x357CF), reading the grid bytes, not the start flag. Every model row of
+    a dungeon therefore carries "deleted" (a loaded model whose slot text reads 703 or 704 in a block off the grid
+    origin), and "placed" is loaded, resolved and not deleted; a deleted model keeps its row and gets no matrix. A
+    block walked alone (--block, --all-blocks) has no grid entry, so nothing in it is deleted. The atoi here is
+    restated from the C library's definition (leading white space, one sign, decimal digits), not from BMT.
 
 The placement transform (column vectors; every matrix emitted as 16 numbers, row-major):
 
@@ -89,7 +97,8 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gate1c
 
 import texture_probe  # noqa: E402 (the gate-1c texture oracle in tools/scripts/gate1c, appended to the path)
 
-ORACLE = "daggerfall_scene_oracle/3"
+ORACLE = "daggerfall_scene_oracle/4"
+DELETED_CLASSES = (703, 704)
 RDB_ROOT_OFFSET = 9532
 REFERENCE_SLOTS = 750
 BLOCK_SIDE = 2048
@@ -176,6 +185,23 @@ def read_bsa(path):
 
 def c_string(raw):
     return raw.split(b"\0", 1)[0].decode("latin-1")
+
+
+def atoi3(text):
+    """C atoi over the first three characters of a slot's text (white space, one sign, digits; stops at anything else)."""
+    head = text[:3]
+    index = 0
+    while index < len(head) and head[index] in " \t\n\v\f\r":
+        index += 1
+    negative = False
+    if index < len(head) and head[index] in "+-":
+        negative = head[index] == "-"
+        index += 1
+    value = 0
+    while index < len(head) and "0" <= head[index] <= "9":
+        value = value * 10 + ord(head[index]) - ord("0")
+        index += 1
+    return -value if negative else value
 
 
 def parse_rdb(record, name):
@@ -441,13 +467,15 @@ class Install:
         return found
 
 
-def walk_block(install, name, record, grid, emit, matrices=True):
-    """Every object of one block placed at a grid cell; its matrices when matrices is set, emitted when emit is."""
+def walk_block(install, name, record, grid, emit, matrices=True, in_dungeon=False):
+    """Every object of one block placed at a grid cell; its matrices when matrices is set, emitted when emit is.
+    in_dungeon says the cell is a MAPS.BSA grid entry (the grid deletion reads it); a block walked alone has none."""
     slots, objects, lists = parse_rdb(record, name)
+    off_origin = in_dungeon and (grid[0] != 0 or grid[1] != 0)
     rows = []
     counts = {"models": 0, "modelsResolved": 0, "modelsPlaced": 0, "flats": 0, "flatsResolved": 0, "flatsPlaced": 0,
               "editorFlats": 0, "lights": 0, "actions": 0, "unloadedModels": 0, "unloadedFlats": 0,
-              "unloadedLights": 0}
+              "unloadedLights": 0, "deletedModels": 0}
     for obj in objects:
         loaded = obj["loaded"]
         row = {"ordinal": obj["ordinal"], "list": obj["list"], "loaded": loaded, "offset": obj["offset"],
@@ -462,8 +490,12 @@ def walk_block(install, name, record, grid, emit, matrices=True):
             text = slots[slot] if slot < REFERENCE_SLOTS else None
             model_id = int(text) if text is not None and text.isdigit() else None
             resolved = model_id is not None and model_id in install.mesh_ids
-            placed = resolved and loaded
-            row.update(slot=slot, modelId=model_id, rotation=obj["rotation"], resolved=resolved, placed=placed)
+            deleted = off_origin and loaded and text is not None and atoi3(text) in DELETED_CLASSES
+            placed = resolved and loaded and not deleted
+            row.update(slot=slot, modelId=model_id, rotation=obj["rotation"], resolved=resolved, deleted=deleted,
+                       placed=placed)
+            if deleted:
+                counts["deletedModels"] += 1
             if resolved:
                 counts["modelsResolved"] += 1
             if placed:
@@ -560,11 +592,15 @@ def dungeon_entry(install, dungeon, emit, census_cache=None):
             blocks.append(dict(cell, resolved=False))
             continue
         if census_cache is None:
-            walked = walk_block(install, entry, data, (cell["x"], cell["z"]), emit)
+            walked = walk_block(install, entry, data, (cell["x"], cell["z"]), emit, in_dungeon=True)
         else:
-            if block not in census_cache:
-                census_cache[block] = walk_block(install, entry, data, (0, 0), False, matrices=False)
-            walked = census_cache[block]
+            # Without matrices a cell matters only through the grid deletion, which asks whether it is the origin.
+            at_origin = cell["x"] == 0 and cell["z"] == 0
+            key = (block, at_origin)
+            if key not in census_cache:
+                census_cache[key] = walk_block(install, entry, data, (cell["x"], cell["z"]), False, matrices=False,
+                                               in_dungeon=True)
+            walked = census_cache[key]
         meshes.update(walked["distinctMeshes"])
         textures.update(tuple(item) for item in walked["distinctFlatTextures"])
         blocks.append(dict(cell, resolved=True, objects=walked["objects"], counts=walked["counts"]))
@@ -628,6 +664,8 @@ def main(argv):
                   "maxRecordLength": max(row["recordLength"] for row in rows),
                   "unloadedModels": sum(row["counts"].get("unloadedModels", 0) for row in rows),
                   "unloadedFlats": sum(row["counts"].get("unloadedFlats", 0) for row in rows),
+                  "deletedModels": sum(row["counts"].get("deletedModels", 0) for row in rows),
+                  "dungeonsWithDeletedModels": sum(1 for row in rows if row["counts"].get("deletedModels", 0) > 0),
                   "largest": sorted(((row["counts"].get("modelsPlaced", 0) + row["counts"].get("flatsPlaced", 0),
                                       row["path"]) for row in rows), reverse=True)[:8]}
     summary = {
@@ -635,7 +673,7 @@ def main(argv):
         "blockObjects": sum(block["objects"] for block in blocks),
         "blockCounts": {key: sum(block["counts"][key] for block in blocks) for key in
                         ("models", "modelsResolved", "modelsPlaced", "flats", "flatsResolved", "flatsPlaced", "editorFlats",
-                         "lights", "actions", "unloadedModels", "unloadedFlats", "unloadedLights")},
+                         "lights", "actions", "unloadedModels", "unloadedFlats", "unloadedLights", "deletedModels")},
         "blockControlDisagreements": {key: sum(block["controlDisagreements"][key] for block in blocks)
                                       for key in BLOCK_READINGS},
         "blockLightControlDisagreements": {key: sum(block["lightControlDisagreements"][key] for block in blocks)

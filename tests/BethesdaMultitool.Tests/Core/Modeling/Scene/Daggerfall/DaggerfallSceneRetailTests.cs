@@ -20,15 +20,17 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 
 /// <summary>
 ///     Compares the C# Daggerfall scene documents of the retail ARENA2 with the retained independent Python walker
-///     (tools/scripts/daggerfall_scene_oracle.py, version 3: FALL.EXE's Ry(-Y), the proper frame Q on both sides, and only
-///     the object lists FALL.EXE loads placed). Set BMT_DAGGERFALL_SCENE_ORACLE to the reviewed receipt it wrote with
-///     <c>--all-blocks</c>, the three dungeons below and <c>--dungeon-census</c>; it holds every placement's matrix and
+///     (tools/scripts/daggerfall_scene_oracle.py, version 4: FALL.EXE's Ry(-Y), the proper frame Q on both sides, only the
+///     object lists FALL.EXE loads placed, and in a dungeon no 703 or 704 model placed off the grid origin, the game's grid
+///     deletion, restated in the oracle from C atoi). Set BMT_DAGGERFALL_SCENE_ORACLE to the reviewed receipt it wrote with
+///     <c>--all-blocks</c>, the four dungeons below and <c>--dungeon-census</c>; it holds every placement's matrix and
 ///     every light's document position under the true reading and the rotation-multiplied, Z-grid-not-negated,
-///     mirror-omitted, Y-unnegated and per-placement-mirror readings, each object's loaded and placed flags, and the
-///     frame-0 digest and FALL.EXE quad of every placed flat sprite (decoded by the gate-1c texture oracle), never C#
-///     output. The counts pinned here are the oracle's (2026-10-07, receipt
-///     <c>TestOutput/xngine-chirality-s2s3-20261006/receipts/daggerfall_scene_oracle_v3.json</c>): 22,883 of the 22,961
-///     models placed (78 sit in lists FALL.EXE never loads), Privateer's Hold 365 of 365.
+///     mirror-omitted, Y-unnegated and per-placement-mirror readings, each object's loaded and placed flags (and a model's
+///     deleted flag), and the frame-0 digest and FALL.EXE quad of every placed flat sprite (decoded by the gate-1c texture
+///     oracle), never C# output. The counts pinned here are the oracle's (2026-10-09, receipt
+///     <c>TestOutput/daggerfall-dungeon-70300-20261009/receipts/daggerfall_scene_oracle_v4.json</c>): 22,883 of the 22,961
+///     models placed by the blocks read alone (78 sit in lists FALL.EXE never loads, and a block alone deletes nothing),
+///     Privateer's Hold 365 of 365, and over every dungeon 7,214 grid deletions in 3,446 dungeons.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -36,9 +38,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///         have its own C# native row (<see cref="DaggerfallSceneNativeState.PlacementsKind" />,
 ///         <see cref="DaggerfallSceneNativeState.FlatsKind" />, <see cref="DaggerfallSceneNativeState.LightsKind" />, keyed by
 ///         the dungeon slot and the object's ordinal) with the oracle's list, loaded flag, offset, position and resource
-///         fields, and the C# rows may hold nothing more; the object, model, flat, editor and light totals count those
-///         matched C# rows. A placed model or flat (loaded and resolved) also needs its identity's root with the true matrix
-///         (1e-6), an object FALL.EXE never loads must have no root, and a light's
+///         fields (a model's deleted flag too), and the C# rows may hold nothing more; the object, model, flat, editor and
+///         light totals count those matched C# rows. A placed model or flat (loaded, resolved and not deleted) also needs its
+///         identity's root with the true matrix (1e-6), an object FALL.EXE never loads or deletes must have no root, and a
+///         light's
 ///         <c>documentPosition</c> must equal both the oracle's 4x4 result and the closed form 256 (x + 2048 X, -y,
 ///         2048 - z - 2048 Z) worked out here from the oracle row and its block's cell. A dungeon's record row must list
 ///         the oracle's cells, every slot resolved, with one placements row per used slot.
@@ -50,8 +53,15 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 ///         z = 1024 plane, the Z-not-negated one exactly those in slots whose Z index is non-zero, the Y-unnegated one
 ///         exactly the models whose Y % 1024 != 0, and the per-placement mirror (right factor F, the representation staged
 ///         before the proper reader) every placed model and no flat or light, so a count check alone could not tell the
-///         readings apart. The lights the Z-not-negated reading moves (16, 249 and 247 in the three dungeons) are what
-///         make the light check reach a non-zero grid cell.
+///         readings apart. The lights the Z-not-negated reading moves (16, 249, 247 and 91 in the four dungeons) are what
+///         make the light check reach a non-zero grid cell. The grid deletion is compared row by row through each model's
+///         deleted flag, which the oracle works out from the slot text with its own C atoi (12 deleted rows in Scourg
+///         Barrow, Wayrest and Tower Kingsley; none in Privateer's Hold, whose one 70300 sits in its origin block). Measured
+///         on these four (receipt <c>readings_pinned_dungeons.txt</c> beside the version-4 receipt): deleting nothing,
+///         deleting only at the origin, by x
+///         alone (Scourg Barrow 2 of 3) or by z alone (Tower Kingsley 2 of 3) disagrees; deleting outside the start block,
+///         or in unloaded lists too, cannot (every retail start block is the origin, and no unloaded 70300 lies in these
+///         blocks), so the synthetic dungeon test carries those two controls.
 ///     </para>
 ///     <para>
 ///         Also compared: each placed flat sprite's native row against the oracle's header fields and FALL.EXE quad, with
@@ -70,7 +80,7 @@ public sealed class DaggerfallSceneRetailTests
 {
     private const string OracleVariable = "BMT_DAGGERFALL_SCENE_ORACLE";
 
-    private const string OracleId = "daggerfall_scene_oracle/3";
+    private const string OracleId = "daggerfall_scene_oracle/4";
 
     private const string PrivateersHold = "Daggerfall/Privateer's Hold";
 
@@ -82,7 +92,8 @@ public sealed class DaggerfallSceneRetailTests
 
     /// <summary>
     ///     All 187 RDB blocks: 39,467 objects as C# rows, 22,883 of the 22,961 models placed (the 78 in lists FALL.EXE never
-    ///     loads kept as native rows) and 12,238 of 12,238 flats (4,475 editor flats in the editor layer), 4,268 light rows
+    ///     loads kept as native rows; a block read alone has no grid entry, so none is deleted, the 143 loaded 70300 records
+    ///     included) and 12,238 of 12,238 flats (4,475 editor flats in the editor layer), 4,268 light rows
     ///     at the oracle's positions, every matrix the oracle's, the controls disagreeing on exactly 16,600 (rotation
     ///     multiplied), 35,033 (mirror omitted), 11,338 (the Y rotation unnegated: exactly the placed models whose
     ///     Y % 1024 != 0) and 22,883 (the per-placement mirror: every placed model) placements and on 0, 4,214, 0 and 0
@@ -131,6 +142,7 @@ public sealed class DaggerfallSceneRetailTests
             Assert.Equal((187, 39467, 22883, 12238, 4475, 4268),
                 (blocks, totals.Objects, totals.Models, totals.Flats, totals.Editor, totals.Lights));
             Assert.Equal(78, totals.Unloaded);
+            Assert.Equal(0, totals.Deleted);
             Assert.Equal(summary.GetProperty("blockObjects").GetInt32(), totals.Objects);
             Assert.Equal(Counts(summary.GetProperty("blockControlDisagreements"), BlockReadings), totals.Disagreements);
             Assert.Equal(new[] { 16600, 35033, 11338, 22883 }, totals.Disagreements);
@@ -144,20 +156,26 @@ public sealed class DaggerfallSceneRetailTests
 
     /// <summary>
     ///     Whole dungeons from MAPS.BSA through the dungeon source: Privateer's Hold (5 blocks, 365 of 365 models, the
-    ///     legacy export's pin), Scourg Barrow (22 blocks, the most; 1,434 of 1,435 models placed, one in a list FALL.EXE
-    ///     never loads) and Wayrest (21 blocks, the most placements, one block used twice; 1,795 of 1,802, seven unloaded),
-    ///     each object a C# row matching the oracle, each placement and light at the oracle's place, the record row listing
-    ///     the oracle's cells, each wrong reading disagreeing on exactly the oracle's counts, and the dungeon's memory
-    ///     pre-pass the oracle's counts.
+    ///     legacy export's pin; its one 70300 sits in its origin block and is kept), Scourg Barrow (22 blocks, the most;
+    ///     1,431 of 1,435 models placed, one in a list FALL.EXE never loads and three 70300s deleted off the grid origin),
+    ///     Wayrest (21 blocks, the most placements, one block used twice; 1,789 of 1,802, seven unloaded and six deleted)
+    ///     and Tower Kingsley (13 blocks; 835 of 851, thirteen unloaded and three deleted: W0000021 at (1, -2), W0000020 at
+    ///     (1, -1) and N0000056 at (1, 0), while the 70300 of its origin block W0000021 is placed), each object a C# row
+    ///     matching the oracle (its deleted flag included), each placement and light at the oracle's place, the record row
+    ///     listing the oracle's cells, each wrong reading disagreeing on exactly the oracle's counts, and the dungeon's
+    ///     memory pre-pass the oracle's counts.
     /// </summary>
     /// <param name="path">The dungeon's entry path.</param>
     /// <param name="blocks">Its used slots.</param>
     /// <param name="objects">Its objects (models, flats and lights), each a C# row.</param>
-    /// <param name="models">Its placed models (every one resolves; those FALL.EXE never loads are not placed).</param>
+    /// <param name="models">
+    ///     Its placed models (every one resolves; those FALL.EXE never loads or deletes are not placed).
+    /// </param>
     /// <param name="flats">Its placed flats.</param>
     /// <param name="editor">Its editor flats.</param>
     /// <param name="lights">Its lights.</param>
     /// <param name="unloaded">Its objects in lists FALL.EXE never loads (native rows, not drawn).</param>
+    /// <param name="deleted">Its models FALL.EXE deletes off the grid origin (native rows, not drawn).</param>
     /// <param name="rotationMultiplied">Placements the rotation-multiplied reading moves.</param>
     /// <param name="gridZNotNegated">Placements the Z-not-negated reading moves.</param>
     /// <param name="mirrorOmitted">Placements the mirror-omitted reading moves.</param>
@@ -168,13 +186,16 @@ public sealed class DaggerfallSceneRetailTests
     /// <param name="lightsGridZNotNegated">Lights the Z-not-negated reading moves (those in a non-zero Z cell).</param>
     /// <param name="lightsMirrorOmitted">Lights the mirror-omitted reading moves.</param>
     [Theory]
-    [InlineData(PrivateersHold, 5, 622, 365, 186, 56, 71, 0, 280, 115, 549, 204, 365, 16, 71)]
-    [InlineData("Dragontail Mountains/Scourg Barrow", 22, 2415, 1434, 683, 244, 297, 1, 1135, 1737, 2109, 753, 1434,
-        249, 296)]
-    [InlineData("Wayrest/Wayrest", 21, 2829, 1795, 708, 255, 319, 7, 1391, 1742, 2491, 887, 1795, 247, 314)]
+    [InlineData(PrivateersHold, 5, 622, 365, 186, 56, 71, 0, 0, 280, 115, 549, 204, 365, 16, 71)]
+    [InlineData("Dragontail Mountains/Scourg Barrow", 22, 2415, 1431, 683, 244, 297, 1, 3, 1132, 1734, 2106, 751,
+        1431, 249, 296)]
+    [InlineData("Wayrest/Wayrest", 21, 2829, 1789, 708, 255, 319, 7, 6, 1386, 1736, 2485, 885, 1789, 247, 314)]
+    [InlineData("Wrothgarian Mountains/Tower Kingsley", 13, 1351, 835, 348, 181, 152, 13, 3, 652, 707, 1176, 437, 835,
+        91, 145)]
     public async Task Dungeons_MatchTheIndependentOracle(string path, int blocks, int objects, int models, int flats,
-        int editor, int lights, int unloaded, int rotationMultiplied, int gridZNotNegated, int mirrorOmitted,
-        int yRotationUnnegated, int placementMirrored, int lightsGridZNotNegated, int lightsMirrorOmitted)
+        int editor, int lights, int unloaded, int deleted, int rotationMultiplied, int gridZNotNegated,
+        int mirrorOmitted, int yRotationUnnegated, int placementMirrored, int lightsGridZNotNegated,
+        int lightsMirrorOmitted)
     {
         var (arena2, oracle) = await RequireAsync();
         using (oracle)
@@ -203,8 +224,10 @@ public sealed class DaggerfallSceneRetailTests
             Assert.Equal(blocks, expected.GetProperty("blocks").GetArrayLength());
             Assert.Equal(blocks,
                 document.NativeStates.Count(static row => row.Kind == DaggerfallSceneNativeState.PlacementsKind));
-            Assert.Equal((objects, models, flats, editor, lights, unloaded),
-                (totals.Objects, totals.Models, totals.Flats, totals.Editor, totals.Lights, totals.Unloaded));
+            Assert.Equal((objects, models, flats, editor, lights, unloaded, deleted),
+                (totals.Objects, totals.Models, totals.Flats, totals.Editor, totals.Lights, totals.Unloaded,
+                    totals.Deleted));
+            Assert.Equal(expected.GetProperty("counts").GetProperty("deletedModels").GetInt32(), totals.Deleted);
             Assert.Equal(new[] { rotationMultiplied, gridZNotNegated, mirrorOmitted, yRotationUnnegated, placementMirrored },
                 totals.Disagreements);
             Assert.Equal(Counts(expected.GetProperty("controlDisagreements"), DungeonReadings), totals.Disagreements);
@@ -334,7 +357,7 @@ public sealed class DaggerfallSceneRetailTests
         Assert.SkipWhen(arena2 is null, RealAssetPaths.SkipMessage("Daggerfall (ARENA2)"));
         var oraclePath = Environment.GetEnvironmentVariable(OracleVariable);
         Assert.SkipWhen(string.IsNullOrWhiteSpace(oraclePath) || !File.Exists(oraclePath),
-            "Set " + OracleVariable + " to the reviewed independent daggerfall_scene_oracle receipt (version 3).");
+            "Set " + OracleVariable + " to the reviewed independent daggerfall_scene_oracle receipt (version 4).");
         var oracle = JsonDocument.Parse(await File.ReadAllBytesAsync(oraclePath, TestContext.Current.CancellationToken));
         Assert.Equal(OracleId, oracle.RootElement.GetProperty("oracle").GetString());
         return (arena2, oracle);
@@ -456,6 +479,12 @@ public sealed class DaggerfallSceneRetailTests
                 Assert.Equal(row.GetProperty("slot").GetInt32(), actual.Row.GetProperty("slot").GetInt32());
                 Assert.Equal(Integers(row.GetProperty("rotation")), Integers(actual.Row.GetProperty("rotation")));
                 Assert.Equal(OptionalId(row.GetProperty("modelId")), OptionalId(actual.Row.GetProperty("id")));
+                Assert.True(row.GetProperty("deleted").GetBoolean() == actual.Row.GetProperty("deleted").GetBoolean(),
+                    where + ": deleted");
+                if (row.GetProperty("deleted").GetBoolean())
+                {
+                    totals.Deleted++;
+                }
             }
             else
             {
@@ -737,6 +766,9 @@ public sealed class DaggerfallSceneRetailTests
 
         /// <summary>Object rows (any kind) in lists FALL.EXE never loads.</summary>
         public int Unloaded { get; set; }
+
+        /// <summary>Model rows FALL.EXE deletes off a dungeon's grid origin.</summary>
+        public int Deleted { get; set; }
 
         /// <summary>Per wrong reading, the placements whose matrix it changes.</summary>
         public int[] Disagreements { get; } = new int[readings];

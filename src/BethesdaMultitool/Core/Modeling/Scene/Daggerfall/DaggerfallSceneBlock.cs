@@ -23,6 +23,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         never loaded by the game. The scene keeps such an object as a native row with the reason and does not draw it
 ///         (<see cref="IsLoaded" />); a list index the formula names beyond the root table is not a list of the record.
 ///     </para>
+///     <para>
+///         Grid deletion (<see cref="GridDeletionRuleId" />, read from FALL.EXE): rdb_parse_objects deletes a model whose
+///         reference slot's class (<see cref="SlotClass" />) is 703 or 704 as soon as it creates it, when the dungeon's
+///         MAPS.BSA grid entry for the block is not (0, 0) (<see cref="GridDeletionEvidence" />). Which models qualify is
+///         the block's own fact (<see cref="IsGridDeletable" />); whether the game deletes one depends on where the block
+///         is placed, so the decision is the placed block's (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />), and a
+///         block read alone, which has no grid entry, deletes nothing.
+///     </para>
 /// </remarks>
 internal sealed class DaggerfallSceneBlock
 {
@@ -37,6 +45,31 @@ internal sealed class DaggerfallSceneBlock
         "22,961 retail RDB models sit in lists 2, 6, 8 and 9 of 30 4 x 4 blocks (edge pieces, mostly models 55000 to " +
         "55004) and the engine loads 22,883; no retail flat sits outside the walked lists; whether the 78 are cut " +
         "content is open";
+
+    /// <summary>The rule that FALL.EXE deletes a 703 or 704 model of a dungeon block placed off the grid origin.</summary>
+    public const string GridDeletionRuleId = "bmt.daggerfall.rdb.grid-deleted-models/1";
+
+    /// <summary>The evidence of <see cref="GridDeletionRuleId" />.</summary>
+    public const string GridDeletionEvidence =
+        "read from FALL.EXE 1.07 and the 1.0 CD (2026-10-08; verified independently by code reading and by unicorn " +
+        "emulation of the shipped parse function in both builds): rdb_parse_objects (0x36233) creates each model object, " +
+        "copies the first three characters of its reference slot's text, ends them with a NUL and stores their atoi " +
+        "(sub_369A0, 0x369CA..0x369E0); when that value is 703 or 704 and the dungeon's MAPS.BSA grid entry for the " +
+        "block has x != 0 or z != 0 (0x362EA..0x36338; 1.0 0x35781..0x357CF) it deletes the object again (sub_8DA4D), " +
+        "which is never positioned and never enters the record-to-object table; the test reads the grid bytes, not the " +
+        "start flag (every retail start block sits at (0, 0), so the data cannot tell the two apart; the code does); " +
+        "measured: only the slot text 70300 qualifies, 144 records in 142 RDB blocks (N 94, W 30, S 20), deleted at " +
+        "7,214 placements in 3,446 of the 4,232 retail dungeons within the loaded lists (7,287 in 3,456 counting every " +
+        "list); a block read alone has no grid entry, so the deletion cannot apply to it";
+
+    /// <summary>The first model class FALL.EXE deletes off the grid origin.</summary>
+    public const int GridDeletedClass703 = 703;
+
+    /// <summary>The second model class FALL.EXE deletes off the grid origin.</summary>
+    public const int GridDeletedClass704 = 704;
+
+    /// <summary>The characters of a reference slot's text FALL.EXE reads for the model class.</summary>
+    public const int SlotClassCharacters = 3;
 
     private DaggerfallSceneBlock(string name, byte[] bytes, DaggerfallRdbBlock block,
         IReadOnlyList<DaggerfallSceneObject> objects)
@@ -101,6 +134,56 @@ internal sealed class DaggerfallSceneBlock
                 $"object list {entry.List} of this {Block.Width} x {Block.Height} block is not one FALL.EXE's " +
                 $"load_dungeon_block walks (it loads lists {string.Join(", ", LoadedLists)}: {LoadedListsRuleId}), so the " +
                 $"game never loads this object; it is kept as a native row and not drawn");
+    }
+
+    /// <summary>
+    ///     Whether an object is a model FALL.EXE deletes when this block sits off a dungeon's grid origin: its reference
+    ///     slot is inside the table and the slot's class (<see cref="SlotClass" />) is 703 or 704
+    ///     (<see cref="GridDeletionRuleId" />). A fact of the block alone; the placed block decides
+    ///     (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />).
+    /// </summary>
+    /// <param name="entry">An object of this block.</param>
+    /// <returns>True for a model whose slot class is 703 or 704.</returns>
+    public bool IsGridDeletable(DaggerfallSceneObject entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Object.Model is { } model && model.ModelIndex < Block.ModelReferences.Count &&
+               SlotClass(Block.ModelReferences[model.ModelIndex].ModelId) is GridDeletedClass703 or GridDeletedClass704;
+    }
+
+    /// <summary>
+    ///     FALL.EXE's model class of a reference slot: C atoi over the first <see cref="SlotClassCharacters" /> characters of
+    ///     the slot's text, as sub_369A0 copies them, ends them with a NUL and converts them (leading white space, one
+    ///     sign, then decimal digits up to the first other character). Three characters give 703 or 704 only for a text
+    ///     that starts with those digits (for example 70300 or 70301, never 70500 or 07030).
+    /// </summary>
+    /// <param name="text">The slot's text as read to its first NUL (<see cref="DaggerfallRdbModelReference.ModelId" />).</param>
+    /// <returns>The class, 0 when no digit follows the white space and sign.</returns>
+    public static int SlotClass(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var end = Math.Min(text.Length, SlotClassCharacters);
+        var index = 0;
+        while (index < end && text[index] is ' ' or '\t' or '\n' or '\v' or '\f' or '\r')
+        {
+            index++;
+        }
+
+        var negative = false;
+        if (index < end && text[index] is '+' or '-')
+        {
+            negative = text[index] == '-';
+            index++;
+        }
+
+        var value = 0;
+        while (index < end && char.IsAsciiDigit(text[index]))
+        {
+            value = value * 10 + (text[index] - '0');
+            index++;
+        }
+
+        return negative ? -value : value;
     }
 
     /// <summary>Parses one record.</summary>

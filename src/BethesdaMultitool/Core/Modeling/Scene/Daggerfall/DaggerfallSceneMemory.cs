@@ -26,11 +26,12 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///     </para>
 ///     <para>
 ///         Bounds, measured on the retail install (receipts <c>census_retail.json</c>, <c>bounds_retail.json</c> and the
-///         oracle's dungeon census, 2026-10-05, version 3 2026-10-07): the largest RDB record is 52,514 bytes; the largest ARCH3D record an RDB
-///         places is 41,098 bytes (81,394 in the whole archive); one placed mesh loads at most 150,908 companion bytes and
-///         charges at most 868,864 pixel bytes; one flat sprite charges at most 1,201,216 and its TEXTURE file is at most
-///         372,794 bytes (983,853 for any TEXTURE file); a dungeon has at most 22 blocks, 2,503 placed models and flats,
-///         312 distinct meshes and 116 distinct flat sprites.
+///         oracle's dungeon census, 2026-10-05, version 3 2026-10-07, version 4 2026-10-09): the largest RDB record is
+///         52,514 bytes; the largest ARCH3D record an RDB places is 41,098 bytes (81,394 in the whole archive); one placed
+///         mesh loads at most 150,908 companion bytes and charges at most 868,864 pixel bytes; one flat sprite charges at
+///         most 1,201,216 and its TEXTURE file is at most 372,794 bytes (983,853 for any TEXTURE file); a dungeon has at
+///         most 22 blocks, 2,497 placed models and flats (2,503 before the grid deletion, version 3), 312 distinct meshes
+///         and 116 distinct flat sprites.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallSceneMemory
@@ -82,9 +83,10 @@ internal static class DaggerfallSceneMemory
             foreach (var entry in slot.Block.Objects)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!slot.Block.IsLoaded(entry))
+                if (!slot.IsKept(entry))
                 {
-                    // An object in a list FALL.EXE never loads is not resolved or drawn, so it loads nothing.
+                    // An object in a list FALL.EXE never loads, or a model it deletes off the dungeon's grid origin, is not
+                    // resolved or drawn, so it loads nothing.
                     continue;
                 }
 

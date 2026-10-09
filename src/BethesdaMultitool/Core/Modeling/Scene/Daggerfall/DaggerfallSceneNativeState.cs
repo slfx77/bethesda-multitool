@@ -17,10 +17,17 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 /// </summary>
 internal static class DaggerfallSceneNativeState
 {
-    /// <summary>A block row: its facts, used reference slots, object header, unknown list and (full detail) its bytes.</summary>
+    /// <summary>
+    ///     A block row: its facts, used reference slots, object header, unknown list, the lists FALL.EXE loads, the
+    ///     ordinals of the loaded models it deletes when the block sits off a dungeon's grid origin (<c>gridDeletable</c>)
+    ///     and (full detail) its bytes.
+    /// </summary>
     public const string BlockKind = "bmt.daggerfall.rdb.block";
 
-    /// <summary>A placed block's model objects with their fields, outcome and identity.</summary>
+    /// <summary>
+    ///     A placed block's model objects with their fields, outcome and identity (<c>loaded</c> false for a list FALL.EXE
+    ///     never loads, <c>deleted</c> true for a model it deletes off the dungeon's grid origin).
+    /// </summary>
     public const string PlacementsKind = "bmt.daggerfall.rdb.placements";
 
     /// <summary>A placed block's flat objects with their fields, outcome and identity.</summary>
@@ -110,6 +117,10 @@ internal static class DaggerfallSceneNativeState
             ["frameRule"] = DaggerfallSceneUnits.FrameRuleId,
             ["loadedListsRule"] = DaggerfallSceneBlock.LoadedListsRuleId,
             ["loadedLists"] = new JsonArray(block.LoadedLists.Select(static list => (JsonNode?)list).ToArray()),
+            ["gridDeletionRule"] = DaggerfallSceneBlock.GridDeletionRuleId,
+            ["gridDeletable"] = new JsonArray(block.Objects
+                .Where(entry => block.IsLoaded(entry) && block.IsGridDeletable(entry))
+                .Select(static entry => (JsonNode?)entry.Ordinal).ToArray()),
             ["fixRdbData"] = "the reference's seven authored-error patches are not applied; the stored values are kept"
         };
         var location = new SceneSourceLocation(reference.ToString(), "block", 0, block.Bytes.Length, reference);
@@ -148,6 +159,7 @@ internal static class DaggerfallSceneNativeState
                 ["ordinal"] = entry.Ordinal,
                 ["list"] = entry.List,
                 ["loaded"] = placed.Block.IsLoaded(entry),
+                ["deleted"] = placed.IsDeleted(entry),
                 ["index"] = value.Index,
                 ["offset"] = value.Position,
                 ["resourceOffset"] = value.ResourceOffset,
@@ -163,7 +175,7 @@ internal static class DaggerfallSceneNativeState
                 ["identity"] = mesh is { IsResolved: true } ? DaggerfallSceneComposition.ObjectIdentity(placed, entry.Ordinal) : null,
                 ["reason"] = mesh is { IsResolved: true }
                     ? null
-                    : placed.Block.UnloadedReason(entry) ?? mesh?.Reason ?? resolved.SlotReasons[entry.Ordinal]
+                    : placed.NotKeptReason(entry) ?? mesh?.Reason ?? resolved.SlotReasons[entry.Ordinal]
             });
         }
 

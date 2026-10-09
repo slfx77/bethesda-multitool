@@ -31,9 +31,10 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///     <para>
 ///         Privateer's Hold (region 17, location 179, map pixel (109, 158)): five blocks, S0000999.RDB the start block at (0,
 ///         0); 359 models, 6 models with an action, 130 flats, 56 editor flats (one the start marker, at block position (1,135,
-///         -1,559, 496)), 71 lights, nothing unloaded. That matches the dungeon scene oracle the scene reader's retail tests
-///         pin (365 models, 186 flats of which 56 editor, 71 lights). Wayrest's dungeon: 21 blocks, 1,795 models loaded and 7
-///         the engine never loads (the same oracle).
+///         -1,559, 496)), 71 lights, nothing unloaded and nothing deleted (its one 70300 sits in its origin block). That
+///         matches the dungeon scene oracle the scene reader's retail tests pin (365 models, 186 flats of which 56 editor, 71
+///         lights). Wayrest's dungeon: 21 blocks, 1,802 models, 7 the engine never loads and 6 70300s it deletes off the grid
+///         origin, 1,789 kept (the same oracle, version 4).
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -157,6 +158,7 @@ public sealed class DaggerfallWorldRetailTests
         Assert.Equal(55, Count(markers, DaggerfallDungeonLegend.EditorFlat));
         Assert.Equal(71, Count(markers, DaggerfallDungeonLegend.Light));
         Assert.Equal(0, Count(markers, DaggerfallDungeonLegend.Unloaded));
+        Assert.Equal(0, Count(markers, DaggerfallDungeonLegend.Deleted));
         var start = Assert.Single(markers, static marker => marker.CategoryIndex == DaggerfallDungeonLegend.StartMarker);
         Assert.Equal(new MapPoint(1135, 1552), start.Position);
         Assert.Equal(DaggerfallDungeonStartKind.StartMarker, scene.Start.Kind);
@@ -175,7 +177,10 @@ public sealed class DaggerfallWorldRetailTests
         Assert.Equal(start.Position, point);
     }
 
-    /// <summary>Wayrest's dungeon maps the seven models FALL.EXE never loads in their own category, and 1,795 loaded.</summary>
+    /// <summary>
+    ///     Wayrest's dungeon maps the seven models FALL.EXE never loads in their own category, the six 70300s it deletes off
+    ///     the grid origin in theirs (the scene oracle's version-4 count), and 1,789 kept.
+    /// </summary>
     [Fact]
     public async Task Wayrest_MapsTheModelsTheEngineNeverLoads()
     {
@@ -194,7 +199,8 @@ public sealed class DaggerfallWorldRetailTests
         Assert.Equal(21, markers.Count(static marker => marker.CategoryIndex is DaggerfallDungeonLegend.Block
             or DaggerfallDungeonLegend.StartBlock));
         Assert.Equal(7, Count(markers, DaggerfallDungeonLegend.Unloaded));
-        Assert.Equal(1_795, Count(markers, DaggerfallDungeonLegend.Model) +
+        Assert.Equal(6, Count(markers, DaggerfallDungeonLegend.Deleted));
+        Assert.Equal(1_789, Count(markers, DaggerfallDungeonLegend.Model) +
                             Count(markers, DaggerfallDungeonLegend.ActionModel));
     }
 

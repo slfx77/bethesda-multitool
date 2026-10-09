@@ -23,7 +23,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         cell (<see cref="DaggerfallSceneBlocks" />); the shared Daggerfall scene read (<see cref="DaggerfallSceneReading" />)
 ///         then counts, resolves and composes every object of every placed slot, the grid offset (2048 X, 0, -2048 Z)
 ///         in the scene frame (+2048 X and +2048 Z natively). A slot whose block does not resolve stays a native row with
-///         its reason; a dungeon whose blocks place nothing is declined (NotSupported).
+///         its reason; a dungeon whose blocks place nothing is declined (NotSupported). A slot's grid cell also decides
+///         FALL.EXE's grid deletion: in a block off (0, 0) a model whose reference slot reads 703 or 704 is created and
+///         deleted again by the game, so it stays a native row and is not drawn
+///         (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />).
 ///     </para>
 ///     <para>
 ///         The document adds the dungeon record row (<see cref="DaggerfallSceneNativeState.DungeonKind" />) and one block row

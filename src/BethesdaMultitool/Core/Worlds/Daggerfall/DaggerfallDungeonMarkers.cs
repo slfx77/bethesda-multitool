@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// <summary>The markers and block outlines of one Daggerfall dungeon map, by layer.</summary>
 /// <param name="Blocks">One marker per used slot, at its block's center.</param>
 /// <param name="Outlines">One rectangle per used slot, the block's square.</param>
-/// <param name="Objects">Models, flats, editor flats, lights and objects FALL.EXE never loads.</param>
+/// <param name="Objects">Models, flats, editor flats, lights, objects FALL.EXE never loads and models it deletes.</param>
 /// <param name="Start">The start markers (one on every retail dungeon).</param>
 internal sealed record DaggerfallDungeonMarkerSet(
     IReadOnlyList<MapMarker> Blocks,
@@ -26,7 +26,9 @@ internal sealed record DaggerfallDungeonMarkerSet(
 ///         <b>What is placed.</b> Every used slot: its block's square and a marker at its center, in the start-block category
 ///         when MAPS.BSA's start flag is set; and every object of a slot whose block resolves, in list order then chain order
 ///         (the scene's object ordinals), at its stored X and Z offset by the slot's grid cell. An object in an object list
-///         FALL.EXE never loads (<see cref="DaggerfallSceneBlock.IsLoaded" />) is placed in its own category, off by default.
+///         FALL.EXE never loads (<see cref="DaggerfallSceneBlock.IsLoaded" />) is placed in its own category, off by default,
+///         and so is a model FALL.EXE creates and deletes again because its block sits off the grid origin
+///         (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />), which the 3D scene does not draw either.
 ///     </para>
 ///     <para>
 ///         <b>The start marker.</b> TEXTURE.199 record 10 in the start slot's block: FALL.EXE creates it only in the dungeon's
@@ -70,9 +72,10 @@ internal static class DaggerfallDungeonMarkers
                 continue;
             }
 
+            var placed = new DaggerfallScenePlacedBlock(slot.Slot, block, cell.X, cell.Z);
             foreach (var entry in block.Objects)
             {
-                var kind = Category(block, entry, cell.IsStartingBlock);
+                var kind = Category(placed, entry, cell.IsStartingBlock);
                 var marker = new MapMarker(DaggerfallDungeonLegend.Element(kind, slot.Slot, entry.Ordinal),
                     DaggerfallWorldFrame.DungeonPoint(entry.Object.XPos, entry.Object.ZPos, cell.X, cell.Z),
                     ObjectLabel(block, entry, kind), kind);
@@ -90,7 +93,26 @@ internal static class DaggerfallDungeonMarkers
         return new DaggerfallDungeonMarkerSet(blocks, outlines, objects, start);
     }
 
-    /// <summary>The legend category of an object (see the type remarks).</summary>
+    /// <summary>
+    ///     The legend category of an object of a placed block: <see cref="DaggerfallDungeonLegend.Deleted" /> for a model
+    ///     FALL.EXE deletes off the grid origin (<see cref="DaggerfallScenePlacedBlock.IsDeleted" />), else the block's own
+    ///     category (<see cref="Category(DaggerfallSceneBlock, DaggerfallSceneObject, bool)" />).
+    /// </summary>
+    /// <param name="placed">The object's block as its slot places it.</param>
+    /// <param name="entry">The object.</param>
+    /// <param name="startBlock">Whether the block sits in the start slot.</param>
+    /// <returns>The legend ordinal.</returns>
+    public static int Category(DaggerfallScenePlacedBlock placed, DaggerfallSceneObject entry, bool startBlock)
+    {
+        ArgumentNullException.ThrowIfNull(placed);
+        ArgumentNullException.ThrowIfNull(entry);
+        return placed.IsDeleted(entry) ? DaggerfallDungeonLegend.Deleted : Category(placed.Block, entry, startBlock);
+    }
+
+    /// <summary>
+    ///     The legend category of an object wherever its block sits (see the type remarks); the grid deletion needs the
+    ///     slot's cell (<see cref="Category(DaggerfallScenePlacedBlock, DaggerfallSceneObject, bool)" />).
+    /// </summary>
     /// <param name="block">The object's block.</param>
     /// <param name="entry">The object.</param>
     /// <param name="startBlock">Whether the block sits in the start slot.</param>
@@ -163,7 +185,12 @@ internal static class DaggerfallDungeonMarkers
             label = string.Create(CultureInfo.InvariantCulture, $"Light, radius {value.Light?.Radius ?? 0}");
         }
 
-        return category == DaggerfallDungeonLegend.Unloaded ? "Not loaded: " + label : label;
+        return category switch
+        {
+            DaggerfallDungeonLegend.Unloaded => "Not loaded: " + label,
+            DaggerfallDungeonLegend.Deleted => "Deleted off the grid origin: " + label,
+            _ => label
+        };
     }
 
     /// <summary>A flat texture as TEXTURE.nnn and record.</summary>

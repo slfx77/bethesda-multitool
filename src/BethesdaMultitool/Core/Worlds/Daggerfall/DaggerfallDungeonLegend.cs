@@ -12,9 +12,11 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         the start block, the one FALL.EXE creates), the start block (the MAPS.BSA slot whose start flag is set) and the
 ///         other blocks, on by default; the models, the models that chain an action record (doors, levers and moving
 ///         parts carry one) and the flats, on by default; then, off by default, the editor flats (TEXTURE.199, drawn by the
-///         game only under its <c>marker</c> option), the lights, and the objects in object lists FALL.EXE never loads (the
-///         78 retail models the scene keeps as native rows, possible cut content). The start marker is white, the rest use
-///         the World tab's category palette (<see cref="DaggerfallWorldLegend.Swatch" />).
+///         game only under its <c>marker</c> option), the lights, the objects in object lists FALL.EXE never loads (the
+///         78 retail models the scene keeps as native rows, possible cut content), and the models FALL.EXE creates and
+///         deletes again in a block off the dungeon's grid origin (a 703 or 704 reference slot, the slot text 70300 alone
+///         on retail; the scene keeps them as native rows too). The start marker is white, the rest use the World tab's
+///         category palette (<see cref="DaggerfallWorldLegend.Swatch" />).
 ///     </para>
 ///     <para>
 ///         Element identities (<see cref="MapMarker.Id" />, <c>WorldSceneInstance.Id</c>): the top byte is the category
@@ -54,6 +56,9 @@ internal static class DaggerfallDungeonLegend
     /// <summary>Objects in object lists FALL.EXE never loads.</summary>
     public const int Unloaded = 8;
 
+    /// <summary>Models FALL.EXE deletes off the dungeon's grid origin (a 703 or 704 reference slot).</summary>
+    public const int Deleted = 9;
+
     /// <summary>The element identity of a dungeon's composed geometry, its scene's one instance.</summary>
     public const ulong GeometryElement = 0x4000_0000_0000_0000UL;
 
@@ -76,7 +81,9 @@ internal static class DaggerfallDungeonLegend
         new MapCategory("daggerfall.dungeon.light", "Lights", DaggerfallWorldLegend.Swatch(60),
             visibleByDefault: false),
         new MapCategory("daggerfall.dungeon.unloaded", "Not loaded by FALL.EXE", DaggerfallWorldLegend.Swatch(0),
-            visibleByDefault: false)
+            visibleByDefault: false),
+        new MapCategory("daggerfall.dungeon.deleted", "Deleted by FALL.EXE off the grid origin",
+            DaggerfallWorldLegend.Swatch(285), visibleByDefault: false)
     ]);
 
     /// <summary>The element identity of a block or object marker (see the type remarks).</summary>

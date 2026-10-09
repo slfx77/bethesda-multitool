@@ -16,7 +16,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         <c>references</c> (the 750 slots that resolve model ids) are Typed; <c>modelData</c> and <c>objectHeader</c> are
 ///         NativeOnly (kept in the block row); <c>roots</c> is Typed; per object its 25-byte <c>node@&lt;offset&gt;</c> and
 ///         its resource (<c>model@</c>, <c>flat@</c> or <c>light@&lt;offset&gt;</c>) are Typed when the object is placed and
-///         NativeOnly otherwise (an object in a list FALL.EXE never loads among them, with that reason), a light always
+///         NativeOnly otherwise (an object in a list FALL.EXE never loads among them, and a model it deletes off a
+///         dungeon's grid origin, each with that reason), a light always
 ///         NativeOnly until SA-L1; every chained <c>action@&lt;offset&gt;</c> and every
 ///         node of the object header's linked list (<c>unknown@&lt;offset&gt;</c>) is NativeOnly. A resource two nodes share
 ///         is one element, Typed when any of its objects is placed. Bytes no structure points at are not elements.
@@ -25,7 +26,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         A dungeon adds its record's <c>doors</c> (NativeOnly, undecoded), <c>header</c> and <c>dungeonHeader</c>
 ///         (NativeOnly, kept in the record row) and all 32 <c>slot:&lt;k&gt;</c> (Typed when the slot's block is placed,
 ///         NativeOnly otherwise, an unused slot NativeOnly), and each distinct resolved block's elements once, prefixed
-///         <c>block:&lt;name&gt;/</c>. Nothing is Dropped.
+///         <c>block:&lt;name&gt;/</c>. A block placed in several slots is walked once per slot and an element is Typed when
+///         any slot places it, so a model FALL.EXE deletes in one slot (off the grid origin) and keeps in another (at the
+///         origin) is Typed. Nothing is Dropped.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallSceneCoverage
@@ -107,14 +110,12 @@ internal static class DaggerfallSceneCoverage
             census.Add(identity, "dungeon:slot", reason);
         }
 
-        var seen = new HashSet<DaggerfallSceneBlock>(ReferenceEqualityComparer.Instance);
         foreach (var block in resolved)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (seen.Add(block.Placed.Block))
-            {
-                AddBlock(census, "block:" + block.Placed.Block.Name + "/", block, cancellationToken);
-            }
+            // Every slot's walk adds the block's elements once and a repeat only upgrades an element to Typed (Census.Add),
+            // so whether a model is placed is decided over every slot (the grid deletion depends on the slot's cell).
+            AddBlock(census, "block:" + block.Placed.Block.Name + "/", block, cancellationToken);
         }
 
         return census.Build(reference, DungeonCensusEvidence, cancellationToken);
@@ -173,6 +174,11 @@ internal static class DaggerfallSceneCoverage
             return unloaded + "; kept in " + (value.Model is not null
                 ? DaggerfallSceneNativeState.PlacementsKind
                 : DaggerfallSceneNativeState.FlatsKind);
+        }
+
+        if (resolved.Placed.DeletedReason(entry) is { } deleted)
+        {
+            return deleted + "; kept in " + DaggerfallSceneNativeState.PlacementsKind;
         }
 
         if (value.Model is not null)
