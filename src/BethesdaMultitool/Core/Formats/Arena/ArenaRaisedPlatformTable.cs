@@ -37,8 +37,10 @@ internal enum ArenaMapKind
 ///     <para>
 ///         ⚑ How the game uses them is READ and EMULATED from ACD.EXE (investigator and verifier, 2026-10-09;
 ///         docs/formats/arena-texture-directions-20261009.md section 3): every level reloads the 56 words, and the
-///         wilderness makes each (w x 192) &gt;&gt; 8 (0000:EC22); a <c>*CEILING</c> second number n of 32 or more then makes
-///         each (w x n) &gt;&gt; 8, in every world (0000:EFAE), both truncated as the game's <c>mul</c> / <c>shrd</c>. A
+///         wilderness makes each (w x 192) &gt;&gt; 8 (0000:EC22); every <c>*CEILING</c> line's second number n of 32 or more
+///         then makes each (w x n) &gt;&gt; 8 in turn, in every world (0000:EFAE; B7b: the handler runs on every line and a
+///         later bare <c>*CEILING</c> does not undo it, <see cref="ArenaVoxelCeiling.BoxScales" />), all truncated as the
+///         game's <c>mul</c> / <c>shrd</c>. A
 ///         platform's bottom is word h (interior), 8 + h (city) or 16 + h (wilderness); its thickness word 24 + t in
 ///         interiors AND cities and 40 + t in the wilderness. ⛔ The reference gave cities words 40 + t, the wilderness a
 ///         fixed 32 x scale / 256, and scaled only interior thicknesses: city platforms were up to 20 units off, wilderness
@@ -118,9 +120,11 @@ internal sealed class ArenaRaisedPlatformTable
     /// </summary>
     /// <param name="kind">The level's world kind.</param>
     /// <param name="heightIndex">The MAP1 high byte's bits 0..2.</param>
-    /// <param name="boxScale">The .INF's <c>*CEILING</c> second number, or null.</param>
+    /// <param name="boxScales">
+    ///     The .INF's <c>*CEILING</c> second numbers in file order (<see cref="ArenaVoxelCeiling.BoxScales" />).
+    /// </param>
     /// <returns>The bottom.</returns>
-    public int Height(ArenaMapKind kind, int heightIndex, int? boxScale)
+    public int Height(ArenaMapKind kind, int heightIndex, IReadOnlyList<int> boxScales)
     {
         var index = heightIndex & 0x7;
         return Loaded(kind switch
@@ -128,7 +132,7 @@ internal sealed class ArenaRaisedPlatformTable
             ArenaMapKind.Interior => index,
             ArenaMapKind.City => 8 + index,
             _ => 16 + index
-        }, kind, boxScale);
+        }, kind, boxScales);
     }
 
     /// <summary>
@@ -137,26 +141,35 @@ internal sealed class ArenaRaisedPlatformTable
     /// </summary>
     /// <param name="kind">The level's world kind.</param>
     /// <param name="thicknessIndex">The MAP1 high byte's bits 3..6.</param>
-    /// <param name="boxScale">The .INF's <c>*CEILING</c> second number, or null.</param>
+    /// <param name="boxScales">
+    ///     The .INF's <c>*CEILING</c> second numbers in file order (<see cref="ArenaVoxelCeiling.BoxScales" />).
+    /// </param>
     /// <returns>The thickness.</returns>
-    public int Thickness(ArenaMapKind kind, int thicknessIndex, int? boxScale)
+    public int Thickness(ArenaMapKind kind, int thicknessIndex, IReadOnlyList<int> boxScales)
     {
         var index = thicknessIndex & 0xF;
-        return Loaded(kind == ArenaMapKind.Wilderness ? 40 + index : 24 + index, kind, boxScale);
+        return Loaded(kind == ArenaMapKind.Wilderness ? 40 + index : 24 + index, kind, boxScales);
     }
 
-    /// <summary>One word as a level loads it: the wilderness scale, then the .INF's box scale of 32 or more.</summary>
-    private int Loaded(int word, ArenaMapKind kind, int? boxScale)
+    /// <summary>
+    ///     One word as a level loads it: the wilderness scale, then each <c>*CEILING</c> box scale of 32 or more in turn,
+    ///     each truncated (two scales are not one multiplication by their product).
+    /// </summary>
+    private int Loaded(int word, ArenaMapKind kind, IReadOnlyList<int> boxScales)
     {
+        ArgumentNullException.ThrowIfNull(boxScales);
         var value = (uint)_words[word];
         if (kind == ArenaMapKind.Wilderness)
         {
             value = Scale(value, WildernessScale);
         }
 
-        if (boxScale is { } scale && (ushort)scale >= MinimumBoxScale)
+        foreach (var scale in boxScales)
         {
-            value = Scale(value, (ushort)scale);
+            if ((ushort)scale >= MinimumBoxScale)
+            {
+                value = Scale(value, (ushort)scale);
+            }
         }
 
         return (int)value;

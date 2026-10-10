@@ -24,7 +24,15 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         heading with the longest run of open voxels from the start voxel, north on a tie (then east, south, west): a
 ///         presentation default that keeps the view off the wall a city gate or a cell puts beside the start point (north
 ///         alone opened Shornhelm and START.MIF 240 units from a wall, 2026-10-09). A level without a start point opens at the
-///         open voxel nearest its center (ties broken by row, then column), facing the same way.
+///         open voxel nearest its center (ties broken by row, then column), facing the same way. The ground there is the
+///         one an eye 60 above the base floor stands on, as the game enters a level (a platform whose bottom is at or below
+///         that eye, else the floor).
+///     </para>
+///     <para>
+///         <b>Walk</b> (B7b, 2026-10-10): where the walker goes is ACD.EXE's rule (<see cref="ArenaVoxelCollision" />: the
+///         40-unit square body, the 48-unit step with the ceiling test, 108 in the wilderness, walking under a platform
+///         whose bottom is above the eye), and how fast it moves, jumps and falls are stated choices
+///         (<see cref="ArenaWalkMotion" />).
 ///     </para>
 ///     <para>
 ///         Flats (slice B11) are part of the geometry: the scene readers draw each as a camera-plane billboard in the
@@ -39,14 +47,6 @@ internal static class ArenaWorldSceneBuilder
 {
     /// <summary>How far a start heading's open run is counted, in voxels; a street or a hall that long is open enough.</summary>
     private const int HeadingRunLimit = 32;
-
-    /// <summary>
-    ///     Arena's walk metrics in its own units: the eye 60 native units above the floor (A.EXE stores 0x3C at C3D2 when
-    ///     the player stands, 0000:A24A and 0000:A287, v1.07); every other constant is the Shared default unscaled,
-    ///     Arena's 128 units per voxel being close to Bethesda's 128 per 6 feet (step, speeds and jump are not traced).
-    /// </summary>
-    private static readonly CameraMotionOptions WalkMotion =
-        new(ArenaWorldFrame.WorldUp, eyeHeight: ArenaVoxelCollision.DefaultEyeHeight);
 
     /// <summary>Builds the scene of a loaded level.</summary>
     /// <param name="level">The level.</param>
@@ -67,7 +67,7 @@ internal static class ArenaWorldSceneBuilder
             StartPose = StartPose(level, collision),
             Collision = collision,
             Content = content,
-            MotionOptions = WalkMotion
+            MotionOptions = ArenaWalkMotion.Options
         };
     }
 
@@ -104,11 +104,13 @@ internal static class ArenaWorldSceneBuilder
             (x, z) = ((float)center.X, (float)center.Y);
         }
 
-        var ground = collision.Ground(x, z, collision.WallHeight) ?? 0f;
+        // The game enters a level with the eye 60 above the base floor (0000:A24A) and takes its target from there
+        // (0000:F9C4): a platform there whose bottom is at or below that eye is stood on, one above it walked under.
+        var ground = collision.Ground(x, z, ArenaVoxelCollision.EyeHeight) ?? 0f;
         var heading = ArenaWorldFrame.TryGetVoxel(planes.Width, planes.Depth, x, z, out var startColumn, out var startRow)
             ? OpenestHeading(collision, startColumn, startRow)
             : ArenaWorldFrame.NorthHeading;
-        return new CameraPose(new Vector3(x, ground + collision.EyeHeight, z),
+        return new CameraPose(new Vector3(x, ground + ArenaVoxelCollision.EyeHeight, z),
             ArenaWorldFrame.HeadingForward(heading), ArenaWorldFrame.WorldUp);
     }
 

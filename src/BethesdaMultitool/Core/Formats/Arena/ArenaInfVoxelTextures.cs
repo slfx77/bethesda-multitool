@@ -15,17 +15,78 @@ internal readonly record struct ArenaVoxelTextureSlot(string FileName, int? SetI
 }
 
 /// <summary>
-///     The <c>*CEILING</c> data a level is rendered with: wall height in Arena units (128 per
-///     voxel), the raised-platform box scale, the outdoor flag, and the index of the texture the
-///     directive was authored against (null when the file never declares one).
+///     The <c>*CEILING</c> state a level is rendered and walked with: what ACD.EXE's handler 0000:EF7A leaves once the .INF
+///     loader has run it on every <c>*CEILING</c> line of the file in order (B7b, the investigator's reading corrected by
+///     the verifier, which emulated the handler on all 93 retail .INF files:
+///     <c>TestOutput/arena-light-walk-re-20261010-verify/receipts/v_ceiling_emulated.json</c>;
+///     docs/formats/arena-light-and-walk-20261010.md).
 /// </summary>
-internal sealed record ArenaVoxelCeiling(int Height, int? BoxScale, bool OutdoorDungeon, int? TextureIndex)
+/// <param name="Height">
+///     The wall height DGROUP:D80C in Arena units (128 per voxel): the LAST line's first number when above 32, else 100
+///     (0000:EF97..EFA5). A later bare <c>*CEILING</c> therefore resets it to 100: RD1.INF and RD2.INF end at 100.
+/// </param>
+/// <param name="BoxScales">
+///     Every second number of 32 or more, in file order; each scaled the 56 raised-platform words once, (w x n) &gt;&gt; 8
+///     truncated (0000:EFAE..EFC9), and nothing undoes it (<see cref="ArenaRaisedPlatformTable" /> applies them in turn):
+///     RD1.INF keeps its 282 and RD2.INF its 308 past their bare second lines.
+/// </param>
+/// <param name="FogInterior">The last line's fog-interior flag (<see cref="ArenaInfCeiling.FogInterior" />).</param>
+/// <param name="TextureIndex">
+///     The slot of the texture loaded right after the LAST line, which the interior ceiling draws with (0000:EF85 stores it
+///     on every line); null when the file declares no <c>*CEILING</c> or the slot lies past the list.
+/// </param>
+internal sealed record ArenaVoxelCeiling(int Height, IReadOnlyList<int> BoxScales, bool FogInterior, int? TextureIndex)
 {
-    /// <summary>The height the game assumes when an .INF declares no <c>*CEILING</c>.</summary>
+    /// <summary>The height the game assumes when an .INF declares no <c>*CEILING</c>, or a first number of 32 or less.</summary>
     public const int DefaultHeight = 100;
+
+    /// <summary>
+    ///     The largest first number the game reads as <see cref="DefaultHeight" /> (0000:EF97 <c>cmp cx, 0x20; ja</c>).
+    /// </summary>
+    public const int DefaultHeightThreshold = 32;
+
+    /// <summary>The state of a file without <c>*CEILING</c>: 100 units, no scale, no fog, no texture.</summary>
+    public static ArenaVoxelCeiling Default { get; } = new(DefaultHeight, [], false, null);
 
     /// <summary>Wall height in voxel units — one voxel is 128 Arena units wide.</summary>
     public float Scale => Height / ArenaSceneAssembler.ArenaUnitsPerVoxel;
+
+    /// <summary>Runs the game's handler on every directive in order (see the type).</summary>
+    /// <param name="directives">The file's <c>*CEILING</c> lines in order (<see cref="ArenaInfFile.Ceilings" />).</param>
+    /// <param name="floorSlots">
+    ///     The first slot of each @FLOORS entry, then one past the last floor slot (the first wall slot): the slot loaded
+    ///     after a directive with <see cref="ArenaInfCeiling.FloorIndex" /> k is entry k.
+    /// </param>
+    /// <param name="slotCount">How many slots the index holds.</param>
+    /// <returns>The state.</returns>
+    public static ArenaVoxelCeiling Resolve(IReadOnlyList<ArenaInfCeiling> directives, IReadOnlyList<int> floorSlots,
+        int slotCount)
+    {
+        ArgumentNullException.ThrowIfNull(directives);
+        ArgumentNullException.ThrowIfNull(floorSlots);
+        if (directives.Count == 0)
+        {
+            return Default;
+        }
+
+        var height = DefaultHeight;
+        var scales = new List<int>();
+        var fog = false;
+        foreach (var directive in directives)
+        {
+            height = directive.Height > DefaultHeightThreshold ? directive.Height : DefaultHeight;
+            if (directive.BoxScale >= ArenaRaisedPlatformTable.MinimumBoxScale)
+            {
+                scales.Add(directive.BoxScale);
+            }
+
+            fog = directive.FogInterior;
+        }
+
+        var next = directives[^1].FloorIndex;
+        int? slot = next < floorSlots.Count && floorSlots[next] < slotCount ? floorSlots[next] : null;
+        return new ArenaVoxelCeiling(height, scales, fog, slot);
+    }
 }
 
 /// <summary>
@@ -65,7 +126,7 @@ internal sealed class ArenaInfVoxelTextures
     private ArenaInfVoxelTextures(string name)
     {
         Name = name;
-        Ceiling = new ArenaVoxelCeiling(ArenaVoxelCeiling.DefaultHeight, null, false, null);
+        Ceiling = ArenaVoxelCeiling.Default;
     }
 
     /// <summary>The .INF this index was built from.</summary>
@@ -95,7 +156,9 @@ internal sealed class ArenaInfVoxelTextures
     /// <summary>True when the wet-chasm slot came from the <c>*BOXCAP 6</c> fallback.</summary>
     public bool WetChasmIsFallback { get; private set; }
 
-    /// <summary>The level's ceiling data (defaults applied).</summary>
+    /// <summary>
+    ///     The level's ceiling state: every <c>*CEILING</c> line of the file run in turn (<see cref="ArenaVoxelCeiling" />).
+    /// </summary>
     public ArenaVoxelCeiling Ceiling { get; private set; }
 
     /// <summary>Builds the index from a parsed .INF.</summary>
@@ -104,24 +167,18 @@ internal sealed class ArenaInfVoxelTextures
         ArgumentNullException.ThrowIfNull(inf);
 
         var result = new ArenaInfVoxelTextures(inf.Name);
+        var floorSlots = new List<int>(inf.Floors.Count + 1);
         foreach (var floor in inf.Floors)
         {
             var first = result.Append(floor);
+            floorSlots.Add(first);
             foreach (var cap in floor.BoxCapIds)
             {
                 Set(result._boxCaps, cap, first);
             }
-
-            if (floor.Ceiling is { } ceiling && result.Ceiling.TextureIndex is null)
-            {
-                result.Ceiling = new ArenaVoxelCeiling(
-                    ceiling.Height ?? ArenaVoxelCeiling.DefaultHeight,
-                    ceiling.BoxScale,
-                    ceiling.OutdoorDungeon,
-                    first);
-            }
         }
 
+        floorSlots.Add(result._slots.Count);
         foreach (var wall in inf.Walls)
         {
             var first = result.Append(wall);
@@ -172,6 +229,7 @@ internal sealed class ArenaInfVoxelTextures
             result.WetChasmIsFallback = true;
         }
 
+        result.Ceiling = ArenaVoxelCeiling.Resolve(inf.Ceilings, floorSlots, result._slots.Count);
         return result;
     }
 

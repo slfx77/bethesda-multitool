@@ -204,8 +204,10 @@ internal sealed record ArenaSceneAssembly(
 ///         mirror image.
 ///     </para>
 ///     <para>
-///         <b>Heights.</b> A wall is <c>*CEILING/128</c> voxels tall (100/128 = 0.78 when the
-///         .INF gives none). MAP2 storeys are the game's (read from ACD.EXE 2026-10-09,
+///         <b>Heights.</b> A wall is <c>*CEILING/128</c> voxels tall, the height the game's handler leaves after
+///         every <c>*CEILING</c> line of the .INF (<see cref="ArenaVoxelCeiling.Height" />; 100/128 = 0.78 when the
+///         .INF gives none or a later bare line resets it, as RD1.INF and RD2.INF do). MAP2 storeys are the game's
+///         (read from ACD.EXE 2026-10-09,
 ///         <c>docs/formats/arena-texture-directions-20261009.md</c>): drawn only outdoors, each 99 units
 ///         tall from 99 up, 1..4 of them by the voxel's 0x80 / 0x8000 bits (0x8080 gives 4; the
 ///         reference's <c>getMap2VoxelHeight</c> tests 0x80 first and draws it 2 high), texture
@@ -532,23 +534,23 @@ internal static class ArenaSceneAssembler
     /// <summary>
     ///     The base offset and the thickness, in voxels, of a raised platform: the MAP1 high byte is <c>0tttthhh</c>, and
     ///     the two indices pick a height and a thickness from <paramref name="platforms" /> as the game loads them for the
-    ///     world and the .INF's box scale (<see cref="ArenaRaisedPlatformTable.Height" />). The one rule
+    ///     world and the .INF's box scales (<see cref="ArenaRaisedPlatformTable.Height" />). The one rule
     ///     <see cref="Assemble" /> builds platforms with and the world viewer's walk collision samples.
     /// </summary>
     /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.RaisedPlatform" />.</param>
     /// <param name="kind">The level's world kind, which picks the table row.</param>
-    /// <param name="boxScale">The .INF's box scale (<see cref="ArenaVoxelCeiling.BoxScale" />), or null.</param>
+    /// <param name="boxScales">The .INF's box scales in file order (<see cref="ArenaVoxelCeiling.BoxScales" />).</param>
     /// <param name="platforms">The raised-platform tables.</param>
     /// <returns>The platform's bottom above the floor and its thickness, in voxels.</returns>
-    public static (float Offset, float Thickness) RaisedPlatform(ushort map1, ArenaMapKind kind, int? boxScale,
-        ArenaRaisedPlatformTable platforms)
+    public static (float Offset, float Thickness) RaisedPlatform(ushort map1, ArenaMapKind kind,
+        IReadOnlyList<int> boxScales, ArenaRaisedPlatformTable platforms)
     {
         ArgumentNullException.ThrowIfNull(platforms);
         var msb = (map1 & 0x7F00) >> 8;
         var heightIndex = msb & 0x07;
         var thicknessIndex = (msb & 0x78) >> 3;
-        return (platforms.Height(kind, heightIndex, boxScale) / ArenaUnitsPerVoxel,
-            platforms.Thickness(kind, thicknessIndex, boxScale) / ArenaUnitsPerVoxel);
+        return (platforms.Height(kind, heightIndex, boxScales) / ArenaUnitsPerVoxel,
+            platforms.Thickness(kind, thicknessIndex, boxScales) / ArenaUnitsPerVoxel);
     }
 
     /// <summary>
@@ -579,7 +581,8 @@ internal static class ArenaSceneAssembler
 
     /// <summary>
     ///     True when a level builds a ceiling over every voxel that is not a solid wall, at the wall height: an interior
-    ///     whose .INF does not mark it an outdoor dungeon and whose MAP2 plane is empty.
+    ///     whose .INF does not mark it a fog interior (<see cref="ArenaVoxelCeiling.FogInterior" />, which the game draws
+    ///     with no ceiling pass) and whose MAP2 plane is empty.
     /// </summary>
     /// <param name="planes">The level's planes.</param>
     /// <param name="textures">The level's voxel-texture index.</param>
@@ -589,7 +592,7 @@ internal static class ArenaSceneAssembler
     {
         ArgumentNullException.ThrowIfNull(planes);
         ArgumentNullException.ThrowIfNull(textures);
-        return kind == ArenaMapKind.Interior && !textures.Ceiling.OutdoorDungeon && !planes.Map2.Any(v => v != 0);
+        return kind == ArenaMapKind.Interior && !textures.Ceiling.FogInterior && !planes.Map2.Any(v => v != 0);
     }
 
     /// <summary>Assembles one level.</summary>
@@ -779,7 +782,7 @@ internal static class ArenaSceneAssembler
                 }
 
                 var above = ArenaLevelPlanes.At(ctx.Planes.Map2, ctx.Planes.Width, ctx.Planes.Depth, c, r);
-                if (above == 0 && !(ctx.Kind == ArenaMapKind.Interior && !ctx.Textures.Ceiling.OutdoorDungeon))
+                if (above == 0 && !(ctx.Kind == ArenaMapKind.Interior && !ctx.Textures.Ceiling.FogInterior))
                 {
                     // The game's cap texture (*TOP) is undefined in retail; the wall's own stands in, laid as a cap.
                     ctx.Quad(slot, Face.Top, c, r, h, h, cap: true);
@@ -813,7 +816,7 @@ internal static class ArenaSceneAssembler
     private static void EmitRaised(Context ctx, int c, int r, ushort map1)
     {
         ctx.Census.RaisedPlatforms++;
-        var (yOffset, ySize) = RaisedPlatform(map1, ctx.Kind, ctx.Textures.Ceiling.BoxScale, ctx.Platforms);
+        var (yOffset, ySize) = RaisedPlatform(map1, ctx.Kind, ctx.Textures.Ceiling.BoxScales, ctx.Platforms);
         var top = yOffset + ySize;
 
         var sideId = RaisedPlatformSideSlot(map1, ctx.Textures);
