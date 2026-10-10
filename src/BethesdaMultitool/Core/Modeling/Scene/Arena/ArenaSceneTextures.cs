@@ -22,7 +22,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         Identity: a material per distinct slot label (<c>FILE.IMG</c>, or <c>FILE.SET#t</c> for a .SET tile), shared by
 ///         every level and .INF that names it; a slot of an .INF that resolved to nothing gets a material per (.INF, slot);
 ///         the assembly's <see cref="ArenaSceneAssembler.MissingTextureRecord" /> (a chasm or raised platform whose .INF
-///         declares no texture) one shared white material, <see cref="MissingMaterialName" />. Every material is double-sided
+///         declares no texture) one shared white material, <see cref="MissingMaterialName" />. A face ACD.EXE draws with
+///         palette index 0 transparent (a transparent wall, an edge plate, a door or a platform side, the assembly's keyed
+///         records, <see cref="ArenaSceneAssembler.KeyedRecordBase" />) takes the slot's second material, its label plus
+///         <see cref="KeyedSuffix" />, masked and bound to PAL.COL with index 0 transparent (<see cref="KeyedRuleId" />);
+///         solid walls, storeys, diagonals, floors, ceilings and caps keep the opaque one. Every material is double-sided
 ///         and lit with the metallic-roughness model at metallic 0 and roughness 1, the legacy export's material (the
 ///         faces themselves front the open side; the cull mode is an open question, as for the XnGine readers).
 ///     </para>
@@ -85,10 +89,19 @@ internal sealed class ArenaSceneTextures
 
     /// <summary>The evidence of <see cref="OpaqueRuleId" />.</summary>
     public const string OpaqueEvidence =
-        "no index is transparent on a voxel texture: the 3D pane and classic level export draw walls, floors and " +
-        "ceilings opaque through PAL.COL (ArenaLevelLibrary.ResolveDecoded); index 0 is rare on them (8.8% of the border " +
-        "pixels of the 456 retail 64 x 64 textures, against 85.6% on the headered flat art whose index 0 is a cut-out); " +
-        "whether the game draws a transparent wall's index 0 see-through is not traced";
+        "no index is transparent on a solid wall, a MAP2 storey, a diagonal, a floor, a ceiling or a cap: ACD.EXE draws " +
+        "texel 0 there, leaving DGROUP:BA7F at 0 (0000:ADBE..ADCD), and a door drew it 0 times where a solid wall drew it " +
+        "68 in the verifier's emulation (docs/formats/arena-texture-directions-20261009.md)";
+
+    /// <summary>The transparency rule of PAL.COL on a transparent wall, an edge plate, a door and a platform side.</summary>
+    public const string KeyedRuleId = "bmt.arena.palette.voxel-index0-transparent/1";
+
+    /// <summary>The evidence of <see cref="KeyedRuleId" />.</summary>
+    public const string KeyedEvidence =
+        "ACD.EXE skips texel 0 whenever DGROUP:BA7F is non-zero (test byte [BA7F], 0xFF at 0000:B8BA, B909, B9ED and " +
+        "BA5E), which it sets for a transparent wall (0000:CD0B), a door (CD6B), a raised platform's sides (CF09) and an " +
+        "edge plate (CD58, then CF53 and D28A); read by the investigator and the verifier, a door emulated " +
+        "(docs/formats/arena-texture-directions-20261009.md)";
 
     /// <summary>The expansion rule of an IMG's embedded palette.</summary>
     public const string EmbeddedRuleId = "bmt.arena.palette.embedded-vga6/1";
@@ -124,6 +137,7 @@ internal sealed class ArenaSceneTextures
     private readonly List<(string Label, string Reason)> _unresolved = [];
     private readonly Dictionary<string, float> _waterLinesByLabel = new(StringComparer.OrdinalIgnoreCase);
     private long _chargedBytes;
+    private int? _keyedPaletteIndex;
     private bool _mirroredSampler;
     private int? _paletteIndex;
     private bool _paletteLoaded;
@@ -199,23 +213,30 @@ internal sealed class ArenaSceneTextures
                 "the level's .INF declares no texture for this chasm or raised platform (the assembly's missing record)");
         }
 
-        if (record < 0 || record >= inf.Textures.Slots.Count)
+        var keyed = ArenaSceneAssembler.IsKeyedRecord(record);
+        var slotIndex = keyed ? ArenaSceneAssembler.KeyedSlot(record) : record;
+        if (slotIndex < 0 || slotIndex >= inf.Textures.Slots.Count)
         {
-            var label = string.Create(CultureInfo.InvariantCulture, $"{inf.RequestedName}#slot{record}");
+            var label = string.Create(CultureInfo.InvariantCulture,
+                $"{inf.RequestedName}#slot{slotIndex}{(keyed ? KeyedSuffix : string.Empty)}");
             return Material(label, null, null, null, inf.RequestedName, record, inf.Reason ?? string.Create(
                 CultureInfo.InvariantCulture, $"{inf.RequestedName} declares {inf.Textures.Slots.Count} slot(s)"));
         }
 
-        var slot = inf.Textures.Slots[record];
-        if (_materialsByKey.TryGetValue(slot.Label, out var known))
+        var slot = inf.Textures.Slots[slotIndex];
+        var name = keyed ? slot.Label + KeyedSuffix : slot.Label;
+        if (_materialsByKey.TryGetValue(name, out var known))
         {
             Note(known, inf.RequestedName, record);
             return known;
         }
 
-        var (image, reason) = Image(slot.FileName, slot.SetIndex, slot.Label);
-        return Material(slot.Label, image, slot.FileName, slot.SetIndex, inf.RequestedName, record, reason);
+        var (image, reason) = Image(slot.FileName, slot.SetIndex, name, keyed);
+        return Material(name, image, slot.FileName, slot.SetIndex, inf.RequestedName, record, reason);
     }
+
+    /// <summary>The suffix of a material and image drawn with palette index 0 transparent.</summary>
+    public const string KeyedSuffix = "#index0";
 
     /// <summary>
     ///     A level's water lines (<see cref="ArenaChasmWaterLines" />): each from its <c>*WETCHASM</c> or <c>*LAVACHASM</c>
@@ -517,12 +538,15 @@ internal sealed class ArenaSceneTextures
         uses.Add((JsonNode)new JsonObject { ["inf"] = inf, ["record"] = record });
     }
 
-    /// <summary>The image of one slot (see the type remarks), or the reason it has none.</summary>
-    private (int? Image, string? Reason) Image(string fileName, int? setIndex, string label)
+    /// <summary>
+    ///     The image of one slot (see the type remarks), or the reason it has none; <paramref name="keyed" /> binds the
+    ///     PAL.COL variant whose index 0 is transparent (<see cref="KeyedRuleId" />).
+    /// </summary>
+    private (int? Image, string? Reason) Image(string fileName, int? setIndex, string label, bool keyed)
     {
         var culture = CultureInfo.InvariantCulture;
         var tile = setIndex ?? 0;
-        var key = string.Create(culture, $"{fileName}#{tile}");
+        var key = string.Create(culture, $"{fileName}#{tile}") + (keyed ? KeyedSuffix : string.Empty);
         if (_imagesByKey.TryGetValue(key, out var known))
         {
             return (known, null);
@@ -557,7 +581,7 @@ internal sealed class ArenaSceneTextures
                 $"{file.FileName} declares an empty image ({layout.Width} x {layout.Height})"));
         }
 
-        var palette = PaletteFor(file, layout, out var paletteReason);
+        var palette = PaletteFor(file, layout, keyed, out var paletteReason);
         if (palette is not { } paletteIndex)
         {
             return (null, paletteReason);
@@ -663,8 +687,11 @@ internal sealed class ArenaSceneTextures
         return png;
     }
 
-    /// <summary>The palette an image binds: its embedded palette, else PAL.COL (see the type remarks).</summary>
-    private int? PaletteFor(XnGineCompanionFile file, ArenaImgLayout layout, out string? reason)
+    /// <summary>
+    ///     The palette an image binds: its embedded palette (index 0 already transparent), else PAL.COL, opaque or with
+    ///     index 0 transparent for a keyed face (see the type remarks).
+    /// </summary>
+    private int? PaletteFor(XnGineCompanionFile file, ArenaImgLayout layout, bool keyed, out string? reason)
     {
         reason = null;
         if (layout.PaletteOffset is { } offset)
@@ -698,7 +725,24 @@ internal sealed class ArenaSceneTextures
         }
 
         reason = PaletteReason;
-        return _paletteIndex;
+        if (!keyed || _paletteIndex is not { } opaque)
+        {
+            return _paletteIndex;
+        }
+
+        _keyedPaletteIndex ??= AddPalette("col-index0:" + _palettes[opaque].Name, KeyedPalette(_palettes[opaque]));
+        return _keyedPaletteIndex;
+    }
+
+    /// <summary>PAL.COL with index 0 transparent, the palette a keyed face binds.</summary>
+    private static ScenePalette KeyedPalette(ScenePalette opaque)
+    {
+        var original = opaque.HasOriginalContent
+            ? new ReadOnlyMemory<byte>(opaque.CopyOriginalContent())
+            : (ReadOnlyMemory<byte>?)null;
+        return new ScenePalette(opaque.Name, opaque.Encoding, opaque.Container, original, opaque.Entries,
+            opaque.ExpansionRule, opaque.Location, transparentIndices: [0],
+            transparencyRule: new ScenePaletteRule(KeyedRuleId, SceneValueProvenance.ReverseEngineered, KeyedEvidence));
     }
 
     /// <summary>PAL.COL as a document palette, or null with <see cref="PaletteReason" />.</summary>

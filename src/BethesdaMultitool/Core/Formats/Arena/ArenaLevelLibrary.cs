@@ -261,8 +261,7 @@ internal sealed class ArenaLevelLibrary : IDisposable
         ArgumentNullException.ThrowIfNull(textures);
         return (archive, record) =>
         {
-            if (archive != ArenaSceneAssembler.TextureArchive ||
-                (!ArenaChasmSurfaces.IsSurfaceRecord(record) && (record < 0 || record >= textures.Slots.Count)))
+            if (archive != ArenaSceneAssembler.TextureArchive)
             {
                 return null;
             }
@@ -272,23 +271,34 @@ internal sealed class ArenaLevelLibrary : IDisposable
                 return ResolveChasmSurfacePng(record);
             }
 
-            var slot = textures.Slots[record];
-            return ResolveTexture(slot.FileName, slot.SetIndex);
+            var keyed = ArenaSceneAssembler.IsKeyedRecord(record);
+            var slotIndex = keyed ? ArenaSceneAssembler.KeyedSlot(record) : record;
+            if (slotIndex < 0 || slotIndex >= textures.Slots.Count)
+            {
+                return null;
+            }
+
+            var slot = textures.Slots[slotIndex];
+            return ResolveTexture(slot.FileName, slot.SetIndex, keyed);
         };
     }
 
-    /// <summary>Decodes one wall/floor image (or one tile of a .SET) to PNG through PAL.COL; null when it cannot be.</summary>
-    public XnGineTexturePng? ResolveTexture(string fileName, int? setIndex)
+    /// <summary>
+    ///     Decodes one wall/floor image (or one tile of a .SET) to PNG through PAL.COL; null when it cannot be.
+    ///     <paramref name="keyed" /> makes palette index 0 transparent and marks the texture for an alpha mask, as ACD.EXE
+    ///     draws a transparent wall, an edge plate, a door and a platform side (<see cref="ArenaSceneAssembler.KeyedRecordBase" />).
+    /// </summary>
+    public XnGineTexturePng? ResolveTexture(string fileName, int? setIndex, bool keyed = false)
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
-        var key = setIndex is { } tile ? $"{fileName}#{tile}" : fileName;
+        var key = (setIndex is { } tile ? $"{fileName}#{tile}" : fileName) + (keyed ? "#index0" : string.Empty);
         if (_textureCache.TryGetValue(key, out var cached))
         {
             return cached;
         }
 
-        var png = DecodeTexture(fileName, setIndex);
+        var png = DecodeTexture(fileName, setIndex, keyed);
         _textureCache[key] = png;
         return png;
     }
@@ -298,11 +308,11 @@ internal sealed class ArenaLevelLibrary : IDisposable
     ///     the GUI viewer registers as a generated texture. Null when the file or palette is missing
     ///     or the image will not decode.
     /// </summary>
-    public DecodedTexture? ResolveDecoded(string fileName, int? setIndex)
+    public DecodedTexture? ResolveDecoded(string fileName, int? setIndex, bool keyed = false)
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
-        var palette = ResolvePalette();
+        var palette = keyed ? ResolvePalette()?.WithTransparentIndex(0) : ResolvePalette();
         var bytes = ReadFile(fileName, out _);
         if (palette is null || bytes is null)
         {
@@ -462,22 +472,28 @@ internal sealed class ArenaLevelLibrary : IDisposable
         return png;
     }
 
-    /// <summary>The generated-texture path the viewer keys one slot's image under.</summary>
-    public static string ViewerTexturePathFor(ArenaVoxelTextureSlot slot)
+    /// <summary>
+    ///     The generated-texture path the viewer keys one slot's image under; a keyed image (palette index 0 transparent)
+    ///     takes its own path.
+    /// </summary>
+    public static string ViewerTexturePathFor(ArenaVoxelTextureSlot slot, bool keyed = false)
     {
-        return $"arena/texture/{slot.FileName.ToUpperInvariant()}/{slot.SetIndex ?? 0}";
+        return $"arena/texture/{slot.FileName.ToUpperInvariant()}/{slot.SetIndex ?? 0}" + (keyed ? "/index0" : string.Empty);
     }
 
-    private XnGineTexturePng? DecodeTexture(string fileName, int? setIndex)
+    private XnGineTexturePng? DecodeTexture(string fileName, int? setIndex, bool keyed)
     {
-        var texture = ResolveDecoded(fileName, setIndex);
+        var texture = ResolveDecoded(fileName, setIndex, keyed);
         if (texture is null)
         {
             return null;
         }
 
         return new XnGineTexturePng(
-            PngWriter.EncodeRgba(texture.Pixels, texture.Width, texture.Height), texture.Width, texture.Height);
+            PngWriter.EncodeRgba(texture.Pixels, texture.Width, texture.Height), texture.Width, texture.Height)
+        {
+            AlphaMask = keyed
+        };
     }
 
     private Palette? ResolvePalette()

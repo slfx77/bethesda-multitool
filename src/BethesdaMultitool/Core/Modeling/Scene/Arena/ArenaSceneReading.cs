@@ -48,10 +48,14 @@ internal static class ArenaSceneReading
 {
     /// <summary>The geometry statement every document carries once.</summary>
     public const string GeometryStatement =
-        "voxel faces as ArenaSceneAssembler builds them (OpenTESArena's MapGeneration bit fields, MIT, ported): walls " +
-        "*CEILING / 128 voxels tall (100 / 128 without one), MAP2 storeys 2, 3 or 4 high by the 0x80 and 0x8000 bits " +
-        "(0x8080 read as 4, a recorded choice), a door's plate along the wall run it closes (a neighbor heuristic), " +
-        "raised platforms from A.EXE's retail tables, and an interior's ceiling only when it carries no MAP2; normals " +
+        "voxel faces as ArenaSceneAssembler builds them (OpenTESArena's MapGeneration bit fields, MIT, ported, with " +
+        "ACD.EXE's rules where read): walls *CEILING / 128 voxels tall (100 / 128 without one), MAP2 storeys outdoors " +
+        "only, 99 units each, 1 to 4 by the 0x80 and 0x8000 bits, a closed door as the voxel's four wall faces, raised " +
+        "platforms from A.EXE's tables as the game loads them, and an interior's ceiling only when it carries no MAP2; " +
+        "every texture laid as ACD.EXE lays it (wall column 0 at the left edge seen from outside, edge plates mirrored " +
+        "where the game mirrors them, floors and ceilings with rows west and columns south, caps with rows west and " +
+        "columns north, platform sides the game's row window; a north edge plate's inner side as the game shows it from " +
+        "rows south of the plate, where from the plate's own row it reads the other way); normals " +
         "Flat; textures opaque through PAL.COL as the 3D pane draws them; a chasm's walls are its neighbors' faces down " +
         "to the water line read from the wall texture (98 when dry), as ACD.EXE draws them, closed by one static, unlit " +
         "surface (frame 0 of WATERANI.RCI or LAVAANI.RCI, rows 36 to 72, mirrored in world space) or a flat PAL.COL 0x70 " +

@@ -33,7 +33,7 @@ public sealed class ArenaSceneAssemblerChasmTests
         var textures = Textures();
         var assembly = Assemble(3, 3, [(1, 1, 0x0D00)], ArenaMapKind.Interior, textures, Lines);
 
-        var walls = Quads(assembly, textures.WetChasmIndex!.Value);
+        var walls = ArenaAssemblyQuads.Of(assembly, textures.WetChasmIndex!.Value);
         Assert.Equal(4, walls.Count);
         Assert.Equal([(128f, 192f), (192f, 128f), (192f, 256f), (256f, 192f)],
             walls.Select(static quad => Center(quad.Corners)).Order().ToArray());
@@ -47,7 +47,7 @@ public sealed class ArenaSceneAssemblerChasmTests
             }
         }
 
-        var surface = Assert.Single(Quads(assembly, ArenaChasmSurfaces.WaterRecord));
+        var surface = Assert.Single(ArenaAssemblyQuads.Of(assembly, ArenaChasmSurfaces.WaterRecord));
         Assert.All(surface.Corners, static p => Assert.Equal(-27.6875f, p.Y));
         Assert.Equal(Vector3.UnitY, surface.Normal);
         for (var k = 0; k < 4; k++)
@@ -71,10 +71,10 @@ public sealed class ArenaSceneAssemblerChasmTests
         var textures = Textures();
         var assembly = Assemble(4, 3, [(1, 1, 0x0D00), (2, 1, 0x0D00)], ArenaMapKind.Interior, textures, Lines);
 
-        var walls = Quads(assembly, textures.WetChasmIndex!.Value);
+        var walls = ArenaAssemblyQuads.Of(assembly, textures.WetChasmIndex!.Value);
         Assert.Equal(6, walls.Count);
         Assert.DoesNotContain(walls, static quad => quad.Corners.All(static p => MathF.Abs(p.X - 256f) < 0.5f));
-        Assert.Equal(2, Quads(assembly, ArenaChasmSurfaces.WaterRecord).Count);
+        Assert.Equal(2, ArenaAssemblyQuads.Of(assembly, ArenaChasmSurfaces.WaterRecord).Count);
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public sealed class ArenaSceneAssemblerChasmTests
         var textures = Textures();
         var assembly = Assemble(3, 3, [(1, 1, 0x0C00)], ArenaMapKind.Interior, textures, Lines);
 
-        var walls = Quads(assembly, textures.DryChasmIndex!.Value);
+        var walls = ArenaAssemblyQuads.Of(assembly, textures.DryChasmIndex!.Value);
         Assert.Equal(4, walls.Count);
         foreach (var wall in walls)
         {
@@ -95,11 +95,11 @@ public sealed class ArenaSceneAssemblerChasmTests
             Assert.Equal([1.28f, 64f], wall.Texels.Select(static t => MathF.Round(t.Y, 4)).Distinct().Order().ToArray());
         }
 
-        var bottom = Assert.Single(Quads(assembly, ArenaChasmSurfaces.DryBottomRecord));
+        var bottom = Assert.Single(ArenaAssemblyQuads.Of(assembly, ArenaChasmSurfaces.DryBottomRecord));
         Assert.All(bottom.Corners, static p => Assert.Equal(-98f, p.Y));
         Assert.Equal(Vector3.UnitY, bottom.Normal);
-        Assert.Empty(Quads(assembly, ArenaChasmSurfaces.WaterRecord));
-        Assert.Empty(Quads(assembly, ArenaChasmSurfaces.LavaRecord));
+        Assert.Empty(ArenaAssemblyQuads.Of(assembly, ArenaChasmSurfaces.WaterRecord));
+        Assert.Empty(ArenaAssemblyQuads.Of(assembly, ArenaChasmSurfaces.LavaRecord));
     }
 
     /// <summary>
@@ -116,16 +116,16 @@ public sealed class ArenaSceneAssemblerChasmTests
         var cityWater = Assemble(3, 3, [(1, 1, 0x0D00)], ArenaMapKind.City, textures, Lines);
         var noLines = Assemble(3, 3, [(1, 1, 0x0D00)], ArenaMapKind.Interior, textures, null);
 
-        Assert.All(Assert.Single(Quads(interiorLava, ArenaChasmSurfaces.LavaRecord)).Corners,
+        Assert.All(Assert.Single(ArenaAssemblyQuads.Of(interiorLava, ArenaChasmSurfaces.LavaRecord)).Corners,
             static p => Assert.Equal(-32.375f, p.Y));
-        Assert.Empty(Quads(wildLava, ArenaChasmSurfaces.LavaRecord));
-        Assert.All(Assert.Single(Quads(wildLava, ArenaChasmSurfaces.WaterRecord)).Corners,
+        Assert.Empty(ArenaAssemblyQuads.Of(wildLava, ArenaChasmSurfaces.LavaRecord));
+        Assert.All(Assert.Single(ArenaAssemblyQuads.Of(wildLava, ArenaChasmSurfaces.WaterRecord)).Corners,
             static p => Assert.Equal(-32.375f, p.Y));
-        Assert.Equal(-32.375f, Quads(wildLava, textures.LavaChasmIndex!.Value).Min(static q => q.Corners.Min(p => p.Y)));
-        Assert.All(Assert.Single(Quads(cityWater, ArenaChasmSurfaces.WaterRecord)).Corners,
+        Assert.Equal(-32.375f, ArenaAssemblyQuads.Of(wildLava, textures.LavaChasmIndex!.Value).Min(static q => q.Corners.Min(p => p.Y)));
+        Assert.All(Assert.Single(ArenaAssemblyQuads.Of(cityWater, ArenaChasmSurfaces.WaterRecord)).Corners,
             static p => Assert.Equal(-98f, p.Y));
-        Assert.Equal(-98f, Quads(cityWater, textures.WetChasmIndex!.Value).Min(static q => q.Corners.Min(p => p.Y)));
-        Assert.All(Assert.Single(Quads(noLines, ArenaChasmSurfaces.WaterRecord)).Corners,
+        Assert.Equal(-98f, ArenaAssemblyQuads.Of(cityWater, textures.WetChasmIndex!.Value).Min(static q => q.Corners.Min(p => p.Y)));
+        Assert.All(Assert.Single(ArenaAssemblyQuads.Of(noLines, ArenaChasmSurfaces.WaterRecord)).Corners,
             static p => Assert.Equal(-98f, p.Y));
     }
 
@@ -145,25 +145,6 @@ public sealed class ArenaSceneAssemblerChasmTests
 
         return ArenaSceneAssembler.Assemble(new ArenaLevelPlanes(width, depth, floor, new ushort[width * depth],
             new ushort[width * depth]), textures, kind, "CHASM", waterLines: waterLines);
-    }
-
-    /// <summary>The quads of one record: corners in the document frame, texel coordinates, the document-frame normal.</summary>
-    private static List<(Vector3[] Corners, Vector2[] Texels, Vector3 Normal)> Quads(ArenaSceneAssembly assembly,
-        int record)
-    {
-        var quads = new List<(Vector3[] Corners, Vector2[] Texels, Vector3 Normal)>();
-        foreach (var subMesh in assembly.Mesh.SubMeshes.Where(subMesh => subMesh.TextureRecord == record))
-        {
-            for (var start = 0; start < subMesh.Vertices.Count; start += 4)
-            {
-                var corners = Enumerable.Range(start, 4).Select(k => subMesh.Vertices[k]).ToArray();
-                var normal = corners[0].Normal;
-                quads.Add((corners.Select(static v => ArenaSceneUnits.FromAssembly(v.Position)).ToArray(),
-                    corners.Select(static v => v.TexelUv).ToArray(), new Vector3(normal.X, -normal.Y, normal.Z)));
-            }
-        }
-
-        return quads;
     }
 
     private static (float X, float Z) Center(Vector3[] corners)
