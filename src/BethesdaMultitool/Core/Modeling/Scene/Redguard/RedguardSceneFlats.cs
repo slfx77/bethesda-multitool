@@ -37,8 +37,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         to (1, 1) bottom-right: corner 0 is RG.EXE's texture origin with u along the camera's right
 ///         (0x34D891..0x34D8B6), and the only mirror, render-type bit 0x20 (0x34DBCB), is never set for an MPSF flat
 ///         (type 1); that v runs down the rows is inferred for RG.EXE (FALL.EXE and GAME.EXE, which share the design,
-///         were emulated drawing v down: RE-28, verified). The material is the XnGine one: opaque, double-sided, lit,
-///         metallic 0, roughness 1.
+///         were emulated drawing v down: RE-28, verified). The material is the XnGine one made full-bright: opaque,
+///         double-sided, metallic 0, roughness 1 and unlit (<see cref="FullBright" />).
+///     </para>
+///     <para>
+///         Light, read from RG.EXE, emulated and independently verified (B6, 2026-10-10,
+///         docs/formats/redguard-rg-exe-scape-shading-20261010.md): RG.EXE never shades or tints a retail flat
+///         (<see cref="LightEvidence" />), so every flat quad is unlit in every read, and the GLB and the world view agree.
+///         Each flat is still hazed by its center depth in the game, which a static document does not draw.
 ///     </para>
 ///     <para>
 ///         Billboard, read from RG.EXE and emulated (<see cref="FacingEvidence" />): each frame the flat matrix is the camera
@@ -82,6 +88,14 @@ internal sealed class RedguardSceneFlats
         "and shake are added after World_XAngle is stored (0xAF91C..0xAF9C8), so under roll the engine keeps a flat's " +
         "right on the rolled view x and its up on the pitch-only vertical, a transient (at most about 11 degrees) this " +
         "declaration does not model; the debug byte flatAxis (0x127D60, 0 in the image) would make flats screen-aligned";
+
+    /// <summary>Why a flat is full-bright (unlit), as the B6 investigation read it and its verifier confirmed it.</summary>
+    public const string LightEvidence =
+        "RG.EXE draws every retail flat unshaded: a sun (type-8) light re-adds itself to the same light-table slot until " +
+        "the row saturates (0x34E054..0x34E0E9, jl 0x34E054 at 0x34E0E9), so under any sun a flat takes the unshaded " +
+        "rasterizer 0x366F20, and all 29 retail worlds have a sun (brightness 6 to 36); the four tint slots (0x32B051) " +
+        "are written only by the debug console's set command; the verifier's emulation of the whole flat light path " +
+        "scored this rule 600 of 600 against 425 for each light added once and 388 for the sun ignored";
 
     private readonly Dictionary<int, RedguardSceneFlat> _byKey = [];
     private readonly CancellationToken _cancellationToken;
@@ -184,6 +198,24 @@ internal sealed class RedguardSceneFlats
         ];
     }
 
+    /// <summary>
+    ///     The XnGine materials made full-bright (<see cref="LightEvidence" />): each copied unlit, with its name, base
+    ///     color, texture, alpha, culling and metallic-roughness factors kept.
+    /// </summary>
+    /// <param name="materials">The XnGine materials (<see cref="XnGineModelMaterials.Build" />).</param>
+    /// <returns>The unlit materials, in the same order.</returns>
+    public static IReadOnlyList<SceneMaterial> FullBright(IReadOnlyList<SceneMaterial> materials)
+    {
+        ArgumentNullException.ThrowIfNull(materials);
+        return materials.Select(static material => new SceneMaterial(material.Name, material.BaseColor, material.Texture,
+            material.AlphaMode, material.AlphaCutoff, material.DoubleSided, unlit: true, extrasJson: material.ExtrasJson)
+        {
+            LightingModel = material.LightingModel,
+            MetallicFactor = material.MetallicFactor,
+            RoughnessFactor = material.RoughnessFactor
+        }).ToArray();
+    }
+
     private RedguardSceneFlat Load(int archive, int record)
     {
         var key = new XnGineTextureKey((uint)(archive * 128 + record), archive, record);
@@ -263,7 +295,7 @@ internal sealed class RedguardSceneFlats
             new(new SceneElementRef(SceneElementKind.Document), FlatKind, 1, row.ToJsonString())
         };
         return new ModelDocument(FlatFormat, name, [new SceneDefinition(name, [0])], [node],
-            [new SceneMesh(name, [primitive])], materials: XnGineModelMaterials.Build(textures.Resolutions),
+            [new SceneMesh(name, [primitive])], materials: FullBright(XnGineModelMaterials.Build(textures.Resolutions)),
             images: textures.Images, samplers: textures.Samplers, diagnostics: textures.Diagnostics,
             units: RedguardSceneUnits.Units, sourceBasis: RedguardSceneUnits.Basis, nativeStates: native,
             palettes: textures.Palettes);

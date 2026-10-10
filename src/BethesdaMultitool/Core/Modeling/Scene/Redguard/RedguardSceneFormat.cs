@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Redguard;
 using Slfx77.Multitool.Core.Models.Catalog;
 
 namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
@@ -64,7 +65,8 @@ internal static class RedguardSceneFormat
                 "falls back to a loose file"),
             new ModelStaticAdmissionRule("bmt.redguard.rgm.flats",
                 "an MPSF flat whose TEXTURE.nnn record resolves to an image or a solid swatch",
-                "a double-sided quad of the record's frame 0 through the map palette, as RG.EXE draws an MPSF flat: (256 + the " +
+                "a double-sided, full-bright (unlit) quad of the record's frame 0 through the map palette, as RG.EXE draws an " +
+                "MPSF flat (it never shades or tints a retail flat, B6): (256 + the " +
                 "record's +0x18 scale word) & 0xFFFF native units per texel on both axes, centered on the flat's position, " +
                 "with a camera-plane billboard locked about +Y (all flats parallel, never toward the camera position); a " +
                 "16-bit factor of 0 draws nothing and stays a native row, and a wrapped factor is drawn as computed, both " +
@@ -76,7 +78,9 @@ internal static class RedguardSceneFormat
                 "retail) as RG.EXE steps them (texels 1 to 63 of each 64 x 64 record), every quad split on the (cx, cz)-" +
                 "(cx+1, cz+1) diagonal RG.EXE draws and walks; scatter flats (WLD layer 1, zero on every retail file; RG.EXE " +
                 "draws them only when the tile header's +4 word exceeds 1, 0 on every retail tile) are not placed, and a WLD " +
-                "that names any is reported (" + RedguardSceneTerrain.GeometryRule + ")"),
+                "that names any is reported (" + RedguardSceneTerrain.GeometryRule + "); drawn with the raw texels, except " +
+                "on a world view's Preview read, which shades it under a WORLD.INI world's sun as RG.EXE shades the scape (" +
+                RedguardScapeShading.RuleId + ")"),
             new ModelStaticAdmissionRule("bmt.redguard.rgm.lights-markers",
                 "MPSL lights and MPMK markers",
                 "kept as native rows with their fields until Shared's SceneLight and SceneMarker (SA-L1, SA-L2) exist"),

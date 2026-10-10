@@ -27,8 +27,10 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         <c>classic map export</c>'s (<c>RedguardWldRasterizer</c>), and 3D is the scene reader
 ///         <see cref="RedguardSceneModelReader" /> (<c>bmt.redguard.rgm</c>, owner ruling D2) with the classic companions
 ///         over the data root (<see cref="ClassicModelCompanions" />: WORLD.INI, the map's ROB and loose .3DC, TEXTURE
-///         files and palettes in <c>3dart</c>, the WLD in <c>maps</c>), each companion bounded as <c>scene info</c> bounds a
-///         Redguard companion (<see cref="RedguardSceneMemory.CompanionEntryBytes" />).
+///         files, SHADE tables and palettes in <c>3dart</c>, the WLD in <c>maps</c>), each companion bounded as
+///         <c>scene info</c> bounds a Redguard companion (<see cref="RedguardSceneMemory.CompanionEntryBytes" />). The
+///         reader shades the terrain under the document's own WORLD.INI world, as RG.EXE shades the scape
+///         (<see cref="RedguardWorldTerrainLight" />, B6), so each document of a map has its own model key.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -204,21 +206,23 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
 
     /// <summary>
     ///     Builds the model document a scene's model key names: the map's composition by the Redguard scene reader, with
-    ///     decoded textures (<see cref="ModelReadPurpose.Preview" />).
+    ///     decoded textures (<see cref="ModelReadPurpose.Preview" />) and the terrain shaded under the document's WORLD.INI
+    ///     world (<see cref="RedguardWorldTerrainLight" />).
     /// </summary>
-    /// <param name="modelKey">A map identity.</param>
+    /// <param name="modelKey">A document identity (<see cref="RedguardWorldDocument.ModelKey" />).</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The model, or null for a key the loaded catalog does not hold as a map with a 3D view.</returns>
+    /// <returns>The model, or null for a key the loaded catalog does not hold as a document of a map with a 3D view.</returns>
     internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
-        if (_catalog is not { } catalog || !RedguardWorldIds.TryParseMap(modelKey, out var stem) ||
-            !catalog.Maps.TryGetValue(stem, out var map) || !map.HasScene)
+        if (_catalog is not { } catalog || !catalog.Documents.TryGetValue(modelKey, out var document) ||
+            !catalog.Maps.TryGetValue(document.Stem, out var map) || !map.HasScene)
         {
             return null;
         }
 
-        return await RunTaskAsync(token => ReadModelAsync(map, token), cancellationToken).ConfigureAwait(false);
+        var light = RedguardWorldTerrainLight.Request(document, map);
+        return await RunTaskAsync(token => ReadModelAsync(map, light, token), cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -489,9 +493,11 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
 
     /// <summary>
     ///     Reads one map through the Redguard scene reader: the map's own file as the item (a folder source over
-    ///     <c>maps</c>), the classic companions over the data root, and a fresh cache scope.
+    ///     <c>maps</c>), the classic companions over the data root, a fresh cache scope, and the terrain light of the
+    ///     document it is read for (none for an unregistered map or a map without terrain).
     /// </summary>
-    private async Task<ModelDocument> ReadModelAsync(RedguardWorldMapSummary map, CancellationToken cancellationToken)
+    private async Task<ModelDocument> ReadModelAsync(RedguardWorldMapSummary map, RedguardSceneTerrainLight? light,
+        CancellationToken cancellationToken)
     {
         var companions = _companions ??=
             ClassicModelCompanions.OpenDataRoots([DataRoot], RedguardSceneMemory.CompanionEntryBytes);
@@ -510,7 +516,8 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
                 using var input = new MemoryStream(bytes, false);
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
                     companions.ResolveAsync, ModelReadPurpose.Preview);
-                return new RedguardSceneModelReader().Read(item, context, cancellationToken).Document;
+                var reader = light is null ? new RedguardSceneModelReader() : new RedguardSceneModelReader(light);
+                return reader.Read(item, context, cancellationToken).Document;
             }
             finally
             {

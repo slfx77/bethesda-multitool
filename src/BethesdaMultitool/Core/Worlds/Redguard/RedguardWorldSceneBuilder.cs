@@ -64,7 +64,9 @@ internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, Red
 ///     Builds the scene document of one Redguard world document: its frame (shared with its map), one instance of the map's
 ///     composed geometry, the start pose and, over a terrain, the walk collision. The geometry is the <c>ModelDocument</c>
 ///     the Redguard scene reader composes (<c>bmt.redguard.rgm</c>, owner ruling D2: statics, objects, flats and terrain),
-///     which the content provider loads by the instance's model key, the map's identity, when a view first needs it.
+///     which the content provider loads by the instance's model key, the document's identity, when a view first needs it:
+///     the terrain is shaded under the document's WORLD.INI world as RG.EXE shades the scape and the flats are full-bright
+///     (B6, <see cref="RedguardWorldTerrainLight" />).
 /// </summary>
 /// <remarks>
 ///     <para>

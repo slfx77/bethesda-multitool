@@ -32,10 +32,20 @@ internal static class RedguardSceneDiagnostics
     public const string FlatScaleWrapped = "bmt.redguard.rgm.flat-scale-wrapped";
 
     /// <summary>
-    ///     The terrain's normals are a stated choice and its animated surfaces show frame 0; the diagonal and UVs are
-    ///     RG.EXE's; it is the default-off terrain layer.
+    ///     The terrain's diagonal, winding and UVs are RG.EXE's; what stays approximate (no shading without a light, frame 0
+    ///     of animated surfaces, the whole grid, no haze); it is the default-off terrain layer.
     /// </summary>
     public const string TerrainAssumed = "bmt.redguard.rgm.terrain-assumed";
+
+    /// <summary>
+    ///     A world view's terrain is shaded as RG.EXE shades the scape (B6): the WORLD.INI world, its light, the row census,
+    ///     the polygons whose 32-bit product wraps in the engine and the choice made for them, the variant count, and the
+    ///     haze left out.
+    /// </summary>
+    public const string TerrainShaded = "bmt.redguard.rgm.terrain-shaded";
+
+    /// <summary>A world view asked for the terrain's light and it cannot be applied, so the raw texels are drawn.</summary>
+    public const string TerrainShadeUnavailable = "bmt.redguard.rgm.terrain-shade-unavailable";
 
     /// <summary>The terrain the companion plan names is missing, unreadable or procedural.</summary>
     public const string TerrainUnresolved = "bmt.redguard.rgm.terrain-unresolved";
