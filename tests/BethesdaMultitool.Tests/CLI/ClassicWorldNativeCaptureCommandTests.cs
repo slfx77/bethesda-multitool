@@ -29,6 +29,25 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         Assert.Equal(height, options.Height);
     }
 
+    /// <summary>
+    ///     The display settings default to the viewer's (nothing turned off, textures as declared); --hide-layer identities
+    ///     are trimmed and kept once in first order, and a blank one is refused.
+    /// </summary>
+    [Fact]
+    public void LayerSetsToHideAreCanonicalized()
+    {
+        Assert.Empty(ClassicWorldNativeCaptureOptions.ParseLayerSets(null));
+        Assert.Empty(ClassicWorldNativeCaptureOptions.ParseLayerSets([]));
+        string[] given = [" scene.ceilings", "scene.markers", "scene.ceilings "];
+        string[] expected = ["scene.ceilings", "scene.markers"];
+        Assert.Equal(expected, ClassicWorldNativeCaptureOptions.ParseLayerSets(given));
+        string[] blank = ["scene.ceilings", " "];
+        Assert.Throws<ArgumentException>(() => ClassicWorldNativeCaptureOptions.ParseLayerSets(blank));
+        var defaults = Options();
+        Assert.False(defaults.PointSampledTextures);
+        Assert.Empty(defaults.HiddenLayerSets);
+    }
+
     [Theory]
     [InlineData("0x10")]
     [InlineData("15x16")]

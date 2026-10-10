@@ -50,6 +50,16 @@ internal static class ClassicWorldNativeCaptureCommand
         {
             Description = "List the catalog's entries (id, views, kind, name, detail), filtered by --entry, instead of capturing"
         };
+        var faithful = new Option<bool>("--faithful")
+        {
+            Description = "Present textures point sampled at full resolution, as the viewer's faithful texture filtering does"
+        };
+        var hideLayer = new Option<string[]>("--hide-layer")
+        {
+            Arity = ArgumentArity.OneOrMore,
+            AllowMultipleArgumentsPerToken = true,
+            Description = "A layer set to turn off, as the viewer's Layers settings do (for example scene.ceilings); repeatable"
+        };
         command.Arguments.Add(root);
         command.Options.Add(entry);
         command.Options.Add(output);
@@ -57,13 +67,19 @@ internal static class ClassicWorldNativeCaptureCommand
         command.Options.Add(size);
         command.Options.Add(pose);
         command.Options.Add(list);
+        command.Options.Add(faithful);
+        command.Options.Add(hideLayer);
         command.SetAction((parsed, token) =>
         {
             try
             {
                 var options = new ClassicWorldNativeCaptureOptions(parsed.GetValue(root)!, parsed.GetValue(profile),
                     parsed.GetValue(entry), parsed.GetValue(output), parsed.GetValue(list), parsed.GetValue(size),
-                    parsed.GetValue(pose));
+                    parsed.GetValue(pose))
+                {
+                    PointSampledTextures = parsed.GetValue(faithful),
+                    HiddenLayerSets = ClassicWorldNativeCaptureOptions.ParseLayerSets(parsed.GetValue(hideLayer))
+                };
 #if WINDOWS_GUI
                 return ExecuteAsync(options, token);
 #else

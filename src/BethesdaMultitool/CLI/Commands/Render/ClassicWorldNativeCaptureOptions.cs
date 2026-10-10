@@ -147,6 +147,18 @@ internal sealed class ClassicWorldNativeCaptureOptions
     /// <summary>The explicit camera, or null for the entry's start pose.</summary>
     internal ClassicWorldCapturePose? Pose { get; }
 
+    /// <summary>
+    ///     Whether every texture is presented point sampled at full resolution, as the viewer's faithful texture filtering
+    ///     presents it (Shared <c>WorldSceneTextureFiltering</c>); false draws the samplers as declared, the viewer's default.
+    /// </summary>
+    internal bool PointSampledTextures { get; init; }
+
+    /// <summary>
+    ///     The identities of the layer sets turned off, as the viewer's Layers settings turn them off (for example
+    ///     <c>scene.ceilings</c>), canonicalized by <see cref="ParseLayerSets" />; empty for none, the viewer's default.
+    /// </summary>
+    internal IReadOnlyList<string> HiddenLayerSets { get; init; } = [];
+
     /// <summary>Refuses both existing outputs before expensive preparation; final publication also refuses replacement.</summary>
     /// <exception cref="IOException">Either destination already names a file or directory.</exception>
     internal void EnsureDestinationsAbsent()
@@ -210,6 +222,27 @@ internal sealed class ClassicWorldNativeCaptureOptions
             throw new ArgumentOutOfRangeException(nameof(tokens), string.Create(CultureInfo.InvariantCulture,
                 $"Pitch must be within -{MaximumPitchDegrees}..{MaximumPitchDegrees} degrees."));
         return new ClassicWorldCapturePose(values[0], values[1], values[2], values[3], values[4]);
+    }
+
+    /// <summary>Canonicalizes the layer sets to turn off: each identity trimmed, in first order, repeats dropped.</summary>
+    /// <param name="ids">The option's values, or null for none.</param>
+    /// <returns>The identities, compared ordinally as the viewer compares them.</returns>
+    /// <exception cref="ArgumentException">An identity is empty or blank.</exception>
+    internal static IReadOnlyList<string> ParseLayerSets(IReadOnlyList<string>? ids)
+    {
+        if (ids is null || ids.Count == 0) return [];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+                throw new ArgumentException("A layer set to hide must name its identity, such as scene.ceilings.",
+                    nameof(ids));
+            var trimmed = id.Trim();
+            if (seen.Add(trimmed)) result.Add(trimmed);
+        }
+
+        return result;
     }
 
     /// <summary>Resolves a game name to a game with a registered world adapter, case-insensitively.</summary>

@@ -47,7 +47,8 @@ public sealed class NativeOffscreenCaptureSourceContractTests
 
     /// <summary>
     ///     The classic capture composes as the presenter does: the plan with the presenter's exclusions and ceiling, each
-    ///     loaded model's layer sets and then its source forms lowered once, one placement per loaded model with the
+    ///     loaded model's layer sets (with the sets turned off), then its point sampling when faithful, then its source
+    ///     forms lowered once, one placement per loaded model with the
     ///     presenter's identity, the composer over the document's units with no basis and the entry id, then the
     ///     composition map; and it acquires the composed document with no lease.
     /// </summary>
@@ -58,8 +59,9 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(source,
             "WorldSceneCompositionPlan.Create(document, ExcludedStates, ClassicWorldNativeCaptureOptions.MaximumPlacements, token)",
             "content.LoadModelAsync(plan.ModelKeys[model], token)",
-            "WorldSceneLayerLowering.Lower(loaded, plan.ModelKeys[model], token)",
-            "WorldSceneSourceLowering.Lower(lowering.Document, plan.ModelKeys[model], token)",
+            "WorldSceneLayerLowering.Lower(loaded, plan.ModelKeys[model], hidden, token)",
+            "WorldSceneTextureFiltering.PointSample(lowering.Document, token)",
+            "WorldSceneSourceLowering.Lower(shown, plan.ModelKeys[model], token)",
             "models[model] = source.Document",
             "string.Create(CultureInfo.InvariantCulture, $\"{instance.Id:X16}#{placement}\")",
             "new ModelScenePlacement(identity, model, instance.Transform)",

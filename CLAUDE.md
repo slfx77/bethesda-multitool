@@ -1109,7 +1109,10 @@ render classic-world <data-root> --list [-e <filter>]   # A classic install's wo
 render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of one world's 3D view, composed and
                                             #   lowered exactly as Explore > Maps' presenter does (Windows build only,
                                             #   no window); writes <png>.capture.json beside it. --size WxH (1920x1080
-                                            #   default), --pose x y z yaw pitch, --profile <game>. Exit 2 = unsupported.
+                                            #   default), --pose x y z yaw pitch, --profile <game>, --faithful (point-
+                                            #   sampled textures, the viewer's faithful filtering), --hide-layer <set id>
+                                            #   (repeatable, e.g. scene.ceilings, as the viewer's Layers settings turn a
+                                            #   set off). Exit 2 = unsupported.
                                             #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
                                             #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
                                             #   output, $LASTEXITCODE unset, the process still running (measured
