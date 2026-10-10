@@ -46,6 +46,9 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         <item><c>*.ROB</c> and <c>*.3DC</c> (cut-2 slice S2, the Redguard map scene): <c>R/3dart</c>, then R: a map's
 ///             own ROB and the loose <c>.3DC</c> an empty ROB segment stands for live beside the TEXTURE files, where the
 ///             legacy <c>RedguardMeshLibrary</c> looks for both. No reader asked for either name before.</item>
+///         <item><c>SHADE.nnn</c> (B6, the Redguard world view's terrain light, 2026-10-10): the same, <c>R/3dart</c> then R,
+///             where retail keeps every SHADE table beside the TEXTURE files (<c>3dart/SHADE.000</c>). Before this rule the
+///             name took the root-only default and every shaded world view fell back to raw texels.</item>
 ///         <item><c>*.WLD</c> (slice S2): <c>R/maps</c>, then R, where WORLD.INI's <c>world_world</c> entries and an
 ///             unregistered map's same-stem terrain point. No reader asked for a <c>.WLD</c> before.</item>
 ///         <item>A decimal object id, optionally <c>~k</c> (cut-2 slice S3, the Daggerfall dungeon scenes): an entry of
@@ -467,7 +470,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
             return MeshLocations;
         }
 
-        if (upper.EndsWith(".ROB", StringComparison.Ordinal) || upper.EndsWith(".3DC", StringComparison.Ordinal))
+        if (upper.EndsWith(".ROB", StringComparison.Ordinal) || upper.EndsWith(".3DC", StringComparison.Ordinal) ||
+            IsNumbered(upper, "SHADE."))
         {
             return ArtLocations;
         }

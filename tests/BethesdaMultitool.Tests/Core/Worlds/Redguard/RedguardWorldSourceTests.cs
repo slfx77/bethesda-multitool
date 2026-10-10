@@ -126,10 +126,12 @@ public sealed class RedguardWorldSourceTests
     }
 
     /// <summary>
-    ///     TEST end to end: its map and scene share one frame; the scene's one instance is the map's model, identical for
-    ///     both world documents; and the model, composed by the scene reader with the companions under the data root, is
-    ///     one scene named TEST holding the terrain, whose corner vertex (0, 0) lands at map (0, 0) and whose only record-42
-    ///     quad covers map cell (3, 5), the pixel the surface raster draws record 42 at.
+    ///     TEST end to end: its map and scene share one frame; the scene's one instance is the document's model, keyed by the
+    ///     document's identity because the world view shades the terrain under the document's world (B6): the map's own key
+    ///     for world 1, its world-7 document's for world 7, and nothing for a world that has no document; and the model,
+    ///     composed by the scene reader with the companions under the data root, is one scene named TEST holding the
+    ///     terrain, whose corner vertex (0, 0) lands at map (0, 0) and whose only record-42 quad covers map cell (3, 5), the
+    ///     pixel the surface raster draws record 42 at (this registry declares no light, so the raw texels are drawn).
     /// </summary>
     [Fact]
     public async Task Test_MapSceneAndModel_ShareTheFrame()
@@ -154,7 +156,7 @@ public sealed class RedguardWorldSourceTests
         Assert.Equal("redguard/map/TEST", instance.ModelKey);
         Assert.Equal(Matrix4x4.Identity, instance.Transform);
         Assert.Equal(RedguardWorldLegend.GeometryElement, instance.Id);
-        Assert.Equal(instance.ModelKey, Assert.Single(night.Document.Instances).ModelKey);
+        Assert.Equal("redguard/map/TEST/world/7", Assert.Single(night.Document.Instances).ModelKey);
 
         var model = await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token);
 
@@ -186,7 +188,8 @@ public sealed class RedguardWorldSourceTests
 
         Assert.Null(await source.Content.LoadModelAsync("redguard/map/LOOSE", token));
         Assert.Null(await source.Content.LoadModelAsync("redguard/map/NOPE", token));
-        Assert.Null(await source.Content.LoadModelAsync("redguard/map/TEST/world/7", token));
+        Assert.NotNull(await source.Content.LoadModelAsync("redguard/map/TEST/world/7", token));
+        Assert.Null(await source.Content.LoadModelAsync("redguard/map/TEST/world/9", token));
         Assert.Null(await source.Content.LoadSpriteAsync("anything", token));
     }
 

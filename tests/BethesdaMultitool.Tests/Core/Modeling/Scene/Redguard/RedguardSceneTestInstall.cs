@@ -152,11 +152,13 @@ internal sealed class RedguardSceneTestInstall
     /// <param name="resolver">The companion resolver, or null for Shared's default.</param>
     /// <param name="options">The app options, or null.</param>
     /// <param name="detail">The native detail.</param>
+    /// <param name="terrainLight">The world whose light shades the terrain (a world view's read), or null for none.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The read result.</returns>
     public ModelReadResult Read(ModelReadPurpose purpose = ModelReadPurpose.Inspection, IXnGineTextureCodec? codec = null,
         ModelCompanionResolver? resolver = null, IReadOnlyDictionary<string, string>? options = null,
-        ModelNativeDetail detail = ModelNativeDetail.Metadata, CancellationToken cancellationToken = default)
+        ModelNativeDetail detail = ModelNativeDetail.Metadata, RedguardSceneTerrainLight? terrainLight = null,
+        CancellationToken cancellationToken = default)
     {
         var source = new InMemoryAssetSource("redguard-scene");
         foreach (var (path, bytes) in Files)
@@ -174,8 +176,8 @@ internal sealed class RedguardSceneTestInstall
         try
         {
             var context = new ModelReadContext(item, input, cache, detail, options, resolver, purpose);
-            var result = new RedguardSceneModelReader(codec ?? XnGineTextureCodec.Instance).Read(item, context,
-                cancellationToken);
+            var result = new RedguardSceneModelReader(codec ?? XnGineTextureCodec.Instance, terrainLight).Read(item,
+                context, cancellationToken);
             SceneValidation.ValidateStructure(result.Document, cancellationToken);
             return result;
         }

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace BethesdaMultitool.Core.Worlds.Redguard;
@@ -18,14 +17,16 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///     <para>
 ///         Documents: <c>redguard/map/ISLAND</c> (the map under its plan world, or unregistered) and
 ///         <c>redguard/map/ISLAND/world/27</c> (the map under another world that registers it). Every document of one map
-///         shares one frame, whose world identity is the map's identity (<see cref="RedguardWorldFrame.Coordinates" />),
-///         and one model key, the map's identity, because the scene reader composes a map the same way whichever world
-///         registers it.
+///         shares one frame, whose world identity is the map's identity (<see cref="RedguardWorldFrame.Coordinates" />).
+///         Each document is its own model key (<see cref="RedguardWorldDocument.ModelKey" />): the scene reader composes a
+///         map the same way whichever world registers it except its terrain, which the world view shades under the
+///         document's world (B6), so the plan document's model key is the map's identity and another world's is its
+///         document identity.
 ///     </para>
 /// </remarks>
 internal static class RedguardWorldIds
 {
-    /// <summary>The prefix of map entries, map documents, frames and model keys.</summary>
+    /// <summary>The prefix of map entries, documents, frames and model keys.</summary>
     public const string MapPrefix = "redguard/map/";
 
     /// <summary>The prefix of WORLD.INI world entries.</summary>
@@ -36,7 +37,7 @@ internal static class RedguardWorldIds
 
     private const string WorldInfix = "/world/";
 
-    /// <summary>The entry, plan document, frame and model key of a map.</summary>
+    /// <summary>The entry, plan document, frame and plan document's model key of a map.</summary>
     /// <param name="stem">The map's file stem (any case).</param>
     /// <returns>The identity.</returns>
     public static string Map(string stem)
@@ -45,7 +46,7 @@ internal static class RedguardWorldIds
         return MapPrefix + stem.ToUpperInvariant();
     }
 
-    /// <summary>The document of a map under a WORLD.INI world other than its plan world.</summary>
+    /// <summary>The document (and model key) of a map under a WORLD.INI world other than its plan world.</summary>
     /// <param name="stem">The map's file stem.</param>
     /// <param name="world">The world's index.</param>
     /// <returns>The identity.</returns>
@@ -69,28 +70,5 @@ internal static class RedguardWorldIds
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         return Path.GetFileNameWithoutExtension(fileName).ToUpperInvariant();
-    }
-
-    /// <summary>The stem a model key names, or false for a key that is not a map's identity.</summary>
-    /// <param name="key">A model key.</param>
-    /// <param name="stem">The upper-case stem on success.</param>
-    /// <returns>True for <c>redguard/map/STEM</c>.</returns>
-    public static bool TryParseMap(string key, [NotNullWhen(true)] out string? stem)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        stem = null;
-        if (!key.StartsWith(MapPrefix, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var rest = key[MapPrefix.Length..];
-        if (rest.Length == 0 || rest.Contains('/', StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        stem = rest;
-        return true;
     }
 }

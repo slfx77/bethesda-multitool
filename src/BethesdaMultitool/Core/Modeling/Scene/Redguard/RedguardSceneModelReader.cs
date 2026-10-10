@@ -49,6 +49,15 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         terrain build their images from record headers alone and never reach the codec, so
 ///         <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
 ///     </para>
+///     <para>
+///         Light (B6, 2026-10-10, docs/formats/redguard-rg-exe-scape-shading-20261010.md). Flats are full-bright in every
+///         read, as RG.EXE draws every retail flat (<see cref="RedguardSceneFlats.LightEvidence" />). The terrain is drawn
+///         with its raw texels unless the reader carries a <see cref="RedguardSceneTerrainLight" />, which only the
+///         Redguard world source passes (the internal constructor), on a <see cref="ModelReadPurpose.Preview" /> read: then
+///         the terrain is shaded under that WORLD.INI world's sun as RG.EXE shades the scape
+///         (<see cref="RedguardSceneTerrainShading" />), so the world view draws the game's light and a conversion keeps
+///         the raw texels. Statics and objects are drawn as before: RG.EXE's model lighting was not traced.
+///     </para>
 /// </remarks>
 public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
@@ -56,19 +65,39 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
     public const int MaximumSourceBytes = RedguardSceneFormat.MaximumSourceBytes;
 
     private readonly IXnGineTextureCodec _codec;
+    private readonly RedguardSceneTerrainLight? _terrainLight;
 
-    /// <summary>Creates the reader with the production pixel codec.</summary>
+    /// <summary>Creates the reader with the production pixel codec and no terrain light (the raw texels).</summary>
     public RedguardSceneModelReader()
-        : this(XnGineTextureCodec.Instance)
+        : this(XnGineTextureCodec.Instance, null)
     {
     }
 
-    /// <summary>Creates the reader with a given pixel codec (a spy in tests).</summary>
+    /// <summary>Creates the reader with a given pixel codec (a spy in tests) and no terrain light.</summary>
     /// <param name="codec">Every pixel operation the mesh, flat and terrain reads perform.</param>
     internal RedguardSceneModelReader(IXnGineTextureCodec codec)
+        : this(codec, null)
+    {
+    }
+
+    /// <summary>
+    ///     Creates the reader a world view reads a map with: the production pixel codec and the WORLD.INI world whose light
+    ///     shades the terrain (see the type remarks).
+    /// </summary>
+    /// <param name="terrainLight">The world whose light shades the terrain.</param>
+    internal RedguardSceneModelReader(RedguardSceneTerrainLight terrainLight)
+        : this(XnGineTextureCodec.Instance, terrainLight ?? throw new ArgumentNullException(nameof(terrainLight)))
+    {
+    }
+
+    /// <summary>Creates the reader with a given pixel codec and terrain light.</summary>
+    /// <param name="codec">Every pixel operation the mesh, flat and terrain reads perform.</param>
+    /// <param name="terrainLight">The world whose light shades the terrain, or null for the raw texels.</param>
+    internal RedguardSceneModelReader(IXnGineTextureCodec codec, RedguardSceneTerrainLight? terrainLight)
     {
         ArgumentNullException.ThrowIfNull(codec);
         _codec = codec;
+        _terrainLight = terrainLight;
     }
 
     /// <inheritdoc />
@@ -98,6 +127,13 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
 
         cancellationToken.ThrowIfCancellationRequested();
         RequireRedguard(context.AppOptions);
+        if (_terrainLight is not null && context.Purpose != ModelReadPurpose.Preview)
+        {
+            throw new ArgumentException(
+                "A Redguard terrain light is a world view's presentation and needs a Preview read; a conversion or an " +
+                "inspection keeps the raw texels.", nameof(context));
+        }
+
         if (item.Length > MaximumSourceBytes)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
@@ -152,7 +188,8 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                 flatQuads[k] = flats.Resolve(source.Flats[k].TextureArchive, source.Flats[k].TextureRecord);
             }
 
-            var terrain = RedguardSceneTerrain.Read(item, context, codec, store, plan, paletteFacts, cancellationToken);
+            var terrain = RedguardSceneTerrain.Read(item, context, codec, store, plan, paletteFacts, _terrainLight,
+                cancellationToken);
             var placements = RedguardSceneComposition.Placements(source, staticMeshes, objectMeshes, flatQuads, terrain);
             if (placements.Count == 0)
             {
@@ -534,9 +571,10 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
             diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.FlatPresentation,
                 string.Create(culture,
                     $"{placedFlats} flat(s) are billboard quads drawn as RG.EXE draws them: {RedguardSceneFlats.SizeRule} " +
-                    $"({scaledFlats} carry a non-zero scale word); facing {RedguardSceneFlats.FacingEvidence}; still " +
-                    $"approximate: the GLB writer keeps the rest pose (Degraded), the engine cycles multi-frame records " +
-                    $"where the quad shows frame 0, and camera lean and shake are not modeled")));
+                    $"({scaledFlats} carry a non-zero scale word); facing {RedguardSceneFlats.FacingEvidence}; full-bright " +
+                    $"(unlit): {RedguardSceneFlats.LightEvidence}; still approximate: the GLB writer keeps the rest pose " +
+                    $"(Degraded), the engine cycles multi-frame records where the quad shows frame 0, the engine's per-flat " +
+                    $"haze is not drawn, and camera lean and shake are not modeled")));
         }
 
         var terrain = parts.Terrain;
@@ -587,13 +625,15 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                     $"{RedguardSceneNativeState.MapKind} and no RAGR animation is played")));
         }
 
-        var distinctImages = scene.Images.Select(static image => image.Source?.Original?.Sha256)
+        // Only images with an original count: a shaded terrain's variants (a world view's) are produced PNGs.
+        var originals = scene.Images.Where(static image => image.Source?.Original is not null).ToList();
+        var distinctImages = originals.Select(static image => image.Source!.Original!.Sha256)
             .Distinct(StringComparer.Ordinal).Count();
-        if (distinctImages < scene.Images.Count)
+        if (distinctImages < originals.Count)
         {
             diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.ImagesPerDocument,
                 string.Create(culture,
-                    $"{scene.Images.Count} image rows carry {distinctImages} distinct originals: a texture used by several " +
+                    $"{originals.Count} image rows carry {distinctImages} distinct originals: a texture used by several " +
                     $"placed documents is carried once per document (the composer shares resources per document); each " +
                     $"draws identically")));
         }

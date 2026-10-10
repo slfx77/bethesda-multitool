@@ -95,12 +95,14 @@
 
 ## 4. Inferred or open (said plainly)
 
-1. The flat texture's vertical row order: the rasterizer at 0x34DAE0 was not traced to v (supported, not read: FALL.EXE and GAME.EXE draw v down, RE-28).
-2. The timer rate at 0x32CBC0, so the 71 and 114 periods cannot be given in seconds.
-3. The flat tint table (slot [0x32B051]; the directory +0xA index is 0 on all 15 retail keys) and flat lighting.
-4. Scape shading and normals; S2's Flat normals are a stated choice.
+Items 1, 2, 3, 4 and 6 were settled by B6 (2026-10-10, investigator and independent verifier): `docs/formats/redguard-rg-exe-scape-shading-20261010.md`.
+
+1. Settled (B6): the flat texture's v runs down the rows and u left to right (texel `[(v << 8) + u]` at 0x366F85, emulated 240 of 240 and 266 of 266 by the investigator); the dispatcher 0x34E010 never draws the first visible run, and V is column 1 of the pitch-only flat matrix (read by the verifier).
+2. Settled (B6): the timer gains about 800 units per second (783.8 to 826.0 at 6 to 70 fps), so period 71 is 0.086 to 0.091 s per frame and 114 is 0.138 to 0.145 s.
+3. Settled (B6): no retail flat is tinted (only the debug console writes the slots at 0x32B051), and every retail flat is full-bright, a sun light re-adding itself until the row saturates (0x34E054..0x34E0E9; 600 of 600 emulated). S2 draws its flats unlit since 2026-10-10.
+4. Settled (B6): one SHADE row per polygon from the WORLD.INI world's ambient and sun, the normal unnormalized; the world view draws it since 2026-10-10, and a conversion keeps the raw texels with Flat normals.
 5. 351#7 to #9 (11 flats) have no supporting surface within reach, so their 163/256 size rests on the code alone. The 375 flats at -128 settle the formula.
-6. Whether the scatter word at +4 is per tile or the last loaded tile's (a single global).
+6. Settled (B6): the tile header is copied into one buffer (0x128569, 0x34F0B2), so the +4 word is the last loaded tile's; all 16 retail tiles carry 0 and 302.
 7. Settled since (RG-C1, 2026-10-06): RG.EXE's projection and raster were read. It displays its native frame right-handed, as FALL.EXE does, so S2's F was the game's mirror image; section 3's Q fixes it (`docs/formats/xngine-display-chirality-20261006.md`).
 8. Shared has no legacy presentation mode for camera-plane aim locked about +Y. The exact typed declaration needs none, and S2 declares only that.
 9. Without a legacy presentation, Shared's typed evaluation is degenerate for a camera looking exactly along +Y or -Y (a top-down viewer preset): it throws ("locked aim projection") where the legacy axial form degrades gracefully. Check the viewer's top-down camera over Redguard, Daggerfall and Battlespire flats.

@@ -10,8 +10,12 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 /// <param name="Label">The display label.</param>
 internal sealed record RedguardWorldDocument(string Id, string Stem, int? WorldIndex, string Label)
 {
-    /// <summary>The model key of the map's composed geometry, shared by every document of the map.</summary>
-    public string ModelKey => RedguardWorldIds.Map(Stem);
+    /// <summary>
+    ///     The model key of the document's composed geometry: the document's own identity, because the world view shades the
+    ///     map's terrain under the document's WORLD.INI world (<see cref="RedguardWorldTerrainLight" />, B6), so two worlds of
+    ///     one map draw two models. The plan document's key is the map's identity.
+    /// </summary>
+    public string ModelKey => Id;
 
     /// <summary>The map under its plan world (the first that registers it), or unregistered.</summary>
     /// <param name="map">The map.</param>
