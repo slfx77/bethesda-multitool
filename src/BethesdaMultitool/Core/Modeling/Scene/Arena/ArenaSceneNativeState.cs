@@ -21,7 +21,10 @@ internal static class ArenaSceneNativeState
     /// <summary>The chunk row: an RMD's form, stream extent and trailing bytes, and the raw chunk.</summary>
     public const string ChunkKind = "bmt.arena.rmd.chunk";
 
-    /// <summary>The level row, targeting the level's scene: its chunks, .INF, census and placement in the document.</summary>
+    /// <summary>
+    ///     The level row, targeting the level's scene: its chunks, .INF, census and placement in the document (payload
+    ///     version <see cref="LevelPayloadVersion" />).
+    /// </summary>
     public const string LevelKind = "bmt.arena.level";
 
     /// <summary>The .INF row: what one .INF declares and how it was read (the raw file with full native detail).</summary>
@@ -49,8 +52,15 @@ internal static class ArenaSceneNativeState
     /// </summary>
     public const string MarkersKind = "bmt.arena.mif.markers";
 
-    /// <summary>The payload version of every row.</summary>
+    /// <summary>The payload version of every row but the level row.</summary>
     public const int PayloadVersion = 1;
+
+    /// <summary>
+    ///     The level row's payload version: 2 since slice B7b, whose <c>ceiling</c> object is the state every
+    ///     <c>*CEILING</c> line leaves (<see cref="ArenaVoxelCeiling" />): <c>boxScales</c>, every scale applied in file
+    ///     order, and <c>fogInterior</c>. Version 1 carried the first directive's <c>boxScale</c> and <c>outdoorDungeon</c>.
+    /// </summary>
+    public const int LevelPayloadVersion = 2;
 
     /// <summary>The map row.</summary>
     /// <param name="source">The prepared map.</param>
@@ -152,8 +162,8 @@ internal static class ArenaSceneNativeState
             ["ceiling"] = new JsonObject
             {
                 ["height"] = ceiling.Height,
-                ["boxScale"] = ceiling.BoxScale,
-                ["outdoorDungeon"] = ceiling.OutdoorDungeon,
+                ["boxScales"] = new JsonArray(ceiling.BoxScales.Select(static scale => (JsonNode?)scale).ToArray()),
+                ["fogInterior"] = ceiling.FogInterior,
                 ["textureIndex"] = ceiling.TextureIndex
             },
             ["census"] = new JsonObject
@@ -189,7 +199,7 @@ internal static class ArenaSceneNativeState
             ["undecodedChunks"] = Undecoded(level.MifLevel)
         };
         return new SceneNativeState(new SceneElementRef(SceneElementKind.Scene, result.SceneIndex), LevelKind,
-            PayloadVersion, payload.ToJsonString());
+            LevelPayloadVersion, payload.ToJsonString());
     }
 
     /// <summary>The .INF row (the raw file as stored with full native detail).</summary>
@@ -224,6 +234,15 @@ internal static class ArenaSceneNativeState
             ["boxSides"] = Table(textures.BoxSide),
             ["menus"] = Table(textures.Menu),
             ["flatsNoShow"] = parsed?.FlatsNoShow,
+            ["ceilings"] = parsed is null
+                ? null
+                : new JsonArray(parsed.Ceilings.Select(static ceiling => (JsonNode?)new JsonObject
+                {
+                    ["height"] = ceiling.Height,
+                    ["boxScale"] = ceiling.BoxScale,
+                    ["fogInterior"] = ceiling.FogInterior,
+                    ["floorIndex"] = ceiling.FloorIndex
+                }).ToArray()),
             ["flats"] = parsed is null
                 ? null
                 : new JsonArray(parsed.Flats.Select(static (flat, index) => (JsonNode?)new JsonObject

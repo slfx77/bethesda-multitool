@@ -11,6 +11,9 @@
 //   * The reference tracks engine-side index bookkeeping (box-cap arrays, a single resolved
 //     ceiling texture index, chasm fallbacks). None of that is reproduced — each texture entry
 //     simply carries the directives that were authored against it.
+//   * *CEILING follows ACD.EXE instead (B7b, 2026-10-10): every line is kept in file order with
+//     its numbers read as the game's handler reads them (ReadCeiling), because the game runs
+//     each one in turn and RD1.INF and RD2.INF carry two.
 
 using System.Text;
 
@@ -37,7 +40,8 @@ internal sealed class ArenaInfFile
         IReadOnlyList<ArenaInfFlat> flats,
         IReadOnlyList<ArenaInfSound> sounds,
         IReadOnlyList<ArenaInfText> texts,
-        bool flatsNoShow)
+        bool flatsNoShow,
+        IReadOnlyList<ArenaInfCeiling> ceilings)
     {
         Name = name;
         Floors = floors;
@@ -46,6 +50,7 @@ internal sealed class ArenaInfFile
         Sounds = sounds;
         Texts = texts;
         FlatsNoShow = flatsNoShow;
+        Ceilings = ceilings;
     }
 
     /// <summary>Logical file name this document was parsed from (e.g. <c>AGTEMPL.INF</c>).</summary>
@@ -69,8 +74,12 @@ internal sealed class ArenaInfFile
     /// <summary>True when the section header was <c>@FLATS NOSHOW</c>.</summary>
     public bool FlatsNoShow { get; }
 
-    /// <summary>The first @FLOORS ceiling definition, if the file declares one.</summary>
-    public ArenaInfCeiling? Ceiling => Floors.Select(f => f.Ceiling).FirstOrDefault(c => c is not null);
+    /// <summary>
+    ///     Every <c>*CEILING</c> line, in file order (none when the file declares none). The game runs each one in turn, so
+    ///     the state a level loads with is all of them (<see cref="ArenaVoxelCeiling.Resolve" />), not the first: RD1.INF and
+    ///     RD2.INF each follow a numeric line with a bare one.
+    /// </summary>
+    public IReadOnlyList<ArenaInfCeiling> Ceilings { get; }
 
     /// <summary>
     ///     The repeating XOR key. Each byte is combined with a counter that advances once per byte
@@ -138,6 +147,7 @@ internal sealed class ArenaInfFile
         var flats = new List<ArenaInfFlat>();
         var sounds = new List<ArenaInfSound>();
         var textBuilders = new Dictionary<int, ArenaInfTextBuilder>();
+        var ceilings = new List<ArenaInfCeiling>();
         var flatsNoShow = false;
 
         var floorState = new FloorState();
@@ -149,8 +159,16 @@ internal sealed class ArenaInfFile
         // with no @FLOORS header, so @FLOORS is the starting section rather than "none".
         var section = ArenaInfSection.Floors;
 
-        foreach (var line in text.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n'))
+        // The game reads *CEILING's numbers over the file's text, where a search may run on past the
+        // line (ReadCeiling); the lines rejoined with CRLF, the retail files' line end, give it that
+        // text whatever line ends the caller passed, and lineStart is each line's place in it.
+        var lines = text.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n');
+        var crlfText = string.Join("\r\n", lines);
+        var nextLineStart = 0;
+        foreach (var line in lines)
         {
+            var lineStart = nextLineStart;
+            nextLineStart += line.Length + 2;
             if (line.Length == 0)
             {
                 // Blank lines separate groups, and clear any directive waiting for a texture line.
@@ -195,7 +213,7 @@ internal sealed class ArenaInfFile
             switch (section)
             {
                 case ArenaInfSection.Floors:
-                    ParseFloorLine(line);
+                    ParseFloorLine(line, lineStart);
                     break;
                 case ArenaInfSection.Walls:
                     ParseWallLine(line);
@@ -219,7 +237,7 @@ internal sealed class ArenaInfFile
             .OrderBy(t => t.Id)
             .ToList();
 
-        return new ArenaInfFile(name, floors, walls, flats, sounds, texts, flatsNoShow);
+        return new ArenaInfFile(name, floors, walls, flats, sounds, texts, flatsNoShow, ceilings);
 
         void FlushAll()
         {
@@ -230,7 +248,7 @@ internal sealed class ArenaInfFile
             textState.Clear();
         }
 
-        void ParseFloorLine(string line)
+        void ParseFloorLine(string line, int lineStart)
         {
             if (line[0] == '*')
             {
@@ -242,11 +260,13 @@ internal sealed class ArenaInfFile
                         floorState.BoxCapId = ParseLeadingInt(tokens.ElementAtOrDefault(1));
                         break;
                     case "CEILING":
-                        floorState.Ceiling = new ArenaInfCeiling(
-                            ParseLeadingInt(tokens.ElementAtOrDefault(1)),
-                            ParseLeadingInt(tokens.ElementAtOrDefault(2)),
-                            tokens.Count > 3 && tokens[3] == "1");
+                    {
+                        // The game's handler starts reading right after the directive's name.
+                        var ceiling = ReadCeiling(crlfText, lineStart + tokens[0].Length, floors.Count);
+                        ceilings.Add(ceiling);
+                        floorState.Ceiling = ceiling;
                         break;
+                    }
                     case "TOP":
                         // Only in LABRNTH{1,2}.INF; its meaning is undocumented. Recorded, not acted on.
                         floorState.Top = true;
@@ -603,6 +623,69 @@ internal sealed class ArenaInfFile
         return (int)(negative ? -value : value);
     }
 
+    /// <summary>
+    ///     One <c>*CEILING</c> line as ACD.EXE's handler reads it (v1.07 0000:EF7A; read in the B7b verifier's listing,
+    ///     <c>TestOutput/arena-light-walk-re-20261010-verify/out/bv7_listings_v107.txt</c>): three numbers in turn by
+    ///     <see cref="ReadDirectiveNumber" />, each search starting where the last number ended, the third read only when
+    ///     the second does not end at a line feed (0000:EFD3). A number the line does not give reads 0.
+    /// </summary>
+    /// <param name="text">The file's text with CRLF line ends.</param>
+    /// <param name="position">The index just past the directive's name.</param>
+    /// <param name="floorIndex">How many @FLOORS texture lines precede the directive.</param>
+    /// <returns>The directive.</returns>
+    private static ArenaInfCeiling ReadCeiling(string text, int position, int floorIndex)
+    {
+        var (height, afterHeight) = ReadDirectiveNumber(text, position);
+        var (boxScale, afterScale) = ReadDirectiveNumber(text, afterHeight);
+        var third = afterScale < text.Length && text[afterScale] == '\n' ? 0 : ReadDirectiveNumber(text, afterScale).Value;
+        return new ArenaInfCeiling(height, boxScale, third != 0, floorIndex);
+    }
+
+    /// <summary>
+    ///     The game's number reader for directives (v1.07 0000:F06B): from <paramref name="position" /> it passes over every
+    ///     character that is not an ASCII digit and gives 0, leaving the position as it was, when it meets <c>#</c> or a
+    ///     carriage return first; otherwise the token that starts at the digit runs to the first character at or below a
+    ///     space, the C runtime's <c>atoi</c> reads the token's leading digits as a 16-bit value, and the next search starts
+    ///     one past the token's end. So a number that ends its line sends the next search to the line feed, and that search
+    ///     runs on into the following line: a one-number <c>*CEILING</c> takes its second number from the next line (0 or 1
+    ///     in every retail file, too small to scale anything). The end of the text reads as a carriage return.
+    /// </summary>
+    /// <param name="text">The file's text with CRLF line ends.</param>
+    /// <param name="position">Where the search starts.</param>
+    /// <returns>The value and where the next search starts.</returns>
+    private static (int Value, int Next) ReadDirectiveNumber(string text, int position)
+    {
+        var index = position;
+        while (index < text.Length && !char.IsAsciiDigit(text[index]))
+        {
+            if (text[index] is '#' or '\r')
+            {
+                return (0, position);
+            }
+
+            index++;
+        }
+
+        if (index >= text.Length)
+        {
+            return (0, position);
+        }
+
+        var end = index;
+        while (end < text.Length && text[end] > ' ')
+        {
+            end++;
+        }
+
+        var value = 0;
+        for (var digit = index; digit < end && char.IsAsciiDigit(text[digit]); digit++)
+        {
+            value = (value * 10 + (text[digit] - '0')) & 0xFFFF;
+        }
+
+        return (value, end + 1);
+    }
+
     private enum ArenaInfSection
     {
         Floors,
@@ -806,10 +889,22 @@ internal enum ArenaInfVoxelFlags
 }
 
 /// <summary>
-///     A <c>*CEILING</c> declaration: ceiling height, box scale, and whether the level is an
-///     outdoor dungeon. Any of the three may be omitted by the author.
+///     One <c>*CEILING</c> line as ACD.EXE's handler 0000:EF7A reads it (each number by 0000:F06B, 0 when the line gives
+///     none; <c>ArenaInfFile.ReadCeiling</c>). What a level loads with is every line of its .INF run in turn
+///     (<see cref="ArenaVoxelCeiling.Resolve" />).
 /// </summary>
-internal sealed record ArenaInfCeiling(int? Height, int? BoxScale, bool OutdoorDungeon);
+/// <param name="Height">The first number (DGROUP:D80C, the wall height, when above 32; 100 otherwise).</param>
+/// <param name="BoxScale">The second number (scales the 56 raised-platform words when 32 or more).</param>
+/// <param name="FogInterior">
+///     Whether a third number is given and is not 0: DGROUP:CB5C, the fog-interior flag (FOG.LGT, no ceiling pass, a grey
+///     sky band; ELDEN1.INF and MURK1.INF in retail; docs/formats/arena-light-and-walk-20261010.md). Every line clears it
+///     first, so the last line decides.
+/// </param>
+/// <param name="FloorIndex">
+///     How many @FLOORS texture lines precede the line: the game's ceiling texture is the one loaded next (0000:EF85 stores
+///     that slot at DGROUP:CB64 on every line).
+/// </param>
+internal sealed record ArenaInfCeiling(int Height, int BoxScale, bool FogInterior, int FloorIndex);
 
 /// <summary>
 ///     One @FLOORS or @WALLS entry: a texture file plus every directive authored against it.
@@ -832,6 +927,10 @@ internal sealed record ArenaInfVoxelTexture
     /// <summary>*MENU id — an exterior/interior transition (shop and building entrances).</summary>
     public int? MenuId { get; init; }
 
+    /// <summary>
+    ///     The last <c>*CEILING</c> authored before this line since the previous texture line or blank line, as authored; the
+    ///     state a level loads with is every line in the file (<see cref="ArenaInfFile.Ceilings" />).
+    /// </summary>
     public ArenaInfCeiling? Ceiling { get; init; }
 
     public ArenaInfVoxelFlags Flags { get; init; }

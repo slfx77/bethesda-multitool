@@ -321,7 +321,7 @@ internal static class ArenaFlatRules
     /// </summary>
     /// <param name="map1">A MAP1 word of 0x0001..0x7FFF.</param>
     /// <param name="kind">The level's world kind (the platform table row).</param>
-    /// <param name="textures">The level's voxel-texture index (the ceiling and its box scale).</param>
+    /// <param name="textures">The level's voxel-texture index (the ceiling and its box scales).</param>
     /// <param name="platforms">The raised-platform tables.</param>
     /// <returns>The block's top.</returns>
     public static int BlockTop(ushort map1, ArenaMapKind kind, ArenaInfVoxelTextures textures,
@@ -336,8 +336,8 @@ internal static class ArenaFlatRules
             return CeilingHeight(textures.Ceiling.Height);
         }
 
-        return platforms.Height(kind, high & 0x07, textures.Ceiling.BoxScale) +
-               platforms.Thickness(kind, (high >> 3) & 0x0F, textures.Ceiling.BoxScale);
+        return platforms.Height(kind, high & 0x07, textures.Ceiling.BoxScales) +
+               platforms.Thickness(kind, (high >> 3) & 0x0F, textures.Ceiling.BoxScales);
     }
 
     /// <summary>

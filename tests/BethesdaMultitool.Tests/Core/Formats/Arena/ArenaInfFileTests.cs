@@ -79,7 +79,7 @@ public class ArenaInfFileTests
     }
 
     [Fact]
-    public void ParseText_CeilingDirective_ReadsHeightScaleAndOutdoorFlag()
+    public void ParseText_CeilingDirective_ReadsHeightScaleAndFogFlag()
     {
         var inf = ArenaInfFile.ParseText("@FLOORS\n*CEILING 135 346 1\nfloora.set #4\n", "T.INF");
 
@@ -90,8 +90,9 @@ public class ArenaInfFileTests
         Assert.NotNull(ceiling);
         Assert.Equal(135, ceiling.Height);
         Assert.Equal(346, ceiling.BoxScale);
-        Assert.True(ceiling.OutdoorDungeon);
-        Assert.Same(ceiling, inf.Ceiling);
+        Assert.True(ceiling.FogInterior);
+        Assert.Equal(0, ceiling.FloorIndex);
+        Assert.Same(ceiling, Assert.Single(inf.Ceilings));
     }
 
     [Fact]

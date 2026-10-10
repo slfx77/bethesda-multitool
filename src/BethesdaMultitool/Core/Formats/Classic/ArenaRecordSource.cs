@@ -253,11 +253,18 @@ internal static class ArenaRecordSource
             fields["FlatsNoShow"] = true;
         }
 
-        if (inf.Ceiling is { } ceiling)
+        if (inf.Ceilings.Count > 0)
         {
+            // What the level loads with: every *CEILING line run in turn, as the game's handler runs them
+            // (ArenaVoxelCeiling), so RD1.INF reads 100 high with its 282 scale, not its first line alone.
+            var ceiling = ArenaInfVoxelTextures.FromInf(inf).Ceiling;
             fields["CeilingHeight"] = ceiling.Height;
-            fields["CeilingBoxScale"] = ceiling.BoxScale;
-            fields["OutdoorDungeon"] = ceiling.OutdoorDungeon;
+            fields["CeilingBoxScale"] = ceiling.BoxScales.Count == 0 ? null : string.Join(", ", ceiling.BoxScales);
+            fields["FogInterior"] = ceiling.FogInterior;
+            if (inf.Ceilings.Count > 1)
+            {
+                fields["CeilingDirectives"] = inf.Ceilings.Count;
+            }
         }
 
         var menuIds = inf.Walls.Where(w => w.MenuId is not null).Select(w => w.MenuId!.Value).Distinct().Order()
