@@ -130,10 +130,21 @@ internal sealed record ArenaSceneAssembly(
     ArenaInfVoxelTextures Textures,
     ArenaMapKind Kind)
 {
-    /// <summary>The distinct .INF texture slots the geometry references, in first-use order.</summary>
+    /// <summary>The distinct .INF texture slots the geometry draws opaque, in first-use order.</summary>
     public IEnumerable<int> UsedSlots => Mesh.SubMeshes
         .Select(s => s.TextureRecord)
-        .Where(r => r != ArenaSceneAssembler.MissingTextureRecord && !ArenaChasmSurfaces.IsSurfaceRecord(r))
+        .Where(r => r != ArenaSceneAssembler.MissingTextureRecord && !ArenaChasmSurfaces.IsSurfaceRecord(r) &&
+                    !ArenaSceneAssembler.IsKeyedRecord(r))
+        .Distinct();
+
+    /// <summary>
+    ///     The distinct .INF texture slots the geometry draws with palette index 0 transparent
+    ///     (<see cref="ArenaSceneAssembler.KeyedRecordBase" />), in first-use order.
+    /// </summary>
+    public IEnumerable<int> UsedKeyedSlots => Mesh.SubMeshes
+        .Select(s => s.TextureRecord)
+        .Where(ArenaSceneAssembler.IsKeyedRecord)
+        .Select(ArenaSceneAssembler.KeyedSlot)
         .Distinct();
 
     /// <summary>The distinct chasm surface records the geometry references (<see cref="ArenaChasmSurfaces" />), in first-use order.</summary>
@@ -194,12 +205,23 @@ internal sealed record ArenaSceneAssembly(
 ///     </para>
 ///     <para>
 ///         <b>Heights.</b> A wall is <c>*CEILING/128</c> voxels tall (100/128 = 0.78 when the
-///         .INF gives none). MAP2 storeys stack above that, each one wall-height, 1..4 of them by
-///         the voxel's 0x80 / 0x8000 bits. ⚠ The reference's <c>getMap2VoxelHeight</c> tests 0x80
-///         BEFORE the combined 0x8080, so its 4-storey branch is unreachable and a 0x8080 voxel
-///         renders 2 high there; this assembler reads 0x8080 as 4, the reading the reference's own
-///         comment describes and the only one under which the 1,647 retail voxels that set BOTH
-///         bits mean something. Not settled by data — recorded as a choice.
+///         .INF gives none). MAP2 storeys are the game's (read from ACD.EXE 2026-10-09,
+///         <c>docs/formats/arena-texture-directions-20261009.md</c>): drawn only outdoors, each 99 units
+///         tall from 99 up, 1..4 of them by the voxel's 0x80 / 0x8000 bits (0x8080 gives 4; the
+///         reference's <c>getMap2VoxelHeight</c> tests 0x80 first and draws it 2 high), texture
+///         low &amp; 0x3F. Raised platforms take <see cref="ArenaRaisedPlatformTable" />'s heights and
+///         thicknesses as the game loads them.
+///     </para>
+///     <para>
+///         <b>Textures</b> (the same doc, investigator and verifier): image column 0 lies at a wall face's
+///         left edge seen from outside and row 0 at its top; an edge plate's column 0 is at the plate's
+///         west (N), south (W), west outside / east inside (S) or north (E) end, so three of its outward
+///         faces read mirrored, as the game shows them; a closed door is the voxel's four wall faces; a
+///         floor, an interior ceiling and a platform underside lay image rows WEST and columns SOUTH with
+///         texel (0, 0) at the cell's north-east corner, a platform top and a block's cap rows west and
+///         columns NORTH from the south-east corner; a platform side shows the 4 (t + 1) rows the game's
+///         tables pick (<see cref="RaisedPlatformSideRows" />), and its underside the <c>*BOXCAP</c> texture
+///         two units above its bottom.
 ///     </para>
 /// </summary>
 internal static class ArenaSceneAssembler
@@ -215,6 +237,40 @@ internal static class ArenaSceneAssembler
     ///     .INF slot; the archive only keeps them apart from a real XnGine (archive, record).
     /// </summary>
     public const int TextureArchive = 0x0A;
+
+    /// <summary>
+    ///     The first record of a face drawn with palette index 0 TRANSPARENT: record = base + slot. ACD.EXE skips texel 0
+    ///     whenever DGROUP:BA7F is non-zero (`test byte [BA7F], 0xFF` at 0000:B8BA, B909, B9ED, BA5E), which it sets for a
+    ///     transparent wall (0000:CD0B), a door (CD6B), a raised platform's sides (CF09) and an edge plate (CD58, then 2 and
+    ///     1 at CF53 and D28A); solid walls, MAP2 storeys, diagonals, floors, ceilings and caps draw it
+    ///     (docs/formats/arena-texture-directions-20261009.md).
+    /// </summary>
+    public const int KeyedRecordBase = 0x4000;
+
+    /// <summary>The slots a keyed record can name: every .INF lists fewer.</summary>
+    private const int KeyedRecordSpan = 0x1000;
+
+    /// <summary>Whether a record draws its slot with palette index 0 transparent (<see cref="KeyedRecordBase" />).</summary>
+    /// <param name="record">An assembly record.</param>
+    /// <returns>True for a keyed record.</returns>
+    public static bool IsKeyedRecord(int record)
+    {
+        return record is >= KeyedRecordBase and < KeyedRecordBase + KeyedRecordSpan;
+    }
+
+    /// <summary>The slot a keyed record draws (<see cref="IsKeyedRecord" />).</summary>
+    /// <param name="record">A keyed record.</param>
+    /// <returns>The slot.</returns>
+    public static int KeyedSlot(int record)
+    {
+        return record - KeyedRecordBase;
+    }
+
+    /// <summary>The keyed record of a slot; the missing-texture record stays as it is.</summary>
+    private static int Keyed(int slot)
+    {
+        return slot == MissingTextureRecord ? slot : KeyedRecordBase + slot;
+    }
 
     /// <summary>Record used for a face whose texture could not be resolved.</summary>
     public const int MissingTextureRecord = 0x7FFF;
@@ -234,6 +290,12 @@ internal static class ArenaSceneAssembler
     /// <summary>The eye height the walker keeps above its feet, in native units (<c>ArenaVoxelCollision.EyeHeight</c>).</summary>
     private const float WalkerEyeHeight = 60f;
 
+    /// <summary>How far above a raised platform's bottom the game draws its underside, in native units (0000:CBB4..CBC8).</summary>
+    private const float PlatformUndersideLift = 2f;
+
+    /// <summary>A city platform side's row offset per height index: ACD.EXE's CC74 city row &amp; 63 (0000:CE61..CEC6).</summary>
+    private static readonly int[] CitySideRowOffsets = [0, 16, 32, 48, 36, 8, 44, 16];
+
     /// <summary>Classifies a MAP1 voxel id.</summary>
     public static ArenaVoxelKind Classify(ushort map1)
     {
@@ -244,9 +306,10 @@ internal static class ArenaSceneAssembler
 
         if ((map1 & 0x8000) == 0)
         {
-            var msb = (map1 & 0x7F00) >> 8;
-            var lsb = map1 & 0x7F;
-            return msb == lsb ? ArenaVoxelKind.Wall : ArenaVoxelKind.RaisedPlatform;
+            // ACD.EXE compares the WHOLE low and high bytes (the classifier 0000:CF20 and the neighbor test 0000:CCC3..CCCA);
+            // a 7-bit compare also called 19 retail words walls whose low byte sets bit 7 (a *BOXCAP index of 8 or more;
+            // BLANK.MIF's 0x0080 among them), which the game draws as raised platforms.
+            return (map1 & 0xFF) == map1 >> 8 ? ArenaVoxelKind.Wall : ArenaVoxelKind.RaisedPlatform;
         }
 
         return (map1 >> 12) switch
@@ -276,13 +339,6 @@ internal static class ArenaSceneAssembler
         }
 
         return low ? 2 : 1;
-    }
-
-    /// <summary>True when a MAP1 voxel blocks movement across the voxel, for door orientation.</summary>
-    public static bool Blocks(ArenaVoxelKind kind)
-    {
-        return kind is ArenaVoxelKind.Wall or ArenaVoxelKind.RaisedPlatform or ArenaVoxelKind.Diagonal
-            or ArenaVoxelKind.TransparentWall or ArenaVoxelKind.Door or ArenaVoxelKind.Edge;
     }
 
     /// <summary>The FLOR texture id of a floor word: its high byte.</summary>
@@ -340,7 +396,7 @@ internal static class ArenaSceneAssembler
         return Math.Max(0, (map1 & 0x003F) - 1);
     }
 
-    /// <summary>The texture id a door's plate draws with: the word's low six bits, less one.</summary>
+    /// <summary>The texture id a door's faces draw with: the word's low six bits, less one.</summary>
     /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.Door" />.</param>
     /// <returns>The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it.</returns>
     public static int DoorTextureId(ushort map1)
@@ -380,7 +436,7 @@ internal static class ArenaSceneAssembler
         };
     }
 
-    /// <summary>The texture id a MAP2 storey draws with: the word's low seven bits, less one.</summary>
+    /// <summary>The texture id a MAP2 storey draws with: the word's low six bits, less one (ACD.EXE 0000:CF2C).</summary>
     /// <param name="map2">A MAP2 word.</param>
     /// <returns>
     ///     The id, before <see cref="ArenaInfVoxelTextures.ResolveIndex" /> wraps and bounds it; negative when the texture
@@ -388,7 +444,36 @@ internal static class ArenaSceneAssembler
     /// </returns>
     public static int Map2TextureId(ushort map2)
     {
-        return (map2 & 0x007F) - 1;
+        return (map2 & 0x003F) - 1;
+    }
+
+    /// <summary>The height of one MAP2 storey in native units, and of the first storey's bottom (ACD.EXE 0000:D22B).</summary>
+    public const float Map2StoreyHeight = 99f;
+
+    /// <summary>Whether a world draws its MAP2 plane: only outdoors (ACD.EXE tests C398 &amp; 4 at 0000:CA73).</summary>
+    /// <param name="kind">The level's world kind.</param>
+    /// <returns>True for a city or the wilderness.</returns>
+    public static bool DrawsMap2(ArenaMapKind kind)
+    {
+        return kind != ArenaMapKind.Interior;
+    }
+
+    /// <summary>
+    ///     The span a MAP2 voxel's storeys fill, in native units above the floor: from <see cref="Map2StoreyHeight" /> up,
+    ///     one storey height per storey (<see cref="Map2Height" />); null when the world draws no MAP2 or the word's texture
+    ///     byte is 0. The one rule the mesher builds storeys with and the walk collision blocks on.
+    /// </summary>
+    /// <param name="map2">A MAP2 word.</param>
+    /// <param name="kind">The level's world kind.</param>
+    /// <returns>The bottom and top, or null.</returns>
+    public static (float Bottom, float Top)? Map2Span(ushort map2, ArenaMapKind kind)
+    {
+        if (map2 == 0 || !DrawsMap2(kind) || Map2TextureId(map2) < 0)
+        {
+            return null;
+        }
+
+        return (Map2StoreyHeight, Map2StoreyHeight * (Map2Height(map2) + 1));
     }
 
     /// <summary>The slot a raised platform's top draws with: the .INF's <c>*BOXCAP</c> of the word's bits 4 to 7.</summary>
@@ -446,9 +531,9 @@ internal static class ArenaSceneAssembler
 
     /// <summary>
     ///     The base offset and the thickness, in voxels, of a raised platform: the MAP1 high byte is <c>0tttthhh</c>, and
-    ///     the two indices pick a height and a box size from <paramref name="platforms" /> (the box size after the .INF's
-    ///     box scale where the game applies one). The one rule <see cref="Assemble" /> builds platforms with and the world
-    ///     viewer's walk collision samples.
+    ///     the two indices pick a height and a thickness from <paramref name="platforms" /> as the game loads them for the
+    ///     world and the .INF's box scale (<see cref="ArenaRaisedPlatformTable.Height" />). The one rule
+    ///     <see cref="Assemble" /> builds platforms with and the world viewer's walk collision samples.
     /// </summary>
     /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.RaisedPlatform" />.</param>
     /// <param name="kind">The level's world kind, which picks the table row.</param>
@@ -462,8 +547,34 @@ internal static class ArenaSceneAssembler
         var msb = (map1 & 0x7F00) >> 8;
         var heightIndex = msb & 0x07;
         var thicknessIndex = (msb & 0x78) >> 3;
-        return (platforms.Height(kind, heightIndex) / ArenaUnitsPerVoxel,
+        return (platforms.Height(kind, heightIndex, boxScale) / ArenaUnitsPerVoxel,
             platforms.Thickness(kind, thicknessIndex, boxScale) / ArenaUnitsPerVoxel);
+    }
+
+    /// <summary>
+    ///     The texel rows a raised platform's sides show, top to bottom (ACD.EXE 0000:CE61..CEC6): 4 (t + 1) rows ending at
+    ///     row 64 less an offset of 8h in an interior, 0, 16, 32, 48, 36, 8, 44 or 16 (h = 0..7) in a city and (8h + 4) &amp; 63
+    ///     in the wilderness, whatever the platform's drawn height (never scaled by <c>*CEILING</c>). The first row may be
+    ///     negative: the game then reads the previous texture column's last rows, which a repeating sampler approximates
+    ///     with the face's own column (docs/formats/arena-texture-directions-20261009.md section 4).
+    /// </summary>
+    /// <param name="map1">A MAP1 word <see cref="Classify" /> reads as <see cref="ArenaVoxelKind.RaisedPlatform" />.</param>
+    /// <param name="kind">The level's world kind.</param>
+    /// <returns>The first and the last-plus-one row, in texels.</returns>
+    public static (float Top, float Bottom) RaisedPlatformSideRows(ushort map1, ArenaMapKind kind)
+    {
+        var msb = (map1 & 0x7F00) >> 8;
+        var heightIndex = msb & 0x07;
+        var thicknessIndex = (msb & 0x78) >> 3;
+        var offset = kind switch
+        {
+            ArenaMapKind.Interior => 8 * heightIndex,
+            ArenaMapKind.City => CitySideRowOffsets[heightIndex],
+            _ => (8 * heightIndex + 4) & 63
+        };
+        var rows = 4 * (thicknessIndex + 1);
+        var top = TextureSize - rows - offset;
+        return (top, top + rows);
     }
 
     /// <summary>
@@ -670,7 +781,8 @@ internal static class ArenaSceneAssembler
                 var above = ArenaLevelPlanes.At(ctx.Planes.Map2, ctx.Planes.Width, ctx.Planes.Depth, c, r);
                 if (above == 0 && !(ctx.Kind == ArenaMapKind.Interior && !ctx.Textures.Ceiling.OutdoorDungeon))
                 {
-                    ctx.Quad(slot, Face.Top, c, r, h, h);
+                    // The game's cap texture (*TOP) is undefined in retail; the wall's own stands in, laid as a cap.
+                    ctx.Quad(slot, Face.Top, c, r, h, h, cap: true);
                 }
 
                 return;
@@ -681,12 +793,7 @@ internal static class ArenaSceneAssembler
             case ArenaVoxelKind.TransparentWall:
             {
                 ctx.Census.TransparentWalls++;
-                var slot = ctx.Slot(TransparentWallTextureId(map1));
-                foreach (var face in Context.SideFaces)
-                {
-                    ctx.Quad(slot, face, c, r, 0f, h);
-                }
-
+                EmitWallFaces(ctx, c, r, Keyed(ctx.Slot(TransparentWallTextureId(map1))), h);
                 return;
             }
             case ArenaVoxelKind.Edge:
@@ -711,7 +818,6 @@ internal static class ArenaSceneAssembler
 
         var sideId = RaisedPlatformSideSlot(map1, ctx.Textures);
         var capId = RaisedPlatformCapSlot(map1, ctx.Textures);
-        var underId = ctx.Textures.Ceiling.TextureIndex;
         if (sideId is null || capId is null)
         {
             ctx.Census.MissingPlatformTextures++;
@@ -719,13 +825,7 @@ internal static class ArenaSceneAssembler
 
         var side = sideId ?? MissingTextureRecord;
         var cap = capId ?? MissingTextureRecord;
-        var under = underId ?? 0;
-
-        // The side texture shows the band of its 64 rows the platform's height covers, as the
-        // reference computes it (normalised by the wall height).
-        var scale = ctx.WallHeight;
-        var vTop = MathF.Max(0f, 1f - yOffset / scale - ySize / scale);
-        var vBottom = MathF.Min(vTop + ySize / scale, 1f);
+        var (vTop, vBottom) = RaisedPlatformSideRows(map1, ctx.Kind);
 
         foreach (var face in Context.SideFaces)
         {
@@ -737,20 +837,36 @@ internal static class ArenaSceneAssembler
                 continue;
             }
 
-            ctx.Quad(side, face, c, r, yOffset, top, vTop * TextureSize, vBottom * TextureSize);
+            ctx.Quad(Keyed(side), face, c, r, yOffset, top, vTop, vBottom);
         }
 
-        ctx.Quad(cap, Face.Top, c, r, top, top);
+        ctx.Quad(cap, Face.Top, c, r, top, top, cap: true);
         if (yOffset > 0f)
         {
-            ctx.Quad(under, Face.Bottom, c, r, yOffset, yOffset);
+            // The game draws the underside with the *BOXCAP texture, two units above the bottom (0000:CBB4..CBC8).
+            var under = yOffset + PlatformUndersideLift / ArenaUnitsPerVoxel;
+            ctx.Quad(cap, Face.Bottom, c, r, under, under);
+        }
+    }
+
+    /// <summary>A wall-like voxel's four outward faces, each skipped toward a solid wall (ACD.EXE 0000:CCC3..CCDD).</summary>
+    private static void EmitWallFaces(Context ctx, int c, int r, int slot, float height)
+    {
+        foreach (var face in Context.SideFaces)
+        {
+            var (nc, nr) = Neighbour(c, r, face);
+            if (Classify(ArenaLevelPlanes.At(ctx.Planes.Map1, ctx.Planes.Width, ctx.Planes.Depth, nc, nr)) !=
+                ArenaVoxelKind.Wall)
+            {
+                ctx.Quad(slot, face, c, r, 0f, height);
+            }
         }
     }
 
     private static void EmitEdge(Context ctx, int c, int r, ushort map1)
     {
         ctx.Census.Edges++;
-        var slot = ctx.Slot(EdgeTextureId(map1));
+        var slot = Keyed(ctx.Slot(EdgeTextureId(map1)));
         var baseOffset = (map1 & 0x0E00) >> 9;
         var fullOffset = ctx.Kind == ArenaMapKind.Interior ? baseOffset * 8 : baseOffset * 32 - 8;
         var yOffset = fullOffset / ArenaUnitsPerVoxel;
@@ -767,33 +883,29 @@ internal static class ArenaSceneAssembler
             _ => Face.East
         };
 
-        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight);
-        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight, inward: true);
+        // ACD.EXE keys the plate's u origin on the dispatcher's row-pass face (0000:D27A, D2E6..D2F7): column 0 lies at
+        // the N plate's west end (its inner side read from the plate's own row; from rows further south, the east end,
+        // which this keeps: one view-dependent side), the W plate's south end, the S plate's west end outside and east
+        // end inside, the E plate's north end. So three outward faces read mirrored and three inward ones read right.
+        var (mirrorOutward, mirrorInward) = face switch
+        {
+            Face.North => (true, false),
+            Face.West => (true, true),
+            Face.South => (false, true),
+            _ => (true, true)
+        };
+        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight, mirrorU: mirrorOutward);
+        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight, inward: true, mirrorU: mirrorInward);
     }
 
     private static void EmitDoor(Context ctx, int c, int r, ushort map1)
     {
         ctx.Census.Doors++;
-        var slot = ctx.Slot(DoorTextureId(map1));
 
-        // The plate lies in the plane of the wall run it closes: walls north and south mean the
-        // run is along the row axis, so the plate spans z at mid-x. Retail: 2,172 of 2,495 doors
-        // sit in such a run; the rest default to the row-axis plate.
-        var n = Blocks(Classify(ArenaLevelPlanes.At(ctx.Planes.Map1, ctx.Planes.Width, ctx.Planes.Depth, c, r - 1)));
-        var s = Blocks(Classify(ArenaLevelPlanes.At(ctx.Planes.Map1, ctx.Planes.Width, ctx.Planes.Depth, c, r + 1)));
-        var e = Blocks(Classify(ArenaLevelPlanes.At(ctx.Planes.Map1, ctx.Planes.Width, ctx.Planes.Depth, c + 1, r)));
-        var wst = Blocks(Classify(ArenaLevelPlanes.At(ctx.Planes.Map1, ctx.Planes.Width, ctx.Planes.Depth, c - 1, r)));
-        var alongRows = !(e && wst && !(n && s));
-
-        var h = ctx.WallHeight;
-        if (alongRows)
-        {
-            ctx.DiagonalOrPlate(slot, c, r, 0.5f, 0f, 0.5f, 1f, 0f, h);
-        }
-        else
-        {
-            ctx.DiagonalOrPlate(slot, c, r, 0f, 0.5f, 1f, 0.5f, 0f, h);
-        }
+        // A closed door is the voxel's four outer faces, exactly a solid wall's (ACD.EXE 0000:CD60..CE32 goes to the
+        // wall path 0000:CF20 with the dispatcher's faces; no plate, no orientation). Its opening animations are not
+        // drawn: a static scene shows every door closed.
+        EmitWallFaces(ctx, c, r, Keyed(ctx.Slot(DoorTextureId(map1))), ctx.WallHeight);
     }
 
     private static void EmitDiagonal(Context ctx, int c, int r, ushort map1)
@@ -817,7 +929,7 @@ internal static class ArenaSceneAssembler
     private static void EmitMap2(Context ctx, int c, int r)
     {
         var map2 = ArenaLevelPlanes.At(ctx.Planes.Map2, ctx.Planes.Width, ctx.Planes.Depth, c, r);
-        if (map2 == 0)
+        if (map2 == 0 || !DrawsMap2(ctx.Kind))
         {
             return;
         }
@@ -834,7 +946,7 @@ internal static class ArenaSceneAssembler
         ctx.Census.UpperStoreys++;
         ctx.Census.MaxStoreys = Math.Max(ctx.Census.MaxStoreys, storeys);
 
-        var h = ctx.WallHeight;
+        const float h = Map2StoreyHeight / ArenaUnitsPerVoxel;
         for (var k = 0; k < storeys; k++)
         {
             var y0 = h * (k + 1);
@@ -843,7 +955,7 @@ internal static class ArenaSceneAssembler
             {
                 var (nc, nr) = Neighbour(c, r, face);
                 var neighbour = ArenaLevelPlanes.At(ctx.Planes.Map2, ctx.Planes.Width, ctx.Planes.Depth, nc, nr);
-                var neighbourStoreys = neighbour == 0 || (neighbour & 0x7F) == 0 ? 0 : Map2Height(neighbour);
+                var neighbourStoreys = Map2Span(neighbour, ctx.Kind) is null ? 0 : Map2Height(neighbour);
                 if (neighbourStoreys <= k)
                 {
                     ctx.Quad(slot, face, c, r, y0, y1);
@@ -851,7 +963,7 @@ internal static class ArenaSceneAssembler
             }
         }
 
-        ctx.Quad(slot, Face.Top, c, r, h * (storeys + 1), h * (storeys + 1));
+        ctx.Quad(slot, Face.Top, c, r, h * (storeys + 1), h * (storeys + 1), cap: true);
     }
 
     /// <summary>The neighbouring voxel across a side face, in index space.</summary>
@@ -933,8 +1045,16 @@ internal static class ArenaSceneAssembler
         ///     the voxel instead of out of it; <paramref name="isCeiling" /> lists it as a face of the
         ///     interior ceiling (<see cref="ArenaSceneAssembly.CeilingQuads" />).
         /// </summary>
+        /// <summary>
+        ///     Emits one face of the voxel at (c, r): a side face from <paramref name="y0" /> to <paramref name="y1" /> with
+        ///     image column 0 at its left edge seen from outside and rows <paramref name="v0" /> (top) to
+        ///     <paramref name="v1" /> (bottom), or a horizontal face at <paramref name="y0" /> laid as ACD.EXE lays it
+        ///     (docs/formats/arena-texture-directions-20261009.md): a floor, a ceiling and an underside with image rows
+        ///     running west and columns south from the north-east corner, a <paramref name="cap" /> (a platform top, a block's
+        ///     or MAP2 cap) with rows west and columns north from the south-east corner.
+        /// </summary>
         public void Quad(int slot, Face face, int c, int r, float y0, float y1, float v0 = 0f, float v1 = TextureSize,
-            bool inward = false, bool isCeiling = false)
+            bool inward = false, bool isCeiling = false, bool cap = false, bool mirrorU = false)
         {
             var x0 = Planes.Width - 1 - c;
             var x1 = Planes.Width - c;
@@ -969,15 +1089,25 @@ internal static class ArenaSceneAssembler
                     (ua, ub, uc, ud) = (new Vector2(0, v1), new Vector2(t, v1), new Vector2(t, v0), new Vector2(0, v0));
                     break;
                 case Face.Top:
+                    // Corners SW, SE, NE, NW.
                     (a, b, cc, dd) = (new Vector3(x0, y0, z1), new Vector3(x1, y0, z1), new Vector3(x1, y0, z0), new Vector3(x0, y0, z0));
                     n = Vector3.UnitY;
-                    (ua, ub, uc, ud) = (new Vector2(0, t), new Vector2(t, t), new Vector2(t, 0), new Vector2(0, 0));
+                    (ua, ub, uc, ud) = cap
+                        ? (new Vector2(0, t), new Vector2(0, 0), new Vector2(t, 0), new Vector2(t, t))
+                        : (new Vector2(t, t), new Vector2(t, 0), new Vector2(0, 0), new Vector2(0, t));
                     break;
                 default:
+                    // Corners NW, NE, SE, SW.
                     (a, b, cc, dd) = (new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), new Vector3(x0, y0, z1));
                     n = -Vector3.UnitY;
-                    (ua, ub, uc, ud) = (new Vector2(0, 0), new Vector2(t, 0), new Vector2(t, t), new Vector2(0, t));
+                    (ua, ub, uc, ud) = (new Vector2(0, t), new Vector2(0, 0), new Vector2(t, 0), new Vector2(t, t));
                     break;
+            }
+
+            if (mirrorU)
+            {
+                (ua, ub, uc, ud) = (new Vector2(t - ua.X, ua.Y), new Vector2(t - ub.X, ub.Y), new Vector2(t - uc.X, uc.Y),
+                    new Vector2(t - ud.X, ud.Y));
             }
 
             if (inward)
@@ -1011,8 +1141,8 @@ internal static class ArenaSceneAssembler
         /// <summary>
         ///     Emits a vertical, double-sided plate inside the voxel at (c, r) from fractional
         ///     index-space point (<paramref name="ca" />, <paramref name="ra" />) to
-        ///     (<paramref name="cb" />, <paramref name="rb" />), spanning y0..y1. Used for doors
-        ///     and diagonal walls.
+        ///     (<paramref name="cb" />, <paramref name="rb" />), spanning y0..y1: a diagonal wall, image column 0
+        ///     at its first point from both sides, as ACD.EXE draws it.
         /// </summary>
         public void DiagonalOrPlate(int slot, int c, int r, float ca, float ra, float cb, float rb, float y0, float y1)
         {

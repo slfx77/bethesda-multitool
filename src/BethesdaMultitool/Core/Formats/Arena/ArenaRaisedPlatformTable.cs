@@ -1,8 +1,8 @@
 // Ported from OpenTESArena (MIT License), https://github.com/afritz1/OpenTESArena
-//   OpenTESArena/src/Assets/ExeData.cpp ExeDataRaisedPlatforms::init (the 56-word BoxArrays split
-//   into interior/city/wild heights and interior/city thicknesses) and data/text/aExeStrings.txt
-//   ([RaisedPlatforms] BoxArrays=0x48206, BoxArraysCopy=0x48276). License texts are collected
-//   centrally in THIRD_PARTY_LICENSES.
+//   OpenTESArena/src/Assets/ExeData.cpp ExeDataRaisedPlatforms::init (the 56-word BoxArrays) and
+//   data/text/aExeStrings.txt ([RaisedPlatforms] BoxArrays=0x48206, BoxArraysCopy=0x48276). License
+//   texts are collected centrally in THIRD_PARTY_LICENSES. How the words are indexed and scaled
+//   follows ACD.EXE instead (2026-10-09), where the two differ (see the class remarks).
 
 using System.Buffers.Binary;
 
@@ -30,9 +30,19 @@ internal enum ArenaMapKind
 ///         of an unpacked executable at the reference's offsets, accepting the read only when the
 ///         game's own second copy of the array (kept to restore the globals it scales in place)
 ///         is byte-identical to the first — the content check a bare offset would otherwise lack.
-///         Retail (measured 2026-09-08 on the Steam v1.06 A.EXE): interior heights 0,12,..87 in
-///         steps of 12.5; city heights 0,16,32,48,100,200,300,400; wilderness heights 0..112 by 16;
-///         interior thicknesses 6..100 by 6.25; city thicknesses 0..120 by 8.
+///         Retail (measured 2026-09-08 on the Steam v1.06 A.EXE): words 0..7 heights 0,12,..87 in
+///         steps of 12.5; 8..15 0,16,32,48,100,200,300,400; 16..23 0..112 by 16; 24..39 6..100 by 6.25;
+///         40..55 0..120 by 8.
+///     </para>
+///     <para>
+///         ⚑ How the game uses them is READ and EMULATED from ACD.EXE (investigator and verifier, 2026-10-09;
+///         docs/formats/arena-texture-directions-20261009.md section 3): every level reloads the 56 words, and the
+///         wilderness makes each (w x 192) &gt;&gt; 8 (0000:EC22); a <c>*CEILING</c> second number n of 32 or more then makes
+///         each (w x n) &gt;&gt; 8, in every world (0000:EFAE), both truncated as the game's <c>mul</c> / <c>shrd</c>. A
+///         platform's bottom is word h (interior), 8 + h (city) or 16 + h (wilderness); its thickness word 24 + t in
+///         interiors AND cities and 40 + t in the wilderness. ⛔ The reference gave cities words 40 + t, the wilderness a
+///         fixed 32 x scale / 256, and scaled only interior thicknesses: city platforms were up to 20 units off, wilderness
+///         ones wrong in both height and thickness.
 ///     </para>
 /// </summary>
 internal sealed class ArenaRaisedPlatformTable
@@ -46,11 +56,11 @@ internal sealed class ArenaRaisedPlatformTable
     /// <summary>Words in the table.</summary>
     public const int WordCount = 56;
 
-    /// <summary>The box size the wilderness uses before its scale (the reference's constant).</summary>
-    public const int WildernessBoxSize = 32;
+    /// <summary>The scale every word takes in the wilderness, applied as (w x 192) &gt;&gt; 8 (ACD.EXE 0000:EC22).</summary>
+    public const int WildernessScale = 192;
 
-    /// <summary>The scale the wilderness assumes when the .INF gives none.</summary>
-    public const int WildernessDefaultBoxScale = 192;
+    /// <summary>The smallest <c>*CEILING</c> second number that scales the words (ACD.EXE 0000:EFAE).</summary>
+    public const int MinimumBoxScale = 32;
 
     private static readonly ushort[] RetailWords =
     [
@@ -102,35 +112,59 @@ internal sealed class ArenaRaisedPlatformTable
         return new ArenaRaisedPlatformTable(words);
     }
 
-    /// <summary>Base offset (Arena units above the floor) for a platform's 3-bit height index.</summary>
-    public int Height(ArenaMapKind kind, int heightIndex)
+    /// <summary>
+    ///     A platform's bottom (Arena units above the floor) for its 3-bit height index: word h, 8 + h or 16 + h by world, as
+    ///     the level loads the words (see the class remarks).
+    /// </summary>
+    /// <param name="kind">The level's world kind.</param>
+    /// <param name="heightIndex">The MAP1 high byte's bits 0..2.</param>
+    /// <param name="boxScale">The .INF's <c>*CEILING</c> second number, or null.</param>
+    /// <returns>The bottom.</returns>
+    public int Height(ArenaMapKind kind, int heightIndex, int? boxScale)
     {
         var index = heightIndex & 0x7;
-        return kind switch
+        return Loaded(kind switch
         {
-            ArenaMapKind.Interior => _words[index],
-            ArenaMapKind.City => _words[8 + index],
-            _ => _words[16 + index]
-        };
+            ArenaMapKind.Interior => index,
+            ArenaMapKind.City => 8 + index,
+            _ => 16 + index
+        }, kind, boxScale);
     }
 
     /// <summary>
-    ///     Box size (Arena units) for a platform's 4-bit thickness index, after the .INF's box
-    ///     scale where the game applies one: interiors scale by <c>boxScale/256</c> only when the
-    ///     .INF gives a scale; the wilderness always scales its fixed 32 by the scale or 192.
+    ///     A platform's thickness (Arena units) for its 4-bit thickness index: word 24 + t in an interior or a city, 40 + t in
+    ///     the wilderness, as the level loads the words (see the class remarks).
     /// </summary>
+    /// <param name="kind">The level's world kind.</param>
+    /// <param name="thicknessIndex">The MAP1 high byte's bits 3..6.</param>
+    /// <param name="boxScale">The .INF's <c>*CEILING</c> second number, or null.</param>
+    /// <returns>The thickness.</returns>
     public int Thickness(ArenaMapKind kind, int thicknessIndex, int? boxScale)
     {
         var index = thicknessIndex & 0xF;
-        switch (kind)
+        return Loaded(kind == ArenaMapKind.Wilderness ? 40 + index : 24 + index, kind, boxScale);
+    }
+
+    /// <summary>One word as a level loads it: the wilderness scale, then the .INF's box scale of 32 or more.</summary>
+    private int Loaded(int word, ArenaMapKind kind, int? boxScale)
+    {
+        var value = (uint)_words[word];
+        if (kind == ArenaMapKind.Wilderness)
         {
-            case ArenaMapKind.Interior:
-                var size = _words[24 + index];
-                return boxScale is { } scale ? size * scale / 256 : size;
-            case ArenaMapKind.City:
-                return _words[40 + index];
-            default:
-                return WildernessBoxSize * (boxScale ?? WildernessDefaultBoxScale) / 256;
+            value = Scale(value, WildernessScale);
         }
+
+        if (boxScale is { } scale && (ushort)scale >= MinimumBoxScale)
+        {
+            value = Scale(value, (ushort)scale);
+        }
+
+        return (int)value;
+    }
+
+    /// <summary>The game's <c>mul bx</c> then <c>shrd ax, dx, 8</c>: the 32-bit product shifted right 8, its low word kept.</summary>
+    private static uint Scale(uint word, uint scale)
+    {
+        return (word * scale >> 8) & 0xFFFF;
     }
 }

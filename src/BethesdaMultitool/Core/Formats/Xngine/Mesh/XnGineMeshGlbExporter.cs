@@ -14,7 +14,11 @@ namespace BethesdaMultitool.Core.Formats.Xngine.Mesh;
 ///     <paramref name="Name" /> names the GLB material (a Battlespire BSI stem such as
 ///     <c>wall35</c>); without one the material is named by its (archive, record) pair.
 /// </summary>
-internal sealed record XnGineTexturePng(byte[] Png, int Width, int Height, string? Name = null);
+internal sealed record XnGineTexturePng(byte[] Png, int Width, int Height, string? Name = null)
+{
+    /// <summary>Whether the material masks the image's alpha (a cutout at 0.5) rather than drawing it opaque.</summary>
+    public bool AlphaMask { get; init; }
+}
 
 /// <summary>One placed copy of a mesh: the mesh and its transform in the game's Y-down space.</summary>
 internal sealed record XnGineMeshInstance(XnGineTriangleMesh Mesh, Matrix4x4 Transform, string Name);
@@ -209,6 +213,10 @@ internal static class XnGineMeshGlbExporter
         if (texture is not null)
         {
             material.WithBaseColor(ImageBuilder.From(new MemoryImage(texture.Png)));
+            if (texture.AlphaMask)
+            {
+                material.WithAlpha(SharpGLTF.Materials.AlphaMode.MASK, 0.5f);
+            }
         }
 
         return material;

@@ -170,9 +170,9 @@ internal sealed class ArenaVoxelCollision : ICameraCollisionProvider
                 }
 
                 var map2 = ArenaLevelPlanes.At(planes.Map2, _width, _depth, column, row);
-                if ((map2 & 0x007F) != 0)
+                if (ArenaSceneAssembler.Map2Span(map2, kind) is { } storeys)
                 {
-                    AddSpan(cell, WallHeight, WallHeight * (ArenaSceneAssembler.Map2Height(map2) + 1));
+                    AddSpan(cell, storeys.Bottom, storeys.Top);
                 }
 
                 _ceiling[cell] = interiorCeiling && map1Kind != ArenaVoxelKind.Wall;

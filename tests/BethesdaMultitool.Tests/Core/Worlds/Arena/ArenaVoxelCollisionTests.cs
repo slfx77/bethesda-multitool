@@ -9,13 +9,14 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 /// <summary>
 ///     Walk collision from the voxel planes (<see cref="ArenaVoxelCollision" />) over a 4 x 3 city level with a known
 ///     wall, floor and ceiling. Heights are the assembler's, pinned here from their sources: the default wall height 100
-///     (no <c>*CEILING</c>), the retail city platform tables (height index 2 = 32, thickness index 3 = 24, A.EXE's
-///     BoxArrays), a one-storey MAP2 arch from 100 to 200, and a wet chasm whose walking floor is -110 in a city: ACD.EXE's
+///     (no <c>*CEILING</c>), the retail platform words as ACD.EXE loads them for a city (height index 2 = 32, thickness
+///     index 3 = 25 from the interior row the city takes), a one-storey MAP2 arch from 99 to 198 (ACD.EXE's 99-unit
+///     storeys), and a wet chasm whose walking floor is -110 in a city: ACD.EXE's
 ///     swimming eye there, 50 below the floor (0000:FA06..FA5F), less the eye height 60.
 /// </summary>
 /// <remarks>
 ///     Voxel centers (column c, row r): X = 128 (4 - c - 1/2), so column 0 is X 448 and column 3 is X 64; Z = 128 (r + 1/2).
-///     The layout: a wall at (0, 0); a platform from 32 to 56 at (1, 0) (MAP1 0x1A01); a platform from 0 to 24 at (2, 0)
+///     The layout: a wall at (0, 0); a platform from 32 to 57 at (1, 0) (MAP1 0x1A01); a platform from 0 to 25 at (2, 0)
 ///     (0x1801); a MAP2 arch at (2, 1); a wet chasm at (3, 2).
 /// </remarks>
 public sealed class ArenaVoxelCollisionTests
@@ -34,9 +35,9 @@ public sealed class ArenaVoxelCollisionTests
         var token = TestContext.Current.CancellationToken;
 
         Assert.Equal(100f, collision.SampleGround(new Vector3(448, 150, 64), Up, token));
-        Assert.Equal(56f, collision.SampleGround(new Vector3(320, 60, 64), Up, token));
+        Assert.Equal(57f, collision.SampleGround(new Vector3(320, 60, 64), Up, token));
         Assert.Equal(0f, collision.SampleGround(new Vector3(320, 40, 64), Up, token));
-        Assert.Equal(24f, collision.SampleGround(new Vector3(192, 60, 64), Up, token));
+        Assert.Equal(25f, collision.SampleGround(new Vector3(192, 60, 64), Up, token));
         Assert.Equal(0f, collision.SampleGround(new Vector3(192, 60, 192), Up, token));
         Assert.Equal(-110f, collision.SampleGround(new Vector3(64, 60, 320), Up, token));
         Assert.Null(collision.SampleGround(new Vector3(-10, 60, 64), Up, token));
@@ -44,7 +45,7 @@ public sealed class ArenaVoxelCollisionTests
     }
 
     /// <summary>
-    ///     The ceiling is the lowest solid bottom above the eye: the MAP2 arch at the wall height, a platform's underside;
+    ///     The ceiling is the lowest solid bottom above the eye: the MAP2 arch at 99, the first storey's bottom, a platform's underside;
     ///     an open city voxel has none. An interior without MAP2 builds a ceiling at the wall height over every voxel that is
     ///     not a wall; the same voxel in a city has none.
     /// </summary>
@@ -54,7 +55,7 @@ public sealed class ArenaVoxelCollisionTests
         var city = Collision(ArenaMapKind.City);
         var token = TestContext.Current.CancellationToken;
 
-        Assert.Equal(100f, city.SampleCeiling(new Vector3(192, 60, 192), Up, token));
+        Assert.Equal(99f, city.SampleCeiling(new Vector3(192, 60, 192), Up, token));
         Assert.Equal(32f, city.SampleCeiling(new Vector3(320, 20, 64), Up, token));
         Assert.Null(city.SampleCeiling(new Vector3(448, 60, 192), Up, token));
 
@@ -86,8 +87,8 @@ public sealed class ArenaVoxelCollisionTests
     }
 
     /// <summary>
-    ///     A platform whose top is above the feet plus the step height (56 &gt; 0 + 32) blocks the walker; one whose top is
-    ///     below it (24) is stepped onto; walking along a wall's top is free; leaving the level is refused.
+    ///     A platform whose top is above the feet plus the step height (57 &gt; 0 + 32) blocks the walker; one whose top is
+    ///     below it (25) is stepped onto; walking along a wall's top is free; leaving the level is refused.
     /// </summary>
     [Fact]
     public void ResolveHorizontal_StepsOntoLowPlatformsOnly_AndKeepsTheWalkerOnTheLevel()
@@ -114,7 +115,7 @@ public sealed class ArenaVoxelCollisionTests
         var collision = Collision(ArenaMapKind.City);
 
         Assert.Equal(new Vector3(0, -110, 0), collision.Bounds.Minimum);
-        Assert.Equal(new Vector3(512, 200, 384), collision.Bounds.Maximum);
+        Assert.Equal(new Vector3(512, 198, 384), collision.Bounds.Maximum);
         Assert.Equal(100f, collision.WallHeight);
         Assert.Equal(60f, collision.EyeHeight);
         Assert.True(collision.CanSampleGround);

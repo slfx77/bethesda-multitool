@@ -336,7 +336,7 @@ internal static class ArenaFlatRules
             return CeilingHeight(textures.Ceiling.Height);
         }
 
-        return platforms.Height(kind, high & 0x07) +
+        return platforms.Height(kind, high & 0x07, textures.Ceiling.BoxScale) +
                platforms.Thickness(kind, (high >> 3) & 0x0F, textures.Ceiling.BoxScale);
     }
 

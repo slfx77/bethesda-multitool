@@ -179,6 +179,26 @@ internal static class ArenaLevelPreview
             lookup[(ArenaSceneAssembler.TextureArchive, slotIndex)] = new XnGineViewerTexture(path, texture.Width, texture.Height);
         }
 
+        // The faces ACD.EXE draws with palette index 0 transparent: transparent walls, edge plates, doors, platform sides.
+        foreach (var slotIndex in assembly.UsedKeyedSlots)
+        {
+            var slot = textures.Slots[slotIndex];
+            var path = ArenaLevelLibrary.ViewerTexturePathFor(slot, keyed: true);
+            if (!generated.TryGetValue(path, out var texture))
+            {
+                texture = library.ResolveDecoded(slot.FileName, slot.SetIndex, keyed: true);
+                if (texture is null)
+                {
+                    continue;
+                }
+
+                generated[path] = texture;
+            }
+
+            lookup[(ArenaSceneAssembler.TextureArchive, ArenaSceneAssembler.KeyedRecordBase + slotIndex)] =
+                new XnGineViewerTexture(path, texture.Width, texture.Height);
+        }
+
         // The chasm surfaces (ArenaChasmSurfaces), in the form a repeating sampler draws as the scene readers do.
         foreach (var record in assembly.UsedSurfaces)
         {
