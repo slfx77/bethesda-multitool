@@ -256,3 +256,50 @@ The R1(a) frame-body map is delivered (`TestOutput/r1a-frame-body-map-20261009/R
 pixel-affecting divergences to keep as explicit per-mode values, the cut order C0 to C6, and two de-mutations (the
 top-down's sun direction and day/night store) that change the first live frame after a top-down and need an owner ruling
 or a transition probe.
+
+### 7.3 Status addendum (2026-10-10)
+
+Landed in BMT: the texture directions and see-through texel 0 of Arena's ACD.EXE (`71a41362`): floors, ceilings and
+undersides rows west and columns south from each cell's north-east corner, caps rows west and columns north from its
+south-east corner, edge plates mirrored per side as the dispatcher's face decides, closed doors as the voxel's four wall
+faces, platform sides as a fixed window of the game's tables with the *BOXCAP underside, platform words as the game loads
+them, MAP2 outdoors only, and index 0 transparent on transparent walls, edge plates, doors and platform sides
+(`docs/formats/arena-texture-directions-20261009.md`, investigator and verifier agreeing on all nine claims).
+
+Shared: the geometry packing (`f3f1c857`, with `b84558d0` repairing three stale expectations of the atomic probe) and the
+world viewer's display settings (`c3f57474`) merged into canonical main as `db710f0c` and `a30a851f` after their window
+probes passed; against a pre-packing build of the same renderer the scene view probe's 12 captures and the atomic probe's
+30 retained readbacks (121 MB) are byte-identical. BMT pins `a30a851f` (`345b179c`): the Daggerfall city exterior and
+Redguard ISLAND, refused before for charging 993 and 958 MiB against the presenter's 256 MiB, now render, and
+`render classic-world` gains `--faithful` and `--hide-layer`. B14's per-game content table is in the one-viewer design
+(`8167999c`). In flight in Shared (`bethesda/world-viewer-packing-doc-v1`): the Layers list hides a set with no member
+(Battlespire's and Daggerfall's readers declare an empty `scene.ceilings`), and a world document may carry the game's own
+walk body.
+
+A3, the Actors-tab thumbnail gallery, landed on the recommended answers to OD-1 to OD-3 (CPU tiles, the Actors tab
+first, head-only at the tab's camera with Armor on; the list stays the default view): `84c9e55e`. Measured on the built GUI (UI Automation on BMT's own process, `TestOutput/actors-gallery-landing-20261010/`): the selected actor's 3D load with tiles queued is not slower than with an empty queue (warm medians: New Vegas 211 against 190 ms, Oblivion 363 against 233 ms, Fallout 3 898 against 430 ms; slowest single load with tiles queued 1.9, 2.6 and 2.2 s). A4 (persistent tiles) and A7 (creature tiles) are staging. The run found that the window stops answering UI Automation while the background semantic parse runs after a plugin opens; a probe is measuring why.
+
+RE pairs, all three verified with corrections (investigator and verifier texts in the session scratchpad, evidence under
+`TestOutput/`): B6 Redguard RG.EXE (`rg-exe-b6-re-20261010` and `-verify`: per-triangle sun shading through SHADE.nnn
+with a 32-bit wrap on 214 border polygons, haze by view-space z, flats full-bright, slopes 51.18 and 80.67 degrees, Cyrus's
+two spheres of radius 24 and a 50-unit step, the timer at about 800 units per second), B7a Battlespire GAME.EXE
+(`game-exe-walk-re-20261010` and `-verify`: the start drop, eye 72, three spheres, a step under 30, gravity 392/s^2; written
+up in `docs/formats/battlespire-game-exe-walk-20261010.md`), B7b Arena ACD.EXE (`arena-light-walk-re-20261010` and
+`-verify`: the octagonal distance light model and its two functions, the LGT tables, the walk with a 48 step and a ceiling
+test, 108 in the wilderness, walk-under only when the bottom is above the eye; corrections: fog interiors light their floors
+with radius 320, RD1 and RD2 end with a ceiling of 100, a BMT bug). Staged next: Battlespire's baked face and sprite light
+(B10, on OD-6's recommendation: exact texture variants per light row, drawn unlit, world view only), Redguard's terrain sun
+shading through SHADE variants with its flats unlit, and Arena's *CEILING and walk rules; Arena's distance lighting moves
+with the player, so it waits for the per-game shader of the merged renderer (R7).
+
+Faithful view: the owner's request (point-sampled textures, unlimited draw distance) is met in Explore > Maps, whose 3D
+view is the Shared presenter: its Display section switches the filtering, and its far plane already reaches twice past
+the scene from the start pose (`WorldSceneCameraPlan`), with no fog. BMT's own Assets-pane preview renderer samples through
+fixed anisotropic static samplers shared by every game's shaders (`GpuRootSignature12`); a point-sampled mode there
+touches the HLSL the renderer merge's gate A is about to baseline, so it is carried into the merge as a requirement of
+the merged renderer instead of being patched into the legacy pane first.
+
+Renderer merge R1: the C0.3 instruments are staged as three packages (`TestOutput/r1-c0-instruments-20261010/`: a live
+back-buffer readback, a headless export-tile route and an inherited-state trace, each pixel-neutral by construction and to
+be proven so against the C0.1 repeat baselines), and C1 (read-once inputs, the XAML reads lifted out of the frame bodies)
+is staging on top of them.
