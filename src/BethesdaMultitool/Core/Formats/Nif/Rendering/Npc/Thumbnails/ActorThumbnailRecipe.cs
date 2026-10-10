@@ -1,0 +1,125 @@
+using BethesdaMultitool.CLI.Rendering.Nif;
+
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+
+/// <summary>
+///     How an actor tile is drawn, apart from the actor itself: the producer and its revision, the composition switches,
+///     the camera, the cell and the display scale. Two tiles may share pixels only when every field is equal, so the
+///     recipe is part of <see cref="ActorThumbnailKey" />.
+///     <para>
+///         There is deliberately no inventory-generation field. A tile never composes a generated inventory (the producer
+///         always passes a null generation to <see cref="NpcBrowserService.RenderSprite" />), so a key cannot describe one,
+///         and a generated preview can neither produce nor reuse a tile. That is also the first refusal case of the disk
+///         cache that A4 adds: nothing rendered with a generation can reach it.
+///     </para>
+/// </summary>
+internal readonly record struct ActorThumbnailRecipe
+{
+    /// <summary>The CPU producer: <see cref="NpcBrowserService.RenderSprite" /> rasterized by NifSpriteRenderer.</summary>
+    internal const string CpuSpriteRenderer = "npc-browser-render-sprite/nif-sprite-cpu";
+
+    /// <summary>Raised whenever the CPU tile's pixels change for the same inputs.</summary>
+    internal const int CpuSpriteRevision = 1;
+
+    /// <summary>
+    ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default
+    ///     (NpcBrowserWorkflowService.RenderPngViewsAsync and NpcBrowserService.BatchRenderPngAsync).
+    /// </summary>
+    internal const float ActorsTabDefaultAzimuth = 90f;
+
+    /// <summary>The Actors tab's elevation slider default (SingleFileTab.xaml, NpcElevationSlider Value="0").</summary>
+    internal const float ActorsTabDefaultElevation = 0f;
+
+    /// <summary>Validates and records one recipe.</summary>
+    /// <param name="renderer">The producer's identity; tiles of different producers never alias.</param>
+    /// <param name="revision">The producer's revision, raised when its output changes for the same inputs.</param>
+    /// <param name="headOnly">Whether the composition omits the body.</param>
+    /// <param name="noEquip">Whether the composition omits armor and clothing.</param>
+    /// <param name="noWeapon">Whether the composition omits the weapon.</param>
+    /// <param name="azimuth">The camera azimuth in degrees.</param>
+    /// <param name="elevation">The camera elevation in degrees.</param>
+    /// <param name="cellPixels">The tile's longest edge in device pixels.</param>
+    /// <param name="deviceScale">The display scale the tile is presented at.</param>
+    /// <param name="previewPlayerLevel">The leveled-list preview level, or null for none.</param>
+    internal ActorThumbnailRecipe(string renderer, int revision, bool headOnly, bool noEquip, bool noWeapon,
+        float azimuth, float elevation, int cellPixels, double deviceScale, ushort? previewPlayerLevel)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(renderer);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(revision);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellPixels);
+        if (!float.IsFinite(azimuth))
+        {
+            throw new ArgumentOutOfRangeException(nameof(azimuth), azimuth, "The azimuth must be finite.");
+        }
+
+        if (!float.IsFinite(elevation))
+        {
+            throw new ArgumentOutOfRangeException(nameof(elevation), elevation, "The elevation must be finite.");
+        }
+
+        if (!double.IsFinite(deviceScale) || deviceScale <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(deviceScale), deviceScale,
+                "The display scale must be positive and finite.");
+        }
+
+        Renderer = renderer;
+        Revision = revision;
+        HeadOnly = headOnly;
+        NoEquip = noEquip;
+        NoWeapon = noWeapon;
+        Azimuth = azimuth;
+        Elevation = elevation;
+        CellPixels = cellPixels;
+        DeviceScale = deviceScale;
+        PreviewPlayerLevel = previewPlayerLevel;
+    }
+
+    /// <summary>The producer's identity.</summary>
+    internal string Renderer { get; }
+
+    /// <summary>The producer's output revision.</summary>
+    internal int Revision { get; }
+
+    /// <summary>Whether the composition omits the body.</summary>
+    internal bool HeadOnly { get; }
+
+    /// <summary>Whether the composition omits armor and clothing.</summary>
+    internal bool NoEquip { get; }
+
+    /// <summary>Whether the composition omits the weapon.</summary>
+    internal bool NoWeapon { get; }
+
+    /// <summary>The camera azimuth in degrees.</summary>
+    internal float Azimuth { get; }
+
+    /// <summary>The camera elevation in degrees.</summary>
+    internal float Elevation { get; }
+
+    /// <summary>The tile's longest edge in device pixels, handed to RenderSprite as its sprite size.</summary>
+    internal int CellPixels { get; }
+
+    /// <summary>The display scale the tile is presented at; it does not change the rasterized pixels.</summary>
+    internal double DeviceScale { get; }
+
+    /// <summary>The leveled-list preview level, or null for none.</summary>
+    internal ushort? PreviewPlayerLevel { get; }
+
+    /// <summary>
+    ///     The A3 tile: the Actors tab's PNG export with "Full Body" cleared and every other control at its default (armor
+    ///     and weapon on, the front single view at elevation 0, no preview level), at the gallery's cell size. The camera
+    ///     is resolved through the same <see cref="CameraConfig" /> call the export makes, so a tile's pixels equal
+    ///     <c>RenderPng(formId, headOnly: true, noEquip: false, noWeapon: false, cellPixels, 90, 0)</c> decoded, which is
+    ///     what the A5 parity gate can compare.
+    /// </summary>
+    /// <param name="cellPixels">The gallery's decoded edge in device pixels.</param>
+    /// <param name="deviceScale">The display scale the gallery presents at.</param>
+    /// <returns>The recipe every A3 tile of one gallery shares.</returns>
+    internal static ActorThumbnailRecipe ActorsTabHead(int cellPixels, double deviceScale)
+    {
+        var front = new CameraConfig { ElevationDeg = ActorsTabDefaultElevation, ElevationOverridden = true }
+            .ResolveViews(ActorsTabDefaultAzimuth)[0];
+        return new ActorThumbnailRecipe(CpuSpriteRenderer, CpuSpriteRevision, headOnly: true, noEquip: false,
+            noWeapon: false, front.Azimuth, front.Elevation, cellPixels, deviceScale, previewPlayerLevel: null);
+    }
+}

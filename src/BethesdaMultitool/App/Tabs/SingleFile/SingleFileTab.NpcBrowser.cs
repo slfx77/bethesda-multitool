@@ -7,7 +7,10 @@ using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Orchestration;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,6 +27,7 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class SingleFileTab
 {
+    private ActorThumbnailGalleryController? _actorGallery;
     private readonly NpcBrowserController _npcBrowser = new();
     private bool _npcActorKindChangeInProgress;
     private CancellationTokenSource? _npcBatchCts;
@@ -303,6 +307,7 @@ public sealed partial class SingleFileTab
             var filterElapsed = Stopwatch.GetElapsedTime(filterStarted);
 
             _npcBrowserService = service;
+            ActorGallery?.Attach(service, CreateActorThumbnailSource(isDmp, selectedView, bsaPaths));
             var publishStarted = Stopwatch.GetTimestamp();
             ApplyNpcListState(listState);
             UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
@@ -556,6 +561,7 @@ public sealed partial class SingleFileTab
         {
             NpcListView.ItemsSource = state.Items;
             NpcListView.SelectedItem = state.RestoredSelection;
+            ActorGallery?.Publish(state.Items, state.RestoredSelection);
         }
         finally
         {
@@ -586,6 +592,7 @@ public sealed partial class SingleFileTab
     {
         if (_npcListRefreshInProgress) return;
 
+        _actorGallery?.ShowSelection(NpcListView.SelectedItem as NpcListItem, scrollIntoView: true);
         CancelNpcRenderOptionDebounce();
 
         if (NpcListView.SelectedItem is not NpcListItem npc ||
@@ -658,6 +665,8 @@ public sealed partial class SingleFileTab
         NpcNamedOnlyCheckBox.IsEnabled = interactionAvailable;
         NpcShowEditorIdCheckBox.IsEnabled = interactionAvailable;
         NpcListView.IsEnabled = interactionAvailable;
+        ActorThumbnailGallery.IsEnabled = interactionAvailable;
+        NpcThumbnailsToggle.IsEnabled = interactionAvailable && _actorGallery is { CanShow: true };
         NpcSelectAllButton.IsEnabled = npcBatchSelectionAvailable;
         NpcDeselectAllButton.IsEnabled = npcBatchSelectionAvailable;
 
@@ -752,11 +761,18 @@ public sealed partial class SingleFileTab
 
         try
         {
-            var scene = await NpcBrowserWorkflowService.BuildViewerSceneAsync(
-                service,
-                npc,
-                options,
-                cancellationToken);
+            // Actor tiles wait while the selected actor composes, and the tile in flight stops at its next check
+            // (ActorTileScheduler), so the 3D view never queues behind thumbnails on the service's operation gate.
+            BethesdaViewerScene? scene;
+            using (HoldActorTiles())
+            {
+                scene = await NpcBrowserWorkflowService.BuildViewerSceneAsync(
+                    service,
+                    npc,
+                    options,
+                    cancellationToken);
+            }
+
             if (!IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
             {
                 return;
@@ -820,9 +836,13 @@ public sealed partial class SingleFileTab
                         try
                         {
                             await NpcModelViewer.ExecuteScriptAsync("setLocalizedStatus('Viewer_BuildingCompatibility')");
-                            var glbBytes = await Task.Run(
-                                () => service.ExportViewerSceneToGlb(scene),
-                                cancellationToken);
+                            byte[] glbBytes;
+                            using (HoldActorTiles())
+                            {
+                                glbBytes = await Task.Run(
+                                    () => service.ExportViewerSceneToGlb(scene),
+                                    cancellationToken);
+                            }
                             if (!IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken) ||
                                 !ReferenceEquals(scene, _npcViewerScene) ||
                                 _npcViewerNativeReady)
@@ -986,10 +1006,14 @@ public sealed partial class SingleFileTab
             var file = await picker.PickSaveFileAsync();
             if (file == null) return;
 
-            var glbBytes = await NpcBrowserWorkflowService.BuildGlbAsync(
-                service,
-                npc,
-                options);
+            byte[]? glbBytes;
+            using (HoldActorTiles())
+            {
+                glbBytes = await NpcBrowserWorkflowService.BuildGlbAsync(
+                    service,
+                    npc,
+                    options);
+            }
 
             if (glbBytes != null)
             {
@@ -1038,13 +1062,17 @@ public sealed partial class SingleFileTab
             var file = await picker.PickSaveFileAsync();
             if (file == null) return;
 
-            var viewCount = await NpcBrowserWorkflowService.RenderPngViewsAsync(
-                service,
-                npc.FormId,
-                file.Path,
-                options,
-                spriteSize,
-                camera);
+            int viewCount;
+            using (HoldActorTiles())
+            {
+                viewCount = await NpcBrowserWorkflowService.RenderPngViewsAsync(
+                    service,
+                    npc.FormId,
+                    file.Path,
+                    options,
+                    spriteSize,
+                    camera);
+            }
 
             workflowStatus?.SetStatus(NpcBrowserController.FormatRenderStatus(viewCount, file.Name));
         }
@@ -1166,7 +1194,12 @@ public sealed partial class SingleFileTab
 
         try
         {
-            await work(progress, batchCts.Token);
+            // A batch composes through the same operation gate as the tiles, so tiles pause for its whole run.
+            using (HoldActorTiles())
+            {
+                await work(progress, batchCts.Token);
+            }
+
             NpcBatchStatusText.Text = NpcBrowserController.FormatBatchCompleted(operationName);
         }
         catch (OperationCanceledException)
@@ -1241,6 +1274,101 @@ public sealed partial class SingleFileTab
         }
 
         NpcCountText.Text = _npcBrowser.BuildSelectionCountText();
+    }
+
+    #endregion
+
+    #region Actor Thumbnails
+
+    /// <summary>
+    ///     The thumbnail view's controller (plan slice A3), made on first use because it binds the window's live display
+    ///     language; null before the window exists and once the tab's viewer resources are disposed.
+    /// </summary>
+    private ActorThumbnailGalleryController? ActorGallery
+    {
+        get
+        {
+            if (_actorGallery is null && !_npcViewerDisposed && MainWindow.Instance is { } window)
+            {
+                _actorGallery = new ActorThumbnailGalleryController(
+                    ActorThumbnailGallery,
+                    NpcListView,
+                    NpcThumbnailsToggle,
+                    window.DisplayLanguage,
+                    new ActorRaceNames(() => _session.EffectiveRecords),
+                    ReferenceEquals(SubTabView.SelectedItem, NpcBrowserTab),
+                    actor => NpcListView.SelectedItem = actor,
+                    UpdateNpcSelectionCountText);
+            }
+
+            return _actorGallery;
+        }
+    }
+
+    private void NpcThumbnailsToggle_Click(object sender, RoutedEventArgs e)
+    {
+        ActorGallery?.SetWantsThumbnails(
+            NpcThumbnailsToggle.IsChecked == true,
+            NpcListView.SelectedItem as NpcListItem);
+    }
+
+    /// <summary>
+    ///     Holds actor tiles back while a foreground composition (the selected actor, an export, a batch) runs; null when
+    ///     no thumbnail view exists, which a using statement accepts.
+    /// </summary>
+    private IDisposable? HoldActorTiles()
+    {
+        return _actorGallery?.HoldForForeground();
+    }
+
+    /// <summary>
+    ///     States what the new actor service was built from, for the tile identity: the dump and its companion master, the
+    ///     selected load order, or the single plugin, plus the archive plans the service opened. Null refuses thumbnails.
+    /// </summary>
+    private ActorThumbnailSourceIdentity? CreateActorThumbnailSource(bool isDmp,
+        Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedView, BsaDiscoveryResult bsaPaths)
+    {
+        ActorThumbnailSourceKind kind;
+        string?[] sources;
+        if (isDmp)
+        {
+            kind = ActorThumbnailSourceKind.MemoryDump;
+            var dataDirectory = _session.NpcBsaDirectory;
+            var companion = dataDirectory is null ? null : NpcBrowserWorkflowService.DiscoverEsmFile(dataDirectory);
+            sources = [_session.FilePath, companion];
+        }
+        else if (selectedView is not null)
+        {
+            kind = ActorThumbnailSourceKind.LoadOrder;
+            sources = [.. selectedView.Order.Entries.Select(static entry => entry.Path)];
+        }
+        else
+        {
+            kind = ActorThumbnailSourceKind.Plugin;
+            sources = [_session.FilePath];
+        }
+
+        return ActorThumbnailSourceIdentity.TryCreate(
+            kind,
+            sources,
+            bsaPaths.MeshPlan ?? AssetSourcePlan.FromPaths(bsaPaths.MeshesBsaPaths),
+            bsaPaths.TexturePlan ?? AssetSourcePlan.FromPaths(bsaPaths.TexturesBsaPaths));
+    }
+
+    /// <summary>Retires the thumbnail view after the tab released its actor service; awaited by tab teardown.</summary>
+    private async Task DisposeActorGalleryAsync()
+    {
+        if (_actorGallery is { } gallery)
+        {
+            await gallery.DisposeAsync();
+        }
+    }
+
+    private static void ReportRetainedActorService(Exception failure)
+    {
+        Logger.Instance.Error(
+            "[ActorGallery] the actor service is retained because a user of it failed to drain: {0}",
+            failure.Message);
     }
 
     #endregion
@@ -1568,20 +1696,10 @@ public sealed partial class SingleFileTab
 
         var service = _npcBrowserService;
         _npcBrowserService = null;
-        var load = _npcViewerLoadTask;
-        if (service is not null && load is { IsCompleted: false })
-        {
-            _ = load.ContinueWith(
-                static (_, state) => ((NpcBrowserService)state!).Dispose(),
-                service,
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-        }
-        else
-        {
-            service?.Dispose();
-        }
+        // The actor-tile loader drains before its service is released, as the 3D load does; DisposeActorGalleryAsync
+        // retires the gallery's native view once that drain has finished.
+        var tileRetirement = _actorGallery?.Detach();
+        _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement);
     }
 
     private void ResetNpcBrowser()
@@ -1609,20 +1727,9 @@ public sealed partial class SingleFileTab
 
         var service = _npcBrowserService;
         _npcBrowserService = null;
-        var load = _npcViewerLoadTask;
-        if (service is not null && load is { IsCompleted: false })
-        {
-            _ = load.ContinueWith(
-                static (_, state) => ((NpcBrowserService)state!).Dispose(),
-                service,
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-        }
-        else
-        {
-            service?.Dispose();
-        }
+        // The actor-tile loader drains before its service is released, as the 3D load does.
+        var tileRetirement = _actorGallery?.Detach();
+        _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement);
 
         _npcBrowser.Reset();
         ApplyNpcSelectionState(NpcSelectionState.Empty);

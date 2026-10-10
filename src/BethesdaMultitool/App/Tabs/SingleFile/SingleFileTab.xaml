@@ -7,6 +7,7 @@
   xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:controls="using:Microsoft.UI.Xaml.Controls"
   xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+  xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing"
   xmlns:hexviewer="using:BethesdaMultitool"
   xmlns:local="using:BethesdaMultitool">
 
@@ -907,13 +908,26 @@
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <TextBox x:Name="NpcSearchBox" Grid.Column="0"
                              PlaceholderText="Search NPCs..."
                              AutomationProperties.Name="Search actors"
                              TextChanged="NpcSearchBox_TextChanged" />
-                    <Button x:Name="CollapseNpcListPanelButton" Grid.Column="1"
+                    <!--  Thumbnail view (plan slice A3): the same filtered rows as head tiles drawn on the CPU, in
+                          place of the list. Enabled once the actor meshes are loaded; ActorThumbnailGalleryController
+                          keeps IsChecked. Named, with its tooltip, through ActorGallery_Toggle.  -->
+                    <ToggleButton x:Name="NpcThumbnailsToggle" Grid.Column="1"
+                                  Margin="4,0,0,0" Padding="8,5" MinWidth="0"
+                                  VerticalAlignment="Stretch"
+                                  IsEnabled="False"
+                                  Click="NpcThumbnailsToggle_Click"
+                                  live:RuntimeLocalization.Uid="ActorGallery_Toggle"
+                                  AutomationProperties.AutomationId="Actors.ThumbnailsToggle">
+                      <FontIcon Glyph="&#xF0E2;" FontSize="14" />
+                    </ToggleButton>
+                    <Button x:Name="CollapseNpcListPanelButton" Grid.Column="2"
                             Margin="4,0,0,0"
                             Style="{StaticResource PanelCollapseButtonStyle}"
                             ToolTipService.ToolTip="Collapse the actor list panel"
@@ -955,6 +969,13 @@
                       </DataTemplate>
                     </ListView.ItemTemplate>
                   </ListView>
+                  <!--  Shares the list's cell; only one of the two is visible. NpcListView stays the selection owner,
+                        so selecting a tile selects its row (which loads the 3D view) and tile checks are the rows'
+                        batch checks. Collapsed with the rest of NpcBrowserContent for a classic install.  -->
+                  <browsing:ThumbnailGallery x:Name="ActorThumbnailGallery" Grid.Row="3"
+                                             Visibility="Collapsed"
+                                             live:RuntimeLocalization.Uid="ActorGallery_View"
+                                             AutomationProperties.AutomationId="Actors.Thumbnails" />
                   <StackPanel Grid.Row="4" Spacing="4" Margin="0,4,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <Button x:Name="NpcSelectAllButton" Content="Select All"

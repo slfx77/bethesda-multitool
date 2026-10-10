@@ -1,0 +1,37 @@
+namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+
+/// <summary>
+///     The full in-memory identity of one actor tile: what it is composed from, which actor, and how it is drawn. Two
+///     tiles share pixels exactly when their keys are equal. The disk cache (plan slice A4) builds its persistent key from
+///     this one plus content hashes; see <see cref="ActorThumbnailSourceIdentity" /> for what this key does not state.
+/// </summary>
+internal sealed record ActorThumbnailKey
+{
+    /// <summary>Records one key.</summary>
+    /// <param name="source">The stated record and asset sources.</param>
+    /// <param name="formId">
+    ///     The FormID the actor list shows: the load-order FormID in a load order, the runtime FormID in a dump.
+    /// </param>
+    /// <param name="recipe">How the tile is drawn.</param>
+    internal ActorThumbnailKey(ActorThumbnailSourceIdentity source, uint formId, ActorThumbnailRecipe recipe)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (string.IsNullOrWhiteSpace(recipe.Renderer))
+        {
+            throw new ArgumentException("A thumbnail key needs a recipe that names its renderer.", nameof(recipe));
+        }
+
+        Source = source;
+        FormId = formId;
+        Recipe = recipe;
+    }
+
+    /// <summary>The stated record and asset sources.</summary>
+    internal ActorThumbnailSourceIdentity Source { get; }
+
+    /// <summary>The FormID the actor list shows.</summary>
+    internal uint FormId { get; }
+
+    /// <summary>How the tile is drawn.</summary>
+    internal ActorThumbnailRecipe Recipe { get; }
+}

@@ -1222,4 +1222,25 @@ Type: {2}
   <data name="AssetDetails_SizeMegabytes" xml:space="preserve"><value>{0:N1} MB</value></data>
   <data name="AssetDetails_SizeGigabytes" xml:space="preserve"><value>{0:N1} GB</value></data>
   <data name="AssetDetails_DimensionsValue" xml:space="preserve"><value>{0:N0} × {1:N0}</value></data>
+  <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show actor thumbnails</value></data>
+  <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show the actors as head thumbnails drawn on the CPU, in place of the list. The selected actor's 3D view always loads first. Creatures show a placeholder.</value></data>
+  <data name="ActorGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor thumbnails</value></data>
+  <data name="ActorGallery_ViewName" xml:space="preserve"><value>Actor thumbnails</value></data>
+  <data name="ActorGallery_Caption" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="ActorGallery_NoEditorId" xml:space="preserve"><value>no Editor ID</value></data>
+  <data name="ActorGallery_RaceFormId" xml:space="preserve"><value>race {0}</value></data>
+  <data name="ActorGallery_RaceUnknown" xml:space="preserve"><value>race unknown</value></data>
+  <data name="ActorGallery_Unknown" xml:space="preserve"><value>unknown</value></data>
+  <data name="ActorGallery_NpcMetadata" xml:space="preserve"><value>Name: {0}
+FormID: {1}
+Editor ID: {2}
+Race: {3}</value></data>
+  <data name="ActorGallery_CreatureMetadata" xml:space="preserve"><value>Name: {0}
+FormID: {1}
+Editor ID: {2}
+Creature type: {3}
+Creature thumbnails are not drawn yet; this tile shows a placeholder.</value></data>
+  <data name="ActorGallery_CreaturePending" xml:space="preserve"><value>Creature thumbnails are not drawn yet.</value></data>
+  <data name="ActorGallery_NoGeometry" xml:space="preserve"><value>No head geometry was composed for this actor.</value></data>
+  <data name="ActorGallery_RenderFailed" xml:space="preserve"><value>The thumbnail could not be composed ({0}). The diagnostic log has the details.</value></data>
 </root>

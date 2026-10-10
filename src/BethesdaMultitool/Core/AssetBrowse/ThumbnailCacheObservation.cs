@@ -9,7 +9,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// The caller must drain Shared's loader before completing an observation; failed drains remain observable.</remarks>
 internal sealed class ThumbnailCacheObservation : IMemoryPressureParticipant
 {
+    /// <summary>The diagnostics row the asset browser's thumbnails have always reported under.</summary>
+    internal const string AssetBrowserResourceName = "AssetBrowserThumbnails";
+
     private readonly Lock _gate = new();
+    private readonly string _resourceName;
     private ResourceRegistration? _registration;
     private ObservedSource? _source;
     private CacheStatistics _history;
@@ -17,14 +21,20 @@ internal sealed class ThumbnailCacheObservation : IMemoryPressureParticipant
 
     /// <summary>Registers one resource for the entire browser lifetime, including source changes.</summary>
     /// <param name="registry">The existing application registry, or a separate registry for behavioral tests.</param>
-    internal ThumbnailCacheObservation(ResourceRegistry registry)
+    /// <param name="resourceName">
+    ///     The diagnostics row name; each browser that owns a thumbnail cache reports under its own (the Actors tab's
+    ///     gallery uses ActorGalleryThumbnails), so two browsers never share one row.
+    /// </param>
+    internal ThumbnailCacheObservation(ResourceRegistry registry, string resourceName = AssetBrowserResourceName)
     {
         ArgumentNullException.ThrowIfNull(registry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
+        _resourceName = resourceName;
         _registration = registry.Register(this);
     }
 
     /// <inheritdoc />
-    public string ResourceName => "AssetBrowserThumbnails";
+    public string ResourceName => _resourceName;
     /// <inheritdoc />
     public ResourceCategory Category => ResourceCategory.CpuCache;
     /// <inheritdoc />
