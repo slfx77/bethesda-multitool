@@ -112,6 +112,24 @@ placements, 3D. Shadowkey: 21 zones, ZMP 2D, zone scenes; tile texturing unsolve
 Oblivion PSP: no level decode. Van Buren: EMAP 2D, no 3D scene. 2D only: Fallout 1/2 (.MAP), Tactics (128 missions),
 J2ME (OMAP .JTM; Stormhold/Dawnstar tables only).
 
+The paragraph above is the readiness of 2026-10-07. Arena's flats and city generation have landed since; the table
+below is the state of each classic 3D game in Explore > Maps.
+
+### 4.1 Classic 3D content in Explore > Maps (2026-10-10)
+
+What each classic 3D game draws in the Shared world viewer, read from its scene builder and reader at BMT main. Every 3D
+view has the presenter's Display settings: faithful (point-sampled) texture filtering and one switch per layer set
+without alternatives. The far plane reaches twice past the scene from the start pose and nothing is fogged, so the view
+distance is unlimited.
+
+| Game | Drawn | Not drawn yet (open item) |
+|---|---|---|
+| Arena | Textured voxel levels, cities and wilderness (synthesized from CITYDATA); textures laid as ACD.EXE lays them, texel 0 see-through on transparent walls, edge plates, doors and platform sides; flats (ACD.EXE rules); chasm water, lava and dry pits (frame 0 of the .RCI); a ceiling layer set (`scene.ceilings`); walk collision at A.EXE's eye height | Light tables and distance shading (RE B7b), the step height and body size (stated choices until B7b), sky, fog, chasm animation |
+| Daggerfall | Whole dungeons (every block of the grid) and city exteriors (one RMB block per slot, ground textured, FALL.EXE heights); FALL.EXE's B5 rules for editor markers and person flats | Interiors, climate and weather variants, night lights, terrain beyond the city grid, walk rules |
+| Battlespire | Textured levels (GAME.EXE's first-match BSI lookup), solid-color planes, the 90 drawn flats (the other 2,182 FLADs are markers) | Lighting (read, unapplied: OD-6, B10), walk metrics (RE B7a) |
+| Redguard | Statics, objects, flats and WLD terrain, textured; walking on the terrain | Scape and flat shading, the flat row order, walk constraints (RE B6); `.3DC` UVs; the 3dfx fxart set (OD-11) |
+| Shadowkey | Terrain, sky and every resident placement | Tile textures (neutral grays); whether the mesh rasterizer keys the 0x0F0F magenta skin texel (the azra trees' fringe) |
+
 ## 5. Slices
 
 | # | Slice | Owner | Size | State (2026-10-08) |
