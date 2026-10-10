@@ -154,7 +154,7 @@ internal static class ClassicWorldNativeCapture
             presentation.Entry.SourceGeneration != entry.SourceGeneration)
             throw new InvalidDataException("The world source returned the scene of another entry.");
         var sceneMs = phase.ElapsedMilliseconds;
-        var composition = await Task.Run(() => ComposeAsync(presentation, token), token).ConfigureAwait(false);
+        var composition = await Task.Run(() => ComposeAsync(presentation, options, token), token).ConfigureAwait(false);
         var camera = CreateCamera(presentation.Document, options);
         var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
         var appearance = new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
@@ -193,11 +193,12 @@ internal static class ClassicWorldNativeCapture
 
     /// <summary>Loads the planned models and composes the placements exactly as the presenter's composer does.</summary>
     /// <param name="presentation">The loaded scene.</param>
+    /// <param name="options">The request, for the display settings (hidden layer sets, faithful filtering).</param>
     /// <param name="token">Cancels loading and composing.</param>
     /// <returns>The composition, its map and what was loaded.</returns>
     /// <exception cref="NotSupportedException">The plan is refused, there is no content provider, or no model loaded.</exception>
     private static async Task<ClassicWorldComposition> ComposeAsync(WorldScenePresentation presentation,
-        CancellationToken token)
+        ClassicWorldNativeCaptureOptions options, CancellationToken token)
     {
         var document = presentation.Document;
         var plan = WorldSceneCompositionPlan.Create(document, ExcludedStates,
@@ -207,6 +208,10 @@ internal static class ClassicWorldNativeCapture
             throw new NotSupportedException(
                 "The scene names no content provider; the shared default renderer cannot resolve its model keys.");
         var phase = Stopwatch.StartNew();
+        // The presenter's display settings, as its settings panel would leave them (Shared WorldSceneModelComposer).
+        HashSet<string>? hidden = options.HiddenLayerSets.Count == 0
+            ? null
+            : new HashSet<string>(options.HiddenLayerSets, StringComparer.Ordinal);
         var models = new ModelDocument?[plan.ModelKeys.Count];
         var lowerings = new WorldSceneLayerLowering?[plan.ModelKeys.Count];
         var sources = new WorldSceneSourceLowering?[plan.ModelKeys.Count];
@@ -217,9 +222,12 @@ internal static class ClassicWorldNativeCapture
             // geometry forms or unnormalized vertex normals, and the composer's metadata budget would carry its extras.
             if (await content.LoadModelAsync(plan.ModelKeys[model], token).ConfigureAwait(false) is not { } loaded)
                 continue;
-            var lowering = WorldSceneLayerLowering.Lower(loaded, plan.ModelKeys[model], token);
+            var lowering = WorldSceneLayerLowering.Lower(loaded, plan.ModelKeys[model], hidden, token);
             lowerings[model] = lowering;
-            var source = WorldSceneSourceLowering.Lower(lowering.Document, plan.ModelKeys[model], token);
+            var shown = options.PointSampledTextures
+                ? WorldSceneTextureFiltering.PointSample(lowering.Document, token)
+                : lowering.Document;
+            var source = WorldSceneSourceLowering.Lower(shown, plan.ModelKeys[model], token);
             sources[model] = source;
             models[model] = source.Document;
         }
@@ -479,7 +487,7 @@ internal static class ClassicWorldNativeCapture
             writer.WriteEndObject();
             WriteEntry(writer, input.Catalog, input.Entry);
             WriteDocument(writer, input.Presentation.Document);
-            WriteComposition(writer, input.Composition);
+            WriteComposition(writer, input.Composition, input.Options);
             WriteComposed(writer, input.Composition.Map.Document);
             WriteCamera(writer, input.Camera, input.Options.Pose);
             WriteAppearance(writer, input.Request.Appearance);
@@ -579,12 +587,17 @@ internal static class ClassicWorldNativeCapture
     /// <summary>Writes the composition plan, what loaded and what the map numbers.</summary>
     /// <param name="writer">The receipt writer.</param>
     /// <param name="composition">The composition.</param>
-    private static void WriteComposition(Utf8JsonWriter writer, ClassicWorldComposition composition)
+    private static void WriteComposition(Utf8JsonWriter writer, ClassicWorldComposition composition,
+        ClassicWorldNativeCaptureOptions options)
     {
         var plan = composition.Plan;
         writer.WriteStartObject("composition");
         writer.WriteString("excludedStates", ExcludedStates.ToString());
         writer.WriteNumber("maximumPlacements", ClassicWorldNativeCaptureOptions.MaximumPlacements);
+        writer.WriteBoolean("pointSampledTextures", options.PointSampledTextures);
+        writer.WriteStartArray("hiddenLayerSets");
+        foreach (var id in options.HiddenLayerSets) writer.WriteStringValue(id);
+        writer.WriteEndArray();
         writer.WriteString("states", plan.States.ToString());
         writer.WriteNumber("candidateCount", plan.CandidateCount);
         writer.WriteNumber("excludedCount", plan.ExcludedCount);
@@ -603,7 +616,7 @@ internal static class ClassicWorldNativeCapture
             .Where(static lowering => lowering.IsLowered).ToArray();
         if (layered.Length > 0)
             writer.WriteStringValue(string.Create(CultureInfo.InvariantCulture,
-                $"{layered.Sum(static lowering => lowering.SetCount)} source layer sets were lowered: {layered.Sum(static lowering => lowering.DrawnSetCount)} drawn, {layered.Sum(static lowering => lowering.HiddenSetCount)} hidden (WorldScene.LayersLowered)."));
+                $"{layered.Sum(static lowering => lowering.SetCount)} source layer sets were lowered: {layered.Sum(static lowering => lowering.DrawnSetCount)} drawn, {layered.Sum(static lowering => lowering.HiddenSetCount - lowering.ViewerHiddenSetCount)} non-default alternatives hidden, {layered.Sum(static lowering => lowering.ViewerHiddenSetCount)} turned off (WorldScene.LayersLowered)."));
         // The presenter notes a source lowering when it lowered primitives, images or samplers (Shared NativeWorldScenePresenter).
         var sourced = composition.Models.Select(static load => load.Sources).OfType<WorldSceneSourceLowering>()
             .Where(static lowering => lowering.LoweredPrimitiveCount > 0 || lowering.LoweredImageCount > 0 ||
@@ -651,6 +664,7 @@ internal static class ClassicWorldNativeCapture
                     writer.WriteString("id", set.Id);
                     writer.WriteBoolean("defaultOn", set.DefaultOn);
                     writer.WriteBoolean("drawn", set.IsDrawn);
+                    if (set.IsViewerHidden) writer.WriteBoolean("turnedOff", true);
                     writer.WriteNumber("members", set.MemberCount);
                     if (set.ExclusiveGroup is { } group) writer.WriteString("exclusiveGroup", group);
                     writer.WriteEndObject();
