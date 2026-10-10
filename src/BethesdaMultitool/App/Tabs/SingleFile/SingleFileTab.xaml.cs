@@ -99,6 +99,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { DisposeNpcViewerResources(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { await DisposeActorGalleryAsync(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _searchDebounceToken?.Dispose(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _tasks.Dispose(); }
@@ -119,6 +121,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     {
         var selected = SubTabView.SelectedItem;
         NpcSceneViewer.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab));
+        _actorGallery?.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab));
         if (e.AddedItems.Count == 0 || _pipelinePhase != AnalysisPipelinePhase.Idle) return;
 
         if (ReferenceEquals(selected, NpcBrowserTab))
@@ -370,6 +373,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // a CompositionTarget frame while _isPresentationActive is still false.
         var actorsSelected = ReferenceEquals(item, NpcBrowserTab);
         NpcSceneViewer.SetPresentationActive(actorsSelected);
+        _actorGallery?.SetPresentationActive(actorsSelected);
         if (actorsSelected)
         {
             NpcSceneViewer.InvalidateViewport();
@@ -748,6 +752,13 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         await _tasks.CancelAllAndDrainAsync();
         await CancelNpcViewerLoadAndDrainAsync();
         DisposeNpcViewerResources();
+        try { await DisposeActorGalleryAsync(); }
+        catch (Exception exception)
+        {
+            // A failed tile drain keeps its actor service and the gallery view alive; it must not end the process here.
+            Logger.Instance.Warn("[SingleFile] Actor thumbnail teardown failed: {0}", exception.Message);
+        }
+
         _tasks.Dispose();
         _session.Dispose();
     }

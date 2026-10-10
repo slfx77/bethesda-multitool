@@ -1,0 +1,112 @@
+using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using Slfx77.Multitool.Core.Localization;
+using Slfx77.Multitool.WinUI.Images;
+
+namespace BethesdaMultitool;
+
+/// <summary>
+///     Adapts one Actors list row to Shared's thumbnail tile (plan slice A3), modeled on <see cref="AssetGalleryItem" />.
+///     <para>
+///         The reference is an <see cref="ActorThumbnailRequest" />, not the row itself: Shared keys its in-memory cache by
+///         the reference's equality, and the request's equality is the full tile identity. The row stays reachable through
+///         <see cref="Actor" />. NPC tiles ask for artwork; creature tiles keep the person glyph until plan slice A7. The
+///         export check is the row's batch selection (<see cref="NpcListItem.IsSelected" />), so a check made on a tile and
+///         one made in the list are the same check.
+///     </para>
+/// </summary>
+internal sealed class ActorGalleryItem : ThumbnailItem<ActorThumbnailRequest>, IDisposable
+{
+    /// <summary>Segoe Fluent Icons "Contact": the pending NPC tile and every creature tile.</summary>
+    private const string PersonGlyph = "";
+
+    private readonly Func<uint, string?> _raceName;
+    private IStringCatalog _catalog;
+    private Action? _checksChanged;
+
+    /// <summary>Creates the tile for one row under the current source's request.</summary>
+    /// <param name="request">The full tile identity and the row it describes.</param>
+    /// <param name="catalog">The window's live display catalog.</param>
+    /// <param name="raceName">Resolves a race FormID to its display name for the caption.</param>
+    /// <param name="checksChanged">Tells the Actors tab that a batch check changed, so its count text follows.</param>
+    [SetsRequiredMembers]
+    internal ActorGalleryItem(ActorThumbnailRequest request, IStringCatalog catalog, Func<uint, string?> raceName,
+        Action checksChanged)
+    {
+        Reference = request;
+        DisplayName = request.Actor.DisplayName;
+        _catalog = catalog;
+        _raceName = raceName;
+        _checksChanged = checksChanged;
+        request.Actor.PropertyChanged += ActorPropertyChanged;
+        RefreshMetadata(catalog);
+    }
+
+    /// <summary>The Actors list row this tile shows.</summary>
+    internal NpcListItem Actor => Reference.Actor;
+
+    /// <summary>FormID, Editor ID and race (or creature type), in the display language.</summary>
+    public override string Caption => ActorGalleryText.Caption(Actor, _raceName, _catalog);
+
+    /// <summary>Only NPC tiles ask the worker for artwork until creatures compose through the tile producer (A7).</summary>
+    public override bool CanRequestThumbnail => !Actor.IsCreature;
+
+    /// <summary>The person glyph, shown while an NPC tile is pending and always for a creature.</summary>
+    public override string NoArtworkGlyph => PersonGlyph;
+
+    /// <summary>No provenance badge.</summary>
+    public override string Badge => string.Empty;
+
+    /// <summary>The batch check exists where the list's does: NPC rows only, while the tile is current.</summary>
+    public override bool CanCheck => _checksChanged is not null && Actor.CanBatchSelect;
+
+    /// <summary>The row's batch selection; the list's check box and this tile's show the same value.</summary>
+    public override bool IsChecked
+    {
+        get => Actor.IsSelected;
+        set
+        {
+            if (!CanCheck || value == Actor.IsSelected)
+            {
+                return;
+            }
+
+            // The row raises IsSelected, which refreshes this tile's check through ActorPropertyChanged.
+            Actor.IsSelected = value;
+            _checksChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Name, FormID, Editor ID and race (or creature type and why there is no artwork), one per line.</summary>
+    public override string Metadata => ActorGalleryText.Metadata(Actor, DisplayName, _raceName, _catalog);
+
+    /// <summary>Detaches the row and the command owner and drops the realized bitmap.</summary>
+    public void Dispose()
+    {
+        Actor.PropertyChanged -= ActorPropertyChanged;
+        _checksChanged = null;
+        IsRealized = false;
+        Reset();
+    }
+
+    /// <summary>Refreshes the display strings after a language change, keeping artwork, checks and focus.</summary>
+    /// <param name="catalog">The replacement display catalog.</param>
+    internal void Refresh(IStringCatalog catalog)
+    {
+        _catalog = catalog;
+        RefreshMetadata(catalog);
+    }
+
+    /// <summary>Forwards the row's batch-selection change to both of Shared's templates.</summary>
+    /// <param name="sender">The row.</param>
+    /// <param name="args">The changed property.</param>
+    private void ActorPropertyChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(NpcListItem.IsSelected))
+        {
+            NotifyCheckStateChanged();
+        }
+    }
+}
