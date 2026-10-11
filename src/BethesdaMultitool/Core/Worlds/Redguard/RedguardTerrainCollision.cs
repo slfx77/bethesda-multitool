@@ -26,18 +26,18 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         as Arena's voxel collision slides.
 ///     </para>
 ///     <para>
-///         <b>Not modeled.</b> Meshes (houses, docks, bridges, stairs) do not collide and cannot be stood on: the provider
-///         knows only the terrain, and the shared viewer uses the document's collision instead of its shown-geometry
-///         collision, not beside it (a contract gap, <c>shared-contract-gaps.md</c>). There is no ceiling and no slope
-///         limit. The terrain is a height field, so the ground is reported under the eye even when the eye is below it, and
-///         the walker rises onto it (RG.EXE's terrain floor search has no upper bound either, B6).
+///         <b>Alone</b> it knows only the terrain: meshes (houses, docks, bridges, stairs) neither stop nor carry a walker,
+///         there is no ceiling and no slope limit, and a move off the terrain's quads is refused. The terrain is a height
+///         field, so the ground is reported under the eye even when the eye is below it, and the walker rises onto it
+///         (RG.EXE's terrain floor search has no upper bound either, B6).
 ///     </para>
 ///     <para>
-///         <b>Not a world document's collision</b> since 2026-10-10: RG.EXE collides Cyrus with statics and objects and
-///         walks the terrain only as a floor, so the world documents walk the shown geometry with Cyrus's body
-///         (<see cref="RedguardWalkMotion" />) instead, and this provider, which would let the walker through every mesh,
-///         serves the start pose's ground (<see cref="WorldGround" />) and the collision composition that would put it under
-///         the meshes (plan item B13).
+///         <b>The world documents' ground collision</b> (B13, 2026-10-10; <see cref="RedguardWorldSceneBuilder" />): the
+///         shared presenter leaves the terrain's nodes (<c>scene.terrain</c>) out of its geometry collision and asks this
+///         provider for ground only, beside the statics and objects walked with Cyrus's body
+///         (<see cref="RedguardWalkMotion" />), so the walker stands on the higher of the terrain and a mesh within the step
+///         and is stopped by the meshes alone, as RG.EXE walks the terrain only as a floor. Its refusal at the terrain's edge
+///         does not apply there. It also serves the start pose's ground (<see cref="WorldGround" />).
 ///     </para>
 /// </remarks>
 internal sealed class RedguardTerrainCollision : ICameraCollisionProvider

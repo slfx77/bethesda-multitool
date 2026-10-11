@@ -80,7 +80,9 @@ public sealed class RedguardWorldRetailTests
     /// <summary>
     ///     Every map document (each map under its first world, plus ISLAND under 27 and 28 and BRENNANS under 99) builds a valid
     ///     map and scene in one frame; over the 27 plan documents the markers number the census exactly, category by
-    ///     category, and ISLAND under world 27 shows its own 234 lights.
+    ///     category, ISLAND under world 27 shows its own 234 lights, and exactly the six plans that place a terrain (the
+    ///     census: START, HIDEINT, ISLAND, EXTPALAC, NECRISLE and HIDEOUT, the six exteriors) walk it as the ground collision
+    ///     while the 21 others walk their meshes alone.
     /// </summary>
     [Fact]
     public async Task EveryEntry_BuildsAValidMapAndScene_WithTheCensusMarkers()
@@ -90,6 +92,7 @@ public sealed class RedguardWorldRetailTests
         var catalog = await source.LoadCatalogAsync(token);
         var counts = new int[RedguardWorldLegend.Legend.Categories.Count];
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var grounded = new List<string>();
         var lights27 = -1;
         foreach (var entry in catalog.Entries)
         {
@@ -115,9 +118,17 @@ public sealed class RedguardWorldRetailTests
             {
                 counts[marker.CategoryIndex]++;
             }
+
+            Assert.Null(scene.Document.Collision);
+            Assert.Equal(scene.Level.Terrain is not null, scene.Document.GroundCollision is not null);
+            if (scene.Document.GroundCollision is not null)
+            {
+                grounded.Add(entry.Label);
+            }
         }
 
         Assert.Equal(RetailMaps, seen.Count);
+        Assert.Equal(Exteriors, grounded.Order(StringComparer.Ordinal));
         Assert.Equal(234, lights27);
         Assert.Equal(2_208, counts[RedguardWorldLegend.Object]);
         Assert.Equal(73, counts[RedguardWorldLegend.Entrance]);
@@ -137,9 +148,10 @@ public sealed class RedguardWorldRetailTests
 
     /// <summary>
     ///     ISLAND opens at MPMK slot 0: document (40816 x 256, ., -41024 x 256), feet at 699 x 256 = 178,944 (above RG.EXE's
-    ///     ground, 680 x 256 = 174,080), the eye at the camera target 116.6875 above them (29,872 units: 208,816); no
-    ///     document collision (the presenter walks the shown geometry with Cyrus's body, <c>RedguardWalkRetailTests</c>);
-    ///     RG.EXE's ground plane matches the Python RG-F2 samples, which the bilinear patch and the other diagonal miss.
+    ///     ground, 680 x 256 = 174,080), the eye at the camera target 116.6875 above them (29,872 units: 208,816); no full
+    ///     collision, and RG.EXE's terrain over <c>scene.terrain</c> as the ground collision (the presenter composes it with
+    ///     the meshes walked with Cyrus's body, <c>RedguardWalkRetailTests</c>); RG.EXE's ground plane matches the Python
+    ///     RG-F2 samples, which the bilinear patch and the other diagonal miss.
     /// </summary>
     [Fact]
     public async Task Island_OpensAtItsFirstMarker_OverTheEnginesGround()
@@ -163,6 +175,11 @@ public sealed class RedguardWorldRetailTests
         Assert.Same(RedguardWalkMotion.Body, scene.Document.WalkBody);
         var terrain = scene.Level.Terrain;
         Assert.NotNull(terrain);
+        var ground = scene.Document.GroundCollision;
+        Assert.NotNull(ground);
+        Assert.Equal("scene.terrain", ground.LayerSetId);
+        Assert.Same(terrain, Assert.IsType<RedguardTerrainCollision>(ground.Provider).Terrain);
+        Assert.True(scene.Document.CanWalk);
         Assert.Equal(680.0, RedguardTerrainCollision.WorldGround(terrain, 40_816, 41_024));
         Assert.Equal(80.0, RedguardTerrainCollision.WorldGround(terrain, 21_184, 44_992));
         Assert.Equal(60.0, RedguardTerrainCollision.WorldGround(terrain, 21_056, 44_864));

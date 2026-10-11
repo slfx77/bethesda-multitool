@@ -28,15 +28,17 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         (SurfaceUnder's 50, 0x82234 to FUN_00026C73): <see cref="FallThreshold" />.
 ///     </para>
 ///     <para>
-///         <b>Collision.</b> No document collision: the world presenter walks the shown geometry with <see cref="Body" />, the
-///         terrain, the statics and the objects (the flats are billboards, which it leaves out). RG.EXE collides with the
-///         statics (3,883 of 4,161 by faces, 104 by spheres, 174 never), the objects, other actors and ropes, and walks the
-///         terrain only as a floor: it never stops Cyrus as a wall and its floor search has no upper bound on the terrain.
-///         The presenter instead treats terrain steeper than 45 degrees as a wall where it rises more than the step within
-///         the radius (steeper than about 64 degrees here) and stands on faces up to 60 degrees, where RG.EXE stands on
-///         51.18 degrees, slides Cyrus down to 80.67 and treats steeper faces as walls (attribute bit 1, which CYRUS has).
-///         Gained over the terrain-only collision this replaces (<see cref="RedguardTerrainCollision" />): houses, walls and
-///         rocks stop the walker and docks, bridges, stairs and floors carry it, as they carry Cyrus.
+///         <b>Collision</b> (B13). No full document collision: on a map with a terrain the document's ground collision is
+///         RG.EXE's terrain (<see cref="RedguardTerrainCollision" />), which the world presenter composes with its geometry
+///         collision over the statics and objects (the flats are billboards, which it leaves out), walked with
+///         <see cref="Body" />. That is RG.EXE's division: it collides Cyrus with the statics (3,883 of 4,161 by faces, 104
+///         by spheres, 174 never), the objects, other actors and ropes, and walks the terrain only as a floor, never a wall,
+///         its floor search on the terrain without an upper bound. The floor is the higher of the terrain and a mesh within
+///         the 50-unit step; houses, walls and rocks stop the walker and docks, bridges, stairs and floors carry it, as they
+///         carry Cyrus. Still approximate: the presenter stands on mesh faces up to 60 degrees (RG.EXE stands on 51.18,
+///         slides Cyrus down to 80.67 and treats steeper faces as walls, attribute bit 1, which CYRUS has), on the terrain
+///         at any slope (RG.EXE slides him down its 51.18 to 80.67 degree slopes), and collides by faces with the statics
+///         RG.EXE tests by spheres or not at all.
 ///     </para>
 ///     <para>
 ///         <b>Not read</b>: the walking and running speeds (Cyrus's animations move him), gravity and the jump (SYSTEM.INI's
@@ -78,9 +80,9 @@ internal static class RedguardWalkMotion
 
     /// <summary>A short line for the Inspection panel.</summary>
     public const string Summary =
-        "RG.EXE's (B6): eye 116.7 above the feet, the camera target (Cyrus's origin 62 above them plus SYSTEM.INI's " +
-        "target_offset_y); a 24-unit radius from 50 to 128 above the feet (Cyrus's two spheres); the terrain, statics and " +
-        "objects collide, where RG.EXE walks the terrain only as a floor; speeds, gravity and the jump not read";
+        "RG.EXE's (B6, B13): eye 116.7 above the feet, the camera target (Cyrus's origin 62 above them plus SYSTEM.INI's " +
+        "target_offset_y); a 24-unit radius from 50 to 128 above the feet (Cyrus's two spheres); the statics and " +
+        "objects collide and the terrain is only a floor, as in RG.EXE; speeds, gravity and the jump not read";
 
     /// <summary>The options a Redguard scene document carries (see the type remarks); the rest are the Shared defaults.</summary>
     public static CameraMotionOptions Options { get; } = new(RedguardWorldFrame.WorldUp, UnitScale,
