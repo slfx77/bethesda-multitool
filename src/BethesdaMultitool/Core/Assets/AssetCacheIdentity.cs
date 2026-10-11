@@ -8,8 +8,15 @@ internal static class AssetCacheIdentity
 {
     private const string Marker = "\u001easset=";
     internal static string PathOf(string key) => key.Split(Marker, 2, StringSplitOptions.None)[0];
+
+    /// <summary>
+    ///     Qualifies <paramref name="key" /> with the stat identity of <paramref name="sourcePath" />, the sibling paths
+    ///     its loaders fall back to and the paths of <paramref name="dependencies" />. <paramref name="freshness" /> is how
+    ///     recent those stat probes must be; a transient failure's receipt sequence is always read live.
+    /// </summary>
     internal static string Qualify(AssetSelectionSession? session, string key, string sourcePath,
-        IEnumerable<AssetSelectionReceipt>? dependencies = null)
+        IEnumerable<AssetSelectionReceipt>? dependencies = null,
+        AssetProbeFreshness freshness = AssetProbeFreshness.Current)
     {
         if (session is null) return key;
         key = PathOf(key);
@@ -31,7 +38,7 @@ internal static class AssetCacheIdentity
         paths.AddRange((dependencies ?? []).Select(receipt => receipt.RequestedPath));
         foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
         {
-            identity.Append(session.StatIdentity(path));
+            identity.Append(session.StatIdentity(path, freshness));
             var receipt = session.LastReceipt(path);
             // A transient failure must be retried even when its file metadata did not change.
             if (receipt is not null && (receipt.Status == AssetSelectionStatus.Unavailable ||

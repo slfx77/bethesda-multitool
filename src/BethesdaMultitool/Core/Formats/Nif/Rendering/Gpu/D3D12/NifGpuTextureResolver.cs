@@ -171,13 +171,16 @@ internal sealed class NifGpuTextureResolver : IDisposable
     /// <summary>
     ///     Normalizes the path portion of a texture cache key, preserving the leaf-mip and
     ///     Starfield material-slot variant markers outside the normalization.
+    ///     <paramref name="freshness" /> is how recent the selection's stat probes must be:
+    ///     <see cref="GpuTextureCache12.GetOrUpload" /> asks for <see cref="AssetProbeFreshness.Recent" />,
+    ///     while <see cref="GetTexture" /> and <see cref="Release" /> keep the default.
     /// </summary>
-    internal string GetCacheKey(string path)
+    internal string GetCacheKey(string path, AssetProbeFreshness freshness = AssetProbeFreshness.Current)
     {
         var normalized = NormalizeKey(AssetCacheIdentity.PathOf(path));
         var source = SplitVariantKey(normalized).SourcePath;
         if (_generatedTextures?.ContainsKey(source) == true) return normalized;
-        return _dependencies.Qualify(AssetSelection, normalized, source);
+        return _dependencies.Qualify(AssetSelection, normalized, source, freshness);
     }
 
     internal static string NormalizeKey(string texturePath)

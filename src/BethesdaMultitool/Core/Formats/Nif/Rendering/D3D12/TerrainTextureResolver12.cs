@@ -28,6 +28,7 @@ internal sealed class TerrainTextureResolver12 : IDisposable
     private readonly NifGpuTextureResolver _textureResolver;
     private readonly IReadOnlyDictionary<uint, TextureSetRecord> _txstByFormId;
 
+    private GpuTextureCache12.Entry? _engineDefault;
     private GpuTextureCache12.Entry? _engineDefaultNormal;
 
     // Timestamp of the previous ResetFrameStats call (time-based streaming pace; 0 = first frame).
@@ -72,9 +73,15 @@ internal sealed class TerrainTextureResolver12 : IDisposable
     ///     CommonwealthDefault01, …). Lazy — first access uploads it via the texture cache (which records
     ///     onto the current frame's command list). Game-keyed so a non-FNV worldspace's no-BTXT quadrants
     ///     don't bind FNV's texture (absent in their archives → white base).
+    ///     <para>
+    ///         Cached like <see cref="EngineDefaultNormal" />: terrain asks for it once per unauthored slot, up to 16
+    ///         times per uploaded cell, and each uncached call rebuilt the admission key and took one more reference.
+    ///         The terrain cache never releases its entries, so the cached entry stays the live node for its key until
+    ///         <see cref="Dispose" />.
+    ///     </para>
     /// </summary>
     public GpuTextureCache12.Entry EngineDefault =>
-        _textureCache.GetOrUpload(EngineDefaultLandscapeTexture.DiffuseFor(_game));
+        _engineDefault ??= _textureCache.GetOrUpload(EngineDefaultLandscapeTexture.DiffuseFor(_game));
 
     /// <summary>
     ///     The recovered layered-normal pass, enabled for the classic Fallout pair. FO3 parity
@@ -129,6 +136,7 @@ internal sealed class TerrainTextureResolver12 : IDisposable
     {
         _byLtex.Clear();
         _normalByLtex.Clear();
+        _engineDefault = null;
         _engineDefaultNormal = null;
         _textureCache.Dispose();
         _textureResolver.Dispose();
