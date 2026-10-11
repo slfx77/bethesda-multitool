@@ -27,6 +27,8 @@ internal sealed class AssetKindFilter : IEquatable<AssetKindFilter>
         AssetNodeKind.Map,
         AssetNodeKind.Text,
         AssetNodeKind.Plugin,
+        // A plugin's actors follow the plugins that list them (plan slice A9).
+        AssetNodeKind.Actor,
         AssetNodeKind.Archive,
         AssetNodeKind.Save,
         AssetNodeKind.Raw

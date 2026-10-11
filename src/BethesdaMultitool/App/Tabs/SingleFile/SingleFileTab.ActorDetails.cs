@@ -27,6 +27,8 @@ public sealed partial class SingleFileTab
             NpcSearchBox.Text, NpcShowEditorIdCheckBox.IsChecked == true));
         UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
         _session.NpcBrowserPopulated = true;
+        // The Assets pane lists the same rows (plan slice A9); without an actor service they draw no tiles and no preview.
+        PublishAssetActors(actors, null);
         NpcBrowserPlaceholder.Visibility = Visibility.Collapsed;
         NpcBrowserContent.Visibility = Visibility.Visible;
         NpcBrowserProgressBar.Visibility = Visibility.Collapsed;

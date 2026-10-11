@@ -6,7 +6,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     buckets are deliberately game-agnostic: the classic-game formats map into these same
 ///     buckets as support lands (Daggerfall FRM/CIF/CFA/DFA/TIL/RCI → <see cref="Sprite" />,
 ///     Arena VOC/ACM → <see cref="Audio" />, MVE/FLC/VID → <see cref="Video" />) rather than
-///     growing per-game kinds.
+///     growing per-game kinds. <see cref="Actor" /> is the one kind no extension yields: it names a
+///     record a plugin's node lists (<see cref="AssetActorBranch" />), not a file.
 /// </summary>
 public enum AssetNodeKind
 {
@@ -44,5 +45,12 @@ public enum AssetNodeKind
     Save,
 
     /// <summary>Anything unclassified — listed and extractable, but with no preview.</summary>
-    Raw
+    Raw,
+
+    /// <summary>
+    ///     An actor (an NPC_ or CREA record) of the plugin the Data pane opened, listed under that plugin's node from the
+    ///     Actors tab's record source (plan slice A9). <see cref="AssetTreeBuilder" /> never produces one: an actor has no
+    ///     payload to extract and no export check, and it previews through the Actors tab's viewer route.
+    /// </summary>
+    Actor
 }

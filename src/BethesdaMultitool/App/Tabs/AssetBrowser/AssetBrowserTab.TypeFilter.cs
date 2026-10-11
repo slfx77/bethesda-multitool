@@ -26,6 +26,10 @@ namespace BethesdaMultitool;
 ///         Checks live in the source selection, not in the tree, so hiding and re-showing a node never loses
 ///         its export check.
 ///     </para>
+///     <para>
+///         The actors a plugin node lists (plan slice A9) are counted as Actors, filtered like any kind, and hang under
+///         the plugin's tree item, which re-projects its actor items as a folder re-projects its children.
+///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
@@ -50,7 +54,7 @@ public sealed partial class AssetBrowserTab
     /// <remarks>The caller applies the result: the tree is not attached yet, so a re-projection here would be wasted.</remarks>
     private void RefreshKindOptions(AssetNode root)
     {
-        _presentKinds = AssetKindCensus.Present(root).Select(entry => entry.Kind).ToArray();
+        _presentKinds = AssetKindCensus.Present(root, _actorBranch).Select(entry => entry.Kind).ToArray();
         ReplaceKindOptions();
         _kindFilter = DeriveKindFilter();
     }
@@ -132,12 +136,13 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
-        var visibility = AssetTreeVisibility.Compute(session.Root, _kindFilter);
+        var visibility = AssetTreeVisibility.Compute(session.Root, _kindFilter, _actorBranch);
         _treeVisibility = visibility;
         var selected = AssetTreeView.SelectedNode?.Content as AssetNode;
         foreach (var (node, treeNode) in _treeNodes)
         {
-            if (node.Kind != AssetNodeKind.Folder) continue;
+            // Folders, and the plugin whose actors are listed, re-project their children.
+            if (node.Kind != AssetNodeKind.Folder && !ReferenceEquals(node, _actorBranch?.Plugin)) continue;
             var visibleChildren = visibility.VisibleChildren(node);
             if (SameChildren(treeNode.Children, visibleChildren)) continue;
             // A node whose children are cleared collapses itself; put its expansion back once it has children again.

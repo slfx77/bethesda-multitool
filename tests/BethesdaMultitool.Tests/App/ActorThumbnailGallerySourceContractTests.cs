@@ -40,7 +40,10 @@ public sealed class ActorThumbnailGallerySourceContractTests
         SourceContract.AssertOrder(batch, "using (HoldActorTiles())", "await work(progress, batchCts.Token);");
     }
 
-    /// <summary>Both teardown paths detach the gallery and release the service only after the load and the tile drain.</summary>
+    /// <summary>
+    ///     Both teardown paths withdraw the Assets pane's lent actor source (plan slice A9), detach the gallery, and release
+    ///     the service only after the load, the tile drain and the Assets pane's scene builds.
+    /// </summary>
     [Theory]
     [InlineData("private void DisposeNpcViewerResources()", "private void ResetNpcBrowser()")]
     [InlineData("private void ResetNpcBrowser()", "private static string EscapeJsString(")]
@@ -48,10 +51,12 @@ public sealed class ActorThumbnailGallerySourceContractTests
     {
         var body = SourceContract.Extract(SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs"), start, end);
 
-        SourceContract.AssertOrder(body,
+        SourceContract.AssertOrderIgnoringWhitespace(body,
             "_npcBrowserService = null;",
+            "var assetRetirement = RetireAssetActorSource();",
             "var tileRetirement = _actorGallery?.Detach();",
-            "DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement);");
+            "DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement, " +
+            "assetRetirement);");
         Assert.DoesNotContain("service?.Dispose()", body, StringComparison.Ordinal);
         Assert.DoesNotContain(".ContinueWith(", body, StringComparison.Ordinal);
     }

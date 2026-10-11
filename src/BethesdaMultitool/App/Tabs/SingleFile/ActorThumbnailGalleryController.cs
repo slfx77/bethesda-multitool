@@ -118,6 +118,12 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     /// <summary>Whether thumbnails can be shown: an actor service with stated sources is attached.</summary>
     internal bool CanShow => _loader is not null && _disposal is null;
 
+    /// <summary>
+    ///     The attached actor service's tile route (plan slice A9), which the Assets pane's actor nodes draw through, so
+    ///     both panes share one tile cache and producer; null when no tiles are drawn for the service.
+    /// </summary>
+    internal ActorTileRoute? TileRoute => _disposal is null ? _loader?.Route : null;
+
     /// <summary>Holds every tile back for one foreground composition and interrupts the tile in flight.</summary>
     /// <returns>The hold; dispose it as soon as the composition has finished.</returns>
     internal IDisposable HoldForForeground()
@@ -160,7 +166,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         var loader = new ActorThumbnailLoader(_gallery.DispatcherQueue, scale, _scheduler);
         try
         {
-            loader.BeginSession(service, recipe, records);
+            loader.BeginSession(service, source, recipe, records);
         }
         catch
         {

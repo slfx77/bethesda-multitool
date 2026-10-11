@@ -66,6 +66,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // than waiting for the inherited context so they localize before the first load.
         ImagePreview.SetLocalization(localization);
         AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
+        AssetTreeView.Expanding += AssetTreeView_Expanding;
 
         _audioSession = new NativeMediaSession(NativeAudioPreview);
         _audioSession.Failed += AudioSession_Failed;
@@ -116,6 +117,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         AssetTreeView.RootNodes.Add(root);
         UpdateArchiveOpenCommand();
+        // The Data pane's lent actor source outlives a source tree: its plugin node, if this tree lists it, takes it up.
+        ApplyActorSource();
     }
 
     /// <summary>
@@ -131,8 +134,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
 
         // A file's own folder is the useful scope when a leaf is picked, so the gallery keeps
-        // showing its siblings rather than emptying.
-        ShowGallery(node.Kind == AssetNodeKind.Folder ? node : node.Parent ?? node);
+        // showing its siblings rather than emptying; a plugin whose actors are listed, and each
+        // of those actors, shows the actors (AssetGalleryProjection.TryShowScope).
+        ShowGallery(node);
         // A tree re-projection re-selects the node the preview already shows; do not decode it again.
         if (ReferenceEquals(node, _previewNode)) return;
         ShowLevel2D(node);
@@ -725,6 +729,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // A failed drain remains observable on this loader and must never release its prerequisite lease.
         await RetireGalleryLoaderAsync();
         ClearGallerySource();
+        // The listed actors belong to this source's tree; their tile loader drains before the source is released.
+        await ReleaseActorBranchAsync();
         var lease = _sourceLease;
         _sourceLease = null;
         _sourceSnapshot = null;
@@ -846,6 +852,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         catch (Exception failure) { failures.Add(failure); }
         // This drain is independent of native retirement: a failed native clear still cancels thumbnail work.
         try { await RetireGalleryLoaderAsync(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { await ReleaseActorBranchAsync(); }
         catch (Exception failure) { failures.Add(failure); }
         try { await _sourceCloseWork; }
         catch (Exception failure) { failures.Add(failure); }

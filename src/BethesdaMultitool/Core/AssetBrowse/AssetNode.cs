@@ -10,6 +10,12 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     immutable once <see cref="AssetTreeBuilder" /> finishes; the only mutable state is the
 ///     tristate <see cref="IsChecked" /> display mirror updated by <see cref="AssetTreeSelection" />.
 ///     Shared checks own propagation and export selection. Not thread-safe: use the GUI dispatcher.
+///     <para>
+///         An <see cref="AssetNodeKind.Actor" /> node is not part of that tree. <see cref="CreateActor" /> gives it its
+///         plugin as <see cref="Parent" /> but never adds it to the plugin's <see cref="Children" />, so the fixed tree,
+///         its export checks and every walk over it are unchanged; <see cref="AssetActorBranch" /> is the overlay that
+///         lists it (plan slice A9).
+///     </para>
 /// </summary>
 public sealed class AssetNode : INotifyPropertyChanged
 {
@@ -70,27 +76,59 @@ public sealed class AssetNode : INotifyPropertyChanged
     /// </summary>
     public DateTime? LastWriteTimeUtc { get; }
 
-    /// <summary>The containing folder node; null for the root.</summary>
+    /// <summary>The containing folder node; null for the root. An actor's is the plugin that lists it.</summary>
     public AssetNode? Parent { get; private set; }
 
     /// <summary>Children ordered folders-first, then by name (ordinal, ignore case).</summary>
     public IReadOnlyList<AssetNode> Children => _children;
 
-    /// <summary>Whether the GUI shows an expander (folders now; archive leaves once nested browsing lands).</summary>
-    public bool IsExpandable => Kind is AssetNodeKind.Folder or AssetNodeKind.Archive;
+    /// <summary>
+    ///     Whether the GUI may show an expander: folders; archive leaves once nested browsing lands; a plugin, whose
+    ///     actors the Assets pane lists under it when the Data pane's record source can list them (plan slice A9).
+    /// </summary>
+    public bool IsExpandable => Kind is AssetNodeKind.Folder or AssetNodeKind.Archive or AssetNodeKind.Plugin;
 
     /// <summary>Whether a preview pane can render this kind.</summary>
     public bool IsPreviewable => Kind is AssetNodeKind.Texture or AssetNodeKind.Model or AssetNodeKind.Audio
-        or AssetNodeKind.Video or AssetNodeKind.Sprite or AssetNodeKind.Text or AssetNodeKind.Map;
+        or AssetNodeKind.Video or AssetNodeKind.Sprite or AssetNodeKind.Text or AssetNodeKind.Map
+        or AssetNodeKind.Actor;
 
-    /// <summary>Whether the node has payload bytes to extract (everything except folders).</summary>
-    public bool IsExtractable => Kind != AssetNodeKind.Folder;
+    /// <summary>Whether the node has payload bytes to extract: everything except folders and actors, which are records.</summary>
+    public bool IsExtractable => Kind is not (AssetNodeKind.Folder or AssetNodeKind.Actor);
+
+    /// <summary>
+    ///     Whether the tree offers this node an export check: every node of the fixed tree; never an actor, which has no
+    ///     payload and no place in the export selection (<see cref="AssetTreeSelection" />).
+    /// </summary>
+    public bool IsCheckable => Kind != AssetNodeKind.Actor;
 
     /// <summary>The shared controller's last committed display state; null means mixed.</summary>
     public bool? IsChecked => _isChecked;
 
     /// <summary>Raised for changed check-state display values only.</summary>
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    ///     Makes one actor node for <see cref="AssetActorBranch" />: its plugin is its <see cref="Parent" />, but it is
+    ///     not added to the plugin's <see cref="Children" />, so the tree the builder froze is unchanged.
+    /// </summary>
+    /// <param name="plugin">The plugin node whose record source lists the actor.</param>
+    /// <param name="name">The name the Actors tab shows for the actor.</param>
+    /// <param name="virtualPath">The plugin's path, the record type and the FormID.</param>
+    /// <returns>The actor node, with no size, the plugin's source label and no write time.</returns>
+    /// <exception cref="ArgumentException">The parent is not a plugin node.</exception>
+    internal static AssetNode CreateActor(AssetNode plugin, string name, string virtualPath)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentException.ThrowIfNullOrEmpty(virtualPath);
+        if (plugin.Kind != AssetNodeKind.Plugin)
+        {
+            throw new ArgumentException("An actor node is listed under a plugin node.", nameof(plugin));
+        }
+
+        return new AssetNode(name, virtualPath, AssetNodeKind.Actor, 0, plugin.Source) { Parent = plugin };
+    }
 
     /// <summary>Attaches a child (builder only; the tree shape is frozen after the build).</summary>
     internal void AddChild(AssetNode child)

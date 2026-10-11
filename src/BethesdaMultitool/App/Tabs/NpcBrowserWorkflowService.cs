@@ -216,46 +216,57 @@ internal static class NpcBrowserWorkflowService
         NpcRenderOptions options,
         CancellationToken cancellationToken = default)
     {
-        return Task.Run(() =>
+        return Task.Run(() => BuildViewerScene(service, npc, options, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    ///     The same composition on the calling thread, for a caller already on a worker: the Assets pane's actor preview
+    ///     (plan slice A9) composes through it, so both panes build an actor's scene one way.
+    /// </summary>
+    internal static BethesdaViewerScene? BuildViewerScene(
+        NpcBrowserService service,
+        NpcListItem npc,
+        NpcRenderOptions options,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var timer = Stopwatch.StartNew();
+        Log.Info(
+            "NPC Browser actor-scene assembly started formId=0x{0:X8} kind={1}.",
+            npc.FormId,
+            npc.IsCreature ? "creature" : "npc");
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var timer = Stopwatch.StartNew();
+            var scene = npc.IsCreature
+                ? service.BuildCreatureViewerScene(npc.FormId, options.BindPose, cancellationToken)
+                : service.BuildViewerScene(
+                    npc.FormId,
+                    options.HeadOnly,
+                    options.NoEquip,
+                    options.NoWeapon,
+                    options.BindPose,
+                    options.PreviewPlayerLevel,
+                    options.Generation,
+                    cancellationToken);
+            timer.Stop();
             Log.Info(
-                "NPC Browser actor-scene assembly started formId=0x{0:X8} kind={1}.",
+                "NPC Browser actor-scene assembly completed formId=0x{0:X8} outcome={1} " +
+                "elapsed={2:N2} ms parts={3:N0}.",
                 npc.FormId,
-                npc.IsCreature ? "creature" : "npc");
-            try
-            {
-                var scene = npc.IsCreature
-                    ? service.BuildCreatureViewerScene(npc.FormId, options.BindPose)
-                    : service.BuildViewerScene(
-                        npc.FormId,
-                        options.HeadOnly,
-                        options.NoEquip,
-                        options.NoWeapon,
-                        options.BindPose,
-                        options.PreviewPlayerLevel,
-                        options.Generation);
-                timer.Stop();
-                Log.Info(
-                    "NPC Browser actor-scene assembly completed formId=0x{0:X8} outcome={1} " +
-                    "elapsed={2:N2} ms parts={3:N0}.",
-                    npc.FormId,
-                    scene is null ? "no-scene" : "ready",
-                    timer.Elapsed.TotalMilliseconds,
-                    scene?.MeshParts.Count ?? 0);
-                return scene;
-            }
-            catch
-            {
-                timer.Stop();
-                Log.Info(
-                    "NPC Browser actor-scene assembly failed formId=0x{0:X8} elapsed={1:N2} ms.",
-                    npc.FormId,
-                    timer.Elapsed.TotalMilliseconds);
-                throw;
-            }
-        }, cancellationToken);
+                scene is null ? "no-scene" : "ready",
+                timer.Elapsed.TotalMilliseconds,
+                scene?.MeshParts.Count ?? 0);
+            return scene;
+        }
+        catch
+        {
+            timer.Stop();
+            Log.Info(
+                "NPC Browser actor-scene assembly failed formId=0x{0:X8} elapsed={1:N2} ms.",
+                npc.FormId,
+                timer.Elapsed.TotalMilliseconds);
+            throw;
+        }
     }
 
     internal static async Task<byte[]?> BuildGlbAsync(

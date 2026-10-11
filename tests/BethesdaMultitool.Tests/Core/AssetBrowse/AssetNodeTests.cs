@@ -49,11 +49,15 @@ public sealed class AssetNodeTests
         Assert.All(new[] { root, sub, a, b, c }, n => Assert.False(n.IsChecked));
     }
 
-    /// <summary>Every nonfolder remains extractable even when no preview decoder exists.</summary>
+    /// <summary>
+    ///     Every file remains extractable even when no preview decoder exists; a plugin expands into its actors, which
+    ///     preview but are records with nothing to extract (plan slice A9).
+    /// </summary>
     [Theory]
     [InlineData(AssetNodeKind.Folder, true, false, false)]
     [InlineData(AssetNodeKind.Archive, true, false, true)]
-    [InlineData(AssetNodeKind.Plugin, false, false, true)]
+    [InlineData(AssetNodeKind.Plugin, true, false, true)]
+    [InlineData(AssetNodeKind.Actor, false, true, false)]
     [InlineData(AssetNodeKind.Texture, false, true, true)]
     [InlineData(AssetNodeKind.Model, false, true, true)]
     [InlineData(AssetNodeKind.Audio, false, true, true)]

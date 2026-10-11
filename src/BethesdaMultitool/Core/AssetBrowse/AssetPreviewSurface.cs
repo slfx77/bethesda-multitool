@@ -25,5 +25,11 @@ internal enum AssetPreviewSurface
     Audio,
 
     /// <summary>Not settled by name: ask the mesh and level probes, which read the file head.</summary>
-    ContentProbe
+    ContentProbe,
+
+    /// <summary>
+    ///     A plugin's actor (plan slice A9), composed through the Actors tab's viewer route into the 3D viewer, with the
+    ///     tab's display options.
+    /// </summary>
+    Actor
 }
