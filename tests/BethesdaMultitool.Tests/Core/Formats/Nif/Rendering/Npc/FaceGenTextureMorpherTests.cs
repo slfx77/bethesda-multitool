@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -63,7 +64,7 @@ public sealed class FaceGenTextureMorpherTests
     }
 
     [Fact]
-    public void EgtParser_Parse_UsesAlignedRowsAndParseTimeRowFlip()
+    public void EgtReader_Read_UsesAlignedRowsAndParseTimeRowFlip()
     {
         var bytes = new byte[64 + 4 + 8 * 2 * 3];
         Encoding.ASCII.GetBytes("FREGT003").CopyTo(bytes, 0);
@@ -78,7 +79,7 @@ public sealed class FaceGenTextureMorpherTests
         WriteAlignedChannel(bytes, ref offset, [21, 22, 23, 31, 32, 33], 3, 2, 8);
         WriteAlignedChannel(bytes, ref offset, [41, 42, 43, 51, 52, 53], 3, 2, 8);
 
-        var parsed = Assert.IsType<EgtParser>(EgtParser.Parse(bytes));
+        var parsed = EgtReader.Read(bytes);
         var morph = Assert.Single(parsed.SymmetricMorphs);
 
         Assert.Equal<sbyte>([11, 12, 13, 1, 2, 3], morph.DeltaR);
@@ -245,7 +246,7 @@ public sealed class FaceGenTextureMorpherTests
     public void Apply_GeneratedEncodedDeltaKeepsFractionalSamples()
     {
         var baseTexture = TestTextures.Single(100, 110, 120, 71);
-        var egt = EgtParser.CreateFromMorphs(2, 1,
+        var egt = EgtDocument.CreateFromMorphs(2, 1,
         [
             new EgtMorph
             {
@@ -279,9 +280,9 @@ public sealed class FaceGenTextureMorpherTests
         Assert.Equal<byte>([127, 127, 127, 127], applied.Pixels);
     }
 
-    private static EgtParser CreateSinglePixelMorphEgt(float scale, sbyte deltaR, sbyte deltaG, sbyte deltaB)
+    private static EgtDocument CreateSinglePixelMorphEgt(float scale, sbyte deltaR, sbyte deltaG, sbyte deltaB)
     {
-        return EgtParser.CreateFromMorphs(
+        return EgtDocument.CreateFromMorphs(
             1,
             1,
             [

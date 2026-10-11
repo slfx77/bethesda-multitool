@@ -126,7 +126,7 @@ internal static class VerifyEgtRawFitReporter
         NpcFaceGenTextureVerificationDetail verification,
         IReadOnlyList<RawFitNeighborCandidate> candidates,
         MeshArchiveSet meshArchives,
-        Dictionary<string, EgtParser?> egtCache)
+        Dictionary<string, EgtRenderSource> egtCache)
     {
         if (!resolver.TryGetNpc(appearance.NpcFormId, out var targetNpc))
         {
@@ -150,11 +150,7 @@ internal static class VerifyEgtRawFitReporter
             return;
         }
 
-        if (!egtCache.TryGetValue(egtPath, out var egt))
-        {
-            egt = NpcMeshHelpers.LoadEgtFromBsa(egtPath, meshArchives);
-            egtCache[egtPath] = egt;
-        }
+        var egt = NpcMeshHelpers.LoadAndCacheEgt(egtPath, meshArchives, egtCache);
 
         if (egt == null)
         {

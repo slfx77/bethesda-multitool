@@ -1,6 +1,6 @@
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -216,9 +216,9 @@ public sealed class NpcHeadTextureComposerTests
         return new NifTextureResolver(path => textures.TryGetValue(path, out var texture) ? texture : null);
     }
 
-    private static EgtParser CreateEgt()
+    private static EgtDocument CreateEgt()
     {
-        return EgtParser.CreateFromMorphs(
+        return EgtDocument.CreateFromMorphs(
             1,
             1,
             [

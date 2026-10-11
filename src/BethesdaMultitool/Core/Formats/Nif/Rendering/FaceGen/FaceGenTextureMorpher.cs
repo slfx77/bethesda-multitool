@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Orchestration;
 
@@ -42,7 +43,7 @@ internal static class FaceGenTextureMorpher
     /// </summary>
     public static DecodedTexture? Apply(
         DecodedTexture baseTexture,
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs)
     {
         return Apply(baseTexture, egt, textureCoeffs, DefaultAccumulationMode, DefaultDeltaEncodingMode);
@@ -50,7 +51,7 @@ internal static class FaceGenTextureMorpher
 
     internal static DecodedTexture? Apply(
         DecodedTexture baseTexture,
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode)
     {
@@ -59,7 +60,7 @@ internal static class FaceGenTextureMorpher
 
     internal static DecodedTexture? Apply(
         DecodedTexture baseTexture,
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode,
         DeltaTextureEncodingMode encodingMode)
@@ -87,7 +88,7 @@ internal static class FaceGenTextureMorpher
     ///     RGB is 128-centered, alpha is opaque.
     /// </summary>
     internal static DecodedTexture? BuildNativeDeltaTexture(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs)
     {
         return BuildNativeDeltaTexture(
@@ -98,7 +99,7 @@ internal static class FaceGenTextureMorpher
     }
 
     internal static DecodedTexture? BuildNativeDeltaTexture(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode)
     {
@@ -110,7 +111,7 @@ internal static class FaceGenTextureMorpher
     }
 
     internal static DecodedTexture? BuildNativeDeltaTexture(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode,
         DeltaTextureEncodingMode encodingMode)
@@ -131,7 +132,7 @@ internal static class FaceGenTextureMorpher
     }
 
     internal static (float[] R, float[] G, float[] B)? BuildNativeDeltaBuffers(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs)
     {
         return BuildNativeDeltaBuffers(
@@ -141,7 +142,7 @@ internal static class FaceGenTextureMorpher
     }
 
     internal static (float[] R, float[] G, float[] B)? BuildNativeDeltaBuffers(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode)
     {
@@ -158,7 +159,7 @@ internal static class FaceGenTextureMorpher
     ///     RGB is 128-centered, alpha is opaque.
     /// </summary>
     internal static DecodedTexture? BuildUpscaledDeltaTexture(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         int outputWidth,
         int outputHeight)
@@ -173,7 +174,7 @@ internal static class FaceGenTextureMorpher
     }
 
     internal static DecodedTexture? BuildUpscaledDeltaTexture(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         int outputWidth,
         int outputHeight,
@@ -189,7 +190,7 @@ internal static class FaceGenTextureMorpher
     }
 
     internal static DecodedTexture? BuildUpscaledDeltaTexture(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         int outputWidth,
         int outputHeight,
@@ -229,7 +230,7 @@ internal static class FaceGenTextureMorpher
     /// </summary>
     internal static DecodedTexture? ApplyNativeResolution(
         DecodedTexture baseTexture,
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs)
     {
         return ApplyNativeResolution(baseTexture, egt, textureCoeffs, DefaultAccumulationMode);
@@ -237,7 +238,7 @@ internal static class FaceGenTextureMorpher
 
     internal static DecodedTexture? ApplyNativeResolution(
         DecodedTexture baseTexture,
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode)
     {
@@ -433,7 +434,7 @@ internal static class FaceGenTextureMorpher
     }
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltas(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         TextureAccumulationMode accumulationMode)
     {
@@ -453,7 +454,7 @@ internal static class FaceGenTextureMorpher
     }
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasFloat(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs)
     {
         // Accumulate morph deltas at NATIVE EGT resolution (256x256) — no bilinear needed.
@@ -485,7 +486,7 @@ internal static class FaceGenTextureMorpher
     }
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasQuantized256(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs)
     {
         var nativeSize = egt.Cols * egt.Rows;
@@ -532,7 +533,7 @@ internal static class FaceGenTextureMorpher
     }
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasQuantized256Double(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs)
     {
         var nativeSize = egt.Cols * egt.Rows;
@@ -579,7 +580,7 @@ internal static class FaceGenTextureMorpher
     }
 
     private static (float[] R, float[] G, float[] B) AccumulateNativeDeltasQuantizedCombined(
-        EgtParser egt,
+        EgtDocument egt,
         float[] textureCoeffs,
         int quantizationFactor)
     {

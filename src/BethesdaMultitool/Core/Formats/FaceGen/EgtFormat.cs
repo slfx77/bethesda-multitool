@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.FaceGen;
 ///     Size is exact and header-computed: 64-byte header, then (sym + asym) morphs of
 ///     (4-byte float scale + 3 RGB channels of rows * align8(cols) int8 deltas) each —
 ///     the engine aligns each row's stride to 8 bytes.
-///     Layout mirrors <c>Core/Formats/Nif/Rendering/FaceGen/EgtParser.cs</c>.
+///     Layout mirrors the strict reader <c>Core/Formats/FaceGen/Egt/EgtReader.cs</c>.
 /// </summary>
 public sealed class EgtFormat : FileFormatBase
 {

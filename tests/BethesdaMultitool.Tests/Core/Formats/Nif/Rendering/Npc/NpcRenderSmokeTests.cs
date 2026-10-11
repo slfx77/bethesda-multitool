@@ -42,7 +42,7 @@ public sealed class NpcRenderSmokeTests(SampleFileFixture samples)
         var egmCache =
             new Dictionary<string, EgmRenderSource>(StringComparer.OrdinalIgnoreCase);
         var egtCache =
-            new Dictionary<string, EgtParser?>(StringComparer.OrdinalIgnoreCase);
+            new Dictionary<string, EgtRenderSource>(StringComparer.OrdinalIgnoreCase);
 
         var model = NpcHeadBuilder.Build(
             veronica,
@@ -108,7 +108,7 @@ public sealed class NpcRenderSmokeTests(SampleFileFixture samples)
         var egmCache =
             new Dictionary<string, EgmRenderSource>(StringComparer.OrdinalIgnoreCase);
         var egtCache =
-            new Dictionary<string, EgtParser?>(StringComparer.OrdinalIgnoreCase);
+            new Dictionary<string, EgtRenderSource>(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, Matrix4x4>? skeletonBoneCache = null;
         Dictionary<string, Matrix4x4>? poseDeltaCache = null;
 

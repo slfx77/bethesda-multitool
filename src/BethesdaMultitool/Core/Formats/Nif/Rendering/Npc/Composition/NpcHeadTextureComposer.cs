@@ -1,5 +1,6 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -18,7 +19,7 @@ internal static class NpcHeadTextureComposer
         NifTextureResolver textureResolver,
         string? baseTexturePath,
         bool applyEgt,
-        Func<EgtParser?> loadGeneratedEgt, string? egtPath = null)
+        Func<EgtDocument?> loadGeneratedEgt, string? egtPath = null)
     {
         ArgumentNullException.ThrowIfNull(npc);
         ArgumentNullException.ThrowIfNull(textureResolver);

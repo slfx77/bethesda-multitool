@@ -29,7 +29,7 @@ internal static class NpcBodyBuilder
         NifTextureResolver textureResolver,
         LruCache<string, NifRenderableModel?> headMeshCache,
         Dictionary<string, EgmRenderSource> egmCache,
-        Dictionary<string, EgtParser?> egtCache,
+        Dictionary<string, EgtRenderSource> egtCache,
         ref Dictionary<string, Matrix4x4>? skeletonBoneCache,
         ref Dictionary<string, Matrix4x4>? poseDeltaCache,
         NpcRenderSettings s)

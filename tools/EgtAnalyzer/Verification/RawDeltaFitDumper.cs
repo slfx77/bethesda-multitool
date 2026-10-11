@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -16,7 +17,7 @@ internal static class RawDeltaFitDumper
 
     internal static RawDeltaCoefficientFitResult? DumpRawDeltaCoefficientFit(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         float[] currentCoefficients,
         DecodedTexture shippedEncodedTexture,
         (float[] R, float[] G, float[] B) shippedDecoded,
@@ -226,7 +227,7 @@ internal static class RawDeltaFitDumper
 
     internal static void DumpRawFitProvenancePcaSummary(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         DecodedTexture shippedEncodedTexture,
         IReadOnlyList<float[]> familyCoefficients,
         int[]? rawFitQuantizedCoefficient256 = null)
@@ -395,7 +396,7 @@ internal static class RawDeltaFitDumper
 
     internal static void DumpHotspotSubspaceFit(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         float[] currentCoefficients,
         DecodedTexture shippedEncodedTexture,
         (float[] R, float[] G, float[] B) shippedDecoded,
@@ -495,7 +496,7 @@ internal static class RawDeltaFitDumper
 
     internal static void DumpRegionalRawDeltaFits(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         float[] currentCoefficients,
         DecodedTexture currentGeneratedTexture,
         DecodedTexture shippedEncodedTexture,
@@ -548,7 +549,7 @@ internal static class RawDeltaFitDumper
 
     internal static void DumpResidualSubspaceFit(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         float[] currentCoefficients,
         DecodedTexture shippedEncodedTexture,
         (float[] R, float[] G, float[] B) currentNative,

@@ -1,5 +1,6 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
@@ -110,7 +111,7 @@ public sealed class OblivionNpcBodyTextureComposerTests
         morphs[29] = SingleMorph(11);
         morphs[30] = SingleMorph(61);
         morphs[49] = SingleMorph(81);
-        var egt = EgtParser.CreateFromMorphs(1, 1, morphs);
+        var egt = EgtDocument.CreateFromMorphs(1, 1, morphs);
         var source = DecodedTexture.FromBaseLevel([100, 100, 100, 77], 1, 1);
         using var resolver = new NifTextureResolver(_ => source);
 
@@ -274,9 +275,9 @@ public sealed class OblivionNpcBodyTextureComposerTests
         return DecodedTexture.FromBaseLevel([value, value, value, 77, value, value, value, 99], 2, 1);
     }
 
-    private static EgtParser SpatialMorph(sbyte red, sbyte green, sbyte blue)
+    private static EgtDocument SpatialMorph(sbyte red, sbyte green, sbyte blue)
     {
-        return EgtParser.CreateFromMorphs(2, 1,
+        return EgtDocument.CreateFromMorphs(2, 1,
         [
             new EgtMorph
             {

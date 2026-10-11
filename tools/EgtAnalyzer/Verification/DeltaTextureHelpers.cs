@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -213,7 +214,7 @@ internal static class DeltaTextureHelpers
         }
     }
 
-    internal static void DumpCoefficients(NpcAppearance appearance, EgtParser egt)
+    internal static void DumpCoefficients(NpcAppearance appearance, EgtDocument egt)
     {
         var npcCoeffs = appearance.NpcFaceGenTextureCoeffs;
         var raceCoeffs = appearance.RaceFaceGenTextureCoeffs;

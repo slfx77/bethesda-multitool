@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using static EgtAnalyzer.Verification.LinearAlgebraUtils;
@@ -234,7 +235,7 @@ internal static class PcaCoefficientAnalyzer
     }
 
     internal static float[][] BuildCoefficientAxisPixelBasis(
-        EgtParser egt,
+        EgtDocument egt,
         IReadOnlyList<double[]> axisCoefficients,
         int count)
     {
