@@ -1,7 +1,10 @@
 using System.CommandLine;
 using System.Numerics;
 using BethesdaMultitool.CLI.Commands.Render;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds.Redguard;
+using BethesdaMultitool.Tests.Core.Worlds.Redguard;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Presentation;
@@ -416,6 +419,39 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         Assert.Equal(0, camera.Pose.Forward.Z, 1e-5);
         var start = WorldSceneCameraPlan.CreateStartCamera(document, up, motion, 16f / 9);
         Assert.Equal(Vector3.Zero, start.Pose.Position);
+    }
+
+    /// <summary>
+    ///     The copy an explicit pose makes keeps the document's walk: its ground collision (Redguard's terrain, B13), motion
+    ///     options and walk body, or its full collision, each as the same instance and never the other kind.
+    /// </summary>
+    [Fact]
+    public void ExplicitPoseKeepsTheDocumentsWalk()
+    {
+        var terrain = new RedguardTerrainCollision(RedguardWldFile.Parse(RedguardWorldTestData.Terrain(), "TEST.WLD"));
+        var ground = new WorldSceneGroundCollision(terrain, RedguardWorldSceneBuilder.TerrainLayerSet);
+        var source = Document();
+        var pose = new CameraPose(new Vector3(1, 2, 3), -Vector3.UnitZ, Vector3.UnitY);
+        var walked = new WorldSceneDocument(source.Coordinates, source.WorldUp, source.Units, source.Bounds)
+        {
+            Instances = source.Instances, GroundCollision = ground, MotionOptions = RedguardWalkMotion.Options,
+            WalkBody = RedguardWalkMotion.Body
+        };
+
+        var framed = ClassicWorldNativeCaptureSelection.WithStartPose(walked, pose);
+
+        Assert.Same(ground, framed.GroundCollision);
+        Assert.Null(framed.Collision);
+        Assert.True(framed.CanWalk);
+        Assert.Same(RedguardWalkMotion.Options, framed.MotionOptions);
+        Assert.Same(RedguardWalkMotion.Body, framed.WalkBody);
+        var whole = new WorldSceneDocument(source.Coordinates, source.WorldUp, source.Units, source.Bounds)
+        {
+            Instances = source.Instances, Collision = terrain
+        };
+        var wholeFramed = ClassicWorldNativeCaptureSelection.WithStartPose(whole, pose);
+        Assert.Same(terrain, wholeFramed.Collision);
+        Assert.Null(wholeFramed.GroundCollision);
     }
 
     [Fact]

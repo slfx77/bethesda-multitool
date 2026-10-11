@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Worlds.Redguard;
+using Slfx77.Multitool.Core.Models.Composition;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -7,8 +8,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Redguard;
 
 /// <summary>
 ///     The scene documents of the synthetic install: where each opens (the start rules, in order), the eye above the higher
-///     of the start's own height and the terrain's engine ground, Cyrus's walk over the shown geometry with no document
-///     collision, and the geometry element's description.
+///     of the start's own height and the terrain's engine ground, Cyrus's walk on the meshes over RG.EXE's terrain as the
+///     ground collision (B13), and the geometry element's description.
 /// </summary>
 public sealed class RedguardWorldSceneTests
 {
@@ -50,15 +51,17 @@ public sealed class RedguardWorldSceneTests
     }
 
     /// <summary>
-    ///     Every map walks Cyrus on the shown geometry: no document collision on TEST (which has a terrain) or HALL (an
-    ///     interior), so the presenter walks what it shows; both carry <see cref="RedguardWalkMotion" />'s options and body
-    ///     (the eye 29,872, the camera target; a 24-unit radius, 6,144; the 50-unit step, 12,800; 11.3125 above the eye to
-    ///     Cyrus's top at 128, 2,896), which the document resolves to that body. The terrain-only collision, RedguardTerrainCollision,
-    ///     is the near miss: it would admit walk mode on the document and let the walker through every mesh. The reader's
-    ///     units stay 1/20,480 m a unit.
+    ///     Every map walks Cyrus on its meshes, and a map with a terrain walks RG.EXE's terrain as a floor (B13): no full
+    ///     collision on TEST (which has a terrain) or HALL (an interior); TEST declares <see cref="RedguardTerrainCollision" />
+    ///     over its own terrain as the ground collision of the reader's <c>scene.terrain</c> set, which admits walk mode on
+    ///     the document, and HALL declares none, so the presenter walks HALL's geometry alone; both carry
+    ///     <see cref="RedguardWalkMotion" />'s options and body (the eye 29,872, the camera target; a 24-unit radius, 6,144;
+    ///     the 50-unit step, 12,800; 11.3125 above the eye to Cyrus's top at 128, 2,896), which the document resolves to that
+    ///     body. The near miss: the terrain as the full collision would replace the meshes' and let the walker through every
+    ///     one of them. The reader's units stay 1/20,480 m a unit.
     /// </summary>
     [Fact]
-    public async Task Walk_IsCyrusOnTheShownGeometry()
+    public async Task Walk_IsCyrusOnTheMeshes_OverRgExesTerrainFloor()
     {
         using var install = RedguardWorldTestData.CreateInstall();
         await using var source = RedguardWorldSource.Open(install.Root);
@@ -73,12 +76,21 @@ public sealed class RedguardWorldSceneTests
         foreach (var document in new[] { test.Document, hall.Document })
         {
             Assert.Null(document.Collision);
-            Assert.False(document.CanWalk);
             Assert.Same(RedguardWalkMotion.Options, document.MotionOptions);
             Assert.Same(RedguardWalkMotion.Body, document.WalkBody);
             Assert.Same(RedguardWalkMotion.Body,
                 document.ResolveWalkBody(WorldSceneCameraPlan.CreateMotionOptions(document, Vector3.UnitY)));
         }
+
+        var ground = test.Document.GroundCollision;
+        Assert.NotNull(ground);
+        Assert.Equal("scene.terrain", ground.LayerSetId);
+        var terrain = Assert.IsType<RedguardTerrainCollision>(ground.Provider);
+        Assert.Same(test.Level.Terrain, terrain.Terrain);
+        Assert.True(test.Document.CanWalk);
+        Assert.Null(hall.Level.Terrain);
+        Assert.Null(hall.Document.GroundCollision);
+        Assert.False(hall.Document.CanWalk);
 
         var body = RedguardWalkMotion.Body;
         Assert.Equal(EyeHeight, body.EyeHeight);
@@ -87,6 +99,53 @@ public sealed class RedguardWorldSceneTests
         Assert.Equal(2_896f, body.HeadClearance);
         Assert.Equal(20_480.0, test.Document.UnitsPerMeter, 6);
         Assert.Equal(EyeHeight, WorldSceneCameraPlan.CreateMotionOptions(test.Document, Vector3.UnitY).EyeHeight);
+    }
+
+    /// <summary>
+    ///     TEST's ground collision covers exactly its terrain placement once the model is composed as the world presenter
+    ///     composes it (layer sets, then source forms, lowered; one placement at identity): the helper node named
+    ///     <c>terrain</c> and every node under it, and none of the WALL and DOOR statics' nodes.
+    /// </summary>
+    /// <remarks>
+    ///     The oracle is the model's node names and children, not its layer sets. Control: a set identity the reader does not
+    ///     declare (<c>terrain</c>) covers nothing, so the walker would stay walled by the terrain mesh.
+    /// </remarks>
+    [Fact]
+    public async Task GroundCollision_CoversExactlyTheTerrainPlacement()
+    {
+        using var install = RedguardWorldTestData.CreateInstall();
+        await using var source = RedguardWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        var test = await source.LoadSceneAsync(Entry(catalog, "redguard/map/TEST"), token);
+        Assert.NotNull(test);
+        var ground = test.Document.GroundCollision;
+        Assert.NotNull(ground);
+        var key = Assert.Single(test.Document.Instances).ModelKey;
+        var model = await test.Document.Content!.LoadModelAsync(key, token);
+        Assert.NotNull(model);
+        var layered = WorldSceneLayerLowering.Lower(model, key, token).Document;
+        var shown = WorldSceneSourceLowering.Lower(layered, key, token).Document;
+        var composition = ModelSceneComposer.Compose("TEST",
+            [new ModelScenePlacement("geometry", shown, Matrix4x4.Identity)], test.Document.Units,
+            cancellationToken: token);
+        var map = WorldSceneCompositionMap.Create(composition, [RedguardWorldLegend.GeometryElement], [true], token);
+
+        var covered = ground.FindCoveredNodes(map, [model], token);
+
+        var expected = new SortedSet<int>();
+        var pending = new Stack<int>();
+        pending.Push(Enumerable.Range(0, model.Nodes.Count).Single(node => model.Nodes[node].Name == "terrain"));
+        while (pending.TryPop(out var node))
+        {
+            if (!expected.Add(node)) continue;
+            foreach (var child in model.Nodes[node].Children) pending.Push(child);
+        }
+
+        Assert.True(expected.Count >= 2);
+        Assert.Equal(expected, Enumerable.Range(0, covered.Length).Where(node => covered[node]));
+        Assert.DoesNotContain(true,
+            new WorldSceneGroundCollision(ground.Provider, "terrain").FindCoveredNodes(map, [model], token));
     }
 
     /// <summary>

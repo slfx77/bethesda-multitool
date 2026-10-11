@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Presentation;
@@ -87,14 +88,17 @@ internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, Red
 ///         trust, so the camera faces the map's top (native +z), a presentation default.
 ///     </para>
 ///     <para>
-///         <b>Walk</b> (B6, 2026-10-10). Cyrus's body and RG.EXE's camera target (<see cref="RedguardWalkMotion" />: the
-///         options and the walk body in native units at a unit scale of 256), and no document collision on any map, so the
-///         shared presenter walks the shown geometry with that body: the terrain, the statics and the objects (the flats are
-///         billboards, which it leaves out). RG.EXE collides with the statics and objects and walks the terrain only as a
-///         floor; the terrain-only collision used before (<see cref="RedguardTerrainCollision" />, RG.EXE's exact ground)
-///         let the walker through every house and wall and dropped it through every dock to the sea floor, while the
-///         presenter's geometry walk stops it at terrain steeper than it can climb, which RG.EXE would slide it down
-///         instead. The Shared contract takes one collision or the other, not both (gap G1).
+///         <b>Walk</b> (B6 and B13, 2026-10-10). Cyrus's body and RG.EXE's camera target (<see cref="RedguardWalkMotion" />:
+///         the options and the walk body in native units at a unit scale of 256), and, on a map with a terrain, RG.EXE's
+///         terrain as the document's ground collision (<see cref="RedguardTerrainCollision" /> over the scene reader's
+///         <c>scene.terrain</c> set, <see cref="TerrainLayerSet" />), with no full collision on any map. The shared presenter
+///         leaves the terrain out of its geometry collision and composes the two: the floor is the higher of RG.EXE's
+///         terrain ground and a mesh floor within the 50-unit step, the terrain at any height; walls and ceilings are the
+///         statics' and objects' alone (the flats are billboards, which it leaves out), walked with Cyrus's body. That is
+///         RG.EXE's division: it collides Cyrus with the statics and objects and walks the terrain only as a floor, never a
+///         wall. The terrain-only collision used before B6 let the walker through every house and wall; the geometry walk
+///         of B6 stopped it at terrain steeper than about 64 degrees, which RG.EXE never does. A map without a terrain
+///         (an interior) walks its geometry alone.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> Every position the map places something at and the terrain's extent, widened on every side by the
@@ -107,6 +111,12 @@ internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, Red
 /// </remarks>
 internal static class RedguardWorldSceneBuilder
 {
+    /// <summary>
+    ///     The layer set the document's ground collision covers: the scene reader's terrain set,
+    ///     <c>scene.terrain</c> (<see cref="RedguardSceneLayers" />), which holds every node of the terrain placement.
+    /// </summary>
+    public const string TerrainLayerSet = SceneLayerKinds.LayerIdPrefix + SceneLayerKinds.Terrain;
+
     /// <summary>Builds the scene of a loaded level.</summary>
     /// <param name="level">The level.</param>
     /// <param name="content">The provider that resolves the instance's model key.</param>
@@ -125,7 +135,10 @@ internal static class RedguardWorldSceneBuilder
             StartPose = StartPose(start, level.Terrain, RedguardWalkMotion.Options.EyeHeight),
             Content = content,
             MotionOptions = RedguardWalkMotion.Options,
-            WalkBody = RedguardWalkMotion.Body
+            WalkBody = RedguardWalkMotion.Body,
+            GroundCollision = level.Terrain is { } terrain
+                ? new WorldSceneGroundCollision(new RedguardTerrainCollision(terrain), TerrainLayerSet)
+                : null
         };
         return new RedguardWorldSceneResult(document, level, start);
     }

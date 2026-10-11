@@ -568,6 +568,7 @@ internal static class ClassicWorldNativeCapture
         writer.WriteBoolean("streamsChunks", document.ChunkSource is not null);
         writer.WriteBoolean("hasStartPose", document.StartPose is not null);
         writer.WriteBoolean("hasCollision", document.Collision is not null);
+        writer.WriteBoolean("hasGroundCollision", document.GroundCollision is not null);
         writer.WriteBoolean("canWalk", document.CanWalk);
         writer.WriteBoolean("hasMotionOptions", document.MotionOptions is not null);
         writer.WriteNumber("legendCategories", document.Legend.Categories.Count);
