@@ -217,6 +217,16 @@ sprite info <file> [-e <entry>]            # Frame count/sizes/offsets without w
 #     (their CMAP renders are washed out, flat or scrambled: WALL12, CONTROLS, L6SKY, HYES00); no class
 #     of image (UI or other) uses the CMAP.
 #     Lighting, haze, x87 truncation: docs/formats/battlespire-bsi-lighting-20261008.md.
+#     ⚑ EXCEPT the world view (Explore > Maps, `render classic-world`; B10 2026-10-10): each mesh face draws HTBL row
+#     L >> 9, L = min((b << 8) + A, 0x3F00) (b the plane byte at +1, A = trunc(clamp(LEVELS.TXT 7th token, 0, 16128))) plus
+#     the level's LITD point lights registered as GAME.EXE does (list |P-O|^2 <= (r+R)^2; per face up to 5 whose sphere
+#     reaches it, |n.(l-C)| < r, in front; float32 sum of I' - slope d^2, trunc, 5-light d^2 swap) ONCE AT THE FACE
+#     CENTROID (GAME.EXE: every 8 pixels, so large faces near a light draw darker than in the game), each drawn flat A + every
+#     light in range; unlit per-(texture, row) variants (`BsiDisplayPalette.FromLightRampRow`, `Bs6SceneLighting`; row 31 IS
+#     the HICL image byte for byte), one document per (mesh, rows), one bound image row per variant; HTBL-less textures
+#     inherit the previous ramp in first-use load order. ⚠ Assumed: LITD BRIT/RADI at obj+0x15/+0x21, no flicker, all LITD
+#     lit in record order; the player light, haze and solid planes per row are NOT applied; a level with no LEVELS.TXT line
+#     (L4_OLD) stays unlit. Exports, the Assets pane and the floor plan never read lit.
 #   Redguard fxart\TEXBSI.###: the 3dfx texture sets (Disc 1 only — extract DATA1.CAB first).
 #     Images run to a nine-NUL terminator; each is a 9-byte name + LE u32 body + BE-length
 #     subrecords BSIF/BHDR/DATA/"END " (a still, DATA == width*height) or IFHD/BHDR/CMAP/DATA/"END "
@@ -717,6 +727,13 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #   ⛔ Built Y-DOWN on its BASE (y in [-h, 0]) until then. Double-sided; u runs along the camera's right,
 #   v down, and no FLAT is ever mirrored (RE-28). The cut-2 `scene` reader declares the engine's
 #   camera-plane billboard locked about +Y (all flats parallel, never aimed at the camera position).
+#   ⚑ WORLD-VIEW WALK (B7a, 2026-10-10; docs/formats/battlespire-game-exe-walk-20261010.md section 6): the 3D view opens at
+#   LoadMap's marker (the first 'start' FLAD unless a STRU record of kind 0x65 holding 0 or 666 names another, L5 -> its user
+#   marker IDNB 635; `Bs6StartMarker`), the feet dropped onto the TOPMOST placed triangle from 64 above to 1,024 below it
+#   (two-sided, above y 10,000, truncated toward zero; `BattlespireStartDrop`, over the floor plan's inspection read), the eye
+#   72 above; `BattlespireWalkMotion` = GAME.EXE's motion and a WalkBody (eye 72, step 29, radius 16, 90 above the feet) at
+#   unit scale 256, no document collision. ⚠ BMT truncates the EXACT height; GAME.EXE's float32 chop lands one unit toward zero
+#   on 255 of 707 start-like FLADs (L2 56 vs the game's 55, L8 79 vs 80): pin BMT's own figures, the game's within one.
 #   ⚑⚑ MESH TEXTURES (GAME.EXE read + emulated + independently verified 2026-10-09; `BattlespireBsiLookup`,
 #   `BattlespireTextureResolver`; TestOutput/game-exe-mesh-textures-re-20261009 and its -verify sibling): a plane's
 #   DWORD at +2 (not a u16) is a base-40 BSI stem (`BattlespireTextureName`), and the stem takes the FIRST BSI.BSA
@@ -813,6 +830,7 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   files, three worlds), both in the SURFACE layer at diagonally adjacent cells (cellX 144, cellZ 135) and
 #   (cellX 143, cellZ 136); ⛔ the old reading put them in "layer 7".
 #   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600); haze view-z 3,032..3,800 not drawn. World view only: each document its own model key, one unlit variant per (record, row) over the world's palette; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). docs/formats/redguard-rg-exe-scape-shading-20261010.md
+#   ⚑ Redguard WORLD-VIEW WALK (B6, 2026-10-10; `RedguardWalkMotion`): the eye is the camera TARGET, 116.6875 above the feet (Cyrus's origin 62 + SYSTEM.INI target_offset_y -14000 native), NOT the origin; Cyrus's 24-unit radius from 50 to 128 above the feet, unit scale 256 (the lens near plane follows it); NO document collision, so the presenter walks terrain + statics + objects (ISLAND about 263,815 triangles). ⚠ RG.EXE walks the terrain only as a floor (never a wall, no upper bound): the geometry walk cannot say that until Shared composes collisions (B13); `RedguardTerrainCollision` is no longer a document collision.
 #   Arena layers (and Explore > Maps' Arena rasters, one rule: Core/Rendering/Level2D/ArenaMapTextureColors) are
 #   TEXTURE AVERAGES since 2026-10-09: each voxel takes the mean color of the opaque texels of the texture it draws
 #   with in the 3D view, through the level's .INF and PAL.COL as the scene readers resolve them (FLOR the floor,
@@ -1119,6 +1137,16 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
                                             #   output, $LASTEXITCODE unset, the process still running (measured
                                             #   2026-10-09). Use Start-Process -Wait -RedirectStandardOutput.
+render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>]  # The classic capture parity gate's
+                                            #   comparer (B15; every build, no GPU): receipts must match (entry, inputs by
+                                            #   SHA-256, budgets, display settings, request, adapter) or it REFUSES (exit 2);
+                                            #   then exact, or luma deltas within the stated tolerance (exit 0), else exit 4.
+                                            #   ⚠ The control: the accepted image against its own horizontal MIRROR must
+                                            #   exceed the tolerance, else nothing passes (a chirality regression must show).
+                                            #   Driver: tools/scripts/Invoke-ClassicCaptureGate.ps1 (-AcceptedDirectory <set>
+                                            #   -OutputDirectory <new>; without -AcceptedDirectory it captures a baseline).
+                                            #   Structural half: ClassicCaptureStructuralParityRetailTests (RUN_BUCKET_B=1 AND
+                                            #   RUN_GPU_TESTS=1; needs the -Full build). Design: one-world viewer section 4.2.
 
 # Export commands (output: GLB/glTF models)
 export nif <path> -o <dir>                  # Export NIF model to GLB
