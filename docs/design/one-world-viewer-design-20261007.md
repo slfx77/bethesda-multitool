@@ -130,6 +130,45 @@ distance is unlimited.
 | Redguard | Statics, objects, flats and WLD terrain, textured; walking on the terrain | Scape and flat shading, the flat row order, walk constraints (RE B6); `.3DC` UVs; the 3dfx fxart set (OD-11) |
 | Shadowkey | Terrain, sky and every resident placement | Tile textures (neutral grays); whether the mesh rasterizer keys the 0x0F0F magenta skin texel (the azra trees' fringe) |
 
+### 4.2 Classic capture parity gate (B15, 2026-10-10)
+
+Two checks hold `render classic-world` to Explore > Maps for one entry per classic 3D game: Arena START
+(`arena/mif/START.MIF`), Daggerfall Privateer's Hold (`daggerfall/location/17/179/dungeon`), Battlespire L1
+(`battlespire/level/L1`), Redguard START (`redguard/map/START`) and Shadowkey azra (`shadowkey/zone/azra`).
+
+- Structure, exact (`ClassicCaptureStructuralParityRetailTests`, under `RUN_BUCKET_B=1` and `RUN_GPU_TESTS=1`): the test
+  composes each entry through the Explore route in process (the world source, then Shared's composer restated at the
+  presenter's defaults), runs the Windows build's capture as a child process at 640 x 360, and requires its receipt to
+  record the same catalog, entry, document facts, composition and per-model counts, layer-set decisions, source-form
+  lowering counts and composed counts. These are CPU facts, so there is no tolerance (OD-7). The test skips with its
+  reason when the Windows build is missing or more than an hour older than the test build (OD-8: exe-level receipts).
+- Pixels, against an accepted set (`tools/scripts/Invoke-ClassicCaptureGate.ps1`, scoring with
+  `render classic-world-compare`): every accepted capture is captured again with the request its receipt records and
+  compared. The comparer refuses, listing every reason (exit 2), when the entry, an input (SHA-256, by its path below
+  the install root), a budget, a display setting, the request or the adapter differ, when a PNG or its pixels do not
+  match its receipt, or when its control cannot discriminate: the accepted image scored against its own horizontal
+  mirror must exceed the tolerance, so a mirror-imaged (chirality) regression cannot pass. Otherwise a capture passes
+  when it is byte-identical or its per-pixel luma deltas ((2126 R + 7152 G + 722 B) / 10000 on the stored bytes) stay
+  within the tolerance (exit 0), and fails beyond it (exit 4). The driver writes `gate.json`: per entry the verdict,
+  exactness, deltas and the control's score, with the adapter, its driver version and the BMT and Shared commits.
+
+The tolerance (OD-7: only where a GPU adapter is in the loop, and always with the control) counts pixels above 8 of 255
+and allows a mean of at most 0.05, a 99th percentile of at most 1, at most 100 per million pixels above 8 (207 at
+1920 x 1080) and no alpha difference. It is a stated choice: repeat captures of one request are bit-identical on the
+RTX 4080 (11 consecutive same-request pairs among the receipts of 2026-10-09 and 2026-10-10; the 18 pairs that differ
+straddle the landings that changed those pixels), so it only absorbs sparse nondeterminism a driver or adapter change
+could bring. The smallest real change measured, Arena START gaining its flats, scores mean 0.0169 and p99 0 but 1,738
+pixels above 8, so the count bound is the one that sees an object appear or vanish; the control scores a mean of 9.1 to
+20.9 on the five entries. A change confined to fewer pixels than the count bound passes as within tolerance, never as
+exact, and the gate receipt says which.
+
+Accepting a new baseline. A baseline is the output directory of a driver run without `-AcceptedDirectory` (the five
+entries at 1920 x 1080). After an intended visual change: run the gate against the current accepted set; the entries
+the change touches fail (or pass within tolerance) with reports whose context differences say what moved, and no entry
+may be refused. Then capture a new baseline with the same build and adapter, look at every image, and record the
+directory and its `gate.json` in the change's notes; it is the accepted set from then on. A new adapter always needs a
+new baseline, because the comparer refuses across adapters. Rerun the structural test whenever composition changes.
+
 ## 5. Slices
 
 | # | Slice | Owner | Size | State (2026-10-08) |
