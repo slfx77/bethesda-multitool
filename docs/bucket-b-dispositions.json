@@ -25,12 +25,17 @@
       "reason": "Rotation-sign defect. Redguard MPOB rotations are 2048-per-turn units converted in RedguardSceneAssembler.PlacementTransform. Independent of the Van Buren rotation failure - the shared-cause hypothesis was tested and closed negative." },
     { "id": "Core.Formats.VanBuren.VanBurenMapRetailTests.EveryTriggerIsCompletedByTheRecordItsKindOwns",
       "group": "Van Buren maps", "assert": "Values differ, expected 175",
-      "disposition": "fix-required",
-      "reason": "Van Buren stores rotations as radians read straight out of VanBurenMapFile. Separate defect from Redguard's, per the closed rotation hypothesis." },
+      "disposition": "fixed",
+      "reason": "Revised 2026-10-10: a test-pin defect, not a reader defect. The failing line is Assert.Equal(entities, radians), 175 vs 158. The 17 outliers are coyote yaws in 0202_Spelunking, radians wound past a turn and a half (down to -4.2 pi). Read as radians, 89 of 89 non-zero yaws land on the editor's pi/64 step or a whole degree; read as degrees, none does. The 1.5 pi bound was never measured on all 175 (the 2026-09-08 walk printed 12). Fix staged in TestOutput/vanburen-map-pins-20261010.",
+      "reason_2026_09_12": "Van Buren stores rotations as radians read straight out of VanBurenMapFile. Separate defect from Redguard's, per the closed rotation hypothesis." },
     { "id": "Core.Formats.VanBuren.VanBurenMapRetailTests.TheIndexAndTheSceneTextureNamesPairTheSameCompanions",
-      "group": "Van Buren maps", "assert": "Values differ, expected 154", "disposition": "fix-required", "reason": "Index and scene texture-name pairing." },
+      "group": "Van Buren maps", "assert": "Values differ, expected 154", "disposition": "fixed",
+      "reason": "Revised 2026-10-10: a test-pin defect, not a reader defect. The index pairing is right: 26 of 34 indexed grids have their scene's cell-grid size, against 1 of 34 for the next map's grid and 0 of 32 with the index entry shifted by one. The other 8 are authored stale .rle grids, each the only grid its stem has (first: Test_Int_Vault1_5x5, scene 154x94, grid 144x94). The agreeing pin is 33, not 34: CanyonWater01's scene 00638 lists no <stem>_N.ctx, so only the index pairs it. Fix staged in TestOutput/vanburen-map-pins-20261010.",
+      "reason_2026_09_12": "Index and scene texture-name pairing." },
     { "id": "Core.Formats.VanBuren.VanBurenMapRetailTests.PlacementsFallInsideTheirOwnSceneFrame",
-      "group": "Van Buren maps", "assert": "Values differ, expected 19", "disposition": "fix-required", "reason": "Placement framing." },
+      "group": "Van Buren maps", "assert": "Values differ, expected 19", "disposition": "fixed",
+      "reason": "Revised 2026-10-10: a test-pin defect, not a reader defect. The 19 came from a walk over every group (it counted Engine.grp's Default_StartMap) that paired by texture name and read only 97-byte EMEPs. The Maps-only test also counts Test_Mesa_2 (one entry point) and CanyonWater01 (index-paired): 20 of 20 hold every point. Fix staged in TestOutput/vanburen-map-pins-20261010.",
+      "reason_2026_09_12": "Placement framing." },
     { "id": "Core.WorldData.FnvWaterTypeRetailTests.FfEncounterWorld_DefaultWaterDebugFillPhaseRemainsTimeDependent",
       "group": "FNV water types", "assert": "Value is null, expected WaterAppearance",
       "disposition": "fix-prepared-not-applied",
@@ -49,6 +54,22 @@
     { "id": "Core.Formats.Nif.Rendering.ModernNifBrowserIntegrationTests.StarfieldExternalBsGeometry_BuildsReloadableMeshViewerGlb",
       "group": "Starfield geometry", "assert": "Filter not matched in collection", "disposition": "fix-required", "reason": "External BS geometry mesh-viewer GLB." }
   ],
-  "disposition_summary": { "fix-required": 9, "fix-prepared-not-applied": 2, "owner-question": 2 },
-  "gating_rule": "M2.1 cannot claim rendered parity for a format family while a fix-required failure stands in that family. Redguard's two owner-question rows and the two prepared FNV rows do not block on their own, but each must carry its written rationale."
+  "disposition_summary": { "fix-required": 6, "fixed": 3, "fix-prepared-not-applied": 2, "owner-question": 2 },
+  "gating_rule": "M2.1 cannot claim rendered parity for a format family while a fix-required failure stands in that family. Redguard's two owner-question rows and the two prepared FNV rows do not block on their own, but each must carry its written rationale.",
+  "revisions": [
+    { "date": "2026-10-10",
+      "ids": [
+        "Core.Formats.VanBuren.VanBurenMapRetailTests.EveryTriggerIsCompletedByTheRecordItsKindOwns",
+        "Core.Formats.VanBuren.VanBurenMapRetailTests.TheIndexAndTheSceneTextureNamesPairTheSameCompanions",
+        "Core.Formats.VanBuren.VanBurenMapRetailTests.PlacementsFallInsideTheirOwnSceneFrame" ],
+      "change": "Reasons rewritten; each original is kept as reason_2026_09_12. The frozen totals and every disposition are unchanged.",
+      "evidence": "The staged prototype matches the leak's F3_Demo.rar file for file (36 of 36 by size and CRC-32), and the readers and tests are unchanged since c94ac2f1. The pins came from a 2026-09-08 Python walk that was never run against the C#; mirroring the test bodies over a Python port of the readers reproduces all three failures exactly. See TestOutput/vanburen-map-pins-20261010/NOTES.md." },
+    { "date": "2026-10-11",
+      "ids": [
+        "Core.Formats.VanBuren.VanBurenMapRetailTests.EveryTriggerIsCompletedByTheRecordItsKindOwns",
+        "Core.Formats.VanBuren.VanBurenMapRetailTests.TheIndexAndTheSceneTextureNamesPairTheSameCompanions",
+        "Core.Formats.VanBuren.VanBurenMapRetailTests.PlacementsFallInsideTheirOwnSceneFrame" ],
+      "change": "Disposition fix-required -> fixed: the corrected pins landed with this revision, and disposition_summary counts them as fixed. The frozen 2026-09-12 totals are the record of that day and stay as they were.",
+      "evidence": "Cycle 4 (Shared f01955d9, a FULL Development build): RUN_BUCKET_B=1 VanBurenMapRetailTests 9 of 9 passed (the six facts and the three render-theory rows), 0 failed, in a 288-test real-data run with 0 failures (TestOutput/bmt-cycle4-20261010/bucketb-cycle4-1)." }
+  ]
 }
