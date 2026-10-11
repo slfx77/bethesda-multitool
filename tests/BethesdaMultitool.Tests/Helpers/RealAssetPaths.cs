@@ -661,6 +661,19 @@ internal static class RealAssetPaths
         }
 
         /// <summary>
+        ///     The Fallout: Brotherhood of Steel PS2 build directory, the unpacked retail disc: <c>SLUS_205.39</c>,
+        ///     <c>SYSTEM.CNF</c> and <c>DATA\</c>, whose <c>C1</c>, <c>C2</c>, <c>C3</c> and <c>T</c> directories hold the
+        ///     54 levels. Never a Steam install, so it resolves only where the corpus is staged (through
+        ///     <see cref="SampleDirectory" />, which applies <see cref="SampleCorpus" />'s rewrite like its neighbours).
+        ///     The disc image itself is <see cref="BrotherhoodOfSteelIso" />; the Xbox disc's extracted tree is
+        ///     <see cref="BrotherhoodOfSteelXboxExtracted" />.
+        /// </summary>
+        public static string? BrotherhoodOfSteelPs2Build()
+        {
+            return SampleDirectory(@"Builds\Fallout - Brotherhood of Steel (2003-10-1, PS2 - Final)");
+        }
+
+        /// <summary>
         ///     Fallout: Brotherhood of Steel (2004, Xbox). A trimmed XDVDFS image — NOT ISO9660,
         ///     though it carries a stub <c>CD001</c> descriptor — so it mounts through
         ///     <c>XdvdfsBackend</c>. Probe order: the <c>BETHESDA_TEST_DATA_ROOT</c> override, then
