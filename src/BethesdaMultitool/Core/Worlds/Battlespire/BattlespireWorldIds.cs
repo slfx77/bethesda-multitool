@@ -22,6 +22,11 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///         Groups: <c>battlespire.levels-txt</c> (the levels LEVELS.TXT names, in its line order) and
 ///         <c>battlespire.other-levels</c> (every other level and every entry that does not read).
 ///     </para>
+///     <para>
+///         Model keys: a level's identity draws it lit by its first LEVELS.TXT line (unlit when no line names it), and
+///         <c>battlespire/level/DMKK#levels-txt/13</c> (<see cref="RowModel" />) draws it lit by that line, the key of a
+///         LEVELS.TXT line's child entry: the lines of one level differ in their ambient, so each draws its own light.
+///     </para>
 /// </remarks>
 internal static class BattlespireWorldIds
 {
@@ -46,6 +51,9 @@ internal static class BattlespireWorldIds
     /// <summary>The group of every other level and every entry that does not read.</summary>
     public const string OtherGroup = "battlespire.other-levels";
 
+    /// <summary>What a model key adds after its level's identity to name a LEVELS.TXT line's light.</summary>
+    public const string RowModelMark = "#levels-txt/";
+
     private const char RepeatMark = '~';
 
     /// <summary>The identity of a level: its entry, document, frame and model key.</summary>
@@ -66,6 +74,47 @@ internal static class BattlespireWorldIds
     public static string Row(int line)
     {
         return RowPrefix + line.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The model key of a level drawn lit by one LEVELS.TXT line: <c>battlespire/level/DMKK#levels-txt/13</c>.</summary>
+    /// <param name="level">The level's identity.</param>
+    /// <param name="line">The 1-based LEVELS.TXT line.</param>
+    /// <returns>The model key.</returns>
+    public static string RowModel(string level, int line)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(level);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(line);
+        return level + RowModelMark + line.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    ///     Splits a model key into its level's identity and, for a <see cref="RowModel" /> key, its LEVELS.TXT line.
+    /// </summary>
+    /// <param name="modelKey">The model key.</param>
+    /// <param name="level">The level's identity.</param>
+    /// <param name="line">The line, or null for a level's own identity.</param>
+    /// <returns>False for a key that is neither form.</returns>
+    public static bool TryParseModel(string modelKey, out string level, out int? line)
+    {
+        ArgumentNullException.ThrowIfNull(modelKey);
+        level = modelKey;
+        line = null;
+        var mark = modelKey.IndexOf(RowModelMark, StringComparison.Ordinal);
+        if (mark < 0)
+        {
+            return modelKey.StartsWith(LevelPrefix, StringComparison.Ordinal);
+        }
+
+        level = modelKey[..mark];
+        var digits = modelKey[(mark + RowModelMark.Length)..];
+        if (!level.StartsWith(LevelPrefix, StringComparison.Ordinal) ||
+            !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+        {
+            return false;
+        }
+
+        line = parsed;
+        return true;
     }
 
     /// <summary>The identity of a BS6.BSA entry that does not read as a level.</summary>

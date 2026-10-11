@@ -10,7 +10,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///     The scene's own native rows (cut-2 SCENE-3D plan, slice S1), each targeting the document, beside the placed meshes'
 ///     and sprites' rows the scene keeps once per distinct document: the level facts and chunk table, every placement,
 ///     every flat, every marker (a FLAD GAME.EXE never draws), every light (the native form until Shared's SceneLight,
-///     SA-L1) and the mesh resolutions.
+///     SA-L1), the mesh resolutions and, on a lit read only (the world view), the lighting.
 /// </summary>
 internal static class Bs6SceneNativeState
 {
@@ -38,6 +38,14 @@ internal static class Bs6SceneNativeState
 
     /// <summary>The meshes row: every distinct LFIL name a placement uses, how it resolved, and where its rows went.</summary>
     public const string MeshesKind = "bmt.battlespire.bs6.meshes";
+
+    /// <summary>
+    ///     The lighting row of a lit read (the world view only, <see cref="Bs6SceneLighting" />): the ambient and where it
+    ///     came from, the rules, the point lights (their rule, what is assumed, the centroid sample and how many lights the
+    ///     faces register), the planes and drawn flats per row with the point lights and without them, the variants and
+    ///     the image rows they bind, the textures that inherit a ramp, the documents drawn as read and what is not applied.
+    /// </summary>
+    public const string LightingKind = "bmt.battlespire.bs6.lighting";
 
     /// <summary>The payload version of every row.</summary>
     public const int PayloadVersion = 1;
@@ -272,6 +280,15 @@ internal static class Bs6SceneNativeState
     {
         ArgumentNullException.ThrowIfNull(meshes);
         return Row(MeshesKind, new JsonObject { ["meshes"] = meshes });
+    }
+
+    /// <summary>The lighting row (see <see cref="LightingKind" />), from the payload the lighting built.</summary>
+    /// <param name="payload">The payload.</param>
+    /// <returns>The row.</returns>
+    public static SceneNativeState Lighting(JsonObject payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        return Row(LightingKind, payload);
     }
 
     /// <summary>A placed document's native row re-targeted into the scene through a placement's map.</summary>

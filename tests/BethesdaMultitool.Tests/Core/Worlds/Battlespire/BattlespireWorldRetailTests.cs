@@ -26,11 +26,13 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Battlespire;
 ///     </para>
 ///     <para>
 ///         L1 opens at FLAD 0, its first start marker, POSI (-11, -61, -507) (<c>start_ground.json</c>: 61 world units
-///         above the first surface under it). L9 has no start marker and opens at FLAD 19, its first restart, POSI
-///         (-236, -208, -734). L1's up-facing surfaces span map x -5,904 to 5,569 and y -7,104 to 7,168
-///         (<c>plan_census.json</c>, the placed meshes in GAME.EXE's frame through the chirality work's independent mesh walk;
-///         every one of L1's 458 placements resolves in the scene reader's retail verification): a mirrored map would put
-///         the top edge at -7,168 or the left edge at -5,569.
+///         above the first surface under it), its feet dropped 61 onto that surface (y 0) as GAME.EXE's LoadMap drops them
+///         (verifier v03: feet 0) and the eye 72 above (<see cref="BattlespireStartDropRetailTests" /> pins all seven
+///         single-player starts). L9 has no start marker and opens at FLAD 19, its first restart, POSI (-236, -208, -734).
+///         L1's up-facing surfaces span map x -5,904 to 5,569 and y -7,104 to 7,168 (<c>plan_census.json</c>, the placed
+///         meshes in GAME.EXE's frame through the chirality work's independent mesh walk; every one of L1's 458 placements
+///         resolves in the scene reader's retail verification): a mirrored map would put the top edge at -7,168 or the left
+///         edge at -5,569.
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -134,7 +136,8 @@ public sealed class BattlespireWorldRetailTests
     }
 
     /// <summary>
-    ///     L1 opens at its first start marker, FLAD 0, POSI (-11, -61, -507): document (-2,816, 15,616, 129,792); its floor
+    ///     L1 opens at its first start marker, FLAD 0, POSI (-11, -61, -507), the feet dropped onto the floor at y 0 and the
+    ///     eye 72 above: document (-2,816, 18,432, 129,792) (the eye at the marker, BMT before, was 15,616 high); its floor
     ///     plan's top-left corner is map (-5,904, -7,104), where the census puts L1's up-facing surfaces (a mirrored map would
     ///     not).
     /// </summary>
@@ -152,7 +155,8 @@ public sealed class BattlespireWorldRetailTests
         Assert.NotNull(scene);
         Assert.Equal(BattlespireWorldStartKind.Start, scene.Start.Kind);
         Assert.Equal(0, scene.Start.FlatOrdinal);
-        Assert.Equal(new Vector3(-2_816, 15_616, 129_792), scene.Document.StartPose?.Position);
+        Assert.Equal(0d, scene.Start.FeetHeight);
+        Assert.Equal(new Vector3(-2_816, 18_432, 129_792), scene.Document.StartPose?.Position);
         Assert.NotNull(map);
         var plan = map.Plan;
         Assert.NotNull(plan);

@@ -32,8 +32,8 @@ the slope limit, two measured figures, and the source of a mask bit.
 - **Population** [emulated; verifier figures]. Over the 707 start-like FLADs of the 45 levels (7,032 placements): 515 exact, 164
   off by one (float32 plus truncation), 27 no hit, 1 at the sentinel (INSHOP). BARCKIN's hit exactly at y - 64 is ignored by
   the game. 32 of the 34 single-player starts move, by 33 to 108 units (median 65.5). Only seven files are LoadMap
-  single-player levels (LEVELS.TXT l1 l3 l2 l4 l5 l6 l8): their feet drop 61, 55, 33, 108, 63 (L5 from 'user' 635), 42 and
-  80; door sub-levels, STRU 0x7A removals and the cell grid change none of the seven.
+  single-player levels (LEVELS.TXT l1 l3 l2 l4 l5 l6 l8): their feet drop L1 61, L2 55, L3 33, L4 108, L5 63 (from 'user'
+  635), L6 42 and L8 80 (v03 `game_sp`); door sub-levels, STRU 0x7A removals and the cell grid change none of the seven.
 - **Controls** [verifier v04, float64 exact polygons, within +/-1 of the emulated feet]. The read rule 707/707; first surface
   at or below the marker 679; up-window 48 -> 679, 63 -> 707, 65 -> 705, 128 -> 650; nearest surface 704; no sentinel 706;
   feet at the marker 28; on the 51 non-integer hits truncation 51/51, rounding 28, floor 28. Any down-window of 512 or more
@@ -96,19 +96,62 @@ with no retail record outside it (v11).
 
 ## 6. What BMT does
 
-Today the Battlespire world view (Explore > Maps, `render classic-world`) opens at the first 'start' marker with the eye AT
-the marker's POSI (`BattlespireWorldSceneBuilder.StartPose`), leaves the motion options to the Shared defaults (the World
-tab's 112-unit, 1.6 m eye at the reader's unit scale) and walks the shown geometry with the presenter's derived body. The
-landing of sections 1 to 5 is planned as one package after Shared carries a document walk body
-(`WorldSceneDocument.WalkBody`, claimed 2026-10-10):
+Landed 2026-10-10 (package `TestOutput/classic-walk-metrics-20261010/`): the Battlespire world view (Explore > Maps,
+`render classic-world`) opens where GAME.EXE's LoadMap starts the player and walks with GAME.EXE's metrics.
 
-- the start drop of section 1 over the placed OBJD triangles with (V1 - V0) x (V2 - V0) normals, the STRU 0x65 override, feet
-  at the truncated topmost hit, eye 72 above;
-- motion options in native units (x 256): eye 18,432, gravity 100,352/s^2 capped at 256,000/s, run 54,272/s at Speed 50 and
-  walk half, jump 43,520/s, a 25-unit snap as the fall threshold, dt 0.142 s;
-- a walk body standing the eye at 72 with a step under 30, a 16-unit radius and 90 of head clearance above the feet, a
-  stated approximation of the three spheres (a vertical capsule of the largest sphere); the presenter's 60-degree ground
-  limit stands in for the move-dependent slope rule.
+- **The marker** (`Bs6StartMarker`, `BattlespireWorldLevel.StartMarker`): the first 'start' FLAD (5 characters, stored only
+  while the slot is empty), replaced by any FLAD whose STRU record of kind 0x65 holds 0 or 666 (stored unconditionally, so
+  the last such record wins and a later 'start' never replaces it). L5 opens at its user marker IDNB 635; L6, L8OLD and FIXIT
+  at their first start marker, which the record names too. The map labels that marker "(first)", or "(start, STRU 0x65)"
+  when the record names another FLAD, and its Inspection panel says the 3D view opens there. Only FLADs are read for records
+  (no retail OBJD carries kind 0x65). A level with no LoadMap marker opens at its first restart, rstart or bstart marker
+  (a presentation order) with the feet AT the marker, as the multiplayer spawn stands them; one with none opens on an
+  overview.
+- **The drop** (`BattlespireStartDrop`): over the composed level the 3D view draws (the scene reader's composition read for
+  inspection, the floor plan's read, cached with it; `BattlespireWorldSurfaces`), every render triangle of the placed OBJD
+  meshes (billboards and hidden nodes left out; markers and lights are not geometry), from either side, its plane from its
+  own corners (V1 - V0) x (V2 - V0), a triangle with no vertical normal component skipped, containment in plan with the
+  edges inside; hits strictly between 64 above and 1,024 below the marker and above y 10,000; the smallest y; the feet at
+  that height truncated toward zero, else at the marker; the eye 72 above the feet; yaw 0 (the map's top), as before.
+  BMT truncates the EXACT height (a computed height within 1e-4 of a whole unit counts as it), where GAME.EXE truncates a
+  float32 value its chop arithmetic can land just short of a whole-unit surface: measured with this package's
+  `scripts/bs_drop_oracle.py` (exact rationals, the verifier's readers) over the 707 start-like FLADs of the 45 levels, the
+  exact rule gives the game's feet on 452 and one unit toward zero from them on the other 255 (707 within one). The seven
+  LoadMap levels drop 61, 56, 33, 108, 63, 42 and 79 (L1, L2, L3, L4, L5, L6, L8) against the game's 61, 55, 33, 108, 63,
+  42 and 80: L2's floor is at 52 and L8's at -256, which the game's arithmetic truncates to 51 and -255. A stated
+  approximation of at most one world unit; matching it exactly would need GAME.EXE's float32 chop pipeline (the instance
+  matrix of sub_89004, the converted mesh of sub_8767c, the segment test of sub_785e0/sub_792a0/sub_794d0 and the node
+  spheres), not modeled.
+- **Motion** (`BattlespireWalkMotion.Options`, unit scale 256: every value below is world units x 256 in the document):
 
-Open: the start heading (yaw 0 inferred), the near plane (10, inferred), and how Battlespire's units map to meters (no scale
-claim: at the Assumed 2^-14 m per native unit the eye is 1.125 m).
+| Option | Value (world units) | GAME.EXE | Approximation |
+|---|---|---|---|
+| Eye height | 72 (18,432) | [0xDA610] = 72 | exact; no crouch (35) or riding (36) eye |
+| Walk speed (default) | 212 a second | Speed 50: S = 84, forward S + 128 | the run; one speed in every direction (back (S + 200) / 2 = 142, strafe S + 100 = 184); continuous, not whole-unit steps (6 a frame is 200 a second) |
+| Slow modifier | 0.5 | the walk bit (+0x226 0x40) halves | exact |
+| Jump speed | 170 a second | (Spd + Str) / 2 + 120 at 50/50/0 | exact launch; the camera's integration, not GAME.EXE's frames |
+| Gravity | 392 a second squared | 0x18800 / 256 per second (sub_3fa97) | the 1,000 a second cap (0x3E800) has no CameraMotionOptions value; a fall reaches it after 1,275.5 units (2.55 s) |
+| Fall threshold | 25 | snap within 25 ([0xD5BB4]); 26 or more falls | exact |
+| Ceiling headroom | 18 | the lowest surface 62..230 above the feet must be at least 90 (a ceiling at 90 refuses, 91 passes) | exact for the eye |
+| Step smoothing | 1,000,000 a second | the floor probe sets the feet at once | instant within any sample |
+| Max time step | 0.142 s | dt capped at 142 ms | exact |
+| Other (fly speed, speed range, wheel) | Shared defaults, read as world units | none | viewer conveniences |
+
+- **Body** (`BattlespireWalkMotion.Body`, `WorldSceneDocument.WalkBody`): eye 72; step 29 (the read limit is the 30-unit
+  segment: risers of 30 never climb, 27 always, 28 and 29 on some moves, so 29 admits every whole-unit riser the game climbs
+  and refuses none it always climbs; 27 would refuse the 28 and 29 risers it climbs on most 10 and 14-unit moves); radius 16,
+  the largest of the three spheres, as one vertical cylinder from the step to 90 above the feet (a stated approximation: the
+  game's spheres span 27 to 81 and are narrower below, radius 7 at 34 and 11 at 41); head clearance 18 (90 above the
+  feet); contact offset 0.25 (a wall stops the game's feet 16.25 to 16.5 short). The presenter's ground query keeps its
+  fixed 60-degree limit in place of the move-dependent slope rule of section 3.
+- **Collision**: no document collision, so the presenter walks the shown geometry with that body: the placed OBJD meshes,
+  GAME.EXE's type-6 objects. The drawn flats are billboards, which the presenter leaves out (GAME.EXE never collides with a
+  flat); markers and lights are not geometry. What the shown geometry holds that the game would not collide with: the
+  placements LoadMap removes in single player (STRU 0x7A) or hides (mask 0x02 at +0x14), and everything at once where the
+  game tests the 3 x 3 cells around the player; what it lacks: the door sub-levels LoadMap loads with a level, and any
+  plane the scene reader drops when it triangulates (collinear corners, zero-area triangles).
+
+Open: the start heading (yaw 0 inferred), the near plane (10, inferred; the viewer's is 16 scaled units, 16 world units
+here), the fall cap and the move-dependent slope limit in the Shared camera, the three spheres, door arrivals (no drop)
+and multiplayer spawns (a drop that must hit within 128), and how Battlespire's units map to meters (no scale claim: at
+the Assumed 2^-14 m per native unit the eye is 1.125 m).

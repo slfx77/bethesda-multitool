@@ -136,9 +136,10 @@ public sealed class RedguardWorldRetailTests
     }
 
     /// <summary>
-    ///     ISLAND opens at MPMK slot 0: document (40816 x 256, ., -41024 x 256), feet at 699 x 256 = 178,944 (above the
-    ///     ground, 680 x 256 = 174,080, which the collision reports there), the eye about 1.6 m (32,768 units) higher; the
-    ///     collision matches the Python RG-F2 samples, which the bilinear patch and the other diagonal miss.
+    ///     ISLAND opens at MPMK slot 0: document (40816 x 256, ., -41024 x 256), feet at 699 x 256 = 178,944 (above RG.EXE's
+    ///     ground, 680 x 256 = 174,080), the eye at the camera target 116.6875 above them (29,872 units: 208,816); no
+    ///     document collision (the presenter walks the shown geometry with Cyrus's body, <c>RedguardWalkRetailTests</c>);
+    ///     RG.EXE's ground plane matches the Python RG-F2 samples, which the bilinear patch and the other diagonal miss.
     /// </summary>
     [Fact]
     public async Task Island_OpensAtItsFirstMarker_OverTheEnginesGround()
@@ -157,12 +158,15 @@ public sealed class RedguardWorldRetailTests
         Assert.NotNull(pose);
         Assert.Equal(40_816 * 256f, pose.Position.X);
         Assert.Equal(-41_024 * 256f, pose.Position.Z);
-        Assert.InRange(pose.Position.Y - 178_944f, 32_700f, 32_850f);
-        var collision = Assert.IsType<RedguardTerrainCollision>(scene.Document.Collision);
-        Assert.Equal(174_080f, collision.Ground(pose.Position.X, pose.Position.Z));
-        Assert.Equal(80.0, RedguardTerrainCollision.WorldGround(collision.Terrain, 21_184, 44_992));
-        Assert.Equal(60.0, RedguardTerrainCollision.WorldGround(collision.Terrain, 21_056, 44_864));
-        Assert.Equal(10.0, RedguardTerrainCollision.WorldGround(collision.Terrain, 20_928, 44_992));
+        Assert.Equal(208_816f, pose.Position.Y);
+        Assert.Null(scene.Document.Collision);
+        Assert.Same(RedguardWalkMotion.Body, scene.Document.WalkBody);
+        var terrain = scene.Level.Terrain;
+        Assert.NotNull(terrain);
+        Assert.Equal(680.0, RedguardTerrainCollision.WorldGround(terrain, 40_816, 41_024));
+        Assert.Equal(80.0, RedguardTerrainCollision.WorldGround(terrain, 21_184, 44_992));
+        Assert.Equal(60.0, RedguardTerrainCollision.WorldGround(terrain, 21_056, 44_864));
+        Assert.Equal(10.0, RedguardTerrainCollision.WorldGround(terrain, 20_928, 44_992));
     }
 
     /// <summary>

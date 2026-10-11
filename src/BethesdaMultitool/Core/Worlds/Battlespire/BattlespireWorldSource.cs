@@ -11,7 +11,8 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 /// <summary>
 ///     The Battlespire adapter of the one world viewer (slice S6): the catalog of a Battlespire install's levels, and per
 ///     level its map document (floor plan, structured row markers, legend, reference grid) and its scene document (the
-///     scene reader's composed geometry by key and the start pose), sharing one frame (<see cref="BattlespireWorldFrame" />).
+///     scene reader's composed geometry by key, the start pose and GAME.EXE's walk), sharing one frame
+///     (<see cref="BattlespireWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -22,8 +23,18 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///         companions over GAMEDATA (<see cref="ClassicModelCompanions" />: 3D.BSA, then 3D.BS6, then a loose .3D, and
 ///         BSI.BSA), each companion bounded as the scene reader's retail verification and <c>scene info</c> bound a
 ///         Battlespire companion (<see cref="Bs6SceneMemory.MeshCompanionAllowance" />). The map's floor plan is drawn from
-///         the same reader's composition read for inspection (no pixel decoded); the scene's model is the same read with
-///         decoded textures (<see cref="ModelReadPurpose.Preview" />). No new parser.
+///         the same reader's composition read for inspection (no pixel decoded), and the scene's start drop
+///         (<see cref="BattlespireStartDrop" />) is found in that same read, cached with the plan, so a level opened in 2D
+///         first drops its start with no second decode; the scene's model is the same read with decoded textures
+///         (<see cref="ModelReadPurpose.Preview" />). No new parser.
+///     </para>
+///     <para>
+///         <b>Light</b> (plan slice B10, owner decision OD-6). The scene's model is read lit by the level's LEVELS.TXT line
+///         (<see cref="BattlespireLevelLight.FromLevelsTxt" />: the 7th token's ambient), every face and drawn flat at the
+///         HTBL row GAME.EXE gives it from that ambient and the level's LITD point lights (faces sampled once, at their
+///         centroid); the model key names the line (<see cref="LoadModelAsync" />). A
+///         level no line names has no ambient in the game (GAME.EXE loads levels through LEVELS.TXT) and is read unlit, as
+///         before. The floor plan, every export, the <c>scene</c> registry and the Assets pane never read lit.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -145,7 +156,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     public async ValueTask<BattlespireWorldMapResult?> LoadMapAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
-        var level = Resolve(entry, WorldCapabilities.Map2D);
+        var level = Resolve(entry, WorldCapabilities.Map2D)?.Level;
         if (level is null)
         {
             return null;
@@ -154,13 +165,16 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         return await RunTaskAsync(async token =>
         {
             var loaded = Level(level, token);
-            var plan = await PlanAsync(level, token).ConfigureAwait(false);
+            var plan = await PlanAsync(level, loaded, token).ConfigureAwait(false);
             return BattlespireWorldMapBuilder.Build(loaded, plan.Plan, plan.Reason, this, CurrentGeneration, token);
         }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    ///     Loads the scene of an entry of the loaded catalog; its geometry loads later, through <see cref="Content" />.
+    ///     Loads the scene of an entry of the loaded catalog; its geometry loads later, through <see cref="Content" />. A
+    ///     level's entry draws it lit by its first LEVELS.TXT line (its only one, except on DMKK), a LEVELS.TXT line's entry
+    ///     by that line, and a level no line names unlit. The start drop reads the level's composition for inspection (the
+    ///     floor plan's read, cached with it) when the level has a LoadMap marker.
     /// </summary>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
@@ -169,14 +183,32 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     public async ValueTask<BattlespireWorldSceneResult?> LoadSceneAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
-        var level = Resolve(entry, WorldCapabilities.Scene3D);
-        if (level is null)
+        var target = Resolve(entry, WorldCapabilities.Scene3D);
+        if (target?.Level is not { } level)
         {
             return null;
         }
 
-        return await RunAsync(token => BattlespireWorldSceneBuilder.Build(Level(level, token), Content),
-            cancellationToken).ConfigureAwait(false);
+        var catalog = _catalog ?? throw new InvalidOperationException("The Battlespire world catalog has not been loaded.");
+        var line = string.Equals(entry.Id, level.DocumentId, StringComparison.Ordinal) ? null : target.Row?.Line;
+        var row = LineOf(catalog, level, line);
+        var light = row is null ? null : LightOf(row);
+        var modelKey = line is { } own ? BattlespireWorldIds.RowModel(level.DocumentId, own) : level.DocumentId;
+        return await RunTaskAsync(async token =>
+        {
+            var loaded = Level(level, token);
+            var geometry = await PlanAsync(level, loaded, token).ConfigureAwait(false);
+            return BattlespireWorldSceneBuilder.Build(loaded, Content, modelKey, light, geometry.Drop);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The light of a LEVELS.TXT line: its 7th token as GAME.EXE reads the level ambient.</summary>
+    /// <param name="row">The line.</param>
+    /// <returns>The light.</returns>
+    internal static BattlespireLevelLight LightOf(BattlespireLevelRow row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return BattlespireLevelLight.FromLevelsTxt(row.Line, row.Code, row.Column(BattlespireLevelRow.AmbientColumn));
     }
 
     /// <summary>Loads a level of the loaded catalog, the input of both of its views.</summary>
@@ -197,21 +229,34 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
 
     /// <summary>
     ///     Builds the model document a scene's model key names: the level's composition by the Battlespire scene reader, with
-    ///     decoded textures (<see cref="ModelReadPurpose.Preview" />).
+    ///     decoded textures (<see cref="ModelReadPurpose.Preview" />), lit by the key's LEVELS.TXT line: the line a
+    ///     <see cref="BattlespireWorldIds.RowModel" /> key names, else the first line naming the level; unlit when no line
+    ///     names it (see the type remarks).
     /// </summary>
-    /// <param name="modelKey">A level's identity.</param>
+    /// <param name="modelKey">A level's identity, or <see cref="BattlespireWorldIds.RowModel" /> of one of its lines.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The model, or null for a key the loaded catalog does not hold as a level with a 3D view.</returns>
+    /// <returns>
+    ///     The model, or null for a key the loaded catalog does not hold as a level with a 3D view, or whose line does not
+    ///     name that level.
+    /// </returns>
     internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
-        if (_catalog is not { } catalog || !catalog.Levels.TryGetValue(modelKey, out var level) || !level.HasScene)
+        if (_catalog is not { } catalog || !BattlespireWorldIds.TryParseModel(modelKey, out var levelId, out var line) ||
+            !catalog.Levels.TryGetValue(levelId, out var level) || !level.HasScene)
         {
             return null;
         }
 
-        return await RunTaskAsync(token => ReadModelAsync(level, ModelReadPurpose.Preview, token), cancellationToken)
-            .ConfigureAwait(false);
+        var row = LineOf(catalog, level, line);
+        if (line is not null && row is null)
+        {
+            return null;
+        }
+
+        var light = row is null ? null : LightOf(row);
+        return await RunTaskAsync(token => ReadModelAsync(level, ModelReadPurpose.Preview, light, token),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -243,7 +288,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     private BattlespireWorldInstall Install =>
         _install ?? throw new InvalidOperationException("The Battlespire world catalog has not been loaded.");
 
-    private BattlespireWorldLevelSummary? Resolve(WorldEntry entry, WorldCapabilities capability)
+    private BattlespireWorldTarget? Resolve(WorldEntry entry, WorldCapabilities capability)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -257,7 +302,31 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
             throw new ArgumentException("The entry is not part of this source's loaded catalog.", nameof(entry));
         }
 
-        return (entry.Capabilities & capability) == 0 ? null : target.Level;
+        return (entry.Capabilities & capability) == 0 ? null : target;
+    }
+
+    /// <summary>
+    ///     The LEVELS.TXT line a level is drawn lit by: <paramref name="line" /> when it names the level, else (no line given)
+    ///     the first line naming it; null when no line names it, or for a later level of a taken name, which LEVELS.TXT does
+    ///     not reach.
+    /// </summary>
+    private static BattlespireLevelRow? LineOf(BattlespireWorldCatalogResult catalog, BattlespireWorldLevelSummary level,
+        int? line)
+    {
+        if (level.Repeat != 0)
+        {
+            return null;
+        }
+
+        foreach (var row in catalog.Table.Rows)
+        {
+            if (string.Equals(row.Stem, level.Stem, StringComparison.Ordinal) && (line is null || row.Line == line))
+            {
+                return row;
+            }
+        }
+
+        return null;
     }
 
     private async ValueTask<T> RunAsync<T>(Func<CancellationToken, T> work, CancellationToken cancellationToken)
@@ -314,10 +383,12 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     }
 
     /// <summary>
-    ///     A level's floor plan from the cache of the last few, or drawn from the scene reader's composition read for
-    ///     inspection; a level the reader declines, or whose composition holds no up-facing surface, has none and says why.
+    ///     A level's floor plan and start drop from the cache of the last few, or found in the scene reader's composition read
+    ///     for inspection; a level the reader declines, or whose composition holds no up-facing surface, has no plan and says
+    ///     why, and a level whose composition does not read, or which has no LoadMap marker, has no drop.
     /// </summary>
-    private async Task<PlanEntry> PlanAsync(BattlespireWorldLevelSummary level, CancellationToken cancellationToken)
+    private async Task<PlanEntry> PlanAsync(BattlespireWorldLevelSummary level, BattlespireWorldLevel loaded,
+        CancellationToken cancellationToken)
     {
         for (var node = _plans.First; node is not null; node = node.Next)
         {
@@ -332,22 +403,26 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         PlanEntry entry;
         if (level.SceneReason is { } sceneReason)
         {
-            entry = new PlanEntry(level.DocumentId, null, "the scene reader declines the level: " + sceneReason);
+            entry = new PlanEntry(level.DocumentId, null, "the scene reader declines the level: " + sceneReason, null);
         }
         else
         {
             try
             {
-                var model = await ReadModelAsync(level, ModelReadPurpose.Inspection, cancellationToken)
+                var model = await ReadModelAsync(level, ModelReadPurpose.Inspection, null, cancellationToken)
                     .ConfigureAwait(false);
                 var plan = BattlespireWorldPlanRaster.Build(model, cancellationToken);
+                BattlespireStartDropResult? drop = loaded.StartMarker is { } marker
+                    ? BattlespireStartDrop.Drop(model, loaded.File.Flats[marker.FlatOrdinal].Position, cancellationToken)
+                    : null;
                 entry = new PlanEntry(level.DocumentId, plan,
-                    plan is null ? "the composed level holds no up-facing surface" : null);
+                    plan is null ? "the composed level holds no up-facing surface" : null, drop);
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or IOException
                                               or ArgumentException)
             {
-                entry = new PlanEntry(level.DocumentId, null, "the scene reader declines the level: " + error.Message);
+                entry = new PlanEntry(level.DocumentId, null, "the scene reader declines the level: " + error.Message,
+                    null);
             }
         }
 
@@ -362,10 +437,10 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
 
     /// <summary>
     ///     Reads one level through the Battlespire scene reader: the level's bytes as the item (a one-entry source), the
-    ///     classic companions over GAMEDATA, and a fresh cache scope.
+    ///     classic companions over GAMEDATA, and a fresh cache scope; lit by <paramref name="light" /> when it is given.
     /// </summary>
     private async Task<ModelDocument> ReadModelAsync(BattlespireWorldLevelSummary level, ModelReadPurpose purpose,
-        CancellationToken cancellationToken)
+        BattlespireLevelLight? light, CancellationToken cancellationToken)
     {
         var companions = _companions ??=
             ClassicModelCompanions.OpenDataRoots([Install.GameData], Bs6SceneMemory.MeshCompanionAllowance);
@@ -377,7 +452,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
             using var input = new MemoryStream(level.Bytes, false);
             var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
                 companions.ResolveAsync, purpose);
-            return new Bs6SceneModelReader().Read(item, context, cancellationToken).Document;
+            return new Bs6SceneModelReader(light).Read(item, context, cancellationToken).Document;
         }
         finally
         {
@@ -385,9 +460,14 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         }
     }
 
-    /// <summary>A cached floor plan, or why a level has none.</summary>
+    /// <summary>A cached floor plan, or why a level has none, and the start drop found in the same read.</summary>
     /// <param name="DocumentId">The level's identity.</param>
     /// <param name="Plan">The plan, or null.</param>
     /// <param name="Reason">Why there is no plan, or null.</param>
-    private sealed record PlanEntry(string DocumentId, BattlespireWorldPlan? Plan, string? Reason);
+    /// <param name="Drop">
+    ///     The LoadMap marker's start drop (<see cref="BattlespireStartDrop" />), or null when the composition did not read or
+    ///     the level has no such marker.
+    /// </param>
+    private sealed record PlanEntry(string DocumentId, BattlespireWorldPlan? Plan, string? Reason,
+        BattlespireStartDropResult? Drop);
 }

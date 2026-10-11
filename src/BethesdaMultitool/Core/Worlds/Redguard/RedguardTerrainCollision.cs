@@ -29,8 +29,15 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         <b>Not modeled.</b> Meshes (houses, docks, bridges, stairs) do not collide and cannot be stood on: the provider
 ///         knows only the terrain, and the shared viewer uses the document's collision instead of its shown-geometry
 ///         collision, not beside it (a contract gap, <c>shared-contract-gaps.md</c>). There is no ceiling and no slope
-///         limit (RG.EXE's walk constraints were not read). The terrain is a height field, so the ground is reported under
-///         the eye even when the eye is below it, and the walker rises onto it.
+///         limit. The terrain is a height field, so the ground is reported under the eye even when the eye is below it, and
+///         the walker rises onto it (RG.EXE's terrain floor search has no upper bound either, B6).
+///     </para>
+///     <para>
+///         <b>Not a world document's collision</b> since 2026-10-10: RG.EXE collides Cyrus with statics and objects and
+///         walks the terrain only as a floor, so the world documents walk the shown geometry with Cyrus's body
+///         (<see cref="RedguardWalkMotion" />) instead, and this provider, which would let the walker through every mesh,
+///         serves the start pose's ground (<see cref="WorldGround" />) and the collision composition that would put it under
+///         the meshes (plan item B13).
 ///     </para>
 /// </remarks>
 internal sealed class RedguardTerrainCollision : ICameraCollisionProvider

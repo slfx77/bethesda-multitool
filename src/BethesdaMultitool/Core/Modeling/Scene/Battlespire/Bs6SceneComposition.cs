@@ -23,6 +23,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         Bounds, checked before composing: more than <see cref="ModelSceneComposer.MaximumPlacements" /> placements is
 ///         <see cref="NotSupportedException" />. Measured: the largest retail level places 1,210 meshes and flats.
 ///     </para>
+///     <para>
+///         Lit (the world view only, plan slice B10): point lights give a mesh's placements different rows, so the lit
+///         read passes one document per placement (<see cref="PlaceDocuments" />), the same document object for every
+///         placement that draws the same rows; the composer shares resources per document object as before.
+///     </para>
 /// </remarks>
 internal static class Bs6SceneComposition
 {
@@ -59,13 +64,31 @@ internal static class Bs6SceneComposition
     public static IReadOnlyList<ModelScenePlacement> Placements(Bs6File file, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
         IReadOnlyList<Bs6SceneSprite?> flatSprites)
     {
-        ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(objectMeshes);
         ArgumentNullException.ThrowIfNull(flatSprites);
+        return PlaceDocuments(file, objectMeshes.Select(static mesh => mesh?.Placement).ToList(),
+            flatSprites.Select(static sprite => sprite?.Placement).ToList());
+    }
+
+    /// <summary>
+    ///     The placements of given documents: every OBJD with a document, in OBJD order, then every FLAD with one, in FLAD
+    ///     order. The lit world view passes one document per placement (<see cref="Bs6SceneLighting" />), where a mesh's
+    ///     placements can draw different rows.
+    /// </summary>
+    /// <param name="file">The parsed level.</param>
+    /// <param name="objectDocuments">Per OBJD, the document it places, or null when it places none.</param>
+    /// <param name="flatDocuments">Per FLAD, the document it places, or null when it places none.</param>
+    /// <returns>The placements in composition order.</returns>
+    public static IReadOnlyList<ModelScenePlacement> PlaceDocuments(Bs6File file,
+        IReadOnlyList<ModelDocument?> objectDocuments, IReadOnlyList<ModelDocument?> flatDocuments)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(objectDocuments);
+        ArgumentNullException.ThrowIfNull(flatDocuments);
         var placements = new List<ModelScenePlacement>();
         for (var k = 0; k < file.Objects.Count; k++)
         {
-            if (objectMeshes[k] is { Placement: { } document })
+            if (objectDocuments[k] is { } document)
             {
                 var placed = file.Objects[k];
                 placements.Add(new ModelScenePlacement(ObjectIdentity(k), document,
@@ -75,7 +98,7 @@ internal static class Bs6SceneComposition
 
         for (var k = 0; k < file.Flats.Count; k++)
         {
-            if (flatSprites[k] is { Placement: { } document })
+            if (flatDocuments[k] is { } document)
             {
                 placements.Add(new ModelScenePlacement(FlatIdentity(k), document,
                     Bs6SceneUnits.FlatMatrix(file.Flats[k].Position)));

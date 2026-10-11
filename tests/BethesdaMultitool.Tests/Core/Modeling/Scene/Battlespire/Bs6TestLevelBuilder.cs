@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
 ///     An independent writer of Battlespire <c>.BS6</c> levels for the scene tests (cut-2 SCENE-3D plan, slice S1): a
 ///     GNRL chunk tree of 4-byte ASCII tags and little-endian u32 lengths holding OBJS (LFIL names in 260-byte slots, one
 ///     OBJD of IDNB, IDFI, POSI, ANGS and SELE per placement), LITS (one LITD of IDNB, POSI, BRIT, RADI per light), FLAS
-///     (one FLAD of IDNB, FILN, POSI, SCAL per flat) and a RADI leaf. Written from the chunk grammar (ariscop's
+///     (one FLAD of IDNB, FILN, POSI, SCAL per flat, optionally followed by a STRU group of one IDNB kind and one RAWD
+///     payload, as GAME.EXE's STRU loader reads it) and a RADI leaf. Written from the chunk grammar (ariscop's
 ///     bs6tool.py, as BMT's parser cites it), not from <c>Bs6File</c>, so a reader is never compared with its own writer.
 /// </summary>
 internal sealed class Bs6TestLevelBuilder
@@ -19,12 +20,14 @@ internal sealed class Bs6TestLevelBuilder
     private readonly List<byte[]> _lights = [];
     private readonly List<string> _meshNames = [];
     private readonly List<byte[]> _objects = [];
+    private int _structs;
 
     /// <summary>The RADI leaf's value.</summary>
     public int Radius { get; set; } = 4096;
 
     /// <summary>The number of chunks <see cref="Build" /> writes, GNRL included.</summary>
-    public int ChunkCount => 1 + 1 + 1 + _objects.Count * 6 + 1 + _lights.Count * 5 + 1 + _flats.Count * 5 + 1;
+    public int ChunkCount =>
+        1 + 1 + 1 + _objects.Count * 6 + 1 + _lights.Count * 5 + 1 + _flats.Count * 5 + _structs * 3 + 1;
 
     /// <summary>Adds a mesh name to LFIL and returns its index.</summary>
     public int AddMesh(string name)
@@ -48,6 +51,26 @@ internal sealed class Bs6TestLevelBuilder
         _flats.Add(Group("FLAD", Leaf("IDNB", Int(id)), Leaf("FILN", [.. Encoding.ASCII.GetBytes(sprite), 0]),
             Leaf("POSI", Vector(position)), Leaf("SCAL", Int(scale))));
         return this;
+    }
+
+    /// <summary>
+    ///     Adds a FLAD flat followed by one STRU record: a STRU group holding an IDNB of the record's kind and a RAWD of the
+    ///     payload (kind 0x65 with the i32 0 or 666 makes GAME.EXE start the player at this FLAD).
+    /// </summary>
+    public Bs6TestLevelBuilder AddFlatWithStruct(int id, string sprite, (int X, int Y, int Z) position, int kind,
+        byte[] payload)
+    {
+        _flats.Add(Group("FLAD", Leaf("IDNB", Int(id)), Leaf("FILN", [.. Encoding.ASCII.GetBytes(sprite), 0]),
+            Leaf("POSI", Vector(position)), Leaf("SCAL", Int(0)),
+            Group("STRU", Leaf("IDNB", Int(kind)), Leaf("RAWD", payload))));
+        _structs++;
+        return this;
+    }
+
+    /// <summary>A RAWD payload of one little-endian i32.</summary>
+    public static byte[] Value(int value)
+    {
+        return Int(value);
     }
 
     /// <summary>Adds a LITD light.</summary>

@@ -5,18 +5,24 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 
 /// <summary>
 ///     One loaded Battlespire level, the input of both of its views: its catalog summary, BMT's <see cref="Bs6File" /> parse,
-///     the scene reader's chunk locations (<see cref="Bs6SceneLevel" />, when the GNRL chunk spans the level) and, per FLAD,
-///     the marker test GAME.EXE's loader matches (<see cref="Bs6FlatRules.MarkerRuleOf" />).
+///     the scene reader's chunk locations (<see cref="Bs6SceneLevel" />, when the GNRL chunk spans the level), per FLAD the
+///     marker test GAME.EXE's loader matches (<see cref="Bs6FlatRules.MarkerRuleOf" />), and the marker its LoadMap starts
+///     the player at (<see cref="Bs6StartMarker" />).
 /// </summary>
 /// <param name="Summary">The catalog summary.</param>
 /// <param name="File">The parsed level.</param>
 /// <param name="Scene">The located chunks, or null for a level the scene reader declines.</param>
 /// <param name="FlatRules">Per FLAD, the marker test it matches, or null for a FLAD GAME.EXE draws.</param>
+/// <param name="StartMarker">
+///     The FLAD GAME.EXE's loader leaves at [0x3C338C] (the first start marker, or the FLAD a STRU record of kind 0x65
+///     names), or null when it leaves none.
+/// </param>
 internal sealed record BattlespireWorldLevel(
     BattlespireWorldLevelSummary Summary,
     Bs6File File,
     Bs6SceneLevel? Scene,
-    IReadOnlyList<Bs6FlatMarkerRule?> FlatRules)
+    IReadOnlyList<Bs6FlatMarkerRule?> FlatRules,
+    Bs6StartMarker? StartMarker)
 {
     /// <summary>The level's document identity.</summary>
     public string DocumentId => Summary.DocumentId;
@@ -36,7 +42,7 @@ internal sealed record BattlespireWorldLevel(
             rules[k] = Bs6FlatRules.MarkerRuleOf(file.Flats[k].FileName);
         }
 
-        return new BattlespireWorldLevel(summary, file, scene, rules);
+        return new BattlespireWorldLevel(summary, file, scene, rules, Bs6StartMarker.Find(file));
     }
 
     /// <summary>The first FLAD, in FLAS order, whose marker test is a kind, or -1.</summary>
