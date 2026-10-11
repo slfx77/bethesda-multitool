@@ -7,13 +7,43 @@ namespace BethesdaMultitool.Tests.Core.Formats.VanBuren;
 
 /// <summary>
 ///     Opt-in checks (<c>RUN_BUCKET_B=1</c>) of the Van Buren <c>EMAP</c> maps, their walk grids
-///     and <c>resource.rht</c> against the staged Dec 9 2003 prototype. Every figure pinned here was
-///     measured on 2026-09-08 with an independent Python walk before the C# readers were written.
+///     and <c>resource.rht</c> against the staged Dec 9 2003 prototype, whose 36 files match the
+///     leak's <c>F3_Demo.rar</c> byte for byte (size and CRC-32). The census figures were measured on
+///     2026-09-08 with an independent Python walk before the C# readers were written.
+///     <para>
+///         ⚠ That walk paired scenes by texture name, read every group and printed only 12
+///         rotations, and nothing ran these tests before the first Bucket B sweep, so three of them
+///         asserted figures they never compute. Their rotation, pairing and placement pins were
+///         re-measured on 2026-10-10 by mirroring these exact test bodies over a Python port of the
+///         readers (<c>TestOutput/vanburen-map-pins-20261010/scripts/verify_pins.py</c>).
+///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", BucketBTestGuard.Category)]
 public sealed class VanBurenMapRetailTests
 {
+    /// <summary>
+    ///     How far a scaled rotation may sit from a whole step. Every shipped rotation lands within
+    ///     5e-4 of its step, and the nearest value to a step under the degrees reading sits 5.7e-3 away.
+    /// </summary>
+    private const float StepTolerance = 1.5e-3f;
+
+    /// <summary>
+    ///     The eight index-paired maps whose walk grid differs from their scene's cell grid, in
+    ///     archive order. All are scratch maps whose <c>.rle</c> was not re-exported at the scene's size.
+    /// </summary>
+    private static readonly string[] StaleGrids =
+    [
+        "Test_Int_Vault1_5x5: scene 154x94, grid 144x94",
+        "Test_City_Building01: scene 144x114, grid 124x174",
+        "aarontemp: scene 244x164, grid 94x14",
+        "Test_City_Building02: scene 144x124, grid 134x124",
+        "Canyon_Random_01: scene 294x284, grid 294x244",
+        "ScottE_Test2: scene 644x384, grid 294x244",
+        "aarontemp2: scene 164x184, grid 242x14",
+        "ScottE_Test1: scene 130x64, grid 114x88"
+    ];
+
     private static string RequireBuildRoot()
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -53,6 +83,36 @@ public sealed class VanBurenMapRetailTests
             archive.Entries.Select(e => new VanBurenMapCompanions.Candidate(e.Index, e.Name, e.Tag)).ToList(),
             name => byName.TryGetValue(name, out var e) ? VanBurenGrpArchive.Read(archiveBytes, e) : null,
             index);
+    }
+
+    /// <summary>A rotation read as RADIANS that lands on the editor's pi/64 step or on a whole degree.</summary>
+    private static bool IsRadianStep(float radians)
+    {
+        return IsWhole(radians * 64f / MathF.PI) || IsWhole(radians * (180f / MathF.PI));
+    }
+
+    /// <summary>The control: the same value read as DEGREES, on a whole degree or on pi/64 (2.8125 degrees).</summary>
+    private static bool IsDegreeStep(float degrees)
+    {
+        return IsWhole(degrees) || IsWhole(degrees / 2.8125f);
+    }
+
+    private static bool IsWhole(float value)
+    {
+        return MathF.Abs(value - MathF.Round(value)) < StepTolerance;
+    }
+
+    /// <summary>Whether two cell grids have the same width and height.</summary>
+    private static bool SameSize(int width, int height, int otherWidth, int otherHeight)
+    {
+        return width == otherWidth && height == otherHeight;
+    }
+
+    /// <summary>Whether a point lies inside a root box widened by a one-unit skirt on X and Z.</summary>
+    private static bool Inside(VanBurenVector3 point, VanBurenVector3 origin, VanBurenVector3 extent)
+    {
+        return point.X >= origin.X - 1 && point.X <= extent.X + 1 && point.Z >= origin.Z - 1 &&
+               point.Z <= extent.Z + 1;
     }
 
     [Fact]
@@ -122,7 +182,7 @@ public sealed class VanBurenMapRetailTests
         var root = RequireBuildRoot();
         var pairs = new Dictionary<(uint Kind, string Tag), int>();
         var entities = 0;
-        var radians = 0;
+        var rotations = new List<float>();
 
         foreach (var (_, entry, payload) in Payloads(root, "EMAP"))
         {
@@ -140,10 +200,7 @@ public sealed class VanBurenMapRetailTests
                 Assert.Contains(Path.GetExtension(e.Template).ToUpperInvariant(),
                     new[] { ".CRT", ".DOR", ".CON", ".USE", ".ITM", ".WEA", ".ARM", ".AMO" });
                 Assert.NotEmpty(e.InstanceName);
-                if (MathF.Abs(e.Rotation.X) <= MathF.PI * 1.5f + 0.01f)
-                {
-                    radians++;
-                }
+                rotations.Add(e.Rotation.X);
             }
         }
 
@@ -152,8 +209,19 @@ public sealed class VanBurenMapRetailTests
         Assert.Equal(2, pairs[(0, "ETTR")]);
         Assert.Equal(3, pairs.Count);
         Assert.Equal(175, entities);
-        // ⚠ Rotations are radians: every one fits a turn-and-a-half; in degrees they would not.
-        Assert.Equal(entities, radians);
+
+        // ⚠ Rotations are RADIANS but NOT normalized: 17 coyotes in 0202_Spelunking are wound past a
+        // turn and a half, down to -4.2 pi, so no range bound separates radians from degrees. The
+        // authored STEP does. X is the only non-zero component (Y and Z are zero on all 175). Read
+        // as radians, every non-zero X is a multiple of pi/64 (87) or a whole degree (2: Mainmenu's
+        // boxcar at 32 degrees, a Junktown shelf at 1). The control: read as DEGREES, none of the 89
+        // is a whole degree or a multiple of 2.8125.
+        var turned = rotations.Where(x => MathF.Abs(x) > 0f).ToList();
+        var radianSteps = turned.Count(IsRadianStep);
+        var degreeSteps = turned.Count(IsDegreeStep);
+        Assert.Equal(89, turned.Count);
+        Assert.Equal(turned.Count, radianSteps);
+        Assert.Equal(0, degreeSteps);
     }
 
     [Fact]
@@ -255,11 +323,12 @@ public sealed class VanBurenMapRetailTests
     [Fact]
     public void TheIndexAndTheSceneTextureNamesPairTheSameCompanions()
     {
-        // ⚑ The control: two INDEPENDENT pairings — the game's index, and the scene's own
-        // "<stem>_N.ctx" texture names — must name the same scene entry for every map that has
-        // one, and the index's grid must match the scene's LVLD dimensions. 34 of 38 maps have a
-        // scene (Test_Building, Test_Junktown_fences_metas, Weapon_Ammo_Item_Test1 and
-        // CanyonWater01 ship none); the two frames agree on all 34.
+        // ⚑ The control: two INDEPENDENT pairings, the game's index and the scene's own
+        // "<stem>_N.ctx" texture names, must name the same scene entry for every map both can
+        // pair. 34 of the 37 Maps.grp maps have a scene (Test_Building, Test_Junktown_fences_metas
+        // and Weapon_Ammo_Item_Test1 ship none) and the two agree on 33. ⚠ CanyonWater01's scene
+        // (00638) lists two .tga textures and no "<stem>_N.ctx", so only the index pairs it; its
+        // LVLD, 214x224, is the size of its indexed grid and of no other grid in the archive.
         var root = RequireBuildRoot();
         var index = VanBurenResourceIndex.Parse(File.ReadAllBytes(Path.Combine(root, VanBurenResourceIndex.FileName)),
             VanBurenResourceIndex.FileName);
@@ -269,6 +338,7 @@ public sealed class VanBurenMapRetailTests
         var withGrid = 0;
         var agreeing = 0;
         var framed = 0;
+        var sizes = new List<(string Stem, int FrameWidth, int FrameHeight, int GridWidth, int GridHeight)>();
         foreach (var entry in archive.Entries.Where(e => e.Tag == "EMAP"))
         {
             var byIndex = Resolve("Maps", bytes, archive, entry, index);
@@ -287,8 +357,7 @@ public sealed class VanBurenMapRetailTests
             if (byIndex.WalkGrid is { } grid)
             {
                 withGrid++;
-                Assert.Equal(byIndex.GridWidth, grid.Width);
-                Assert.Equal(byIndex.GridHeight, grid.Height);
+                sizes.Add((byIndex.Stem, byIndex.GridWidth, byIndex.GridHeight, grid.Width, grid.Height));
             }
 
             if (byIndex.HasFrame)
@@ -303,23 +372,53 @@ public sealed class VanBurenMapRetailTests
         }
 
         Assert.Equal(34, withScene);
-        Assert.Equal(34, agreeing);
+        Assert.Equal(33, agreeing);
         Assert.Equal(34, withGrid);
         Assert.Equal(34, framed);
+
+        // ⚠ The indexed grid has its scene's cell-grid size on 26 of the 34 (24 by LVLD, 2 by the
+        // root box of the two scenes that have none). The other eight are the data, not the
+        // pairing: each stem has exactly one scene and one grid in the index, and no grid of the
+        // scene's size exists (the one grid of Test_City_Building02's size is Test_City_Building04's).
+        var matching = sizes.Count(s => SameSize(s.FrameWidth, s.FrameHeight, s.GridWidth, s.GridHeight));
+        var staleGrids = sizes.Where(s => !SameSize(s.FrameWidth, s.FrameHeight, s.GridWidth, s.GridHeight))
+            .Select(s => $"{s.Stem}: scene {s.FrameWidth}x{s.FrameHeight}, grid {s.GridWidth}x{s.GridHeight}")
+            .ToList();
+        Assert.Equal(26, matching);
+        Assert.Equal(StaleGrids, staleGrids);
+
+        // The control: the same comparison against the NEXT map's grid matches once in 34, so the
+        // 26 are the index's pairing and not a coincidence of sizes.
+        var shifted = 0;
+        for (var i = 0; i < sizes.Count; i++)
+        {
+            var next = sizes[(i + 1) % sizes.Count];
+            if (SameSize(sizes[i].FrameWidth, sizes[i].FrameHeight, next.GridWidth, next.GridHeight))
+            {
+                shifted++;
+            }
+        }
+
+        Assert.Equal(1, shifted);
     }
 
     [Fact]
     public void PlacementsFallInsideTheirOwnSceneFrame()
     {
-        // ⚑ A control that can DISCRIMINATE: every placement of a paired map lies inside its own
-        // scene's root box (with a one-unit skirt), 19 of 19 maps that place anything. Against
-        // every WRONG scene the same test averages 0.55 — so it is not a tautology of the pairing.
+        // ⚑ Every placement of a paired map lies inside its own scene's root box (with a one-unit
+        // skirt): 20 of the 20 Maps.grp maps that place anything. Test_Mesa_2 places one entry
+        // point (its EMEP holds a single slot) and CanyonWater01 is paired by the index alone.
+        // ⚠ Per map the check is weak: 3 (0202_Spelunking) to 23 (Test_Mesa_2, Canyon_Random_01)
+        // of the 37 other scenes would also hold every point, so it catches a wrong pairing across
+        // the board, not one swapped map. The control below shows a shifted pairing fails it.
         var root = RequireBuildRoot();
         var index = VanBurenResourceIndex.Parse(File.ReadAllBytes(Path.Combine(root, VanBurenResourceIndex.FileName)),
             VanBurenResourceIndex.FileName);
         var (bytes, archive) = OpenGroup(root, "Maps");
 
         var tested = 0;
+        var boxes = new List<(VanBurenVector3 Origin, VanBurenVector3 Extent)>();
+        var placements = new List<List<VanBurenVector3>>();
         foreach (var entry in archive.Entries.Where(e => e.Tag == "EMAP"))
         {
             var level = Resolve("Maps", bytes, archive, entry, index);
@@ -345,12 +444,26 @@ public sealed class VanBurenMapRetailTests
             tested++;
             var origin = level.Origin!.Value;
             var extent = level.Extent!.Value;
-            var inside = points.Count(p =>
-                p.X >= origin.X - 1 && p.X <= extent.X + 1 && p.Z >= origin.Z - 1 && p.Z <= extent.Z + 1);
+            var inside = points.Count(p => Inside(p, origin, extent));
             Assert.Equal(points.Count, inside);
+            boxes.Add((origin, extent));
+            placements.Add(points);
         }
 
-        Assert.Equal(19, tested);
+        Assert.Equal(20, tested);
+
+        // The control: against the NEXT tested map's box, 6 of the 20 lose a point (14 still fit).
+        var shiftedInside = 0;
+        for (var i = 0; i < tested; i++)
+        {
+            var (origin, extent) = boxes[(i + 1) % tested];
+            if (placements[i].TrueForAll(p => Inside(p, origin, extent)))
+            {
+                shiftedInside++;
+            }
+        }
+
+        Assert.Equal(14, shiftedInside);
     }
 
     [Theory]

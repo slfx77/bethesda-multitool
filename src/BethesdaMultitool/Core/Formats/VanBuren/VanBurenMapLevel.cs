@@ -2,9 +2,17 @@ namespace BethesdaMultitool.Core.Formats.VanBuren;
 
 /// <summary>
 ///     One playable Van Buren level as the game assembles it: the <c>EMAP</c> placements plus the
-///     two companions its header names — the <c>8TRE</c> scene (for the world-space frame) and the
-///     run-length walk grid. Either companion may be absent; four shipped maps have no scene at
-///     all and the level is then only its placements.
+///     two companions its header names, the <c>8TRE</c> scene (for the world-space frame) and the
+///     run-length walk grid. Either companion may be absent: three shipped maps (Test_Building,
+///     Test_Junktown_fences_metas, Weapon_Ammo_Item_Test1) have no scene at all, and the level is
+///     then only its placements.
+///     <para>
+///         ⚠ The two companions need not agree on size. Of the 34 shipped maps whose index names
+///         both, 8 carry a walk grid of another size than the scene's cell grid (scratch maps whose
+///         <c>.rle</c> was not re-exported after the scene changed, e.g. Test_Int_Vault1_5x5: scene
+///         154x94, grid 144x94). <c>GridWidth</c> and <c>GridHeight</c> follow the scene, so the
+///         frame and the grid then disagree.
+///     </para>
 /// </summary>
 /// <param name="Map">The placements.</param>
 /// <param name="WalkGrid">The cell grid, when found.</param>
