@@ -7,8 +7,9 @@ namespace BethesdaMultitool.CLI.Commands.Render;
 /// <summary>
 ///     Render command: renders NIF models to PNG sprites.
 ///     Supports single local file, local directory batch, or archive batch (BSA or BA2, via --archive).
-///     Also hosts the 'npc' subcommand for NPC head rendering and the 'classic-world' subcommand for a native
-///     offscreen capture of a classic world's 3D scene.
+///     Also hosts the 'npc' subcommand for NPC head rendering, the 'classic-world' subcommand for a native
+///     offscreen capture of a classic world's 3D scene, and the 'classic-world-compare' subcommand that scores such a
+///     capture against an accepted one (the classic capture parity gate).
 /// </summary>
 public static class RenderCommand
 {
@@ -150,6 +151,8 @@ public static class RenderCommand
         command.Subcommands.Add(RenderNpcCommand.Create());
         // Native offscreen capture of a classic world's 3D scene (Windows GUI build; portable exits 2)
         command.Subcommands.Add(ClassicWorldNativeCaptureCommand.Create());
+        // The classic capture parity gate's comparer: a capture against an accepted one (every build; no GPU)
+        command.Subcommands.Add(ClassicWorldCaptureCompareCommand.Create());
 
         return command;
     }

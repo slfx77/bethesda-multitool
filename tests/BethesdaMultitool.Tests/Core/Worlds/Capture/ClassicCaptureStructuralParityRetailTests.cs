@@ -1,0 +1,398 @@
+using System.Globalization;
+using System.Text.Json;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Core.Worlds.Capture;
+using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Composition;
+using Slfx77.Multitool.Core.Worlds;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
+
+/// <summary>
+///     The classic capture parity gate's structural half (plan slice B15): for one entry per classic 3D game, what the
+///     capture route's receipt records must equal what the Explore route composes, field by field and exactly.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The Explore route is run here, in process: the install opened as Explore opens it
+///         (<see cref="ClassicGameLocator.DetectFromDirectory" /> on the install root, then
+///         <see cref="ClassicWorldAdapters.TryOpen" />), the catalog and the entry's scene loaded through the world source,
+///         and the scene composed as the Shared presenter's composer composes it at the presenter's defaults
+///         (<c>WorldSceneModelComposer.ComposeAsync</c>, internal to Shared and restated here from its source: the plan
+///         with the disabled, helper and level-of-detail states excluded and at most 4,096 placements; each model loaded
+///         once and lowered by <see cref="WorldSceneLayerLowering" /> then <see cref="WorldSceneSourceLowering" />; one
+///         placement per planned placement whose model loaded; <see cref="ModelSceneComposer.Compose" /> over the
+///         document's units; <see cref="WorldSceneCompositionMap.Create" />). The capture route is the Windows build's
+///         <c>render classic-world</c>, run as a child process (owner decision OD-8: exe-level receipts; this project
+///         targets net10.0 only). Its receipt must record the same catalog, entry, document facts, composition counts, per
+///         model counts, layer-set decisions, source-form lowering counts and composed counts.
+///     </para>
+///     <para>
+///         The comparison needs no GPU, but the receipt only exists after a native capture, which creates a Direct3D 12
+///         device, so this runs under <c>RUN_BUCKET_B=1</c> and <c>RUN_GPU_TESTS=1</c> together, and skips with its reason
+///         when the Windows build is absent or stale. The capture is small (640 x 360): no structural fact depends on the
+///         size. The fresh capture is also compared with itself through the gate's comparer, which proves on real pixels
+///         that the repository's PNG decoder reproduces the receipt's rgbaSha256 and that the mirrored control
+///         discriminates. <see cref="ClassicCaptureReceiptChecksTests" /> shows the checks can fail.
+///     </para>
+/// </remarks>
+[Collection(SequentialIntegrationGroup.Name)]
+public sealed class ClassicCaptureStructuralParityRetailTests
+{
+    /// <summary>The Shared presenter's excluded states (NativeWorldScenePresenterOptions defaults).</summary>
+    private const WorldElementStates PresenterExcludedStates =
+        WorldElementStates.Disabled | WorldElementStates.Helper | WorldElementStates.LodStandIn;
+
+    private const string CaptureSize = "640x360";
+
+    private static readonly TimeSpan CaptureTimeout = TimeSpan.FromMinutes(20);
+
+    [Theory]
+    [Trait("Category", TestCategories.BucketB)]
+    [Trait("Category", TestCategories.Gpu)]
+    [InlineData("arena")]
+    [InlineData("daggerfall")]
+    [InlineData("battlespire")]
+    [InlineData("redguard")]
+    [InlineData("shadowkey")]
+    public async Task TheCaptureReceiptRecordsTheExploreRouteComposition(string game)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        GpuTestGuard.SkipUnlessEnabled();
+        var gate = GateEntry.For(game);
+        var dataRoot = gate.DataRoot();
+        Assert.SkipWhen(dataRoot is null, RealAssetPaths.SkipMessage(gate.Title));
+        var (executable, skipReason) = WindowsCaptureExe.Locate();
+        Assert.SkipWhen(executable is null, skipReason);
+        var token = TestContext.Current.CancellationToken;
+        var detected = ClassicGameLocator.DetectRootForFile(Path.Combine(dataRoot, "_"));
+        Assert.True(detected.HasValue, "No classic install was detected at or above " + dataRoot);
+        var (profile, installRoot) = detected.Value;
+        Assert.Equal(gate.Game, profile.Game);
+        Assert.Same(profile, ClassicGameLocator.DetectFromDirectory(installRoot));
+
+        using var directory = CliExeRunner.CreateTempDirectory();
+        var png = Path.Combine(directory.Path, game + ".png");
+        var run = await WindowsCaptureExe.RunAsync(executable,
+            ["render", "classic-world", installRoot, "-e", gate.EntryId, "-o", png, "--size", CaptureSize],
+            CaptureTimeout, directory.Path, token);
+        Assert.True(run.ExitCode == 0, run.Describe());
+
+        await using var source = ClassicWorldAdapters.TryOpen(profile, installRoot, 1);
+        Assert.NotNull(source);
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(gate.EntryId, out var entry), gate.EntryId);
+        var presentation = await source.LoadSceneAsync(entry, token);
+        Assert.NotNull(presentation);
+        var composition = await ExploreComposition.ComposeAsync(presentation, token);
+
+        using var receipt = JsonDocument.Parse(
+            await File.ReadAllBytesAsync(ClassicCaptureImage.ReceiptPathFor(png), token));
+        var checks = new ClassicCaptureReceiptChecks(receipt.RootElement);
+        ExpectInstall(checks, profile, installRoot);
+        ExpectCatalog(checks, catalog, entry);
+        ExpectDocument(checks, presentation.Document);
+        ExpectComposition(checks, composition);
+        ExpectComposed(checks, composition.Map.Document);
+        Assert.Empty(checks.Mismatches);
+
+        var image = await ClassicCaptureImage.LoadAsync(png, token);
+        var self = ClassicCaptureComparer.Compare(image, image, ClassicCaptureTolerance.Gate);
+        Assert.True(self.Verdict == ClassicCaptureVerdict.Pass && self.Exact,
+            ClassicCaptureComparisonReport.Summarize(self));
+    }
+
+    private static void ExpectInstall(ClassicCaptureReceiptChecks checks, GameProfile profile, string installRoot)
+    {
+        checks.ExpectString("schema", ClassicCaptureReceipt.Schema);
+        checks.ExpectString("profile", profile.Game.ToString());
+        checks.ExpectString("worldDimensions", profile.WorldDimensions.ToString());
+        checks.ExpectString("dataRoot", installRoot);
+        checks.ExpectString("installRoot", installRoot);
+        checks.ExpectBoolean("installDetected", true);
+        checks.ExpectString("captureState", "completed");
+    }
+
+    private static void ExpectCatalog(ClassicCaptureReceiptChecks checks, WorldCatalog catalog, WorldEntry entry)
+    {
+        checks.ExpectInteger("catalog.groups", catalog.Groups.Count);
+        checks.ExpectInteger("catalog.entries", catalog.Entries.Count);
+        checks.ExpectInteger("catalog.sceneEntries", catalog.Entries.Count(static candidate => candidate.HasScene3D));
+        checks.ExpectString("entry.id", entry.Id);
+        checks.ExpectString("entry.label", entry.Label);
+        checks.ExpectString("entry.kind", entry.Kind.ToString());
+        checks.ExpectString("entry.detail", entry.Detail);
+        checks.ExpectString("entry.groupId", entry.GroupId);
+        checks.ExpectString("entry.parentId", entry.ParentId);
+        checks.ExpectBoolean("entry.hasMap2D", entry.HasMap2D);
+        checks.ExpectBoolean("entry.hasScene3D", entry.HasScene3D);
+        if (entry.ContentCount is { } count) checks.ExpectInteger("entry.contentCount", count);
+        else checks.ExpectAbsent("entry.contentCount");
+        var groups = catalog.GetGroupPath(entry.Id);
+        checks.ExpectCount("entry.groupPath", groups.Count);
+        for (var index = 0; index < groups.Count; index++)
+            checks.ExpectString(Element("entry.groupPath", index), groups[index].Id);
+    }
+
+    private static void ExpectDocument(ClassicCaptureReceiptChecks checks, WorldSceneDocument document)
+    {
+        checks.ExpectInteger("document.instances", document.Instances.Count);
+        checks.ExpectInteger("document.billboards", document.Billboards.Count);
+        checks.ExpectInteger("document.lights", document.Lights.Count);
+        checks.ExpectInteger("document.waterPlanes", document.WaterPlanes.Count);
+        checks.ExpectBoolean("document.streamsChunks", document.ChunkSource is not null);
+        checks.ExpectBoolean("document.hasStartPose", document.StartPose is not null);
+        checks.ExpectBoolean("document.hasCollision", document.Collision is not null);
+        checks.ExpectBoolean("document.canWalk", document.CanWalk);
+        checks.ExpectBoolean("document.hasMotionOptions", document.MotionOptions is not null);
+        checks.ExpectInteger("document.legendCategories", document.Legend.Categories.Count);
+        checks.ExpectVector("document.worldUp", document.WorldUp);
+        if (document.MapPlaneNormal is { } normal) checks.ExpectVector("document.mapPlaneNormal", normal);
+        else checks.ExpectAbsent("document.mapPlaneNormal");
+        checks.ExpectString("document.coordinates.worldId", document.Coordinates.WorldId);
+        checks.ExpectString("document.coordinates.cellId", document.Coordinates.CellId);
+        checks.ExpectString("document.coordinates.units", document.Coordinates.Units);
+        checks.ExpectBoolean("document.coordinates.hasWorldMapping", document.Coordinates.HasWorldMapping);
+        ExpectUnits(checks, "document.units", document.Units);
+        checks.ExpectVector("document.bounds.minimum", document.Bounds.Minimum);
+        checks.ExpectVector("document.bounds.maximum", document.Bounds.Maximum);
+        checks.ExpectVector("document.bounds.center", document.Bounds.Center);
+        checks.ExpectDouble("document.bounds.radius", document.Bounds.Radius);
+    }
+
+    private static void ExpectComposition(ClassicCaptureReceiptChecks checks, ExploreComposition composition)
+    {
+        var plan = composition.Plan;
+        var map = composition.Map;
+        checks.ExpectString("composition.excludedStates", PresenterExcludedStates.ToString());
+        checks.ExpectInteger("composition.maximumPlacements", WorldSceneCompositionPlan.DefaultMaximumPlacements);
+        checks.ExpectBoolean("composition.pointSampledTextures", false);
+        checks.ExpectCount("composition.hiddenLayerSets", 0);
+        checks.ExpectString("composition.states", plan.States.ToString());
+        checks.ExpectInteger("composition.candidateCount", plan.CandidateCount);
+        checks.ExpectInteger("composition.excludedCount", plan.ExcludedCount);
+        checks.ExpectInteger("composition.plannedPlacements", plan.PlacementCount);
+        checks.ExpectInteger("composition.composedPlacements", map.PlacementCount);
+        checks.ExpectInteger("composition.missingModels", composition.MissingCount);
+        checks.ExpectInteger("composition.distinctModels", plan.ModelKeys.Count);
+        checks.ExpectInteger("composition.loadedModels",
+            composition.Models.Count(static model => model.Model is not null));
+        checks.ExpectInteger("composition.selectableElements", map.SelectableElementIds.Count);
+        checks.ExpectInteger("composition.pickOccurrences", map.PickOccurrenceCount);
+        checks.ExpectCount("composition.models", composition.Models.Count);
+        for (var index = 0; index < composition.Models.Count; index++)
+            ExpectModel(checks, Element("composition.models", index), composition.Models[index]);
+    }
+
+    private static void ExpectModel(ClassicCaptureReceiptChecks checks, string path, ExploreModel load)
+    {
+        checks.ExpectString(path + ".key", load.Key);
+        checks.ExpectBoolean(path + ".loaded", load.Model is not null);
+        if (load.Model is { } model)
+        {
+            checks.ExpectString(path + ".name", model.Name);
+            checks.ExpectString(path + ".sourceFormat", model.SourceFormat);
+            checks.ExpectInteger(path + ".nodes", model.Nodes.Count);
+            checks.ExpectInteger(path + ".meshes", model.Meshes.Count);
+            checks.ExpectInteger(path + ".materials", model.Materials.Count);
+            checks.ExpectInteger(path + ".images", model.Images.Count);
+            checks.ExpectInteger(path + ".animations", model.Animations.Count);
+        }
+
+        if (load.Layers is { IsLowered: true } layers) ExpectLayerSets(checks, path + ".layerSets", layers);
+        else checks.ExpectAbsent(path + ".layerSets");
+        if (load.Sources is { IsLowered: true } sources) ExpectSourceForms(checks, path + ".sourceForms", sources);
+        else checks.ExpectAbsent(path + ".sourceForms");
+    }
+
+    private static void ExpectLayerSets(ClassicCaptureReceiptChecks checks, string path,
+        WorldSceneLayerLowering layers)
+    {
+        checks.ExpectInteger(path + ".sets", layers.SetCount);
+        checks.ExpectInteger(path + ".drawnSets", layers.DrawnSetCount);
+        checks.ExpectInteger(path + ".hiddenSets", layers.HiddenSetCount);
+        checks.ExpectInteger(path + ".suppressedNodes", layers.HiddenNodeCount);
+        checks.ExpectCount(path + ".decisions", layers.Sets.Count);
+        for (var index = 0; index < layers.Sets.Count; index++)
+        {
+            var set = layers.Sets[index];
+            var decision = Element(path + ".decisions", index);
+            checks.ExpectString(decision + ".id", set.Id);
+            checks.ExpectBoolean(decision + ".defaultOn", set.DefaultOn);
+            checks.ExpectBoolean(decision + ".drawn", set.IsDrawn);
+            if (set.IsViewerHidden) checks.ExpectBoolean(decision + ".turnedOff", true);
+            else checks.ExpectAbsent(decision + ".turnedOff");
+            checks.ExpectInteger(decision + ".members", set.MemberCount);
+            if (set.ExclusiveGroup is { } group) checks.ExpectString(decision + ".exclusiveGroup", group);
+            else checks.ExpectAbsent(decision + ".exclusiveGroup");
+        }
+    }
+
+    private static void ExpectSourceForms(ClassicCaptureReceiptChecks checks, string path,
+        WorldSceneSourceLowering sources)
+    {
+        checks.ExpectInteger(path + ".primitives", sources.LoweredPrimitiveCount);
+        checks.ExpectInteger(path + ".normalProvenance", sources.NormalProvenanceCount);
+        checks.ExpectInteger(path + ".faceLists", sources.FaceListCount);
+        checks.ExpectInteger(path + ".pointIndices", sources.PointIndexCount);
+        checks.ExpectInteger(path + ".attributeStreams", sources.AttributeStreamCount);
+        checks.ExpectInteger(path + ".renormalizedNormals", sources.RenormalizedNormalCount);
+        if (sources.MinimumRenormalizedLengthSquared is { } minimum)
+            checks.ExpectSingle(path + ".minimumLengthSquared", minimum);
+        else checks.ExpectAbsent(path + ".minimumLengthSquared");
+        if (sources.MaximumRenormalizedLengthSquared is { } maximum)
+            checks.ExpectSingle(path + ".maximumLengthSquared", maximum);
+        else checks.ExpectAbsent(path + ".maximumLengthSquared");
+        checks.ExpectInteger(path + ".extrasCharacters", sources.ExtrasCharacterCount);
+        checks.ExpectInteger(path + ".images", sources.LoweredImageCount);
+        checks.ExpectInteger(path + ".mergedSamplers", sources.MergedSamplerCount);
+    }
+
+    private static void ExpectComposed(ClassicCaptureReceiptChecks checks, ModelDocument composed)
+    {
+        checks.ExpectString("composed.name", composed.Name);
+        checks.ExpectString("composed.sourceFormat", composed.SourceFormat);
+        checks.ExpectString("composed.sourceIdentity", composed.SourceIdentity);
+        checks.ExpectInteger("composed.defaultSceneIndex", composed.DefaultSceneIndex);
+        checks.ExpectInteger("composed.scenes", composed.Scenes.Count);
+        checks.ExpectInteger("composed.nodes", composed.Nodes.Count);
+        checks.ExpectInteger("composed.meshes", composed.Meshes.Count);
+        checks.ExpectInteger("composed.materials", composed.Materials.Count);
+        checks.ExpectInteger("composed.images", composed.Images.Count);
+        checks.ExpectInteger("composed.samplers", composed.Samplers.Count);
+        checks.ExpectInteger("composed.animations", composed.Animations.Count);
+        checks.ExpectInteger("composed.skins", composed.Skins.Count);
+        checks.ExpectInteger("composed.nativeStates", composed.NativeStates.Count);
+        checks.ExpectInteger("composed.diagnostics", composed.Diagnostics.Count);
+        if (composed.Units is { } units) ExpectUnits(checks, "composed.units", units);
+        else checks.ExpectString("composed.units", null);
+    }
+
+    private static void ExpectUnits(ClassicCaptureReceiptChecks checks, string path, SceneUnits units)
+    {
+        checks.ExpectDouble(path + ".metersPerUnit", units.MetersPerUnit);
+        checks.ExpectString(path + ".provenance", units.Provenance.ToString());
+        checks.ExpectString(path + ".evidence", units.Evidence);
+    }
+
+    private static string Element(string path, int index)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{path}[{index}]");
+    }
+
+    /// <summary>One gate entry: the game, the entry, and where its install resolves.</summary>
+    /// <param name="Game">The game the install must be detected as.</param>
+    /// <param name="Title">The game's title, for the skip message.</param>
+    /// <param name="EntryId">The catalog entry.</param>
+    /// <param name="DataRoot">Resolves the install's data root, or null when it is not installed.</param>
+    private sealed record GateEntry(BethesdaGame Game, string Title, string EntryId, Func<string?> DataRoot)
+    {
+        /// <summary>The five gate entries, one per classic 3D game, as the gate's driver captures them.</summary>
+        /// <param name="game">arena, daggerfall, battlespire, redguard or shadowkey.</param>
+        /// <returns>The entry.</returns>
+        internal static GateEntry For(string game)
+        {
+            return game switch
+            {
+                "arena" => new GateEntry(BethesdaGame.Arena, "The Elder Scrolls: Arena", "arena/mif/START.MIF",
+                    RealAssetPaths.Classics.Arena),
+                "daggerfall" => new GateEntry(BethesdaGame.Daggerfall, "The Elder Scrolls II: Daggerfall",
+                    "daggerfall/location/17/179/dungeon", RealAssetPaths.Classics.Daggerfall),
+                "battlespire" => new GateEntry(BethesdaGame.Battlespire, "An Elder Scrolls Legend: Battlespire",
+                    "battlespire/level/L1", RealAssetPaths.Classics.Battlespire),
+                "redguard" => new GateEntry(BethesdaGame.Redguard, "The Elder Scrolls Adventures: Redguard",
+                    "redguard/map/START", RealAssetPaths.Classics.Redguard),
+                "shadowkey" => new GateEntry(BethesdaGame.Shadowkey, "The Elder Scrolls Travels: Shadowkey",
+                    "shadowkey/zone/azra", RealAssetPaths.Travels.ShadowkeyRoot),
+                _ => throw new ArgumentOutOfRangeException(nameof(game), game, "Not a gate entry.")
+            };
+        }
+    }
+
+    /// <summary>One planned model key and what the Explore route made of it.</summary>
+    /// <param name="Key">The model key.</param>
+    /// <param name="Model">The model as composed (both lowerings applied), or null when nothing loaded.</param>
+    /// <param name="Layers">The layer-set lowering, or null when nothing loaded.</param>
+    /// <param name="Sources">The source-form lowering, or null when nothing loaded.</param>
+    private sealed record ExploreModel(string Key, ModelDocument? Model, WorldSceneLayerLowering? Layers,
+        WorldSceneSourceLowering? Sources);
+
+    /// <summary>The Explore route's composition of one scene, restated from Shared's WorldSceneModelComposer.</summary>
+    private sealed class ExploreComposition
+    {
+        private ExploreComposition(WorldSceneCompositionPlan plan, WorldSceneCompositionMap map, int missingCount,
+            IReadOnlyList<ExploreModel> models)
+        {
+            Plan = plan;
+            Map = map;
+            MissingCount = missingCount;
+            Models = models;
+        }
+
+        internal WorldSceneCompositionPlan Plan { get; }
+
+        internal WorldSceneCompositionMap Map { get; }
+
+        internal int MissingCount { get; }
+
+        internal IReadOnlyList<ExploreModel> Models { get; }
+
+        /// <summary>Composes a scene at the presenter's defaults: no layer set turned off, samplers as declared.</summary>
+        /// <param name="presentation">The scene.</param>
+        /// <param name="token">Cancellation.</param>
+        /// <returns>The composition.</returns>
+        internal static async Task<ExploreComposition> ComposeAsync(WorldScenePresentation presentation,
+            CancellationToken token)
+        {
+            var document = presentation.Document;
+            var plan = WorldSceneCompositionPlan.Create(document, PresenterExcludedStates,
+                WorldSceneCompositionPlan.DefaultMaximumPlacements, token);
+            Assert.False(plan.IsRefused, plan.States.ToString());
+            var content = document.Content;
+            Assert.NotNull(content);
+            var models = new List<ExploreModel>(plan.ModelKeys.Count);
+            foreach (var key in plan.ModelKeys)
+            {
+                if (await content.LoadModelAsync(key, token) is not { } loaded)
+                {
+                    models.Add(new ExploreModel(key, null, null, null));
+                    continue;
+                }
+
+                var layers = WorldSceneLayerLowering.Lower(loaded, key, null, token);
+                var sources = WorldSceneSourceLowering.Lower(layers.Document, key, token);
+                models.Add(new ExploreModel(key, sources.Document, layers, sources));
+            }
+
+            var placements = new List<ModelScenePlacement>(plan.PlacementCount);
+            var elementIds = new List<ulong>(plan.PlacementCount);
+            var selectable = new List<bool>(plan.PlacementCount);
+            var missing = 0;
+            for (var placement = 0; placement < plan.PlacementCount; placement++)
+            {
+                if (models[plan.ModelIndices[placement]].Model is not { } model)
+                {
+                    missing++;
+                    continue;
+                }
+
+                var instance = document.Instances[plan.InstanceIndices[placement]];
+                placements.Add(new ModelScenePlacement(
+                    string.Create(CultureInfo.InvariantCulture, $"{instance.Id:X16}#{placement}"), model,
+                    instance.Transform));
+                elementIds.Add(instance.Id);
+                selectable.Add(plan.IsSelectable(placement));
+            }
+
+            Assert.NotEmpty(placements);
+            var entry = presentation.Entry;
+            var name = string.IsNullOrWhiteSpace(entry.Label) ? entry.Id : entry.Label;
+            var composition = ModelSceneComposer.Compose(name, placements, document.Units, null, entry.Id, token);
+            var map = WorldSceneCompositionMap.Create(composition, elementIds, selectable, token);
+            return new ExploreComposition(plan, map, missing, models);
+        }
+    }
+}
