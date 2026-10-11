@@ -12,14 +12,14 @@ namespace BethesdaMultitool;
 ///     <para>
 ///         The reference is an <see cref="ActorThumbnailRequest" />, not the row itself: Shared keys its in-memory cache by
 ///         the reference's equality, and the request's equality is the full tile identity. The row stays reachable through
-///         <see cref="Actor" />. NPC tiles ask for artwork; creature tiles keep the person glyph until plan slice A7. The
+///         <see cref="Actor" />. Every tile asks for artwork: an NPC's head, and since plan slice A7 a whole creature. The
 ///         export check is the row's batch selection (<see cref="NpcListItem.IsSelected" />), so a check made on a tile and
-///         one made in the list are the same check.
+///         one made in the list are the same check; creature rows have none (<see cref="NpcListItem.CanBatchSelect" />).
 ///     </para>
 /// </summary>
 internal sealed class ActorGalleryItem : ThumbnailItem<ActorThumbnailRequest>, IDisposable
 {
-    /// <summary>Segoe Fluent Icons "Contact": the pending NPC tile and every creature tile.</summary>
+    /// <summary>Segoe Fluent Icons "Contact": a tile still pending, or one with no artwork.</summary>
     private const string PersonGlyph = "";
 
     private readonly Func<uint, string?> _raceName;
@@ -50,10 +50,10 @@ internal sealed class ActorGalleryItem : ThumbnailItem<ActorThumbnailRequest>, I
     /// <summary>FormID, Editor ID and race (or creature type), in the display language.</summary>
     public override string Caption => ActorGalleryText.Caption(Actor, _raceName, _catalog);
 
-    /// <summary>Only NPC tiles ask the worker for artwork until creatures compose through the tile producer (A7).</summary>
-    public override bool CanRequestThumbnail => !Actor.IsCreature;
+    /// <summary>Every tile asks the worker for artwork: NPCs and, since plan slice A7, creatures.</summary>
+    public override bool CanRequestThumbnail => true;
 
-    /// <summary>The person glyph, shown while an NPC tile is pending and always for a creature.</summary>
+    /// <summary>The person glyph, shown while a tile is pending or when its actor composed to nothing.</summary>
     public override string NoArtworkGlyph => PersonGlyph;
 
     /// <summary>No provenance badge.</summary>

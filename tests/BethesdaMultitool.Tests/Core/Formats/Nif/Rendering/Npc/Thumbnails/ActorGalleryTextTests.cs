@@ -63,17 +63,16 @@ public sealed class ActorGalleryTextTests
             StringComparison.Ordinal);
     }
 
-    /// <summary>A creature shows its type, and its metadata says why the tile is a placeholder until creatures render.</summary>
+    /// <summary>A creature shows its type; its metadata lists the same fields an NPC's does, with the type for the race.</summary>
     [Fact]
-    public void ACreatureShowsItsTypeAndWhyItHasNoArtwork()
+    public void ACreatureShowsItsType()
     {
         var daedroth = new NpcListItem(0x000ABCDE, "CreatureDaedroth", "Daedroth", @"creatures\daedroth\body.nif",
             "Daedra");
 
         Assert.Equal("000ABCDE · CreatureDaedroth · Daedra", ActorGalleryText.Caption(daedroth, Races, English));
         Assert.Equal(
-            "Name: Daedroth\nFormID: 000ABCDE\nEditor ID: CreatureDaedroth\nCreature type: Daedra\n" +
-            "Creature thumbnails are not drawn yet; this tile shows a placeholder.",
+            "Name: Daedroth\nFormID: 000ABCDE\nEditor ID: CreatureDaedroth\nCreature type: Daedra",
             ActorGalleryText.Metadata(daedroth, "Daedroth", Races, English).ReplaceLineEndings("\n"));
     }
 
@@ -84,8 +83,8 @@ public sealed class ActorGalleryTextTests
     [InlineData("ActorGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name")]
     [InlineData("ActorGallery_ViewName")]
     [InlineData("ActorGallery_RenderFailed")]
-    [InlineData(NpcSpriteActorTileProducer.CreaturePendingReason)]
     [InlineData(NpcSpriteActorTileProducer.NoGeometryReason)]
+    [InlineData(NpcSpriteActorTileProducer.NoCreatureGeometryReason)]
     public void TheGallerysNamesAndReasonsAreAuthored(string key)
     {
         Assert.True(EnglishResources.All.TryGetValue(key, out var value), $"Missing resource {key}.");

@@ -1166,7 +1166,7 @@ Type: {2}
   <data name="Shadowkey_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model preview status</value></data>
   <data name="AssetKind_Save" xml:space="preserve"><value>Save</value></data>
   <data name="AssetKind_Folder" xml:space="preserve"><value>Folder</value></data>
-  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear stored DDS/DDX thumbnails and movie posters. Current previews stay open. Browsing may store new thumbnails.</value></data>
+  <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear stored DDS/DDX thumbnails, movie posters and actor thumbnails. Current previews stay open. Browsing may store new thumbnails.</value></data>
   <data name="AssetPreview_Empty.Text" xml:space="preserve"><value>Select an asset to preview it.</value></data>
   <data name="Shadowkey_WholeNumbers" xml:space="preserve"><value>Choose whole-number frame and skin indices.</value></data>
   <data name="Assets_PreviewPanel" xml:space="preserve"><value>Preview</value></data>
@@ -1223,7 +1223,7 @@ Type: {2}
   <data name="AssetDetails_SizeGigabytes" xml:space="preserve"><value>{0:N1} GB</value></data>
   <data name="AssetDetails_DimensionsValue" xml:space="preserve"><value>{0:N0} × {1:N0}</value></data>
   <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show actor thumbnails</value></data>
-  <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show the actors as head thumbnails drawn on the CPU, in place of the list. The selected actor's 3D view always loads first. Creatures show a placeholder.</value></data>
+  <data name="ActorGallery_Toggle.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show the actors as thumbnails drawn on the CPU, in place of the list: NPCs as heads, creatures whole. The selected actor's 3D view always loads first.</value></data>
   <data name="ActorGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Actor thumbnails</value></data>
   <data name="ActorGallery_ViewName" xml:space="preserve"><value>Actor thumbnails</value></data>
   <data name="ActorGallery_Caption" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
@@ -1238,9 +1238,8 @@ Race: {3}</value></data>
   <data name="ActorGallery_CreatureMetadata" xml:space="preserve"><value>Name: {0}
 FormID: {1}
 Editor ID: {2}
-Creature type: {3}
-Creature thumbnails are not drawn yet; this tile shows a placeholder.</value></data>
-  <data name="ActorGallery_CreaturePending" xml:space="preserve"><value>Creature thumbnails are not drawn yet.</value></data>
+Creature type: {3}</value></data>
   <data name="ActorGallery_NoGeometry" xml:space="preserve"><value>No head geometry was composed for this actor.</value></data>
+  <data name="ActorGallery_NoCreatureGeometry" xml:space="preserve"><value>No geometry was composed for this creature.</value></data>
   <data name="ActorGallery_RenderFailed" xml:space="preserve"><value>The thumbnail could not be composed ({0}). The diagnostic log has the details.</value></data>
 </root>

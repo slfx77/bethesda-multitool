@@ -41,7 +41,13 @@ internal sealed class NpcListItem : INotifyPropertyChanged
 
     public bool IsCreature { get; }
 
-    /// <summary>Creature batch export/render is not implemented by the current workflow.</summary>
+    /// <summary>
+    ///     Whether the row takes part in batch GLB export and batch PNG render. Creatures stay out (reviewed for plan slice
+    ///     A7): both batches compose NPC_ appearances only (NpcBrowserService.BatchExportGlbAsync and BatchRenderPngAsync
+    ///     select from GetAllAppearances), so a checked creature would be skipped without a word. Creature thumbnails
+    ///     compose one tile at a time through RenderCreatureSprite; a creature batch needs its own GLB and PNG loops and
+    ///     file naming (NpcCreatureRenderer.SaveCreatureResult), which is a slice of its own.
+    /// </summary>
     public bool CanBatchSelect => !IsCreature;
 
     public string? CreatureTypeName { get; }

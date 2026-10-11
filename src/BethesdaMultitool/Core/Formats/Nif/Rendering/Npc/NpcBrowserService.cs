@@ -13,6 +13,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -1024,6 +1025,219 @@ internal sealed class NpcBrowserService : IDisposable
         }
 
         return _resolver.ResolveHeadOnly(npcFormId, _pluginName, previewPlayerLevel, generation);
+    }
+
+    /// <summary>
+    ///     Why this service cannot state everything a composition reads (actor tile persistence, plan slice A4), or None
+    ///     when it can: its mesh and texture archives were opened from source plans, so every read leaves a receipt
+    ///     carrying the SHA-256 of the bytes it returned, and its game's compositions were reviewed for completeness. A
+    ///     memory dump's service and a path-list archive set (no texture source plan) leave no receipts; a game other than
+    ///     Oblivion, Fallout 3 and New Vegas is unreviewed. Their tiles never reach the disk.
+    /// </summary>
+    internal ActorTileRefusal TileDependencyRefusal
+    {
+        get
+        {
+            if (_dmpAppearances is not null)
+            {
+                return ActorTileRefusal.MemoryDump;
+            }
+
+            if (!_meshArchives.RequiresActualReadReceipt || _textureResolver.AssetSelection is null)
+            {
+                return ActorTileRefusal.NoDependencyReceipts;
+            }
+
+            return _game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
+                ? ActorTileRefusal.None
+                : ActorTileRefusal.UnreviewedGame;
+        }
+    }
+
+    /// <summary>Whether this service can state everything a composition reads: <see cref="TileDependencyRefusal" /> is None.</summary>
+    internal bool CanStateTileDependencies => TileDependencyRefusal == ActorTileRefusal.None;
+
+    /// <summary>Verifies stated tile inputs against this service's own sources, or null when it cannot state them.</summary>
+    /// <returns>A reader over this service's mesh and texture source plans; it must not outlive the service.</returns>
+    internal IActorTileDependencyReader? CreateTileDependencyReader()
+    {
+        return CanStateTileDependencies && _textureResolver.AssetSelection is { } textures
+            ? new SelectionActorTileDependencyReader(_meshArchives, textures)
+            : null;
+    }
+
+    /// <summary>
+    ///     Draws exactly the sprite <see cref="RenderSprite" /> draws for an actor tile's recipe (with no inventory
+    ///     generation) and states every input the composition looked up, so the tile may be stored under its full
+    ///     identity (plan slice A4). The composition is RenderSprite itself, inside the same operation gate (Monitor is
+    ///     reentrant) and with its cancellation between phases; around it the mesh and texture read receipts and the
+    ///     mesh archives' unreceipted lookups are captured.
+    ///     <para>
+    ///         RenderSprite reuses parsed EGM, EGT, skeleton and head-mesh data across actors, and a cache hit reads
+    ///         nothing, so it would leave no receipt. Those caches are dropped first, as BuildViewerScene drops its own
+    ///         under the same receipt rule, so this composition reads, and therefore states, every mesh input it uses.
+    ///         Decoded textures replay the receipts of the read that produced them (NifTextureResolver.GetTexture), so the
+    ///         texture cache stays warm. Dropping parsed data changes no pixel: the same bytes parse to the same data.
+    ///     </para>
+    /// </summary>
+    /// <param name="npcFormId">The NPC's list FormID.</param>
+    /// <param name="recipe">The tile recipe: composition switches, sprite size, camera and preview level.</param>
+    /// <param name="cancellationToken">Observed as RenderSprite observes it: after the gate and between phases.</param>
+    /// <returns>
+    ///     The sprite with its stated inputs; the sprite alone with the reason when the inputs cannot be stated; or
+    ///     <see cref="ActorSpriteComposition.Nothing" /> when the NPC composes to nothing.
+    /// </returns>
+    internal ActorSpriteComposition RenderSpriteWithDependencies(
+        uint npcFormId,
+        ActorThumbnailRecipe recipe,
+        CancellationToken cancellationToken)
+    {
+        using var operation = _operationGate.Enter();
+        cancellationToken.ThrowIfCancellationRequested();
+        return ComposeStated(() => RenderTileSprite(npcFormId, recipe, cancellationToken), dropParsedMeshes: true);
+    }
+
+    /// <summary>
+    ///     Runs one tile composition with its read receipts and its mesh archives' unreceipted lookups captured, and
+    ///     states them. The caller holds the operation gate.
+    /// </summary>
+    /// <param name="compose">The composition; it observes its own cancellation.</param>
+    /// <param name="dropParsedMeshes">Whether to drop RenderSprite's parsed-mesh caches first, so every input is read.</param>
+    /// <returns>The sprite with its statement, the sprite with the reason it has none, or nothing.</returns>
+    private ActorSpriteComposition ComposeStated(Func<SpriteResult?> compose, bool dropParsedMeshes)
+    {
+        var unstated = TileDependencyRefusal;
+        if (unstated != ActorTileRefusal.None || _textureResolver.AssetSelection is not { } textures)
+        {
+            return ActorSpriteComposition.FromUnstated(compose(),
+                unstated == ActorTileRefusal.None ? ActorTileRefusal.NoDependencyReceipts : unstated);
+        }
+
+        var switchesAtDefaults = ActorTileRasterizerSwitches.AreDefault();
+        if (dropParsedMeshes)
+        {
+            ClearSpriteCompositionCaches();
+        }
+
+        using var meshReads = _meshArchives.Selection.CaptureReads();
+        using var textureReads = textures.CaptureReads();
+        using var meshObservations = _meshArchives.CaptureObservations();
+        var sprite = compose();
+        if (sprite is null)
+        {
+            return ActorSpriteComposition.Nothing;
+        }
+
+        if (!switchesAtDefaults || !ActorTileRasterizerSwitches.AreDefault())
+        {
+            return ActorSpriteComposition.FromUnstated(sprite, ActorTileRefusal.RasterizerSwitches);
+        }
+
+        var dependencies = ActorTileDependencySet.TryCreate(
+            meshReads.Receipts,
+            textureReads.Receipts,
+            meshObservations.Observations,
+            out var refusal);
+        return dependencies is null
+            ? ActorSpriteComposition.FromUnstated(sprite, refusal)
+            : ActorSpriteComposition.Stated(sprite, dependencies);
+    }
+
+    /// <summary>RenderSprite at a tile recipe; a tile never composes an inventory generation.</summary>
+    private SpriteResult? RenderTileSprite(uint npcFormId, ActorThumbnailRecipe recipe,
+        CancellationToken cancellationToken)
+    {
+        return RenderSprite(
+            npcFormId,
+            recipe.HeadOnly,
+            recipe.NoEquip,
+            recipe.NoWeapon,
+            recipe.CellPixels,
+            recipe.Azimuth,
+            recipe.Elevation,
+            recipe.PreviewPlayerLevel,
+            generation: null,
+            cancellationToken);
+    }
+
+    /// <summary>Drops the parsed meshes RenderSprite reuses across actors, so the next composition reads each of them.</summary>
+    private void ClearSpriteCompositionCaches()
+    {
+        _renderCaches.Composition.EgmFiles.Clear();
+        _renderCaches.Composition.EgtFiles.Clear();
+        _renderCaches.Composition.SkeletonPlans.Clear();
+        _renderCaches.RenderModels.HeadMeshes.Clear();
+    }
+
+    /// <summary>
+    ///     Composes and rasterizes a creature for an actor tile (plan slice A7); RenderSprite composes NPC_ records only.
+    ///     The calls are the command line's CPU creature render (NpcCreatureRenderer.BuildCreatureModel and its
+    ///     NifSpriteRenderer.Render, with the same arguments): CreatureCompositionPlanner with the options a render
+    ///     settings object gives (weapon unless Armor or Weapon is off, the idle pose, EGM and EGT on), then
+    ///     NpcCompositionRenderAdapter.BuildCreature, then the CPU rasterizer at the recipe's cell and camera. A creature
+    ///     has no head-only form, so the recipe's head-only switch does not apply: the whole creature is drawn.
+    ///     <para>
+    ///         The operation gate is held for the whole composition, as RenderSprite holds it, and the token is observed
+    ///         once the gate is entered and between the plan, build and rasterize phases (<see cref="ActorSpritePhases" />).
+    ///         Creature composition generates no textures, so there is nothing to evict afterwards.
+    ///     </para>
+    /// </summary>
+    /// <param name="creatureFormId">The creature's list FormID.</param>
+    /// <param name="recipe">The tile recipe.</param>
+    /// <param name="cancellationToken">Observed after the gate and between phases.</param>
+    /// <returns>The sprite, or null when the creature is unknown or composes to nothing.</returns>
+    internal SpriteResult? RenderCreatureSprite(uint creatureFormId, ActorThumbnailRecipe recipe,
+        CancellationToken cancellationToken)
+    {
+        using var operation = _operationGate.Enter();
+        return RenderCreatureTileSprite(creatureFormId, recipe, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Draws exactly the sprite <see cref="RenderCreatureSprite" /> draws and states every input the composition looked
+    ///     up, including the planner's idle-animation probes, so a creature tile may be stored under its full identity.
+    ///     Creature composition caches no parsed meshes, so every input is read, and receipted, by the composition itself.
+    /// </summary>
+    /// <param name="creatureFormId">The creature's list FormID.</param>
+    /// <param name="recipe">The tile recipe.</param>
+    /// <param name="cancellationToken">Observed after the gate and between phases.</param>
+    /// <returns>The sprite with its statement, the sprite with the reason it has none, or nothing.</returns>
+    internal ActorSpriteComposition RenderCreatureSpriteWithDependencies(uint creatureFormId,
+        ActorThumbnailRecipe recipe, CancellationToken cancellationToken)
+    {
+        using var operation = _operationGate.Enter();
+        return ComposeStated(() => RenderCreatureTileSprite(creatureFormId, recipe, cancellationToken),
+            dropParsedMeshes: false);
+    }
+
+    /// <summary>The creature composition's three phases; the caller holds the operation gate.</summary>
+    private SpriteResult? RenderCreatureTileSprite(uint creatureFormId, ActorThumbnailRecipe recipe,
+        CancellationToken cancellationToken)
+    {
+        var settings = new NpcRenderSettings
+        {
+            MeshesBsaPath = string.Empty,
+            EsmPath = string.Empty,
+            OutputDir = string.Empty,
+            HeadOnly = recipe.HeadOnly,
+            NoEquip = recipe.NoEquip,
+            NoWeapon = recipe.NoWeapon,
+            SpriteSize = recipe.CellPixels
+        };
+
+        return ActorSpritePhases.Run(
+            () => _resolver.GetAllCreatures().TryGetValue(creatureFormId, out var creature)
+                ? CreatureCompositionPlanner.CreatePlan(
+                    creature,
+                    _meshArchives,
+                    _resolver,
+                    CreatureCompositionOptions.From(settings))
+                : null,
+            plan => NpcCompositionRenderAdapter.BuildCreature(plan, _meshArchives, _textureResolver),
+            model => NifSpriteRenderer.Render(
+                model, _textureResolver, 1.0f, 32, recipe.CellPixels, recipe.Azimuth, recipe.Elevation,
+                recipe.CellPixels),
+            cancellationToken);
     }
 
     private void CaptureReferencedGeneratedTextures(

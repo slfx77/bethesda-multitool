@@ -28,7 +28,7 @@ internal static class ActorGalleryText
     /// <summary>An NPC tile's metadata: name, FormID, Editor ID and race, one per line.</summary>
     internal const string NpcMetadataKey = "ActorGallery_NpcMetadata";
 
-    /// <summary>A creature tile's metadata, which also says why the tile shows a placeholder.</summary>
+    /// <summary>A creature tile's metadata: name, FormID, Editor ID and creature type, one per line.</summary>
     internal const string CreatureMetadataKey = "ActorGallery_CreatureMetadata";
 
     /// <summary>A FormID as the Actors tab prints it: eight uppercase hexadecimal digits.</summary>
