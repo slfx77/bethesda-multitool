@@ -30,6 +30,13 @@ namespace BethesdaMultitool;
 ///         the asset browser's loader uses too) under their full identity. The persistence is disposed after the worker
 ///         has drained.
 ///     </para>
+///     <para>
+///         The producer is reached through the service's <see cref="ActorTileRoute" /> (plan slice A9), which the Assets
+///         pane's actor nodes draw through as well: one in-memory tile cache in front of the producer, one composition per
+///         tile across both panes, each pane in its own lane of the scheduler (this gallery's is the scheduler's default
+///         lane). The route is retired after this worker has drained and before the persistence is disposed, so the
+///         Assets pane's compositions have returned before the service can be released.
+///     </para>
 /// </summary>
 internal sealed class ActorThumbnailLoader : IAsyncDisposable
 {
@@ -38,6 +45,9 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
 
     /// <summary>The diagnostics row this loader's cache reports under.</summary>
     internal const string ResourceName = "ActorGalleryThumbnails";
+
+    /// <summary>The diagnostics row the tile route's shared cache reports under (plan slice A9).</summary>
+    internal const string RouteResourceName = "ActorTileRoute";
 
     /// <summary>About 512 tiles of 96 x 96 RGBA (36 KiB each) fit well inside the byte bound.</summary>
     private const int MaximumCacheEntries = 512;
@@ -50,8 +60,10 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
 
     private readonly ThumbnailLoader<ActorThumbnailRequest> _loader;
     private readonly ThumbnailCacheObservation _observation;
+    private readonly ThumbnailCacheObservation _routeObservation;
     private readonly ActorTileScheduler<ActorThumbnailRequest> _scheduler;
     private ActorTilePersistence? _persistence;
+    private ActorTileRoute? _route;
     private bool _started;
 
     /// <summary>Registers the worker's cache with the memory-pressure registry before any composition can start.</summary>
@@ -67,18 +79,28 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         _scheduler = scheduler;
         _observation = new ThumbnailCacheObservation(ResourceRegistry.Instance, ResourceName);
         _observation.Attach(this, () => _loader.CacheStatistics, _loader.TrimCacheToBytes);
+        _routeObservation = new ThumbnailCacheObservation(ResourceRegistry.Instance, RouteResourceName);
     }
 
     /// <summary>
+    ///     The tile route of this loader's session, which the Assets pane's actor nodes draw through (plan slice A9); null
+    ///     before <see cref="BeginSession" />.
+    /// </summary>
+    internal ActorTileRoute? Route => _route;
+
+    /// <summary>
     ///     Starts the one session this loader serves: the CPU producer over the actor service, through the open's disk
-    ///     cache. The service must outlive the loader's drain.
+    ///     cache and the service's tile route. The service must outlive the loader's drain.
     /// </summary>
     /// <param name="service">The Actors tab's actor service.</param>
+    /// <param name="source">The stated sources of that service, which every tile key of the route carries.</param>
     /// <param name="recipe">How every tile of this session is drawn.</param>
     /// <param name="records">The record files the service was built from, as stated when it was attached.</param>
-    internal void BeginSession(NpcBrowserService service, ActorThumbnailRecipe recipe, ActorRecordSources records)
+    internal void BeginSession(NpcBrowserService service, ActorThumbnailSourceIdentity source,
+        ActorThumbnailRecipe recipe, ActorRecordSources records)
     {
         ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(records);
         if (_started)
         {
@@ -90,9 +112,12 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         _persistence = ActorTilePersistence.Begin(records, composer.DependencyRefusal, recipe,
             ApplicationThumbnailStorage.Thumbnails, ApplicationThumbnailStorage.ActorTileManifests);
         var producer = new NpcSpriteActorTileProducer(composer, recipe, _persistence);
+        var route = new ActorTileRoute(producer, source, _scheduler);
+        _routeObservation.Attach(route, () => route.CacheStatistics, route.TrimToBytes);
+        _route = route;
 
         // Disposal cancels the session itself (ThumbnailSession.DisposeAsync), so no separate retirement token is needed.
-        _loader.BeginContentSession((request, _, token) => Decode(producer, request, token), CancellationToken.None);
+        _loader.BeginContentSession((request, _, token) => Decode(route, request, token), CancellationToken.None);
     }
 
     /// <summary>Queues one realized current tile; Shared drops duplicates and tiles that already have artwork.</summary>
@@ -104,15 +129,15 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
 
     /// <summary>Stops the waiting or running tiles whose requests the gallery no longer shows.</summary>
     /// <param name="isUnwanted">Evaluated on the calling (UI) thread under the scheduler's lock.</param>
-    /// <returns>The requests stopped.</returns>
+    /// <returns>The requests stopped; the Assets pane's tiles, in their own lane, are never offered.</returns>
     internal ActorThumbnailRequest[] AbandonWhere(Func<ActorThumbnailRequest, bool> isUnwanted)
     {
         return _scheduler.AbandonWhere(isUnwanted);
     }
 
     /// <summary>
-    ///     Cancels and drains the worker, stops the open's background hashing, then completes the cache observation; the
-    ///     service may be released after.
+    ///     Cancels and drains the worker, retires the tile route (the Assets pane's compositions return first), stops the
+    ///     open's background hashing, then completes the cache observations; the service may be released after.
     /// </summary>
     /// <returns>
     ///     Completion of the drain, resumed on the caller's context as the asset browser's loader does. A failed drain
@@ -126,6 +151,14 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         }
         finally
         {
+            if (_route is { } route)
+            {
+                await route.RetireAsync();
+                route.ClearCache();
+                _routeObservation.CompleteRetirement(route);
+                Logger.Instance.Info("[ActorGallery] tile route retired; compositions={0}.", route.Compositions);
+            }
+
             if (_persistence is { } persistence)
             {
                 persistence.Dispose();
@@ -135,10 +168,11 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
 
         _observation.CompleteRetirement(this);
         _observation.CompleteBrowserRetirement();
+        _routeObservation.CompleteBrowserRetirement();
     }
 
-    /// <summary>Draws one tile on Shared's worker through the scheduler.</summary>
-    /// <param name="producer">The tile producer.</param>
+    /// <summary>Draws one tile on Shared's worker through the route, in this gallery's lane of the scheduler.</summary>
+    /// <param name="route">The service's tile route.</param>
     /// <param name="request">The tile's identity and row.</param>
     /// <param name="sessionToken">Shared's session token; cancelled when this loader retires.</param>
     /// <returns>
@@ -147,13 +181,13 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     ///     session's is handled by Shared, and an abandoned tile's (carrying the tile's own token) reaches the worker's
     ///     fault handler, which discards the request so the tile is asked for again when it is realized again.
     /// </returns>
-    private ThumbnailContent Decode(IActorTileProducer producer, ActorThumbnailRequest request,
+    private ThumbnailContent Decode(ActorTileRoute route, ActorThumbnailRequest request,
         CancellationToken sessionToken)
     {
         ActorTileResult result;
         try
         {
-            result = _scheduler.Run(request, token => producer.Render(request.Actor, token), sessionToken);
+            result = route.Draw(request, _scheduler.DefaultLane, sessionToken);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

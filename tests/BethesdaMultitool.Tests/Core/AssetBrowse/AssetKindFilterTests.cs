@@ -10,8 +10,8 @@ public sealed class AssetKindFilterTests
     private static readonly AssetNodeKind[] ExpectedDisplayOrder =
     [
         AssetNodeKind.Texture, AssetNodeKind.Sprite, AssetNodeKind.Model, AssetNodeKind.Audio, AssetNodeKind.Video,
-        AssetNodeKind.Map, AssetNodeKind.Text, AssetNodeKind.Plugin, AssetNodeKind.Archive, AssetNodeKind.Save,
-        AssetNodeKind.Raw
+        AssetNodeKind.Map, AssetNodeKind.Text, AssetNodeKind.Plugin, AssetNodeKind.Actor, AssetNodeKind.Archive,
+        AssetNodeKind.Save, AssetNodeKind.Raw
     ];
 
     /// <summary>The initial filter admits every kind, Raw included, and reports itself inactive.</summary>

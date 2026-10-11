@@ -313,6 +313,8 @@ public sealed partial class SingleFileTab
             ApplyNpcListState(listState);
             UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
             _session.NpcBrowserPopulated = true;
+            // The Assets pane lists the same rows under the opened plugin's node (plan slice A9).
+            PublishAssetActors(actorList, service);
             var publishElapsed = Stopwatch.GetElapsedTime(publishStarted);
             Logger.Instance.Info(
                 "NPC Browser list publication completed actors={0:N0} visible={1:N0} " +
@@ -1699,10 +1701,13 @@ public sealed partial class SingleFileTab
 
         var service = _npcBrowserService;
         _npcBrowserService = null;
+        // The Assets pane's scene builds through the lent source return before the service is released (plan slice A9).
+        var assetRetirement = RetireAssetActorSource();
         // The actor-tile loader drains before its service is released, as the 3D load does; DisposeActorGalleryAsync
-        // retires the gallery's native view once that drain has finished.
+        // retires the gallery's native view once that drain has finished. Its tile route waits for the Assets pane's tiles.
         var tileRetirement = _actorGallery?.Detach();
-        _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement);
+        _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement,
+            assetRetirement);
     }
 
     private void ResetNpcBrowser()
@@ -1730,9 +1735,13 @@ public sealed partial class SingleFileTab
 
         var service = _npcBrowserService;
         _npcBrowserService = null;
-        // The actor-tile loader drains before its service is released, as the 3D load does.
+        // The Assets pane's scene builds through the lent source return before the service is released (plan slice A9).
+        var assetRetirement = RetireAssetActorSource();
+        // The actor-tile loader drains before its service is released, as the 3D load does; its tile route waits for the
+        // Assets pane's tiles.
         var tileRetirement = _actorGallery?.Detach();
-        _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement);
+        _ = DeferredDisposal.DisposeAfter(service, ReportRetainedActorService, _npcViewerLoadTask, tileRetirement,
+            assetRetirement);
 
         _npcBrowser.Reset();
         ApplyNpcSelectionState(NpcSelectionState.Empty);

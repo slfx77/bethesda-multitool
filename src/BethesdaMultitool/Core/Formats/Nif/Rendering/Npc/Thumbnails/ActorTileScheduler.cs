@@ -23,6 +23,13 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 ///         </item>
 ///     </list>
 ///     <para>
+///         Every tile is drawn in a lane (<see cref="ActorTileLane{TRequest}" />, plan slice A9). Foreground holds stop and
+///         interrupt the tiles of every lane, because every lane composes through the same service; a pause and an
+///         abandonment reach only their own lane's tiles, because only the gallery that shows them may judge them hidden
+///         or unwanted. <see cref="Pause" />, <see cref="AbandonWhere" /> and <see cref="Run{TResult}" /> act on
+///         <see cref="DefaultLane" />, the owning gallery's; the Assets pane's actor nodes draw in a lane of their own.
+///     </para>
+///     <para>
 ///         Holds and abandonment may be requested from any thread, including the UI thread: under the lock they only
 ///         count, snapshot and cancel, and the only callbacks registered on the tokens they cancel are this scheduler's
 ///         own linked sources (producers poll), so nothing blocks there. <see cref="Run{TResult}" /> blocks only its
@@ -37,17 +44,28 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
     private readonly object _gate = new();
     private long _abandonments;
     private int _foregroundHolds;
-    private int _pauses;
     private long _preemptions;
 
-    /// <summary>Whether any foreground hold or pause is in effect.</summary>
+    /// <summary>Creates the scheduler and the lane of the gallery that owns it.</summary>
+    internal ActorTileScheduler()
+    {
+        DefaultLane = new ActorTileLane<TRequest>(this);
+    }
+
+    /// <summary>
+    ///     The owning gallery's lane: the one <see cref="Pause" />, <see cref="AbandonWhere" /> and
+    ///     <see cref="Run{TResult}" /> act on.
+    /// </summary>
+    internal ActorTileLane<TRequest> DefaultLane { get; }
+
+    /// <summary>Whether any foreground hold, or a pause of <see cref="DefaultLane" />, is in effect.</summary>
     internal bool IsHeld
     {
         get
         {
             lock (_gate)
             {
-                return _foregroundHolds + _pauses > 0;
+                return _foregroundHolds + DefaultLane.PauseCount > 0;
             }
         }
     }
@@ -59,8 +77,18 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
     internal long Abandonments => Interlocked.Read(ref _abandonments);
 
     /// <summary>
-    ///     Gives the caller's composition priority over every tile: none starts until the hold is disposed, and each tile
-    ///     in flight is cancelled at its producer's next check.
+    ///     Opens another lane: tiles its own gallery pauses and abandons, held back by this scheduler's foreground holds
+    ///     like every other lane's (plan slice A9).
+    /// </summary>
+    /// <returns>The new lane.</returns>
+    internal ActorTileLane<TRequest> CreateLane()
+    {
+        return new ActorTileLane<TRequest>(this);
+    }
+
+    /// <summary>
+    ///     Gives the caller's composition priority over every tile of every lane: none starts until the hold is disposed,
+    ///     and each tile in flight is cancelled at its producer's next check.
     /// </summary>
     /// <returns>The hold; disposing it more than once releases it once.</returns>
     internal IDisposable HoldForForeground()
@@ -79,46 +107,31 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
             }
         }
 
-        return new Hold(this, true);
+        return new Hold(this, null);
     }
 
-    /// <summary>Stops tiles from starting without interrupting the one in flight, while the gallery is not shown.</summary>
+    /// <summary>
+    ///     Stops <see cref="DefaultLane" />'s tiles from starting without interrupting the one in flight, while the gallery
+    ///     is not shown.
+    /// </summary>
     /// <returns>The pause; disposing it more than once releases it once.</returns>
     internal IDisposable Pause()
     {
-        lock (_gate)
-        {
-            _pauses++;
-        }
-
-        return new Hold(this, false);
+        return DefaultLane.Pause();
     }
 
-    /// <summary>Stops every waiting or running tile whose request the owner no longer wants.</summary>
+    /// <summary>Stops every waiting or running tile of <see cref="DefaultLane" /> whose request the owner no longer wants.</summary>
     /// <param name="isUnwanted">Evaluated under the scheduler's lock; it must be quick and must not block.</param>
     /// <returns>The requests stopped by this call.</returns>
     internal TRequest[] AbandonWhere(Func<TRequest, bool> isUnwanted)
     {
-        ArgumentNullException.ThrowIfNull(isUnwanted);
-        var abandoned = new List<TRequest>();
-        lock (_gate)
-        {
-            foreach (var attempt in _attempts)
-            {
-                if (attempt.IsAbandoned || !isUnwanted(attempt.Request))
-                {
-                    continue;
-                }
-
-                attempt.Abandon();
-                abandoned.Add(attempt.Request);
-            }
-        }
-
-        return [.. abandoned];
+        return DefaultLane.AbandonWhere(isUnwanted);
     }
 
-    /// <summary>Draws one tile on the calling worker once no hold is in effect, composing again after each preemption.</summary>
+    /// <summary>
+    ///     Draws one tile of <see cref="DefaultLane" /> on the calling worker once no hold is in effect, composing again
+    ///     after each preemption.
+    /// </summary>
     /// <typeparam name="TResult">The producer's result.</typeparam>
     /// <param name="request">What is being drawn.</param>
     /// <param name="render">The producer; it observes the token it is given and lets cancellation leave.</param>
@@ -131,9 +144,64 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
     internal TResult Run<TResult>(TRequest request, Func<CancellationToken, TResult> render,
         CancellationToken sessionToken)
     {
+        return DefaultLane.Run(request, render, sessionToken);
+    }
+
+    /// <summary>Counts one pause of a lane.</summary>
+    /// <param name="lane">A lane of this scheduler.</param>
+    /// <returns>The pause; disposing it more than once releases it once.</returns>
+    internal IDisposable PauseLane(ActorTileLane<TRequest> lane)
+    {
+        ArgumentNullException.ThrowIfNull(lane);
+        lock (_gate)
+        {
+            lane.PauseCount++;
+        }
+
+        return new Hold(this, lane);
+    }
+
+    /// <summary>Stops every waiting or running tile of one lane whose request its owner no longer wants.</summary>
+    /// <param name="lane">A lane of this scheduler.</param>
+    /// <param name="isUnwanted">Evaluated under the scheduler's lock; it must be quick and must not block.</param>
+    /// <returns>The requests stopped by this call.</returns>
+    internal TRequest[] AbandonInLane(ActorTileLane<TRequest> lane, Func<TRequest, bool> isUnwanted)
+    {
+        ArgumentNullException.ThrowIfNull(lane);
+        ArgumentNullException.ThrowIfNull(isUnwanted);
+        var abandoned = new List<TRequest>();
+        lock (_gate)
+        {
+            foreach (var attempt in _attempts)
+            {
+                if (!ReferenceEquals(attempt.Lane, lane) || attempt.IsAbandoned || !isUnwanted(attempt.Request))
+                {
+                    continue;
+                }
+
+                attempt.Abandon();
+                abandoned.Add(attempt.Request);
+            }
+        }
+
+        return [.. abandoned];
+    }
+
+    /// <summary>Draws one tile of one lane on the calling worker once no hold is in effect, composing again after each preemption.</summary>
+    /// <typeparam name="TResult">The producer's result.</typeparam>
+    /// <param name="lane">A lane of this scheduler.</param>
+    /// <param name="request">What is being drawn.</param>
+    /// <param name="render">The producer; it observes the token it is given and lets cancellation leave.</param>
+    /// <param name="sessionToken">The worker's source-retirement token.</param>
+    /// <returns>The producer's result from the first attempt no hold interrupted.</returns>
+    /// <exception cref="OperationCanceledException">The source retired, or the tile was abandoned (see <see cref="Run{TResult}" />).</exception>
+    internal TResult RunInLane<TResult>(ActorTileLane<TRequest> lane, TRequest request,
+        Func<CancellationToken, TResult> render, CancellationToken sessionToken)
+    {
+        ArgumentNullException.ThrowIfNull(lane);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(render);
-        var attempt = new Attempt(request);
+        var attempt = new Attempt(request, lane);
         try
         {
             lock (_gate)
@@ -180,7 +248,7 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
         }
     }
 
-    /// <summary>Blocks the worker until no hold is in effect, then opens one cancellable turn.</summary>
+    /// <summary>Blocks the worker until no foreground hold and no pause of its lane is in effect, then opens one cancellable turn.</summary>
     /// <param name="attempt">The waiting attempt.</param>
     /// <param name="sessionToken">The worker's source-retirement token.</param>
     /// <returns>The turn's preemption source, owned by the caller until <see cref="EndTurn" />.</returns>
@@ -196,7 +264,7 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
                     throw Abandoned(attempt);
                 }
 
-                if (_foregroundHolds == 0 && _pauses == 0)
+                if (_foregroundHolds == 0 && attempt.Lane.PauseCount == 0)
                 {
                     return attempt.BeginTurn();
                 }
@@ -219,25 +287,23 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
         turn.Dispose();
     }
 
-    /// <summary>Releases one hold or pause and wakes the waiting workers when none remains.</summary>
-    /// <param name="foreground">Whether the released hold was a foreground hold rather than a pause.</param>
-    private void Release(bool foreground)
+    /// <summary>Releases one foreground hold, or one pause of a lane, and wakes the waiting workers to look again.</summary>
+    /// <param name="pausedLane">The lane whose pause is released, or null for a foreground hold.</param>
+    private void Release(ActorTileLane<TRequest>? pausedLane)
     {
         lock (_gate)
         {
-            if (foreground)
+            if (pausedLane is null)
             {
                 _foregroundHolds--;
             }
             else
             {
-                _pauses--;
+                pausedLane.PauseCount--;
             }
 
-            if (_foregroundHolds == 0 && _pauses == 0)
-            {
-                Monitor.PulseAll(_gate);
-            }
+            // A release can let one lane run while another stays paused, so every waiter checks its own lane again.
+            Monitor.PulseAll(_gate);
         }
     }
 
@@ -277,14 +343,18 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
             "The actor tile is no longer shown; it was stopped without a result.", attempt.AbandonToken);
     }
 
-    /// <summary>One request on one worker: its abandonment source and, while it composes, its turn's preemption source.</summary>
+    /// <summary>One request on one worker: its lane, its abandonment source and, while it composes, its turn's preemption source.</summary>
     /// <param name="request">What is being drawn.</param>
-    private sealed class Attempt(TRequest request) : IDisposable
+    /// <param name="lane">The lane the request is drawn in.</param>
+    private sealed class Attempt(TRequest request, ActorTileLane<TRequest> lane) : IDisposable
     {
         private readonly CancellationTokenSource _abandon = new();
 
         /// <summary>What is being drawn.</summary>
         internal TRequest Request { get; } = request;
+
+        /// <summary>The lane the request is drawn in; only its owner pauses or abandons it.</summary>
+        internal ActorTileLane<TRequest> Lane { get; } = lane;
 
         /// <summary>Cancelled when the owner abandons the tile.</summary>
         internal CancellationToken AbandonToken => _abandon.Token;
@@ -326,10 +396,10 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
         }
     }
 
-    /// <summary>One foreground hold or pause; releases its count once.</summary>
+    /// <summary>One foreground hold or lane pause; releases its count once.</summary>
     /// <param name="owner">The scheduler that counted it.</param>
-    /// <param name="foreground">Whether it is a foreground hold rather than a pause.</param>
-    private sealed class Hold(ActorTileScheduler<TRequest> owner, bool foreground) : IDisposable
+    /// <param name="pausedLane">The paused lane, or null for a foreground hold.</param>
+    private sealed class Hold(ActorTileScheduler<TRequest> owner, ActorTileLane<TRequest>? pausedLane) : IDisposable
     {
         private int _released;
 
@@ -338,7 +408,7 @@ internal sealed class ActorTileScheduler<TRequest> where TRequest : notnull
         {
             if (Interlocked.Exchange(ref _released, 1) == 0)
             {
-                owner.Release(foreground);
+                owner.Release(pausedLane);
             }
         }
     }

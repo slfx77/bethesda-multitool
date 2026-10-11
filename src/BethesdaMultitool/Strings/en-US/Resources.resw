@@ -1180,7 +1180,7 @@ Type: {2}
   <data name="AssetGallery_Counts" xml:space="preserve"><value>{0:N0} of {1:N0} file(s) shown; {2:N0} excluded by the type filter</value></data>
   <data name="Assets_OpenArchive.Content" xml:space="preserve"><value>Open archive</value></data>
   <data name="AssetKind_Video" xml:space="preserve"><value>Video</value></data>
-  <data name="AssetTypeFilter_Scope.Text" xml:space="preserve"><value>Counts are for the files in the open folder. Hiding a type also hides it in the tree.</value></data>
+  <data name="AssetTypeFilter_Scope.Text" xml:space="preserve"><value>Counts are for what the open folder or plugin lists. Hiding a type also hides it in the tree.</value></data>
   <data name="AssetGallery_CopyName" xml:space="preserve"><value>Copy file name</value></data>
   <data name="AssetGallery_CopyPath" xml:space="preserve"><value>Copy relative path</value></data>
   <data name="AssetPreview_SpriteSheet.Content" xml:space="preserve"><value>Sprite sheet</value></data>
@@ -1242,4 +1242,12 @@ Creature type: {3}</value></data>
   <data name="ActorGallery_NoGeometry" xml:space="preserve"><value>No head geometry was composed for this actor.</value></data>
   <data name="ActorGallery_NoCreatureGeometry" xml:space="preserve"><value>No geometry was composed for this creature.</value></data>
   <data name="ActorGallery_RenderFailed" xml:space="preserve"><value>The thumbnail could not be composed ({0}). The diagnostic log has the details.</value></data>
+  <data name="AssetKind_Actor" xml:space="preserve"><value>Actor</value></data>
+  <data name="AssetTypeFilter_Actors" xml:space="preserve"><value>Actors</value></data>
+  <data name="AssetActors_Listing" xml:space="preserve"><value>{0}: listing its actors as the Actors tab does...</value></data>
+  <data name="AssetGallery_ActorCounts" xml:space="preserve"><value>{0:N0} of {1:N0} actor(s) shown; {2:N0} excluded by the type filter</value></data>
+  <data name="AssetPreview_ActorComposing" xml:space="preserve"><value>Composing {0}...</value></data>
+  <data name="AssetPreview_ActorParts" xml:space="preserve"><value>{0}: {1:N0} mesh part(s), composed with the Actors tab's display options</value></data>
+  <data name="AssetPreview_ActorNoGeometry" xml:space="preserve"><value>{0}: no geometry was composed for this actor</value></data>
+  <data name="AssetPreview_ViewerUnavailable" xml:space="preserve"><value>3D viewer unavailable.</value></data>
 </root>

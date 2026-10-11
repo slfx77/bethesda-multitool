@@ -57,6 +57,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
         AssetsBrowser.ArchiveOpenRequested += OnArchiveOpenRequested;
+        AssetsBrowser.ActorsRequested += OnAssetActorsRequested;
+        DataBrowser.AssetActorSourceChanged += OnAssetActorSourceChanged;
         DataBrowser.ExploreMapSelected += OnDataMapSelected;
         DataBrowser.BusyChanged += OnDataBusyChanged;
         RegisterPanes();
@@ -332,6 +334,36 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         finally { _allowLoadNavigation = false; }
         _hasRecords = DataBrowser.SourceType != AnalysisFileType.Unknown;
         UpdateAvailability();
+        SynchronizeAssetActors();
+    }
+
+    /// <summary>
+    ///     Lends the Data pane's actor record source to the Assets pane (plan slice A9): the plugin whose actors the Actors
+    ///     tab lists, and the tab's list once it exists. Runs when records load and whenever the list is published or
+    ///     retired; a dump lends nothing.
+    /// </summary>
+    private void SynchronizeAssetActors()
+    {
+        if (_disposed) return;
+        AssetsBrowser.SetActorSource(DataBrowser.AssetActorPluginPath, DataBrowser.AssetActorSource);
+    }
+
+    /// <summary>Relays a published, replaced or retired Actors-tab list to the Assets pane.</summary>
+    private void OnAssetActorSourceChanged(object? sender, EventArgs args)
+    {
+        SynchronizeAssetActors();
+    }
+
+    /// <summary>
+    ///     Builds the Actors tab's list when the Assets pane expands the opened plugin's node, through the populate the
+    ///     Actors tab itself runs; the list arrives through <see cref="OnAssetActorSourceChanged" />. The request never
+    ///     faults, and the relay afterwards also restores the Assets pane's status line when nothing was listed.
+    /// </summary>
+    private async void OnAssetActorsRequested(object? sender, EventArgs args)
+    {
+        if (_disposed) return;
+        await DataBrowser.RequestAssetActorsAsync();
+        SynchronizeAssetActors();
     }
 
     /// <summary>Keeps source controls disabled while either native record work or workspace opening is active.</summary>
@@ -462,6 +494,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     {
         _disposed = true;
         AssetsBrowser.ArchiveOpenRequested -= OnArchiveOpenRequested;
+        AssetsBrowser.ActorsRequested -= OnAssetActorsRequested;
+        DataBrowser.AssetActorSourceChanged -= OnAssetActorSourceChanged;
         List<Exception>? failures = null;
         // A failed pane deactivation callback must not skip the viewer and source retirement below.
         try { WorkspaceShell.SetHostActive(false); }

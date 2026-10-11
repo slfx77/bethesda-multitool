@@ -29,9 +29,11 @@ public sealed partial class AssetBrowserTab
     /// <remarks>A failed loader retains its source, gallery and observation. Native scene proof alone cannot release them.
     /// The native movie preview's flag is false until its own DisposeAsync succeeds (unlike the Shadowkey flag, which
     /// defaults to true), so this must only ever be read after the tab's DisposeAsync. The Maps world viewer's flag is
-    /// false from its host's creation until the host and its 3D presenter have retired.</remarks>
-    internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _flic.NativeResourcesRetired &&
-                                            _worldMaps.NativeResourcesRetired;
+    /// false from its host's creation until the host and its 3D presenter have retired. The actor tile loader (plan slice
+    /// A9) publishes bitmaps to this gallery's tiles as the file loader does, so it must have drained too.</remarks>
+    internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _actorTiles is null &&
+                                            _actorTilesRetirement.IsCompletedSuccessfully &&
+                                            _flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired;
 
     /// <summary>Connects retained native controls once using the window's existing localization owner.</summary>
     /// <param name="localization">The borrowed window controller, retained through gallery shutdown.</param>
@@ -94,18 +96,21 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Reuses tiles within one folder and changes scope only to original current-source direct children; a new
-    ///     folder also re-counts the type filter, whose counts describe the open folder.
+    ///     Reuses tiles within one scope and changes scope only to original current-source direct children, or to the
+    ///     actors a plugin lists (plan slice A9): a folder shows its files, any other leaf the folder it is in, and a plugin
+    ///     whose actors are listed, or one of those actors, the actors. A new scope also re-counts the type filter, whose
+    ///     counts describe the open scope, and stops the actor tiles the gallery stopped showing.
     /// </summary>
-    /// <param name="folder">The exact selected source folder.</param>
-    private void ShowGallery(AssetNode folder)
+    /// <param name="node">The exact selected source node.</param>
+    private void ShowGallery(AssetNode node)
     {
         if (CurrentAssetSelection is null || _galleryProjection is not { } projection) return;
-        if (projection.TryShowFolder(folder))
+        if (projection.TryShowScope(node, _actorBranch))
         {
             ReleaseGalleryTiles();
-            foreach (var node in projection.Items)
-                _galleryTiles.Add(node, new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked));
+            foreach (var item in projection.Items)
+                _galleryTiles.Add(item, CreateGalleryTile(item));
+            if (projection.Actors is null) _actorTiles?.AbandonAll();
             RefreshKindCounts();
         }
         SynchronizeGallery();
@@ -180,12 +185,18 @@ public sealed partial class AssetBrowserTab
         if (IsCurrentAssetNode(node) && _galleryTiles.ContainsKey(node)) _galleryProjection?.TrySetChecked(node, isChecked);
     }
 
-    /// <summary>Queues only exact current-source tile instances after Shared has marked their containers realized.</summary>
+    /// <summary>
+    ///     Queues only exact current-source tile instances after Shared has marked their containers realized: a plugin's
+    ///     actor to the actor tile loader, which draws through the Actors tab's tile route (plan slice A9), and every other
+    ///     tile to the file decoders.
+    /// </summary>
     /// <param name="sender">The retained Shared gallery.</param>
     /// <param name="tile">The realized adapter supplied by Shared.</param>
     private void GalleryThumbnailRequested(object? sender, ThumbnailTile tile)
     {
-        if (tile is AssetGalleryItem item && IsCurrentGalleryTile(item)) _loader?.Request(item);
+        if (tile is not AssetGalleryItem item || !IsCurrentGalleryTile(item)) return;
+        if (item.Node.Kind == AssetNodeKind.Actor) _actorTiles?.Request(item);
+        else _loader?.Request(item);
     }
 
     /// <summary>Whether a tile is the exact current-source tile for its node, so a recycled or stale tile is ignored.</summary>
@@ -257,13 +268,21 @@ public sealed partial class AssetBrowserTab
         UpdateGalleryStatus();
     }
 
-    /// <summary>Displays the shown, total and type-filtered direct-child counts; preview messages live in the preview pane.</summary>
+    /// <summary>
+    ///     Displays the shown, total and type-filtered direct-child counts, or a plugin's actor counts; preview messages
+    ///     live in the preview pane.
+    /// </summary>
     private void UpdateGalleryStatus()
     {
         if (_galleryLanguage is null) return;
-        var status = _galleryProjection is { } projection
-            ? _galleryLanguage.Format("AssetGallery_Counts", projection.VisibleItems.Count, projection.Items.Count, projection.OtherCount)
-            : string.Empty;
+        var status = string.Empty;
+        if (_galleryProjection is { } projection)
+        {
+            var format = projection.Actors is null ? "AssetGallery_Counts" : "AssetGallery_ActorCounts";
+            status = _galleryLanguage.Format(format, projection.VisibleItems.Count, projection.Items.Count,
+                projection.OtherCount);
+        }
+
         if (_gallerySettingsFailed) status += " " + _galleryLanguage.GetString("AssetGallery_SettingsFailed");
         AssetGalleryStatusText.Text = status.Trim();
     }
@@ -332,9 +351,9 @@ public sealed partial class AssetBrowserTab
                 _galleryTable = null;
             }
 
-            // Shared's view is retired only after its loader has actually drained. Failure retains
+            // Shared's view is retired only after its loaders have actually drained. Failure retains
             // the source and visual owners; detaching events alone is not a retirement proof.
-            if (_loader is null)
+            if (_loader is null && _actorTiles is null && _actorTilesRetirement.IsCompletedSuccessfully)
             {
                 try
                 {

@@ -7,31 +7,52 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     immutable tree and then queried per folder, so the view can compare each folder's visible child
 ///     sequence against what it currently shows and touch only the folders that changed.
 ///     <para>
+///         The actors a plugin node lists (<see cref="AssetActorBranch" />, plan slice A9) count as that plugin's
+///         children here: an actor is visible when <see cref="AssetNodeKind.Actor" /> passes, and its plugin is visible
+///         when either its own kind or one of its actors is, as a folder is. Actors are records, not files, so the file
+///         counts leave them out.
+///     </para>
+///     <para>
 ///         Export checks live in <see cref="AssetTreeSelection" />, not here: hiding a node never
 ///         changes whether it is checked.
 ///     </para>
 /// </summary>
 internal sealed class AssetTreeVisibility
 {
+    private readonly AssetActorBranch? _actors;
     private readonly HashSet<AssetNode> _visible;
 
-    private AssetTreeVisibility(HashSet<AssetNode> visible, int visibleFileCount, int totalFileCount)
+    private AssetTreeVisibility(HashSet<AssetNode> visible, int visibleFileCount, int totalFileCount,
+        AssetActorBranch? actors)
     {
         _visible = visible;
+        _actors = actors;
         VisibleFileCount = visibleFileCount;
         TotalFileCount = totalFileCount;
     }
 
-    /// <summary>The number of leaves the filter admits.</summary>
+    /// <summary>The number of leaves the filter admits; actors are not files and are not counted.</summary>
     internal int VisibleFileCount { get; }
 
-    /// <summary>The number of leaves in the tree, filtered or not.</summary>
+    /// <summary>The number of leaves in the tree, filtered or not; actors are not files and are not counted.</summary>
     internal int TotalFileCount { get; }
 
     /// <summary>Evaluates <paramref name="filter" /> over every node under <paramref name="root" /> in one iterative pass.</summary>
     /// <param name="root">The tree root, which is always visible.</param>
     /// <param name="filter">The kinds to admit.</param>
     internal static AssetTreeVisibility Compute(AssetNode root, AssetKindFilter filter)
+    {
+        return Compute(root, filter, null);
+    }
+
+    /// <summary>
+    ///     Evaluates <paramref name="filter" /> over every node under <paramref name="root" />, and over the actors a plugin
+    ///     node of it lists, in one iterative pass.
+    /// </summary>
+    /// <param name="root">The tree root, which is always visible.</param>
+    /// <param name="filter">The kinds to admit.</param>
+    /// <param name="actors">The actors one plugin node of this tree lists, or null.</param>
+    internal static AssetTreeVisibility Compute(AssetNode root, AssetKindFilter filter, AssetActorBranch? actors)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(filter);
@@ -45,7 +66,7 @@ internal sealed class AssetTreeVisibility
         {
             var node = pending.Pop();
             preOrder.Add(node);
-            foreach (var child in node.Children)
+            foreach (var child in ChildrenOf(node, actors))
             {
                 pending.Push(child);
             }
@@ -60,17 +81,20 @@ internal sealed class AssetTreeVisibility
             var isVisible = false;
             if (node.Kind != AssetNodeKind.Folder)
             {
-                totalFiles++;
                 isVisible = filter.Admits(node.Kind);
-                if (isVisible)
+                if (node.Kind != AssetNodeKind.Actor)
                 {
-                    visibleFiles++;
+                    totalFiles++;
+                    if (isVisible)
+                    {
+                        visibleFiles++;
+                    }
                 }
             }
 
             if (!isVisible)
             {
-                foreach (var child in node.Children)
+                foreach (var child in ChildrenOf(node, actors))
                 {
                     if (visible.Contains(child))
                     {
@@ -86,7 +110,7 @@ internal sealed class AssetTreeVisibility
             }
         }
 
-        return new AssetTreeVisibility(visible, visibleFiles, totalFiles);
+        return new AssetTreeVisibility(visible, visibleFiles, totalFiles, actors);
     }
 
     /// <summary>Whether the view shows <paramref name="node" />; the root always, a folder only with a visible descendant.</summary>
@@ -97,13 +121,13 @@ internal sealed class AssetTreeVisibility
         return _visible.Contains(node);
     }
 
-    /// <summary>The visible direct children of <paramref name="folder" /> in builder order.</summary>
+    /// <summary>The visible direct children of <paramref name="folder" /> in builder order; a plugin's listed actors in branch order.</summary>
     /// <param name="folder">A node of the computed tree; a leaf has no children.</param>
     internal IReadOnlyList<AssetNode> VisibleChildren(AssetNode folder)
     {
         ArgumentNullException.ThrowIfNull(folder);
         var children = new List<AssetNode>();
-        foreach (var child in folder.Children)
+        foreach (var child in ChildrenOf(folder, _actors))
         {
             if (_visible.Contains(child))
             {
@@ -112,5 +136,16 @@ internal sealed class AssetTreeVisibility
         }
 
         return children.AsReadOnly();
+    }
+
+    /// <summary>A node's children in the tree, followed by the actors it lists when it is the branch's plugin.</summary>
+    /// <param name="node">Any node.</param>
+    /// <param name="actors">The branch, or null.</param>
+    /// <returns>The children to walk.</returns>
+    private static IEnumerable<AssetNode> ChildrenOf(AssetNode node, AssetActorBranch? actors)
+    {
+        return actors is not null && ReferenceEquals(node, actors.Plugin)
+            ? node.Children.Concat(actors.Actors)
+            : node.Children;
     }
 }

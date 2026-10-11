@@ -16,7 +16,8 @@ namespace BethesdaMultitool;
 ///         still run for every selection because each retires its own surface and carries the lifetime
 ///         rules (window-close gate, native hosts, deferred mesh viewer). Only a
 ///         <see cref="AssetPreviewSurface.ContentProbe" /> node reaches the mesh and level probes, which
-///         read a file head.
+///         read a file head. A plugin's actor (<see cref="AssetPreviewSurface.Actor" />, plan slice A9) is
+///         composed by the Actors tab's viewer route into the same deferred 3D viewer.
 ///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
@@ -44,6 +45,7 @@ public sealed partial class AssetBrowserTab
         if (!SelectShadowkeyPack(node))
         {
             if (surface == AssetPreviewSurface.ContentProbe) ShowMeshOrLevel(node);
+            else if (surface == AssetPreviewSurface.Actor) ShowActor(node);
             else HideMesh();
         }
 

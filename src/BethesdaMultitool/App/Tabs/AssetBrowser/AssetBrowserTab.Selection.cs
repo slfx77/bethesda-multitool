@@ -15,9 +15,12 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>Rejects delayed preview and thumbnail events before they can use current-source bytes.</summary>
     /// <param name="node">The original object carried by the tree or gallery.</param>
-    /// <returns>Whether this node belongs to the currently attached source and fixed topology.</returns>
+    /// <returns>
+    ///     Whether this node belongs to the currently attached source and fixed topology, or is an actor its current
+    ///     plugin node lists (plan slice A9).
+    /// </returns>
     private bool IsCurrentAssetNode(AssetNode node) => CurrentAssetSelection is { } selection &&
-        selection.ContainsCurrentNode(selection.Checks.Snapshot, node);
+        (selection.ContainsCurrentNode(selection.Checks.Snapshot, node) || _actorBranch?.Contains(node) == true);
 
     /// <summary>Initializes a realized row, including mixed values equal to the attached property's null default.</summary>
     private void AssetCheckBox_Loaded(object sender, RoutedEventArgs args)

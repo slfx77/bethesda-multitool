@@ -11,6 +11,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         has no Shared label and falls back to the application key, which the Shared control resolves from
 ///         the application catalog. A filter identity is the enum member name, compared ordinally.
 ///     </para>
+///     <para>
+///         <see cref="AssetNodeKind.Actor" /> falls back to the application key too (plan slice A9). Shared's nearest
+///         label, Characters, names a playable character; a plugin lists NPCs and creatures alike, which the Actors tab
+///         calls actors, so the filter says Actors.
+///     </para>
 /// </summary>
 internal static class AssetKindLabels
 {
@@ -32,7 +37,7 @@ internal static class AssetKindLabels
 
     /// <summary>The resource key the Shared filter shows for a kind: the Shared plural label, or the application fallback.</summary>
     /// <param name="kind">A filterable kind.</param>
-    /// <returns>A <c>Browser.AssetType.*</c> key, or <c>AssetTypeFilter_Saves</c> for saves.</returns>
+    /// <returns>A <c>Browser.AssetType.*</c> key, or <c>AssetTypeFilter_Saves</c> for saves and <c>AssetTypeFilter_Actors</c> for actors.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The kind is a folder or undefined.</exception>
     internal static string FilterLabelKey(AssetNodeKind kind) => kind switch
     {
@@ -47,6 +52,7 @@ internal static class AssetKindLabels
         AssetNodeKind.Archive => "Browser.AssetType.Archive",
         AssetNodeKind.Raw => "Browser.AssetType.Other",
         AssetNodeKind.Save => "AssetTypeFilter_Saves",
+        AssetNodeKind.Actor => "AssetTypeFilter_Actors",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Folders and undefined kinds are not filter options.")
     };
 

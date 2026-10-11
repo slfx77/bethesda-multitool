@@ -19,6 +19,17 @@ internal static class AssetKindCensus
     /// <param name="root">The tree to census; usually the session root.</param>
     internal static IReadOnlyList<AssetKindCount> Present(AssetNode root)
     {
+        return Present(root, null);
+    }
+
+    /// <summary>
+    ///     The kinds present under <paramref name="root" /> as <see cref="Present(AssetNode)" /> counts them, plus the actors
+    ///     a plugin node of the tree lists (plan slice A9), so the type filter can offer Actors with their count.
+    /// </summary>
+    /// <param name="root">The tree to census; usually the session root.</param>
+    /// <param name="actors">The actors a plugin node of this tree lists, or null.</param>
+    internal static IReadOnlyList<AssetKindCount> Present(AssetNode root, AssetActorBranch? actors)
+    {
         ArgumentNullException.ThrowIfNull(root);
         var counts = new int[KindSlots];
         var pending = new Stack<AssetNode>();
@@ -35,6 +46,11 @@ internal static class AssetKindCensus
             {
                 pending.Push(child);
             }
+        }
+
+        if (actors is not null)
+        {
+            counts[(int)AssetNodeKind.Actor] += actors.Actors.Count;
         }
 
         var present = new List<AssetKindCount>();

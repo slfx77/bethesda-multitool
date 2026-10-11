@@ -26,6 +26,12 @@ internal static class AssetPreviewRouting
             return AssetPreviewSurface.None;
         }
 
+        // An actor's name is a display name, never a file name, so no name rule below may claim it.
+        if (node.Kind == AssetNodeKind.Actor)
+        {
+            return AssetPreviewSurface.Actor;
+        }
+
         if (shadowkeyAvailable && ShadowkeyPackPreviewSource.IsCandidate(node))
         {
             return AssetPreviewSurface.ShadowkeyPack;

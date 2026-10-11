@@ -76,8 +76,10 @@
                           AssetNode is its type name; the label a person needs is the node's Name.  -->
                     <TreeView.ItemTemplate>
                       <DataTemplate>
+                        <!--  A plugin's actors (plan slice A9) have no export check: IsCheckable is false for them.  -->
                         <CheckBox IsThreeState="True" shared:CheckBoxState.Value="{Binding Content.IsChecked, Mode=OneWay}"
                                   Tag="{Binding Content}" Loaded="AssetCheckBox_Loaded" Click="AssetCheckBox_Click"
+                                  IsEnabled="{Binding Content.IsCheckable}"
                                   Content="{Binding Content.Name}" MinWidth="0" FontSize="12" />
                       </DataTemplate>
                     </TreeView.ItemTemplate>

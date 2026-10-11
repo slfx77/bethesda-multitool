@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.WinUI.Images;
@@ -16,9 +18,18 @@ namespace BethesdaMultitool;
 ///         properties and sorts by <see cref="RowValues" />; both read only the node and what the loader already
 ///         published for this tile.
 ///     </para>
+///     <para>
+///         A plugin's actor (plan slice A9) is captioned and described as the Actors tab's tile is
+///         (<see cref="ActorGalleryText" />), shows that tab's person glyph until its artwork arrives, has no export check
+///         and no size, and asks for artwork only when the Actors tab's tile route can draw it; the Assets pane hands
+///         that request to the actor tile loader, never to the file decoders.
+///     </para>
 /// </summary>
 internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 {
+    /// <summary>Segoe Fluent Icons "Contact": the Actors tab's glyph for an actor tile without artwork (ActorGalleryItem).</summary>
+    private const string ActorGlyph = "\uE77B";
+
     /// <summary>The Details cells whose text depends on the display catalog or its culture.</summary>
     private static readonly string[] CatalogColumns =
     [
@@ -29,6 +40,8 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>The Details cells whose text follows what the loader has published for this tile.</summary>
     private static readonly string[] LoaderColumns = [nameof(DimensionsText), nameof(FramesText), nameof(DurationText)];
 
+    private readonly (NpcListItem Row, Func<uint, string?> RaceName)? _actor;
+    private readonly bool _drawsActor;
     private IStringCatalog _catalog;
     private Action<AssetNode, bool>? _setChecked;
     private AssetImageInfo? _imageInfo;
@@ -36,14 +49,23 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>Borrows one exact node and a current-source command gate, observing its existing check mirror.</summary>
     /// <param name="node">The immutable source occurrence; its label is never an identity.</param>
     /// <param name="catalog">The window's current display catalog.</param>
-    /// <param name="setChecked">The UI owner's generation-checked command entry point.</param>
+    /// <param name="setChecked">The UI owner's generation-checked command entry point; null for a tile with no check.</param>
+    /// <param name="actors">The branch that lists <paramref name="node" /> when it is a plugin's actor, else null.</param>
+    /// <param name="drawsActor">Whether the Actors tab's tile route can draw the actor's artwork.</param>
     [SetsRequiredMembers]
-    internal AssetGalleryItem(AssetNode node, IStringCatalog catalog, Action<AssetNode, bool> setChecked)
+    internal AssetGalleryItem(AssetNode node, IStringCatalog catalog, Action<AssetNode, bool>? setChecked,
+        AssetActorBranch? actors = null, bool drawsActor = false)
     {
         Reference = node;
         DisplayName = node.Name;
         _catalog = catalog;
         _setChecked = setChecked;
+        if (actors is not null && actors.TryGetActor(node, out var row))
+        {
+            _actor = (row, actors.RaceName);
+            _drawsActor = drawsActor;
+        }
+
         node.PropertyChanged += NodePropertyChanged;
         PropertyChanged += TilePropertyChanged;
         RefreshMetadata(catalog);
@@ -53,9 +75,14 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     internal AssetNode Node => Reference;
     /// <summary>
     ///     What the asset is, with its full decoded size and frame count once a picture or poster is decoded, a
-    ///     movie's duration (rounded up to a tenth of a second) when its metadata states one, then its size on disk.
+    ///     movie's duration (rounded up to a tenth of a second) when its metadata states one, then its size on disk. An
+    ///     actor's is the Actors tab's caption: its FormID, Editor ID and race or creature type.
     /// </summary>
-    public override string Caption => (_imageInfo, MediaMetadata?.Duration) switch
+    public override string Caption => _actor is { } actor
+        ? ActorGalleryText.Caption(actor.Row, actor.RaceName, _catalog)
+        : FileCaption;
+    /// <summary>The caption of a file: its kind, decoded size, frames or duration as known, and its size on disk.</summary>
+    private string FileCaption => (_imageInfo, MediaMetadata?.Duration) switch
     {
         (null, _) => _catalog.Format("AssetGallery_KindAndBytes", KindLabel, Node.Size),
         ({ FrameCount: > 1 } info, { } duration) => _catalog.Format("AssetGallery_KindFramesDurationAndBytes",
@@ -69,8 +96,11 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     };
     /// <summary>The current-language name of the node's kind, for every kind the tree lists.</summary>
     private string KindLabel => _catalog.GetString(AssetKindLabels.CaptionKey(Node.Kind));
-    /// <summary>Only pictures and playable movies ask the worker for artwork; every other kind keeps its glyph without a decode attempt.</summary>
-    public override bool CanRequestThumbnail => AssetThumbnailSource.CanRender(Node);
+    /// <summary>
+    ///     Only pictures and playable movies ask the worker for artwork, and actors when the Actors tab's tile route can
+    ///     draw them; every other kind keeps its glyph without a decode attempt.
+    /// </summary>
+    public override bool CanRequestThumbnail => _actor is not null ? _drawsActor : AssetThumbnailSource.CanRender(Node);
     /// <summary>A Segoe Fluent Icons glyph naming the kind, shown until (or instead of) decoded artwork.</summary>
     public override string NoArtworkGlyph => Node.Kind switch
     {
@@ -83,10 +113,11 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
         AssetNodeKind.Text => "",
         AssetNodeKind.Save => "",
         AssetNodeKind.Raw => "",
+        AssetNodeKind.Actor => ActorGlyph,
         _ => base.NoArtworkGlyph
     };
-    /// <summary>The source-relative path and size shown in the native compact row.</summary>
-    public override string ListCaption => Node.VirtualPath + " - " + Caption;
+    /// <summary>The source-relative path and size shown in the native compact row; an actor's caption already names its FormID.</summary>
+    public override string ListCaption => _actor is not null ? Caption : Node.VirtualPath + " - " + Caption;
     /// <summary>No provenance badge is fabricated from a display label or path.</summary>
     public override string Badge => string.Empty;
     /// <summary>Export checks are supplied by the existing source selection.</summary>
@@ -102,14 +133,19 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
             NotifyCheckStateChanged();
         }
     }
-    /// <summary>Full untruncated row metadata exposed by Shared tooltips and accessibility help in both modes.</summary>
-    public override string Metadata => _catalog.Format("AssetGallery_Metadata", DisplayName, Node.VirtualPath, KindLabel, Caption);
+    /// <summary>
+    ///     Full untruncated row metadata exposed by Shared tooltips and accessibility help in both modes; an actor's is the
+    ///     Actors tab's: name, FormID, Editor ID and race or creature type, one per line.
+    /// </summary>
+    public override string Metadata => _actor is { } actor
+        ? ActorGalleryText.Metadata(actor.Row, DisplayName, actor.RaceName, _catalog)
+        : _catalog.Format("AssetGallery_Metadata", DisplayName, Node.VirtualPath, KindLabel, Caption);
     /// <summary>The Details date cell: the source-stated last write time in local time, or empty for an archive entry.</summary>
     public string ModifiedText => AssetGalleryCells.Modified(Node.LastWriteTimeUtc, _catalog.Culture, TimeZoneInfo.Local);
     /// <summary>The Details type cell: the same kind caption the tile shows.</summary>
     public string TypeText => KindLabel;
-    /// <summary>The Details size cell, in binary units.</summary>
-    public string SizeText => AssetGalleryCells.Size(Node.Size, _catalog);
+    /// <summary>The Details size cell, in binary units; empty for an actor, which is a record, not a file.</summary>
+    public string SizeText => _actor is not null ? string.Empty : AssetGalleryCells.Size(Node.Size, _catalog);
     /// <summary>The Details dimensions cell: the decoded first frame's stored size, or empty until the loader publishes it.</summary>
     public string DimensionsText => AssetGalleryCells.Dimensions(ColumnImageInfo, _catalog);
     /// <summary>The Details frame-count cell, or empty until the loader publishes it.</summary>

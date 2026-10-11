@@ -1,0 +1,311 @@
+using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Localization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace BethesdaMultitool;
+
+/// <summary>
+///     Lists the actors of the plugin the Data pane opened under that plugin's node (plan slice A9), from the Actors tab's
+///     own record source, and shows them through that tab's tile route and viewer route.
+///     <list type="bullet">
+///         <item>
+///             Explore lends this pane the Data pane's actor source (<see cref="SetActorSource" />): the plugin path as
+///             soon as its records are loaded, the source once the Actors tab's list exists. The plugin node then shows an
+///             expander; expanding it before the list exists asks Explore (<see cref="ActorsRequested" />) to build it the
+///             way opening the Actors tab does, never a second way.
+///         </item>
+///         <item>
+///             The actors are an overlay (<see cref="AssetActorBranch" />): their tree items hang under the plugin's item,
+///             the type filter counts them, the gallery shows them when the plugin or one of them is selected, and the
+///             fixed tree and its export checks stay as they were. They have no export check.
+///         </item>
+///         <item>
+///             Tiles draw through the Actors tab's tile route in a lane of their own (<see cref="AssetActorThumbnailLoader" />);
+///             a selected actor is composed by the Actors tab's viewer route, with that tab's display options, and shown in
+///             this pane's 3D viewer.
+///         </item>
+///     </list>
+///     A DMP's actors are not listed here: Explore lends no plugin path for a dump, whose actors come from runtime memory
+///     (the asset tree lists the dump itself as an unclassified file).
+/// </summary>
+public sealed partial class AssetBrowserTab
+{
+    private AssetActorBranch? _actorBranch;
+    private AssetNode? _actorPlugin;
+    private string? _actorPluginPath;
+    private AssetActorSource? _actorSource;
+    private AssetActorThumbnailLoader? _actorTiles;
+    private Task _actorTilesRetirement = Task.CompletedTask;
+
+    /// <summary>
+    ///     Raised when the plugin node is expanded before its actors are listed; Explore asks the Data pane to build the
+    ///     Actors tab's list, which arrives through <see cref="SetActorSource" />.
+    /// </summary>
+    internal event EventHandler? ActorsRequested;
+
+    /// <summary>
+    ///     Takes the Data pane's actor source: the plugin its records belong to (null when they are not one plugin's, as
+    ///     for a dump) and, once the Actors tab's list exists, the source that lends it. A changed source replaces the
+    ///     listed actors; a retired one removes them.
+    /// </summary>
+    /// <param name="pluginPath">The full path of the plugin whose records the Data pane opened, or null.</param>
+    /// <param name="source">The Actors tab's lent record source, or null before its list exists.</param>
+    internal void SetActorSource(string? pluginPath, AssetActorSource? source)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _actorPluginPath = pluginPath;
+        if (!ReferenceEquals(_actorSource, source))
+        {
+            DetachActorBranch();
+            _actorSource = source;
+        }
+
+        ApplyActorSource();
+
+        // Replaces "listing the actors" once the request has been answered, whatever it produced.
+        UpdateTreeStatus();
+    }
+
+    /// <summary>
+    ///     Finds the current tree's node for the lent plugin, gives it an expander, and lists its actors when the source
+    ///     lends them; a node that no longer matches loses both.
+    /// </summary>
+    private void ApplyActorSource()
+    {
+        var source = _actorSource is { IsRetired: false } current ? current : null;
+        var path = source?.PluginPath ?? _actorPluginPath;
+        var plugin = _session is { } session && path is not null && CurrentAssetSelection is not null
+            ? AssetActorBranch.FindPlugin(session.Root, path)
+            : null;
+        if (!ReferenceEquals(plugin, _actorPlugin))
+        {
+            DetachActorBranch();
+            SetActorExpander(_actorPlugin, false);
+            _actorPlugin = plugin;
+        }
+
+        if (plugin is null || _actorBranch is not null)
+        {
+            return;
+        }
+
+        if (source is not null)
+        {
+            AttachActorBranch(plugin, source);
+        }
+        else
+        {
+            SetActorExpander(plugin, true);
+        }
+    }
+
+    /// <summary>Asks for the plugin's actors when its node is expanded before they are listed.</summary>
+    /// <param name="sender">The asset tree.</param>
+    /// <param name="args">The expansion.</param>
+    private void AssetTreeView_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
+    {
+        if (_disposed || _actorBranch is not null || args.Node.Content is not AssetNode node ||
+            !ReferenceEquals(node, _actorPlugin) || !IsCurrentAssetNode(node))
+        {
+            return;
+        }
+
+        RuntimeLocalization.SetText(AssetTreeStatusText, "AssetActors_Listing", node.Name);
+        ActorsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Lists a lent source's actors under the plugin's tree item, offers them to the type filter and draws their tiles.</summary>
+    /// <param name="plugin">The current tree's plugin node.</param>
+    /// <param name="source">The Actors tab's lent record source for that plugin.</param>
+    private void AttachActorBranch(AssetNode plugin, AssetActorSource source)
+    {
+        if (!_treeNodes.TryGetValue(plugin, out var pluginItem))
+        {
+            return;
+        }
+
+        var branch = AssetActorBranch.Create(plugin, source.Actors, source.RaceName);
+        _actorBranch = branch;
+        foreach (var actor in branch.Actors)
+        {
+            _treeNodes[actor] = new TreeViewNode { Content = actor };
+        }
+
+        if (source.Tiles is { } route)
+        {
+            _actorTiles = new AssetActorThumbnailLoader(DispatcherQueue, XamlRoot?.RasterizationScale ?? 1.0, route,
+                branch);
+        }
+
+        // The items arrive in one pass while the plugin's item is collapsed; it is expanded again if it was.
+        var expanded = pluginItem.IsExpanded;
+        pluginItem.IsExpanded = false;
+        pluginItem.HasUnrealizedChildren = false;
+        RefreshActorKinds();
+        if (expanded && pluginItem.Children.Count > 0)
+        {
+            pluginItem.IsExpanded = true;
+        }
+
+        UpdateTreeStatus();
+        Logger.Instance.Info("[AssetBrowser] listed {0:N0} actor(s) ({1:N0} NPC, {2:N0} creature) under {3}; tiles={4}.",
+            branch.Actors.Count, branch.NpcCount, branch.CreatureCount, plugin.VirtualPath, _actorTiles is not null);
+
+        // A plugin selected before its actors arrived now shows them in the gallery.
+        if (ReferenceEquals(AssetTreeView.SelectedNode?.Content, plugin))
+        {
+            ShowGallery(plugin);
+        }
+    }
+
+    /// <summary>
+    ///     Removes the listed actors from the tree, the type filter and the gallery, drops a preview of one, and retires
+    ///     their tile loader; the fixed tree is untouched.
+    /// </summary>
+    private void DetachActorBranch()
+    {
+        var branch = _actorBranch;
+        if (branch is null)
+        {
+            return;
+        }
+
+        _actorBranch = null;
+        RetireActorTiles();
+        if (_treeNodes.TryGetValue(branch.Plugin, out var pluginItem))
+        {
+            pluginItem.Children.Clear();
+        }
+
+        foreach (var actor in branch.Actors)
+        {
+            _treeNodes.Remove(actor);
+        }
+
+        if (_previewNode is { } previewed && branch.Contains(previewed))
+        {
+            HideMesh();
+            ClearPreview();
+        }
+
+        if (ReferenceEquals(_galleryProjection?.Actors, branch))
+        {
+            ShowGallery(branch.Plugin);
+        }
+
+        RefreshActorKinds();
+        UpdateTreeStatus();
+    }
+
+    /// <summary>Drops the listed actors with the source tree they belong to and waits for their tile loader to drain.</summary>
+    /// <returns>Completion of the drain; a failed drain faults it.</returns>
+    private Task ReleaseActorBranchAsync()
+    {
+        _actorBranch = null;
+        _actorPlugin = null;
+        RetireActorTiles();
+        return _actorTilesRetirement;
+    }
+
+    /// <summary>Gives the plugin's tree item an expander while its actors can be asked for and are not listed, or takes it away.</summary>
+    /// <param name="plugin">The plugin node, or null.</param>
+    /// <param name="expandable">Whether its actors can be asked for.</param>
+    private void SetActorExpander(AssetNode? plugin, bool expandable)
+    {
+        if (plugin is not null && _treeNodes.TryGetValue(plugin, out var item))
+        {
+            item.HasUnrealizedChildren = expandable && item.Children.Count == 0;
+        }
+    }
+
+    /// <summary>Re-lists the kinds with the actors counted in or out, and re-projects the tree and the gallery under the filter.</summary>
+    private void RefreshActorKinds()
+    {
+        if (_session is not { } session)
+        {
+            return;
+        }
+
+        RefreshKindOptions(session.Root);
+        ApplyKindFilter();
+    }
+
+    /// <summary>The gallery tile for a node of the current scope: an actor's draws through the Actors tab's tile route.</summary>
+    /// <param name="node">A node of the gallery's scope.</param>
+    /// <returns>The tile.</returns>
+    private AssetGalleryItem CreateGalleryTile(AssetNode node)
+    {
+        return _actorBranch is { } branch && branch.Contains(node)
+            ? new AssetGalleryItem(node, _galleryLanguage!.Catalog, null, branch, _actorTiles is not null)
+            : new AssetGalleryItem(node, _galleryLanguage!.Catalog, SetGalleryChecked);
+    }
+
+    /// <summary>
+    ///     Composes the selected actor through the Actors tab's viewer route, with that tab's display options (Armor on
+    ///     by default), and shows it in this pane's 3D viewer.
+    /// </summary>
+    /// <param name="node">The selected actor node.</param>
+    private void ShowActor(AssetNode node)
+    {
+        if (_actorBranch is not { } branch || !branch.TryGetActor(node, out var actor) ||
+            _actorSource?.PrepareScene(actor) is not { } compose)
+        {
+            HideMesh();
+            ShowNoPreview(node);
+            return;
+        }
+
+        var source = _actorSource;
+        RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ActorComposing", node.Name);
+        _ = RunPreviewAsync(_meshLoad, compose, scene =>
+        {
+            if (_disposed || !ReferenceEquals(_previewNode, node) || !ReferenceEquals(_actorSource, source))
+            {
+                return;
+            }
+
+            if (scene is null)
+            {
+                HideMesh();
+                AssetPreviewPlaceholder.Visibility = Visibility.Visible;
+                RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_ActorNoGeometry", node.Name);
+                SetPreviewStatus(string.Empty);
+                return;
+            }
+
+            var viewer = RealizeMeshViewer();
+            if (viewer is null)
+            {
+                RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ViewerUnavailable");
+                return;
+            }
+
+            // The viewer observes no ancestor visibility; a collapsed preview pane keeps it paused.
+            viewer.SetPresentationActive(!_previewCollapsed);
+            AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
+            viewer.Visibility = Visibility.Visible;
+            viewer.SetScene(scene);
+            RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ActorParts", node.Name,
+                scene.MeshParts.Count);
+        });
+    }
+
+    /// <summary>Retires the actor tile loader; its drain joins every earlier one.</summary>
+    private void RetireActorTiles()
+    {
+        var tiles = _actorTiles;
+        if (tiles is null)
+        {
+            return;
+        }
+
+        _actorTiles = null;
+        _actorTilesRetirement = Task.WhenAll(_actorTilesRetirement, tiles.DisposeAsync().AsTask());
+    }
+}
