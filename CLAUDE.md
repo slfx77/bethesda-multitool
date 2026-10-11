@@ -984,6 +984,15 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #   still undecoded.
 #   ⚠ `archive list` prints only the first 100 of the disc's 352 files — NEVER use it for a
 #   census (that error made every figure in an earlier BOS count wrong).
+#   ⚑ BoS LEVELS (plan docs/design/bos-level-implementation-plan-20261007.md; spec docs/formats/bos-level-worlds.md; CLEAN ROOM:
+#     never open bgda-explorer). S0 + S1 landed 2026-10-11: BosClumpFile.TryOpen(stream, name) reads the header, the slot table and
+#     page 0 only (a _T clump reaches 37 MB) and ReadSection(stream, section) one section; BosLevelLocator finds
+#     <root>/<chap>/<code>/<code>.DDF ignoring case with exactly one class-8 record (BosLevelRecord); the console from CONTENT
+#     (BosWorldFile.TryDetectPlatform), never the extension; the long name by BOTH hashes (BosLevelLongName; ⛔ the directory code
+#     alone verifies only 9/54 PS2 and 14/53 Xbox, not the plan's 15), the pack by <long>.tex, else by the world's cell table.
+#     PS2 54 levels load, Xbox 53 (LAB_2b: "the Xbox disc ships no world"); ALL.DDF is the master table (85 level records), not a
+#     level. BosWorldFile validates every offset; the region census is clean on all 54 + 53 worlds (spec 3.2 order).
+#     RealAssetPaths.Consoles.BrotherhoodOfSteelPs2Build() resolves the PS2 tree. Next: S2 (PS2 VIF geometry) onward.
 # stats/list/show also accept a classic INSTALL DIRECTORY (those games have no single plugin
 #   file). Arena synthesizes ATPL (TEMPLATE.DAT strings), AINF (.INF level definitions),
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
