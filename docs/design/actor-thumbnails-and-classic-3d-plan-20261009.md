@@ -303,3 +303,57 @@ Renderer merge R1: the C0.3 instruments are staged as three packages (`TestOutpu
 back-buffer readback, a headless export-tile route and an inherited-state trace, each pixel-neutral by construction and to
 be proven so against the C0.1 repeat baselines), and C1 (read-once inputs, the XAML reads lifted out of the frame bodies)
 is staging on top of them.
+
+### 7.4 Status addendum (2026-10-11)
+
+Landed in BMT. Cycle 2 (pin `4680f35f`): Redguard's world view shades its scape as RG.EXE does, one SHADE row per polygon
+keyed by the WORLD.INI world, with full-bright flats (B6, `8555db1f`; the SHADE.nnn routing fix in
+ClassicModelCompanions is part of it: without it the reader fell back to raw texels silently), and Arena reads *CEILING on
+every line and walks as ACD.EXE does (B7b, `de7aab25`). Cycle 3 (pin `852ae4a8`, `81c8eb7d`): Battlespire's world view is
+lit as GAME.EXE lights it, ambient rows plus the LITD point lights evaluated once per face centroid (B10, a stated
+approximation for large faces), and opens where LoadMap drops the player with GAME.EXE's motion and walk body; Redguard
+gets its walk body (B7a, `8d692fd1`); persistent actor tiles and creature tiles (A4, A7, `5a5e9835`); the classic capture
+parity gate (B15, `21ecd4ad`) and the EGT site-reach pin (A11 package 1, `aa619dc1`).
+
+Measured in cycle 3: the second open of a plugin serves its tiles from disk (New Vegas 55, Oblivion 42, Fallout 3 48 hits,
+no verification miss) and a selected actor loads no slower with tiles queued; same-pose captures attribute every
+Battlespire pixel change to the light (the unlit L4_OLD control moves 37 pixels by at most 1 level); the EGT "before"
+pixels repeat byte for byte, change everywhere with EGT off, and match the EGM switch's accepted New Vegas pixels. B15's
+first accepted baseline is `TestOutput/classic-capture-baseline-20261011` (Arena START, Privateer's Hold, Battlespire L1,
+Redguard START, Shadowkey azra): a repeat passes exactly and every mirror control discriminates.
+
+Shared, merged into canonical main by Bethesda: ground-only world collision (B13's collision half, `f1731453`: a
+document's ground source composed with the geometry collision through a node filter on the native provider) and a
+declined thumbnail outcome with per-decode cancellation (A8, `2b5c70d9`). Both passed their suites and probes on
+hardware; the thumbnail retirement probe's one identity assertion fails identically on an unchanged build (stale since
+`72c68a29`) and was reported to the foundation. SceneLight (B13's other half) waits for the merged renderer.
+
+Cycle 4 (pin `f01955d9`, `bb53a2ea`): Redguard's world view walks RG.EXE's terrain as a ground-only collision composed
+with the meshes as walls (B13, `a8b2969c`); an over-ceiling movie's poster is declined with its reason instead of failed
+(A8, `48219dbb`); every EGT site reads through one strict EGT reader (A11 package 2, `74e8611e`); the three Van Buren map
+pins that a September 8 Python walk set and no test ever ran are corrected, with their dispositions marked fixed
+(`0d070c75`); and the Assets pane lists an opened plugin's actors through the Actors tab's records, tiles and viewer route
+(A9, `ed7b5edd`). Measured: default suite 22,143 passed, 0 failed, on a FULL build with no warning on a touched line; the
+real-data namespaces cycle 4 touches 268 passed, 0 failed (Van Buren 9 of 9 for the first time); the B15 gate passes all
+five entries exactly, and Redguard ISLAND and START capture byte-identically before and after while their receipts now read
+canWalk and hasGroundCollision; the EGT pixel procedure is byte-identical before and after for all three games (New Vegas
+28 files, Fallout 3 7, Oblivion 21) and New Vegas still equals the EGM switch's accepted pixels. GUI checks through UI
+Automation on BMT's own process: FalloutNV.esm expands into 5,394 actors (3,816 NPC, 1,578 creature) with "5,394 of 5,394
+actor(s) shown", the Actors tab's tile route retires on close (32 and 140 compositions), and FNVIntro.bik's tile carries the
+64 MiB decline; selecting Boone in the Assets pane composes his scene through the Actors tab's viewer route (18 mesh parts
+in 674 ms) into the preview panel's native scene viewer. The window captures stayed black (the displays were asleep).
+
+Open, with reasons. A6's visual acceptance needs an awake display: window captures come back black while the displays
+sleep, and a display power request did not wake them; the measured half (disk hits, latency, scrolling) is done. The
+renderer merge's C0.1 pass one holds 72 of 140 baselines: this machine's other workloads hold its commit charge near the
+limit, so the memory watchdogs stopped many runs; Fallout 4, Fallout 76 and Starfield (8 to 15 GiB per run) need a quiet
+window, and pass two follows. The DMP set is not stuck: a read-only diagnosis (`TestOutput/r1-c0-dmp-quiescence-20261011/
+REPORT.md`) found its scenes converging about ten times too slowly for the runner's 120 s capture timeout, because every
+render-thread texture and mesh lookup probes every mount twice and the dump's four donor directories triple the mounts
+(terrain uploads about 90 ms against 5 for the same world from its ESM). The runner now gives the dump captures their own
+900 s timeout (ESM command lines unchanged, checked against the recorded receipts) and records the binary's own provenance
+(the C0.1 binary is BMT `84c9e55e` plus fixes on Shared `a30a851f`, not the checkout it ran from). The probe fix itself is
+staging separately and lands only outside the C0.1 window, because it shifts every game's frame-time baselines. A broad single-process RUN_BUCKET_B
+sweep cannot finish beside those workloads either, so each cycle verifies the namespaces it changes plus the oracle and GPU
+gates, and the broad parts run separately.
+
