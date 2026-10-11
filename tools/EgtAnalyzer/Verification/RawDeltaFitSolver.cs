@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
@@ -9,7 +10,7 @@ namespace EgtAnalyzer.Verification;
 internal static class RawDeltaFitSolver
 {
     internal static RawDeltaLinearFitSolution? SolveRawDeltaCoefficientFitLinearSystem(
-        EgtParser egt,
+        EgtDocument egt,
         (float[] R, float[] G, float[] B) shippedDecoded,
         int count)
     {
@@ -111,7 +112,7 @@ internal static class RawDeltaFitSolver
     }
 
     internal static RawDeltaCoefficientFitResult? SolveQuantizedRawDeltaCoefficientFit(
-        EgtParser egt,
+        EgtDocument egt,
         (float[] R, float[] G, float[] B) shippedDecoded,
         float[] currentCoefficients)
     {
@@ -155,7 +156,7 @@ internal static class RawDeltaFitSolver
     }
 
     internal static RawDeltaResidualSubspaceFitResult? SolveQuantizedRawDeltaResidualSubspaceFit(
-        EgtParser egt,
+        EgtDocument egt,
         float[] currentCoefficients,
         (float[] R, float[] G, float[] B) shippedDecoded,
         IReadOnlyList<int> residualSubspaceIndices)
@@ -226,7 +227,7 @@ internal static class RawDeltaFitSolver
     }
 
     internal static HotspotDeltaFitResult? SolveQuantizedRawResidualDeltaFit(
-        EgtParser egt,
+        EgtDocument egt,
         (float[] R, float[] G, float[] B) currentNative,
         (float[] R, float[] G, float[] B) shippedDecoded,
         IReadOnlyList<int> hotspotIndices)
@@ -349,7 +350,7 @@ internal static class RawDeltaFitSolver
     }
 
     internal static RawDeltaChannelFreeFitResult? SolveQuantizedRawDeltaChannelFreeCoefficientFit(
-        EgtParser egt,
+        EgtDocument egt,
         (float[] R, float[] G, float[] B) shippedDecoded,
         float[] currentCoefficients)
     {

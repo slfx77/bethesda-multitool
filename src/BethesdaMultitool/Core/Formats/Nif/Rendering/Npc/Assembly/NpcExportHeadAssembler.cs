@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
@@ -153,7 +154,7 @@ internal static class NpcExportHeadAssembler
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
         Dictionary<string, EgmRenderSource> egmCache,
-        Dictionary<string, EgtParser?> egtCache,
+        Dictionary<string, EgtRenderSource> egtCache,
         NpcExportSettings settings,
         Dictionary<string, int>? nodeIndicesByBoneName,
         Dictionary<string, Matrix4x4>? attachmentBoneTransforms,
@@ -254,15 +255,9 @@ internal static class NpcExportHeadAssembler
         {
             var earEgtPath = Path.ChangeExtension(npc.EarNifPath, ".egt");
 
-            EgtParser? LoadEarEgt()
+            EgtDocument? LoadEarEgt()
             {
-                if (!egtCache.TryGetValue(earEgtPath, out var egt))
-                {
-                    egt = NpcMeshHelpers.LoadEgtFromBsa(earEgtPath, meshArchives);
-                    egtCache[earEgtPath] = egt;
-                }
-
-                return egt;
+                return NpcMeshHelpers.LoadAndCacheEgt(earEgtPath, meshArchives, egtCache);
             }
 
             effectiveEarTexturePath = NpcEarTextureComposer.Resolve(
@@ -728,7 +723,7 @@ internal static class NpcExportHeadAssembler
         string fullHeadTexturePath,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgtParser?> egtCache)
+        Dictionary<string, EgtRenderSource> egtCache)
     {
         if (npc.BaseHeadNifPath == null || npc.FaceGenTextureCoeffs == null)
         {
@@ -736,12 +731,7 @@ internal static class NpcExportHeadAssembler
         }
 
         var egtPath = Path.ChangeExtension(npc.BaseHeadNifPath, ".egt");
-        if (!egtCache.TryGetValue(egtPath, out var egt))
-        {
-            egt = NpcMeshHelpers.LoadEgtFromBsa(egtPath, meshArchives);
-            egtCache[egtPath] = egt;
-        }
-
+        var egt = NpcMeshHelpers.LoadAndCacheEgt(egtPath, meshArchives, egtCache);
         var baseTexture = egt == null ? null : textureResolver.GetTexture(fullHeadTexturePath);
         if (egt == null || baseTexture == null)
         {

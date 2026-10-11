@@ -488,7 +488,7 @@ internal static class NpcExportBodyAssembler
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgtParser?> egtCache,
+        Dictionary<string, EgtRenderSource> egtCache,
         ref string? effectiveBodyTex,
         ref string? effectiveHandTex)
     {

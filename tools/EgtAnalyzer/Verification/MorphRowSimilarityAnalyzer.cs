@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using static EgtAnalyzer.Verification.MorphCorrectionHelpers;
@@ -10,7 +11,7 @@ internal static class MorphRowSimilarityAnalyzer
     private const int MorphInspectionRowSampleCount = 16;
 
     internal static MorphRowSimilarityStats? ComputeMorphRowSimilarityStats(
-        EgtParser egt,
+        EgtDocument egt,
         EgtMorph morph,
         int current256,
         (float[] R, float[] G, float[] B) currentNative,
@@ -33,7 +34,7 @@ internal static class MorphRowSimilarityAnalyzer
     }
 
     internal static MorphNearestOtherRowStats? ComputeMorphNearestOtherRowStats(
-        EgtParser egt,
+        EgtDocument egt,
         int sourceMorphIndex,
         EgtMorph sourceMorph,
         int current256,
@@ -77,7 +78,7 @@ internal static class MorphRowSimilarityAnalyzer
     }
 
     internal static MorphNearestOtherRowPerChannelStats? ComputeMorphNearestOtherRowPerChannelStats(
-        EgtParser egt,
+        EgtDocument egt,
         int sourceMorphIndex,
         EgtMorph sourceMorph,
         int current256,
@@ -214,7 +215,7 @@ internal static class MorphRowSimilarityAnalyzer
     }
 
     internal static MorphRowSimilarityStats? ComputeMorphRowSimilarityStatsCore(
-        EgtParser egt,
+        EgtDocument egt,
         EgtMorph sourceMorph,
         EgtMorph candidateMorph,
         float factor,

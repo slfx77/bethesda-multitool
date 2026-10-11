@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -11,7 +12,7 @@ internal static class MorphStructureAnalyzer
     private const int TopResidualProjectionCount = 10;
 
     internal static MorphContributionStats ComputeMorphContributionStats(
-        EgtParser egt,
+        EgtDocument egt,
         EgtMorph morph,
         float contributionFactor)
     {
@@ -88,7 +89,7 @@ internal static class MorphStructureAnalyzer
     }
 
     internal static MorphResidualAlignmentStats ComputeMorphResidualAlignment(
-        EgtParser egt,
+        EgtDocument egt,
         EgtMorph morph,
         (float[] R, float[] G, float[] B) currentNative,
         (float[] R, float[] G, float[] B) shippedDecoded)
@@ -145,7 +146,7 @@ internal static class MorphStructureAnalyzer
 
     internal static void DumpMorphStructureSummary(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         float[] currentCoefficients,
         (float[] R, float[] G, float[] B) currentNative,
         (float[] R, float[] G, float[] B) shippedDecoded)
@@ -277,7 +278,7 @@ internal static class MorphStructureAnalyzer
 
     internal static IReadOnlyList<ResidualProjectionRow> DumpResidualProjectionSummary(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         float[] currentCoefficients,
         (float[] R, float[] G, float[] B) currentNative,
         (float[] R, float[] G, float[] B) shippedDecoded)

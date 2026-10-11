@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.CLI;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -35,7 +36,7 @@ internal static class NpcFaceGenMorphInspector
 
     internal static void DumpMorphInspection(
         NpcAppearance appearance,
-        EgtParser egt,
+        EgtDocument egt,
         string egtPath,
         MeshArchiveSet meshArchives,
         float[] currentCoefficients,
@@ -219,7 +220,7 @@ internal static class NpcFaceGenMorphInspector
     }
 
     private static void CrossSearchRequiredRows(
-        EgtParser egt,
+        EgtDocument egt,
         int sourceMorphIndex,
         EgtMorph sourceMorph,
         int current256,
@@ -380,7 +381,7 @@ internal static class NpcFaceGenMorphInspector
 
     internal static void PrintExternalHeadEgtRequiredRowSummary(
         MeshArchiveSet meshArchives,
-        Dictionary<string, EgtParser?> egtCache)
+        Dictionary<string, EgtRenderSource> egtCache)
     {
         if (InspectRequiredRows.Count == 0) return;
 
@@ -399,11 +400,7 @@ internal static class NpcFaceGenMorphInspector
         var candidates = new List<ExternalHeadEgtCandidate>(candidatePaths.Length);
         foreach (var candidatePath in candidatePaths)
         {
-            if (!egtCache.TryGetValue(candidatePath, out var candidateEgt))
-            {
-                candidateEgt = NpcMeshHelpers.LoadEgtFromBsa(candidatePath, meshArchives);
-                egtCache[candidatePath] = candidateEgt;
-            }
+            var candidateEgt = NpcMeshHelpers.LoadAndCacheEgt(candidatePath, meshArchives, egtCache);
             if (candidateEgt == null || candidateEgt.SymmetricMorphs.Length == 0) continue;
             candidates.Add(new ExternalHeadEgtCandidate(candidatePath, candidateEgt));
         }

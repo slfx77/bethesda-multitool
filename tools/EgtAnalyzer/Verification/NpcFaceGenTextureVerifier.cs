@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Bsa.Parsing;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -168,7 +169,7 @@ internal static class NpcFaceGenTextureVerifier
         ShippedNpcFaceTexture shippedTexture,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgtParser?> egtCache)
+        Dictionary<string, EgtRenderSource> egtCache)
     {
         return VerifyDetailed(
             appearance,
@@ -183,7 +184,7 @@ internal static class NpcFaceGenTextureVerifier
         ShippedNpcFaceTexture shippedTexture,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgtParser?> egtCache)
+        Dictionary<string, EgtRenderSource> egtCache)
     {
         var baseTexturePath = GetHeadTexturePath(appearance.HeadDiffuseOverride);
         var egtPath = appearance.BaseHeadNifPath != null
@@ -227,11 +228,7 @@ internal static class NpcFaceGenTextureVerifier
                 null);
         }
 
-        if (!egtCache.TryGetValue(egtPath, out var egt))
-        {
-            egt = NpcMeshHelpers.LoadEgtFromBsa(egtPath, meshArchives);
-            egtCache[egtPath] = egt;
-        }
+        var egt = NpcMeshHelpers.LoadAndCacheEgt(egtPath, meshArchives, egtCache);
 
         RawDeltaCoefficientFitResult? rawDeltaCoefficientFit = null;
 
@@ -311,7 +308,7 @@ internal static class NpcFaceGenTextureVerifier
                     };
                 }
 
-                var permEgt = EgtParser.CreateFromMorphs(egt.Cols, egt.Rows, permMorphs);
+                var permEgt = EgtDocument.CreateFromMorphs(egt.Cols, egt.Rows, permMorphs);
                 var permGen = FaceGenTextureMorpher.BuildNativeDeltaTexture(
                     permEgt, coeffs,
                     FaceGenTextureMorpher.TextureAccumulationMode.EngineTruncated256);
@@ -776,7 +773,7 @@ internal static class NpcFaceGenTextureVerifier
 
     internal static void PrintExternalHeadEgtRequiredRowSummary(
         MeshArchiveSet meshArchives,
-        Dictionary<string, EgtParser?> egtCache) =>
+        Dictionary<string, EgtRenderSource> egtCache) =>
         NpcFaceGenMorphInspector.PrintExternalHeadEgtRequiredRowSummary(meshArchives, egtCache);
 }
 

@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.FaceGen.Egm;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -91,21 +92,41 @@ internal static class NpcMeshHelpers
         return (nifData, nif);
     }
 
-    internal static EgtParser? LoadEgtFromBsa(string bsaPath, MeshArchiveSet meshArchives)
+    /// <summary>
+    ///     Returns the strict EGT document for a requested path, reading it once per cache through
+    ///     <see cref="EgtRenderSource.Read" />. Null when no archive in the set supplies the path (a warning is logged
+    ///     once, as before). A path that resolves but fails strict validation throws <see cref="InvalidDataException" />
+    ///     on every call, naming the path, the archive and the reason, so the actor fails visibly instead of drawing an
+    ///     untinted face, ear or body; each refusal is also logged, for callers that skip a failed actor.
+    /// </summary>
+    internal static EgtDocument? LoadAndCacheEgt(
+        string egtPath,
+        MeshArchiveSet meshArchives,
+        Dictionary<string, EgtRenderSource> egtCache)
     {
-        if (!meshArchives.TryExtractFile(bsaPath, out var data, out _))
+        if (!egtCache.TryGetValue(egtPath, out var source))
         {
-            Log.Warn("EGT not found in BSA: {0}", bsaPath);
-            return null;
+            source = EgtRenderSource.Read(egtPath, meshArchives);
+            egtCache[egtPath] = source;
+            if (source.Status == EgtRenderSourceStatus.Missing)
+            {
+                Log.Warn("EGT not found in BSA: {0}", egtPath);
+            }
+            else if (source.Document is { } document)
+            {
+                Log.Debug("EGT '{0}' read from {1}: {2}x{3}, {4} sym + {5} asym morphs, SHA-256 {6}",
+                    egtPath, source.SourceLocator, document.Cols, document.Rows, document.SymmetricMorphs.Length,
+                    document.AsymmetricMorphs.Length, document.SourceHash);
+            }
         }
 
-        if (data.Length == 0)
+        if (source.Status == EgtRenderSourceStatus.Rejected)
         {
-            Log.Warn("EGT extracted but empty (0 bytes): {0}", bsaPath);
-            return null;
+            Log.Error("EGT refused by the strict reader: {0} from {1}: {2}",
+                egtPath, source.SourceLocator, source.Failure);
         }
 
-        return EgtParser.Parse(data);
+        return source.RequireDocument();
     }
 
     internal static TriParser? LoadTriFromBsa(string bsaPath, MeshArchiveSet meshArchives)
@@ -183,9 +204,10 @@ internal static class NpcMeshHelpers
     }
 
     /// <summary>
-    ///     Loads a body EGT from BSA (with cache), morphs the base texture using FaceGen texture
+    ///     Loads a body EGT through <see cref="LoadAndCacheEgt" />, morphs the base texture using FaceGen texture
     ///     coefficients, and injects the result into the texture resolver under a unique per-NPC key.
-    ///     Returns the injected key, or null if any step fails.
+    ///     Returns the injected key, or null when the EGT or the base texture is missing or the morph returns nothing;
+    ///     a refused EGT throws.
     /// </summary>
     internal static string? ApplyBodyEgtMorph(
         string egtPath,
@@ -196,14 +218,9 @@ internal static class NpcMeshHelpers
         string? renderVariantLabel,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgtParser?> egtCache)
+        Dictionary<string, EgtRenderSource> egtCache)
     {
-        if (!egtCache.TryGetValue(egtPath, out var egt))
-        {
-            egt = LoadEgtFromBsa(egtPath, meshArchives);
-            egtCache[egtPath] = egt;
-        }
-
+        var egt = LoadAndCacheEgt(egtPath, meshArchives, egtCache);
         if (egt == null)
             return null;
 

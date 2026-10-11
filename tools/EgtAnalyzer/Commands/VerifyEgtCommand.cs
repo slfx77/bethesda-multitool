@@ -275,7 +275,7 @@ internal static class VerifyEgtCommand
         using var meshArchives = MeshArchiveSet.Open(settings.MeshesBsaPath, settings.ExtraMeshesBsaPaths);
         using var textureResolver = new NifTextureResolver(texturesBsaPaths);
 
-        var egtCache = new Dictionary<string, EgtParser?>(StringComparer.OrdinalIgnoreCase);
+        var egtCache = new Dictionary<string, EgtRenderSource>(StringComparer.OrdinalIgnoreCase);
         var details = new List<NpcFaceGenTextureVerificationDetail>(targets.Count);
         var imageOutputDir = PrepareImageOutputDir(settings.ImageOutputDir);
         var exportedImageSets = 0;

@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 
@@ -265,7 +266,7 @@ internal sealed record CrossNpcRequiredRowSimilarity(
 
 internal sealed record ExternalHeadEgtCandidate(
     string Path,
-    EgtParser Egt);
+    EgtDocument Egt);
 
 internal sealed record ExternalHeadEgtRowMatch(
     string Path,

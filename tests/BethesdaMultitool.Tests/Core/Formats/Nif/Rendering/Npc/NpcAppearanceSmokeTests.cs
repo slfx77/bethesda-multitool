@@ -111,7 +111,7 @@ public sealed class NpcAppearanceSmokeTests(SampleFileFixture samples)
         var egmCache =
             new Dictionary<string, EgmRenderSource>(StringComparer.OrdinalIgnoreCase);
         var egtCache =
-            new Dictionary<string, EgtParser?>(StringComparer.OrdinalIgnoreCase);
+            new Dictionary<string, EgtRenderSource>(StringComparer.OrdinalIgnoreCase);
 
         using var meshArchives = MeshArchiveSet.Open(meshesBsa, null);
         using var textureResolver = new NifTextureResolver(texturesBsa, textures2Bsa);

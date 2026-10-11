@@ -3,6 +3,7 @@ using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
@@ -261,7 +262,7 @@ internal static class NpcCompositionPlanner
 
         string? generatedEgtPath = null;
 
-        EgtParser? LoadGeneratedEgt()
+        EgtDocument? LoadGeneratedEgt()
         {
             if (npc.BaseHeadNifPath == null)
             {
@@ -269,14 +270,7 @@ internal static class NpcCompositionPlanner
             }
 
             generatedEgtPath = Path.ChangeExtension(npc.BaseHeadNifPath, ".egt");
-            var egtPath = generatedEgtPath;
-            if (!caches.EgtFiles.TryGetValue(egtPath, out var egt))
-            {
-                egt = NpcMeshHelpers.LoadEgtFromBsa(egtPath, meshArchives);
-                caches.EgtFiles[egtPath] = egt;
-            }
-
-            return egt;
+            return NpcMeshHelpers.LoadAndCacheEgt(generatedEgtPath, meshArchives, caches.EgtFiles);
         }
 
         var headTexture = NpcHeadTextureComposer.Resolve(
@@ -309,15 +303,9 @@ internal static class NpcCompositionPlanner
         {
             var earEgtPath = Path.ChangeExtension(npc.EarNifPath, ".egt");
 
-            EgtParser? LoadEarEgt()
+            EgtDocument? LoadEarEgt()
             {
-                if (!caches.EgtFiles.TryGetValue(earEgtPath, out var egt))
-                {
-                    egt = NpcMeshHelpers.LoadEgtFromBsa(earEgtPath, meshArchives);
-                    caches.EgtFiles[earEgtPath] = egt;
-                }
-
-                return egt;
+                return NpcMeshHelpers.LoadAndCacheEgt(earEgtPath, meshArchives, caches.EgtFiles);
             }
 
             var earTexture = NpcEarTextureComposer.Resolve(
@@ -551,7 +539,7 @@ internal static class NpcCompositionPlanner
         NpcAppearance npc,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgtParser?> egtCache,
+        Dictionary<string, EgtRenderSource> egtCache,
         ref string? effectiveBodyTex,
         ref string? effectiveHandTex)
     {

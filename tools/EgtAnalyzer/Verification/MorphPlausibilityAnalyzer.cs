@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using static EgtAnalyzer.Verification.DeltaTextureHelpers;
@@ -8,7 +9,7 @@ namespace EgtAnalyzer.Verification;
 internal static class MorphPlausibilityAnalyzer
 {
     internal static MorphContentPlausibilityStats? ComputeMorphContentPlausibility(
-        EgtParser egt,
+        EgtDocument egt,
         EgtMorph morph,
         int current256,
         (float[] R, float[] G, float[] B) currentNative,
@@ -94,7 +95,7 @@ internal static class MorphPlausibilityAnalyzer
     }
 
     internal static MorphGainPlausibilityStats? ComputeMorphGainPlausibility(
-        EgtParser egt,
+        EgtDocument egt,
         EgtMorph morph,
         int current256,
         (float[] R, float[] G, float[] B) currentNative,
@@ -206,7 +207,7 @@ internal static class MorphPlausibilityAnalyzer
     }
 
     internal static MorphAffinePlausibilityStats? ComputeMorphAffinePlausibility(
-        EgtParser egt,
+        EgtDocument egt,
         EgtMorph morph,
         int current256,
         (float[] R, float[] G, float[] B) currentNative,

@@ -1,7 +1,9 @@
-namespace BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
+namespace BethesdaMultitool.Core.Formats.FaceGen.Egt;
 
 /// <summary>
-///     A single EGT texture morph basis: scale factor + per-texel int8 RGB deltas.
+///     A single EGT texture morph basis as the engine holds it after parsing: a scale factor and per-texel int8 RGB
+///     deltas in image order (top row first). The file stores each channel's rows bottom to top, padded to eight bytes;
+///     <see cref="EgtReader" /> undoes both.
 /// </summary>
 internal sealed class EgtMorph
 {

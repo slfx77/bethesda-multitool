@@ -24,7 +24,7 @@ internal static class NpcExportSceneBuilder
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
         Dictionary<string, EgmRenderSource> egmCache,
-        Dictionary<string, EgtParser?> egtCache,
+        Dictionary<string, EgtRenderSource> egtCache,
         NpcExportSettings settings)
     {
         var compositionCaches = new NpcCompositionCaches(

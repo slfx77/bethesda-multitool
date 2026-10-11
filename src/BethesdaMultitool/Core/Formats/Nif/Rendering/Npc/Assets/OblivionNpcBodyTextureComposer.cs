@@ -1,6 +1,7 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -44,7 +45,7 @@ internal static class OblivionNpcBodyTextureComposer
         NpcAppearance appearance,
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
-        Dictionary<string, EgtParser?> egtCache)
+        Dictionary<string, EgtRenderSource> egtCache)
     {
         ArgumentNullException.ThrowIfNull(appearance);
         ArgumentNullException.ThrowIfNull(meshArchives);
@@ -53,22 +54,16 @@ internal static class OblivionNpcBodyTextureComposer
 
         return Compose(appearance, textureResolver, LoadEgt);
 
-        EgtParser? LoadEgt(string path)
+        EgtDocument? LoadEgt(string path)
         {
-            if (!egtCache.TryGetValue(path, out var egt))
-            {
-                egt = NpcMeshHelpers.LoadEgtFromBsa(path, meshArchives);
-                egtCache[path] = egt;
-            }
-
-            return egt;
+            return NpcMeshHelpers.LoadAndCacheEgt(path, meshArchives, egtCache);
         }
     }
 
     internal static NpcBodyTextureSet Compose(
         NpcAppearance appearance,
         NifTextureResolver textureResolver,
-        Func<string, EgtParser?> loadEgt)
+        Func<string, EgtDocument?> loadEgt)
     {
         ArgumentNullException.ThrowIfNull(appearance);
         ArgumentNullException.ThrowIfNull(textureResolver);

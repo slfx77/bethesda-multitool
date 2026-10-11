@@ -28,7 +28,7 @@ internal static class NpcHeadBuilder
         NifTextureResolver textureResolver,
         LruCache<string, NifRenderableModel?> headMeshCache,
         Dictionary<string, EgmRenderSource> egmCache,
-        Dictionary<string, EgtParser?> egtCache,
+        Dictionary<string, EgtRenderSource> egtCache,
         NpcRenderSettings s,
         string? hairFilterOverride = null,
         Dictionary<string, Matrix4x4>? skeletonBones = null,
