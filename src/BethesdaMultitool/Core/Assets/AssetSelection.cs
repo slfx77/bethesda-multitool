@@ -5,6 +5,21 @@ namespace BethesdaMultitool.Core.Assets;
 
 internal enum AssetSelectionStatus { Selected, Missing, Ambiguous, Unavailable }
 
+/// <summary>How recent the file-system observations behind a stat probe must be.</summary>
+internal enum AssetProbeFreshness
+{
+    /// <summary>Stat every declared mount during the call. The default, and what every freshness check uses.</summary>
+    Current,
+
+    /// <summary>
+    ///     May reuse what the session observed earlier in its live revalidation epoch: at most
+    ///     <see cref="AssetSelectionSession.RevalidationEpochLength" /> old, never older than a finished read of the
+    ///     same path, and never a mount check an observation in the epoch has since contradicted. For admission keys
+    ///     rebuilt on every render-thread lookup.
+    /// </summary>
+    Recent
+}
+
 internal sealed record AssetCandidate(int MountIndex, string SourcePath, string VirtualPath,
     int Occurrence, long? Offset, long Size, string Role, long SourceLength, long SourceWriteTicks,
     ulong? NameHash = null, uint? RawSize = null);

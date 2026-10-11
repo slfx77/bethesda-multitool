@@ -12,7 +12,12 @@ internal sealed class AssetDependencyCache
     {
         lock (_gate) return _items.GetValueOrDefault(key) ?? [];
     }
-    internal string Qualify(AssetSelectionSession? session, string key, string path)
+    /// <summary>
+    ///     <see cref="AssetCacheIdentity.Qualify" /> with the receipts remembered for <paramref name="key" />, and this
+    ///     cache's eviction epoch. <paramref name="freshness" /> is how recent the selection's stat probes must be.
+    /// </summary>
+    internal string Qualify(AssetSelectionSession? session, string key, string path,
+        AssetProbeFreshness freshness = AssetProbeFreshness.Current)
     {
         IReadOnlyList<AssetSelectionReceipt>? receipts;
         long epoch;
@@ -21,7 +26,7 @@ internal sealed class AssetDependencyCache
             receipts = _items.GetValueOrDefault(key);
             epoch = _epoch;
         }
-        var qualified = AssetCacheIdentity.Qualify(session, key, path, receipts);
+        var qualified = AssetCacheIdentity.Qualify(session, key, path, receipts, freshness);
         return session is null ? qualified : qualified + ":" + epoch;
     }
     internal void Remember(string key, IReadOnlyList<AssetSelectionReceipt> receipts)

@@ -458,7 +458,12 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             return isNormalMap ? FlatNormal : WhitePixel;
         }
 
-        if (generatedTexture is null && _resolver is not null) cacheKey = _resolver.GetCacheKey(cacheKey);
+        if (generatedTexture is null && _resolver is not null)
+        {
+            // Rebuilt on the render thread for every acquisition, cache hits included, so the key may reuse a stat
+            // probe from the asset selection's live revalidation epoch instead of statting every mount again.
+            cacheKey = _resolver.GetCacheKey(cacheKey, BethesdaMultitool.Core.Assets.AssetProbeFreshness.Recent);
+        }
 
         if (_cache.TryGetValue(cacheKey, out var node))
         {

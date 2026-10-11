@@ -311,19 +311,24 @@ internal sealed class MeshArchiveSet : IDisposable
             null, null, null, null, null, null, null);
     }
 
+    /// <summary>
+    ///     The admission key ReferenceMeshCache12 rebuilds on the render thread for every distinct mesh of every
+    ///     reference sweep. Both of its probes may reuse the selection's live revalidation epoch
+    ///     (<see cref="AssetProbeFreshness.Recent" />), so the second probe of the same path costs no stat.
+    /// </summary>
     internal string GetCacheIdentity(string path)
     {
-        var resolved = ResolveSelectedPath(Normalize(path));
-        return AssetCacheIdentity.Qualify(_selection, path, resolved);
+        var resolved = ResolveSelectedPath(Normalize(path), AssetProbeFreshness.Recent);
+        return AssetCacheIdentity.Qualify(_selection, path, resolved, freshness: AssetProbeFreshness.Recent);
     }
 
-    private string ResolveSelectedPath(string path)
+    private string ResolveSelectedPath(string path, AssetProbeFreshness freshness = AssetProbeFreshness.Current)
     {
         // Explicit rename-map and fuzzy policies remain in the conversion resolver. Physical
         // candidate selection and reads are always adjudicated by the shared source plan.
         if (_pathRenames is not null && _pathRenames.ContainsKey(path))
             return Resolve(path).ResolvedPath ?? path;
-        if (_selection.Probe(path).Status != AssetSelectionStatus.Missing) return path;
+        if (_selection.Probe(path, freshness).Status != AssetSelectionStatus.Missing) return path;
         return Resolve(path).ResolvedPath ?? path;
     }
 
