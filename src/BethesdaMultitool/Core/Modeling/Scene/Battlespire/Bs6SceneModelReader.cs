@@ -45,6 +45,16 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         their images from headers alone and never reach the codec, so <see cref="SupportsInspectionWithoutPixelDecoding" />
 ///         holds; everything else is the same document a conversion read builds.
 ///     </para>
+///     <para>
+///         Lit (plan slice B10, owner decision OD-6): a reader created with a level's light
+///         (<see cref="BattlespireLevelLight" />, which only the world view's source passes) draws every mesh face and drawn
+///         flat at the HTBL row GAME.EXE gives it from the level ambient and the level's LITD point lights, through unlit
+///         texture variants (<see cref="Bs6SceneLighting" />): each placement and drawn flat is lit on its own, placements
+///         that draw the same rows share one document, and the composed scene binds one image row per variant
+///         (<see cref="Bs6SceneLightBindings" />). It adds the lighting row (<see cref="Bs6SceneNativeState.LightingKind" />)
+///         and notes. A read that decodes no pixel is never lit. The registered reader (<c>scene</c>, <c>mesh convert</c>,
+///         GLB) has no light and builds exactly the document it built before.
+///     </para>
 /// </remarks>
 public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
@@ -52,6 +62,7 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
     public const int MaximumSourceBytes = Bs6SceneFormat.MaximumSourceBytes;
 
     private readonly IXnGineTextureCodec _codec;
+    private readonly BattlespireLevelLight? _light;
 
     /// <summary>Creates the reader with the production pixel codec.</summary>
     public Bs6SceneModelReader()
@@ -62,9 +73,25 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
     /// <summary>Creates the reader with a given pixel codec (a spy in tests).</summary>
     /// <param name="codec">Every pixel operation the mesh and sprite reads perform.</param>
     internal Bs6SceneModelReader(IXnGineTextureCodec codec)
+        : this(codec, null)
+    {
+    }
+
+    /// <summary>Creates a lit reader with the production pixel codec (the world view's, see the type remarks).</summary>
+    /// <param name="light">The level's light, or null for the unlit reader.</param>
+    internal Bs6SceneModelReader(BattlespireLevelLight? light)
+        : this(XnGineTextureCodec.Instance, light)
+    {
+    }
+
+    /// <summary>Creates the reader with a given pixel codec and, for a lit read, the level's light.</summary>
+    /// <param name="codec">Every pixel operation the mesh and sprite reads perform.</param>
+    /// <param name="light">The level's light, or null for the unlit reader.</param>
+    internal Bs6SceneModelReader(IXnGineTextureCodec codec, BattlespireLevelLight? light)
     {
         ArgumentNullException.ThrowIfNull(codec);
         _codec = codec;
+        _light = light;
     }
 
     /// <inheritdoc />
@@ -106,7 +133,10 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         var level = Bs6SceneLevel.Parse(bytes, fileName);
         var file = level.File;
         _ = Bs6SceneMemory.Measure(file, cancellationToken);
-        var meshes = new Bs6SceneMeshes(item, fileName, context, _codec, cancellationToken);
+        var lighting = _light is not null && context.Purpose != ModelReadPurpose.Inspection
+            ? new Bs6SceneLighting(_light, file.Lights)
+            : null;
+        var meshes = new Bs6SceneMeshes(item, fileName, context, _codec, lighting, cancellationToken);
         var sprites = new Bs6SceneSprites(item, context, _codec, cancellationToken);
 
         var objectMeshes = new Bs6SceneMesh?[file.Objects.Count];
@@ -138,7 +168,27 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             }
         }
 
-        var placements = Bs6SceneComposition.Placements(file, objectMeshes, flatSprites);
+        // A lit read lights every placement and drawn flat on its own, in OBJD and then FLAD order (the load order the
+        // HTBL-less textures inherit by); an unlit read places each mesh's and sprite's one shape.
+        var objectDocuments = new ModelDocument?[objectMeshes.Length];
+        for (var k = 0; k < objectDocuments.Length; k++)
+        {
+            if (objectMeshes[k] is { Placement: { } shape })
+            {
+                objectDocuments[k] = lighting?.PlaceMesh(shape, file.Objects[k], cancellationToken) ?? shape;
+            }
+        }
+
+        var flatDocuments = new ModelDocument?[flatSprites.Length];
+        for (var k = 0; k < flatDocuments.Length; k++)
+        {
+            if (flatSprites[k] is { Placement: { } shape })
+            {
+                flatDocuments[k] = lighting?.PlaceFlat(shape, file.Flats[k]) ?? shape;
+            }
+        }
+
+        var placements = Bs6SceneComposition.PlaceDocuments(file, objectDocuments, flatDocuments);
         if (placements.Count == 0)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
@@ -148,8 +198,9 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
         var name = Path.GetFileNameWithoutExtension(fileName);
         var composed = Bs6SceneComposition.Compose(name, placements, item.Reference.ToString(), cancellationToken);
-        var document = Restate(item, context, level, composed, objectMeshes, flatSprites, flatMarkers, meshes.Resolved,
-            sprites.Resolved, cancellationToken);
+        var document = Restate(item, context, level, composed,
+            new PlacedDocuments(objectMeshes, flatSprites, objectDocuments, flatDocuments), flatMarkers, meshes.Resolved,
+            sprites.Resolved, lighting, cancellationToken);
         var coverage = Bs6SceneCoverage.Build(item.Reference, level,
             objectMeshes.Select(static mesh => mesh is { IsResolved: true }).ToList(),
             objectMeshes.Select((mesh, k) => mesh is { IsResolved: true } ? null : ObjectReason(file, k, mesh)).ToList(),
@@ -254,25 +305,32 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
     }
 
     private static ModelDocument Restate(ModelSourceItem item, ModelReadContext context, Bs6SceneLevel level,
-        ModelCompositionResult composed, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
-        IReadOnlyList<Bs6SceneSprite?> flatSprites, IReadOnlyList<Bs6FlatMarkerRule?> flatMarkers,
-        IReadOnlyList<Bs6SceneMesh> meshes, IReadOnlyList<Bs6SceneSprite> sprites, CancellationToken cancellationToken)
+        ModelCompositionResult composed, PlacedDocuments placed, IReadOnlyList<Bs6FlatMarkerRule?> flatMarkers,
+        IReadOnlyList<Bs6SceneMesh> meshes, IReadOnlyList<Bs6SceneSprite> sprites, Bs6SceneLighting? lighting,
+        CancellationToken cancellationToken)
     {
         var culture = CultureInfo.InvariantCulture;
         var scene = composed.Document;
+        var objectMeshes = placed.ObjectMeshes;
+        var flatSprites = placed.FlatSprites;
         var firstMaps = Bs6SceneComposition.FirstMaps(composed);
         var native = new List<SceneNativeState>(scene.NativeStates);
         var placedDiagnostics = new List<(string Owner, SceneDiagnostic Diagnostic)>();
         var meshRows = new JsonArray();
         var placementCounts = new Dictionary<Bs6SceneMesh, int>(ReferenceEqualityComparer.Instance);
-        foreach (var placed in objectMeshes)
+        foreach (var mesh in objectMeshes)
         {
-            if (placed is not null)
+            if (mesh is not null)
             {
-                placementCounts[placed] = placementCounts.GetValueOrDefault(placed) + 1;
+                placementCounts[mesh] = placementCounts.GetValueOrDefault(mesh) + 1;
             }
         }
 
+        // A mesh's or sprite's native rows are re-targeted through the first placement of it, the document that
+        // placement places: its shape in an unlit read, its first lit document in a lit one (lighting only appends, so
+        // the shape's indices hold in every lit document).
+        var firstMeshDocuments = FirstDocuments(objectMeshes, placed.ObjectDocuments);
+        var firstSpriteDocuments = FirstDocuments(flatSprites, placed.FlatDocuments);
         foreach (var mesh in meshes)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -286,7 +344,8 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
                 ["resolved"] = mesh.IsResolved,
                 ["reason"] = mesh.Reason
             };
-            if (mesh is { Document: { } document, Placement: { } placement } && firstMaps.TryGetValue(placement, out var map))
+            if (mesh.Document is { } document && firstMeshDocuments.TryGetValue(mesh, out var first) &&
+                firstMaps.TryGetValue(first, out var map))
             {
                 row["nativeRows"] = new JsonArray(native.Count, document.NativeStates.Count);
                 foreach (var state in document.NativeStates)
@@ -305,8 +364,8 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         foreach (var sprite in sprites)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (sprite is { Document: { } document, Placement: { } placement } &&
-                firstMaps.TryGetValue(placement, out var map))
+            if (sprite.Document is { } document && firstSpriteDocuments.TryGetValue(sprite, out var first) &&
+                firstMaps.TryGetValue(first, out var map))
             {
                 foreach (var state in document.NativeStates)
                 {
@@ -323,8 +382,16 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         native.Add(Bs6SceneNativeState.Markers(level, flatMarkers));
         native.Add(Bs6SceneNativeState.Lights(level));
         native.Add(Bs6SceneNativeState.Meshes(meshRows));
-
         var sceneDiagnostics = SceneDiagnostics(level, objectMeshes, flatSprites, flatMarkers, sprites, scene, culture);
+        Bs6SceneLightSharing? sharing = null;
+        if (lighting is not null)
+        {
+            // One image row per variant: the composer copies each lit document's images (Bs6SceneLightBindings).
+            sharing = Bs6SceneLightBindings.Share(scene);
+            native.Add(lighting.NativeRow(sharing));
+            sceneDiagnostics.AddRange(lighting.Diagnostics(sharing));
+        }
+
         var diagnostics = new List<SceneDiagnostic>(scene.Diagnostics);
         if (diagnostics.Count + placedDiagnostics.Count + sceneDiagnostics.Count + 1 <= ModelDocument.MaximumDiagnostics)
         {
@@ -347,7 +414,8 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
         diagnostics.AddRange(sceneDiagnostics);
         return new ModelDocument(Bs6SceneFormat.FormatId, scene.Name, scene.Scenes, scene.Nodes, scene.Meshes,
-            materials: scene.Materials, images: scene.Images, samplers: scene.Samplers, animations: scene.Animations,
+            materials: sharing?.Materials ?? scene.Materials, images: scene.Images, samplers: scene.Samplers,
+            animations: scene.Animations,
             defaultSceneIndex: scene.DefaultSceneIndex, sourceIdentity: item.Reference.ToString(),
             extrasJson: scene.ExtrasJson, skins: scene.Skins, diagnostics: diagnostics, units: Bs6SceneUnits.Units,
             sourceBasis: Bs6SceneUnits.Basis, nativeStates: native,
@@ -357,6 +425,23 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, level.Sha256),
             ReflectedFaces = scene.ReflectedFaces
         };
+    }
+
+    /// <summary>The document each owner's first placement places, by owner.</summary>
+    private static Dictionary<T, ModelDocument> FirstDocuments<T>(IReadOnlyList<T?> owners,
+        IReadOnlyList<ModelDocument?> documents)
+        where T : class
+    {
+        var first = new Dictionary<T, ModelDocument>(ReferenceEqualityComparer.Instance);
+        for (var k = 0; k < owners.Count; k++)
+        {
+            if (owners[k] is { } owner && documents[k] is { } document)
+            {
+                first.TryAdd(owner, document);
+            }
+        }
+
+        return first;
     }
 
     private static List<SceneDiagnostic> SceneDiagnostics(Bs6SceneLevel level, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
@@ -440,16 +525,29 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
                 $"brightness, radius) until Shared's SceneLight (SA-L1); none is drawn")));
         }
 
-        var distinctImages = scene.Images.Select(static image => image.Source?.Original?.Sha256)
+        // A lit read's variants are derived images with no original; they are counted by the lighting notes.
+        var originals = scene.Images.Where(static image => image.Source?.Original is not null).ToList();
+        var distinctImages = originals.Select(static image => image.Source?.Original?.Sha256)
             .Distinct(StringComparer.Ordinal).Count();
-        if (distinctImages < scene.Images.Count)
+        if (distinctImages < originals.Count)
         {
             diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.ImagesPerMesh, string.Create(culture,
-                $"{scene.Images.Count} image rows carry {distinctImages} distinct originals: an image used by several " +
+                $"{originals.Count} image rows carry {distinctImages} distinct originals: an image used by several " +
                 $"placed meshes is carried once per mesh document (the composer shares resources per document); each " +
                 $"draws identically")));
         }
 
         return diagnostics;
     }
+
+    /// <summary>Per OBJD and per FLAD: what it resolved to and the document it places (null for none).</summary>
+    /// <param name="ObjectMeshes">Per OBJD, its mesh resolution.</param>
+    /// <param name="FlatSprites">Per FLAD, its sprite resolution.</param>
+    /// <param name="ObjectDocuments">Per OBJD, the document it places.</param>
+    /// <param name="FlatDocuments">Per FLAD, the document it places.</param>
+    private sealed record PlacedDocuments(
+        IReadOnlyList<Bs6SceneMesh?> ObjectMeshes,
+        IReadOnlyList<Bs6SceneSprite?> FlatSprites,
+        IReadOnlyList<ModelDocument?> ObjectDocuments,
+        IReadOnlyList<ModelDocument?> FlatDocuments);
 }

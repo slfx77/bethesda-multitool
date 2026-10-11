@@ -62,7 +62,7 @@ internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, Red
 
 /// <summary>
 ///     Builds the scene document of one Redguard world document: its frame (shared with its map), one instance of the map's
-///     composed geometry, the start pose and, over a terrain, the walk collision. The geometry is the <c>ModelDocument</c>
+///     composed geometry, the start pose and Cyrus's walk. The geometry is the <c>ModelDocument</c>
 ///     the Redguard scene reader composes (<c>bmt.redguard.rgm</c>, owner ruling D2: statics, objects, flats and terrain),
 ///     which the content provider loads by the instance's model key, the document's identity, when a view first needs it:
 ///     the terrain is shaded under the document's WORLD.INI world as RG.EXE shades the scape and the flats are full-bright
@@ -79,19 +79,22 @@ internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, Red
 ///         game's own start; MPMK is the table <c>start_marker</c> indexes); else the lowest used MPMK slot; else the first
 ///         MPOB world-entry marker naming the document's world; else the first entry or exit; else the center of what the
 ///         map places (of its terrain when it places nothing), at its lowest position. Only the first rule is the game's;
-///         the others pick a place the map itself marks, a presentation choice. The eye stands an eye height above the
-///         start's own height, or above the terrain's ground there when the ground is higher (measured: all 49 used ISLAND
-///         markers and all 7 NECRISLE ones stand above RG.EXE's ground, ISLAND's lowest by 6 units and its median by 22, so
-///         a marker's own height is kept and the ground only guards a buried one). MPMK and
-///         world entries store no heading the scene can trust, so the camera faces the map's top (native +z), a
-///         presentation default.
+///         the others pick a place the map itself marks, a presentation choice. The eye stands the walk's eye height
+///         (<see cref="RedguardWalkMotion.EyeHeight" />, 116.6875, RG.EXE's camera target) above the start's own height,
+///         or above RG.EXE's terrain ground there when the ground is higher (measured: all 49 used ISLAND markers and all 7
+///         NECRISLE ones stand above RG.EXE's ground, ISLAND's lowest by 6 units and its median by 22, so a marker's own
+///         height is kept and the ground only guards a buried one). MPMK and world entries store no heading the scene can
+///         trust, so the camera faces the map's top (native +z), a presentation default.
 ///     </para>
 ///     <para>
-///         <b>Walk.</b> Over a terrain, <see cref="RedguardTerrainCollision" /> (RG.EXE's ground, RG-F2); without one, no
-///         document collision, so the shared presenter walks on the shown geometry. No walk metric of RG.EXE has been read,
-///         so <c>MotionOptions</c> stays null and the shared defaults apply at the document's unit scale (the World tab's
-///         112-unit, 1.6 m eye: about 32,772 native units, 128 world units); the start pose uses the same eye height
-///         (<see cref="WorldSceneCameraPlan.CreateMotionOptions" />).
+///         <b>Walk</b> (B6, 2026-10-10). Cyrus's body and RG.EXE's camera target (<see cref="RedguardWalkMotion" />: the
+///         options and the walk body in native units at a unit scale of 256), and no document collision on any map, so the
+///         shared presenter walks the shown geometry with that body: the terrain, the statics and the objects (the flats are
+///         billboards, which it leaves out). RG.EXE collides with the statics and objects and walks the terrain only as a
+///         floor; the terrain-only collision used before (<see cref="RedguardTerrainCollision" />, RG.EXE's exact ground)
+///         let the walker through every house and wall and dropped it through every dock to the sea floor, while the
+///         presenter's geometry walk stops it at terrain steeper than it can climb, which RG.EXE would slide it down
+///         instead. The Shared contract takes one collision or the other, not both (gap G1).
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> Every position the map places something at and the terrain's extent, widened on every side by the
@@ -112,21 +115,17 @@ internal static class RedguardWorldSceneBuilder
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(content);
-        var coordinates = RedguardWorldFrame.Coordinates(level.Document.Stem);
-        var bounds = Bounds(level);
-        var up = RedguardWorldFrame.WorldUp;
-        var eyeHeight = WorldSceneCameraPlan.CreateMotionOptions(
-            new WorldSceneDocument(coordinates, up, RedguardSceneUnits.Units, bounds), up).EyeHeight;
-        var collision = level.Terrain is { } terrain ? new RedguardTerrainCollision(terrain) : null;
         var start = Start(level);
         var geometry = new WorldSceneInstance(RedguardWorldLegend.GeometryElement, level.Document.ModelKey,
             Matrix4x4.Identity);
-        var document = new WorldSceneDocument(coordinates, up, RedguardSceneUnits.Units, bounds)
+        var document = new WorldSceneDocument(RedguardWorldFrame.Coordinates(level.Document.Stem),
+            RedguardWorldFrame.WorldUp, RedguardSceneUnits.Units, Bounds(level))
         {
             Instances = [geometry],
-            StartPose = StartPose(start, collision, eyeHeight),
-            Collision = collision,
-            Content = content
+            StartPose = StartPose(start, level.Terrain, RedguardWalkMotion.Options.EyeHeight),
+            Content = content,
+            MotionOptions = RedguardWalkMotion.Options,
+            WalkBody = RedguardWalkMotion.Body
         };
         return new RedguardWorldSceneResult(document, level, start);
     }
@@ -176,16 +175,16 @@ internal static class RedguardWorldSceneBuilder
         return new RedguardWorldStart(RedguardWorldStartKind.Center, -1, center, lowest);
     }
 
-    /// <summary>The start pose: an eye height above the start, or above the terrain there when it is higher.</summary>
+    /// <summary>The start pose: an eye height above the start, or above RG.EXE's terrain ground there when it is higher.</summary>
     /// <param name="start">The start.</param>
-    /// <param name="collision">The terrain collision, or null.</param>
+    /// <param name="terrain">The map's terrain, or null.</param>
     /// <param name="eyeHeight">The eye height in document units.</param>
     /// <returns>The pose, facing the map's top.</returns>
-    public static CameraPose StartPose(RedguardWorldStart start, RedguardTerrainCollision? collision, float eyeHeight)
+    public static CameraPose StartPose(RedguardWorldStart start, RedguardWldFile? terrain, float eyeHeight)
     {
         var feet = start.Height;
-        if (collision is not null &&
-            RedguardTerrainCollision.WorldGround(collision.Terrain, start.Position.X,
+        if (terrain is not null &&
+            RedguardTerrainCollision.WorldGround(terrain, start.Position.X,
                 RedguardWorldFrame.Extent - start.Position.Y) is { } ground && ground > feet)
         {
             feet = ground;

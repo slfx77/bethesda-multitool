@@ -15,8 +15,8 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 /// <summary>
 ///     The Redguard adapter of the one world viewer (slice S6, the first family after Arena): the catalog of a Redguard
 ///     install's maps and WORLD.INI worlds, and per entry its map document (terrain rasters, structured RGM markers,
-///     legend, WLD cell grid) and its scene document (the scene reader's composed geometry by key, the start pose, the
-///     terrain walk collision), sharing one frame (<see cref="RedguardWorldFrame" />).
+///     legend, WLD cell grid) and its scene document (the scene reader's composed geometry by key, the start pose and
+///     Cyrus's walk, <see cref="RedguardWalkMotion" />), sharing one frame (<see cref="RedguardWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>

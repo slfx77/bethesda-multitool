@@ -22,8 +22,9 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> A Battlespire scene places one element, the level's composed geometry
-///         (<see cref="BattlespireWorldLegend.GeometryElement" />), described by its level, its rows and where the scene
-///         opened; any other identity (a map marker carried over from 2D) has no scene element and no description.
+///         (<see cref="BattlespireWorldLegend.GeometryElement" />), described by its level, its rows, the light it is drawn
+///         with (plan slice B10), the walk (<see cref="BattlespireWalkMotion.Summary" />) and where the scene opened; any
+///         other identity (a map marker carried over from 2D) has no scene element and no description.
 ///     </para>
 /// </remarks>
 internal static class BattlespireWorldInspection
@@ -31,9 +32,26 @@ internal static class BattlespireWorldInspection
     /// <summary>The category the composed geometry is described under.</summary>
     public const string GeometryCategory = "Level geometry";
 
-    /// <summary>The note on the first start marker, where the 3D view opens.</summary>
+    /// <summary>The note on the first start marker when the 3D view opens there.</summary>
     public const string OpensHereNote =
-        "the 3D view opens here: GAME.EXE's loader keeps the first start marker at [0x3C338C]";
+        "the 3D view opens here: GAME.EXE's loader keeps the first start marker at [0x3C338C], and LoadMap drops the " +
+        "feet onto the topmost placed surface from 64 above to 1,024 below it";
+
+    /// <summary>The note on a FLAD a STRU record of kind 0x65 names, where the 3D view opens.</summary>
+    public const string RecordOpensHereNote =
+        "the 3D view opens here: a STRU record of kind 0x65 makes GAME.EXE's loader store this FLAD at [0x3C338C] over " +
+        "the first start marker, and LoadMap drops the feet onto the topmost placed surface from 64 above to 1,024 " +
+        "below it";
+
+    /// <summary>What a lit scene's light leaves out (plan slice B10), after its rows.</summary>
+    public const string LitNote =
+        "faces and drawn flats baked unlit at the HTBL rows of that ambient plus the level's LITD point lights (each face " +
+        "sampled once, at its centroid); the player light, object-carried lights, the LITD flicker and haze not applied";
+
+    /// <summary>Why a level no LEVELS.TXT line names is drawn unlit.</summary>
+    public const string UnlitNote =
+        "none: no LEVELS.TXT line names this level, so GAME.EXE gives it no ambient; drawn at full HICL light and shaded " +
+        "by the viewer's light, as read";
 
     /// <summary>
     ///     The map presentation of an entry: its document, the materialized marker bridge the host would build itself, and
@@ -122,7 +140,7 @@ internal static class BattlespireWorldInspection
 
         var level = scene.Level.Summary;
         var culture = CultureInfo.InvariantCulture;
-        var properties = new List<KeyValuePair<string, string>>(7)
+        var properties = new List<KeyValuePair<string, string>>(9)
         {
             Property("Category", GeometryCategory),
             Property("Level", level.DescribeSource()),
@@ -131,6 +149,8 @@ internal static class BattlespireWorldInspection
             Property("Flats (FLAD)", string.Create(culture,
                 $"{level.DrawnFlats} drawn as billboards, {level.Markers} markers never drawn")),
             Property("Lights (LITD)", string.Create(culture, $"{level.Lights}, kept as native rows, not drawn")),
+            Property("Light", scene.Light is { } light ? light.Describe() + "; " + LitNote : UnlitNote),
+            Property("Walk", BattlespireWalkMotion.Summary),
             Property("Opens at", scene.Start.Describe()),
             Property("Element ID", ElementId(elementId))
         };
@@ -198,9 +218,9 @@ internal static class BattlespireWorldInspection
         {
             properties.Add(Property("GAME.EXE", string.Create(CultureInfo.InvariantCulture,
                 $"object type 0x{Bs6FlatRules.MarkerObjectType:X2}, a {rule.Name} marker it never draws ({rule.Evidence})")));
-            if (ordinal == level.FirstMarker(BattlespireWorldMarkers.StartKind))
+            if (level.StartMarker is { } start && ordinal == start.FlatOrdinal)
             {
-                properties.Add(Property("3D view", OpensHereNote));
+                properties.Add(Property("3D view", start.IsFirstStart ? OpensHereNote : RecordOpensHereNote));
             }
         }
         else

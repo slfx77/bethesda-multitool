@@ -49,6 +49,24 @@ internal static class Bs6SceneDiagnostics
     /// <summary>The placed meshes' own diagnostics were aggregated by code to stay inside the document's bound.</summary>
     public const string MeshDiagnosticsAggregated = "bmt.battlespire.bs6.mesh-diagnostics-aggregated";
 
+    /// <summary>
+    ///     A lit read (the world view only, <see cref="Bs6SceneLighting" />): the level's ambient, the planes per light row,
+    ///     the variants, what keeps its colour and what is not applied.
+    /// </summary>
+    public const string Lighting = "bmt.battlespire.bs6.lighting";
+
+    /// <summary>
+    ///     A lit read's point lights: the LITD lights used, how many lights the faces register, what moved, the rule, the
+    ///     centroid sample and what is assumed.
+    /// </summary>
+    public const string LightPointLights = "bmt.battlespire.bs6.light-point-lights";
+
+    /// <summary>A lit read's textures that carry no HTBL and the ramp each inherits by load order.</summary>
+    public const string LightInheritedRamps = "bmt.battlespire.bs6.light-inherited-ramps";
+
+    /// <summary>A lit read's placed documents drawn as read because their layout did not check.</summary>
+    public const string LightUnlitDocuments = "bmt.battlespire.bs6.light-unlit-documents";
+
     /// <summary>Creates a diagnostic with raw text.</summary>
     /// <param name="code">The code.</param>
     /// <param name="message">The raw message.</param>

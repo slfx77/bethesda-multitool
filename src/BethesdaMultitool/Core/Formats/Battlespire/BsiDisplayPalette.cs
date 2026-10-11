@@ -55,6 +55,13 @@ internal enum BsiDisplayPaletteSource
 ///         pixels), so no retail pixel depends on the choice. GAME.EXE itself would read a word straddling two entries
 ///         for an odd texel; that is not reproduced.
 ///     </para>
+///     <para>
+///         Lit (<see cref="FromLightRampRow" />, plan slice B10, 2026-10-10): a texel drawn at light <c>L</c> is word
+///         <c>t / 2</c> of HTBL row <c>L &gt;&gt; 9</c>, read x555 and widened the same way; row 31 IS the HICL palette
+///         above (row 31 equals <c>HICL &gt;&gt; 1</c> on 2,517 of 2,517 retail images), so the lit rule and the unlit rule
+///         are one rule at full light. Only the world view (Explore &gt; Maps and <c>render classic-world</c>) asks for a
+///         row below 31; every export, the asset browser and the legacy level preview keep the HICL palette.
+///     </para>
 /// </summary>
 internal static class BsiDisplayPalette
 {
@@ -82,6 +89,18 @@ internal static class BsiDisplayPalette
     public const string ColorMapSelectionEvidence =
         "the image carries no HICL (retail: WHITE.BSI alone), so its own CMAP is the only colour table it carries; " +
         "GAME.EXE would draw it through whatever table it loaded before (Assumed)";
+
+    /// <summary>The expansion rule of one HTBL row as a display palette (<see cref="FromLightRampRow" />).</summary>
+    public const string LightRampRowRuleId = "bmt.xngine.palette.htbl-row-x555-bit-replication/1";
+
+    /// <summary>The evidence of <see cref="LightRampRowRuleId" />.</summary>
+    public const string LightRampRowEvidence =
+        "one row of a BSI HTBL (32 rows of 128 little-endian x555 words, 8,192 bytes): entry t is word t >> 1 of row " +
+        "L >> 9 read x555 (red bits 10-14, green 5-9, blue 0-4), the colour GAME.EXE's 3D renderer draws for texel t at " +
+        "light L (the u16 at HTBL + 256 (L >> 9) + t, read, emulated and independently verified 2026-10-08; every retail " +
+        "texel is even); row 31 equals the image's HICL >> 1 on 2,517 of 2,517 retail images, so row 31 is the HICL " +
+        "display palette; entry 2k + 1 repeats entry 2k; each 5-bit channel widened by bit replication " +
+        "(v << 3) | (v >> 2), Assumed, as every Battlespire x555 colour; alpha 255 for every entry";
 
     /// <summary>The widest 5-bit channel value.</summary>
     private const int MaximumChannel = 0x1F;
@@ -142,6 +161,32 @@ internal static class BsiDisplayPalette
         {
             var word = BinaryPrimitives.ReadUInt16LittleEndian(chunk[((slot >> 1) * 2)..]);
             var (r, g, b) = ExpandX555(word >> 1);
+            rgb[slot * 3] = r;
+            rgb[slot * 3 + 1] = g;
+            rgb[slot * 3 + 2] = b;
+        }
+
+        return Palette.FromRgb8(rgb);
+    }
+
+    /// <summary>
+    ///     The display palette of one HTBL row, the colours GAME.EXE draws an image in at light <c>L</c> when
+    ///     <paramref name="row" /> is <c>L &gt;&gt; 9</c>: slot <c>t</c> is word <c>t &gt;&gt; 1</c> of the row, read x555 and
+    ///     widened by <see cref="Widen5" />; alpha 255 (<see cref="LightRampRowRuleId" />). Row 31 of a retail ramp equals
+    ///     <see cref="FromHighColor" /> of the image's HICL entry for entry.
+    /// </summary>
+    /// <param name="ramp">The image's HTBL rows (<see cref="BsiImage.ReadLightRamp" />).</param>
+    /// <param name="row">The row, 0..31 (<see cref="BsiLightRamp.RowForLight" />).</param>
+    /// <returns>The palette.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The row is outside 0..31.</exception>
+    public static Palette FromLightRampRow(BsiLightRamp ramp, int row)
+    {
+        ArgumentNullException.ThrowIfNull(ramp);
+        var words = ramp.Row(row);
+        var rgb = new byte[Palette.RgbByteCount];
+        for (var slot = 0; slot < Palette.EntryCount; slot++)
+        {
+            var (r, g, b) = ExpandX555(words[slot >> 1]);
             rgb[slot * 3] = r;
             rgb[slot * 3 + 1] = g;
             rgb[slot * 3 + 2] = b;

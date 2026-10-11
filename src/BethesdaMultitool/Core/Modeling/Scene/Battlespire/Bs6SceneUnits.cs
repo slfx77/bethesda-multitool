@@ -87,16 +87,7 @@ internal static class Bs6SceneUnits
     /// <returns>The affine transform from the mesh document into the scene document.</returns>
     public static Matrix4x4 PlacementMatrix(Bs6Vector position, Bs6Vector angles)
     {
-        var (sx, cx) = SinCos(angles.X);
-        var (sy, cy) = SinCos(angles.Y);
-        var (sz, cz) = SinCos(angles.Z);
-
-        // Column-vector rotations of GAME.EXE's sub_89004, Rz(Z) Rx(X) Ry(-Y): Rx (y' = c y - s z), Ry(-Y)
-        // (x' = c x - s z; the sine's sign is written into the matrix, so no angle is negated), Rz (x' = c x - s y).
-        double[,] rx = { { 1, 0, 0 }, { 0, cx, -sx }, { 0, sx, cx } };
-        double[,] ry = { { cy, 0, -sy }, { 0, 1, 0 }, { sy, 0, cy } };
-        double[,] rz = { { cz, -sz, 0 }, { sz, cz, 0 }, { 0, 0, 1 } };
-        var rotation = Multiply(rz, Multiply(rx, ry));
+        var rotation = Rotation(angles);
 
         // D = Q R Q with Q = diag(1, -1, -1); the row-vector matrix holds D transposed (M[i][j] = D[j][i]).
         double[] halfTurn = [1, -1, -1];
@@ -126,6 +117,30 @@ internal static class Bs6SceneUnits
     }
 
     /// <summary>
+    ///     The placement rotation in GAME.EXE's native frame, R = Rz(Z) Rx(X) Ry(-Y) (a mesh point n lands at
+    ///     R (n / 256) + POSI, see the type remarks), as nine float32s row by row (R[r][c] at 3 r + c), each rounded once
+    ///     from the double-precision product <see cref="PlacementMatrix" /> uses: what the lit world view moves a level's
+    ///     point lights into a placed mesh's frame with (<c>BattlespirePointLighting.TryList</c>). GAME.EXE builds its own
+    ///     float32 matrix from its sine table, so the last bit of an entry can differ.
+    /// </summary>
+    /// <param name="angles">The object's ANGS, in 2,048 units per turn.</param>
+    /// <returns>R, row by row.</returns>
+    public static float[] NativeRotation(Bs6Vector angles)
+    {
+        var rotation = Rotation(angles);
+        var values = new float[9];
+        for (var r = 0; r < 3; r++)
+        {
+            for (var c = 0; c < 3; c++)
+            {
+                values[r * 3 + c] = (float)rotation[r, c];
+            }
+        }
+
+        return values;
+    }
+
+    /// <summary>
     ///     The sine and cosine of an ANGS value: exact (0 or +-1) on every quarter turn, else <see cref="Math.SinCos" /> of
     ///     2 pi units / 2,048 in double precision.
     /// </summary>
@@ -152,6 +167,21 @@ internal static class Bs6SceneUnits
     private static float Translation(int worldUnits)
     {
         return (float)((double)worldUnits * NativeUnitsPerWorldUnit);
+    }
+
+    /// <summary>R = Rz(Z) Rx(X) Ry(-Y) in double precision, GAME.EXE's sub_89004 (see the type remarks).</summary>
+    private static double[,] Rotation(Bs6Vector angles)
+    {
+        var (sx, cx) = SinCos(angles.X);
+        var (sy, cy) = SinCos(angles.Y);
+        var (sz, cz) = SinCos(angles.Z);
+
+        // Column-vector rotations of GAME.EXE's sub_89004, Rz(Z) Rx(X) Ry(-Y): Rx (y' = c y - s z), Ry(-Y)
+        // (x' = c x - s z; the sine's sign is written into the matrix, so no angle is negated), Rz (x' = c x - s y).
+        double[,] rx = { { 1, 0, 0 }, { 0, cx, -sx }, { 0, sx, cx } };
+        double[,] ry = { { cy, 0, -sy }, { 0, 1, 0 }, { sy, 0, cy } };
+        double[,] rz = { { cz, -sz, 0 }, { sz, cz, 0 }, { 0, 0, 1 } };
+        return Multiply(rz, Multiply(rx, ry));
     }
 
     private static double[,] Multiply(double[,] a, double[,] b)

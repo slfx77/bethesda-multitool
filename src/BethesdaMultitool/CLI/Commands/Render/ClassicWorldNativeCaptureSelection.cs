@@ -159,7 +159,9 @@ internal static class ClassicWorldNativeCaptureSelection
     /// <summary>A copy of a scene document with another start pose and everything else shared.</summary>
     /// <param name="document">The document.</param>
     /// <param name="pose">The replacement start pose.</param>
-    /// <returns>The copy; its instances, content, collision, motion options, bounds and frame are the document's.</returns>
+    /// <returns>
+    ///     The copy; its instances, content, collision, motion options, walk body, bounds and frame are the document's.
+    /// </returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     internal static WorldSceneDocument WithStartPose(WorldSceneDocument document, CameraPose pose)
     {
@@ -176,7 +178,8 @@ internal static class ClassicWorldNativeCaptureSelection
             StartPose = pose,
             Collision = document.Collision,
             Content = document.Content,
-            MotionOptions = document.MotionOptions
+            MotionOptions = document.MotionOptions,
+            WalkBody = document.WalkBody
         };
     }
 

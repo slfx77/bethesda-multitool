@@ -20,8 +20,10 @@ internal sealed record BattlespireWorldMarkerSet(
 /// <remarks>
 ///     <para>
 ///         <b>What is placed.</b> Every FLAD, as a marker of its kind when GAME.EXE's loader turns it into one
-///         (<see cref="Bs6FlatRules.MarkerRuleOf" />), labeled with its FILN (the first <c>start</c> marker, the one the loader
-///         keeps at [0x3C338C], with <see cref="FirstStartSuffix" />), else as a drawn flat labeled with its FILN; every OBJD,
+///         (<see cref="Bs6FlatRules.MarkerRuleOf" />), labeled with its FILN (the marker the loader leaves at [0x3C338C],
+///         where LoadMap starts the player, with <see cref="FirstStartSuffix" /> when it is the first <c>start</c> marker and
+///         <see cref="RecordStartSuffix" /> when a STRU record of kind 0x65 names it, <see cref="Bs6StartMarker" />), else as
+///         a drawn flat labeled with its FILN; every OBJD,
 ///         labeled with the LFIL name its IDFI indexes (or the IDFI when it indexes outside the mesh list); every LITD, labeled
 ///         with its brightness and radius. A FLAD that names no sprite is neither drawn nor a marker and is not placed
 ///         (the scene reader keeps it as a native row; no retail FLAD lacks a name).
@@ -35,8 +37,11 @@ internal sealed record BattlespireWorldMarkerSet(
 /// </remarks>
 internal static class BattlespireWorldMarkers
 {
-    /// <summary>The label suffix of the first start marker, the one GAME.EXE's loader keeps.</summary>
+    /// <summary>The label suffix of the first start marker when GAME.EXE's loader keeps it.</summary>
     public const string FirstStartSuffix = " (first)";
+
+    /// <summary>The label suffix of a FLAD a STRU record of kind 0x65 makes the start, over the first start marker.</summary>
+    public const string RecordStartSuffix = " (start, STRU 0x65)";
 
     /// <summary>The marker kind whose first FLAD the loader keeps (<see cref="Bs6FlatRules.MarkerRules" />).</summary>
     public const string StartKind = "start";
@@ -52,7 +57,7 @@ internal static class BattlespireWorldMarkers
         var markers = new List<MapMarker>();
         var flats = new List<MapMarker>();
         var placements = new List<MapMarker>(file.Objects.Count + file.Lights.Count);
-        var firstStart = level.FirstMarker(StartKind);
+        var start = level.StartMarker;
         for (var k = 0; k < file.Flats.Count; k++)
         {
             var flat = file.Flats[k];
@@ -60,7 +65,12 @@ internal static class BattlespireWorldMarkers
             if (level.FlatRules[k] is { } rule)
             {
                 var category = BattlespireWorldLegend.MarkerCategory(rule);
-                var label = k == firstStart ? flat.FileName + FirstStartSuffix : flat.FileName;
+                var label = flat.FileName;
+                if (start is { } kept && k == kept.FlatOrdinal)
+                {
+                    label += kept.IsFirstStart ? FirstStartSuffix : RecordStartSuffix;
+                }
+
                 markers.Add(new MapMarker(BattlespireWorldLegend.Element(category, k), point, label, category));
             }
             else if (flat.FileName.Length > 0)

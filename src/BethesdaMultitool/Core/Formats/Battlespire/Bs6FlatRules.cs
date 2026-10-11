@@ -80,7 +80,9 @@ internal static class Bs6FlatRules
     /// <summary>The nine marker tests, in the order the loader makes them (the first match wins).</summary>
     public static IReadOnlyList<Bs6FlatMarkerRule> MarkerRules { get; } =
     [
-        new("start", 5, "sub_870A9(FILN, \"start\", 5) at 0x256AF; type 0x22 at 0x256BB; the first one is kept at [0x3C338C]"),
+        new("start", 5,
+            "sub_870A9(FILN, \"start\", 5) at 0x256AF; type 0x22 at 0x256BB; the first one is kept at [0x3C338C] " +
+            "unless a STRU record of kind 0x65 holding 0 or 666 names another FLAD (sub_2475b, 0x248FF..0x24911)"),
         new("rstart", 6, "sub_870A9(FILN, \"rstart\", 6) at 0x256F6; type 0x22 at 0x25702; listed at 0x407904"),
         new("bstart", 6, "sub_870A9(FILN, \"bstart\", 6) at 0x25744; type 0x22 at 0x25750; listed at 0x407924"),
         new("restart", 6, "sub_870A9(FILN, \"restart\", 6) at 0x25792; type 0x22 at 0x2579E; listed at 0x405304"),

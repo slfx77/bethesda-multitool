@@ -34,6 +34,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         count (a mesh placed 36 times) and run into the 4,096-diagnostic document bound; the scene keeps each distinct
 ///         mesh's rows and diagnostics once (<see cref="Bs6SceneComposition" />).
 ///     </para>
+///     <para>
+///         Lit (the world view only, plan slice B10): with a <see cref="Bs6SceneLighting" />, each placement shape is
+///         prepared from the record as soon as it is read (<see cref="Bs6SceneLighting.PrepareMesh" />: its plane layout,
+///         checked), and the scene lights it per placement afterwards; the shape and the full document, whose native rows the
+///         scene keeps, stay as read (lighting only appends materials, images and primitives, so every index its rows name
+///         keeps its meaning). Without one, nothing changes.
+///     </para>
 /// </remarks>
 internal sealed class Bs6SceneMeshes
 {
@@ -50,15 +57,17 @@ internal sealed class Bs6SceneMeshes
     private readonly IReadOnlyDictionary<string, string> _options;
     private readonly List<Bs6SceneMesh> _order = [];
     private readonly IXnGineTextureCodec _codec;
+    private readonly Bs6SceneLighting? _lighting;
 
     /// <summary>Creates the resolver for one level read.</summary>
     /// <param name="level">The level occurrence whose companions are resolved.</param>
     /// <param name="levelName">The level's name, quoted in each mesh's game evidence.</param>
     /// <param name="context">The level's read context (resolver, purpose, native detail, options).</param>
     /// <param name="codec">The pixel codec the mesh reads use (a spy in tests).</param>
+    /// <param name="lighting">The lit read's lighting (the world view only), or null to keep every mesh as read.</param>
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
     public Bs6SceneMeshes(ModelSourceItem level, string levelName, ModelReadContext context, IXnGineTextureCodec codec,
-        CancellationToken cancellationToken)
+        Bs6SceneLighting? lighting, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(levelName);
@@ -68,6 +77,7 @@ internal sealed class Bs6SceneMeshes
         _context = context;
         _cancellationToken = cancellationToken;
         _codec = codec;
+        _lighting = lighting;
         var options = new Dictionary<string, string>(context.AppOptions, StringComparer.Ordinal)
         {
             [BethesdaModelRegistration.GameOption] = GameValue,
@@ -204,8 +214,9 @@ internal sealed class Bs6SceneMeshes
                 item, bytes.LongLength);
         }
 
-        return new Bs6SceneMesh(listName, requested, item, document, PlacementShape(document), read.Coverage,
-            bytes.LongLength, null);
+        var placement = PlacementShape(document);
+        _lighting?.PrepareMesh(placement, bytes);
+        return new Bs6SceneMesh(listName, requested, item, document, placement, read.Coverage, bytes.LongLength, null);
     }
 
     /// <summary>Whether a basis is the scene's: +Y up, +Z forward, right-handed, normalized by the reader.</summary>

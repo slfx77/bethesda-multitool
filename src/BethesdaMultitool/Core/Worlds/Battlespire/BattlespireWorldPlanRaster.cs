@@ -27,7 +27,8 @@ internal sealed record BattlespireWorldPlan(
 /// <remarks>
 ///     <para>
 ///         <b>What is drawn.</b> Every triangle of every render primitive under the composed document's default scene, at
-///         its node's world transform, except the billboard nodes (the drawn flats' sprite quads), that faces up: its
+///         its node's world transform, except the billboard nodes (the drawn flats' sprite quads) and hidden nodes
+///         (<see cref="BattlespireWorldSurfaces.Draws" />, which the start drop walks too), that faces up: its
 ///         geometric normal (b - a) x (c - a) in the document frame points up (+Y) within 60 degrees of vertical. The reader
 ///         keeps every face's stored corner order, counter-clockwise about its authored outward normal under the proper
 ///         half turn Q (RE-27, cut 1c), so a floor seen from the room faces up and a ceiling faces down (measured on retail,
@@ -68,7 +69,7 @@ internal static class BattlespireWorldPlanRaster
     public static BattlespireWorldPlan? Build(ModelDocument document, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var draws = Draws(document);
+        var draws = BattlespireWorldSurfaces.Draws(document);
         double minX = double.PositiveInfinity, minY = double.PositiveInfinity;
         double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
         foreach (var (world, primitive) in draws)
@@ -99,12 +100,7 @@ internal static class BattlespireWorldPlanRaster
         foreach (var (world, primitive) in draws)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var points = new Vector3[primitive.Vertices.Count];
-            for (var i = 0; i < points.Length; i++)
-            {
-                points[i] = Vector3.Transform(primitive.Vertices[i].Position, world);
-            }
-
+            var points = BattlespireWorldSurfaces.WorldPositions(world, primitive);
             var indices = primitive.Indices;
             for (var i = 0; i + 2 < indices.Count; i += 3)
             {
@@ -174,63 +170,6 @@ internal static class BattlespireWorldPlanRaster
         var nz = ux * vy - uy * vx;
         var lengthSquared = nx * nx + ny * ny + nz * nz;
         return ny > 0 && ny * ny >= UpFacingCosine * UpFacingCosine * lengthSquared;
-    }
-
-    /// <summary>
-    ///     Every render primitive under the default scene (or, without one, under every node no node lists as a child), with
-    ///     its node's world transform, skipping billboard nodes' meshes and hidden nodes' meshes; each node is visited once.
-    /// </summary>
-    private static List<(Matrix4x4 World, ScenePrimitive Primitive)> Draws(ModelDocument document)
-    {
-        var draws = new List<(Matrix4x4 World, ScenePrimitive Primitive)>();
-        var visited = new bool[document.Nodes.Count];
-        var stack = new Stack<(int Node, Matrix4x4 Parent)>();
-        foreach (var root in Roots(document).Reverse())
-        {
-            stack.Push((root, Matrix4x4.Identity));
-        }
-
-        while (stack.Count > 0)
-        {
-            var (index, parent) = stack.Pop();
-            if (index < 0 || index >= visited.Length || visited[index])
-            {
-                continue;
-            }
-
-            visited[index] = true;
-            var node = document.Nodes[index];
-            var world = node.LocalTransform * parent;
-            if (node.Billboard is null && node.Visible && node.MeshIndex is { } mesh && mesh >= 0 &&
-                mesh < document.Meshes.Count)
-            {
-                foreach (var primitive in document.Meshes[mesh].Primitives)
-                {
-                    if (primitive.Purpose == ScenePrimitivePurpose.Render)
-                    {
-                        draws.Add((world, primitive));
-                    }
-                }
-            }
-
-            for (var i = node.Children.Count - 1; i >= 0; i--)
-            {
-                stack.Push((node.Children[i], world));
-            }
-        }
-
-        return draws;
-    }
-
-    private static IReadOnlyList<int> Roots(ModelDocument document)
-    {
-        if (document.DefaultSceneIndex >= 0 && document.DefaultSceneIndex < document.Scenes.Count)
-        {
-            return document.Scenes[document.DefaultSceneIndex].RootNodeIndices;
-        }
-
-        var children = new HashSet<int>(document.Nodes.SelectMany(static node => node.Children));
-        return Enumerable.Range(0, document.Nodes.Count).Where(index => !children.Contains(index)).ToList();
     }
 
     private static (double Lowest, double Highest) Range(double[] heights)
