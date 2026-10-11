@@ -10,7 +10,8 @@ namespace BethesdaMultitool;
 /// <remarks>The browser must await disposal before releasing its source lease. Each attachment creates one loader;
 /// source replacement never changes the decoder captured by an in-flight request. DDS/DDX thumbnails and movie
 /// posters persist through the application's one owner, <see cref="ApplicationThumbnailStorage" /> (shared with the
-/// Actors tab's tiles), under distinct recipes.</remarks>
+/// Actors tab's tiles), under distinct recipes. A movie above the poster ceiling is declined, not failed: its tile keeps
+/// the movie glyph and shows the reason.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
     private readonly ThumbnailLoader<AssetNode> _loader;
@@ -60,9 +61,16 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
             // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.
             node.ImageInfo = result.ImageInfo;
             // A movie's metadata travels with the content: Shared keeps it on the tile, which captions its duration.
-            return result.Thumbnail is { } image
-                ? new ThumbnailContent(new DecodedImage(image.Width, image.Height, image.Rgba),
-                    mediaMetadata: result.Media)
+            if (result.Thumbnail is { } image)
+            {
+                return new ThumbnailContent(new DecodedImage(image.Width, image.Height, image.Rgba),
+                    mediaMetadata: result.Media);
+            }
+
+            // A declined movie keeps its kind glyph (Shared's default declined glyph is the tile's no-artwork glyph)
+            // and shows its reason; any other asset without a picture shows the failure marker.
+            return result is { Declined: true, Diagnostic: { } reason }
+                ? ThumbnailContent.Declined(reason, mediaMetadata: result.Media)
                 : new ThumbnailContent(null,
                     [result.Diagnostic ?? DocumentText.Resource("AssetGallery_NoPreview")], result.Media);
         }, cancellationToken);

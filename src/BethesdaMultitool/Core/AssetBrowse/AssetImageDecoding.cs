@@ -22,7 +22,8 @@ internal static class AssetImageDecoding
 {
     /// <summary>
     ///     Decodes every frame of a picture node at its stored size, or returns null when the node has
-    ///     no picture in it: a kind this class cannot draw, missing bytes, or bytes this build cannot
+    ///     no picture in it: a kind that is not a picture (a movie included, which is never read here; its
+    ///     poster is <see cref="VideoPosterProducer" />'s), missing bytes, or bytes this build cannot
     ///     decode yet. A DDS/DDX texture yields one frame; a sprite yields every frame the pipeline
     ///     decodes, in its order, each sharing the decoder's own pixel array.
     ///     <para>
@@ -32,12 +33,14 @@ internal static class AssetImageDecoding
     ///     </para>
     /// </summary>
     /// <param name="session">The opened source the node belongs to.</param>
-    /// <param name="node">A texture or sprite leaf.</param>
+    /// <param name="node">A texture or sprite leaf; any other node returns null without being read.</param>
     internal static IReadOnlyList<AssetImageFrame>? TryDecodeFrames(AssetBrowseSession session, AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
-        if (!AssetThumbnailSource.CanRender(node))
+        // IsPicture, not CanRender: CanRender also admits movies for their posters, and a movie must not be read whole
+        // only to fail the sprite pipeline.
+        if (!AssetThumbnailSource.IsPicture(node))
         {
             return null;
         }
