@@ -307,7 +307,8 @@ public sealed partial class SingleFileTab
             var filterElapsed = Stopwatch.GetElapsedTime(filterStarted);
 
             _npcBrowserService = service;
-            ActorGallery?.Attach(service, CreateActorThumbnailSource(isDmp, selectedView, bsaPaths));
+            var tileSource = CreateActorThumbnailSource(isDmp, selectedView, bsaPaths);
+            ActorGallery?.Attach(service, tileSource.Identity, tileSource.Records);
             var publishStarted = Stopwatch.GetTimestamp();
             ApplyNpcListState(listState);
             UpdateNpcActorKindPresentation(_npcBrowser.ActorKind);
@@ -1322,10 +1323,11 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     States what the new actor service was built from, for the tile identity: the dump and its companion master, the
-    ///     selected load order, or the single plugin, plus the archive plans the service opened. Null refuses thumbnails.
+    ///     States what the new actor service was built from: the dump and its companion master, the selected load order,
+    ///     or the single plugin, plus the archive plans the service opened. The identity keys the session cache (null
+    ///     refuses thumbnails); the record files are the disk cache's, hashed in full in the background (plan slice A4).
     /// </summary>
-    private ActorThumbnailSourceIdentity? CreateActorThumbnailSource(bool isDmp,
+    private (ActorThumbnailSourceIdentity? Identity, ActorRecordSources Records) CreateActorThumbnailSource(bool isDmp,
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedView, BsaDiscoveryResult bsaPaths)
     {
         ActorThumbnailSourceKind kind;
@@ -1348,11 +1350,12 @@ public sealed partial class SingleFileTab
             sources = [_session.FilePath];
         }
 
-        return ActorThumbnailSourceIdentity.TryCreate(
+        var identity = ActorThumbnailSourceIdentity.TryCreate(
             kind,
             sources,
             bsaPaths.MeshPlan ?? AssetSourcePlan.FromPaths(bsaPaths.MeshesBsaPaths),
             bsaPaths.TexturePlan ?? AssetSourcePlan.FromPaths(bsaPaths.TexturesBsaPaths));
+        return (identity, ActorRecordSources.Capture(kind, sources));
     }
 
     /// <summary>Retires the thumbnail view after the tab released its actor service; awaited by tab teardown.</summary>

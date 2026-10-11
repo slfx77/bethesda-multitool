@@ -2,8 +2,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 
 /// <summary>
 ///     The full in-memory identity of one actor tile: what it is composed from, which actor, and how it is drawn. Two
-///     tiles share pixels exactly when their keys are equal. The disk cache (plan slice A4) builds its persistent key from
-///     this one plus content hashes; see <see cref="ActorThumbnailSourceIdentity" /> for what this key does not state.
+///     tiles share pixels exactly when their keys are equal. The disk cache (plan slice A4) never uses this key: it keys
+///     by content (<see cref="ActorTilePersistentKeys" />); see <see cref="ActorThumbnailSourceIdentity" /> for what this
+///     key does not state.
 /// </summary>
 internal sealed record ActorThumbnailKey
 {

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Vfs;
@@ -42,6 +43,10 @@ internal sealed class MeshArchiveSet : IDisposable
     // recomputing the (occasionally fuzzy) lookup for paths requested more than once.
     private readonly ConcurrentDictionary<string, DataFolderResolution> _resolveCache =
         new(StringComparer.OrdinalIgnoreCase);
+
+    // The flow-local observation scope, open only while a caller states what a composition looked up (actor tiles,
+    // plan slice A4); recording never changes a lookup's result.
+    private readonly AsyncLocal<MeshArchiveObservationScope?> _observations = new();
 
     private readonly DataFolderResolver _resolver;
     private readonly AssetSelectionSession _selection;
@@ -96,6 +101,16 @@ internal sealed class MeshArchiveSet : IDisposable
         plan.Mounts.Where(m => m.Kind == AssetMountKind.Archive).Select(m => m.Path).ToArray(),
         enableFuzzy, plan.Mounts.Any(m => m.Kind == AssetMountKind.LooseDirectory), pathRenames, plan);
 
+    /// <summary>
+    ///     Records, on the calling flow until the scope is disposed, the two lookups this set answers without a read
+    ///     receipt: <see cref="TryResolvePath" /> (an answer, no bytes) and <see cref="TryExtractFileBounded" /> (bytes
+    ///     read through the conversion resolver, recorded with their SHA-256). Every other read goes through the source
+    ///     plan's <see cref="Selection" /> and leaves a receipt there, so a caller that captures both can state everything
+    ///     a composition looked up.
+    /// </summary>
+    /// <returns>The scope; dispose it on the flow that opened it.</returns>
+    internal MeshArchiveObservationScope CaptureObservations() => new(_observations);
+
     public void Dispose()
     {
         _selection.Dispose();
@@ -145,22 +160,43 @@ internal sealed class MeshArchiveSet : IDisposable
     /// <param name="archivePath">The actual backing archive or loose-file path.</param>
     /// <param name="resolvedPath">The actual resolved virtual path.</param>
     /// <returns>False when the existing resolver finds no source.</returns>
+    /// <remarks>
+    ///     These reads leave no receipt in the source plan, so an open <see cref="CaptureObservations" /> scope records
+    ///     each one: the miss, the SHA-256 of the bytes returned, or the type of the exception thrown, which still
+    ///     propagates unchanged.
+    /// </remarks>
     internal bool TryExtractFileBounded(string virtualPath, int maximumBytes, out byte[] data,
         out string archivePath, out string resolvedPath)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
         var normalized = Normalize(virtualPath);
+        var observations = _observations.Value;
         var resolution = Resolve(normalized);
         if (resolution.Source is null)
         {
+            observations?.Add(new MeshArchiveObservation(MeshArchiveObservationKind.BoundedRead, normalized,
+                maximumBytes, MeshArchiveObservationOutcome.Missing));
             data = [];
             archivePath = string.Empty;
             resolvedPath = string.Empty;
             return false;
         }
-        data = ReadSourceBounded(resolution.Source, maximumBytes);
+
+        try
+        {
+            data = ReadSourceBounded(resolution.Source, maximumBytes);
+        }
+        catch (Exception failure) when (observations is not null)
+        {
+            observations.Add(new MeshArchiveObservation(MeshArchiveObservationKind.BoundedRead, normalized,
+                maximumBytes, MeshArchiveObservationOutcome.Failed, Failure: failure.GetType().Name));
+            throw;
+        }
+
         archivePath = ArchivePathOf(resolution.Source);
         resolvedPath = resolution.ResolvedPath ?? normalized;
+        observations?.Add(new MeshArchiveObservation(MeshArchiveObservationKind.BoundedRead, normalized, maximumBytes,
+            MeshArchiveObservationOutcome.Read, Convert.ToHexStringLower(SHA256.HashData(data))));
         return true;
     }
 
@@ -235,13 +271,17 @@ internal sealed class MeshArchiveSet : IDisposable
     /// <summary>
     ///     Resolves a virtual path WITHOUT reading bytes. Returns the backing archive path and the
     ///     resolved (possibly fuzzy-substituted) virtual path. Used by the inspect panel to show the
-    ///     fallback mesh a renamed prototype ref actually rendered from.
+    ///     fallback mesh a renamed prototype ref actually rendered from. A probe reads no bytes and so leaves no receipt;
+    ///     an open <see cref="CaptureObservations" /> scope records its answer.
     /// </summary>
     public bool TryResolvePath(string virtualPath, out string archivePath, out string resolvedPath)
     {
         var normalized = Normalize(virtualPath);
         var path = ResolveSelectedPath(normalized);
-        if (_selection.Probe(path).Selected is not { } selected)
+        var found = _selection.Probe(path).Selected;
+        _observations.Value?.Add(new MeshArchiveObservation(MeshArchiveObservationKind.PathProbe, normalized, 0,
+            found is null ? MeshArchiveObservationOutcome.Missing : MeshArchiveObservationOutcome.Present));
+        if (found is not { } selected)
         {
             archivePath = string.Empty;
             resolvedPath = string.Empty;

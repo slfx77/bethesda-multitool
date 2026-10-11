@@ -1,6 +1,5 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using Microsoft.UI.Dispatching;
-using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.WinUI.Images;
@@ -10,11 +9,10 @@ namespace BethesdaMultitool;
 /// <summary>Connects Bethesda's existing image, palette and movie decoders to Shared's bounded thumbnail worker and cache.</summary>
 /// <remarks>The browser must await disposal before releasing its source lease. Each attachment creates one loader;
 /// source replacement never changes the decoder captured by an in-flight request. DDS/DDX thumbnails and movie
-/// posters persist through the same application owner under distinct recipes.</remarks>
+/// posters persist through the application's one owner, <see cref="ApplicationThumbnailStorage" /> (shared with the
+/// Actors tab's tiles), under distinct recipes.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
-    // ApplicationThumbnailCache construction retains configuration only; opening occurs on the worker.
-    private static readonly ApplicationThumbnailCache PersistentThumbnails = new("BethesdaMultitool");
     private readonly ThumbnailLoader<AssetNode> _loader;
     private readonly DdsThumbnailProducer _persistentDds;
     private readonly VideoPosterProducer _videoPosters;
@@ -22,11 +20,14 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
     private readonly ThumbnailCacheObservation _observation;
     private bool _started;
 
-    /// <summary>Clears stored thumbnails through this application's existing shared owner, leaving previews and memory caches intact.</summary>
+    /// <summary>
+    ///     Clears stored thumbnails, posters and actor tiles (with their manifests) through the application's one owner,
+    ///     leaving previews and memory caches intact.
+    /// </summary>
     /// <param name="cancellationToken">Cancels admission and clearing between storage operations.</param>
     /// <returns>Whether clearing completed; ongoing producers may subsequently store new thumbnails.</returns>
     internal static bool ClearPersistentThumbnailCache(CancellationToken cancellationToken) =>
-        PersistentThumbnails.Clear(cancellationToken);
+        ApplicationThumbnailStorage.Clear(cancellationToken);
 
     /// <summary>Registers a new shared loader before any decoder work can start, preserving BMT's memory limits.</summary>
     /// <param name="dispatcher">The owning native presentation dispatcher.</param>
@@ -38,8 +39,8 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
     {
         _loader = new ThumbnailLoader<AssetNode>(dispatcher, cellPixels, deviceScale,
             maximumCacheEntries: 2048, maximumCacheBytes: 64L * 1024 * 1024);
-        _persistentDds = new DdsThumbnailProducer(PersistentThumbnails);
-        _videoPosters = new VideoPosterProducer(PersistentThumbnails);
+        _persistentDds = new DdsThumbnailProducer(ApplicationThumbnailStorage.Thumbnails);
+        _videoPosters = new VideoPosterProducer(ApplicationThumbnailStorage.Thumbnails);
         _deviceScale = deviceScale;
         _observation = observation;
         _observation.Attach(this, () => _loader.CacheStatistics, _loader.TrimCacheToBytes);

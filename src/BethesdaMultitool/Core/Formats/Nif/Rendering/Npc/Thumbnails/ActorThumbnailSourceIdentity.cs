@@ -12,14 +12,16 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 ///     <para>
 ///         This is the repository's stat-based admission rule for in-memory caches (<see cref="AssetCacheIdentity" />,
 ///         "payload hashes belong to actual-read receipts"). It is sound for one running session and never reads a
-///         master's bytes. It is NOT a persistence identity: the disk cache (plan slice A4) must add content hashes, and
-///         PersistentThumbnailKey refuses any source over 64 MiB, which both measured FalloutNV.esm copies exceed.
+///         master's bytes. It is NOT a persistence identity: the disk cache (plan slice A4) keys tiles by the records'
+///         full content (<see cref="ActorSourceContent" />) and by every input the composition stated
+///         (<see cref="ActorTileDependencySet" />), through <see cref="ActorTilePersistentKeys" />.
 ///     </para>
 ///     <para>
 ///         ⚠ A loose-directory mount carries no length or write time in its plan identity, so an edited loose file is not
 ///         seen here until the source is reopened. The actor service caches the same composition inputs for its own
-///         lifetime, so the tile and the 3D view still agree; A4 must refuse persistence for such plans or qualify them by
-///         the service's dependency receipts (NpcBrowserService.GetAssetCacheIdentity).
+///         lifetime, so the tile and the 3D view still agree. The disk cache persists such a mount only through read
+///         receipts: each loose file a composition read is stated by the SHA-256 of its bytes and verified again before
+///         its tile is served.
 ///     </para>
 /// </summary>
 internal sealed record ActorThumbnailSourceIdentity

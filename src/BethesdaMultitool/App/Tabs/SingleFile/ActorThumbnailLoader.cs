@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using Microsoft.UI.Dispatching;
 using Slfx77.Multitool.Core.Documents;
@@ -21,8 +22,13 @@ namespace BethesdaMultitool;
 ///     </para>
 ///     <para>
 ///         Each loader registers its own cache observation and completes it when it has drained, so a replacement loader
-///         never waits for its predecessor; while both exist the diagnostics show two rows. Disk persistence is plan slice
-///         A4 and is not done here.
+///         never waits for its predecessor; while both exist the diagnostics show two rows.
+///     </para>
+///     <para>
+///         Each loader also owns its open's <see cref="ActorTilePersistence" /> (plan slice A4): tiles are stored in, and
+///         served from, the application's shared thumbnail storage (<see cref="ApplicationThumbnailStorage" />, the owner
+///         the asset browser's loader uses too) under their full identity. The persistence is disposed after the worker
+///         has drained.
 ///     </para>
 /// </summary>
 internal sealed class ActorThumbnailLoader : IAsyncDisposable
@@ -45,6 +51,7 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     private readonly ThumbnailLoader<ActorThumbnailRequest> _loader;
     private readonly ThumbnailCacheObservation _observation;
     private readonly ActorTileScheduler<ActorThumbnailRequest> _scheduler;
+    private ActorTilePersistence? _persistence;
     private bool _started;
 
     /// <summary>Registers the worker's cache with the memory-pressure registry before any composition can start.</summary>
@@ -62,17 +69,27 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         _observation.Attach(this, () => _loader.CacheStatistics, _loader.TrimCacheToBytes);
     }
 
-    /// <summary>Starts the one session this loader serves; the producer's service must outlive the loader's drain.</summary>
-    /// <param name="producer">The tile producer over the current actor service.</param>
-    internal void BeginSession(IActorTileProducer producer)
+    /// <summary>
+    ///     Starts the one session this loader serves: the CPU producer over the actor service, through the open's disk
+    ///     cache. The service must outlive the loader's drain.
+    /// </summary>
+    /// <param name="service">The Actors tab's actor service.</param>
+    /// <param name="recipe">How every tile of this session is drawn.</param>
+    /// <param name="records">The record files the service was built from, as stated when it was attached.</param>
+    internal void BeginSession(NpcBrowserService service, ActorThumbnailRecipe recipe, ActorRecordSources records)
     {
-        ArgumentNullException.ThrowIfNull(producer);
+        ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(records);
         if (_started)
         {
             throw new InvalidOperationException("An actor thumbnail loader serves exactly one actor service.");
         }
 
         _started = true;
+        var composer = new NpcBrowserSpriteComposer(service);
+        _persistence = ActorTilePersistence.Begin(records, composer.DependencyRefusal, recipe,
+            ApplicationThumbnailStorage.Thumbnails, ApplicationThumbnailStorage.ActorTileManifests);
+        var producer = new NpcSpriteActorTileProducer(composer, recipe, _persistence);
 
         // Disposal cancels the session itself (ThumbnailSession.DisposeAsync), so no separate retirement token is needed.
         _loader.BeginContentSession((request, _, token) => Decode(producer, request, token), CancellationToken.None);
@@ -93,14 +110,29 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         return _scheduler.AbandonWhere(isUnwanted);
     }
 
-    /// <summary>Cancels and drains the worker, then completes the cache observation; the service may be released after.</summary>
+    /// <summary>
+    ///     Cancels and drains the worker, stops the open's background hashing, then completes the cache observation; the
+    ///     service may be released after.
+    /// </summary>
     /// <returns>
     ///     Completion of the drain, resumed on the caller's context as the asset browser's loader does. A failed drain
     ///     leaves the observation registered and rethrows.
     /// </returns>
     public async ValueTask DisposeAsync()
     {
-        await _loader.DisposeAsync();
+        try
+        {
+            await _loader.DisposeAsync();
+        }
+        finally
+        {
+            if (_persistence is { } persistence)
+            {
+                persistence.Dispose();
+                Logger.Instance.Info("[ActorGallery] tile disk cache {0}.", persistence.Describe());
+            }
+        }
+
         _observation.CompleteRetirement(this);
         _observation.CompleteBrowserRetirement();
     }

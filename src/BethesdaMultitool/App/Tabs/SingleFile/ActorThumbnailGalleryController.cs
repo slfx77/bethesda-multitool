@@ -16,8 +16,8 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     The Actors tab's thumbnail view (plan slice A3; owner decisions OD-1 and OD-2 as recommended): the rows NpcListView
-///     shows, in its order and under its filters, as head tiles drawn on the CPU. A collaborator of SingleFileTab rather
-///     than another partial of it.
+///     shows, in its order and under its filters, as tiles drawn on the CPU: NPC heads, and since plan slice A7 whole
+///     creatures. A collaborator of SingleFileTab rather than another partial of it.
 ///     <list type="bullet">
 ///         <item>
 ///             NpcListView stays the selection owner: a tile selection selects the list row, which loads the 3D view
@@ -128,9 +128,13 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     /// <summary>Starts drawing tiles for a newly created actor service.</summary>
     /// <param name="service">The service the tab now owns; it must outlive the task <see cref="Detach" /> returns.</param>
     /// <param name="source">The stated sources of that service, or null when they cannot be stated (no thumbnails).</param>
-    internal void Attach(NpcBrowserService service, ActorThumbnailSourceIdentity? source)
+    /// <param name="records">
+    ///     The same record files, stated for the disk cache (plan slice A4), which hashes them in full in the background.
+    /// </param>
+    internal void Attach(NpcBrowserService service, ActorThumbnailSourceIdentity? source, ActorRecordSources records)
     {
         ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(records);
         if (_disposal is not null)
         {
             return;
@@ -156,7 +160,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         var loader = new ActorThumbnailLoader(_gallery.DispatcherQueue, scale, _scheduler);
         try
         {
-            loader.BeginSession(new NpcSpriteActorTileProducer(service, recipe));
+            loader.BeginSession(service, recipe, records);
         }
         catch
         {
