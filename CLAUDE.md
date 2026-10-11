@@ -992,7 +992,14 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     alone verifies only 9/54 PS2 and 14/53 Xbox, not the plan's 15), the pack by <long>.tex, else by the world's cell table.
 #     PS2 54 levels load, Xbox 53 (LAB_2b: "the Xbox disc ships no world"); ALL.DDF is the master table (85 level records), not a
 #     level. BosWorldFile validates every offset; the region census is clean on all 54 + 53 worlds (spec 3.2 order).
-#     RealAssetPaths.Consoles.BrotherhoodOfSteelPs2Build() resolves the PS2 tree. Next: S2 (PS2 VIF geometry) onward.
+#     RealAssetPaths.Consoles.BrotherhoodOfSteelPs2Build() resolves the PS2 tree.
+#     S2 landed: BosVifStream (VIF1 walk), BosVifBatch (the VU double buffer read BY ADDRESS: a batch's input below 0x80, its
+#     UVs at 0x81 + NREG x slot after its MSCAL), BosStripAssembler (spec 6.4 slot replay; counts undefined slots, never
+#     throws), BosElementPlacement (rule 5.1): 64,919 PS2 batches all fill, 80,212/80,213 elements in their box (BAR 22 the
+#     misfit). ⚠ Retail cannot tell copy-then-place or both-sources-first from their rivals; only the synthetic tests pin them.
+#     S3 landed: BosWorldTexturePack (a chunk per cell, K at +0, descriptors 0x40/+0x10 PS2, 0x38/+0x08 Xbox, an element's
+#     own +0x34 cell and +0x30 offset) + BosWorldTextureCodec; ⚠ a palette block stores 18 first-index but 17 largest-code
+#     entries (spec 9.5 corrected); every PS2 (79,449) and Xbox (76,342) descriptor decodes. Next: S4 (the PS2 scene reader).
 # stats/list/show also accept a classic INSTALL DIRECTORY (those games have no single plugin
 #   file). Arena synthesizes ATPL (TEMPLATE.DAT strings), AINF (.INF level definitions),
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
