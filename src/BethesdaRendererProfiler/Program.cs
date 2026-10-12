@@ -126,6 +126,11 @@ public static class Program
         {
             EnvironmentVariables.Set(EnvironmentVariables.Viewer.GpuTimestamps, EnvironmentVariables.Enabled);
         }
+
+        if (options.TraceInheritedState)
+        {
+            EnvironmentVariables.Set(EnvironmentVariables.Viewer.InheritedStateTrace, EnvironmentVariables.Enabled);
+        }
     }
 
     private static void ConfigureLogger(RendererProfilerOptions options)
@@ -204,6 +209,8 @@ public static class Program
                     ["referencePipelineStatistics"] =
                         EnvironmentVariables.Get(
                             EnvironmentVariables.Viewer.ReferencePipelineStatistics),
+                    ["inheritedStateTrace"] =
+                        EnvironmentVariables.Get(EnvironmentVariables.Viewer.InheritedStateTrace),
                     ["shadowComparisonPcf"] =
                         EnvironmentVariables.Get(EnvironmentVariables.Viewer.ShadowComparisonPcf)
                 });

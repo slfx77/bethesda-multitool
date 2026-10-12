@@ -160,6 +160,33 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     public bool OmitsFo4SplineShadows => _omitFo4SplineShadows;
 
+    // Inherited-state trace (R1 instrument C0.3c): read-only views of the per-call state a render body inherits
+    // from the body before it. Nothing reads them unless FALLOUT_VIEWER_INHERITED_STATE_TRACE=1.
+
+    /// <summary>The SpeedTree leaf-card right axis the next draw uses (W is the leaf-lighting strength).</summary>
+    internal Vector4 LeafBillboardRight => _leafBillboardRight;
+
+    /// <summary>The SpeedTree leaf-card up axis the next draw uses.</summary>
+    internal Vector4 LeafBillboardUp => _leafBillboardUp;
+
+    /// <summary>The transparency-routing flag batches are built under (<see cref="SetTransparencyStreamActive" />).</summary>
+    internal bool TransparencyStreamActive => _transparencyStreamActive;
+
+    /// <summary>True while the sun-shadow caster capture is armed (<see cref="ArmShadowCapture" />).</summary>
+    internal bool ShadowCaptureArmed => _shadowCaptureArmed;
+
+    /// <summary>True when the pinned capture wind rig drives animation instead of the live one.</summary>
+    internal bool CaptureWindActive => _captureWindActive;
+
+    /// <summary>The reference animation clock, in seconds.</summary>
+    internal double AnimationClockSeconds => _animationClockSeconds;
+
+    /// <summary>The scene-depth SRV of the deferred blended pass (<see cref="SetSceneDepth" />).</summary>
+    internal uint DeferredSceneDepthIndex => _deferredSceneDepthIndex;
+
+    /// <summary>The sample count of <see cref="DeferredSceneDepthIndex" />; 0 when none is bound.</summary>
+    internal int DeferredSceneDepthSampleCount => _deferredSceneDepthSampleCount;
+
     // Shadow-only caster ring (world units; 0 = off): frustum-rejected refs within it are kept as
     // casters for the shadow replay. Cached with the cull survivors (see _cachedShadowOnlyCasters).
     private float _shadowCasterRingRadius;

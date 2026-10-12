@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -42,6 +43,10 @@ public sealed partial class WorldView3DControl
         if (worldMaxX <= worldMinX || worldMaxY <= worldMinY) return null;
         if (pixelWidth <= 0 || pixelHeight <= 0) return null;
         ct.ThrowIfCancellationRequested();
+        if (InheritedStateTrace.IsEnabled)
+        {
+            TraceInheritedState(InheritedStateTracePass.TopDown, InheritedStateTracePhase.Enter);
+        }
 
         // Sync the 3D control's active view to what the 2D map is showing (the 3D view picks its own
         // initial view independently). Switching reloads the renderers' cells, so the overlay matches
@@ -302,6 +307,11 @@ public sealed partial class WorldView3DControl
                     // makes settled overlay renders pixel-stable. No restore needed: the live frame
                     // renders through the null-time overloads, which fall back to the live clock.
                     _water.RenderAtTime(viewProj, cylinder, default, 0f, isPerspectiveProjection: false);
+                }
+
+                if (InheritedStateTrace.IsEnabled)
+                {
+                    TraceInheritedState(InheritedStateTracePass.TopDown, InheritedStateTracePhase.Exit);
                 }
 
                 target.RecordReadback(recorder);

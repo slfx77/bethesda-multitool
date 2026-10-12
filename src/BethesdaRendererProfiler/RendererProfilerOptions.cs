@@ -71,6 +71,13 @@ internal sealed record RendererProfilerOptions
     internal int CaptureExportCells { get; init; } = 1;
 
     /// <summary>
+    ///     Write the inherited-state trace: every World-tab render body (live, capture, top-down, export) records the
+    ///     renderer state it inherits from the previous body as <c>inherited-state</c> trace events. Sets
+    ///     <c>FALLOUT_VIEWER_INHERITED_STATE_TRACE=1</c> in-process. Reads only, so no pixel changes.
+    /// </summary>
+    internal bool TraceInheritedState { get; init; }
+
+    /// <summary>
     ///     Optional live-profile warm-up gate. When set, frame aggregates, stalls and GPU rows stay
     ///     outside the scored window until the rendered scene reaches the existing clean, stable
     ///     streaming fixpoint. The timeout is deliberately opt-in because some diagnostic sessions
@@ -477,6 +484,9 @@ internal sealed record RendererProfilerOptions
                                       Export-tile direction quadrant (the Export tab's Direction). Default 0.
           --capture-export-scale <f>  Export-tile scale, at most 4 (1 = a standing figure 64 px tall). Default 1.
           --capture-export-cells <n>  Cells per side of the export window around the camera, 1 to 8. Default 1.
+          --trace-inherited-state     Trace the renderer state each render body (live, capture, top-down,
+                                      export) inherits, as inherited-state events. Sets
+                                      FALLOUT_VIEWER_INHERITED_STATE_TRACE=1. Reads only.
           --scenario <name>           Run a deterministic same-process acceptance scenario and exit.
                                       Names: fnv-water-night-matrix, fnv-water001-synthetic,
                                       fnv-cloud-motion, fnv-celestial, fnv-prospector-neon-bloom, fnv-sunlight-dimmer,
@@ -595,6 +605,7 @@ internal sealed record RendererProfilerOptions
         var captureExportDirection = 0;
         var captureExportScale = 1f;
         var captureExportCells = 1;
+        var traceInheritedState = false;
         int? profileSettleTimeoutSeconds = null;
         var cameraMotion = RendererCameraMotionKind.Static;
         var cameraSpeed = 2048f;
@@ -782,6 +793,10 @@ internal sealed record RendererProfilerOptions
                     }
 
                     captureExportSettingSpecified = true;
+                    break;
+
+                case "--trace-inherited-state":
+                    traceInheritedState = true;
                     break;
 
                 case "--profile-settle-timeout-seconds":
@@ -1628,6 +1643,7 @@ internal sealed record RendererProfilerOptions
             CaptureExportDirection = captureExportDirection,
             CaptureExportScale = captureExportScale,
             CaptureExportCells = captureExportCells,
+            TraceInheritedState = traceInheritedState,
             ProfileSettleTimeoutSeconds = profileSettleTimeoutSeconds,
             // An explicit worldspace is a complete scene selection. Do not silently follow it with
             // the profiler's historical FNV-heavy default, which scans/materializes the selected

@@ -347,6 +347,14 @@ internal static class EnvironmentVariables
         public const string ShadowComparisonPcf = "FALLOUT_VIEWER_SHADOW_COMPARISON_PCF";
 
         /// <summary>
+        ///     Diagnostic-only inherited-state trace (R1 instrument C0.3c): each World-tab render body (live,
+        ///     capture, top-down, export) writes the renderer state it inherits from the previous body as
+        ///     <c>inherited-state</c> profiler-trace events. Unset/0 runs none of it; "1" only reads state, so no
+        ///     pixel changes. BethesdaRendererProfiler <c>--trace-inherited-state</c> sets it in-process.
+        /// </summary>
+        public const string InheritedStateTrace = "FALLOUT_VIEWER_INHERITED_STATE_TRACE";
+
+        /// <summary>
         ///     Mip chain on the FNV water noise-normal prepass target (default ON). The
         ///     authored NNAM DDS the retail shader samples ships with mips; the recovered prepass
         ///     regenerates mip 0 every frame, and sampling it mipless at the macro tile turns grazing
