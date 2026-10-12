@@ -90,7 +90,8 @@ internal static class SceneCommand
     {
         return new Option<string?>("--game")
         {
-            Description = "The game whose world units apply (battlespire for a BS6 level); auto or omitted means the " +
+            Description = "The game whose world units apply (battlespire for a BS6 level, bos for a Brotherhood of Steel " +
+                          "level); auto or omitted means the " +
                           "scene's own game (a classic install the input sits in is detected)"
         };
     }
@@ -315,10 +316,11 @@ internal static class SceneCommand
     {
         var input = new Argument<string>("input")
         {
-            Description = "A scene file (a Battlespire .BS6 level), or a container (" +
-                          BethesdaModelWorkflow.ArchiveKinds + ") with --entry"
+            Description = "A scene file (a Battlespire .BS6 level, a Brotherhood of Steel level .DDF), or a container (" +
+                          BethesdaSceneWorkflow.ContainerKinds + ") with --entry"
         };
-        var entry = MeshCommand.CreateEntryOption("The scene's path inside a container input (for example L8.BS6)");
+        var entry = MeshCommand.CreateEntryOption(
+            "The scene's path inside a container input (for example L8.BS6, or DATA/C1/BAR/BAR.DDF in a disc image)");
         var game = CreateGameOption();
         var dataRoot = CreateDataRootOption();
         var json = new Option<bool>("--json") { Description = "Write the invariant model information JSON" };
@@ -345,8 +347,8 @@ internal static class SceneCommand
     {
         var input = new Argument<string>("input")
         {
-            Description = "A scene file, a directory of scenes, or a container (" + BethesdaModelWorkflow.ArchiveKinds +
-                          ") with --entry or --all"
+            Description = "A scene file, a directory of scenes, or a container (" + BethesdaSceneWorkflow.ContainerKinds +
+                          ") with --entry or --all (a disc image takes --entry only)"
         };
         var output = new Argument<string>("output_path")
         {

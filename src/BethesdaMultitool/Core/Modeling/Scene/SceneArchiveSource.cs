@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
 
 namespace BethesdaMultitool.Core.Modeling.Scene;
@@ -7,7 +8,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 /// <summary>
 ///     Owns the ordinary BMT archive source while bounding extraction before Shared probes or estimates a scene.
 ///     The stream-level reader bound alone is too late for compressed entries, whose source opens materialize bytes.
-///     S1 uses the Battlespire level bound; future scene readers must supply their own reviewed source bound.
+///     S1 uses the Battlespire level bound; future scene readers must supply their own reviewed source bound. Since slice
+///     S4 of the BoS level plan a disc image (<see cref="SceneDiscImage" />) opens with the Brotherhood of Steel level
+///     file's 1 MiB bound, and its clumps, which are far larger, are served by the level's own companion source through
+///     <see cref="FileSystem" />, never through this bounded source.
 /// </summary>
 internal sealed class SceneArchiveSource : IAssetSource, IClassicContainerFactsSource
 {
@@ -33,6 +37,20 @@ internal sealed class SceneArchiveSource : IAssetSource, IClassicContainerFactsS
 
     /// <inheritdoc />
     public StringComparer PathComparer => _source.PathComparer;
+
+    /// <summary>
+    ///     The archive's file system, which the Brotherhood of Steel companion source reads level clumps through with its
+    ///     own bound; borrowed, and valid until this source is disposed.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The source has been disposed.</exception>
+    internal IGameFileSystem FileSystem
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _source.Session.FileSystem;
+        }
+    }
 
     /// <inheritdoc />
     public IAsyncEnumerable<AssetEntry> EnumerateAsync(string? prefix = null,
