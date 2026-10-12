@@ -100,7 +100,8 @@ public sealed class WaterHardwareOcclusionSourceContractTests
     public void HostsBindTheReadOnlyDsvWhileWaterSamplesDepth()
     {
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
-        var liveBranch = SourceContract.Extract(frame, "if (waterUsesDepth)", "visibleWater = _showWater");
+        // R1 C1: the live water gate reads LiveFrameInputs.
+        var liveBranch = SourceContract.Extract(frame, "if (waterUsesDepth)", "visibleWater = inputs.ShowWater");
         Assert.Contains("cmd.OMSetRenderTargets(sceneRtv, surface.ReadOnlyDepthStencilView);",
             liveBranch, StringComparison.Ordinal);
 

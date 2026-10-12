@@ -331,9 +331,10 @@ public sealed partial class WorldView3DControl
     ///     Selects the current camera CELL's XCWT material for the games whose retail data authors
     ///     per-cell overrides, falling back to WRLD NAM2 when that override is absent or unresolved.
     ///     Only the material binding changes when the selected WATR changes; water instances and
-    ///     their spatial index remain resident.
+    ///     their spatial index remain resident. <paramref name="world" /> is the calling render body's
+    ///     once-resolved world context (R1 C1), which supplies the exterior picker's worldspace.
     /// </summary>
-    private void RefreshWaterAppearanceForCurrentCell(bool force = false)
+    private void RefreshWaterAppearanceForCurrentCell(FrameWorldContext world, bool force = false)
     {
         // FO3 parity 2026-08-10: widened from FNV-only. Starfield parity 2026-08-31: retail has six
         // authored CELL XCWT overrides, including New Atlantis where WRLD NAM2 is absent. Before
@@ -352,7 +353,7 @@ public sealed partial class WorldView3DControl
         }
 
         var cellContext = CurrentImageSpaceCellContext();
-        var worldspace = _selectedInterior is null ? CurrentSelectedExteriorWorldspace() : null;
+        var worldspace = _selectedInterior is null ? world.SelectedExteriorWorldspace : null;
         var selection = WaterAppearanceSelectionResolver.Resolve(
             cellContext.Cell,
             worldspace,

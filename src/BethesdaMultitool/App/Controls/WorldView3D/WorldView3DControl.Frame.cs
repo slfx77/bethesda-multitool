@@ -382,12 +382,16 @@ public sealed partial class WorldView3DControl
         var deltaSeconds = (float)Stopwatch.GetElapsedTime(_lastFrameStartTimestamp, now).TotalSeconds;
         _lastFrameStartTimestamp = now;
 
+        // The world this frame draws, read once from the worldspace picker (R1 C1): the tonemap below and
+        // every frame-path helper in the body take it instead of re-reading WorldspaceComboBox.
+        var world = ResolveFrameWorldContext();
+
         // Per-frame refresh is a cheap struct assignment; keeps the tonemap operator in lockstep with
         // interior/exterior + worldspace switches without invalidation bookkeeping. Classic modes use
         // AdaptFactor as their recovered single ADAPT weight. EngineSkyrim instead carries retail's
         // slow factor there and its fast factor in AdaptFactorFast.
         var tonemap = Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings
-            .ResolvePerFrameAdaptation(ResolveTonemapSettings(), deltaSeconds);
+            .ResolvePerFrameAdaptation(ResolveTonemapSettings(world), deltaSeconds);
 
         _surface12.TonemapSettings = tonemap;
         // Record the RAW timestep for the frame profiler before clamping: the clamp would hide
@@ -403,9 +407,17 @@ public sealed partial class WorldView3DControl
         _controller.Update(deltaSeconds);
         _lastControllerUpdateMilliseconds = ElapsedMilliseconds(controllerStarted);
 
+        // The UI work the body hands back (R1 C1). Declared outside the try so a frame that throws
+        // part-way still publishes the parts it reached, as when the body wrote that UI itself.
+        var frameResult = default(LiveFrameResult);
         try
         {
-            RenderFrameD3D12(tonemap);
+            // Read once, on this UI thread, right before the body: the environment wind seed (first
+            // frame only) and every field and XAML value the body reads. The body reads no XAML.
+            SeedWindOverrideFromEnvironmentOnce();
+            var frameInputs = ReadLiveFrameInputs(world, tonemap);
+            RenderFrameD3D12(in frameInputs, ref frameResult);
+            PublishLiveFrameResult(ref frameResult);
             CompletePendingReferenceFrame();
             _consecutiveRenderFailures = 0;
             // After the frame: the reference renderer's heatmap scan is now current, so the
@@ -415,6 +427,18 @@ public sealed partial class WorldView3DControl
         }
         catch (Exception ex)
         {
+            // The wind display, HUD and pacing sample the frame reached before it threw still land, as
+            // they did when the body wrote them itself; a UI failure must not escape the render callback.
+            try
+            {
+                PublishLiveFrameResult(ref frameResult);
+            }
+            catch (Exception publishEx)
+            {
+                Log.Warn("WorldView3DControl: failed to publish the failed frame's UI state: {0}",
+                    publishEx.Message);
+            }
+
             // A recording failure before EndFrame has not changed GPU resource states. Discard the
             // one-shot water refraction-snapshot CPU state and close (without submitting) the open command list so the
             // next CompositionTarget tick can BeginFrame on the same slot. The scoped water recovery
@@ -476,6 +500,107 @@ public sealed partial class WorldView3DControl
     }
 
     /// <summary>
+    ///     Seeds the wind override from <c>FALLOUT_VIEWER_SPT_WIND</c> on the first rendered frame and
+    ///     reflects it in the lighting panel. Lifted out of <see cref="RenderFrameD3D12" /> by R1 cut C1 so
+    ///     the body reads no XAML; it still runs on that first frame, inside the frame's failure handling,
+    ///     before anything reads <c>_windStrength</c>.
+    /// </summary>
+    private void SeedWindOverrideFromEnvironmentOnce()
+    {
+        if (_windEnvChecked) return;
+        _windEnvChecked = true;
+        var envWind = ParseWindStrength();
+        if (envWind is not null)
+        {
+            _windStrength = Math.Clamp(envWind.Value, 0f, 1f);
+            LightingPanel.SeedWindOverride(_windStrength.Value); // reflect in the Weather section UI
+        }
+    }
+
+    /// <summary>
+    ///     Reads, once and on the UI thread, everything <see cref="RenderFrameD3D12" /> reads from the
+    ///     control's fields and XAML (R1 cut C1): the camera and layer state after this frame's controller
+    ///     update, the render panel's composition scale and the Export tab's framing preview. The framing
+    ///     edge list is rebuilt here, under the condition the body used to rebuild it under (the overlay
+    ///     draws this frame), because the rebuild reads the Export panel's projection, direction and tiling.
+    /// </summary>
+    private LiveFrameInputs ReadLiveFrameInputs(FrameWorldContext world, GpuTonemapSettings tonemap)
+    {
+        var exportFramingVisible = ExportFramingVisible;
+        if (exportFramingVisible && _exportFraming is not null)
+        {
+            EnsureExportFramingLines();
+        }
+
+        return new LiveFrameInputs(
+            Tonemap: tonemap,
+            World: world,
+            Projection: _projectionMode,
+            AzimuthDegrees: _azimuthDeg,
+            ProjectionFocus: _projectionFocus,
+            CameraPosition: _camera.Position,
+            CameraForward: _camera.Forward,
+            CameraFovYRadians: _camera.FovYRadians,
+            CameraNearPlane: _camera.NearPlane,
+            RenderDistance: _renderDistance,
+            CellSize: _cellSize,
+            ShowTerrain: _showTerrain,
+            ShowReferences: _showReferences,
+            ShowWater: _showWater,
+            ShowSky: _showSky,
+            ShowLighting: _showLighting,
+            ShowShadows: _showShadows,
+            ShowWireframe: _showWireframe,
+            ShowNavMesh: _showNavMesh,
+            ShowCollision: _showCollision,
+            WaterReflectionActive: WaterReflectionActive,
+            HdrGuiActive: HdrGuiActive,
+            IsInterior: _selectedInterior is not null,
+            Game: _data?.Game ?? Core.Games.BethesdaGame.Unknown,
+            GameHour: _gameHour,
+            WindStrength: _windStrength,
+            WindClockSeconds: _windClockSeconds,
+            HiddenCategories: _hiddenCategories,
+            CompositionScaleX: RenderPanel.CompositionScaleX,
+            CompositionScaleY: RenderPanel.CompositionScaleY,
+            ExportFramingVisible: exportFramingVisible,
+            ExportFramingLines: _exportFramingLines,
+            ControllerMilliseconds: _lastControllerUpdateMilliseconds,
+            RawDeltaSeconds: _lastDeltaSeconds);
+    }
+
+    /// <summary>
+    ///     Applies the UI work a live frame handed back (R1 cut C1): the weather-driven wind speed on the
+    ///     lighting panel's slider, the HUD, then the frame's pacing sample, in the order the body used to
+    ///     make them (the HUD reads the pacing window before this frame's sample joins it). The result is
+    ///     cleared first, so publishing again on the failure path repeats nothing.
+    /// </summary>
+    private void PublishLiveFrameResult(ref LiveFrameResult result)
+    {
+        var published = result;
+        result = default;
+        if (published.WindSpeedDisplay is { } windSpeedDisplay)
+        {
+            // In auto mode, keep the (disabled) wind slider showing the weather-driven value. The panel
+            // never raises events for display updates.
+            LightingPanel.SetWindSpeedDisplay(windSpeedDisplay);
+        }
+
+        if (published.HudReady)
+        {
+            UpdateHud(published.HudVisibleCells, published.HudTotalCells, published.HudVisibleWater,
+                published.HudVisibleReferences, published.HudVisibleNavMesh);
+        }
+
+        if (published.PacingMilliseconds is { } pacingMilliseconds)
+        {
+            // Feed the pacing window unconditionally: the HUD reads it whether or not profile logging is
+            // on, and it is the only place total frame time reaches the screen.
+            _performanceSampler.Add(pacingMilliseconds);
+        }
+    }
+
+    /// <summary>
     ///     D3D12 live-render path. The shared backend binds the swap chain, root signature,
     ///     descriptor heaps, and per-frame allocators once, then each renderer records its
     ///     own terrain/reference/wireframe draws into the same command list.
@@ -492,7 +617,8 @@ public sealed partial class WorldView3DControl
     // composite. Off ⇒ the shader's flat legacy shade. The live perspective path leaves it true so
     // the lighting toggle (the 8 key) still drives the 3D view.
     private void BindAtmosphereConstants(
-        Vortice.Direct3D12.ID3D12GraphicsCommandList cmd, int frameIndex, bool enableFog = true,
+        Vortice.Direct3D12.ID3D12GraphicsCommandList cmd, int frameIndex, FrameWorldContext world,
+        bool enableFog = true,
         bool enableLighting = true, bool cameraRelative = false, Vector3? shadingCameraPosOverride = null,
         float? gameHourOverride = null, Vector3? cameraOriginOverride = null, bool enableShadows = true,
         VisibilityCylinder? lightVisibility = null, GpuTonemapSettings? tonemapOverride = null,
@@ -510,7 +636,7 @@ public sealed partial class WorldView3DControl
         // schedule slot). Overridden hours (top-down overlay) legitimately re-evaluate the shared
         // store — capture-equals-live requires the capture's hour to drive the same state machine.
         _dayNightStates.Apply(_data?.DayNightSchedule, gameHour);
-        var resolved = ResolveSceneAtmosphere(gameHour, lightingOn);
+        var resolved = ResolveSceneAtmosphere(world, gameHour, lightingOn);
         // Stash the frame's directional-light direction for the frame-end shadow pass (the map is
         // fitted around this direction; see RecordSunShadowPass).
         _lastResolvedSunDirection = resolved.SunWorldDirection;
@@ -552,7 +678,7 @@ public sealed partial class WorldView3DControl
         // uCameraOrigin.w = the active imagespace's EmissiveMult (hdrData[3], scene-pass emissive
         // brightness). Keyed off the same per-game resolution the display pass uses so the two stay
         // consistent.
-        var tonemap = tonemapOverride ?? ResolveTonemapSettings();
+        var tonemap = tonemapOverride ?? ResolveTonemapSettings(world);
         var hdrActive = HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0";
         var game = _data?.Game ?? Core.Games.BethesdaGame.Unknown;
         var sceneSunlightScale = GpuTonemapSettings.ResolveSceneSunlightScale(
@@ -1049,7 +1175,7 @@ public sealed partial class WorldView3DControl
         }
     }
 
-    private void RenderFrameD3D12(GpuTonemapSettings tonemap)
+    private void RenderFrameD3D12(in LiveFrameInputs inputs, ref LiveFrameResult result)
     {
         var frameNumber = ++_profileFrameIndex;
         var frameStarted = StartProfileTimestamp();
@@ -1116,7 +1242,7 @@ public sealed partial class WorldView3DControl
         segmentStarted = StartProfileTimestamp();
         // Camera and visibility cylinder share the same projection inputs so their visible-cell sets agree.
         var aspect = surface.Width / (float)surface.Height;
-        var projectionActive = ProjectionActive;
+        var projectionActive = inputs.ProjectionActive;
         Matrix4x4 viewProjAbsolute, viewProjScene;
         // Translation-free view-projection for the sky dome (camera at the origin). The dome is centered
         // on the camera and rendered with domeCenter = 0, so the large camera world coordinates never
@@ -1148,8 +1274,8 @@ public sealed partial class WorldView3DControl
             // first; the ortho scene overwrites it wherever geometry exists, leaving the gradient +
             // clouds + sun/moon as the backdrop. The far plane just needs to clear the fixed-radius
             // dome (12k) — scene clipping is untouched (the scene uses viewProjScene).
-            var skyElevation = OrthoViewProjBuilder.ElevationDegFor(_projectionMode);
-            var skyForward = -OrthoViewProjBuilder.EyeDirection(_azimuthDeg, skyElevation);
+            var skyElevation = OrthoViewProjBuilder.ElevationDegFor(inputs.Projection);
+            var skyForward = -OrthoViewProjBuilder.EyeDirection(inputs.AzimuthDegrees, skyElevation);
             var (_, skyUp) = ProjectionCameraBasis();
             _camera.FarPlane = OrthoSkyFarPlane;
             viewProjSky = Matrix4x4.CreateLookAt(Vector3.Zero, skyForward, skyUp)
@@ -1163,8 +1289,8 @@ public sealed partial class WorldView3DControl
             // any altitude/tilt (this was the horizon-cutoff bug — far plane == render distance). The
             // farthest loaded point is within _renderDistance horizontally and |Z| vertically of the
             // camera, so cover that plus a couple cells of slack. Reversed-Z keeps precision at range.
-            _camera.FarPlane = _renderDistance * 2f + MathF.Abs(_camera.Position.Z)
-                                                    + 2f * _cellSize;
+            _camera.FarPlane = inputs.RenderDistance * 2f + MathF.Abs(inputs.CameraPosition.Z)
+                                                    + 2f * inputs.CellSize;
             var proj = _camera.GetProjectionMatrix(aspect);
             // Camera-relative rendering (default on; FALLOUT_VIEWER_CAMERA_RELATIVE=0 disables). The
             // ABSOLUTE viewProj drives sky + debug overlays (their geometry stays in world space and they
@@ -1175,14 +1301,14 @@ public sealed partial class WorldView3DControl
             // the scene viewProj == the absolute one and CameraOrigin == 0, i.e. bit-identical to before.
             cameraRelative = CameraRelativeSceneRendering;
             viewProjAbsolute = _camera.GetViewMatrix() * proj;
-            sceneRenderOrigin = cameraRelative ? SnapToRenderOriginGrid(_camera.Position) : Vector3.Zero;
+            sceneRenderOrigin = cameraRelative ? SnapToRenderOriginGrid(inputs.CameraPosition) : Vector3.Zero;
             viewProjScene = cameraRelative
                 ? _camera.GetViewMatrixRelativeTo(sceneRenderOrigin) * proj
                 : viewProjAbsolute;
             // Sky ALWAYS uses the translation-free view (independent of the camera-relative scene toggle):
             // the dome is camera-centered, so its only correct frame is one with the camera at the origin.
             viewProjSky = _camera.GetViewMatrixCameraRelative() * proj;
-            cylinder = new VisibilityCylinder(_camera.Position, _renderDistance);
+            cylinder = new VisibilityCylinder(inputs.CameraPosition, inputs.RenderDistance);
         }
 
         var cameraMs = ElapsedMilliseconds(segmentStarted);
@@ -1206,39 +1332,28 @@ public sealed partial class WorldView3DControl
         // SpeedTree leaf wind (model recovered from STLEAF/STB shaders + BSTreeManager::UpdateWindMatrices).
         // Engine-faithful default: S = the ACTIVE WEATHER's wind-speed byte / 255 (the same record that
         // drives clouds/lighting; Sky::UpdateWind), forced 0 in interiors and when no weather resolves.
-        // The lighting panel's "Override wind" row / FALLOUT_VIEWER_SPT_WIND set a manual override.
-        if (!_windEnvChecked)
-        {
-            _windEnvChecked = true;
-            var envWind = ParseWindStrength();
-            if (envWind is not null)
-            {
-                _windStrength = Math.Clamp(envWind.Value, 0f, 1f);
-                LightingPanel.SeedWindOverride(_windStrength.Value); // reflect in the Weather section UI
-            }
-        }
-
-        var weatherTransition = ResolveSelectedWeatherTransition();
+        // The lighting panel's "Override wind" row / FALLOUT_VIEWER_SPT_WIND set a manual override
+        // (OnRendering seeds the environment value before the first body, SeedWindOverrideFromEnvironmentOnce).
+        var weatherTransition = ResolveSelectedWeatherTransition(inputs.World);
         var splineWeatherWind = Fo4BendableSplineWind.ResolveWeather(
             weatherTransition.CurrentWeather?.Data,
             weatherTransition.OutgoingWeather?.Data,
             weatherTransition.CurrentWeatherWeight,
-            _selectedInterior is not null,
+            inputs.IsInterior,
             WindDirection);
-        var effectiveWind = _windStrength ?? splineWeatherWind.NormalizedSpeed;
-        // In auto mode, keep the (disabled) wind slider showing the weather-driven value. We're on the
-        // UI thread (CompositionTarget.Rendering); the panel never raises events for display updates.
-        if (_windStrength is null)
+        var effectiveWind = inputs.WindStrength ?? splineWeatherWind.NormalizedSpeed;
+        // In auto mode the (disabled) wind slider shows the weather-driven value. Handed back to
+        // OnRendering, which writes it to the lighting panel after the body (R1 C1).
+        if (inputs.WindStrength is null)
         {
-            LightingPanel.SetWindSpeedDisplay(splineWeatherWind.NormalizedSpeed);
+            result = result with { WindSpeedDisplay = splineWeatherWind.NormalizedSpeed };
         }
 
-        _references?.SetWindProfile(Core.Formats.SpeedTree.SpeedTreeWindProfile.For(
-            _data?.Game ?? BethesdaMultitool.Core.Games.BethesdaGame.Unknown));
+        _references?.SetWindProfile(Core.Formats.SpeedTree.SpeedTreeWindProfile.For(inputs.Game));
         _references?.SetWind(
             splineWeatherWind.Direction,
             effectiveWind,
-            _windClockSeconds,
+            inputs.WindClockSeconds,
             splineWeatherWind.NormalizedTurbulence);
 
         // Sun shadows: arm the reference renderer's shadow-draw capture BEFORE its render pass so
@@ -1246,8 +1361,8 @@ public sealed partial class WorldView3DControl
         // below samples the PREVIOUS render of the map (one frame of latency, hidden by the cache);
         // the map itself re-renders at the end of this frame only when its key changed.
         ResetShadowPassTelemetry();
-        var shadowsActive = ShadowsEnvEnabled && _showShadows && _showLighting && !projectionActive &&
-                            _selectedInterior is null && _references is not null && _showReferences;
+        var shadowsActive = ShadowsEnvEnabled && inputs.ShowShadows && inputs.ShowLighting && !projectionActive &&
+                            !inputs.IsInterior && _references is not null && inputs.ShowReferences;
         var shadowRingReserved = false;
         if (shadowsActive)
         {
@@ -1261,11 +1376,11 @@ public sealed partial class WorldView3DControl
                 // will fit its frustums to. Deriving it again later is not safe: the Z extent is memoized
                 // per CULL EPOCH, and that epoch flips inside Render() — so a caster could be sorted into
                 // a cascade whose box no longer contains it.
-                _shadowFrameAnchor = ResolveShadowAnchor(_camera.Position);
+                _shadowFrameAnchor = ResolveShadowAnchor(inputs.CameraPosition);
                 _shadowFrameSceneZSpan = ResolveShadowSceneZSpan();
                 EnsureShadowLadderScale();
                 _references!.ArmShadowCapture(
-                    MathF.Min(_shadowCasterRingRadiusScaled, _renderDistance),
+                    MathF.Min(_shadowCasterRingRadiusScaled, inputs.RenderDistance),
                     (_shadowFrameAnchor, Vector3.Normalize(_lastResolvedSunDirection),
                         ResolveShadowCascadeRadii(), _shadowCascadeSnapScaled, _shadowFrameSceneZSpan));
             }
@@ -1286,7 +1401,7 @@ public sealed partial class WorldView3DControl
         // terrain + reference draws (which fill the ring in dense/streaming frames and self-truncate)
         // cannot consume the constants the water pass needs later. Handed back to water immediately
         // before it draws (below). Best-effort: a too-small env ring override just reverts to soft-skip.
-        var waterRingReserved = _showWater && _water is not null &&
+        var waterRingReserved = inputs.ShowWater && _water is not null &&
                                 _ringBuffer12!.TryReserveTail(WaterPassRingReservationBytes);
 
         // Resolve + upload the shared atmosphere CB (b3) once per frame, bound for the whole scene.
@@ -1296,15 +1411,15 @@ public sealed partial class WorldView3DControl
         // Ortho modes: force fog OFF (distance-from-a-1,000,000-unit-eye fog would max out everywhere)
         // and feed the ortho eye as the shading camera position so the specular view vector is parallel.
         var sceneSkyTransform = GpuTonemapSettings.ResolveSceneSkyColorTransform(
-            tonemap,
-            _data?.Game ?? Core.Games.BethesdaGame.Unknown,
-            HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0",
-            isInterior: _selectedInterior is not null);
+            inputs.Tonemap,
+            inputs.Game,
+            inputs.HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0",
+            isInterior: inputs.IsInterior);
         BindAtmosphereConstants(
-            cmd, recorder.FrameIndex, enableFog: !projectionActive, cameraRelative: cameraRelative,
+            cmd, recorder.FrameIndex, inputs.World, enableFog: !projectionActive, cameraRelative: cameraRelative,
             shadingCameraPosOverride: projectionActive ? orthoEye : null,
             cameraOriginOverride: cameraRelative ? sceneRenderOrigin : null,
-            enableShadows: shadowsActive, lightVisibility: cylinder, tonemapOverride: tonemap,
+            enableShadows: shadowsActive, lightVisibility: cylinder, tonemapOverride: inputs.Tonemap,
             lightViewProjection: viewProjScene,
             lightViewportWidth: checked((int)surface.Width),
             lightViewportHeight: checked((int)surface.Height));
@@ -1316,10 +1431,10 @@ public sealed partial class WorldView3DControl
         // (domeCenter 0), so far-from-origin camera coords don't jitter the dome. In the ortho
         // projection modes viewProjSky is the synthetic perspective view built above, and the
         // billboard basis comes from the ortho camera (the parked perspective camera is stale).
-        if (_showSky)
+        if (inputs.ShowSky)
         {
             _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.SkyStart);
-            RenderSky(viewProjSky, Vector3.Zero,
+            RenderSky(viewProjSky, Vector3.Zero, inputs.World,
                 projectionActive ? ProjectionCameraBasis() : null,
                 skyColorTransform: sceneSkyTransform);
             _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.SkyEnd);
@@ -1327,9 +1442,9 @@ public sealed partial class WorldView3DControl
 
         // The mirror planner reads the current material's FNAM Reflective bit, so Oblivion must
         // select the camera CELL's XCWT before planning (the ordinary water draw refresh is later).
-        if (_showWater && _data?.Game == Core.Games.BethesdaGame.Oblivion)
+        if (inputs.ShowWater && inputs.Game == Core.Games.BethesdaGame.Oblivion)
         {
-            RefreshWaterAppearanceForCurrentCell();
+            RefreshWaterAppearanceForCurrentCell(inputs.World);
         }
 
         // WATER-REFLECTION SCENE MIRROR — planned up front: when the loaded game's water shader
@@ -1340,12 +1455,12 @@ public sealed partial class WorldView3DControl
         // skips; every other case keeps it.
         var sceneMirrorPlanned = false;
         var mirrorPlaneHeight = 0f;
-        if (_showSky && WaterReflectionActive && !projectionActive && _showWater &&
-            _data?.Game == Core.Games.BethesdaGame.Oblivion &&
+        if (inputs.ShowSky && inputs.WaterReflectionActive && !projectionActive && inputs.ShowWater &&
+            inputs.Game == Core.Games.BethesdaGame.Oblivion &&
             _water is not null && _water.AllowsProjectiveSceneReflection &&
-            _references is not null && _selectedInterior is null &&
+            _references is not null && !inputs.IsInterior &&
             _water.TryGetDominantVisibleWaterPlaneHeight(
-                cylinder, _camera.Position.Z, out mirrorPlaneHeight) &&
+                cylinder, inputs.CameraPosition.Z, out mirrorPlaneHeight) &&
             TryEnsureWaterReflectionTarget((int)surface.Width, (int)surface.Height, sceneContent: true))
         {
             sceneMirrorPlanned = true;
@@ -1363,7 +1478,7 @@ public sealed partial class WorldView3DControl
         // already bound, and nothing has written the scene depth yet that we would have to preserve.
         var waterReflectionBound = false;
         if (!sceneMirrorPlanned &&
-            _showSky && WaterReflectionActive && !projectionActive && _water is not null &&
+            inputs.ShowSky && inputs.WaterReflectionActive && !projectionActive && _water is not null &&
             TryEnsureWaterReflectionTarget((int)surface.Width, (int)surface.Height) &&
             _waterReflectionTarget is { } reflectionTarget)
         {
@@ -1383,14 +1498,14 @@ public sealed partial class WorldView3DControl
                 // and read as a dark fringe. The horizon tint degrades to the old 2-row
                 // stand-in's value instead, which is what those rays reflected before the RT.
                 var reflectionClear = sceneSkyTransform.Apply(
-                    ResolveSceneAtmosphere(_gameHour, _showLighting).SkyHorizonColor);
+                    ResolveSceneAtmosphere(inputs.World, inputs.GameHour, inputs.ShowLighting).SkyHorizonColor);
                 reflectionTarget.Bind(cmd, new Vortice.Mathematics.Color4(
                     reflectionClear.X, reflectionClear.Y, reflectionClear.Z, 1f));
                 // Mirror about the camera's horizontal plane. The sky is drawn camera-relative
                 // (dome at the origin, translation-free viewProj), so a plain Z flip IS the
                 // reflection — no plane height enters, and the dome's CullMode.None makes the
                 // reversed winding a non-issue.
-                RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero,
+                RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, inputs.World,
                     skyColorTransform: sceneSkyTransform,
                     // The cloud scroll integrates once per Render call. This is the frame's SECOND
                     // sky draw, so it must not advance it again — that would drift the clouds at 2x
@@ -1424,7 +1539,7 @@ public sealed partial class WorldView3DControl
         // the post-tonemap diagnostics are recorded later in their separate LDR block.
         segmentStarted = StartProfileTimestamp();
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.TerrainStart);
-        var visibleTerrain = _showTerrain
+        var visibleTerrain = inputs.ShowTerrain
             ? _terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin) ?? 0
             : 0;
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.TerrainEnd);
@@ -1456,14 +1571,14 @@ public sealed partial class WorldView3DControl
             projectionActive || !TolerantCullEnabled
                 ? null
                 : new Core.Formats.Nif.Rendering.D3D12.ReferenceRenderer12.CullCameraPose(
-                    _camera.Forward, _camera.FovYRadians, aspect);
+                    inputs.CameraForward, inputs.CameraFovYRadians, aspect);
         // Unified transparency stream (engine parity): decided per FRAME before the reference
         // render, because the blended ROUTING inside it depends on this (depth-writing blends fold
         // into the single sorted stream instead of the hoisted pre-water list). Non-FNV games and
         // frames without visible cell water keep the legacy split pass order.
         var streamTransparency =
             Core.Formats.Nif.Rendering.D3D12.ReferenceRenderer12.UnifiedTransparencyEnabled &&
-            !projectionActive && _showWater && _showReferences &&
+            !projectionActive && inputs.ShowWater && inputs.ShowReferences &&
             _water is not null && _references is not null &&
             _water.CanStreamTransparency(cylinder);
         _references?.SetTransparencyStreamActive(streamTransparency);
@@ -1475,7 +1590,7 @@ public sealed partial class WorldView3DControl
         // WastelandNV zoom-to-fit passes — the two sets genuinely differ, this view hides Sky and the
         // map hides nothing). Re-asserting here instead makes the live view authoritative at the only
         // point it matters. Free when unchanged: SetHiddenCategories is change-detecting.
-        _references?.SetHiddenCategories(_hiddenCategories);
+        _references?.SetHiddenCategories(inputs.HiddenCategories);
 
         var visibleReferences = 0;
         if (_gpuReferencePipelineStatistics12 is { } pipelineStatistics)
@@ -1483,15 +1598,15 @@ public sealed partial class WorldView3DControl
             pipelineStatistics.BeginReferencePass(cmd);
             try
             {
-                if (_showReferences)
+                if (inputs.ShowReferences)
                 {
                     visibleReferences = _references?.Render(
                         viewProjScene, cylinder, deferBlended: true, cullViewProj: viewProjAbsolute,
                         renderOrigin: referenceRenderOrigin, cullCameraPose: cullPose,
-                        cameraPosition: projectionActive ? orthoEye : _camera.Position,
+                        cameraPosition: projectionActive ? orthoEye : inputs.CameraPosition,
                         cameraForward: projectionActive
-                            ? Vector3.Normalize(_projectionFocus - orthoEye)
-                            : _camera.Forward) ?? 0;
+                            ? Vector3.Normalize(inputs.ProjectionFocus - orthoEye)
+                            : inputs.CameraForward) ?? 0;
                 }
             }
             finally
@@ -1499,17 +1614,17 @@ public sealed partial class WorldView3DControl
                 pipelineStatistics.EndReferencePass(cmd);
             }
         }
-        else if (_showReferences)
+        else if (inputs.ShowReferences)
         {
             // Keep the default-off path free of query commands and the enabled path's
             // try/finally region. The only residual CPU cost is this one predictable null branch.
             visibleReferences = _references?.Render(
                 viewProjScene, cylinder, deferBlended: true, cullViewProj: viewProjAbsolute,
                 renderOrigin: referenceRenderOrigin, cullCameraPose: cullPose,
-                cameraPosition: projectionActive ? orthoEye : _camera.Position,
+                cameraPosition: projectionActive ? orthoEye : inputs.CameraPosition,
                 cameraForward: projectionActive
-                    ? Vector3.Normalize(_projectionFocus - orthoEye)
-                    : _camera.Forward) ?? 0;
+                    ? Vector3.Normalize(inputs.ProjectionFocus - orthoEye)
+                    : inputs.CameraForward) ?? 0;
         }
 
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.ReferencesEnd);
@@ -1547,23 +1662,23 @@ public sealed partial class WorldView3DControl
 
                 sceneMirrorTarget.RestoreWaterOpaqueSnapshot(cmd);
                 var mirrorClear = sceneSkyTransform.Apply(
-                    ResolveSceneAtmosphere(_gameHour, _showLighting).SkyHorizonColor);
+                    ResolveSceneAtmosphere(inputs.World, inputs.GameHour, inputs.ShowLighting).SkyHorizonColor);
                 sceneMirrorTarget.Bind(cmd, new Vortice.Mathematics.Color4(
                     mirrorClear.X, mirrorClear.Y, mirrorClear.Z, 1f));
                 // Mirror b3: the shading camera reflects too (specular/fog track the mirrored
                 // eye), and the clip plane trims everything below the water surface out of the
                 // mirror. Same fog/shadow/tonemap state as the main pass.
                 var mirroredCameraAbs = new Vector3(
-                    _camera.Position.X, _camera.Position.Y,
-                    (2f * mirrorPlaneHeight) - _camera.Position.Z);
+                    inputs.CameraPosition.X, inputs.CameraPosition.Y,
+                    (2f * mirrorPlaneHeight) - inputs.CameraPosition.Z);
                 BindAtmosphereConstants(
-                    cmd, recorder.FrameIndex, enableFog: true, cameraRelative: cameraRelative,
+                    cmd, recorder.FrameIndex, inputs.World, enableFog: true, cameraRelative: cameraRelative,
                     shadingCameraPosOverride: cameraRelative
                         ? mirroredCameraAbs - sceneRenderOrigin
                         : mirroredCameraAbs,
                     cameraOriginOverride: cameraRelative ? sceneRenderOrigin : null,
                     enableShadows: shadowsActive, lightVisibility: cylinder,
-                    tonemapOverride: tonemap,
+                    tonemapOverride: inputs.Tonemap,
                     clipPlane: new Vector4(0f, 0f, 1f, -mirrorPlaneRel),
                     lightViewProjection: mirrorViewProjScene,
                     lightViewportWidth: sceneMirrorTarget.Width,
@@ -1571,9 +1686,9 @@ public sealed partial class WorldView3DControl
                 // Sky first (depth-off background): the dome is at infinity, so the camera-plane
                 // Z flip is the same reflection as the water plane's — directions are unaffected
                 // by the translation difference. Cloud scroll must not advance twice per frame.
-                RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero,
+                RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, inputs.World,
                     skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
-                if (_showTerrain)
+                if (inputs.ShowTerrain)
                 {
                     _terrain?.RenderMirror(mirrorViewProjScene, cylinder);
                 }
@@ -1618,11 +1733,11 @@ public sealed partial class WorldView3DControl
         // Ortho modes skip the depth-SRV soft-fade: it linearizes with the perspective camera near/far,
         // which don't describe the ortho depth range. Fall back to the hardware depth-test water PSO
         // (same path the top-down overlay uses) so water stays height-correct in ortho.
-        var waterUsesDepth = !projectionActive && _showWater && _water is not null
+        var waterUsesDepth = !projectionActive && inputs.ShowWater && _water is not null
                              && _depthSrv is not null && depthRes is not null;
         // The same R32 view feeds eligible deferred effects. A read-only DSV stays bound for that
         // pass, preserving exact hardware depth for ordinary alpha decals/foliage and blend modes.
-        var referencesUseDepth = !projectionActive && _showReferences && _references is not null
+        var referencesUseDepth = !projectionActive && inputs.ShowReferences && _references is not null
                                  && _depthSrv is not null && depthRes is not null;
         var waterOpaqueSceneSnapshotPrepared = false;
         var waterTransparencyPartitioned = false;
@@ -1645,7 +1760,7 @@ public sealed partial class WorldView3DControl
             var opaqueDepthSnapshotPrepared = false;
             try
             {
-                RefreshWaterAppearanceForCurrentCell();
+                RefreshWaterAppearanceForCurrentCell(inputs.World);
                 var streamDepthReady = waterUsesDepth &&
                                        surface.TryEnsureOpaqueDepthSnapshotResource() &&
                                        TryEnsureOpaqueDepthSnapshotSrv() &&
@@ -1655,10 +1770,10 @@ public sealed partial class WorldView3DControl
                     ? _opaqueDepthSnapshotSrv!.Value.BindlessIndex
                     : NoDepthSrv;
                 _water!.SetSceneDepth(
-                    streamDepthIndex, _camera.NearPlane, _camera.FarPlane, 1);
+                    streamDepthIndex, inputs.CameraNearPlane, _camera.FarPlane, 1);
                 _references!.SetSceneDepth(
                     referencesUseDepth && streamDepthReady ? streamDepthIndex : NoDepthSrv,
-                    _camera.NearPlane, _camera.FarPlane, 1);
+                    inputs.CameraNearPlane, _camera.FarPlane, 1);
 
                 var waterOpaqueSceneSnapshotRequested = _water.TryRequestWaterOpaqueSceneSnapshot(
                     cylinder, isPerspectiveProjection: true);
@@ -1699,14 +1814,14 @@ public sealed partial class WorldView3DControl
                 // than the surface above it and the global depth merge composites it ON TOP. Being
                 // under the surface is a classification, not a distance — it cannot be expressed as
                 // a sort key, so it stays a partition and the stream takes the complement.
-                var streamWaterProbe = _showWater && _references is not null &&
+                var streamWaterProbe = inputs.ShowWater && _references is not null &&
                                        _water.HasVisibleWaterToPartition(cylinder)
                     ? _water
                     : null;
                 if (streamWaterProbe is not null)
                 {
                     _references!.RenderBlendedDeferredBelowWater(
-                        streamWaterProbe, _camera.Position.Z);
+                        streamWaterProbe, inputs.CameraPosition.Z);
                     waterTransparencyPartitioned = true;
                 }
 
@@ -1724,7 +1839,7 @@ public sealed partial class WorldView3DControl
                 // drains and finishes below, which is the correct degradation — the water stream
                 // renders, only the interleaved reference draws are missing.
                 _references?.RenderBlendedDeferredUnified(
-                    _waterStreamInterleave, streamWaterProbe, _camera.Position.Z,
+                    _waterStreamInterleave, streamWaterProbe, inputs.CameraPosition.Z,
                     _water.StreamMaxQueuedSurfaceHeight);
                 _water.DrainAllTransparency();
                 // Blended draws no queued surface can occlude (bounds bottom + camera above the
@@ -1735,7 +1850,7 @@ public sealed partial class WorldView3DControl
                 if (streamWaterProbe is not null)
                 {
                     _references?.RenderBlendedDeferredAboveAllWater(
-                        streamWaterProbe, _camera.Position.Z, _water.StreamMaxQueuedSurfaceHeight);
+                        streamWaterProbe, inputs.CameraPosition.Z, _water.StreamMaxQueuedSurfaceHeight);
                 }
 
                 _water.FinishTransparencyStream();
@@ -1797,13 +1912,13 @@ public sealed partial class WorldView3DControl
         {
             try
             {
-                RefreshWaterAppearanceForCurrentCell();
+                RefreshWaterAppearanceForCurrentCell(inputs.World);
                 _water?.SetSceneDepth(
                     waterUsesDepth ? _depthSrv!.Value.BindlessIndex : NoDepthSrv,
-                    _camera.NearPlane,
+                    inputs.CameraNearPlane,
                     _camera.FarPlane,
                     surface.SampleCount);
-                if (_showWater && _water is not null)
+                if (inputs.ShowWater && _water is not null)
                 {
                     // NOTE: the water pass's protected ring reservation is deliberately still held here
                     // and released only after this split (below). Releasing it first — so the split could
@@ -1818,10 +1933,10 @@ public sealed partial class WorldView3DControl
                     // ordering is the only lever, and submerged decals must therefore be issued first.
                     // Game-agnostic: every title draws water without depth writes, and the classification
                     // is now data-driven (per-XY authored water height) with no per-game constants.
-                    if (_showReferences && _references is not null &&
+                    if (inputs.ShowReferences && _references is not null &&
                         _water.HasVisibleWaterToPartition(cylinder))
                     {
-                        _references.RenderBlendedDeferredBelowWater(_water, _camera.Position.Z);
+                        _references.RenderBlendedDeferredBelowWater(_water, inputs.CameraPosition.Z);
                         // The complementary at/above-water partition draws after the surface, so the
                         // split is self-contained: a failed WATER001 snapshot must NOT fall back to
                         // redrawing everything post-water — that would double-blend the submerged half
@@ -1856,7 +1971,7 @@ public sealed partial class WorldView3DControl
 
                 _references?.SetSceneDepth(
                     referencesUseDepth ? _depthSrv!.Value.BindlessIndex : NoDepthSrv,
-                    _camera.NearPlane,
+                    inputs.CameraNearPlane,
                     _camera.FarPlane,
                     surface.SampleCount);
                 if (waterUsesDepth)
@@ -1883,7 +1998,7 @@ public sealed partial class WorldView3DControl
 #pragma warning restore S1854
                 }
 
-                visibleWater = _showWater
+                visibleWater = inputs.ShowWater
                     ? _water?.Render(
                         viewProjScene,
                         cylinder,
@@ -1964,12 +2079,12 @@ public sealed partial class WorldView3DControl
                 cmd.OMSetRenderTargets(sceneRtv, surface.ReadOnlyDepthStencilView);
             }
 
-            if (_showReferences)
+            if (inputs.ShowReferences)
             {
                 _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.BlendedStart);
                 if (waterTransparencyPartitioned && _water is not null)
                 {
-                    _references?.RenderBlendedDeferredAtOrAboveWater(_water, _camera.Position.Z);
+                    _references?.RenderBlendedDeferredAtOrAboveWater(_water, inputs.CameraPosition.Z);
                 }
                 else
                 {
@@ -1995,7 +2110,7 @@ public sealed partial class WorldView3DControl
         // The navmesh overlay and selection outline move to the LDR block after ResolveTo below.
         segmentStarted = StartProfileTimestamp();
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.WireframeStart);
-        var visibleWireframe = _showWireframe ? _cellGrid?.Render(viewProjAbsolute, cylinder) ?? 0 : 0;
+        var visibleWireframe = inputs.ShowWireframe ? _cellGrid?.Render(viewProjAbsolute, cylinder) ?? 0 : 0;
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.WireframeEnd);
         var wireframeMs = ElapsedMilliseconds(segmentStarted);
 
@@ -2015,7 +2130,7 @@ public sealed partial class WorldView3DControl
             }
 
             segmentStarted = StartProfileTimestamp();
-            RecordSunShadowPass(cmd, referenceRenderOrigin, _camera.Position);
+            RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition);
             shadowMs = ElapsedMilliseconds(segmentStarted);
             _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.ShadowEnd);
         }
@@ -2037,10 +2152,10 @@ public sealed partial class WorldView3DControl
         // global/category/authored decisions remain independent of per-reference previews, but every
         // one suppresses editor chrome when it suppresses the selected object.
         var wantsSelectionOverlay = _selectionHighlight is not null && IsSelectedReferenceVisible();
-        var wantsCollisionOverlay = _showReferences && _showCollision && _collisionDebug is not null;
-        var exportFramingOverlay = ExportFramingVisible ? _exportFraming : null;
+        var wantsCollisionOverlay = inputs.ShowReferences && inputs.ShowCollision && _collisionDebug is not null;
+        var exportFramingOverlay = inputs.ExportFramingVisible ? _exportFraming : null;
         var visibleNavMesh = 0;
-        if ((_showNavMesh && _navMesh is not null) || wantsCollisionOverlay ||
+        if ((inputs.ShowNavMesh && _navMesh is not null) || wantsCollisionOverlay ||
             exportFramingOverlay is not null || wantsSelectionOverlay)
         {
             cmd.OMSetRenderTargets(backRtv);
@@ -2054,7 +2169,7 @@ public sealed partial class WorldView3DControl
 
             // Navmesh overlay — translucent and depth-disabled so authored NAVM remains visible
             // even where it sits slightly below rendered ground.
-            if (_showNavMesh)
+            if (inputs.ShowNavMesh)
             {
                 visibleNavMesh = _navMesh?.Render(viewProjAbsolute, cylinder, ldrTarget: true) ?? 0;
             }
@@ -2064,26 +2179,24 @@ public sealed partial class WorldView3DControl
                 _collisionDebug.Render(
                     viewProjScene, cylinder, surface.Width, surface.Height,
                     sceneRenderOrigin, ldrTarget: true,
-                    compositionScaleX: RenderPanel.CompositionScaleX,
-                    compositionScaleY: RenderPanel.CompositionScaleY,
-                    showReferences: _showReferences,
-                    hiddenCategories: _hiddenCategories);
+                    compositionScaleX: inputs.CompositionScaleX,
+                    compositionScaleY: inputs.CompositionScaleY,
+                    showReferences: inputs.ShowReferences,
+                    hiddenCategories: inputs.HiddenCategories);
             }
 
             // Export framing preview (Export tab + "Show framing"): the captured world AABB + view
             // gizmo, in absolute world coords so it uses the absolute view-proj (like navmesh/selection)
             // — no camera-relative origin math for a static box.
-            if (exportFramingOverlay is not null)
+            // OnRendering rebuilt the edge list (EnsureExportFramingLines) when it read the inputs, because the
+            // rebuild reads the Export panel.
+            if (exportFramingOverlay is not null && inputs.ExportFramingLines is { Length: >= 2 } framing)
             {
-                EnsureExportFramingLines();
-                if (_exportFramingLines is { Length: >= 2 } framing)
-                {
-                    exportFramingOverlay.Render(
-                        viewProjAbsolute, framing, ExportFramingColor,
-                        surface.Width, surface.Height, ldrTarget: true,
-                        compositionScaleX: RenderPanel.CompositionScaleX,
-                        compositionScaleY: RenderPanel.CompositionScaleY);
-                }
+                exportFramingOverlay.Render(
+                    viewProjAbsolute, framing, ExportFramingColor,
+                    surface.Width, surface.Height, ldrTarget: true,
+                    compositionScaleX: inputs.CompositionScaleX,
+                    compositionScaleY: inputs.CompositionScaleY);
             }
 
             // Selection outline, drawn last + depth-disabled so it stays visible on top of
@@ -2101,10 +2214,19 @@ public sealed partial class WorldView3DControl
         // In interior mode the single loaded cell has no LAND, so the terrain and (off-by-default)
         // wireframe passes both report 0 drawn — even though the camera sits inside that exact cell.
         // Count the loaded cell(s) as visible so the HUD reads "1 / 1" instead of a misleading "0 / 1".
-        var visible = _selectedInterior is not null
+        var visible = inputs.IsInterior
             ? totalCells
             : Math.Max(visibleTerrain, visibleWireframe);
-        UpdateHud(visible, totalCells, visibleWater, visibleReferences, visibleNavMesh);
+        // The HUD is XAML: its counts are handed back and OnRendering writes them after the body (R1 C1).
+        result = result with
+        {
+            HudReady = true,
+            HudVisibleCells = visible,
+            HudTotalCells = totalCells,
+            HudVisibleWater = visibleWater,
+            HudVisibleReferences = visibleReferences,
+            HudVisibleNavMesh = visibleNavMesh
+        };
         var hudMs = ElapsedMilliseconds(segmentStarted);
 
         // Inherited-state trace (FALLOUT_VIEWER_INHERITED_STATE_TRACE): reads only, after the last draw into the frame.
@@ -2157,7 +2279,7 @@ public sealed partial class WorldView3DControl
             // Defensive first-frame fallback. LoadData/surface creation normally seed the
             // completion clock immediately before rendering resumes.
             wallFrameMs = renderBodyMs + recorder.LastFrameFenceWaitMilliseconds +
-                          _lastControllerUpdateMilliseconds;
+                          inputs.ControllerMilliseconds;
         }
 
         var gcGen0Collections = GC.CollectionCount(0);
@@ -2173,15 +2295,15 @@ public sealed partial class WorldView3DControl
         var allocatedBytes = Math.Max(0L, totalAllocatedBytes - _lastTotalAllocatedBytes);
         _lastTotalAllocatedBytes = totalAllocatedBytes;
 
-        var terrainStats = _showTerrain ? _terrain?.LastStats.Snapshot() : null;
-        var waterStats = _showWater ? _water?.LastStats.Snapshot() : null;
-        var wireframeStats = _showWireframe ? _cellGrid?.LastStats.Snapshot() : null;
-        var referenceStats = _showReferences ? _references?.LastStats.Snapshot() : null;
+        var terrainStats = inputs.ShowTerrain ? _terrain?.LastStats.Snapshot() : null;
+        var waterStats = inputs.ShowWater ? _water?.LastStats.Snapshot() : null;
+        var wireframeStats = inputs.ShowWireframe ? _cellGrid?.LastStats.Snapshot() : null;
+        var referenceStats = inputs.ShowReferences ? _references?.LastStats.Snapshot() : null;
         var sample = new FrameProfileSample(
             FrameNumber: frameNumber,
             TotalMilliseconds: wallFrameMs,
             RenderBodyMilliseconds: renderBodyMs,
-            ControllerMilliseconds: _lastControllerUpdateMilliseconds,
+            ControllerMilliseconds: inputs.ControllerMilliseconds,
             BeginFrameMilliseconds: beginFrameMs,
             FenceWaitMilliseconds: recorder.LastFrameFenceWaitMilliseconds,
             AcquireMilliseconds: acquireMs,
@@ -2200,7 +2322,7 @@ public sealed partial class WorldView3DControl
             VisibleWater: visibleWater,
             VisibleWireframe: visibleWireframe,
             TotalCells: totalCells,
-            RenderDistanceCells: _renderDistance / _cellSize,
+            RenderDistanceCells: inputs.RenderDistance / inputs.CellSize,
             ViewportWidth: surface.Width,
             ViewportHeight: surface.Height,
             DescriptorCount: _cbvSrvUavHeap12.CurrentFramePeak,
@@ -2210,11 +2332,11 @@ public sealed partial class WorldView3DControl
             GcGen2Collections: gcGen2Delta,
             ManagedMemoryBytes: GC.GetTotalMemory(false),
             AllocatedBytes: allocatedBytes,
-            DeltaSeconds: _lastDeltaSeconds);
+            DeltaSeconds: inputs.RawDeltaSeconds);
 
-        // Feed the pacing window unconditionally — the HUD reads it whether or not profile logging
-        // is on, and it is the only place total frame time reaches the screen.
-        _performanceSampler.Add(sample.TotalMilliseconds);
+        // The pacing window feeds the HUD, so OnRendering adds this sample after it writes the HUD,
+        // which keeps the HUD reading the window before this frame joins it (R1 C1).
+        result = result with { PacingMilliseconds = sample.TotalMilliseconds };
 
         if (_profileLogging)
         {

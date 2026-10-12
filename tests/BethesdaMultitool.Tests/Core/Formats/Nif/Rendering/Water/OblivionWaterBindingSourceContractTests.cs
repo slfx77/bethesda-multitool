@@ -27,9 +27,11 @@ public sealed class OblivionWaterBindingSourceContractTests
             frame,
             "// The mirror planner reads the current material's FNAM Reflective bit",
             "// PLANAR SKY REFLECTION");
+        // R1 C1: the refresh takes the frame's once-resolved world context, and the capture's sky gate
+        // reads CaptureFrameInputs.
         SourceContract.AssertOrder(
             livePlanner,
-            "RefreshWaterAppearanceForCurrentCell();",
+            "RefreshWaterAppearanceForCurrentCell(inputs.World);",
             "_water.AllowsProjectiveSceneReflection",
             "_water.TryGetDominantVisibleWaterPlaneHeight(");
 
@@ -37,7 +39,7 @@ public sealed class OblivionWaterBindingSourceContractTests
         var capturePlanner = SourceContract.Extract(
             capture,
             "// Scene-mirror planning",
-            "if (_showSky)");
+            "if (captureInputs.ShowSky)");
         Assert.Contains("_water.AllowsProjectiveSceneReflection", capturePlanner,
             StringComparison.Ordinal);
     }

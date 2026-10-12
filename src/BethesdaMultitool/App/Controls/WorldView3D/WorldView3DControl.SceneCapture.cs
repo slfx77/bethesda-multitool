@@ -74,22 +74,12 @@ public sealed partial class WorldView3DControl
     internal RendererProfilerScenarioSnapshot? Profiler_LastCaptureScenarioSnapshot { get; private set; }
 
     internal string? Profiler_ActiveWeatherEditorId =>
-        ResolveSelectedWeatherTransition().CurrentWeather?.EditorId;
+        ResolveSelectedWeatherTransition(ResolveFrameWorldContext()).CurrentWeather?.EditorId;
 
-    internal string? Profiler_SelectedWorldspaceEditorId
-    {
-        get
-        {
-            if (_data is null || _selectedInterior is not null) return null;
-            var index = WorldspaceComboBox.SelectedIndex;
-            if (index >= 0 && index < _data.Worldspaces.Count)
-            {
-                return _data.Worldspaces[index].EditorId;
-            }
-
-            return index == _data.Worldspaces.Count ? "(unlinked exterior)" : null;
-        }
-    }
+    internal string? Profiler_SelectedWorldspaceEditorId =>
+        _data is null || _selectedInterior is not null
+            ? null
+            : SelectedWorldspaceEditorId(WorldspaceComboBox.SelectedIndex);
 
     /// <summary>
     ///     Profiler hook: true once reference streaming has quiesced — no queued/active mesh decodes, no
@@ -116,6 +106,23 @@ public sealed partial class WorldView3DControl
         CaptureSceneCensus.From(
             _showReferences ? _references?.LastStats : null,
             _showTerrain ? _terrain?.LastStats : null);
+
+    /// <summary>
+    ///     EditorID of the worldspace picker entry at <paramref name="selectionIndex" /> ("(unlinked
+    ///     exterior)" for the tail entry); null in interior mode, without data or for no selection. The
+    ///     capture's scenario snapshot passes the index its <see cref="FrameWorldContext" /> resolved, so the
+    ///     capture body reads no XAML (R1 C1).
+    /// </summary>
+    private string? SelectedWorldspaceEditorId(int selectionIndex)
+    {
+        if (_data is null || _selectedInterior is not null) return null;
+        if (selectionIndex >= 0 && selectionIndex < _data.Worldspaces.Count)
+        {
+            return _data.Worldspaces[selectionIndex].EditorId;
+        }
+
+        return selectionIndex == _data.Worldspaces.Count ? "(unlinked exterior)" : null;
+    }
 
     /// <summary>
     ///     Allocates (once) and rewrites the R32_Float depth SRV for the capture. MSAA targets
@@ -192,7 +199,8 @@ public sealed partial class WorldView3DControl
         Vortice.Direct3D12.ID3D12GraphicsCommandList cmd,
         Matrix4x4 viewProjSky,
         SceneSkyColorTransform sceneSkyTransform,
-        GpuOffscreenSceneTarget12 target)
+        GpuOffscreenSceneTarget12 target,
+        FrameWorldContext world)
     {
         if (!WaterReflectionActive || _water is null ||
             !TryEnsureWaterReflectionTarget(target.Width, target.Height) ||
@@ -205,7 +213,7 @@ public sealed partial class WorldView3DControl
         {
             reflectionTarget.RestoreWaterOpaqueSnapshot(cmd);
             var reflectionClear = sceneSkyTransform.Apply(
-                ResolveSceneAtmosphere(_gameHour, _showLighting).SkyHorizonColor);
+                ResolveSceneAtmosphere(world, _gameHour, _showLighting).SkyHorizonColor);
             reflectionTarget.Bind(cmd, new Vortice.Mathematics.Color4(
                 reflectionClear.X, reflectionClear.Y, reflectionClear.Z, 1f));
             // Mirror about the camera's horizontal plane. The sky viewProj is translation-free with
@@ -216,7 +224,7 @@ public sealed partial class WorldView3DControl
             // advanceCloudScroll stays false: this is the frame's SECOND sky draw and the scroll
             // integrates once per Render, so advancing here would drift the reflected clouds off
             // the sky's own.
-            RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero,
+            RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, world,
                 skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
             // Bind only when THIS capture's copy actually recorded — a failed prepare would hand
             // water a never-written image.
@@ -393,6 +401,35 @@ public sealed partial class WorldView3DControl
         }
     }
 
+    /// <summary>
+    ///     Reads, once and on the UI thread, everything the scene capture reads from the control's fields and
+    ///     XAML (R1 cut C1), at the point it first needs the world. The placed-light count is the one the
+    ///     last live frame's b3 bind selected: the capture logs it before its own bind replaces the list.
+    /// </summary>
+    private CaptureFrameInputs ReadCaptureFrameInputs() => new(
+        World: ResolveFrameWorldContext(),
+        Game: _data?.Game ?? Core.Games.BethesdaGame.Unknown,
+        IsInterior: _selectedInterior is not null,
+        HdrGuiActive: HdrGuiActive,
+        CameraPosition: _camera.Position,
+        CameraForward: _camera.Forward,
+        CameraNearPlane: _camera.NearPlane,
+        RenderDistance: _renderDistance,
+        CellSize: _cellSize,
+        ShowTerrain: _showTerrain,
+        ShowReferences: _showReferences,
+        ShowWater: _showWater,
+        ShowSky: _showSky,
+        ShowLighting: _showLighting,
+        ShowShadows: _showShadows,
+        WaterReflectionActive: WaterReflectionActive,
+        WindStrength: _windStrength,
+        WindClockSeconds: _windClockSeconds,
+        GameHour: _gameHour,
+        GameDay: _gameDay,
+        ClimateTiming: _currentClimateTiming,
+        PlacedLightCountAtEntry: _framePlacedLights.Count);
+
     private async Task<byte[]?> CaptureSceneCoreAsync(
         int pixelWidth,
         int pixelHeight,
@@ -449,9 +486,15 @@ public sealed partial class WorldView3DControl
             return null;
         }
 
+        // Everything the prime and real passes read from the control's fields and XAML, read once here,
+        // where the capture first needs the world (R1 C1). What the capture writes before it reads it
+        // stays a field read: the camera far plane, the frame clock, the tonemap telemetry, the capture
+        // SRV slots and reflection flags, and the values every b3 bind and shadow pass publish.
+        var captureInputs = ReadCaptureFrameInputs();
+
         // Profiler camera poses can cross an XCWT boundary without rebuilding the world grid.
         // Select the camera CELL's WATR before drawing and before capture telemetry snapshots it.
-        RefreshWaterAppearanceForCurrentCell();
+        RefreshWaterAppearanceForCurrentCell(captureInputs.World);
 
         // EXACTLY the live frame's tonemap, adaptation included. This used to force AdaptFactor=1
         // so repeated captures were byte-comparable, but that is a different exposure operator from
@@ -462,19 +505,19 @@ public sealed partial class WorldView3DControl
             .GetElapsedTime(_lastFrameStartTimestamp, captureFrameStart).TotalSeconds;
         _lastFrameStartTimestamp = captureFrameStart;
         var tonemap = GpuTonemapSettings.ResolvePerFrameAdaptation(
-            ResolveTonemapSettings(), captureDeltaSeconds);
+            ResolveTonemapSettings(captureInputs.World), captureDeltaSeconds);
         var weatherImageSpaceEvaluation = _weatherImageSpaceEvaluation;
         target.TonemapSettings = tonemap;
         var sceneSunlightScale = GpuTonemapSettings.ResolveSceneSunlightScale(
             tonemap,
-            _data?.Game ?? Core.Games.BethesdaGame.Unknown,
-            HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0",
-            isInterior: _selectedInterior is not null);
+            captureInputs.Game,
+            captureInputs.HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0",
+            isInterior: captureInputs.IsInterior);
         var sceneSkyTransform = GpuTonemapSettings.ResolveSceneSkyColorTransform(
             tonemap,
-            _data?.Game ?? Core.Games.BethesdaGame.Unknown,
-            HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0",
-            isInterior: _selectedInterior is not null);
+            captureInputs.Game,
+            captureInputs.HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0",
+            isInterior: captureInputs.IsInterior);
 
         // Perspective view-projection from the current camera pose. CAMERA-RELATIVE, exactly as the
         // live frame builds it (WorldView3DControl.Frame.cs): scene geometry projects through a view
@@ -488,38 +531,38 @@ public sealed partial class WorldView3DControl
         // 50-80k world units was exercising a different, worse renderer than the view it was meant
         // to reproduce. Coordinates handed over for headless debugging have to drive the same code.
         var aspect = w / (float)h;
-        _camera.FarPlane = _renderDistance * 2f + MathF.Abs(_camera.Position.Z) + 2f * _cellSize;
+        _camera.FarPlane = captureInputs.RenderDistance * 2f + MathF.Abs(captureInputs.CameraPosition.Z)
+                                                      + 2f * captureInputs.CellSize;
         var proj = _camera.GetProjectionMatrix(aspect);
         var viewProjAbsolute = _camera.GetViewMatrix() * proj;
         var captureCameraRelative = CameraRelativeSceneRendering;
         var captureRenderOrigin = captureCameraRelative
-            ? SnapToRenderOriginGrid(_camera.Position)
+            ? SnapToRenderOriginGrid(captureInputs.CameraPosition)
             : Vector3.Zero;
         var viewProj = captureCameraRelative
             ? _camera.GetViewMatrixRelativeTo(captureRenderOrigin) * proj
             : viewProjAbsolute;
         var viewProjSky = _camera.GetViewMatrixCameraRelative() * proj;
-        var cylinder = new VisibilityCylinder(_camera.Position, _renderDistance);
+        var cylinder = new VisibilityCylinder(captureInputs.CameraPosition, captureInputs.RenderDistance);
         // Snapshot the same parent layer gates the live frame uses. The capture records synchronously
         // on the UI thread, but naming these once keeps every dependent pass (depth, transparency,
         // telemetry and settle state included) on the same visibility decision.
-        var captureTerrainEnabled = _showTerrain && _terrain is not null;
-        var captureReferencesEnabled = _showReferences && _references is not null;
-        var captureWaterEnabled = _showWater && _water is not null;
+        var captureTerrainEnabled = captureInputs.ShowTerrain && _terrain is not null;
+        var captureReferencesEnabled = captureInputs.ShowReferences && _references is not null;
+        var captureWaterEnabled = captureInputs.ShowWater && _water is not null;
 
         // One capture clock owns every time-varying reference path. The live settle loop intentionally
         // keeps running at wall-clock speed; only the prime/readback frames are pinned so repeated
         // captures remain byte-comparable regardless of load and streaming duration.
-        var weatherTransition = ResolveSelectedWeatherTransition();
+        var weatherTransition = ResolveSelectedWeatherTransition(captureInputs.World);
         var splineWeatherWind = Fo4BendableSplineWind.ResolveWeather(
             weatherTransition.CurrentWeather?.Data,
             weatherTransition.OutgoingWeather?.Data,
             weatherTransition.CurrentWeatherWeight,
-            _selectedInterior is not null,
+            captureInputs.IsInterior,
             WindDirection);
-        var effectiveWind = _windStrength ?? splineWeatherWind.NormalizedSpeed;
-        _references?.SetWindProfile(Core.Formats.SpeedTree.SpeedTreeWindProfile.For(
-            _data?.Game ?? Core.Games.BethesdaGame.Unknown));
+        var effectiveWind = captureInputs.WindStrength ?? splineWeatherWind.NormalizedSpeed;
+        _references?.SetWindProfile(Core.Formats.SpeedTree.SpeedTreeWindProfile.For(captureInputs.Game));
         // Live wind clock unless the caller pinned the animation clock (see the parameter docs).
         if (animationTimeSeconds is { } pinnedWind)
         {
@@ -534,7 +577,7 @@ public sealed partial class WorldView3DControl
             _references?.SetWind(
                 splineWeatherWind.Direction,
                 effectiveWind,
-                _windClockSeconds,
+                captureInputs.WindClockSeconds,
                 splineWeatherWind.NormalizedTurbulence);
         }
 
@@ -542,21 +585,21 @@ public sealed partial class WorldView3DControl
         // time-band (climate timing). A noon Mojave sky should be blue-ish (skyTop ≈ low-R/high-B) with the
         // sun high (sunDir.Z ≈ 1) and full daylight; red skyTop / low sun ⇒ off time-band or red data.
         var activeWeather = weatherTransition.CurrentWeather;
-        var atmo = ResolveSceneAtmosphere(_gameHour, lightingEnabled: true);
+        var atmo = ResolveSceneAtmosphere(captureInputs.World, captureInputs.GameHour, lightingEnabled: true);
         var moonProfile = MoonProfile;
         var masserSpeed = GmstFloat("fMasserSpeed");
         var secundaSpeed = GmstFloat("fSecundaSpeed");
         var masserDirection = moonProfile.HasMoon
-            ? moonProfile.Direction(false, _gameHour, _gameDay, _currentClimateTiming,
+            ? moonProfile.Direction(false, captureInputs.GameHour, captureInputs.GameDay, captureInputs.ClimateTiming,
                 masserSpeed, GmstFloat("fMasserZOffset"))
             : Vector3.Zero;
         var masserFade = moonProfile.PathFamily is
             MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm
-            ? moonProfile.RotatedArmDiscFade(false, _gameHour, _gameDay, masserSpeed,
+            ? moonProfile.RotatedArmDiscFade(false, captureInputs.GameHour, captureInputs.GameDay, masserSpeed,
                 GmstFloat("fMasserAngleFadeStart"), GmstFloat("fMasserAngleFadeEnd"))
             : Math.Clamp(1f - (atmo.SunIntensity * 1.4f), 0f, 1f);
         var secundaDirection = moonProfile.HasSecondMoon
-            ? moonProfile.Direction(true, _gameHour, _gameDay, _currentClimateTiming,
+            ? moonProfile.Direction(true, captureInputs.GameHour, captureInputs.GameDay, captureInputs.ClimateTiming,
                 secundaSpeed, GmstFloat("fSecundaZOffset"))
             : Vector3.Zero;
         float secundaFade;
@@ -567,7 +610,8 @@ public sealed partial class WorldView3DControl
         else if (moonProfile.PathFamily is
                  MoonPathFamily.FalloutRotatedArm or MoonPathFamily.SkyrimRotatedArm)
         {
-            secundaFade = moonProfile.RotatedArmDiscFade(true, _gameHour, _gameDay, secundaSpeed,
+            secundaFade = moonProfile.RotatedArmDiscFade(
+                true, captureInputs.GameHour, captureInputs.GameDay, secundaSpeed,
                 GmstFloat("fSecundaAngleFadeStart"), GmstFloat("fSecundaAngleFadeEnd"));
         }
         else
@@ -581,8 +625,8 @@ public sealed partial class WorldView3DControl
         var skyBand = CaptureWeatherBand(activeWeather);
         var cloudSourceIndices = WorldViewCaptureTelemetry.CaptureCloudSourceIndices(activeWeather);
         Log.Info(string.Create(CultureInfo.InvariantCulture,
-            $"[Capture] atmo hour={_gameHour:0.0} weather={activeWeather?.EditorId ?? "(none)"} " +
-            $"outgoing={weatherTransition.OutgoingWeather?.EditorId ?? "(none)"} currentWeight={weatherTransition.CurrentWeatherWeight:0.###} timing={_currentClimateTiming} " +
+            $"[Capture] atmo hour={captureInputs.GameHour:0.0} weather={activeWeather?.EditorId ?? "(none)"} " +
+            $"outgoing={weatherTransition.OutgoingWeather?.EditorId ?? "(none)"} currentWeight={weatherTransition.CurrentWeatherWeight:0.###} timing={captureInputs.ClimateTiming} " +
             $"bands={skyBand.From}->{skyBand.To}@{skyBand.ToWeight:0.000} clouds=[{string.Join(",", cloudSourceIndices)}] " +
             $"skyTop=({atmo.SkyTopColor.X:0.00},{atmo.SkyTopColor.Y:0.00},{atmo.SkyTopColor.Z:0.00}) " +
             $"skyHorizon=({atmo.SkyHorizonColor.X:0.00},{atmo.SkyHorizonColor.Y:0.00},{atmo.SkyHorizonColor.Z:0.00}) " +
@@ -597,7 +641,7 @@ public sealed partial class WorldView3DControl
             // Placed lights had no user-visible surface at all (HUD or capture line) — a zero here
             // was indistinguishable from "the feature works but is subtle", which is what made an
             // interior-lighting report take a full investigation to localize.
-            $"placedLights={_framePlacedLights.Count}" +
+            $"placedLights={captureInputs.PlacedLightCountAtEntry}" +
             $"{(captureReferencesEnabled && _references!.LastStats.ReferenceFnvActiveAdtBaseFallbackReason is { } adtReason ? $"/adt:{adtReason}" : string.Empty)}"));
 
         _captureWaterReflectionBound = false;
@@ -626,12 +670,12 @@ public sealed partial class WorldView3DControl
         var captureWaterUsesDepth = captureWaterEnabled && captureDepthAvailable;
         _references?.SetSceneDepth(
             captureReferencesUseDepth ? captureDepthIndex : NoDepthSrv,
-            _camera.NearPlane,
+            captureInputs.CameraNearPlane,
             _camera.FarPlane,
             _captureDepthSampleCount);
         _water?.SetSceneDepth(
             captureWaterUsesDepth ? captureDepthIndex : NoDepthSrv,
-            _camera.NearPlane,
+            captureInputs.CameraNearPlane,
             _camera.FarPlane,
             _captureDepthSampleCount);
         var captureWaterOpaqueSnapshotSrvReady = false;
@@ -659,8 +703,8 @@ public sealed partial class WorldView3DControl
         // sample a stale (wrong-sun) or empty map. Coherent primes refit the whole current ladder,
         // retrying boundedly if the captured prefixes became stale or replay did not complete.
         // Only the real frame resolves tonemapping/readback; primes never advance exposure history.
-        var captureShadows = ShadowsEnvEnabled && _showShadows && _showLighting &&
-                             _selectedInterior is null && captureReferencesEnabled;
+        var captureShadows = ShadowsEnvEnabled && captureInputs.ShowShadows && captureInputs.ShowLighting &&
+                             !captureInputs.IsInterior && captureReferencesEnabled;
         var coherentShadowPrime = !string.Equals(
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.CaptureShadowPriming),
             "legacy", StringComparison.OrdinalIgnoreCase);
@@ -730,7 +774,7 @@ public sealed partial class WorldView3DControl
 
                 // Live-frame atmosphere (perspective defaults: fog + lighting on, no ortho overrides).
                 BindAtmosphereConstants(
-                    cmd, recorder.FrameIndex, cameraRelative: captureCameraRelative,
+                    cmd, recorder.FrameIndex, captureInputs.World, cameraRelative: captureCameraRelative,
                     cameraOriginOverride: captureCameraRelative ? captureRenderOrigin : null,
                     lightVisibility: cylinder, tonemapOverride: tonemap,
                     lightViewProjection: viewProj,
@@ -762,23 +806,24 @@ public sealed partial class WorldView3DControl
                 // otherwise the sky-only capture reflection below runs.
                 var captureSceneMirrorPlanned = false;
                 var captureMirrorPlaneHeight = 0f;
-                if (_showSky && WaterReflectionActive && _showWater &&
-                    _data?.Game == Core.Games.BethesdaGame.Oblivion &&
+                if (captureInputs.ShowSky && captureInputs.WaterReflectionActive && captureInputs.ShowWater &&
+                    captureInputs.Game == Core.Games.BethesdaGame.Oblivion &&
                     _water is not null && _water.AllowsProjectiveSceneReflection &&
-                    _references is not null && _selectedInterior is null &&
+                    _references is not null && !captureInputs.IsInterior &&
                     _water.TryGetDominantVisibleWaterPlaneHeight(
-                        cylinder, _camera.Position.Z, out captureMirrorPlaneHeight) &&
+                        cylinder, captureInputs.CameraPosition.Z, out captureMirrorPlaneHeight) &&
                     TryEnsureWaterReflectionTarget(target.Width, target.Height, sceneContent: true))
                 {
                     captureSceneMirrorPlanned = true;
                     _references.ArmMirrorCapture();
                 }
 
-                if (_showSky)
+                if (captureInputs.ShowSky)
                 {
                     // Sky ALWAYS uses the translation-free view (same rule as the live frame): the dome is
                     // camera-centred, so its only correct frame is one with the camera at the origin.
-                    RenderSky(viewProjSky, Vector3.Zero, animationTimeSeconds: animationTimeSeconds,
+                    RenderSky(viewProjSky, Vector3.Zero, captureInputs.World,
+                        animationTimeSeconds: animationTimeSeconds,
                         skyColorTransform: sceneSkyTransform);
                     // …then the water's planar sky reflection, exactly as the live frame does it
                     // (WorldView3DControl.Frame.cs). This is a CAPTURE-owned pass at the capture's
@@ -789,7 +834,7 @@ public sealed partial class WorldView3DControl
                     // will overwrite the target with mirrored scene content anyway.
                     _captureWaterReflectionBound = !captureSceneMirrorPlanned &&
                                                    TryRenderCaptureWaterReflection(cmd, viewProjSky, sceneSkyTransform,
-                                                       target);
+                                                       target, captureInputs.World);
                 }
 
                 if (captureTerrainEnabled)
@@ -804,7 +849,7 @@ public sealed partial class WorldView3DControl
                     _references!.Render(
                         viewProj, cylinder, deferBlended: true, cullViewProj: viewProjAbsolute,
                         renderOrigin: captureRenderOrigin,
-                        cameraPosition: _camera.Position, cameraForward: _camera.Forward);
+                        cameraPosition: captureInputs.CameraPosition, cameraForward: captureInputs.CameraForward);
                 }
 
                 // ── CAPTURE SCENE MIRROR ── same sequence as the live frame's block, with the
@@ -823,15 +868,15 @@ public sealed partial class WorldView3DControl
                             * viewProj;
 
                         captureMirrorTarget.RestoreWaterOpaqueSnapshot(cmd);
-                        var mirrorClear = sceneSkyTransform.Apply(
-                            ResolveSceneAtmosphere(_gameHour, _showLighting).SkyHorizonColor);
+                        var mirrorClear = sceneSkyTransform.Apply(ResolveSceneAtmosphere(
+                            captureInputs.World, captureInputs.GameHour, captureInputs.ShowLighting).SkyHorizonColor);
                         captureMirrorTarget.Bind(cmd, new Vortice.Mathematics.Color4(
                             mirrorClear.X, mirrorClear.Y, mirrorClear.Z, 1f));
                         var mirroredCameraAbs = new Vector3(
-                            _camera.Position.X, _camera.Position.Y,
-                            (2f * captureMirrorPlaneHeight) - _camera.Position.Z);
+                            captureInputs.CameraPosition.X, captureInputs.CameraPosition.Y,
+                            (2f * captureMirrorPlaneHeight) - captureInputs.CameraPosition.Z);
                         BindAtmosphereConstants(
-                            cmd, recorder.FrameIndex, cameraRelative: captureCameraRelative,
+                            cmd, recorder.FrameIndex, captureInputs.World, cameraRelative: captureCameraRelative,
                             shadingCameraPosOverride: captureCameraRelative
                                 ? mirroredCameraAbs - captureRenderOrigin
                                 : mirroredCameraAbs,
@@ -841,7 +886,7 @@ public sealed partial class WorldView3DControl
                             lightViewProjection: captureMirrorViewProj,
                             lightViewportWidth: captureMirrorTarget.Width,
                             lightViewportHeight: captureMirrorTarget.Height);
-                        RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero,
+                        RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, captureInputs.World,
                             animationTimeSeconds: animationTimeSeconds,
                             skyColorTransform: sceneSkyTransform, advanceCloudScroll: false);
                         if (captureTerrainEnabled)
@@ -950,7 +995,7 @@ public sealed partial class WorldView3DControl
                     if (captureWaterProbe is not null)
                     {
                         _references!.RenderBlendedDeferredBelowWater(
-                            captureWaterProbe, _camera.Position.Z);
+                            captureWaterProbe, captureInputs.CameraPosition.Z);
 #pragma warning disable S1854 // partition latch: the stream branch completes the at-or-above half inside RenderBlendedDeferredUnified, but the flag stays accurate so a later-added post-branch consumer cannot double-blend the submerged partition
                         captureWaterTransparencyPartitioned = true;
 #pragma warning restore S1854
@@ -965,7 +1010,7 @@ public sealed partial class WorldView3DControl
                     }
 
                     _references!.RenderBlendedDeferredUnified(
-                        _waterStreamInterleave, captureWaterProbe, _camera.Position.Z,
+                        _waterStreamInterleave, captureWaterProbe, captureInputs.CameraPosition.Z,
                         _water.StreamMaxQueuedSurfaceHeight);
                     _water.DrainAllTransparency();
                     // Mirrors the live host (see WorldView3DControl.Frame.cs): draws wholly above
@@ -975,7 +1020,7 @@ public sealed partial class WorldView3DControl
                     if (captureWaterProbe is not null)
                     {
                         _references!.RenderBlendedDeferredAboveAllWater(
-                            captureWaterProbe, _camera.Position.Z, _water.StreamMaxQueuedSurfaceHeight);
+                            captureWaterProbe, captureInputs.CameraPosition.Z, _water.StreamMaxQueuedSurfaceHeight);
                     }
 
                     _water.FinishTransparencyStream();
@@ -998,7 +1043,7 @@ public sealed partial class WorldView3DControl
                         // very bug it is used to verify.
                         if (captureReferencesEnabled && _water!.HasVisibleWaterToPartition(cylinder))
                         {
-                            _references!.RenderBlendedDeferredBelowWater(_water, _camera.Position.Z);
+                            _references!.RenderBlendedDeferredBelowWater(_water, captureInputs.CameraPosition.Z);
                             captureWaterTransparencyPartitioned = true;
                         }
 
@@ -1085,7 +1130,7 @@ public sealed partial class WorldView3DControl
                     {
                         if (captureWaterTransparencyPartitioned)
                         {
-                            _references!.RenderBlendedDeferredAtOrAboveWater(_water!, _camera.Position.Z);
+                            _references!.RenderBlendedDeferredAtOrAboveWater(_water!, captureInputs.CameraPosition.Z);
                         }
                         else
                         {
@@ -1122,7 +1167,7 @@ public sealed partial class WorldView3DControl
                         isPrime ? "prime" : "real", _shadowMap!.HasContent, _references!.ShadowDrawCount,
                         _lastBoundShadowParams.X, _lastBoundShadowParams.Y,
                         _lastBoundShadowParams.Z, _lastBoundShadowParams.W);
-                    RecordSunShadowPass(cmd, captureRenderOrigin, _camera.Position,
+                    RecordSunShadowPass(cmd, captureRenderOrigin, captureInputs.CameraPosition,
                         forceCurrentLadder: forceCurrentShadowLadder,
                         captureArmedSunDirection: captureArmedSunDirection,
                         diagnosticDefer: isPrime && primeAttempts == 1 && deferFirstPrime);
@@ -1266,6 +1311,7 @@ public sealed partial class WorldView3DControl
         EmitCaptureRenderPathTelemetry(captureReferenceStats, captureWaterStats, captureTerrainStats);
 
         Profiler_LastCaptureScenarioSnapshot = BuildProfilerScenarioSnapshot(
+            captureInputs.World,
             weatherTransition,
             skyBand,
             atmo,
@@ -1281,6 +1327,7 @@ public sealed partial class WorldView3DControl
             target.SampleCount);
 
         EmitCaptureParityTelemetry(
+            captureInputs.World,
             activeWeather, skyBand, cloudSourceIndices, atmo, tonemap,
             masserDirection, masserFade, masserDrawAlpha,
             secundaDirection, secundaFade, secundaDrawAlpha,
@@ -1338,6 +1385,7 @@ public sealed partial class WorldView3DControl
     }
 
     private RendererProfilerScenarioSnapshot BuildProfilerScenarioSnapshot(
+        FrameWorldContext world,
         ResolvedWeatherTransition weatherTransition,
         AtmosphereState.WeatherBandBlend atmosphericColorBand,
         AtmosphereState.Resolved atmosphere,
@@ -1394,7 +1442,7 @@ public sealed partial class WorldView3DControl
 
         return new RendererProfilerScenarioSnapshot(
             game,
-            Profiler_SelectedWorldspaceEditorId,
+            SelectedWorldspaceEditorId(world.WorldspaceSelectionIndex),
             weatherTransition.CurrentWeather?.EditorId,
             _gameHour,
             _gameDay,
@@ -1550,6 +1598,7 @@ public sealed partial class WorldView3DControl
     }
 
     private void EmitCaptureParityTelemetry(
+        FrameWorldContext world,
         WeatherRecord? weather,
         AtmosphereState.WeatherBandBlend band,
         int[] cloudSourceIndices,
@@ -1591,7 +1640,7 @@ public sealed partial class WorldView3DControl
 
         var game = _data?.Game ?? Core.Games.BethesdaGame.Unknown;
         var interior = _selectedInterior;
-        var skyContext = CurrentSkySceneContext();
+        var skyContext = world.Sky;
         var behavesLikeExterior = skyContext.BehavesLikeExterior;
         var showsSky = skyContext.ShowsSky;
         var usesSkyLighting = skyContext.UsesSkyLighting;
@@ -1603,7 +1652,7 @@ public sealed partial class WorldView3DControl
         var starfieldRenderSunPreset = StarfieldSunPresetForRenderingApproximation(
             starfieldEnvironmentRoute,
             starfieldCelestialRoute);
-        var weatherTransition = ResolveSelectedWeatherTransition();
+        var weatherTransition = ResolveSelectedWeatherTransition(world);
         var splineWeatherWind = Fo4BendableSplineWind.ResolveWeather(
             weatherTransition.CurrentWeather?.Data,
             weatherTransition.OutgoingWeather?.Data,

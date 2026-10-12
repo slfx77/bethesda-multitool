@@ -43,7 +43,7 @@ public sealed partial class WorldView3DControl
     {
         get
         {
-            var tonemap = ResolveTonemapSettings();
+            var tonemap = ResolveTonemapSettings(ResolveFrameWorldContext());
             var tonemapAvailable = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0";
             var hdrActive = HdrGuiActive && tonemapAvailable;
             var modeTraits = GpuTonemapModeTraits.For(tonemap.Mode, tonemapAvailable);

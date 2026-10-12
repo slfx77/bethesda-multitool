@@ -74,7 +74,7 @@ public sealed class FrameProfileAccumulatorSourceContractTests
         SourceContract.AssertOrder(
             shadowBlock,
             "segmentStarted = StartProfileTimestamp();",
-            "RecordSunShadowPass(cmd, referenceRenderOrigin, _camera.Position);",
+            "RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition);",
             "shadowMs = ElapsedMilliseconds(segmentStarted);");
         Assert.Contains("ShadowMilliseconds: shadowMs,", frame, StringComparison.Ordinal);
     }
