@@ -164,6 +164,7 @@ public static class Program
                     ["stallThresholdMs"] = options.StallThresholdMilliseconds,
                     ["gpuTimestamps"] = options.ForceGpuTimestamps,
                     ["captureFrame"] = options.CaptureFramePath,
+                    ["captureExportTile"] = options.CaptureExportTilePath,
                     ["captureNoFog"] = options.CaptureNoFog,
                     ["captureWidth"] = options.CaptureWidth,
                     ["captureHeight"] = options.CaptureHeight,

@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
 namespace BethesdaRendererProfiler;
 
@@ -46,6 +47,28 @@ internal sealed record RendererProfilerOptions
     ///     multisampled-depth water path) can be compared byte for byte. The live animation clocks are not pinned.
     /// </summary>
     internal string? ProfileEndBackBufferPath { get; init; }
+
+    /// <summary>
+    ///     Optional one-shot export-tile route. After the live loop settles the scene at the requested pose
+    ///     (<see cref="ProfileSettleTimeoutSeconds" />), run the World tab's 3D export through the Export tab's own
+    ///     pipeline over the <see cref="CaptureExportCells" /> x <see cref="CaptureExportCells" /> exterior cells around
+    ///     the camera, write the PNG here (one tile) or beside it as <c>{name}_r{row}_c{col}.png</c> plus
+    ///     <c>{name}_manifest.json</c> (several tiles), record each PNG's SHA-256, then exit. The export is otherwise
+    ///     reachable only from the Export tab.
+    /// </summary>
+    internal string? CaptureExportTilePath { get; init; }
+
+    /// <summary>The export-tile route's projection, the Export tab's Projection choice. Default orthographic.</summary>
+    internal ProjectionMode CaptureExportProjection { get; init; } = ProjectionMode.Orthographic;
+
+    /// <summary>The export-tile route's direction quadrant, 0 to 3, the Export tab's Direction choice.</summary>
+    internal int CaptureExportDirection { get; init; }
+
+    /// <summary>The export-tile route's scale, up to the Export tab's largest preset (4). Default 1.</summary>
+    internal float CaptureExportScale { get; init; } = 1f;
+
+    /// <summary>Cells per side of the export-tile route's window around the camera, 1 to 8. Default 1.</summary>
+    internal int CaptureExportCells { get; init; } = 1;
 
     /// <summary>
     ///     Optional live-profile warm-up gate. When set, frame aggregates, stalls and GPU rows stay
@@ -443,6 +466,17 @@ internal sealed record RendererProfilerOptions
                                       then exit (runs before --profile-end-capture when both are given).
                                       Requires static camera motion, --duration-seconds and
                                       --profile-settle-timeout-seconds. Live clocks are not pinned.
+          --capture-export-tile <png> One-shot: once --profile-settle-timeout-seconds has settled the live
+                                      scene at the pose, run the World tab's 3D export (the Export tab's
+                                      own pipeline, include options and tiled output) over the cells
+                                      around the camera, write <png> or <name>_r<row>_c<col>.png plus
+                                      <name>_manifest.json, log each PNG's SHA-256, then exit.
+          --capture-export-projection <orthographic|isometric|trimetric>
+                                      Export-tile projection. Default orthographic.
+          --capture-export-direction <0-3>
+                                      Export-tile direction quadrant (the Export tab's Direction). Default 0.
+          --capture-export-scale <f>  Export-tile scale, at most 4 (1 = a standing figure 64 px tall). Default 1.
+          --capture-export-cells <n>  Cells per side of the export window around the camera, 1 to 8. Default 1.
           --scenario <name>           Run a deterministic same-process acceptance scenario and exit.
                                       Names: fnv-water-night-matrix, fnv-water001-synthetic,
                                       fnv-cloud-motion, fnv-celestial, fnv-prospector-neon-bloom, fnv-sunlight-dimmer,
@@ -554,6 +588,13 @@ internal sealed record RendererProfilerOptions
         var profileEndCaptureSpecified = false;
         string? profileEndBackBuffer = null;
         var profileEndBackBufferSpecified = false;
+        string? captureExportTile = null;
+        var captureExportTileSpecified = false;
+        var captureExportSettingSpecified = false;
+        var captureExportProjection = ProjectionMode.Orthographic;
+        var captureExportDirection = 0;
+        var captureExportScale = 1f;
+        var captureExportCells = 1;
         int? profileSettleTimeoutSeconds = null;
         var cameraMotion = RendererCameraMotionKind.Static;
         var cameraSpeed = 2048f;
@@ -667,6 +708,80 @@ internal sealed record RendererProfilerOptions
                     profileEndBackBufferSpecified = true;
                     profileEndBackBuffer = RequireValue(args, ref i, arg, out error);
                     if (error != null) return Fail(out options);
+                    break;
+
+                case "--capture-export-tile":
+                    captureExportTileSpecified = true;
+                    captureExportTile = RequireValue(args, ref i, arg, out error);
+                    if (error != null) return Fail(out options);
+                    break;
+
+                case "--capture-export-projection":
+                    var exportProjectionValue = RequireValue(args, ref i, arg, out error);
+                    if (error != null) return Fail(out options);
+                    switch (exportProjectionValue!.Trim().ToLowerInvariant())
+                    {
+                        case "orthographic":
+                            captureExportProjection = ProjectionMode.Orthographic;
+                            break;
+                        case "isometric":
+                            captureExportProjection = ProjectionMode.Isometric;
+                            break;
+                        case "trimetric":
+                            captureExportProjection = ProjectionMode.Trimetric;
+                            break;
+                        default:
+                            error = "--capture-export-projection expects 'orthographic', 'isometric' or " +
+                                    $"'trimetric', got '{exportProjectionValue}'.";
+                            return Fail(out options);
+                    }
+
+                    captureExportSettingSpecified = true;
+                    break;
+
+                case "--capture-export-direction":
+                    if (!TryReadNonNegativeInt(args, ref i, arg, out captureExportDirection, out error))
+                    {
+                        return Fail(out options);
+                    }
+
+                    if (captureExportDirection > 3)
+                    {
+                        error = $"--capture-export-direction expects 0, 1, 2 or 3, got {captureExportDirection}.";
+                        return Fail(out options);
+                    }
+
+                    captureExportSettingSpecified = true;
+                    break;
+
+                case "--capture-export-scale":
+                    if (!TryReadPositiveFloat(args, ref i, arg, out captureExportScale, out error))
+                    {
+                        return Fail(out options);
+                    }
+
+                    if (captureExportScale > 4f)
+                    {
+                        error = "--capture-export-scale must be at most 4 (the Export tab's largest preset).";
+                        return Fail(out options);
+                    }
+
+                    captureExportSettingSpecified = true;
+                    break;
+
+                case "--capture-export-cells":
+                    if (!TryReadPositiveInt(args, ref i, arg, out captureExportCells, out error))
+                    {
+                        return Fail(out options);
+                    }
+
+                    if (captureExportCells > ExportCellWindow.MaxSpan)
+                    {
+                        error = $"--capture-export-cells must be between 1 and {ExportCellWindow.MaxSpan} (inclusive).";
+                        return Fail(out options);
+                    }
+
+                    captureExportSettingSpecified = true;
                     break;
 
                 case "--profile-settle-timeout-seconds":
@@ -1288,6 +1403,54 @@ internal sealed record RendererProfilerOptions
             return Fail(out options);
         }
 
+        // The export-tile route is a one-shot mode of its own: the live loop settles the scene at the pose exactly as
+        // before a live profile, then the Export tab's pipeline runs and the process exits.
+        if (captureExportTileSpecified && string.IsNullOrWhiteSpace(captureExportTile))
+        {
+            error = "--capture-export-tile requires a non-empty path.";
+            return Fail(out options);
+        }
+
+        if (captureExportTileSpecified &&
+            !string.Equals(Path.GetExtension(captureExportTile), ".png", StringComparison.OrdinalIgnoreCase))
+        {
+            error = "--capture-export-tile expects a .png path.";
+            return Fail(out options);
+        }
+
+        if (captureExportSettingSpecified && !captureExportTileSpecified)
+        {
+            error = "--capture-export-projection, --capture-export-direction, --capture-export-scale and " +
+                    "--capture-export-cells require --capture-export-tile.";
+            return Fail(out options);
+        }
+
+        if (captureExportTileSpecified && profileSettleTimeoutSeconds is null)
+        {
+            error = "--capture-export-tile requires --profile-settle-timeout-seconds.";
+            return Fail(out options);
+        }
+
+        if (captureExportTileSpecified &&
+            (durationSeconds is not null ||
+             profileEndCaptureSpecified ||
+             profileEndBackBufferSpecified ||
+             normalizedScenarioName is not null ||
+             !string.IsNullOrWhiteSpace(captureFrame) ||
+             !string.IsNullOrWhiteSpace(captureTopDown) ||
+             !string.IsNullOrWhiteSpace(captureTopDownBatch)))
+        {
+            error = "--capture-export-tile is a one-shot route; it cannot be combined with --duration-seconds, " +
+                    "--profile-end-capture, --profile-end-backbuffer, --scenario or another capture mode.";
+            return Fail(out options);
+        }
+
+        if (captureExportTileSpecified && cameraMotion != RendererCameraMotionKind.Static)
+        {
+            error = "--capture-export-tile requires deterministic static camera motion.";
+            return Fail(out options);
+        }
+
         if (normalizedScenarioName is not null && cameraMotion != RendererCameraMotionKind.Static)
         {
             error = "--scenario requires deterministic static camera motion.";
@@ -1458,6 +1621,13 @@ internal sealed record RendererProfilerOptions
             ProfileEndBackBufferPath = profileEndBackBufferSpecified
                 ? Path.GetFullPath(profileEndBackBuffer!)
                 : null,
+            CaptureExportTilePath = captureExportTileSpecified
+                ? Path.GetFullPath(captureExportTile!)
+                : null,
+            CaptureExportProjection = captureExportProjection,
+            CaptureExportDirection = captureExportDirection,
+            CaptureExportScale = captureExportScale,
+            CaptureExportCells = captureExportCells,
             ProfileSettleTimeoutSeconds = profileSettleTimeoutSeconds,
             // An explicit worldspace is a complete scene selection. Do not silently follow it with
             // the profiler's historical FNV-heavy default, which scans/materializes the selected

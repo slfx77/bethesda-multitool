@@ -310,6 +310,21 @@ internal sealed partial class MainWindow : Window, IDisposable
                     return;
                 }
 
+                if (_options.CaptureExportTilePath is not null)
+                {
+                    // One-shot export-tile route (--capture-export-tile): the live loop has just settled the scene at
+                    // the requested pose, which is how the Export tab finds it. No scored window opens and no camera
+                    // automation starts; the route exports, records its PNGs and exits.
+                    var exportExitCode = await new ExportTileCapture(_worldView, _options).RunAsync();
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    ExitProfiler("export-tile-complete", exportExitCode);
+                    return;
+                }
+
                 var firstScoredFrame = _worldView.Profiler_BeginProfileWindow();
                 var fields = RendererProfilerTrace.CameraPoseFields(_worldView.Profiler_CameraPose);
                 fields["phase"] = "start";
