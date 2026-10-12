@@ -999,7 +999,16 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     misfit). ⚠ Retail cannot tell copy-then-place or both-sources-first from their rivals; only the synthetic tests pin them.
 #     S3 landed: BosWorldTexturePack (a chunk per cell, K at +0, descriptors 0x40/+0x10 PS2, 0x38/+0x08 Xbox, an element's
 #     own +0x34 cell and +0x30 offset) + BosWorldTextureCodec; ⚠ a palette block stores 18 first-index but 17 largest-code
-#     entries (spec 9.5 corrected); every PS2 (79,449) and Xbox (76,342) descriptor decodes. Next: S4 (the PS2 scene reader).
+#     entries (spec 9.5 corrected); every PS2 (79,449) and Xbox (76,342) descriptor decodes.
+#     S4 landed (`6bda3bbb`): the PS2 scene reader `bmt.bos.level` (Core/Modeling/Scene/BrotherhoodOfSteel/): `scene info|convert`
+#     on a loose .DDF (clumps beside it, up to two directories above, then --data-root), a directory batch, or a PS2 .iso/.chd
+#     with --entry DATA/C1/BAR/BAR.DDF (`--all` refused on a disc image). One node per drawn element at [R | R p / 4], triangles
+#     faced by the stored normals, everything double-sided (mirrored elements keep det -1), water at pz / 4, positions as
+#     scene.markers, light names native. BAR 425 elements / 90,404 triangles; all 54 levels compose (largest LAB_2B 3,274).
+#     ⚠ A scene directory batch names outputs that share a stem by their whole file name (BAR.DDF.glb beside BAR.CLP): the
+#     model planner refuses a WHOLE batch on one output collision. ⚠⚠ OPEN: GLB conversion of a retail level is refused by
+#     Shared's 4 MiB fidelity-carrier budget (BAR: 3,711 rows, ~24 KB per element); the fix is summarizing repeated non-morph
+#     rows in Shared (as morph rows already are). Next: that Shared change, then S5 (the Xbox branch).
 # stats/list/show also accept a classic INSTALL DIRECTORY (those games have no single plugin
 #   file). Arena synthesizes ATPL (TEMPLATE.DAT strings), AINF (.INF level definitions),
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
