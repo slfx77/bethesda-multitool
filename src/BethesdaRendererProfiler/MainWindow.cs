@@ -23,6 +23,9 @@ internal sealed partial class MainWindow : Window, IDisposable
 {
     private static readonly Logger Log = Logger.Instance;
 
+    /// <summary>How long the back-buffer epilogue waits for the live loop to present the frame it reads back.</summary>
+    private static readonly TimeSpan ProfileEndBackBufferTimeout = TimeSpan.FromSeconds(10);
+
     private readonly RendererProfilerOptions _options;
     private readonly ProgressBar _progressBar;
 
@@ -322,7 +325,7 @@ internal sealed partial class MainWindow : Window, IDisposable
                     firstScoredFrame);
             }
 
-            if (_options.ProfileEndCapturePath is not null)
+            if (_options.ProfileEndCapturePath is not null || _options.ProfileEndBackBufferPath is not null)
             {
                 // Snapshot the scored configuration before camera automation starts. The option parser
                 // restricts this verification mode to Static, but retaining and reasserting the values
@@ -1503,6 +1506,170 @@ internal sealed partial class MainWindow : Window, IDisposable
         Log.Info("BethesdaRendererProfiler: timed exit armed for {0}s.", seconds);
     }
 
+    /// <summary>
+    ///     The live-frame epilogue of a timed profile (<c>--profile-end-backbuffer</c>). Validates the scored state at
+    ///     the duration boundary exactly as <see cref="CaptureProfileEndFrameAsync" /> does, closes the scored window,
+    ///     re-asserts the retained pose, then reads back the swap chain's back buffer of the next frame the live loop
+    ///     presents and writes it with the same artifact writer and hashes as the offscreen end capture. It runs first:
+    ///     the end capture collapses the view, after which no live frame presents.
+    /// </summary>
+    private async Task<int> CaptureProfileEndBackBufferAsync()
+    {
+        var path = _options.ProfileEndBackBufferPath!;
+        long? scoringEndFrame = null;
+        try
+        {
+            scoringEndFrame = _worldView.Profiler_FrameIndex;
+            if (_profileEndCapturePose is not { } benchmarkPose ||
+                _profileEndCaptureViewport is not { } benchmarkViewport)
+            {
+                throw new InvalidOperationException("The benchmark camera/viewport was not retained.");
+            }
+
+            var currentPose = _worldView.Profiler_CameraPose;
+            var currentFovDegrees = _worldView.Profiler_CameraFovDegrees;
+            var currentViewport = _worldView.Profiler_ViewportPixelSize;
+            var currentCensus = _worldView.Profiler_CaptureSceneCensus;
+            if (!ProfileEndCaptureStateGuard.TryValidate(
+                    benchmarkPose,
+                    currentPose,
+                    _profileEndCaptureFovDegrees,
+                    currentFovDegrees,
+                    benchmarkViewport,
+                    currentViewport,
+                    currentCensus,
+                    out var validationError))
+            {
+                throw new InvalidOperationException(
+                    $"Profile end back-buffer duration-boundary validation failed: {validationError}.");
+            }
+
+            // The duration boundary closes the scored window before any further live frame presents, so the frame
+            // read back and its neighbours add no scored rows. Then stop the 16 ms camera owner and re-assert the
+            // retained pose and FOV as the end capture does, but keep the view visible: this reads a LIVE frame.
+            _worldView.Profiler_PauseProfileWindow();
+            _scenario?.Dispose();
+            _scenario = null;
+            _worldView.Profiler_ClearInputState();
+            _worldView.Profiler_SetCameraPose(benchmarkPose);
+            _worldView.Profiler_SetCameraFov(_profileEndCaptureFovDegrees);
+            var capturePose = _worldView.Profiler_CameraPose;
+
+            var readback = _worldView.Profiler_ReadBackNextPresentedFrameAsync();
+            var finished = await Task.WhenAny(readback, Task.Delay(ProfileEndBackBufferTimeout));
+            if (!ReferenceEquals(finished, readback))
+            {
+                _worldView.Profiler_CancelBackBufferReadback();
+                throw new TimeoutException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "No live frame presented within {0:0} s of the back-buffer request.",
+                    ProfileEndBackBufferTimeout.TotalSeconds));
+            }
+
+            var frame = await readback;
+            if (frame.Width != benchmarkViewport.Width || frame.Height != benchmarkViewport.Height)
+            {
+                throw new InvalidOperationException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "The live frame read back is {0}x{1}; the scored viewport was {2}x{3}.",
+                    frame.Width,
+                    frame.Height,
+                    benchmarkViewport.Width,
+                    benchmarkViewport.Height));
+            }
+
+            // Two hashes: the raw back buffer (alpha as the frame wrote it; the swap chain ignores alpha) and the
+            // display image with alpha forced opaque, the convention every capture-image pixelSha256 follows.
+            var rawPixelSha256 = CaptureImageFingerprint.Compute(frame.Bgra);
+            ForceOpaqueAlpha(frame.Bgra);
+            var artifact = ProfileEndCaptureArtifactWriter.Save(path, frame.Bgra, frame.Width, frame.Height);
+
+            var fields = RendererProfilerTrace.CameraPoseFields(capturePose);
+            fields["success"] = true;
+            fields["source"] = "swap-chain-back-buffer";
+            fields["path"] = artifact.Path;
+            fields["pixelWidth"] = artifact.PixelWidth;
+            fields["pixelHeight"] = artifact.PixelHeight;
+            fields["pixelFormat"] = "BGRA8";
+            fields["pixelByteCount"] = artifact.PixelByteCount;
+            fields["pixelSha256"] = artifact.PixelSha256;
+            fields["pngSha256"] = artifact.PngSha256;
+            fields["rawPixelSha256"] = rawPixelSha256;
+            fields["alphaForcedOpaque"] = true;
+            fields["frame"] = frame.FrameNumber;
+            fields["fenceValue"] = frame.FenceValue;
+            fields["scoringEndFrame"] = scoringEndFrame;
+            fields["animationClockPinned"] = false;
+            fields["cameraFovDegrees"] = _profileEndCaptureFovDegrees;
+            fields["durationSeconds"] = _options.DurationSeconds;
+            fields["worldspace"] = _worldView.Profiler_SelectedWorldspaceEditorId;
+            if (frame.Annotations is { } annotations)
+            {
+                foreach (var (key, value) in annotations)
+                {
+                    fields.TryAdd(key, value);
+                }
+            }
+
+            RendererProfilerTrace.Event("profile-end-backbuffer", fields);
+
+            var message = string.Format(
+                CultureInfo.InvariantCulture,
+                "[ProfileEndBackBuffer] saved {0} ({1}x{2}) frame={3} pixelSha256={4} rawPixelSha256={5} pngSha256={6}",
+                artifact.Path,
+                artifact.PixelWidth,
+                artifact.PixelHeight,
+                frame.FrameNumber,
+                artifact.PixelSha256,
+                rawPixelSha256,
+                artifact.PngSha256);
+            Log.Info(message);
+            Console.WriteLine(message);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            // Same isolated diagnostics as the end capture: a broken log or trace sink must not escape this Task.
+            try
+            {
+                Log.Error("Profile end back-buffer readback failed: {0}", ex);
+            }
+            catch (Exception diagnosticException)
+            {
+                TryWriteTimedExitFailure("profile-end-backbuffer log failure", diagnosticException);
+            }
+
+            TryWriteTimedExitFailure("profile end back-buffer readback failed", ex);
+            try
+            {
+                RendererProfilerTrace.Event("profile-end-backbuffer", new Dictionary<string, object?>
+                {
+                    ["success"] = false,
+                    ["phase"] = "duration-boundary-or-readback",
+                    ["path"] = path,
+                    ["scoringEndFrame"] = scoringEndFrame,
+                    ["errorType"] = ex.GetType().FullName,
+                    ["error"] = ex.Message
+                });
+            }
+            catch (Exception diagnosticException)
+            {
+                TryWriteTimedExitFailure("profile-end-backbuffer failure-trace failure", diagnosticException);
+            }
+
+            return 1;
+        }
+    }
+
+    /// <summary>Sets every pixel's alpha to 255 in a tightly packed BGRA buffer (the display-image convention).</summary>
+    private static void ForceOpaqueAlpha(byte[] bgra)
+    {
+        for (var i = 3; i < bgra.Length; i += 4)
+        {
+            bgra[i] = 255;
+        }
+    }
+
     private async void OnTimedExitTimerTick(DispatcherQueueTimer sender, object args)
     {
         if (_timedExitCompletionStarted)
@@ -1524,10 +1691,20 @@ internal sealed partial class MainWindow : Window, IDisposable
         {
             sender.Stop();
             _timedExitTimer = null;
+            // The live-frame epilogue runs first: the end capture collapses the view, after which no live frame
+            // presents. Either failure fails the run; the end capture still runs after a failed readback.
+            var backBufferExitCode = 0;
+            if (_options.ProfileEndBackBufferPath is not null)
+            {
+                backBufferExitCode = await CaptureProfileEndBackBufferAsync();
+            }
+
             if (_options.ProfileEndCapturePath is not null)
             {
                 exitCode = await CaptureProfileEndFrameAsync();
             }
+
+            exitCode = Math.Max(exitCode, backBufferExitCode);
         }
         catch (Exception ex)
         {
