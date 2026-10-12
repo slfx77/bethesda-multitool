@@ -1006,9 +1006,11 @@ classic map export <file> -o <dir>         # Render voxel layers to PNG (--scale
 #     faced by the stored normals, everything double-sided (mirrored elements keep det -1), water at pz / 4, positions as
 #     scene.markers, light names native. BAR 425 elements / 90,404 triangles; all 54 levels compose (largest LAB_2B 3,274).
 #     ⚠ A scene directory batch names outputs that share a stem by their whole file name (BAR.DDF.glb beside BAR.CLP): the
-#     model planner refuses a WHOLE batch on one output collision. ⚠⚠ OPEN: GLB conversion of a retail level is refused by
-#     Shared's 4 MiB fidelity-carrier budget (BAR: 3,711 rows, ~24 KB per element); the fix is summarizing repeated non-morph
-#     rows in Shared (as morph rows already are). Next: that Shared change, then S5 (the Xbox branch).
+#     model planner refuses a WHOLE batch on one output collision. ⚑ All 54 retail levels convert to GLB since BMT 4964e49b
+#     (Shared 799ea467) and pass the Khronos validator with 0 errors/0 warnings: one node, mesh, material and image per element
+#     (BAR 3,711 fidelity rows) overflowed Shared's 4 MiB carrier until Shared grouped repeated element rows (schemaVersion 3,
+#     its docs/glb-fidelity-summary.md), hashes included. Explicit tool: BosLevelSceneGlbTool -> TestOutput/bos-level-glb.
+#     Next: S5 (the Xbox branch).
 # stats/list/show also accept a classic INSTALL DIRECTORY (those games have no single plugin
 #   file). Arena synthesizes ATPL (TEMPLATE.DAT strings), AINF (.INF level definitions),
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.

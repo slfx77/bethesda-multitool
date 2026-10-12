@@ -378,3 +378,19 @@ binary, which needs the C0.1 passes.
 Open, with reasons. The C0.1 passes need a display that is on while the owner is away: with the displays asleep the
 profiler is throttled to about 3 frames a second (fence waits near 250 ms, GPU idle), so captures miss their settle
 timeouts, and waking the displays is the owner's call. A6's visual acceptance needs the same.
+
+Later on 2026-10-12, with the owner's display kept awake inside the automation window: the start binary was frozen once more
+after the Shared pins (`TestOutput/renderer-r1-c0-binary-20261012`, BMT `4964e49b`, Shared `799ea467`) and both C0.1 passes
+ran on it (`renderer-r1-c0a-20261012`, `renderer-r1-c0b-20261012`); 48 scenarios repeat their image hashes across the two
+(`TestOutput/r1-vk-compare/c0-20261012-pass1-vs-pass2.json`) and are the gate for the renderer cuts; 36 differ between the
+passes and cannot gate a cut. Fallout 76 and Starfield are still owed (the physical-memory watchdog stopped them while other
+work held the memory), and Fallout 4's night exterior has a receipt from pass two only.
+
+B9 is done except the walk and gate C (`TestOutput/gui-review-20261012/B9-FINDINGS.md`, all captures 1920 x 1080 on the frozen
+GUI build of `4964e49b`): Arena START, Battlespire Lv1, Redguard START (and ISLAND), Shadowkey azra and Privateer's Hold open
+in Explore > Maps and draw in 3D; the Daggerfall city's 8 x 8 RMB exterior was captured through `render classic-world` (64 of
+64 placements, 45 of 45 models) because the Maps search cannot reach it. The walk was not run: it needs keyboard input, which
+the automation rules exclude. Two findings: Shadowkey's mesh skins draw their magenta 0x0F0F texel opaque (the readers' stated
+choice, `bmt.shadowkey.mesh.magenta-opaque`; an investigator is reading the rasterizer in `6R51.APP` to settle it), and a
+Daggerfall exterior cannot be found by its city's name because its catalog detail omits the location name (a fix is being
+staged).
