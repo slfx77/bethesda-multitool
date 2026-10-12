@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Procedural;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using Microsoft.UI.Xaml.Media;
 
@@ -1054,6 +1055,10 @@ public sealed partial class WorldView3DControl
         var frameStarted = StartProfileTimestamp();
         var recorder = _commandRecorder12!;
         var surface = _surface12!;
+        if (InheritedStateTrace.IsEnabled)
+        {
+            TraceLiveInheritedStateOnEnter();
+        }
 
         var segmentStarted = StartProfileTimestamp();
         recorder.BeginFrame();
@@ -2101,6 +2106,12 @@ public sealed partial class WorldView3DControl
             : Math.Max(visibleTerrain, visibleWireframe);
         UpdateHud(visible, totalCells, visibleWater, visibleReferences, visibleNavMesh);
         var hudMs = ElapsedMilliseconds(segmentStarted);
+
+        // Inherited-state trace (FALLOUT_VIEWER_INHERITED_STATE_TRACE): reads only, after the last draw into the frame.
+        if (InheritedStateTrace.IsEnabled)
+        {
+            TraceLiveInheritedStateOnExit(frameNumber);
+        }
 
         // Profiler-only back-buffer readback (--profile-end-backbuffer). Null on every ordinary frame, so this is one
         // field read and the frame records exactly what it always did. When armed, the copy takes the place of

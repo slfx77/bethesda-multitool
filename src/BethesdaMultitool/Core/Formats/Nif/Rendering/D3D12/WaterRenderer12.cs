@@ -944,6 +944,27 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private Matrix4x4 _reflectionViewProj = Matrix4x4.Identity;
     private bool _reflectionIsScene;
 
+    // Inherited-state trace (R1 instrument C0.3c): read-only views of the per-call bindings a render body inherits
+    // from the body before it. Nothing reads them unless FALLOUT_VIEWER_INHERITED_STATE_TRACE=1.
+
+    /// <summary>The scene-depth SRV the next water draw samples (<see cref="SetSceneDepth" />).</summary>
+    internal uint SceneDepthIndex => _depthBindlessIndex;
+
+    /// <summary>The sample count of <see cref="SceneDepthIndex" />.</summary>
+    internal int SceneDepthSampleCount => _depthSampleCount;
+
+    /// <summary>The planar reflection SRV the next water draw samples (<see cref="SetWaterReflection" />).</summary>
+    internal uint ReflectionIndex => _reflectionBindlessIndex;
+
+    /// <summary>The scene width the reflection lookup normalizes by.</summary>
+    internal uint ReflectionSceneWidth => _reflectionSceneWidth;
+
+    /// <summary>The scene height the reflection lookup normalizes by.</summary>
+    internal uint ReflectionSceneHeight => _reflectionSceneHeight;
+
+    /// <summary>True when the reflection holds mirrored scene content rather than sky only.</summary>
+    internal bool ReflectionIsScene => _reflectionIsScene;
+
     /// <summary>
     ///     Whether the current Oblivion WATR selects the projective WATER007 scene-reflection arm.
     ///     A missing appearance keeps the historical fallback because partial records cannot prove

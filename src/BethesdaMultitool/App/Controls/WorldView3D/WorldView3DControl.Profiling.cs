@@ -50,6 +50,19 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private GpuBackBufferReadback12? _profilerBackBufferReadback;
 
+    /// <summary>
+    ///     The live frame's entry snapshot for the inherited-state trace, held until the frame's exit snapshot is read.
+    /// </summary>
+    private InheritedStateSnapshot _liveInheritedStateOnEnter;
+
+    /// <summary>The last traced live entry and exit snapshots; the live frame traces only when either changes.</summary>
+    private (InheritedStateSnapshot Enter, InheritedStateSnapshot Exit)? _lastTracedLiveInheritedState;
+
+    /// <summary>
+    ///     Set by the first failed trace write; the trace then stays silent, so a render body never sees its failure.
+    /// </summary>
+    private bool _inheritedStateTraceFailed;
+
     // Profiler-driving surface --------------------------------------------------------------
 
     internal long Profiler_FrameIndex => _profileFrameIndex;
@@ -872,6 +885,153 @@ public sealed partial class WorldView3DControl
             _profilerBackBufferReadback = null;
             request.Abandon(reason);
         }
+    }
+
+    // Inherited-state trace (FALLOUT_VIEWER_INHERITED_STATE_TRACE, BethesdaRendererProfiler --trace-inherited-state) --
+
+    /// <summary>
+    ///     Reads the state a render body inherits from the body before it (R1 instrument C0.3c): the reference and
+    ///     water renderers' per-call state, the b3 sun-shadow constants last bound, the control's atmosphere gates and
+    ///     the persistent SRV slots. Reads only; no renderer state, command list or GPU resource is touched.
+    /// </summary>
+    private InheritedStateSnapshot ReadInheritedState()
+    {
+        var references = _references;
+        var water = _water;
+        var shadow = _lastBoundShadowConstants;
+        return new InheritedStateSnapshot(
+            HasReferences: references is not null,
+            LeafBillboardRight: references?.LeafBillboardRight ?? default,
+            LeafBillboardUp: references?.LeafBillboardUp ?? default,
+            Visibility: references?.VisibilityKey ?? default,
+            TransparencyStreamActive: references?.TransparencyStreamActive ?? false,
+            ShadowCaptureArmed: references?.ShadowCaptureArmed ?? false,
+            CaptureWindActive: references?.CaptureWindActive ?? false,
+            AnimationClockSeconds: references?.AnimationClockSeconds ?? 0d,
+            ReferenceSceneDepthIndex: references?.DeferredSceneDepthIndex ?? InheritedStateTrace.NoBindlessIndex,
+            ReferenceSceneDepthSampleCount: references?.DeferredSceneDepthSampleCount ?? 0,
+            ShadowParams0: shadow.Params0,
+            ShadowParams1: shadow.Params1,
+            ShadowParams2: shadow.Params2,
+            ShadowParams3: shadow.Params3,
+            ShadowMatricesHash: InheritedStateTrace.HashMatrices(
+                shadow.Matrix0, shadow.Matrix1, shadow.Matrix2, shadow.Matrix3),
+            HasWater: water is not null,
+            WaterSceneDepthIndex: water?.SceneDepthIndex ?? InheritedStateTrace.NoBindlessIndex,
+            WaterSceneDepthSampleCount: water?.SceneDepthSampleCount ?? 0,
+            WaterReflectionIndex: water?.ReflectionIndex ?? InheritedStateTrace.NoBindlessIndex,
+            WaterReflectionSceneWidth: water?.ReflectionSceneWidth ?? 0u,
+            WaterReflectionSceneHeight: water?.ReflectionSceneHeight ?? 0u,
+            WaterReflectionIsScene: water?.ReflectionIsScene ?? false,
+            ShowLighting: _showLighting,
+            ShowFog: _showFog,
+            ShowSky: _showSky,
+            DepthSrvIndex: _depthSrv?.BindlessIndex,
+            CaptureDepthSrvIndex: _captureDepthSrv?.BindlessIndex,
+            CaptureWaterOpaqueSnapshotSrvIndex: _captureWaterOpaqueSnapshotSrv?.BindlessIndex,
+            OpaqueDepthSnapshotSrvIndex: _opaqueDepthSnapshotSrv?.BindlessIndex,
+            WaterOpaqueSnapshotSrvIndex: _waterOpaqueSnapshotSrv?.BindlessIndex,
+            WaterReflectionSrvIndex: _waterReflectionSrv?.BindlessIndex);
+    }
+
+    /// <summary>
+    ///     Writes one inherited-state event for a capture, top-down or export pass. Call sites guard on
+    ///     <see cref="InheritedStateTrace.IsEnabled" />, so with the trace off none of this runs.
+    /// </summary>
+    /// <param name="pass">The render body.</param>
+    /// <param name="phase">Entry (what it inherits) or exit (what it leaves behind).</param>
+    /// <param name="passFields">Extra facts of this pass, appended to the event; may be null.</param>
+    private void TraceInheritedState(
+        InheritedStateTracePass pass,
+        InheritedStateTracePhase phase,
+        IReadOnlyDictionary<string, object?>? passFields = null)
+    {
+        if (_inheritedStateTraceFailed || !RendererProfilerTrace.IsEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            var fields = InheritedStateTrace.ToFields(pass, phase, _profileFrameIndex, ReadInheritedState());
+            if (passFields is not null)
+            {
+                foreach (var (key, value) in passFields)
+                {
+                    fields[key] = value;
+                }
+            }
+
+            RendererProfilerTrace.Event(InheritedStateTrace.EventName, fields);
+        }
+        catch (Exception ex)
+        {
+            DisableInheritedStateTrace(ex);
+        }
+    }
+
+    /// <summary>Holds the live frame's entry snapshot until <see cref="TraceLiveInheritedStateOnExit" />.</summary>
+    private void TraceLiveInheritedStateOnEnter()
+    {
+        if (_inheritedStateTraceFailed || !RendererProfilerTrace.IsEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            _liveInheritedStateOnEnter = ReadInheritedState();
+        }
+        catch (Exception ex)
+        {
+            DisableInheritedStateTrace(ex);
+        }
+    }
+
+    /// <summary>
+    ///     Writes the live frame's entry and exit snapshots, but only when either differs from the last traced live
+    ///     frame: a settled view writes nothing, and every change is written with the frame it first appears in.
+    /// </summary>
+    private void TraceLiveInheritedStateOnExit(long frameNumber)
+    {
+        if (_inheritedStateTraceFailed || !RendererProfilerTrace.IsEnabled)
+        {
+            return;
+        }
+
+        try
+        {
+            var enter = _liveInheritedStateOnEnter;
+            var exit = ReadInheritedState();
+            if (_lastTracedLiveInheritedState is { } last && last.Enter == enter && last.Exit == exit)
+            {
+                return;
+            }
+
+            _lastTracedLiveInheritedState = (enter, exit);
+            RendererProfilerTrace.Event(
+                InheritedStateTrace.EventName,
+                InheritedStateTrace.ToFields(
+                    InheritedStateTracePass.Live, InheritedStateTracePhase.Enter, frameNumber, enter));
+            RendererProfilerTrace.Event(
+                InheritedStateTrace.EventName,
+                InheritedStateTrace.ToFields(
+                    InheritedStateTracePass.Live, InheritedStateTracePhase.Exit, frameNumber, exit));
+        }
+        catch (Exception ex)
+        {
+            DisableInheritedStateTrace(ex);
+        }
+    }
+
+    /// <summary>
+    ///     Silences the inherited-state trace after a failed read or write (a full disk, a closed trace), so tracing
+    ///     can never change what a render body does.
+    /// </summary>
+    private void DisableInheritedStateTrace(Exception ex)
+    {
+        _inheritedStateTraceFailed = true;
+        Log.Warn("WorldView3DControl: inherited-state trace disabled after a failure: {0}", ex.Message);
     }
 
 

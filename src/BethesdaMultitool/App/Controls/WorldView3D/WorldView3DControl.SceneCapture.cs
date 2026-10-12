@@ -421,6 +421,11 @@ public sealed partial class WorldView3DControl
                      "the capture may contain withheld submeshes / placeholder textures.");
         }
 
+        if (InheritedStateTrace.IsEnabled)
+        {
+            TraceInheritedState(InheritedStateTracePass.Capture, InheritedStateTracePhase.Enter);
+        }
+
         var w = Math.Clamp(pixelWidth, 1, PerspectiveCaptureMaxDimension);
         var h = Math.Clamp(pixelHeight, 1, PerspectiveCaptureMaxDimension);
 
@@ -1136,6 +1141,11 @@ public sealed partial class WorldView3DControl
                         _references.ShadowDrawsIncludeAnimatedMeshes);
                     EmitCaptureShadowPassTelemetry(isPrime, primeAttempts, coherentShadowPrime,
                         isPrime && primeAttempts == 1 && deferFirstPrime);
+                }
+
+                if (!isPrime && InheritedStateTrace.IsEnabled)
+                {
+                    TraceInheritedState(InheritedStateTracePass.Capture, InheritedStateTracePhase.Exit);
                 }
 
                 if (!isPrime)

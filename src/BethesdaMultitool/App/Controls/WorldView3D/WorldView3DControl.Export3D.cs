@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.WorldData;
 
@@ -74,6 +75,10 @@ public sealed partial class WorldView3DControl
         if (!CanRenderProjectionExport) return null;
         if (pixelWidth <= 0 || pixelHeight <= 0) return null;
         ct.ThrowIfCancellationRequested();
+        if (InheritedStateTrace.IsEnabled)
+        {
+            TraceInheritedState(InheritedStateTracePass.Export, InheritedStateTracePhase.Enter);
+        }
 
         var finalW = Math.Clamp(pixelWidth, 1, Export3DMaxTileDimension);
         var finalH = Math.Clamp(pixelHeight, 1, Export3DMaxTileDimension);
@@ -256,6 +261,20 @@ public sealed partial class WorldView3DControl
                 isFullySettled = StreamingQuiescence.IsQuiesced(refStats, terrainStats, strict: true);
                 captureReadback = ExportTileCaptureDecision.ShouldCapture(
                     capturePolicy, isComplete, isFullySettled);
+                if (InheritedStateTrace.IsEnabled)
+                {
+                    TraceInheritedState(
+                        InheritedStateTracePass.Export,
+                        InheritedStateTracePhase.Exit,
+                        new Dictionary<string, object?>(StringComparer.Ordinal)
+                        {
+                            ["capturePolicy"] = capturePolicy.ToString(),
+                            ["isComplete"] = isComplete,
+                            ["isFullySettled"] = isFullySettled,
+                            ["readbackRecorded"] = captureReadback
+                        });
+                }
+
                 if (captureReadback)
                 {
                     target.RecordReadback(recorder);
