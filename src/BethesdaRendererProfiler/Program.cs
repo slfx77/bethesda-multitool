@@ -154,6 +154,7 @@ public static class Program
                     ["profileIntervalMs"] = options.ProfileIntervalMilliseconds,
                     ["durationSeconds"] = options.DurationSeconds,
                     ["profileEndCapture"] = options.ProfileEndCapturePath,
+                    ["profileEndBackBuffer"] = options.ProfileEndBackBufferPath,
                     ["profileSettleTimeoutSeconds"] = options.ProfileSettleTimeoutSeconds,
                     ["scenario"] = options.ScenarioName,
                     ["scenarioOutput"] = options.ScenarioOutputDirectory,

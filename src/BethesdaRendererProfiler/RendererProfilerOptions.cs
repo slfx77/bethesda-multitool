@@ -39,6 +39,15 @@ internal sealed record RendererProfilerOptions
     internal string? ProfileEndCapturePath { get; init; }
 
     /// <summary>
+    ///     Optional PNG of the LIVE swap chain's back buffer, read back from the first frame presented after
+    ///     <see cref="DurationSeconds" /> elapses, at the retained scored camera and viewport. Every other gate image is
+    ///     an offscreen capture; this one is the presented frame, so the steps only the live body runs (projection
+    ///     modes, the leaf basis and hidden categories the live frame re-asserts, the cell grid, the LDR overlays, the
+    ///     multisampled-depth water path) can be compared byte for byte. The live animation clocks are not pinned.
+    /// </summary>
+    internal string? ProfileEndBackBufferPath { get; init; }
+
+    /// <summary>
     ///     Optional live-profile warm-up gate. When set, frame aggregates, stalls and GPU rows stay
     ///     outside the scored window until the rendered scene reaches the existing clean, stable
     ///     streaming fixpoint. The timeout is deliberately opt-in because some diagnostic sessions
@@ -428,6 +437,12 @@ internal sealed record RendererProfilerOptions
                                       and live pixel viewport, then exit. Requires static camera motion
                                       plus --profile-settle-timeout-seconds and
                                       --capture-animation-time for byte-comparable A/B evidence.
+          --profile-end-backbuffer <png>
+                                      After the scored duration, read back the swap chain's back buffer of
+                                      the next presented LIVE frame at the retained camera and viewport,
+                                      then exit (runs before --profile-end-capture when both are given).
+                                      Requires static camera motion, --duration-seconds and
+                                      --profile-settle-timeout-seconds. Live clocks are not pinned.
           --scenario <name>           Run a deterministic same-process acceptance scenario and exit.
                                       Names: fnv-water-night-matrix, fnv-water001-synthetic,
                                       fnv-cloud-motion, fnv-celestial, fnv-prospector-neon-bloom, fnv-sunlight-dimmer,
@@ -537,6 +552,8 @@ internal sealed record RendererProfilerOptions
         int? durationSeconds = null;
         string? profileEndCapture = null;
         var profileEndCaptureSpecified = false;
+        string? profileEndBackBuffer = null;
+        var profileEndBackBufferSpecified = false;
         int? profileSettleTimeoutSeconds = null;
         var cameraMotion = RendererCameraMotionKind.Static;
         var cameraSpeed = 2048f;
@@ -643,6 +660,12 @@ internal sealed record RendererProfilerOptions
                 case "--profile-end-capture":
                     profileEndCaptureSpecified = true;
                     profileEndCapture = RequireValue(args, ref i, arg, out error);
+                    if (error != null) return Fail(out options);
+                    break;
+
+                case "--profile-end-backbuffer":
+                    profileEndBackBufferSpecified = true;
+                    profileEndBackBuffer = RequireValue(args, ref i, arg, out error);
                     if (error != null) return Fail(out options);
                     break;
 
@@ -1219,6 +1242,52 @@ internal sealed record RendererProfilerOptions
             return Fail(out options);
         }
 
+        // The back-buffer epilogue shares the end capture's scored-state contract, minus the animation pin: the frame
+        // it reads back is a LIVE frame, which runs the live clocks.
+        if (profileEndBackBufferSpecified && string.IsNullOrWhiteSpace(profileEndBackBuffer))
+        {
+            error = "--profile-end-backbuffer requires a non-empty path.";
+            return Fail(out options);
+        }
+
+        if (profileEndBackBufferSpecified && durationSeconds is null)
+        {
+            error = "--profile-end-backbuffer requires --duration-seconds.";
+            return Fail(out options);
+        }
+
+        if (profileEndBackBufferSpecified && profileSettleTimeoutSeconds is null)
+        {
+            error = "--profile-end-backbuffer requires --profile-settle-timeout-seconds.";
+            return Fail(out options);
+        }
+
+        if (profileEndBackBufferSpecified &&
+            (!string.IsNullOrWhiteSpace(captureFrame) ||
+             !string.IsNullOrWhiteSpace(captureTopDown) ||
+             !string.IsNullOrWhiteSpace(captureTopDownBatch) ||
+             normalizedScenarioName is not null))
+        {
+            error = "--profile-end-backbuffer is valid only for the live profile loop.";
+            return Fail(out options);
+        }
+
+        if (profileEndBackBufferSpecified && cameraMotion != RendererCameraMotionKind.Static)
+        {
+            error = "--profile-end-backbuffer requires deterministic static camera motion.";
+            return Fail(out options);
+        }
+
+        if (profileEndBackBufferSpecified && profileEndCaptureSpecified &&
+            string.Equals(
+                Path.GetFullPath(profileEndBackBuffer!),
+                Path.GetFullPath(profileEndCapture!),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            error = "--profile-end-backbuffer and --profile-end-capture must name different files.";
+            return Fail(out options);
+        }
+
         if (normalizedScenarioName is not null && cameraMotion != RendererCameraMotionKind.Static)
         {
             error = "--scenario requires deterministic static camera motion.";
@@ -1385,6 +1454,9 @@ internal sealed record RendererProfilerOptions
             DurationSeconds = durationSeconds,
             ProfileEndCapturePath = profileEndCaptureSpecified
                 ? Path.GetFullPath(profileEndCapture!)
+                : null,
+            ProfileEndBackBufferPath = profileEndBackBufferSpecified
+                ? Path.GetFullPath(profileEndBackBuffer!)
                 : null,
             ProfileSettleTimeoutSeconds = profileSettleTimeoutSeconds,
             // An explicit worldspace is a complete scene selection. Do not silently follow it with

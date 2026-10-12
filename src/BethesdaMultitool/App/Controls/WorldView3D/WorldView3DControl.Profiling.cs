@@ -3,6 +3,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.WorldData;
 
@@ -42,6 +43,12 @@ public sealed partial class WorldView3DControl
     ///     <see cref="BeginSceneSelection" />.
     /// </summary>
     private long _sceneReadyTimestamp;
+
+    /// <summary>
+    ///     The armed live back-buffer readback (BethesdaRendererProfiler <c>--profile-end-backbuffer</c>), or null, as on
+    ///     every ordinary frame. Owned by the UI thread until the frame that records its copy hands it to its worker.
+    /// </summary>
+    private GpuBackBufferReadback12? _profilerBackBufferReadback;
 
     // Profiler-driving surface --------------------------------------------------------------
 
@@ -766,6 +773,105 @@ public sealed partial class WorldView3DControl
         _controller.ClearKeys();
         _toggleKeysDown.Clear();
         _mouseDragActive = false;
+    }
+
+    // Live back-buffer readback (BethesdaRendererProfiler --profile-end-backbuffer) ----------------------------
+
+    /// <summary>
+    ///     Profiler hook: reads back the swap chain's back buffer of the NEXT live frame this control presents. That
+    ///     frame records the copy in place of its final RENDER_TARGET to PRESENT transition, after the tonemap and every
+    ///     LDR overlay, so the bytes are the presented image; a worker waits for the frame's fence. Ordinary frames see
+    ///     a null request and record exactly what they always did. UI thread only; one request at a time.
+    /// </summary>
+    internal Task<GpuBackBufferReadbackResult> Profiler_ReadBackNextPresentedFrameAsync()
+    {
+        if (_profilerBackBufferReadback is not null)
+        {
+            throw new InvalidOperationException("A back-buffer readback is already pending.");
+        }
+
+        var request = new GpuBackBufferReadback12();
+        _profilerBackBufferReadback = request;
+        return request.Completion;
+    }
+
+    /// <summary>
+    ///     Profiler hook: cancels a pending back-buffer readback no frame has recorded yet (for example when the view
+    ///     stopped presenting). False when there is none or a frame already owns its GPU work.
+    /// </summary>
+    internal bool Profiler_CancelBackBufferReadback()
+    {
+        if (_profilerBackBufferReadback is not { } request || !request.TryCancel())
+        {
+            return false;
+        }
+
+        _profilerBackBufferReadback = null;
+        return true;
+    }
+
+    /// <summary>
+    ///     Records the armed readback's copy into the open live frame. True when the copy, with the back buffer's
+    ///     transition to PRESENT, was recorded; false when the readback could not be allocated, in which case the
+    ///     request has faulted and the caller finishes the back buffer as usual.
+    /// </summary>
+    private bool TryRecordProfilerBackBufferCopy(
+        GpuBackBufferReadback12 request,
+        GpuCommandRecorder12 recorder,
+        Vortice.Direct3D12.ID3D12Resource backBuffer,
+        GpuSwapChainSurface12 surface,
+        long frameNumber)
+    {
+        // Facts that explain a live frame's bytes. The live clocks are not pinned, so two runs agree byte for byte
+        // only where nothing on screen animates; these say how far the clocks had run.
+        var annotations = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["backBufferFormat"] = GpuSwapChainSurface12.BackBufferFormat.ToString(),
+            ["sampleCount"] = surface.SampleCount,
+            ["projectionMode"] = _projectionMode.ToString(),
+            ["liveDeltaSeconds"] = FiniteOrNull(_lastDeltaSeconds),
+            ["liveWindClockSeconds"] = FiniteOrNull(_windClockSeconds),
+            ["liveWaterAnimationSeconds"] = _showWater && _water is not null
+                ? FiniteOrNull(_water.LastStats.WaterAnimationSeconds)
+                : null
+        };
+        if (request.TryRecordCopy(
+                recorder,
+                _gpu12!.Device,
+                _gpu12.FrameFence,
+                backBuffer,
+                surface.Width,
+                surface.Height,
+                frameNumber,
+                annotations))
+        {
+            return true;
+        }
+
+        _profilerBackBufferReadback = null;
+        return false;
+
+        static float? FiniteOrNull(float value) => float.IsFinite(value) ? value : null;
+    }
+
+    /// <summary>Hands a recorded readback to its worker once the frame that carries it has been submitted.</summary>
+    private void SubmitProfilerBackBufferReadback(GpuBackBufferReadback12 request, ulong fenceValue)
+    {
+        _profilerBackBufferReadback = null;
+        request.Submit(fenceValue);
+    }
+
+    /// <summary>
+    ///     Fails a readback whose live frame threw after recording its copy (the frame was abandoned, so its worker
+    ///     would never start). A request no frame has recorded yet stays armed for the next frame.
+    /// </summary>
+    private void AbandonProfilerBackBufferReadback(Exception reason)
+    {
+        if (_profilerBackBufferReadback is { IsRecorded: true } request)
+        {
+            _profilerBackBufferReadback = null;
+            request.Abandon(reason);
+        }
     }
 
 

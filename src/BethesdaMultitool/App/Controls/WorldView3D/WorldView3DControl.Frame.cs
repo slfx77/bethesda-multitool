@@ -431,6 +431,10 @@ public sealed partial class WorldView3DControl
                     recoveryEx.Message);
             }
 
+            // A profiler back-buffer readback recorded into the failed frame would never reach its worker. Fail it
+            // here; the abandoned recording keeps its own buffer reference until it retires.
+            AbandonProfilerBackBufferReadback(ex);
+
             // Tolerate TRANSIENT failures (e.g. a one-off resource spike) by skipping the frame and
             // retrying: a single exception used to detach the loop permanently, freezing the viewer
             // on what was often a recoverable condition (a whole-map frame exhausting the upload
@@ -2098,7 +2102,15 @@ public sealed partial class WorldView3DControl
         UpdateHud(visible, totalCells, visibleWater, visibleReferences, visibleNavMesh);
         var hudMs = ElapsedMilliseconds(segmentStarted);
 
-        GpuSwapChainSurface12.FinishBackBuffer(cmd, backBuffer);
+        // Profiler-only back-buffer readback (--profile-end-backbuffer). Null on every ordinary frame, so this is one
+        // field read and the frame records exactly what it always did. When armed, the copy takes the place of
+        // FinishBackBuffer's RENDER_TARGET to PRESENT transition, after the last draw into the back buffer.
+        var backBufferReadback = _profilerBackBufferReadback;
+        if (backBufferReadback is null ||
+            !TryRecordProfilerBackBufferCopy(backBufferReadback, recorder, backBuffer, surface, frameNumber))
+        {
+            GpuSwapChainSurface12.FinishBackBuffer(cmd, backBuffer);
+        }
 
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.FrameEnd);
         _gpuTimestampProfiler12?.ResolveActiveFrame(cmd);
@@ -2108,6 +2120,11 @@ public sealed partial class WorldView3DControl
         _gpuReferencePipelineStatistics12?.MarkActiveFrameSubmitted(
             frameNumber,
             recorder.LastSubmittedFenceValue);
+        if (backBufferReadback is { IsRecorded: true })
+        {
+            SubmitProfilerBackBufferReadback(backBufferReadback, recorder.LastSubmittedFenceValue);
+        }
+
         var endFrameMs = ElapsedMilliseconds(segmentStarted);
         segmentStarted = StartProfileTimestamp();
         surface.Present();
