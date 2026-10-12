@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using Microsoft.UI.Xaml;
@@ -387,6 +388,47 @@ public sealed partial class WorldView3DControl
         _exportLastFolder = folder;
         var basePath = Path.Combine(folder, name + ".png");
 
+        var inputs = PrepareProjectionExport(
+            cells, SelectedExportMode, SelectedExportDirectionQuadrant, _exportScale,
+            ExportPanel.TiledCheckBox.IsChecked == true);
+
+        var progress = new ExportProgressController(XamlRoot);
+        _ = progress.ShowAsync();
+        // Pause the live render loop: the export records on the shared command recorder, which would
+        // race the per-frame loop. Drain the GPU so no in-flight frame collides with the first tile.
+        DetachRenderLoop();
+        try
+        {
+            _commandRecorder12?.WaitForGpuIdle();
+            await RunProjectionExportAsync(
+                inputs.Plan, inputs.Options, basePath, inputs.ZSpan, inputs.TiledOutput,
+                inputs.ContentCellCenters, progress, progress.Cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // User canceled — keep whatever tiles were already written.
+        }
+        catch (Exception ex)
+        {
+            Core.Diagnostics.Logger.Instance.Warn("3D export failed: {0}", ex.ToString());
+        }
+        finally
+        {
+            progress.Complete();
+            AttachRenderLoop();
+        }
+    }
+
+    /// <summary>
+    ///     The inputs of one 3D export over <paramref name="cells" />: their world bounds (the grid rectangle and the
+    ///     placed-object Z extent), the include options read from the panel's own checkboxes, the plan, whether the run
+    ///     writes tiles plus a manifest, and the content inventory the tile loop's broadphase tests. Shared by
+    ///     <see cref="ExportRun_Click" /> and the profiler's export-tile route
+    ///     (<see cref="Profiler_RunProjectionExportAsync" />), so both export from identical inputs.
+    /// </summary>
+    private ProjectionExportInputs PrepareProjectionExport(
+        List<CellRecord> cells, ProjectionMode mode, int directionQuadrant, float scale, bool tiledRequested)
+    {
         var minGx = cells.Min(c => c.GridX!.Value);
         var maxGx = cells.Max(c => c.GridX!.Value);
         var minGy = cells.Min(c => c.GridY!.Value);
@@ -396,8 +438,6 @@ public sealed partial class WorldView3DControl
         var worldMinY = minGy * _cellSize;
         var worldMaxY = (maxGy + 1) * _cellSize;
         var (worldMinZ, worldMaxZ) = ComputeGridZExtent(cells) ?? (Export3DFallbackMinZ, Export3DFallbackMaxZ);
-
-        var tiledRequested = ExportPanel.TiledCheckBox.IsChecked == true;
 
         var hidden = new HashSet<PlacedObjectCategory>(_hiddenCategories);
         if (ExportPanel.ActivatorsCheckBox.IsChecked == true) hidden.Remove(PlacedObjectCategory.Activator);
@@ -420,9 +460,9 @@ public sealed partial class WorldView3DControl
             HiddenCategories: hidden);
 
         var plan = MapExport3DPlanner.Plan(
-            SelectedExportMode, SelectedExportDirectionQuadrant,
+            mode, directionQuadrant,
             worldMinX, worldMaxX, worldMinY, worldMaxY, worldMinZ, worldMaxZ,
-            _exportScale, tiledRequested, Export3DMaxTileDimension, Export3DMaxImageDimension);
+            scale, tiledRequested, Export3DMaxTileDimension, Export3DMaxImageDimension);
 
         // Per-tile PNGs + manifest only when the user asked for tiles AND there is more than one; a
         // one-tile "tiled" run stays a single PNG. A non-tiled grid > 1 tile is stitched into one PNG.
@@ -434,30 +474,88 @@ public sealed partial class WorldView3DControl
             .Select(c => ((c.GridX!.Value + 0.5f) * _cellSize, (c.GridY!.Value + 0.5f) * _cellSize))
             .ToList();
 
+        return new ProjectionExportInputs(plan, opts, worldMaxZ - worldMinZ, tiledOutput, contentCellCenters);
+    }
+
+    // Profiler export-tile route (BethesdaRendererProfiler --capture-export-tile) ---------------------------------
+
+    /// <summary>
+    ///     Profiler hook: runs the Export tab's own export, <see cref="RunProjectionExportAsync" /> with its settle loop,
+    ///     content broadphase, transparent-tile skip, tile saves and manifest, over the active worldspace's cells inside
+    ///     <paramref name="window" />. The inputs come from <see cref="PrepareProjectionExport" /> with the panel's
+    ///     include options and the tab's default tiled output, and the live loop is detached and the GPU drained first,
+    ///     exactly as <see cref="ExportRun_Click" /> does. UI thread only. Throws <see cref="InvalidOperationException" />
+    ///     where the tab could not export either, or when the plan exceeds <paramref name="maxTiles" />.
+    /// </summary>
+    internal async Task<ProjectionExportInputs> Profiler_RunProjectionExportAsync(
+        ProjectionMode mode,
+        int directionQuadrant,
+        float scale,
+        ExportCellWindow window,
+        int maxTiles,
+        string basePath,
+        CancellationToken ct)
+    {
+        if (_data is null)
+        {
+            throw new InvalidOperationException("No data is loaded.");
+        }
+
+        if (!CanRenderProjectionExport)
+        {
+            throw new InvalidOperationException("The D3D12 export renderer is not ready.");
+        }
+
+        if (_selectedInterior is not null)
+        {
+            throw new InvalidOperationException("3D export covers exterior worldspaces; an interior is selected.");
+        }
+
+        if (mode == ProjectionMode.None)
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "The perspective view has no export route.");
+        }
+
+        var cells = GetSelectedWorldspaceCells(_data).Cells
+            .Where(c => c.GridX is int gridX && c.GridY is int gridY && window.Contains(gridX, gridY))
+            .ToList();
+        if (cells.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "No exterior cell of the active worldspace lies inside the export window.");
+        }
+
+        // The Export tab's default output: its "Tiled" box starts checked (WorldView3DExportPanel.xaml).
+        var inputs = PrepareProjectionExport(cells, mode, directionQuadrant, scale, tiledRequested: true);
+        var plannedTiles = (long)inputs.Plan.Cols * inputs.Plan.Rows;
+        if (plannedTiles > maxTiles)
+        {
+            throw new InvalidOperationException(string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "The export plan has {0} tiles ({1} x {2}); the route renders at most {3}. Narrow the window or " +
+                "lower the scale.",
+                plannedTiles,
+                inputs.Plan.Cols,
+                inputs.Plan.Rows,
+                maxTiles));
+        }
+
+        // As ExportRun_Click: the export records on the shared command recorder, so detach the live loop and drain
+        // the GPU before the first tile. The progress controller is the tab's own; it is never shown.
         var progress = new ExportProgressController(XamlRoot);
-        _ = progress.ShowAsync();
-        // Pause the live render loop: the export records on the shared command recorder, which would
-        // race the per-frame loop. Drain the GPU so no in-flight frame collides with the first tile.
         DetachRenderLoop();
         try
         {
             _commandRecorder12?.WaitForGpuIdle();
             await RunProjectionExportAsync(
-                plan, opts, basePath, worldMaxZ - worldMinZ, tiledOutput, contentCellCenters,
-                progress, progress.Cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            // User canceled — keep whatever tiles were already written.
-        }
-        catch (Exception ex)
-        {
-            Core.Diagnostics.Logger.Instance.Warn("3D export failed: {0}", ex.ToString());
+                inputs.Plan, inputs.Options, basePath, inputs.ZSpan, inputs.TiledOutput,
+                inputs.ContentCellCenters, progress, ct);
         }
         finally
         {
-            progress.Complete();
             AttachRenderLoop();
         }
+
+        return inputs;
     }
 }
