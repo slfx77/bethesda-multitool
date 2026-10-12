@@ -80,13 +80,20 @@ public sealed class CollisionOverlayLineSourceContractTests
         var vertexShader = SourceContract.ReadShaderSource("collision_line.vert.hlsl");
         var pixelShader = SourceContract.ReadShaderSource("collision_line.frag.hlsl");
 
+        // R1 C1: OnRendering reads the panel's composition scale into LiveFrameInputs (the body reads no
+        // XAML) and both live overlay calls take it from there.
         foreach (var call in new[] { collisionCall, framingCall })
         {
-            Assert.Contains("compositionScaleX: RenderPanel.CompositionScaleX", call,
+            Assert.Contains("compositionScaleX: inputs.CompositionScaleX", call,
                 StringComparison.Ordinal);
-            Assert.Contains("compositionScaleY: RenderPanel.CompositionScaleY", call,
+            Assert.Contains("compositionScaleY: inputs.CompositionScaleY", call,
                 StringComparison.Ordinal);
         }
+
+        var liveInputs = SourceContract.Extract(
+            frame, "private LiveFrameInputs ReadLiveFrameInputs(", "private void PublishLiveFrameResult(");
+        Assert.Contains("CompositionScaleX: RenderPanel.CompositionScaleX,", liveInputs, StringComparison.Ordinal);
+        Assert.Contains("CompositionScaleY: RenderPanel.CompositionScaleY,", liveInputs, StringComparison.Ordinal);
 
         Assert.Contains("halfVpDip", vertexShader, StringComparison.Ordinal);
         Assert.Contains("vDistDip", vertexShader, StringComparison.Ordinal);

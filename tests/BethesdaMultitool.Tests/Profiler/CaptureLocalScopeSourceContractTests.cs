@@ -56,17 +56,23 @@ public sealed class CaptureLocalScopeSourceContractTests
         Assert.Contains("return MathF.Abs(dx) < Radius && MathF.Abs(dy) < Radius", footprint,
             StringComparison.Ordinal);
         Assert.Contains(expandedFarPlane, captureSetter, StringComparison.Ordinal);
-        Assert.Contains("_camera.FarPlane = _renderDistance * 2f + MathF.Abs(_camera.Position.Z)",
+        // R1 C1: both bodies read the distance, camera and cell size from their read-once input records,
+        // and still write the expanded far plane back to the camera before the projection reads it.
+        Assert.Contains("_camera.FarPlane = inputs.RenderDistance * 2f + MathF.Abs(inputs.CameraPosition.Z)",
             liveFrame, StringComparison.Ordinal);
+        Assert.Contains(
+            "_camera.FarPlane = captureInputs.RenderDistance * 2f + MathF.Abs(captureInputs.CameraPosition.Z)",
+            offscreenFrame, StringComparison.Ordinal);
         // VisibilityCylinder is the renderer's historical type name; its contract is an axis-aligned
         // square / Chebyshev footprint. The live frame declares it before its ortho/perspective branch
         // and assigns the perspective demand footprint inside the latter. The offscreen path has no
         // branch and can retain the local declaration. Assert the semantic construction in both shapes
         // instead of requiring the live implementation to redeclare an already-scoped local.
         Assert.Contains("VisibilityCylinder cylinder;", liveFrame, StringComparison.Ordinal);
-        Assert.Contains("cylinder = new VisibilityCylinder(_camera.Position, _renderDistance)",
+        Assert.Contains("cylinder = new VisibilityCylinder(inputs.CameraPosition, inputs.RenderDistance)",
             liveFrame, StringComparison.Ordinal);
-        Assert.Contains("var cylinder = new VisibilityCylinder(_camera.Position, _renderDistance)",
+        Assert.Contains(
+            "var cylinder = new VisibilityCylinder(captureInputs.CameraPosition, captureInputs.RenderDistance)",
             offscreenFrame, StringComparison.Ordinal);
     }
 

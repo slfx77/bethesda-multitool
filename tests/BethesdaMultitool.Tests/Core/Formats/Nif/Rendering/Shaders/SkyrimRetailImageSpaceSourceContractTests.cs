@@ -127,9 +127,11 @@ public sealed class SkyrimRetailImageSpaceSourceContractTests
         var capture = Read(
             "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.SceneCapture.cs");
 
-        Assert.Contains("ResolvePerFrameAdaptation(ResolveTonemapSettings(), deltaSeconds)", live,
+        // R1 C1: each body resolves the world context once and hands it to the tonemap resolve.
+        Assert.Contains("ResolvePerFrameAdaptation(ResolveTonemapSettings(world), deltaSeconds)", live,
             StringComparison.Ordinal);
-        Assert.Contains("ResolvePerFrameAdaptation(\n            ResolveTonemapSettings(), captureDeltaSeconds)",
+        Assert.Contains(
+            "ResolvePerFrameAdaptation(\n            ResolveTonemapSettings(captureInputs.World), captureDeltaSeconds)",
             capture.Replace("\r\n", "\n", StringComparison.Ordinal),
             StringComparison.Ordinal);
     }

@@ -155,13 +155,26 @@ public sealed class Export3DTabMigrationSourceContractTests
             "_exportTabSelected && _exportBoundsValid && ExportPanel.ShowFramingToggle.IsOn",
             panel, StringComparison.Ordinal);
 
+        // R1 C1: OnRendering reads the toggle and rebuilds the edge list (which reads the Export panel)
+        // under the same draw condition before the body runs; the body draws from LiveFrameInputs.
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
+        var liveInputs = SourceContract.Extract(
+            frame,
+            "private LiveFrameInputs ReadLiveFrameInputs(",
+            "private void PublishLiveFrameResult(");
+        SourceContract.AssertOrder(
+            liveInputs,
+            "var exportFramingVisible = ExportFramingVisible;",
+            "if (exportFramingVisible && _exportFraming is not null)",
+            "EnsureExportFramingLines();",
+            "ExportFramingVisible: exportFramingVisible,",
+            "ExportFramingLines: _exportFramingLines,");
         SourceContract.AssertOrder(
             frame,
-            "var exportFramingOverlay = ExportFramingVisible ? _exportFraming : null;",
-            "if (exportFramingOverlay is not null)",
-            "EnsureExportFramingLines();",
+            "var exportFramingOverlay = inputs.ExportFramingVisible ? _exportFraming : null;",
+            "if (exportFramingOverlay is not null && inputs.ExportFramingLines is { Length: >= 2 } framing)",
             "exportFramingOverlay.Render(");
+        Assert.Equal(1, SourceContract.CountOccurrences(frame, "EnsureExportFramingLines();"));
     }
 
     private static string ReadTab(string fileName)

@@ -75,20 +75,32 @@ public sealed partial class WorldView3DControl
     /// <summary>
     ///     Canonical sky context for the loaded cell/worldspace. Classic Behave Like Exterior and
     ///     Creation Show Sky both expose a sky, but only the classic flag replaces the cell's
-    ///     interior lighting/image-space classification.
+    ///     interior lighting/image-space classification. For callers outside the render bodies; a body
+    ///     resolves <see cref="ResolveFrameWorldContext" /> once and passes it on.
     /// </summary>
-    private ResolvedSkySceneContext CurrentSkySceneContext()
+    private ResolvedSkySceneContext CurrentSkySceneContext() => ResolveFrameWorldContext().Sky;
+
+    /// <summary>
+    ///     The world a render body draws, read ONCE per body on the UI thread (R1 cut C1): the worldspace
+    ///     picker's selection and the sky context it resolves to with the selected interior. The live
+    ///     frame, capture, top-down and export bodies resolve it where they first need the world and pass
+    ///     it to every frame-path helper below (tonemap, weather, atmosphere, sky, water appearance), so
+    ///     none of them reads <c>WorldspaceComboBox</c> while a body records.
+    /// </summary>
+    private FrameWorldContext ResolveFrameWorldContext()
     {
         var parent = _selectedInterior?.WorldspaceFormId is { } parentId
             ? FindWorldspace(parentId)
             : null;
-        return SkySceneContextResolver.Resolve(
-            _selectedInterior,
-            CurrentSelectedExteriorWorldspace(),
-            parent);
+        var selectionIndex = WorldspaceComboBox.SelectedIndex;
+        var selectedExterior = _data is not null && selectionIndex >= 0 && selectionIndex < _data.Worldspaces.Count
+            ? _data.Worldspaces[selectionIndex]
+            : null;
+        return new FrameWorldContext(
+            selectionIndex,
+            selectedExterior,
+            SkySceneContextResolver.Resolve(_selectedInterior, selectedExterior, parent));
     }
-
-    private WorldspaceRecord? CurrentExteriorWorldspace() => CurrentSkySceneContext().Worldspace;
 
     private StarfieldEnvironmentRoute? CurrentStarfieldEnvironmentRoute(
         ResolvedSkySceneContext skyContext)
@@ -300,7 +312,7 @@ public sealed partial class WorldView3DControl
     ///     time slider no longer drives interiors to black at night. Exteriors use the weather/climate
     ///     sun model as before.
     /// </summary>
-    private ResolvedWeatherTransition ResolveSelectedWeatherTransition()
+    private ResolvedWeatherTransition ResolveSelectedWeatherTransition(FrameWorldContext world)
     {
         ResolvedRegionWeatherSelection? regionSelection = null;
         // FO3 parity 2026-08-10: widened from FNV-only. Region weather is record semantics
@@ -324,7 +336,7 @@ public sealed partial class WorldView3DControl
                 cellContext.Cell,
                 point.X,
                 point.Y,
-                CurrentExteriorWorldspace()?.FormId,
+                world.Sky.Worldspace?.FormId,
                 data.RegionsByFormId,
                 data.WeathersByFormId);
         }
@@ -341,13 +353,14 @@ public sealed partial class WorldView3DControl
             : transition;
     }
 
-    private AtmosphereState.Resolved ResolveSceneAtmosphere(float gameHour, bool lightingEnabled)
+    private AtmosphereState.Resolved ResolveSceneAtmosphere(
+        FrameWorldContext world, float gameHour, bool lightingEnabled)
     {
         _starfieldEnvironmentAppliedChannels = StarfieldEnvironmentApproximationChannels.None;
         _starfieldEnvironmentRejectedChannels = StarfieldEnvironmentApproximationChannels.None;
         // Classic CELL DATA bit 7 means "behave like exterior" and replaces interior atmosphere.
         // Creation bit 7 only means "show sky", so those cells still resolve their authored XCLL/LGTM.
-        var skyContext = CurrentSkySceneContext();
+        var skyContext = world.Sky;
         if (_selectedInterior is { } cell && _data is not null && !skyContext.BehavesLikeExterior)
         {
             var template = cell.LightingTemplateFormId is { } lgtmId
@@ -358,7 +371,7 @@ public sealed partial class WorldView3DControl
                 cell.LightingData, template, cell.LightingTemplateInheritanceFlags ?? 0u, lightingEnabled);
         }
 
-        var weather = ResolveSelectedWeatherTransition();
+        var weather = ResolveSelectedWeatherTransition(world);
         var resolved = AtmosphereState.ResolveWeatherTransition(
             gameHour, weather.CurrentWeather, weather.OutgoingWeather, weather.CurrentWeatherWeight,
             _currentClimateTiming, lightingEnabled, _data?.Game ?? default,
@@ -423,7 +436,7 @@ public sealed partial class WorldView3DControl
     ///     DefaultImageSpaceInterior/Exterior values (0x160/0x161). Other games get their family
     ///     default operator (see <see cref="Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings" />).
     /// </summary>
-    private Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings ResolveTonemapSettings()
+    private Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings ResolveTonemapSettings(FrameWorldContext world)
     {
         _weatherImageSpaceTelemetry = "inactive";
         _weatherImageSpaceEvaluation = null;
@@ -432,11 +445,11 @@ public sealed partial class WorldView3DControl
         _tonemapBaseImageSpaceSource = "unavailable";
         _tonemapBaseImageSpaceUnavailableReason = null;
         _tonemapBaseImageSpaceSelection = default;
-        var skyContext = CurrentSkySceneContext();
+        var skyContext = world.Sky;
         var behavesLikeExterior = skyContext.BehavesLikeExterior;
         var interior = skyContext.IsInterior && !behavesLikeExterior;
         var game = _data?.Game ?? default;
-        var weatherTransition = ResolveSelectedWeatherTransition();
+        var weatherTransition = ResolveSelectedWeatherTransition(world);
         _weatherImageSpaceTelemetry = weatherTransition.Telemetry;
         var activeWeather = weatherTransition.CurrentWeather;
         // TES4 has no interior/exterior HDR split — the weather HNAM (with per-field engine-default
@@ -666,13 +679,13 @@ public sealed partial class WorldView3DControl
     // texture cache's first upload). Everything is DERIVED from the loaded data — sun/glare from the CLMT
     // (FNAM/GNAM), stars from the climate's MODL sky NIF, clouds from the active weather's cloud layers —
     // with the genuinely engine-side moon resolved by probing whichever moon asset the game actually ships.
-    private void EnsureSkyTexturesResolved()
+    private void EnsureSkyTexturesResolved(FrameWorldContext world)
     {
         if (_textureResolver12 is null) return; // retry once a worldspace (and its resolver) has loaded
         var resolver = _textureResolver12;
-        var skyContext = CurrentSkySceneContext();
+        var skyContext = world.Sky;
         var climate = ResolveClimate(skyContext);
-        var transition = ResolveSelectedWeatherTransition();
+        var transition = ResolveSelectedWeatherTransition(world);
         var weather = transition.CurrentWeather;
         var outgoingWeather = transition.OutgoingWeather;
         var key = (
@@ -693,7 +706,7 @@ public sealed partial class WorldView3DControl
         _skyTexKey = key;
 
         const uint none = BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.SkyBillboardRenderer12.NoTexture;
-        var paths = ResolveSkyTexturePaths(climate, weather);
+        var paths = ResolveSkyTexturePaths(climate, weather, skyContext);
         _resolvedSkyTexturePaths = paths;
 
         uint Resolve(string? path) =>
@@ -718,7 +731,7 @@ public sealed partial class WorldView3DControl
         // Rebuild the real sky-dome geometry (atmosphere/stars/clouds NIFs) for this climate + weather.
         // The dome layers carry their own per-layer textures, so the single cloud/star indices the old
         // procedural dome used are gone — stars come from the sky NIF, clouds from the active weather.
-        RebuildSkyGeometry(climate, weather, outgoingWeather, transition.CurrentWeatherWeight);
+        RebuildSkyGeometry(climate, weather, outgoingWeather, transition.CurrentWeatherWeight, world);
     }
 
     // Loads the climate's real sky-dome NIFs (the engine's own sky set — atmosphere, stars, clouds, in
@@ -729,7 +742,8 @@ public sealed partial class WorldView3DControl
         ClimateRecord? climate,
         WeatherRecord? weather,
         WeatherRecord? outgoingWeather,
-        float currentWeatherWeight)
+        float currentWeatherWeight,
+        FrameWorldContext world)
     {
         _authoredAtmospherePolicyEnabled = AuthoredSkyArchitecture.ShouldLoadAtmosphereNif(
             _data?.Game ?? BethesdaGame.Unknown,
@@ -739,7 +753,7 @@ public sealed partial class WorldView3DControl
 
         if (_skyDiag)
         {
-            var dws = CurrentExteriorWorldspace();
+            var dws = world.Sky.Worldspace;
             Log.Info(string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "[SkyGeo] enter: game={0} skyGeom={1} resolver={2} meshArch={3} climate={4} modl='{5}' wslt={6} | wsEdid={7} wsClimateFid={8} climCount={9} wsComboIdx={10} interior={11}",
                 _data?.Game, _skyGeometry is not null, _textureResolver12 is not null, _meshArchives is not null,
@@ -748,7 +762,7 @@ public sealed partial class WorldView3DControl
                 dws?.EditorId ?? "(null)",
                 dws?.ClimateFormId is uint cf ? $"0x{cf:X8}" : "(none)",
                 _data?.ClimatesByFormId.Count ?? -1,
-                WorldspaceComboBox?.SelectedIndex ?? -2,
+                world.WorldspaceSelectionIndex,
                 _selectedInterior is not null));
         }
 
@@ -1208,7 +1222,8 @@ public sealed partial class WorldView3DControl
     // Builds the sky texture set from the loaded climate + weather. Stars come from the climate's own
     // MODL sky-dome NIF (the sky-shader block tagged STARS); clouds from the active weather's last
     // meaningful cloud layer; moons by probing the loaded archives (engine-procedural, not in the data).
-    private SkyTexturePaths ResolveSkyTexturePaths(ClimateRecord? climate, WeatherRecord? weather)
+    private SkyTexturePaths ResolveSkyTexturePaths(
+        ClimateRecord? climate, WeatherRecord? weather, ResolvedSkySceneContext skyContext)
     {
         // The moon/secunda/star archive PROBE is only a billboard-sky feature; drive it from the per-game
         // moon profile so a game with no billboard moon can't surface a probe match, and each game probes
@@ -1225,7 +1240,6 @@ public sealed partial class WorldView3DControl
 
         var cloud = PickCloudTexture(weather)
                     ?? HarvestSkyNifTexture(climate?.ModelPath, SkyObjectType.Clouds, preferNameContains: null);
-        var skyContext = CurrentSkySceneContext();
         var starfieldSunPreset = StarfieldSunPresetForRenderingApproximation(
             CurrentStarfieldEnvironmentRoute(skyContext),
             CurrentStarfieldCelestialRoute(skyContext));
@@ -1337,23 +1351,25 @@ public sealed partial class WorldView3DControl
     // <paramref name="advanceCloudScroll"/> is false for a SECOND draw of the same frame's sky (the
     // planar water reflection): the cloud scroll integrates once per Render call, so re-advancing it
     // would double the drift and desync the reflected clouds from the sky's.
-    private void RenderSky(Matrix4x4 viewProj, Vector3 domeCenter,
+    // <paramref name="world"/> is the calling body's once-resolved world context (R1 C1); the sky reads
+    // its climate, weather and exterior flag from it instead of the worldspace picker.
+    private void RenderSky(Matrix4x4 viewProj, Vector3 domeCenter, FrameWorldContext world,
         (Vector3 Right, Vector3 Up)? billboardBasis = null,
         float? animationTimeSeconds = null,
         SceneSkyColorTransform? skyColorTransform = null,
         bool advanceCloudScroll = true)
     {
-        EnsureSkyTexturesResolved();
+        EnsureSkyTexturesResolved(world);
         var transform = skyColorTransform ?? SceneSkyColorTransform.Identity;
         // Keep the private sky draw's authored rows raw: retail adds HNAM[7] AFTER the atmosphere
         // vertex-weight blend. Pre-adding to all three rows is only algebraically equivalent when the
         // quantized vertex weights sum to exactly one. The shared b3/water consumers are transformed
         // separately in BindAtmosphereConstants and the reflection clear paths.
-        var atmo = ResolveSceneAtmosphere(_gameHour, lightingEnabled: true);
+        var atmo = ResolveSceneAtmosphere(world, _gameHour, lightingEnabled: true);
         // Preserve the existing FO4-family multiplicative route without pre-applying Skyrim's bias.
         // Skyrim resolves Scale=1; FO4 currently resolves Bias=0 pending its own consumer audit.
         var scaledAtmo = AtmosphereState.ApplySkyColorTransform(atmo, transform.Scale, bias: 0f);
-        var exterior = CurrentSkySceneContext().RendersExteriorSky;
+        var exterior = world.Sky.RendersExteriorSky;
 
         // The weather already authors per-layer PNAM tint and JNAM opacity. Keep the host gates neutral:
         // the old blue night tint, 0.55 opacity ceiling, and night multiplier all double-graded those values.

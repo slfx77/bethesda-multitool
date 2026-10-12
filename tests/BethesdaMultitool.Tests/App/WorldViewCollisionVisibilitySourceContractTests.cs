@@ -111,16 +111,25 @@ public sealed class WorldViewCollisionVisibilitySourceContractTests
             frame,
             "var wantsSelectionOverlay",
             "// Export framing preview");
+        // R1 C1: the live body reads the view's own toggles and category set from LiveFrameInputs, which
+        // OnRendering fills from the control's fields; pin both halves of that path.
         Assert.Contains(
-            "var wantsCollisionOverlay = _showReferences && _showCollision && _collisionDebug is not null;",
+            "var wantsCollisionOverlay = inputs.ShowReferences && inputs.ShowCollision && _collisionDebug is not null;",
             live,
             StringComparison.Ordinal);
         Assert.Contains(
             "if (wantsCollisionOverlay && _collisionDebug is not null)",
             live,
             StringComparison.Ordinal);
-        Assert.Contains("showReferences: _showReferences", live, StringComparison.Ordinal);
-        Assert.Contains("hiddenCategories: _hiddenCategories", live, StringComparison.Ordinal);
+        Assert.Contains("showReferences: inputs.ShowReferences", live, StringComparison.Ordinal);
+        Assert.Contains("hiddenCategories: inputs.HiddenCategories", live, StringComparison.Ordinal);
+        var liveInputs = SourceContract.Extract(
+            frame,
+            "private LiveFrameInputs ReadLiveFrameInputs(",
+            "private void PublishLiveFrameResult(");
+        Assert.Contains("ShowReferences: _showReferences,", liveInputs, StringComparison.Ordinal);
+        Assert.Contains("ShowCollision: _showCollision,", liveInputs, StringComparison.Ordinal);
+        Assert.Contains("HiddenCategories: _hiddenCategories,", liveInputs, StringComparison.Ordinal);
 
         var export = SourceContract.ReadAppSource("WorldView3DControl.Export3D.cs");
         var exportOverlay = SourceContract.Extract(

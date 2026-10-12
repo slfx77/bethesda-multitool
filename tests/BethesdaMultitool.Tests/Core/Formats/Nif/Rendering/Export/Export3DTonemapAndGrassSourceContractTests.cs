@@ -18,15 +18,17 @@ public sealed class Export3DTonemapAndGrassSourceContractTests
         var render = ExportRenderMethod();
 
         // Deterministic offscreen exposure (AdaptFactor=1), same contract as the scene-capture readback.
+        // R1 C1: the tile resolves the world once (ExportTileFrameInputs) and hands it to the tonemap.
         Assert.Contains(
-            "var tonemap = ResolveTonemapSettings() with { AdaptFactor = 1f };", render,
+            "var tonemap = ResolveTonemapSettings(exportInputs.World) with { AdaptFactor = 1f };", render,
             StringComparison.Ordinal);
 
         // The target's readback operator AND the scene lighting both use that one resolved tonemap, and
         // the assignment happens before the atmosphere bind and before the readback is recorded.
         SourceContract.AssertOrder(
             render,
-            "var tonemap = ResolveTonemapSettings() with { AdaptFactor = 1f };",
+            "var exportInputs = ReadExportTileFrameInputs();",
+            "var tonemap = ResolveTonemapSettings(exportInputs.World) with { AdaptFactor = 1f };",
             "target.TonemapSettings = tonemap;",
             "lightVisibility: cylinder, tonemapOverride: tonemap,",
             "target.RecordReadback(recorder);");

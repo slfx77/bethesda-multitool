@@ -74,8 +74,12 @@ public sealed partial class WorldView3DControl
             _topDownInteriorCeilingZ = null;
         }
 
-        var finalW = Math.Clamp(pixelWidth, 1, TopDownMaxFinalDimension);
-        var finalH = Math.Clamp(pixelHeight, 1, TopDownMaxFinalDimension);
+        // Everything this pass reads from the control's fields and XAML, read once right after the world
+        // sync above, which can change the selected world, the cell size and the camera near plane (R1 C1).
+        var topDownInputs = ReadTopDownFrameInputs();
+
+        var finalW = Math.Clamp(pixelWidth, 1, topDownInputs.MaxFinalDimension);
+        var finalH = Math.Clamp(pixelHeight, 1, topDownInputs.MaxFinalDimension);
         // When scene MSAA is active the offscreen target is multisampled (GpuOffscreenSceneTarget12
         // reads GpuDevice12.SceneSampleCount), so MSAA provides the edge AA and we skip the
         // supersample multiply — keeping the target memory-neutral (4x MSAA at NxN == 1 sample at
@@ -115,7 +119,7 @@ public sealed partial class WorldView3DControl
                 clipWorldZMax: null, yawDegrees: trimetricYawDegrees);
             viewProj = tri.ViewProj;
             cylinder = TrimetricViewProjBuilder.BuildCoverCylinder(
-                worldMinX, worldMaxX, worldMinY, worldMaxY, _cellSize);
+                worldMinX, worldMaxX, worldMinY, worldMaxY, topDownInputs.CellSize);
             billboardRight = tri.Right;
             billboardUp = tri.Up;
             sceneCameraForward = tri.Forward;
@@ -125,7 +129,7 @@ public sealed partial class WorldView3DControl
             viewProj = TopDownViewProjBuilder.BuildViewProj(
                 worldMinX, worldMaxX, worldMinY, worldMaxY, ceilingClipZ);
             cylinder = TopDownViewProjBuilder.BuildCoverCylinder(
-                worldMinX, worldMaxX, worldMinY, worldMaxY, _cellSize);
+                worldMinX, worldMaxX, worldMinY, worldMaxY, topDownInputs.CellSize);
             billboardRight = System.Numerics.Vector3.UnitX;
             billboardUp = System.Numerics.Vector3.UnitY;
             sceneCameraForward = -System.Numerics.Vector3.UnitZ;
@@ -179,7 +183,7 @@ public sealed partial class WorldView3DControl
         // includeTerrainColor overrides the gate entirely: the gate's premise is that a terrain
         // layer already exists underneath this render, which is false for a standalone capture.
         var worldUnitsPerPixel = (worldMaxX - worldMinX) / MathF.Max(ssWidth, 1);
-        var pixelsPerCell = _cellSize / MathF.Max(worldUnitsPerPixel, 1e-6f);
+        var pixelsPerCell = topDownInputs.CellSize / MathF.Max(worldUnitsPerPixel, 1e-6f);
         var terrainDepthEnabled = includeTerrainColor
                                   || interiorCellFormId is not null
                                   || pixelsPerCell >= TopDownTerrainDepthMinPixelsPerCell;
@@ -228,7 +232,7 @@ public sealed partial class WorldView3DControl
                 // directional sun/ambient match the map's hillshade. Lighting off ⇒ flat legacy shade.
                 // enableShadows off: the top-down overlay records no shadow pass (and drives its own
                 // hour), so the live view's cached map would be stale/mismatched here.
-                BindAtmosphereConstants(cmd, recorder.FrameIndex, enableFog: false,
+                BindAtmosphereConstants(cmd, recorder.FrameIndex, topDownInputs.World, enableFog: false,
                     enableLighting: enableLighting, gameHourOverride: gameHour, enableShadows: false,
                     shadingCameraPosOverride: cylinder.Position,
                     lightVisibility: cylinder,
@@ -282,7 +286,7 @@ public sealed partial class WorldView3DControl
                     // depth-test water PSO (same path the live frame uses when no SRV is bound); near/far
                     // are unused without the SRV soft-fade.
                     _water.SetNifWaterPlanes(_references.NifWaterPlanes);
-                    _water.SetSceneDepth(NoDepthSrv, _camera.NearPlane, _camera.FarPlane);
+                    _water.SetSceneDepth(NoDepthSrv, topDownInputs.CameraNearPlane, _camera.FarPlane);
                     // Clear the LIVE window's planar sky-reflection binding, for the same reason
                     // SceneCapture does (see WorldView3DControl.SceneCapture.cs): the reflection is a
                     // SCREEN-SPACE lookup (water_common.hlsli's SampleSkyReflection divides
@@ -501,6 +505,17 @@ public sealed partial class WorldView3DControl
             }
         }
     }
+
+    /// <summary>
+    ///     Reads, once and on the UI thread, everything the top-down pass reads from the control's fields and
+    ///     XAML, after its world sync (R1 cut C1). The world context is resolved here, so the b3 bind and the
+    ///     tonemap it resolves see the world the sync selected without reading the worldspace picker.
+    /// </summary>
+    private TopDownFrameInputs ReadTopDownFrameInputs() => new(
+        World: ResolveFrameWorldContext(),
+        MaxFinalDimension: TopDownMaxFinalDimension,
+        CellSize: _cellSize,
+        CameraNearPlane: _camera.NearPlane);
 
     /// <summary>
     ///     Blocks until <paramref name="fence" /> reaches <paramref name="value" />. Safe to

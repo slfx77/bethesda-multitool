@@ -161,11 +161,15 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
         var selectionEligibility = SourceContract.Extract(
             input, "private bool IsSelectedReferenceVisible()", "private void ClearSelection3D()");
         Assert.Contains("if (!_showReferences", selectionEligibility, StringComparison.Ordinal);
+        // R1 C1: the framing toggle reaches the body through LiveFrameInputs (read by OnRendering).
         Assert.Contains(
-            "var exportFramingOverlay = ExportFramingVisible ? _exportFraming : null;",
+            "var exportFramingOverlay = inputs.ExportFramingVisible ? _exportFraming : null;",
             overlays,
             StringComparison.Ordinal);
-        Assert.Contains("if (exportFramingOverlay is not null)", overlays, StringComparison.Ordinal);
+        Assert.Contains(
+            "if (exportFramingOverlay is not null && inputs.ExportFramingLines is { Length: >= 2 } framing)",
+            overlays,
+            StringComparison.Ordinal);
         Assert.Contains("exportFramingOverlay.Render", overlays, StringComparison.Ordinal);
         Assert.Contains("if (wantsSelectionOverlay)", overlays, StringComparison.Ordinal);
         Assert.Contains("_selectionHighlight!.Render", overlays, StringComparison.Ordinal);

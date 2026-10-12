@@ -21,18 +21,27 @@ public sealed class WorldViewVisibilityParitySourceContractTests
             "private RendererProfilerScenarioSnapshot BuildProfilerScenarioSnapshot");
         var compact = Compact(core);
 
+        // R1 C1: the capture reads the parent layer toggles from CaptureFrameInputs, which it fills once
+        // from the same live fields.
         Assert.Contains(
-            "varcaptureTerrainEnabled=_showTerrain&&_terrainisnotnull;",
+            "varcaptureTerrainEnabled=captureInputs.ShowTerrain&&_terrainisnotnull;",
             compact,
             StringComparison.Ordinal);
         Assert.Contains(
-            "varcaptureReferencesEnabled=_showReferences&&_referencesisnotnull;",
+            "varcaptureReferencesEnabled=captureInputs.ShowReferences&&_referencesisnotnull;",
             compact,
             StringComparison.Ordinal);
         Assert.Contains(
-            "varcaptureWaterEnabled=_showWater&&_waterisnotnull;",
+            "varcaptureWaterEnabled=captureInputs.ShowWater&&_waterisnotnull;",
             compact,
             StringComparison.Ordinal);
+        var inputs = Compact(SourceContract.Extract(
+            source,
+            "private CaptureFrameInputs ReadCaptureFrameInputs()",
+            "private async Task<byte[]?> CaptureSceneCoreAsync"));
+        Assert.Contains("ShowTerrain:_showTerrain,", inputs, StringComparison.Ordinal);
+        Assert.Contains("ShowReferences:_showReferences,", inputs, StringComparison.Ordinal);
+        Assert.Contains("ShowWater:_showWater,", inputs, StringComparison.Ordinal);
 
         Assert.Contains(
             "varcaptureDepthAvailable=(captureReferencesEnabled||captureWaterEnabled)&&",

@@ -247,12 +247,12 @@ public sealed class FnvWater001SourceContractTests
         SourceContract.AssertOrder(
             live,
             "_water.HasVisibleWaterToPartition(cylinder)",
-            "_references.RenderBlendedDeferredBelowWater(_water, _camera.Position.Z);",
+            "_references.RenderBlendedDeferredBelowWater(_water, inputs.CameraPosition.Z);",
             "waterTransparencyPartitioned = true;",
             "_water.TryRequestWaterOpaqueSceneSnapshot(",
             "surface.TryPrepareWaterOpaqueSnapshot(cmd)",
             "_water?.Render(",
-            "_references?.RenderBlendedDeferredAtOrAboveWater(_water, _camera.Position.Z);");
+            "_references?.RenderBlendedDeferredAtOrAboveWater(_water, inputs.CameraPosition.Z);");
         // The split no longer unwinds when the snapshot fails: redrawing the whole list post-water
         // would double-blend the submerged half and restore the bug.
         Assert.DoesNotContain("waterTransparencyPartitioned = belowWaterTransparencyDrawn", live,
@@ -260,7 +260,7 @@ public sealed class FnvWater001SourceContractTests
         SourceContract.AssertOrder(
             live,
             "if (waterTransparencyPartitioned && _water is not null)",
-            "_references?.RenderBlendedDeferredAtOrAboveWater(_water, _camera.Position.Z);",
+            "_references?.RenderBlendedDeferredAtOrAboveWater(_water, inputs.CameraPosition.Z);",
             "else",
             "_references?.RenderBlendedDeferred();");
         // The split is game-agnostic: every title draws water with DepthWriteMask.Zero, and the
@@ -273,7 +273,7 @@ public sealed class FnvWater001SourceContractTests
         // out of individual frames — the ring-starvation flicker this reservation exists to prevent.
         SourceContract.AssertOrder(
             live,
-            "_references.RenderBlendedDeferredBelowWater(_water, _camera.Position.Z);",
+            "_references.RenderBlendedDeferredBelowWater(_water, inputs.CameraPosition.Z);",
             "_ringBuffer12!.ReleaseTailReservation(WaterPassRingReservationBytes);",
             "_water?.Render(");
 
@@ -281,16 +281,16 @@ public sealed class FnvWater001SourceContractTests
         SourceContract.AssertOrder(
             capture,
             "_water!.HasVisibleWaterToPartition(cylinder)",
-            "_references!.RenderBlendedDeferredBelowWater(_water, _camera.Position.Z);",
+            "_references!.RenderBlendedDeferredBelowWater(_water, captureInputs.CameraPosition.Z);",
             "captureWaterTransparencyPartitioned = true;",
             "_water!.TryRequestWaterOpaqueSceneSnapshot(",
             "target.TryPrepareWaterOpaqueSnapshot(cmd)",
             "_water!.Render(viewProj, cylinder, captureRenderOrigin)",
-            "_references!.RenderBlendedDeferredAtOrAboveWater(_water!, _camera.Position.Z);");
+            "_references!.RenderBlendedDeferredAtOrAboveWater(_water!, captureInputs.CameraPosition.Z);");
         SourceContract.AssertOrder(
             capture,
             "if (captureWaterTransparencyPartitioned)",
-            "_references!.RenderBlendedDeferredAtOrAboveWater(_water!, _camera.Position.Z);",
+            "_references!.RenderBlendedDeferredAtOrAboveWater(_water!, captureInputs.CameraPosition.Z);",
             "else",
             "_references!.RenderBlendedDeferred();");
 
@@ -521,10 +521,10 @@ public sealed class FnvWater001SourceContractTests
         SourceContract.AssertOrder(
             export,
             "_water.HasVisibleWaterToPartition(cylinder)",
-            "_references.RenderBlendedDeferredBelowWater(_water, _camera.Position.Z);",
+            "_references.RenderBlendedDeferredBelowWater(_water, exportInputs.CameraPosition.Z);",
             // Pinned clock (static-export ruling 2026-08-10); the ORDER around water is the contract.
             "_water.RenderAtTime(viewProj, cylinder, default, 0f, isPerspectiveProjection: false);",
-            "_references.RenderBlendedDeferredAtOrAboveWater(_water, _camera.Position.Z);");
+            "_references.RenderBlendedDeferredAtOrAboveWater(_water, exportInputs.CameraPosition.Z);");
 
         var headless = SourceContract.ReadSource(
             "src", "BethesdaRendererProfiler", "NifHeadlessRenderer.cs");
@@ -576,7 +576,7 @@ public sealed class FnvWater001SourceContractTests
         SourceContract.AssertOrder(
             capture,
             "var viewProjAbsolute = _camera.GetViewMatrix() * proj;",
-            "SnapToRenderOriginGrid(_camera.Position)",
+            "SnapToRenderOriginGrid(captureInputs.CameraPosition)",
             "_camera.GetViewMatrixRelativeTo(captureRenderOrigin) * proj",
             "var viewProjSky = _camera.GetViewMatrixCameraRelative() * proj;");
         Assert.Contains("cullViewProj: viewProjAbsolute", capture, StringComparison.Ordinal);

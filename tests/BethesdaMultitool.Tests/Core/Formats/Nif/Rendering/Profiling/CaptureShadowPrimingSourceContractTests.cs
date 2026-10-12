@@ -19,14 +19,14 @@ public sealed class CaptureShadowPrimingSourceContractTests
             "ArmCaptureSunShadows();",
             "captureArmedSunDirection = _lastResolvedSunDirection;",
             "target.Bind(cmd);",
-            "RecordSunShadowPass(cmd, captureRenderOrigin, _camera.Position,",
+            "RecordSunShadowPass(cmd, captureRenderOrigin, captureInputs.CameraPosition,",
             "forceCurrentLadder: forceCurrentShadowLadder,",
             "captureArmedSunDirection: captureArmedSunDirection,");
         Assert.Equal(1, SourceContract.CountOccurrences(loop, "forceCurrentShadowLadder ="));
 
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
         Assert.Contains("bool forceCurrentLadder = false,", frame, StringComparison.Ordinal);
-        Assert.Contains("RecordSunShadowPass(cmd, referenceRenderOrigin, _camera.Position);",
+        Assert.Contains("RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition);",
             frame, StringComparison.Ordinal);
         Assert.Contains("cascadeDue[i] = forceCurrentLadder || posePending || contentPending;",
             frame, StringComparison.Ordinal);
@@ -112,7 +112,7 @@ public sealed class CaptureShadowPrimingSourceContractTests
             "ShadowContentKey? shadowPrimeContent = null;",
             "if (!isPrime && coherentShadowPrime && shadowPrimeContent != CaptureShadowContentKey())",
             "throw new InvalidOperationException(",
-            "RecordSunShadowPass(cmd, captureRenderOrigin, _camera.Position,",
+            "RecordSunShadowPass(cmd, captureRenderOrigin, captureInputs.CameraPosition,",
             "target.RecordReadback(recorder);");
 
         var helper = SourceContract.ReadAppSource("WorldView3DControl.ShadowCapture.cs");

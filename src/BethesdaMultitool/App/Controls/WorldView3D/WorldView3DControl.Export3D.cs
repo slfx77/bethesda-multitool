@@ -59,6 +59,16 @@ public sealed partial class WorldView3DControl
     }
 
     /// <summary>
+    ///     Reads, once and on the UI thread, what one export tile reads from the control's fields and XAML
+    ///     besides its arguments (R1 cut C1): the world context for its tonemap and b3 bind, and the live
+    ///     camera's near plane and position (its height still splits translucent references around water).
+    /// </summary>
+    private ExportTileFrameInputs ReadExportTileFrameInputs() => new(
+        World: ResolveFrameWorldContext(),
+        CameraNearPlane: _camera.NearPlane,
+        CameraPosition: _camera.Position);
+
+    /// <summary>
     ///     Renders one export tile from a prebuilt ortho/iso/tri <paramref name="viewProj" /> + cull
     ///     <paramref name="cylinder" />, honouring <paramref name="opts" />. MUST be called on the UI
     ///     thread (records + submits D3D12 commands). <paramref name="capturePolicy" /> decides from THIS
@@ -154,7 +164,10 @@ public sealed partial class WorldView3DControl
                 // BindAtmosphereConstants lights the scene at engine-HDR scale, so the exported PNG
                 // comes out washed out. AdaptFactor=1 = a deterministic offscreen exposure sample (no
                 // temporal eye-adaptation), the same contract the scene-capture readback uses.
-                var tonemap = ResolveTonemapSettings() with { AdaptFactor = 1f };
+                // The tile reads the control's fields and XAML once, here, where it first needs the world
+                // (R1 C1); the lighting, fog and sky overrides above stay field writes the b3 bind reads.
+                var exportInputs = ReadExportTileFrameInputs();
+                var tonemap = ResolveTonemapSettings(exportInputs.World) with { AdaptFactor = 1f };
                 target.TonemapSettings = tonemap;
 
                 // Absolute matrices (no camera-relative origin); the ortho eye as the shading camera so
@@ -164,7 +177,7 @@ public sealed partial class WorldView3DControl
                 // enableShadows off: this path never records a shadow pass, so sampling the live
                 // view's cached map here would apply stale shadows to a differently-lit ortho export.
                 BindAtmosphereConstants(
-                    cmd, recorder.FrameIndex, enableFog: false, enableLighting: true,
+                    cmd, recorder.FrameIndex, exportInputs.World, enableFog: false, enableLighting: true,
                     cameraRelative: false, shadingCameraPosOverride: shadingEye, enableShadows: false,
                     lightVisibility: cylinder, tonemapOverride: tonemap,
                     lightViewProjection: viewProj,
@@ -201,15 +214,15 @@ public sealed partial class WorldView3DControl
                 if (opts.ShowWater && _water is not null)
                 {
                     _water.SetNifWaterPlanes(_references.NifWaterPlanes);
-                    _water.SetSceneDepth(NoDepthSrv, _camera.NearPlane, _camera.FarPlane);
+                    _water.SetSceneDepth(NoDepthSrv, exportInputs.CameraNearPlane, _camera.FarPlane);
                     // Same below-water split as the live frame: water writes no depth, so submerged
                     // translucent geometry has to be issued BEFORE the surface or it composites on
                     // top of it. Exports previously had no split at all, so every underwater decal
                     // came out sitting on the water.
                     if (opts.ShowReferences && _water.HasVisibleWaterToPartition(cylinder))
                     {
-                        _references.SetSceneDepth(NoDepthSrv, _camera.NearPlane, _camera.FarPlane);
-                        _references.RenderBlendedDeferredBelowWater(_water, _camera.Position.Z);
+                        _references.SetSceneDepth(NoDepthSrv, exportInputs.CameraNearPlane, _camera.FarPlane);
+                        _references.RenderBlendedDeferredBelowWater(_water, exportInputs.CameraPosition.Z);
                         exportWaterPartitioned = true;
                     }
 
@@ -223,10 +236,10 @@ public sealed partial class WorldView3DControl
                 {
                     // Orthographic exports have no perspective-compatible scene-depth SRV; clear
                     // any live-frame binding retained on the shared renderer and use its DSV PSO.
-                    _references.SetSceneDepth(NoDepthSrv, _camera.NearPlane, _camera.FarPlane);
+                    _references.SetSceneDepth(NoDepthSrv, exportInputs.CameraNearPlane, _camera.FarPlane);
                     if (exportWaterPartitioned && _water is not null)
                     {
-                        _references.RenderBlendedDeferredAtOrAboveWater(_water, _camera.Position.Z);
+                        _references.RenderBlendedDeferredAtOrAboveWater(_water, exportInputs.CameraPosition.Z);
                     }
                     else
                     {
