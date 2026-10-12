@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Redguard;
 using Slfx77.Multitool.Core.Models;
@@ -53,7 +54,8 @@ public sealed class SceneLayerCeilingsTests
 
     /// <summary>
     ///     A document of every registered scene reader (the Battlespire level, the Daggerfall block, dungeon and RMB block,
-    ///     the Redguard map, an Arena city map and an Arena wilderness chunk, none of which builds an interior ceiling)
+    ///     the Redguard map, an Arena city map, an Arena wilderness chunk and the Brotherhood of Steel level, none of which
+    ///     builds an interior ceiling)
     ///     declares exactly the six conventional sets, the ceilings default-on and empty. The registry check makes a reader
     ///     registered later fail here until it is read here too.
     /// </summary>
@@ -68,7 +70,8 @@ public sealed class SceneLayerCeilingsTests
             DaggerfallRmb(),
             RedguardSceneTestInstall.Standard().Read(cancellationToken: TestContext.Current.CancellationToken).Document,
             ArenaSceneTestData.Read(ArenaCity(), companions: ArenaSceneTestData.Companions()).Document,
-            ArenaSceneTestData.Read(ArenaSceneTestData.RawRmd(5), "WILD001.RMD").Document
+            ArenaSceneTestData.Read(ArenaSceneTestData.RawRmd(5), "WILD001.RMD").Document,
+            BosLevelSceneTestSupport.Read(BosLevelSceneFixture.Files()).Document
         };
 
         var registered = BethesdaSceneRegistration.CreateReaders().Registrations

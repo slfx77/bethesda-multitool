@@ -1,0 +1,38 @@
+namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
+
+/// <summary>What the world document made of one world element, for the native rows, the coverage and the diagnostics.</summary>
+internal sealed class BosLevelSceneElementOutcome
+{
+    /// <summary>The element's index in the world's element array.</summary>
+    public required int Element { get; init; }
+
+    /// <summary>What it became.</summary>
+    public required BosLevelSceneElementKind Kind { get; init; }
+
+    /// <summary>Its node in the world document, or null when it is not drawn.</summary>
+    public int? Node { get; init; }
+
+    /// <summary>Its mesh in the world document, or null.</summary>
+    public int? Mesh { get; init; }
+
+    /// <summary>Its material in the world document, or null.</summary>
+    public int? Material { get; init; }
+
+    /// <summary>Why it is untextured or refused, or null.</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>The decoded packet of a drawable element, or null.</summary>
+    public BosLevelScenePacket? Packet { get; init; }
+
+    /// <summary>The mesh arrays a drawn element uses, or null.</summary>
+    public BosLevelScenePacketMesh? Arrays { get; init; }
+
+    /// <summary>The texture binding of a drawable element, or null.</summary>
+    public BosLevelSceneTextureBinding? Texture { get; init; }
+
+    /// <summary>The square of a water element, or null.</summary>
+    public BosLevelSceneWaterSquare? Water { get; init; }
+
+    /// <summary>True when the element is drawn (textured, untextured or water).</summary>
+    public bool IsDrawn => Kind != BosLevelSceneElementKind.Refused;
+}

@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -19,14 +20,16 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///     dungeon readers (<see cref="DaggerfallRdbSceneModelReader" />, <see cref="DaggerfallDungeonSceneModelReader" />);
 ///     since slice S5 the Arena map and wilderness chunk readers (<see cref="ArenaMifSceneModelReader" />,
 ///     <c>bmt.arena.mif</c>, a MIF with a scene per level, and <see cref="ArenaRmdSceneModelReader" />,
-///     <c>bmt.arena.rmd</c>, recognized only under a <c>.RMD</c> name because an RMD has no magic); and since slice S4 the
+///     <c>bmt.arena.rmd</c>, recognized only under a <c>.RMD</c> name because an RMD has no magic); since slice S4 the
 ///     Daggerfall RMB exterior block reader (<see cref="DaggerfallRmbSceneModelReader" />, <c>bmt.daggerfall.rmb</c>,
 ///     recognized by exact header arithmetic: its own name reads as text and its declared lengths tile the record to its
-///     last byte). No input is recognized by two of the seven probes, and the registry breaks no tie by order (two
-///     recognitions make a selection ambiguous), so the order is diagnostic only. Planned (plan section 5): the Shadowkey
-///     zone moved here from <c>mesh</c> (S6). Every scene reader declares its dimension (<see cref="SceneDimension" />)
-///     and the six conventional layer sets (<see cref="SceneLayerKinds" />: the five default-off include kinds and the
-///     default-on ceilings).
+///     last byte); and since slice S4 of the BoS level plan the Fallout: Brotherhood of Steel PS2 level reader
+///     (<see cref="BosLevelSceneModelReader" />, <c>bmt.bos.level</c>, a level <c>.DDF</c> recognized by its directory
+///     arithmetic, header constants and key echo, registered after the BS6 reader). No input is recognized by two of the
+///     eight probes, and the registry breaks no tie by order (two recognitions make a selection ambiguous), so the order
+///     is diagnostic only. Planned (plan section 5): the Shadowkey zone moved here from <c>mesh</c> (S6). Every scene
+///     reader declares its dimension (<see cref="SceneDimension" />) and the six conventional layer sets
+///     (<see cref="SceneLayerKinds" />: the five default-off include kinds and the default-on ceilings).
 /// </remarks>
 public static class BethesdaSceneRegistration
 {
@@ -35,7 +38,8 @@ public static class BethesdaSceneRegistration
     public static ModelSourceRegistry CreateReaders()
     {
         return new ModelSourceRegistry([
-            new Bs6SceneModelReader(), new RedguardSceneModelReader(), new DaggerfallRdbSceneModelReader(),
+            new Bs6SceneModelReader(), new BosLevelSceneModelReader(), new RedguardSceneModelReader(),
+            new DaggerfallRdbSceneModelReader(),
             new DaggerfallDungeonSceneModelReader(), new ArenaMifSceneModelReader(), new ArenaRmdSceneModelReader(),
             new DaggerfallRmbSceneModelReader()
         ]);

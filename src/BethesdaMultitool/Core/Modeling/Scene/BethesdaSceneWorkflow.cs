@@ -2,6 +2,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
+using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
 using BethesdaMultitool.Core.Modeling.Xngine;
@@ -31,10 +32,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         Inputs: a level file (its folder is the source), a container (<see cref="BethesdaModelWorkflow.IsArchive" />:
 ///         <c>.bsa</c>, <c>.ba2</c>, an XnGine <c>.bs6</c> or a Redguard <c>.rob</c> by content) with <c>--entry</c> or,
 ///         for conversion, <c>--all</c> (design section 3.3: "A container input requires -e or --all, as scene does"),
-///         or for conversion a directory batch. Misusing <c>--entry</c> or <c>--all</c> is a
-///         <see cref="SceneUsageException" /> (exit 2). Since slice S3 a Daggerfall MAPS.BSA (recognized by its directory)
+///         or for conversion a directory batch (where two files sharing a stem, such as a Brotherhood of Steel level
+///         file and its clump, keep their whole file names in their outputs: <see cref="SceneDirectoryOutputNames" />).
+///         Misusing <c>--entry</c> or <c>--all</c> is a <see cref="SceneUsageException" /> (exit 2). Since slice S3 a Daggerfall MAPS.BSA (recognized by its directory)
 ///         opens as a container of whole dungeons (<see cref="DaggerfallDungeonSource" />, entries
-///         <c>&lt;region&gt;/&lt;dungeon&gt;</c>) instead of its own region tables (<see cref="OpenContainer" />).
+///         <c>&lt;region&gt;/&lt;dungeon&gt;</c>) instead of its own region tables (<see cref="OpenContainer" />). Since slice
+///         S4 of the BoS level plan a disc image (<see cref="SceneDiscImage" />: a <c>.iso</c> with the ISO 9660 descriptor
+///         or a <c>.chd</c>) is a container too, with <c>--entry</c> only (<see cref="DiscImageNeedsEntry" />), its entries
+///         bounded by the level file's 1 MiB (<see cref="BosLevelSceneFormat.MaximumSourceBytes" />).
 ///     </para>
 ///     <para>
 ///         Companions: always the classic ones (<see cref="ClassicModelCompanions" />) over the given data roots, else the
@@ -43,10 +48,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         loose <c>.3D</c>), since S2 a Redguard map's ROB, loose <c>.3DC</c> and <c>.WLD</c>, and since S3 Daggerfall's
 ///         ARCH3D records by object id and its dungeon blocks by name (ARCH3D.BSA, BLOCKS.BSA), and since S5 an Arena
 ///         level's .INF, .IMG and .SET files loose and then in GLOBAL.BSA, with PAL.COL; each companion is bounded per input
-///         (<see cref="CompanionEntryBytes" />).
+///         (<see cref="CompanionEntryBytes" />). Since BoS S4 a Brotherhood of Steel level's clumps resolve first through
+///         <see cref="BosLevelSceneCompanionSource" /> (beside the level and above it, on disk or inside the disc image,
+///         within 64 MiB), every other name exactly as before (<see cref="BosLevelSceneCompanionSource.Compose" />).
 ///     </para>
 ///     <para>
-///         Memory: a Battlespire level is estimated by its pre-pass (<see cref="Bs6SceneMemory" />), a Redguard map by
+///         Memory: a Battlespire level is estimated by its pre-pass (<see cref="Bs6SceneMemory" />), a Brotherhood of
+///         Steel level by its own (<see cref="BosLevelSceneMemory" />, from its clumps' sizes), a Redguard map by
 ///         its own (<see cref="RedguardSceneMemory" />), a Daggerfall block or dungeon by its own
 ///         (<see cref="DaggerfallSceneMemory" />, which reads a dungeon's blocks through the operation's companions), an
 ///         Arena map or wilderness chunk by its own (<see cref="ArenaSceneMemory" />, a bound of the voxel faces its planes
@@ -56,18 +64,29 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 /// </remarks>
 public static class BethesdaSceneWorkflow
 {
+    /// <summary>
+    ///     The containers the scene command opens: the model workflow's archives (<see cref="BethesdaModelWorkflow.ArchiveKinds" />)
+    ///     and, since slice S4 of the BoS level plan, disc images (<see cref="SceneDiscImage" />).
+    /// </summary>
+    public const string ContainerKinds = BethesdaModelWorkflow.ArchiveKinds + ", or " + SceneDiscImage.Kinds;
+
     /// <summary>The usage error of a container input without <c>--entry</c> on <c>scene info</c>.</summary>
     public const string ContainerNeedsEntry =
-        "A container input (" + BethesdaModelWorkflow.ArchiveKinds + ") needs --entry naming the scene inside it.";
+        "A container input (" + ContainerKinds + ") needs --entry naming the scene inside it.";
 
     /// <summary>The usage error of a container input without <c>--entry</c> or <c>--all</c> on <c>scene convert</c>.</summary>
     public const string ContainerNeedsSelection =
-        "A container input (" + BethesdaModelWorkflow.ArchiveKinds +
+        "A container input (" + ContainerKinds +
         ") needs --entry naming one scene inside it, or --all for every scene it holds.";
 
     /// <summary>The usage error of <c>--entry</c> or <c>--all</c> on an input that is not a container.</summary>
     public const string SelectionNeedsContainer =
-        "--entry and --all apply to container inputs only (" + BethesdaModelWorkflow.ArchiveKinds + ").";
+        "--entry and --all apply to container inputs only (" + ContainerKinds + ").";
+
+    /// <summary>The usage error of <c>--all</c> on a disc image.</summary>
+    public const string DiscImageNeedsEntry =
+        "A disc image input (.iso, .chd) needs --entry naming one level file inside it (such as DATA/C1/BAR/BAR.DDF); " +
+        "--all is not supported for a disc image, whose entries mostly exceed the scene's 1 MiB level-file bound.";
 
     /// <summary>The usage error of <c>--entry</c> beside <c>--all</c>.</summary>
     public const string EntryExcludesAll = "--entry and --all exclude each other.";
@@ -92,7 +111,8 @@ public static class BethesdaSceneWorkflow
 
     /// <summary>
     ///     Estimates one scene item's memory: the Battlespire pre-pass when the item is a level
-    ///     (<see cref="Bs6SceneMemory.TryEstimate" />), the Redguard pre-pass when it is a map
+    ///     (<see cref="Bs6SceneMemory.TryEstimate" />), the Brotherhood of Steel pre-pass when it is a level file with one
+    ///     level record (<see cref="BosLevelSceneMemory.TryEstimate" />), the Redguard pre-pass when it is a map
     ///     (<see cref="RedguardSceneMemory.TryEstimate" />), the Daggerfall pre-pass when it is an RDB block or a dungeon
     ///     record (<see cref="DaggerfallSceneMemory.TryEstimate" />, which fails closed), the Arena pre-pass when it is a
     ///     map or a wilderness chunk (<see cref="ArenaSceneMemory.TryEstimate" />), else its length, the classic companion
@@ -100,8 +120,8 @@ public static class BethesdaSceneWorkflow
     /// </summary>
     /// <param name="item">The planned input.</param>
     /// <param name="companions">
-    ///     The operation's companion resolver, through which a dungeon's blocks are counted; null estimates a dungeon at
-    ///     every enforced maximum.
+    ///     The operation's companion resolver, through which a dungeon's blocks are counted and a Brotherhood of Steel
+    ///     level's clumps are sized; null estimates both at every enforced maximum.
     /// </param>
     /// <param name="cancellationToken">Cancels the bounded pre-admission read and estimate.</param>
     /// <returns>The estimate the Shared memory gate admits against.</returns>
@@ -112,6 +132,11 @@ public static class BethesdaSceneWorkflow
         if (Bs6SceneMemory.TryEstimate(item, out var estimate, cancellationToken) && estimate is not null)
         {
             return estimate;
+        }
+
+        if (BosLevelSceneMemory.TryEstimate(item, out var level, companions, cancellationToken) && level is not null)
+        {
+            return level;
         }
 
         if (RedguardSceneMemory.TryEstimate(item, out var map, cancellationToken) && map is not null)
@@ -157,7 +182,7 @@ public static class BethesdaSceneWorkflow
             throw new FileNotFoundException("The scene input must be an existing file.", full);
         }
 
-        var container = BethesdaModelWorkflow.IsArchive(full);
+        var container = IsContainer(full);
         if (container && string.IsNullOrWhiteSpace(entry))
         {
             throw new SceneUsageException(ContainerNeedsEntry);
@@ -172,10 +197,12 @@ public static class BethesdaSceneWorkflow
             .ConfigureAwait(false);
         var install = ClassicModelInstall.Detect(full);
         await using var companions = OpenCompanions(full, dataRoots, install, game);
+        await using var levels = OpenLevelCompanions(dataRoots);
+        var resolver = BosLevelSceneCompanionSource.Compose(levels, companions);
         var request = new ModelInfoRequest(opened.Item, _ => BethesdaSceneRegistration.CreateCache(),
-            item => EstimateMemory(item, companions.ResolveAsync, cancellationToken),
+            item => EstimateMemory(item, resolver, cancellationToken),
             appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
-            companionResolver: new ModelCompanionResolver(companions.ResolveAsync));
+            companionResolver: resolver);
         var result = await new ModelInfoOperation(readers ?? BethesdaSceneRegistration.CreateReaders(),
                 BethesdaModelWorkflow.CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
@@ -221,17 +248,24 @@ public static class BethesdaSceneWorkflow
             }
 
             source = new FolderAssetSource(full);
-            inputs = ModelInputExpansion.DirectoryAsync(source, full, cancellationToken: cancellationToken);
+            inputs = SceneDirectoryOutputNames.DisambiguateAsync(
+                ModelInputExpansion.DirectoryAsync(source, full, cancellationToken: cancellationToken), options.Format,
+                cancellationToken);
         }
         else if (!File.Exists(full))
         {
             throw new FileNotFoundException("The scene input must be an existing file or directory.", full);
         }
-        else if (BethesdaModelWorkflow.IsArchive(full))
+        else if (IsContainer(full))
         {
             if (entry is null && !all)
             {
                 throw new SceneUsageException(ContainerNeedsSelection);
+            }
+
+            if (all && SceneDiscImage.IsDiscImage(full))
+            {
+                throw new SceneUsageException(DiscImageNeedsEntry);
             }
 
             var wanted = entry is null ? null : AssetPath.Normalize(entry.Replace('\\', '/'));
@@ -257,13 +291,15 @@ public static class BethesdaSceneWorkflow
         {
             var install = ClassicModelInstall.Detect(full);
             await using var companions = OpenCompanions(full, dataRoots, install, game);
+            await using var levels = OpenLevelCompanions(dataRoots);
+            var resolver = BosLevelSceneCompanionSource.Compose(levels, companions);
             var request = new ModelConvertRequest(
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false),
                 _ => BethesdaSceneRegistration.CreateCache(),
-                item => EstimateMemory(item, companions.ResolveAsync, cancellationToken),
+                item => EstimateMemory(item, resolver, cancellationToken),
                 appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
-                companionResolver: new ModelCompanionResolver(companions.ResolveAsync));
+                companionResolver: resolver);
             var writers = BethesdaModelWorkflow.CreateWriters(toolSettings);
             var result = await new ModelConvertOperation(
                     new ModelOutputPlanner(readers ?? BethesdaSceneRegistration.CreateReaders(), writers), writers,
@@ -364,9 +400,10 @@ public static class BethesdaSceneWorkflow
     }
 
     /// <summary>
-    ///     Opens a container input: a Daggerfall MAPS.BSA as its dungeons (<see cref="DaggerfallDungeonSource.TryOpen" />,
-    ///     recognized by its directory, never by its name), anything else as the bounded archive source
-    ///     (<see cref="SceneArchiveSource" />).
+    ///     Opens a container input: a disc image (<see cref="SceneDiscImage" />) as the bounded archive source with the
+    ///     Brotherhood of Steel level file's bound (<see cref="BosLevelSceneFormat.MaximumSourceBytes" />), a Daggerfall
+    ///     MAPS.BSA as its dungeons (<see cref="DaggerfallDungeonSource.TryOpen" />, recognized by its directory, never by its
+    ///     name), anything else as the bounded archive source (<see cref="SceneArchiveSource" />).
     /// </summary>
     /// <param name="fullPath">The container's full path.</param>
     /// <returns>The source the caller owns and disposes.</returns>
@@ -374,7 +411,35 @@ public static class BethesdaSceneWorkflow
     internal static IAssetSource OpenContainer(string fullPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        if (SceneDiscImage.IsDiscImage(fullPath))
+        {
+            return new SceneArchiveSource(fullPath, BosLevelSceneFormat.MaximumSourceBytes);
+        }
+
         return (IAssetSource?)DaggerfallDungeonSource.TryOpen(fullPath) ?? new SceneArchiveSource(fullPath);
+    }
+
+    /// <summary>
+    ///     Whether a file is a container the scene command opens: an archive (<see cref="BethesdaModelWorkflow.IsArchive" />)
+    ///     or, since slice S4 of the BoS level plan, a disc image (<see cref="SceneDiscImage.IsDiscImage" />).
+    /// </summary>
+    /// <param name="fullPath">The file's full path.</param>
+    /// <returns>True for a container.</returns>
+    internal static bool IsContainer(string fullPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        return BethesdaModelWorkflow.IsArchive(fullPath) || SceneDiscImage.IsDiscImage(fullPath);
+    }
+
+    /// <summary>
+    ///     Opens the Brotherhood of Steel level companions (<see cref="BosLevelSceneCompanionSource" />) over the explicit
+    ///     data roots, searched after the level's own directories; none when <paramref name="dataRoots" /> is null or empty.
+    /// </summary>
+    /// <param name="dataRoots">The explicit data roots, or null.</param>
+    /// <returns>The source the caller owns and disposes.</returns>
+    internal static BosLevelSceneCompanionSource OpenLevelCompanions(IReadOnlyList<string>? dataRoots)
+    {
+        return new BosLevelSceneCompanionSource(dataRoots ?? []);
     }
 
     /// <summary>Yields one already planned item.</summary>
