@@ -357,3 +357,24 @@ staging separately and lands only outside the C0.1 window, because it shifts eve
 sweep cannot finish beside those workloads either, so each cycle verifies the namespaces it changes plus the oracle and GPU
 gates, and the broad parts run separately.
 
+### 7.5 Status addendum (2026-10-12)
+
+The probe fix landed (`c611091d`): the render thread's texture and mesh cache keys no longer probe every mount on every
+lookup (one opt-in revalidation epoch of 250 ms for those two keys only; every other caller keeps per-call freshness), and
+the engine-default terrain texture is cached. Control: New Vegas's ESM at the settlement pose plus the dump's four donor
+directories, which did not settle in 885 s before, settled with the same sweeps, uploads and references as the plain ESM
+(terrain uploads near 0 ms, GPU uploads 4.9 ms against 38.8). Because it shifts every game's frame and settle times, the
+renderer merge's start binary was frozen again on current main (`TestOutput/renderer-r1-c0-binary-20261011`: BMT
+`aabfe723`, Shared `f01955d9`); the 72 receipts of the first pass one stay as a cross-check, and both passes run again on
+the new binary (`TestOutput/r1-vk-compare/compare_receipts.py` keeps the scenarios whose pixels repeat).
+
+Renderer merge pre-check (`TestOutput/r1-stack-precheck-20261011/REPORT.md`): the six staged cuts C0.3a/b/c, C1, C2a and
+C2b, applied together to HEAD, build with the GUI and profilers with 0 errors and no warning on a touched line (the eight
+the first build showed were fixed in the packages that introduced them) and pass the default suite, 22,415 passed and 0
+failed. The three C0.3 packages now compare line-ending normalized hashes like the later cuts, because a git checkout
+rewrote the endings their raw hashes had captured. What remains for these cuts is the pixel verification on the frozen
+binary, which needs the C0.1 passes.
+
+Open, with reasons. The C0.1 passes need a display that is on while the owner is away: with the displays asleep the
+profiler is throttled to about 3 frames a second (fence waits near 250 ms, GPU idle), so captures miss their settle
+timeouts, and waking the displays is the owner's call. A6's visual acceptance needs the same.
