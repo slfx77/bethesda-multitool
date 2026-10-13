@@ -11,8 +11,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Typed: the level record; the world header, the element array, the texture cell table and every VIF packet a
-///         drawn element uses; every drawn element (textured, untextured or water); every descriptor a drawn element binds
+///         Typed: the level record; the world header, the element array, the texture cell table and every PS2 VIF packet,
+///         or Xbox mesh record with its vertex block and index buffer, a drawn element uses; every drawn element
+///         (textured, untextured or water); every descriptor a drawn element binds
 ///         to an image; every placement that is a position (a marker node). NativeOnly, with the row that keeps it:
 ///         every other record (the level row, raw with full native detail); the region at <c>0xB8</c>, the shadow mask,
 ///         the automap, the neighbour mask and the groups (the world row); the kd-tree (a culling structure, summarized in
@@ -23,7 +24,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     <para>
 ///         Measured (scripts/census_coverage.py): the largest PS2 census is LAB_2B's 10,188 elements (Shared admits
 ///         65,536 per source); over the 54 worlds 40,763 records, 64,266 regions, 81,291 elements, 79,449 descriptors and
-///         33,645 placements.
+///         33,645 placements. An Xbox world adds three regions per distinct mesh record (the record, its vertex block, its
+///         index buffer) where a PS2 world has one per packet; the largest Xbox world, MILL_3, has 3,176 elements.
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneCoverage
@@ -106,23 +108,10 @@ internal static class BosLevelSceneCoverage
     private static void Regions(BosLevelSceneInputs inputs, BosLevelSceneWorldResult world,
         List<ModelSourceElement> elements, List<ModelSourceClassification> rows, CancellationToken cancellationToken)
     {
-        var drawn = new HashSet<int>();
-        var refused = new Dictionary<int, string>();
+        var payloads = new PayloadUse();
         foreach (var outcome in world.Elements)
         {
-            if (outcome.Packet is not { } packet)
-            {
-                continue;
-            }
-
-            if (outcome.IsDrawn)
-            {
-                drawn.Add(packet.Offset);
-            }
-            else
-            {
-                refused.TryAdd(packet.Offset, outcome.Reason ?? "refused");
-            }
+            payloads.Add(outcome);
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -132,7 +121,7 @@ internal static class BosLevelSceneCoverage
             var identity = Unique(seen,
                 string.Create(CultureInfo.InvariantCulture, $"world:{region.Kind}@{region.Start}"));
             elements.Add(new ModelSourceElement(identity, Kind(region.Kind)));
-            var reason = RegionReason(region, drawn, refused);
+            var reason = RegionReason(region, payloads);
             rows.Add(reason is null
                 ? new ModelSourceClassification(identity, ModelSourceCoverageKind.Typed)
                 : new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, reason));
@@ -140,18 +129,25 @@ internal static class BosLevelSceneCoverage
     }
 
     /// <summary>Why a region is native only, or null when it is typed.</summary>
-    private static string? RegionReason(BosWorldRegion region, HashSet<int> drawn, Dictionary<int, string> refused)
+    private static string? RegionReason(BosWorldRegion region, PayloadUse payloads)
     {
-        if (region.Kind == BosWorldRegionKind.Ps2Packet)
+        var payload = region.Kind switch
         {
-            if (drawn.Contains(region.Start))
+            BosWorldRegionKind.Ps2Packet => "a VIF packet",
+            BosWorldRegionKind.XboxMeshRecord => "an Xbox mesh record",
+            BosWorldRegionKind.XboxVertexBlock => "an Xbox vertex block",
+            BosWorldRegionKind.XboxIndexBuffer => "an Xbox index buffer",
+            _ => null
+        };
+        if (payload is not null)
+        {
+            if (payloads.IsDrawn(region))
             {
                 return null;
             }
 
-            var why = refused.TryGetValue(region.Start, out var reason) ? reason : "named by no drawable element";
-            return string.Create(CultureInfo.InvariantCulture,
-                $"a VIF packet no drawn element uses ({why}); {GeometryRow}");
+            var why = payloads.Refusal(region) ?? "named by no drawable element";
+            return string.Create(CultureInfo.InvariantCulture, $"{payload} no drawn element uses ({why}); {GeometryRow}");
         }
 
         return region.Kind switch
@@ -169,7 +165,7 @@ internal static class BosLevelSceneCoverage
             BosWorldRegionKind.Automap => "the automap texture (spec 13.4, not decoded); " + WorldRow,
             BosWorldRegionKind.NeighbourMask or BosWorldRegionKind.Groups => "a table the scene does not interpret; " +
                 WorldRow,
-            _ => "Xbox geometry, which this reader does not read (slice S5); " + WorldRow
+            _ => "a region the scene does not interpret; " + WorldRow
         };
     }
 
@@ -190,6 +186,9 @@ internal static class BosLevelSceneCoverage
             BosWorldRegionKind.Elements => "element array",
             BosWorldRegionKind.Groups => "element groups",
             BosWorldRegionKind.Ps2Packet => "PS2 VIF packet",
+            BosWorldRegionKind.XboxMeshRecord => "Xbox mesh record",
+            BosWorldRegionKind.XboxVertexBlock => "Xbox vertex block",
+            BosWorldRegionKind.XboxIndexBuffer => "Xbox index buffer",
             BosWorldRegionKind.WaterRecord => "water record",
             BosWorldRegionKind.TextureCellTable => "texture cell table",
             _ => kind.ToString()
@@ -313,6 +312,53 @@ internal static class BosLevelSceneCoverage
             BosPlacementKind.Unresolved => "unresolved placement",
             _ => "unnamed placement"
         };
+    }
+
+    /// <summary>
+    ///     Which payload regions the drawn elements use: by start offset, a PS2 packet or an Xbox mesh record, and an Xbox
+    ///     record's vertex block and index buffer; and the first refusal of a payload no drawn element uses.
+    /// </summary>
+    private sealed class PayloadUse
+    {
+        private readonly HashSet<(BosWorldRegionKind Kind, int Start)> _drawn = [];
+        private readonly Dictionary<(BosWorldRegionKind Kind, int Start), string> _refused = new();
+
+        public void Add(BosLevelSceneElementOutcome outcome)
+        {
+            if (outcome.Packet is { } packet)
+            {
+                Note(BosWorldRegionKind.Ps2Packet, packet.Offset, outcome);
+            }
+
+            if (outcome.MeshRecord is { } record)
+            {
+                Note(BosWorldRegionKind.XboxMeshRecord, record.Offset, outcome);
+                Note(BosWorldRegionKind.XboxVertexBlock, record.Record.VertexBlockOffset, outcome);
+                Note(BosWorldRegionKind.XboxIndexBuffer, record.Record.IndexBufferOffset, outcome);
+            }
+        }
+
+        public bool IsDrawn(BosWorldRegion region)
+        {
+            return _drawn.Contains((region.Kind, region.Start));
+        }
+
+        public string? Refusal(BosWorldRegion region)
+        {
+            return _refused.TryGetValue((region.Kind, region.Start), out var reason) ? reason : null;
+        }
+
+        private void Note(BosWorldRegionKind kind, int start, BosLevelSceneElementOutcome outcome)
+        {
+            if (outcome.IsDrawn)
+            {
+                _drawn.Add((kind, start));
+            }
+            else
+            {
+                _refused.TryAdd((kind, start), outcome.Reason ?? "refused");
+            }
+        }
     }
 
     /// <summary>An identity not used yet: <paramref name="identity" />, or it with <c>#2</c>, <c>#3</c> and so on.</summary>

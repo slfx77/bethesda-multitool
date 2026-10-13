@@ -7,8 +7,8 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     Builds a level's world document (BoS level plan, slice S4, "World document"), which the composition places once at
-///     identity (<see cref="BosLevelSceneComposition" />).
+///     Builds a level's world document (BoS level plan, slices S4 and S5, "World document"), on either console, which the
+///     composition places once at identity (<see cref="BosLevelSceneComposition" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,10 +21,15 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///     <para>
 ///         Meshes and materials: every drawn element has its own mesh (one primitive) and, when textured, its own material
 ///         and image (each descriptor is used by one element, spec 4.2); untextured elements share one untextured material;
-///         water elements share one unit-quad mesh and one blend material. Each distinct packet is decoded once and its
-///         arrays built once per texture size (<see cref="BosLevelSceneGeometry" />); every element that names it copies
-///         them into its primitive. All materials are double-sided and lit (metallic 0, roughness 1); element materials are
-///         opaque (alpha meaning not established, spec 17.2), the water's is blended.
+///         water elements share one unit-quad mesh and one blend material. Each distinct PS2 packet or Xbox mesh record is
+///         decoded once and its arrays built once per texture size (<see cref="BosLevelSceneGeometry" />); every element
+///         that names it copies them into its primitive. All materials are double-sided and lit (metallic 0, roughness 1);
+///         element materials are opaque (alpha meaning not established, spec 17.2), the water's is blended.
+///     </para>
+///     <para>
+///         The console is the level's (<see cref="BosLevel.Platform" />, chosen from content by the S1 loader): a PS2
+///         element names a VIF packet (spec 6), an Xbox element a 16-byte mesh record and its vertex block and strip
+///         (spec 7); placement, texture binding, water and markers are the same on both.
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneWorld
@@ -133,6 +138,7 @@ internal static class BosLevelSceneWorld
             Document = document,
             Elements = outcomes,
             Packets = state.Packets,
+            MeshRecords = state.MeshRecords,
             Arrays = state.Arrays,
             MarkersNode = markersNode,
             PlacementNodes = placementNodes,
@@ -145,23 +151,42 @@ internal static class BosLevelSceneWorld
     /// <summary>One drawable element: its node, mesh and material, or why it is not drawn.</summary>
     private static BosLevelSceneElementOutcome AddElement(BuildState state, BosWorldFile world, BosWorldElement element)
     {
-        var packet = state.Packet(world, element);
-        if (packet.Problem is { } problem)
+        BosLevelScenePacket? packet = null;
+        BosLevelSceneMeshRecord? record = null;
+        string? problem;
+        int offset;
+        if (world.Platform == BosPlatform.Ps2)
+        {
+            packet = state.Packet(world, element);
+            problem = packet.Problem is { } why ? "the packet does not decode: " + why : null;
+            offset = packet.Offset;
+        }
+        else
+        {
+            record = state.MeshRecord(world, element);
+            problem = record.Problem is { } why ? "the mesh record does not decode: " + why : null;
+            offset = record.Offset;
+        }
+
+        if (problem is not null)
         {
             return new BosLevelSceneElementOutcome
             {
                 Element = element.Index,
                 Kind = BosLevelSceneElementKind.Refused,
                 Packet = packet,
-                Reason = "the packet does not decode: " + problem
+                MeshRecord = record,
+                Reason = problem
             };
         }
 
         var texture = state.Textures.Bind(element);
-        var key = (packet.Offset, texture.Width, texture.Height);
+        var key = (offset, texture.Width, texture.Height);
         if (!state.Arrays.TryGetValue(key, out var arrays))
         {
-            arrays = BosLevelSceneGeometry.BuildMesh(packet, texture.Width, texture.Height);
+            arrays = record is null
+                ? BosLevelSceneGeometry.BuildMesh(packet!, texture.Width, texture.Height)
+                : BosLevelSceneGeometry.BuildMesh(record, texture.Width, texture.Height);
             state.Arrays.Add(key, arrays);
         }
 
@@ -172,9 +197,12 @@ internal static class BosLevelSceneWorld
                 Element = element.Index,
                 Kind = BosLevelSceneElementKind.Refused,
                 Packet = packet,
+                MeshRecord = record,
                 Arrays = arrays,
                 Texture = texture,
-                Reason = "the packet keeps no triangle (every drawn strip triangle repeats a pool vertex)"
+                Reason = record is null
+                    ? "the packet keeps no triangle (every drawn strip triangle repeats a pool vertex)"
+                    : "the mesh record keeps no triangle (every strip triangle repeats an index)"
             };
         }
 
@@ -212,6 +240,7 @@ internal static class BosLevelSceneWorld
             Material = material,
             Reason = texture.UntexturedReason,
             Packet = packet,
+            MeshRecord = record,
             Arrays = arrays,
             Texture = texture
         };
@@ -269,6 +298,7 @@ internal static class BosLevelSceneWorld
     /// <summary>The collections one build fills and the shared rows it creates on first need.</summary>
     private sealed class BuildState(BosLevelSceneTextures textures)
     {
+        private Dictionary<int, BosXboxWorldMeshRecord>? _records;
         private int? _untextured;
         private (int Mesh, int Material)? _water;
 
@@ -283,6 +313,8 @@ internal static class BosLevelSceneWorld
         public List<int> RootChildren { get; } = [];
 
         public Dictionary<int, BosLevelScenePacket> Packets { get; } = new();
+
+        public Dictionary<int, BosLevelSceneMeshRecord> MeshRecords { get; } = new();
 
         public Dictionary<(int Offset, int Width, int Height), BosLevelScenePacketMesh> Arrays { get; } = new();
 
@@ -305,6 +337,32 @@ internal static class BosLevelSceneWorld
             }
 
             return packet;
+        }
+
+        /// <summary>
+        ///     The decoded mesh record of a drawable Xbox element, decoded once per distinct offset. The world's payloads
+        ///     read a record at every drawable element's offset (they refuse a world otherwise), so a missing one is a
+        ///     problem of the element, never an exception.
+        /// </summary>
+        public BosLevelSceneMeshRecord MeshRecord(BosWorldFile world, BosWorldElement element)
+        {
+            var offset = (int)element.PayloadOffset;
+            if (MeshRecords.TryGetValue(offset, out var record))
+            {
+                return record;
+            }
+
+            _records ??= world.Payloads.MeshRecords.ToDictionary(static candidate => candidate.Offset);
+            record = _records.TryGetValue(offset, out var extents)
+                ? BosLevelSceneGeometry.Decode(world.Section.Span, extents)
+                : new BosLevelSceneMeshRecord
+                {
+                    Offset = offset,
+                    Record = new BosXboxWorldMeshRecord(offset, 0, 0, 0, 0),
+                    Problem = string.Create(CultureInfo.InvariantCulture, $"no mesh record was read at {offset}")
+                };
+            MeshRecords.Add(offset, record);
+            return record;
         }
 
         /// <summary>Counts one drawn element's vertices against the level's budget.</summary>

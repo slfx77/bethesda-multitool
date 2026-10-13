@@ -19,7 +19,7 @@ internal readonly record struct BosPs2WorldPacket(int Offset, int Qwords)
 ///     One Xbox element payload: the 16-byte mesh record at element <c>+0x00</c> (spec 7.1): i32 vertex-block offset,
 ///     i32 vertex count (positive on disk), i32 index-buffer offset, i32 index count. The vertex block is a u32 byte
 ///     length (16 x the vertex count, enforced here) and the 16-byte vertices; the index buffer is index-count u16.
-///     Decoding the vertices and the strip is slice S5.
+///     <see cref="BosXboxWorldMesh" /> decodes the vertices and the strip (slice S5).
 /// </summary>
 /// <param name="Offset">Byte offset of the record (on an absolute 128-byte boundary on every retail record).</param>
 /// <param name="VertexBlockOffset">Offset of the vertex block's u32 length.</param>

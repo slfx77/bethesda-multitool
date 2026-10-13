@@ -5,9 +5,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The static description of the Fallout: Brotherhood of Steel level scene reader, <c>bmt.bos.level</c> (BoS level
-///     plan, slice S4; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md): its
-///     format id, its bounds, the ids of every rule it follows, and its format metadata, whose admission rules state the
-///     dimension (<see cref="SceneDimension" />), what each source structure becomes, and every Assumed rule.
+///     plan, slices S4 and S5; docs/design/bos-level-implementation-plan-20261007.md and docs/formats/bos-level-worlds.md):
+///     its format id, its bounds, the ids of every rule it follows, and its format metadata, whose admission rules state
+///     the dimension (<see cref="SceneDimension" />), what each source structure becomes on each console, and every
+///     Assumed rule.
 /// </summary>
 internal static class BosLevelSceneFormat
 {
@@ -32,10 +33,16 @@ internal static class BosLevelSceneFormat
     /// </summary>
     public const int MaximumClumpBytes = 64 * 1024 * 1024;
 
-    /// <summary>The largest texture pack section read: 64 MiB (the largest retail pack, LAB_1B's, is 31,189,056 bytes).</summary>
+    /// <summary>
+    ///     The largest texture pack section read: 64 MiB (the largest retail pack, the PS2 LAB_1B's, is 31,189,056 bytes; the
+    ///     Xbox LAB_1b's 31,154,240).
+    /// </summary>
     public const int MaximumPackBytes = 64 * 1024 * 1024;
 
-    /// <summary>The largest slot-7 water texture section read: 1 MiB (both retail water textures are 5,456 bytes).</summary>
+    /// <summary>
+    ///     The largest slot-7 water texture section read: 1 MiB (both retail water textures are 5,456 bytes on the PS2 and
+    ///     5,176 on the Xbox).
+    /// </summary>
     public const int MaximumWaterTextureBytes = 1024 * 1024;
 
     /// <summary>
@@ -75,16 +82,43 @@ internal static class BosLevelSceneFormat
     /// <summary>The normal repair rule (Assumed).</summary>
     public const string NormalRepairRuleId = "bmt.bos.level.normal-repair/1";
 
-    /// <summary>The stored normal length below which a normal is repaired: half of the 127 scale spec 6.5 states (Assumed).</summary>
+    /// <summary>The PS2 stored normal length below which a normal is repaired: half of the 127 scale spec 6.5 states (Assumed).</summary>
     public const int ShortNormalLength = 64;
+
+    /// <summary>
+    ///     The Xbox stored normal length below which a normal is repaired: half of the NORMSHORT3 scale 32,767 spec 7.2
+    ///     states (Assumed).
+    /// </summary>
+    public const int XboxShortNormalLength = 16384;
 
     /// <summary>The normal repair rule's text.</summary>
     public const string NormalRepairRule =
-        "Assumed: a stored normal (V3-8, divided by 127, spec 6.5) is normalized; one of length 0, or below 64 (half the " +
-        "127 scale; retail lengths are 127 to 128.85 except 36,167 zero, 158 between 1 and 49.7 and 213 between 80 and " +
-        "108.7, per element reference), is recomputed as the sum of its incident kept triangles' geometric normals as " +
-        "emitted, each turned to agree with the largest incident one and weighted by its area, normalized; a vertex " +
-        "whose incident triangles all have zero area takes +Z; every case is counted (bmt.bos.level.geometry)";
+        "Assumed: a stored normal (PS2 V3-8, divided by 127, spec 6.5; Xbox NORMSHORT3, divided by 32767, spec 7.2) is " +
+        "normalized; one of length 0, or below half the console's scale (PS2 64: retail lengths are 127 to 128.85 except " +
+        "36,167 zero, 158 between 1 and 49.7 and 213 between 80 and 108.7, per element reference; Xbox 16384: 2,324,080 of " +
+        "2,329,616 record vertices within 1% of 32767, 5,463 zero, 73 of raw length 118 to 27,940), is recomputed as the " +
+        "sum of its incident kept triangles' geometric normals as emitted, each turned to agree with the largest incident " +
+        "one and weighted by its area, normalized; a vertex whose incident triangles all have zero area takes +Z; every " +
+        "case is counted (bmt.bos.level.geometry)";
+
+    /// <summary>The Xbox world UV rule.</summary>
+    public const string XboxUvRuleId = "bmt.bos.level.xbox-uv/1";
+
+    /// <summary>The Xbox world UV rule's text.</summary>
+    public const string XboxUvRule =
+        "an Xbox world vertex's NORMSHORT2 UV addresses the power-of-two texture the engine creates (spec 7.4 [M]): texel " +
+        "x = U / 32767 x pow2(width), y = V / 32767 x pow2(height), origin top-left; the document's image is the " +
+        "descriptor's real width x height, so u = U pow2(width) / (32767 width) and v = V pow2(height) / (32767 height); " +
+        "on the retail kept triangles no u or v exceeds 1 (76,342 textured elements); without a descriptor U / 32767 and " +
+        "V / 32767";
+
+    /// <summary>The Xbox element geometry rule.</summary>
+    public const string XboxElementsRule =
+        "an Xbox drawable element's 16-byte mesh record (spec 7.1) names a vertex block of 16-byte vertices (SHORT3 " +
+        "position in quarter units, NORMSHORT3 normal, NORMSHORT2 UV, spec 7.2) and a u16 index buffer drawn as one " +
+        "triangle strip over the whole index count (spec 7.3): triangle i (i >= 2) is indices (i - 2, i - 1, i), a " +
+        "triangle repeating an index is a stitch and is dropped; each distinct record is decoded once and its arrays " +
+        "reused; one vertex per distinct record vertex of the kept triangles; placed as on the PS2 (spec 5)";
 
     /// <summary>The water rule (partly Assumed).</summary>
     public const string WaterRuleId = "bmt.bos.level.water/1";
@@ -100,8 +134,21 @@ internal static class BosLevelSceneFormat
 
     /// <summary>The water texture's alpha rule.</summary>
     public const string WaterAlphaRule =
-        "the slot-7 texture is a PS2 .tex (BosTexture); its CLUT alpha is read with BosTexture's GS convention, 0x80 = " +
-        "opaque, scaled a x 255 / 128 (or 0 / 255 when every sampled alpha is 0 or 1), written as the PNG's tRNS";
+        "PS2: the slot-7 texture is a .tex (BosTexture); its CLUT alpha is read with BosTexture's GS convention, 0x80 = " +
+        "opaque, scaled a x 255 / 128 (or 0 / 255 when every sampled alpha is 0 or 1), written as the PNG's tRNS; Xbox: " +
+        "the slot-7 texture is a P8 texture (BosXboxTexture) whose stored RGBA palette alpha the loader writes straight " +
+        "into A8R8G8B8 and the water draws with SRCALPHA, INVSRCALPHA (spec 10), so the stored alpha byte is the tRNS " +
+        "(retail: 240 and 254 on every sampled entry)";
+
+    /// <summary>The Xbox palette saturation rule (the document keeps the disc's colors).</summary>
+    public const string XboxSaturationRuleId = "bmt.bos.level.xbox-saturation/1";
+
+    /// <summary>The Xbox palette saturation rule's text.</summary>
+    public const string XboxSaturationRule =
+        "the Xbox loader raises every uploaded palette's saturation, each of R, G, B becoming (c - mean) x 1.3 + mean + " +
+        "0.5, truncated and clamped, mean = (R + G + B) x 0.33333334, alpha untouched (spec 9.7 [C Xbox 0x00084710]; " +
+        "BosXboxTexture for the slot-7 texture, whose flags bit 0x08 is clear on every retail texture); the document " +
+        "keeps the disc's colors, which match the PS2 decode, and does not apply the boost";
 
     /// <summary>The marker rule.</summary>
     public const string MarkerRule =
@@ -113,16 +160,18 @@ internal static class BosLevelSceneFormat
 
     /// <summary>The untextured rule.</summary>
     public const string UntexturedRule =
-        "an element with texture cell 0 (764 retail elements), or whose descriptor does not resolve, read or decode, is " +
-        "drawn with the untextured material (white, double-sided, lit); without a descriptor its UVs are texel units " +
-        "(U / 16, V / 16), since no width or height normalizes them";
+        "an element with texture cell 0 (764 retail elements on each console), or whose descriptor does not resolve, read " +
+        "or decode, is drawn with the untextured material (white, double-sided, lit); without a descriptor its UVs keep " +
+        "their stored units, since no width or height normalizes them: PS2 texel units (U / 16, V / 16), Xbox the " +
+        "NORMSHORT2 value (U / 32767, V / 32767; 762 of the 764 Xbox ones store all-zero UVs)";
 
     /// <summary>The supported-variant description.</summary>
     public const string Variant =
-        "a PS2 level .DDF (one class-8 level record, docs/formats/bos-level-worlds.md sections 1 and 2) with its " +
-        "<code>.CLP (world section, placement list, slot-7 water texture) and <code>_T.CLP (texture pack, section 9) " +
-        "resolved as companions; the world's elements drawn from their VIF packets (sections 4 to 6), textured from the " +
-        "pack (section 9), water as flat quads (section 10), placements as markers (section 14)";
+        "a PS2 or Xbox level .DDF (one class-8 level record, docs/formats/bos-level-worlds.md sections 1 and 2; the console " +
+        "chosen from the world's content, never the path) with its <code>.CLP (world section, placement list, slot-7 " +
+        "water texture) and <code>_T.CLP (texture pack, section 9) resolved as companions; the world's elements drawn " +
+        "from their PS2 VIF packets (sections 4 to 6) or Xbox mesh records (section 7), textured from the pack (section " +
+        "9), water as flat quads (section 10), placements as markers (section 14)";
 
     /// <summary>The unit policy text.</summary>
     public const string UnitPolicy =
@@ -137,27 +186,35 @@ internal static class BosLevelSceneFormat
         [
             SceneDimension.ThreeDRule,
             new ModelStaticAdmissionRule("bmt.bos.level.elements",
-                "a drawable world element (flag 0x0080 clear) whose VIF packet walks and whose batches assemble (spec 6)",
+                "a drawable PS2 world element (flag 0x0080 clear) whose VIF packet walks and whose batches assemble (spec 6)",
                 "one node per element, transform [R | R p / 4] (R the element's rotation in the XY plane as stored, " +
                 "spec 5.2 and 5.3; p its position in quarter units), and its own mesh of the packet's kept triangles " +
                 "with positions stored / 4; each distinct packet is decoded once and its arrays reused; mirrored codes " +
                 "1, 2, 4 and 7 keep their negative-determinant transforms and a non-unit cosine/sine (BAR element 22) is " +
                 "applied as stored; one vertex per distinct (pool vertex, slot UV) of a batch's kept triangles"),
+            new ModelStaticAdmissionRule("bmt.bos.level.xbox-elements",
+                "a drawable Xbox world element (flag 0x0080 clear) whose mesh record decodes (spec 7)",
+                XboxElementsRule + "; the node transform, the mirrors and the non-unit cosine/sine (BAR element 23) as on " +
+                "the PS2"),
             new ModelStaticAdmissionRule(OrientationRuleId, "every kept triangle", OrientationRule),
-            new ModelStaticAdmissionRule(NormalRepairRuleId, "a stored normal of length 0 or below 64", NormalRepairRule),
+            new ModelStaticAdmissionRule(NormalRepairRuleId,
+                "a stored normal of length 0 or below half the console's scale (PS2 64, Xbox 16384)", NormalRepairRule),
             new ModelStaticAdmissionRule("bmt.bos.level.textures",
                 "a textured element (cell != 0) whose descriptor resolves in the level's texture pack (spec 9)",
                 "one palettized image (an indexed PNG of the decoded indices and the logical palette's RGB, no tRNS, on a " +
                 "conversion read; an inspection read decodes no pixel) and one material, OPAQUE and double-sided; the " +
-                "palette keeps its raw alpha (PS2 0..0x80), whose meaning is not established (spec 17.2): " +
-                "SceneAlphaMeaning.Unknown; UVs u = U / (16 width), v = V / (16 height), v down (spec 6.5)"),
+                "palette keeps its raw alpha (PS2 0..0x80 in GS CSM1 order, read in logical order; Xbox 0..255, stored " +
+                "linearly), whose meaning is not established (spec 17.2): SceneAlphaMeaning.Unknown; PS2 UVs u = U / (16 " +
+                "width), v = V / (16 height), v down (spec 6.5); Xbox UVs by " + XboxUvRuleId),
+            new ModelStaticAdmissionRule(XboxUvRuleId, "an Xbox world vertex's UV", XboxUvRule),
+            new ModelStaticAdmissionRule(XboxSaturationRuleId, "an Xbox texture's palette", XboxSaturationRule),
             new ModelStaticAdmissionRule("bmt.bos.level.untextured", "cell 0, or a descriptor that does not resolve",
                 UntexturedRule),
             new ModelStaticAdmissionRule(WaterRuleId, "a water element (flags 0x0081)", WaterRule + "; " + WaterAlphaRule),
             new ModelStaticAdmissionRule("bmt.bos.level.passes",
                 "flag 0x0010 (the environment-mapped second pass) and flag 0x0400 (the alpha-tested cutout)",
-                "kept as native rows only (bmt.bos.level.passes, with the packet's raw DIRECT register writes) until " +
-                "V-ALPHA; the element's material stays OPAQUE"),
+                "kept as native rows only (bmt.bos.level.passes, with a PS2 packet's raw DIRECT register writes; the " +
+                "Xbox sets the state in its draw, spec 17.1) until V-ALPHA; the element's material stays OPAQUE"),
             new ModelStaticAdmissionRule("bmt.bos.level.markers", "a placement that is a position", MarkerRule),
             new ModelStaticAdmissionRule("bmt.bos.level.world-state",
                 "the kd-tree, the ground tables, the shadow mask, the region at 0xB8, the element groups and the automap",
@@ -166,8 +223,9 @@ internal static class BosLevelSceneFormat
             new ModelStaticAdmissionRule("bmt.bos.level.master-table",
                 "a .DDF holding more than one level record (ALL.DDF: 85)",
                 "declined (Unsupported): master table, not a level"),
-            new ModelStaticAdmissionRule("bmt.bos.level.xbox",
-                "an Xbox world (its drawable elements' +0x08 words are 1), and Xbox LAB_2b (no world on the disc)",
-                "declined (Unsupported): the Xbox branch is slice S5; LAB_2b: the Xbox disc ships no world")
+            new ModelStaticAdmissionRule("bmt.bos.level.no-world",
+                "a level whose slot-0 world is in no resident clump: Xbox LAB_2b, whose disc ships no world, no placement " +
+                "list and no script, its _T clump holding only lab_2b.hsh (spec 1.2)",
+                "declined (Unsupported): the Xbox disc ships no world for LAB_2b")
         ]);
 }

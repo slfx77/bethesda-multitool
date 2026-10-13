@@ -5,8 +5,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     The production <see cref="IBosLevelSceneTextureCodec" />: world textures through <see cref="BosWorldTextureCodec" />
-///     (slice S3), the water texture through <see cref="BosTexture" />, and the PNG through
-///     <see cref="IndexedPngEncoder" />. Nothing here maps an index to a color: the indices leave unchanged.
+///     (slice S3), the water texture through <see cref="BosTexture" /> (PS2) or <see cref="BosXboxTexture" /> (Xbox), and
+///     the PNG through <see cref="IndexedPngEncoder" />. Nothing here maps an index to a color: the indices leave unchanged.
 /// </summary>
 internal sealed class BosLevelSceneTextureCodec : IBosLevelSceneTextureCodec
 {
@@ -24,6 +24,12 @@ internal sealed class BosLevelSceneTextureCodec : IBosLevelSceneTextureCodec
     public bool TryDecodeTexture(byte[] section, string name, out BosTexture texture, out string error)
     {
         return BosTexture.TryParse(section, name, out texture, out error);
+    }
+
+    /// <inheritdoc />
+    public bool TryDecodeXboxTexture(byte[] section, string name, out BosXboxTexture texture, out string error)
+    {
+        return BosXboxTexture.TryParse(section, name, out texture, out error);
     }
 
     /// <inheritdoc />

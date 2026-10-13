@@ -4,9 +4,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
 ///     Every pixel operation the BoS level scene reader performs: decoding a world texture from its pack chunk
-///     (<see cref="BosWorldTextureCodec" />), decoding the slot-7 water texture (<see cref="BosTexture" />), and writing
-///     indices plus a palette as an indexed PNG. The reader calls it only on a conversion read; an inspection read builds
-///     every image from descriptors and headers alone, and the seam lets a test prove that with a spy.
+///     (<see cref="BosWorldTextureCodec" />), decoding the slot-7 water texture (<see cref="BosTexture" /> on the PS2,
+///     <see cref="BosXboxTexture" /> on the Xbox), and writing indices plus a palette as an indexed PNG. The reader calls
+///     it only on a conversion read; an inspection read builds every image from descriptors and headers alone, and the
+///     seam lets a test prove that with a spy.
 /// </summary>
 internal interface IBosLevelSceneTextureCodec
 {
@@ -26,6 +27,14 @@ internal interface IBosLevelSceneTextureCodec
     /// <param name="error">Why it does not parse.</param>
     /// <returns>True when it parses.</returns>
     bool TryDecodeTexture(byte[] section, string name, out BosTexture texture, out string error);
+
+    /// <summary>Parses (and so decodes) an Xbox P8 texture section, reporting why rather than throwing.</summary>
+    /// <param name="section">The section's bytes.</param>
+    /// <param name="name">A name for messages.</param>
+    /// <param name="texture">The texture.</param>
+    /// <param name="error">Why it does not parse.</param>
+    /// <returns>True when it parses.</returns>
+    bool TryDecodeXboxTexture(byte[] section, string name, out BosXboxTexture texture, out string error);
 
     /// <summary>An indexed PNG (color type 3, 8-bit) of the indices, with the palette's RGB triples as PLTE.</summary>
     /// <param name="width">The width in pixels.</param>

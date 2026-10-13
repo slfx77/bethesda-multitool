@@ -6,26 +6,30 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     Loads one level for the scene reader (BoS level plan, slice S4): refuses a <c>.DDF</c> that is not one level's,
-///     resolves the companion clumps through the read context (<see cref="BosLevelSceneCompanions" />), runs the S1 loader
-///     (<see cref="BosLevelLocator.TryLoad" />) over them (<see cref="BosLevelSceneFileTree" />), refuses an Xbox world, and
-///     reads the placement list (slot 1), the slot-7 water texture and the texture pack.
+///     Loads one level for the scene reader (BoS level plan, slices S4 and S5): refuses a <c>.DDF</c> that is not one
+///     level's, resolves the companion clumps through the read context (<see cref="BosLevelSceneCompanions" />), runs the
+///     S1 loader (<see cref="BosLevelLocator.TryLoad" />) over them (<see cref="BosLevelSceneFileTree" />), which chooses
+///     the console from content, and reads the placement list (slot 1), the slot-7 water texture and the texture pack.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Companions asked for, by name: <c>&lt;stem&gt;.CLP</c>, <c>&lt;stem&gt;_T.CLP</c> and <c>&lt;stem&gt;_S.CLP</c>
-///         beside the level file (the stem as the file spells it), and the PS2 global clumps <c>GLOBAL.CLP</c>,
-///         <c>INVENTRY.CLP</c> and <c>GLOBAL_S.CLP</c>, which join the slot search in the PS2 load order (spec 1.4). Only
-///         the level clump is required: on every retail PS2 level the world, the placement list, the script, the voice
-///         directory and the water texture are its sections (S1 census), so a missing global clump is noted, not refused.
-///         The Xbox's <c>global_x</c> and <c>inv_swap</c> are slice S5's.
+///         beside the level file (the stem as the file spells it), and the global clumps <c>GLOBAL.CLP</c>,
+///         <c>INVENTRY.CLP</c> and <c>GLOBAL_S.CLP</c>, which join the slot search in the console's load order (spec 1.4).
+///         When the loader finds an Xbox world, the Xbox order's two further resident clumps, <c>GLOBAL_X.CLP</c> and
+///         <c>INV_SWAP.CLP</c>, are asked for too and the level is loaded again over them, so its slots resolve in the
+///         whole Xbox order (a PS2 level never asks for them: the PS2 disc ships an <c>INV_SWAP.CLP</c> the PS2 order does
+///         not search). Only the level clump is required: on every retail level of both discs the world, the placement
+///         list, the script, the voice directory and the water texture are its sections (S1 census; S5
+///         scripts/census_xbox_scene.py: every looked-up Xbox slot resolves in the level clump, none in a global one), so a
+///         missing global clump is noted, not refused.
 ///     </para>
 ///     <para>
 ///         Refusals (<see cref="NotSupportedException" />, which the Shared operations report as Unsupported): a master
 ///         table (<c>ALL.DDF</c>: "master table, not a level (85 level records: open a level's own .DDF)"), a file with no
-///         level record, any reason the S1 loader gives (no readable level clump; the Xbox disc's LAB_2b, "the Xbox disc
-///         ships no world for LAB_2b"), and an Xbox world (the Xbox branch is slice S5). A placement list, water texture or
-///         pack that does not read is noted and left out; the level still loads.
+///         level record, and any reason the S1 loader gives: no readable level clump, or the Xbox disc's LAB_2b, whose
+///         slot-0 tag is in no resident clump ("the Xbox disc ships no world for LAB_2b", spec 1.2). A placement list,
+///         water texture or pack that does not read is noted and left out; the level still loads.
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneLoad
@@ -33,8 +37,11 @@ internal static class BosLevelSceneLoad
     /// <summary>The sibling clumps asked for, as suffixes of the level file's stem.</summary>
     private static readonly string[] SiblingSuffixes = [".CLP", "_T.CLP", "_S.CLP"];
 
-    /// <summary>The PS2 global clumps asked for (spec 1.4), in no particular order: the locator orders the search.</summary>
+    /// <summary>The global clumps asked for on both consoles (spec 1.4), in no particular order: the locator orders the search.</summary>
     private static readonly string[] GlobalClumps = ["GLOBAL.CLP", "INVENTRY.CLP", "GLOBAL_S.CLP"];
+
+    /// <summary>The Xbox order's further resident clumps (spec 1.4), asked for once the world is an Xbox one.</summary>
+    private static readonly string[] XboxGlobalClumps = ["GLOBAL_X.CLP", "INV_SWAP.CLP"];
 
     /// <summary>Loads the level (see the type remarks).</summary>
     /// <param name="item">The level <c>.DDF</c> occurrence.</param>
@@ -42,14 +49,13 @@ internal static class BosLevelSceneLoad
     /// <param name="dataFileBytes">The <c>.DDF</c>'s bytes, already read within the source bound.</param>
     /// <param name="cancellationToken">Cancels resolution and reads.</param>
     /// <returns>The loaded inputs.</returns>
-    /// <exception cref="NotSupportedException">The file is not a PS2 level this reader reads (see the type remarks).</exception>
+    /// <exception cref="NotSupportedException">The file is not a level this reader reads (see the type remarks).</exception>
     public static BosLevelSceneInputs Load(ModelSourceItem item, ModelReadContext context, byte[] dataFileBytes,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(dataFileBytes);
-        var culture = CultureInfo.InvariantCulture;
         var fileName = Path.GetFileName(item.Reference.Path);
         if (!BosLevelLocator.TryReadLevelRecord(dataFileBytes, fileName, out _, out var refusal))
         {
@@ -81,18 +87,25 @@ internal static class BosLevelSceneLoad
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var locator = new BosLevelLocator(tree);
-        if (!locator.TryLoad(new BosLevelDirectory(string.Empty, chapter, stem, directory, dataPath), out var level,
-                out var reason))
+        var target = new BosLevelDirectory(string.Empty, chapter, stem, directory, dataPath);
+        var level = LoadLevel(tree, target);
+        if (level.Platform == BosPlatform.Xbox)
         {
-            throw new NotSupportedException(reason);
-        }
+            var added = false;
+            foreach (var name in XboxGlobalClumps)
+            {
+                if (companions.TryOpen(name) is { } global)
+                {
+                    tree.AddCompanion(name, global);
+                    added = true;
+                }
+            }
 
-        if (level.Platform != BosPlatform.Ps2)
-        {
-            throw new NotSupportedException(string.Create(culture,
-                $"{fileName}: an Xbox world (its drawable elements' +0x08 words are 1); the Xbox branch of this reader " +
-                $"is slice S5 of the BoS level plan, so only PS2 worlds are read."));
+            if (added)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                level = LoadLevel(tree, target);
+            }
         }
 
         var notes = new List<string>(level.Diagnostics);
@@ -122,6 +135,14 @@ internal static class BosLevelSceneLoad
             Notes = notes,
             Companions = companions.Opened
         };
+    }
+
+    /// <summary>Runs the S1 loader over the tree, refusing with its reason.</summary>
+    private static BosLevel LoadLevel(BosLevelSceneFileTree tree, BosLevelDirectory target)
+    {
+        return new BosLevelLocator(tree).TryLoad(target, out var level, out var reason)
+            ? level
+            : throw new NotSupportedException(reason);
     }
 
     /// <summary>

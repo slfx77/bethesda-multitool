@@ -7,7 +7,7 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 
 /// <summary>
-///     The memory estimate of one Brotherhood of Steel level scene (BoS level plan, slice S4, "memory pre-pass"): a
+///     The memory estimate of one Brotherhood of Steel level scene (BoS level plan, slices S4 and S5, "memory pre-pass"): a
 ///     pre-pass reads only the level <c>.DDF</c> (within <see cref="BosLevelSceneFormat.MaximumSourceBytes" />), requires
 ///     exactly one level record, and asks the operation's companion resolver for the clumps the read loads, by name,
 ///     without reading them, so Shared's gate admits the item against the clumps' real sizes instead of the ~250 KB the
@@ -20,10 +20,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         available): source = the <c>.DDF</c> + the level clump + the <c>_T</c> clump (the files the read parses and
 ///         decodes: the world, the placement list and the water texture are level-clump sections, the pack a <c>_T</c>
 ///         section), each at most <see cref="BosLevelSceneFormat.MaximumClumpBytes" />; companions = the other clumps asked
-///         for (<c>_S</c>, GLOBAL, INVENTRY, GLOBAL_S) + the geometry (at most <see cref="BosLevelSceneFormat.MaximumVertices" />
-///         vertices, and never more than one per four bytes of the level clump: a world section lies inside its clump, a
-///         packet qword is 16 bytes and carries at most four output slots (1.12 measured), each charged
-///         <see cref="BytesPerVertex" />) + the texel budget (<see cref="BosLevelSceneFormat.MaximumTexels" /> x
+///         for (<c>_S</c>, GLOBAL, INVENTRY, GLOBAL_S, and the Xbox order's GLOBAL_X and INV_SWAP, charged on either console
+///         because the pre-pass does not read the world: the PS2 disc ships an INV_SWAP.CLP the read never opens, so a PS2
+///         level is overcharged by its size) + the geometry (at most <see cref="BosLevelSceneFormat.MaximumVertices" />
+///         vertices, and never more than one per four bytes of the level clump: a world section lies inside its clump; on
+///         the PS2 a packet qword is 16 bytes and carries at most four output slots (1.12 measured); on the Xbox an element
+///         copies its record's 16-byte vertices and no retail level holds more than a quarter of its clump's bytes (0 of
+///         53, scripts/census_xbox_scene.py), each charged <see cref="BytesPerVertex" />) + the texel budget
+///         (<see cref="BosLevelSceneFormat.MaximumTexels" /> x
 ///         <see cref="BytesPerTexel" />) + the <see cref="BethesdaModelWorkflow.WriterWorkspaceBytes" /> writer workspace.
 ///         A clump the resolver does not find is charged nothing (the read notes it, or refuses a missing level clump); an
 ///         ambiguous name is charged its largest candidate; a candidate of unknown length is charged the bound.
@@ -33,7 +37,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         geometry at <see cref="BosLevelSceneFormat.MaximumVertices" />. Measured (scripts/census_memory.py and a file
 ///         census of the PS2 build): the largest retail level clump is 5,568,512 bytes (LAB_1B), <c>_T</c> clump 37,177,344
 ///         (CRB_1A), <c>_S</c> clump 956,416 (CRTR_2); GLOBAL.CLP 2,988,032, INVENTRY.CLP 552,960, GLOBAL_S.CLP 829,440; the
-///         most vertices one level holds 762,806 (LAB_2B) and the most texels 51,196,863 (LAB_1).
+///         most vertices one level holds 762,806 (LAB_2B) and the most texels 51,196,863 (LAB_1). Xbox (S5,
+///         scripts/census_xbox_scene.py): level clump at most 5,824,512 bytes (LAB_3a), <c>_T</c> 38,250,496 (CRB_1a),
+///         <c>_S</c> 3,907,584 (CRTR_2); global.clp 2,342,912, inventry.clp 743,424, global_s.clp 2,885,632, global_x.clp
+///         1,556,480, inv_swap.clp 499,712; the most vertices 529,333 (CRB_6) and texels 51,181,911 (LAB_1).
 ///     </para>
 /// </remarks>
 internal static class BosLevelSceneMemory
@@ -56,8 +63,9 @@ internal static class BosLevelSceneMemory
     /// <summary>The other sibling clumps the read asks for, as suffixes of the level stem.</summary>
     private static readonly string[] OtherSiblingSuffixes = ["_S.CLP"];
 
-    /// <summary>The global clumps the read asks for.</summary>
-    private static readonly string[] GlobalClumps = ["GLOBAL.CLP", "INVENTRY.CLP", "GLOBAL_S.CLP"];
+    /// <summary>The global clumps the read asks for (the last two on an Xbox level only; see the type remarks).</summary>
+    private static readonly string[] GlobalClumps =
+        ["GLOBAL.CLP", "INVENTRY.CLP", "GLOBAL_S.CLP", "GLOBAL_X.CLP", "INV_SWAP.CLP"];
 
     /// <summary>The estimate of a level with the given clump sizes (see the type remarks).</summary>
     /// <param name="dataFileBytes">The level <c>.DDF</c>'s length.</param>
