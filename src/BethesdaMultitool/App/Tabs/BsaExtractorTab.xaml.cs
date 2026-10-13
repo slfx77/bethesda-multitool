@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.Core.Presentation;
 using WinRT.Interop;
 using FormatRegistry = BethesdaMultitool.Core.Formats.FormatRegistry;
 
@@ -24,7 +25,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
 {
 
     private readonly ObservableCollection<BsaFileEntry> _allFiles = [];
-    private readonly ObservableCollection<BsaFileEntry> _filteredFiles = [];
+    private readonly SortedTableView _filesView;
 
     private ArchiveReader? _reader;
     private CancellationTokenSource? _cts;
@@ -35,27 +36,60 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
 
     private string _currentSortColumn = "Path";
     private bool _sortAscending = true;
+    private bool _disposed;
 
+    /// <summary>Creates the archive controls and one shared table projection over the original archive rows.</summary>
     public BsaExtractorTab()
     {
         InitializeComponent();
-        FilesListView.ItemsSource = _filteredFiles;
-
-        // Subscribe to selection changes
-        foreach (var file in _allFiles)
-        {
-            file.PropertyChanged += File_PropertyChanged;
-        }
+        _filesView = new SortedTableView(
+            _allFiles,
+            callback => DispatcherQueue.TryEnqueue(() => callback()),
+            () => FilesListView.SelectedItem);
+        _filesView.SetSort(nameof(BsaFileEntry.FullPath), true, false);
+        _filesView.ProjectionChanged += FilesView_ProjectionChanged;
+        FilesListView.ItemsSource = _filesView;
 
         UpdateEmptyState();
     }
 
+    /// <summary>Releases table and row subscriptions and the existing archive resources.</summary>
+    /// <remarks>This synchronous cleanup does not drain archive loading or extraction jobs.</remarks>
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _filesView.ProjectionChanged -= FilesView_ProjectionChanged;
+        _filesView.Dispose();
+        ReleaseRowSubscriptions();
         _cts?.Dispose();
         _reader?.Dispose();
     }
 
+    /// <summary>Releases the tab's export-selection notifications before rows are replaced or the tab is disposed.</summary>
+    private void ReleaseRowSubscriptions()
+    {
+        foreach (var file in _allFiles)
+        {
+            file.PropertyChanged -= File_PropertyChanged;
+        }
+    }
+
+    /// <summary>Refreshes visible export totals after a shared projection change without replacing job progress text.</summary>
+    /// <param name="sender">The shared table projection publishing its completed change.</param>
+    /// <param name="e">The completed projection notification.</param>
+    private void FilesView_ProjectionChanged(object? sender, EventArgs e)
+    {
+        UpdateSelectionStats();
+    }
+
+    /// <summary>Refreshes visible export totals when a row's checkbox changes independently of preview focus.</summary>
+    /// <param name="sender">The archive row publishing a property change.</param>
+    /// <param name="e">The name of the changed row property.</param>
     private void File_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(BsaFileEntry.IsSelected))
@@ -70,7 +104,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         NoArchivePanel.Visibility = hasArchive ? Visibility.Collapsed : Visibility.Visible;
         ArchiveInfoCard.Visibility = hasArchive ? Visibility.Visible : Visibility.Collapsed;
         StatsCard.Visibility = hasArchive ? Visibility.Visible : Visibility.Collapsed;
-        ExtractButton.IsEnabled = hasArchive && _filteredFiles.Any(f => f.IsSelected);
+        ExtractButton.IsEnabled = hasArchive && _cts is null && _filesView.Cast<BsaFileEntry>().Any(f => f.IsSelected);
     }
 
     private async void SelectBsaButton_Click(object sender, RoutedEventArgs e)
@@ -157,6 +191,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             }
 
             // Load files
+            ReleaseRowSubscriptions();
             _allFiles.Clear();
             FilesListView.SelectedItem = null;
 
@@ -201,66 +236,68 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         }
     }
 
-    private void ApplyFilters()
+    /// <summary>Applies the current archive predicates and shared GUI sort policy without rebuilding or cloning source rows.</summary>
+    /// <param name="updateSort">Whether an explicit header change also updates the retained projection sort.</param>
+    /// <remarks>Names use Shared's natural case-insensitive ordering; active status sorts update with row status changes.</remarks>
+    private void ApplyFilters(bool updateSort = false)
     {
+        // Generated control events can run before the constructor creates the projection.
+        if (_filesView is null || _disposed)
+        {
+            return;
+        }
+
         var extensionFilter = (ExtensionFilterCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
         var folderFilter = FolderFilterBox.Text?.Trim() ?? "";
-
-        var filtered = _allFiles.AsEnumerable();
-
-        if (!string.IsNullOrEmpty(extensionFilter))
+        _filesView.SetRowFilter(item => item is BsaFileEntry file &&
+            (string.IsNullOrEmpty(extensionFilter) ||
+             file.Extension.Equals(extensionFilter, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(folderFilter) ||
+             file.FolderPath.Contains(folderFilter, StringComparison.OrdinalIgnoreCase)));
+        if (updateSort)
         {
-            filtered = filtered.Where(f => f.Extension.Equals(extensionFilter, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (!string.IsNullOrEmpty(folderFilter))
-        {
-            filtered = filtered.Where(f => f.FolderPath.Contains(folderFilter, StringComparison.OrdinalIgnoreCase));
-        }
-
-        // Apply sorting
-        filtered = _currentSortColumn switch
-        {
-            "Path" => _sortAscending ? filtered.OrderBy(f => f.FullPath) : filtered.OrderByDescending(f => f.FullPath),
-            "Folder" => _sortAscending
-                ? filtered.OrderBy(f => f.FolderPath)
-                : filtered.OrderByDescending(f => f.FolderPath),
-            "Size" => _sortAscending ? filtered.OrderBy(f => f.Size) : filtered.OrderByDescending(f => f.Size),
-            "Compressed" => _sortAscending
-                ? filtered.OrderBy(f => f.IsCompressed)
-                : filtered.OrderByDescending(f => f.IsCompressed),
-            "Status" => _sortAscending ? filtered.OrderBy(f => f.Status) : filtered.OrderByDescending(f => f.Status),
-            _ => filtered
-        };
-
-        _filteredFiles.Clear();
-        foreach (var file in filtered)
-        {
-            _filteredFiles.Add(file);
+            _filesView.SetSort(GetSortProperty(_currentSortColumn), _sortAscending);
         }
 
         // Update filter status
         if (string.IsNullOrEmpty(extensionFilter) && string.IsNullOrEmpty(folderFilter))
         {
-            FilterStatusText.Text = $"Showing all {_filteredFiles.Count:N0} files";
+            FilterStatusText.Text = $"Showing all {_filesView.Count:N0} files";
         }
         else
         {
-            FilterStatusText.Text = $"Showing {_filteredFiles.Count:N0} of {_allFiles.Count:N0} files";
+            FilterStatusText.Text = $"Showing {_filesView.Count:N0} of {_allFiles.Count:N0} files";
         }
 
         UpdateSelectionStats();
     }
 
+    /// <summary>Maps existing archive header keys to their original source properties for the shared projection.</summary>
+    /// <param name="column">The invariant header key retained by the archive controls.</param>
+    /// <returns>The public source-property name, or an empty name to preserve source order for an unknown key.</returns>
+    private static string GetSortProperty(string column)
+    {
+        return column switch
+        {
+            "Path" => nameof(BsaFileEntry.FullPath),
+            "Folder" => nameof(BsaFileEntry.FolderPath),
+            "Size" => nameof(BsaFileEntry.Size),
+            "Compressed" => nameof(BsaFileEntry.IsCompressed),
+            "Status" => nameof(BsaFileEntry.Status),
+            _ => ""
+        };
+    }
+
+    /// <summary>Shows totals for visible checked rows and keeps extraction disabled while its job is active.</summary>
     private void UpdateSelectionStats()
     {
-        var selectedFiles = _filteredFiles.Where(f => f.IsSelected).ToList();
+        var selectedFiles = _filesView.Cast<BsaFileEntry>().Where(f => f.IsSelected).ToList();
         var selectedCount = selectedFiles.Count;
         var selectedSize = selectedFiles.Sum(f => f.Size);
 
         SelectedCountText.Text = $"{selectedCount:N0} selected";
         SelectedSizeText.Text = BsaExtractionEngine.FormatSize(selectedSize);
-        ExtractButton.IsEnabled = selectedCount > 0;
+        ExtractButton.IsEnabled = _cts is null && selectedCount > 0;
     }
 
     private void ExtensionFilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -276,17 +313,23 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         }
     }
 
+    /// <summary>Checks only currently visible rows while retaining hidden export checks and independent preview focus.</summary>
+    /// <param name="sender">The selection command button.</param>
+    /// <param name="e">The native button invocation.</param>
     private void SelectAllButton_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var file in _filteredFiles)
+        foreach (var file in _filesView.Cast<BsaFileEntry>())
         {
             file.IsSelected = true;
         }
     }
 
+    /// <summary>Clears checks only on currently visible rows without changing hidden checks or preview focus.</summary>
+    /// <param name="sender">The selection command button.</param>
+    /// <param name="e">The native button invocation.</param>
     private void SelectNoneButton_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var file in _filteredFiles)
+        foreach (var file in _filesView.Cast<BsaFileEntry>())
         {
             file.IsSelected = false;
         }
@@ -402,6 +445,9 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         ToggleSort("Status", StatusSortIcon);
     }
 
+    /// <summary>Updates the original header glyph and delegates its source-property ordering to the shared projection.</summary>
+    /// <param name="column">The invariant archive header key.</param>
+    /// <param name="icon">The active header's direction indicator.</param>
     private void ToggleSort(string column, FontIcon icon)
     {
         if (_currentSortColumn == column)
@@ -424,7 +470,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         // Set active icon
         icon.Glyph = _sortAscending ? "\uE70D" : "\uE70E";
 
-        ApplyFilters();
+        ApplyFilters(true);
     }
 
     private async void ExtractButton_Click(object sender, RoutedEventArgs e)
@@ -448,7 +494,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             return;
         }
 
-        var selectedEntries = _filteredFiles.Where(f => f.IsSelected).ToList();
+        var selectedEntries = _filesView.Cast<BsaFileEntry>().Where(f => f.IsSelected).ToList();
         var convertFiles = ConvertFilesCheckbox.IsChecked == true;
 
         // Enable conversions if requested. Conversion (DDX/XMA/NIF) is an Xbox 360 / BSA concern; for a
@@ -517,7 +563,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             };
             await dialog.ShowAsync();
 
-            FilterStatusText.Text = $"Showing {_filteredFiles.Count:N0} files";
+            FilterStatusText.Text = $"Showing {_filesView.Count:N0} files";
         }
         catch (OperationCanceledException)
         {
