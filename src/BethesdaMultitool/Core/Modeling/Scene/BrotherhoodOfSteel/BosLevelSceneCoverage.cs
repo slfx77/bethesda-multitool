@@ -17,7 +17,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         to an image; every placement that is a position (a marker node). NativeOnly, with the row that keeps it:
 ///         every other record (the level row, raw with full native detail); the region at <c>0xB8</c>, the shadow mask,
 ///         the automap, the neighbour mask and the groups (the world row); the kd-tree (a culling structure, summarized in
-///         the world row); the ground tables (walkable heights: the collision layer of slice S7, the world row); the water
+///         the world row); the ground tables (walkable heights, re-classified by <see cref="BosLevelSceneGroundCoverage" />,
+///         which types the patches and records the collision layer draws); the water
 ///         records (the water row; the quad comes from the element's bounds); a refused element; a descriptor no drawn
 ///         element binds; a light, unresolved or unnamed placement. Nothing is Dropped.
 ///     </para>
@@ -159,7 +160,8 @@ internal static class BosLevelSceneCoverage
             BosWorldRegionKind.KdTree => "the culling kd-tree (spec 11): summarized, not drawn; " + WorldRow,
             BosWorldRegionKind.GroundPatch or BosWorldRegionKind.GroundRecords or BosWorldRegionKind.GroundCellList
                 or BosWorldRegionKind.GroundCellTable =>
-                "walkable height data (spec 12), the collision layer of slice S7; " + WorldRow,
+                "walkable height data (spec 12), the collision layer's source, classified by the ground census; " +
+                WorldRow,
             BosWorldRegionKind.RegionB8 => "the region at 0xB8 (spec 13.3, not established); " + WorldRow,
             BosWorldRegionKind.ShadowMask => "the shadow mask (spec 13.1); " + WorldRow,
             BosWorldRegionKind.Automap => "the automap texture (spec 13.4, not decoded); " + WorldRow,
