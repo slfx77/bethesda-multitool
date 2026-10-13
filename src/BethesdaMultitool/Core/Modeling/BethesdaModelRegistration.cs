@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Shadowkey;
@@ -71,13 +72,19 @@ public static class BethesdaModelRegistration
     ///     (<see cref="ShadowkeyMeshModelReader" />, <see cref="ShadowkeyZoneModelReader" />: a record opens with the u16
     ///     tag 7 and a <c>.zmp</c> with its zlib envelope, so neither is any other reader's content). The two XnGine probes recognize disjoint content (a v2.5 to v2.7 tag
     ///     with a plane walk that fails the <c>.3DC</c> shape test, or a 3dfx tag; a mesh tag that satisfies it), and an
-    ///     XnGine tag is neither a NIF header line nor a Starfield leading dword, so no file is recognized twice.
+    ///     XnGine tag is neither a NIF header line nor a Starfield leading dword, so no file is recognized twice. Since
+    ///     slice S8 of the BoS level plan the Fallout: Brotherhood of Steel object mesh readers follow
+    ///     (<see cref="BosPs2MeshModelReader" />, <see cref="BosXboxMeshModelReader" />): structural probes with no magic
+    ///     that claim exactly the PS2 and the Xbox mesh sections of the two discs and nothing else (measured over all
+    ///     42,997 clump sections; no other reader's probe claims a PS2 section, and only the Starfield probe tentatively
+    ///     claims two non-mesh Xbox sections, which its read refuses).
     /// </summary>
     public static ModelSourceRegistry CreateReaders()
     {
         return new ModelSourceRegistry([
             new NifModelReader(), new StarfieldMeshModelReader(), new XnGineModelReader(), new Redguard3DcModelReader(),
-            new ShadowkeyMeshModelReader(), new ShadowkeyZoneModelReader()
+            new ShadowkeyMeshModelReader(), new ShadowkeyZoneModelReader(), new BosPs2MeshModelReader(),
+            new BosXboxMeshModelReader()
         ]);
     }
 

@@ -171,8 +171,8 @@ public static class AssetTreeBuilder
             "txt" or "msg" or "ini" or "cfg" or "xml" or "json" or "lst" or "gam"
                 or "rsc" or "inf" or "qrc" or "qbn" or "rtx" or "scr" or "s" => AssetNodeKind.Text,
             // ROB is Redguard's per-map mesh archive; CAB an InstallShield cabinet; JAR a J2ME
-            // MIDlet; LMP a Dawnstar lump.
-            "bsa" or "ba2" or "bos" or "pck" or "dat2" or "rob" or "cab" or "jar" or "lmp"
+            // MIDlet; LMP a Dawnstar lump; CLP a Fallout: Brotherhood of Steel clump (both consoles).
+            "bsa" or "ba2" or "bos" or "pck" or "dat2" or "rob" or "cab" or "jar" or "lmp" or "clp"
                 => AssetNodeKind.Archive,
             _ => AssetNodeKind.Raw
         };

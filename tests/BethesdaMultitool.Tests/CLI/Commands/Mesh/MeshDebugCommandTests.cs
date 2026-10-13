@@ -351,7 +351,7 @@ public sealed class MeshDebugCommandTests : IDisposable
             new[]
             {
                 "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc", "bmt.shadowkey.mesh",
-                "bmt.shadowkey.zone"
+                "bmt.shadowkey.zone", "bmt.bos.mesh.ps2", "bmt.bos.mesh.xbox"
             },
             readers.Select(r => r.GetProperty("formatId").GetString()).ToArray());
         Assert.Equal(ShadowkeyModelFormatMetadata.MeshVariants,

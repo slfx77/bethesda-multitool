@@ -5,8 +5,10 @@ namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
 /// <summary>One decoded vertex of a <see cref="BosXboxMesh" />, in the game's own axes and units.</summary>
 /// <param name="Position">
-///     The <c>D3DVSDT_SHORT3</c> position, unscaled. The shader multiplies it by a constant this
-///     reader does not know, so the numbers are the authored shorts, not metres.
+///     The <c>D3DVSDT_SHORT3</c> position as stored. ⚑ These are the PS2 twin's integers: on all 615 distinct PS2/Xbox
+///     twin pairs every Xbox position is a stored V3-16 pool position of the PS2 mesh (305,257 of 305,257 vertices;
+///     scaled by 4, 1/4, 16 or 1/16 at most 11 match), so stored / 16 is the world unit on the Xbox as on the PS2
+///     (spec 15.4; scripts/census_xbox_twins.py, 2026-10-12). Not metres: the metric scale is not established.
 /// </param>
 /// <param name="Normal">
 ///     The <c>D3DVSDT_NORMSHORT3</c> normal, divided by 32767 (unit length on 143,433 of 143,439
@@ -40,6 +42,30 @@ internal readonly record struct BosXboxMeshVertex(
     Vector3 SmoothNormal);
 
 /// <summary>
+///     One strip draw of a <see cref="BosXboxMesh" /> (spec 15.3): a maximal run of adjacent visible segments of one batch.
+/// </summary>
+/// <param name="Batch">1 (T0 .. T(N)) or 2 (T(N+1) .. T(2N+1)).</param>
+/// <param name="FirstSegment">The first segment of the run.</param>
+/// <param name="SegmentEnd">One past the last segment of the run.</param>
+/// <param name="Start">The first index position drawn.</param>
+/// <param name="End">One past the last index position drawn.</param>
+internal readonly record struct BosXboxMeshDraw(int Batch, int FirstSegment, int SegmentEnd, int Start, int End)
+{
+    /// <summary>Indices the draw sends.</summary>
+    public int IndexCount => End - Start;
+}
+
+/// <summary>One kept triangle of a <see cref="BosXboxMeshDraw" />: three different vertex indices, wound as the strip winds.</summary>
+/// <param name="Batch">The draw's batch.</param>
+/// <param name="Segment">The segment holding the triangle's last index.</param>
+/// <param name="Position">The strip position of the last index.</param>
+/// <param name="A">First corner (a vertex index).</param>
+/// <param name="B">Second corner.</param>
+/// <param name="C">Third corner.</param>
+/// <param name="IsSeam">True when the first corner lies in an earlier segment (the draw merges the two).</param>
+internal readonly record struct BosXboxMeshTriangle(int Batch, int Segment, int Position, int A, int B, int C, bool IsSeam);
+
+/// <summary>
 ///     A type-1 (mesh) section of an Xbox <see cref="BosClumpFile" /> from Fallout: Brotherhood of
 ///     Steel (2004, Xbox). Original RE 2026-09-07/08 against the shipped disc and the game's own
 ///     loader; the PS2 release stores VIF packets instead and no reference exists for either.
@@ -48,8 +74,8 @@ internal readonly record struct BosXboxMeshVertex(
 ///         reached from the asset-type dispatch <c>0x000399A0</c> where 1 = mesh, 2 = texture,
 ///         3 = sound, 4 = anim, 5 = level, 8 = font). Everything is LITTLE-endian.
 ///         <c>+0x10</c> a RENDER-FLAGS byte whose bit <c>0x20</c> selects the 38-byte halo stride
-///         (see below) · <c>+0x12</c> a byte selecting a row of the LOD table at <c>+0xB0</c>
-///         (8-byte rows; the row's first dword is the INDEX COUNT) · <c>+0x18</c> the vertex-buffer
+///         (see below) · <c>+0x12</c> N, the index segments per batch, and <c>+0xAC</c> their 2N + 2
+///         cumulative offsets, the last the INDEX COUNT (spec 15.3, below) · <c>+0x18</c> the vertex-buffer
 ///         offset, where a <c>u32</c> byte length is followed by the bytes handed to
 ///         <c>CreateVertexBuffer</c> (<c>0x000A9D70</c>) · <c>+0x1C</c> the index-buffer offset,
 ///         <c>u16</c> indices for <c>CreateIndexBuffer</c> (<c>0x000A9D30</c>) · <c>+0x20</c> the
@@ -57,15 +83,12 @@ internal readonly record struct BosXboxMeshVertex(
 ///         <c>+0xA7</c> a byte slot for an optional shadow mesh, whose header sits at
 ///         <c>slot × 16</c> as <c>(u32 a, u32 b, u32 runtime)</c> with <c>a + b</c> ten-byte
 ///         vertices from <c>+12</c>. The fixed header is <c>0xF0</c> bytes
-///         (<see cref="HeaderLength" />), ⚠ but the LOD table does NOT necessarily stop there:
-///         the loader reads the selected row at <c>+0xB0 + lod × 8</c> with NO upper bound
-///         (<c>0x00076AD0</c>, <c>*(int *)(mesh + 0xB0 + *(char *)(mesh + 0x12) * 8)</c>), and
-///         <b>3 of the 313</b> shipped meshes select a row AT or PAST <c>0xF0</c> — BAR
-///         <c>#2DB0C18B</c> (lod 8, row at <c>0xF0</c>), BAR <c>#C64CCFBE</c> (lod 11,
-///         <c>0x108</c>) and cain <c>#8CAB3206</c> (lod 16, <c>0x130</c>) — inside the bytes that
-///         precede the index buffer. <see cref="TryParse" /> therefore bounds the row by the
-///         SECTION length, as the loader effectively does; a walk that bounds it by <c>0xF0</c>
-///         tiles 310, not 313 (measured 2026-09-08).
+///         (<see cref="HeaderLength" />), ⚠ but the segment table does NOT necessarily stop there:
+///         the loader reads the index count at <c>+0xB0 + N × 8</c> (<c>0x00076AD0</c>,
+///         <c>*(int *)(mesh + 0xB0 + *(char *)(mesh + 0x12) * 8)</c>, which is T(2N+1)), and the
+///         table of a mesh with eight or more segments runs into the bytes that precede the index
+///         buffer (78 of 2,358 retail sections; it ends before the index buffer on 2,358 and before the
+///         shadow header on 534 of 534, and <see cref="TryParse" /> requires both).
 ///     </para>
 ///     <para>
 ///         ⚑⚑ <b>THE GATE — the section must tile exactly</b>: the index buffer ends precisely where
@@ -208,24 +231,52 @@ internal readonly record struct BosXboxMeshVertex(
 ///         152,310 real triangles.
 ///     </para>
 ///     <para>
-///         ⚠ NOT decoded, and returned raw rather than guessed: <c>+0x11</c> and <c>+0x13</c>, the
-///         non-<c>0x20</c> bits of the <c>+0x10</c> flags, the second dword of each LOD row, the
-///         bytes between the header and the index buffer (the other LOD levels' index data, plus the
-///         shadow block when there is one), and the winding convention — the exporter marks its
-///         material double-sided rather than pick one. ⚠ The LOD table's internal shape is open too:
-///         the value at <c>+0xB0 + lod × 8</c> is certainly the index count (the tiling gate is an
-///         exact equality on 313/313), but the draw loop walks the run of dwords from <c>+0xAC</c>
-///         in what Ghidra renders as a 4-byte step, drawing <c>entry[i + 1] − entry[i]</c> indices
-///         at a time, so the rows may be sub-ranges of one array rather than 8-byte records.
+///         ⚑⚑ <b>CORRECTION 2026-10-12 (spec 15.3, <c>FUN_00077EA0</c>): the byte at <c>+0x12</c> is N, the
+///         number of separately hideable index SEGMENTS per batch, not a LOD row.</b> The dwords from
+///         <c>+0xAC</c> are 2N + 2 cumulative index offsets T0 .. T(2N+1): T0 = 0, non-decreasing,
+///         T(2N+1) = the index count (what the old "row N at <c>+0xB0</c>" read, so the tiling gate
+///         stands). Batch 1 draws T0 .. T(N), batch 2 draws T(N+1) .. T(2N+1) after rebinding the bones
+///         whose <c>+0x64</c> entry differs from <c>+0x24</c>, and only when it holds more than 2 indices;
+///         adjacent visible segments (the complement of the u64 at <c>+0x08</c>) are ONE strip draw
+///         (<see cref="GetDraws" />, <see cref="GetTriangles" />). ⚑ Measured on all 2,358 Xbox mesh
+///         sections (scripts/census_xbox_segments.py): the table rules hold on 2,358 (controls: the same
+///         rules read at <c>+0xB0</c> 0, at <c>+0xA8</c> 0, with N from <c>+0x13</c> 96); batch 2 holds
+///         more than 2 indices on 89 sections (35 distinct contents), exactly those whose second table
+///         rebinds a bone (2,358 of 2,358 agree; "any byte differs" is true on every section, because an
+///         unused second table is all 0xFF); N equals the PS2 twin's submesh count on 2,356 of 2,356. ⚠ On
+///         retail the correction changes no triangle: the gap T(N) .. T(N+1) is empty on 2,358 of 2,358,
+///         and the old whole-buffer strip keeps exactly the triangles the two batches keep, because every
+///         triangle across a seam or the batch boundary is degenerate (4,794 seams). The synthetic tests
+///         carry a mesh where the two readings differ.
+///     </para>
+///     <para>
+///         ⚠ NOT decoded, and returned raw rather than guessed: <c>+0x11</c> and <c>+0x13</c> (equal to the
+///         PS2 twin's on 2,356 of 2,356), the non-<c>0x20</c> bits of the <c>+0x10</c> flags (the whole
+///         byte equals the PS2 twin's flags byte on 2,356, and the halo bit IS the PS2 shell-normal flag
+///         0x20: stride 38 on 472 of 472 flag-0x20 twins and on none of the 1,884 others), the bytes
+///         between the segment table and the index buffer (the shadow block when there is one), and
+///         the winding convention — the exporter marks its material double-sided rather than pick one.
 ///     </para>
 /// </summary>
 internal sealed class BosXboxMesh
 {
     /// <summary>
-    ///     Bytes of header: the LOD table at <c>+0xB0</c> runs to here, and a shadow block may start at exactly this
-    ///     offset.
+    ///     Bytes of header: a shadow block may start at exactly this offset. The segment table at <c>+0xAC</c> runs past
+    ///     it on the 78 retail sections with eight or more segments, always ending before the index buffer.
     /// </summary>
     public const int HeaderLength = 0xF0;
+
+    /// <summary>
+    ///     Offset of the u64 at <c>+0x00</c>: the wearer's segments this mesh hides (PS2 <see cref="BosPs2Mesh.WearerMask" />;
+    ///     equal to the PS2 twin's on 2,356 of 2,356 twins).
+    /// </summary>
+    public const int WearerMaskOffset = 0x00;
+
+    /// <summary>
+    ///     Offset of the u64 default hidden-segment mask (PS2 <see cref="BosPs2Mesh.HiddenMask" />; its low N bits equal the
+    ///     PS2 twin's on 2,356 of 2,356 twins, the bits from N upward differing on 53).
+    /// </summary>
+    public const int HiddenMaskOffset = 0x08;
 
     /// <summary>
     ///     Offset of the render-flags byte. <c>FUN_00077EA0</c> reads it for the stream stride
@@ -241,8 +292,11 @@ internal sealed class BosXboxMesh
     /// </summary>
     public const byte HaloStrideFlag = 0x20;
 
-    /// <summary>Offset of the LOD-selecting byte.</summary>
-    public const int LodByteOffset = 0x12;
+    /// <summary>
+    ///     Offset of the byte N, the number of separately hideable index segments per batch (spec 15.3). ⛔ Read until
+    ///     2026-10-12 as a LOD row selector.
+    /// </summary>
+    public const int SegmentCountOffset = 0x12;
 
     /// <summary>Offset of the vertex-buffer offset.</summary>
     public const int VertexBufferPointerOffset = 0x18;
@@ -271,11 +325,11 @@ internal sealed class BosXboxMesh
     /// <summary>Offset of the shadow-mesh slot byte.</summary>
     public const int ShadowSlotOffset = 0xA7;
 
-    /// <summary>Offset of the LOD table.</summary>
-    public const int LodTableOffset = 0xB0;
-
-    /// <summary>Bytes per LOD row.</summary>
-    public const int LodRowLength = 8;
+    /// <summary>
+    ///     Offset of the segment table: 2N + 2 u32 cumulative index offsets T0 .. T(2N+1) (spec 15.3). ⛔ Read until
+    ///     2026-10-12 as 8-byte LOD rows from <c>+0xB0</c>; that reading's row N is T(2N+1), the index count.
+    /// </summary>
+    public const int SegmentTableOffset = 0xAC;
 
     /// <summary>Bytes per shadow vertex (<c>SHORT3</c> position + <c>SHORT2</c>).</summary>
     public const int ShadowVertexLength = 10;
@@ -287,46 +341,25 @@ internal sealed class BosXboxMesh
     /// </summary>
     public const byte BonePaletteUnused = 0xFF;
 
+    /// <summary>The fewest indices a batch-2 draw holds to be drawn: more than 2 (spec 15.3).</summary>
+    public const int MinimumSecondBatchIndices = 3;
+
+    /// <summary>The most segments the u64 hidden mask can address; segments past it are always visible.</summary>
+    public const int MaskBits = 64;
+
     /// <summary>The three strides the inline <c>D3DVSD</c> declarations at <c>0x0008F690</c> declare.</summary>
     public static readonly int[] DeclaredStrides = [16, 32, 38];
 
-    private BosXboxMesh(
-        string name,
-        int stride,
-        byte renderFlags,
-        int lodIndex,
-        int indexBufferOffset,
-        int vertexBufferOffset,
-        IReadOnlyList<BosXboxMeshVertex> vertices,
-        IReadOnlyList<ushort> stripIndices,
-        IReadOnlyList<int> triangleIndices,
-        IReadOnlyList<byte> bonePalette,
-        IReadOnlyList<byte> bonePaletteEntries,
-        IReadOnlyList<byte> secondBonePaletteEntries,
-        int shadowSlot,
-        int shadowVertexCount)
+    private BosXboxMesh()
     {
-        Name = name;
-        Stride = stride;
-        RenderFlags = renderFlags;
-        LodIndex = lodIndex;
-        IndexBufferOffset = indexBufferOffset;
-        VertexBufferOffset = vertexBufferOffset;
-        Vertices = vertices;
-        StripIndices = stripIndices;
-        TriangleIndices = triangleIndices;
-        BonePalette = bonePalette;
-        BonePaletteEntries = bonePaletteEntries;
-        SecondBonePaletteEntries = secondBonePaletteEntries;
-        ShadowSlot = shadowSlot;
-        ShadowVertexCount = shadowVertexCount;
+        // Built only by TryParse, through the private init accessors.
     }
 
     /// <summary>Source name, for messages.</summary>
-    public string Name { get; }
+    public string Name { get; private init; } = string.Empty;
 
     /// <summary>Bytes per vertex — 16, 32 or 38, derived as <c>vbLength / vertexCount</c>.</summary>
-    public int Stride { get; }
+    public int Stride { get; private init; }
 
     /// <summary>True when the layout carries the <c>FLOAT4</c> skinning lanes (stride 32 and 38).</summary>
     public bool IsSkinned => Stride >= 32;
@@ -339,7 +372,7 @@ internal sealed class BosXboxMesh
     ///     selector <c>FUN_00077EA0</c> hands to <c>SetStreamSource</c>; the rest gate render state
     ///     and are not decoded.
     /// </summary>
-    public byte RenderFlags { get; }
+    public byte RenderFlags { get; private init; }
 
     /// <summary>
     ///     True when <see cref="RenderFlags" /> asks for the 38-byte stream — equal to <see cref="HasSmoothNormal" /> on
@@ -347,26 +380,61 @@ internal sealed class BosXboxMesh
     /// </summary>
     public bool DeclaresHaloStride => (RenderFlags & HaloStrideFlag) != 0;
 
-    /// <summary>The byte at <c>+0x12</c>: which LOD row supplied the index count.</summary>
-    public int LodIndex { get; }
+    /// <summary>The u64 at <c>+0x00</c>: the wearer's segments this mesh hides, raw.</summary>
+    public ulong WearerMask { get; private init; }
+
+    /// <summary>The u64 at <c>+0x08</c>: the segments hidden by default.</summary>
+    public ulong HiddenMask { get; private init; }
+
+    /// <summary>N, the byte at <c>+0x12</c>: the index segments per batch (1 to 35 on retail).</summary>
+    public int SegmentCount { get; private init; }
+
+    /// <summary>T0 .. T(2N+1), the cumulative index offsets at <c>+0xAC</c>: T0 = 0, non-decreasing, T(2N+1) = the index count.</summary>
+    public IReadOnlyList<int> SegmentOffsets { get; private init; } = [];
+
+    /// <summary>Indices between T(N) and T(N+1), which no batch draws (0 on 2,358 of 2,358 retail sections).</summary>
+    public int GapIndexCount => SegmentOffsets[SegmentCount + 1] - SegmentOffsets[SegmentCount];
+
+    /// <summary>Indices in batch 2, T(N+1) .. T(2N+1).</summary>
+    public int SecondBatchIndexCount => SegmentOffsets[2 * SegmentCount + 1] - SegmentOffsets[SegmentCount + 1];
+
+    /// <summary>
+    ///     True when batch 2 is drawn: it holds more than 2 indices (89 of 2,358 retail sections, exactly those whose
+    ///     second bone table rebinds a bone).
+    /// </summary>
+    public bool IsSecondBatchDrawn => SecondBatchIndexCount >= MinimumSecondBatchIndices;
+
+    /// <summary>The segments visible by default: the complement of <see cref="HiddenMask" />, existing segments only.</summary>
+    public ulong DefaultVisibleMask => ~HiddenMask & SegmentMask;
+
+    /// <summary>The mask with one bit per existing segment (all 64 when there are 64 or more).</summary>
+    public ulong SegmentMask => SegmentCount >= MaskBits ? ulong.MaxValue : (1UL << SegmentCount) - 1;
 
     /// <summary>Byte offset of the index buffer inside the section.</summary>
-    public int IndexBufferOffset { get; }
+    public int IndexBufferOffset { get; private init; }
 
     /// <summary>Byte offset of the vertex buffer's <c>u32</c> length inside the section.</summary>
-    public int VertexBufferOffset { get; }
+    public int VertexBufferOffset { get; private init; }
 
     /// <summary>The decoded vertices, in buffer order.</summary>
-    public IReadOnlyList<BosXboxMeshVertex> Vertices { get; }
+    public IReadOnlyList<BosXboxMeshVertex> Vertices { get; private init; } = [];
 
     /// <summary>The raw triangle-strip indices, as stored.</summary>
-    public IReadOnlyList<ushort> StripIndices { get; }
+    public IReadOnlyList<ushort> StripIndices { get; private init; } = [];
 
-    /// <summary>The strip expanded to a triangle list, degenerate corners dropped and winding alternated.</summary>
-    public IReadOnlyList<int> TriangleIndices { get; }
+    /// <summary>
+    ///     The triangles the default draws produce (<see cref="DefaultDraws" />), as a list: each draw's strip expanded,
+    ///     degenerate corners dropped and every odd triangle of the draw reversed. ⛔ Until 2026-10-12 the WHOLE index buffer
+    ///     was expanded as one strip; on retail both readings keep the same 152,310 triangles in the six clumps the
+    ///     retail tests walk (every seam and batch-boundary triangle is degenerate, scripts/census_xbox_segments.py).
+    /// </summary>
+    public IReadOnlyList<int> TriangleIndices { get; private init; } = [];
 
     /// <summary>Triangles in <see cref="TriangleIndices" />.</summary>
     public int TriangleCount => TriangleIndices.Count / 3;
+
+    /// <summary>The draws of the default visibility (<see cref="GetDraws" /> of <see cref="HiddenMask" />).</summary>
+    public IReadOnlyList<BosXboxMeshDraw> DefaultDraws { get; private init; } = [];
 
     /// <summary>
     ///     The leading run of used entries in the first bone table — the skeleton bone each vertex
@@ -374,26 +442,42 @@ internal sealed class BosXboxMesh
     ///     length on 313 of 313 shipped meshes. See <see cref="BonePaletteEntries" /> for the whole
     ///     table.
     /// </summary>
-    public IReadOnlyList<byte> BonePalette { get; }
+    public IReadOnlyList<byte> BonePalette { get; private init; } = [];
 
     /// <summary>
     ///     All <see cref="BonePaletteLength" /> entries of the first bone table, <c>0xFF</c>
     ///     included — the draw loop skips those rather than stopping at them.
     /// </summary>
-    public IReadOnlyList<byte> BonePaletteEntries { get; }
+    public IReadOnlyList<byte> BonePaletteEntries { get; private init; } = [];
 
     /// <summary>
     ///     All <see cref="BonePaletteLength" /> entries of the SECOND bone table at
     ///     <c>+0x64</c>, used by the second draw pass. Entirely <c>0xFF</c> on 308 of the 313
     ///     shipped meshes; the other five bind the same slots to a different set of bones.
     /// </summary>
-    public IReadOnlyList<byte> SecondBonePaletteEntries { get; }
+    public IReadOnlyList<byte> SecondBonePaletteEntries { get; private init; } = [];
+
+    /// <summary>
+    ///     True when the second bone table rebinds a bone: some entry that is not <see cref="BonePaletteUnused" /> differs
+    ///     from the first table's. On 2,358 of 2,358 retail sections this is exactly <see cref="IsSecondBatchDrawn" />.
+    /// </summary>
+    public bool RebindsBones => BonePaletteEntries.Zip(SecondBonePaletteEntries)
+        .Any(static pair => pair.Second != BonePaletteUnused && pair.Second != pair.First);
 
     /// <summary>The byte at <c>+0xA7</c>: 0 when the mesh has no shadow volume, else its header sits at <c>slot × 16</c>.</summary>
-    public int ShadowSlot { get; }
+    public int ShadowSlot { get; private init; }
 
     /// <summary>Vertices in the shadow volume (<c>a + b</c> of its header), or 0.</summary>
-    public int ShadowVertexCount { get; }
+    public int ShadowVertexCount { get; private init; }
+
+    /// <summary>Byte offset just past the segment table.</summary>
+    public int SegmentTableEnd => SegmentTableOffset + 4 * SegmentOffsets.Count;
+
+    /// <summary>Whether segment <paramref name="segment" /> is visible by default.</summary>
+    public bool IsVisibleByDefault(int segment)
+    {
+        return segment >= MaskBits || ((DefaultVisibleMask >> segment) & 1) != 0;
+    }
 
     /// <summary>Content probe: does this section walk and tile as a mesh?</summary>
     public static bool IsMesh(ReadOnlySpan<byte> section)
@@ -412,6 +496,55 @@ internal sealed class BosXboxMesh
         return mesh;
     }
 
+    /// <summary>
+    ///     Reads the segment table (spec 15.3): N at <c>+0x12</c> (at least 1), then 2N + 2 u32 at <c>+0xAC</c> inside
+    ///     <paramref name="head" />, T0 = 0 and non-decreasing. Shared by <see cref="TryParse" /> and the model probe.
+    /// </summary>
+    /// <param name="head">The section, or a prefix of it.</param>
+    /// <param name="offsets">T0 .. T(2N+1), on success.</param>
+    /// <param name="error">Why not, on failure.</param>
+    /// <returns>Whether the table reads.</returns>
+    public static bool TryReadSegments(ReadOnlySpan<byte> head, out int[] offsets, out string error)
+    {
+        offsets = [];
+        if (head.Length <= SegmentCountOffset)
+        {
+            error = $"{head.Length} bytes do not reach the segment count at +0x12.";
+            return false;
+        }
+
+        var count = head[SegmentCountOffset];
+        if (count < 1)
+        {
+            error = "the segment count at +0x12 is 0; a mesh has at least one index segment per batch (spec 15.3).";
+            return false;
+        }
+
+        var entries = 2 * count + 2;
+        if (SegmentTableOffset + 4 * entries > head.Length)
+        {
+            error = $"the {entries}-entry segment table at +0xAC runs past the {head.Length} bytes read.";
+            return false;
+        }
+
+        var table = new int[entries];
+        for (var i = 0; i < entries; i++)
+        {
+            var value = BinaryPrimitives.ReadUInt32LittleEndian(head[(SegmentTableOffset + 4 * i)..]);
+            if (value > int.MaxValue || (i == 0 ? value != 0 : value < (uint)table[i - 1]))
+            {
+                error = $"segment offset T{i} ({value}) breaks T0 = 0 and the non-decreasing order (spec 15.3).";
+                return false;
+            }
+
+            table[i] = (int)value;
+        }
+
+        offsets = table;
+        error = string.Empty;
+        return true;
+    }
+
     /// <summary>Parses a mesh section, reporting why rather than throwing.</summary>
     public static bool TryParse(ReadOnlySpan<byte> section, string name, out BosXboxMesh mesh, out string error)
     {
@@ -425,7 +558,6 @@ internal sealed class BosXboxMesh
         var vertexBufferOffset = BinaryPrimitives.ReadInt32LittleEndian(section[VertexBufferPointerOffset..]);
         var indexBufferOffset = BinaryPrimitives.ReadInt32LittleEndian(section[IndexBufferPointerOffset..]);
         var vertexCount = BinaryPrimitives.ReadInt32LittleEndian(section[VertexCountOffset..]);
-        var lodIndex = section[LodByteOffset];
 
         // Written as a subtraction so a hostile offset near int.MaxValue cannot overflow past the check.
         if (vertexBufferOffset < HeaderLength || vertexBufferOffset > section.Length - 4)
@@ -442,18 +574,20 @@ internal sealed class BosXboxMesh
             return false;
         }
 
-        var lodRow = LodTableOffset + lodIndex * LodRowLength;
-        if (lodRow + LodRowLength > section.Length)
+        // ⚑ Spec 15.3: N and the segment table T0 .. T(2N+1). The table always ends before the index buffer (2,358 of
+        // 2,358) and before the shadow header when there is one (534 of 534).
+        if (!TryReadSegments(section[..indexBufferOffset], out var segments, out var segmentError))
         {
-            error = $"{name}: LOD row {lodIndex} would start at {lodRow}, past the {section.Length}-byte section.";
+            error = $"{name}: {segmentError}";
             return false;
         }
 
-        var indexCount = BinaryPrimitives.ReadInt32LittleEndian(section[lodRow..]);
+        var segmentCount = section[SegmentCountOffset];
+        var indexCount = segments[^1];
         if (indexCount < 3 || indexCount > (section.Length - indexBufferOffset) / sizeof(ushort))
         {
             error =
-                $"{name}: LOD row {lodIndex} declares {indexCount} indices, which do not fit from {indexBufferOffset}.";
+                $"{name}: the segment table's T{segments.Length - 1} declares {indexCount} indices, which do not fit from {indexBufferOffset}.";
             return false;
         }
 
@@ -532,83 +666,201 @@ internal sealed class BosXboxMesh
             }
         }
 
-        var shadowSlot = section[ShadowSlotOffset];
-        var shadowVertexCount = 0;
-        if (shadowSlot != 0)
+        if (!TryReadShadow(section, name, indexBufferOffset, SegmentTableOffset + 4 * segments.Length,
+                out var shadowSlot, out var shadowVertexCount, out error))
         {
-            var at = shadowSlot * 16;
-            if (at + 12 > indexBufferOffset)
-            {
-                error =
-                    $"{name}: the shadow header at {at} does not fit before the index buffer at {indexBufferOffset}.";
-                return false;
-            }
-
-            var a = BinaryPrimitives.ReadInt32LittleEndian(section[at..]);
-            var b = BinaryPrimitives.ReadInt32LittleEndian(section[(at + 4)..]);
-            if (a < 0 || b < 0 || at + 12 + (long)(a + b) * ShadowVertexLength > indexBufferOffset)
-            {
-                error =
-                    $"{name}: the shadow mesh's {a} + {b} vertices do not fit between {at + 12} and the index buffer at {indexBufferOffset}.";
-                return false;
-            }
-
-            shadowVertexCount = a + b;
+            return false;
         }
 
-        mesh = new BosXboxMesh(
-            name,
-            stride,
-            renderFlags,
-            lodIndex,
-            indexBufferOffset,
-            vertexBufferOffset,
-            vertices,
-            strip,
-            ToTriangleList(strip),
-            palette,
-            section.Slice(BonePaletteOffset, BonePaletteLength).ToArray(),
-            section.Slice(SecondBonePaletteOffset, BonePaletteLength).ToArray(),
-            shadowSlot,
-            shadowVertexCount);
+        var hiddenMask = BinaryPrimitives.ReadUInt64LittleEndian(section[HiddenMaskOffset..]);
+        var draws = Draws(segments, segmentCount, hiddenMask);
+        mesh = new BosXboxMesh
+        {
+            Name = name,
+            Stride = stride,
+            RenderFlags = renderFlags,
+            WearerMask = BinaryPrimitives.ReadUInt64LittleEndian(section[WearerMaskOffset..]),
+            HiddenMask = hiddenMask,
+            SegmentCount = segmentCount,
+            SegmentOffsets = segments,
+            IndexBufferOffset = indexBufferOffset,
+            VertexBufferOffset = vertexBufferOffset,
+            Vertices = vertices,
+            StripIndices = strip,
+            DefaultDraws = draws,
+            TriangleIndices = ToTriangleList(strip, draws),
+            BonePalette = palette,
+            BonePaletteEntries = section.Slice(BonePaletteOffset, BonePaletteLength).ToArray(),
+            SecondBonePaletteEntries = section.Slice(SecondBonePaletteOffset, BonePaletteLength).ToArray(),
+            ShadowSlot = shadowSlot,
+            ShadowVertexCount = shadowVertexCount
+        };
         error = string.Empty;
         return true;
     }
 
     /// <summary>
-    ///     Expands a triangle strip to a triangle list. Degenerate corners — the stitches that join
-    ///     the sub-strips — are dropped, and the winding of every odd triangle is reversed, which is
-    ///     what a strip means everywhere it is drawn.
+    ///     The draws one visibility makes (spec 15.3, <c>FUN_00077EA0</c>): batch 1 over T0 .. T(N), then batch 2 over
+    ///     T(N+1) .. T(2N+1) when it holds more than 2 indices; in each, every maximal run of adjacent visible segments is
+    ///     ONE strip draw. A segment k at or past bit 64 is always visible.
     /// </summary>
-    public static int[] ToTriangleList(IReadOnlyList<ushort> strip)
+    /// <param name="hiddenMask">The hidden segments (bit k hides segment k in both batches).</param>
+    /// <returns>The draws, batch 1 first, each in segment order.</returns>
+    public IReadOnlyList<BosXboxMeshDraw> GetDraws(ulong hiddenMask)
     {
-        ArgumentNullException.ThrowIfNull(strip);
+        return Draws(SegmentOffsets, SegmentCount, hiddenMask);
+    }
 
-        var triangles = new List<int>(Math.Max(0, (strip.Count - 2) * 3));
-        for (var i = 0; i + 2 < strip.Count; i++)
+    /// <summary>
+    ///     The triangles one draw makes: its strip positions i (start + 2 &lt;= i &lt; end) whose three indices differ, each
+    ///     owned by the segment holding its last index, wound as the strip winds (every odd triangle of the draw reversed).
+    ///     A triangle whose first index lies in an earlier segment than its last is a SEAM triangle: it exists only because
+    ///     the two segments are drawn as one strip (4,794 retail seam triangles, every one degenerate).
+    /// </summary>
+    /// <param name="draw">A draw of this mesh.</param>
+    /// <returns>The kept triangles, in strip order.</returns>
+    public IReadOnlyList<BosXboxMeshTriangle> GetTriangles(BosXboxMeshDraw draw)
+    {
+        var triangles = new List<BosXboxMeshTriangle>(Math.Max(0, draw.End - draw.Start - 2));
+        var baseEntry = draw.Batch == 1 ? 0 : SegmentCount + 1;
+        var segment = draw.FirstSegment;
+        for (var i = draw.Start + 2; i < draw.End; i++)
         {
-            int a = strip[i];
-            int b = strip[i + 1];
-            int c = strip[i + 2];
+            while (segment + 1 < draw.SegmentEnd && SegmentOffsets[baseEntry + segment + 1] <= i)
+            {
+                segment++;
+            }
+
+            int a = StripIndices[i - 2];
+            int b = StripIndices[i - 1];
+            int c = StripIndices[i];
             if (a == b || b == c || a == c)
             {
                 continue;
             }
 
-            triangles.Add(a);
-            if ((i & 1) == 0)
+            var seam = SegmentOffsets[baseEntry + segment] > i - 2;
+            triangles.Add(((i - 2 - draw.Start) & 1) == 0
+                ? new BosXboxMeshTriangle(draw.Batch, segment, i, a, b, c, seam)
+                : new BosXboxMeshTriangle(draw.Batch, segment, i, a, c, b, seam));
+        }
+
+        return triangles;
+    }
+
+    /// <summary>
+    ///     Expands a triangle strip to a triangle list. Degenerate corners — the stitches that join
+    ///     the sub-strips — are dropped, and the winding of every odd triangle is reversed, which is
+    ///     what a strip means everywhere it is drawn. This is the whole buffer read as ONE strip; the draws of a mesh are
+    ///     <see cref="GetDraws" /> and <see cref="GetTriangles" />.
+    /// </summary>
+    public static int[] ToTriangleList(IReadOnlyList<ushort> strip)
+    {
+        ArgumentNullException.ThrowIfNull(strip);
+        return ToTriangleList(strip, [new BosXboxMeshDraw(1, 0, 1, 0, strip.Count)]);
+    }
+
+    private static int[] ToTriangleList(IReadOnlyList<ushort> strip, IReadOnlyList<BosXboxMeshDraw> draws)
+    {
+        var triangles = new List<int>(Math.Max(0, (strip.Count - 2) * 3));
+        foreach (var draw in draws)
+        {
+            for (var i = draw.Start; i + 2 < draw.End; i++)
             {
-                triangles.Add(b);
-                triangles.Add(c);
-            }
-            else
-            {
-                triangles.Add(c);
-                triangles.Add(b);
+                int a = strip[i];
+                int b = strip[i + 1];
+                int c = strip[i + 2];
+                if (a == b || b == c || a == c)
+                {
+                    continue;
+                }
+
+                triangles.Add(a);
+                if (((i - draw.Start) & 1) == 0)
+                {
+                    triangles.Add(b);
+                    triangles.Add(c);
+                }
+                else
+                {
+                    triangles.Add(c);
+                    triangles.Add(b);
+                }
             }
         }
 
         return [.. triangles];
+    }
+
+    private static List<BosXboxMeshDraw> Draws(IReadOnlyList<int> segments, int segmentCount, ulong hiddenMask)
+    {
+        var draws = new List<BosXboxMeshDraw>();
+        var secondBatchIndices = segments[2 * segmentCount + 1] - segments[segmentCount + 1];
+        for (var batch = 1; batch <= 2; batch++)
+        {
+            if (batch == 2 && secondBatchIndices < MinimumSecondBatchIndices)
+            {
+                continue;
+            }
+
+            var baseEntry = batch == 1 ? 0 : segmentCount + 1;
+            var k = 0;
+            while (k < segmentCount)
+            {
+                if (IsHidden(hiddenMask, k))
+                {
+                    k++;
+                    continue;
+                }
+
+                var first = k;
+                while (k < segmentCount && !IsHidden(hiddenMask, k))
+                {
+                    k++;
+                }
+
+                draws.Add(new BosXboxMeshDraw(batch, first, k, segments[baseEntry + first], segments[baseEntry + k]));
+            }
+        }
+
+        return draws;
+    }
+
+    private static bool IsHidden(ulong hiddenMask, int segment)
+    {
+        return segment < MaskBits && ((hiddenMask >> segment) & 1) != 0;
+    }
+
+    private static bool TryReadShadow(ReadOnlySpan<byte> section, string name, int indexBufferOffset, int tableEnd,
+        out int shadowSlot, out int shadowVertexCount, out string error)
+    {
+        shadowSlot = section[ShadowSlotOffset];
+        shadowVertexCount = 0;
+        error = string.Empty;
+        if (shadowSlot == 0)
+        {
+            return true;
+        }
+
+        var at = shadowSlot * 16;
+        if (at < tableEnd || at + 12 > indexBufferOffset)
+        {
+            error =
+                $"{name}: the shadow header at {at} does not fit between the segment table end ({tableEnd}) and the index buffer at {indexBufferOffset}.";
+            return false;
+        }
+
+        var a = BinaryPrimitives.ReadInt32LittleEndian(section[at..]);
+        var b = BinaryPrimitives.ReadInt32LittleEndian(section[(at + 4)..]);
+        if (a < 0 || b < 0 || at + 12 + ((long)a + b) * ShadowVertexLength > indexBufferOffset)
+        {
+            error =
+                $"{name}: the shadow mesh's {a} + {b} vertices do not fit between {at + 12} and the index buffer at {indexBufferOffset}.";
+            return false;
+        }
+
+        shadowVertexCount = a + b;
+        return true;
     }
 
     /// <summary>

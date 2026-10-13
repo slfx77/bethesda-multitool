@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Shadowkey;
@@ -35,8 +36,9 @@ public class BethesdaModelRegistrationTests
 
     /// <summary>
     ///     The registry holds the NIF reader, the Starfield .mesh reader (cut 2), since cut-1c slice 5 the XnGine .3D
-    ///     reader and since slice 6 the Redguard .3DC reader, in that order; NIF content selects the NIF reader alone (the
-    ///     Starfield and both XnGine probes answer NotAModel for it).
+    ///     reader and since slice 6 the Redguard .3DC reader, then the two Shadowkey readers and since slice S8 of the BoS
+    ///     level plan the two Brotherhood of Steel object mesh readers, in that order; NIF content selects the NIF reader
+    ///     alone (the Starfield, both XnGine and both BoS probes answer NotAModel for it).
     /// </summary>
     [Fact]
     public void CreateReaders_RegistersTheNifStarfieldAndXnGineReaders_AndSelectsTheNifReaderForNifContent()
@@ -47,9 +49,11 @@ public class BethesdaModelRegistrationTests
             new[]
             {
                 "bmt.nif", "bmt.starfield.mesh", "bmt.xngine.3d", "bmt.redguard.3dc", "bmt.shadowkey.mesh",
-                "bmt.shadowkey.zone"
+                "bmt.shadowkey.zone", "bmt.bos.mesh.ps2", "bmt.bos.mesh.xbox"
             },
             registry.Registrations.Select(r => r.FormatId).ToArray());
+        Assert.IsType<BosPs2MeshModelReader>(registry.GetReader("bmt.bos.mesh.ps2"));
+        Assert.IsType<BosXboxMeshModelReader>(registry.GetReader("bmt.bos.mesh.xbox"));
         Assert.IsType<ShadowkeyMeshModelReader>(registry.GetReader("bmt.shadowkey.mesh"));
         Assert.IsType<ShadowkeyZoneModelReader>(registry.GetReader("bmt.shadowkey.zone"));
         Assert.IsType<StarfieldMeshModelReader>(registry.GetReader("bmt.starfield.mesh"));
