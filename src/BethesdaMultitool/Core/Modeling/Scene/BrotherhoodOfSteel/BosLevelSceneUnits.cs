@@ -15,11 +15,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         vertices are stored in quarter units (spec 5.1).
 ///     </para>
 ///     <para>
-///         Basis: +Z up [C ground query 0x001A92A8, the fall height, rotations about z only] (spec 16), handedness Unknown
-///         until V-HAND, so the writers rotate +Z onto their up axis without reflecting and report the orientation as
-///         unknown. The forward direction is not established either; +Y is declared only because Shared's basis needs an up
-///         and forward pair, and no writer reads the forward of a +Z-up basis whose handedness is unknown. Hence the basis
-///         provenance is Assumed.
+///         Basis: +Z up [C ground query 0x001A92A8, the fall height, rotations about z only] (spec 16), RIGHT-HANDED
+///         (V-HAND, 2026-10-12, investigator and independent verifier: the game displays its stored frame right-handed, x East
+///         and y North by its own compass; view build 0x001AF5D0, projection 0x00139BA8, VU1 program 70, the automap
+///         0x001B07B8, and wall signs plus a mirror-coded floor stencil that read correctly only that way), so the writers
+///         rotate +Z onto their up axis without reflecting and the output is the game's picture, not its mirror. Never
+///         declare it left-handed: Shared would then reflect along the forward axis. The forward direction is not
+///         established; +Y (the compass North) is declared because Shared's basis needs an up and forward pair, and Shared's
+///         writers use it for no reflection. Provenance ReverseEngineered.
 ///     </para>
 ///     <para>
 ///         Element transform (spec 5.1 to 5.3, [C 0x001AD800 with 0x00147418]): a stored local vertex v and the element
@@ -44,16 +47,16 @@ internal static class BosLevelSceneUnits
     /// <summary>The evidence of the basis row.</summary>
     public const string BasisEvidence =
         "+Z up, read from the engine (spec 16: the ground query 0x001A92A8, the fall height, rotations about z only); " +
-        "handedness not established until V-HAND (spec 16 [U]: the automap fits a right-handed frame stored bottom-row " +
-        "first or a left-handed one stored top-row first); +Y forward is a placeholder Shared's basis pair needs, read by " +
-        "no writer for a +Z-up basis of unknown handedness";
+        "right-handed, x East and y North by the in-game compass (V-HAND 2026-10-12: view build 0x001AF5D0, projection " +
+        "0x00139BA8, VU1 program 70, automap 0x001B07B8 rows drawn bottom-up, signs legible only so; spec 16); +Y forward " +
+        "is the compass North, a declared pair member Shared's writers use for no reflection";
 
     /// <summary>The scene document's units: factor 1, provenance Unknown (see the type remarks).</summary>
     public static SceneUnits Units { get; } = new(1.0, SceneValueProvenance.Unknown, UnitEvidence);
 
-    /// <summary>The scene document's basis: +Z up, +Y forward placeholder, handedness Unknown (see the type remarks).</summary>
-    public static SceneSourceBasis Basis { get; } = new(Vector3.UnitZ, Vector3.UnitY, SceneHandedness.Unknown,
-        normalizedByReader: false, SceneValueProvenance.Assumed, BasisEvidence);
+    /// <summary>The scene document's basis: +Z up, +Y forward (compass North), right-handed (see the type remarks).</summary>
+    public static SceneSourceBasis Basis { get; } = new(Vector3.UnitZ, Vector3.UnitY, SceneHandedness.RightHanded,
+        normalizedByReader: false, SceneValueProvenance.ReverseEngineered, BasisEvidence);
 
     /// <summary>
     ///     The node transform of a drawable element, [R | R p / 4] as a row-vector matrix (see the type remarks).
